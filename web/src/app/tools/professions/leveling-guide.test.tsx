@@ -12,6 +12,36 @@ const recipes: ProfessionGuideRecipe[] = [{
   source: { kind: "trainer", npcIds: [12], provider: "everloot" },
 }];
 
+test("plans a character route with training and a bag-adjusted shopping list", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ houses: {} }) })));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={recipes} items={{ 11: { name: "Peacebloom" } }}
+      from={1} to={3} vendor={{ 11: 5 }} rankStops={[{ cap: 2, spellId: 1, nextSpellId: 2, nextRank: "Journeyman",
+        nextCap: 75, source: { kind: "trainer", npcIds: [12], minimumSkill: 1, build: "1.60.1.71139", asOf: "2026-11-28" } }]} />));
+    const edit = async (label: string, value: string) => act(async () => {
+      const field = host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await edit("Trained skill cap", "2");
+    await edit("Owned material quantity", "3");
+    const add = [...host.querySelectorAll("button")].find(button => button.textContent === "Set owned quantity")!;
+    await act(async () => add.click());
+    const route = host.querySelector('[aria-label="Character leveling route"]')!;
+    expect(route.textContent).toContain("Train Journeyman");
+    expect(route.textContent).toContain("1 × Peacebloom");
+    expect(route.textContent).toContain("Estimated purchases 5c");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("updates the route and shareable URL as skill changes while keeping the last valid plan during editing", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ houses: {} }) }));

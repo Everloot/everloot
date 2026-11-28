@@ -92,3 +92,11 @@
 - [ ] Exercise Alchemy end to end against the released client build: start below a trainer gate, plan to 125, revise to 250, buy a real shortfall or use existing stock, observe a skill gain and a modeled miss where practicable, learn a recipe and train the next cap. Check the estimate, actual cart change and live evidence labels at each point.
 - [ ] Run the coverage matrix for every crafting guide and an in-game acceptance slice for each distinct acquisition type. Include First Aid and Cooking, a book, a quest or specialization blocker, and known trainer fee versus unknown fee. Keep unverified bands explicit and enable each profession only after the matrix covers its supported caps.
 - [ ] Run both existing planner contracts, all addon contracts, affected web/KB suites and typechecks. Package under `scripts/package-addon.py` and verify the catalog and third-party notices in the archive. Record exact build, realm/house, examples, limits and remaining gaps in the add-on acceptance notes. Ship via the normal release workflow after acceptance.
+
+## Preview verification
+
+The versioned catalog includes all eight crafting professions. A catalog-only Lua run with prerequisites assumed reached 300 for Alchemy, Blacksmithing, Cooking, First Aid, Leatherworking, and Tailoring. Engineering and Enchanting stop at 150 when the player needs to train a rank whose source is missing. Actual character eligibility can stop any route earlier.
+
+The Alchemy contract uses the bundled 1.60.1.71139 data and verifies 1–125 and 1–250, including the exact order of rank spells. The client API harness verifies opening the Leveling view, updating the target, changing bag quantities, and refreshing an AH plan across house changes. The website adds an opt-in character route to the public guide.
+
+Live acceptance remains open for a real character's bag, skill gain and trainer flow, the client-provided sale notice shape, and layout in the Forever client. The preview is a separate test archive and the released ZIP stays at its original bytes.

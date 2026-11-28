@@ -1,0 +1,96 @@
+[
+  {
+    "name": "a multi-point craft stops at the cap and training is paid once",
+    "input": {
+      "fromSkill": 124, "targetSkill": 127, "trainedCap": 125, "characterLevel": 30, "allowModeled": true,
+      "bags": {}, "learned": {}, "learnedComplete": true,
+      "prices": {"1":{"vendor":6}},
+      "recipes": [{
+        "id": 10, "reagents":[{"itemId":1,"count":2}], "acquisitionSkill":124,
+        "windows":[{"fromSkill":124,"toSkill":127,"points":3,"chance":1,"evidence":"verified"}],
+        "source":{"kind":"trainer","npcIds":[51]}, "trainingCopper":20
+      }],
+      "rankStops":[{"cap":125,"nextCap":150,"nextSpellId":33,"trainingCopper":40,"source":{"kind":"trainer","npcIds":[51],"minimumLevel":20,"minimumSkill":120}}]
+    },
+    "expected": {
+      "status":"complete", "reachableSkill":127, "purchaseCopper":24, "trainingCopper":60,
+      "steps":[
+        {"kind":"learnRecipe","id":10,"skill":124},
+        {"kind":"craft","id":10,"skill":124,"toSkill":125,"crafts":1},
+        {"kind":"trainRank","id":33,"skill":125},
+        {"kind":"craft","id":10,"skill":125,"toSkill":127,"crafts":1}
+      ]
+    }
+  },
+  {
+    "name": "rank book level requirement blocks the usable route",
+    "input": {
+      "fromSkill":125,"targetSkill":126,"trainedCap":125,"characterLevel":14,"allowModeled":true,
+      "bags":{"8":1},"learned":{"10":true},"learnedComplete":true,"prices":{},
+      "recipes":[{"id":10,"acquisitionSkill":1,"reagents":[],"windows":[{"fromSkill":1,"toSkill":127,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"starter"}}],
+      "rankStops":[{"cap":125,"nextCap":150,"nextSpellId":33,"source":{"kind":"book","itemId":8,"minimumLevel":15,"minimumSkill":125}}]
+    },
+    "expected":{"status":"blocked","reachableSkill":125,"firstBlocker":{"skill":125,"id":33,"reason":"level"},"steps":[]}
+  },
+  {
+    "name": "unverified quest eligibility stops a live route at the rank cap",
+    "input": {
+      "fromSkill":125,"targetSkill":126,"trainedCap":125,"characterLevel":60,"allowModeled":true,
+      "bags":{},"learned":{"10":true},"prices":{},
+      "recipes":[{"id":10,"acquisitionSkill":1,"reagents":[],"windows":[{"fromSkill":1,"toSkill":127,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"starter"}}],
+      "rankStops":[{"cap":125,"nextCap":150,"nextSpellId":33,"source":{"kind":"quest","questIds":[123],"minimumLevel":15}}]
+    },
+    "expected":{"status":"blocked","reachableSkill":125,"firstBlocker":{"skill":125,"id":33,"reason":"prerequisite"},"steps":[]}
+  },
+  {
+    "name": "stock is spent once and cumulative auction depth prices the shortfall",
+    "input": {
+      "fromSkill":1,"targetSkill":3,"trainedCap":75,"allowModeled":true,
+      "bags":{"1":2},"learned":{"10":true,"11":true},"prices":{"1":{"ladder":[[5,1],[9,1]]}},
+      "recipes":[
+        {"id":10,"acquisitionSkill":1,"reagents":[{"itemId":1,"count":2}],"windows":[{"fromSkill":1,"toSkill":2,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"starter"}},
+        {"id":11,"acquisitionSkill":2,"reagents":[{"itemId":1,"count":2}],"windows":[{"fromSkill":2,"toSkill":3,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"starter"}}
+      ],
+      "rankStops":[]
+    },
+    "expected":{"status":"complete","purchaseCopper":14,"cart":[{"itemId":1,"owned":2,"need":2,"auction":2,"vendor":0,"knownCopper":14,"unpriced":0}]}
+  },
+  {
+    "name": "the route can choose fully owned materials with no price",
+    "input": {
+      "fromSkill":1,"targetSkill":2,"trainedCap":75,"allowModeled":true,
+      "bags":{"2":1},"learned":{"10":true,"11":true,"12":true},"prices":{"1":{"vendor":1}},
+      "recipes":[
+        {"id":10,"acquisitionSkill":1,"reagents":[{"itemId":1,"count":1}],"windows":[{"fromSkill":1,"toSkill":2,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"starter"}},
+        {"id":11,"acquisitionSkill":1,"reagents":[{"itemId":2,"count":1}],"windows":[{"fromSkill":1,"toSkill":2,"points":1,"chance":0.5,"evidence":"modeled"}],"source":{"kind":"starter"},"output":{"itemId":8,"minimum":null}},
+        {"id":12,"acquisitionSkill":1,"reagents":[{"itemId":2,"count":1}],"windows":[{"fromSkill":1,"toSkill":2,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"trainer","npcIds":[5]}}
+      ],
+      "rankStops":[]
+    },
+    "expected":{"status":"complete","purchaseCopper":0,"steps":[{"kind":"craft","id":12,"skill":1,"toSkill":2,"crafts":1}],"leftovers":[]}
+  },
+  {
+    "name": "modeled attempts respect the lower bound and reuse guaranteed output",
+    "input": {
+      "fromSkill":1,"targetSkill":3,"trainedCap":75,"allowModeled":true,
+      "bags":{"1":2},"learned":{"10":true,"11":true,"12":true},"prices":{},
+      "recipes":[
+        {"id":10,"acquisitionSkill":1,"reagents":[{"itemId":1,"count":1}],"windows":[{"fromSkill":1,"toSkill":2,"points":1,"chance":0.5,"evidence":"modeled"}],"source":{"kind":"starter"},"output":{"itemId":8,"minimum":1}},
+        {"id":11,"acquisitionSkill":2,"reagents":[{"itemId":8,"count":2}],"windows":[{"fromSkill":2,"toSkill":3,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"starter"}},
+        {"id":12,"acquisitionSkill":1,"reagents":[],"windows":[{"fromSkill":1,"toSkill":2,"points":1,"chance":0.09,"evidence":"modeled"}],"source":{"kind":"starter"}}
+      ],
+      "rankStops":[]
+    },
+    "expected":{"status":"complete","purchaseCopper":0,"steps":[{"kind":"craft","id":10,"crafts":2,"expectedCrafts":2},{"kind":"craft","id":11,"crafts":1}],"leftovers":[]}
+  },
+  {
+    "name": "truncated auction depth leaves a partially priced cart",
+    "input": {
+      "fromSkill":1,"targetSkill":2,"trainedCap":75,"allowModeled":true,
+      "learned":{"10":true},"prices":{"1":{"ladder":[[5,1]],"truncated":true}},
+      "recipes":[{"id":10,"acquisitionSkill":1,"reagents":[{"itemId":1,"count":2}],"windows":[{"fromSkill":1,"toSkill":2,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"starter"}}],
+      "rankStops":[]
+    },
+    "expected":{"status":"complete","inventoryKnown":false,"purchaseCopper":null,"knownPurchaseCopper":5,"cart":[{"itemId":1,"need":2,"auction":2,"unpriced":1,"pricing":"beyond"}]}
+  }
+]

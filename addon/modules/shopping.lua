@@ -341,7 +341,7 @@ end
 
 --- Shows and searches the manual lists ('manual') or the recipe plans ('plan').
 function S.SetSource(source)
-  source = source == "plan" and "plan" or "manual"
+  if source ~= "plan" and not (source == "leveling" and E.ProfessionLevelingView) then source = "manual" end
   if source == S.source then return end
   S.source = source
   S.Invalidate("source")
@@ -461,6 +461,10 @@ end
 --- The shown character's recipe plans worked out now (CraftingPlan.Preview), or nil without the planner. This
 --- character's bags are read each time and never saved; another character's plan is its full requirement.
 function S.PlanView(fresh)
+  if S.source == "leveling" then
+    local view = E.ProfessionLevelingView
+    return view and view.ShopPlan(fresh)
+  end
   local CP = E.CraftingPlan
   if not (CP and CP.Preview) then return nil end
   local current = E.CharacterKey and E.CharacterKey() or nil

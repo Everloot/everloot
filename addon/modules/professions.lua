@@ -411,6 +411,7 @@ readWindow = function()
     local _, _, _, currentSkillLineId = windowProfession()
     if capture and E.CharacterKey() == characterKey and currentSkillLineId == skillLineId and ownSource() then
       pcall(plan.ReplaceKnown, characterKey, skillLineId, capture, false)
+      if E.ProfessionLevelingView and E.ProfessionLevelingView.Schedule then E.ProfessionLevelingView.Schedule() end
     end
     finish(stats, profession, rank, maxRank)
   end
@@ -553,11 +554,15 @@ end
 E:RegisterModule("professions", function()
   upgradeOldRows()
   local f = E.frame
+  local levelingEvents = { SKILL_LINES_CHANGED = true, TRADE_SKILL_LIST_UPDATE = true, NEW_RECIPE_LEARNED = true,
+    BAG_UPDATE_DELAYED = true, PLAYER_LEVEL_UP = true, QUEST_TURNED_IN = true, PLAYER_ENTERING_WORLD = true }
+  for name in pairs(levelingEvents) do pcall(f.RegisterEvent, f, name) end
   for _, name in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_CLOSE",
     "NEW_RECIPE_LEARNED", "TRAINER_SHOW", "TRAINER_UPDATE", "PLAYER_LOGOUT" }) do
     pcall(function() f:RegisterEvent(name) end)
   end
   f:HookScript("OnEvent", function(_, event)
+    if levelingEvents[event] and E.ProfessionLevelingView then E.ProfessionLevelingView.Schedule() end
     if event == "TRADE_SKILL_SHOW" then
       windowOpen = true
       retries = 0

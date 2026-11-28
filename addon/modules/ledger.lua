@@ -140,10 +140,11 @@ function L.Record(key, category, copper, extra)
 end
 
 --- Appends a sale the sold notice announced: the item is known, the gold is not until the letter is taken.
-function L.RecordPending(key, itemName)
+function L.RecordPending(key, itemName, itemId)
   if not validKey(key) or not validName(itemName) then return false end
   local s = store()
-  s.sales[#s.sales + 1] = { at = time(), key = key, itemName = itemName, status = "pending" }
+  s.sales[#s.sales + 1] = { at = time(), key = key, itemName = itemName, status = "pending",
+    itemId = whole(itemId, 1) and itemId or nil }
   evict(s)
   changed()
   return true
@@ -180,11 +181,28 @@ function L.RecordSale(key, sale)
   local s = store()
   L.ExpirePending(time())
   local row = L.MatchPending(key, sale.itemName, true)
+  local itemId
+  if row and row.status == "pending" and whole(row.itemId, 1) then
+    local matches = 0
+    for _, pending in ipairs(s.sales) do
+      if pending.key == key and pending.itemName == sale.itemName
+        and (pending.status == "pending" or pending.status == "unmatched") then matches = matches + 1 end
+    end
+    if matches == 1 then itemId = row.itemId end
+  end
+  -- A name-only invoice cannot establish which of multiple outstanding notices it pays.
+  if row and not itemId then
+    for _, pending in ipairs(s.sales) do
+      if pending.key == key and pending.itemName == sale.itemName
+        and (pending.status == "pending" or pending.status == "unmatched") then pending.itemId = nil end
+    end
+  end
   if not row then
     row = {}
     s.sales[#s.sales + 1] = row
   end
   row.at, row.key, row.itemName, row.count = time(), key, sale.itemName, sale.count
+  row.itemId = itemId
   row.unit, row.total, row.deposit, row.cut, row.status = math.floor(sale.total / sale.count), sale.total, sale.deposit, sale.cut, "paid"
   evict(s)
   changed()
@@ -446,6 +464,19 @@ local function realmsOfKeys()
   local realm = E.CurrentRealm()
   if ok and validKey(key) and type(realm) == "string" and realm ~= "" and not realmOf[key] then realmOf[key] = realm end
   return realmOf
+end
+
+--- Paid, unambiguously identified units collected on this realm. Nil means there is no usable evidence.
+function L.PaidItemSummary(realm, itemId, fromTs, toTs)
+  if type(realm) ~= "string" or not whole(itemId, 1) or type(fromTs) ~= "number" or type(toTs) ~= "number" then return nil end
+  local realms, units, receipts, total = realmsOfKeys(), 0, 0, 0
+  for _, row in ipairs(store().sales) do
+    if row.status == "paid" and row.itemId == itemId and realms[row.key] == realm and type(row.at) == "number"
+      and row.at >= fromTs and row.at <= toTs and whole(row.count, 1) and whole(row.total, 1) then
+      units, receipts, total = units + row.count, receipts + 1, total + row.total
+    end
+  end
+  if receipts > 0 then return { units = units, receipts = receipts, netUnitCopper = math.floor(total / units) } end
 end
 
 --- Paid sales (units, total, count of sales, the newest), sales still waiting for their letter (48 hours at most),

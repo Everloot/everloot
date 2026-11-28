@@ -194,7 +194,13 @@ local function marketLines(panel, row)
       end
     end
   end
+  local listingLine
   if recipe.product then
+    local listings = H.Quote(realm, house, recipe.product, 1, now)
+    if listings then
+      listingLine = "Finished item: " .. (listings.truncated and "at least " or "") ..
+        listings.available .. " listed (scan " .. ago(math.max(0, now - listings.at)) .. ")"
+    end
     local c = H.Change(realm, house, recipe.product, now)
     if c.median then
       any = true
@@ -205,6 +211,7 @@ local function marketLines(panel, row)
   if not any then
     lines = { "No depth or 7-day history: only your completed full scans of this house count, for recipes this character has learned." }
   end
+  if listingLine then lines[#lines + 1] = listingLine end
   if costliest then
     local u, why = E.Crafting.BreakEven(recipe, costliest.id, context, crafts)
     if u then
@@ -224,6 +231,7 @@ local function showDetails(panel)
   if not row or not GameTooltip then return end
   GameTooltip:SetOwner(panel, "ANCHOR_RIGHT")
   GameTooltip:AddLine("Everloot Crafting Costs")
+  if E.ProfessionLevelingView then GameTooltip:AddLine("Right-click to open the Leveling planner.", 0.8, 0.8, 0.8, true) end
   for _, part in ipairs(row.parts) do
     local name = part.ambiguous and part.item or (part.count .. " x " .. part.item)
     local source = part.vendor and "vendor" or priceSource(part.source, part.observed)
@@ -251,6 +259,21 @@ local function showDetails(panel)
   -- Context only: a failure here never takes the estimate's own lines with it.
   local ok, market = pcall(marketLines, panel, row)
   for _, line in ipairs(ok and market or {}) do GameTooltip:AddLine(line, 1, 1, 1, true) end
+  local product = row.output and row.output.itemId
+  if product and E.Ledger and E.Ledger.PaidItemSummary then
+    local now, realm = time(), E.CurrentRealm()
+    local found
+    for _, window in ipairs({ { 86400, "24h" }, { 7 * 86400, "7d" } }) do
+      local paid = E.Ledger.PaidItemSummary(realm, product, now - window[1], now)
+      if paid then
+        found = true
+        GameTooltip:AddLine("Your paid sales on this realm (" .. window[2] .. " collected): " ..
+          plural(paid.units, "unit") .. ", " .. plural(paid.receipts, "receipt") .. ", " ..
+          U.Money(paid.netUnitCopper) .. " net per unit", 1, 1, 1, true)
+      end
+    end
+    if not found then GameTooltip:AddLine("Demand unknown - no identified paid sales on this realm.", 0.8, 0.8, 0.8, true) end
+  end
   -- A comparison only: the cost and profit above buy every reagent for one craft.
   if row.plan and U.PlanSummary then
     GameTooltip:AddLine(U.PlanSummary(row.plan), 1, 1, 1, true)
@@ -376,7 +399,18 @@ local function createPanel(form)
   panel:SetScript("OnEnter", showDetails)
   panel:SetScript("OnLeave", hideTooltip)
   panel:SetScript("OnHide", hideTooltip)
-  panel:SetScript("OnClick", showDetails)
+  if E.ProfessionLevelingView and panel.RegisterForClicks then panel:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  panel:SetScript("OnClick", function(self, mouse)
+    if mouse == "RightButton" and E.OpenProfessionLeveling then
+      local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+      local read = page and C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo
+      local ok, info
+      if type(read) == "function" then ok, info = pcall(read) end
+      E.OpenProfessionLeveling(ok and type(info) == "table" and E.Readable(info.professionID) or nil)
+    else
+      showDetails(self)
+    end
+  end)
   -- Planning: the count at the top right, Add materials beside Details. Children of the panel, hidden with it.
   panel.planning = { count = 1 }
   local function small(label, width, onClick)
@@ -563,6 +597,7 @@ function E.RefreshNativeCrafting()
   if refreshPanel then refreshPanel() end
   if E.NativeRecipes then E.NativeRecipes.PricesChanged() end
   if U.RefreshCrafting then U.RefreshCrafting() end
+  if E.ProfessionLevelingView and E.ProfessionLevelingView.Schedule then E.ProfessionLevelingView.Schedule() end
 end
 
 local listener = CreateFrame("Frame")

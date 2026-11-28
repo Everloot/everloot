@@ -60,6 +60,9 @@ modules\crafting_sources.lua
 modules\crafting.lua
 modules\view_gold.lua
 modules\view_collection.lua
+modules\profession_leveling_data.lua
+modules\profession_leveling.lua
+modules\view_profession_leveling.lua
 modules\view_professions.lua
 modules\native_crafting.lua
 modules\native_recipes.lua
