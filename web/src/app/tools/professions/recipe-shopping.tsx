@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { AuctionHouse } from "@everloot/protocol";
 import { Badge, Card, CopyButton, Input, Segmented } from "@/components/ui";
@@ -12,6 +11,7 @@ import {
   type CatalogRecipe, type CraftShareState, type Destination, type Strategy,
 } from "@/lib/crafting-profit";
 import { SELECT_CLASS } from "./controls";
+import ProfessionItemLink from "./item-link";
 import { auctionActivityHref } from "@/lib/auction-activity-link";
 
 /** A catalog recipe the plan may make, as the page sends it: hypothetical, never checked against any character. */
@@ -37,7 +37,7 @@ const OWNED_TEXT = /^\d{1,7}$/;
  * re-evaluates in place. Catalog routes are never checked against any character.
  */
 export default function RecipeShopping({
-  recipe, initial: given, initialCrafts, outputItem = recipe.output?.itemId, issues = [], market = null, catalog = [], itemNames = {}, vendorOffers = [], training = null, rankingShown = false, catalogTruncated = false, rootCooldownMs = null,
+  recipe, initial: given, initialCrafts, outputItem = recipe.output?.itemId, issues = [], market = null, catalog = [], itemNames = {}, itemIcons = {}, vendorOffers = [], training = null, rankingShown = false, catalogTruncated = false, rootCooldownMs = null,
 }: {
   recipe: SearchRecipe;
   /** The link's validated plan state. */
@@ -52,6 +52,7 @@ export default function RecipeShopping({
   market?: { realm: string; realmName: string; house: AuctionHouse | null } | null;
   catalog?: PlanCatalogEntry[];
   itemNames?: Record<number, string>;
+  itemIcons?: Readonly<Record<number, string>>;
   /** Items with an agreed community vendor offer: shown as offers, never priced as units. */
   vendorOffers?: number[];
   /** Training cost players recorded for exactly this recipe's spell ID, or null. */
@@ -89,7 +90,7 @@ export default function RecipeShopping({
   const trades = Number(count);
   const valid = /^[1-9]\d{0,3}$/.test(count) && trades <= SHARE_LIMITS.crafts;
   const product = recipe.output?.itemId ?? null;
-  const names = (id: number) => recipe.reagents.find((r) => r.itemId === id)?.name ?? itemNames[id] ?? (id === product ? recipe.itemName : null) ?? `Item ${id}`;
+  const names = (id: number) => recipe.reagents.find((r) => r.itemId === id)?.name ?? itemNames[id] ?? (id === outputItem ? recipe.itemName : null) ?? `Item ${id}`;
   // The items the plan can need, in priority order: the materials and the product, then what the allowed makes take,
   // breadth-first through allowed makes only. One request prices the first PRICE_ITEMS; a change of allowed makes asks
   // once again for the changed set. Items past the cap are named as such, never shown as an ordinary missing quote.
@@ -266,7 +267,10 @@ export default function RecipeShopping({
           <div className="min-w-0">
             <h3 id="recipe-shopping-heading" className="break-words text-xl font-semibold text-fg">{recipe.name}</h3>
             <p className="mt-1 flex items-center gap-2 text-meta text-muted"><Badge tone="files" /> Materials from game files</p>
-            {outputItem && <a href={auctionActivityHref(outputItem, recipe.itemName)} className="lnk text-sm">Auction activity for the finished item</a>}
+            {outputItem && <p className="mt-1 flex flex-wrap items-center gap-x-3 text-cell">
+              <ProfessionItemLink id={outputItem} name={names(outputItem)} icon={itemIcons[outputItem]} />
+              <a href={auctionActivityHref(outputItem, recipe.itemName)} className="lnk text-sm">Auction activity for the finished item</a>
+            </p>}
           </div>
           <label className="grid gap-1 text-cell text-fg-2">Crafts
             <Input className="w-24" type="number" min={1} max={SHARE_LIMITS.crafts} step={1} value={count} onChange={e => changeCount(e.target.value)} />
@@ -350,7 +354,7 @@ export default function RecipeShopping({
             const q = quotes.get(p.itemId)?.market;
             return <li key={p.itemId} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2">
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                <span className="break-words">{plan ? `${p.count} × ` : ""}<Link href={`/database/items/${p.itemId}`} className="underline decoration-edge underline-offset-4 hover:decoration-fg">{names(p.itemId)}</Link></span>
+                <span className="break-words">{plan ? `${p.count} × ` : ""}<ProfessionItemLink id={p.itemId} name={names(p.itemId)} icon={itemIcons[p.itemId]} /></span>
                 <a className="lnk text-sm" aria-label={`Auction activity for ${names(p.itemId)}`} href={auctionActivityHref(p.itemId, names(p.itemId))}>Activity</a>
               </span>
               {loaded && <span className="text-right text-meta text-muted">{p.unit !== null
@@ -387,7 +391,7 @@ export default function RecipeShopping({
               const on = make.has(r.recipeId);
               const excluded = plan?.exclusions.find((x) => x.recipeId === r.recipeId);
               return <li key={r.recipeId} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0 break-words">{r.name} <span className="text-muted">({r.profession}) makes {names(r.itemId)}</span>
+                <span className="min-w-0 break-words">{r.name} <span className="text-muted">({r.profession}) makes <ProfessionItemLink id={r.itemId} name={names(r.itemId)} icon={itemIcons[r.itemId]} /></span>
                   {block && <span className="text-meta text-muted"> · not a route: {reasonText[block]}</span>}
                   {!block && excluded && <span className="text-meta text-muted"> · excluded: {reasonText[excluded.reason]}</span>}</span>
                 <button type="button" className="btn" aria-pressed={on} aria-disabled={Boolean(block)} onClick={() => { if (!block) toggleMake(r.recipeId); }}>

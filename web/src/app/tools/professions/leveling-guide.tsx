@@ -11,6 +11,7 @@ import { formatCopper } from "@kb/profession-path";
 import { GuideMarketControls, useGuideMarket } from "./leveling-guide-market";
 import { STACKED_SELECT_CLASS } from "./controls";
 import { realmSlugOf } from "@/lib/crafting-profit";
+import ProfessionItemLink from "./item-link";
 import styles from "./leveling-guide.module.css";
 
 const MODES = {
@@ -29,7 +30,7 @@ const MIN_SKILL = 1;
 const MAX_SKILL = 300;
 const skillPercent = (skill: number) => (skill - MIN_SKILL) / (MAX_SKILL - MIN_SKILL) * 100;
 
-type Items = Readonly<Record<number, { name: string }>>;
+type Items = Readonly<Record<number, { name: string; icon?: string }>>;
 type Props = {
   profession: string;
   recipes: readonly ProfessionGuideRecipe[];
@@ -48,6 +49,10 @@ type Props = {
   contextFields?: readonly [string, string][];
 };
 
+function GuideItem({ items, id, count, fallback = `Item ${id}` }: { items: Items; id: number; count?: number; fallback?: string }) {
+  return <ProfessionItemLink id={id} name={items[id]?.name ?? fallback} icon={items[id]?.icon} count={count} />;
+}
+
 function RankStop({ stop, items, during }: { stop: ProfessionRankStop; items: Items; during?: boolean }) {
   const { source } = stop;
   return <div className="space-y-1 text-cell text-fg-2">
@@ -58,9 +63,8 @@ function RankStop({ stop, items, during }: { stop: ProfessionRankStop; items: It
       {source?.kind === "trainer" && <p>From {source.npcIds.slice(0, 3).map((id, index) => <span key={id}>
         {index > 0 && ", "}<Link prefetch={false} className="underline" href={`/database/npcs/${id}`}>trainer {id}</Link>
       </span>)} at skill {source.minimumSkill}{source.minimumLevel ? ` and character level ${source.minimumLevel}` : ""}.</p>}
-      {source?.kind === "book" && <p>Use <Link prefetch={false} className="underline" href={`/database/items/${source.itemId}`}>
-        {items[source.itemId]?.name ?? `training book ${source.itemId}`}
-      </Link> at skill {source.minimumSkill}{source.minimumLevel ? ` and character level ${source.minimumLevel}` : ""}.</p>}
+      {source?.kind === "book" && <p>Use <GuideItem id={source.itemId} items={items} fallback={`training book ${source.itemId}`} />
+        {" "}at skill {source.minimumSkill}{source.minimumLevel ? ` and character level ${source.minimumLevel}` : ""}.</p>}
       {source?.kind === "quest" && <p>Complete {source.questIds.map((id, index) => <span key={id}>
         {index > 0 && " or "}<Link prefetch={false} className="underline" href={`/database/quests/${id}`}>quest {id}</Link>
       </span>)}{source.minimumLevel > 0 && ` at character level ${source.minimumLevel}+`}.
@@ -86,7 +90,7 @@ function StepSource({ recipe, items }: { recipe: ProfessionGuideRecipe; items: I
     </span>
     : <span>Train this recipe with a profession trainer.</span>;
   return source.teachingItemIds.length > 0
-    ? <span>{source.kind === "teaching-item" ? "Learn from" : "Possible teaching item"} {source.teachingItemIds.map((id, i) => <span key={id}>{i > 0 && ", "}<Link prefetch={false} className="underline underline-offset-4" href={`/database/items/${id}`}>{items[id]?.name ?? `Item ${id}`}</Link></span>)}</span>
+    ? <span>{source.kind === "teaching-item" ? "Learn from" : "Possible teaching item"} {source.teachingItemIds.map((id, i) => <Fragment key={id}>{i > 0 && ", "}<GuideItem id={id} items={items} /></Fragment>)}</span>
     : <span>Check your spellbook. The learning source is unrecorded.</span>;
 }
 
@@ -107,10 +111,14 @@ function StepDetails({ step, recipe, items, exclude }: StepProps) {
       {recipe && <p className="text-meta text-fg-2"><StepSource recipe={recipe} items={items} />
         {step.trainingCopper !== undefined && ` · Training ${step.trainingCopper === null ? "price unrecorded" : money(step.trainingCopper)}`}
       </p>}
+      {recipe?.output && <p>Produces <GuideItem id={recipe.output.itemId} items={items} />.</p>}
+      {Boolean(recipe?.reagents.length) && <p>Materials per craft {recipe?.reagents.map(({ itemId, count }, index) =>
+        <Fragment key={itemId}>{index > 0 && ", "}<GuideItem id={itemId} count={count} items={items} /></Fragment>)}</p>}
       {recipe?.focusId && <p className="text-meta text-fg-2">Requires a crafting station. Check the recipe before traveling.</p>}
-      {Boolean(recipe?.toolIds?.length || recipe?.toolCategoryIds?.length) && <p className="text-meta text-fg-2">Requires a crafting tool. {recipe?.toolIds?.map(id => <Link key={id} prefetch={false} className="mr-2 underline" href={`/database/items/${id}`}>{items[id]?.name ?? `Tool ${id}`}</Link>)}</p>}
+      {Boolean(recipe?.toolIds?.length || recipe?.toolCategoryIds?.length) && <p className="text-meta text-fg-2">Requires a crafting tool. {recipe?.toolIds?.map((id, index) =>
+        <Fragment key={id}>{index > 0 && ", "}<GuideItem id={id} items={items} fallback={`Tool ${id}`} /></Fragment>)}</p>}
       {Boolean(recipe?.unlockReagents?.length) && <p className="text-meta text-fg-2">One-time unlock materials: {recipe?.unlockReagents?.map(({ itemId, count }, index) =>
-        <span key={itemId}>{index > 0 && ", "}{count} × <Link prefetch={false} className="underline" href={`/database/items/${itemId}`}>{items[itemId]?.name ?? `Item ${itemId}`}</Link></span>)}</p>}
+        <Fragment key={itemId}>{index > 0 && ", "}<GuideItem id={itemId} count={count} items={items} /></Fragment>)}</p>}
       {step.alternatives.length > 0 && <>
         <p>Other recipes for this range</p>
         <ul className="ml-4 list-disc">
@@ -321,7 +329,7 @@ export default function LevelingGuide({
         {materials.length === 0 && <p className="text-cell text-fg-2">No materials to buy for this route.</p>}
         {materials.length > 0 && <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           {materials.map(row => <li key={row.itemId} className="break-words text-cell">
-            <Link prefetch={false} className="underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/database/items/${row.itemId}`}>{row.count} × {row.name}</Link>
+            <ProfessionItemLink id={row.itemId} name={row.name} icon={items[row.itemId]?.icon} count={row.count} />
             <span className="text-meta text-fg-2"> · {row.unit === null ? "price unknown" : `${money(row.count * row.unit)} (${row.source})`}</span>
             {row.source === "vendor" && vendorNpcs[row.itemId]?.[0] && <Link prefetch={false} className="ml-2 text-meta underline underline-offset-4"
               href={`/database/npcs/${vendorNpcs[row.itemId]![0]}`}>Vendor location</Link>}

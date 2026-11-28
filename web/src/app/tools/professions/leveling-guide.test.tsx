@@ -8,7 +8,7 @@ import type { ProfessionGuideRecipe } from "@/lib/profession-guide-data";
 const recipes: ProfessionGuideRecipe[] = [{
   id: 10, name: "Practice Potion", reagents: [{ itemId: 11, count: 2 }],
   windows: [{ fromSkill: 1, toSkill: 3, points: 1, chance: 1, evidence: "observed" }],
-  prices: { materials: null }, trainingCopper: 15, output: null,
+  prices: { materials: null }, trainingCopper: 15, output: { itemId: 13, minimum: 1, maximum: 1 },
   source: { kind: "trainer", npcIds: [12], provider: "everloot" },
 }];
 
@@ -22,7 +22,10 @@ test("updates the route and shareable URL as skill changes while keeping the las
   window.history.replaceState(null, "", "/tools/professions/alchemy?class=mage#prof-path");
   try {
     await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={recipes}
-      items={{ 11: { name: "Peacebloom" } }} from={1} to={3} />));
+      items={{ 11: { name: "Peacebloom", icon: "/peacebloom.webp" }, 13: { name: "Practice Potion", icon: "/practice-potion.webp" } }} from={1} to={3} />));
+    const material = host.querySelector<HTMLAnchorElement>('#shopping-list a[href="/database/items/11"]')!;
+    expect(material.querySelector("img")?.getAttribute("src")).toBe("/peacebloom.webp");
+    expect(material.dataset.itemPreview).toBe("Peacebloom");
     expect(host.textContent).toContain("Practice Potion");
     expect(host.textContent).toContain("4 × Peacebloom");
     expect(host.textContent).toContain("Copy shopping list");
@@ -32,6 +35,8 @@ test("updates the route and shareable URL as skill changes while keeping the las
     const details = [...host.querySelectorAll("details")].find(node => node.textContent === "Recipe details")!;
     await act(async () => { details.open = true; details.dispatchEvent(new Event("toggle")); });
     expect(host.querySelector('a[href="/database/npcs/12"]')).not.toBeNull();
+    expect(details.querySelector('a[href="/database/items/13"] img')?.getAttribute("src")).toBe("/practice-potion.webp");
+    expect(details.querySelector('a[href="/database/items/11"] img')?.getAttribute("src")).toBe("/peacebloom.webp");
     const input = (selector: string) => host.querySelector<HTMLInputElement>(selector)!;
     const goal = input('input[name="to"]');
     const start = input('input[name="from"]');

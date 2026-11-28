@@ -16,7 +16,7 @@ import { Badge, Card, Container, Contribute, Disclosure, EmptyState, FilterBar, 
 import { trailFor } from "@/lib/breadcrumbs";
 import { classContextParams, parseClassContext, withClassContext, withoutClassContext } from "@/lib/class-context";
 import { dataAgeLabel } from "@/lib/data-age";
-import { loadItemTips, loadSiteAssets, loadSpellNames, type ItemTip } from "@/lib/game-assets";
+import { loadSiteAssets, loadSpellNames, readItemTips } from "@/lib/game-assets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { CLIENT_TAXONOMY, shownItemName, type ShownItemName } from "@/lib/items";
 import { CLIENT_PROFESSIONS, professionBySegment, professionHref, RECIPES_BUILD, recipeGroups, recipeItemIds, SKILL_BRACKETS, type ProfessionInfo, type RecipeView } from "@/lib/professions";
@@ -182,15 +182,17 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
     if (source?.kind === "book") guideItemIds.add(source.itemId);
     if (source?.kind === "quest") for (const { itemId } of source.requirements) guideItemIds.add(itemId);
   }
-  // Only the materials the planner can use and its eligible outputs need tooltip names or vendor resale prices.
-  const tipIds = [...new Set([...guideItemIds, ...outputIds])].filter(shown.showsTip);
-  const [tips, disenchant] = await Promise.all([
-    loadItemTips(assets, tipIds),
+  // Only the planner's items need names, artwork and vendor resale prices. Its hover cards load on demand.
+  for (const id of outputIds) guideItemIds.add(id);
+  const tipIds = [...guideItemIds].filter(shown.showsTip);
+  const [{ tips, icons: itemIcons }, disenchant] = await Promise.all([
+    readItemTips(assets, tipIds),
     outputIds.size ? loadDisenchant(view.corpus) : null,
   ]);
   const items = Object.fromEntries([...guideItemIds].flatMap(id => {
     const name = shownItemName(id, shown.agreed, shown.matched?.names, tips.get(id))?.name;
-    return name ? [[id, { name }]] : [];
+    const icon = itemIcons.get(id);
+    return name || icon ? [[id, { name: name ?? `Item ${id}`, ...(icon ? { icon } : {}) }]] : [];
   }));
   const recipes = guide.recipes.map(recipe => {
     const output = recipe.output;
@@ -281,8 +283,8 @@ export default async function ProfessionPage(props: Props) {
   // Names, icons and qualities of the items the recipes make and use, under the item name rule (shown-item-names.ts).
   const ids = [...new Set([...recipeItemIds(p.recipes), ...teachingItemIds(p.recipes.map(r => r.spellId)), ...(tree?.items ?? [])])].filter(shown.showsTip);
   const ledgerAt = ledger ? ledgerMarket(searchParams, path, market?.state ?? null) : null;
-  const [tips, crafting]: [Map<number, ItemTip>, CraftingRead | null] = await Promise.all([
-    loadItemTips(ids.length ? assets : null, ids),
+  const [{ tips, icons: itemIcons }, crafting] = await Promise.all([
+    readItemTips(ids.length ? assets : null, ids),
     readCrafting(ledgerAt?.market ?? null, p.name),
   ]);
   const names = new Map<number, ShownItemName | null>(ids.map((id) => [id, shownItemName(id, shown.agreed, shown.matched?.names, tips.get(id))]));
@@ -339,6 +341,10 @@ export default async function ProfessionPage(props: Props) {
   // The card's catalog stays within its props budget; a cut list is said on the card.
   const cardPlan = chosen ? planCardCatalog(chosen, (id) => spellName(id) ?? `Spell ${id}`, (id) => names.get(id)?.name ?? `Item ${id}`) : null;
   const planItems = cardPlan ? [...new Set([...chosen!.reagents.map((g) => g.itemId), ...cardPlan.catalog.flatMap((r) => [r.itemId, ...r.reagents.map(([i]) => i)])])] : [];
+  const cardIcons = Object.fromEntries([...planItems, ...(chosen?.itemId ? [chosen.itemId] : [])].flatMap(id => {
+    const icon = itemIcons.get(id);
+    return icon ? [[id, icon]] : [];
+  }));
   const offers = chosen && !view.unreachable ? planItems.filter((id) => view.facts.vendorPricesById?.has(id)) : [];
   // A valid realm reaches the card even before a house is picked; ranking needs both.
   const cardMarket = board ? { realm: board.realm.slug, realmName: board.realm.name, house: share.house } : null;
@@ -358,7 +364,7 @@ export default async function ProfessionPage(props: Props) {
     const quality = fileQuality.get(id);
     // A shown name carries its own quality colour; otherwise the game files' quality colours it, as on the item lists.
     const tone = name?.color ? undefined : quality !== undefined && quality !== null && quality <= 5 ? QUALITY_TEXT[qualityOf(quality)] : "text-fg";
-    const icon = iconFile(tips.get(id)?.icon);
+    const icon = iconFile(itemIcons.get(id));
     items[id] = { name: name?.name ?? `Item ${id}`, ...(name?.color ? { color: name.color } : {}), ...(tone ? { tone } : {}), ...(icon ? { icon } : {}), ...(name?.source === "files" ? { files: true as const } : {}) };
   };
   const row = (r: RecipeView): RecipeRow => {
@@ -474,7 +480,7 @@ export default async function ProfessionPage(props: Props) {
             {p.otherSpells > 0 && ` ${plural(p.otherSpells, "other spell")} on the ${p.name} line make and cost nothing and are not listed.`}
           </p>
           {selectedRecipe && <RecipeShopping key={JSON.stringify(share)} recipe={selectedRecipe} outputItem={chosen?.itemId || undefined} initial={share} issues={shareRead.issues.map((i) => i.message)}
-            market={cardMarket} catalog={cardPlan?.catalog ?? []} itemNames={cardPlan?.itemNames ?? {}} vendorOffers={offers} training={training} rankingShown={Boolean(ranking)}
+            market={cardMarket} catalog={cardPlan?.catalog ?? []} itemNames={cardPlan?.itemNames ?? {}} itemIcons={cardIcons} vendorOffers={offers} training={training} rankingShown={Boolean(ranking)}
             catalogTruncated={cardPlan?.truncated ?? false} rootCooldownMs={chosen?.output?.cooldownMs ?? null} />}
           {groups.length > 0 && (
             <FilterBar
