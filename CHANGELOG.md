@@ -844,6 +844,7 @@ A compact tracker below the minimap shows individual profession cooldowns across
 - Click the tracker to expand active timers. It shows each observed recipe separately, including different transmutes. Open a profession window on a character to discover additional cooldown recipes.
 - Drag the tracker to move it. Use Tracker in Everloot's Professions view to show or hide it. Timers, position and visibility are saved locally.
 - Use `/everloot bagcheck` to copy counts from your bags or open bank into the Inventory Value tool when Local inventory snapshots is enabled.
+- In the profession window, move or hide the profit list and see a shorter recipe summary with your paid AH sales over the last 24 hours. Click Details for the price breakdown. Add to shopping list previews what you still need before saving.
 
 Works with WoW: Forever 1.60.1. Live verification of this exact archive is pending.
 

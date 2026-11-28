@@ -829,7 +829,7 @@ T.SetMode('shop')
 local shop = T.panel.shop
 click(shop.sourceButton)
 assert(shop.listName.text:find('Bravo', 1, true) or shop.listName.text:find('this character', 1, true), shop.listName.text)
-assert(shop.empty.shown and shop.empty.text:find('Add materials', 1, true), 'this character has no plan yet')
+assert(shop.empty.shown and shop.empty.text:find('Add to shopping list', 1, true), 'this character has no plan yet')
 click(shop.nextOwner)
 assert(shop.listName.text:find('Alpha', 1, true) and shop.listName.text:find('view only', 1, true), shop.listName.text)
 local r = shop.rows[1]

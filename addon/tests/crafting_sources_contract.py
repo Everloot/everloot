@@ -77,7 +77,10 @@ function panel()
   end
 end
 function hover()
-  panel().scripts.OnEnter(panel())
+  local p = panel()
+  p.scripts.OnLeave(p)
+  p.scripts.OnEnter(p)
+  p.scripts.OnClick(p)
   return table.concat(GameTooltip.lines, '\\n')
 end
 GameTooltip = { lines = {} }
