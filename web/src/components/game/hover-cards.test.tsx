@@ -127,6 +127,30 @@ test("a 503 (storage down) is not kept: no card now, and a hover after a short d
   expect(fetcher).toHaveBeenCalledTimes(4);
 });
 
+test("a profession item keeps its own artwork when the card is missing its icon or unavailable", async () => {
+  const material = link("/database/items/19019");
+  material.dataset.itemPreview = THUNDERFURY.title;
+  material.innerHTML = `<img data-game-icon src="${THUNDERFURY.icon}" alt="">4 × Thunderfury`;
+  let resolveCard!: (response: Response) => void;
+  fetcher.mockReturnValueOnce(new Promise<Response>(resolve => { resolveCard = resolve; }));
+  pointer("pointerover", material.querySelector("img")!);
+  await wait(SHOW_DELAY);
+  expect(card()?.querySelector("img")?.getAttribute("src")).toBe(THUNDERFURY.icon);
+  await act(async () => resolveCard(new Response(JSON.stringify({ card: { ...THUNDERFURY, icon: null } }))));
+  expect(card()?.querySelector("img")?.getAttribute("src")).toBe(THUNDERFURY.icon);
+  expect(card()?.textContent).toContain("Binds when picked up");
+
+  const other = link("/database/items/99999");
+  other.dataset.itemPreview = "Practice Potion";
+  other.innerHTML = '<img data-game-icon src="/practice-potion.webp" alt="">2 × Practice Potion';
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await act(async () => other.focus());
+  await wait(SHOW_DELAY);
+  expect(card()?.querySelector("img")?.getAttribute("src")).toBe("/practice-potion.webp");
+  expect(card()?.textContent).toContain("Practice Potion");
+  expect(card()?.textContent).not.toContain("Thunderfury");
+});
+
 test("keyboard focus shows the card and Escape hides it, with focus left on the link", async () => {
   const a = link("/database/items/19019");
   await act(async () => a.focus());

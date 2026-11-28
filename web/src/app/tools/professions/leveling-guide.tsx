@@ -9,8 +9,10 @@ import { planGuideShopping } from "@/lib/profession-guide-shopping";
 import { planProfessionGuide, type GuideMode, type GuideStep } from "@kb/profession-guide";
 import { formatCopper } from "@kb/profession-path";
 import { GuideMarketControls, useGuideMarket } from "./leveling-guide-market";
-import { SELECT_CLASS } from "./controls";
+import { STACKED_SELECT_CLASS } from "./controls";
 import { realmSlugOf } from "@/lib/crafting-profit";
+import ProfessionItemLink from "./item-link";
+import styles from "./leveling-guide.module.css";
 
 const MODES = {
   materials: "Material cost",
@@ -24,8 +26,11 @@ const EMPTY_MAP = new Map<number, number>();
 const EMPTY_VENDOR: VendorPrices = {};
 const EMPTY_DISENCHANTS: GuideDisenchants = {};
 const NO_RANK_STOPS: readonly ProfessionRankStop[] = [];
+const MIN_SKILL = 1;
+const MAX_SKILL = 300;
+const skillPercent = (skill: number) => (skill - MIN_SKILL) / (MAX_SKILL - MIN_SKILL) * 100;
 
-type Items = Readonly<Record<number, { name: string }>>;
+type Items = Readonly<Record<number, { name: string; icon?: string }>>;
 type Props = {
   profession: string;
   recipes: readonly ProfessionGuideRecipe[];
@@ -36,12 +41,17 @@ type Props = {
   initialRealm?: string;
   initialHouse?: string;
   initialModeled?: boolean;
+  factionIcons?: Readonly<Record<string, string>>;
   vendor?: VendorPrices;
   vendorNpcs?: Readonly<Record<number, number[]>>;
   disenchants?: GuideDisenchants;
   rankStops?: readonly ProfessionRankStop[];
   contextFields?: readonly [string, string][];
 };
+
+function GuideItem({ items, id, count, fallback = `Item ${id}` }: { items: Items; id: number; count?: number; fallback?: string }) {
+  return <ProfessionItemLink id={id} name={items[id]?.name ?? fallback} icon={items[id]?.icon} count={count} />;
+}
 
 function RankStop({ stop, items, during }: { stop: ProfessionRankStop; items: Items; during?: boolean }) {
   const { source } = stop;
@@ -53,9 +63,8 @@ function RankStop({ stop, items, during }: { stop: ProfessionRankStop; items: It
       {source?.kind === "trainer" && <p>From {source.npcIds.slice(0, 3).map((id, index) => <span key={id}>
         {index > 0 && ", "}<Link prefetch={false} className="underline" href={`/database/npcs/${id}`}>trainer {id}</Link>
       </span>)} at skill {source.minimumSkill}{source.minimumLevel ? ` and character level ${source.minimumLevel}` : ""}.</p>}
-      {source?.kind === "book" && <p>Use <Link prefetch={false} className="underline" href={`/database/items/${source.itemId}`}>
-        {items[source.itemId]?.name ?? `training book ${source.itemId}`}
-      </Link> at skill {source.minimumSkill}{source.minimumLevel ? ` and character level ${source.minimumLevel}` : ""}.</p>}
+      {source?.kind === "book" && <p>Use <GuideItem id={source.itemId} items={items} fallback={`training book ${source.itemId}`} />
+        {" "}at skill {source.minimumSkill}{source.minimumLevel ? ` and character level ${source.minimumLevel}` : ""}.</p>}
       {source?.kind === "quest" && <p>Complete {source.questIds.map((id, index) => <span key={id}>
         {index > 0 && " or "}<Link prefetch={false} className="underline" href={`/database/quests/${id}`}>quest {id}</Link>
       </span>)}{source.minimumLevel > 0 && ` at character level ${source.minimumLevel}+`}.
@@ -81,7 +90,7 @@ function StepSource({ recipe, items }: { recipe: ProfessionGuideRecipe; items: I
     </span>
     : <span>Train this recipe with a profession trainer.</span>;
   return source.teachingItemIds.length > 0
-    ? <span>{source.kind === "teaching-item" ? "Learn from" : "Possible teaching item"} {source.teachingItemIds.map((id, i) => <span key={id}>{i > 0 && ", "}<Link prefetch={false} className="underline underline-offset-4" href={`/database/items/${id}`}>{items[id]?.name ?? `Item ${id}`}</Link></span>)}</span>
+    ? <span>{source.kind === "teaching-item" ? "Learn from" : "Possible teaching item"} {source.teachingItemIds.map((id, i) => <Fragment key={id}>{i > 0 && ", "}<GuideItem id={id} items={items} /></Fragment>)}</span>
     : <span>Check your spellbook. The learning source is unrecorded.</span>;
 }
 
@@ -102,10 +111,14 @@ function StepDetails({ step, recipe, items, exclude }: StepProps) {
       {recipe && <p className="text-meta text-fg-2"><StepSource recipe={recipe} items={items} />
         {step.trainingCopper !== undefined && ` · Training ${step.trainingCopper === null ? "price unrecorded" : money(step.trainingCopper)}`}
       </p>}
+      {recipe?.output && <p>Produces <GuideItem id={recipe.output.itemId} items={items} />.</p>}
+      {Boolean(recipe?.reagents.length) && <p>Materials per craft {recipe?.reagents.map(({ itemId, count }, index) =>
+        <Fragment key={itemId}>{index > 0 && ", "}<GuideItem id={itemId} count={count} items={items} /></Fragment>)}</p>}
       {recipe?.focusId && <p className="text-meta text-fg-2">Requires a crafting station. Check the recipe before traveling.</p>}
-      {Boolean(recipe?.toolIds?.length || recipe?.toolCategoryIds?.length) && <p className="text-meta text-fg-2">Requires a crafting tool. {recipe?.toolIds?.map(id => <Link key={id} prefetch={false} className="mr-2 underline" href={`/database/items/${id}`}>{items[id]?.name ?? `Tool ${id}`}</Link>)}</p>}
+      {Boolean(recipe?.toolIds?.length || recipe?.toolCategoryIds?.length) && <p className="text-meta text-fg-2">Requires a crafting tool. {recipe?.toolIds?.map((id, index) =>
+        <Fragment key={id}>{index > 0 && ", "}<GuideItem id={id} items={items} fallback={`Tool ${id}`} /></Fragment>)}</p>}
       {Boolean(recipe?.unlockReagents?.length) && <p className="text-meta text-fg-2">One-time unlock materials: {recipe?.unlockReagents?.map(({ itemId, count }, index) =>
-        <span key={itemId}>{index > 0 && ", "}{count} × <Link prefetch={false} className="underline" href={`/database/items/${itemId}`}>{items[itemId]?.name ?? `Item ${itemId}`}</Link></span>)}</p>}
+        <Fragment key={itemId}>{index > 0 && ", "}<GuideItem id={itemId} count={count} items={items} /></Fragment>)}</p>}
       {step.alternatives.length > 0 && <>
         <p>Other recipes for this range</p>
         <ul className="ml-4 list-disc">
@@ -135,7 +148,7 @@ function StepRow({ stops, ...props }: StepProps & { stops: readonly ProfessionRa
 
 export default function LevelingGuide({
   profession, recipes, items, from, to, initialMode = "materials", initialRealm = "", initialHouse = "", initialModeled = true,
-  vendor = EMPTY_VENDOR, vendorNpcs = {}, disenchants = EMPTY_DISENCHANTS, rankStops = NO_RANK_STOPS, contextFields,
+  vendor = EMPTY_VENDOR, vendorNpcs = {}, disenchants = EMPTY_DISENCHANTS, rankStops = NO_RANK_STOPS, contextFields, factionIcons,
 }: Props) {
   const [inputs, setInputs] = useState({ from: String(from), to: String(to) });
   const [validRange, setValidRange] = useState({ fromSkill: from, toSkill: to });
@@ -144,7 +157,8 @@ export default function LevelingGuide({
   const [modeled, setModeled] = useState(initialModeled);
   const [makeIfCheaper, setMakeIfCheaper] = useState(false);
   const [excluded, setExcluded] = useState<number[]>([]);
-  const validInput = (start: number, end: number) => Number.isInteger(start) && Number.isInteger(end) && start >= 1 && end <= 300 && start < end;
+  const validInput = (start: number, end: number) => Number.isInteger(start) && Number.isInteger(end) && start >= MIN_SKILL && end <= MAX_SKILL && start < end;
+  const invalidDraft = !validInput(Number(inputs.from), Number(inputs.to));
   const rankRequirements = useMemo(() => rankStops.flatMap(stop =>
     stop.cap >= range.fromSkill && stop.cap < range.toSkill && stop.source?.kind === "quest"
       ? [{ beforeSkill: stop.cap, reagents: stop.source.requirements }] : []), [rankStops, range]);
@@ -192,6 +206,13 @@ export default function LevelingGuide({
     if (validInput(fromSkill, toSkill)) setValidRange({ fromSkill, toSkill });
   }
 
+  function moveHandle(field: "from" | "to", value: number) {
+    const fromSkill = field === "from" ? Math.min(value, validRange.toSkill - 1) : validRange.fromSkill;
+    const toSkill = field === "to" ? Math.max(value, validRange.fromSkill + 1) : validRange.toSkill;
+    setInputs({ from: String(fromSkill), to: String(toSkill) });
+    setValidRange({ fromSkill, toSkill });
+  }
+
   useEffect(() => {
     const url = new URL(window.location.href);
     if (range.fromSkill !== from || range.toSkill !== to || url.searchParams.has("from") || url.searchParams.has("to")) {
@@ -203,13 +224,13 @@ export default function LevelingGuide({
     if (market.markets) {
       if (market.realm) url.searchParams.set("realm", realmSlugOf(market.realm));
       else url.searchParams.delete("realm");
-      if (market.house) url.searchParams.set("house", market.house.toLowerCase());
+      if (market.faction) url.searchParams.set("house", market.faction.toLowerCase());
       else url.searchParams.delete("house");
     }
     if (modeled) url.searchParams.delete("estimate");
     else url.searchParams.set("estimate", "0");
     if (url.href !== window.location.href) window.history.replaceState(null, "", url.href);
-  }, [range, from, to, mode, market.markets, market.realm, market.house, modeled]);
+  }, [range, from, to, mode, market.markets, market.realm, market.faction, modeled]);
 
   const pricedSteps = plan.steps.filter(step => step.expectedCopper !== null).length;
   const trainingStops = rankStops.filter(stop => stop.cap >= range.fromSkill && stop.cap < range.toSkill);
@@ -218,21 +239,37 @@ export default function LevelingGuide({
   return <section aria-labelledby="prof-path" className="space-y-4">
     <h2 id="prof-path" className="sr-only">{profession} leveling guide</h2>
     <Card className="space-y-3">
-      <form method="get" onSubmit={event => event.preventDefault()} className="flex flex-wrap items-end gap-3">
+      <form method="get" onSubmit={event => event.preventDefault()} className="grid grid-cols-2 items-end gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)_7rem]">
         {contextFields?.map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
         <label className="grid gap-1 text-cell text-fg-2">Current skill
-          <Input className="w-24" name="from" type="number" min={1} max={299} step={1} inputMode="numeric" value={inputs.from} onChange={event => changeSkill("from", event.target.value)} />
+          <Input className="w-full font-mono tabular-nums" name="from" type="number" min={MIN_SKILL} max={MAX_SKILL - 1} step={1} inputMode="numeric" value={inputs.from} onChange={event => changeSkill("from", event.target.value)} />
         </label>
-        <label className="grid gap-1 text-cell text-fg-2">Target skill
-          <Input className="w-24" name="to" type="number" min={2} max={300} step={1} inputMode="numeric" value={inputs.to} onChange={event => changeSkill("to", event.target.value)} />
+        <label className="grid gap-1 text-cell text-fg-2 sm:col-start-3 sm:row-start-1">Target skill
+          <Input className="w-full font-mono tabular-nums" name="to" type="number" min={MIN_SKILL + 1} max={MAX_SKILL} step={1} inputMode="numeric" value={inputs.to} onChange={event => changeSkill("to", event.target.value)} />
         </label>
-        {plan.steps.length > 0 && <a className="btn btn-primary xl:hidden" href="#shopping-list">Shopping list</a>}
-        {!validInput(Number(inputs.from), Number(inputs.to)) && <p role="status" className="w-full text-meta text-fg-2">Enter whole skills from 1 to 300, with the target above your current skill.</p>}
+        <div className="col-span-full min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+          <div className={`${styles.range} ${validRange.toSkill - validRange.fromSkill < 32 ? styles.close : ""}`}>
+            <div aria-hidden="true" className={styles.rail}>
+              <span className={styles.fill} style={{
+                insetInlineStart: `${skillPercent(validRange.fromSkill)}%`,
+                insetInlineEnd: `${100 - skillPercent(validRange.toSkill)}%`,
+              }} />
+            </div>
+            <input aria-label="Current skill slider" className={styles.thumb}
+              type="range" min={MIN_SKILL} max={MAX_SKILL} value={validRange.fromSkill}
+              onChange={event => moveHandle("from", event.currentTarget.valueAsNumber)} />
+            <input aria-label="Target skill slider" className={`${styles.thumb} ${styles.target}`}
+              type="range" min={MIN_SKILL} max={MAX_SKILL} value={validRange.toSkill}
+              onChange={event => moveHandle("to", event.currentTarget.valueAsNumber)} />
+          </div>
+        </div>
+        {invalidDraft && <p role="status" className="col-span-full text-meta text-fg-2">Enter whole skills from 1 to 300, with the target above your current skill.</p>}
+        {plan.steps.length > 0 && <a className="btn btn-primary col-span-full justify-self-start xl:hidden" href="#shopping-list">Shopping list</a>}
       </form>
       <div className="flex flex-wrap items-start gap-3">
-        <GuideMarketControls state={market} />
-        <label className="text-cell text-fg-2">Pricing mode
-          <select className={SELECT_CLASS} value={mode} onChange={event => setMode(event.target.value as GuideMode)}>
+        <GuideMarketControls state={market} factionIcons={factionIcons} />
+        <label className="grid min-w-0 gap-1 text-cell text-fg-2">Pricing mode
+          <select className={STACKED_SELECT_CLASS} value={mode} onChange={event => setMode(event.target.value as GuideMode)}>
             {Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
@@ -292,7 +329,7 @@ export default function LevelingGuide({
         {materials.length === 0 && <p className="text-cell text-fg-2">No materials to buy for this route.</p>}
         {materials.length > 0 && <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           {materials.map(row => <li key={row.itemId} className="break-words text-cell">
-            <Link prefetch={false} className="underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/database/items/${row.itemId}`}>{row.count} × {row.name}</Link>
+            <ProfessionItemLink id={row.itemId} name={row.name} icon={items[row.itemId]?.icon} count={row.count} />
             <span className="text-meta text-fg-2"> · {row.unit === null ? "price unknown" : `${money(row.count * row.unit)} (${row.source})`}</span>
             {row.source === "vendor" && vendorNpcs[row.itemId]?.[0] && <Link prefetch={false} className="ml-2 text-meta underline underline-offset-4"
               href={`/database/npcs/${vendorNpcs[row.itemId]![0]}`}>Vendor location</Link>}
