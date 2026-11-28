@@ -26,10 +26,16 @@ vi.mock("@/lib/rollup-compute", async (importOriginal) => {
 vi.mock("@/lib/game-assets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/game-assets")>()),
   loadSiteAssets: async () => null,
-  loadItemNames: async () => ({ version: "1.60.1.70707", wiki: { name: "Warcraft Wiki", url: "" }, names: new Map([[2454, { name: "Elixir of Minor Strength", color: "#ffffff", wikiPage: null, source: "files" as const }]]) }),
-  loadItemTips: async (_assets: unknown, ids: readonly number[]) => new Map(ids.map((id) => [id, {
-    name: `Tip ${id}`, color: "#1eff00", quality: "Uncommon", icon: `https://icons.test/${id}.jpg`, lines: [`Tip line ${id}`], partial: false, why: [], label: "", level: 0, required: 0, binding: 0,
-  }])),
+  loadItemNames: async () => ({ version: "1.60.1.70707", wiki: { name: "Warcraft Wiki", url: "" }, names: new Map([
+    [2454, { name: "Elixir of Minor Strength", color: "#ffffff", wikiPage: null, source: "files" as const }],
+    [2320, { name: "Coarse Thread", color: "#ffffff", wikiPage: null, source: "files" as const }],
+  ]) }),
+  readItemTips: async (_assets: unknown, ids: readonly number[]) => ({
+    tips: new Map(ids.filter(id => id !== 2454).map(id => [id, {
+      name: `Tip ${id}`, color: "#1eff00", quality: "Uncommon", icon: `https://icons.test/${id}.jpg`, lines: [`Tip line ${id}`], partial: false, why: [], label: "", level: 0, required: 0, binding: 0,
+    }])),
+    icons: new Map(ids.map(id => [id, `https://icons.test/${id}.jpg`])),
+  }),
   loadSpellNames: async () => ({ version: "1.60.1.70707", names: new Map([[2329, "Elixir of Minor Strength"]]) }),
 }));
 vi.mock("next/link", () => ({
@@ -88,6 +94,7 @@ test("the default planner renders its route and shopping list without reading ei
   const html = await render("tailoring", range);
   expect(html).toContain("Tailoring leveling guide");
   expect(html).toContain("Copy shopping list");
+  expect(html).toMatch(/href="\/database\/items\/2320"[^>]*><img[^>]*src="https:\/\/icons.test\/2320.jpg"/);
   expect(html).toContain('href="/tools/professions/tailoring?from=1&amp;to=150&amp;realm=CAMWOW+US1+Realm+4+PvP&amp;house=Horde&amp;view=reference" data-prefetch="false"');
   expect(html).not.toContain('id="prof-recipes"');
   expect(html).not.toContain('id="ahledger-margins"');
@@ -100,6 +107,12 @@ test("the default planner renders its route and shopping list without reading ei
   expect(reference).not.toContain("Copy shopping list");
   expect(reference).toContain('href="/tools/professions/tailoring?from=1&amp;to=150&amp;realm=CAMWOW+US1+Realm+4+PvP&amp;house=Horde"');
   expect(Buffer.byteLength(html)).toBeLessThan(Buffer.byteLength(reference));
+});
+
+test("a recipe card shows the exact icon for an output with artwork but no full tooltip", async () => {
+  store.loadCorpus.mockResolvedValue(empty);
+  const html = await renderReference("alchemy", { recipe: "2329" });
+  expect(html).toMatch(/href="\/database\/items\/2454"[^>]*><img[^>]*src="https:\/\/icons.test\/2454.jpg"/);
 });
 
 test("a recipe row opens a shareable one-recipe shopping plan with the original filters", async () => {

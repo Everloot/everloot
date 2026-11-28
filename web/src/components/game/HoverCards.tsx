@@ -138,6 +138,8 @@ export default function HoverCards() {
       close();
       const key = cardKey(anchor);
       if (!key) return;
+      const previewName = key.startsWith("item/") ? anchor.dataset.itemPreview : undefined;
+      const previewIcon = previewName ? anchor.querySelector("img[data-game-icon]")?.getAttribute("src") : null;
       const described = anchor.getAttribute("aria-describedby");
       const mine: NonNullable<typeof current> = { anchor, described, keyboard: x === null };
       const show = (card: CardContent) => {
@@ -146,9 +148,10 @@ export default function HoverCards() {
         setOpen({ anchor, x, card });
       };
       mine.timer = setTimeout(() => {
-        // A card this visit already has shows at once, and a 404 shows nothing; otherwise the card when it arrives.
+        // A profession link already has its exact artwork. Show it while the rest of the card loads.
+        if (previewName && previewIcon) show({ title: previewName, icon: previewIcon, lines: [], foot: null });
         void cardFor(key).then((card) => {
-          if (current === mine && card) show(card);
+          if (card) show(!card.icon && previewIcon ? { ...card, icon: previewIcon } : card);
         });
       }, SHOW_DELAY);
       current = mine;
