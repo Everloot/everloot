@@ -31,15 +31,15 @@ export default function ProfessionViewTabs({ path, reference, initialQuery, refe
   const referenceQuery = new URLSearchParams(current);
   referenceQuery.set("view", "reference");
   return (
-    <nav aria-label="Profession view" className="flex flex-wrap gap-2">
-      {professions && <select aria-label="Profession" className={SELECT_CLASS} value={professions.find(option => option.path.split("?")[0] === path)?.path}
+    <nav aria-label="Profession view" className={professions ? "grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 sm:flex" : "flex flex-wrap gap-2"}>
+      {professions && <select aria-label="Profession" className={`${SELECT_CLASS} !ml-0 min-w-0`} value={professions.find(option => option.path.split("?")[0] === path)?.path}
         onChange={event => router.push(event.target.value)}>
         {professions.map(option => <option key={option.path} value={option.path}>{option.label}</option>)}
       </select>}
-      <Link href={plan.size ? `${path}?${plan}` : path} prefetch={false} aria-current={reference ? undefined : "page"} className={reference ? "btn" : "btn btn-primary"}>
+      <Link href={plan.size ? `${path}?${plan}` : path} prefetch={false} aria-current={reference ? undefined : "page"} className={`btn !px-3 sm:!px-5 ${reference ? "" : "btn-primary"}`}>
         Plan
       </Link>
-      <Link href={`${path}?${referenceQuery}`} prefetch={false} aria-current={reference ? "page" : undefined} className={reference ? "btn btn-primary" : "btn"}>
+      <Link href={`${path}?${referenceQuery}`} prefetch={false} aria-current={reference ? "page" : undefined} className={`btn !px-3 sm:!px-5 ${reference ? "btn-primary" : ""}`}>
         Reference
       </Link>
     </nav>

@@ -32,7 +32,9 @@ test("updates the route and shareable URL as skill changes while keeping the las
     expect(host.textContent).not.toContain("Copy for Everloot");
     expect(host.textContent).not.toContain("Plan route");
     expect(host.querySelector('a[href="/database/npcs/12"]')).toBeNull();
-    const details = [...host.querySelectorAll("details")].find(node => node.textContent === "Recipe details")!;
+    const details = [...host.querySelectorAll("details")].find(node => node.querySelector("summary")?.textContent?.startsWith("Recipe details"))!;
+    expect(details.querySelector("summary")?.textContent).toContain("Trainer");
+    expect(details.closest("li")?.querySelector("img")?.getAttribute("src")).toBe("/practice-potion.webp");
     await act(async () => { details.open = true; details.dispatchEvent(new Event("toggle")); });
     expect(host.querySelector('a[href="/database/npcs/12"]')).not.toBeNull();
     expect(details.querySelector('a[href="/database/items/13"] img')?.getAttribute("src")).toBe("/practice-potion.webp");

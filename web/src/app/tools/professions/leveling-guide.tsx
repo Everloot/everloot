@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "@/components/Link";
+import GameIcon from "@/components/game/GameIcon";
 import { Fragment, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Card, CopyButton, Input } from "@/components/ui";
 import type { ProfessionGuideRecipe, ProfessionRankStop } from "@/lib/profession-guide-data";
@@ -20,6 +21,13 @@ const MODES = {
   auction: "After auction resale",
   disenchant: "After disenchanting",
 } satisfies Record<GuideMode, string>;
+const SOURCES = {
+  starter: "Starter",
+  trainer: "Trainer",
+  quest: "Quest",
+  "teaching-item": "Recipe item",
+  observed: "Observed",
+} satisfies Record<ProfessionGuideRecipe["source"]["kind"], string>;
 const money = (copper: number) => `${copper < 0 ? "−" : ""}${formatCopper(Math.round(Math.abs(copper)))}`;
 const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 1 });
 const EMPTY_MAP = new Map<number, number>();
@@ -35,6 +43,7 @@ type Props = {
   profession: string;
   recipes: readonly ProfessionGuideRecipe[];
   items: Items;
+  recipeIcons?: Readonly<Record<number, string>>;
   from: number;
   to: number;
   initialMode?: GuideMode;
@@ -94,10 +103,12 @@ function StepSource({ recipe, items }: { recipe: ProfessionGuideRecipe; items: I
     : <span>Check your spellbook. The learning source is unrecorded.</span>;
 }
 
-function GuideDetails({ label, children }: { label: string; children: ReactNode }) {
+function GuideDetails({ label, source, children }: { label: string; source?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="w-fit cursor-pointer py-1 text-cell text-fg-2">{label}</summary>
+    <summary className="w-fit cursor-pointer py-1 text-cell text-fg-2">
+      {label}{source && <span className="ml-2 text-meta">· {source}</span>}
+    </summary>
     {open && <div className="mt-2 space-y-2">{children}</div>}
   </details>;
 }
@@ -133,21 +144,25 @@ function StepDetails({ step, recipe, items, exclude }: StepProps) {
   </div>;
 }
 
-function StepRow({ stops, ...props }: StepProps & { stops: readonly ProfessionRankStop[] }) {
-  const { step } = props;
-  return <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 border-b border-line py-3 last:border-b-0 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto]">
+function StepRow({ stops, icon, ...props }: StepProps & { stops: readonly ProfessionRankStop[]; icon?: string }) {
+  const { step, recipe } = props;
+  const artwork = (recipe?.output && props.items[recipe.output.itemId]?.icon) || icon;
+  return <li className="grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1 border-b border-line py-2 last:border-b-0 sm:grid-cols-[4.75rem_minmax(0,1fr)_auto] sm:gap-x-3">
     <span className="font-mono text-cell tabular-nums text-fg-2">{step.fromSkill}–{step.toSkill}</span>
-    <div className="min-w-0 break-words">
-      <p className="font-medium text-fg"><span className="font-mono tabular-nums">{step.plannedCrafts} ×</span> <Link className="underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/database/spells/${step.recipeId}`}>{step.recipeName}</Link></p>
-      {stops.map(stop => <RankStop key={stop.cap} stop={stop} items={props.items} during />)}
-      <GuideDetails label="Recipe details"><StepDetails {...props} /></GuideDetails>
+    <div className="flex min-w-0 items-start gap-2">
+      {artwork && <GameIcon src={artwork} size={28} />}
+      <div className="min-w-0 break-words">
+        <p className="font-medium text-fg"><span className="whitespace-nowrap font-mono text-cell tabular-nums text-fg-2">{step.plannedCrafts} ×</span> <Link className="underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/database/spells/${step.recipeId}`}>{step.recipeName}</Link></p>
+        <GuideDetails label="Recipe details" source={recipe && SOURCES[recipe.source.kind]}><StepDetails {...props} /></GuideDetails>
+        {stops.map(stop => <RankStop key={stop.cap} stop={stop} items={props.items} during />)}
+      </div>
     </div>
     {step.expectedCopper !== null && <span className="col-start-2 font-mono text-cell tabular-nums text-fg-2 sm:col-start-auto sm:text-right">{money(step.expectedCopper)}</span>}
   </li>;
 }
 
 export default function LevelingGuide({
-  profession, recipes, items, from, to, initialMode = "materials", initialRealm = "", initialHouse = "", initialModeled = true,
+  profession, recipes, items, recipeIcons, from, to, initialMode = "materials", initialRealm = "", initialHouse = "", initialModeled = true,
   vendor = EMPTY_VENDOR, vendorNpcs = {}, disenchants = EMPTY_DISENCHANTS, rankStops = NO_RANK_STOPS, contextFields, factionIcons,
 }: Props) {
   const [inputs, setInputs] = useState({ from: String(from), to: String(to) });
@@ -234,21 +249,22 @@ export default function LevelingGuide({
 
   const pricedSteps = plan.steps.filter(step => step.expectedCopper !== null).length;
   const trainingStops = rankStops.filter(stop => stop.cap >= range.fromSkill && stop.cap < range.toSkill);
+  const skillSpan = validRange.toSkill - validRange.fromSkill;
   const rows = [...plan.steps.map(step => ({ ...step, kind: "step" as const })), ...plan.gaps.map(gap => ({ ...gap, kind: "gap" as const }))]
     .sort((a, b) => a.fromSkill - b.fromSkill);
   return <section aria-labelledby="prof-path" className="space-y-4">
     <h2 id="prof-path" className="sr-only">{profession} leveling guide</h2>
-    <Card className="space-y-3">
-      <form method="get" onSubmit={event => event.preventDefault()} className="grid grid-cols-2 items-end gap-x-4 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)_7rem]">
+    <Card padding="custom" className="px-3 pt-2 sm:px-4">
+      <form method="get" onSubmit={event => event.preventDefault()} className="grid grid-cols-[3.75rem_minmax(0,1fr)_3.75rem] items-end gap-x-2 gap-y-1 pb-2 sm:grid-cols-[6rem_minmax(0,1fr)_6rem] sm:gap-x-4">
         {contextFields?.map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
-        <label className="grid gap-1 text-cell text-fg-2">Current skill
-          <Input className="w-full font-mono tabular-nums" name="from" type="number" min={MIN_SKILL} max={MAX_SKILL - 1} step={1} inputMode="numeric" value={inputs.from} onChange={event => changeSkill("from", event.target.value)} />
+        <label className="grid gap-1 text-meta text-fg-2">Current
+          <Input className="w-full !px-1 text-center font-mono tabular-nums" aria-label="Current skill" name="from" type="number" min={MIN_SKILL} max={MAX_SKILL - 1} step={1} inputMode="numeric" value={inputs.from} onChange={event => changeSkill("from", event.target.value)} />
         </label>
-        <label className="grid gap-1 text-cell text-fg-2 sm:col-start-3 sm:row-start-1">Target skill
-          <Input className="w-full font-mono tabular-nums" name="to" type="number" min={MIN_SKILL + 1} max={MAX_SKILL} step={1} inputMode="numeric" value={inputs.to} onChange={event => changeSkill("to", event.target.value)} />
+        <label className="col-start-3 row-start-1 grid gap-1 text-meta text-fg-2">Target
+          <Input className="w-full !px-1 text-center font-mono tabular-nums" aria-label="Target skill" name="to" type="number" min={MIN_SKILL + 1} max={MAX_SKILL} step={1} inputMode="numeric" value={inputs.to} onChange={event => changeSkill("to", event.target.value)} />
         </label>
-        <div className="col-span-full min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
-          <div className={`${styles.range} ${validRange.toSkill - validRange.fromSkill < 32 ? styles.close : ""}`}>
+        <div className="col-start-2 row-start-1 min-w-0">
+          <div className={`${styles.range} ${skillSpan < 32 ? styles.close : skillSpan < 90 ? styles.narrow : ""}`}>
             <div aria-hidden="true" className={styles.rail}>
               <span className={styles.fill} style={{
                 insetInlineStart: `${skillPercent(validRange.fromSkill)}%`,
@@ -264,35 +280,40 @@ export default function LevelingGuide({
           </div>
         </div>
         {invalidDraft && <p role="status" className="col-span-full text-meta text-fg-2">Enter whole skills from 1 to 300, with the target above your current skill.</p>}
-        {plan.steps.length > 0 && <a className="btn btn-primary col-span-full justify-self-start xl:hidden" href="#shopping-list">Shopping list</a>}
       </form>
-      <div className="flex flex-wrap items-start gap-3">
-        <GuideMarketControls state={market} factionIcons={factionIcons} />
-        <label className="grid min-w-0 gap-1 text-cell text-fg-2">Pricing mode
-          <select className={STACKED_SELECT_CLASS} value={mode} onChange={event => setMode(event.target.value as GuideMode)}>
-            {Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-      </div>
-      <GuideDetails label="Planning options">
-        {recipes.some(recipe => recipe.windows.some(window => window.evidence === "modeled")) && <div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-cell text-fg">
-            <input type="checkbox" checked={modeled} onChange={event => setModeled(event.target.checked)} aria-describedby="guide-estimate-note" />
-            Include estimated yellow and green skill-ups
-          </label>
-          <p id="guide-estimate-note" className="text-meta text-fg-2">Chance falls from 100% at yellow to 0% at grey in the Classic model. This is an estimate for Forever.</p>
-        </div>}
-        {market.market && <label className="flex cursor-pointer items-center gap-2 text-cell text-fg">
-          <input type="checkbox" checked={makeIfCheaper} onChange={event => setMakeIfCheaper(event.target.checked)} />
-          Make cheaper intermediate materials
-        </label>}
-        {mode !== "materials" && <p className="text-meta text-fg-2">Net costs assume direct reagent purchases and resale or disenchanting of all output. The shopping list accounts for materials you keep. Recovery modes skip modeled chances under 10%.</p>}
-      </GuideDetails>
+      <details className="border-t border-line">
+        <summary className="min-h-11 cursor-pointer py-3 text-cell font-medium text-fg">
+          Prices &amp; options {market.house && <span className="ml-2 text-meta font-normal text-fg-2">{market.house}</span>}
+        </summary>
+        <div className="space-y-3 pb-3">
+          <div className="flex flex-wrap items-start gap-3">
+            <GuideMarketControls state={market} factionIcons={factionIcons} />
+            <label className="grid min-w-0 gap-1 text-cell text-fg-2">Pricing mode
+              <select className={STACKED_SELECT_CLASS} value={mode} onChange={event => setMode(event.target.value as GuideMode)}>
+                {Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+          {recipes.some(recipe => recipe.windows.some(window => window.evidence === "modeled")) && <div>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-cell text-fg">
+              <input type="checkbox" checked={modeled} onChange={event => setModeled(event.target.checked)} aria-describedby="guide-estimate-note" />
+              Include estimated yellow and green skill-ups
+            </label>
+            <p id="guide-estimate-note" className="text-meta text-fg-2">Chance falls from 100% at yellow to 0% at grey in the Classic model. This is an estimate for Forever.</p>
+          </div>}
+          {market.market && <label className="flex cursor-pointer items-center gap-2 text-cell text-fg">
+            <input type="checkbox" checked={makeIfCheaper} onChange={event => setMakeIfCheaper(event.target.checked)} />
+            Make cheaper intermediate materials
+          </label>}
+          {mode !== "materials" && <p className="text-meta text-fg-2">Net costs assume direct reagent purchases and resale or disenchanting of all output. The shopping list accounts for materials you keep. Recovery modes skip modeled chances under 10%.</p>}
+        </div>
+      </details>
     </Card>
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <Card className="space-y-2">
-        <div className="flex flex-wrap justify-between gap-x-6 gap-y-2">
+      <Card padding="custom" className="space-y-2 p-3 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h3 className="text-lg font-semibold text-fg">Skill {range.fromSkill}–{range.toSkill}</h3>
+          {plan.steps.length > 0 && <a className="btn btn-primary !px-3 xl:hidden" href="#shopping-list">Shopping list</a>}
           {excluded.length > 0 && <button type="button" className="btn" onClick={() => setExcluded([])}>Restore skipped recipes ({excluded.length})</button>}
           <span className="text-cell text-fg-2" role="status">{plan.expectedCopper === null
             ? pricedSteps ? `Known crafting subtotal ${money(plan.knownExpectedCopper)} · incomplete` : "Price estimate unavailable"
@@ -316,7 +337,7 @@ export default function LevelingGuide({
             </li>;
             return <Fragment key={step.fromSkill}>
               {stops.filter(stop => stop.cap === step.fromSkill).map(stop => <li key={stop.cap} className="border-b border-line py-3"><RankStop stop={stop} items={items} /></li>)}
-              <StepRow step={step} recipe={byId.get(step.recipeId)} items={items} stops={stops.filter(stop => stop.cap > step.fromSkill)} exclude={() => setExcluded(previous => [...previous, step.recipeId])} />
+              <StepRow step={step} recipe={byId.get(step.recipeId)} icon={recipeIcons?.[step.recipeId]} items={items} stops={stops.filter(stop => stop.cap > step.fromSkill)} exclude={() => setExcluded(previous => [...previous, step.recipeId])} />
             </Fragment>;
           })}
         </ol>
@@ -327,20 +348,23 @@ export default function LevelingGuide({
           <CopyButton text={shoppingText} label="Copy shopping list" />
         </div>
         {materials.length === 0 && <p className="text-cell text-fg-2">No materials to buy for this route.</p>}
-        {materials.length > 0 && <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        {materials.length > 0 && <ul className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
           {materials.map(row => <li key={row.itemId} className="break-words text-cell">
             <ProfessionItemLink id={row.itemId} name={row.name} icon={items[row.itemId]?.icon} count={row.count} />
-            <span className="text-meta text-fg-2"> · {row.unit === null ? "price unknown" : `${money(row.count * row.unit)} (${row.source})`}</span>
+            {row.unit !== null && <span className="text-meta text-fg-2"> · {money(row.count * row.unit)} ({row.source})</span>}
             {row.source === "vendor" && vendorNpcs[row.itemId]?.[0] && <Link prefetch={false} className="ml-2 text-meta underline underline-offset-4"
               href={`/database/npcs/${vendorNpcs[row.itemId]![0]}`}>Vendor location</Link>}
           </li>)}
         </ul>}
         {shopping.copper !== null && materials.length > 0 && <p className="text-cell text-fg-2">Estimated purchases {money(shopping.copper)}</p>}
         {shopping.copper === null && materials.some(row => row.unit !== null) && <p className="text-cell text-fg-2">Known purchase subtotal {money(shopping.knownCopper)} · incomplete</p>}
+        {materials.length > 0 && materials.every(row => row.unit === null) && <p className="text-cell text-fg-2">Material prices are unavailable for this plan.</p>}
         {shopping.crafts.length > 0 && <div className="space-y-1">
           <h4 className="font-medium">Make before continuing</h4>
           <ol className="ml-4 list-decimal text-cell text-fg-2">
-            {shopping.crafts.map((craft, index) => <li key={`${craft.recipeId}-${craft.beforeSkill}-${index}`}>{craft.crafts} × {craft.recipeName} before the step at skill {craft.beforeSkill}</li>)}
+            {shopping.crafts.map((craft, index) => <li key={`${craft.recipeId}-${craft.beforeSkill}-${index}`}>
+              {craft.outputCount} × <GuideItem id={craft.itemId} items={items} fallback={craft.recipeName} /> before skill {craft.beforeSkill} ({craft.crafts} {craft.crafts === 1 ? "craft" : "crafts"})
+            </li>)}
           </ol>
           <p className="text-meta text-fg-2">Update your skill if these extra crafts grant skill points.</p>
         </div>}
