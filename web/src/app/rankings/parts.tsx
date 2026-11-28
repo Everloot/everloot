@@ -1,21 +1,26 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { Card, DataTable, EmptyState, Explainer, type Column } from "@/components/ui";
-import { CLASS_BG, CLASS_FILL, CLASS_STROKE, classColour } from "@/components/ui/class-colour";
+import { CLASS_BG, classColour } from "@/components/ui/class-colour";
+import CensusRoundingNote from "@/components/CensusRoundingNote";
 import { guildsOn } from "@/lib/guild-switch";
 import { ARMORY_BOARDS, ARMORY_METRICS, armoryBoardPath, armoryOn } from "@/lib/armory";
 import { CENSUS_MIN_CHARACTERS, CENSUS_MIN_INSTALLS, CENSUS_MIN_REPORTERS, CENSUS_ROUND_TO, HIDDEN_LABEL } from "@kb/census";
 import type { CensusCount, Faction } from "@kb/census";
 import {
   COLLECTING_LINE, HUB_ROWS, RAIL_GROUPS, START_LINE, censusHrefOf, rankingPath,
-  type Change, type ChartSeries, type HubMetrics, type Mover, type RankRow, type RankingView, type RankingWeek,
+  type Change, type ChartSeries, type HubMetrics, type Mover, type RankRow, type RankingSlug, type RankingView, type RankingWeek,
 } from "@/lib/rankings";
+import { StackedWeeksChart, WeeklyLinesChart, WeeklyTotalsChart } from "./charts";
+import { nameOf, number, percent, seriesMarks, stroke, weekLabel, weekTick } from "./chart-words";
+import { utcDay } from "@/lib/time";
 
+export { percent, weekLabel };
 export const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
-const number = (n: number) => n.toLocaleString("en-US");
-/** A share of the shown total, both rounded already; a whole percent claims no more than the counts do. */
-export const percent = (share: number) => `${Math.round(share * 100)}%`;
-export const weekLabel = (w: RankingWeek) => (w.current ? `This week so far (from ${w.start})` : `Week of ${w.start}`);
+
+/** What a ranking's rows are, as its tables' first column header. */
+export type RankNoun = "Class" | "Race" | "Faction";
+export const RANK_NOUN: Record<RankingSlug, RankNoun> = { classes: "Class", races: "Race", factions: "Faction" };
 
 /**
  * The list of rankings: a rail on wide screens, a bar of links that scrolls sideways on a phone. Plain links,
@@ -124,11 +129,11 @@ export function ShareBar({ share, classToken, className = "" }: { share: number;
  * The ranked rows: rank, change against last week, the colour mark, name, faction, count, share and the data's
  * date. With `hrefOf`, each name links to the census filtered to that row.
  */
-export function RankTable({ rows, caption, showChange, asOf, hrefOf }: { rows: RankRow[]; caption: string; showChange: boolean; asOf: string; hrefOf?: (r: RankRow) => string }) {
+export function RankTable({ rows, caption, showChange, asOf, hrefOf, noun }: { rows: RankRow[]; caption: string; showChange: boolean; asOf: string; hrefOf?: (r: RankRow) => string; noun: RankNoun }) {
   const showSub = rows.some((r) => r.sub);
   const columns: Column<RankRow>[] = [
     {
-      key: "name", header: "Name",
+      key: "name", header: noun,
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-2">
           <span className="w-6 shrink-0 text-right font-mono tabular-nums text-muted">{r.rank ?? "—"}</span>
@@ -149,7 +154,7 @@ export function RankTable({ rows, caption, showChange, asOf, hrefOf }: { rows: R
         </span>
       ),
     },
-    { key: "date", header: "Data to", numeric: true, cell: () => asOf.slice(0, 10) },
+    { key: "date", header: "Data to", numeric: true, cell: () => utcDay(asOf) ?? asOf.slice(0, 10) },
   ];
   return (
     <DataTable
@@ -218,6 +223,7 @@ export function RankCard({ view }: { view: RankingView }) {
           ))}
         </ol>
       )}
+      {!week.window.collecting && <CensusRoundingNote className="border-t border-line px-4 py-3 sm:px-6" />}
     </Card>
   );
 }
@@ -241,144 +247,50 @@ export function StartState() {
   );
 }
 
-/** A race carries its faction (Skyborne is on both sides). */
-const nameOf = (s: ChartSeries) => (s.faction && s.label !== s.faction ? `${s.label} (${s.faction})` : s.label);
-const weekTick = (w: RankingWeek) => (w.current ? "so far" : w.start.slice(5));
-const stroke = (s: ChartSeries) => (s.classToken && !s.faction ? classColour(CLASS_STROKE, s.classToken) : "stroke-fg-2");
-const fill = (s: ChartSeries) => (s.classToken && !s.faction ? classColour(CLASS_FILL, s.classToken) : "fill-fg-2");
 const swatch = (s: ChartSeries) => (s.classToken && !s.faction ? classColour(CLASS_BG, s.classToken) : s.faction === "Horde" ? "border border-dashed border-fg-2" : "bg-fg-2");
-
-const W = 720;
-const H = 300;
-const PAD = { left: 40, right: 140, top: 16, bottom: 28 };
-
-/** A round top for the share axis: the next 5% above the highest point. */
-const topOf = (max: number) => Math.max(0.05, Math.ceil(max * 20) / 20);
 
 /**
  * The weekly chart: each of the top rows' share of the week's characters, over the frozen weeks and the current
- * one ("so far"). Inline SVG, drawn on the server, in a card. Lines take their row's colour; markers are ringed by
- * the card so they read over a crossing line. Lines break where a week's count is hidden. Every line is named in
- * the legend (and at its end when there are four or fewer), so identity never rests on colour; the table below holds the numbers.
+ * one ("so far"), drawn at its measured width (WeeklyLinesChart), in a card. Lines take their row's colour; markers
+ * are ringed by the card so they read over a crossing line. Lines break where a week's count is hidden. Every line is
+ * named in the legend (and at its end when there are four or fewer and room), so identity never rests on colour; the table below holds the numbers.
  */
-export function WeeklyChart({ weeks, series, title }: { weeks: RankingWeek[]; series: ChartSeries[]; title: string }) {
-  const max = topOf(Math.max(0, ...series.flatMap((s) => s.points.filter((p): p is number => p !== null))));
-  const x = (i: number) => PAD.left + (weeks.length === 1 ? 0 : (i / (weeks.length - 1)) * (W - PAD.left - PAD.right));
-  const y = (v: number) => PAD.top + (1 - v / max) * (H - PAD.top - PAD.bottom);
-  const path = (points: (number | null)[]) =>
-    points.map((p, i) => (p === null ? "" : `${i > 0 && points[i - 1] !== null ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`)).join(" ").trim();
-  // With four lines or fewer, each is also labelled at its last point, nudged apart so labels never overlap.
-  const ends = (series.length > 4 ? [] : series)
-    .map((s) => {
-      const i = s.points.reduce<number>((last, p, j) => (p !== null ? j : last), -1);
-      return i < 0 ? null : { key: s.key, label: nameOf(s), y: y(s.points[i]!) };
-    })
-    .filter((e): e is { key: string; label: string; y: number } => e !== null)
-    .sort((a, b) => a.y - b.y);
-  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 12);
+export function WeeklyChart({ weeks, series, title, noun }: { weeks: RankingWeek[]; series: ChartSeries[]; title: string; noun: RankNoun }) {
+  const marks = seriesMarks(series);
   return (
     <Card>
       <figure data-weekly-chart className="min-w-0">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title} className="h-auto w-full">
-          <title>{title}</title>
-          {[0, max / 2, max].map((v) => (
-            <g key={v}>
-              <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} className="stroke-line" strokeWidth={1} />
-              <text x={PAD.left - 6} y={y(v) + 4} textAnchor="end" className="fill-muted font-mono text-caption">{percent(v)}</text>
-            </g>
-          ))}
-          {weeks.map((w, i) => (
-            <text key={w.start} x={x(i)} y={H - 8} textAnchor="middle" className="fill-muted font-mono text-caption">{weekTick(w)}</text>
-          ))}
-          {series.map((s) => (
-            <g key={s.key}>
-              <title>{nameOf(s)}</title>
-              <path d={path(s.points)} fill="none" strokeWidth={2} strokeLinejoin="round" strokeDasharray={s.faction === "Horde" ? "6 3" : undefined} className={stroke(s)} />
-              {s.points.map((p, i) => p !== null && (
-                <circle key={i} cx={x(i)} cy={y(p)} r={4} className={`${fill(s)} stroke-panel`} strokeWidth={2}>
-                  <title>{`${nameOf(s)}, ${weekLabel(weeks[i])}: ${percent(p)}`}</title>
-                </circle>
-              ))}
-            </g>
-          ))}
-          {ends.map((e) => (
-            <text key={e.key} x={W - PAD.right + 8} y={e.y + 4} className="fill-fg-2 text-caption">{e.label}</text>
-          ))}
-        </svg>
+        <WeeklyLinesChart weeks={weeks} series={series} title={title} />
         <figcaption className="mt-3">
           <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-cell-2 text-fg-2">
-            {series.map((s) => (
+            {series.map((s, n) => (
               <li key={s.key} className="inline-flex items-center gap-1.5">
                 <svg aria-hidden="true" width="16" height="4" viewBox="0 0 16 4">
-                  <line x1="0" x2="16" y1="2" y2="2" strokeWidth={2} strokeDasharray={s.faction === "Horde" ? "4 2" : undefined} className={stroke(s)} />
+                  <line x1="0" x2="16" y1="2" y2="2" strokeWidth={2} strokeDasharray={marks[n].horde ? "4 2" : undefined} className={marks[n].stroke} />
                 </svg>
                 {nameOf(s)}
               </li>
             ))}
           </ul>
-          <SharesTable weeks={weeks} series={series} caption={title} />
+          <SharesTable weeks={weeks} series={series} caption={title} noun={noun} />
         </figcaption>
       </figure>
     </Card>
   );
 }
 
-const SW = 720;
-const SH = 300;
-const SPAD = { left: 40, right: 16, top: 20, bottom: 28 };
-/** The space between two segments of a bar, in chart units. */
-const GAP = 2;
-
 /**
  * The hub's hero: one bar per week, each stacked from the series' shares of that week's characters, bottom up in
- * the newest week's rank order. Inline SVG, drawn on the server, in a card. A hidden count has no segment, so a
+ * the newest week's rank order. Drawn at its measured width (StackedWeeksChart), in a card. A hidden count has no segment, so a
  * week missing one is marked partial and the legend says why once. Every segment is named in the legend.
  */
-export function StackedWeeks({ weeks, series, hidden = false, title }: { weeks: RankingWeek[]; series: ChartSeries[]; hidden?: boolean; title: string }) {
-  const plotW = SW - SPAD.left - SPAD.right;
-  const plotH = SH - SPAD.top - SPAD.bottom;
-  const slot = plotW / weeks.length;
-  const barW = Math.min(56, slot * 0.64);
-  const x = (i: number) => SPAD.left + slot * i + (slot - barW) / 2;
-  const y = (v: number) => SPAD.top + (1 - v) * plotH;
+export function StackedWeeks({ weeks, series, hidden = false, title, noun }: { weeks: RankingWeek[]; series: ChartSeries[]; hidden?: boolean; title: string; noun: RankNoun }) {
   // A week with no numbers at all is still collecting; one missing a few is partial.
   const partial = weeks.map((_, i) => (series.every((s) => s.points[i] === null) ? "collecting" : series.some((s) => s.points[i] === null) ? "partial" : null));
-  const bars = weeks.map((w, i) => {
-    let top = y(0);
-    const segments = series.flatMap((s) => {
-      const p = s.points[i];
-      if (p === null) return [];
-      const h = Math.min(p * plotH, top - SPAD.top);
-      top -= h;
-      return [{ key: s.key, name: nameOf(s), y: top, h: Math.max(0, h - GAP), p, fill: fill(s) }];
-    });
-    return { week: w, i, top, segments };
-  });
   return (
     <Card>
       <figure data-stacked-chart className="min-w-0">
-        <svg viewBox={`0 0 ${SW} ${SH}`} role="img" aria-label={title} className="h-auto w-full">
-          <title>{title}</title>
-          {[0, 0.5, 1].map((v) => (
-            <g key={v}>
-              <line x1={SPAD.left} x2={SW - SPAD.right} y1={y(v)} y2={y(v)} className="stroke-line" strokeWidth={1} />
-              <text x={SPAD.left - 6} y={y(v) + 4} textAnchor="end" className="fill-muted font-mono text-caption">{percent(v)}</text>
-            </g>
-          ))}
-          {bars.map(({ week, i, top, segments }) => (
-            <g key={week.start}>
-              {segments.map((seg) => (
-                <rect key={seg.key} x={x(i)} y={seg.y} width={barW} height={seg.h} rx={1} className={seg.fill}>
-                  <title>{`${seg.name}, ${weekLabel(week)}: ${percent(seg.p)}`}</title>
-                </rect>
-              ))}
-              {partial[i] && (
-                <text x={x(i) + barW / 2} y={top - 6} textAnchor="middle" className="fill-muted text-caption">{partial[i]}</text>
-              )}
-              <text x={x(i) + barW / 2} y={SH - 8} textAnchor="middle" className="fill-muted font-mono text-caption">{weekTick(week)}</text>
-            </g>
-          ))}
-        </svg>
+        <StackedWeeksChart weeks={weeks} series={series} partial={partial} title={title} />
         <figcaption className="mt-3 space-y-2">
           <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-cell-2 text-fg-2">
             {series.map((s) => (
@@ -391,7 +303,7 @@ export function StackedWeeks({ weeks, series, hidden = false, title }: { weeks: 
           {(hidden || partial.some(Boolean)) && (
             <p className="text-cell-2 text-muted">A count under the thresholds has no segment, so that week&apos;s bar is partial.</p>
           )}
-          <SharesTable weeks={weeks} series={series} caption={title} />
+          <SharesTable weeks={weeks} series={series} caption={title} noun={noun} />
         </figcaption>
       </figure>
     </Card>
@@ -410,8 +322,8 @@ function ChartTable<T>({ caption, columns, rows, rowKey }: { caption: string; co
         <span aria-hidden="true" className="hidden font-mono text-muted group-open:inline">−</span>
         Show as a table
       </summary>
-      <div className="mt-2 overflow-x-auto">
-        <DataTable dense caption={caption} columns={columns} rows={rows} rowKey={rowKey} />
+      <div className="mt-2">
+        <DataTable dense stickyHeader={false} caption={caption} columns={columns} rows={rows} rowKey={rowKey} />
       </div>
     </details>
   );
@@ -420,10 +332,10 @@ function ChartTable<T>({ caption, columns, rows, rowKey }: { caption: string; co
 const shareCell = (p: number | null) => (p === null ? <span className="text-muted">{HIDDEN_LABEL}</span> : percent(p));
 
 /** Each series' share week by week, a row per series and a column per week. */
-function SharesTable({ weeks, series, caption }: { weeks: RankingWeek[]; series: ChartSeries[]; caption: string }) {
+function SharesTable({ weeks, series, caption, noun }: { weeks: RankingWeek[]; series: ChartSeries[]; caption: string; noun: RankNoun }) {
   const columns: Column<ChartSeries>[] = [
-    { key: "name", header: "Name", nowrap: true, cell: (s) => <span className="font-medium">{nameOf(s)}</span> },
-    ...weeks.map((w, i): Column<ChartSeries> => ({ key: w.start, header: w.current ? "So far" : w.start.slice(5), numeric: true, cell: (s) => shareCell(s.points[i]) })),
+    { key: "name", header: noun, nowrap: true, cell: (s) => <span className="font-medium">{nameOf(s)}</span> },
+    ...weeks.map((w, i): Column<ChartSeries> => ({ key: w.start, header: w.current ? "So far" : weekTick(w), numeric: true, cell: (s) => shareCell(s.points[i]) })),
   ];
   return <ChartTable caption={caption} columns={columns} rows={series} rowKey={(s) => s.key} />;
 }
@@ -501,50 +413,15 @@ export function MetricTiles({ m }: { m: HubMetrics }) {
   );
 }
 
-const TW = 720;
-const TH = 200;
-const TPAD = { left: 48, right: 16, top: 22, bottom: 28 };
-
 /**
- * Characters counted each week, one bar a week, each labelled with its number. Inline SVG drawn on the server;
- * a collecting week has no bar and says so. The table under it holds the same numbers.
+ * Characters counted each week, one bar a week, each labelled with its number, drawn at its measured width
+ * (WeeklyTotalsChart); a collecting week has no bar and says so. The table under it holds the same numbers.
  */
 export function WeeklyTotals({ points }: { points: { week: RankingWeek; count: CensusCount }[] }) {
-  const max = Math.max(1, ...points.map((p) => p.count ?? 0));
-  const top = Math.ceil(max / 50) * 50 || 50;
-  const plotW = TW - TPAD.left - TPAD.right;
-  const plotH = TH - TPAD.top - TPAD.bottom;
-  const slot = plotW / points.length;
-  const barW = Math.min(48, slot * 0.6);
-  const x = (i: number) => TPAD.left + slot * i + (slot - barW) / 2;
-  const y = (v: number) => TPAD.top + (1 - v / top) * plotH;
   const title = "Characters counted each week";
   return (
     <figure data-weekly-totals className="min-w-0">
-      <svg viewBox={`0 0 ${TW} ${TH}`} role="img" aria-label={`${title}, ${points.length} weeks`} className="h-auto w-full">
-        <title>{title}</title>
-        {[0, top / 2, top].map((v) => (
-          <g key={v}>
-            <line x1={TPAD.left} x2={TW - TPAD.right} y1={y(v)} y2={y(v)} className="stroke-line" strokeWidth={1} />
-            <text x={TPAD.left - 6} y={y(v) + 4} textAnchor="end" className="fill-muted font-mono text-caption">{number(v)}</text>
-          </g>
-        ))}
-        {points.map((p, i) => (
-          <g key={p.week.start}>
-            {p.count === null ? (
-              <text x={x(i) + barW / 2} y={y(0) - 6} textAnchor="middle" className="fill-muted text-caption">collecting</text>
-            ) : (
-              <>
-                <rect x={x(i)} y={y(p.count)} width={barW} height={Math.max(0, y(0) - y(p.count))} rx={2} className="fill-fg-2">
-                  <title>{`${weekLabel(p.week)}: ${number(p.count)} characters`}</title>
-                </rect>
-                <text x={x(i) + barW / 2} y={y(p.count) - 6} textAnchor="middle" className="fill-fg-2 font-mono text-caption">{number(p.count)}</text>
-              </>
-            )}
-            <text x={x(i) + barW / 2} y={TH - 8} textAnchor="middle" className="fill-muted font-mono text-caption">{weekTick(p.week)}</text>
-          </g>
-        ))}
-      </svg>
+      <WeeklyTotalsChart points={points} title={title} />
       <figcaption className="mt-3">
         <ChartTable
           caption={title}

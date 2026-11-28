@@ -6,12 +6,16 @@ import type { ArmoryMember } from "./armory-store";
 import { progressionByLink, progressionStore, type PublicHistory } from "./progression-store";
 import { bossKillSyncOn, instanceClearsOn } from "./boss-kill-sync";
 import { dungeonsAndRaids, instanceClears } from "./dungeon-clears";
-import { instanceHref, instanceRows } from "./instances";
-import { loadInstanceFacts } from "./rollup-compute";
+import { instanceHref, instanceRows, loadInstanceFactsStoredFirst } from "./instances";
+import type { InstanceFacts } from "@kb/instances";
+
+/** The instance facts from their small stored file (instance-facts-store.ts); without it, from the whole aggregate set. */
+async function instanceFacts(): Promise<InstanceFacts | null> {
+  return (await loadInstanceFactsStoredFirst())?.instances ?? null;
+}
 
 async function catalogueData() {
-  const facts = await loadInstanceFacts().catch(() => null);
-  const available = facts && !facts.unreachable ? facts : null;
+  const available = await instanceFacts();
   const catalogue = progressionCatalogue(available);
   const pages = instanceRows(available ? { instances: available } : {});
   const links = Object.fromEntries([...pages].map(([id, r]) => [id, instanceHref(id, r.name)]));

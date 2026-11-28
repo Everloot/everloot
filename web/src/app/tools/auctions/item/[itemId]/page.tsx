@@ -5,16 +5,19 @@ import { notFound } from "next/navigation";
 import { pageMetadata } from "@/lib/seo";
 import { MARKET_RULE } from "@kb/market";
 import { uploadStore } from "@/lib/upload-store";
+import { keepBrieflyIf } from "@/lib/degraded-render";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import { marketDatasetJsonLd } from "@/lib/jsonld";
 import JsonLd from "@/components/JsonLd";
 import GameIcon from "@/components/game/GameIcon";
 import { trailFor } from "@/lib/breadcrumbs";
+import { auctionActivityHref } from "@/lib/auction-activity-link";
 import { Card, Container, Disclosure, EmptyState, PageHeader, SectionHeading } from "@/components/ui";
 import {
   AH_PATH, crossRealmHref, indexable, itemIdParam, itemLabel, itemRows, scanDayText, type MarketRow,
 } from "@/lib/auction-house";
 import { auctionNames, itemArt } from "../../art";
-import { Contribute, Facts, PriceFacts, RealmPrices, UnnamedReason, count, itemQuality } from "../../parts";
+import { Contribute, Facts, PriceFacts, RealmPrices, ScansPaused, UnnamedReason, count, itemQuality } from "../../parts";
 import AhledgerPrices from "../../AhledgerPrices";
 import AhledgerHistory from "../../AhledgerHistory";
 import { ahledgerRegionMarkets } from "@/lib/ahledger";
@@ -62,6 +65,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function CrossRealmItemPage(props: Props) {
   const { itemId, now, market, rows, tip, names, label } = await load(props.params);
   const state = market.state;
+  // A rollup that could not be read is kept seconds, not five minutes.
+  const degraded = await keepBrieflyIf(state === null);
   const path = crossRealmHref(itemId);
   const low = extreme(rows, (a, b) => a < b);
   const high = extreme(rows, (a, b) => a > b);
@@ -69,6 +74,7 @@ export default async function CrossRealmItemPage(props: Props) {
 
   return (
     <Container>
+      <EdgeDegraded when={degraded} />
       {rows.length > 0 && (
         <JsonLd data={marketDatasetJsonLd({
           name: `${label} auction prices across realms`,
@@ -86,12 +92,13 @@ export default async function CrossRealmItemPage(props: Props) {
         title={label}
         quality={itemQuality(itemId, tip, names.has(itemId)) ?? undefined}
         lede="Auction House prices on every realm with public scans, each auction house apart."
-        meta={rows.length > 0 && <Facts items={[count(realmCount(rows), "realm"), `Newest scan ${scanDayText(days.at(-1)!, now)}`]} />}
+        meta={rows.length > 0 && <Facts items={[count(realmCount(rows), "realm"), `Newest scan ${scanDayText(days.at(-1)!)}`]} />}
         actions={<Link href={`/database/items/${itemId}`} className="btn">Item details</Link>}
       />
 
       <div className="space-y-10">
         <UnnamedReason id={itemId} names={names} />
+        <ScansPaused state={state} now={now} />
 
         {!state && (
           <Card><p className="text-fg-2" role="status">Market values are unavailable right now. They are unrecorded, not zero.</p></Card>
@@ -118,6 +125,7 @@ export default async function CrossRealmItemPage(props: Props) {
 
         <AhledgerPrices itemId={itemId} regions={[{ label: "US", markets: ahledgerRegionMarkets("us") }, { label: "EU", markets: ahledgerRegionMarkets("eu") }]} />
         <AhledgerHistory itemId={itemId} />
+        <a className="btn" href={auctionActivityHref(itemId, names.get(itemId))}>Auction activity for this item</a>
 
         <Contribute />
 

@@ -207,6 +207,9 @@ export async function loadSiteAssets(base: string | null = assetsBaseUrl(), fetc
   return read;
 }
 
+/** Whether `loadSiteAssets` answered null because its read failed, not because no asset URL is set. */
+export const siteAssetsFailed = (assets: SiteAssets | null, base: string | null = assetsBaseUrl()): boolean => assets === null && base !== null;
+
 /* ---------- Items, from the private bucket ---------- */
 
 /**
@@ -343,6 +346,8 @@ export interface ItemTip {
   level: number;
   required: number;
   binding: number;
+  /** Positive vendor sell value from ItemSparse, in copper. */
+  vendorSellCopper?: number;
 }
 
 /** With `itemId`, a container's tooltip also gets its "14 Slot Bag" line from the game files' bag table (lib/bags.ts). */
@@ -351,7 +356,7 @@ export function itemTip(r: ItemRecord, assets: Pick<SiteAssets, "base" | "versio
   const text = itemId === undefined ? tip : { ...tip, lines: withBagSlots(tip.lines, itemId) };
   return {
     ...text, color: qualityColor(r.q), icon: r.i ? itemIconUrl(assets.base, r.i) : null, label: `${assets.label} · build ${assets.version}`,
-    level: r.l, required: r.r, binding: r.b,
+    level: r.l, required: r.r, binding: r.b, ...(r.sp > 0 ? { vendorSellCopper: r.sp } : {}),
   };
 }
 

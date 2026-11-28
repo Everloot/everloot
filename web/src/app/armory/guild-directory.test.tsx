@@ -165,11 +165,11 @@ describe("the guild page summary", () => {
   test("population tiles and labelled bars count only shown members", async () => {
     const out = await html(pages.guild("eu", "ember-wardens"));
     expect(out).toContain("On the roster");
-    expect(out).toContain("Members read");
+    expect(out).toContain("Roster members read");
     expect(out).toContain("Level 60");
     expect(out).toMatch(/On the roster<\/dt><dd[^>]*>3<\/dd>/);
-    expect(out).toMatch(/Members read<\/dt><dd[^>]*>2<\/dd>/);
-    expect(out).toMatch(/Level 60 on the roster<\/dt><dd[^>]*>1<\/dd>/);
+    expect(out).toMatch(/Roster members read<\/dt><dd[^>]*>2<\/dd>/);
+    expect(out).toMatch(/Level 60 when the roster was read<\/dt><dd[^>]*>1<\/dd>/);
     expect(out).toContain('data-population="classes"');
     expect(out).toContain("2 (66.7%)");
     expect(out).toContain("1 (33.3%)");
@@ -186,7 +186,7 @@ describe("the guild page summary", () => {
     expect(hidden).not.toContain("Torvin");
     expect(hidden).toContain("2 (100%)");
     expect(hidden).toMatch(/On the roster<\/dt><dd[^>]*>2<\/dd>/);
-    expect(hidden).toMatch(/Members read<\/dt><dd[^>]*>1<\/dd>/);
+    expect(hidden).toMatch(/Roster members read<\/dt><dd[^>]*>1<\/dd>/);
   });
 
   test("sort parameters order roster rows and keep unread item levels last", async () => {
@@ -216,7 +216,7 @@ describe("the guild page summary", () => {
     expect(out).toContain("bg-class-warrior");
     expect(out).toContain("2 (66.7%)");
     expect(out).toContain("1 (33.3%)");
-    expect(out).toContain("53.7 (2 read)");
+    expect(out).toContain('53.7 <span class="whitespace-nowrap">(2 read)</span>');
     expect(out).toContain("2026-11-09");
     expect(out).toContain('"name":"Guilds","item":"https://everloot.app/guilds"'); // the trail runs Home › Guilds › the guild
     expect(out).toContain('href="/armory/eu/torvin-ashbrook"');
@@ -227,7 +227,7 @@ describe("the guild page summary", () => {
     const out = await html(pages.guild("eu", "ember-wardens"));
     expect(out).not.toContain("Torvin");
     expect(out).not.toContain("Warrior");
-    expect(out).toContain("57.4 (1 read)");
+    expect(out).toContain('57.4 <span class="whitespace-nowrap">(1 read)</span>');
     await playerStore().suppressGuild("EU1 Realm 2 Normal", "Ember Wardens");
     await expect(pages.guild("eu", "ember-wardens")).rejects.toThrow("NEXT_NOT_FOUND");
   });
@@ -255,7 +255,7 @@ test("the summary strip drops the region the header already gives; the class bar
   const strip = out.slice(out.indexOf("data-guild-summary"), out.indexOf('aria-labelledby="guild-top"'));
   expect(strip).not.toContain(">Region<");
   expect(strip).toMatch(/On the roster<\/dt><dd[^>]*>3<\/dd>/);
-  expect(strip).toContain("53.7 (2 read)");
+  expect(strip).toContain('53.7 <span class="whitespace-nowrap">(2 read)</span>');
   const bar = strip.slice(strip.indexOf("data-class-bar"));
   expect(bar).toContain('aria-label="Class mix: Hunter 2, Warrior 1"');
   expect(bar).toContain("bg-class-hunter");
@@ -273,6 +273,25 @@ test("the top five by item level link to the members, highest first, and leave o
   await mem.hide("eu", "brannoc-tide");
   const hidden = await html(pages.guild("eu", "ember-wardens"));
   expect(hidden.slice(hidden.indexOf('aria-labelledby="guild-top"'), hidden.indexOf('aria-labelledby="armory-roster"'))).not.toContain("brannoc-tide");
+});
+
+test("each class in the class bar links to the roster filtered to that class", async () => {
+  const out = await html(pages.guild("eu", "ember-wardens"));
+  const bar = out.slice(out.indexOf("data-class-bar"), out.indexOf('aria-labelledby="guild-top"'));
+  // QA round 16: the link lands on the roster, so the filtered rows are in view.
+  expect(bar).toMatch(/<a href="\/armory\/eu\/guilds\/ember-wardens\?class=hunter#armory-roster"[^>]*>(?:<[^>]*>)*Hunter(?:<[^>]*>)*\s*(?:<!-- -->)?(?:<[^>]*>)*2</);
+  expect(bar).toContain('href="/armory/eu/guilds/ember-wardens?class=warrior#armory-roster"');
+  expect(out).toContain('id="armory-roster"');
+  // The filtered roster keeps only that class.
+  const table = rosterTable(await html(pages.guild("eu", "ember-wardens", { class: "warrior" })));
+  expect(table).toContain("Torvin Ashbrook");
+  expect(table).not.toContain("Velkara Duskmantle");
+});
+
+test("the top item levels say the spread of the item levels read, lowest to highest", async () => {
+  const out = await html(pages.guild("eu", "ember-wardens"));
+  const top = out.slice(out.indexOf('aria-labelledby="guild-top"'), out.indexOf('aria-labelledby="armory-roster"'));
+  expect(top).toMatch(/data-item-level-spread[^>]*>Spread among the 2 read: (?:<!-- -->)?<span[^>]*>50<\/span>(?:<!-- -->)? to (?:<!-- -->)?<span[^>]*>57\.41<\/span>/);
 });
 
 test("no top five when no member has an item level read", async () => {
@@ -305,6 +324,24 @@ describe("the guild activity strip", () => {
     expect(s).toMatch(/href="\/armory\/eu\/guilds\/ember-wardens\?active=older"[^>]*>(?:\s*<[^>]*>)*\s*0(?:\s*<[^>]*>)*\s*Longer/);
     expect(s).toMatch(/>1<\/span>\s*(?:\s*<[^>]*>)*\s*Not known/);
     expect(s).not.toMatch(/opacity|gradient/);
+  });
+
+  test("buckets count back from the roster read, not from today, and say so", async () => {
+    // The roster was read 2026-11-09; weeks later the same logins still read as they did on the day of the read.
+    vi.setSystemTime(new Date("2026-12-20T11:00:00Z"));
+    mem.putCharacter(armoryCharacter({ slug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", class: "Warrior", classId: 1, level: 44, itemLevel: 50, lastLogin: "2026-10-25T10:00:00.000Z" }));
+    const s = strip(await html(pages.guild("eu", "ember-wardens")));
+    expect(s).toMatch(/>1<\/span>\s*(?:\s*<[^>]*>)*\s*Last 7 days/);
+    expect(s).toMatch(/>1<\/span>\s*(?:\s*<[^>]*>)*\s*8 to 30 days/);
+    expect(s).toMatch(/>0<\/span>\s*(?:\s*<[^>]*>)*\s*Longer/);
+    // QA round 11: a login comes from the character's own read, which can be later than the roster read.
+    // QA round 14: the label stays short; the note under it says where a login comes from.
+    expect(s).toContain("Last login, counted back from the Nov 9, 2026 roster read");
+    expect(s).toContain("Last login is each member&#x27;s newest read, which can be after the roster read.");
+    expect(s).not.toContain("a login after that read counts");
+    expect(s).not.toContain("as of the 2026-11-09 roster read");
+    const recent = roster(await html(pages.guild("eu", "ember-wardens", { active: "7d" })));
+    expect(recent).toContain("Velkara Duskmantle</a>");
   });
 
   test("?active filters the roster server-side and keeps the rest of the view; hidden members stay out", async () => {
@@ -344,7 +381,7 @@ describe("the guild home", () => {
     expect(header).toMatch(/data-region="eu"[^>]*>EU<\/span>/);
     expect(header).toContain("Normal");
     expect(header).toContain("3 members");
-    expect(header).toContain("2026-10-01");
+    expect(header).toContain("Oct 1, 2026");
   });
 
   test("roster rows carry the name in its class colour, linked when read, level, race and class, item level and last login", async () => {
@@ -352,7 +389,7 @@ describe("the guild home", () => {
     expect(out).toMatch(/<a href="\/armory\/eu\/velkara-duskmantle" class="[^"]*text-class-hunter[^"]*">Velkara Duskmantle<\/a>/);
     expect(out).toMatch(/<span class="[^"]*text-class-hunter[^"]*">Brannoc Tide<\/span>/);
     expect(out).toContain("Troll Hunter");
-    expect(out).toContain("2026-11-08");
+    expect(out).toContain("Nov 8, 2026");
     expect(out).toContain('aria-sort="ascending"');
   });
 
@@ -391,7 +428,17 @@ describe("the guild home", () => {
   test("the roster columns run name, level, race and class, rank, item level, last login", async () => {
     const out = roster(await html(pages.guild("eu", "ember-wardens")));
     const heads = [...out.slice(0, out.indexOf("</thead>")).matchAll(/<th[^>]*>(?:\s*<[^>]*>)*\s*([A-Z][a-z ]+)/g)].map((m) => m[1].trim());
-    expect(heads).toEqual(["Character", "Level", "Race and class", "Rank", "Item level", "Last login"]);
+    expect(heads).toEqual(["Character", "Level", "Race and class", "Guild rank", "Item level", "Last login"]);
+  });
+
+  test("with no rank name published the rank column says the names are not public; with one it is plain Rank", async () => {
+    const head = (out: string) => roster(out).slice(0, roster(out).indexOf("</thead>"));
+    expect(head(await html(pages.guild("eu", "ember-wardens")))).toContain("Guild rank (names not public)");
+    const member = (name: string, rank: string | null) => ({ name, realm: "EU1 Realm 2 Normal", class: "HUNTER", level: 60, rank, lastSeen: null, path: null, alts: [] });
+    addon.data = { page: { progression: [], summary: { realm: "EU1 Realm 2 Normal" } }, board: null, namesWithheld: false, dataAsOf: null, members: [member("Velkara", "Raider")] };
+    const named = head(await html(pages.guild("eu", "ember-wardens")));
+    expect(named).not.toContain("names not public");
+    expect(named).toMatch(/>Rank</);
   });
 
   test("rank names come from the officers' roster where it agrees, else Guild Master or Rank n", async () => {
@@ -473,7 +520,7 @@ describe("the guild home", () => {
     expect(out).toContain("Ashka");
     expect(out).not.toContain("Usmir");
     // A roster member the armory has not read shows the day the addon saw them ("seen" in the sans face).
-    expect(out).toMatch(/2026-11-07[^<]*<span[^>]*><span class="font-sans">seen<\/span><\/span>/);
+    expect(out).toMatch(/Nov 7, 2026[^<]*<span[^>]*><span class="font-sans">seen<\/span><\/span>/);
     vi.stubEnv("EVERLOOT_GUILDS", "");
     expect(await html(pages.guild("eu", "ember-wardens"))).not.toContain("Ashka");
   });
@@ -500,9 +547,30 @@ describe("QA round 1: rosters and the directory", () => {
   test("each Level 60 count says what it counts: characters read on /guilds, the Blizzard roster on the guild page", async () => {
     const dir = await html(pages.directory());
     expect(dir).toContain("Level 60 read");
-    expect(dir).toMatch(/Level 60 read counts the characters read at level 60/);
+    // Said in the visible note, not only on hover: phones never hover.
+    expect(dir).toContain("Level 60 read: characters we read at level 60. It can be higher than the guild page&#x27;s count, because each character is counted as of its own read.");
     const guild = await html(pages.guild("eu", "ember-wardens"));
-    expect(guild).toMatch(/Level 60 on the roster<\/dt><dd[^>]*>1<\/dd>/);
+    expect(guild).toMatch(/Level 60 when the roster was read<\/dt><dd[^>]*>1<\/dd>/);
+  });
+
+  test("QA round 15: the directory's date is the newest read of the roster or a member, and says so beside the guild page's Roster read", async () => {
+    const dir = await html(pages.directory());
+    expect(dir).not.toContain("Last read");
+    expect(dir).toMatch(/<th[^>]*>(?:<[^>]*>)*Newest read(?:<[^>]*>)*<\/th>/);
+    const fold = /<details[^>]*data-disclosure[^>]*>([\s\S]*?)<\/details>/.exec(dir.slice(dir.indexOf('id="directory"')))?.[1] ?? "";
+    expect(fold).toContain("Newest read is the latest day the armory read the guild&#x27;s roster or any of its members; the guild page&#x27;s Roster read is the roster&#x27;s own day, so it can be older.");
+    const guild = await html(pages.guild("eu", "ember-wardens"));
+    expect(guild).toMatch(/Roster read<\/dt>/);
+  });
+
+  test("QA round 11: the directory note is one line; how each count works sits behind a closed disclosure", async () => {
+    const dir = await html(pages.directory());
+    const heading = /^[^>]*>[^<]*<\/h2>(?:<\/div>)?<p[^>]*>([^<]*)<\/p>/.exec(dir.slice(dir.indexOf('id="directory"')));
+    expect(heading?.[1]).toBe("Counts come from the characters the armory has read; a hidden character is not counted.");
+    const fold = /<details[^>]*data-disclosure[^>]*>([\s\S]*?)<\/details>/.exec(dir.slice(dir.indexOf('id="directory"')))?.[1] ?? "";
+    expect(fold).toContain("How this is counted");
+    expect(fold).toContain("Members read counts the characters the armory has read whose guild this is");
+    expect(fold).toContain("Level 60 read: characters we read at level 60.");
   });
 
   test("the average item level order ranks guilds with at least 10 members read, and says so", async () => {
@@ -513,5 +581,88 @@ describe("QA round 1: rosters and the directory", () => {
     spy.mockClear();
     await html(pages.directory());
     expect(spy).toHaveBeenCalledWith(expect.not.objectContaining({ minRead: expect.anything() }));
+  });
+});
+
+describe("QA round 2: guild counts and the item level order", () => {
+  test("without the database's minimum the item level order says the plain rule, with no promise of an update", async () => {
+    const real = mem.guildDirectory.bind(mem);
+    vi.spyOn(mem, "guildDirectory").mockImplementation(async (f) => {
+      const page = await real({ ...f, minRead: undefined });
+      return page && { rows: page.rows, total: page.total };
+    });
+    const out = await html(pages.directory({ sort: "item-level" }));
+    expect(out).not.toContain("until the database update is applied");
+    expect(out).not.toContain("next database update");
+    // The fixture's guilds have 1 and 0 members read: neither ranks, and no count of every guild is shown.
+    expect(out).not.toContain(">Ember Wardens<");
+    expect(out).toContain("No guild has 10 members read or more yet.");
+    expect(out).not.toContain("data-result-strip");
+  });
+
+  test("the guild page labels its read count as roster members read and shows the level 60 average", async () => {
+    mem.putCharacter(armoryCharacter({ slug: "brannoc-tide", name: "Brannoc", surname: "Tide", level: 41, itemLevel: 30, fetchedAt: "2026-11-09T11:30:00.000Z" }));
+    const out = await html(pages.guild("eu", "ember-wardens"));
+    expect(out).toMatch(/Roster members read<\/dt>/);
+    expect(out).not.toMatch(/>Members read<\/dt>/);
+    // Velkara (60, 57.41) is the one member at 60 with an item level read.
+    expect(out).toMatch(/Average item level at 60<\/dt><dd[^>]*>57\.4 <span class="whitespace-nowrap">\(1 read\)<\/span><\/dd>/);
+    const dir = await html(pages.directory());
+    expect(dir).toMatch(/It can be higher than the guild page&#x27;s count, because each character is counted as of its own read/);
+    // QA round 10: 928 here, 931 on the guild page: the two count members differently, and the note says how.
+    expect(dir).toMatch(/the guild page counts the members of its last roster read instead, so the two can differ by a few/);
+  });
+});
+
+
+describe("QA round 4: the item level order without the database's minimum", () => {
+  /** `n` guilds in average item level order, every `every`th with 12 members read and the rest with 3. */
+  function unfiltered(n: number, every: number) {
+    const all = Array.from({ length: n }, (_, i) => ({
+      region: "eu", slug: `g-${i}`, name: `Guild ${i}`, faction: "Horde", rulesetId: 2, ruleset: "Normal", memberCount: 20,
+      membersRead: i % every === every - 1 ? 12 : 3, averageItemLevel: 60 - i / 100, level60: 1, fetchedAt: "2026-11-09T09:00:00.000Z",
+    }));
+    return vi.spyOn(mem, "guildDirectory").mockImplementation(async (f) => ({ rows: all.slice(f.offset, f.offset + Math.min(f.limit, 100)), total: all.length }));
+  }
+
+  test("reads further pages of the order until a full page qualifies, and counts what qualifies", async () => {
+    const spy = unfiltered(240, 4);
+    const out = await html(pages.directory({ sort: "item-level" }));
+    // 60 of the 240 qualify; every one of them is found, so the strip counts 60, not 240.
+    expect(out).toMatch(/data-result-strip[^>]*><span[^>]*><span[^>]*>60<\/span> guilds<\/span>/);
+    expect(out).toContain(">Guild 3<");
+    expect(out).toContain(">Guild 199<");
+    expect(out).not.toContain(">Guild 0<");
+    expect((out.match(/class="dir-name"/g) ?? []).length).toBe(50);
+    expect(out).toContain("Ranked by average item level: guilds with at least 10 members read.");
+    expect(out).not.toContain("Counted among");
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(6);
+    // Page 2 holds the last 10.
+    const two = await html(pages.directory({ sort: "item-level", p: "2" }));
+    expect((two.match(/class="dir-name"/g) ?? []).length).toBe(10);
+    expect(two).toContain(">Guild 239<");
+  });
+
+  test("stops after five reads and says how far it looked", async () => {
+    const spy = unfiltered(5000, 20);
+    const out = await html(pages.directory({ sort: "item-level" }));
+    // 500 rows read hold 25 that qualify.
+    expect(spy.mock.calls.length).toBe(6);
+    expect((out.match(/class="dir-name"/g) ?? []).length).toBe(25);
+    expect(out).toContain("guilds found");
+    expect(out).not.toMatch(/5,000<\/span> guilds/);
+    expect(out).toContain("Counted among the 500 guilds with the highest average item level.");
+  });
+
+  test("a guild with no read time shows a dash, and the read time names what it is the newest of", async () => {
+    const spy = vi.spyOn(mem, "guildDirectory").mockResolvedValue({ rows: [{
+      region: "eu", slug: "spite", name: "spite", faction: "Alliance", rulesetId: 2, ruleset: "Normal", memberCount: 48,
+      membersRead: 41, averageItemLevel: 41.8, level60: 18, fetchedAt: "",
+    }], total: 1 });
+    const out = await html(pages.directory());
+    expect(out).toMatch(/<td[^>]*><span class="text-muted">—<\/span><\/td>/);
+    spy.mockRestore();
+    const listed = await html(pages.directory());
+    expect(listed).toMatch(/Newest read among the guilds listed: Nov 9, 2026,/);
   });
 });

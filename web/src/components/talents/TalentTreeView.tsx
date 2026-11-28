@@ -1,6 +1,8 @@
 import { canAdd, entryAtRank, entryRankAt, rankOf, refusalText } from "@/lib/talents/rules";
 import type { GameAssets } from "@/lib/talents/assets";
 import type { Ranks, TalentCatalog, TalentEntry, TalentNode, TalentTree } from "@/lib/talents/types";
+import { spokenUnknowns } from "@/lib/placeholder";
+import { SPOKEN_AMOUNT_NOTE, withoutUnknownAmounts } from "./armory-text";
 
 // One tree: a grid of talents with the prerequisite lines behind it. Plain buttons, no pictures.
 // Colour only names the class; state is also written out (rank, "locked", "full") for anyone who
@@ -25,6 +27,29 @@ const CLASS_BORDER: Record<string, string> = {
   rogue: "border-class-rogue", priest: "border-class-priest", shaman: "border-class-shaman",
   mage: "border-class-mage", warlock: "border-class-warlock", druid: "border-class-druid",
 };
+
+/**
+ * The prerequisite lines of one tree, each pair of talents once and drawn down the tree (or left to right on one row),
+ * as the game draws them. The files can list a pair both ways (Beast Mastery's Intimidation and Bestial Wrath), which
+ * drew a second arrow pointing up; a line whose source sits lower is turned round, and a pair seen already is skipped.
+ */
+export function connectors(nodes: readonly TalentNode[]): { from: TalentNode; to: TalentNode }[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const seen = new Set<string>();
+  const out: { from: TalentNode; to: TalentNode }[] = [];
+  for (const n of nodes) {
+    for (const p of [...n.prereqs, ...(n.anyOf ?? [])]) {
+      const source = byId.get(p);
+      if (!source) continue;
+      const [from, to] = source.row > n.row ? [n, source] : [source, n];
+      const key = [from.id, to.id].sort((a, b) => a - b).join(":");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ from, to });
+    }
+  }
+  return out;
+}
 
 export type TipMode = "hover" | "focus" | "press";
 
@@ -73,9 +98,19 @@ export function heldTexts(assets: GameAssets | null, node: TalentNode, rank: num
   return [{ entry: held.entry, tip: textAt(assets, held.entry, held.rank) }];
 }
 
-/** A node's name and tooltip text, for aria-describedby: a screen reader gets it without hover. */
-export function describeNode(assets: GameAssets | null, node: TalentNode, rank: number): string {
-  return heldTexts(assets, node, rank).map(({ entry, tip }) => `${entry.name}. ${tip?.text ?? ""}`.trim()).join(" ");
+/**
+ * A node's name and tooltip text, for aria-describedby: a screen reader gets it without hover, and never the `[?]`
+ * mark. `readOnly` (the armory) words a missing amount out as its tooltip does and ends with the tooltip's note.
+ */
+export function describeNode(assets: GameAssets | null, node: TalentNode, rank: number, readOnly = false): string {
+  let dropped = false;
+  const text = heldTexts(assets, node, rank).map(({ entry, tip }) => {
+    const raw = tip?.text ?? "";
+    const words = readOnly ? withoutUnknownAmounts(raw) : { text: raw, dropped: false };
+    dropped ||= words.dropped;
+    return `${entry.name}. ${spokenUnknowns(words.text)}`.trim();
+  }).join(" ");
+  return dropped ? `${text} ${SPOKEN_AMOUNT_NOTE}` : text;
 }
 
 // A name never splits inside a word: a long single word gets a smaller size so it fits the tile.
@@ -130,7 +165,6 @@ export default function TalentTreeView({ catalog, tree, ranks, available, spent,
   const height = rows * H + (rows - 1) * GAP;
   const left = (col: number) => LABEL + GAP + (col - 1) * (W + GAP);
   const top = (row: number) => (row - 1) * (H + GAP);
-  const byId = new Map(nodes.map((n) => [n.id, n]));
   const slug = catalog.classSlug;
   const gateOfRow = (row: number) => Math.min(...nodes.filter((n) => n.row === row).map((n) => n.unlock?.pointsInTree ?? 0));
 
@@ -143,20 +177,18 @@ export default function TalentTreeView({ catalog, tree, ranks, available, spent,
           </span>
         ))}
         <svg aria-hidden="true" className="absolute inset-0 pointer-events-none" width={LABEL + GAP + width} height={height}>
-          {nodes.flatMap((n) => [...n.prereqs, ...(n.anyOf ?? [])].map((p) => {
-            const from = byId.get(p);
-            if (!from) return null;
-            const met = rankOf(ranks, p) >= from.maxRanks;
+          {connectors(nodes).map(({ from, to: n }) => {
+            const met = rankOf(ranks, from.id) >= from.maxRanks;
             return (
               <line
-                key={`${p}-${n.id}`}
+                key={`${from.id}-${n.id}`}
                 x1={left(from.col) + W / 2} y1={top(from.row) + H / 2}
                 x2={left(n.col) + W / 2} y2={top(n.row) + H / 2}
                 stroke="currentColor" strokeWidth={met ? 3 : 2} strokeDasharray={met ? undefined : "4 4"}
                 className={met ? "text-fg-2" : "text-edge"}
               />
             );
-          }))}
+          })}
         </svg>
         {nodes.map((node) => {
           const rank = rankOf(ranks, node.id);
@@ -222,7 +254,7 @@ export default function TalentTreeView({ catalog, tree, ranks, available, spent,
               <span className={`font-mono tabular-nums ${rank > 0 ? CLASS_TEXT[slug] : ""}`}>
                 {rank}/{node.maxRanks}{full ? " full" : ""}
               </span>
-              {assets && <span id={`talent-desc-${node.id}`} className="sr-only">{describeNode(assets, node, rank)}</span>}
+              {assets && <span id={`talent-desc-${node.id}`} className="sr-only">{describeNode(assets, node, rank, readOnly)}</span>}
               {marked && <span aria-hidden="true" className={MARK} />}
             </button>
           );

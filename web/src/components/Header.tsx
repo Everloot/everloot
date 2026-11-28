@@ -71,7 +71,6 @@ export function navItems({ guilds = false, players = false, savedBuilds = false,
       links: [
         ...(reviewedGuides ? [{ label: "All guides", href: "/guides" }] : []),
         { label: "Dungeons and raids", href: "/database/instances" },
-        { label: "Herbalism gathering", href: "/tools/professions/herbalism/gathering" },
         { label: "Addon directory guide", href: "/docs/guides/addon-directory" },
         { label: "Write a wiki page", href: "/docs/guides/wiki" },
         ...catalogue("Guides"),
@@ -95,10 +94,14 @@ export function navItems({ guilds = false, players = false, savedBuilds = false,
 const isCurrent = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
 /** Where the page sits in the bar: the longest matching link and its item, so /tools/gold-ledger is Profile's Gold
- *  ledger, not the Tools menu's "All tools". Every switch counts as on, so a page behind one still marks its item. */
+ *  ledger, not the Tools menu's "All tools". Every switch counts as on, so a page behind one still marks its item.
+ *  A /database page is Database's even where another menu also links it (Guides' "Dungeons and raids"). The changes
+ *  (Blizzard's posts) are linked from Guides to be found, but are no guide: no item is marked on them. */
 function currentPlace(path: string): { label: string; href: string } | undefined {
+  if (isCurrent(path, "/changes")) return undefined;
   let best: { label: string; href: string } | undefined;
   for (const item of navItems({ guilds: true, players: true, profiles: true, savedBuilds: true, reviewedGuides: true })) {
+    if (item.label !== "Database" && isCurrent(path, "/database")) continue;
     for (const href of item.links ? item.links.map((l) => l.href) : [item.href]) {
       if (isCurrent(path, href) && (!best || href.length > best.href.length)) best = { label: item.label, href };
     }
@@ -185,6 +188,14 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
   const [open, setOpen] = useState(false);
   // The phone menu groups opened past their first links with More….
   const [moreOpen, setMoreOpen] = useState<string[]>([]);
+  // More… removes itself when pressed, so focus moves to the first link it showed instead of falling to the page body.
+  const moreFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const label = moreFocus.current;
+    if (!label) return;
+    moreFocus.current = null;
+    document.querySelectorAll<HTMLAnchorElement>(`#${menuId(label)}-phone a[href]`)[PHONE_LINKS]?.focus();
+  }, [moreOpen]);
   // The top bar menu that is open, by its label; one at a time.
   const [menu, setMenu] = useState<string | null>(null);
   // Below 1280 px the bar has no room for the field: the search icon opens it full width under the bar.
@@ -421,7 +432,7 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
                     ))}
                     {rest.length > 0 && !expanded && (
                       <li className="md:hidden">
-                        <button type="button" aria-expanded={false} aria-controls={`${menuId(group.label)}-phone`} className={`${menuLink} w-full text-left`} onClick={() => setMoreOpen([...moreOpen, group.label])}>More…</button>
+                        <button type="button" aria-expanded={false} aria-controls={`${menuId(group.label)}-phone`} className={`${menuLink} w-full text-left`} onClick={() => { moreFocus.current = group.label; setMoreOpen([...moreOpen, group.label]); }}>More…</button>
                       </li>
                     )}
                     {group.label === "More" && (

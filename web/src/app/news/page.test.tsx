@@ -19,9 +19,11 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("404"); } }));
 // The post page resolves its tokens against the database; the fixture's item gets a fixed name.
+const vest = () => new Map([["item:2589", { name: "Rough Copper Vest", href: "/database/items/2589" }]]);
 vi.mock("@/lib/wiki-names", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/wiki-names")>()),
-  resolveTokens: async () => new Map([["item:2589", { name: "Rough Copper Vest", href: "/database/items/2589" }]]),
+  resolveTokens: async () => vest(),
+  readTokens: async () => ({ tokens: vest(), degraded: false }),
 }));
 
 const FIXTURES = fileURLToPath(new URL("../../test/news", import.meta.url));
@@ -106,6 +108,19 @@ test("an entry Everloot wrote never shows under From Blizzard, and is left out b
   // Six of Blizzard's newest, the build and the Bluesky post among them; the seventh waits its turn.
   for (const title of titles.slice(0, 6)) expect(section).toContain(title);
   expect(section).not.toContain("Golf roadmap");
+});
+
+test("two posts under one title on one day are one row under From Blizzard, as on the home page", async () => {
+  fixtures();
+  const av = (id: number, n: number, at: string): ChangeEntry => ({
+    ...cited, id: `forum:${id}`, at, title: "Alterac Valley Adjustments - November 25", topicId: 2410000, postNumber: n,
+    url: `https://us.forums.blizzard.com/en/wow/t/alterac-valley-adjustments-november-25/2410000/${n}`,
+  });
+  timeline.entries = [av(31000002, 2, "2026-11-25T23:04:00.000Z"), av(31000001, 1, "2026-11-25T18:00:00.000Z"), cited];
+  const { default: NewsHub } = await import("./page");
+  const section = renderToStaticMarkup(await NewsHub()).split('id="blizzard"')[1];
+  expect(section.match(/>Alterac Valley Adjustments - November 25</g)).toHaveLength(1);
+  expect(section).toContain("A Blizzard post");
 });
 
 test("with no published post the hub says so, points to the changes and the feed, and stays out of search", async () => {
@@ -225,7 +240,7 @@ test("posts with a hero get card thumbnails, a featured card and the share image
   expect(hub).toMatch(/<img data-news-thumb[^>]*src="\/news\/heroes\/new-one\/card.webp"[^>]*loading="eager"/);
   expect(hub).toMatch(/<img data-news-thumb[^>]*src="\/news\/heroes\/mid-one\/card.webp"[^>]*width="800" height="450"[^>]*loading="lazy"/);
   expect(hub.match(/data-news-thumb-placeholder/g)).toHaveLength(1);
-  expect(hub).toContain(">Forever</span>");
+  expect(hub).toContain(">WoW: Forever</span>");
   const { default: NewsArticle, generateMetadata } = await import("./[slug]/page");
   const page = renderToStaticMarkup(await NewsArticle({ params: Promise.resolve({ slug: "new-one" }) }));
   expect(page).toMatch(/<img data-news-hero[^>]*src="\/news\/heroes\/new-one\/clean.webp" alt="The new art" width="1600" height="900"/);
@@ -258,10 +273,22 @@ test("cards name the publishers a post cites, mark an unconfirmed post with the 
   expect(hub).not.toContain("everloot.app</p>");
   // Dashed means unconfirmed; the chip says so to a screen reader too.
   expect(card("lead")).toMatch(/<span data-news-chip="true" title="Unconfirmed" class="[^"]*border-dashed border-edge">Datamine<span class="sr-only">, unconfirmed<\/span><\/span>/);
-  expect(card("cited")).toMatch(/<span data-news-chip="true" class="[^"]*border-line">WoW forever<\/span>/);
+  expect(card("cited")).toMatch(/<span data-news-chip="true" class="[^"]*border-line">WoW: Forever<\/span>/);
   expect(hub).not.toContain(">Wow forever<");
   // Everloot's post about a Blizzard post is not itself a blue post.
   expect(card("blue")).toMatch(/<span data-news-chip="true" class="[^"]*border-line">About a blue post<\/span>/);
+});
+
+test("a post's tags read as words, not slugs: the game by its name, the same label once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "news-tags-"));
+  writeFileSync(join(dir, "tagged.md"), ["---", "slug: tagged", "title: Tagged", "summary: A summary long enough to read as one.", "author: Everloot Team",
+    "published: 2026-10-23", "tags: [blue-post, forever, wow-forever, news-recap]", "status: published", "---", "", "Body."].join("\n"));
+  vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
+  const { default: NewsArticle } = await import("./[slug]/page");
+  const html = renderToStaticMarkup(await NewsArticle({ params: Promise.resolve({ slug: "tagged" }) }));
+  const tags = [...html.matchAll(/<span data-news-tag="true"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
+  expect(tags).toEqual(["About a blue post", "WoW: Forever", "News recap"]);
+  expect(html).not.toMatch(/>(?:blue-post|forever|wow-forever|news-recap)</);
 });
 
 test("news mounts no ads, including a CSS-hidden rail, with an AdSense client configured", async () => {

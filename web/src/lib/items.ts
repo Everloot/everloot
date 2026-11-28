@@ -84,6 +84,14 @@ export function categoryNamedEnough(classId: number | undefined, subclassId: num
 
 /** Slot slugs any item in the build uses, in inventory type order (robes and chest pieces share "chest"). */
 export const SLOT_SLUGS: string[] = [...new Set(CLIENT_TAXONOMY.items.map((r) => slotOf(r[3])?.slug).filter((s): s is string => Boolean(s)))];
+/**
+ * The slots in the character window's order (lib/character-showcase.ts PAPER_DOLL): its left column, its right column,
+ * then the weapons row and what goes with it, bags last. The Slot menu lists its choices in this order.
+ */
+const SLOT_ORDER = ["head", "neck", "shoulder", "back", "chest", "shirt", "tabard", "wrist", "hands", "waist", "legs", "feet", "finger", "trinket",
+  "main-hand", "one-hand", "two-hand", "off-hand", "shield", "held-in-off-hand", "ranged", "thrown", "ammo", "quiver", "relic", "bag"];
+/** Sorts slot slugs in the character window's order; a slot the order does not name goes last. */
+export const slotOrder = (a: string, b: string) => (SLOT_ORDER.indexOf(a) + 1 || 99) - (SLOT_ORDER.indexOf(b) + 1 || 99);
 export const QUALITY_SLUGS: string[] = QUALITIES.map((q) => q.slug);
 /** The quality filter also takes items whose quality the files leave unrecorded. */
 export const UNRECORDED = "unrecorded";
@@ -173,6 +181,11 @@ export interface CategoryQuery {
   /** Rows on a page when not the default (?per=, lib/page-size.ts). */
   per?: number;
   page: number;
+  /**
+   * Filter values the list does not know (a hand-typed or old link: ?quality=4), left out of the list and of every link
+   * it writes; the page names them in a note rather than answering 404.
+   */
+  unknown?: { filter: string; value: string }[];
 }
 
 /** How many filters are on (the page and the sort are not filters). */
@@ -190,27 +203,41 @@ function levels(raw: string | undefined): { min: number; max: number } | undefin
 }
 const levelsParam = (r?: { min: number; max: number }) => (r ? (r.min === r.max ? String(r.min) : `${r.min}-${r.max}`) : undefined);
 
-/** A comma list where every value is known, in the known values' order; null when one is not. */
-function list(raw: string | undefined, known: readonly string[]): string[] | undefined | null {
-  if (raw === undefined) return undefined;
-  const values = raw.split(",").filter(Boolean);
-  if (!values.length || values.some((v) => !known.includes(v))) return null;
-  return known.filter((k) => values.includes(k));
-}
+/** The filter names a note about an unknown value uses ("No such quality: ..."). */
+const FILTER_NAMES: Record<string, string> = {
+  slot: "slot", quality: "quality", src: "source", skill: "profession", bind: "binding", ilvl: "item level", req: "required level",
+  crafted: "crafted setting", reagent: "reagent setting", set: "set piece setting", seen: "seen by players setting",
+};
 
-/** The list filters from the query string; an unknown value is null (the page answers 404 rather than guess). */
+/**
+ * The list filters from the query string. A filter value the list does not know is left out and kept in `unknown`
+ * (old or hand-typed links still show the list); a bad sort, page or page size, or a bad view flag, is null (404).
+ */
 export function categoryQuery(search: Record<string, string | string[] | undefined>): CategoryQuery | null {
   const one = (k: string) => (typeof search[k] === "string" ? (search[k] as string) : undefined);
-  const flag = (k: string): boolean | undefined | null => { const v = one(k); return v === undefined ? undefined : v === "1" ? true : null; };
-  const slot = list(one("slot"), SLOT_SLUGS);
-  const quality = list(one("quality"), [...QUALITY_SLUGS, UNRECORDED]);
-  const src = list(one("src"), SOURCE_SLUGS) as SourceSlug[] | undefined | null;
-  const crafted = flag("crafted"), reagent = flag("reagent"), set = flag("set"), seen = flag("seen"), dev = flag("dev"), unnamed = flag("unnamed");
-  const skill = one("skill"), sort = one("sort"), page = one("page"), per = parsePer(one("per"));
-  const ilvl = levels(one("ilvl")), req = levels(one("req")), bind = one("bind");
-  if (slot === null || quality === null || src === null || crafted === null || reagent === null || set === null || seen === null || dev === null || unnamed === null || ilvl === null || req === null) return null;
-  if (skill !== undefined && !itemFacets().professions.some((p) => p.slug === skill)) return null;
-  if (bind !== undefined && !BINDING_SLUGS.includes(bind)) return null;
+  const unknown: { filter: string; value: string }[] = [];
+  const miss = (k: string, value: string) => { unknown.push({ filter: FILTER_NAMES[k], value: value.slice(0, 40) }); return undefined; };
+  /** A comma list's known values, in the known values' order; the rest are unknown. */
+  const list = (k: string, known: readonly string[]): string[] | undefined => {
+    const values = one(k)?.split(",").filter(Boolean);
+    if (!values?.length) return undefined;
+    for (const v of values) if (!known.includes(v)) miss(k, v);
+    const kept = known.filter((v) => values.includes(v));
+    return kept.length ? kept : undefined;
+  };
+  const view = (k: string): boolean | undefined | null => { const v = one(k); return v === undefined ? undefined : v === "1" ? true : null; };
+  const flag = (k: string): boolean | undefined => { const v = one(k); return v === undefined ? undefined : v === "1" ? true : miss(k, v); };
+  const range = (k: string) => { const v = one(k), r = levels(v); return r === null ? miss(k, v!) : r; };
+  const slot = list("slot", SLOT_SLUGS);
+  const quality = list("quality", [...QUALITY_SLUGS, UNRECORDED]);
+  const src = list("src", SOURCE_SLUGS) as SourceSlug[] | undefined;
+  const crafted = flag("crafted"), reagent = flag("reagent"), set = flag("set"), seen = flag("seen"), dev = view("dev"), unnamed = view("unnamed");
+  const sort = one("sort"), page = one("page"), per = parsePer(one("per"));
+  const ilvl = range("ilvl"), req = range("req");
+  const rawSkill = one("skill"), rawBind = one("bind");
+  const skill = rawSkill === undefined || itemFacets().professions.some((p) => p.slug === rawSkill) ? rawSkill : miss("skill", rawSkill);
+  const bind = rawBind === undefined || BINDING_SLUGS.includes(rawBind) ? rawBind : miss("bind", rawBind);
+  if (dev === null || unnamed === null) return null;
   const sorted = sort === undefined ? undefined : /^(-?)([a-z]+)$/.exec(sort);
   if (sort !== undefined && (!sorted || !(ITEM_SORTS as readonly string[]).includes(sorted[2]))) return null;
   if (page !== undefined && !/^[1-9]\d{0,4}$/.test(page)) return null;
@@ -225,6 +252,7 @@ export function categoryQuery(search: Record<string, string | string[] | undefin
     ...(sorted ? { sort: { key: sorted[2] as ItemSort, desc: sorted[1] === "-" } } : {}),
     ...(per ? { per } : {}),
     page: page === undefined ? 1 : Number(page),
+    ...(unknown.length ? { unknown } : {}),
   };
 }
 
@@ -315,24 +343,82 @@ export function listItems(base: readonly ItemRow[], q: CategoryQuery, ctx: ItemL
 
 /** The rows of `base` that pass every filter, in `base`'s order: listItems before it sorts, for a page that only counts them. */
 export function matchingItems(base: readonly ItemRow[], q: CategoryQuery, ctx: ItemListContext = {}, match = matchItemNames(base, q, ctx)): ItemRow[] {
+  const miss = filterMisses(q, ctx, match);
+  return base.filter((row) => miss(row) === null);
+}
+
+/** The menus that count their choices; each counts with every other filter on. */
+export type ItemFacet = "slot" | "quality" | "src" | "skill";
+
+const qualitySlug = (quality: number | null) => (quality === null ? UNRECORDED : QUALITIES[quality]?.slug ?? UNRECORDED);
+
+/**
+ * Which filter a row fails: null for none, the menu when its filter is the only one the row fails, "other" when the
+ * only one is a filter no menu counts (name, levels, binding, the yes-only ones), "many" for two or more.
+ */
+function filterMisses(q: CategoryQuery, ctx: ItemListContext, match: ReturnType<typeof matchItemNames>): (row: ItemRow) => ItemFacet | "other" | "many" | null {
   const text = q.q?.toLowerCase();
   const id = idOf(text);
-  return base.filter((row) => {
+  const bind = q.bind ? BINDINGS.find((b) => b.slug === q.bind)?.value : undefined;
+  return (row) => {
     const [itemId, , , inv, quality] = row;
-    if (text && !(id !== null ? itemId === id : match.ranked!.has(row))) return false;
+    let missed: ItemFacet | "other" | null = null;
+    let many = false;
+    const fail = (what: ItemFacet | "other") => { if (missed) many = true; else missed = what; };
+    if (text && !(id !== null ? itemId === id : match.ranked!.has(row))) fail("other");
     // A development leftover stays out unless asked for, or looked up by its id.
-    if (!q.dev && id === null && isDevelopmentItemName(ctx.name?.(itemId))) return false;
-    if (q.slot?.length && !q.slot.includes(slotOf(inv)?.slug ?? "")) return false;
-    if (q.quality?.length && !q.quality.includes(quality === null ? UNRECORDED : QUALITIES[quality]?.slug ?? UNRECORDED)) return false;
-    if (q.seen && !ctx.seen?.has(itemId)) return false;
-    if (q.src?.length && !ctx.sources?.(itemId)?.some((x) => q.src!.includes(x))) return false;
+    if (!q.dev && id === null && isDevelopmentItemName(ctx.name?.(itemId))) fail("other");
+    if (q.slot?.length && !q.slot.includes(slotOf(inv)?.slug ?? "")) fail("slot");
+    if (q.quality?.length && !q.quality.includes(qualitySlug(quality))) fail("quality");
+    if (q.seen && !ctx.seen?.has(itemId)) fail("other");
+    if (q.src?.length && !ctx.sources?.(itemId)?.some((x) => q.src!.includes(x))) fail("src");
     // Only an item whose facts the page shows can match these; the rest have no known value.
     const tip = q.ilvl || q.req || q.bind ? ctx.tip?.(itemId) : undefined;
-    if (q.ilvl && !within(tip?.level, q.ilvl)) return false;
-    if (q.req && !within(tip?.required, q.req)) return false;
-    if (q.bind && (!tip || BINDINGS.find((b) => b.slug === q.bind)?.value !== tip.binding)) return false;
-    return matchesFacets(itemId, q);
-  });
+    if (q.ilvl && !within(tip?.level, q.ilvl)) fail("other");
+    if (q.req && !within(tip?.required, q.req)) fail("other");
+    if (q.bind && (!tip || bind !== tip.binding)) fail("other");
+    if (!matchesFacets(itemId, { crafted: q.crafted, reagent: q.reagent, set: q.set })) fail("other");
+    if (q.skill && !matchesFacets(itemId, { skill: q.skill })) fail("skill");
+    return many ? "many" : missed;
+  };
+}
+
+/** A list's menu counts: each menu's choices counted with every filter on but its own. */
+export interface ItemFacetCounts {
+  slot: Map<string | null, number>;
+  quality: Map<string, number>;
+  src: Map<SourceSlug, number>;
+  skill: Map<number, number>;
+  /** The Class and Type menus: rows that pass every filter (the path's class and type are not filters), by class id and by "class/subclass". */
+  all: number;
+  classes: Map<number, number>;
+  subclasses: Map<string, number>;
+}
+
+/**
+ * Faceted counts in one pass over `rows` (every item the list could show, whatever its class): a row that fails no
+ * filter counts in every menu, one that fails only one menu's filter counts in that menu alone. `inPath` is the
+ * page's class and type; the slot, quality, source and profession menus count only rows in it.
+ */
+export function itemFacetCounts(rows: readonly ItemRow[], inPath: (row: ItemRow) => boolean, q: CategoryQuery, ctx: ItemListContext = {}, match = matchItemNames(rows, q, ctx)): ItemFacetCounts {
+  const out: ItemFacetCounts = { slot: new Map(), quality: new Map(), src: new Map(), skill: new Map(), all: 0, classes: new Map(), subclasses: new Map() };
+  const add = <K,>(m: Map<K, number>, k: K) => m.set(k, (m.get(k) ?? 0) + 1);
+  const miss = filterMisses(q, ctx, match);
+  const skillsOf = itemSkills();
+  for (const row of rows) {
+    const m = miss(row);
+    if (m === null) {
+      out.all++;
+      add(out.classes, row[1]);
+      add(out.subclasses, `${row[1]}/${row[2]}`);
+    }
+    if (!inPath(row) || (m !== null && (m === "other" || m === "many"))) continue;
+    if (m === null || m === "slot") add(out.slot, slotOf(row[3])?.slug ?? null);
+    if (m === null || m === "quality") add(out.quality, qualitySlug(row[4]));
+    if (m === null || m === "src") for (const x of ctx.sources?.(row[0]) ?? []) add(out.src, x);
+    if (m === null || m === "skill") for (const skill of skillsOf.get(row[0]) ?? []) add(out.skill, skill);
+  }
+  return out;
 }
 
 /**

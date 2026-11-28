@@ -25,6 +25,7 @@ import { className, classText } from "@/app/players/player-view";
 import { InstanceCard } from "@/app/guilds/parts";
 import { CENSUS_MEDIA, censusIcons, type CensusIcons } from "@/lib/census-media";
 import { ArmoryCredit, armoryMetadata, day, link, NOT_FOUND_METADATA, RegionChip, Unreachable } from "../../../parts";
+import { utcDay } from "@/lib/time";
 
 /** Read on every request, so a hidden character leaves the roster, and a hidden guild the site, at once. */
 export const dynamic = "force-dynamic";
@@ -113,11 +114,14 @@ interface Row { m: ArmoryMember; token: string | null; seen: string | null }
 const lastDay = (r: Row) => day(r.m.lastLogin ?? null) ?? r.seen;
 const fullName = (m: ArmoryMember) => [m.name, m.surname].filter(Boolean).join(" ");
 const byName = (a: Row, b: Row) => a.m.name.localeCompare(b.m.name) || a.m.surname.localeCompare(b.m.surname);
-/** The member's last-login bucket against now, or null when no login has been read. */
-function activityOf(m: ArmoryMember, now: number): Activity | null {
+/**
+ * The member's last-login bucket counted back from `asOf` (the roster read, so a roster read weeks ago does not read as
+ * a guild nobody logs into), or null when no login has been read.
+ */
+function activityOf(m: ArmoryMember, asOf: number): Activity | null {
   const at = m.lastLogin ? Date.parse(m.lastLogin) : NaN;
   if (!Number.isFinite(at)) return null;
-  const days = (now - at) / DAY_MS;
+  const days = (asOf - at) / DAY_MS;
   return days <= 7 ? "7d" : days <= 30 ? "30d" : "older";
 }
 
@@ -176,14 +180,15 @@ function rosterColumns(region: string, ranks: RankNames, icons: CensusIcons): Co
         </span>
       ),
     },
-    { key: "rank", header: "Rank", nowrap: true, sortable: true, cell: ({ m }) => (m.rank === null ? muted(UNKNOWN) : rankName(m.rank, ranks)) },
+    // With no rank name published every rank reads "Rank n"; the header says why rather than leaving it to look like data.
+    { key: "rank", header: ranks.size ? "Rank" : "Guild rank (names not public)", nowrap: true, sortable: true, cell: ({ m }) => (m.rank === null ? muted(UNKNOWN) : rankName(m.rank, ranks)) },
     { key: "item-level", header: "Item level", numeric: true, sortable: true, cell: ({ m }) => (m.itemLevel === null ? muted("Not read") : metricValue("item-level", m.itemLevel)) },
     {
       key: "last-login", header: "Last login", numeric: true, sortable: true,
       cell: (r) => {
-        const login = day(r.m.lastLogin ?? null);
+        const login = utcDay(r.m.lastLogin ?? null);
         if (login) return login;
-        return r.seen ? <>{r.seen} <span className="text-cell-2 text-muted">seen</span></> : muted("Not known");
+        return r.seen ? <>{utcDay(r.seen) ?? r.seen} <span className="text-cell-2 text-muted">seen</span></> : muted("Not known");
       },
     },
   ];
@@ -280,9 +285,10 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
   const rows: Row[] = roster.map((m) => ({ m, token: classTokenOfId(m.classId), seen: seen.get(m.name.toLowerCase()) ?? null }));
 
   const band = ROSTER_BANDS.find((b) => b.id === view.level);
-  const now = Date.now();
+  // Last logins count back from the day the roster was read; without that day, from now.
+  const asOf = Number.isFinite(Date.parse(g.fetchedAt)) ? Date.parse(g.fetchedAt) : Date.now();
   const filtered = rows.filter((r) => (!view.cls || r.token?.toLowerCase() === view.cls) && (!band || (r.m.level !== null && r.m.level >= band.min && r.m.level <= band.max))
-    && (!view.active || activityOf(r.m, now) === view.active));
+    && (!view.active || activityOf(r.m, asOf) === view.active));
   const sorted = sortRows(filtered, view.sort, view.dir);
   const pages = Math.max(1, Math.ceil(sorted.length / ROSTER_PAGE));
   const page = Math.min(view.page, pages);
@@ -295,9 +301,9 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
     <Container width="data">
       <article className="space-y-8">
         <GuildHeader guild={g} crest={crest} path={path} rosterSize={roster.length} />
-        <SummaryStrip guild={g} members={roster} summary={summary} activity={<>
+        <SummaryStrip guild={g} members={roster} summary={summary} classHref={(cls) => `${href({ cls })}#armory-roster`} activity={<>
           <LevelStrip members={roster} summary={summary} href={(level) => href({ level })} />
-          <ActivityStrip members={roster} now={now} href={(active) => href({ active })} />
+          <ActivityStrip members={roster} asOf={asOf} readDay={utcDay(g.fetchedAt)} href={(active) => href({ active })} />
         </>} />
         <GuildProfile guild={g} profile={profileRead} />
         <TopItemLevels region={g.region} rows={rows} />
@@ -332,7 +338,7 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
         <footer className="space-y-3 text-sm">
           {guildReadDue(g.checkedAt)
             ? <Link href={guildSubmitHref(g)} className={link}>Refresh this guild</Link>
-            : <p className="text-muted">Last read {day(g.checkedAt) ?? "date unrecorded"}. A new read can be requested after {ARMORY_RECHECK_DAYS} days.</p>}
+            : <p className="text-muted">Last read {utcDay(g.checkedAt) ?? "date unrecorded"}. A new read can be requested after {ARMORY_RECHECK_DAYS} days.</p>}
           <p><Link href={guildSubmitHref(g)} className={link}>Your guild is missing or out of date? Ask for a read</Link> · <Link href={GUILD_DIRECTORY_PATH} className={link}>Find another guild</Link></p>
           <ArmoryCredit at={g.fetchedAt} />
         </footer>
@@ -343,7 +349,7 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
 
 /** The guild's name with its crest (or faction emblem), faction, region and ruleset, roster size and the day it was made. */
 function GuildHeader({ guild: g, crest, path, rosterSize }: { guild: ArmoryGuild; crest: ReactNode; path: string; rosterSize: number }) {
-  const created = day(g.createdAt);
+  const created = utcDay(g.createdAt);
   const tone = g.faction === "Alliance" ? "text-faction-alliance" : g.faction === "Horde" ? "text-faction-horde" : "text-fg-2";
   return (
     <div data-guild-header className="flex items-center gap-4 sm:gap-6 [&_[data-page-header]]:mb-0">
@@ -433,24 +439,32 @@ function AddonSection({ addon }: { addon: GuildPageData }) {
   );
 }
 
+/** "30.8 (931 read)": on a phone the count moves under the average whole, never split as "(931" over "read)". */
+const averageRead = (average: number, read: number) => <>{`${metricValue("item-level", average)} `}<span className="whitespace-nowrap">({read} read)</span></>;
+
 /** The guild at a glance, under its header: roster size, members read, level 60s, average item level, roster read, and the class mix as one bar. */
-function SummaryStrip({ guild: g, members, summary: s, activity }: { guild: ArmoryGuild; members: ArmoryMember[]; summary: RosterSummary; activity: ReactNode }) {
+function SummaryStrip({ guild: g, members, summary: s, activity, classHref }: { guild: ArmoryGuild; members: ArmoryMember[]; summary: RosterSummary; activity: ReactNode; classHref: (cls: string) => string }) {
   const read = members.filter((m) => m.stored).length;
+  // The all-levels average mixes in low characters; at 60 it says what a raid-ready member wears.
+  const at60 = members.filter((m) => m.level === 60 && m.itemLevel !== null).map((m) => m.itemLevel!);
+  const average60 = at60.length ? Math.round((at60.reduce((a, b) => a + b, 0) / at60.length) * 10) / 10 : null;
   return (
     <section data-guild-summary aria-label="Guild summary" className="space-y-3">
       <Facts items={[
         { label: "On the roster", value: members.length.toLocaleString("en-US"), numeric: true },
-        { label: "Members read", value: read.toLocaleString("en-US"), numeric: true },
+        // Members of this roster whose character has been read; /guilds counts characters read whose guild this is.
+        { label: "Roster members read", value: read.toLocaleString("en-US"), numeric: true },
         // Blizzard's roster, as of its read below; /guilds counts the characters read at 60 instead.
-        { label: "Level 60 on the roster", value: members.filter((m) => m.level === 60).length.toLocaleString("en-US"), numeric: true },
+        { label: "Level 60 when the roster was read", value: members.filter((m) => m.level === 60).length.toLocaleString("en-US"), numeric: true },
         {
           label: "Average item level",
-          value: s.averageItemLevel === null ? "Not read" : `${metricValue("item-level", s.averageItemLevel)} (${s.itemLevelsRead} read)`,
+          value: s.averageItemLevel === null ? "Not read" : averageRead(s.averageItemLevel, s.itemLevelsRead),
           numeric: s.averageItemLevel !== null,
         },
-        { label: "Roster read", value: day(g.fetchedAt) ?? "Not known", numeric: true },
+        ...(average60 === null ? [] : [{ label: "Average item level at 60", value: averageRead(average60, at60.length), numeric: true }]),
+        { label: "Roster read", value: utcDay(g.fetchedAt) ?? "Not known", numeric: true },
       ]} />
-      {s.classes.length > 0 && <ClassBar total={members.length} classes={s.classes} />}
+      {s.classes.length > 0 && <ClassBar total={members.length} classes={s.classes} href={classHref} />}
       {activity}
     </section>
   );
@@ -464,12 +478,13 @@ const ACTIVITY_ROWS: { key: Activity | null; label: string; colour: string }[] =
 ];
 
 /** Members by last login as one bar, then each bucket's count, linking the roster filtered to it (unknown has no filter). */
-function ActivityStrip({ members, now, href }: { members: readonly ArmoryMember[]; now: number; href: (active: Activity) => string }) {
+function ActivityStrip({ members, asOf, readDay, href }: { members: readonly ArmoryMember[]; asOf: number; readDay: string | null; href: (active: Activity) => string }) {
   if (members.length === 0) return null;
   const counts = new Map<Activity | null, number>();
-  for (const m of members) { const a = activityOf(m, now); counts.set(a, (counts.get(a) ?? 0) + 1); }
+  for (const m of members) { const a = activityOf(m, asOf); counts.set(a, (counts.get(a) ?? 0) + 1); }
   const rows = ACTIVITY_ROWS.map((r) => ({ label: r.label, colour: r.colour, count: counts.get(r.key) ?? 0, href: r.key ? href(r.key) : null }));
-  return <CountStrip kind="activity" title="Last login" total={members.length} rows={rows} />;
+  return <CountStrip kind="activity" title={readDay ? `Last login, counted back from the ${readDay} roster read` : "Last login"}
+    note={readDay ? "Last login is each member's newest read, which can be after the roster read." : undefined} total={members.length} rows={rows} />;
 }
 
 /** Members by level band as one bar, highest band first; each band with members links the roster filtered to it. */
@@ -483,7 +498,7 @@ function LevelStrip({ members, summary, href }: { members: readonly ArmoryMember
 }
 
 /** One stacked bar of counts, then each count named beside its colour, linking the roster filtered to it when it can. */
-function CountStrip({ kind, title, total, rows }: { kind: "activity" | "levels"; title: string; total: number; rows: { label: string; colour: string; count: number; href: string | null }[] }) {
+function CountStrip({ kind, title, note, total, rows }: { kind: "activity" | "levels"; title: string; note?: string; total: number; rows: { label: string; colour: string; count: number; href: string | null }[] }) {
   return (
     <div data-guild-activity={kind === "activity" ? "" : undefined} data-guild-levels={kind === "levels" ? "" : undefined} className="space-y-2">
       <div role="img" aria-label={`${title}: ${rows.map((r) => `${r.label.toLowerCase()} ${r.count}`).join(", ")}`} className="flex h-2 gap-px overflow-hidden rounded-full bg-panel">
@@ -498,22 +513,27 @@ function CountStrip({ kind, title, total, rows }: { kind: "activity" | "levels";
             : <span key={r.label}>{body}</span>;
         })}
       </p>
+      {note && <p className="text-meta text-muted">{note}</p>}
     </div>
   );
 }
 
 const share = (count: number, total: number) => (total ? Math.round(count / total * 1000) / 10 : 0);
 
-/** The class mix in one row: a stacked bar, then each class named in its colour with its count. */
-function ClassBar({ total, classes }: { total: number; classes: RosterSummary["classes"] }) {
+/** The class mix in one row: a stacked bar, then each class named in its colour with its count, linking the roster filtered to it. */
+function ClassBar({ total, classes, href }: { total: number; classes: RosterSummary["classes"]; href: (cls: string) => string }) {
   const label = `Class mix: ${classes.map((c) => `${className(c.token)} ${c.count}`).join(", ")}`;
   return (
     <div className="space-y-2">
       <div data-class-bar role="img" aria-label={label} className="flex h-2 overflow-hidden rounded-full bg-panel">
         {classes.map((c) => <span key={c.token} className={`block h-2 ${classColour(CLASS_BG, c.token)}`} style={{ width: `${share(c.count, total)}%` }} />)}
       </div>
-      <p aria-hidden="true" className="flex flex-wrap gap-x-3 gap-y-1 text-meta">
-        {classes.map((c) => <span key={c.token}><span className={classText(c.token)}>{className(c.token)}</span> <span className="font-mono tabular-nums text-fg-2">{c.count}</span></span>)}
+      <p className="flex flex-wrap gap-x-3 gap-y-1 text-meta">
+        {classes.map((c) => (
+          <Link key={c.token} href={href(c.token.toLowerCase())} rel="nofollow" className="underline decoration-edge underline-offset-4 hover:decoration-fg">
+            <span className={classText(c.token)}>{className(c.token)}</span> <span className="font-mono tabular-nums text-fg-2">{c.count}</span>
+          </Link>
+        ))}
       </p>
     </div>
   );
@@ -521,14 +541,16 @@ function ClassBar({ total, classes }: { total: number; classes: RosterSummary["c
 
 /** The five members with the highest item level read, each linking to their character. */
 function TopItemLevels({ region, rows }: { region: string; rows: readonly Row[] }) {
-  const top = rows
+  const read = rows
     .filter((r) => r.m.stored && r.m.itemLevel !== null)
-    .sort((a, b) => b.m.itemLevel! - a.m.itemLevel! || byName(a, b))
-    .slice(0, 5);
+    .sort((a, b) => b.m.itemLevel! - a.m.itemLevel! || byName(a, b));
+  const top = read.slice(0, 5);
   if (top.length === 0) return null;
+  const figure = (v: number) => <span className="font-mono tabular-nums text-fg">{metricValue("item-level", v)}</span>;
   return (
     <section aria-labelledby="guild-top" className="space-y-3">
       <SectionHeading id="guild-top" note="Among the members the armory has read.">Top item levels</SectionHeading>
+      {read.length > 1 && <p data-item-level-spread className="text-meta text-fg-2">Spread among the {read.length} read: {figure(read.at(-1)!.m.itemLevel!)} to {figure(read[0].m.itemLevel!)}</p>}
       <ol className="grid gap-x-6 gap-y-1 text-cell sm:grid-cols-2 lg:grid-cols-5">
         {top.map(({ m, token }) => (
           <li key={m.characterSlug} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line py-2">

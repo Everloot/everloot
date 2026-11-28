@@ -3,7 +3,7 @@
 import { cloneElement, isValidElement, useEffect, useId, useState, type ReactElement, type ReactNode } from "react";
 import type { ItemTip as Tip } from "@/lib/game-assets";
 import { CardPopup, GameCard } from "./GameCard";
-import { splitWhy } from "@/lib/placeholder";
+import { splitWhy, spokenUnknowns } from "@/lib/placeholder";
 import { QUALITIES } from "@/design/tokens";
 import GameIcon from "./GameIcon";
 
@@ -14,11 +14,13 @@ import GameIcon from "./GameIcon";
 // Without a tip (no asset URL, or no record for the item) the link is returned exactly as it was.
 
 // `icon` replaces the icon drawn in front (a caller that draws its own frame or fallback); the card keeps the tip's icon.
-export default function ItemTip({ tip, size = 20, icon, children }: { tip: Tip | null | undefined; size?: number; icon?: ReactNode; children: ReactElement }) {
-  return tip ? <Tipped tip={tip} size={size} icon={icon}>{children}</Tipped> : children;
+export default function ItemTip({ tip, size = 20, icon, className = "inline-flex items-center gap-1.5 align-middle", children }: {
+  tip: Tip | null | undefined; size?: number; icon?: ReactNode; className?: string; children: ReactElement;
+}) {
+  return tip ? <Tipped tip={tip} size={size} icon={icon} className={className}>{children}</Tipped> : children;
 }
 
-function Tipped({ tip, size, icon, children }: { tip: Tip; size: number; icon?: ReactNode; children: ReactElement }) {
+function Tipped({ tip, size, icon, className, children }: { tip: Tip; size: number; icon?: ReactNode; className: string; children: ReactElement }) {
   const id = useId();
   const anchorId = `item${id}`;
   const descId = `${anchorId}-desc`;
@@ -36,7 +38,7 @@ function Tipped({ tip, size, icon, children }: { tip: Tip; size: number; icon?: 
   return (
     <span
       id={anchorId}
-      className="inline-flex items-center gap-1.5 align-middle"
+      className={className}
       data-item-tip
       onPointerEnter={(e) => { if (e.pointerType !== "touch") setOpen({ anchor: e.currentTarget, x: e.clientX }); }}
       onPointerLeave={() => setOpen(null)}
@@ -45,7 +47,7 @@ function Tipped({ tip, size, icon, children }: { tip: Tip; size: number; icon?: 
     >
       {icon !== undefined ? icon : tip.icon && <GameIcon src={tip.icon} size={size} quality={QUALITIES.find((q) => q === tip.quality.toLowerCase())} />}
       {link}
-      <span id={descId} hidden>{[`${tip.name}, ${tip.quality}`, ...tip.lines, tip.label].join(". ")}</span>
+      <span id={descId} hidden>{[`${tip.name}, ${tip.quality}`, ...tip.lines.map(spokenUnknowns), tip.label].join(". ")}</span>
       {open && (
         <CardPopup anchor={open.anchor} x={open.x} id={`${anchorId}-tip`}>
           <GameCard card={{ title: tip.name, color: tip.color, icon: tip.icon, lines, notes: reasons, foot: tip.label }} />

@@ -4,13 +4,13 @@ import manualFile from "../../../kb/curated/manual-changes.json";
 import writeupsFile from "../../../kb/curated/blue-writeups.json";
 import type { BlueStore } from "@kb/blue-posts";
 import { writeupsById, type BlueWriteup } from "@kb/blue-writeups";
-import { buildTimeline, groupAnnouncements, manualEntries, postPath, type BuildLike, type ChangeEntry } from "@kb/changes";
+import { buildTimeline, foldTitleDay, groupAnnouncements, manualEntries, postPath, type BuildLike, type ChangeEntry } from "@kb/changes";
 import { BLUE_POSTS_KEY, bluePosts, blueStorage } from "./blue-store";
 import { keep } from "./kept";
 
 export {
-  CHANGE_FILTERS, GAME_LABEL, TYPE_LABEL, blueThreads, buildTimeline, filterTimeline, forumRegions, groupAnnouncements, manualEntries, parseFilter, postIdOfSegment,
-  postPath, renderFeed, type BlueThread, type ChangeEntry, type ChangeGame, type ChangeFilter,
+  CHANGE_FILTERS, GAME_LABEL, TYPE_LABEL, blueThreads, buildTimeline, filterTimeline, foldTitleDay, forumRegions, fullerCopy, groupAnnouncements, manualEntries, newestFirst, parseFilter, postDay, postIdOfSegment,
+  postPath, renderFeed, type BlueThread, type TitleDayRow, type ChangeEntry, type ChangeGame, type ChangeFilter,
 } from "@kb/changes";
 export type { BlueWriteup } from "@kb/blue-writeups";
 
@@ -28,30 +28,53 @@ const builds = (buildsFile as unknown as { builds: BuildLike[] }).builds;
 const TIMELINE_KEEP_MS = 60_000;
 
 /** One read per caller (`share: false`): a Worker cancels work one request awaits on another's behalf (release.ts). */
-const timeline = keep<ChangeEntry[]>(async () => ({ value: await readTimeline() }), { ttlMs: TIMELINE_KEEP_MS, share: false });
+const timeline = keep<Timeline>(async () => ({ value: await readTimeline() }), { ttlMs: TIMELINE_KEEP_MS, share: false });
+
+/** The timeline, and whether it is the bundled posts because the store was not configured or could not be read. */
+interface Timeline { entries: ChangeEntry[]; degraded: boolean }
 
 /**
  * One entry per announcement: a post Blizzard made on both forums is one entry, the other copies under `copies`.
  * Shared by every caller of the instance while it is kept: read it, never sort or change it in place.
  */
 export async function loadTimeline(): Promise<ChangeEntry[]> {
-  return timeline.get();
+  return (await timeline.get()).entries;
+}
+
+/**
+ * Whether the timeline is the bundled posts because the blue store could not be read (or, as on the deploy's build,
+ * is not configured): the newest posts may be missing, so a kept page drawn from it is kept only briefly
+ * (lib/degraded-render.ts).
+ */
+export async function timelineDegraded(): Promise<boolean> {
+  return (await timeline.get()).degraded;
+}
+
+/**
+ * The newest `n` rows of a timeline (newest first), one per title per day (UTC), as /changes and the post pages fold
+ * them (foldTitleDay): Blizzard sometimes posts twice under one title in a day, and the folded timeline keeps both.
+ * The row is the newest of them; `posts` counts them all.
+ */
+export function oneRowPerTitleDay(entries: readonly ChangeEntry[], n: number): { entry: ChangeEntry; posts: number }[] {
+  return foldTitleDay(entries).slice(0, n).map((row) => ({ entry: row.entry, posts: row.posts.length }));
 }
 
 /** For tests: forget the kept timeline. */
 export const forgetTimeline = () => timeline.forget();
 
-async function readTimeline(): Promise<ChangeEntry[]> {
+async function readTimeline(): Promise<Timeline> {
   let posts = store.posts;
+  let degraded = true;
   try {
     const storage = blueStorage();
     if (storage) {
       const response = await fetch(await storage.sign(BLUE_POSTS_KEY), { next: { tags: ["blue"], revalidate: 600 } });
       if (!response.ok) throw new Error("Blue posts unavailable");
       posts = bluePosts(await response.json());
+      degraded = false;
     }
   } catch { /* The bundled posts remain available during a storage outage. */ }
-  return groupAnnouncements([...buildTimeline(posts, builds), ...manualEntries(manualFile)]);
+  return { entries: groupAnnouncements([...buildTimeline(posts, builds), ...manualEntries(manualFile)]), degraded };
 }
 
 /** Our reviewed write-ups of blue posts (kb/curated/blue-writeups), by post id; bundled like the posts. */

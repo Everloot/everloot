@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { armoryCharacter } from "@/lib/armory.fixture";
 import ProgressionMatrix from "@/components/progression/ProgressionMatrix";
 import { characterProgression } from "@kb/progression";
-import { characterPanel } from "./character-tabs";
+import { CHARACTER_TABS, characterPanel, isCharacterTab } from "./character-tabs";
 import { CharacterFacts, DungeonRaidSlot, SheetSummary } from "./[region]/[slug]/sheet";
 import { rankBadges, shownRanks } from "./[region]/[slug]/character-data";
 
@@ -24,24 +24,35 @@ test("the two item levels each say what they are: the ranked 17-slot number and 
   expect(summary).toMatch(/Blizzard&#x27;s average item level<\/dt><dd[^>]*>58</);
 });
 
+test("a ranked item level and Gear Score computed from the game files' levels say so on the page", () => {
+  const c = armoryCharacter({ itemLevel: 7, gearScore: 8 });
+  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: true, gearScore: true, slots: 15, withheld: false }} />);
+  expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>7</);
+  expect(facts).toContain("Ranked item level and Gear Score are computed on this page from the game files&#x27; item levels");
+  // Only from the slots whose level is known, and it says how many.
+  expect(facts).toContain("computed from 15 of 17 slots");
+  expect(facts).toContain("not ranked until a read stores them");
+  // Stored numbers say nothing of the kind.
+  expect(renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} />)).not.toContain("computed on this page");
+});
+
 test("an item level of 0 while gear is worn shows a dash, not 0", () => {
   const c = armoryCharacter({ level: 1, itemLevel: 0, averageItemLevel: 0 });
   expect(renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} />)).toMatch(/Ranked item level<\/dt><dd[^>]*><span[^>]*>—</);
   expect(renderToStaticMarkup(<SheetSummary character={c} />)).toMatch(/average item level<\/dt><dd[^>]*><span[^>]*>—</);
 });
 
-test("the boss-kill line names its source and points at Blizzard's counts instead of contradicting them", () => {
-  const line = renderToStaticMarkup(<DungeonRaidSlot data={noKills} href="#progress" character={kaz} />);
-  expect(line).not.toContain("no boss kills are synced for this character");
-  expect(line).toContain("no boss kills synced through the Everloot Desktop App");
+test("with nothing synced there is no boss-kill line above the tabs: the Progress tab says it once", () => {
+  expect(renderToStaticMarkup(<DungeonRaidSlot data={noKills} href="#progress" character={kaz} />)).toBe("");
+  // Synced with no kill yet keeps its one line, naming Blizzard's counts when it has them.
+  const line = renderToStaticMarkup(<DungeonRaidSlot data={{ ...noKills, synced: true }} href="#progress" character={kaz} />);
+  expect(line).toContain("no boss kill is recorded in this character&#x27;s synced history yet");
   expect(line).toContain("Blizzard&#x27;s API lists boss kills in Play history, read 2026-11-23");
-  // Without Blizzard's boss-kill counts the line stays one source.
-  expect(renderToStaticMarkup(<DungeonRaidSlot data={noKills} href="#progress" character={armoryCharacter()} />)).not.toContain("Play history");
 });
 
 test("the Progress tab's empty line names its source and says where Blizzard's kills are", () => {
   const html = renderToStaticMarkup(<>{characterPanel(kaz, "progress", {})}</>);
-  expect(html).toContain("No boss kills synced through the Everloot Desktop App for this character yet.");
+  expect(html).toContain("No boss kills synced yet. Kills come from the Everloot Desktop App.");
   expect(html).toContain("Blizzard&#x27;s API lists boss kills in Play history, read 2026-11-23");
 });
 
@@ -66,11 +77,9 @@ test("below level 10 the Talents tab says there are no talent points yet", () =>
   expect(html).not.toContain("did not include talents");
 });
 
-test("the Professions tab links the bars above instead of repeating them", () => {
-  const c = armoryCharacter({ details: { revision: 1, professions: { asOf: at, rows: [{ name: "Skinning", rank: 300, max: 300 }] } } });
-  const html = renderToStaticMarkup(<>{characterPanel(c, "professions", {})}</>);
-  expect(html).not.toContain("<progress");
-  expect(html).toContain('href="#armory-overview-professions"');
+test("there is no Professions tab: its bars live in the overview above the gear, and an old tab address opens the default", () => {
+  expect(CHARACTER_TABS.map(([id]) => id)).not.toContain("professions");
+  expect(isCharacterTab("professions")).toBe(false);
 });
 
 test("a zero count gets no rank: no badge, no PvP rank and no play-history rank for 0", () => {
@@ -92,4 +101,44 @@ test("reputations are ordered by standing, Exalted first, then by name", () => {
   const html = renderToStaticMarkup(<>{characterPanel(c, "reputations", {})}</>);
   const order = ["Orgrimmar", "Darkspear Trolls", "Zandalar Tribe"].map((n) => html.indexOf(n));
   expect(order).toEqual([...order].sort((a, b) => a - b));
+});
+
+test("QA round 2: an empty item level and a Gear Score of 0 both read as a dash, never 0", () => {
+  const worn = renderToStaticMarkup(<CharacterFacts character={armoryCharacter({ level: 1, itemLevel: 0, gearScore: 0 })} lastRead={null} now={0} />);
+  expect(worn).toMatch(/Gear Score<\/dt><dd[^>]*>(?:<span[^>]*>)?—</);
+  expect(worn).not.toMatch(/Gear Score<\/dt><dd[^>]*>0</);
+  const bare = renderToStaticMarkup(<CharacterFacts character={armoryCharacter({ level: 1, itemLevel: 0, gearScore: 0, equipment: [] })} lastRead={null} now={0} />);
+  expect(bare).toMatch(/Ranked item level<\/dt><dd[^>]*>(?:<span[^>]*>)?—</);
+  expect(bare).toMatch(/Gear Score<\/dt><dd[^>]*>(?:<span[^>]*>)?—</);
+});
+
+test("QA round 4: Gear Score on the character page says it is Everloot's weighted item level", () => {
+  const facts = renderToStaticMarkup(<CharacterFacts character={armoryCharacter()} lastRead={null} now={0} />);
+  expect(facts).toMatch(/title="Everloot&#x27;s weighted item level: [^"]*Not the GearScore addon&#x27;s number\.">Gear Score<\/dt>/);
+});
+
+test("with too few known item levels the page shows no ranked item level or Gear Score, and says why", () => {
+  const c = armoryCharacter({ itemLevel: null, gearScore: null });
+  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: false, gearScore: false, slots: 3, withheld: true }} />);
+  expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>(?:<[^>]*>)*Not enough item levels known yet</);
+  expect(facts).toContain("Item levels are known for 3 of 17 slots");
+  expect(facts).not.toContain("computed on this page");
+});
+
+// QA round 14: set pieces worn are counted against the set the game files list, and an equal Gear Score says why.
+test("QA round 14: the gear names each item set worn with its pieces, 3/8, linked to the set's page", async () => {
+  const { Equipment } = await import("./profile");
+  const piece = (slot: string, itemId: number) => ({ slot, itemId, name: `Piece ${itemId}`, level: 66, quality: "EPIC", inventoryType: slot });
+  const c = armoryCharacter({ equipment: [piece("HEAD", 16846), piece("CHEST", 16845), piece("LEGS", 16847), piece("NECK", 1)] });
+  const gear = renderToStaticMarkup(<Equipment character={c} tips={new Map()} setNames={(id) => (id === 206 ? "Hunter Set Name" : undefined)} />);
+  expect(gear).toMatch(/data-item-sets[^>]*>(?:\s|<[^>]*>)*Sets:(?:\s|<[^>]*>)*<a [^>]*href="\/database\/item-sets\/206"[^>]*>Hunter Set Name<\/a>(?:\s|<[^>]*>)*3\/8/);
+  // Without set names (another page's gear), no line.
+  expect(renderToStaticMarkup(<Equipment character={c} tips={new Map()} />)).not.toContain("data-item-sets");
+});
+
+test("QA round 14: a Gear Score equal to the ranked item level says why the two match", () => {
+  const same = renderToStaticMarkup(<CharacterFacts character={armoryCharacter({ itemLevel: 63, gearScore: 63 })} lastRead={null} now={0} />);
+  expect(same).toContain("Gear Score weighs the same 17 item levels by each slot&#x27;s stat budget, so it matches the ranked item level when the gear&#x27;s levels are close.");
+  const apart = renderToStaticMarkup(<CharacterFacts character={armoryCharacter({ itemLevel: 60, gearScore: 63 })} lastRead={null} now={0} />);
+  expect(apart).not.toContain("so it matches");
 });

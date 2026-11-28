@@ -62,7 +62,7 @@ test("at launch, with nothing reported, the page is collecting: no table, no num
 test("the top sentence says how many characters, from how many installs, in which window, and links how we count", async () => {
   store.loadCensus.mockResolvedValue(corpus(RECORDS));
   const page = text(await html());
-  expect(page).toContain("About 110 characters were seen in the last 7 days (2026-11-10 to 2026-11-16, UTC), counted from 3 installs");
+  expect(page).toContain("About 110 characters were seen in the last 7 days (Nov 10, 2026 to Nov 16, 2026, UTC), counted from 3 installs");
   expect(page).toContain("Coverage reflects where participating players play.");
   expect(page).toContain("How we count");
 });
@@ -110,14 +110,14 @@ test("since launch is a second window, linked from the first and marked as the c
   expect(week).toMatch(/<a href="\/census" [^>]*aria-current="page"/);
   const launch = await html("launch");
   expect(launch).toMatch(/<a href="\/census\?window=launch" [^>]*aria-current="page"/);
-  expect(text(launch)).toContain("About 140 characters were seen since launch (2026-11-04 to 2026-11-16, UTC)");
+  expect(text(launch)).toContain("About 140 characters were seen since launch (Nov 4, 2026 to Nov 16, 2026, UTC)");
 });
 
 test("the 7-day trend lists each day, and the bias line says how many were seen and how many are uploaders' own", async () => {
   store.loadCensus.mockResolvedValue(corpus(RECORDS));
   const words = text(await html("launch"));
-  expect(words).toContain("2026-11-15 110");
-  expect(words).toMatch(/2026-11-10 not enough reports/);
+  expect(words).toContain("Nov 15, 2026 110");
+  expect(words).toMatch(/Nov 10, 2026 not enough reports/);
   expect(words).toContain("79% players seen by uploaders, 21% uploaders' own characters");
 });
 
@@ -132,7 +132,7 @@ test("no character key, install id or event id reaches the page", async () => {
 test("before launch the page says the game has not launched: no window, no dates, no collecting", async () => {
   store.loadCensus.mockResolvedValue({ rows: crowd(30, "z1", { capturedAt: "2026-10-18T10:00:00.000Z" }), dataAsOf: "2026-10-18T12:00:00.000Z" });
   const page = await html();
-  expect(text(page)).toContain("WoW: Forever hasn't launched yet. The census starts counting at launch, 2026-11-04 at 23:00 UTC");
+  expect(text(page)).toContain("WoW: Forever hasn't launched yet. The census starts counting at launch, Nov 4, 2026, 23:00 UTC");
   expect(text(page)).toContain("Not launched yet");
   expect(page).not.toContain("Still collecting");
   expect(page).not.toContain("<table");
@@ -330,4 +330,52 @@ test("the daily line breaks at hidden days and never draws an empty chart as zer
   const hidden = renderToStaticMarkup(<DailyChart days={[days[1]]} />);
   expect(text(hidden)).toContain("not enough reports");
   expect(hidden).not.toContain("<svg");
+});
+
+test("QA round 7: the daily chart's axis reads whole round numbers, never 1,947.5", () => {
+  const page = renderToStaticMarkup(<DailyChart days={[{ day: "2026-11-14", count: 3895 }, { day: "2026-11-15", count: 3100 }]} />);
+  const ticks = [...page.matchAll(/<text x="56"[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+  expect(ticks).toEqual(["0", "2,000", "4,000"]);
+  const small = renderToStaticMarkup(<DailyChart days={[{ day: "2026-11-15", count: 3 }]} />);
+  expect([...small.matchAll(/<text x="56"[^>]*>([^<]*)<\/text>/g)].map((m) => m[1])).toEqual(["0", "2", "4"]);
+  // A tighter round step when one fits: 2,595 tops out at 3,000, not 4,000.
+  const mid = renderToStaticMarkup(<DailyChart days={[{ day: "2026-11-15", count: 2595 }]} />);
+  expect([...mid.matchAll(/<text x="56"[^>]*>([^<]*)<\/text>/g)].map((m) => m[1])).toEqual(["0", "1,500", "3,000"]);
+});
+
+test("QA round 7: today's day is drawn and labelled as partial, so it never reads as a drop", () => {
+  const days = [{ day: "2026-11-14", count: 300 }, { day: "2026-11-15", count: 120 }];
+  const page = renderToStaticMarkup(<DailyChart days={days} partial="2026-11-15" />);
+  expect(page).toMatch(/<text[^>]*>11-15 \(so far\)<\/text>/);
+  expect(page).toMatch(/<path d="M[^"]*" [^>]*stroke-dasharray="4 4"/);
+  expect(page).toContain('aria-label="2026-11-15 so far: 120"');
+  expect(renderToStaticMarkup(<DailyChart days={days} />)).not.toContain("so far");
+});
+
+test("QA round 7: the page marks today's day as so far in the chart and the table", async () => {
+  store.loadCensus.mockResolvedValue(corpus(RECORDS));
+  const page = await html("launch");
+  expect(page).toMatch(/Nov 16, 2026<\/span><span[^>]*> \(so far\)/);
+  expect(page).not.toMatch(/2026-11-15<\/span><span[^>]*> \(so far\)/);
+});
+
+test("QA round 7: under a filter the headline tiles say they count all characters", async () => {
+  store.loadCensus.mockResolvedValue(corpus(RECORDS));
+  const page = await filtered({ class: "mage", window: "launch" });
+  expect(page).toMatch(/<dt[^>]*>Top class, all characters<\/dt>/);
+  expect(page).not.toMatch(/<dt[^>]*>Top class shown<\/dt>/);
+  expect(await html("launch")).toMatch(/<dt[^>]*>Top class shown<\/dt>/);
+});
+
+// QA round 12: Alliance 9,065 + Horde 9,865 = 18,930 against a stated 18,925. Each count is rounded on its own
+// (CENSUS_ROUND_TO), so every table of counts says why its parts may not add up to the total.
+test("QA round 12: each count table says counts are rounded, so parts may not add up exactly", async () => {
+  store.loadCensus.mockResolvedValue(corpus(RECORDS));
+  const footnote = "Counts are rounded to the nearest 5, so parts may not add up exactly.";
+  const page = await html();
+  for (const id of ["factions", "classes", "races", "levels"]) {
+    const table = page.slice(page.indexOf(`id="${id}"`));
+    expect(table.slice(0, table.indexOf("</section>"))).toContain(footnote);
+  }
+  expect(await filtered({ race: "troll", window: "launch" })).toContain(footnote);
 });

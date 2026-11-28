@@ -6,7 +6,7 @@ import { CLASSES } from "@/design/tokens";
 import { glide } from "@/lib/motion";
 import { CURRENT_BUILD, TABLES, type BuffTable, type Scope } from "@/data/game-data/raid";
 import {
-  treeNames, SIZES, STATE_LABEL, applyDrop, coverage, decodeRaid, describeRaid, emptySlots, encodeRaid, findCode, groupsOf, resize,
+  treeNames, SIZES, STATE_LABEL, applyDrop, coverage, suggestNext, decodeRaid, describeRaid, emptySlots, encodeRaid, findCode, groupsOf, resize,
   titleCase, GROUP_SIZE, roster, swapSlots,
   type ClassName, type DragSource, type DropTarget, type FamilyCoverage, type Size, type Slot, type Slots, type State,
 } from "@/lib/raid";
@@ -234,6 +234,7 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
   };
 
   const cov = useMemo(() => coverage(slots, table), [slots]);
+  const next = useMemo(() => suggestNext(slots, table), [slots]);
   const ros = useMemo(() => roster(slots), [slots]);
   const roles = useMemo(() => describeRaid(size, slots).roles, [size, slots]);
   const groups = groupsOf(slots);
@@ -427,6 +428,9 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
   // Debuffs not covered may still be possible with a talent, so the summary names the missing ones: they and the
   // missing buffs add up to the Missing list.
   const debuffsMissing = cov.debuffs.filter((f) => f.raid === "missing").length;
+  // Said apart as the buffs are: a debuff only a talent brings (Winter's Chill) is neither covered nor missing.
+  const debuffsPossible = cov.debuffs.filter((f) => f.raid === "possible").length;
+  const debuffsUnknown = cov.debuffs.filter((f) => f.raid === "unknown").length;
 
   const dragClass = drag ? (drag.source.kind === "class" ? drag.source.class : slots[drag.source.index]?.class ?? null) : null;
   const overSlot = drag?.over?.kind === "slot" ? drag.over.index : null;
@@ -546,7 +550,7 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
                           onClick={() => pickSlot(index)}
                           onPointerDown={slot ? startDrag({ kind: "slot", index }) : undefined}
                           onDragStart={(e) => e.preventDefault()}
-                          className={`flex h-9 w-full min-w-0 items-center gap-2 rounded-control border px-2 text-left transition-colors ${draggable} ${
+                          className={`flex min-h-9 w-full min-w-0 items-center gap-2 rounded-control border px-2 py-1 text-left transition-colors ${draggable} ${
                             slot
                               ? `border-l-4 bg-canvas ${CLASS_BORDER[slot.class]} cursor-grab ${selected === index ? "border-accent" : "border-edge hover:border-fg-2"}`
                               : `border-dashed ${selected === index ? "border-accent" : "border-edge hover:border-fg-2"}`
@@ -555,7 +559,8 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
                           {slot ? (
                             <>
                               {classIcon(slot.class, 20, "")}
-                              <span className="min-w-0 truncate text-cell">
+                              {/* The tree wraps under the class rather than being cut ("Retribution" in a phone's column). */}
+                              <span className="min-w-0 text-cell leading-tight [overflow-wrap:anywhere]">
                                 <span className={`font-medium ${CLASS_TEXT[slot.class]}`}>{titleCase(slot.class)}</span>{" "}
                                 <span className="text-cell-2 text-fg-2">{treeName}</span>
                               </span>
@@ -672,9 +677,11 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
           id="raid-coverage"
           note={
             <span role="status" aria-live="polite">
-              Buffs for the whole raid: {cov.summary.covered} of {cov.buffs.length} yes, {cov.summary.cast} by cast,{" "}
+              {/* Each effect counts in one part only (a buff by cast is not also a yes), so the parts add up to the total. */}
+              Buffs for the whole raid, {cov.buffs.length} in all: {cov.summary.covered} yes, {cov.summary.cast} by cast,{" "}
               {cov.summary.possible} if talented, {cov.summary.unknown} unknown reach, {cov.summary.missing} missing.
-              Debuffs: {debuffsCovered} of {cov.debuffs.length}, {debuffsMissing} missing.
+              Debuffs, {cov.debuffs.length} in all: {debuffsCovered} yes, {debuffsPossible} if talented,{" "}
+              {debuffsUnknown > 0 && `${debuffsUnknown} unknown reach, `}{debuffsMissing} missing.
             </span>
           }
         >
@@ -686,12 +693,24 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
           <p className="text-meta text-fg-2">Nothing missing.</p>
         ) : (
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5">
-            <h3 id="raid-missing" className="text-meta font-medium text-fg">Missing ({missing.length})</h3>
+            <h3 id="raid-missing" className="text-meta font-medium text-fg">Missing buffs and debuffs ({missing.length})</h3>
             <ul aria-labelledby="raid-missing" data-raid-missing className="flex flex-wrap items-center gap-1.5">
               {missing.slice(0, MISSING_SHOWN).map((m) => <li key={m.id}><Badge tone="neutral">{m.label}</Badge></li>)}
             </ul>
             {missing.length > MISSING_SHOWN && <span className="text-meta text-muted">and {missing.length - MISSING_SHOWN} more in the full coverage</span>}
           </div>
+        )}
+        {ros.filled > 0 && next.classes.length > 0 && (
+          <p data-raid-suggest className="text-meta text-fg-2">
+            <span className="font-medium text-fg">Suggested next: </span>
+            {next.classes.map((c, i) => (
+              <span key={c}>
+                {i === 0 ? "" : i === next.classes.length - 1 ? " or " : ", "}
+                <span className={`font-medium ${CLASS_TEXT[c]}`}>{titleCase(c)}</span>
+              </span>
+            ))}
+            {`, ${next.classes.length > 1 ? "each brings" : "brings"} ${next.count} of the missing`}
+          </p>
         )}
         <details data-coverage-details className="group border-t border-line">
           <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 py-2 text-control font-medium text-fg-2 hover:text-fg [&::-webkit-details-marker]:hidden">

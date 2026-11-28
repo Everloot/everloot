@@ -129,11 +129,11 @@ test("drops and auctions: the item's icon beside its link and the tooltip as its
   privateBucket();
   const fetcher = bucket();
   vi.stubGlobal("fetch", fetcher);
-  for (const [, page] of [["drops", () => DropsPage({})], ["auctions", () => AuctionsRealmPage({ params: Promise.resolve({ realm: "forever" }) })]] as const) {
+  for (const [kind, page] of [["drops", () => DropsPage({})], ["auctions", () => AuctionsRealmPage({ params: Promise.resolve({ realm: "forever" }) })]] as const) {
     const html = await render(page);
     expect(html).toContain(`src="${BASE}/icons/132889.webp"`);
     expect(html).toMatch(/<img[^>]*alt=""[^>]*aria-hidden="true"/);
-    expect(html).toMatch(/href="\/(database\/items|tools\/auctions\/forever)\/9"/);
+    expect(html).toMatch(kind === "drops" ? /href="\/database\/items\/9"/ : /href="\/tools\/auctions\/forever\/9\?house=(alliance|horde|neutral)"/);
     expect(html).toMatch(/aria-describedby="[^"]+"/);
     expect(html).toContain("Linen Cloth, Common");
     // Neither list carries a credit line of its own now: the site footer does (density spec, 2026-10-20).
@@ -290,14 +290,15 @@ test("changes: a compact title row like the database lists, no loading-screen ba
   expect(html).not.toMatch(/data-game-credit|data-source-line/);
 });
 
-test("professions: the hub's cards and the profession page's picker carry the profession icons with their names", async () => {
+test("professions: the hub and planner heading carry the profession icon beside a lightweight picker", async () => {
   vi.stubEnv("NEXT_PUBLIC_GAME_ASSETS_URL", BASE);
   vi.stubGlobal("fetch", bucket());
   const hub = await render(() => ProfessionsPage({ searchParams: Promise.resolve({}) }));
   expect(hub).toMatch(/href="\/tools\/professions\/alchemy"[^>]*><img[^>]*icons\/7001\.webp[^>]*\/?>/);
   const html = await render(() => ProfessionPage({ params: Promise.resolve({ profession: "alchemy" }), searchParams: Promise.resolve({}) }));
-  expect(html).toMatch(/<nav aria-label="Professions"/);
-  expect(html).toMatch(/href="\/tools\/professions\/alchemy" aria-current="page"[^>]*><img[^>]*icons\/7001\.webp[^>]*\/?>Alchemy/);
+  expect(html).toMatch(/<img[^>]*icons\/7001\.webp/);
+  expect(html).toMatch(/<select aria-label="Profession"/);
+  expect(html).toMatch(/<option value="\/tools\/professions\/alchemy" selected="">Alchemy/);
   expect(html).not.toMatch(/data-game-credit|data-source-line/);
 });
 

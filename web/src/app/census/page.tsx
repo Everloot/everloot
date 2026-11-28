@@ -5,6 +5,8 @@ import { dataAgeLabel } from "@/lib/data-age";
 import { loadCensus } from "@/lib/rollup-compute";
 import { REPO_URL } from "@/lib/source";
 import { STORAGE_UNREACHABLE, STORAGE_UNREACHABLE_SHORT } from "@/lib/upload-store";
+import EdgeDegraded from "@/components/EdgeDegraded";
+import CensusRoundingNote from "@/components/CensusRoundingNote";
 import { trailFor } from "@/lib/breadcrumbs";
 import { playerPagesOn } from "@/lib/player-pages";
 import { guildsOn } from "@/lib/guild-switch";
@@ -21,6 +23,7 @@ import {
 import {
   CENSUS_CLASSES, CENSUS_RACES, FACTIONS, HIDDEN_LABEL, HIDDEN_MEANING, LEVEL_BANDS, type CensusCount, type CensusView, type CensusWindow,
 } from "@kb/census";
+import { utcDay, utcStamp } from "@/lib/time";
 
 const description =
   "Who plays what on WoW Forever: factions, races, classes and levels from Everloot uploads. Each character counts once; a count shows from 10 characters.";
@@ -32,6 +35,7 @@ const link = "text-fg underline decoration-edge underline-offset-4 hover:decorat
 const CLASS_NAME = new Map<string, string>(CENSUS_CLASSES.map((c) => [c.token, c.name]));
 const RACE_NAME = new Map<string, string>(CENSUS_RACES.map((r) => [r.token, r.name]));
 const day = (iso: string) => iso.slice(0, 10);
+const dayText = (iso: string) => utcDay(iso) ?? day(iso);
 const number = (n: number) => n.toLocaleString("en-US");
 const plural = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
 /** A share of the shown total, both rounded already; a whole percent claims no more than the counts do. */
@@ -75,6 +79,7 @@ function CountTable({ id, title, item, rows, total, of, byClass = false, icons =
       <SectionHeading id={id}>{title}</SectionHeading>
       {item === "Faction" ? <Factions rows={rows} total={total} /> : <Bars title={title} rows={rows} byClass={byClass} icons={icons} />}
       <DataTable caption={`${title}: characters and share of ${of ? `all ${of} characters` : "all characters in the window"}`} columns={columns} rows={rows} rowKey={(row) => row.key} />
+      <CensusRoundingNote />
     </Card>
   );
 }
@@ -225,11 +230,11 @@ const trustedRule = (view: CensusView) =>
 
 /** The top of the page's content: an EmptyState until the window has numbers, then one sentence. */
 function Headline({ view, window: w }: { view: CensusView; window: CensusWindow }) {
-  const span = `(${day(w.from)} to ${day(w.to)}, UTC)`;
+  const span = `(${dayText(w.from)} to ${dayText(w.to)}, UTC)`;
   if (!view.launched) {
     return (
       <EmptyState
-        message={`WoW: Forever hasn't launched yet. The census starts counting at launch, ${day(view.launch)} at ${view.launch.slice(11, 16)} UTC, and nothing from before it, such as the beta, is counted.`}
+        message={`WoW: Forever hasn't launched yet. The census starts counting at launch, ${utcStamp(view.launch) ?? view.launch}, and nothing from before it, such as the beta, is counted.`}
       />
     );
   }
@@ -249,17 +254,18 @@ function Headline({ view, window: w }: { view: CensusView; window: CensusWindow 
   );
 }
 
-function HeadlineTiles({ window: w }: { window: CensusWindow }) {
+/** `filtered`: the tiles stay on all characters in the window, and say so, while the filters narrow what is below. */
+function HeadlineTiles({ window: w, filtered = false }: { window: CensusWindow; filtered?: boolean }) {
   // Compare published counts only; a hidden contender is never treated as zero.
   const top = (rows: { label: string; count: CensusCount }[]) => {
     const first = rows.filter((r) => r.count !== null).sort((a, b) => b.count! - a.count!)[0];
     return first ? `${number(first.count!)} · ${first.label}` : HIDDEN_LABEL;
   };
   const stats = [
-    ["Characters in the window", w.characters === null ? HIDDEN_LABEL : number(w.characters)],
-    ["Faction split", w.factions.map((f) => `${f.faction}: ${f.count === null || !w.characters ? HIDDEN_LABEL : percent(f.count, w.characters)}`).join(" · ")],
-    ["Top class shown", top(w.classes.map((c) => ({ label: CLASS_NAME.get(c.class)!, count: c.count })))],
-    ["Top race shown", top(w.races.map((r) => ({ label: `${RACE_NAME.get(r.race)} (${r.faction})`, count: r.count })))],
+    [filtered ? "All characters in the window" : "Characters in the window", w.characters === null ? HIDDEN_LABEL : number(w.characters)],
+    [filtered ? "Faction split, all characters" : "Faction split", w.factions.map((f) => `${f.faction}: ${f.count === null || !w.characters ? HIDDEN_LABEL : percent(f.count, w.characters)}`).join(" · ")],
+    [filtered ? "Top class, all characters" : "Top class shown", top(w.classes.map((c) => ({ label: CLASS_NAME.get(c.class)!, count: c.count })))],
+    [filtered ? "Top race, all characters" : "Top race shown", top(w.races.map((r) => ({ label: `${RACE_NAME.get(r.race)} (${r.faction})`, count: r.count })))],
   ];
   return <dl aria-label="Census headlines" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
     {stats.map(([label, value]) => <Card key={label} padding="sm"><dt className="text-sm text-fg-2">{label}</dt><dd className="mt-2 text-xl font-semibold tabular-nums text-fg">{value}</dd></Card>)}
@@ -275,8 +281,11 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
   const w = view?.windows[chosen];
   const ready = !unreachable && view && w;
   const icons = ready && !w.collecting ? await censusIcons() : {};
+  // The week window ends at the data time, so its last day is still being counted.
+  const today = view ? day(view.windows.week.to) : undefined;
   return (
     <Container width="data">
+      <EdgeDegraded when={Boolean(unreachable)} />
       <article>
         <PageHeader
           trail={trailFor("/census")!}
@@ -310,7 +319,7 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
                 <Headline view={view} window={w} />
                 {!w.collecting && <p className="text-sm text-fg-2">Coverage reflects where participating players play.</p>}
               </div>
-              {!w.collecting && <HeadlineTiles window={w} />}
+              {!w.collecting && <HeadlineTiles window={w} filtered={filtering} />}
               {!w.collecting && (
                 <FilterBar
                   label="Census filters"
@@ -349,11 +358,11 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
             {!view.windows.week.collecting && !filtering && (
               <Card as="section" aria-labelledby="trend">
                 <SectionHeading id="trend" note="Characters active each UTC day, under the same rule.">The last 7 days, day by day</SectionHeading>
-                <DailyChart days={view.trend} />
+                <DailyChart days={view.trend} partial={today} />
                 <DataTable
                   caption="Characters active each day of the last 7 days"
                   columns={[
-                    { key: "day", header: "Day (UTC)", cell: (d) => <span className="font-mono tabular-nums">{d.day}</span> },
+                    { key: "day", header: "Day (UTC)", cell: (d) => <><span className="font-mono tabular-nums">{dayText(d.day)}</span>{d.day === today && <span className="text-muted"> (so far)</span>}</> },
                     { key: "count", header: "Characters", numeric: true, cell: (d) => <Count count={d.count} /> },
                   ]}
                   rows={view.trend}

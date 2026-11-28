@@ -16,7 +16,7 @@ const AS_OF = "2026-10-24T10:00:00.000Z";
 const directory = vi.hoisted(() => ({ recruiting: false, armory: new Map<string, unknown>() }));
 vi.mock("@/lib/armory-store", async (original) => ({
   ...await original<typeof import("@/lib/armory-store")>(),
-  armoryStore: () => ({ guildDirectory: async () => directory.recruiting ? { total: 1, rows: [{ region: "us", slug: "star-watch", name: "Star Watch", faction: "Alliance", rulesetId: 2, ruleset: "Normal", memberCount: 12, membersRead: 1, averageItemLevel: 30, level60: 0, fetchedAt: "2026-11-19T00:00:00Z" }] } : null, searchGuilds: async () => [],
+  armoryStore: () => ({ guildDirectory: async (f: { minRead?: number }) => directory.recruiting ? { ...(f.minRead === undefined ? {} : { minRead: f.minRead }), total: 1, rows: [{ region: "us", slug: "star-watch", name: "Star Watch", faction: "Alliance", rulesetId: 2, ruleset: "Normal", memberCount: 12, membersRead: 1, averageItemLevel: 30, level60: 0, fetchedAt: "2026-11-19T00:00:00Z" }] } : null, searchGuilds: async () => [],
     guild: async (region: string, slug: string) => directory.armory.get(`${region}/${slug}`) ?? null }),
 }));
 vi.mock("@/lib/guild-profile-store", () => ({ guildProfileStore: () => ({ recruiting: async () => new Set(directory.recruiting ? ["us/star-watch"] : []) }) }));
@@ -281,9 +281,26 @@ test("the guild directory sorts from its headers, reads well on a phone and keep
     expect(table).toContain('href="/guilds?sort=level-60"');
     expect(await hub({ sort: "item-level", region: "us" })).toMatch(/aria-sort="descending"[^>]*><a href="\/guilds\?region=us&amp;sort=item-level"/);
     // The phone line carries what the folded columns hold.
-    expect(table).toContain("US Normal · Alliance · 1 of 12 read · ilvl 30");
+    // QA round 16: the folded Newest read column's day is on the phone line too.
+    expect(table).toContain("US Normal · Alliance · 1 of 12 read · ilvl 30 · newest read Nov 19, 2026");
     expect(table).toContain('<a href="/armory/us/guilds/star-watch" class="dir-name">Star Watch</a>');
     expect(table).toContain('<tr class="dt-tr">');
+    // QA round 15: Last read in the site's day form, not 2026-11-19.
+    expect(table).toContain("Nov 19, 2026");
+    expect(table).not.toContain("2026-11-19");
+  } finally { directory.recruiting = false; }
+});
+
+test("on a phone the directory's region and ruleset filters show as chips, each a link that drops that filter alone", async () => {
+  on(); vi.stubEnv("EVERLOOT_ARMORY", "1"); directory.recruiting = true;
+  try {
+    const page = await hub({ region: "us", rules: "normal", sort: "level-60" });
+    const row = /<p data-filter-chips[^>]*>([\s\S]*?)<\/p>/.exec(page);
+    expect(row).not.toBeNull();
+    expect(row![0]).toMatch(/class="[^"]*sm:hidden/);
+    expect(row![1]).toMatch(/<a href="\/guilds\?rules=normal&amp;sort=level-60"[^>]*>US<span aria-hidden="true">×<\/span><span class="sr-only">\(remove\)<\/span><\/a>/);
+    expect(row![1]).toMatch(/<a href="\/guilds\?region=us&amp;sort=level-60"[^>]*>Normal<span aria-hidden="true">×/);
+    expect(await hub()).not.toContain("data-filter-chips");
   } finally { directory.recruiting = false; }
 });
 

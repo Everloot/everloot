@@ -105,7 +105,7 @@ test("every page stays out of search engines and carries the credit line", async
   for (const page of [() => pages.hub(), () => pages.character("eu", "velkara-duskmantle"), () => pages.guild("eu", "ember-wardens"), () => pages.board("item-level"), () => pages.hide(), () => pages.submit()]) {
     const out = await html(page());
     expect(out).toContain(BLIZZARD_CREDIT);
-    expect(out).toMatch(/Read 2026-11-09 \d\d:\d\d UTC/);
+    expect(out).toMatch(/Read Nov 9, 2026, \d\d:\d\d UTC/);
   }
 });
 
@@ -117,8 +117,10 @@ describe("the character page", () => {
     expect(out).toContain("Level 60 Troll Hunter");
     expect(out).toContain('href="/armory/eu/guilds/ember-wardens"');
     expect(out).toContain("Last login");
-    expect(out).toMatch(/Last read<\/dt><dd[^>]*><time dateTime="2026-11-09T10:00:00.000Z" title="Read 2026-11-09 10:00 UTC"/);
+    expect(out).toMatch(/Last read<\/dt><dd[^>]*><time dateTime="2026-11-09T10:00:00.000Z" title="Read Nov 9, 2026, 10:00 UTC"/);
     expect(out).toContain('role="tablist"');
+    // QA round 9: on a phone the eight tabs wrap onto a second line instead of hiding five past the edge.
+    expect(out).toMatch(/<div[^>]*class="[^"]*\bflex-wrap\b[^"]*"[^>]*role="tablist"/);
     expect(out).toContain('data-tab-panel="pvp"');
     expect(out).toContain("57.41");
     expect(out).toContain("61.2");
@@ -129,7 +131,7 @@ describe("the character page", () => {
     expect(out).toContain("text-q-epic");
     expect(out).toContain("Main hand");
     expect(out).toContain('href="/armory/hide?region=eu&amp;name=Velkara&amp;surname=Duskmantle"');
-    expect(out).toContain("Read 2026-11-09 10:00 UTC");
+    expect(out).toContain("Read Nov 9, 2026, 10:00 UTC");
   });
 
   test("a rank shared with others says how many, and a rank read without a tie count reads as before", async () => {
@@ -172,18 +174,12 @@ describe("the character page", () => {
     expect(header).toContain('href="/armory/eu/guilds/ember-wardens"');
   });
 
-  test("the dungeons and raids slot sits below the gear sheet and above the tabs, one muted line when nothing is synced", async () => {
+  test("with nothing synced the page has no dungeons and raids line above the tabs; the Progress tab says it", async () => {
     const out = await html(pages.character("eu", "velkara-duskmantle"));
-    const at = (s: string) => out.indexOf(s);
-    expect(out).toContain('data-slot="dungeon-raid-progress"');
-    expect(at('data-equipment-slot="RANGED"')).toBeLessThan(at('data-slot="dungeon-raid-progress"'));
-    expect(at('data-slot="dungeon-raid-progress"')).toBeLessThan(at('role="tablist"'));
-    const slot = out.slice(at('data-slot="dungeon-raid-progress"'), at('role="tablist"'));
-    // No heading, no explainer paragraph: one line and its link to every instance.
-    expect(slot).not.toContain("data-dungeons-raids");
-    expect(slot).not.toContain("<h2");
-    expect(slot.match(/<\/p>/g) ?? []).toHaveLength(1);
-    expect(slot).toContain('href="#progress"');
+    expect(out).not.toContain('data-slot="dungeon-raid-progress"');
+    expect(out).not.toContain("no boss kills synced through the Everloot Desktop App for this character");
+    // The Progress tab loads when opened, so the page itself says it at most once.
+    expect((out.match(/No boss kills synced/g) ?? []).length).toBeLessThanOrEqual(1);
   });
 
   describe("the first screen", () => {
@@ -228,7 +224,21 @@ describe("the character page", () => {
         ["Achievements", "3"], ["Quests completed", "4"], ["Last read", "3 days ago"],
       ]);
       // The exact read time stays one hover away.
-      expect(strip).toContain('title="Read 2026-11-09 10:00 UTC"');
+      expect(strip).toContain('title="Read Nov 9, 2026, 10:00 UTC"');
+    });
+
+    test("a visible line under the facts says what the item levels and Gear Score are, for phones that never hover", async () => {
+      mem.putCharacter(armoryCharacter({ averageItemLevel: 58 }));
+      const out = await html(pages.character("eu", "velkara-duskmantle"));
+      const note = out.slice(out.indexOf("data-facts-note"), out.indexOf("data-paper-doll"));
+      expect(out.indexOf("data-facts-note")).toBeGreaterThan(out.indexOf("data-character-facts"));
+      expect(note).toContain("Ranked item level uses Everloot&#x27;s 17-slot formula; Blizzard&#x27;s average item level counts what Blizzard counts.");
+      expect(note).toContain("Gear Score is Everloot&#x27;s weighted item level, not the GearScore addon&#x27;s number.");
+      mem.putCharacter(armoryCharacter({ gearScore: null, averageItemLevel: null }));
+      const bare = await html(pages.character("eu", "velkara-duskmantle"));
+      const line = bare.slice(bare.indexOf("data-facts-note"), bare.indexOf("data-paper-doll"));
+      expect(line).not.toContain("Gear Score is");
+      expect(line).not.toContain("Blizzard&#x27;s average");
     });
 
     test("a fact the read did not bring is left out of the strip, never shown as 0", async () => {
@@ -247,10 +257,11 @@ describe("the character page", () => {
       expect(badges).toMatch(/data-badge="neutral"[^>]*>EU Normal · Item level #2 of 2</);
     });
 
-    test("spec cards, the largest tree first and brightest, then profession bars, all before the gear", async () => {
+    test("gear comes before the spec cards and profession bars", async () => {
       mem.putCharacter(detailed());
       const out = await html(pages.character("eu", "velkara-duskmantle"));
-      const overview = out.slice(out.indexOf("data-character-overview"), out.indexOf("data-paper-doll"));
+      expect(out.indexOf("data-paper-doll")).toBeLessThan(out.indexOf("data-character-overview"));
+      const overview = out.slice(out.indexOf("data-character-overview"), out.indexOf('data-slot="dungeon-raid-progress"'));
       expect(out.indexOf("data-character-overview")).toBeGreaterThan(-1);
       const cards = [...overview.matchAll(/data-spec-card="([^"]+)"[^>]*><p class="([^"]*)"/g)].map((m) => [m[1], m[2].includes("text-fg-2") ? "fg-2" : "fg"]);
       expect(cards).toEqual([["Marksmanship", "fg"], ["Beast Mastery", "fg-2"], ["Survival", "fg-2"]]);
@@ -274,7 +285,7 @@ describe("the character page", () => {
     test("with both reads the overview puts the spec cards beside the professions on a wide screen, professions in two columns", async () => {
       mem.putCharacter(detailed());
       const out = await html(pages.character("eu", "velkara-duskmantle"));
-      const overview = out.slice(out.indexOf("data-character-overview"), out.indexOf("data-paper-doll"));
+      const overview = out.slice(out.indexOf("data-character-overview"), out.indexOf('data-slot="dungeon-raid-progress"'));
       expect(overview).toMatch(/data-character-overview="side-by-side" class="[^"]*lg:grid-cols-\[/);
       expect(overview).toMatch(/<ul data-profession-grid="" class="[^"]*sm:grid-cols-2/);
       // One read alone fills the width: no empty column beside it.
@@ -286,7 +297,7 @@ describe("the character page", () => {
     test("numbers in mono, words in sans: spec points and the read age", async () => {
       mem.putCharacter(detailed());
       const out = await html(pages.character("eu", "velkara-duskmantle"));
-      const overview = out.slice(out.indexOf("data-character-overview"), out.indexOf("data-paper-doll"));
+      const overview = out.slice(out.indexOf("data-character-overview"), out.indexOf('data-slot="dungeon-raid-progress"'));
       // "31 points": the number is mono with tabular figures, the word is not.
       expect(overview).toMatch(/<span class="font-mono text-lg tabular-nums">31<\/span> points/);
       expect(overview).not.toMatch(/class="[^"]*font-mono[^"]*">\d+ points/);
@@ -378,7 +389,7 @@ describe("the character page", () => {
       const panel = (id: string) => out.slice(out.indexOf(`data-tab-panel="${id}"`)).split('role="tabpanel"')[0];
       expect(panel("talents")).toContain("Trueshot Aura");
       expect(panel("talents")).not.toContain("data-tab-loading");
-      for (const id of ["stats", "pvp", "achievements", "professions", "reputations", "quests", "history", "progress"]) {
+      for (const id of ["stats", "pvp", "achievements", "reputations", "quests", "history", "progress"]) {
         expect(panel(id)).toContain(`data-tab-loading="${id}"`);
       }
       expect(out).not.toContain("Darkspear Trolls");
@@ -418,6 +429,23 @@ describe("the character page", () => {
       await html(pages.character("eu", "velkara-duskmantle"));
       expect(character).toHaveBeenCalledTimes(1);
       expect(rank).toHaveBeenCalledTimes(1);
+    });
+
+    test("a character stored with no item levels shows the game files' levels and the numbers computed from them, each labelled", async () => {
+      const bare = armoryCharacter();
+      mem.putCharacter(armoryCharacter({ itemLevel: null, gearScore: null, averageItemLevel: null, equippedItemLevel: null, equipment: bare.equipment.map((i) => ({ ...i, level: null })) }));
+      vi.doMock("@/lib/equipped-item-tips", () => ({ loadEquippedItems: async () => ({ tips: new Map(), unknown: new Set(), levels: new Map([[16846, 66], [17069, 69]]) }) }));
+      try {
+        const out = await html(pages.character("eu", "velkara-duskmantle"));
+        expect(out).toContain('aria-label="Item level 66, from the game files"');
+        expect(out).toContain('aria-label="Item level 69, from the game files"');
+        // (66 + 69) / 17 slots, floored, as the crawler counts it.
+        expect(out).toMatch(/Ranked item level<\/dt><dd[^>]*>7</);
+        expect(out).toContain("Gear Score</dt>");
+        expect(out).toContain("computed on this page from the game files&#x27; item levels");
+      } finally {
+        vi.doUnmock("@/lib/equipped-item-tips");
+      }
     });
 
     test("the ranks read starts with the character read, not after it", async () => {
@@ -501,14 +529,14 @@ describe("the guild page", () => {
     expect(out).toMatch(/>Horde<\/span> guild/);
     expect(out).toMatch(/>EU<\/span>Normal/);
     expect(out).toContain("3 members");
-    expect(out).toContain("2026-10-01");
+    expect(out).toContain("Oct 1, 2026");
     expect(out).toContain('href="/armory/eu/velkara-duskmantle"');
     expect(out).not.toContain('href="/armory/eu/brannoc-tide"');
     expect(roster(out).indexOf("Brannoc")).toBeLessThan(roster(out).indexOf("Velkara"));
     expect(out).toContain("text-class-hunter");
     expect(out).toContain(">Unknown<");
     expect(out).toContain("57.41");
-    expect(out).toContain("Read 2026-11-09 09:00 UTC");
+    expect(out).toContain("Read Nov 9, 2026, 09:00 UTC");
   });
 
   test("a hidden member leaves the roster; an unknown guild is a 404; storage out of reach says so", async () => {
@@ -550,9 +578,9 @@ describe("the boards", () => {
     expect(out).toContain('href="/armory/eu/torvin-ashbrook"');
     expect(out).toContain('href="/armory/rankings/item-level?ruleset=15"');
     expect(out).toContain('href="/armory/rankings/honorable-kills"');
-    expect(out).toContain("Read 2026-11-09 11:30 UTC");
+    expect(out).toContain("Read Nov 9, 2026, 11:30 UTC");
     expect(await html(pages.board("gear-score"))).not.toContain("Torvin");
-    expect(await html(pages.board("item-level", { region: "us" }))).toContain("No character with this number here yet.");
+    expect(await html(pages.board("item-level", { region: "us" }))).toContain("No characters with item level read on US realms yet.");
     await expect(pages.board("dps")).rejects.toThrow("NEXT_NOT_FOUND");
     await expect(pages.board("item-level", { ruleset: "4" })).rejects.toThrow("NEXT_NOT_FOUND");
     // A play history board says who it can rank yet; a gear board does not.
@@ -573,12 +601,33 @@ describe("the boards", () => {
     expect(us).toMatch(/<span[^>]*>1<\/span><a href="\/armory\/us\/maren-holt" class="[^"]*text-class-mage/);
     // Each column opens its region's full table, the other filters kept.
     expect(us).toContain('href="/armory/rankings/item-level?region=us&amp;class=mage"');
-    expect(out).toContain("No character with this number here yet.");
+    expect(out).toContain("No Mages with item level read on EU realms yet.");
     expect(out).toContain("US and EU");
     // One region chosen: the one table with level, race and realm, as before.
     const eu = await html(pages.board("item-level", { region: "eu" }));
     expect(eu).not.toContain('aria-labelledby="board-us"');
     expect(eu).not.toContain("maren-holt");
+  });
+
+  test("a zero is listed without a rank, and an empty board names its filters", async () => {
+    const druid = (slug: string, name: string, honorableKills: number) =>
+      armoryCharacter({ slug, name, surname: "Oak", class: "Druid", classId: 11, rulesetId: 15, ruleset: "Roleplay PvP", honorableKills });
+    mem.putCharacter(druid("ash-oak", "Ash", 5));
+    mem.putCharacter(druid("bram-oak", "Bram", 0));
+    mem.putCharacter(druid("cori-oak", "Cori", 0));
+    for (const search of [{ ruleset: "15", class: "druid", region: "eu" }, { ruleset: "15", class: "druid" }] as Record<string, string>[]) {
+      const out = await html(pages.board("honorable-kills", search));
+      expect(out).toMatch(/<span[^>]*>1<\/span><a href="\/armory\/eu\/ash-oak"/);
+      // QA round 7: eleven druids on 0 kills all read "#14". A 0 only shares last place, so it gets no rank.
+      expect(out).not.toMatch(/<span[^>]*>[23]<\/span><a href="\/armory\/eu\/(bram|cori)-oak"/);
+      // Each zero says so in its value cell and again in its phone line.
+      expect(out.match(/ · not ranked/g)?.length).toBe(4);
+    }
+    expect(await html(pages.board("honorable-kills", { ruleset: "15", class: "druid", region: "us" })))
+      .toContain("No Roleplay PvP Druids with honorable kills read on US realms yet.");
+    const split = await html(pages.board("honorable-kills", { ruleset: "15", class: "druid" }));
+    expect(split).toContain("No Roleplay PvP Druids with honorable kills read on US realms yet.");
+    expect(await html(pages.board("gear-score", { faction: "alliance", region: "us" }))).toContain("No Alliance characters with Gear Score read on US realms yet.");
   });
 });
 
@@ -593,7 +642,7 @@ describe("the hub", () => {
     expect(out).toContain('href="/players"');
     expect(out).toContain('href="/guilds"');
     expect(out).not.toContain('role="search"');
-    expect(out).toContain("Read 2026-11-09 11:30 UTC");
+    expect(out).toContain("Read Nov 9, 2026, 11:30 UTC");
     holder.store = broken();
     expect(await html(pages.hub())).toContain(STORAGE_UNREACHABLE);
   });
@@ -637,12 +686,3 @@ test("classification filters reach storage, preserve each other in links and lin
   await expect(pages.board("gear-score", { faction: "invented" })).rejects.toThrow("NEXT_NOT_FOUND");
 });
 
-test("a character page shows its dungeons and raids where the dungeon progress line was, linked to the full checklist", async () => {
-  const out = await html(pages.character("eu", "velkara-duskmantle"));
-  const line = out.split('data-slot="dungeon-raid-progress"')[1]?.split("</p>")[0] ?? "";
-  expect(line).toContain("Dungeons &amp; raids");
-  expect(line).toContain('href="#progress"');
-  // No storage in this test: no synced history is unknown, never 0 cleared.
-  expect(line).toContain("no boss kills synced through the Everloot Desktop App for this character");
-  expect(out.indexOf('data-slot="dungeon-raid-progress"')).toBeLessThan(out.indexOf('id="progress"'));
-});

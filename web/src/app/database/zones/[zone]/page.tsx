@@ -9,16 +9,17 @@ import EntityMap from "../../EntityMap";
 import { entityMapZones, type MapMark } from "../../entity-map";
 import {
   AgreementMeter, Badge, Card, DataTable, Disclosure, ResultStrip, SectionHeading, Tabs,
-  type Column, type TabItem,
+  filledColumns, type Column, type SparseColumn, type TabItem,
 } from "@/components/ui";
 import { observedLine, reportedLine } from "@/lib/evidence";
 import { GAME_NAME_TITLE } from "@/components/EntityRelations";
-import { loadItemSetNames, loadItemTips, loadQuestNames, loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
+import { loadItemSetNames, loadQuestNames, loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
-import { computeRollups, loadItemFacts, loadLootTables, loadWorldFacts } from "@/lib/rollup-compute";
+import { computeRollups, loadLootTables, loadWorldFacts } from "@/lib/rollup-compute";
 import { zoneCoverageHref } from "@/lib/coverage-view";
 import { gatheredObjects, zoneFarmLinks } from "@/lib/farming";
-import { itemNames } from "@/lib/names";
+import { loadItemLooks, lookHasCard } from "@/lib/item-look";
+import ItemTip from "@/components/game/ItemTip";
 import { loadProfessions } from "@/lib/profession-store";
 import { rateWithRange } from "../../loot-tables";
 import { METHOD_LINE } from "@kb/loot-tables";
@@ -34,7 +35,7 @@ import {
   type ZoneEntrance, type ZoneFaction, type ZoneNpc, type ZoneQuest, type ZoneTreasure,
 } from "@/lib/zones";
 import { SIDE_LABEL, SIDE_TONE } from "@/lib/world-lists";
-import type { NpcRank } from "@kb/world-pages";
+import { agreedNpcsOf, type NpcRank } from "@kb/world-pages";
 import type { Fact } from "@/components/ui/Facts";
 import { zoneLore } from "@/lib/zone-lore";
 import { gearFor, TERRAIN_BUILD, TERRAIN_PATH, zoneTerrain } from "@/lib/terrain";
@@ -71,9 +72,11 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   // Indexed once there is something on it (a player-confirmed NPC or quest, or an entrance), and as the sitemap lists it.
   // Storage down: noindex rather than cache a thin page.
   const indexable = !facts.unreachable && hasContent(here);
+  // The title names the lists the page has (an empty tab is hidden), and always the map.
+  const topics = [here?.quests.length ? "Quests" : null, here?.npcs.some((n) => !n.vendor) ? "NPCs" : null].filter(Boolean);
   return {
     ...pageMetadata({
-      title: `${zone.name} – WoW Forever Zone: Quests, NPCs and Map`,
+      title: `${zone.name} – WoW Forever Zone: ${topics.length ? `${topics.join(", ")} and Map` : "Map"}`,
       description: `${zone.name} in WoW: Forever (${zone.continentName}): the map, the dungeon and raid entrances, and the NPCs, vendors and quests players have confirmed.`,
       path: zoneHref(zone.mapId, zone.name),
       image: `${zoneHref(zone.mapId, zone.name)}/opengraph-image`,
@@ -82,7 +85,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   };
 }
 
-const position = (x: number, y: number) => `${x}, ${y}`;
+/** One decimal each, so 55.0 lines up with 55.7 instead of reading 55. */
+const position = (x: number, y: number) => `${x.toFixed(1)}, ${y.toFixed(1)}`;
 
 /** Whose land the game files say the zone is; contested stays plain, as a quest for both sides does. */
 const TERRITORY: Record<ZoneFaction, { label: string; tone: string }> = {
@@ -131,17 +135,17 @@ export default async function ZonePage(props: Props) {
   if (!itemsDown && query.page > itemPages) notFound();
   const shownItems = items.slice((query.page - 1) * PER_PAGE, query.page * PER_PAGE);
   const itemsHref = (page: number) => `${canonical}${page > 1 ? `?page=${page}` : ""}#items`;
-  const itemFacts = shownItems.length ? await loadItemFacts() : null;
-  const itemName = itemFacts && !itemFacts.unreachable ? itemNames(itemFacts) : new Map<number, string>();
   // What the game files say of the ground here, and the gear whose effect works here (data/game-data/client-terrain.json).
   const terrain = zoneTerrain(zone.mapId);
   const gear = gearFor({ zone: zone.mapId });
-  const gearFacts = gear.length && !itemFacts ? await loadItemFacts() : itemFacts;
-  const gearName = gearFacts && !gearFacts.unreachable ? itemNames(gearFacts) : itemName;
+  const gearIds = gear.flatMap((g) => g.set?.pieces ?? [g.itemId]);
+  // Each gear row's name, quality and icon as the item's own page and hover card show them (lib/item-look.ts).
+  const gearLook = gearIds.length ? await loadItemLooks(assets, gearIds) : null;
   const [spellNames, setNames] = gear.length
     ? await Promise.all([loadSpellNames(CLIENT_LAYER.build.version), gear.some((g) => g.set) ? loadItemSetNames(CLIENT_LAYER.build.version) : null])
     : [null, null];
-  const tips = await loadItemTips(assets, [...shownItems.map((i) => i.itemId), ...gear.flatMap((g) => g.set?.pieces ?? [g.itemId])]);
+  // The Items rows name, colour and draw each item as its own page, hover card and the drop tables do (lib/item-look.ts).
+  const itemLookOf = shownItems.length ? await loadItemLooks(assets, shownItems.map((i) => i.itemId)) : null;
   const farmLinks = !gathering ? [] : zoneFarmLinks(zone, (here?.npcs ?? []).map((n) => n.npcId), rates, gatherRows, facts.kills);
   const wiki = zoneWikiPage(zone.mapId);
   const nameOf = (n: ZoneNpc) => n.name ?? `NPC ${n.npcId}`;
@@ -186,7 +190,7 @@ export default async function ZonePage(props: Props) {
   // A giver or turn-in NPC that stands here goes by its agreed name; one elsewhere keeps its id.
   const npcNameHere = new Map((here?.npcs ?? []).filter((n) => n.name).map((n) => [n.npcId, n.name!]));
   const npcLink = (id: number | null) => (id === null ? "unrecorded" : <Link href={`/database/npcs/${id}`} className={link}>{npcNameHere.get(id) ?? `NPC ${id}`}</Link>);
-  const questColumns: Column<ZoneQuest>[] = [
+  const allQuestColumns: SparseColumn<ZoneQuest>[] = [
     { key: "title", header: "Quest", cell: (q) => {
       // A title players agree on; else the Warcraft Wiki's, with its source in the link's hover card.
       const wiki = q.title ? undefined : wikiTitles?.names.get(q.questId)?.name;
@@ -199,16 +203,34 @@ export default async function ZonePage(props: Props) {
     { key: "level", header: "Level", numeric: true, cell: (q) => q.level ?? "–" },
     // The side 3 installs agree it is offered to, in its faction's colour; a dash while unagreed.
     { key: "side", header: "Side", cell: (q) => (q.side ? <span className={SIDE_TONE[q.side]}>{SIDE_LABEL[q.side]}</span> : "–") },
-    { key: "giver", header: "Giver", cell: (q) => npcLink(q.giverNpcId) },
-    { key: "turnin", header: "Turn-in", cell: (q) => npcLink(q.turnInNpcId) },
+    // Left out when no row has one (QA round 15: "unrecorded" on every row), and said once under the table.
+    { key: "giver", header: "Giver", cell: (q) => npcLink(q.giverNpcId), blank: (q) => q.giverNpcId === null },
+    { key: "turnin", header: "Turn-in", cell: (q) => npcLink(q.turnInNpcId), blank: (q) => q.turnInNpcId === null },
   ];
+  const questColumns = filledColumns(allQuestColumns, quests);
+  const shownNpc = (id: number) => npcNameHere.get(id) ?? `NPC ${id}`;
+  // On a phone the quest name keeps the row; the other columns' facts go on one line under it.
+  const questMeta = (q: ZoneQuest) => [
+    q.level !== null ? `Level ${q.level}` : null,
+    q.side ? SIDE_LABEL[q.side] : null,
+    q.giverNpcId !== null ? `Giver ${shownNpc(q.giverNpcId)}` : null,
+    q.turnInNpcId !== null ? `Turn-in ${shownNpc(q.turnInNpcId)}` : null,
+  ].filter(Boolean).join(" · ");
+  const missingNpcs = ["giver", "turnin"].filter((k) => !questColumns.some((c) => c.key === k));
+  const questNote = quests.length > 0 && missingNpcs.length > 0
+    ? `No quest here has an agreed ${missingNpcs.length === 2 ? "giver or turn-in" : missingNpcs[0] === "giver" ? "giver" : "turn-in"} NPC yet.`
+    : null;
   const sourceLink = (s: ZoneItemSource) => <EntityLink kind={s.from.kind} id={s.from.id} name={s.from.name} />;
   // One source: its numbers are the row's. Several: the row counts the distinct sources and each source's frequency and likely range,
   // and each source's own windows, frequency and installs open under it (the numbers of two sources are never added).
   const manySources = (i: ZoneItem) => i.sources.length > 1;
   const rateRange = (i: ZoneItem) => i.sources.map((s) => rateWithRange(s.withItem, s.windows, s.installs)).join("; ");
   const itemColumns: Column<ZoneItem>[] = [
-    { key: "item", header: "Item", cell: (i) => <EntityLink kind="item" id={i.itemId} name={itemName.get(i.itemId) ?? tips.get(i.itemId)?.name} icon={tips.get(i.itemId)?.icon} /> },
+    { key: "item", header: "Item", cell: (i) => {
+      const x = itemLookOf!(i.itemId);
+      // The tooltip draws its own icon in front; an item the files give only an icon for draws it in the link.
+      return <ItemTip tip={x.tip}><EntityLink kind="item" id={i.itemId} name={x.name?.name} quality={x.quality} icon={x.tip ? null : x.icon} unconfirmed={x.name?.source === "files"} noCard={!lookHasCard(x)} /></ItemTip>;
+    } },
     { key: "from", header: "From", cell: (i) => (!manySources(i) ? sourceLink(i.sources[0]) : (
       <details data-item-sources className="group">
         <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-fg [&::-webkit-details-marker]:hidden">
@@ -254,7 +276,10 @@ export default async function ZonePage(props: Props) {
 
   // Most useful first: what to do here, who is here, who sells; a tab with no rows is left out (Tabs).
   const all: TabItem[] = [
-    { id: "quests", label: "Quests", count: quests.length, panel: <DataTable dense caption={`Quests given or turned in at confirmed NPCs in ${zone.name}`} columns={questColumns} rows={quests} rowKey={(q) => String(q.questId)} empty={empty(EMPTY.zoneQuests)} /> },
+    { id: "quests", label: "Quests", count: quests.length, panel: <>
+      <DataTable dense caption={missingNpcs.length === 2 ? `Quests players reported in ${zone.name}` : `Quests given or turned in at confirmed NPCs in ${zone.name}`} columns={questColumns} rows={quests} rowKey={(q) => String(q.questId)} meta={questMeta} empty={empty(EMPTY.zoneQuests)} />
+      {questNote && <p data-quest-npcs-note className="px-4 py-2 text-meta text-fg-2 sm:px-6">{questNote}</p>}
+    </> },
     { id: "npcs", label: "NPCs", count: npcs.length, panel: <DataTable dense caption={`NPCs players placed in ${zone.name}`} columns={npcColumns("npcs")} rows={npcs} rowKey={(n) => String(n.npcId)} empty={empty(EMPTY.zoneNpcs)} /> },
     { id: "vendors", label: "Vendors", count: vendors.length, panel: <DataTable dense caption={`Vendors players placed in ${zone.name}`} columns={npcColumns("vendors")} rows={vendors} rowKey={(n) => String(n.npcId)} empty={empty(EMPTY.zoneVendors)} /> },
     // The loot tables could not be read (the world facts could): the tab says so, with no count and no empty-list copy.
@@ -307,7 +332,8 @@ export default async function ZonePage(props: Props) {
 
   // The zone at a glance. The game files give its entrances and flight masters; the counts are what 3 installs agreed on,
   // a row only for a kind with one (no row is not "none"), and none at all while storage is down.
-  const levels = creatureLevels(npcs);
+  // Every NPC whose sightings place it in the zone, pinned or not: a mob seen only while fighting still has an agreed level.
+  const levels = facts.unreachable ? null : creatureLevels([...agreedNpcsOf(facts).values()].filter((n) => n.zone === zone.mapId));
   const counted = facts.unreachable ? [] : ([["NPCs", npcs.length], ["Vendors", vendors.length], ["Quests", quests.length], ["Objects", treasures.length]] as const).filter(([, n]) => n > 0);
   const quickFacts: Fact[] = [
     ...(entrances.length ? [{ label: "Dungeons and raids", value: (
@@ -348,7 +374,7 @@ export default async function ZonePage(props: Props) {
           <span key="continent" className="inline-flex items-center gap-x-2">{zone.continentName}<Badge tone="files">Zone outline · from game files</Badge></span>,
           zone.faction ? <span key="territory" className={TERRITORY[zone.faction].tone}>{TERRITORY[zone.faction].label}</span> : null,
           // The game files give a zone no level range; this is the creatures' levels players agree on, and says so.
-          levels ? <span key="levels">{`Creatures ${levels.min === levels.max ? levels.min : `${levels.min}–${levels.max}`}`}<span className="text-muted"> (agreed NPC levels)</span></span> : null,
+          levels ? <span key="levels">{`Creatures ${levels.min === levels.max ? levels.min : `${levels.min}–${levels.max}`}`}<span className="text-muted">{` (from ${levels.count} ${levels.count === 1 ? "NPC" : "NPCs"} with agreed levels)`}</span></span> : null,
           <Link key="coverage" href={zoneCoverageHref(zone)} className={link}>Coverage</Link>,
           wiki ? <Link key="wiki" href={wikiHref(wiki.slug)} className={link}>Wiki</Link> : null,
         ],
@@ -399,7 +425,7 @@ export default async function ZonePage(props: Props) {
             <Card as="div">
               <p className="max-w-prose text-cell text-fg">{lore.text}</p>
               <p className="mt-3 text-meta text-muted">
-                From the archive of the Warcraft Wiki, 2023 · {lore.licence} ·{" "}
+                From the archive of the Warcraft Wiki, 2023; it may describe later expansions, not WoW: Forever · {lore.licence} ·{" "}
                 <Link href={lore.href} className={link}>Read {lore.name} in the lore archive</Link>
               </p>
             </Card>
@@ -408,8 +434,9 @@ export default async function ZonePage(props: Props) {
 
         {(terrain.length > 0 || gear.length > 0) && (
           <section aria-label="Terrain" data-zone-terrain>
-            {/* Closed until asked for: what players confirmed here comes first, the game files' gear list after. */}
-            <Disclosure as="h2" id="terrain" wide summary={gear.length ? `Terrain: ${gear.length} ${gear.length === 1 ? "item whose effect works" : "items whose effect works"} here` : "Terrain"}>
+            {/* Closed until asked for: what players confirmed here comes first, the game files' gear list after. A list of
+                3 rows or fewer is open, as it takes less room than the question. */}
+            <Disclosure as="h2" id="terrain" wide open={gear.length <= 3} summary={gear.length ? `Terrain: ${gear.length} ${gear.length === 1 ? "item whose effect works" : "items whose effect works"} here` : "Terrain"}>
               <p className="text-meta text-fg-2">Read from the game files, build {TERRAIN_BUILD}: the kinds of ground some item effects need, and the gear whose effect works here. Found in game files, unconfirmed.</p>
               {terrain.length > 0 && (
                 <p className="flex flex-wrap items-center gap-2 text-meta text-fg-2">
@@ -426,7 +453,7 @@ export default async function ZonePage(props: Props) {
                   zone={zone.mapId}
                   caption={`Gear whose effect works in ${zone.name}`}
                   names={{
-                    item: (id) => ({ name: gearName.get(id) ?? tips.get(id)?.name, icon: tips.get(id)?.icon }),
+                    item: (id) => gearLook!(id),
                     spell: (id) => spellNames?.names.get(id),
                     set: (id) => setNames?.names.get(id),
                     instances: new Map([...instanceRows()].map(([id, r]) => [id, r.name])),

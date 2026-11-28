@@ -83,7 +83,7 @@ test("the stored boards path: risers, fallers and the rows without a comparison,
   expect(t).toContain("Horde auction house");
   expect(t).toContain(`End: ${day(0)}`);
   expect(t).toContain(`Start: ${day(7)}`);
-  expect(html).toContain('href="/tools/auctions/forever/101"');
+  expect(html).toContain('href="/tools/auctions/forever/101?house=horde"');
   expect(t).toMatch(/Made-up Cloth.*1s 0c.*1s 25c.*\+25%.*rose/);
   expect(t).toMatch(/Made-up Herb.*2s 0c.*1s 50c.*−25%.*fell/);
   expect(t).toContain(`${day(7)} → ${day(0)}`);
@@ -95,7 +95,7 @@ test("the stored boards path: risers, fallers and the rows without a comparison,
   expect(t).toContain("3 items: 1 new, 1 thin, 1 no baseline");
   expect(t).toContain("Units listed are offered inventory on the scan day, not sales");
   // The header names the newest scan day, the same source every Auction House page reads.
-  expect(t).toContain("Newest scan 20 Nov");
+  expect(t).toContain("Newest scan Nov 20, 2026");
   expect(t).not.toContain("Scans up to");
   expect(html).toContain(`href="/tools/auctions/report/${day(0)}"`);
   expect(html).toContain('href="/tools/auctions/forever?house=horde"');
@@ -118,8 +118,8 @@ test("with every row stale the explanation names the newest scan day instead of 
   try {
     const t = text(await page("forever"));
     expect(t).not.toMatch(/End: ,|Start: ,/);
-    expect(t).toContain("No week comparison: the newest scan in this house is 20 Nov, older than yesterday (UTC), so the week has no current end.");
-    expect(t).toContain("Newest scan 20 Nov");
+    expect(t).toContain("No week comparison: the newest scan in this house is Nov 20, 2026, older than yesterday (UTC), so the week has no current end.");
+    expect(t).toContain("Newest scan Nov 20, 2026");
   } finally {
     vi.setSystemTime(now);
   }
@@ -174,4 +174,18 @@ test("without stored boards the page says they are unavailable and never builds 
   expect(store.live).not.toHaveBeenCalled();
   expect(auctionHouse.realmBoards).not.toHaveBeenCalled();
   expect((await generateMetadata(props("forever"))).robots).toMatchObject({ index: false });
+});
+
+test("a CAMWOW realm's changes page names the realm as its heading does in the captions, the trail and the metadata", async () => {
+  const camwow = foldMarket(emptyMarket(), [
+    ...scans("CAMWOW US1 Realm 4 PvP", "Horde", 7, [[101, 100]]),
+    ...scans("CAMWOW US1 Realm 4 PvP", "Horde", 0, [[101, 125]]),
+  ], now);
+  store.boards.mockResolvedValue(boardsFromFile(parseBoards(JSON.stringify(await buildMarketBoards(camwow, at(0), now, names)))!));
+  const html = await page("camwow-us1-realm-4-pvp");
+  expect(html).toContain("US1 · Realm 4 PvP, Horde auction house");
+  expect(html).not.toContain("CAMWOW");
+  const meta = await generateMetadata(props("camwow-us1-realm-4-pvp"));
+  expect(meta.title).toBe("WoW Forever US1 · Realm 4 PvP Market Changes This Week");
+  expect(String(meta.description)).toContain("the Horde auction house on US1 · Realm 4 PvP");
 });

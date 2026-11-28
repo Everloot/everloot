@@ -9,8 +9,11 @@ import { playerPagesOn } from "@/lib/player-pages";
 import {
   armoryCharacterPath, armoryGuildPath, armoryHidePath, armoryOn, classTokenOfName, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug,
 } from "@/lib/armory";
-import { loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
+import { loadItemSetNames, loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
+import { itemSetOf } from "@/lib/item-sets";
+import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { loadEquippedItems } from "@/lib/equipped-item-tips";
+import { withFileLevels } from "@/lib/armory-file-levels";
 import { publicArmoryLink } from "@/lib/armory-links";
 import { Equipment, readTimes } from "../../profile";
 import { characterPanel, characterTabs, DEFAULT_TAB } from "../../character-tabs";
@@ -22,7 +25,8 @@ import Portrait from "../../portrait";
 import { addonProfile } from "../../addon-profile";
 import { classText } from "@/app/players/player-view";
 import { compareHref } from "../../compare/sides";
-import { ArmoryCredit, armoryMetadata, day, link, newest, NOT_FOUND_METADATA, RegionRuleset, Unreachable } from "../../parts";
+import { ArmoryCredit, armoryMetadata, link, newest, NOT_FOUND_METADATA, RegionRuleset, Unreachable } from "../../parts";
+import { utcDay } from "@/lib/time";
 
 /** Read on every request, so a hidden character is gone at once. */
 export const dynamic = "force-dynamic";
@@ -88,7 +92,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
   // The character's own region and slug are the address's (the store matches on both), so the early reads are its reads.
   const { name, sightingRead, ranksRead, linkRead, assetsRead, progressionRead } = early ?? addressReads(c.region, c.slug)!;
   const sighting = c.name.normalize("NFC").toLowerCase() === name ? sightingRead : addonSighting(c);
-  const [ranks, associated, addon, assets, { tips, unknown }, progression, seen, defaultParts, search] = await Promise.all([
+  const [ranks, associated, addon, assets, { tips, unknown, levels }, progression, seen, defaultParts, search, setNames] = await Promise.all([
     ranksRead,
     linkRead,
     linkRead.then((a) => (a?.sharesData ? addonProfile(a.identity).catch(() => null) : null)),
@@ -98,7 +102,12 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
     sighting,
     tabParts(c, DEFAULT_TAB),
     props.searchParams,
+    // The set names file only when a worn piece is in a set the game files list ("Name 3/8" under the gear).
+    c.equipment.some((e) => itemSetOf(e.itemId)) ? loadItemSetNames(CLIENT_LAYER.build.version) : null,
   ]);
+  // Items stored with no level (Blizzard stopped sending them, 2026-11-24/25) show the game files' level, and a missing
+  // ranked item level and Gear Score are computed from those, each labelled. Ranks stay the stored row's.
+  const shown = withFileLevels(c, (id) => levels.get(id));
   const race = assets?.races.get(c.race.toLowerCase());
   const portrait = c.details?.avatar?.url ?? (c.gender === "FEMALE" ? race?.female : race?.male) ?? assets?.classes.get(c.class.toLowerCase())?.icon ?? null;
   const refresh = search?.refresh;
@@ -110,7 +119,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
     limit: "Too many requests from this connection. Try again later.",
     storage: "We could not queue a refresh. Try again in a moment.",
   };
-  const lastLogin = day(c.lastLogin);
+  const lastLogin = utcDay(c.lastLogin);
   const lastRead = newest(readTimes(c));
   const rankBadges = badgesOf(c, ranks);
   const unknownIcon = assets ? unknownItemIcon(assets.base) : null;
@@ -120,8 +129,8 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
     <Container width="data">
       <article className="space-y-8">
         {/* The header and the facts under it read as one block: the header's own margin is the gap between them. */}
-        <div data-character-head>
-          <div className="flex items-start gap-4">
+        <div data-character-head className="space-y-3">
+          <div className="flex items-start gap-3 rounded-card border border-line border-t-2 border-t-accent bg-panel p-3 sm:gap-5 sm:p-5">
             <Portrait src={portrait} name={c.name} />
             <div className="min-w-0 flex-1">
               <PageHeader
@@ -149,15 +158,15 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
               {addonSeenLately && <span className="text-meta text-muted">Seen in addon uploads <span className="font-mono tabular-nums">{c.addonSeen}</span></span>}
             </div>}
             {refresh && refreshMessages[refresh] && <p role="status" className="text-sm text-fg-2">{refreshMessages[refresh]}</p>}
-            <CharacterFacts character={c} lastRead={lastRead} now={Date.now()} />
+            <CharacterFacts character={shown.character} lastRead={lastRead} now={Date.now()} computed={shown.computed} />
             <RankBadges ranks={rankBadges} />
             <ArmoryCredit at={lastRead} />
           </div>
         </div>
 
-        <CharacterOverview character={c} />
+        <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles} setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} />
 
-        <Equipment character={c} tips={tips} unknownIcon={unknownIcon} unknown={unknown} center={<SheetSummary character={c} />} />
+        <CharacterOverview character={c} />
 
         <DungeonRaidSlot data={progression.dungeons} href="#progress" character={c} />
 
@@ -166,6 +175,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
         <div id="progress">
           <Tabs
             label={`${fullName}: character sheet`}
+            wrap
             tabs={characterTabs(c, {}, (id) => (id === DEFAULT_TAB ? characterPanel(c, id, defaultParts) : <LaterTab region={c.region} slug={c.slug} tab={id} />))}
           />
         </div>

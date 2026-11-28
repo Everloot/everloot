@@ -5,16 +5,18 @@ import { notFound, permanentRedirect } from "next/navigation";
 import EntityLink from "@/components/EntityLink";
 import { EntityIcon } from "@/components/game/EntityIcon";
 import ItemTip from "@/components/game/ItemTip";
-import { Badge, DataTable, TooltipFrame } from "@/components/ui";
+import { Badge, DataTable, filledColumns, TooltipFrame } from "@/components/ui";
 import { qualityNamed } from "@/components/ui/quality";
 import { trailFor } from "@/lib/breadcrumbs";
-import { achievementHref, isDevelopmentAchievement, loadCatalog, NO_POINTS, parseSegment, pointsText, TRACKER_NEEDS } from "@/lib/completion-lists";
+import { achievementHref, achievementMergedInto, isDevelopmentAchievement, loadCatalog, NO_POINTS, parseSegment, pointsText, TRACKER_NEEDS } from "@/lib/completion-lists";
 import { entityTitle } from "@/lib/entity-meta";
 import { asOfLine } from "@/lib/evidence";
 import { loadItemTips, loadSiteAssets } from "@/lib/game-assets";
 import { loreFor } from "@/lib/lore-links";
 import LoreSection from "@/components/LoreSection";
 import { pageMetadata } from "@/lib/seo";
+import { zoneNamingPlaces } from "@/lib/places";
+import { zoneHref } from "@/lib/zones";
 import { CLIENT_LABEL } from "@kb/edges";
 import { CLIENT_ACHIEVEMENTS } from "@/data/game-data/client-achievements";
 import { EMPTY, EmptyTab, EntityPage, LINK, Unreachable } from "../../entity";
@@ -70,6 +72,9 @@ export default async function AchievementPage(props: Props) {
   // A development leftover has no page, as in the list (the catalog already drops it).
   if (isDevelopmentAchievement(id, files?.title ?? listed?.name)) notFound();
   if (catalog && !listed && !files) notFound();
+  // A files-only twin the list folded into the same achievement (achievementRows) is that achievement's page.
+  const into = catalog ? achievementMergedInto(catalog.achievements, id) : null;
+  if (into) permanentRedirect(achievementHref(into.achievementId, into.name));
   const title = listed?.name ?? files?.title ?? `Achievement ${id}`;
   const canonical = achievementHref(id, title);
   if (`/database/achievements/${segment}` !== canonical) permanentRedirect(canonical);
@@ -82,9 +87,9 @@ export default async function AchievementPage(props: Props) {
   const fileCriteria = entry?.criteria ?? files?.criteria.map((c) => ({ text: c.text, required: c.amount ?? 1 })) ?? [];
   const fromReports = Boolean(entry?.criteria);
   const points = entry?.points ?? files?.points ?? null;
-  // The count and the list have separate sources: a confirmed entry's count is agreed by three installs whether or not
-  // they agreed on the list's text; without an entry both are the game files'.
-  const criteria = entry ? entry.criteriaCount : files?.criteria.length ?? null;
+  // The count beside a list counts that list: a confirmed entry's count (agreed by three installs) only stands alone when
+  // no list shows. A raid kill installs report with 0 criteria and the files list Onyxia counts 1, not 0.
+  const criteria = fileCriteria.length ? fileCriteria.length : entry ? entry.criteriaCount : files?.criteria.length ?? null;
   // The files' category path, top first; a category players reported wins, and the path shows only while it ends there.
   const filesPath = categoryPath(files?.category);
   const path = !entry || filesPath.at(-1)?.name === entry.category ? filesPath : [];
@@ -93,6 +98,12 @@ export default async function AchievementPage(props: Props) {
     <span>{path.map((step, i) => <span key={step.id}>{i > 0 && " › "}<Link href={categoryHref(step.name)} className={LINK}>{step.name}</Link></span>)}</span>
   ) : category && <Link href={categoryHref(category)} className={LINK}>{category}</Link>;
   const faction = files?.faction ? `${files.faction} only` : null;
+  // An exploration achievement's zone: the one released zone whose game-file places most criteria name. Each criterion
+  // it names links to that zone page's Places tab, where the place is listed.
+  const explored = zoneNamingPlaces(fileCriteria.map((c) => c.text));
+  const exploredHref = explored ? zoneHref(explored.zone.mapId, explored.zone.name) : null;
+  const criterionText = (text: string) => (explored && explored.places.has(text.trim().toLowerCase())
+    ? <Link href={`${exploredHref}#places`} className={LINK}>{text}</Link> : text);
   const assets = files ? await loadSiteAssets() : null;
   const icon = assets?.achievementIcons.get(id);
   const rewardItem = files?.rewardItem;
@@ -100,6 +111,7 @@ export default async function AchievementPage(props: Props) {
   const facts: { label: string; value: ReactNode; numeric?: boolean }[] = [
     { label: "Category", value: categoryLinks || null },
     ...(faction ? [{ label: "Faction", value: faction }] : []),
+    ...(explored ? [{ label: "Zone", value: <Link href={exploredHref!} className={LINK}>{explored.zone.name}</Link> }] : []),
     { label: "Points", value: points === 0 ? NO_POINTS : points, numeric: points !== 0 },
     { label: "Criteria", value: criteria, numeric: true },
     { label: "Track this", value: <Link href="/tools/collections" className={LINK}>Collections tool</Link> },
@@ -111,10 +123,10 @@ export default async function AchievementPage(props: Props) {
   const state = confirmedCell(listed ?? { confirmed: false }, catalog?.confirmations ?? false);
   const asOf = asOfLine(catalog?.dataAsOf ?? null, Date.now());
   const summary = entry || files ? [
-    `${files?.statistic ? "A statistic the game keeps, not an achievement to earn" : category ? `An achievement in ${category}` : "An achievement"}, ${points === null ? "points not reported yet" : pointsText(points).toLowerCase()}, ${criteria === null ? "criteria count not reported yet" : `${criteria} ${criteria === 1 ? "criterion" : "criteria"}`}.`,
+    `${files?.statistic ? "A statistic the game keeps, not an achievement to earn" : category ? `An achievement in ${category}` : "An achievement"}, ${points === null ? "points not reported yet, " : points === 0 ? "" : `${pointsText(points).toLowerCase()}, `}${criteria === null ? "criteria count not reported yet" : `${criteria} ${criteria === 1 ? "criterion" : "criteria"}`}.`,
     entry
-      ? `The category, points and criteria count are as three installs reported them${fromReports ? ", and so is the criteria list"
-        : fileCriteria.length ? `; the criteria list is the game files' (build ${fileVersion}), unconfirmed`
+      ? fileCriteria.length && !fromReports ? `The category and points are as three installs reported them; the criteria and their count are the game files' (build ${fileVersion}), unconfirmed.`
+      : `The category, points and criteria count are as three installs reported them${fromReports ? ", and so is the criteria list"
         : entry.criteriaCount > 0 ? "; the criteria list shows once three installs report the same full list" : ""}.`
       : `The name${category ? ", category" : ""}, points and criteria are from the game files of build ${fileVersion}, unconfirmed.`,
     state === "Confirmed" ? `Three installs confirmed it${asOf ? ` (${asOf})` : ""}.`
@@ -131,12 +143,13 @@ export default async function AchievementPage(props: Props) {
       box={entry ? (
         <TooltipFrame name={title} label={`${title}, as players reported it`}>
           <p>{entry.category}</p>
-          <p>{pointsText(entry.points)}</p>
+          {entry.points !== 0 && <p>{pointsText(entry.points)}</p>}
         </TooltipFrame>
       ) : files && (
         <TooltipFrame name={title} label={`${title}, from the game files`}>
           <p aria-hidden={!files.description} className={files.description ? "" : "text-muted"}>{files.description ?? "The game files give no text for it"}</p>
-          <p>{pointsText(files.points)}</p>
+          {/* No points is said once, in the facts. */}
+          {files.points !== 0 && <p>{pointsText(files.points)}</p>}
         </TooltipFrame>
       )}
       facts={(entry || files) && facts}
@@ -147,13 +160,14 @@ export default async function AchievementPage(props: Props) {
           <DataTable
             dense
             caption={`Criteria of ${title}${fromReports ? ", as three installs reported them" : ""}`}
-            columns={[
+            // Required is left out when no criterion needs more than one.
+            columns={filledColumns<Criterion & { i: number }>([
               {
                 key: "text", header: "Criterion",
-                cell: (c: Criterion) => (fromReports ? c.text : <span className="inline-flex items-baseline gap-1.5"><Badge tone="files" />{c.text}</span>),
+                cell: (c: Criterion) => (fromReports ? criterionText(c.text) : <span className="inline-flex items-baseline gap-1.5"><Badge tone="files" />{criterionText(c.text)}</span>),
               },
-              { key: "required", header: "Required", numeric: true, cell: (c: Criterion) => (c.required > 1 ? c.required : null) },
-            ]}
+              { key: "required", header: "Required", numeric: true, blank: (c) => !(c.required > 1), cell: (c: Criterion) => (c.required > 1 ? c.required : null) },
+            ], fileCriteria.map((c, i) => ({ ...c, i })))}
             rows={fileCriteria.map((c, i) => ({ ...c, i }))}
             rowKey={(c) => String(c.i)}
           />

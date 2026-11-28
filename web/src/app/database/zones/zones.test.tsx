@@ -35,6 +35,13 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
   loadSiteAssets: async () => art.assets,
 }));
 
+// The names the item lists read (lib/item-view): real unless a test hands some in.
+const listNames = vi.hoisted(() => ({ names: null as unknown }));
+vi.mock("@/lib/item-view", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/item-view")>();
+  return { ...real, loadListNames: async () => listNames.names ?? real.loadListNames() };
+});
+
 import ZonesPage, { generateMetadata as zonesMetadata } from "./page";
 import ZonePage, { generateMetadata } from "./[zone]/page";
 import { EntityRelations } from "@/components/EntityRelations";
@@ -49,7 +56,7 @@ const corpus = (records: unknown[]) => ({ uploads: 3, records, dataAsOf: "2026-1
 const html = async (el: Promise<ReactNode>) => renderToStaticMarkup(await el);
 const props = (zone: string, search: Record<string, string> = {}) => ({ params: Promise.resolve({ zone }), searchParams: Promise.resolve(search) });
 
-beforeEach(() => { store.loadCorpus.mockReset(); store.lootDown = false; art.assets = null; });
+beforeEach(() => { listNames.names = null; store.loadCorpus.mockReset(); store.lootDown = false; art.assets = null; });
 // The fixture wiki has a published zone page for Westfall; the committed one keeps it a draft, which gets no link.
 beforeAll(() => { vi.stubEnv("WIKI_DIR", fileURLToPath(new URL("../../../test/wiki", import.meta.url))); });
 afterAll(() => { vi.unstubAllEnvs(); });
@@ -85,9 +92,18 @@ test("a zone page shows its confirmed NPCs, its lore, and the map link; the name
   expect(page).toContain("Guard Orin");
   expect(page).toContain("Westfall is a farming zone.");
   expect(page).toContain('href="/lore/1-westfall"');
+  // The archived text is from the retail-era wiki and can describe later expansions; the page says so.
+  expect(page).toContain("may describe later expansions");
   expect(page).toContain('href="/map?zone=1436"');
   expect(page).toContain('data-badge="files"');
   expect((await generateMetadata(props("1436-westfall"))).robots).toMatchObject({ index: true });
+});
+
+test("QA round 11: zone positions always show one decimal, so 40, 50 reads 40.0, 50.0 beside 55.7, 62.9", async () => {
+  store.loadCorpus.mockResolvedValue(corpus(three(100, "Guard Orin", 1436, 40, 50)));
+  const page = await html(ZonePage(props("1436-westfall")));
+  expect(page).toContain(">40.0, 50.0<");
+  expect(page).not.toContain(">40, 50<");
 });
 
 test("a zone with two installs and no entrance is noindex and says what is missing", async () => {
@@ -190,6 +206,20 @@ test("a zone with items lists what 3 installs looted from its confirmed NPCs and
   expect(page).toContain("33.3%");
   expect(page).toContain("Observed frequency is the loot windows holding the item");
   expect(page).not.toContain("No item has an agreed drop");
+});
+
+test("the Items table names, colours and marks each item as its own page and the drop tables do", async () => {
+  store.loadCorpus.mockResolvedValue(corpus([...three(100, "Guard Orin", 1436, 40, 50), ...installs.map((i) => loot(i, { npc: 100 }, [990002]))]));
+  // SYNTHETIC id 990002: named only by the names file's game file name, quality 2 (uncommon).
+  listNames.names = {
+    agreed: new Map(), named: { has: () => true }, degraded: false, unreachable: false,
+    matched: { version: "1", wiki: { name: "w", url: "u" }, names: new Map([[990002, { name: "Files Cloak", color: "#1eff00", quality: 2, wikiPage: null, source: "files" }]]) },
+    showsTip: () => true,
+  };
+  const page = await html(ZonePage(props("1436-westfall")));
+  // This file's next/link mock drops the class, so the quality colour is lib/item-look's own test; the name and mark are here.
+  expect(page).toMatch(/<a href="\/database\/items\/990002">Files Cloak<\/a><span data-badge="files"/);
+  expect(page).not.toContain(">Item 990002<");
 });
 
 test("a source fewer than 3 installs looted adds no item, and an unpinned source adds none either", async () => {
@@ -362,6 +392,15 @@ test("a zone page shows its map art as the header icon and its map in the map sl
   expect(plain.split('class="entity-box')[1]).toContain("data-zone-preview");
 });
 
+test("the zone page title names only the lists the page has", async () => {
+  store.loadCorpus.mockResolvedValue(corpus(three(100, "Guard Orin", 1436, 40, 50)));
+  expect((await generateMetadata(props("1436-westfall"))).title).toBe("Westfall – WoW Forever Zone: NPCs and Map");
+  store.loadCorpus.mockResolvedValue(corpus([...three(100, "Guard Orin", 1436, 40, 50), ...sidedQuest(7, 100, 12, "alliance")]));
+  expect((await generateMetadata(props("1436-westfall"))).title).toBe("Westfall – WoW Forever Zone: Quests, NPCs and Map");
+  store.loadCorpus.mockResolvedValue(corpus([]));
+  expect((await generateMetadata(props("1436-westfall"))).title).toBe("Westfall – WoW Forever Zone: Map");
+});
+
 // A zone page reads like a zone guide: whose land it is, the creature levels players agree on, and quick facts.
 const traits = (npcId: number, name: string, mapId: number, x: number, y: number, extra: Record<string, unknown>) =>
   three(npcId, name, mapId, x, y).map((r) => ({ ...r, ...extra }));
@@ -378,7 +417,8 @@ test("the header says whose territory the game files make the zone, and the crea
   const header = (await html(ZonePage(props("1436-westfall")))).split("data-entity-header")[1]?.split("</header>")[0] ?? "";
   expect(header).toMatch(/text-faction-alliance[^>]*>Alliance territory</);
   // The guard's 55 is a townsperson's level, not the zone's.
-  expect(header).toMatch(/Creatures 11–14(?:<[^>]*>)*\s*\(agreed NPC levels\)/);
+  // The range says how many NPCs it rests on (QA round 14).
+  expect(header).toMatch(/Creatures 11–14(?:<[^>]*>)*\s*\(from 2 NPCs with agreed levels\)/);
   store.loadCorpus.mockResolvedValue(corpus([]));
   const contested = (await html(ZonePage(props("1434-stranglethorn-vale")))).split("data-entity-header")[1]?.split("</header>")[0] ?? "";
   expect(contested).toContain(">Contested territory<");
@@ -439,4 +479,88 @@ test("farming and gathering links sit in the quick facts", async () => {
   const facts = (await html(ZonePage(props("1436-westfall")))).split('data-slot="top"')[1]?.split("</section>")[0] ?? "";
   expect(facts).toContain("Farming and gathering");
   expect(facts).toContain('href="/tools/farming-routes"');
+});
+
+test("the zone index counts one entrance in the singular, and explains a dash only where the count columns show", async () => {
+  store.loadCorpus.mockResolvedValue(corpus(three(100, "Guard Orin", 1436, 40, 50)));
+  const page = await html(ZonesPage({}));
+  expect(page).not.toContain("1 dungeons and raids");
+  expect(page).toMatch(/[^0-9]1 dungeon or raid</);
+  expect(page).toMatch(/[^0-9][2-9] dungeons and raids</);
+  // Below 640 px the table shows only the zone and its meta line, so there is no dash to explain there.
+  expect(page).toMatch(/<span class="hidden sm:inline">A dash means nobody has confirmed anything of that kind in the zone yet\. It does not mean there is none\. <\/span>/);
+});
+
+// QA round 14: the zone page lists the quests its quest log header names, says how many NPCs its level range rests on,
+// names a map dot on hover and focus, and opens a short terrain list.
+const filedQuest = (questId: number, title: string, category: string, giverNpcId: number) => installs.map((installId) => ({
+  kind: "quest", installId, eventId: `q:${installId}:${questId}`, capturedAt: "2026-10-10T00:00:00.000Z", questId, title, level: 3, giverNpcId, rewardItemIds: [], category,
+}));
+
+test("QA round 14: quests 3 installs file under the zone or one of its subzones are listed and linked, wherever their giver stands", async () => {
+  store.loadCorpus.mockResolvedValue(corpus([
+    ...three(100, "Gornek", 1411, 42, 68),
+    ...filedQuest(788, "Cutting Teeth", "Valley of Trials", 999),
+    ...filedQuest(791, "Carry Your Weight", "Durotar", 998),
+    ...filedQuest(792, "Elsewhere", "The Barrens", 997),
+    ...filedQuest(793, "Two Only", "Durotar", 996).slice(0, 2),
+  ]));
+  const page = await html(ZonePage(props("1411-durotar")));
+  const quests = page.split('data-tab-panel="quests"')[1]?.split("data-tab-panel")[0] ?? "";
+  expect(quests).toMatch(/href="\/database\/quests\/788"[^>]*>Cutting Teeth</);
+  expect(quests).toMatch(/href="\/database\/quests\/791"[^>]*>Carry Your Weight</);
+  expect(quests).not.toContain("/database/quests/792");
+  expect(quests).not.toContain("/database/quests/793");
+  expect((await generateMetadata(props("1411-durotar"))).title).toBe("Durotar – WoW Forever Zone: Quests, NPCs and Map");
+});
+
+test("QA round 14: each map dot names its NPC on hover and keyboard focus", async () => {
+  store.loadCorpus.mockResolvedValue(corpus(three(100, "Guard Orin", 1436, 40, 50)));
+  const rect = { left: 0, top: 0, right: 1, bottom: 1 };
+  art.assets = { maps: [{ uiMapId: 1436, kind: "zone", name: "Westfall", continentId: 0, heldBack: false, url: "https://a.test/maps/1436.webp", smallUrl: "https://a.test/maps/1436-small.webp", rect }] };
+  const map = (await html(ZonePage(props("1436-westfall")))).split('data-slot="map"')[1] ?? "";
+  // A focusable dot with its name as its label, and the name drawn beside it while hovered or focused.
+  expect(map).toMatch(/<span[^>]*tabindex="0"[^>]*aria-label="Guard Orin · 40, 50"/);
+  expect(map).toMatch(/data-mark-label[^>]*group-hover:block[^>]*group-focus-visible:block[^>]*>Guard Orin</);
+  art.assets = null;
+});
+
+test("QA round 14: a terrain list of 3 rows or fewer starts open; a longer one stays closed", async () => {
+  store.loadCorpus.mockResolvedValue(corpus([]));
+  // Durotar's gear list is 3 rows, Westfall's is longer.
+  const short = (await html(ZonePage(props("1411-durotar")))).split("data-zone-terrain")[1] ?? "";
+  expect(short).toMatch(/Terrain: 3 items whose effect works here/);
+  expect(short).toMatch(/<details[^>]*id="terrain"[^>]*open=""/);
+  const long = (await html(ZonePage(props("1436-westfall")))).split("data-zone-terrain")[1] ?? "";
+  expect(long).not.toMatch(/<details[^>]*open/);
+});
+
+// QA round 15: Durotar's quests had no agreed giver or turn-in, so both columns read "unrecorded" on every row and, at
+// 390, squeezed the quest names to a word a line. Each install names a different giver here, so none is agreed.
+const ungivenQuest = (questId: number, title: string) => installs.map((installId, i) => ({
+  kind: "quest", installId, eventId: `q:${installId}:${questId}`, capturedAt: "2026-10-10T00:00:00.000Z", questId, title, level: 3, giverNpcId: 900 + i, rewardItemIds: [], category: "Durotar",
+}));
+
+test("QA round 15: a Giver or Turn-in column with nothing recorded on any row is left out, said once under the table, and names fold on a phone", async () => {
+  store.loadCorpus.mockResolvedValue(corpus([...ungivenQuest(788, "Cutting Teeth"), ...ungivenQuest(789, "Sting of the Scorpid")]));
+  const quests = (await html(ZonePage(props("1411-durotar")))).split('data-tab-panel="quests"')[1]?.split("data-tab-panel")[0] ?? "";
+  expect(quests).toMatch(/>Cutting Teeth</);
+  expect(quests).not.toContain("unrecorded<");
+  expect(quests).not.toMatch(/<th[^>]*>(?:<[^>]*>)*(?:Giver|Turn-in)</);
+  expect(quests).toContain("No quest here has an agreed giver or turn-in NPC yet.");
+  // QA round 16: with both NPC columns gone, the caption no longer claims the quests are at confirmed NPCs.
+  expect(quests).toContain("<caption class=\"sr-only\">Quests players reported in Durotar</caption>");
+  expect(quests).not.toContain("at confirmed NPCs");
+  // Below 640 px the quest name keeps the row, with its level and side on a line under it.
+  expect(quests).toMatch(/class="dt-meta">Level 3/);
+});
+
+test("QA round 15: a column some rows fill stays, and its empty cells still say unrecorded", async () => {
+  store.loadCorpus.mockResolvedValue(corpus([...three(100, "Gornek", 1411, 42, 68), ...filedQuest(788, "Cutting Teeth", "Durotar", 100), ...ungivenQuest(789, "Sting of the Scorpid")]));
+  const quests = (await html(ZonePage(props("1411-durotar")))).split('data-tab-panel="quests"')[1]?.split("data-tab-panel")[0] ?? "";
+  expect(quests).toMatch(/<th[^>]*>(?:<[^>]*>)*Giver</);
+  expect(quests).toContain(">Gornek</a>");
+  expect(quests).toContain("unrecorded");
+  expect(quests).not.toContain("No quest here has an agreed giver");
+  expect(quests).toContain("Quests given or turned in at confirmed NPCs in Durotar");
 });

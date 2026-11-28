@@ -1,4 +1,4 @@
-import { isValidElement, type ReactNode } from "react";
+import { Fragment, isValidElement, type ReactNode } from "react";
 import Link from "@/components/Link";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import JsonLd from "@/components/JsonLd";
@@ -69,9 +69,15 @@ export const known = (value: ReactNode, reported = 0) =>
 /** A fact `known` shows as an empty meter: no install has reported it. */
 const unreported = (value: ReactNode) => isValidElement<{ count?: number }>(value) && value.type === AgreementMeter && !value.props.count;
 
+/** A label inside a sentence: "Zone" reads "zone"; an abbreviation ("XP") keeps its capitals. */
+const sentenceCase = (label: string) => (/^\p{Lu}\p{Ll}/u.test(label) ? label[0].toLowerCase() + label.slice(1) : label);
+
+/** A label in the Not yet reported line: "Reported title" reads "title", so the row never says "not yet reported: reported title". */
+const unreportedName = (label: string) => sentenceCase(label.replace(/^Reported\s+/, ""));
+
 /**
  * The quick facts with every unreported one folded into a last "Not yet reported" row: one empty meter and their
- * labels as small chips under the row's label, instead of a row of hollow diamonds each. A fact some installs have
+ * labels as one plain line under the row's label ("chain, zone, start"), instead of a row of hollow diamonds each. A fact some installs have
  * reported keeps its row and its count.
  */
 function foldUnreported(facts: Fact[]): Fact[] {
@@ -85,9 +91,7 @@ function foldUnreported(facts: Fact[]): Fact[] {
       value: (
         <div className="flex items-start gap-2">
           <span className="inline-flex h-6 shrink-0 items-center"><AgreementMeter count={0} /></span>
-          <ul className="flex min-w-0 flex-wrap gap-1.5">
-            {missing.map((f, i) => <li key={i} className="inline-flex h-6 items-center rounded-full border border-line px-2.5 text-xs text-fg-2">{f.label}</li>)}
-          </ul>
+          <span className="min-w-0 py-0.5 text-fg-2">{missing.map((f, i) => <Fragment key={i}>{i > 0 && ", "}{typeof f.label === "string" ? unreportedName(f.label) : f.label}</Fragment>)}</span>
         </div>
       ),
     },
@@ -172,10 +176,11 @@ export const MAP_LINK_HEADER = <span className="sr-only">Map link</span>;
 
 /**
  * A pin table's link to the map. Each one says where it goes (WCAG 2.4.4), since every row's link reads the same; the
- * place follows the visible words, so the link's name starts with what is on screen (WCAG 2.5.3).
+ * place follows the visible words, so the link's name starts with what is on screen (WCAG 2.5.3). The place lives in
+ * the name alone: a hidden span shows up as a stray ": Zone at x, y" line in copied and reader-mode text.
  */
 export function ShowOnMap({ href, mapId, x, y }: { href: string; mapId: number; x: number; y: number }) {
-  return <Link href={href} className={LINK}>Show on the map<span className="sr-only">: {zoneName(mapId)} at {x}, {y}</span></Link>;
+  return <Link href={href} aria-label={`Show on the map: ${zoneName(mapId)} at ${x}, ${y}`} className={LINK}>Show on the map</Link>;
 }
 
 /** A position 3 installs agree on: the UiMap and the point on it, with how many installs reported it. */

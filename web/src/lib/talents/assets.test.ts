@@ -111,8 +111,8 @@ const root = join(__dirname, "../../../..");
 
 // The pages that show Blizzard's art, and the modules that read it for them. Nothing else may.
 const SHOWS_ART = new Set([
-  // A class hub's class and tree icons (the calculator's), and its spells by level with their icons and names.
-  "web/src/app/classes/[class]/page.tsx", "web/src/app/classes/[class]/spells/page.tsx",
+  // The class index and hub display the calculator's class icons. Hubs also show tree icons, and their spell levels page shows spell icons and names.
+  "web/src/app/classes/page.tsx", "web/src/app/classes/[class]/page.tsx", "web/src/app/classes/[class]/spells/page.tsx",
   // Lightweight armory equipment icons and race/class portrait fallback.
   "web/src/app/armory/profile.tsx", "web/src/app/armory/[region]/[slug]/page.tsx",
   // The player directory's 16 px class icons beside each name (one style rule per class).
@@ -126,7 +126,7 @@ const SHOWS_ART = new Set([
   "web/src/lib/game-renders.ts",
   "web/src/app/tools/raid/RaidBuilder.tsx",
   "web/src/app/page.tsx", "web/src/app/sign-in/page.tsx", "web/src/app/sign-up/page.tsx", "web/src/components/AuthShell.tsx", "web/src/app/map/map-screen.tsx", "web/src/app/tools/raid/RaidView.tsx", "web/src/app/tools/auctions/page.tsx", "web/src/app/tools/auctions/art.ts",
-  "web/src/app/tools/professions/page.tsx", "web/src/app/tools/professions/[profession]/page.tsx", "web/src/app/tools/professions/[profession]/gathering/page.tsx", "web/src/app/database/drops/page.tsx", "web/src/app/database/items/[id]/page.tsx", "web/src/app/database/items/category-page.tsx",
+  "web/src/app/tools/professions/page.tsx", "web/src/app/tools/professions/[profession]/page.tsx", "web/src/app/tools/professions/[profession]/gathering/guide.tsx", "web/src/app/database/drops/page.tsx", "web/src/app/database/items/[id]/page.tsx", "web/src/app/database/items/category-page.tsx",
   "web/src/lib/tooltip.ts", // the embeddable hover card: one item per request
   "web/src/app/database/vendors/[id]/page.tsx", "web/src/app/database/npcs/[id]/page.tsx", "web/src/app/database/quests/[id]/page.tsx", "web/src/app/changes/page.tsx", "web/src/app/changes/[post]/page.tsx", "web/src/app/lore/page.tsx", "web/src/lib/spell-mentions.ts", "web/src/app/wow-forever/page.tsx", "web/src/app/tools/talents/page.tsx",
   "kb/src/cli.ts", "web/scripts/upload-game-assets.mjs", "web/scripts/game-assets-upload.mjs",
@@ -214,6 +214,12 @@ const SHOWS_ART = new Set([
   "web/src/lib/market-boards.ts",
   // The landing page's newest facts: the icon and quality of items that just reached three installs, as /database/recent lists them.
   "web/src/lib/home-live.ts",
+  // An on-demand armory read: an equipped item's level from the files when Blizzard's equipment answer leaves it out
+  // (since 2026-11-27). Only the number is read; no name, icon or tooltip.
+  "web/src/lib/armory-lookup.ts",
+  // The one-time repair of armory rows stored without item levels: the same number, written to a SQL file the owner
+  // reviews; no name, icon or tooltip.
+  "web/scripts/repair-armory-item-levels.ts",
 ]);
 
 test("nothing outside the pages that show the art can read the asset URL or the manifest modules", () => {

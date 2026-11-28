@@ -22,6 +22,7 @@ vi.mock("@/lib/progression", () => ({ loadInstanceClears: async () => clears.val
 vi.mock("@/lib/instances", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/instances")>()),
   loadSightings: async () => state.seen,
+  loadInstanceSightings: async () => state.seen,
 }));
 
 // The asset manifest: no art unless a test hands in loading screens.
@@ -35,6 +36,13 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
 const renders = vi.hoisted(() => ({ npcs: new Map<number, { url: string; size: number }>() }));
 vi.mock("@/lib/game-renders", () => ({ loadRenders: async () => ({ npcs: renders.npcs, items: new Map() }) }));
 
+// The names the item lists and hover cards read: the real ones unless a test hands the page some.
+const listNames = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock("@/lib/item-view", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/item-view")>();
+  return { ...real, loadListNames: async () => (listNames.value as Awaited<ReturnType<typeof real.loadListNames>> | null) ?? real.loadListNames() };
+});
+
 import InstancesPage from "./page";
 import InstancePage, { generateMetadata as instanceMetadata } from "./[instance]/page";
 
@@ -46,6 +54,28 @@ const cells = (html: string, href: string) => {
   const row = html.split("<tr").find((r) => r.includes(`href="${href}"`)) ?? "";
   return [...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((m) => text(m[1]!).replace(/^\||\|$/g, ""));
 };
+
+test("the finder combines level, zone and type and carries them through sorting and name search", async () => {
+  const html = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({ level: "16-20", zone: "1436-westfall", type: "dungeon", per: "25" }) }));
+  expect(html).toContain('href="/database/instances/36-deadmines"');
+  expect(html).not.toContain('href="/database/instances/389-ragefire-chasm"');
+  expect(html).not.toContain('href="/database/instances/409-molten-core"');
+  expect(html).toMatch(/href="\/database\/instances\?[^" ]*level=16-20[^" ]*zone=1436-westfall[^" ]*type=dungeon[^" ]*sort=name[^" ]*per=25"/);
+  for (const [key, value] of [["level", "16-20"], ["zone", "1436-westfall"], ["type", "dungeon"], ["per", "25"]]) {
+    expect(html).toContain(`<input type="hidden" name="${key}" value="${value}"/>`);
+  }
+});
+
+test("New in Forever includes announced dungeons under the same finder, without inventing a database record", async () => {
+  const html = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({ level: "29", zone: "1416-alterac-mountains", new: "1" }) }));
+  const row = html.split("<tr").find((r) => r.includes("City of Dalaran")) ?? "";
+  expect(text(row)).toContain("28–33");
+  expect(text(row)).toContain("Blizzard announcement");
+  expect(row).not.toContain('href="/database/instances/');
+  expect(row).not.toContain('href="/wiki/');
+  expect(html).not.toContain("Blackmaw Hold");
+  expect(html).toContain("https://worldofwarcraft.blizzard.com/en-us/news/24301455");
+});
 
 test("the list has a Level column and starts with the lowest level; a range the files lack is a dash", async () => {
   const html = renderToStaticMarkup(await InstancesPage({}));
@@ -90,7 +120,7 @@ test("with storage down, an instance's page lists the bosses the game files give
   for (const r of rows) expect(r).not.toContain("[?]");
   // The entrance the files give is labelled as such, beside the line saying none is confirmed.
   expect(text(panel(html, "entrance"))).toContain("in the game files, not confirmed by players");
-  expect(text(html)).toMatch(/\|Bosses reported\|\[\?\]\|unconfirmed\|in the files, 11\|/);
+  expect(text(html)).toMatch(/\|Bosses confirmed\|\[\?\]\|unconfirmed\|the game files list 11\|/);
   const list = renderToStaticMarkup(await InstancesPage({}));
   const col = [...list.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((m) => text(m[1]!).replace(/\|/g, "")).indexOf("Bosses");
   expect(cells(list, "/database/instances/409-molten-core")[col]).toMatch(/unconfirmed\|11$/);
@@ -116,7 +146,26 @@ test("on night one, each boss one install reported shows 1 of 3, and nothing it 
     expect(text(row)).toContain("|1 of 3|");
     expect(text(row)).toContain("1 of 3 installs reported");
     expect(text(bosses)).toContain("No boss here has 3 installs reporting it yet. Kills and last seen show once one does.");
-    expect(text(html)).toMatch(/\|Bosses reported\|0\|/);
+    // Four waiting: a count, not four names.
+    expect(text(html)).toMatch(/\|Bosses confirmed\|0 of 4 confirmed · 4 waiting\|/);
+  } finally {
+    state.seen = { unreachable: true };
+  }
+});
+
+test("the facts say how many bosses are confirmed out of the files' list, and why an entrance 3 installs zoned in from is still unconfirmed", async () => {
+  // SYNTHETIC: three installs killed three of Ragefire Chasm's four encounters and zoned in, each from a different map.
+  const installs = ["install-a", "install-b", "install-c"];
+  const encounters = installs.flatMap((installId) => [2732, 2733, 2734].map((encounterId) => ({ installId, encounterId, name: "Reported name", instanceMapId: 389, success: true, npcIds: [1], capturedAt: "2026-11-04T20:00:00Z" })));
+  const entrances = installs.map((installId, i) => ({ installId, instanceMapId: 389, name: "Ragefire Chasm", instanceType: "party", mapId: [1454, 1411, 1413][i]!, x: 50, y: 50, capturedAt: "2026-11-04T20:00:00Z" }));
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances, encounters } };
+  try {
+    const facts = text(renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) })));
+    // The one still waiting is named from the files' list, and the row carries no unconfirmed marker: 3 are confirmed.
+    expect(facts).toMatch(/\|Bosses confirmed\|3 of 4 confirmed · 1 waiting \([A-Z][^)|]+\)\|/);
+    expect(facts).not.toMatch(/\|Bosses confirmed\|[^|]*\|unconfirmed\|/);
+    expect(facts).not.toContain("Bosses reported");
+    expect(facts).toMatch(/\|Entrance\|[^]*?in the files; 3 installs zoned in, not yet 3 from the same place\|/);
   } finally {
     state.seen = { unreachable: true };
   }
@@ -127,7 +176,11 @@ test("an instance's page links its prep page only when a published wiki page bin
   try {
     const page = async (segment: string) => renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: segment }) }));
     // The published fixture binds the Deadmines; the draft fixture binds Ragefire Chasm.
-    expect(await page("36-deadmines")).toContain('<a href="/wiki/test-dungeon">Prepare for this dungeon</a>');
+    const prepared = await page("36-deadmines");
+    expect(prepared.split('data-slot="top"')[0]).toMatch(/<a\b[^>]*href="\/wiki\/test-dungeon"[^>]*>Prepare for this dungeon<\/a>/);
+    expect(prepared).toContain('href="#entrance"');
+    expect(prepared).toContain('href="#quests"');
+    expect(prepared).toContain('href="#loot"');
     const draft = await page("389-ragefire-chasm");
     expect(draft).not.toContain("Prepare for this");
     expect(draft).not.toContain("/wiki/");
@@ -209,15 +262,17 @@ test("a boss whose creature one install looted shows the reported rate; one nobo
   }
 });
 
-test("the loot section lists every boss and says each one with no creature is not reported yet, and that storage is down when it is", async () => {
+test("the loot section names every boss with no creature yet in one line, not once per boss, and says storage is down when it is", async () => {
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517).slice(0, 1) } };
   state.loot = looted(11517, INSTALLS, 2);
   try {
     const none = await lootOf("389-ragefire-chasm");
     // The files list four encounters; one install is short of 3, so no creature is tied to any of them.
-    expect(none.match(/data-boss-loot=/g)).toHaveLength(4);
-    expect(text(none).match(/Not reported yet: no creature is tied to this boss\./g)).toHaveLength(4);
-    expect(text(none)).toContain("|Oggleflint|");
+    expect(none.match(/data-boss-loot=/g)).toBeNull();
+    expect(none.match(/data-boss-loot-pending/g)).toHaveLength(1);
+    expect(none.match(/Boss loot shows once 3 installs report which creature dropped it\./g)).toHaveLength(1);
+    expect(none).not.toContain("no creature is tied to this boss");
+    expect(text(none)).toContain("Not reported yet: |Oggleflint|, |Taragaman the Hungerer|");
     expect(none).not.toContain("/database/items/");
     expect(none).not.toContain("/database/npcs/");
   } finally {
@@ -238,8 +293,17 @@ test("the list labels an instance the game files place no entrance for, with the
     const row = html.split("<tr").find((r) => r.includes('href="/database/instances/3002"')) ?? "";
     expect(text(row)).toContain("|Instance 3002|no entrance in the game files|");
     expect(row).toMatch(/title="The game files place no entrance for this instance[^"]*"/);
+    expect(text(row)).toContain("Entrance unrecorded · 1 of 2 bosses confirmed");
     // A named instance carries no such label.
     expect(html.split("<tr").find((r) => r.includes('href="/database/instances/389-ragefire-chasm"'))).not.toContain("no entrance in the game files");
+    // The note squares the list's count with the hub's "in game files" one: the extra row is the players'.
+    const { instanceRows } = await import("@/lib/instances");
+    const files = instanceRows().size;
+    expect(html).toContain(`data-instance-count-note`);
+    expect(text(html)).toContain(`${files} are placed by the game files; 1 more is known only from what players reported, listed by its id until a name is known.`);
+    // The same split, short, beside the title: the hub's "in game files" number and the extra rows.
+    const header = html.split("data-page-header")[1]?.split("</header>")[0] ?? "";
+    expect(text(header)).toContain(`${files} in game files · 1 from player reports only`);
   } finally {
     state.seen = { unreachable: true };
   }
@@ -256,6 +320,9 @@ test("instance 2999 takes the name the game files' kill statistic for its boss R
     // The statistic's own title is never quoted.
     expect(row).not.toContain("Kills (");
     expect(list).not.toContain("Instance 2999");
+    const newList = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({ new: "1", q: "Ruins of Lordaeron" }) }));
+    expect(newList).toContain('href="/database/instances/2999-ruins-of-lordaeron"');
+    expect(text(newList)).toContain("Level 15–20 (announced)");
     const page = text(renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "2999-ruins-of-lordaeron" }) })));
     expect(page).toContain("|Name|Ruins of Lordaeron|unconfirmed|name from the game files; they place no entrance for it|");
     expect(page).not.toContain("Kills (");
@@ -282,13 +349,14 @@ test("an instance's page lists the quests 3 installs file under its name, with i
     expect(text(row)).toContain("|The Book of Ur|");
     expect(row).toContain('href="/database/npcs/3849"');
     expect(row).toContain('data-agreement="3"');
-    expect(text(row)).toContain("2026-11-04");
+    expect(text(row)).toContain("Nov 4, 2026");
     expect(quests).not.toContain("/database/quests/1098");
     expect(quests).not.toContain("/database/quests/1014");
     // Every boss the files list is in the loot section, none with a creature tied yet.
     const loot = await lootOf("33-shadowfang-keep");
-    expect(loot.match(/data-boss-loot=/g)).toHaveLength(8);
-    expect(text(loot)).toContain("|Archmage Arugal|Not reported yet: no creature is tied to this boss.");
+    expect(loot.match(/data-boss-loot-pending/g)).toHaveLength(1);
+    expect(loot.match(/<a [^>]*href="\/database\/bosses\//g)).toHaveLength(8);
+    expect(text(loot)).toContain("|Archmage Arugal|. Boss loot shows once 3 installs report which creature dropped it.");
   } finally {
     state.seen = { unreachable: true };
     state.quests = [];
@@ -341,7 +409,7 @@ test("the quest installs meter counts the installs that filed it under the heade
   try {
     const row = (await questsOf("33-shadowfang-keep")).split("<tr").find((r) => r.includes('href="/database/quests/1013"')) ?? "";
     expect(row).toContain('data-agreement="3"');
-    expect(text(row)).toContain("2026-11-04");
+    expect(text(row)).toContain("Nov 4, 2026");
     expect(text(row)).not.toContain("2026-11-09");
   } finally {
     state.seen = { unreachable: true };
@@ -425,13 +493,21 @@ test("each boss in the Bosses tab and the loot section links its boss page", asy
 });
 
 test("an instance's facts give the group size the files give its difficulties and the entrance with its zone", async () => {
-  const facts = async (segment: string) => renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: segment }) })).split("data-tab-panel")[0]!;
+  const facts = async (segment: string) => {
+    const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: segment }) }));
+    return html.split('aria-label="Quick facts"')[1]?.split("</section>")[0] ?? "";
+  };
   const deadmines = await facts("36-deadmines");
   expect(text(deadmines)).toMatch(/\|Players\|5\|/);
   // The entrance fact links its outdoor zone and the spot on the map.
   const entrance = deadmines.split(">Entrance<")[1]?.split("</dd>")[0] ?? "";
   expect(entrance).toMatch(/href="\/database\/zones\/[^"]+"/);
   expect(entrance).toMatch(/href="\/map\?[^"]+"/);
+  // No difficulty agreed by installs: the files' name is the value, labelled as theirs, not [?] beside it.
+  const difficulty = deadmines.split(">Difficulty<")[1]?.split("</dd>")[0] ?? "";
+  expect(difficulty).toMatch(/<dd[^>]*>Normal<span[^>]*><span data-badge="files"/);
+  expect(difficulty).toMatch(/<\/span>from the game files<\/span>$/);
+  expect(text(deadmines)).not.toMatch(/\|Difficulty\|\[\?\]/);
   // Molten Core's difficulties are for 20 and for 40 players in the files.
   expect(text(await facts("409-molten-core"))).toMatch(/\|Players\|20 or 40\|/);
 });
@@ -467,6 +543,35 @@ test("the Bosses tab gives each reported boss its creature's picture, agreed lev
   }
 });
 
+test("with some bosses confirmed, In short counts them of the table's rows, Installs reads 3 of 3, and the rest show a dash with one note", async () => {
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517) } };
+  try {
+    const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+    const bosses = panel(html, "bosses");
+    const summary = text(html.split('data-slot="summary"')[1] ?? "");
+    expect(summary).toContain("Players reported 1 of 4 bosses");
+    expect(summary).toContain("The confirmed ones have three installs agreeing, as the Bosses tab&#x27;s Installs column shows.");
+    expect(summary).not.toContain("Each has three installs agreeing");
+    const confirmed = bosses.split("<tr").find((r) => r.includes('href="/database/bosses/2732-oggleflint"')) ?? "";
+    expect(text(confirmed)).toContain("|3 of 3|");
+    const pending = bosses.split("<tr").slice(2).filter((r) => !r.includes("2732-oggleflint"));
+    expect(pending.length).toBe(3);
+    for (const r of pending) {
+      expect(r).not.toContain("[?]");
+      expect(r).toContain("—");
+    }
+    // The phone line under each pending boss says "Not confirmed yet"; the legend names that text as well as the dash.
+    expect(text(bosses)).toContain("Not confirmed yet");
+    expect(text(bosses)).toContain("Not confirmed yet, or — in a column, means 3 installs have not reported that boss yet.");
+    // The legend also names the hollow diamond beside a boss named by the game files, drawn as the rows draw it.
+    expect(pending.some((r) => r.includes('data-badge="files"'))).toBe(true);
+    expect(bosses).toMatch(/data-badge="files"(?:(?!<tr)[\s\S])*?<\/span><\/span> marks a name from the game files, not yet confirmed by players\./);
+    expect(bosses.lastIndexOf('data-badge="files"')).toBeGreaterThan(bosses.lastIndexOf("</table>"));
+  } finally {
+    state.seen = { unreachable: true };
+  }
+});
+
 test("the Loot tab is one table of every boss's drops, highest chance first, paged by ?drops= like the NPC pages", async () => {
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517) } };
   state.loot = manyItems(11517, 30);
@@ -487,5 +592,36 @@ test("the Loot tab is one table of every boss's drops, highest chance first, pag
   } finally {
     state.seen = { unreachable: true };
     state.loot = new Map();
+  }
+});
+
+test("the Terrain tab names each item as its own page and hover card do (the names file), with its unconfirmed mark", async () => {
+  // SYNTHETIC names-file rows for the Deadmines terrain gear (Staff of Westfall 2042 is bound to Westfall's ground).
+  listNames.value = {
+    agreed: new Map(), named: { has: () => true }, degraded: false, unreachable: false,
+    matched: { version: "1", wiki: { name: "w", url: "u" }, names: new Map([[2042, { name: "Staff of Westfall", color: "#1eff00", quality: 2, wikiPage: null, source: "files" }]]) },
+    showsTip: () => true,
+  };
+  try {
+    const terrain = panel(renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "36-deadmines" }) })), "terrain");
+    expect(terrain).toMatch(/<a href="\/database\/items\/2042">Staff of Westfall<\/a>(?:<[^>]*>)*<span data-badge="files"/);
+    expect(terrain).not.toContain(">Item 2042<");
+  } finally {
+    listNames.value = null;
+  }
+});
+
+test("the list's boss count matches the page: reported of listed when players confirmed only some", async () => {
+  // One of Ragefire Chasm's four encounters confirmed by 3 installs; its page lists all four.
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517) } };
+  try {
+    const page = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+    expect(page).toMatch(/role="tab"[^>]*>Bosses<span[^>]*> \(4\)<\/span>/);
+    const list = renderToStaticMarkup(await InstancesPage({}));
+    const row = list.split("<tr").find((r) => r.includes('href="/database/instances/389-ragefire-chasm"')) ?? "";
+    expect(row).toMatch(/>1 of 4</);
+    expect(list).toContain("Bosses reads 7 of 8 when 3 installs confirm 7 of the 8 bosses the instance&#x27;s page lists");
+  } finally {
+    state.seen = { unreachable: true };
   }
 });

@@ -1,0 +1,193 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { FullPriceRow } from "@kb/market";
+import GameIcon from "@/components/game/GameIcon";
+import { realmSlugOf } from "@/lib/crafting-profit";
+import { STACKED_SELECT_CLASS } from "./controls";
+
+const PER_REQUEST = 100;
+const MARKET_SLOT = "everloot.profession-guide.market.v1";
+type Markets = Record<string, string[]>;
+type Selection = { realm: string; house: string };
+const NO_HOUSES: readonly string[] = [];
+export type GuideMarket = { realm: string; house: string; quotes: ReadonlyMap<number, FullPriceRow>; missingBatches: number };
+
+function marketHouses(markets: Markets | null | undefined, realm: string): readonly string[] {
+  const houses = markets?.[realm];
+  return Array.isArray(houses) ? houses.filter(house => typeof house === "string") : NO_HOUSES;
+}
+
+function selectedHouse(houses: readonly string[], requested: string): string {
+  return houses.find(house => house.toLowerCase() === requested.toLowerCase())
+    ?? (!requested && houses.length === 1 ? houses[0]! : "");
+}
+
+function marketRealms(markets: Markets | null | undefined, faction = ""): string[] {
+  return Object.keys(markets ?? {}).filter(realm => {
+    const houses = marketHouses(markets, realm);
+    return faction ? Boolean(selectedHouse(houses, faction)) : houses.length > 0;
+  }).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+}
+
+function selectedRealm(markets: Markets | null | undefined, requested: string): string {
+  if (!markets || !requested || Object.hasOwn(markets, requested)) return requested;
+  const slug = realmSlugOf(requested);
+  const matches = Object.keys(markets).filter(name => realmSlugOf(name) === slug);
+  return matches.length === 1 ? matches[0]! : requested;
+}
+
+function savedSelection(): Selection | undefined {
+  try {
+    const saved: Partial<Selection> | null = JSON.parse(window.localStorage.getItem(MARKET_SLOT) ?? "null");
+    if (saved && typeof saved.realm === "string" && typeof saved.house === "string") {
+      return { realm: saved.realm, house: saved.house };
+    }
+  } catch { /* Browser storage is optional. */ }
+}
+
+async function readJson<T>(params: URLSearchParams, signal: AbortSignal): Promise<T> {
+  const response = await fetch(`/api/market/prices${params.size ? `?${params}` : ""}`, { signal });
+  if (!response.ok) throw new Error("Price request failed");
+  return response.json() as Promise<T>;
+}
+
+/** Fetches only relevant item IDs, and publishes prices only for the currently selected house. */
+export function useGuideMarket(ids: readonly number[], initial: Selection) {
+  const [revision, setRevision] = useState(0);
+  const [selection, setSelection] = useState(initial);
+  const [catalog, setCatalog] = useState<{ revision: number; markets: Markets | null }>();
+  const markets = catalog?.revision === revision ? catalog.markets : undefined;
+  const realm = selectedRealm(markets, selection.realm);
+  const houses = marketHouses(markets, realm);
+  const house = selectedHouse(houses, selection.house);
+  const itemKey = ids.join(",");
+  const scope = JSON.stringify([realm, house, itemKey, revision]);
+  const [loaded, setLoaded] = useState<{ scope: string; market: GuideMarket }>();
+  const market = loaded?.scope === scope ? loaded.market : undefined;
+
+  useEffect(() => {
+    const linked = { realm: initial.realm, house: initial.house };
+    setSelection(linked.realm || linked.house ? linked : savedSelection() ?? linked);
+  }, [initial.realm, initial.house]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void readJson<{ houses?: Markets }>(new URLSearchParams(), controller.signal)
+      .then(({ houses }) => { if (!controller.signal.aborted) setCatalog({ revision, markets: houses ?? null }); })
+      .catch(() => { if (!controller.signal.aborted) setCatalog({ revision, markets: null }); });
+    return () => controller.abort();
+  }, [revision]);
+
+  useEffect(() => {
+    if (!itemKey || !realm || !house) return;
+    const controller = new AbortController();
+    const items = itemKey.split(",");
+    void (async () => {
+      const quotes = new Map<number, FullPriceRow>();
+      let missingBatches = 0;
+      // Request small batches serially to avoid a burst against the public market quota.
+      for (let index = 0; index < items.length && !controller.signal.aborted; index += PER_REQUEST) {
+        const params = new URLSearchParams({ realm, house, items: items.slice(index, index + PER_REQUEST).join(","), fields: "full" });
+        try {
+          const data = await readJson<{ ok: boolean; items: FullPriceRow[] }>(params, controller.signal);
+          if (!data.ok || !Array.isArray(data.items)) throw new Error("Prices unavailable");
+          for (const row of data.items) if (row[0] > 0 && Number.isFinite(row[2]) && row[2] >= 0) quotes.set(row[0], row);
+        } catch {
+          missingBatches++;
+        }
+      }
+      if (!controller.signal.aborted) setLoaded({ scope, market: { realm, house, quotes, missingBatches } });
+    })();
+    return () => controller.abort();
+  }, [realm, house, itemKey, scope]);
+
+  function choose(next: Selection) {
+    setSelection(next);
+    try {
+      if (next.realm || next.house) window.localStorage.setItem(MARKET_SLOT, JSON.stringify(next));
+      else window.localStorage.removeItem(MARKET_SLOT);
+    } catch { /* A blocked preference does not prevent price lookup. */ }
+  }
+
+  return {
+    realm, house, faction: selection.house, market, markets,
+    setRealm(next: string) { choose({ realm: next, house: next ? selection.house : "" }); },
+    setFaction(next: string) {
+      const matching = marketRealms(markets, next);
+      const nextRealm = matching.includes(realm) ? realm : next && matching.length === 1 ? matching[0]! : "";
+      choose({ realm: nextRealm, house: next });
+    },
+    pending: markets === undefined || Boolean(itemKey && realm && house && !market),
+    load() { setRevision(value => value + 1); },
+  };
+}
+
+const FACTION_DOT: Record<string, string> = {
+  alliance: "bg-faction-alliance",
+  horde: "bg-faction-horde",
+  neutral: "bg-muted",
+};
+
+export function GuideMarketControls({ state, factionIcons }: {
+  state: ReturnType<typeof useGuideMarket>;
+  factionIcons?: Readonly<Record<string, string>>;
+}) {
+  const { markets, market, realm, faction, setRealm, setFaction, pending, load } = state;
+  const availableFactions = new Set<string>();
+  const factions = new Map<string, string>([["alliance", "Alliance"], ["horde", "Horde"]]);
+  for (const houses of Object.values(markets ?? {})) {
+    if (!Array.isArray(houses)) continue;
+    for (const name of houses) {
+      if (typeof name !== "string") continue;
+      const key = name.toLowerCase();
+      availableFactions.add(key);
+      if (!factions.has(key)) factions.set(key, name);
+    }
+  }
+  const availableRealms = marketRealms(markets);
+  const realms = faction ? availableRealms.filter(name => selectedHouse(marketHouses(markets, name), faction)) : availableRealms;
+  const matchedRealm = realms.includes(realm);
+  return (
+    <div className="min-w-0 space-y-2">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <fieldset className="w-full min-w-0 min-[480px]:w-auto">
+          <legend className="mb-1 text-cell text-fg-2">Auction house</legend>
+          <div className="grid grid-cols-3 gap-2 min-[480px]:flex min-[480px]:flex-wrap">
+            {[["", "All factions"], ...factions].map(([key, label]) => {
+              const active = faction.toLowerCase() === key;
+              const unavailable = Boolean(key && markets && !availableFactions.has(key));
+              const icon = factionIcons?.[key];
+              return <button key={key} type="button" aria-pressed={active} disabled={Boolean(key && (!markets || unavailable))}
+                onClick={() => setFaction(key)}
+                className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-control border px-1 py-1 text-cell font-medium disabled:cursor-default min-[480px]:flex-row min-[480px]:gap-2 min-[480px]:px-3 ${active ? "border-accent bg-accent/10 text-fg" : "border-edge bg-canvas text-fg-2 enabled:hover:border-accent enabled:hover:text-fg"}`}>
+                {icon ? <GameIcon src={icon} size={22} /> : FACTION_DOT[key] && <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${FACTION_DOT[key]}`} />}
+                <span className="text-center min-[480px]:text-left">{label}{unavailable && <span className="block text-meta font-normal">No prices</span>}</span>
+              </button>;
+            })}
+          </div>
+        </fieldset>
+        {availableRealms.length > 0 && <label className="grid min-w-0 flex-1 gap-1 text-cell text-fg-2 sm:flex-none">
+          Realm
+          <select className={STACKED_SELECT_CLASS} value={matchedRealm ? realm : ""} onChange={event => setRealm(event.target.value)}>
+            <option value="">{faction && !matchedRealm ? "Choose a realm" : "No auction prices"}</option>
+            {realms.map(name => <option key={name}>{name}</option>)}
+          </select>
+        </label>}
+      </div>
+      {pending && <p role="status" className="text-meta text-fg-2">Loading auction prices…</p>}
+      {markets === null && <p role="status" className="text-meta text-fg-2">
+        Auction prices are unavailable. <button className="underline underline-offset-4" type="button" onClick={load}>Retry prices</button>
+      </p>}
+      {markets && !availableRealms.length && <p role="status" className="text-meta text-fg-2">No public auction prices are available.</p>}
+      {markets && realm && !matchedRealm && <p role="status" className="text-meta text-fg-2">
+        {faction ? "The selected realm has no public prices for this faction." : "The selected realm has no public prices."}
+      </p>}
+      {markets && matchedRealm && !state.house && <p className="text-meta text-fg-2">Choose a faction to use auction prices.</p>}
+      {market && <p role="status" className="text-meta text-fg-2">
+        {market.quotes.size ? `${market.realm} · ${market.house} · Everloot listing estimates` : "No public prices for these items on this house."}
+        {market.missingBatches > 0 && <> Some prices could not load. <button className="underline underline-offset-4" type="button" onClick={load}>Retry prices</button></>}
+      </p>}
+    </div>
+  );
+}

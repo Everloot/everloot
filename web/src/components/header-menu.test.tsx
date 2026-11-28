@@ -70,7 +70,7 @@ test("a page change closes the open menu, so a suggestion picked in it never lea
 test("Tools opens its menu and says so; opening another menu closes it", async () => {
   await act(async () => toolsButton().click());
   expect(toolsButton().getAttribute("aria-expanded")).toBe("true");
-  expect(Array.from(menu()!.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual(["/tools/auctions", "/tools/bags", "/tools/disenchanting", "/tools/raid", "/tools/talents", "/tools/professions", "/tools"]);
+  expect(Array.from(menu()!.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual(["/tools/auctions", "/tools/bags", "/tools/disenchanting", "/tools/raid", "/tools/talents", "/tools"]);
   const profile = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Profile")!;
   await act(async () => profile.click());
   expect(menu()).toBeNull();
@@ -256,4 +256,16 @@ test("on a phone each group shows three links and More… for the rest; the open
   // (Tools holds this page, /tools/raid, past its third link, so it opened by itself; Database does not.)
   const database = container.querySelector("#database-menu-phone")!;
   expect(Array.from(database.querySelectorAll("button")).some((b) => b.textContent === "More…")).toBe(true);
+});
+
+test("More… from the keyboard hands focus to the first link it showed, so the next Tab is not lost on the page body", async () => {
+  const toggle = container.querySelector<HTMLButtonElement>('button[aria-controls="site-navigation"]')!;
+  await act(async () => toggle.click());
+  const database = container.querySelector("#database-menu-phone")!;
+  const more = Array.from(database.querySelectorAll("button")).find((b) => b.textContent === "More…")!;
+  more.focus();
+  await act(async () => more.click());
+  const fourth = database.querySelectorAll("a")[3];
+  expect(fourth).toBeDefined();
+  expect(document.activeElement).toBe(fourth);
 });

@@ -9,6 +9,13 @@ const data = vi.hoisted(() => ({
   tips: new Map<number, { name: string; icon: string | null; quality: string; color: string }>(),
   starters: [] as number[],
   shown: new Set<number>(),
+  rewardEdges: [] as number[],
+}));
+vi.mock("@/lib/edges", () => ({
+  loadEdges: async () => ({
+    observed: data.rewardEdges.map((itemId) => ({ fromKind: "item", fromId: itemId, rel: "reward_from", toKind: "quest", toId: 8, evidence: "observed", build: null, installs: 3, firstSeen: null, lastSeen: null })),
+    client: [], unreachable: false, dataAsOf: null,
+  }),
 }));
 vi.mock("@/data/game-data/client-quest-starts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/data/game-data/client-quest-starts")>()),
@@ -29,6 +36,12 @@ vi.mock("@/lib/game-assets", () => ({
 vi.mock("@/lib/names", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/names")>()), itemNames: () => new Map() }));
 vi.mock("@/lib/rollup-compute", () => ({ loadWorldFacts: async () => data.facts, loadItemFacts: async () => ({ unreachable: true }) }));
 vi.mock("@/lib/lore", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/lore")>()), loreForEntity: async () => null }));
+// The lore archive's match for the quest: none unless a test hands one in.
+const lore = vi.hoisted(() => ({ match: null as unknown, asked: [] as string[] }));
+vi.mock("@/lib/lore-links", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/lore-links")>()),
+  loreForShownQuest: async (_id: number, shown: { name: string; source: string } | null) => (shown ? (lore.asked.push(shown.source), lore.match) : null),
+}));
 
 import QuestPage from "./page";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
@@ -44,6 +57,9 @@ beforeEach(() => {
   data.tips = new Map();
   data.starters = [];
   data.shown = new Set();
+  lore.match = null;
+  lore.asked = [];
+  data.rewardEdges = [];
   data.facts ={ npcs: [], quests: [], vendors: [], unreachable: false, dataAsOf: "2026-11-10T00:00:00Z" };
 });
 
@@ -53,14 +69,14 @@ test("a catalog chain links its ordered previous and next quests with source and
   expect(fact(out, "Chain")).toContain('href="/database/quest-chains/900"');
   expect(fact(out, "Chain")).toContain("Found in game files, unconfirmed");
   expect(fact(out, "Chain")).toContain("0 of 3 installs reported");
-  expect(fact(out, "Chain")).toContain("2026-11-25");
+  expect(fact(out, "Chain")).toContain("Nov 25, 2026");
   expect(fact(out, "Previous quest")).toContain('href="/database/quests/7"');
   expect(fact(out, "Next quest")).toContain('href="/database/quests/9"');
 });
 
 test("an unlisted quest has an unknown chain and zone, without navigation", async () => {
   const out = await html();
-  expect(unreported(out)).toMatch(/data-agreement="0"[\s\S]*Chain[\s\S]*Zone/);
+  expect(unreported(out)).toMatch(/data-agreement="0"[\s\S]*chain, zone/);
   expect(out).not.toContain("Previous quest");
   expect(out).not.toContain("Next quest");
 });
@@ -68,13 +84,13 @@ test("an unlisted quest has an unknown chain and zone, without navigation", asyn
 test("zone needs an agreed giver and three installs placing it, with source and date", async () => {
   data.facts.quests = ["a", "b", "c"].map((installId) => ({ installId, questId: 8, title: "A quest", level: 1, giverNpcId: 10, rewardItemIds: [] }));
   data.facts.npcs = ["a", "b"].map((installId) => ({ installId, npcId: 10, name: "Giver", mapId: 1429, x: 40, y: 50, positionKind: "interaction", capturedAt: "2026-11-10T00:00:00Z" }));
-  expect(unreported(await html())).toContain("Zone");
+  expect(unreported(await html())).toContain("zone");
   data.facts.npcs.push({ ...data.facts.npcs[0], installId: "c" });
   const zone = fact(await html(), "Zone");
   expect(zone).toContain('href="/database/zones/1429-elwynn-forest"');
   expect(zone).toContain("Player reports");
   expect(zone).toContain("3 of 3 installs agree");
-  expect(zone).toContain("2026-11-10");
+  expect(zone).toContain("Nov 10, 2026");
 });
 
 test("chain boundaries do not invent previous or next quests", async () => {
@@ -99,7 +115,7 @@ test("the first and last quests only link their existing neighbor", async () => 
 test("a position without an eligible pin cannot establish the zone", async () => {
   data.facts.quests = ["a", "b", "c"].map((installId) => ({ installId, questId: 8, title: "A quest", level: 1, giverNpcId: 10, rewardItemIds: [] }));
   data.facts.npcs = ["a", "b", "c"].map((installId) => ({ installId, npcId: 10, name: "Giver", mapId: 1429, x: 40, y: 50, positionKind: "player" }));
-  expect(unreported(await html())).toContain("Zone");
+  expect(unreported(await html())).toContain("zone");
 });
 
 test("neighbors use known names and multiple chain membership is visible", async () => {
@@ -224,4 +240,42 @@ test("Started by sits beside an agreed giver, and an item held back by the item 
   expect(out).not.toContain("/database/items/501");
   data.shown = new Set();
   expect(await html()).not.toContain(">Started by</dt>");
+});
+
+test("the Warcraft Wiki blurb is its own full-width paragraph under a small heading, not a squeezed fact row, and the Lore block does not repeat it", async () => {
+  data.facts.quests = ["a", "b", "c"].map((installId) => ({ installId, questId: 8, title: "A quest", level: 1, giverNpcId: 10, rewardItemIds: [] }));
+  const ABOUT = "About this quest (Warcraft Wiki, 2023)";
+  expect(await html()).not.toContain(ABOUT);
+  const intro = "Slaughter 6 Mottled Boars, then return to Grull Hawkwind.";
+  lore.match = { extId: "x", name: "A quest", intro, sourceId: "wiki" };
+  const out = await html();
+  // Not the in-game objective: the wiki's blurb, so not labelled "Objective".
+  expect(out).not.toContain(">Objective</dt>");
+  // Not a row of the quick facts (two narrow columns there squeezed it to a word a line, QA r6).
+  expect(out).not.toContain(`>${ABOUT}</dt>`);
+  const facts = out.slice(out.indexOf('aria-label="Quick facts"'));
+  expect(facts.slice(0, facts.indexOf("</section>"))).not.toContain(intro);
+  // Its own block: a small heading, then the paragraph, after the quick facts and before the tabs.
+  expect(out).toMatch(new RegExp(`<section[^>]*data-quest-about[^>]*><h2[^>]*>${ABOUT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</h2><p[^>]*>${intro}</p></section>`));
+  expect(out.indexOf("data-quest-about")).toBeGreaterThan(out.indexOf(">Reported title</dt>"));
+  expect(out.indexOf("data-quest-about")).toBeLessThan(out.indexOf('role="tablist"'));
+  // Shown once: the Lore block keeps its source line and archive link, not the paragraph again.
+  expect(out.split(intro)).toHaveLength(2);
+  expect(out).toContain("Read A quest in the lore archive");
+});
+
+test("a quest titled only by the Warcraft Wiki still shows the wiki's blurb, asked for by that title", async () => {
+  const intro = "Slaughter 6 Mottled Boars, then return to Grull Hawkwind.";
+  lore.match = { extId: "x", name: "A quest", intro, sourceId: "wiki" };
+  const out = await html();
+  expect(lore.asked).toEqual(["wiki"]);
+  expect(out).toMatch(/<section[^>]*data-quest-about[^>]*>[\s\S]*?Slaughter 6 Mottled Boars/);
+});
+
+test("an item that names this quest as its reward source is listed and linked on the quest's Rewards tab", async () => {
+  data.facts.quests = ["a", "b", "c"].map((installId) => ({ installId, questId: 8, title: "A quest", level: 1, giverNpcId: 10, rewardItemIds: [] }));
+  data.rewardEdges = [19019];
+  const out = await html();
+  expect(out).toContain('href="/database/items/19019"');
+  expect(fact(out, "Rewards")).toContain("1 item");
 });

@@ -54,11 +54,11 @@ test("Database holds the reference pages and the map", () => {
 });
 
 test("Tools holds the market tools, then the planners, then the card page", () => {
-  expect(menuHrefs("Tools")).toEqual(["/tools/auctions", "/tools/bags", "/tools/disenchanting", "/tools/raid", "/tools/talents", "/tools/professions", "/tools"]);
+  expect(menuHrefs("Tools")).toEqual(["/tools/auctions", "/tools/bags", "/tools/disenchanting", "/tools/raid", "/tools/talents", "/tools"]);
 });
 
-test("Guides holds the guides that exist: dungeons and raids, Herbalism gathering, two docs guides, Legacy perks, lore and changes; the guides list only once one is reviewed", () => {
-  const today = ["/database/instances", "/tools/professions/herbalism/gathering", "/docs/guides/addon-directory", "/docs/guides/wiki", "/tools/legacy", "/lore", "/changes"];
+test("Guides links dungeons, profession guides, docs, Legacy perks, lore and changes", () => {
+  const today = ["/database/instances", "/docs/guides/addon-directory", "/docs/guides/wiki", "/tools/professions", "/tools/legacy", "/lore", "/changes"];
   expect(menuHrefs("Guides")).toEqual(today);
   expect(menuHrefs("Guides", navItems({ reviewedGuides: true }))).toEqual(["/guides", ...today]);
 });
@@ -90,6 +90,10 @@ test("the phone menu lists the bar's menus in order and keeps Chat, Docs and Abo
 test("the item holding the page is marked, by its longest matching link", () => {
   expect(currentItem("/database/items/2589")).toBe("Database");
   expect(currentItem("/map/kalimdor")).toBe("Database");
+  // Guides also links the dungeon list, but a dungeon page is a database page, as its boss pages are.
+  expect(currentItem("/database/instances")).toBe("Database");
+  expect(currentItem("/database/instances/36-deadmines")).toBe("Database");
+  expect(currentItem("/database/bosses/2747-edwin-vancleef")).toBe("Database");
   expect(currentItem("/tools")).toBe("Tools");
   expect(currentItem("/tools/talents/mage")).toBe("Tools");
   expect(currentItem("/tools/gold-ledger")).toBe("Profile");
@@ -97,6 +101,10 @@ test("the item holding the page is marked, by its longest matching link", () => 
   expect(currentItem("/tools/auctions/nightslayer")).toBe("Tools");
   expect(currentItem("/guilds/eu/realm/guild")).toBe("Guilds");
   expect(currentItem("/players/us/realm/name")).toBe("Players");
+  // Guides links the changes for finding them, but Blizzard's posts are not a guide: no item is marked there.
+  expect(currentItem("/changes")).toBeUndefined();
+  expect(currentItem("/changes/us-30876030-wow-forever-hotfixes-november-12-2026")).toBeUndefined();
+  expect(currentItem("/news")).toBeUndefined();
   expect(currentItem("/rankings/classes")).toBe("Community");
   expect(currentItem("/lore/npcs")).toBe("Guides");
   expect(currentItem("/chat")).toBe("Chat");
@@ -126,7 +134,7 @@ test("the current section is marked", () => {
 });
 
 test("Get the addon is the primary pill and leads to /addon", () => {
-  expect(html).toMatch(/<a href="\/addon" class="btn btn-primary[^"]*"><span class="sm:hidden">Download<\/span><span class="hidden sm:inline">Get the addon<\/span><\/a>/);
+  expect(html).toMatch(/<a href="\/addon" class="btn btn-primary[^"]*">Get the addon<\/a>/);
 });
 
 test("the bar stays 44 px with centered search and shows the build label inline from 1280 px, where Menu goes", () => {

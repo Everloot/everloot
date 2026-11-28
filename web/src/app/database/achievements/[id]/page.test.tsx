@@ -104,12 +104,13 @@ const unlisted = (id: number, name: string) => ["one", "two", "three"].map((i) =
   criteria: ["A", "B", "C"].map((t) => ({ text: `${t} by ${i}`, required: 1 })),
 }));
 
-test("a confirmed achievement whose criteria text nobody agreed on: the count is the players', the list is the game files'", async () => {
+test("a confirmed achievement whose criteria text nobody agreed on: the list shown is the game files', and the count is that list's", async () => {
   serve(unlisted(50, "Loremaster"));
   const out = await html("50-loremaster");
-  expect(out).toContain("An achievement in Quests, 10 points, 3 criteria.");
-  expect(factOf(out, "Criteria")).toBe("3");
-  expect(out).toContain("The category, points and criteria count are as three installs reported them; the criteria list is the game files&#x27; (build 1.15.8.70862), unconfirmed.");
+  // The count beside the list counts the list (the files' one criterion), never the installs' 3 next to one row.
+  expect(out).toContain("An achievement in Quests, 10 points, 1 criterion.");
+  expect(factOf(out, "Criteria")).toBe("1");
+  expect(out).toContain("The category and points are as three installs reported them; the criteria and their count are the game files&#x27; (build 1.15.8.70862), unconfirmed.");
   expect(out).not.toContain("and so is the criteria list");
   // The list on the page is the files' one criterion, not the three the installs sent.
   expect(out).toContain("Elwynn");
@@ -164,7 +165,7 @@ test("an achievement from the files: its icon, the category path linking the lis
   expect(out).toContain('href="/database/achievements?category=Adventure"');
   expect(out).toContain('href="/database/achievements?category=Eastern+Kingdoms"');
   expect(factOf(out, "Faction")).toBe("Alliance only");
-  expect(out).toContain("An achievement in Eastern Kingdoms, no points in this game, 0 criteria.");
+  expect(out).toContain("An achievement in Eastern Kingdoms, 0 criteria.");
   expect(out).toContain("The name, category, points and criteria are from the game files of build 1.15.8.70862, unconfirmed.");
 });
 
@@ -200,4 +201,37 @@ test("one point reads as one point, in the box and in short", async () => {
   const out = await html("900-lone-step");
   expect(out).toMatch(/<p>1 point<\/p>/);
   expect(out).toContain("An achievement, 1 point, 0 criteria.");
+});
+
+test("a raid kill installs report with 0 criteria counts the one criterion the files list (Conqueror of the Lair)", async () => {
+  game.achievements = { ...game.achievements, "684": { title: "Conqueror of the Lair", points: 1, criteria: [{ text: "Onyxia" }] } };
+  serve(from(3, { achievementId: 684, name: "Conqueror of the Lair", categoryId: 4, category: "Raids", points: 1, criteriaCount: 0, criteria: [] }));
+  const out = await html("684-conqueror-of-the-lair");
+  expect(out).toContain("Onyxia");
+  expect(factOf(out, "Criteria")).toBe("1");
+  expect(out).toContain("An achievement in Raids, 1 point, 1 criterion.");
+});
+
+test("an exploration achievement links its zone, and each criterion the zone's places name to the zone page's Places tab", async () => {
+  game.achievements["728"] = { title: "Explore Durotar", points: 0, criteria: [{ text: "Razor Hill" }, { text: "Valley of Trials" }, { text: "Echo Isles" }, { text: "Nowhere Special" }] };
+  const out = await html("728-explore-durotar");
+  expect(factOf(out, "Zone")).toContain('href="/database/zones/1411-durotar"');
+  expect(out).toContain('<a href="/database/zones/1411-durotar#places">Razor Hill</a>');
+  expect(out).toContain('<a href="/database/zones/1411-durotar#places">Echo Isles</a>');
+  // A criterion the zone's places do not name stays plain text.
+  expect(out).not.toMatch(/<a [^>]*>Nowhere Special<\/a>/);
+});
+
+test("criteria that name no zone's places link nothing and add no Zone row", async () => {
+  game.achievements["729"] = { title: "Odd Jobs", points: 5, criteria: [{ text: "Razor Hill" }, { text: "Kill 10 boars" }, { text: "Win a duel" }] };
+  const out = await html("729-odd-jobs");
+  expect(out).not.toContain(">Zone</dt>");
+  expect(out).not.toContain("#places");
+});
+
+test("no points is said once, in the facts, not again in the box or In short", async () => {
+  game.achievements["728"] = { title: "Explore Durotar", points: 0, criteria: [{ text: "Razor Hill" }] };
+  const out = await html("728-explore-durotar");
+  expect(out.split("No points in this game")).toHaveLength(2);
+  expect(factOf(out, "Points")).toContain("No points in this game");
 });

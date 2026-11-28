@@ -85,6 +85,28 @@ test("a talent says its rank, row and why it is locked", async () => {
   expect(node(21).getAttribute("aria-label")).toBe("Talent 21, rank 0 of 5, row 2, locked. Needs 5 points spent in Left on rows above.");
 });
 
+test("each tree says in words what its next locked row needs, and stops once the points are there", async () => {
+  await render();
+  const gate = () => container.querySelector('section[aria-label="Left"] [data-tree-gate]')?.textContent ?? null;
+  expect(gate()).toBe("Next row: 5 more points in Left.");
+  await click(node(11));
+  expect(gate()).toBe("Next row: 4 more points in Left.");
+  for (let i = 0; i < 3; i++) await click(node(11));
+  expect(gate()).toBe("Next row: 1 more point in Left.");
+  await click(node(11));
+  expect(gate()).toBe("Next row: 5 more points in Left.");
+});
+
+test("each tree's name carries its role from the raid planner's roles, where the class's trees differ and the tree settles it", async () => {
+  await render();
+  // Every mage tree deals damage, so the hint would say nothing.
+  expect(container.querySelector("[data-tree-role]")).toBeNull();
+  await act(async () => root.render(<TalentCalculator catalog={{ ...fixture, classSlug: "druid" }} />));
+  const roles = [...container.querySelectorAll("[data-tree-role]")].map((r) => r.textContent);
+  // The fixture's two trees as a druid's first two: Balance is damage, Feral is not settled (tank or damage).
+  expect(roles).toEqual(["Damage"]);
+});
+
 test("a click adds a point and announces it; a refused click explains itself", async () => {
   await render();
   await click(node(11));
@@ -501,6 +523,21 @@ test("the phone's tree switch names each tree with its points and shows one tree
   expect(status()).toBe("Right was reset. Undo brings it back.");
   expect(node(51).textContent).toContain("0/5");
   expect(node(11).textContent).toContain("1/5");
+});
+
+test("the phone's tree switch never breaks a tree name inside a word: the points go under the name", async () => {
+  await render();
+  const options = [...switchBar().querySelectorAll<HTMLButtonElement>('[aria-label="Show tree"] button')];
+  for (const option of options) {
+    // "Demonology 0" read "Demonolo / gy 0" at 390 px: nothing in the button may break a word or hyphenate it.
+    for (const el of [option, ...option.querySelectorAll("*")]) expect(el.className).not.toMatch(/overflow-wrap:anywhere|break-all|hyphens-auto/);
+    // The name and its points are separate lines, so the name has the button's whole width.
+    const [name, points] = [...option.querySelectorAll("span > span")];
+    expect(name?.textContent).toMatch(/^(Left|Middle|Right)$/);
+    expect(points?.textContent).toBe("0");
+  }
+  // The switch lets each button be as wide as its longest word, never narrower.
+  expect(switchBar().querySelector("[data-tree-switch]")?.className).toContain("[&_button]:min-w-min");
 });
 
 test("Copy link stays in the build bar beside Save, and without it", async () => {

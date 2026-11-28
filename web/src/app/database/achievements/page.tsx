@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { AchievementEntry } from "@kb/completion";
 import Link from "@/components/Link";
-import { Card, Container, DataTable, DataTitle, FilterBar, ResultStrip, type Column, type FilterControl, stripBelow } from "@/components/ui";
-import { achievementHref, loadCatalog, type Listed } from "@/lib/completion-lists";
+import { Card, Container, DataTable, DataTitle, FilterBar, ResultStrip, filledColumns, type FilterControl, type SparseColumn, stripBelow } from "@/components/ui";
+import { achievementHref, achievementRows, loadCatalog, type Listed } from "@/lib/completion-lists";
 import { loadSiteAssets } from "@/lib/game-assets";
-import { byRank, nameMatches, Respelled,
+import { byRank, facetRows, nameMatches, Respelled,
   ConfirmedCell, ConfirmationsUnread, listCaption, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged,
   pageParams, sortRows, Unreadable, type ListQuery, type Search,
 } from "../list-parts";
@@ -43,24 +43,31 @@ export default async function AchievementListPage(props: { searchParams?: Promis
   if (!q) notFound();
   const [catalog, assets] = await Promise.all([loadCatalog(), loadSiteAssets()]);
   const confirmations = catalog?.confirmations ?? false;
-  const all = catalog?.achievements ?? [];
+  // One row per achievement: a files-only twin of the same achievement folds into it (achievementRows).
+  const all = achievementRows(catalog?.achievements ?? []);
   const text = q.q?.toLowerCase();
   const id = text && /^#?\d+$/.test(text) ? Number(text.replace("#", "")) : null;
   const { ranked, respelled } = nameMatches(all, text, id, (x) => x.name);
-  const matched = all.filter((x) =>
-    (!text || (id !== null ? x.achievementId === id : ranked!.has(x))) && (!q.category || inCategory(x, q.category)));
+  // The Category menu counts with the name box on, as the list would hold it (facetRows).
+  const { matched, without } = facetRows(all, {
+    q: text ? (x: Listed<AchievementEntry>) => (id !== null ? x.achievementId === id : ranked!.has(x)) : null,
+    category: q.category ? (x: Listed<AchievementEntry>) => inCategory(x, q.category!) : null,
+  });
   const sort = q.sort ?? DEFAULT_SORT;
   const key = (x: Listed<AchievementEntry>): string | number | null => sort.key === "name" ? x.name.toLowerCase() : sort.key === "category" ? x.category.toLowerCase()
     : sort.key === "points" ? x.points : sort.key === "criteria" ? x.criteriaCount : x.achievementId;
   const rows = byRank(sortRows(matched, key, sort.desc, (x) => x.achievementId), ranked, Boolean(q.sort));
   const { shown, pages, per } = paged(rows, q);
+  // Points show on a page (column and phone line alike) only where a row there has some.
+  const pointsShown = shown.some((x) => x.points > 0);
   const here = (over: Partial<AchievementQuery>) => href({ ...q, page: 1, ...over });
 
-  const columns: Column<Listed<AchievementEntry>>[] = [
+  const columns: SparseColumn<Listed<AchievementEntry>>[] = [
     { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell href={achievementHref(x.achievementId, x.name)} icon={assets?.achievementIcons.get(x.achievementId)}>{x.name}</NameCell> },
     { key: "category", header: "Category", sortable: true, cell: (x) => x.category },
-    // Most of the files' achievements carry no points: a dash, as any list shows a blank, not a column of zeros.
-    { key: "points", header: "Points", numeric: true, sortable: true, cell: (x) => x.points || <span className="text-muted">—</span> },
+    // The files give nearly every achievement 0 points (14 of 438): the column shows only on a page where a row has
+    // some, and there every row gives its points, 0 included, so a blank never reads as unknown.
+    { key: "points", header: "Points", numeric: true, sortable: true, blank: (x) => !x.points, cell: (x) => x.points },
     { key: "criteria", header: "Criteria", numeric: true, sortable: true, cell: (x) => x.criteriaCount },
     { key: "confirmed", header: "Confirmed", cell: (x) => <ConfirmedCell entry={x} confirmations={confirmations} /> },
     { key: "id", header: "ID", numeric: true, sortable: true, cell: (x) => x.achievementId },
@@ -71,7 +78,7 @@ export default async function AchievementListPage(props: { searchParams?: Promis
     {
       type: "menu", key: "category", label: "Category",
       options: [{ label: "Any category", href: here({ category: undefined }), on: !q.category, reset: true }, ...categories.map((c) => ({
-        label: c, href: here({ category: c }), on: q.category === c, count: all.filter((x) => x.category === c).length,
+        label: c, href: here({ category: c }), on: q.category === c, count: without.category.filter((x) => inCategory(x, c)).length,
       }))],
     },
   ];
@@ -103,12 +110,12 @@ export default async function AchievementListPage(props: { searchParams?: Promis
           <DataTable
             dense
             caption={listCaption("achievements", rows, confirmations)}
-            columns={columns}
+            columns={filledColumns(columns, shown)}
             rows={shown}
             rowKey={(x) => String(x.achievementId)}
             sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
             sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
-            meta={(x) => [x.category, x.points > 0 && plural(x.points, "point"), `${x.criteriaCount} criteria`, `ID ${x.achievementId}`].filter(Boolean).join(" · ")}
+            meta={(x) => [x.category, pointsShown && plural(x.points, "point"), `${x.criteriaCount} criteria`, `ID ${x.achievementId}`].filter(Boolean).join(" · ")}
             empty={empty}
           />
         </div>

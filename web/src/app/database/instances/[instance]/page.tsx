@@ -5,7 +5,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { AgreementMeter, Badge, DataTable, Disclosure, filledColumns, reportedLabel, Tabs, type Column, type Fact, type SparseColumn, type TabItem } from "@/components/ui";
 import { observedLine } from "@/lib/evidence";
 import {
-  bossRows, difficultyLabel, difficultyList, groupSizeLabel, instanceDescription, instanceHref, instanceQuests, instanceRows, instanceTitle, levelLabel, loadSightings, parseInstanceSegment,
+  bossRows, difficultyLabel, difficultyList, groupSizeLabel, instanceDescription, instanceHref, instanceQuests, instanceRows, instanceTitle, levelLabel, loadInstanceSightings, parseInstanceSegment,
   type BossRow, type InstancePlace, type InstanceQuest, type InstanceRow,
 } from "@/lib/instances";
 import { entityTitle } from "@/lib/entity-meta";
@@ -20,15 +20,15 @@ import { missingLine, npcLootTable, spanPhrase } from "@kb/loot-tables";
 import { agreedNpc } from "@kb/world-pages";
 import { loadRenders } from "@/lib/game-renders";
 import EntityLink from "@/components/EntityLink";
-import { loadingArt, loadItemSetNames, loadItemTips, loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
-import { loadItemLooks } from "@/lib/item-look";
+import { loadingArt, loadItemSetNames, loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
+import { loadItemLooks, lookHasCard } from "@/lib/item-look";
 import { EntityIcon } from "@/components/game/EntityIcon";
 import GameIcon from "@/components/game/GameIcon";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { gearFor, instanceTerrain, TERRAIN_BUILD, TERRAIN_PATH } from "@/lib/terrain";
 import TerrainGearTable from "@/components/TerrainGearTable";
-import { itemNames, npcNames } from "@/lib/names";
-import { loadItemFacts, loadLootTables, loadWorldFacts } from "@/lib/rollup-compute";
+import { npcNames } from "@/lib/names";
+import { loadLootTables, loadWorldFacts } from "@/lib/rollup-compute";
 import { EMPTY, EmptyTab, EntityArt, EntityPage, Unreachable } from "../../entity";
 import { InstanceLootPanel, lootPage, type InstanceLootRow } from "../../loot-tables";
 import { listHref } from "../../list-parts";
@@ -46,12 +46,18 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ instance: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
+const prepSections = [
+  { id: "entrance", label: "Entrance" },
+  { id: "quests", label: "Quests" },
+  { id: "loot", label: "Loot" },
+];
 
 /** The instance's row, with what players reported when storage answers; null for an id the site does not show. */
 async function find(segment: string): Promise<{ row: InstanceRow; unreachable: boolean; asOf?: Date } | null> {
   const id = parseInstanceSegment(segment);
   if (id === null) return null;
-  const seen = await loadSightings();
+  // The page reads the aggregate set for its quests anyway (loadWorldFacts below): one file, not two.
+  const seen = await loadInstanceSightings({ fromAggregates: true });
   const row = instanceRows(seen.unreachable ? {} : seen).get(id);
   return row ? { row, unreachable: seen.unreachable, asOf: seen.unreachable ? undefined : seen.asOf } : null;
 }
@@ -133,16 +139,19 @@ export default async function InstancePage(props: Props) {
   const droppedIds = [...lootTables.values()].flatMap((t) => t.rows.map((r) => r.itemId));
   const lootRows: InstanceLootRow[] = lootBosses.flatMap((b) => b.npcIds.flatMap((id) => (lootTables.get(id)?.rows ?? []).map((r) => ({ ...r, encounterId: b.encounterId }))));
   const look = droppedIds.length ? await loadItemLooks(assets, droppedIds) : null;
+  const auctionItems = look ? [...new Set(droppedIds)].filter((id) => {
+    const { tip } = look(id);
+    return tip && (tip.binding === 0 || tip.binding === 2 || tip.binding === 3);
+  }).slice(0, 50) : [];
   // What the game files say of the ground here, and the gear whose effect works here (data/game-data/client-terrain.json).
   const terrain = instanceTerrain(row.instanceMapId);
   const gear = gearFor({ instance: row.instanceMapId });
   const gearIds = gear.flatMap((g) => g.set?.pieces ?? [g.itemId]);
-  const gearFacts = gear.length ? await loadItemFacts() : null;
-  const gearName = gearFacts && !gearFacts.unreachable ? itemNames(gearFacts) : new Map<number, string>();
+  // Each gear row's name, quality and icon as the item's own page and hover card show them, as the drop rows.
+  const gearLook = gearIds.length ? await loadItemLooks(assets, gearIds) : null;
   const [spellNames, setNames] = gear.length
     ? await Promise.all([loadSpellNames(CLIENT_LAYER.build.version), gear.some((g) => g.set) ? loadItemSetNames(CLIENT_LAYER.build.version) : null])
     : [null, null];
-  const tips = await loadItemTips(gearIds.length ? assets : null, gearIds);
 
   // Quests: the ones 3 installs file under this instance's name in the quest log, from the stored world facts.
   const tied = lootBosses.some((b) => b.npcIds.length);
@@ -167,9 +176,15 @@ export default async function InstancePage(props: Props) {
   };
   const topDrops = (b: BossRow) => npcsOf(b).flatMap((id) => lootTables.get(id)?.rows ?? [])
     .sort((x, y) => y.rate - x.rate || y.withItem - x.withItem || x.itemId - y.itemId).slice(0, 3);
-  const itemLink = (itemId: number) => { const x = look!(itemId); return <EntityLink kind="item" id={itemId} name={x.name?.name} icon={x.icon} quality={x.quality} unconfirmed={x.name?.source === "files"} />; };
+  const itemLink = (itemId: number) => { const x = look!(itemId); return <EntityLink kind="item" id={itemId} name={x.name?.name} icon={x.icon} quality={x.quality} unconfirmed={x.name?.source === "files"} noCard={!lookHasCard(x)} />; };
   // A column no row has a report for is left out (filledColumns), as on the database lists: a files-only list
   // reads as names with their unconfirmed marker, not rows of [?].
+  // A row 3 installs have not reported has nothing to show in the report columns: a dash, explained once under the table.
+  const DASH = <span className="text-muted">—</span>;
+  // The table's legend names the hollow diamond the name column draws beside a boss named by the game files.
+  const withFilesLegend = (note: string | undefined) => (bosses.some((b) => b.filesName)
+    ? <span><Badge tone="files" /> marks a name from the game files, not yet confirmed by players.{note && ` ${note}`}</span>
+    : note);
   const bossColumns: SparseColumn<BossRow>[] = [
     // Each boss links its own page (lib/bosses.ts), by the name this table shows.
     { key: "name", header: "Boss", cell: (b) => {
@@ -178,14 +193,14 @@ export default async function InstancePage(props: Props) {
       const picture = pictureOf(b);
       return picture ? <span className="inline-flex items-center gap-2"><GameIcon src={picture.url} size={28} rounded="control" className="object-cover" />{shown}</span> : shown;
     } },
-    { key: "level", header: "Level", numeric: true, blank: (b) => levelOf(b) === null, cell: (b) => levelOf(b) ?? PLACEHOLDER },
-    { key: "kills", header: "Kills", numeric: true, blank: (b) => !b.boss, cell: (b) => (b.boss ? b.boss.kills.toLocaleString("en-US") : PLACEHOLDER) },
+    { key: "level", header: "Level", numeric: true, blank: (b) => levelOf(b) === null, cell: (b) => levelOf(b) ?? DASH },
+    { key: "kills", header: "Kills", numeric: true, blank: (b) => !b.boss, cell: (b) => (b.boss ? b.boss.kills.toLocaleString("en-US") : DASH) },
     // Short of 3, the count of installs that reported the encounter so far, beside the files' name: nothing else of theirs.
-    { key: "installs", header: "Installs", blank: (b) => !b.boss && !b.reported, cell: (b) => (b.boss ? <AgreementMeter count={b.boss.reporters} /> : b.reported ? <AgreementMeter count={b.reported} withText /> : PLACEHOLDER) },
-    { key: "seen", header: "Last seen", numeric: true, blank: (b) => !b.boss, cell: (b) => (b.boss ? dayLabel(b.boss.lastSeen) : PLACEHOLDER) },
+    { key: "installs", header: "Installs", blank: (b) => !b.boss && !b.reported, cell: (b) => (b.boss ? <AgreementMeter count={b.boss.reporters} withText /> : b.reported ? <AgreementMeter count={b.reported} withText /> : DASH) },
+    { key: "seen", header: "Last seen", numeric: true, blank: (b) => !b.boss, cell: (b) => (b.boss ? dayLabel(b.boss.lastSeen) : DASH) },
     { key: "npcs", header: "Creatures", blank: (b) => !b.boss?.npcIds.length, cell: (b) => (b.boss?.npcIds.length
       ? b.boss.npcIds.map((id, i) => <span key={id}>{i > 0 && ", "}<Link href={`/database/npcs/${id}`} className={link}>NPC {id}</Link></span>)
-      : PLACEHOLDER) },
+      : DASH) },
     { key: "drops", header: "Top drops", blank: (b) => topDrops(b).length === 0, cell: (b) => (
       <span className="flex flex-col gap-1">{topDrops(b).map((r) => <span key={r.itemId}>{itemLink(r.itemId)}</span>)}</span>
     ) },
@@ -205,13 +220,16 @@ export default async function InstancePage(props: Props) {
   // date, and what the game files list. Storage down: the player line says unrecorded, never zero.
   const count = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : null);
   const level = levelLabel(row.level);
-  const reported = unreachable ? [] : [count(row.bosses.length, "boss", "bosses"), count(row.confirmed.length, "entrance", "entrances")];
+  // The bosses counted against the table's rows when only some are confirmed, so the line and the Installs column agree.
+  const someBosses = row.bosses.length > 0 && bosses.length > row.bosses.length;
+  const bossCount = someBosses ? `${row.bosses.length} of ${bosses.length} bosses` : count(row.bosses.length, "boss", "bosses");
+  const reported = unreachable ? [] : [bossCount, count(row.confirmed.length, "entrance", "entrances")];
   const lastSeen = unreachable ? null : [...row.bosses, ...row.confirmed].map((x) => x.lastSeen).filter((t): t is string => t !== null).sort().at(-1) ?? null;
   const filesList = [count(row.encounters.length, "encounter", "encounters"), count(row.files.length, "entrance", "entrances")].filter(Boolean);
   const summary = [
     `${row.raid === null ? "An instance" : row.raid ? "A raid" : "A dungeon"}${level ? `, level ${level} in the game files` : ""}.`,
     unreachable ? STORAGE_UNREACHABLE
-      : reported.some(Boolean) ? `${observedLine(reported, lastSeen, Date.now())} Each has three installs agreeing.`
+      : reported.some(Boolean) ? `${observedLine(reported, lastSeen, Date.now())} ${someBosses ? "The confirmed ones have three installs agreeing, as the Bosses tab's Installs column shows." : "Each has three installs agreeing."}`
       : row.reported > 0 ? `Nothing here is confirmed yet: ${row.reported} ${row.reported === 1 ? "install has" : "installs have"} zoned in, and 3 must agree.`
       : observedLine([], null, Date.now()),
     filesList.length ? `The game files list ${filesList.join(" and ")}, unconfirmed until 3 installs report them.` : "The game files list no encounter or entrance for it.",
@@ -228,15 +246,26 @@ export default async function InstancePage(props: Props) {
     { label: "Type", value: kindLabel(row.raid) },
     { label: "Level", value: levelLabel(row.level) ?? <span className="text-muted">–</span> },
     ...(players ? [{ label: "Players", value: <>{players}{filesNote("in the files, by difficulty")}</>, numeric: true }] : []),
-    ...(entrance ? [{ label: "Entrance", value: <>{placeCell(entrance)}{!row.confirmed.length && filesNote("in the files")}</> }] : []),
-    { label: "Difficulty", value: <>
-      {row.difficulty !== null ? difficultyLabel(row.difficulty) : PLACEHOLDER}
-      {row.difficulties.length > 0 && filesNote(`in the files, ${difficultyList(row.difficulties)}`)}
-    </> },
-    { label: "Bosses reported", value: <>
-      {unreachable ? PLACEHOLDER : row.bosses.length}
-      {row.encounters.length > 0 && filesNote(`in the files, ${row.encounters.length}`)}
-    </> },
+    // An entrance is confirmed where 3 installs zoned in from the same outdoor map; installs that zoned in from
+    // different places are counted, so the files' entrance says why it is still unconfirmed.
+    ...(entrance ? [{ label: "Entrance", value: <>{placeCell(entrance)}{!row.confirmed.length && filesNote(unreachable || !row.reported ? "in the files"
+      : row.reported >= 3 ? `in the files; ${row.reported} installs zoned in, not yet 3 from the same place`
+      : `in the files; ${row.reported} of 3 installs zoned in`)}</> }] : []),
+    // The difficulty 3 installs agree on, with the files' list beside it; with no agreement, the files' own names stand
+    // as the value, labelled as theirs, rather than an unknown marker beside them.
+    { label: "Difficulty", value: row.difficulty !== null
+      ? <>{difficultyLabel(row.difficulty)}{row.difficulties.length > 0 && filesNote(`in the files, ${difficultyList(row.difficulties)}`)}</>
+      : row.difficulties.length > 0 ? <>{difficultyList(row.difficulties)}{filesNote("from the game files")}</>
+      : PLACEHOLDER },
+    // The bosses 3 installs confirmed, out of the files' list when it holds them all, and the ones still waiting for
+    // 3 installs (named while there are few). A count players confirmed carries no unconfirmed marker; the files'
+    // count alone (storage out of reach, or a list shorter than the reports) keeps it.
+    { label: "Bosses confirmed", value: !unreachable && row.encounters.length > 0 && row.encounters.length >= row.bosses.length
+      ? bossesConfirmed(row.bosses.length, bosses.filter((b) => !b.boss).map((b) => b.name ?? `Encounter ${b.encounterId}`))
+      : <>
+        {unreachable ? PLACEHOLDER : row.bosses.length}
+        {row.encounters.length > 0 && filesNote(`the game files list ${row.encounters.length}`)}
+      </> },
   ];
 
   // The page's sections as tabs, like every other entity page. Each keeps its tab even when empty (no 0 count), so
@@ -248,11 +277,12 @@ export default async function InstancePage(props: Props) {
         <DataTable
           dense caption={`Bosses players reported in ${title}, and the ones the game files list`} columns={shownBossColumns} rows={bosses} rowKey={(b) => String(b.encounterId)}
           meta={anyReport ? bossMeta : undefined}
-          footer={bosses.length > 0 && !anyBossReported ? (unreachable
+          footer={withFilesLegend(anyBossReported && bosses.some((b) => !b.boss) ? "Not confirmed yet, or — in a column, means 3 installs have not reported that boss yet."
+            : bosses.length > 0 && !anyBossReported ? (unreachable
             ? "Players' reports cannot be shown right now; this list is the game files' own."
             : anyReport
               ? "No boss here has 3 installs reporting it yet. Kills and last seen show once one does."
-              : "No boss here has 3 installs reporting it yet. Kills, installs and last seen show once one does.") : undefined}
+              : "No boss here has 3 installs reporting it yet. Kills, installs and last seen show once one does.") : undefined)}
           empty={empty(EMPTY.bosses)}
         />
       ),
@@ -263,6 +293,10 @@ export default async function InstancePage(props: Props) {
         : lootBosses.length === 0 ? <EmptyTab message={EMPTY.bossLoot} players={false} action={null} />
         : (
           <div className="space-y-4">
+            {auctionItems.length > 0 && <div className="flex flex-wrap items-center gap-2">
+              <a className="btn" href={`/blizzard-auctions?${new URLSearchParams({ items: auctionItems.join(",") })}`}>Price tradeable drops</a>
+              <span className="text-meta text-fg-2">Choose an auction house to see quotes for observed loot with a tradeable binding in the game files.</span>
+            </div>}
             <InstanceLootPanel
               rows={lootRows}
               title={title}
@@ -271,13 +305,18 @@ export default async function InstancePage(props: Props) {
               boss={(id) => { const b = lootBosses.find((x) => x.encounterId === id)!; return <Link href={b.href} className={link}>{b.name}</Link>; }}
               pages={{ page: dropPage, href: (page) => `${listHref(canonical, [["drops", page === 1 ? undefined : String(page)]])}#loot` }}
             />
-            <ul className="space-y-1 text-meta">
-              {lootBosses.map((b) => (
+            {/* The bosses with no creature tied yet share one line, rather than the same sentence once per boss. */}
+            {lootBosses.some((b) => b.npcIds.length === 0) && (
+              <p data-boss-loot-pending className="text-meta text-fg-2">
+                {"Not reported yet: "}
+                {lootBosses.filter((b) => b.npcIds.length === 0).map((b, i) => <span key={b.encounterId}>{i > 0 && ", "}<Link href={b.href} className={link}>{b.name}</Link></span>)}
+                {". Boss loot shows once 3 installs report which creature dropped it."}
+              </p>
+            )}
+            {lootBosses.some((b) => b.npcIds.length > 0) && <ul className="space-y-1 text-meta">
+              {lootBosses.filter((b) => b.npcIds.length > 0).map((b) => (
                 <li key={b.encounterId} data-boss-loot={b.encounterId}>
                   <Link href={b.href} className={`${link} font-semibold`}>{b.name}</Link>
-                  {b.npcIds.length === 0 && (
-                    <span className="ml-2 text-fg-2">Not reported yet: no creature is tied to this boss. Its loot shows once 3 installs report which creature they fought in the encounter.</span>
-                  )}
                   {b.npcIds.map((id) => {
                     const table = lootTables.get(id)!;
                     return (
@@ -292,7 +331,7 @@ export default async function InstancePage(props: Props) {
                   })}
                 </li>
               ))}
-            </ul>
+            </ul>}
           </div>
         ),
     },
@@ -355,7 +394,7 @@ export default async function InstancePage(props: Props) {
             gear={gear}
             caption={`Gear whose effect works in ${title}`}
             names={{
-              item: (id) => ({ name: gearName.get(id) ?? tips.get(id)?.name, icon: tips.get(id)?.icon }),
+              item: (id) => gearLook!(id),
               spell: (id) => spellNames?.names.get(id),
               set: (id) => setNames?.names.get(id),
               instances: new Map([...instanceRows()].map(([id, r]) => [id, r.name])),
@@ -375,6 +414,12 @@ export default async function InstancePage(props: Props) {
         title,
         icon: <EntityIcon src={loading?.small?.url ?? loading?.url} cover />,
         meta: [kindLabel(row.raid), <span key="id" className="tabular-nums">Instance {row.instanceMapId}</span>],
+        aside: (
+          <nav aria-label="Run preparation" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {prep && <Link prefetch={false} href={wikiHref(prep.slug)} className="btn btn-primary">Prepare for this {prep.type === "raid" ? "raid" : "dungeon"}</Link>}
+            {prepSections.map(({ id, label }) => <a key={id} href={`#${id}`} className={`ctl inline-flex items-center px-1.5 ${link}`}>{label}</a>)}
+          </nav>
+        ),
         trail: [
           ...trailFor("/database/instances")!,
           { name: title, path: canonical },
@@ -382,15 +427,15 @@ export default async function InstancePage(props: Props) {
       }}
       box={loading && <EntityArt src={loading.url} alt={`Loading screen of ${title}`} width={loading.width} height={Math.round((loading.width * 9) / 16)} />}
       facts={facts}
-      notices={(prep || unreachable) && <>
-        {prep && (
-          <p className="mb-3 text-sm"><Link href={wikiHref(prep.slug)} className={link}>Prepare for this {prep.type === "raid" ? "raid" : "dungeon"}</Link></p>
-        )}
-        {unreachable && <p className="mb-3 text-meta text-warning">{STORAGE_UNREACHABLE} Players&apos; reports cannot be shown until it is back; the entrance below is from the game files.</p>}
-      </>}
+      notices={unreachable && <p className="mb-3 text-meta text-warning">{STORAGE_UNREACHABLE} Player evidence is unavailable. Any entrance shown comes from the game files.</p>}
       summary={summary}
       main={
         <div className="space-y-6">
+          <div className="relative">
+            {/* Jump to the tab strip while its hash selects the requested panel. */}
+            {prepSections.map(({ id }) => <span key={id} id={id} aria-hidden="true" className="absolute top-0 scroll-mt-20" />)}
+            <Tabs label={`${title}: sections`} tabs={tabs} />
+          </div>
           <Disclosure as="h2" summary="How this is counted">
             <p>Facts: the type is from the game files where they place the entrance, else as 3 installs agree. The level is from the game files, which give one level for most instances rather than a range. The difficulty is the id 3 installs agree on; the game files' own list of the instance's difficulties shows beside it when they give one. Players is the group size the game files give those difficulties. The entrance is the one players confirmed, else the game files' own.</p>
             <p>Entrance: confirmed by the instance id, the last place outside where 3 installs stood before zoning in, at the median of their positions.</p>
@@ -398,8 +443,6 @@ export default async function InstancePage(props: Props) {
             <p>Loot: each boss's loot is the loot table of the creature 3 installs tie to its encounter, the same rows its NPC page shows, gathered into one table with the highest chance first; the Bosses tab shows each boss's three most frequent drops, and its creature's level and picture when 3 installs agree on the level and the site has a model picture. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
             <p>Quests: a quest is listed once 3 installs file it under this instance's name in the quest log, where the game files a dungeon's quests. This matches the quest log's header, not the quest's giver or turn-in, so a quest filed under another header is not here. Installs counts the installs that agreed on the header.</p>
           </Disclosure>
-
-          <Tabs label={`${title}: sections`} tabs={tabs} />
         </div>
       }
       related={<LoreSection match={lore} />}
@@ -409,4 +452,11 @@ export default async function InstancePage(props: Props) {
       openData={{ report: { type: "Instance", id: row.instanceMapId, path: canonical }, text: [`${title} (instance ${row.instanceMapId})`, ...summary, `Source: https://everloot.app${canonical}`].join("\n") }}
     />
   );
+}
+
+/** "7 of 8 confirmed · 1 waiting (Miner Johnson)": the waiting encounters are named when there are 3 or fewer. */
+function bossesConfirmed(confirmed: number, waiting: readonly string[]): string {
+  const all = `${confirmed} of ${confirmed + waiting.length} confirmed`;
+  if (waiting.length === 0) return all;
+  return `${all} · ${waiting.length} waiting${waiting.length <= 3 ? ` (${waiting.join(", ")})` : ""}`;
 }

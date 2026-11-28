@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -128,6 +129,10 @@ describe("player directory", () => {
     expect(table).toContain('<i class="ci ci-hunter" role="img" aria-label="Hunter" title="Hunter"></i><a href="/armory/eu/velkara-duskmantle" class="text-class-hunter dir-name">');
     expect(table).toMatch(/<a href="\/armory\/eu\/arla-quill" class="text-class-mage dir-name">/);
     expect(table).not.toContain("ci-mage");
+    // The hide link sits after the name with a dot between them (it read "Velkara Duskmantle Hide", as if part of the
+    // name). The dot is the link class's, in globals.css, so a row's markup stays as light as before.
+    expect(table).toMatch(/dir-name">Velkara Duskmantle<\/a> <a href="\/armory\/hide\?[^"]*" class="dir-hide">Hide<\/a>/);
+    expect(readFileSync(new URL("../globals.css", import.meta.url), "utf8")).toMatch(/\.dir-hide::before \{\s*content: "·";/);
     // Race is its own column; the class is the colour and the icon, and the phone line still says it in words.
     expect(table).toMatch(/<th[^>]*><span[^>]*>Race<\/span><\/th>/);
     expect(table).toMatch(/<td class="dt-td dt-nowrap dt-fold">Troll<\/td>/);
@@ -137,12 +142,47 @@ describe("player directory", () => {
     expect(table).toContain('class="dt-meta"');
   });
 
-  test("a full page of 50 profiles stays light: under 780 bytes of markup a row (1,059 before; the phone line now names the guild)", async () => {
+  test("a full page of 50 profiles stays light: under 820 bytes of markup a row (1,059 before; 780 before the Class column)", async () => {
     for (let i = 0; i < 50; i++) armory.putCharacter(armoryCharacter({ slug: `quill-${i}`, name: "Quill", surname: `Venn${i}`, gearScore: i }));
     const html = await page({ sort: "level" });
     const body = html.slice(html.indexOf("<tbody>"), html.indexOf("</tbody>"));
     expect(body.match(/<tr /g)).toHaveLength(50);
-    expect(body.length / 50).toBeLessThan(780);
+    expect(body.length / 50).toBeLessThan(820);
+  });
+
+  test("QA round 2: Region and Class columns, a dash for an empty item level and gear score, and a note on Gear Score", async () => {
+    armory.putCharacter(armoryCharacter());
+    armory.putCharacter(armoryCharacter({ slug: "arla-quill", name: "Arla", surname: "Quill", level: 1, itemLevel: 0, gearScore: 0, class: "Mage", race: "Gnome" }));
+    const html = await page();
+    const table = html.slice(html.indexOf('id="player-results"'));
+    expect(table).toMatch(/<th[^>]*><span[^>]*>Region<\/span><\/th>/);
+    expect(table).not.toMatch(/>Realm<\/span><\/th>/);
+    expect(table).toMatch(/<th[^>]*><span[^>]*>Class<\/span><\/th>/);
+    expect(table).toMatch(/<td class="dt-td dt-nowrap dt-fold">Mage<\/td>/);
+    const arla = table.slice(table.indexOf("arla-quill"), table.indexOf("</tr>", table.indexOf("arla-quill")));
+    expect(arla.match(/<td class="dt-td dt-num dt-fold">—<\/td>/g)).toHaveLength(2);
+    expect(arla).not.toContain("GS 0");
+    expect(arla).not.toContain("ilvl 0");
+    // QA round 4: the number is Everloot's own, not the GearScore addon's.
+    expect(html).toContain("Gear Score here is Everloot&#x27;s, not the GearScore addon&#x27;s number.");
+  });
+
+  test("QA round 7: an item level and Gear Score that read the same are said once, and a hint above the list says why they match", async () => {
+    armory.putCharacter(armoryCharacter());
+    armory.putCharacter(armoryCharacter({ slug: "arla-quill", name: "Arla", surname: "Quill", itemLevel: 62, gearScore: 62 }));
+    const html = await page();
+    const table = html.slice(html.indexOf('id="player-results"'));
+    const arla = table.slice(table.indexOf("arla-quill"), table.indexOf("</tr>", table.indexOf("arla-quill")));
+    // QA round 8: the phrase never breaks across lines on a phone.
+    expect(arla).toContain("ilvl and GS 62");
+    expect(arla).not.toContain("GS 62 · ilvl 62");
+    const velkara = table.slice(table.indexOf("velkara-duskmantle"), table.indexOf("</tr>", table.indexOf("velkara-duskmantle")));
+    // QA round 9: each pair holds together even when the two values differ.
+    expect(velkara).toContain("ilvl 57.41 · GS 61.2");
+    // Above the table, where the two columns first show, not under 50 rows.
+    const hint = table.indexOf("weighs the same item levels by slot");
+    expect(hint).toBeGreaterThan(0);
+    expect(hint).toBeLessThan(table.indexOf("<table"));
   });
 
   test("the sort menu names the chosen order once", async () => {
@@ -195,6 +235,9 @@ describe("player directory", () => {
     const recent = html.slice(html.indexOf('id="players-recent"'), html.indexOf('id="players-best"'));
     expect(recent.indexOf("/armory/eu/arla-quill")).toBeLessThan(recent.indexOf("/armory/eu/brin-mire"));
     expect(recent.indexOf("/armory/eu/brin-mire")).toBeLessThan(recent.indexOf("/armory/eu/velkara-duskmantle"));
+    // QA round 13: the Read day in the site's day form, in the cell and the phone line, never "2026-11-09".
+    expect(recent).toContain("Nov 9, 2026");
+    expect(recent).not.toContain("2026-11-09<");
     const best = html.slice(html.indexOf('id="players-best"'));
     expect(best).toContain('href="/armory/eu/arla-quill"');
     expect(best).not.toContain("/armory/eu/brin-mire");
@@ -381,6 +424,20 @@ describe("QA round 1: the directory's races, labels and phone line", () => {
     expect(horde).toContain('href="/armory/eu/gang-jubaster"');
     expect(horde).not.toContain("sora-vel");
     expect(results(await page({ race: "high order skyborne" }))).toContain('href="/armory/eu/sora-vel"');
+  });
+
+  // QA round 12: /players said "High Order Skyborne" and "Windshaper Skyborne" while /rankings and /census say
+  // "Skyborne (Alliance)" and "Skyborne (Horde)". The page now words them as the census does; the filter values stay.
+  test("the Skyborne races read as the census names them, Skyborne (Alliance) and Skyborne (Horde)", async () => {
+    armory.putCharacter(armoryCharacter({ slug: "gang-jubaster", name: "Gang", surname: "Jubaster", race: "Windshaper Skyborne", raceId: 96, class: "Rogue" }));
+    armory.putCharacter(armoryCharacter({ slug: "sora-vel", name: "Sora", surname: "Vel", race: "High Order Skyborne", raceId: 95, class: "Mage", faction: "Alliance" }));
+    const html = await page();
+    expect(html).toMatch(/href="\/players\?race=Windshaper\+Skyborne"[^>]*>(?:<[^>]*>)*Skyborne \(Horde\)</);
+    expect(html).toMatch(/href="\/players\?race=High\+Order\+Skyborne"[^>]*>(?:<[^>]*>)*Skyborne \(Alliance\)</);
+    expect(html).not.toContain("Windshaper Skyborne<");
+    expect(html).not.toContain("High Order Skyborne<");
+    expect(html).not.toMatch(/Level \d+ (?:High Order|Windshaper) Skyborne/);
+    expect(results(await page({ race: "Windshaper Skyborne" }))).toContain("Skyborne (Horde)");
   });
 
   test("a disbanded guild, no guild and unread gear say so in words", async () => {

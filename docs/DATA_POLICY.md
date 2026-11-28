@@ -251,6 +251,12 @@ between the player's own characters, the addon reads the trade partner's name, t
 sender of a letter with money, compares each with the player's own characters on the same realm, and drops it: none of
 these names is ever kept. The completion tracker's rows are unchanged.
 
+The optional Auction House Activity tool lets a player open their SavedVariables file in an ad- and analytics-free
+document. It reads the sale and reset facts in browser memory, without sending the file, identifiers or sales to a
+server or storing them in browser storage. When the file contains the original sale notice timestamp and the
+client-reported weekly reset bounds, the report uses those for peak hours and the weekly cycle. The separate item
+timing panel reads public AH Ledger scan statistics using only the item ID and selected market.
+
 Completion tracking (addon 0.3.3) is on in a new install as of the 2026-11-19 owner decision; an older install keeps its choice. `/everloot completion off` stops it and deletes its local rows. It follows the same split.
 Four catalog kinds (`achievement_catalog`, `reputation_catalog`, `title_catalog`,
 `quest_chain_catalog`) hold only game facts the addon read from the game's own calls: ids, names,
@@ -643,9 +649,10 @@ prerequisites, spend gates, the cost and the cap, with spell ids, perk names and
 icons or tooltip text. Like the talent catalog it may be committed to the git repository as a clearly marked game-data
 file (`web/src/data/game-data/legacy-perks.json`, see [LEGACY_PERKS](LEGACY_PERKS.md)), labelled *found in game
 files, unconfirmed*: it is Blizzard's data, kept apart from our CC BY-SA data and outside our licence. Each rule says
-how it was read, and a rule the files do not settle has no value. Decided 2026-11-02 by Carlos: a read-only page,
-`/tools/legacy`, lists it. No planner uses it: a Legacy planner waits until the cost, the cap and the spend gates it
-would enforce are confirmed in game or by Blizzard. It is not in the dataset or the API. Decided 2026-11-03 by Carlos: its
+how it was read, and a rule the files do not settle has no value. Decided 2026-11-02 by Carlos: `/tools/legacy` lists
+the catalog. The page now also lets players plan ranks using stored limits and known prerequisite links. The cost,
+cap and where the spend gates count appear as unconfirmed advisory estimates. Enforcing these values requires
+confirmation in game or by Blizzard. It is not in the dataset or the API. Decided 2026-11-03 by Carlos: its
 perk names and ids reach the MCP knowledge search through the catalog index (see *Game-file facts in answers*).
 
 **The map layer.** From the map tables we publish zone rectangles (`UiMapAssignment`), continents
@@ -1348,6 +1355,8 @@ not stored. The job stays off until the maintainer sets the repository variable 
   days are deleted every pass, and by a purge job that runs on schedule whether the refresh is on or not, with
   the Supabase secrets alone. The page never reads a row older than 30 days, and no shared cache keeps it.
   Backups skip these tables, since a backup outlives 30 days.
+- **Cross-house comparisons.** The ad-free Blackwater page compares recent official asking-price snapshots on
+  the same ruleset. One-unit estimates use the printed sale-cut and deposit assumptions. They remain on the page.
 
 ## Chat
 

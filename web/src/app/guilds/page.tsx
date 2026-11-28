@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { trailFor } from "@/lib/breadcrumbs";
-import { Card, Container, DataTable, EmptyState, FilterBar, Input, PageHeader, ResultStrip, SectionHeading, type Column, type FilterControl } from "@/components/ui";
+import { Card, Container, DataTable, Disclosure, EmptyState, FilterBar, Input, PageHeader, ResultStrip, SectionHeading, type Column, type FilterControl } from "@/components/ui";
 import { FAMILIES } from "@/data/families";
 import { ARMORY_REGIONS, ARMORY_RULESETS, armoryGuildPath, armoryOn, metricValue, regionLabel } from "@/lib/armory";
 import type { ArmoryGuildRow } from "@/lib/armory-store";
@@ -10,6 +10,7 @@ import {
   GUILD_DIRECTORY_PAGE, GUILD_SORTS, guildDirectoryHref, guildDirectoryQuery, loadGuildDirectory, rulesetSlug, type GuildDirectoryQuery, type GuildSortSlug,
 } from "@/lib/armory-guilds";
 import { dataAgeLabel } from "@/lib/data-age";
+import { utcDay } from "@/lib/time";
 import {
   factionLabel, guildPath, guildSearchPrefix, guildsOn, LADDER_LINE, ladderHref, loadGuildData, loadGuildRealms, loadGuildSearch, loadLadder, parseLadderQuery, RAIDS_LINE, raidsOpen, realmPath, START_LINE,
   type BossFirst, type LadderQuery, type RankedRow,
@@ -93,6 +94,8 @@ const muted = (text: string) => <span className="text-muted">{text}</span>;
 /** A guild needs this many members read before the average item level order ranks it: one geared character is no average. */
 const GUILD_ITEM_LEVEL_MIN_READ = 10;
 
+const LEVEL_60_READ_TIP = "Level 60 read: characters we read at level 60. It can be higher than the guild page's count, because each character is counted as of its own read.";
+
 /** The directory's count columns, each the header link for its own order (highest first). */
 const SORT_OF_COLUMN: Record<string, GuildSortSlug> = { read: "members", il: "item-level", l60: "level-60" };
 
@@ -105,9 +108,10 @@ function directoryColumns(counted: boolean): Column<ArmoryGuildRow>[] {
     { key: "roster", header: "Roster", numeric: true, cell: (g) => number(g.memberCount) },
     { key: "read", header: "Members read", numeric: true, sortable: true, cell: (g) => number(g.membersRead) },
     { key: "il", header: "Avg item level", numeric: true, sortable: true, cell: (g) => (g.averageItemLevel === null ? muted("Not read") : metricValue("item-level", g.averageItemLevel)) },
-    { key: "l60", header: "Level 60 read", numeric: true, sortable: true, cell: (g) => number(g.level60) },
+    // A hover title, not a Tooltip button: the header is already the column's sort link.
+    { key: "l60", header: <span title={LEVEL_60_READ_TIP}>Level 60 read</span>, numeric: true, sortable: true, cell: (g) => number(g.level60) },
     // Numeric cells already set figures in mono (dt-num).
-    { key: "at", header: "Last read", numeric: true, cell: (g) => day(g.fetchedAt) },
+    { key: "at", header: "Newest read", numeric: true, cell: (g) => utcDay(g.fetchedAt) ?? muted("—") },
   ];
   // Before the directory's migration only the name, region, faction and roster size are known.
   return counted ? all : all.filter((c) => ["name", "where", "faction", "roster"].includes(c.key));
@@ -119,6 +123,7 @@ function directoryMeta(g: ArmoryGuildRow, counted: boolean): string {
     `${regionLabel(g.region)} ${g.ruleset}`, g.faction,
     counted ? `${number(g.membersRead)} of ${number(g.memberCount)} read` : `${number(g.memberCount)} on the roster`,
     counted && g.averageItemLevel !== null ? `ilvl ${metricValue("item-level", g.averageItemLevel)}` : "",
+    counted && utcDay(g.fetchedAt) ? `newest read ${utcDay(g.fetchedAt)}` : "",
   ].filter(Boolean).join(" · ");
 }
 
@@ -147,6 +152,27 @@ function directoryControls(d: GuildDirectoryQuery): FilterControl[] {
   ];
 }
 
+/**
+ * On a phone the menus fold into one "Filters (n)" button, so the region and ruleset that are on show under it as
+ * chips, each a link to the directory without that one filter (the item lists do the same).
+ */
+function DirectoryChips({ d }: { d: GuildDirectoryQuery }) {
+  const chips = [
+    ...(d.region ? [{ label: regionLabel(d.region), href: guildDirectoryHref({ ...d, page: 1, region: null }) }] : []),
+    ...(d.ruleset !== null ? [{ label: ARMORY_RULESETS.find((r) => r.id === d.ruleset)?.label ?? "", href: guildDirectoryHref({ ...d, page: 1, ruleset: null }) }] : []),
+  ];
+  if (!chips.length) return null;
+  return (
+    <p data-filter-chips className="flex flex-wrap items-center gap-2 sm:hidden">
+      {chips.map((c) => (
+        <Link key={c.href} href={c.href} className="inline-flex h-6 items-center gap-1 rounded-full border border-edge px-2 text-cell-2 text-fg-2 hover:border-fg-2 hover:text-fg">
+          {c.label}<span aria-hidden="true">×</span><span className="sr-only">(remove)</span>
+        </Link>
+      ))}
+    </p>
+  );
+}
+
 /** The guild hide list, or null when it could not be read (then the directory lists no guild). */
 async function hiddenGuilds(): Promise<Set<string> | null> {
   try { return await playerStore().hiddenGuilds(); } catch { return null; }
@@ -169,8 +195,11 @@ export default async function GuildsPage(props: { searchParams: Promise<Search> 
     prefix ? loadGuildSearch(prefix) : null,
     // Without a readable hide list no guild is counted, as no guild is listed.
     !data || data.unreachable ? null : loadGuildRealms(),
-    armory ? hiddenGuilds().then((hidden) => loadGuildDirectory(d, hidden, d.sort === "item-level" ? GUILD_ITEM_LEVEL_MIN_READ : undefined)) : null,
+    armory ? hiddenGuilds().then((hidden) => loadGuildDirectory(d, hidden, d.sort === "item-level" ? GUILD_ITEM_LEVEL_MIN_READ : undefined, true)) : null,
   ]);
+  const dirRows = !dir || dir.state === "unreachable" ? [] : dir.rows;
+  // Until the database applies the item level order's minimum, the loader applies it over the top of the order.
+  const scanned = dir?.state === "ready" ? dir.scanned : undefined;
   // The one box feeds both searches; it says the rule only when neither could take the text.
   const refused = Boolean(q) && !prefix && (!armory || d.prefix === null);
   const ruleset = ARMORY_RULESETS.find((r) => r.id === d.ruleset);
@@ -216,7 +245,7 @@ export default async function GuildsPage(props: { searchParams: Promise<Search> 
             ? "WoW: Forever guilds read from Blizzard's API, with the characters read in each, and progression from members' uploads."
             : "WoW: Forever guilds by progression, from their members' uploads."}
           meta={armory
-            ? <ArmoryCredit at={!dir || dir.state === "unreachable" ? null : newest(dir.rows.map((r) => r.fetchedAt))} />
+            ? <ArmoryCredit at={!dir || dir.state === "unreachable" ? null : newest(dir.rows.map((r) => r.fetchedAt))} of="among the guilds listed" />
             : data && !data.unreachable && <span>{dataAgeLabel(data.dataAsOf)}</span>}
         />
         <div className="space-y-6">
@@ -231,27 +260,32 @@ export default async function GuildsPage(props: { searchParams: Promise<Search> 
           {refused && <p className="text-sm text-fg-2">Type 2 to 24 letters of the guild&apos;s name.</p>}
           {dir && (dir.state === "unreachable" ? <Unreachable /> : (
             <section aria-labelledby="directory" className="space-y-3">
-              <SectionHeading id="directory" note="Members read counts the characters the armory has read whose guild this is; the roster is Blizzard's own count. Level 60 read counts the characters read at level 60, each as of its own read, so it can differ from the guild page's roster count. A character who asked to be hidden is not counted.">
+              <SectionHeading id="directory" note="Counts come from the characters the armory has read; a hidden character is not counted.">
                 Read from Blizzard&apos;s API
               </SectionHeading>
+              <Disclosure summary="How this is counted">
+                <p className="text-sm">{`Members read counts the characters the armory has read whose guild this is, each as of its own read; the guild page counts the members of its last roster read instead, so the two can differ by a few. The roster is Blizzard's own count. ${LEVEL_60_READ_TIP} Newest read is the latest day the armory read the guild's roster or any of its members; the guild page's Roster read is the roster's own day, so it can be older. A character who asked to be hidden is not counted.`}</p>
+              </Disclosure>
               <FilterBar
                 label="Directory filters"
                 controls={directoryControls(d)}
                 active={[d.region, d.ruleset, d.prefix].filter((v) => v !== null).length + (d.sort === "members" ? 0 : 1)}
                 clearHref={guildDirectoryHref({})}
                 aside={dir.state === "ready" && dir.total > 0 && (
-                  <ResultStrip total={dir.total} noun="guilds" page={d.page} perPage={GUILD_DIRECTORY_PAGE} href={(page) => guildDirectoryHref({ ...d, page })} />
+                  <ResultStrip total={dir.total} noun={scanned && !scanned.complete ? "guilds found" : "guilds"} page={d.page} perPage={GUILD_DIRECTORY_PAGE} href={(page) => guildDirectoryHref({ ...d, page })} />
                 )}
               />
+              <DirectoryChips d={d} />
               {dir.state === "not-ready" && (
                 <p role="status" className="text-sm text-fg-2">
                   Counts and sorting start once the directory&apos;s database update is applied.
                   {d.prefix ? " Until then a search finds guilds by name." : " Until then, search a guild by name."}
                 </p>
               )}
-              {dir.rows.length === 0
+              {dirRows.length === 0
                 ? <EmptyState message={
-                    dir.state === "ready" && d.page > 1 && dir.total > 0 ? "No guilds on this page."
+                    scanned && d.page === 1 ? `No guild has ${GUILD_ITEM_LEVEL_MIN_READ} members read or more yet.`
+                    : dir.state === "ready" && d.page > 1 && dir.total > 0 ? "No guilds on this page."
                     : d.prefix ? `No guild read yet starts with “${d.prefix}”.`
                     : dir.state === "ready" ? "No guild matches these filters yet." : "No guild to list yet."
                   } action={{ href: "/armory/guilds/submit", label: "Add a guild" }} />
@@ -259,7 +293,7 @@ export default async function GuildsPage(props: { searchParams: Promise<Search> 
                     dense
                     caption={d.prefix ? `Guilds whose name starts with ${d.prefix}` : "Guilds read from Blizzard's API"}
                     columns={directoryColumns(dir.state === "ready")}
-                    rows={dir.rows}
+                    rows={dirRows}
                     rowKey={(g) => `${g.region}/${g.slug}`}
                     meta={(g) => directoryMeta(g, dir.state === "ready")}
                     sort={dir.state === "ready" ? { key: Object.keys(SORT_OF_COLUMN).find((k) => SORT_OF_COLUMN[k] === d.sort)!, direction: "desc" } : undefined}
@@ -267,9 +301,8 @@ export default async function GuildsPage(props: { searchParams: Promise<Search> 
                   />}
               {dir.state === "ready" && d.sort === "item-level" && (
                 <p className="text-meta text-muted" data-min-read-note>
-                  {dir.minRead === undefined
-                    ? "Ranked by average item level. Guilds with few members read can lead this order until the database update is applied."
-                    : `Ranked by average item level: guilds with at least ${dir.minRead} members read.`}
+                  {`Ranked by average item level: guilds with at least ${dir.minRead ?? GUILD_ITEM_LEVEL_MIN_READ} members read.`}
+                  {scanned && !scanned.complete && ` Counted among the ${number(scanned.rows)} guilds with the highest average item level.`}
                 </p>
               )}
               <p className="text-meta text-muted" data-disbanded-note>Disbanded guilds are left out of this list and its counts.</p>

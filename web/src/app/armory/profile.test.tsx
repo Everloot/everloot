@@ -22,6 +22,14 @@ test("gear includes every slot, empty states and our item links without a charac
   expect(html).not.toContain("data-armory-credit");
 });
 
+test("an item level from the game files is marked as theirs in its slot, and the gear says why once", () => {
+  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} fromFiles={new Set(["MAIN_HAND"])} />);
+  expect(html).toContain('aria-label="Item level 69, from the game files"');
+  expect(html).toContain('aria-label="Item level 66"');
+  expect(html).toContain("Blizzard&#x27;s armory no longer sends item levels");
+  expect(renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />)).not.toContain("from the game files");
+});
+
 test("the slots sit as a paper doll: left, an empty model space, right, then the weapons", () => {
   const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />);
   const at = (slot: string) => html.indexOf(`data-equipment-slot="${slot}"`);
@@ -30,6 +38,25 @@ test("the slots sit as a paper doll: left, an empty model space, right, then the
   expect(html.indexOf("data-model-space")).toBeLessThan(at("HANDS"));
   expect(at("TRINKET_2")).toBeLessThan(at("MAIN_HAND"));
   expect(html).toContain('aria-label="Weapons"');
+});
+
+test("a profile without recorded equipment avoids an empty paper doll and still shows available stats", () => {
+  const character = armoryCharacter({ equipment: [] });
+  const html = renderToStaticMarkup(<Equipment character={character} tips={new Map()} center={<p>Average item level 58</p>} />);
+  expect(html).toContain("Nothing equipped when it was read.");
+  expect(html).toContain("Average item level 58");
+  expect(html).not.toContain("data-paper-doll");
+  expect(html).not.toContain("Not equipped");
+});
+
+test("the item link includes its icon and name in one target and describes the tooltip", () => {
+  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map([[16846, tip()]])} unknownIcon={UNKNOWN} />);
+  const href = 'href="/database/items/16846"';
+  expect(html.split(href)).toHaveLength(2);
+  const anchor = html.match(/<a[^>]*href="\/database\/items\/16846"[^>]*>.*?<\/a>/)?.[0];
+  expect(anchor).toContain("icons/132111.webp");
+  expect(anchor).toContain("Giantstalker");
+  expect(anchor).toContain("aria-describedby");
 });
 
 test("every equipped slot shows an icon in its quality border: its own art, or the question mark", () => {
@@ -136,4 +163,11 @@ test("a play-history count of 0 shows without a rank; a count above 0 keeps its 
   />);
   expect(html).not.toContain("/armory/rankings/deaths");
   expect(html).toContain("#90 of 15,620");
+});
+
+test("an equipped item's screen-reader description says an amount is missing instead of reading [?]", () => {
+  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map([[16846, tip({ lines: ["Head", "[?] Armor", "+[?] Strength"], partial: true })]])} />);
+  const desc = html.match(/<span id="[^"]+-desc" hidden="">([^<]*)<\/span>/)?.[1] ?? "";
+  expect(desc).toContain("Armor (amount not in the game files). Strength (amount not in the game files)");
+  expect(desc).not.toContain("[?]");
 });

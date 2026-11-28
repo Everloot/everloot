@@ -1,3 +1,4 @@
+import { fromFirstChange, storedExcerpt } from "./blue-forum.js";
 import { postPath } from "./blue-pages.js";
 import type { BlueGame, BluePost, BlueRegion } from "./blue-posts.js";
 import { clampExcerpt, clampText, isoTime, safeHttpUrl } from "./text-safety.js";
@@ -86,7 +87,8 @@ export function sanitizePost(raw: unknown): BluePost | null {
     category: clampText(raw.category, 100),
     game: raw.game,
     kind: raw.kind === "hotfix" ? "hotfix" : "post",
-    excerpt: clampExcerpt(raw.excerpt),
+    // A forum post reads without the headings flattened into its stored text (see storedExcerpt).
+    excerpt: clampExcerpt(source === "forum" ? storedExcerpt(clampExcerpt(raw.excerpt), raw.kind === "hotfix" ? "hotfix" : "post") : raw.excerpt),
     ...(topicId !== undefined ? { topicId, ...(slug ? { topicSlug: slug } : {}) } : {}),
     ...(postNumber !== undefined ? { postNumber, startedThread: postNumber === 1 } : {}),
     ...(summary ? { summary } : {}),
@@ -193,7 +195,7 @@ export function buildTimeline(posts: unknown[], builds: unknown[]): ChangeEntry[
       title: `${GAME_LABEL[game]} build ${version}`, url: null, version, diffUrl: safeHttpUrl(raw.diffUrl),
     });
   }
-  return [...fromPosts, ...fromBuilds].sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
+  return [...fromPosts, ...fromBuilds].sort(newestFirst);
 }
 
 const DAY_MONTH = /\b(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December)\b/g;
@@ -208,6 +210,86 @@ export function sameAnnouncement(a: string, b: string): boolean {
   return announcementText(a) === announcementText(b);
 }
 
+const ANY_DATE = new RegExp(`\\b(?:(?:${MONTHS}) \\d{1,2}(?:, \\d{4})?|\\d{1,2} (?:${MONTHS})(?: \\d{4})?)\\b`, "gi");
+const ZONE = "(?:\\s*(?:pst|pdt|pt|mst|mdt|cst|cdt|est|edt|et|utc|gmt|bst|cet|cest)\\b)?";
+/** "10:45 a.m. PST", "19:45 CET", "3 p.m.": a clock time with its time zone. */
+const CLOCK = new RegExp(`\\b\\d{1,2}(?::\\d{2}(?:\\s*[ap]\\.?m\\b\\.?)?|\\s*[ap]\\.?m\\b\\.?)${ZONE}`, "gi");
+/** Text with its dates and clock times masked, and a cut-off ellipsis dropped: what stays the same between regions. */
+const bodyText = (s: string) => s.replace(ANY_DATE, "<date>").replace(CLOCK, "<time>").replace(/\s+/g, " ").trim().toLowerCase().replace(/\s*(?:\u2026|\.\.\.)$/, "");
+/** Shorter than this, a shared opening proves nothing. */
+const MIN_SHARED = 40;
+
+/**
+ * Two posts' texts that are one post written for two regions: the same words once dates and clock times are set
+ * aside ("10:45 a.m. PST" and "19:45 CET", "November 17" and "18 November", since Europe's maintenance is a day later),
+ * where one copy's stored text may stop earlier than the other's.
+ */
+export function sameBody(a: string, b: string): boolean {
+  const [x, y] = [bodyText(a), bodyText(b)].sort((p, q) => p.length - q.length);
+  if (!x) return false;
+  return x === y || (x.length >= MIN_SHARED && y.startsWith(x));
+}
+
+const MONTH_NUMBER = new Map(MONTHS.split("|").map((m, i) => [m.toLowerCase(), i + 1]));
+const DAY_MS = 86_400_000;
+/** The UTC day `iso` falls on, as midnight in milliseconds. */
+const utcDay = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+
+/**
+ * The day a title names ("November 10", "11 November", "November 11, 2026"), as YYYY-MM-DD, when it is within a day
+ * of the UTC day `at` falls on; else null. A title with no year takes the year that puts the day nearest `at`.
+ */
+function titledDay(title: string, at: string): string | null {
+  const m = TITLE_DATE.exec(title);
+  if (!m) return null;
+  const month = MONTH_NUMBER.get((m[1] ?? m[5]).toLowerCase())!;
+  const day = Number(m[2] ?? m[4]);
+  const posted = utcDay(at);
+  const written = m[3] ?? m[6];
+  const year = new Date(posted).getUTCFullYear();
+  const years = written ? [Number(written.replace(/\D/g, ""))] : [year - 1, year, year + 1];
+  const named = years.map((y) => Date.UTC(y, month - 1, day)).sort((a, b) => Math.abs(a - posted) - Math.abs(b - posted))[0];
+  if (new Date(named).getUTCDate() !== day || Math.abs(named - posted) > DAY_MS) return null;
+  return new Date(named).toISOString().slice(0, 10);
+}
+
+/**
+ * The day a list shows for an entry: the day its title names when that is within a day of when it was posted
+ * ("Hotfixes - November 11" posted at 00:48 UTC on the 12th is November 11, as Blizzard dated it), else the UTC
+ * day it was posted. Builds and titles without a day use the UTC day.
+ */
+export function postDay(e: Pick<ChangeEntry, "type" | "title" | "at">): string {
+  return (e.type !== "build" && titledDay(e.title, e.at)) || e.at.slice(0, 10);
+}
+
+/**
+ * The timeline's order: the newest day a list shows (postDay) first, then the newest posting time, then by id. Sorting
+ * by posting time alone put "Hotfixes - November 11", posted after midnight UTC, above the 12th's posts.
+ */
+export function newestFirst(a: Pick<ChangeEntry, "type" | "title" | "at" | "id">, b: Pick<ChangeEntry, "type" | "title" | "at" | "id">): number {
+  return postDay(b).localeCompare(postDay(a)) || b.at.localeCompare(a.at) || a.id.localeCompare(b.id);
+}
+
+/** A title with the day it names taken out: "PvP Updates - November 10" and "PvP Updates - 11 November" read the same. */
+const titleShape = (s: string) => s.replace(TITLE_DATE, "<date>").replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * The same announcement on both forums under titles that name its day differently, a day apart for Europe's
+ * maintenance ("November 10" in the US, "11 November" in the EU): the same title around the date, days a day apart
+ * at most, posted within a day, and the same text (sameBody).
+ */
+function regionalTwin(a: ChangeEntry, b: ChangeEntry): boolean {
+  if (titleShape(a.title) !== titleShape(b.title) || !TITLE_DATE.test(a.title) || Math.abs(Date.parse(a.at) - Date.parse(b.at)) > DAY_MS) return false;
+  const [da, db] = [titledDay(a.title, a.at), titledDay(b.title, b.at)];
+  return da !== null && db !== null && Math.abs(Date.parse(da) - Date.parse(db)) <= DAY_MS && sameBody(a.excerpt ?? "", b.excerpt ?? "");
+}
+
+/** A copy of an announcement whose stored text runs past the announcement's own (cut short when it was stored), or null. */
+export function fullerCopy(e: ChangeEntry): ChangeEntry | null {
+  const own = bodyText(e.excerpt ?? "");
+  return (e.copies ?? []).find((c) => c.excerpt && bodyText(c.excerpt).length > own.length && sameBody(e.excerpt ?? "", c.excerpt)) ?? null;
+}
+
 /** US first, then the earliest, then by id: which copy of an announcement the timeline shows. */
 const primaryFirst = (a: ChangeEntry, b: ChangeEntry) =>
   Number((a.region ?? "us") !== "us") - Number((b.region ?? "us") !== "us") || a.at.localeCompare(b.at) || a.id.localeCompare(b.id);
@@ -217,7 +299,8 @@ const threadOf = (e: ChangeEntry) => (e.topicId === undefined ? e.id : `${e.regi
  * One entry per announcement. Blizzard posts the same news on the US and the EU forum, sometimes twice on
  * one forum, with the day worded per region. Forum posts of the same game and type, posted the same day
  * (UTC) under the same title, in different threads, are one announcement; a reply also needs the same
- * excerpt, since every reply in a thread carries the thread's title. The US copy, else the earliest, is
+ * text (sameBody: dates and clock times aside, one copy may be cut short), since every reply in a thread carries
+ * the thread's title. Titles that name the day differently, a day apart, group when the text is the same (regionalTwin). The US copy, else the earliest, is
  * the entry; the rest are its `copies`. A Blizzard News article of the same game, type and title within a day of a
  * forum announcement joins it as a copy too: the news card holds no text, and the forum post links it. Bluesky
  * posts, builds and news with no forum twin pass through.
@@ -238,12 +321,15 @@ export function groupAnnouncements(entries: ChangeEntry[]): ChangeEntry[] {
     const key = `${e.game}|${e.type}|${e.at.slice(0, 10)}|${announcementText(e.title)}`;
     const candidates = groups.get(key) ?? [];
     const group = candidates.find((g) => g.every((c) => threadOf(c) !== threadOf(e))
-      && ((g[0].startedThread !== false && e.startedThread !== false) || sameAnnouncement(g[0].excerpt ?? "", e.excerpt ?? "")));
+      && ((g[0].startedThread !== false && e.startedThread !== false) || sameAnnouncement(g[0].excerpt ?? "", e.excerpt ?? "")
+        || sameBody(g[0].excerpt ?? "", e.excerpt ?? "")))
+      ?? [...groups.values()].flat().find((g) => g[0].game === e.game && g[0].type === e.type
+        && g.every((c) => threadOf(c) !== threadOf(e)) && regionalTwin(g[0], e));
     if (group) group.push(e);
     else groups.set(key, [...candidates, [e]]);
   }
   const all = [...groups.values()].flat();
-  const DAY = 86_400_000;
+  const DAY = DAY_MS;
   for (const e of news) {
     const gap = (g: ChangeEntry[]) => Math.abs(Date.parse(g[0].at) - Date.parse(e.at));
     const twin = all.filter((g) => g[0].game === e.game && g[0].type === e.type && gap(g) <= DAY && sameAnnouncement(g[0].title, e.title))
@@ -251,14 +337,38 @@ export function groupAnnouncements(entries: ChangeEntry[]): ChangeEntry[] {
     if (twin) twin.push(e);
     else out.push(e);
   }
-  for (const [primary, ...copies] of all) out.push(copies.length ? { ...primary, copies } : primary);
-  return out.sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
+  for (const [first, ...copies] of all) {
+    // The entry shown starts at its first change; copies keep their stored text, which grouping and fullerCopy compare.
+    const primary = first.type === "hotfix" && first.excerpt ? { ...first, excerpt: fromFirstChange(first.excerpt) } : first;
+    out.push(copies.length ? { ...primary, copies } : primary);
+  }
+  return out.sort(newestFirst);
 }
 
 /** The forums an announcement was posted on, US first; empty for Bluesky and builds. */
 export function forumRegions(e: ChangeEntry): BlueRegion[] {
   const posted = [e, ...(e.copies ?? [])].filter((c) => c.source === "forum").map((c) => c.region ?? "us");
   return (["us", "eu"] as const).filter((r) => posted.includes(r));
+}
+
+/** One row of a list: an announcement, and every different post made under its title that day (it first). */
+export interface TitleDayRow { entry: ChangeEntry; posts: ChangeEntry[] }
+
+/**
+ * One row per game, title and day (postDay), in the order the entries come. Blizzard posts several replies a day in a
+ * thread that all carry its title (the hotfixes, and the AV adjustments with a follow-up); after groupAnnouncements
+ * has folded each one's regional copies, they are still different posts that would read as repeats. The row is
+ * the first of them; `posts` holds them all. Builds are rows of their own.
+ */
+export function foldTitleDay(entries: readonly ChangeEntry[]): TitleDayRow[] {
+  const rows = new Map<string, TitleDayRow>();
+  for (const entry of entries) {
+    const key = entry.type === "build" ? entry.id : `${entry.game}|${postDay(entry)}|${entry.title}`;
+    const row = rows.get(key);
+    if (row) row.posts.push(entry);
+    else rows.set(key, { entry, posts: [entry] });
+  }
+  return [...rows.values()];
 }
 
 const FILTER_TYPES: Record<Exclude<ChangeFilter, "all">, ChangeType[]> = {
@@ -362,7 +472,9 @@ export function renderFeed(entries: ChangeEntry[], site: { baseUrl: string; now:
       "    </item>",
     ].join("\n");
   });
-  return renderRssChannel(items, { baseUrl: base, now: entries[0] ? new Date(entries[0].at) : site.now });
+  // Ordered by the day shown, the first entry is not always the newest posted.
+  const newest = entries.reduce<string | null>((max, e) => (max === null || e.at > max ? e.at : max), null);
+  return renderRssChannel(items, { baseUrl: base, now: newest ? new Date(newest) : site.now });
 }
 
 /** Shared RSS envelope for the game timeline and the public database facts. Item XML is escaped by the caller. */

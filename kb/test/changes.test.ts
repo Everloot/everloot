@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { emptyStore, loadStore, mergePosts, parseBlueskyFeed, type BluePost } from "../src/blue-posts.js";
-import { blueThreads, buildTimeline, filterTimeline, forumRegions, groupAnnouncements, handleRecentChanges, manualEntries, parseFilter, renderFeed, sameAnnouncement, type BuildLike } from "../src/changes.js";
+import { blueThreads, buildTimeline, filterTimeline, foldTitleDay, forumRegions, fullerCopy, groupAnnouncements, handleRecentChanges, manualEntries, parseFilter, postDay, renderFeed, sameAnnouncement, sameBody, sanitizePost, type BuildLike } from "../src/changes.js";
 import { clampExcerpt, safeHttpUrl } from "../src/text-safety.js";
 import { postPath } from "../src/changes.js";
+import { storedExcerpt } from "../src/blue-forum.js";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/blue/${name}`, import.meta.url), "utf8"));
 const seen = new Date("2026-10-17T12:00:00Z");
@@ -211,8 +212,11 @@ test("the committed blue-posts.json is clean: unique ids, every forum post has i
     expect(p.postNumber, p.id).toBeGreaterThan(0);
     expect(p.url, p.id).toContain(`https://${p.region}.forums.blizzard.com/en/wow/t/`);
   }
-  // Nothing is widened on the way in: what is stored is what the site shows.
-  for (const [i, p] of raw.entries()) expect(stored[i].excerpt, String(p.id)).toBe(p.excerpt);
+  // Nothing is widened on the way in: what is stored is what the site shows, a hotfix stored before #1658 without its headings.
+  for (const [i, p] of raw.entries()) {
+    const shown = p.source === "forum" ? clampExcerpt(storedExcerpt(String(p.excerpt), p.kind === "hotfix" ? "hotfix" : "post")) : p.excerpt;
+    expect(stored[i].excerpt, String(p.id)).toBe(shown);
+  }
 });
 
 test("MCP excerpts are marked as untrusted quoted source text", () => {
@@ -309,6 +313,115 @@ test("groupAnnouncements: the US and EU copies of one day's hotfixes and its Bli
   expect(forumRegions(grouped[0])).toEqual(["us"]);
 });
 
+// November 11 and 12, as stored on 2026-11-27: the replies Kaivax posted on both forums, worded per region.
+const twins = [
+  hotfix("forum:eu:6497741", "eu", 639885, 8, "2026-11-12T19:10:54.868Z", "WoW: Forever Hotfixes - November 23, 2026",
+    "Please note: Due to an unexpected delay in deployment, the following changes went live to all regions at 19:45 CET today. Classes Shaman Weapon imbues and Weapon totems can now be used at the same time."),
+  // The US copy's stored text stops after its first sentence.
+  hotfix("forum:30876030", "us", 2403040, 9, "2026-11-12T19:10:52.697Z", rolling,
+    "Please note: Due to an unexpected delay in deployment, the following changes went live to all regions at 10:45 a.m. PST today."),
+  hotfix("forum:eu:6495278", "eu", 639885, 7, "2026-11-12T00:50:13.708Z", "WoW: Forever Hotfixes - November 23, 2026",
+    "November 11, 2026 Classes Druid Feral Rend and Tear now works on Pounce Bleed. Hunter Fixed an issue where Volley was activating procs."),
+  hotfix("forum:eu:6495276", "eu", 639885, 6, "2026-11-12T00:49:22.321Z", "WoW: Forever Hotfixes - November 23, 2026",
+    "We’ve temporarily removed Auction House changes from yesterday’s update, as they will go live with scheduled weekly maintenance on 18 November. They will appear again in the hotfixes update thereafter."),
+  hotfix("forum:30863849", "us", 2403040, 8, "2026-11-12T00:48:47.076Z", rolling,
+    "November 11, 2026 Classes Druid Feral Rend and Tear now works on Pounce Bleed. Hunter Fixed an issue where Volley was activating procs."),
+  hotfix("forum:30863846", "us", 2403040, 7, "2026-11-12T00:48:41.201Z", rolling,
+    "We’ve temporarily removed Auction House changes from yesterday’s update, as they will go live with scheduled weekly maintenance on November 17. They will appear again in the hotfixes update thereafter."),
+];
+
+test("sameBody: clock times, dates in either order and a copy cut short are the same text; other words are not", () => {
+  const [eu12, us12, , euAh, , usAh] = twins;
+  expect(sameBody(us12.excerpt, eu12.excerpt)).toBe(true);
+  expect(sameBody(eu12.excerpt, us12.excerpt)).toBe(true);
+  expect(sameBody(usAh.excerpt, euAh.excerpt)).toBe(true);
+  expect(sameBody("Realms are back up.", "Realms are back up. The queue is closed.")).toBe(false);
+  expect(sameBody(usAh.excerpt, us12.excerpt)).toBe(false);
+  expect(sameBody("", "")).toBe(false);
+});
+
+test("groupAnnouncements: replies posted on both forums are one entry even when the time zone or the date's wording differ", () => {
+  const grouped = groupAnnouncements(buildTimeline(twins, []));
+  expect(grouped.map((e) => [e.id, (e.copies ?? []).map((c) => c.id)])).toEqual([
+    ["forum:30876030", ["forum:eu:6497741"]],
+    ["forum:30863849", ["forum:eu:6495278"]],
+    ["forum:30863846", ["forum:eu:6495276"]],
+  ]);
+});
+
+test("fullerCopy: the copy whose text runs past this one's, or null", () => {
+  const [us12, , feral] = groupAnnouncements(buildTimeline(twins, []));
+  expect(fullerCopy(us12)?.id).toBe("forum:eu:6497741");
+  expect(fullerCopy(feral)).toBeNull();
+});
+
+test("foldTitleDay: different posts under one title on one day are one row, newest first, holding every post", () => {
+  const rows = foldTitleDay(groupAnnouncements(buildTimeline([...twins, ...hotfixes], [{ key: "b", product: "wowf", buildId: 1, version: "1.60.1.1", firstSeen: "2026-11-25T12:00:00Z" }])));
+  expect(rows.map((r) => [r.entry.title, r.posts.length])).toEqual([
+    ["WoW: Forever Hotfixes - November 25, 2026", 1],
+    ["WoW: Forever build 1.60.1.1", 1],
+    ["WoW: Forever Hotfixes - November 16, 2026", 1],
+    ["WoW: Forever Hotfixes - November 13, 2026", 1],
+    ["WoW: Forever Hotfixes - November 12, 2026", 1],
+    ["WoW: Forever Hotfixes - November 11, 2026", 2],
+  ]);
+  expect(rows.at(-1)!.posts.map((p) => p.id)).toEqual(["forum:30863849", "forum:30863846"]);
+});
+
+// November 10, as stored on 2026-11-27: one announcement, its title naming the day per region (Europe's is a day later).
+const PVP_TEXT = "It’s vitally important that the PvP rulesets in WoW: Forever have balanced factions where both factions vie for supremacy, creating memories of epic victories a";
+const pvp = [
+  stored("forum:30830227", "us", 2408781, "2026-11-10T02:05:13.558Z", "PvP Faction Balance Updates - November 10", { excerpt: PVP_TEXT, author: "Kaivax" }),
+  stored("forum:eu:6488007", "eu", 641169, "2026-11-10T02:06:08.484Z", "PvP Faction Balance Updates - 11 November", { excerpt: PVP_TEXT, author: "Kaivax" }),
+  stored("forum:30830868", "us", 2408781, "2026-11-10T03:04:13.020Z", "PvP Faction Balance Updates - November 10",
+    { postNumber: 158, author: "Kaivax", excerpt: "We did significant investigation into that, and there is no evidence that trial characters had any impact at all." }),
+];
+
+test("groupAnnouncements: US and EU titles that name the day differently, a day apart, are one announcement when the text is the same", () => {
+  const grouped = groupAnnouncements(buildTimeline(pvp, []));
+  expect(grouped.map((e) => [e.id, (e.copies ?? []).map((c) => c.id)])).toEqual([
+    ["forum:30830868", []],
+    ["forum:30830227", ["forum:eu:6488007"]],
+  ]);
+  const rows = foldTitleDay(grouped);
+  expect(rows.map((r) => [r.entry.title, r.posts.length])).toEqual([["PvP Faction Balance Updates - November 10", 2]]);
+  // Different text, or days further apart, stay apart.
+  const other = stored("forum:eu:2", "eu", 9, "2026-11-10T02:06:08.484Z", "PvP Faction Balance Updates - 11 November", { excerpt: "Something else entirely, said only in Europe this time around." });
+  expect(groupAnnouncements(buildTimeline([pvp[0], other], []))).toHaveLength(2);
+  const far = stored("forum:eu:3", "eu", 9, "2026-11-10T02:06:08.484Z", "PvP Faction Balance Updates - 13 November", { excerpt: PVP_TEXT });
+  expect(groupAnnouncements(buildTimeline([pvp[0], far], []))).toHaveLength(2);
+});
+
+test("postDay: the day a title names when it is within a day of the post, else the UTC day", () => {
+  const [, , feral] = groupAnnouncements(buildTimeline(twins, []));
+  expect(feral.at.slice(0, 10)).toBe("2026-11-12");
+  expect(postDay(feral)).toBe("2026-11-11");
+  expect(postDay({ type: "post", title: "PvP Faction Balance Updates - 11 November", at: "2026-11-10T02:06:08.484Z" })).toBe("2026-11-11");
+  expect(postDay({ type: "post", title: "Raids open December 9", at: "2026-11-10T02:06:08.484Z" })).toBe("2026-11-10");
+  expect(postDay({ type: "post", title: "Happy New Year - December 31", at: "2027-01-01T03:00:00.000Z" })).toBe("2026-12-31");
+  expect(postDay({ type: "build", title: "WoW: Forever build 1.60.1.1", at: "2026-11-12T00:00:00.000Z" })).toBe("2026-11-12");
+  // The card for a day's replies posted after midnight UTC folds under the day its title names.
+  const rows = foldTitleDay(groupAnnouncements(buildTimeline(twins, [])));
+  expect(rows.map((r) => postDay(r.entry))).toEqual(["2026-11-12", "2026-11-11"]);
+});
+
+test("the timeline is newest day first by the day each entry shows (postDay), then by posting time", () => {
+  // November 11's hotfix reply went up at 00:48 UTC on the 12th; the screenshot thread at 00:30 is the 12th's.
+  const hotfix = stored("forum:30863849", "us", 2403040, "2026-11-12T00:48:47.076Z", "WoW: Forever Hotfixes - November 11, 2026", { kind: "hotfix", excerpt: "Druid Feral." });
+  const shots = stored("forum:30863700", "us", 2403500, "2026-11-12T00:30:00.000Z", "Share your screenshots", { excerpt: "Post them here." });
+  const evening = stored("forum:30860000", "us", 2403400, "2026-11-11T20:00:00.000Z", "Realm restarts", { excerpt: "Realms restart." });
+  const build = { key: "b", product: "wowf", buildId: 1, version: "1.60.1.70888", firstSeen: "2026-11-11T22:00:00Z" };
+  const want = ["Share your screenshots", "WoW: Forever Hotfixes - November 11, 2026", "WoW: Forever build 1.60.1.70888", "Realm restarts"];
+  const timeline = buildTimeline([evening, hotfix, shots], [build]);
+  expect(timeline.map((e) => e.title)).toEqual(want);
+  const grouped = groupAnnouncements(timeline);
+  expect(grouped.map((e) => e.title)).toEqual(want);
+  // The feed keeps the order; its build date is still the newest posting time.
+  const xml = renderFeed(grouped, { baseUrl: "https://everloot.app", now: seen });
+  expect(xml).toContain("<lastBuildDate>Thu, 12 Nov 2026 00:48:47 GMT</lastBuildDate>");
+  expect([...xml.matchAll(/<item>\s*<title>[^:]+: ([^<]+)<\/title>/g)].map((m) => m[1])).toEqual(want);
+});
+
 test("groupAnnouncements: a news article with no forum twin stays its own entry", () => {
   const news = hotfixes.filter((p) => p.source === "news").map((p) => ({ ...p, title: "Don't Miss the WoW: Forever Comic" }));
   expect(groupAnnouncements(buildTimeline([...hotfixes.slice(0, 3), ...news], [])).some((e) => e.id === "news:24315281")).toBe(true);
@@ -352,4 +465,74 @@ test("manual source fixture keeps sanitized source and text, with no detail page
   const [entry] = manualEntries({ entries: [{ ...manualFixture, title: "<b>Our</b> summary", summary: "<i>Our</i> words." }] });
   expect(entry).toMatchObject({ title: "Our summary", summary: "Our words.", url: manualFixture.url, source: "manual" });
   expect(postPath(entry)).toBeNull();
+});
+
+test("a hotfix excerpt stored before headings were left out reads as sentences: the day as a lead-in, no section or class heading", () => {
+  // As post 31066529 was stored on 2026-11-25, before #1658: headings flattened into the text.
+  const stored = { id: "forum:31066529", source: "forum", title: "WoW: Forever Hotfixes - November 25, 2026", postedAt: "2026-11-25T20:00:00Z", game: "forever", kind: "hotfix",
+    excerpt: "November 25, 2026 Classes Druid Hurricane now correctly lands its final hit. Balance Improved Wrath is now renamed Starlight Wrath." };
+  expect(sanitizePost(stored)!.excerpt).toBe("November 25, 2026: Hurricane now correctly lands its final hit. Balance Improved Wrath is now renamed Starlight Wrath.");
+  // A section heading after a sentence goes too; a class word that starts a spell under its own class heading stays.
+  expect(sanitizePost({ ...stored, excerpt: "November 25, 2026 Classes Mage Mage Armor now lasts 30 minutes. Items Thunderfury is now unique." })!.excerpt)
+    .toBe("November 25, 2026: Mage Armor now lasts 30 minutes. Thunderfury is now unique.");
+  expect(sanitizePost({ ...stored, excerpt: "September 29, 2026 The Burning Crusade Classic Honorary Brewer Hand Stamp can now be purchased." })!.excerpt)
+    .toBe("September 29, 2026: Honorary Brewer Hand Stamp can now be purchased.");
+  // Words that only look like headings stay: lower case after them, a post that is not a hotfix, an excerpt already right.
+  expect(sanitizePost({ ...stored, excerpt: "November 25, 2026 Items that drop from chests are now soulbound." })!.excerpt).toBe("November 25, 2026: Items that drop from chests are now soulbound.");
+  expect(sanitizePost({ ...stored, kind: "post" })!.excerpt).toBe(stored.excerpt);
+  expect(sanitizePost({ ...stored, excerpt: "November 25, 2026: Hurricane now correctly lands its final hit." })!.excerpt).toBe("November 25, 2026: Hurricane now correctly lands its final hit.");
+});
+
+// Excerpts exactly as stored on 2026-11-27 (live changes/blue-posts.json), each with what /changes should show.
+const r11Hotfix = { id: "forum:30863849", source: "forum", region: "us", title: "WoW: Forever Hotfixes - November 25, 2026", postedAt: "2026-11-12T20:00:00Z", game: "forever", kind: "hotfix" };
+const shownAs = (excerpt: string, kind = "hotfix") => sanitizePost({ ...r11Hotfix, kind, excerpt })!.excerpt;
+
+test("a class heading at a sentence start is left out of a stored hotfix excerpt, with the spec heading right under it", () => {
+  expect(shownAs("November 23, 2026: The 4-piece Feralheart set for Druids now correctly grants 4 Energy regeneration every 1 second for 5 seconds. Priest Mind Vision should no longer proc effects."))
+    .toBe("November 23, 2026: The 4-piece Feralheart set for Druids now correctly grants 4 Energy regeneration every 1 second for 5 seconds. Mind Vision should no longer proc effects.");
+  expect(shownAs("November 11, 2026: Feral Rend and Tear now works on Pounce Bleed. Hunter Fixed an issue where Volley was activating procs."))
+    .toBe("November 11, 2026: Feral Rend and Tear now works on Pounce Bleed. Fixed an issue where Volley was activating procs.");
+  expect(shownAs("November 20, 2026: Combat Blade Flurry will now correctly cause Shank’s damage to hit an additional target. Warlock Demonology Fixed a bug where the effects of the Demonic Aegis talent could be snapshotted into your Demon Armor or Demon Skin and then untalented to retain the effects."))
+    .toBe("November 20, 2026: Combat Blade Flurry will now correctly cause Shank’s damage to hit an additional target. Fixed a bug where the effects of the Demonic Aegis talent could be snapshotted into your Demon Armor or Demon Skin and then untalented to retain the effects.");
+  // The rolling thread's first post, stored with its "Hotfixes" title heading before the day.
+  expect(shownAs("Hotfixes November 25, 2026 Classes Druid Hurricane now correctly lands its final hit. Balance Improved Wrath is now renamed Starlight Wrath."))
+    .toBe("November 25, 2026: Hurricane now correctly lands its final hit. Balance Improved Wrath is now renamed Starlight Wrath.");
+  // A spec word on its own may be a spell's first word ("Feral Charge"), so it stays; so does a spell under a class heading.
+  expect(shownAs("November 10, 2026: Fixed an issue where Omen of Clarity could not activate after swapping specializations. Restoration Nature’s Swiftness now also makes Wild Growth instant."))
+    .toBe("November 10, 2026: Fixed an issue where Omen of Clarity could not activate after swapping specializations. Restoration Nature’s Swiftness now also makes Wild Growth instant.");
+  expect(shownAs("November 2, 2026: Mage Frost Nova now has a 25 second cooldown. Druid Feral Charge now roots for 4 seconds."))
+    .toBe("November 2, 2026: Frost Nova now has a 25 second cooldown. Feral Charge now roots for 4 seconds.");
+  expect(shownAs("November 2, 2026: Mage Armor now lasts 30 minutes. Druid talents were reset.")).toBe("November 2, 2026: Mage Armor now lasts 30 minutes. Druid talents were reset.");
+});
+
+test("Camping and Cooldown Manager section headings are left out of a stored hotfix excerpt", () => {
+  expect(shownAs("November 19, 2026: Camping Seed Hybridizer has been re-enabled. Seed Hybridization now has adjusted values, as well as a chance of failure when combining seeds."))
+    .toBe("November 19, 2026: Seed Hybridizer has been re-enabled. Seed Hybridization now has adjusted values, as well as a chance of failure when combining seeds.");
+  expect(shownAs("November 16, 2026: Camping The Fishing Rack now provides lures for everyone. Bloated Fish caught from the Fishing Rack effect have had their drop chance increased and their loot tables adjusted accordingly."))
+    .toBe("November 16, 2026: The Fishing Rack now provides lures for everyone. Bloated Fish caught from the Fishing Rack effect have had their drop chance increased and their loot tables adjusted accordingly.");
+  expect(shownAs("November 6, 2026: Fixed an issue with the Quick and the Dead Legacy Talent where it sometimes did not work as intended. Cooldown Manager The Cooldown Manager will now correctly display the duration of crowd control spells at all times, even when diminishing returns or mechanic reductions…"))
+    .toBe("November 6, 2026: Fixed an issue with the Quick and the Dead Legacy Talent where it sometimes did not work as intended. The Cooldown Manager will now correctly display the duration of crowd control spells at all times, even when diminishing returns or mechanic reductions…");
+  // "The Cooldown Manager" in a sentence is not a heading.
+  expect(shownAs("November 9, 2026: The Cooldown Manager no longer shows Berserk, and now correctly shows Lacerate when learned. Idol of Ferocity no longer lists Mangle as an ability it discounts."))
+    .toBe("November 9, 2026: The Cooldown Manager no longer shows Berserk, and now correctly shows Lacerate when learned. Idol of Ferocity no longer lists Mangle as an ability it discounts.");
+});
+
+test("a stored hotfix excerpt starts at its first change, not at a deployment notice; a notice with nothing stored after it stays", () => {
+  const shown = (posts: object[]) => groupAnnouncements(buildTimeline(posts, [])).map((e) => e.excerpt);
+  const eu = { ...r11Hotfix, id: "forum:eu:6497741", region: "eu", topicId: 639885, postNumber: 7,
+    excerpt: "Please note: Due to an unexpected delay in deployment, the following changes went live to all regions at 19:45 CET today. Classes Shaman Weapon imbues and Weapon totems can now be used at the same time." };
+  const us = { ...r11Hotfix, id: "forum:30876030", topicId: 2403040, postNumber: 9,
+    excerpt: "Please note: Due to an unexpected delay in deployment, the following changes went live to all regions at 10:45 a.m. PST today." };
+  expect(shown([eu])).toEqual(["Weapon imbues and Weapon totems can now be used at the same time."]);
+  // The US copy holds only the notice, so it stays; the two copies are still one announcement.
+  expect(shown([eu, us])).toEqual([us.excerpt]);
+  const auction = "We’ve temporarily removed Auction House changes from yesterday’s update, as they will go live with scheduled weekly maintenance on November 17. They will appear again in the hotfixes update thereafter.";
+  expect(shown([{ ...us, excerpt: auction }])).toEqual([auction]);
+});
+
+test("a forum blue post leaves out a Classes heading and its class, as a hotfix does", () => {
+  expect(shownAs("With changes that are now live, we’ve adjusted Druid talents to improve the talent flow and experience for players as they’re leveling up Balance. Classes Druid Improved Wrath is now renamed Starlight Wrath.", "post"))
+    .toBe("With changes that are now live, we’ve adjusted Druid talents to improve the talent flow and experience for players as they’re leveling up Balance. Improved Wrath is now renamed Starlight Wrath.");
+  // A post keeps a bare class or section word: only a hotfix post is laid out under those headings.
+  expect(shownAs("Hunter Pets are being looked at. Camping Gear is next.", "post")).toBe("Hunter Pets are being looked at. Camping Gear is next.");
 });

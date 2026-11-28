@@ -76,7 +76,7 @@ test("one compact title row: the name Changes, one intro line, the latest build 
   const html = await page();
   expect(html).toMatch(/<h1[^>]*>Changes<\/h1>/);
   expect(html).toContain("Blue posts, hotfixes and new game builds, newest first.");
-  expect(html).toContain("Latest build: WoW: Forever 1.60.1.70460, first seen by Everloot on 2026-10-17.");
+  expect(html).toContain("Latest build: WoW: Forever 1.60.1.70460, first seen by Everloot on Oct 17, 2026.");
   expect(html).toMatch(/<a href="\/changes\/feed.xml"[^>]*>RSS<\/a>/);
   // Everloot's own write-ups are one click away.
   expect(html).toMatch(/<a href="\/news"[^>]*>Everloot news<\/a>/);
@@ -95,14 +95,14 @@ test("one column of cards: date, type chip, title linked to the post's page on E
   expect(html).not.toContain("<table");
   expect(rows(html)).toBe(4);
   expect(html.indexOf("1.60.1.70460")).toBeLessThan(html.indexOf("Synthetic beta notice"));
-  expect(html).toMatch(/<time dateTime="2026-10-16T22:00:00.000Z"[^>]*>2026-10-16<\/time>/);
+  expect(html).toMatch(/<time dateTime="2026-10-16T22:00:00.000Z"[^>]*>Oct 16, 2026<\/time>/);
   expect(html).toMatch(/<span data-type="true"><span data-badge="neutral"[^>]*>Blue post<\/span><\/span>/);
   expect(html).toMatch(/<span data-type="true"><span data-badge="neutral"[^>]*>Hotfix<\/span><\/span>/);
   expect(html).toMatch(/<a href="\/changes\/us-1-synthetic-beta-notice-b"[^>]*>Synthetic beta notice &lt;b&gt;<\/a>/);
   expect(html).toContain('href="/changes/eu-2-wow-forever-hotfixes"');
   // The original is one click further, on the post's page.
   expect(html).not.toContain("forums.blizzard.com");
-  expect(html).toContain('<p data-excerpt="true" class="text-cell text-blue-post">A short excerpt. Second sentence.</p>');
+  expect(html).toContain('<p data-excerpt="true" class="text-cell text-fg">A short excerpt. Second sentence.</p>');
   expect(html).toMatch(/data-poster[^>]*>Linxy<\/span>[\s\S]*?>Community Manager<\/span>[\s\S]*?>US forum<\/span>/);
   expect(html).toMatch(/data-poster[^>]*>Kaivax<\/span>[\s\S]*?>Community Manager<\/span>[\s\S]*?>EU forum<\/span>/);
   expect(html).not.toContain("Classic realm move");
@@ -112,7 +112,7 @@ test("one column of cards: date, type chip, title linked to the post's page on E
 test("every card carries its own date, whatever the sort", async () => {
   for (const sort of [undefined, "date", "type", "-type", "title", "-title", "author", "source"]) {
     const html = await page(sort ? { sort } : {});
-    expect(html.match(/<time dateTime="[^"]+"[^>]*>\d{4}-\d{2}-\d{2}<\/time>/g), sort).toHaveLength(4);
+    expect(html.match(/<time dateTime="[^"]+"[^>]*>[A-Z][a-z]{2} \d{1,2}, \d{4}<\/time>/g), sort).toHaveLength(4);
   }
 });
 test("pages keep the sort: newest first by default, oldest first on request", async () => {
@@ -120,6 +120,21 @@ test("pages keep the sort: newest first by default, oldest first on request", as
   timeline.entries = Array.from({ length: 120 }, (_, i) => ({ ...entries[1], id: `forum:${5000 + i}`, title: `Post ${i}`, at: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString() }));
   for (const [params, first] of [[{}, "Post 119"], [{ page: "2" }, "Post 69"], [{ sort: "-date", page: "2" }, "Post 69"], [{ sort: "date" }, "Post 0"], [{ sort: "date", page: "2" }, "Post 50"]] as const) {
     expect(firstTitle(await page(params))).toBe(first);
+  }
+});
+test("cards are in the order of the day they show: a reply after midnight UTC sits with the day its title names", async () => {
+  const titles = (html: string) => [...html.matchAll(/<h2[^>]*><a href="\/changes\/[^"]+"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
+  const post = (id: number, at: string, title: string): ChangeEntry => ({ ...entries[1], id: `forum:${id}`, at, title, url: `https://us.forums.blizzard.com/en/wow/t/x/${id}` });
+  timeline.entries = [
+    post(30863849, "2026-11-12T00:48:47.076Z", "WoW: Forever Hotfixes - November 11, 2026"),
+    post(30863700, "2026-11-12T00:30:00.000Z", "Share your screenshots"),
+    post(30860000, "2026-11-11T20:00:00.000Z", "Realm restarts"),
+  ];
+  try {
+    expect(titles(await page())).toEqual(["Share your screenshots", "WoW: Forever Hotfixes - November 11, 2026", "Realm restarts"]);
+    expect(titles(await page({ sort: "date" }))).toEqual(["Realm restarts", "WoW: Forever Hotfixes - November 11, 2026", "Share your screenshots"]);
+  } finally {
+    timeline.entries = entries;
   }
 });
 test("markup in a title is escaped, not rendered", async () => {
@@ -358,7 +373,9 @@ test("a blue post reads like Blizzard's blue tracker: blue poster and words, a B
     expect(c).toMatch(/<span data-badge="blizzard" class="[^"]*border-blue-post text-blue-post[^"]*">Blizzard<\/span>/);
     expect(c).toContain(`<span data-role="true" class="text-fg-2">${role}</span>`);
     expect(c).toMatch(new RegExp(`<span data-source-chip="true"><span data-badge="neutral"[^>]*>${where}</span></span>`));
-    expect(c).toMatch(/<p data-excerpt="true" class="text-cell text-blue-post">/);
+    // The words are body text: only the title reads as a link.
+    expect(c).toMatch(/<p data-excerpt="true" class="text-cell text-fg">/);
+    expect(c).not.toMatch(/data-excerpt="true" class="[^"]*text-blue-post/);
     // Still one link per card: the title.
     expect(c.match(/<a /g)).toHaveLength(1);
   }
@@ -373,6 +390,68 @@ test("a blue post reads like Blizzard's blue tracker: blue poster and words, a B
     for (const mark of ["data-badge=\"blizzard\"", "data-poster", "data-source-chip"]) expect(card(text)).not.toContain(mark);
   }
 });
+test("November 11 and 12: twins on both forums are one card, and two posts under one title that day are one card saying 2 posts", async () => {
+  const { buildTimeline } = await import("@/lib/changes");
+  const rolling = "WoW: Forever Hotfixes - November 25, 2026";
+  const euTitle = "WoW: Forever Hotfixes - November 23, 2026";
+  const reply = (id: string, region: "us" | "eu", n: number, postedAt: string, excerpt: string) => ({
+    id, source: "forum", region, url: `https://${region}.forums.blizzard.com/en/wow/t/wow-forever-hotfixes/${region === "us" ? 2403040 : 639885}/${n}`,
+    title: region === "us" ? rolling : euTitle, author: "Kaivax", role: "Community Manager", postedAt, category: "WoW: Forever", game: "forever", kind: "hotfix",
+    excerpt, topicId: region === "us" ? 2403040 : 639885, postNumber: n,
+  });
+  timeline.entries = buildTimeline([
+    reply("forum:eu:6497741", "eu", 8, "2026-11-12T19:10:54.868Z", "Please note: Due to an unexpected delay in deployment, the following changes went live to all regions at 19:45 CET today. Classes Shaman Weapon imbues and Weapon totems can now be used at the same time."),
+    reply("forum:30876030", "us", 9, "2026-11-12T19:10:52.697Z", "Please note: Due to an unexpected delay in deployment, the following changes went live to all regions at 10:45 a.m. PST today."),
+    reply("forum:eu:6495278", "eu", 7, "2026-11-12T00:50:13.708Z", "November 11, 2026 Classes Druid Feral Rend and Tear now works on Pounce Bleed."),
+    reply("forum:eu:6495276", "eu", 6, "2026-11-12T00:49:22.321Z", "We’ve temporarily removed Auction House changes from yesterday’s update, as they will go live with scheduled weekly maintenance on 18 November."),
+    reply("forum:30863849", "us", 8, "2026-11-12T00:48:47.076Z", "November 11, 2026 Classes Druid Feral Rend and Tear now works on Pounce Bleed."),
+    reply("forum:30863846", "us", 7, "2026-11-12T00:48:41.201Z", "We’ve temporarily removed Auction House changes from yesterday’s update, as they will go live with scheduled weekly maintenance on November 17."),
+  ], []);
+  const html = await page();
+  expect(rows(html)).toBe(2);
+  const nov12 = cards(html).find((c) => c.includes("November 12, 2026"))!;
+  expect(nov12).toContain("US · EU forum");
+  expect(nov12).toContain('href="/changes/us-30876030-wow-forever-hotfixes-november-12-2026"');
+  const nov11 = cards(html).find((c) => c.includes("November 11, 2026"))!;
+  expect(nov11.match(/>WoW: Forever Hotfixes - November 11, 2026<\/a>/g)).toHaveLength(1);
+  expect(nov11).toContain("US · EU forum");
+  expect(nov11).toMatch(/<span data-posts="true"[^>]*>2 posts<\/span>/);
+  // Both posts' words, and a link to each post's page.
+  expect(nov11).toContain("November 11, 2026: Rend and Tear now works on Pounce Bleed.");
+  expect(nov11).toContain("Auction House changes");
+  expect(nov11).toContain('href="/changes/us-30863849-wow-forever-hotfixes-november-11-2026"');
+  expect(nov11).toContain('href="/changes/us-30863846-wow-forever-hotfixes-november-11-2026"');
+  expect(nov11).toMatch(/<p data-thread-posts="true"[^>]*>Read <span><a [^>]*>post 7<\/a><\/span><span> · <a [^>]*>post 8<\/a><\/span><\/p>/);
+  // The later post's words are labelled with its number and time, so they do not read as a repeat; the first post's are not.
+  expect(nov11).toMatch(/<p data-excerpt="true"[^>]*><span data-post-label="true"[^>]*>Post 8 · 00:48 UTC: <\/span>November 11, 2026/);
+  expect(nov11.match(/data-post-label/g)).toHaveLength(1);
+  // Posted at 00:48 UTC on the 12th, the card is dated the day its title names.
+  expect(nov11).toMatch(/<time dateTime="2026-11-12T00:48:47.076Z"[^>]*>Nov 11, 2026<\/time>/);
+  expect(nov12).toMatch(/<time [^>]*>Nov 12, 2026<\/time>/);
+  expect(html.match(/data-change-row/g)).toHaveLength(2);
+});
+
+test("November 10: the PvP update titled 'November 10' in the US and '11 November' in the EU is one card", async () => {
+  const { buildTimeline } = await import("@/lib/changes");
+  const text = "It’s vitally important that the PvP rulesets in WoW: Forever have balanced factions where both factions vie for supremacy.";
+  const pvp = (id: string, region: "us" | "eu", topicId: number, n: number, postedAt: string, title: string, excerpt = text) => ({
+    id, source: "forum", region, url: `https://${region}.forums.blizzard.com/en/wow/t/pvp-faction-balance-updates/${topicId}/${n}`, title,
+    author: "Kaivax", role: "Community Manager", postedAt, category: "WoW: Forever", game: "forever", kind: "post", excerpt, topicId, postNumber: n,
+  });
+  timeline.entries = buildTimeline([
+    pvp("forum:30830227", "us", 2408781, 1, "2026-11-10T02:05:13.558Z", "PvP Faction Balance Updates - November 10"),
+    pvp("forum:eu:6488007", "eu", 641169, 1, "2026-11-10T02:06:08.484Z", "PvP Faction Balance Updates - 11 November"),
+    pvp("forum:30830868", "us", 2408781, 158, "2026-11-10T03:04:13.020Z", "PvP Faction Balance Updates - November 10", "We did significant investigation into that."),
+  ], []);
+  const html = await page();
+  expect(rows(html)).toBe(1);
+  expect(html).not.toContain("11 November");
+  const [card] = cards(html);
+  expect(card).toContain("US · EU forum");
+  expect(card).toMatch(/<span data-posts="true"[^>]*>2 posts<\/span>/);
+  expect(card).toMatch(/<time [^>]*>Nov 10, 2026<\/time>/);
+});
+
 test("builds are plain cards without the blue edge", async () => {
   timeline.entries = [entries[0]];
   const html = await page();

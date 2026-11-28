@@ -39,23 +39,23 @@ test("a character with every part stored draws every tab, none of them empty", (
   expect(html).toContain("Intellect");
   expect(html).toContain("1,234");
   expect(html).toContain('href="/database/achievements/6"');
-  // The profession bars live in the overview above the tabs; the tab links to them.
-  expect(html).toContain('href="#armory-overview-professions"');
   expect(html).toContain('href="/database/factions/530"');
   expect(html).toMatch(/>3<\/span> completed quests/);
 });
 
 test("the strip holds Talents to Progress (the gear is the sheet above it) and nothing that waits on the privacy decision", () => {
   const labels = CHARACTER_TABS.map(([, label]) => label);
-  expect(labels).toEqual(["Talents", "Stats", "PvP", "Achievements", "Professions", "Reputations", "Quests", "Play history", "Progress"]);
+  expect(labels).toEqual(["Talents", "Stats", "PvP", "Achievements", "Reputations", "Quests", "Play history", "Progress"]);
   for (const out of ["Gold", "Completionist", "Alts", "Legacy perks"]) expect(labels).not.toContain(out);
 });
 
 test("Progress always holds the full catalogue and renders only the permitted history supplied by its loader", () => {
   const catalogue = progressionCatalogue({ entrances: [], encounters: [] });
   const unknown = render();
-  expect([...unknown.matchAll(/data-progression-instance=/g)]).toHaveLength(catalogue.length);
-  expect(unknown).toContain("no data from this character");
+  // Every instance but the two the files give no place of their own (unnamed 3002, the one-boss "Naxxramas" 2921).
+  expect([...unknown.matchAll(/data-progression-instance=/g)]).toHaveLength(catalogue.length - 2);
+  // No kill at all: each instance is named once, not given its own "no data" row.
+  expect(unknown).not.toContain("no data from this character");
   const progress = characterTabs(full, { progression: {
     instances: characterProgression(catalogue, [{ instanceMapId: 33, encounterId: 2748, lastKillAt: at }]),
     links: { 33: "/database/instances/33-shadowfang-keep" },
@@ -72,7 +72,8 @@ test("a character with partial data keeps every tab, and each empty one says why
   expect(emptyIds(html)).toEqual(CHARACTER_TABS.filter(([id]) => id !== "progress").map(([id]) => id));
   for (const sentence of Object.values(EMPTY_TAB)) {
     expect(html).toContain(sentence.replaceAll("'", "&#x27;"));
-    expect(sentence.match(/[.!?]/g)).toHaveLength(1);
+    // Progress says what is missing and where kills come from, the one line that tab shows.
+    expect(sentence.match(/[.!?]/g)).toHaveLength(sentence === EMPTY_TAB.progress ? 2 : 1);
   }
   expect(EMPTY_TAB.talents).toBe("The last read from Blizzard's API did not include talents for this character.");
   // The gear is the page's sheet, never a tab.
@@ -81,7 +82,7 @@ test("a character with partial data keeps every tab, and each empty one says why
 
 test("PvP from the profile row shows without any detail read, and the gear is not a tab", () => {
   const html = render(armoryCharacter());
-  expect(emptyIds(html)).toEqual(["talents", "stats", "achievements", "professions", "reputations", "quests", "history"]);
+  expect(emptyIds(html)).toEqual(["talents", "stats", "achievements", "reputations", "quests", "history"]);
   expect(html).not.toContain("data-equipment-slot");
   expect(html).toContain("1,234");
 });
@@ -108,4 +109,67 @@ test("a character read before play history, or with none to read, has the tab sa
   expect(emptyIds(render(partial))).toContain("history");
   const none = armoryCharacter({ details: { revision: 1, playHistory: { asOf: at, groups: [], ranked: {} } } });
   expect(emptyIds(render(none))).toContain("history");
+});
+
+test("QA round 2: Progress with kills opens with one line, the rest of how kills are counted folded under a disclosure", () => {
+  const catalogue = progressionCatalogue({ entrances: [], encounters: [] });
+  const progress = characterTabs(full, { progression: {
+    instances: characterProgression(catalogue, [{ instanceMapId: 33, encounterId: 2748, lastKillAt: at }]),
+  } }).find((t) => t.id === "progress")!;
+  const html = renderToStaticMarkup(<>{progress.panel}</>);
+  const fold = html.indexOf("How this is counted");
+  expect(fold).toBeGreaterThan(-1);
+  expect(html.indexOf("Kills come from linked characters")).toBeLessThan(fold);
+  for (const later of ["Lifetime progress counts each boss once", "Not seen open yet means", "raid overview"]) expect(html.indexOf(later)).toBeGreaterThan(fold);
+  expect(html.indexOf("How this is counted")).toBeLessThan(html.indexOf("data-progression-instance="));
+});
+
+test("QA round 4: with no kill at all Progress is one line, its notes and the instance list closed", () => {
+  const progress = characterTabs(full, {}).find((t) => t.id === "progress")!;
+  const html = renderToStaticMarkup(<>{progress.panel}</>);
+  expect(html).toContain("No boss kills synced yet. Kills come from the Everloot Desktop App.");
+  // One paragraph before the disclosures: the notes, then every instance, each behind its own.
+  const firstDisclosure = html.indexOf("<details");
+  expect(html.slice(0, firstDisclosure).match(/<\/p>/g)).toHaveLength(1);
+  expect(html.indexOf("Kills come from linked characters")).toBeGreaterThan(firstDisclosure);
+  expect(html).toMatch(/Every dungeon, raid and world boss \(\d+\)/);
+  expect(html.indexOf("Every dungeon, raid and world boss")).toBeLessThan(html.indexOf("data-progression-instance="));
+});
+
+test("QA round 5: with no data for any instance the folded list names each instance once, with no per-row checklist or no data", () => {
+  const html = renderToStaticMarkup(<>{characterTabs(full, {}).find((t) => t.id === "progress")!.panel}</>);
+  const list = html.slice(html.indexOf("Every dungeon, raid and world boss"));
+  const rows = [...list.matchAll(/data-progression-instance=/g)].length;
+  expect(rows).toBeGreaterThan(30);
+  for (const repeated of ["Boss checklist", "no data from this character", ">no data<", "availability unavailable"]) expect(list).not.toContain(repeated);
+  expect(list).toContain(">Raids<");
+  expect(list.match(/>Naxxramas</g)).toHaveLength(1);
+});
+
+test("QA round 11: the folded list says why some names are plain text, and only when one is", () => {
+  const KEY = "Names without a link have no page yet";
+  const panel = (links: Record<number, string>) => renderToStaticMarkup(<>{characterTabs(full, { progression: {
+    instances: characterProgression(progressionCatalogue(null), null), links,
+  } }).find((t) => t.id === "progress")!.panel}</>);
+  const some = panel({ 33: "/database/instances/33-shadowfang-keep" });
+  expect(some).toContain(KEY);
+  expect(some.indexOf(KEY)).toBeGreaterThan(some.indexOf("Every dungeon, raid and world boss"));
+  const ids = [...panel({}).matchAll(/data-progression-instance="(\d+)"/g)].map((m) => Number(m[1]));
+  expect(panel(Object.fromEntries(ids.map((id) => [id, `/database/instances/${id}`])))).not.toContain(KEY);
+});
+
+test("QA round 4: Progress leaves out the unnamed map and shows Naxxramas once, under Raids", () => {
+  const html = renderToStaticMarkup(<>{characterTabs(full, {}).find((t) => t.id === "progress")!.panel}</>);
+  expect(html).not.toContain("Instance 3002");
+  expect(html).not.toContain('data-progression-instance="2921"');
+  expect(html.match(/>Naxxramas</g)).toHaveLength(1);
+  const raids = html.slice(html.indexOf('aria-label="Raids"'));
+  expect(raids).toContain('data-progression-instance="533"');
+  // A kill recorded on such a map keeps its row.
+  const catalogue = progressionCatalogue({ entrances: [], encounters: [] });
+  const mograine = catalogue.find((r) => r.id === 2921)!.bosses[0]!.id;
+  const kept = renderToStaticMarkup(<>{characterTabs(full, { progression: {
+    instances: characterProgression(catalogue, [{ instanceMapId: 2921, encounterId: mograine, lastKillAt: at }]),
+  } }).find((t) => t.id === "progress")!.panel}</>);
+  expect(kept).toContain('data-progression-instance="2921"');
 });

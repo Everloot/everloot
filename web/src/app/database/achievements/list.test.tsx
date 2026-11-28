@@ -24,7 +24,9 @@ import { isDevelopmentAchievement } from "@/lib/completion-lists";
 const html = async (search: Record<string, string> = {}) => renderToStaticMarkup(await AchievementList({ searchParams: Promise.resolve(search) }));
 /** The listed (non-statistic) achievements the files file under `name` or a category beneath it, and their points. */
 function totals(name: string) {
-  const rows = Object.entries(CLIENT_ACHIEVEMENTS.achievements).filter(([id, a]) => !a.statistic && !isDevelopmentAchievement(Number(id), a.title) && categoryPath(a.category).some((s) => s.name === name)).map(([, a]) => a);
+  const rows = Object.entries(CLIENT_ACHIEVEMENTS.achievements).filter(([id, a]) => !a.statistic && !isDevelopmentAchievement(Number(id), a.title) && categoryPath(a.category).some((s) => s.name === name)).map(([, a]) => a)
+    // A twin the files carry twice (same name, text, category and criteria) is one row of the list.
+    .filter((a, i, all) => all.findIndex((b) => JSON.stringify([b.title, b.description ?? "", b.category ?? null, b.criteria.map((c) => c.text)]) === JSON.stringify([a.title, a.description ?? "", a.category ?? null, a.criteria.map((c) => c.text)])) === i);
   return { achievements: rows.length, points: rows.reduce((n, a) => n + a.points, 0) };
 }
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -72,9 +74,19 @@ test("on a phone the overview folds behind a disclosure; rows say 1 point, not 1
   expect(out).not.toMatch(/(?<!\d)1 points\b/);
 });
 
-test("an achievement with no points shows a dash in the Points column and no \"0 points\" anywhere", async () => {
+test("a page where some achievements have points gives every row its points, 0 included, so a blank never reads as unknown", async () => {
+  const out = await html();
+  const row = (name: string) => out.split("<tr").find((r) => r.includes(`>${name}<`)) ?? "";
+  // The files give Conqueror of the Lair 1 point and the Explore achievements none.
+  expect(row("Conqueror of the Lair")).toMatch(/Raids · 1 point · /);
+  expect(row("Explore Dun Morogh")).toMatch(/Eastern Kingdoms · 0 points · 18 criteria/);
+  expect(row("Explore Dun Morogh")).toMatch(/<td class="dt-td dt-num[^"]*">0<\/td>/);
+});
+
+test("a page whose achievements have no points leaves the Points column out, and says \"0 points\" nowhere", async () => {
   const out = await html({ category: "Eastern Kingdoms" });
   expect(out).toContain("Explore Dun Morogh");
   expect(out).not.toMatch(/(?<!\d)0 points?\b/);
-  expect(out).toMatch(/<td class="dt-td dt-num dt-fold"><span class="text-muted">—<\/span><\/td>/);
+  expect(out).not.toMatch(/<th[^>]*>(?:<[^>]*>)*Points</);
+  expect(out).not.toMatch(/<td class="dt-td dt-num dt-fold"><span class="text-muted">—<\/span><\/td>/);
 });

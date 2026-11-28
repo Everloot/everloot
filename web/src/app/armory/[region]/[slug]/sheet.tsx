@@ -7,6 +7,7 @@ import { ARMORY_BOARDS, metricValue, readLine } from "@/lib/armory";
 import { timeAgo } from "@/lib/time";
 import { blizzardBossKillsLine, ProfessionList } from "../../profile";
 import type { ArmoryCharacter } from "@/lib/armory-store";
+import { MIN_KNOWN_SLOTS, type FileLevelView } from "@/lib/armory-file-levels";
 import { guildPath, guildsOn } from "@/lib/guilds";
 import { optOutPath, type Player } from "@/lib/player-pages";
 import { PLAYER_SIGHTING_LINE } from "@/app/players/player-view";
@@ -21,36 +22,61 @@ const Pair = ({ label, children }: { label: string; children: ReactNode }) => (
 
 const RANKED_ITEM_LEVEL = "Ranked item level";
 
+/** What a fact's label means, on hover. Gear Score is Everloot's own number, not the GearScore addon's. */
+const DT_TITLE: Record<string, string> = {
+  [RANKED_ITEM_LEVEL]: ARMORY_BOARDS["item-level"].lede,
+  "Gear Score": "Everloot's weighted item level: each item level weighted by its slot's stat budget. Not the GearScore addon's number.",
+};
+
 /**
- * An item level of 0 while something is worn (a level 1 character: most slots empty and counting 0) reads as a dash
- * that says why on hover, not a 0 that looks like a missing read.
+ * An item level or Gear Score of 0 reads as a dash, as /players shows it, not a 0 that looks like a missing read. While
+ * something is worn (a level 1 character: most slots empty and counting 0) the dash says why on hover.
  */
 function itemLevelValue(c: ArmoryCharacter, value: number, shown: ReactNode): ReactNode {
-  return value === 0 && c.equipment.length > 0 ? <span title="Under 1: most slots are empty and count 0">—</span> : shown;
+  if (value !== 0) return shown;
+  return c.equipment.length > 0 ? <span title="Under 1: most slots are empty and count 0">—</span> : "—";
 }
 
 /**
  * The first line under the header: the numbers that say how geared the character is and how fresh the read is. A
  * number the read did not bring is left out, never shown as 0. The read age names its exact time on hover.
  */
-export function CharacterFacts({ character: c, lastRead, now }: { character: ArmoryCharacter; lastRead: string | null; now: number }) {
+export function CharacterFacts({ character: c, lastRead, now, computed }: {
+  character: ArmoryCharacter; lastRead: string | null; now: number;
+  /** Numbers computed on the page from the game files' item levels (lib/armory-file-levels.ts), not stored ones. */
+  computed?: FileLevelView["computed"];
+}) {
   const d = c.details;
+  const withheld = Boolean(computed?.withheld) && c.itemLevel === null;
   const items: [string, ReactNode][] = [
     // The number the item-level board ranks (its formula on the dt); the sheet's Blizzard average is a second number.
-    ...(c.itemLevel !== null ? [[RANKED_ITEM_LEVEL, itemLevelValue(c, c.itemLevel, metricValue("item-level", c.itemLevel))] as [string, ReactNode]] : []),
-    ...(c.gearScore !== null ? [["Gear Score", metricValue("gear-score", c.gearScore)] as [string, ReactNode]] : []),
+    ...(c.itemLevel !== null ? [[RANKED_ITEM_LEVEL, itemLevelValue(c, c.itemLevel, metricValue("item-level", c.itemLevel))] as [string, ReactNode]]
+      // Too few item levels known to compute one: said in place, never a number from unknown slots counted 0.
+      : withheld ? [[RANKED_ITEM_LEVEL, <span key="few" className="block font-sans text-sm leading-5 text-fg-2">Not enough item levels known yet</span>] as [string, ReactNode]] : []),
+    ...(c.gearScore !== null ? [["Gear Score", itemLevelValue(c, c.gearScore, metricValue("gear-score", c.gearScore))] as [string, ReactNode]] : []),
     ...(c.honorableKills !== null ? [["Honorable kills", metricValue("honorable-kills", c.honorableKills)] as [string, ReactNode]] : []),
     ...(d?.achievements ? [["Achievements", d.achievements.rows.length.toLocaleString("en-US")] as [string, ReactNode]] : []),
     ...(d?.quests ? [["Quests completed", d.quests.completed.length.toLocaleString("en-US")] as [string, ReactNode]] : []),
     ...(lastRead ? [["Last read", <time key="read" dateTime={lastRead} title={readLine(lastRead)}>{timeAgo(Date.parse(lastRead), now)}</time>] as [string, ReactNode]] : []),
   ];
   if (items.length === 0) return null;
+  // What the numbers are, said on the page and not only on hover (phones never hover); only for the numbers shown.
+  const made = [computed?.itemLevel && "Ranked item level", computed?.gearScore && "Gear Score"].filter(Boolean);
+  const notes = [
+    made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "are" : "is"} computed on this page from the game files' item levels, as Blizzard's armory no longer sends them: computed from ${computed!.slots} of 17 slots, leaving out items with no known level; not ranked until a read stores them.` : null,
+    withheld ? `Item levels are known for ${computed!.slots} of 17 slots: Ranked item level and Gear Score need at least ${MIN_KNOWN_SLOTS}, as Blizzard's armory no longer sends item levels and the game files lack some items.` : null,
+    c.itemLevel !== null && c.averageItemLevel !== null ? "Ranked item level uses Everloot's 17-slot formula; Blizzard's average item level counts what Blizzard counts." : null,
+    c.gearScore !== null ? "Gear Score is Everloot's weighted item level, not the GearScore addon's number." : null,
+    // The two read the same 17 levels, so close levels round to the same number: said, so two equal tiles do not read as a bug.
+    c.gearScore !== null && c.gearScore !== 0 && c.gearScore === c.itemLevel ? "Gear Score weighs the same 17 item levels by each slot's stat budget, so it matches the ranked item level when the gear's levels are close." : null,
+  ].filter((n): n is string => n !== null);
   // Counts in mono with tabular figures; the read age is words ("3 days ago"), so it is sans (docs/design/direction.md).
-  return (
+  return (<>
     <dl data-character-facts aria-label="At a glance" className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-card border border-line bg-panel px-4 py-3 sm:grid-cols-3 lg:grid-cols-6">
-      {items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-meta text-muted" {...(label === RANKED_ITEM_LEVEL ? { title: ARMORY_BOARDS["item-level"].lede } : {})}>{label}</dt><dd className={`${label === "Last read" ? "" : "font-mono tabular-nums "}text-lg text-fg`}>{value}</dd></div>)}
+      {items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-meta text-muted" {...(DT_TITLE[label] ? { title: DT_TITLE[label] } : {})}>{label}</dt><dd className={`${label === "Last read" ? "" : "font-mono tabular-nums "}text-lg text-fg`}>{value}</dd></div>)}
     </dl>
-  );
+    {notes.length > 0 && <p data-facts-note className="text-meta text-muted">{notes.join(" ")}</p>}
+  </>);
 }
 
 /** A board rank as a badge with its scope ("EU Normal · Item level #6 of 20,943"), linking to that board. */
@@ -68,7 +94,7 @@ export function RankBadges({ ranks }: { ranks: readonly RankBadge[] }) {
 }
 
 /**
- * The overview above the gear: a card per talent tree (the largest first and brightest) and the profession bars. With
+ * The overview below the gear: a card per talent tree (the largest first and brightest) and the profession bars. With
  * both, the spec cards sit beside the professions from a wide screen up, so neither leaves an empty band beside it;
  * the professions take two columns from small screens up. One alone fills the width. Nothing when the read brought neither.
  */
@@ -105,12 +131,11 @@ export function CharacterOverview({ character: c }: { character: ArmoryCharacter
 export function SheetSummary({ character: c }: { character: ArmoryCharacter }) {
   const stats = c.details?.statistics?.rows ?? [];
   const key = KEY_STATS.flatMap((label) => stats.filter((s) => s.label === label));
+  if (c.averageItemLevel === null && key.length === 0) return null;
   return (
-    <section aria-label="Summary" data-sheet-summary className="flex h-full flex-col gap-4 rounded-card border border-edge bg-panel p-4">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-        {c.averageItemLevel !== null && <Pair label="Blizzard's average item level">{itemLevelValue(c, c.averageItemLevel, c.averageItemLevel)}</Pair>}
-      </dl>
-      {key.length > 0 && <dl aria-label="Key stats" className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line pt-4">
+    <section aria-label="Summary" data-sheet-summary className="flex flex-col gap-4 rounded-card border border-edge bg-panel p-4">
+      {c.averageItemLevel !== null && <dl><Pair label="Blizzard's average item level">{itemLevelValue(c, c.averageItemLevel, c.averageItemLevel)}</Pair></dl>}
+      {key.length > 0 && <dl aria-label="Key stats" className={`grid grid-cols-2 gap-x-4 gap-y-3 ${c.averageItemLevel === null ? "" : "border-t border-line pt-4"}`}>
         {key.map((s) => <Pair key={s.label} label={s.label}>{s.value.toLocaleString("en-US", { maximumFractionDigits: 2 })}{s.percent ? "%" : ""}</Pair>)}
       </dl>}
     </section>
@@ -119,15 +144,18 @@ export function SheetSummary({ character: c }: { character: ArmoryCharacter }) {
 
 /**
  * The character's dungeons and raids (components/progress/DungeonsAndRaids): synced boss kills per instance, below the
- * gear sheet so the sheet stays the first thing on the page. With no kill to list it is one muted line and the link.
+ * gear sheet so the sheet stays the first thing on the page. With no kill to list it is one muted line and the link;
+ * with nothing synced it is left out, as the Progress tab already says so.
  */
 export function DungeonRaidSlot({ data, href, character }: { data: DungeonsAndRaidsData; href: string; character?: ArmoryCharacter }) {
-  if (!data.synced || data.instances.length === 0) {
+  // Nothing synced: the Progress tab says so in one line, so the page does not say it twice.
+  if (!data.synced) return null;
+  if (data.instances.length === 0) {
     // Synced kills come from the Desktop App; Blizzard's play history counts kills on its own, so the line names its
     // source and, when Blizzard lists kills, says where, rather than reading as "this character killed nothing".
     const blizzard = character ? blizzardBossKillsLine(character) : null;
     return <p data-slot="dungeon-raid-progress" className="text-meta text-muted">
-      Dungeons &amp; raids: {data.synced ? "no boss kill is recorded in this character's synced history yet" : "no boss kills synced through the Everloot Desktop App for this character"}.{" "}
+      Dungeons &amp; raids: no boss kill is recorded in this character&apos;s synced history yet.{" "}
       {blizzard && <>{blizzard}{" "}</>}
       <a href={href} className={link}>Every instance</a>
     </p>;

@@ -1,6 +1,7 @@
 import ClientCoins from "./ClientCoins";
 import type { AuctionHouse } from "@everloot/protocol";
 import Link from "@/components/Link";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import { notFound, redirect } from "next/navigation";
 import { QUALITIES } from "@kb/item-taxonomy";
 import { MARKET_RULE } from "@kb/market";
@@ -13,7 +14,7 @@ import {
 import type { Crumb } from "@/lib/jsonld";
 import { trailFor } from "@/lib/breadcrumbs";
 import {
-  AH_PATH, changesHref, crossRealmHref, findBoard, houseCounts, itemHref, itemIdParam, newestScanDay, onRuleset, percent,
+  AH_PATH, changesHref, crossRealmHref, findBoard, houseCounts, itemHref, itemIdParam, newestScanDay, noWeekMoveReason, onRuleset, percent,
   realmHref, rulesetSummaries, scanDayText, slugWords,
 } from "@/lib/auction-house";
 import { AFTER_LAUNCH, REGION_LABEL, RULESET_LABEL, inRegion, isRulesetSlug, mappedRulesets, realmRegion, realmRuleset, type RegionFilter } from "@/lib/realms";
@@ -22,8 +23,9 @@ import {
   AH_PER_PAGE, DEFAULT_SORT, activeFilters, ahHref, ahQuery, browseRows, categoryRow, categoryTree, inCategory,
   type AhQuery, type AhSort, type BrowseRow, type TreeNode,
 } from "./browse";
-import { Contribute, Facts, ItemLink, PendingRealms, RealmName, RulesetSummaryTable, Sparkline, count } from "./parts";
+import { Contribute, Facts, ItemLink, PendingRealms, RealmName, RulesetSummaryTable, ScansPaused, Sparkline, count } from "./parts";
 import { RealmHousePicker } from "./RealmHousePicker";
+import { realmDisplayName } from "./RealmName";
 import TimeAgo from "./TimeAgo";
 import Icon from "@/components/ui/Icon";
 
@@ -40,6 +42,12 @@ const WIDE_SORTS: AhSort[] = ["name", "ilvl", "req"];
 export const isPlainView = (q: AhQuery) => activeFilters(q) === 0 && !q.house && !q.region && !q.ruleset && !q.sort && q.page === 1;
 
 /** One category in the left tree, its open children under it. */
+/** A 7-day cell with no change: the dash, with its reason on hover, on keyboard focus and for screen readers. */
+function NoMove({ reason }: { reason: string | null }) {
+  if (!reason) return <span className="text-muted">—</span>;
+  return <span tabIndex={0} title={reason}><span aria-hidden="true" className="text-muted">—</span><span className="sr-only">{reason}</span></span>;
+}
+
 function TreeItem({ node, depth }: { node: TreeNode; depth: number }) {
   return (
     <li>
@@ -67,7 +75,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
   if (!q) notFound();
   // Keep numeric searches in the browse view when a region is selected, so it cannot be lost in a redirect.
   const typedId = q.q ? itemIdParam(q.q) : null;
-  if (typedId && !q.region) redirect(slug ? itemHref({ slug }, typedId) : crossRealmHref(typedId));
+  if (typedId && !q.region) redirect(slug ? itemHref({ slug }, typedId, q.house) : crossRealmHref(typedId));
 
   const path = slug ? realmHref({ slug }) : AH_PATH;
   const now = new Date();
@@ -98,10 +106,11 @@ export async function browseView({ slug, search }: { slug: string | null; search
   const withMoves = (ids: number[]) => [...new Set([...ids, ...moveIds])];
 
   let tips = new Map<number, ItemTip>();
+  let icons = new Map<number, string>();
   let names = new Map<number, string>();
   if (wide) {
     const ids = withMoves(allIds);
-    tips = (await itemArt(ids)).tips;
+    ({ tips, icons } = await itemArt(ids));
     names = await auctionNames(ids, tips, stored?.names);
   }
   const results = browseRows(rows, q, { now, name: (id) => names.get(id), levels: (id) => tips.get(id) });
@@ -110,7 +119,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
   const shown = results.slice((q.page - 1) * AH_PER_PAGE, q.page * AH_PER_PAGE);
   if (!wide) {
     const ids = withMoves(shown.map((b) => b.row.value.itemId));
-    tips = (await itemArt(ids)).tips;
+    ({ tips, icons } = await itemArt(ids));
     names = await auctionNames(ids, tips, stored?.names);
   }
 
@@ -118,11 +127,15 @@ export async function browseView({ slug, search }: { slug: string | null; search
   const pageHref = (page: number) => ahHref(path, { ...q, page });
   const strip = <ResultStrip total={results.length} noun={results.length === 1 ? "item" : "items"} page={q.page} perPage={AH_PER_PAGE} href={pageHref} label="Result pages" />;
   const board = slug ? findBoard(realmWide, slug) : null;
+  // A realm with prices, filtered to a region it is not in: the header and the body say so, not that it has none.
+  const otherRegion = slug && q.region && stored && !board && findBoard(stored.boards(null), slug) ? q.region : null;
   // Freshness: the newest public day behind the shown prices, as every Auction House page states it; on the all-realms
   // page also when the file was rebuilt, which is not a new scan.
   const newest = newestScanDay(rows);
   const rebuilt = market.dataAsOf ? Date.parse(market.dataAsOf) : null;
-  const title = realmName ?? (rulesetName ? `${rulesetName} Auction House` : "Auction House");
+  // Sentences, captions and the trail name a realm as its heading shows it ("US1 · Realm 4 PvP"), not by its recorded code.
+  const realmLabel = realmName ? realmDisplayName(realmName) : null;
+  const title = realmLabel ?? (rulesetName ? `${rulesetName} Auction House` : "Auction House");
   const trail: Crumb[] = [...trailFor(AH_PATH)!, ...(slug ? [{ name: title, path }] : [])];
   const showRealm = !slug;
 
@@ -187,7 +200,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
   const columns: Column<BrowseRow>[] = [
     {
       key: "name", header: "Item", sortable: true,
-      cell: ({ row }) => <ItemLink id={row.value.itemId} href={itemHref(row.realm, row.value.itemId)} tip={tips.get(row.value.itemId)} names={names} />,
+      cell: ({ row }) => <ItemLink id={row.value.itemId} href={itemHref(row.realm, row.value.itemId, row.house)} tip={tips.get(row.value.itemId)} icon={icons.get(row.value.itemId)} names={names} />,
     },
     ...(showRealm ? [{ key: "realm", header: "Realm", nowrap: true, cell: ({ row }: BrowseRow) => <Link prefetch={false} href={ahHref(realmHref(row.realm), { house: q.house, region: q.region })} className="text-fg-2 hover:text-fg hover:underline underline-offset-4"><RealmName name={row.realm.name} /></Link> }] : []),
     ...(showRealm ? [{ key: "region", header: "Region", nowrap: true, cell: ({ row }: BrowseRow) => REGION_LABEL[realmRegion(row.realm.name) ?? "unknown"] }] : []),
@@ -200,7 +213,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
     { key: "min", header: "Min buyout", numeric: true, sortable: true, cell: ({ row }) => <ClientCoins copper={row.value.min} /> },
     { key: "units", header: "Units", numeric: true, sortable: true, cell: ({ row }) => `${row.value.quantity.toLocaleString("en-US")}${row.value.thin ? " (thin)" : ""}` },
     ...(listings ? [{ key: "listings", header: "Listings", numeric: true, sortable: true, cell: ({ row }: BrowseRow) => row.listings?.toLocaleString("en-US") ?? <span className="text-muted">—</span> }] : []),
-    { key: "change", header: "7 days", numeric: true, sortable: true, cell: ({ move }) => (move ? <span className={move.change > 0 ? "text-accent" : "text-fg"}>{percent(move.change)}</span> : <span className="text-muted">—</span>) },
+    { key: "change", header: "7 days", numeric: true, sortable: true, cell: ({ row, move }) => (move ? <span className={move.change > 0 ? "text-accent" : "text-fg"}>{percent(move.change)}</span> : <NoMove reason={noWeekMoveReason(row, now)} />) },
     { key: "trend", header: <span className="sr-only">Trend</span>, cell: ({ row }) => <Sparkline points={row.points} now={now} /> },
   ];
   // What the URL means with no sort: the week's movers lead by change, everything else by units.
@@ -233,11 +246,18 @@ export async function browseView({ slug, search }: { slug: string | null; search
     body = <EmptyState message={`${rulesetName} opens after launch, and no realm is on ${rulesetName} yet.`} />;
   } else if (rows.length === 0 && ruleset) {
     body = <EmptyState message={`No public prices on ${rulesetName} realms${q.region ? ` in ${REGION_LABEL[q.region]}` : ""}${q.house ? ` in the ${q.house} auction house` : ""} yet: a price shows once 3 players scan the same item on one of them.`} />;
-  } else if (rows.length === 0 && slug && q.region && findBoard(stored.boards(null), slug)) {
-    // The realm has prices, just not in the region picked: say that, not that it has none.
-    body = <EmptyState message={`${realmName} is not in ${REGION_LABEL[q.region]}, so this region filter hides its prices.`} />;
+  } else if (otherRegion) {
+    // The realm has prices, just not in the region picked: say that and link them. There is nothing to scan here.
+    body = (
+      <Card>
+        <p className="text-fg-2" role="status">
+          {realmLabel} is not in {REGION_LABEL[otherRegion]}, so this region filter hides its prices.{" "}
+          <Link href={here({ region: undefined })} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Show its prices</Link>
+        </p>
+      </Card>
+    );
   } else if (rows.length === 0) {
-    const where = `${q.house ? `the ${q.house} auction house on ` : ""}${realmName ?? (q.house ? "any realm" : "")}${q.region && !realmName ? ` in ${REGION_LABEL[q.region]}` : ""}`;
+    const where = `${q.house ? `the ${q.house} auction house on ` : ""}${realmLabel ?? (q.house ? "any realm" : "")}${q.region && !realmName ? ` in ${REGION_LABEL[q.region]}` : ""}`;
     body = slug
       ? <EmptyState count={stored.agreement(slug, q.house)} message={`No public prices in ${where} yet: a price shows once 3 players scan the same item there.`} />
       : <EmptyState message={q.house
@@ -260,7 +280,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
         rowKey={({ row }) => `${row.realm.key}:${row.house}:${row.value.itemId}`}
         sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
         sortHref={(key, dir) => here({ sort: key === fallback.key && (dir === "desc") === fallback.desc ? undefined : { key: key as AhSort, desc: dir === "desc" } })}
-        meta={({ row, move }) => [showRealm ? row.realm.name : null, row.house, <ClientCoins key="price" copper={row.value.market} />, `${row.value.quantity.toLocaleString("en-US")} units`, move ? percent(move.change) : null].filter(Boolean).map((part, i) => <span key={i}>{i > 0 && " · "}{part}</span>)}
+        meta={({ row, move }) => [showRealm ? <RealmName key="realm" name={row.realm.name} /> : null, row.house, <ClientCoins key="price" copper={row.value.market} />, `${row.value.quantity.toLocaleString("en-US")} units`, move ? percent(move.change) : null].filter(Boolean).map((part, i) => <span key={i}>{i > 0 && " · "}{part}</span>)}
         empty={empty}
       />
     );
@@ -268,6 +288,8 @@ export async function browseView({ slug, search }: { slug: string | null; search
 
   return (
     <Container width="data">
+      {/* A rollup that could not be read: the edge keeps this render a minute, not its five. */}
+      <EdgeDegraded when={!stored} />
       <article>
         <DataTitle
           title={realmName ? <RealmName name={realmName} /> : title}
@@ -276,9 +298,9 @@ export async function browseView({ slug, search }: { slug: string | null; search
             <Facts items={[
               // With no prices to show, the time says when the rollup was last read, not that anything changed.
               ...(slug
-                ? [newest ? `Newest scan ${scanDayText(newest, now)}` : "No public scan yet"]
+                ? [otherRegion ? `This realm isn't in ${REGION_LABEL[otherRegion]}` : newest ? `Newest scan ${scanDayText(newest)}` : "No public scan yet"]
                 : rebuilt === null ? ["Rebuild time unrecorded"]
-                : [<>{newest ? "Rebuilt" : "Checked"} <TimeAgo at={rebuilt} renderedAt={now.getTime()} />{newest && ` · newest scan ${scanDayText(newest, now)}`}</>]),
+                : [<>{newest ? "Rebuilt" : "Checked"} <TimeAgo at={rebuilt} renderedAt={now.getTime()} />{newest && ` · newest scan ${scanDayText(newest)}`}</>]),
               ...(slug && board ? [`${count(board.reporters, "reporter")} this week`] : []),
               ...(!slug && realmsHere.length ? [count(realmsHere.length, "realm")] : []),
             ]} />
@@ -287,12 +309,14 @@ export async function browseView({ slug, search }: { slug: string | null; search
         />
         {/* Nothing above the title: the all-realms page's links sit in this row under it. */}
         {!slug && (
-          <p className="mb-3 text-sm">
-            <Link href="/tools/auctions/report" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Daily market report and share image</Link>
-            {" · "}
-            <a href="/blizzard-auctions" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Blizzard auction house data</a>
-          </p>
+          <nav aria-label="Auction House tools" className="mb-4 flex flex-wrap gap-2">
+            <a href="/blizzard-auctions" className="btn">Browse current Blizzard prices</a>
+            <Link href="/tools/auctions/report" className="btn">Community market report</Link>
+            <a href="#market-deals" className="btn">AH Ledger deals</a>
+            <a href="/tools/auctions/activity" className="btn">Auction House activity</a>
+          </nav>
         )}
+        <ScansPaused state={state} now={now} className="mb-3" />
         {slug && stored && <p className="mb-3 text-sm"><Link href={changesHref({ slug }, q.house)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Market changes this week: risers, fallers and what has no comparison yet</Link></p>}
         {!slug && state && (
           <>
@@ -304,7 +328,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
             <p className="mt-2 text-meta text-fg-2">Ruleset counts are totals across every house; the filters below do not change them.</p>
             {summaryRows.length > 0 && (
               <div className="mt-3 mb-4">
-                <RulesetSummaryTable rows={summaryRows} now={now} names={names} href={(r) => here({ ruleset: r })} />
+                <RulesetSummaryTable rows={summaryRows} names={names} href={(r) => here({ ruleset: r })} />
               </div>
             )}
           </>
@@ -349,7 +373,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
           </div>
         </div>
         <div className="mt-8 space-y-4">
-          <Contribute />
+          {!otherRegion && <Contribute />}
           <div>
             <Disclosure summary="How are market values made?">
               <p>{MARKET_RULE}</p>

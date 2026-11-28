@@ -2,7 +2,7 @@ import GuildProgressionBoard from "@/components/progression/GuildProgressionBoar
 import type { GuildProgressionRank } from "@/lib/progression";
 import Link from "@/components/Link";
 import { Card, DataTable, LinkTabs, SectionHeading, Tooltip, type Column } from "@/components/ui";
-import { ARMORY_BOARDS, ARMORY_METRICS, ARMORY_REGIONS, armoryBoardHref, armoryCharacterPath, armoryGuildPath, metricValue, regionLabel, type ArmoryMetric, type ArmoryRegion } from "@/lib/armory";
+import { ARMORY_BOARDS, ARMORY_METRICS, ARMORY_REGIONS, armoryBoardHref, GEAR_SCORE_HINT, armoryCharacterPath, armoryGuildPath, metricValue, readAt, readLine, regionLabel, type ArmoryMetric, type ArmoryRegion } from "@/lib/armory";
 import { guildDirectoryHref } from "@/lib/armory-guilds";
 import type { ArmoryBoardRow, ArmoryGuildRow } from "@/lib/armory-store";
 import { guildPath, LADDER_LINE, START_LINE, type RankedRow } from "@/lib/guilds";
@@ -52,6 +52,7 @@ export function CharacterBoards({ board, region }: { board: CharacterBoard; regi
         Characters
       </SectionHeading>
       <LinkTabs label="Character rankings" tabs={ARMORY_METRICS.map((m) => ({ label: ARMORY_BOARDS[m].title, href: hubHref(m, region), current: m === board.metric }))} />
+      {(board.metric === "item-level" || board.metric === "gear-score") && <p className="text-meta text-muted">{GEAR_SCORE_HINT}</p>}
       <div className={`grid gap-4 ${board.regions.length > 1 ? "lg:grid-cols-2" : ""}`}>
         {board.regions.map(({ region: r, rows }) => (
           <RegionBoard key={r} metric={board.metric} region={r} rows={rows}
@@ -63,14 +64,18 @@ export function CharacterBoards({ board, region }: { board: CharacterBoard; regi
 }
 
 function GuildItemLevel({ guild: g }: { guild: ArmoryGuildRow }) {
-  return g.averageItemLevel === null ? muted("Not read") : <Tooltip label={`Average item level: ${metricValue("item-level", g.averageItemLevel)}. Average of the guild members read. Read ${new Date(g.fetchedAt).toUTCString()}.`}>{metricValue("item-level", g.averageItemLevel)}</Tooltip>;
+  if (g.averageItemLevel === null) return muted("Not read");
+  const when = readAt(g.fetchedAt);
+  const value = metricValue("item-level", g.averageItemLevel);
+  const label = `Average item level ${value} across the members the armory has read${when ? ` (${when})` : `. ${readLine(g.fetchedAt)}`}.`;
+  return <Tooltip label={label}>{value}</Tooltip>;
 }
 
 const gearColumns: Column<ArmoryGuildRow>[] = [
   { key: "name", header: "Guild", cell: (g) => <Link href={armoryGuildPath(g.region, g.slug)} className={`${link} font-medium`}>{g.name}</Link> },
   { key: "where", header: "Region", nowrap: true, cell: (g) => <RegionRuleset region={g.region} ruleset={g.ruleset} /> },
   { key: "read", header: "Members read", numeric: true, cell: (g) => number(g.membersRead) },
-  { key: "il", header: <Tooltip label="Average item level of the guild members the armory has read. Item level averages the gear a character wears.">Avg item level</Tooltip>, numeric: true, cell: (g) => <GuildItemLevel guild={g} /> },
+  { key: "il", header: <Tooltip label="The average item level of the gear worn by the guild members the armory has read.">Avg item level</Tooltip>, numeric: true, cell: (g) => <GuildItemLevel guild={g} /> },
 ];
 
 const raidColumns: Column<RankedRow>[] = [
@@ -148,7 +153,7 @@ export function BestOfClass({ rows }: { rows: ArmoryBoardRow[] | null }) {
         { key: "region", header: "Region", cell: (r) => <RegionRuleset region={r.region} ruleset={r.ruleset} /> },
         { key: "value", header: <BoardMetric metric="gear-score" />, numeric: true, cell: (r) => <BoardValue row={r} metric="gear-score" top={Math.max(0, ...rows.map((r) => r.value))} /> },
       ]} rows={rows} rowKey={(r) => r.class}
-      meta={(r) => <span className="flex flex-wrap items-center gap-2"><BoardGuild row={r} /><span>{regionLabel(r.region)}</span><BoardValue row={r} metric="gear-score" top={Math.max(0, ...rows.map((r) => r.value))} /></span>}
+      meta={(r) => <span className="flex flex-wrap items-center gap-2"><BoardGuild row={r} /><span>{regionLabel(r.region)}</span><span className="ml-auto"><BoardValue row={r} metric="gear-score" top={Math.max(0, ...rows.map((r) => r.value))} /></span></span>}
       empty={<p className="p-4 text-fg-2">No Gear Score read yet.</p>} /></Card>}
   </section>;
 }
