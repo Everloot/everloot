@@ -44,18 +44,21 @@ for case in fixtures:
 
 lua.execute("""
 local E = Everloot
-local alchemy
-for _, profession in ipairs(E.ProfessionLevelingData.professions) do if profession.id == 171 then alchemy = profession end end
-local learned = {}
-for _, recipe in ipairs(alchemy.recipes) do if recipe.source.kind == "starter" then learned[recipe.id] = true end end
-for _, target in ipairs({ 125, 250 }) do
+local function checkRankRoute(id, target, expectedRankSpells)
+  local catalog
+  for _, profession in ipairs(E.ProfessionLevelingData.professions) do if profession.id == id then catalog = profession end end
+  local learned = {}
+  for _, recipe in ipairs(catalog.recipes) do if recipe.source.kind == "starter" then learned[recipe.id] = true end end
   local plan = E.ProfessionLeveling.Plan({ fromSkill = 1, trainedCap = 75, targetSkill = target, characterLevel = 60,
-    prices = {}, bags = {}, learned = learned, recipes = alchemy.recipes, rankStops = alchemy.rankStops, allowModeled = true })
-  assert(plan.reachableSkill == target and plan.status == "complete", "Alchemy stops at " .. plan.reachableSkill)
+    prices = {}, bags = {}, learned = learned, recipes = catalog.recipes, rankStops = catalog.rankStops, allowModeled = true })
+  assert(plan.reachableSkill == target and plan.status == "complete", catalog.slug .. " stops at " .. plan.reachableSkill)
   local ranks = {}
   for _, step in ipairs(plan.steps) do if step.kind == "trainRank" then ranks[#ranks + 1] = step.id end end
-  assert(table.concat(ranks, ",") == (target == 125 and "3101" or "3101,3464,11611"), "real catalog rank spell order")
+  assert(table.concat(ranks, ",") == expectedRankSpells, "real catalog rank spell order")
 end
+checkRankRoute(171, 125, "3101")
+checkRankRoute(171, 250, "3101,3464,11611")
+checkRankRoute(202, 300, "4037,4038,12656")
 """)
 
 lua.execute((addon / "modules/view_profession_leveling.lua").read_text(encoding="utf-8"))

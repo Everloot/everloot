@@ -95,7 +95,7 @@
 
 ## Preview verification
 
-The versioned catalog includes all eight crafting professions. A catalog-only Lua run with prerequisites assumed reached 300 for Alchemy, Blacksmithing, Cooking, First Aid, Leatherworking, and Tailoring. Engineering and Enchanting stop at 150 when the player needs to train a rank whose source is missing. Actual character eligibility can stop any route earlier.
+The versioned catalog includes all eight crafting professions. A catalog-only Lua run with prerequisites assumed reached 300 for Alchemy, Blacksmithing, Cooking, First Aid, Leatherworking, and Tailoring. A later check recovered Engineering Expert and Artisan training from the pinned trainer exports and verified the Engineering route through 300. Enchanting has all caps in the client tier but stops at 150 when the player needs an unsourced rank upgrade. Actual character eligibility can stop any route earlier.
 
 The Alchemy contract uses the bundled 1.60.1.71139 data and verifies 1–125 and 1–250, including the exact order of rank spells. The client API harness verifies opening the Leveling view, updating the target, changing bag quantities, and refreshing an AH plan across house changes. The website adds an opt-in character route to the public guide.
 

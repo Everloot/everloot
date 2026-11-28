@@ -175,6 +175,7 @@ def profession_ranks(db, folder, professions, quests):
     profession_by_spell = {spell: professions[key[0]] for key, spell in spells.items()}
     caps = {}
     trainer_routes = {}
+    unmarked_routes = {}
     for build in EG_BUILDS:
         rules, as_of = source_rows(folder, build, "game_rules", payload="professionCaps")
         for skill, ranks in rules.items():
@@ -186,12 +187,15 @@ def profession_ranks(db, folder, professions, quests):
         for npc, trainer in trainers.items():
             for spell, service in trainer["services"].items():
                 spell = int(spell)
+                # The client spell effect identifies the rank even when a captured trainer
+                # service does not set its step flag.
                 if (spell in profession_by_spell and service.get("skill") == profession_by_spell[spell]
-                        and service.get("step") and not service.get("bartered") and service.get("skillRank", 0) > 0):
-                    entries[spell].append((int(npc), service))
-        for spell, rows in entries.items():
+                        and not service.get("bartered") and service.get("skillRank", 0) > 0):
+                    entries[spell, bool(service.get("step"))].append((int(npc), service))
+        for (spell, marked), rows in entries.items():
+            routes = trainer_routes if marked else unmarked_routes
             skills = {s["skillRank"] for _, s in rows}
-            if len(skills) != 1 or spell in trainer_routes:
+            if len(skills) != 1 or spell in routes:
                 continue
             levels = {s["level"] for _, s in rows if s.get("level", 0) > 0}
             source = {
@@ -200,7 +204,27 @@ def profession_ranks(db, folder, professions, quests):
             }
             if len(levels) == 1:
                 source["minimumLevel"] = levels.pop()
-            trainer_routes[spell] = source
+            routes[spell] = source
+    for spell, source in unmarked_routes.items():
+        trainer_routes.setdefault(spell, source)
+    tiers = defaultdict(set)
+    for (raw,) in db.execute("SELECT raw FROM client_rows WHERE tbl = 'SkillRaceClassInfo'"):
+        row = json.loads(raw)
+        skill, tier = row.get("SkillID"), row.get("SkillTierID")
+        if skill in professions and tier:
+            tiers[skill].add(tier)
+    tier_caps = defaultdict(set)
+    for (skill, ordinal), cap in caps.items():
+        if len(tiers[skill]) == 1:
+            tier_caps[next(iter(tiers[skill])), ordinal].add(cap)
+    for skill in professions:
+        if len(tiers[skill]) != 1:
+            continue
+        tier = next(iter(tiers[skill]))
+        for ordinal in (1, 2, 3, 4):
+            known = tier_caps[tier, ordinal]
+            if (skill, ordinal) in spells and len(known) == 1:
+                caps.setdefault((skill, ordinal), next(iter(known)))
     rank_books = {3413: 16072, 7732: 16083, 7924: 16084}
     book_stats = {row["ID"]: row for row in table(db, "ItemSparse", set(rank_books.values()))}
     for spell, item in rank_books.items():

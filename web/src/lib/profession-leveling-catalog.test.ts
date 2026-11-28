@@ -17,7 +17,12 @@ describe("portable profession catalog", () => {
     expect(alchemy.coverage.missingSkillBands).toBeInstanceOf(Array);
     expect(alchemy.recipes.every(row => row.acquisitionSkill >= 1)).toBe(true);
     expect(catalog.professions).toHaveLength(8);
-    expect(catalog.professions.find(row => row.slug === "engineering")?.coverage.unsourcedRankCaps).toEqual([150, 225]);
+    const engineering = catalog.professions.find(row => row.slug === "engineering")!;
+    expect(engineering.coverage.unsourcedRankCaps).toEqual([]);
+    expect(engineering.rankStops.find(row => row.cap === 225)).toMatchObject({
+      nextCap: 300, nextSpellId: 12656, source: { npcIds: [249235], minimumSkill: 200, minimumLevel: 35 },
+    });
+    expect(catalog.professions.find(row => row.slug === "enchanting")?.coverage.unsourcedRankCaps).toEqual([150, 225]);
   });
 
   it("renders a deterministic build in both runtimes", () => {
