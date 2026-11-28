@@ -19,6 +19,9 @@ full record of every source we have used, linked or only read is
 | [Tradebook trainer observations](https://github.com/TankerALane/Tradebook/blob/a9b4187dfbd6b6845a543932f5ec8eec758cda8e/docs/research/community_trainers.json) | One trainer recipe rank used to bridge a guide gap, linked with its observation date | [MIT](https://github.com/TankerALane/Tradebook/blob/a9b4187dfbd6b6845a543932f5ec8eec758cda8e/LICENSE), copyright 2026 Decoupled Lane Studio. Numeric facts only | `web/src/lib/profession-guide-data.ts` |
 | Warcraft Wiki contributors, [Forever first aid recipes](https://warcraft.wiki.gg/wiki/Forever_first_aid_recipes), [Forever tailoring patterns](https://warcraft.wiki.gg/wiki/Forever_tailoring_patterns), and [Forever enchanting formulas](https://warcraft.wiki.gg/wiki/Forever_enchanting_formulas) | Five numeric recipe learn requirements alongside their source articles | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), adapted and joined to current client spell IDs | `web/src/lib/profession-guide-data.ts` |
 
+The portable leveling catalog carries the same credited numeric facts and per-recipe source references.
+`web/scripts/export-profession-leveling.ts` produces the web JSON and add-on Lua copies from these inputs.
+
 Tradebook notice for the selected numeric trainer observation
 
 ```text
