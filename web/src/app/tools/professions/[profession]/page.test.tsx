@@ -484,7 +484,7 @@ test("a recipe row stays within a byte budget, with every link, icon, count and 
   // Nothing is lost: the spell and item links, the icons, the counts and the files marker with its tooltip.
   expect(spellLinks(html)).toBe(all);
   // (The icons themselves: the stored-facts test above shows Earthroot's.)
-  expect(html).toMatch(/<span class="pf-q">2×<\/span><a[^>]*href="\/database\/items\/2449"[^>]*>[^<]+<\/a>/);
+  expect(html).toMatch(/<a[^>]*href="\/database\/items\/2449"[^>]*>(?:(?!<\/a>).)*<span class="pf-q">2×<\/span><span>[^<]+<\/span><\/a>/);
   expect(html).toContain('data-badge="files" title="From the game files, not yet confirmed by players"');
   expect(html).toContain('href="/tools/professions/alchemy?view=reference&amp;recipe=2329&amp;size=200#recipe-shopping"');
 });

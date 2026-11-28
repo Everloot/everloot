@@ -199,6 +199,10 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
     const vendorSellCopper = output ? tips.get(output.itemId)?.vendorSellCopper : undefined;
     return output && vendorSellCopper !== undefined ? { ...recipe, output: { ...output, vendorSellCopper } } : recipe;
   });
+  const recipeIcons = Object.fromEntries(recipes.flatMap(recipe => {
+    const icon = assets?.spellIcons?.get(recipe.id);
+    return icon && (!recipe.output || !itemIcons.has(recipe.output.itemId)) ? [[recipe.id, icon]] : [];
+  }));
   let disenchants: GuideDisenchants | undefined;
   if (disenchant && !disenchant.unreachable) {
     const yields = new Map(disenchant.yields.filter(row => row.state === "rated").map(row => [row.band.id, row.rows]));
@@ -221,7 +225,7 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
           professions={CLIENT_PROFESSIONS.map(profession => ({ path: withClassContext(professionHref(profession.slug), context), label: profession.name }))} />
         <LevelingGuide
           key={JSON.stringify([p.slug, from, to, mode, realm, house, modeled])}
-          profession={p.name} recipes={recipes} items={items} from={from} to={to} initialMode={mode}
+          profession={p.name} recipes={recipes} items={items} recipeIcons={recipeIcons} from={from} to={to} initialMode={mode}
           contextFields={context ? classContextParams(context) : undefined}
           initialRealm={realm} initialHouse={house} initialModeled={modeled}
           factionIcons={assets?.factions ? Object.fromEntries(assets.factions) : undefined}

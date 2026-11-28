@@ -13,12 +13,14 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/game-assets")>()),
   loadSiteAssets: async () => null,
   loadItemNames: async () => ({ version: "1.60.1.70707", wiki: { name: "Warcraft Wiki", url: "" }, names: new Map() }),
-  loadItemTips: async (_assets: unknown, ids: readonly number[]) => new Map(ids.map((id) => [id, {
-    name: `Tip ${id}`, color: "#1eff00", quality: "Common", icon: `https://icons.test/${id}.jpg`, lines: [`Tip line ${id}`], partial: false, why: [], label: "", level: 0, required: 0, binding: 0,
-  }])),
+  readItemTips: async (_assets: unknown, ids: readonly number[]) => ({
+    tips: new Map(),
+    icons: new Map(ids.map(id => [id, `https://icons.test/${id}.jpg`])),
+  }),
 }));
 vi.mock("next/link", () => ({
-  default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
+  default: ({ href, children, "data-item-preview": preview }: { href: string; children: ReactNode; "data-item-preview"?: string }) =>
+    <a href={href} data-item-preview={preview}>{children}</a>,
 }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
@@ -58,7 +60,7 @@ test("at 3 installs: the zone card with its herb chip and installs, the herb's z
   expect(zones).toContain('data-herb="765"');
   expect(zones).toContain('href="/database/items/765"');
   expect(zones).toContain("https://icons.test/765.jpg");
-  expect(zones).toContain("data-item-tip");
+  expect(zones).toContain("data-item-preview");
   const herbs = section(html, "herbs");
   expect(herbs).toContain("Herbs: 45, 1 gathered in a zone");
   expect(herbs).not.toContain("data-empty-state");
