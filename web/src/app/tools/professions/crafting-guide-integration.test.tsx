@@ -37,10 +37,8 @@ async function guide(initialRealm = "", initialHouse = "") {
 test("the leveling guide writes a market link the recipe card reads without errors", async () => {
   const ui = await guide();
   try {
-    for (const [label, value] of [["Realm", "Forever PvP"], ["Auction house", "Horde"]]) {
-      const select = [...ui.host.querySelectorAll("label")].find(l => l.textContent?.startsWith(label))!.querySelector("select")!;
-      await act(async () => { select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
-    }
+    const horde = [...ui.host.querySelectorAll("fieldset button")].find(button => button.textContent === "Horde") as HTMLButtonElement;
+    await act(async () => horde.click());
     const url = new URL(window.location.href);
     expect(replace).not.toHaveBeenCalled();
     const parsed = parseCraftShare(Object.fromEntries(url.searchParams));

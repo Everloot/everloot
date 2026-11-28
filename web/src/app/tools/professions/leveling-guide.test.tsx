@@ -32,19 +32,35 @@ test("updates the route and shareable URL as skill changes while keeping the las
     const details = [...host.querySelectorAll("details")].find(node => node.textContent === "Recipe details")!;
     await act(async () => { details.open = true; details.dispatchEvent(new Event("toggle")); });
     expect(host.querySelector('a[href="/database/npcs/12"]')).not.toBeNull();
-    const goal = host.querySelector<HTMLInputElement>('input[name="to"]')!;
-    const edit = async (value: string) => act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(goal, value);
-      goal.dispatchEvent(new Event("input", { bubbles: true }));
+    const input = (selector: string) => host.querySelector<HTMLInputElement>(selector)!;
+    const goal = input('input[name="to"]');
+    const start = input('input[name="from"]');
+    const currentSlider = input('[aria-label="Current skill slider"]');
+    const targetSlider = input('[aria-label="Target skill slider"]');
+    const edit = async (field: HTMLInputElement, value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await edit("");
+    await edit(goal, "");
     expect(host.textContent).toContain("Skill 1–3");
     expect(host.textContent).toContain("Enter whole skills");
-    await edit("5");
+    await edit(goal, "5");
+    expect(targetSlider.value).toBe("5");
     expect(host.textContent).toContain("3–5");
     expect(host.textContent).toContain("Recipe evidence missing");
     expect(window.location.search).toBe("?class=mage&from=1&to=5");
     expect(window.location.hash).toBe("#prof-path");
+    await edit(currentSlider, "6");
+    expect(start.value).toBe("4");
+    expect(host.textContent).toContain("Skill 4–5");
+    await edit(goal, "");
+    await edit(targetSlider, "25");
+    expect(goal.value).toBe("25");
+    expect(host.textContent).toContain("Skill 4–25");
+    await edit(targetSlider, "1");
+    expect(targetSlider.value).toBe("5");
+    expect(goal.value).toBe("5");
+    expect(window.location.search).toBe("?class=mage&from=4&to=5");
     expect(fetcher).toHaveBeenCalledTimes(1);
   } finally {
     await act(async () => root.unmount());
@@ -80,10 +96,10 @@ test("switches faction prices, labels stale quotes, and copies the current mater
     await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={recipes} items={{ 11: { name: "Peacebloom" } }} from={1} to={3} />));
     expect(host.textContent).not.toContain("Load auction prices");
     await change("Realm", "Forever PvP");
-    await change("Auction house", "Alliance");
+    await act(async () => button("Alliance").click());
     expect(host.textContent).toContain("1s 20c");
     expect(host.textContent).toContain("2026-11-24, stale");
-    await change("Auction house", "Horde");
+    await act(async () => button("Horde").click());
     expect(host.textContent).toContain("2s 80c");
     expect(host.textContent).not.toContain("1s 20c");
     expect(fetcher.mock.calls.filter(([input]) => input.includes("items=11"))).toHaveLength(2);

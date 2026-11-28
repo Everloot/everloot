@@ -222,6 +222,7 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
           profession={p.name} recipes={recipes} items={items} from={from} to={to} initialMode={mode}
           contextFields={context ? classContextParams(context) : undefined}
           initialRealm={realm} initialHouse={house} initialModeled={modeled}
+          factionIcons={assets?.factions ? Object.fromEntries(assets.factions) : undefined}
           vendor={guide.vendorBuyCopper} vendorNpcs={guide.vendorNpcIds} disenchants={disenchants} rankStops={guide.rankStops}
         />
         <Disclosure summary="Guide sources">
