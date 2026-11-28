@@ -835,6 +835,8 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 
 ## [0.3.34] - 2026-11-28
 
+Release channel: Alpha
+
 A compact tracker below the minimap shows individual profession cooldowns across the characters you play on this installation.
 
 ### Added
