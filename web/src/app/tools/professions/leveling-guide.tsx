@@ -113,16 +113,68 @@ function GuideDetails({ label, source, children }: { label: string; source?: str
   </details>;
 }
 
-type StepProps = { step: GuideStep; recipe?: ProfessionGuideRecipe; items: Items; exclude: () => void };
+type StepGroup = Pick<GuideStep, "fromSkill" | "toSkill" | "plannedCrafts" | "expectedCopper"> & {
+  kind: "step";
+  phases: [GuideStep, ...GuideStep[]];
+};
+type RouteRow = StepGroup | { kind: "gap"; fromSkill: number; toSkill: number };
 
-function StepDetails({ step, recipe, items, exclude }: StepProps) {
+function routeRows(steps: readonly GuideStep[], gaps: readonly { fromSkill: number; toSkill: number }[], rankStops: readonly ProfessionRankStop[]): RouteRow[] {
+  const caps = new Set(rankStops.map(stop => stop.cap));
+  const rows: RouteRow[] = [];
+  const ordered = [...steps.map(row => ({ kind: "step" as const, row })), ...gaps.map(row => ({ kind: "gap" as const, row }))]
+    .sort((a, b) => a.row.fromSkill - b.row.fromSkill);
+  for (const { kind, row } of ordered) {
+    if (kind === "gap") {
+      rows.push({ ...row, kind: "gap" });
+      continue;
+    }
+    const previous = rows.at(-1);
+    if (previous?.kind === "step" && previous.toSkill === row.fromSkill
+        && previous.phases[0].recipeId === row.recipeId && !caps.has(row.fromSkill)) {
+      previous.toSkill = row.toSkill;
+      previous.plannedCrafts += row.plannedCrafts;
+      previous.expectedCopper = previous.expectedCopper === null || row.expectedCopper === null
+        ? null : previous.expectedCopper + row.expectedCopper;
+      previous.phases.push(row);
+    } else {
+      rows.push({ kind: "step", fromSkill: row.fromSkill, toSkill: row.toSkill, plannedCrafts: row.plannedCrafts,
+        expectedCopper: row.expectedCopper, phases: [row] });
+    }
+  }
+  return rows;
+}
+
+type StepProps = { group: StepGroup; recipe?: ProfessionGuideRecipe; items: Items; exclude: () => void };
+
+function PhaseDetails({ step }: { step: GuideStep }) {
+  return <>
+    {step.probabilistic && <p>Average {count(step.expectedCrafts)} crafts. Actual skill gains vary.</p>}
+    {step.evidence === "modeled" && <p>Estimated skill-up chance.</p>}
+    {step.alternatives.length > 0 && <>
+      <p>Other recipes for this range</p>
+      <ul className="ml-4 list-disc">
+        {step.alternatives.map(option => <li key={option.recipeId}>
+          {option.plannedCrafts} × {option.recipeName}
+          {option.expectedCopper !== null && ` · ${money(option.expectedCopper)}`}
+          {option.probabilistic && " · estimated crafts"}
+        </li>)}
+      </ul>
+    </>}
+  </>;
+}
+
+function StepDetails({ group, recipe, items, exclude }: StepProps) {
+  const [step] = group.phases;
+  const output = recipe?.output;
+  const outputQuantity = output?.minimum != null && output.maximum != null
+    ? output.minimum === output.maximum ? String(output.minimum) : `${output.minimum}–${output.maximum}`
+    : null;
   return <div className="space-y-2 text-meta text-fg-2">
-      {step.probabilistic && <p className="text-meta text-fg-2">Average {count(step.expectedCrafts)} crafts. Actual skill gains vary.</p>}
-      {step.evidence === "modeled" && <p className="text-meta text-fg-2">Estimated skill-up chance.</p>}
       {recipe && <p className="text-meta text-fg-2"><StepSource recipe={recipe} items={items} />
         {step.trainingCopper !== undefined && ` · Training ${step.trainingCopper === null ? "price unrecorded" : money(step.trainingCopper)}`}
       </p>}
-      {recipe?.output && <p>Produces <GuideItem id={recipe.output.itemId} items={items} />.</p>}
+      {output && <p>Produces {outputQuantity && `${outputQuantity} × `}<GuideItem id={output.itemId} items={items} />{outputQuantity && " per craft"}.</p>}
       {Boolean(recipe?.reagents.length) && <p>Materials per craft {recipe?.reagents.map(({ itemId, count }, index) =>
         <Fragment key={itemId}>{index > 0 && ", "}<GuideItem id={itemId} count={count} items={items} /></Fragment>)}</p>}
       {recipe?.focusId && <p className="text-meta text-fg-2">Requires a crafting station. Check the recipe before traveling.</p>}
@@ -130,34 +182,36 @@ function StepDetails({ step, recipe, items, exclude }: StepProps) {
         <Fragment key={id}>{index > 0 && ", "}<GuideItem id={id} items={items} fallback={`Tool ${id}`} /></Fragment>)}</p>}
       {Boolean(recipe?.unlockReagents?.length) && <p className="text-meta text-fg-2">One-time unlock materials: {recipe?.unlockReagents?.map(({ itemId, count }, index) =>
         <Fragment key={itemId}>{index > 0 && ", "}<GuideItem id={itemId} count={count} items={items} /></Fragment>)}</p>}
-      {step.alternatives.length > 0 && <>
-        <p>Other recipes for this range</p>
-        <ul className="ml-4 list-disc">
-          {step.alternatives.map(option => <li key={option.recipeId}>
-            {option.plannedCrafts} × {option.recipeName}
-            {option.expectedCopper !== null && ` · ${money(option.expectedCopper)}`}
-            {option.probabilistic && " · estimated crafts"}
-          </li>)}
-        </ul>
+      {group.phases.length === 1 ? <PhaseDetails step={step} /> : <ul className="space-y-2">
+        {group.phases.map(phase => <li key={phase.fromSkill} className="border-l border-line pl-2">
+          <p className="font-medium text-fg">Skill {phase.fromSkill}–{phase.toSkill} · {phase.plannedCrafts} {phase.plannedCrafts === 1 ? "craft" : "crafts"}</p>
+          <PhaseDetails step={phase} />
+        </li>)}
+      </ul>}
+      {group.phases.some(phase => phase.alternatives.length > 0) &&
         <button type="button" className="btn mt-2" onClick={exclude}>Skip {step.recipeName} and replan</button>
-      </>}
+      }
   </div>;
 }
 
 function StepRow({ stops, icon, ...props }: StepProps & { stops: readonly ProfessionRankStop[]; icon?: string }) {
-  const { step, recipe } = props;
-  const artwork = (recipe?.output && props.items[recipe.output.itemId]?.icon) || icon;
+  const { group, recipe, items } = props;
+  const [step] = group.phases;
+  const outputId = recipe?.output?.itemId;
+  const output = outputId ? items[outputId] : undefined;
   return <li className="grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1 border-b border-line py-2 last:border-b-0 sm:grid-cols-[4.75rem_minmax(0,1fr)_auto] sm:gap-x-3">
-    <span className="font-mono text-cell tabular-nums text-fg-2">{step.fromSkill}–{step.toSkill}</span>
+    <span className="font-mono text-cell tabular-nums text-fg-2">{group.fromSkill}–{group.toSkill}</span>
     <div className="flex min-w-0 items-start gap-2">
-      {artwork && <GameIcon src={artwork} size={28} />}
+      {outputId && output?.icon ? <Link className="shrink-0 rounded-sm" href={`/database/items/${outputId}`}
+        aria-label={output.name} data-item-preview={output.name}><GameIcon src={output.icon} size={28} /></Link>
+        : icon && <GameIcon src={icon} size={28} />}
       <div className="min-w-0 break-words">
-        <p className="font-medium text-fg"><span className="whitespace-nowrap font-mono text-cell tabular-nums text-fg-2">{step.plannedCrafts} ×</span> <Link className="underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/database/spells/${step.recipeId}`}>{step.recipeName}</Link></p>
+        <p className="font-medium text-fg"><span className="whitespace-nowrap font-mono text-cell tabular-nums text-fg-2">{group.plannedCrafts} ×</span> <Link className="underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/database/spells/${step.recipeId}`}>{step.recipeName}</Link></p>
         <GuideDetails label="Recipe details" source={recipe && SOURCES[recipe.source.kind]}><StepDetails {...props} /></GuideDetails>
         {stops.map(stop => <RankStop key={stop.cap} stop={stop} items={props.items} during />)}
       </div>
     </div>
-    {step.expectedCopper !== null && <span className="col-start-2 font-mono text-cell tabular-nums text-fg-2 sm:col-start-auto sm:text-right">{money(step.expectedCopper)}</span>}
+    {group.expectedCopper !== null && <span className="col-start-2 font-mono text-cell tabular-nums text-fg-2 sm:col-start-auto sm:text-right">{money(group.expectedCopper)}</span>}
   </li>;
 }
 
@@ -250,8 +304,7 @@ export default function LevelingGuide({
   const pricedSteps = plan.steps.filter(step => step.expectedCopper !== null).length;
   const trainingStops = rankStops.filter(stop => stop.cap >= range.fromSkill && stop.cap < range.toSkill);
   const skillSpan = validRange.toSkill - validRange.fromSkill;
-  const rows = [...plan.steps.map(step => ({ ...step, kind: "step" as const })), ...plan.gaps.map(gap => ({ ...gap, kind: "gap" as const }))]
-    .sort((a, b) => a.fromSkill - b.fromSkill);
+  const rows = routeRows(plan.steps, plan.gaps, trainingStops);
   return <section aria-labelledby="prof-path" className="space-y-4">
     <h2 id="prof-path" className="sr-only">{profession} leveling guide</h2>
     <Card padding="custom" className="px-3 pt-2 sm:px-4">
@@ -335,9 +388,10 @@ export default function LevelingGuide({
               <p><span className="mr-3 font-mono tabular-nums">{step.fromSkill}–{step.toSkill}</span> Recipe evidence missing</p>
               {stops.map(stop => <RankStop key={stop.cap} stop={stop} items={items} />)}
             </li>;
+            const { recipeId } = step.phases[0];
             return <Fragment key={step.fromSkill}>
               {stops.filter(stop => stop.cap === step.fromSkill).map(stop => <li key={stop.cap} className="border-b border-line py-3"><RankStop stop={stop} items={items} /></li>)}
-              <StepRow step={step} recipe={byId.get(step.recipeId)} icon={recipeIcons?.[step.recipeId]} items={items} stops={stops.filter(stop => stop.cap > step.fromSkill)} exclude={() => setExcluded(previous => [...previous, step.recipeId])} />
+              <StepRow group={step} recipe={byId.get(recipeId)} icon={recipeIcons?.[recipeId]} items={items} stops={stops.filter(stop => stop.cap > step.fromSkill)} exclude={() => setExcluded(previous => [...previous, recipeId])} />
             </Fragment>;
           })}
         </ol>
