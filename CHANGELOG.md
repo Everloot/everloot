@@ -16,6 +16,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Added
 
+- Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
+- Addon: the Professions Leveling screen uses your current skill, known recipes, faction standing, and bags to build a route and send the remaining purchases to Shopping.
 - Site: Auction House Activity opens your Everloot sales ledger locally for the same cycles and links from profession recipes and auction item pages. Market timing by item shows AH Ledger asking-price windows and scan coverage.
 - Site: all Forever professions have leveling or gathering guides. Crafting guides plan recipes, training stops and a copyable shopping list for your skill range, with optional auction prices. Gathering guides show sourced trainers, zones and materials.
 - Site: guild pages link each class count to the roster filtered by class, show the spread of item levels read, and say when rank names are not public; /guilds shows active region and ruleset filters as chips on a phone; the raid planner has a shorter banner and suggests the class that would bring the most missing buffs and debuffs; talent trees say what the next locked row needs, show a tree's role where a class's trees differ, and explain what Save does (#1687).
@@ -324,7 +326,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Web profession pages plan an individual recipe, and Desktop Market explains how to verify its price file in WoW.
 - Desktop: Market keeps price refreshes tied to the selected game installation and shows the age of saved full scans.
 - Site: auction and recipe links keep the chosen market. Compare Blackwater prices, value a bag or bank, filter dungeons by level, and save or share a Legacy plan.
-- Addon: use `/everloot bagcheck` to copy counts from your bags or open bank into the Inventory Value tool when Local inventory snapshots is enabled.
 
 ### Changed
 
@@ -342,6 +343,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: profession routes surface the next steps sooner on phones, show recipe artwork and learning sources inline, and give gathering tools the same item previews as crafting materials. Consecutive crafts of the same recipe share a row while its skill bands remain in the details.
 
 ### Fixed
+- Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
 - Site: realm item price pages load again instead of erroring (they read `?house=` while built as kept pages); a test stops any page from doing both (#1693).
 - Site: realm price pages name a CAMWOW realm as their heading does; a zone's quest table with no agreed NPC is captioned as reported quests; the talent hint reads "Next row: 5 more points in Balance"; rankings tables name their first column Class, Race or Faction; guild class links land on the roster; /guilds shows the newest read day on a phone; an object's items per loot window says stacks are counted (#1694).
 - Site: the guild directory's date column is "Newest read", the latest read of the roster or any member, and its note says why it can be newer than the guild page's Roster read (#1685).
@@ -834,6 +836,22 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 - Refreshes shared dungeon progress for in-game tooltips and syncs boss kills for linked characters. Older sites and sites with Dungeon Progress turned off can still acknowledge boss kills.
 - The Characters page shows how many titles each keyed character is missing, with links to the site's collections tool and, for a linked character, its page, and a Linked characters panel with the characters you linked, the last private sync and the last link or sync problem.
 - Refreshes the disenchant results once a day into the game's price file and keeps the last good copy when a fetch fails.
+
+## [0.3.34] - 2026-11-28
+
+Release channel: Alpha
+
+A compact tracker below the minimap shows individual profession cooldowns across the characters you play on this installation.
+
+### Added
+
+- Click the tracker to expand active timers. It shows each observed recipe separately, including different transmutes. Open a profession window on a character to discover additional cooldown recipes.
+- Drag the tracker to move it. Use Tracker in Everloot's Professions view to show or hide it. Timers, position and visibility are saved locally.
+- Use `/everloot bagcheck` to copy counts from your bags or open bank into the Inventory Value tool when Local inventory snapshots is enabled.
+- In the profession window, move or hide the profit list and see a shorter recipe summary with your paid AH sales over the last 24 hours. Click Details for the price breakdown. Add to shopping list previews what you still need before saving.
+- When a merchant is open, item tooltips show what the vendor pays and estimated AH proceeds after the cut. If the AH quote is stale or missing, the vendor payout still appears.
+
+Works with WoW: Forever 1.60.1. Live verification of this exact archive is pending.
 
 ## [0.3.33] - 2026-11-28
 

@@ -743,7 +743,7 @@ T.SetMode('shop')
 local shop = T.panel.shop
 assert(shop.sourceButton.shown and shop.sourceButton.text == 'Source: manual list')
 shop.sourceButton.scripts.OnClick()
-assert(S.source == 'plan' and shop.empty.shown and shop.empty.text:find('Add materials', 1, true), shop.empty.text)
+assert(S.source == 'plan' and shop.empty.shown and shop.empty.text:find('Add to shopping list', 1, true), shop.empty.text)
 assert(not shop.itemBox.shown and not shop.wantBox.shown and not shop.maxBox.shown and not shop.deleteButton.shown)
 shop.needButton.scripts.OnClick()
 assert(S.message:find('No recipe plan', 1, true), S.message)

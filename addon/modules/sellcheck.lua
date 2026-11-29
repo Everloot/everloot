@@ -48,7 +48,7 @@ function S.Verdict(c)
 
   if vendor and net <= vendor then
     out.level = "vendor"
-    say("Everloot: a vendor pays more", RED)
+    say(net == vendor and "Everloot: a vendor pays the same" or "Everloot: a vendor pays more", RED)
     say(string.format("This sale brings in %s%s after the house's %s cut. A vendor pays %s now.",
       money(net), forAll, percent(cut), money(vendor)))
     if deposit > 0 then say("If it does not sell, you also lose the " .. money(deposit) .. " deposit.") end
@@ -59,8 +59,8 @@ function S.Verdict(c)
       percent(cut), money(net - vendor), forAll, money(deposit)))
   elseif vendor and whole(c.marketUnit) and math.floor(c.marketUnit * quantity * (1 - cut)) <= vendor then
     out.level = "market"
-    say("Everloot: this house pays less than a vendor", AMBER)
-    say(string.format("This house's market value is %s each (%s). After the cut that is under the vendor's %s each, so it may not sell at your price.",
+    say("Everloot: market proceeds do not beat a vendor", AMBER)
+    say(string.format("This house's market value is %s each (%s). After the cut that is at or below the vendor's %s each, so it may not sell at your price.",
       money(c.marketUnit), c.marketSource or "market value", money(c.vendorUnit)))
   end
 

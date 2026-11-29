@@ -268,7 +268,7 @@ local LEGACY_TIP = "no community price: the price file is from before houses wer
 --- The tooltip and the chat command show the same lines, so they always agree. `text` is plain, for chat; a line
 --- holding one amount also has `left` (its label) and `right` (the amount in coin icons, or a word when there is
 --- none) for the tooltip's two columns, and a long warning has `wrap`.
-local function priceLines(realm, itemId)
+local function priceLines(realm, itemId, atMerchant)
   local out = {}
   local function add(text, color, left, right, wrap)
     out[#out + 1] = { text = text, r = color[1], g = color[2], b = color[3], left = left, right = right, wrap = wrap, compact = color == WARN }
@@ -316,7 +316,7 @@ local function priceLines(realm, itemId)
       own.house and "" or " · house not recorded"), META)
   end
   -- The game's own vendor price, for comparison beside an auction price; by itself it is no reason for these lines.
-  if #out > 0 then
+  if #out > 0 and not atMerchant then
     local sell = vendorPrice(itemId)
     if sell and sell > 0 then
       add("Vendor " .. E.Coins(sell) .. " · per unit", LABEL, "Vendor", coinIcons(sell))
@@ -510,6 +510,22 @@ end
 -- The crest's diamond, cut from media/crest.tga (128px), drawn inline before the name.
 local TOOLTIP_HEADER = "|TInterface\\AddOns\\Everloot\\media\\crest:14:14:0:0:128:128:36:92:36:92|t Everloot"
 
+local function merchantPrices(realm, itemId)
+  local function row(label, amount, missing)
+    return { left = label, right = amount and coinIcons(amount) or quiet(missing),
+      text = label .. ": " .. (amount and E.Coins(amount) or missing), r = LABEL[1], g = LABEL[2], b = LABEL[3] }
+  end
+  local sell = vendorPrice(itemId)
+  local vendor = row("Vendor pays", sell and sell > 0 and sell or nil, sell == 0 and "no sell price" or "unavailable")
+  local house = E:MarketHouse()
+  local cut = house and E.SellCheck and E.SellCheck.Cut(house)
+  local value, current
+  if cut and E.Disenchant and E.Disenchant.Price then value, current = E.Disenchant.Price(realm, itemId) end
+  local net = current and value and value > 0 and math.floor(value * (1 - cut)) or nil
+  local label = cut and string.format("AH est. after %d%% cut", math.floor(cut * 100 + 0.5)) or "AH estimate"
+  return vendor, row(label, net, house and "no recent quote" or "auction house unknown")
+end
+
 local function addLines(tooltip, itemId)
   local mode = type(EverlootDB) == "table" and EverlootDB.tooltip or "full"
   if mode == "off" then return end
@@ -517,12 +533,13 @@ local function addLines(tooltip, itemId)
   -- Without the file the tooltip stays quiet, so the first item tooltip says once per install, in chat, where
   -- community prices come from. A line in every tooltip would repeat it forever to players who never install the app.
   local market, history, sources = E.TooltipShows("tooltipMarket"), E.TooltipShows("tooltipHistory"), E.TooltipShows("tooltipSources")
+  local atMerchant = market and MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()
   if market and type(EverlootPricesDB) ~= "table" and not EverlootDB.priceFileHint then
     EverlootDB.priceFileHint = true
     print("Everloot: community prices in item tooltips come from the Everloot Desktop App (everloot.app/addon), which writes them into the game; until then tooltips show only your own auction scans. /everloot price [item] says what Everloot has for an item.")
   end
   local lines, entry
-  if market then lines, entry = priceLines(realm, itemId) else lines, entry = {}, communityFor(realm) end
+  if market then lines, entry = priceLines(realm, itemId, atMerchant) else lines, entry = {}, communityFor(realm) end
   if mode == "compact" then
     local compact = {}
     for _, line in ipairs(lines) do if line.compact then compact[#compact + 1] = line end end
@@ -530,6 +547,11 @@ local function addLines(tooltip, itemId)
     history, sources = false, false
   end
   local priced = #lines
+  if atMerchant then
+    local vendor, ah = merchantPrices(realm, itemId)
+    table.insert(lines, 1, ah)
+    table.insert(lines, 1, vendor)
+  end
   if history then
     for _, line in ipairs(historyLines(realm, itemId)) do lines[#lines + 1] = line end
   end

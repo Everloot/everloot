@@ -42,7 +42,7 @@ local SHOP_COLUMNS = { { "name", 0, 156 }, { "want", 160, 38 }, { "max", 203, 67
 local MODE_WIDTH = 94
 local SHOP_HELP = "Item: a name, an id or shift-click. Want: how many. Max each: like 1g 50s, blank for no limit."
 local SHOP_EMPTY = "Nothing on this list yet. Add an item above, or a recipe's reagents from the Professions tab of the Everloot window."
-local PLAN_EMPTY = "No recipe plan for this character yet. In the profession window, choose a craft count and press Add materials."
+local PLAN_EMPTY = "No recipe plan yet. In the profession window, choose a craft count and press Add to shopping list."
 local PLAN_UNKNOWN = "Nothing to list: the planned recipes' reagents are not all known."
 local SOURCE_MANUAL, SOURCE_PLAN = "Source: manual list", "Source: recipe plans"
 local MANUAL_HEADS = { want = "Want", max = "Max each", decision = "Market vs cap" }

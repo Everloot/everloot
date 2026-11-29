@@ -660,6 +660,31 @@ assert(rows[1].right:find('CAMWOW US1 Realm 4|r |cffff4c4cPvP|r', 1, true) and w
 GetRealmName = savedRealm
 EverlootDB.lastScans['CAMWOW US1 Realm 4 PvP'] = nil
 """)
+lua.execute("""
+local E = Everloot
+local previousDisenchant, previousSellCheck, previousItemAPI = E.Disenchant, E.SellCheck, C_Item
+local current = true
+E.Disenchant = { Price = function(_, id) if id == 2589 then return 100, current end end, Lines = function() return {} end }
+E.SellCheck = { Cut = function() return 0.05 end }
+C_Item = { GetItemInfo = function() return 'Linen Cloth', '', 1, 5, 0, '', '', 20, '', 132889, 13 end }
+MerchantFrame = { IsShown = function() return true end }
+EverlootDB.tooltip = 'compact'
+local rows = nativeTooltipFor(2589)
+local vendor, ah = labelled(rows, 'Vendor pays'), labelled(rows, 'AH est. after 5% cut')
+assert(vendor and ah, 'compact merchant hover shows both payouts')
+assert(coinsOf(vendor.right) == '13c' and coinsOf(ah.right) == '95c')
+assert(not labelled(rows, 'Vendor'), 'one vendor amount on a merchant hover')
+current = false
+rows = nativeTooltipFor(2589)
+assert(coinsOf(labelled(rows, 'Vendor pays').right) == '13c')
+assert(wordOf(labelled(rows, 'AH est. after 5% cut').right) == 'no recent quote')
+EverlootDB.tooltip = 'off'
+assert(not labelled(nativeTooltipFor(2589), 'Vendor pays'), 'the off setting still hides the comparison')
+EverlootDB.tooltip = 'full'
+MerchantFrame = nil
+E.Disenchant, E.SellCheck, C_Item = previousDisenchant, previousSellCheck, previousItemAPI
+assert(not labelled(nativeTooltipFor(2589), 'Vendor pays'), 'ordinary hovers keep the existing display')
+""")
 lua.execute((Path(__file__).parent / "fixtures" / "EverlootPrices.lua").read_text(encoding="utf-8"))
 lua.execute("Everloot:ResetPrices()")
 
