@@ -32,7 +32,9 @@ test("updates the route and shareable URL as skill changes while keeping the las
     expect(host.textContent).not.toContain("Copy for Everloot");
     expect(host.textContent).not.toContain("Plan route");
     expect(host.querySelector('a[href="/database/npcs/12"]')).toBeNull();
-    const details = [...host.querySelectorAll("details")].find(node => node.textContent === "Recipe details")!;
+    const details = [...host.querySelectorAll("details")].find(node => node.querySelector("summary")?.textContent?.startsWith("Recipe details"))!;
+    expect(details.querySelector("summary")?.textContent).toContain("Trainer");
+    expect(details.closest("li")?.querySelector("img")?.getAttribute("src")).toBe("/practice-potion.webp");
     await act(async () => { details.open = true; details.dispatchEvent(new Event("toggle")); });
     expect(host.querySelector('a[href="/database/npcs/12"]')).not.toBeNull();
     expect(details.querySelector('a[href="/database/items/13"] img')?.getAttribute("src")).toBe("/practice-potion.webp");
@@ -115,6 +117,38 @@ test("switches faction prices, labels stale quotes, and copies the current mater
     window.localStorage.clear();
     window.history.replaceState(null, "", "/");
     Reflect.deleteProperty(navigator, "clipboard");
+    vi.unstubAllGlobals();
+  }
+});
+
+test("shows a continuous recipe once while preserving its skill bands, output and shopping total", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ houses: {} })));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const potion: ProfessionGuideRecipe = { ...recipes[0]!, windows: [
+    { fromSkill: 1, toSkill: 3, points: 1, chance: 1, evidence: "observed" },
+    { fromSkill: 3, toSkill: 5, points: 1, chance: 0.5, evidence: "modeled" },
+  ] };
+  try {
+    await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={[potion]} from={1} to={5}
+      items={{ 11: { name: "Peacebloom" }, 13: { name: "Practice Potion", icon: "/potion.webp" } }} vendor={{ 11: 10 }} />));
+    const craftLinks = host.querySelectorAll('a[href="/database/spells/10"]');
+    expect(craftLinks).toHaveLength(1);
+    const row = craftLinks[0]!.closest("li")!;
+    expect(row.textContent).toContain("1–5");
+    expect(row.textContent).toContain("6 × Practice Potion");
+    expect(row.textContent).toContain("1s 20c");
+    expect(row.querySelector('a[href="/database/items/13"] img')?.getAttribute("src")).toBe("/potion.webp");
+    expect(host.querySelector("#shopping-list")?.textContent).toContain("12 × Peacebloom");
+    const details = row.querySelector("details")!;
+    await act(async () => { details.open = true; details.dispatchEvent(new Event("toggle")); });
+    expect(details.textContent).toContain("Skill 1–3 · 2 crafts");
+    expect(details.textContent).toContain("Skill 3–5 · 4 crafts");
+    expect(details.textContent).toContain("Produces 1 × Practice Potion per craft.");
+  } finally {
+    await act(async () => root.unmount());
+    window.history.replaceState(null, "", "/");
     vi.unstubAllGlobals();
   }
 });

@@ -338,6 +338,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: Glint uses Jovian's illustrated, top-hatted companion in place of the raven, with matching happy and disappointed expressions, transparent edges and gentle motion that respects reduced-motion settings.
 - Site: the census race and class tables use WoW class colours, with a stronger shade for higher counts. The sample limits and counting method are easier to find.
 - Site: crafting guides show faction emblems and filter auction realms by available prices. Drag either skill handle or enter exact values to update the plan. Shopping lists and recipe details show the original item icons, with matching artwork in the hover cards.
+- Site: profession routes surface the next steps sooner on phones, show recipe artwork and learning sources inline, and give gathering tools the same item previews as crafting materials. Consecutive crafts of the same recipe share a row while its skill bands remain in the details.
 
 ### Fixed
 - Site: realm item price pages load again instead of erroring (they read `?house=` while built as kept pages); a test stops any page from doing both (#1693).

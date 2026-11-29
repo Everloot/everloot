@@ -3,13 +3,12 @@ import { agreedObjectNames, type SkillRange } from "@kb/object-spawns";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import EntityLink from "@/components/EntityLink";
 import GameIcon from "@/components/game/GameIcon";
-import ItemTip from "@/components/game/ItemTip";
 import { Badge, Card, Container, Contribute, DataTable, EmptyState, Field, PageHeader, SectionHeading, type Column } from "@/components/ui";
 import { trailFor } from "@/lib/breadcrumbs";
 import { dataAgeLabel } from "@/lib/data-age";
 import { HERB_IDS, killZones, nodeGatheringZones, professionTrainers } from "@/lib/farming";
 import { GATHERING_RANKS, gatheringRank, reportedTrainerRanks, type GatheringSearch } from "@/lib/gathering-guide";
-import { loadItemTips, loadSiteAssets } from "@/lib/game-assets";
+import { loadSiteAssets, readItemTips } from "@/lib/game-assets";
 import { loadListNames } from "@/lib/item-view";
 import { shownItemName } from "@/lib/items";
 import { loadProfessions } from "@/lib/profession-store";
@@ -21,10 +20,18 @@ import { npcRows } from "@/lib/world-lists";
 import { pinLink } from "@/lib/world-map";
 import { publicZones, zoneHref, zoneMapHref, type ZoneSummary } from "@/lib/zones";
 import { LINK, MapName, ShowOnMap } from "../../../../database/entity";
+import ProfessionItemLink from "../../item-link";
 
 const HERBS = new Set(HERB_IDS);
 const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 const RULE = <Badge tone="neutral">3 installs</Badge>;
+const GEAR = {
+  herbalism: null,
+  mining: [2901, "Mining Pick"],
+  skinning: [7005, "Skinning Knife"],
+  fishing: [6256, "Fishing Pole"],
+} as const;
+const FISHING_BOOK = 16083;
 
 const INFO = {
   herbalism: {
@@ -149,15 +156,15 @@ export default async function GatheringGuide({ profession: p, searchParams = {},
     }
   }
   const index = [...itemZones].sort(([a], [b]) => a - b).map(([itemId, zones]) => ({ itemId, zones }));
-  const ids = [...new Set([...itemZones.keys(), ...skinned.flatMap((row) => row.itemIds)])].filter(shown.showsTip);
-  const tips = await loadItemTips(ids.length ? assets : null, ids);
-  const materialName = (id: number) => shownItemName(id, shown.agreed, shown.matched?.names, tips.get(id))?.name ?? `Item ${id}`;
+  const gear = GEAR[slug];
+  const ids = [...new Set([
+    ...itemZones.keys(), ...skinned.flatMap((row) => row.itemIds), ...(gear ? [gear[0]] : []), ...(fishing ? [FISHING_BOOK] : []),
+  ])].filter(shown.showsTip);
+  const { tips, icons: itemIcons } = await readItemTips(ids.length ? assets : null, ids);
+  const materialName = (id: number) => shownItemName(id, shown.agreed, shown.matched?.names, tips.get(id))?.name;
   const Material = ({ id }: { id: number }) => (
     <span data-herb={slug === "herbalism" ? id : undefined} className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-line px-2.5 text-cell">
-      {!tips.get(id)?.icon && <span aria-hidden="true" className="h-[18px] w-[18px] shrink-0 rounded-sm border border-line" />}
-      <ItemTip tip={tips.get(id)} size={18}>
-        <Link href={`/database/items/${id}`} className={LINK} prefetch={false}>{materialName(id)}</Link>
-      </ItemTip>
+      <ProfessionItemLink id={id} name={materialName(id) ?? `Item ${id}`} icon={itemIcons.get(id)} />
     </span>
   );
   const ZoneLink = ({ zone }: { zone: ZoneSummary }) => <Link href={zoneHref(zone.mapId, zone.name)} className={LINK} prefetch={false}>{zone.name}</Link>;
@@ -196,9 +203,7 @@ export default async function GatheringGuide({ profession: p, searchParams = {},
         <SectionHeading id="gather-next-heading" as="h2">Where to go next</SectionHeading>
         <Card className="space-y-3">
           <p className="max-w-prose text-cell text-fg-2">{info.start}</p>
-          {slug === "mining" && <EntityLink kind="item" id={2901} name="Mining Pick" />}
-          {skinning && <EntityLink kind="item" id={7005} name="Skinning Knife" />}
-          {fishing && <EntityLink kind="item" id={6256} name="Fishing Pole" />}
+          {gear && <ProfessionItemLink id={gear[0]} name={materialName(gear[0]) ?? gear[1]} icon={itemIcons.get(gear[0])} />}
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
             <Link href="#zones" className={LINK}>Browse zones</Link>
             <Link href="#trainers" className={LINK}>Find a trainer</Link>
@@ -284,7 +289,7 @@ export default async function GatheringGuide({ profession: p, searchParams = {},
         <ol className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label={`${p.name} training ranks`}>
           {GATHERING_RANKS.map(({ title, cap }) => <li className="rounded-control border border-line p-3" key={cap}>
             <p className="text-cell font-semibold text-fg">{title} <span className="text-meta font-normal text-fg-2">· Cap {cap}</span></p>
-            {fishing && title === "Expert" ? <p className="mt-1 text-cell text-fg-2">Buy <a className={LINK} href="https://www.wowhead.com/forever/item=16083/expert-fishing-the-bass-and-you">The Bass and You</a> in Booty Bay.</p>
+            {fishing && title === "Expert" ? <p className="mt-1 text-cell text-fg-2">Buy <ProfessionItemLink id={FISHING_BOOK} name={materialName(FISHING_BOOK) ?? "The Bass and You"} icon={itemIcons.get(FISHING_BOOK)} /> in Booty Bay.</p>
               : fishing && title === "Artisan" ? <p className="mt-1 text-cell text-fg-2">Complete <a className={LINK} href="https://www.wowhead.com/forever/quest=6607/nat-pagle-angler-extreme">Nat Pagle, Angler Extreme</a> in Dustwallow Marsh.</p>
               : <p className="mt-1 text-cell text-fg-2">Learn from a trainer.</p>}
           </li>)}

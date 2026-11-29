@@ -50,7 +50,7 @@ const iconSrc = (base: string, icon?: string) => (icon ? (icon.includes("//") ? 
 /** GameIcon in short classes, or its empty frame where there is no icon. */
 export function Icon({ src, size }: { src?: string; size: 16 | 20 | 24 }) {
   // eslint-disable-next-line @next/next/no-img-element -- the asset bucket's small WebP files, as GameIcon
-  return src ? <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" className={`pf-ic pf-${size}`} />
+  return src ? <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" data-game-icon className={`pf-ic pf-${size}`} />
     : <span aria-hidden="true" className={`pf-ic0 pf-${size}`} />;
 }
 
@@ -62,12 +62,15 @@ const Files = () => (
 /** An item with its icon, count, name in its colour and files marker, as the page's ItemLink drew it. */
 function ItemLink({ items, iconBase, id, size = 24, count }: { items: Record<number, RecipeItem>; iconBase: string; id: number; size?: 16 | 20 | 24; count?: number }) {
   const item = items[id];
+  const name = item?.name ?? `Item ${id}`;
+  const icon = iconSrc(iconBase, item?.icon);
   return (
     <span className="pf-ir">
-      <Icon src={iconSrc(iconBase, item?.icon)} size={size} />
-      {count !== undefined && <span className="pf-q">{`${count}×`}</span>}
-      <Link prefetch={false} href={`/database/items/${id}`} className={item?.tone ? `pf-il ${item.tone}` : "pf-il"} style={item?.color ? { color: item.color } : undefined}>
-        {item?.name ?? `Item ${id}`}
+      <Link prefetch={false} href={`/database/items/${id}`} data-item-preview={icon ? name : undefined}
+        className={`pf-ir pf-il ${item?.tone ?? ""}`} style={item?.color ? { color: item.color } : undefined}>
+        <Icon src={icon} size={size} />
+        {count !== undefined && <span className="pf-q">{`${count}×`}</span>}
+        <span>{name}</span>
       </Link>
       {item?.files && <Files />}
     </span>

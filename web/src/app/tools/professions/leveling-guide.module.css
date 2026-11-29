@@ -52,6 +52,16 @@
   transform: translateY(calc(-50% + var(--thumb-size) / 2));
 }
 
+@media (max-width: 639px) {
+  .narrow .thumb {
+    transform: translateY(calc(-50% - var(--thumb-size) / 2));
+  }
+
+  .narrow .target {
+    transform: translateY(calc(-50% + var(--thumb-size) / 2));
+  }
+}
+
 .thumb:focus-visible {
   outline: none;
   z-index: 1;
