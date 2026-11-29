@@ -95,6 +95,22 @@ assert(not V.Current(), "old-house plan is inaccessible")
 assert(V.ShopPlan(true) and V.Current().house == "Neutral", "leveling replans for the new house")
 owner = "second"
 assert(not V.Current(), "a previous character's plan cannot be used by Shopping")
+
+local rep, favor = 5, 90
+E.Completion = { Standings = function() return { [2587] = { reaction = rep } } end }
+C_CurrencyInfo = { GetCurrencyInfo = function(id) assert(id == 3402); return { quantity = favor } end }
+local rows = E.ProfessionLevelingData.professions[1].recipes
+rows[2] = { id = 11, acquisitionSkill = 75, reagents = {},
+  source = { kind = "teaching-item", teachingItemIds = { 252861 }, offers = {
+    { npcId = 248201, reputation = { factionId = 2587, standing = 6 }, currencies = { { currencyId = 3402, count = 90 } } },
+  } }, windows = { { fromSkill = 75, toSkill = 150, points = 1, chance = 1, evidence = "verified" } } }
+bag = 0
+assert(V.Plan(171, 76, true).steps[1].id == 10, "a currency balance cannot bypass low standing")
+rep, favor = 6, 89
+assert(V.Plan(171, 76, true).steps[1].id == 10, "standing cannot bypass a short currency balance")
+favor = 90
+local offer = V.Plan(171, 76, true).steps[1]
+assert(offer.id == 11 and offer.source.usedOffer.npcId == 248201, "the live planner uses the verified vendor once both conditions hold")
 """)
 
 window = fresh("{ installId = 'abcd-1234', toggles = {} }", """

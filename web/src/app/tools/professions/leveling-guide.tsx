@@ -255,8 +255,7 @@ export default function LevelingGuide({
   const [selectedMaterial, setSelectedMaterial] = useState("");
   const [ownedQuantity, setOwnedQuantity] = useState("0");
   const [owned, setOwned] = useState<Record<number, number>>({});
-  const [favor, setFavor] = useState("");
-  const personalInputs = Boolean(character || cap || level || learned.length || Object.keys(owned).length || favor);
+  const personalInputs = Boolean(character || cap || level || learned.length || Object.keys(owned).length);
   const validInput = (start: number, end: number) => Number.isInteger(start) && Number.isInteger(end) && start >= MIN_SKILL && end <= MAX_SKILL
     && (character ? start <= end : start < end);
   const invalidDraft = !validInput(Number(inputs.from), Number(inputs.to));
@@ -286,7 +285,8 @@ export default function LevelingGuide({
   })), [recipes, modeled, marketValues, resaleValues, market.house, vendor, disenchants]);
   const { route: plan, shopping } = useMemo(() => planGuideWithShopping(
     pricedRecipes.filter(recipe => recipe.source.kind !== "teaching-item" || recipe.source.offers === undefined),
-    { ...range, fromSkill: Math.min(range.fromSkill, range.toSkill - 1), mode, excludedRecipeIds: excluded },
+    { fromSkill: Math.min(range.fromSkill, Math.max(2, range.toSkill) - 1), toSkill: Math.max(2, range.toSkill),
+      mode, excludedRecipeIds: excluded },
     id => guideBuyPrice(id, marketValues, vendor), { makeIfCheaper, rankRequirements },
   ), [pricedRecipes, range, mode, excluded, marketValues, vendor, makeIfCheaper, rankRequirements]);
   const materials = shopping.purchases.map(row => {
@@ -313,8 +313,9 @@ export default function LevelingGuide({
   }
 
   function moveHandle(field: "from" | "to", value: number) {
-    const fromSkill = field === "from" ? Math.min(value, validRange.toSkill - 1) : validRange.fromSkill;
-    const toSkill = field === "to" ? Math.max(value, validRange.fromSkill + 1) : validRange.toSkill;
+    const gap = character ? 0 : 1;
+    const fromSkill = field === "from" ? Math.min(value, validRange.toSkill - gap) : validRange.fromSkill;
+    const toSkill = field === "to" ? Math.max(value, validRange.fromSkill + gap) : validRange.toSkill;
     setInputs({ from: String(fromSkill), to: String(toSkill) });
     setValidRange({ fromSkill, toSkill });
   }
@@ -347,7 +348,7 @@ export default function LevelingGuide({
   const selectedRecipeId = Number(selectedRecipe || recipes[0]?.id);
   const trainedCap = Number(cap || rankStops.find(stop => stop.cap >= range.fromSkill)?.cap || MAX_SKILL);
   const personal = useMemo(() => {
-    if (!cap && !level && !learned.length && !Object.keys(owned).length && !character && !favor) return null;
+    if (!personalInputs) return null;
     const prices: Record<number, LevelingQuote> = {};
     for (const id of ids) {
       const unit = marketValues.get(id);
@@ -363,7 +364,7 @@ export default function LevelingGuide({
     return planProfessionLeveling({
       fromSkill: range.fromSkill, targetSkill: range.toSkill, trainedCap,
       characterLevel: level ? Number(level) : undefined, allowModeled: modeled, bags: owned,
-      standings: character?.standings, currencies: favor ? { 3402: Number(favor) } : undefined, eligibility,
+      standings: character?.standings, eligibility,
       assumeRequirements: !character,
       learned: Object.fromEntries([...recipes.filter(recipe => recipe.source.kind === "starter").map(recipe => recipe.id), ...learned].map(id => [id, true])),
       prices, rankStops,
@@ -371,7 +372,7 @@ export default function LevelingGuide({
         ...recipe, acquisitionSkill: recipe.windows[0]?.fromSkill ?? 1,
       })),
     });
-  }, [cap, level, learned, owned, ids, marketValues, vendor, range, trainedCap, modeled, rankStops, recipes, excluded, character, favor]);
+  }, [level, learned, owned, ids, marketValues, vendor, range, trainedCap, modeled, rankStops, recipes, excluded, character, personalInputs]);
   const restrictedPatterns = recipes.filter(recipe => recipe.source.kind === "teaching-item" && recipe.source.offers?.length
     && recipe.windows.some(window => window.fromSkill < range.toSkill && window.toSkill > range.fromSkill)
     && !learned.includes(recipe.id));
@@ -446,12 +447,6 @@ export default function LevelingGuide({
           <label className="grid gap-1 text-cell">Character level
             <Input className="w-28" type="number" min={1} max={100} value={level} onChange={event => setLevel(event.target.value)} />
           </label>
-          {character && recipes.some(recipe => recipe.source.kind === "teaching-item"
-            && recipe.source.offers?.some(offer => offer.currencies?.some(cost => cost.currencyId === 3402))) && (
-            <label className="grid gap-1 text-cell">Merchant’s Favor
-              <Input className="w-28" type="number" min={0} step={1} value={favor} onChange={event => setFavor(event.target.value)} />
-            </label>
-          )}
           {materialIds.length > 0 && <>
             <label className="grid gap-1 text-cell">Material
               <select className={STACKED_SELECT_CLASS} value={selectedId} onChange={event => setSelectedMaterial(event.target.value)}>

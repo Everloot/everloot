@@ -130,5 +130,19 @@
         "source":{"kind":"teaching-item","teachingItemIds":[252833],"offers":[]}}],"rankStops":[]
     },
     "expected":{"status":"complete","purchaseCopper":0,"steps":[{"kind":"craft","id":1}],"cart":[]}
+  },
+  {
+    "name": "two recipes cannot spend the same Merchant's Favor",
+    "input": {
+      "fromSkill": 239, "targetSkill": 241, "trainedCap": 300, "standings":{"2587":6}, "currencies":{"3402":90},
+      "prices":{},
+      "recipes":[
+        {"id":1,"acquisitionSkill":239,"reagents":[],"windows":[{"fromSkill":239,"toSkill":240,"points":1,"chance":1,"evidence":"verified"}],
+         "source":{"kind":"teaching-item","teachingItemIds":[252854],"offers":[{"npcId":248201,"reputation":{"factionId":2587,"standing":6},"currencies":[{"currencyId":3402,"count":90}]}]}},
+        {"id":2,"acquisitionSkill":240,"reagents":[],"windows":[{"fromSkill":240,"toSkill":241,"points":1,"chance":1,"evidence":"verified"}],
+         "source":{"kind":"teaching-item","teachingItemIds":[252861],"offers":[{"npcId":248201,"reputation":{"factionId":2587,"standing":6},"currencies":[{"currencyId":3402,"count":90}]}]}}
+      ], "rankStops":[]
+    },
+    "expected":{"status":"conditional","reachableSkill":240,"steps":[{"kind":"learnRecipe","id":1},{"kind":"craft","id":1}],"cart":[]}
   }
 ]
