@@ -324,7 +324,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Web profession pages plan an individual recipe, and Desktop Market explains how to verify its price file in WoW.
 - Desktop: Market keeps price refreshes tied to the selected game installation and shows the age of saved full scans.
 - Site: auction and recipe links keep the chosen market. Compare Blackwater prices, value a bag or bank, filter dungeons by level, and save or share a Legacy plan.
-- Addon: use `/everloot bagcheck` to copy counts from your bags or open bank into the Inventory Value tool when Local inventory snapshots is enabled.
 
 ### Changed
 
@@ -834,6 +833,22 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 - Refreshes shared dungeon progress for in-game tooltips and syncs boss kills for linked characters. Older sites and sites with Dungeon Progress turned off can still acknowledge boss kills.
 - The Characters page shows how many titles each keyed character is missing, with links to the site's collections tool and, for a linked character, its page, and a Linked characters panel with the characters you linked, the last private sync and the last link or sync problem.
 - Refreshes the disenchant results once a day into the game's price file and keeps the last good copy when a fetch fails.
+
+## [0.3.34] - 2026-11-28
+
+Release channel: Alpha
+
+A compact tracker below the minimap shows individual profession cooldowns across the characters you play on this installation.
+
+### Added
+
+- Click the tracker to expand active timers. It shows each observed recipe separately, including different transmutes. Open a profession window on a character to discover additional cooldown recipes.
+- Drag the tracker to move it. Use Tracker in Everloot's Professions view to show or hide it. Timers, position and visibility are saved locally.
+- Use `/everloot bagcheck` to copy counts from your bags or open bank into the Inventory Value tool when Local inventory snapshots is enabled.
+- In the profession window, move or hide the profit list and see a shorter recipe summary with your paid AH sales over the last 24 hours. Click Details for the price breakdown. Add to shopping list previews what you still need before saving.
+- When a merchant is open, item tooltips show what the vendor pays and estimated AH proceeds after the cut. If the AH quote is stale or missing, the vendor payout still appears.
+
+Works with WoW: Forever 1.60.1. Live verification of this exact archive is pending.
 
 ## [0.3.33] - 2026-11-28
 
