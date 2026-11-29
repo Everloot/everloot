@@ -192,11 +192,12 @@ export function TalentTrees({ character: c, trees, open = false }: { character: 
 }
 
 /** The profession bars; `grid` lays them out two columns wide from small screens up (the character overview). */
-export function ProfessionList({ rows, grid = false }: { rows: NonNullable<Details["professions"]>["rows"]; grid?: boolean }) {
+export function ProfessionList({ rows, grid = false, planLink }: { rows: NonNullable<Details["professions"]>["rows"]; grid?: boolean; planLink?: (name: string) => string | undefined }) {
   return <>
     <ul {...(grid ? { "data-profession-grid": "" } : {})} className={grid ? "grid gap-x-8 gap-y-4 sm:grid-cols-2" : "space-y-4"}>{rows.map((profession) => <li key={profession.name}>
       <div className="mb-1 flex justify-between gap-3 text-sm"><span className="text-fg">{profession.name}</span><span className="font-mono tabular-nums text-fg-2">{profession.rank} / {profession.max}</span></div>
       <progress className="h-2 w-full accent-accent" value={profession.rank} max={profession.max} aria-label={`${profession.name} skill`} />
+      {planLink?.(profession.name) && <Link href={planLink(profession.name)!} prefetch={false} className={`text-sm ${link}`}>Plan {profession.name} leveling</Link>}
     </li>)}</ul>
     <p className="text-sm"><Link href="/tools/professions" className={link}>Find profession leveling routes</Link></p>
   </>;
@@ -272,7 +273,7 @@ export function blizzardBossKillsLine(c: ArmoryCharacter): string | null {
 /** A read that asked for achievements and found none completed. */
 export const NO_ACHIEVEMENTS = "None completed when it was read.";
 
-export function ProfileDetailsView({ character: c, categories = new Map() }: { character: ArmoryCharacter; categories?: ReadonlyMap<number, string> }) {
+export function ProfileDetailsView({ character: c, categories = new Map(), planLink }: { character: ArmoryCharacter; categories?: ReadonlyMap<number, string>; planLink?: (name: string) => string | undefined }) {
   const details = c.details;
   if (!details) return null;
   return <>
@@ -286,7 +287,7 @@ export function ProfileDetailsView({ character: c, categories = new Map() }: { c
     </section>}
     {details.professions && <section aria-labelledby="armory-professions" className="space-y-3">
       <SectionHeading id="armory-professions">Professions</SectionHeading>
-      <ProfessionList rows={details.professions.rows} />
+      <ProfessionList rows={details.professions.rows} planLink={planLink} />
     </section>}
     {details.achievements && <section aria-labelledby="armory-achievements" className="space-y-3">
       <SectionHeading id="armory-achievements">Achievements</SectionHeading>

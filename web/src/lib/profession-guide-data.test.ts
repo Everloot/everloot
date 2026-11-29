@@ -5,6 +5,17 @@ import { buildProfessionGuideData } from "./profession-guide-data";
 import { professionBySlug } from "./professions";
 
 describe("profession guide data", () => {
+  it("preserves distinct centaur standing and barter offers for the same pattern", () => {
+    const { recipes } = buildProfessionGuideData(professionBySlug("leatherworking")!, pathFactsFromRecords([]), () => undefined);
+    expect(recipes.find(recipe => recipe.id === 1255074)?.source).toMatchObject({
+      kind: "teaching-item",
+      offers: [
+        { npcId: 253139, reputation: { factionId: 93, standing: 8 }, items: [{ itemId: 254432, count: 60 }] },
+        { npcId: 253140, reputation: { factionId: 92, standing: 6 }, items: [{ itemId: 254432, count: 15 }] },
+      ],
+    });
+    expect(recipes.find(recipe => recipe.id === 1255046)?.source).toMatchObject({ offers: [] });
+  });
   it("uses the starter recipe at skill 1 and labels the progressively less likely part modeled", () => {
     const guide = buildProfessionGuideData(professionBySlug("tailoring")!, pathFactsFromRecords([]), () => undefined);
     const bolts = guide.recipes.find(({ id }) => id === 2963);

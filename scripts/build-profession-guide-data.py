@@ -114,7 +114,7 @@ def trainer_facts(folder, professions):
     return {spell: row for spell, row in result.items() if row is not None}
 
 
-def vendor_facts(folder, relevant_item_ids):
+def vendor_facts(folder, relevant_item_ids, restricted_items=None):
     result = {}
     for build in EG_BUILDS:
         vendors, as_of = source_rows(folder, build, "vendors")
@@ -132,6 +132,8 @@ def vendor_facts(folder, relevant_item_ids):
                 and isinstance(price := offer.get("costs", {}).get("4"), int) and price > 0 and price % stack == 0
             ]
             result[item] = [min(prices, default=None), build, as_of, sorted({npc for npc, _ in offers})]
+            if restricted_items is not None and all(offer.get("costItems") or offer.get("bartered") for _, offer in offers):
+                restricted_items[item] = True
     return result
 
 
@@ -288,12 +290,20 @@ def main():
             for (raw,) in db.execute("SELECT raw FROM client_rows WHERE tbl = 'SkillLine'")
             if (row := json.loads(raw))["ParentSkillLineID"] > 0
         }
+        pattern_rows = table(db, "ItemSparse", teaching_items)
         item_requirements = {
             row["ID"]: [skill_parents.get(row["RequiredSkill"], row["RequiredSkill"]), row["RequiredSkillRank"]]
-            for row in table(db, "ItemSparse", teaching_items)
+            for row in pattern_rows
             if row["RequiredSkill"] > 0 and row["RequiredSkillRank"] > 0
         }
+        # ItemSparse uses 0-based standings. The game reputation API uses 1-based reactions.
+        pattern_standings = {
+            row["ID"]: [row["MinFactionID"], row["MinReputation"] + 1]
+            for row in pattern_rows if row["MinFactionID"] > 0 and 0 <= row["MinReputation"] <= 7
+        }
         rank_stops = profession_ranks(db, args.eg_folder, {p["id"]: p["name"] for p in catalog["professions"]}, quests)
+    restricted_vendors = {}
+    vendors = vendor_facts(args.eg_folder, item_ids | teaching_items, restricted_vendors)
     output = {
         "version": version,
         "credit": "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.",
@@ -303,7 +313,9 @@ def main():
         "client": client,
         "teachingRequirements": item_requirements,
         "trainers": trainer_facts(args.eg_folder, professions),
-        "vendors": vendor_facts(args.eg_folder, item_ids | teaching_items),
+        "vendors": vendors,
+        "restrictedVendorItems": {item: True for item in restricted_vendors if item in teaching_items},
+        "patternStandings": {item: rep for item, rep in pattern_standings.items() if item in vendors},
         "quests": quests,
         "rankStops": rank_stops,
     }

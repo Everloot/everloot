@@ -83,11 +83,35 @@ function V.Plan(id, target, modeled)
   local catalog = profession.catalog
   for _, recipe in ipairs(catalog.recipes) do quests(recipe.id, recipe.source) end
   for _, rank in ipairs(catalog.rankStops) do quests(rank.nextSpellId, rank.source) end
+  local standings, currencies = {}, {}
+  for factionId, row in pairs(E.Completion and E.Completion.Standings and E.Completion.Standings() or {}) do
+    standings[factionId] = row.reaction
+  end
+  local function readStanding(requirement)
+    local id = requirement and requirement.factionId
+    if not id or standings[id] ~= nil then return end
+    local row = C_Reputation and read(C_Reputation.GetFactionDataByID, id)
+    local reaction = type(row) == "table" and E.Readable(row.reaction)
+    standings[id] = type(reaction) == "number" and reaction or 0
+  end
+  for _, recipe in ipairs(catalog.recipes) do
+    readStanding(recipe.source.requiredStanding)
+    for _, offer in ipairs(recipe.source.offers or {}) do
+      readStanding(offer.reputation)
+      for _, cost in ipairs(offer.currencies or {}) do
+        if currencies[cost.currencyId] == nil then
+          local info = C_CurrencyInfo and read(C_CurrencyInfo.GetCurrencyInfo, cost.currencyId)
+          local quantity = type(info) == "table" and E.Readable(info.quantity)
+          currencies[cost.currencyId] = type(quantity) == "number" and quantity or 0
+        end
+      end
+    end
+  end
   local bags = E.Inventory and E.Inventory.CurrentBags and E.Inventory.CurrentBags()
   local prices = quotes(catalog, realm, house)
   local plan = E.ProfessionLeveling.Plan({
     fromSkill = profession.skill, targetSkill = math.max(profession.skill, target), trainedCap = profession.cap, characterLevel = read(UnitLevel, "player"),
-    allowModeled = modeled, bags = bags, learned = learned, eligibility = eligibility,
+    allowModeled = modeled, bags = bags, learned = learned, eligibility = eligibility, standings = standings, currencies = currencies,
     prices = prices, recipes = catalog.recipes, rankStops = catalog.rankStops,
   })
   local shoppingKey = { owner, tostring(id), tostring(target), tostring(modeled) }
@@ -148,10 +172,23 @@ local function stepText(step)
       (step.probabilistic and " (estimated)" or "")
   end
   local source = step.source
-  local detail = source.itemId and ", book " .. source.itemId
+  local offer = source.usedOffer
+  local detail = offer and ", vendor " .. offer.npcId
+    or source.itemId and ", book " .. source.itemId
     or source.teachingItemIds and source.teachingItemIds[1] and ", item " .. source.teachingItemIds[1]
     or source.npcIds and source.npcIds[1] and ", trainer " .. table.concat(source.npcIds, "/")
     or source.questIds and source.questIds[1] and ", quest " .. table.concat(source.questIds, "/") or ""
+  if offer then
+    for _, row in ipairs(offer.items or {}) do
+      local name = E.Shopping and E.Shopping.ItemName(row.itemId) or "item " .. row.itemId
+      detail = detail .. ", " .. row.count .. " x " .. name
+    end
+    for _, row in ipairs(offer.currencies or {}) do
+      local currency = C_CurrencyInfo and read(C_CurrencyInfo.GetCurrencyInfo, row.currencyId)
+      local name = type(currency) == "table" and E.Readable(currency.name) or "currency " .. row.currencyId
+      detail = detail .. ", " .. row.count .. " " .. name
+    end
+  end
   return step.skill .. "   " .. (step.kind == "trainRank" and "Train " or "Learn ") .. spellName(step.id) .. detail
 end
 

@@ -149,7 +149,8 @@ test("with the armory on, a connected character shows every part of Blizzard's d
   const at = "2026-10-31T08:00:00.000Z";
   armory.character.mockResolvedValue(armoryCharacter({
     fetchedAt: at,
-    details: { revision: 1, statistics: { asOf: at, rows: [{ label: "Intellect", value: 69, percent: false }] }, quests: { asOf: at, completed: [1, 2, 3] } },
+    details: { revision: 1, statistics: { asOf: at, rows: [{ label: "Intellect", value: 69, percent: false }] }, quests: { asOf: at, completed: [1, 2, 3] },
+      professions: { asOf: at, rows: [{ name: "Leatherworking", rank: 201, max: 225 }, { name: "Mining", rank: 150, max: 225 }] } },
   }));
   answer([LINK], OWN, [{ link_id: "another-link", region: "us", slug: "someone-else" }, { link_id: LINK_ID, region: "eu", slug: "thrallina-vale" }]);
   const html = await render();
@@ -157,6 +158,8 @@ test("with the armory on, a connected character shows every part of Blizzard's d
   expect(html).toContain('data-part="armory"');
   expect(html).toContain("From Blizzard&#x27;s API, 2026-10-31");
   expect(html).toContain("Data from Blizzard Entertainment");
+  expect(html).toContain(`href="/tools/professions/leatherworking?character=${LINK_ID}"`);
+  expect(html).not.toContain(`href="/tools/professions/mining?character=${LINK_ID}"`);
   // Switched off publicly, still in the owner's preview.
   expect(html).toContain("Intellect");
   expect(html).toContain("Giantstalker");

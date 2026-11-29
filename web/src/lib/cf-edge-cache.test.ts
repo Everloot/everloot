@@ -2,6 +2,12 @@ import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
 import { DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
+
+test("character-linked profession guides always bypass the public cache", () => {
+  const guide = "https://everloot.app/tools/professions/leatherworking";
+  expect(edgeCacheable(new Request(guide))).toBe(true);
+  expect(edgeCacheable(new Request(`${guide}?character=2b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e22`))).toBe(false);
+});
 import { itemsHref } from "./items";
 
 const page = (headers: Record<string, string>, status = 200) => new Response("<html></html>", { status, headers });

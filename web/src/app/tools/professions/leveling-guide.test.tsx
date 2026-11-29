@@ -12,6 +12,37 @@ const recipes: ProfessionGuideRecipe[] = [{
   source: { kind: "trainer", npcIds: [12], provider: "everloot" },
 }];
 
+test("optimizes the shopping cost across recipes and leaves inaccessible patterns out", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ houses: {} }) })));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    const base = recipes[0]!;
+    const window = (fromSkill: number) => [{ fromSkill, toSkill: fromSkill + 1, points: 1, chance: 1, evidence: "verified" as const }];
+    await act(async () => root.render(<LevelingGuide profession="Leatherworking" from={1} to={3}
+      items={{ 1: { name: "Raw hide" }, 2: { name: "Cured hide" }, 3: { name: "Leather" } }}
+      vendor={{ 1: 6, 2: 10, 3: 5 }}
+      recipes={[
+        { ...base, name: "Armor kit", reagents: [{ itemId: 3, count: 1 }], windows: window(1) },
+        { ...base, id: 20, name: "Cure hide", reagents: [{ itemId: 1, count: 1 }], windows: window(1),
+          output: { itemId: 2, minimum: 1, maximum: 1 } },
+        { ...base, id: 30, name: "Shoulders", reagents: [{ itemId: 2, count: 1 }], windows: window(2) },
+        { ...base, id: 40, name: "Centaur armor kit", reagents: [], windows: window(2),
+          source: { kind: "teaching-item", teachingItemIds: [252833], npcIds: [253139], offers: [] } },
+      ]} />));
+    expect(host.querySelector('ol')?.textContent).toContain("Cure hide");
+    expect(host.querySelector('ol')?.textContent).toContain("Shoulders");
+    expect(host.querySelector('ol')?.textContent).not.toContain("Centaur armor kit");
+    const shopping = host.querySelector("#shopping-list");
+    expect(shopping?.textContent).toContain("Raw hide");
+    expect(shopping?.textContent).not.toContain("Cured hide");
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 test("plans a character route with training and a bag-adjusted shopping list", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ houses: {} }) })));
@@ -38,6 +69,26 @@ test("plans a character route with training and a bag-adjusted shopping list", a
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("uses the linked character's rank and cap and shows their own shopping list", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ houses: {} }) })));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<LevelingGuide profession="Alchemy" from={2} to={3} recipes={recipes}
+      items={{ 11: { name: "Peacebloom" } }} vendor={{ 11: 5 }}
+      character={{ name: "Bramble", skill: 2, cap: 75, level: 40, asOf: "2026-11-29", standings: {}, completedQuests: [] }} />));
+    expect(host.textContent).toContain("Bramble");
+    const personal = host.querySelector('[aria-label="Character leveling route"]');
+    expect(personal?.textContent).toContain("Craft 1 × Practice Potion");
+    expect(personal?.textContent).toContain("2 × Peacebloom");
+    expect(host.querySelector("#shopping-list")).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
     vi.unstubAllGlobals();
   }
 });

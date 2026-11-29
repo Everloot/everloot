@@ -1,7 +1,12 @@
-import type { GuideReagent, GuideStep } from "@kb/profession-guide";
+import { planProfessionGuide, type GuideReagent, type GuideRecipe, type GuideStep } from "@kb/profession-guide";
 
 type ShoppingStep = Pick<GuideStep, "recipeId" | "fromSkill" | "plannedCrafts" | "reagents"> & { toSkill?: number };
 type UnitBuyCopper = (itemId: number) => number | null;
+type ShoppingOptions = {
+  makeIfCheaper?: boolean;
+  knownFromSkill?: ReadonlyMap<number, number>;
+  rankRequirements?: readonly { beforeSkill: number; reagents: readonly GuideReagent[] }[];
+};
 
 export type GuideShoppingRecipe = {
   id: number;
@@ -61,11 +66,7 @@ export function planGuideShopping(
   steps: readonly ShoppingStep[],
   recipes: readonly GuideShoppingRecipe[],
   unitBuyCopper: UnitBuyCopper,
-  options: {
-    makeIfCheaper?: boolean;
-    knownFromSkill?: ReadonlyMap<number, number>;
-    rankRequirements?: readonly { beforeSkill: number; reagents: readonly GuideReagent[] }[];
-  } = {},
+  options: ShoppingOptions = {},
 ): GuideShoppingPlan {
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]));
   const byOutput = new Map<number, Producer[]>();
@@ -161,4 +162,39 @@ export function planGuideShopping(
     copper: state.missingQuote ? null : state.knownCopper,
     knownCopper: state.knownCopper,
   };
+}
+
+/** Compare whole routes after consuming their outputs. Limit replans so live skill edits stay responsive. */
+export function planGuideWithShopping(
+  recipes: readonly (GuideRecipe & GuideShoppingRecipe)[],
+  query: Parameters<typeof planProfessionGuide>[1],
+  buy: UnitBuyCopper,
+  options: ShoppingOptions,
+) {
+  function plan(excludedRecipeIds = query.excludedRecipeIds, omitAlternatives = false) {
+    return planProfessionGuide(recipes, { ...query, excludedRecipeIds, omitAlternatives });
+  }
+  function evaluate(route: ReturnType<typeof plan>) {
+    const shopping = planGuideShopping(route.steps, recipes, buy, options);
+    const gaps = route.gaps.reduce((sum, gap) => sum + gap.toSkill - gap.fromSkill, 0);
+    const unpriced = shopping.purchases.filter(row => row.unitCopper === null).length;
+    const cost = shopping.knownCopper + route.knownTrainingCopper;
+    return { route, shopping, gaps, unpriced, cost };
+  }
+  const base = plan();
+  let winner = evaluate(base);
+  if (query.mode !== "materials" || winner.shopping.copper === null) return winner;
+
+  const ids = [...new Set(base.steps.filter(step => step.alternatives.length > 0).map(step => step.recipeId))].slice(0, 8);
+  let exclusion: readonly number[] | undefined;
+  for (const id of ids) {
+    const next = [...(query.excludedRecipeIds ?? []), id];
+    const candidate = evaluate(plan(next, true));
+    if ((candidate.gaps - winner.gaps || candidate.unpriced - winner.unpriced || candidate.cost - winner.cost) < 0) {
+      winner = candidate;
+      exclusion = next;
+    }
+  }
+  if (exclusion) winner.route = plan(exclusion);
+  return winner;
 }

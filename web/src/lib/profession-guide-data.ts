@@ -1,5 +1,6 @@
 import guideJson from "@/data/game-data/client-profession-guide.json";
 import type { GuideRecipe, GuideWindow } from "@kb/profession-guide";
+import type { LevelingOffer } from "@kb/profession-leveling";
 import { INDEPENDENT_INSTALLS } from "@kb/drop-rollup";
 import { median } from "@kb/profession-path";
 import type { RecipeObservation, TrainerRow } from "@kb/recipe-thresholds";
@@ -26,6 +27,8 @@ const data = guideJson as unknown as {
   teachingRequirements: Record<number, [profession: number, rank: number] | undefined>;
   trainers: Record<number, TrainerSourceRow | undefined>;
   vendors: Record<number, VendorSourceRow | undefined>;
+  restrictedVendorItems: Record<number, true | undefined>;
+  patternStandings: Record<number, [factionId: number, standing: number] | undefined>;
   quests: Record<string, QuestSourceRow>;
   rankStops: Record<number, ProfessionRankStop[] | undefined>;
 };
@@ -37,7 +40,8 @@ export type ProfessionGuideSource =
   | { kind: "starter" }
   | { kind: "observed"; teachingItemIds: number[] }
   | { kind: "trainer"; npcIds: number[]; provider: "everloot" | "efficient-games" | "tradebook" | "published-guide"; build?: string; asOf?: string; referenceUrl?: string; questIds?: number[]; minimumLevel?: number }
-  | { kind: "teaching-item"; teachingItemIds: number[]; npcIds: number[]; build?: string; asOf?: string }
+  | { kind: "teaching-item"; teachingItemIds: number[]; npcIds: number[]; build?: string; asOf?: string; offers?: readonly LevelingOffer[];
+      requiredStanding?: LevelingOffer["reputation"]; referenceUrl?: string }
   | { kind: "quest"; questIds: number[]; teachingItemIds: number[]; minimumLevel: number; build: string; asOf: string; referenceUrl?: string };
 
 export interface ProfessionGuideRecipe extends GuideRecipe {
@@ -85,6 +89,31 @@ const key = (name: string) => name.trim().toLowerCase();
 const buildName = (build: number) => `1.60.1.${build}`;
 const ids = (a: number[]) => [...new Set(a)].sort((x, y) => x - y);
 const validRank = (rank: number) => Number.isInteger(rank) && rank >= 1 && rank <= 299;
+
+// EG Link supplies the vendor IDs and totem amounts. Standing verified against the Warcraft Wiki's
+// Forever rewards tables (Gelkis Clan Centaur and Magram Clan Centaur, contributors, CC BY-SA 4.0).
+const magramHonored = new Set([250979, 250985, 251390, 251458, 269901, 269903]);
+const gelkisHonored = new Set([249486, 249489, 252833, 253974, 254682, 274491]);
+
+function patternAccess(itemId: number, npcIds: number[], copper: number | null) {
+  if (magramHonored.has(itemId) || gelkisHonored.has(itemId)) {
+    const forMagram = magramHonored.has(itemId);
+    return {
+      offers: [
+        { npcId: 253139, reputation: { factionId: 93, standing: forMagram ? 6 : 8 }, items: [{ itemId: 254432, count: forMagram ? 15 : 60 }] },
+        { npcId: 253140, reputation: { factionId: 92, standing: forMagram ? 8 : 6 }, items: [{ itemId: 254432, count: forMagram ? 60 : 15 }] },
+      ],
+      referenceUrl: "https://warcraft.wiki.gg/wiki/Magram_Clan_Centaur#Forever_rewards",
+    };
+  }
+  const standing = data.patternStandings[itemId];
+  const requiredStanding = standing && { factionId: standing[0], standing: standing[1] };
+  if (data.restrictedVendorItems[itemId]) return { offers: [], requiredStanding };
+  if (requiredStanding) return {
+    requiredStanding, offers: copper === null ? [] : npcIds.map(npcId => ({ npcId, copper })),
+  };
+  return {};
+}
 
 // Forever First Aid recipes, Warcraft Wiki contributors, CC BY-SA 4.0.
 const triageReference = "https://warcraft.wiki.gg/wiki/Forever_first_aid_recipes";
@@ -212,7 +241,7 @@ function recipeAcquisition(
     const found: Acquisition = {
       rank: requirement[1],
       source: {
-        kind: "teaching-item", teachingItemIds: [itemId], npcIds,
+        kind: "teaching-item", teachingItemIds: [itemId], npcIds, ...patternAccess(itemId, npcIds, price),
         ...(build && asOf ? { build: buildName(build), asOf } : {}),
       },
       trainingCopper: observedPrice !== undefined && observedPrice > 0 ? observedPrice : price,

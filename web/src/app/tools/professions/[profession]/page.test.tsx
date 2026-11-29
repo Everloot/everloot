@@ -51,6 +51,16 @@ vi.mock("@/components/EmailCapture", () => ({ default: () => null }));
 // AH Ledger is read on the server for the crafting margins; no test reaches the real API.
 const ledger = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("@/lib/ahledger-proxy", () => ({ readAhledgerPage: ledger.read }));
+const linked = vi.hoisted(() => ({ user: vi.fn(), link: vi.fn(), armory: vi.fn() }));
+vi.mock("@/lib/supabase/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/supabase/server")>()), getUser: linked.user,
+}));
+vi.mock("@/lib/private-sync-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/private-sync-store")>()), ownSyncedLink: linked.link,
+}));
+vi.mock("@/lib/character-armory", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/character-armory")>()), ownCharacterArmory: linked.armory,
+}));
 
 import ProfessionPage, { generateMetadata } from "./page";
 import { professionBySegment } from "@/lib/professions";
@@ -69,6 +79,38 @@ beforeEach(() => {
   store.loadCorpus.mockReset(); fail.world = false; fail.rollups = false;
   store.loadMarket.mockReset().mockResolvedValue({ state: null, dataAsOf: null });
   ledger.read.mockReset().mockResolvedValue({ ok: false });
+  linked.user.mockReset().mockResolvedValue(null);
+  linked.link.mockReset().mockResolvedValue(null);
+  linked.armory.mockReset().mockResolvedValue(null);
+});
+
+test("loads only the signed-in owner's requested character and maps their profession snapshot into the guide", async () => {
+  const first = "2b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e22";
+  const second = "2b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e23";
+  const forbidden = "2b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e24";
+  await expect(render("leatherworking", { character: first })).rejects.toThrow("NEXT_NOT_FOUND");
+  expect(linked.link).not.toHaveBeenCalled();
+  linked.user.mockResolvedValue({ id: "owner" });
+  await expect(render("leatherworking", { character: forbidden })).rejects.toThrow("NEXT_NOT_FOUND");
+  expect(linked.armory).not.toHaveBeenCalled();
+
+  store.loadCorpus.mockResolvedValue(empty);
+  const asOf = "2026-11-29T00:00:00.000Z";
+  linked.link.mockImplementation(async (_user, id: string) => ({
+    status: "linked", ruleset: "forever", name: id === first ? "Firsthide" : "Secondhide",
+    faction: "Horde", realm: "CAMWOW US1 Realm 4 PvP", level: 60,
+  }));
+  linked.armory.mockImplementation(async (_user, id: string) => ({ character: { level: 60, details: {
+    professions: { asOf, rows: [{ name: "Leatherworking", max: 225, rank: id === first ? 201 : 214 }] },
+    reputations: { asOf, rows: [{ id: 92, standing: id === first ? "Honored" : "Neutral" }] },
+  } } }));
+  const firstResult = await render("leatherworking", { character: first, to: "225" });
+  const secondResult = await render("leatherworking", { character: second, to: "225" });
+  expect(firstResult).toContain("Armory skill 201 / 225");
+  expect(secondResult).toContain("Armory skill 214 / 225");
+  expect(secondResult).not.toContain("Firsthide");
+  expect(linked.armory).toHaveBeenNthCalledWith(1, "owner", first);
+  expect(linked.armory).toHaveBeenNthCalledWith(2, "owner", second);
 });
 
 test("the game file recipes show in skill brackets, labelled, with the item and its reagents", async () => {

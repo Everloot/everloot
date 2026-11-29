@@ -92,5 +92,43 @@
       "rankStops":[]
     },
     "expected":{"status":"complete","inventoryKnown":false,"purchaseCopper":null,"knownPurchaseCopper":5,"cart":[{"itemId":1,"need":2,"auction":2,"unpriced":1,"pricing":"beyond"}]}
+  },
+  {
+    "name": "vendor standing and currency are both needed for an unlearned recipe",
+    "input": {
+      "fromSkill": 201, "targetSkill": 202, "trainedCap": 225, "allowModeled": true,
+      "assumeRequirements": true, "standings": {"93":7}, "bags":{"254432":60},
+      "prices":{"1":{"vendor":5}},
+      "recipes":[
+        {"id":1,"acquisitionSkill":201,"reagents":[],"windows":[{"fromSkill":201,"toSkill":202,"points":1,"chance":1,"evidence":"verified"}],
+         "source":{"kind":"teaching-item","teachingItemIds":[252833],"offers":[{"npcId":253139,"reputation":{"factionId":93,"standing":8},"items":[{"itemId":254432,"count":60}]}]}},
+        {"id":2,"acquisitionSkill":201,"reagents":[{"itemId":1,"count":1}],"windows":[{"fromSkill":201,"toSkill":202,"points":1,"chance":1,"evidence":"verified"}],
+         "source":{"kind":"trainer","npcIds":[]},"trainingCopper":0}
+      ], "rankStops":[]
+    },
+    "expected":{"status":"complete","purchaseCopper":5,"steps":[{"kind":"learnRecipe","id":2},{"kind":"craft","id":2}]}
+  },
+  {
+    "name": "an accessible barter offer spends its items only once for repeated crafts",
+    "input": {
+      "fromSkill": 201, "targetSkill": 203, "trainedCap":225, "standings":{"92":6},
+      "bags":{"254432":15},"prices":{},
+      "recipes":[{"id":1,"acquisitionSkill":201,"reagents":[],"windows":[{"fromSkill":201,"toSkill":203,"points":1,"chance":1,"evidence":"verified"}],
+        "source":{"kind":"teaching-item","teachingItemIds":[252833],"offers":[
+          {"npcId":253139,"reputation":{"factionId":93,"standing":8},"items":[{"itemId":254432,"count":60}]},
+          {"npcId":253140,"reputation":{"factionId":92,"standing":6},"items":[{"itemId":254432,"count":15}]}]}}],
+      "rankStops":[]
+    },
+    "expected":{"status":"complete","purchaseCopper":0,"steps":[{"kind":"learnRecipe","id":1,"source":{"npcIds":[253140]}},{"kind":"craft","id":1,"crafts":2}],
+      "cart":[{"itemId":254432,"owned":15,"need":0}],"leftovers":[]}
+  },
+  {
+    "name": "known gated recipes need no purchase prerequisites or pattern",
+    "input": {
+      "fromSkill":201,"targetSkill":202,"trainedCap":225,"learned":{"1":true},"prices":{},
+      "recipes":[{"id":1,"acquisitionSkill":201,"reagents":[],"windows":[{"fromSkill":201,"toSkill":202,"points":1,"chance":1,"evidence":"verified"}],
+        "source":{"kind":"teaching-item","teachingItemIds":[252833],"offers":[]}}],"rankStops":[]
+    },
+    "expected":{"status":"complete","purchaseCopper":0,"steps":[{"kind":"craft","id":1}],"cart":[]}
   }
 ]

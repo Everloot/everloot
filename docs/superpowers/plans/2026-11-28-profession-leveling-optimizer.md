@@ -100,3 +100,9 @@ The versioned catalog includes all eight crafting professions. A catalog-only Lu
 The Alchemy contract uses the bundled 1.60.1.71139 data and verifies 1–125 and 1–250, including the exact order of rank spells. The client API harness verifies opening the Leveling view, updating the target, changing bag quantities, and refreshing an AH plan across house changes. The website adds an opt-in character route to the public guide.
 
 Live acceptance remains open for a real character's bag, skill gain and trainer flow, the client-provided sale notice shape, and layout in the Forever client. The preview is a separate test archive and the released ZIP stays at its original bytes.
+## Character links and acquisition eligibility follow-up
+
+- Preserve the existing route and shopping interface for generic guides. Test that public plans omit offers with unmet requirements and choose the lower total shopping cost when intermediate crafts can be reused.
+- Extend the existing character planner and portable catalog with offer-specific standing and costs. Verify the same locked, eligible, learned and spent-currency cases in the TypeScript and Lua parity suite.
+- Reuse the owner-verified Armory link and show its saved rank, cap, faction standings and completed quests. Verify that changing characters refreshes the planner and that inaccessible links cannot supply its inputs.
+- Rebuild the generated catalogs and run web, KB and addon contracts. Keep the existing addon installed until the separate live acceptance and release process.

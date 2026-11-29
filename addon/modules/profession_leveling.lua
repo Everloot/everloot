@@ -22,6 +22,29 @@ local function whole(n)
   return type(n) == "number" and n >= 0 and n < math.huge and n % 1 == 0
 end
 
+local function meetsStanding(requirement, standings)
+  return not requirement or ((standings or {})[requirement.factionId] or 0) >= requirement.standing
+end
+
+local function affordableOffer(offers, standings, bags, currencies)
+  for _, offer in ipairs(offers) do
+    local affordable = meetsStanding(offer.reputation, standings)
+    for _, row in ipairs(offer.items or {}) do
+      affordable = affordable and ((bags or {})[row.itemId] or 0) >= row.count
+    end
+    for _, row in ipairs(offer.currencies or {}) do
+      affordable = affordable and ((currencies or {})[row.currencyId] or 0) >= row.count
+    end
+    if affordable then return offer end
+  end
+end
+
+local function ownedPattern(source, bags)
+  for _, id in ipairs(source.teachingItemIds or {}) do
+    if ((bags or {})[id] or 0) > 0 then return id end
+  end
+end
+
 local function price(q, count)
   q = q or {}
   local left, copper, countAH = count, 0, 0
@@ -42,15 +65,16 @@ local function price(q, count)
   return copper, left, count, 0, status
 end
 
-local function blocker(input, source, id, skill)
+local function blocker(input, source, id, skill, rank)
   local reason
-  if not source or source.kind == "observed" or (source.kind == "trainer" and #(source.npcIds or {}) == 0) then
+  if not source or source.kind == "observed" or (rank and source.kind == "trainer" and #(source.npcIds or {}) == 0) then
     reason = "source"
   elseif (source.minimumSkill or 0) > skill then
     reason = "skill"
   elseif source.minimumLevel and (input.characterLevel or (input.assumeRequirements and math.huge or 0)) < source.minimumLevel then
     reason = "level"
-  elseif input.eligibility[id] == false or (#(source.questIds or {}) > 0
+  elseif not meetsStanding(source.requiredStanding, input.standings)
+    or input.eligibility[id] == false or (#(source.questIds or {}) > 0
     and input.eligibility[id] ~= true and not input.assumeRequirements) then
     reason = "prerequisite"
   end
@@ -66,7 +90,7 @@ local function split(input)
     if to == input.targetSkill then return route end
     from, rank = to, nil
     for _, stop in ipairs(input.rankStops) do if stop.cap == cap then rank = stop; break end end
-    local issue = blocker(input, rank and rank.source, rank and rank.nextSpellId or 0, from)
+    local issue = blocker(input, rank and rank.source, rank and rank.nextSpellId or 0, from, true)
     if issue or not rank or not rank.nextCap or rank.nextCap <= from then
       return route, issue or { skill = from, id = rank and rank.nextSpellId, reason = "source" }
     end
@@ -140,7 +164,7 @@ end
 local function replay(input, candidate, endIssue, byId)
   local plan = { status = "complete", reachableSkill = input.fromSkill, inventoryKnown = input.bags ~= nil,
     steps = {}, cart = {}, leftovers = {}, producedLeftovers = {}, knownPurchaseCopper = 0, knownTrainingCopper = 0, unknownTrainingCount = 0 }
-  local made, cart, bags, learned = {}, {}, clone(input.bags), clone(input.learned)
+  local made, cart, bags, learned, currencies = {}, {}, clone(input.bags), clone(input.learned), clone(input.currencies)
   local function take(id, need, vendor)
     local owned = math.min(bags[id] or 0, need)
     local produced = math.min(made[id] or 0, need - owned)
@@ -169,7 +193,22 @@ local function replay(input, candidate, endIssue, byId)
       local issue = blocker(input, recipe.source, step.id, step.skill)
       if issue then return issue end
       if recipe.source.kind ~= "starter" then
-        unlock("learnRecipe", step.id, step.skill, recipe.source, recipe.trainingCopper, recipe.unlockReagents)
+        local source = recipe.source
+        if source.offers then
+          local pattern = ownedPattern(source, bags)
+          local offer = not pattern and affordableOffer(source.offers, input.standings, bags, currencies)
+          source = clone(source)
+          if pattern then
+            take(pattern, 1)
+            source.teachingItemIds, source.npcIds = { pattern }, {}
+          elseif offer then
+            for _, row in ipairs(offer.items or {}) do take(row.itemId, row.count) end
+            for _, row in ipairs(offer.currencies or {}) do currencies[row.currencyId] = currencies[row.currencyId] - row.count end
+            plan.knownTrainingCopper = plan.knownTrainingCopper + (offer.copper or 0)
+            source.npcIds, source.usedOffer = { offer.npcId }, offer
+          else return { skill = step.skill, id = step.id, reason = "prerequisite" } end
+          plan.steps[#plan.steps + 1] = { kind = "learnRecipe", id = step.id, skill = step.skill, source = source }
+        else unlock("learnRecipe", step.id, step.skill, source, recipe.trainingCopper, recipe.unlockReagents) end
       end
       learned[step.id] = true
     end
@@ -243,6 +282,10 @@ function P.Plan(provided)
     local recipe, learned = byId[id], input.learned[id]
     local source = recipe.source
     local impossible = source.kind == "observed" or input.eligibility[id] == false
+      or not meetsStanding(source.requiredStanding, input.standings)
+      or (#(source.questIds or {}) > 0 and input.eligibility[id] ~= true and not input.assumeRequirements)
+      or (source.offers and not ownedPattern(source, input.bags)
+        and not affordableOffer(source.offers, input.standings, input.bags, input.currencies))
       or (source.kind == "starter" and (learned == false or input.learnedComplete) and not input.assumeRequirements)
       or (source.minimumLevel and input.characterLevel and input.characterLevel < source.minimumLevel)
     if learned or not impossible then

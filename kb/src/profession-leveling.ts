@@ -1,5 +1,13 @@
 import { planProfessionGuide, type GuideReagent, type GuideWindow, type GuideStep } from "./profession-guide";
 
+export type LevelingOffer = {
+  npcId: number;
+  copper?: number;
+  reputation?: { factionId: number; standing: number };
+  items?: readonly GuideReagent[];
+  currencies?: readonly { currencyId: number; count: number }[];
+};
+
 type Source = {
   kind: "starter" | "observed" | "trainer" | "book" | "quest" | "teaching-item";
   npcIds?: readonly number[];
@@ -9,6 +17,10 @@ type Source = {
   minimumSkill?: number;
   minimumLevel?: number;
   requirements?: readonly GuideReagent[];
+  /** When present, only these purchase options are verified. An empty list requires finding the pattern separately. */
+  offers?: readonly LevelingOffer[];
+  requiredStanding?: LevelingOffer["reputation"];
+  usedOffer?: LevelingOffer;
 };
 
 export type LevelingRecipe = {
@@ -34,6 +46,8 @@ export type LevelingInput = {
   learned?: Readonly<Record<number, boolean>>;
   learnedComplete?: boolean;
   bags?: Readonly<Record<number, number>>;
+  standings?: Readonly<Record<number, number>>;
+  currencies?: Readonly<Record<number, number>>;
   prices: Readonly<Record<number, LevelingQuote>>;
   recipes: readonly LevelingRecipe[];
   rankStops: readonly LevelingRank[];
@@ -70,6 +84,20 @@ export type LevelingPlan = {
 const money = (value: number | undefined): value is number => value !== undefined && Number.isSafeInteger(value) && value >= 0;
 const count = (row: Readonly<Record<number, number>> | undefined, id: number) => Math.max(0, Math.floor(row?.[id] ?? 0));
 
+function meetsStanding(requirement: LevelingOffer["reputation"], standings: LevelingInput["standings"]): boolean {
+  return !requirement || count(standings, requirement.factionId) >= requirement.standing;
+}
+
+function affordableOffer(
+  offers: readonly LevelingOffer[], standings: LevelingInput["standings"],
+  bags: LevelingInput["bags"], currencies: LevelingInput["currencies"],
+): LevelingOffer | undefined {
+  return offers.find(offer =>
+    meetsStanding(offer.reputation, standings)
+    && (offer.items ?? []).every(row => count(bags, row.itemId) >= row.count)
+    && (offer.currencies ?? []).every(row => count(currencies, row.currencyId) >= row.count));
+}
+
 function quote(q: LevelingQuote | undefined, need: number) {
   const vendor = q?.vendor;
   let remaining = need, knownCopper = 0, auction = 0;
@@ -90,12 +118,13 @@ function quote(q: LevelingQuote | undefined, need: number) {
   return { vendor: 0, auction: need, knownCopper, unpriced: remaining, pricing: q?.ladder ? q.truncated ? "beyond" : "shortfall" : "unknown" } as const;
 }
 
-function blocked(input: LevelingInput, source: Source | undefined, id: number, skill: number): Blocker | undefined {
-  if (!source || source.kind === "observed" || (source.kind === "trainer" && !source.npcIds?.length)) return { skill, id, reason: "source" };
+function blocked(input: LevelingInput, source: Source | undefined, id: number, skill: number, rank = false): Blocker | undefined {
+  if (!source || source.kind === "observed" || (rank && source.kind === "trainer" && !source.npcIds?.length)) return { skill, id, reason: "source" };
   if ((source.minimumSkill ?? 0) > skill) return { skill, id, reason: "skill" };
   if (source.minimumLevel && (input.characterLevel ?? (input.assumeRequirements ? Infinity : 0)) < source.minimumLevel) {
     return { skill, id, reason: "level" };
   }
+  if (!meetsStanding(source.requiredStanding, input.standings)) return { skill, id, reason: "prerequisite" };
   if (input.eligibility?.[id] === false || (source.questIds?.length && input.eligibility?.[id] !== true && !input.assumeRequirements)) {
     return { skill, id, reason: "prerequisite" };
   }
@@ -111,7 +140,7 @@ function segments(input: LevelingInput) {
     if (to === input.targetSkill) return { segments };
     from = to;
     rank = input.rankStops.find(stop => stop.cap === cap);
-    const issue = blocked(input, rank?.source, rank?.nextSpellId ?? 0, from);
+    const issue = blocked(input, rank?.source, rank?.nextSpellId ?? 0, from, true);
     if (issue || !rank?.nextCap || rank.nextCap <= from) {
       return { segments, issue: issue ?? { skill: from, id: rank?.nextSpellId, reason: "source" as const } };
     }
@@ -135,7 +164,11 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
   const byId = new Map(input.recipes.map(recipe => [recipe.id, recipe]));
   const recipes = (discountBags: boolean) => input.recipes.flatMap(recipe => {
     const learned = input.learned?.[recipe.id];
+    const hasPattern = recipe.source.teachingItemIds?.some(id => count(input.bags, id) > 0);
     if (!learned && (recipe.source.kind === "observed" || input.eligibility?.[recipe.id] === false
+      || !meetsStanding(recipe.source.requiredStanding, input.standings)
+      || (recipe.source.questIds?.length && input.eligibility?.[recipe.id] !== true && !input.assumeRequirements)
+      || (recipe.source.offers && !hasPattern && !affordableOffer(recipe.source.offers, input.standings, input.bags, input.currencies))
       || (recipe.source.kind === "starter" && (learned === false || input.learnedComplete) && !input.assumeRequirements)
       || (recipe.source.minimumLevel && input.characterLevel !== undefined && input.characterLevel < recipe.source.minimumLevel))) return [];
     const windows = recipe.windows.filter(window => input.allowModeled || window.evidence !== "modeled");
@@ -161,6 +194,7 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
   function replay(candidate: ReturnType<typeof build>): LevelingPlan {
     const plan = result();
     const bags = { ...input.bags };
+    const currencies = { ...input.currencies };
     const made: Record<number, number> = {};
     const learned = { ...input.learned };
     const cart = new Map<number, { owned: number; produced: number; need: number; vendor?: number }>();
@@ -193,8 +227,21 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
         const issue = blocked(input, recipe.source, recipe.id, step.fromSkill);
         if (issue) return issue;
         if (recipe.source.kind !== "starter") {
-          unlock(recipe.source, recipe.trainingCopper, recipe.unlockReagents);
-          plan.steps.push({ kind: "learnRecipe", id: recipe.id, skill: step.fromSkill, source: recipe.source });
+          let source = recipe.source;
+          if (source.offers) {
+            const pattern = source.teachingItemIds?.find(id => count(bags, id) > 0);
+            const offer = pattern === undefined ? affordableOffer(source.offers, input.standings, bags, currencies) : undefined;
+            if (pattern !== undefined) {
+              take({ itemId: pattern, count: 1 });
+              source = { ...source, teachingItemIds: [pattern], npcIds: [] };
+            } else if (offer) {
+              for (const row of offer.items ?? []) take(row);
+              for (const row of offer.currencies ?? []) currencies[row.currencyId] = count(currencies, row.currencyId) - row.count;
+              if (offer.copper !== undefined) fee(offer.copper);
+              source = { ...source, npcIds: [offer.npcId], usedOffer: offer };
+            } else return { skill: step.fromSkill, id: recipe.id, reason: "prerequisite" };
+          } else unlock(source, recipe.trainingCopper, recipe.unlockReagents);
+          plan.steps.push({ kind: "learnRecipe", id: recipe.id, skill: step.fromSkill, source });
         }
         learned[recipe.id] = true;
       }

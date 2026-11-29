@@ -21,6 +21,10 @@ full record of every source we have used, linked or only read is
 
 The portable leveling catalog carries the same credited numeric facts and per-recipe source references.
 `web/scripts/export-profession-leveling.ts` produces the web JSON and add-on Lua copies from these inputs.
+The catalog's centaur vendor standings are adapted from the Warcraft Wiki contributors'
+[Magram](https://warcraft.wiki.gg/wiki/Magram_Clan_Centaur#Forever_rewards) and
+[Gelkis](https://warcraft.wiki.gg/wiki/Gelkis_Clan_Centaur#Forever_rewards) reward tables under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The matching vendor IDs and costs are from EG Link.
 
 Tradebook notice for the selected numeric trainer observation
 

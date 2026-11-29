@@ -555,7 +555,8 @@ E:RegisterModule("professions", function()
   upgradeOldRows()
   local f = E.frame
   local levelingEvents = { SKILL_LINES_CHANGED = true, TRADE_SKILL_LIST_UPDATE = true, NEW_RECIPE_LEARNED = true,
-    BAG_UPDATE_DELAYED = true, PLAYER_LEVEL_UP = true, QUEST_TURNED_IN = true, PLAYER_ENTERING_WORLD = true }
+    BAG_UPDATE_DELAYED = true, PLAYER_LEVEL_UP = true, QUEST_TURNED_IN = true, PLAYER_ENTERING_WORLD = true,
+    UPDATE_FACTION = true, CURRENCY_DISPLAY_UPDATE = true }
   for name in pairs(levelingEvents) do pcall(f.RegisterEvent, f, name) end
   for _, name in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_CLOSE",
     "NEW_RECIPE_LEARNED", "TRAINER_SHOW", "TRAINER_UPDATE", "PLAYER_LOGOUT" }) do
