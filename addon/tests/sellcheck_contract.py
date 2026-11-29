@@ -60,7 +60,9 @@ assert(text(v):find('a vendor pays more') and text(v):find('95') and text(v):fin
 assert(v.lines[1].color[1] == 1 and v.lines[1].color[2] == 0.4, 'the heading is the tooltip warning red')
 
 -- Exactly the vendor price after the cut is still not worth posting.
-assert(S.Verdict({ quantity = 1, total = 106, house = 'Alliance', vendorUnit = 100 }).level == 'vendor', 'floor(106 * 0.95) = 100')
+v = S.Verdict({ quantity = 1, total = 106, house = 'Alliance', vendorUnit = 100 })
+assert(v.level == 'vendor', 'floor(106 * 0.95) = 100')
+assert(text(v):find('a vendor pays the same', 1, true), 'a tie says both payouts are equal')
 
 -- The neutral house's 15% turns a sale that beats the vendor at a faction house into a loss.
 assert(S.Verdict({ quantity = 1, total = 115, deposit = 0, house = 'Alliance', vendorUnit = 100 }).level == nil)

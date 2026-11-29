@@ -846,6 +846,7 @@ A compact tracker below the minimap shows individual profession cooldowns across
 - Drag the tracker to move it. Use Tracker in Everloot's Professions view to show or hide it. Timers, position and visibility are saved locally.
 - Use `/everloot bagcheck` to copy counts from your bags or open bank into the Inventory Value tool when Local inventory snapshots is enabled.
 - In the profession window, move or hide the profit list and see a shorter recipe summary with your paid AH sales over the last 24 hours. Click Details for the price breakdown. Add to shopping list previews what you still need before saving.
+- When a merchant is open, item tooltips show what the vendor pays and estimated AH proceeds after the cut. If the AH quote is stale or missing, the vendor payout still appears.
 
 Works with WoW: Forever 1.60.1. Live verification of this exact archive is pending.
 
