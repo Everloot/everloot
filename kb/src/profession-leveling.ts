@@ -84,6 +84,10 @@ export type LevelingPlan = {
 const money = (value: number | undefined): value is number => value !== undefined && Number.isSafeInteger(value) && value >= 0;
 const count = (row: Readonly<Record<number, number>> | undefined, id: number) => Math.max(0, Math.floor(row?.[id] ?? 0));
 
+export function needsPatternConfirmation(recipe: Pick<LevelingRecipe, "source" | "trainingCopper">): boolean {
+  return recipe.source.kind === "teaching-item" && (recipe.source.offers !== undefined || recipe.trainingCopper == null);
+}
+
 function meetsStanding(requirement: LevelingOffer["reputation"], standings: LevelingInput["standings"]): boolean {
   return !requirement || count(standings, requirement.factionId) >= requirement.standing;
 }
@@ -168,7 +172,9 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
     if (!learned && (recipe.source.kind === "observed" || input.eligibility?.[recipe.id] === false
       || !meetsStanding(recipe.source.requiredStanding, input.standings)
       || (recipe.source.questIds?.length && input.eligibility?.[recipe.id] !== true && !input.assumeRequirements)
-      || (recipe.source.offers && !hasPattern && !affordableOffer(recipe.source.offers, input.standings, input.bags, input.currencies))
+      || (needsPatternConfirmation(recipe) && !hasPattern && (recipe.source.offers
+        ? !affordableOffer(recipe.source.offers, input.standings, input.bags, input.currencies)
+        : input.eligibility?.[recipe.id] !== true))
       || (recipe.source.kind === "starter" && (learned === false || input.learnedComplete) && !input.assumeRequirements)
       || (recipe.source.minimumLevel && input.characterLevel !== undefined && input.characterLevel < recipe.source.minimumLevel))) return [];
     const windows = recipe.windows.filter(window => input.allowModeled || window.evidence !== "modeled");
@@ -223,6 +229,10 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
     function craft(step: GuideStep): Blocker | undefined {
       const recipe = byId.get(step.recipeId)!;
       if (!learned[recipe.id]) {
+        if (needsPatternConfirmation(recipe) && !recipe.source.offers && input.eligibility?.[recipe.id] !== true
+          && !recipe.source.teachingItemIds?.some(id => count(bags, id) > 0)) {
+          return { skill: step.fromSkill, id: recipe.id, reason: "prerequisite" };
+        }
         if (recipe.source.kind === "starter" && !input.assumeRequirements) return { skill: step.fromSkill, id: recipe.id, reason: "capture" };
         const issue = blocked(input, recipe.source, recipe.id, step.fromSkill);
         if (issue) return issue;

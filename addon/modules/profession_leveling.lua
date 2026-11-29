@@ -45,6 +45,13 @@ local function ownedPattern(source, bags)
   end
 end
 
+local function needsPatternConfirmation(recipe, input, bags)
+  local source = recipe.source
+  if source.kind ~= "teaching-item" or ownedPattern(source, bags) then return false end
+  if source.offers then return not affordableOffer(source.offers, input.standings, bags, input.currencies) end
+  return recipe.trainingCopper == nil and input.eligibility[recipe.id] ~= true
+end
+
 local function price(q, count)
   q = q or {}
   local left, copper, countAH = count, 0, 0
@@ -187,6 +194,9 @@ local function replay(input, candidate, endIssue, byId)
   local function craft(step)
     local recipe = byId[step.id]
     if not learned[step.id] then
+      if not recipe.source.offers and needsPatternConfirmation(recipe, input, bags) then
+        return { skill = step.skill, id = step.id, reason = "prerequisite" }
+      end
       if recipe.source.kind == "starter" and not input.assumeRequirements then
         return { skill = step.skill, id = step.id, reason = "capture" }
       end
@@ -284,8 +294,7 @@ function P.Plan(provided)
     local impossible = source.kind == "observed" or input.eligibility[id] == false
       or not meetsStanding(source.requiredStanding, input.standings)
       or (#(source.questIds or {}) > 0 and input.eligibility[id] ~= true and not input.assumeRequirements)
-      or (source.offers and not ownedPattern(source, input.bags)
-        and not affordableOffer(source.offers, input.standings, input.bags, input.currencies))
+      or needsPatternConfirmation(recipe, input, input.bags)
       or (source.kind == "starter" and (learned == false or input.learnedComplete) and not input.assumeRequirements)
       or (source.minimumLevel and input.characterLevel and input.characterLevel < source.minimumLevel)
     if learned or not impossible then

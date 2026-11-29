@@ -114,7 +114,7 @@ def trainer_facts(folder, professions):
     return {spell: row for spell, row in result.items() if row is not None}
 
 
-def vendor_facts(folder, relevant_item_ids, restricted_items=None):
+def vendor_facts(folder, relevant_item_ids, restricted_items=None, observed_copper=None):
     result = {}
     for build in EG_BUILDS:
         vendors, as_of = source_rows(folder, build, "vendors")
@@ -134,6 +134,18 @@ def vendor_facts(folder, relevant_item_ids, restricted_items=None):
             result[item] = [min(prices, default=None), build, as_of, sorted({npc for npc, _ in offers})]
             if restricted_items is not None and all(offer.get("costItems") or offer.get("bartered") for _, offer in offers):
                 restricted_items[item] = True
+            if observed_copper is not None and not prices:
+                # Some vendors were only seen with a reputation discount. Keep those quotations
+                # separate from the neutral reagent prices and use the highest observed one as an estimate.
+                estimates = [
+                    price // stack for _, offer in offers
+                    if not offer.get("limited") and not offer.get("costItems") and not offer.get("bartered")
+                    and isinstance(stack := offer.get("stack"), int) and stack > 0
+                    for price in offer.get("costs", {}).values()
+                    if isinstance(price, int) and price > 0 and price % stack == 0
+                ]
+                if estimates:
+                    observed_copper[item] = max(estimates)
     return result
 
 
@@ -303,7 +315,8 @@ def main():
         }
         rank_stops = profession_ranks(db, args.eg_folder, {p["id"]: p["name"] for p in catalog["professions"]}, quests)
     restricted_vendors = {}
-    vendors = vendor_facts(args.eg_folder, item_ids | teaching_items, restricted_vendors)
+    observed_copper = {}
+    vendors = vendor_facts(args.eg_folder, item_ids | teaching_items, restricted_vendors, observed_copper)
     output = {
         "version": version,
         "credit": "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.",
@@ -315,7 +328,8 @@ def main():
         "trainers": trainer_facts(args.eg_folder, professions),
         "vendors": vendors,
         "restrictedVendorItems": {item: True for item in restricted_vendors if item in teaching_items},
-        "patternStandings": {item: rep for item, rep in pattern_standings.items() if item in vendors},
+        "patternObservedCopper": {item: copper for item, copper in observed_copper.items() if item in teaching_items},
+        "patternStandings": pattern_standings,
         "quests": quests,
         "rankStops": rank_stops,
     }

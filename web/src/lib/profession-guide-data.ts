@@ -28,6 +28,7 @@ const data = guideJson as unknown as {
   trainers: Record<number, TrainerSourceRow | undefined>;
   vendors: Record<number, VendorSourceRow | undefined>;
   restrictedVendorItems: Record<number, true | undefined>;
+  patternObservedCopper: Record<number, number | undefined>;
   patternStandings: Record<number, [factionId: number, standing: number] | undefined>;
   quests: Record<string, QuestSourceRow>;
   rankStops: Record<number, ProfessionRankStop[] | undefined>;
@@ -238,13 +239,14 @@ function recipeAcquisition(
     if (requirement?.[0] !== professionId || !validRank(requirement[1]) || (!sale && !observedVendorPrices?.has(itemId))) return [];
     const [price, build, asOf, npcIds] = sale ?? [null, null, null, []];
     const observedPrice = observedVendorPrices?.get(itemId);
+    const copper = observedPrice !== undefined && observedPrice > 0 ? observedPrice : price ?? data.patternObservedCopper[itemId] ?? null;
     const found: Acquisition = {
       rank: requirement[1],
       source: {
-        kind: "teaching-item", teachingItemIds: [itemId], npcIds, ...patternAccess(itemId, npcIds, price),
+        kind: "teaching-item", teachingItemIds: [itemId], npcIds, ...patternAccess(itemId, npcIds, copper),
         ...(build && asOf ? { build: buildName(build), asOf } : {}),
       },
-      trainingCopper: observedPrice !== undefined && observedPrice > 0 ? observedPrice : price,
+      trainingCopper: copper,
     };
     return [found];
   }).sort((a, b) => a.rank - b.rank)[0];

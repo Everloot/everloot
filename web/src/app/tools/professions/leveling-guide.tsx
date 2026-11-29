@@ -8,7 +8,7 @@ import type { ProfessionGuideRecipe, ProfessionRankStop } from "@/lib/profession
 import { guideBuyPrice, priceGuideRecipe, requestedGuideItems, type GuideDisenchants, type VendorPrices } from "@/lib/profession-guide-prices";
 import { planGuideWithShopping } from "@/lib/profession-guide-shopping";
 import type { GuideMode, GuideStep } from "@kb/profession-guide";
-import { planProfessionLeveling, type LevelingOffer, type LevelingQuote } from "@kb/profession-leveling";
+import { needsPatternConfirmation, planProfessionLeveling, type LevelingOffer, type LevelingQuote } from "@kb/profession-leveling";
 import { formatCopper } from "@kb/profession-path";
 import { GuideMarketControls, useGuideMarket } from "./leveling-guide-market";
 import { STACKED_SELECT_CLASS } from "./controls";
@@ -284,7 +284,7 @@ export default function LevelingGuide({
     prices: priceGuideRecipe(recipe, { buy: marketValues, resale: resaleValues }, vendor, market.house, recipe.output ? disenchants[recipe.output.itemId] : undefined),
   })), [character, recipes, modeled, marketValues, resaleValues, market.house, vendor, disenchants]);
   const { route: plan, shopping } = useMemo(() => planGuideWithShopping(
-    pricedRecipes.filter(recipe => recipe.source.kind !== "teaching-item" || recipe.source.offers === undefined),
+    pricedRecipes.filter(recipe => !needsPatternConfirmation(recipe)),
     { fromSkill: Math.min(range.fromSkill, Math.max(2, range.toSkill) - 1), toSkill: Math.max(2, range.toSkill),
       mode, excludedRecipeIds: excluded },
     id => guideBuyPrice(id, marketValues, vendor), { makeIfCheaper, rankRequirements },
