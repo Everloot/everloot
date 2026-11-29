@@ -278,11 +278,11 @@ export default function LevelingGuide({
     ? new Map([...market.market.quotes].flatMap(([id, row]) => typeof row[1] === "number" && Number.isFinite(row[1]) && row[1] >= 0 ? [[id, row[1]] as const] : []))
     : EMPTY_MAP, [market.market]);
   const byId = useMemo(() => new Map(recipes.map(recipe => [recipe.id, recipe])), [recipes]);
-  const pricedRecipes = useMemo(() => recipes.map(recipe => ({
+  const pricedRecipes = useMemo(() => character ? [] : recipes.map(recipe => ({
     ...recipe,
     windows: modeled ? recipe.windows : recipe.windows.filter(window => window.evidence !== "modeled"),
     prices: priceGuideRecipe(recipe, { buy: marketValues, resale: resaleValues }, vendor, market.house, recipe.output ? disenchants[recipe.output.itemId] : undefined),
-  })), [recipes, modeled, marketValues, resaleValues, market.house, vendor, disenchants]);
+  })), [character, recipes, modeled, marketValues, resaleValues, market.house, vendor, disenchants]);
   const { route: plan, shopping } = useMemo(() => planGuideWithShopping(
     pricedRecipes.filter(recipe => recipe.source.kind !== "teaching-item" || recipe.source.offers === undefined),
     { fromSkill: Math.min(range.fromSkill, Math.max(2, range.toSkill) - 1), toSkill: Math.max(2, range.toSkill),
@@ -429,7 +429,7 @@ export default function LevelingGuide({
             <input type="checkbox" checked={makeIfCheaper} onChange={event => setMakeIfCheaper(event.target.checked)} />
             Make cheaper intermediate materials
           </label>}
-          {mode !== "materials" && <p className="text-meta text-fg-2">Net costs assume direct reagent purchases and resale or disenchanting of all output. The shopping list accounts for materials you keep. Recovery modes skip modeled chances under 10%.</p>}
+          {!character && mode !== "materials" && <p className="text-meta text-fg-2">Net costs assume direct reagent purchases and resale or disenchanting of all output. The shopping list accounts for materials you keep. Recovery modes skip modeled chances under 10%.</p>}
         </div>
       </details>
     </Card>
