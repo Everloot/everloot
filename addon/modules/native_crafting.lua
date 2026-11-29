@@ -1,5 +1,5 @@
 -- A read-only estimate in the recipe schematic Blizzard already displays in WoW: Forever.
--- With the recipe planner loaded it also plans materials for this character: a craft count (- and +), and Add materials,
+-- With the recipe planner loaded it also plans materials for this character: a craft count (- and +), and Add to shopping list,
 -- which first previews the character's combined recipe plan with this recipe at that count (replacing any count saved
 -- for it) and saves it on a second press (CraftingPlan.Put; 0 crafts removes it). The cost, profit and tags stay per
 -- one craft; the preview says its count. Nothing here crafts or buys.
@@ -13,6 +13,7 @@
 local E, U = Everloot, Everloot.Window
 local panels = {}
 local HEIGHT, WIDTH, MIN_WIDTH = 34, 260, 185
+local SHOPPING_HEIGHT = HEIGHT + 18
 local BASIC_REAGENT, ITEM_SLOT = 1, 1
 local REAGENT_REGIONS = { "Reagents", "OptionalReagents", "FinishingReagents", "Concentrate" }
 
@@ -90,19 +91,18 @@ local function unresolvedOf(recipe)
   return out
 end
 
--- The count and Add materials as they stand: "3 crafts", "Remove" at 0 (only for a recipe already planned).
 local function drawControls(panel)
   if not panel.add then return end
-  local planner = E.CraftingPlan and panel.planning.recipe and panel.planning.recipe.id
+  local planner = panel.hasShoppingRoom and E.CraftingPlan and panel.planning.recipe and panel.planning.recipe.id
   for _, control in ipairs({ panel.minus, panel.countText, panel.plus, panel.add }) do
     if planner then control:Show() else control:Hide() end
   end
   panel.countText:SetText(panel.planning.count == 0 and "Remove" or plural(panel.planning.count, "craft"))
-  panel.add:SetText(panel.planning.confirm and panel.planning.confirm.ok and "Save plan" or "Add materials")
+  panel.add:SetText(panel.planning.confirm and panel.planning.confirm.ok and "Confirm" or "Add to shopping list")
 end
 
 local function hideTooltip(panel)
-  if GameTooltip and GameTooltip:IsOwned(panel) then GameTooltip:Hide() end
+  if GameTooltip and (GameTooltip:IsOwned(panel) or GameTooltip:IsOwned(panel.add)) then GameTooltip:Hide() end
 end
 
 -- Where a quote comes from and how old it is: "your scan", "community Oct 26, 4 days ago", "community", or another
@@ -229,9 +229,50 @@ end
 local function showDetails(panel)
   local row = panel.estimate
   if not row or not GameTooltip then return end
-  GameTooltip:SetOwner(panel, "ANCHOR_RIGHT")
+  GameTooltip:SetOwner(panel, "ANCHOR_TOPLEFT")
   GameTooltip:AddLine("Everloot Crafting Costs")
   if E.ProfessionLevelingView then GameTooltip:AddLine("Right-click to open the Leveling planner.", 0.8, 0.8, 0.8, true) end
+  if not panel.expanded then
+    GameTooltip:AddLine("Materials per craft: " .. (row.cost and U.Money(row.cost) or "unpriced"), 1, 1, 1, true)
+    local ah = row.ahProfit
+    GameTooltip:AddLine("Est. AH profit after cut: " .. (ah and signedMoney(ah) or "unavailable"), 1, 1, 1, true)
+    if row.vendorProfit and (row.destination == "vendor" or not ah or row.vendorProfit > ah) then
+      GameTooltip:AddLine("Est. vendor profit: " .. signedMoney(row.vendorProfit), 1, 1, 1, true)
+    end
+    local listing = row.listing
+    if row.value and (row.source ~= "scan" or not listing or row.usedFallback) then
+      local source = row.source == "scan" and row.scanInfo or priceSource(row.source, row.observed)
+      if source then
+        if row.usedFallback then source = source .. ", fallback used" end
+        GameTooltip:AddLine("AH price: " .. U.Money(row.value) .. " each (" .. source .. ")", 0.8, 0.8, 0.8, true)
+      end
+    end
+    if listing then
+      local scanAge = row.scanInfo and row.scanInfo:match(": (.*)$")
+      GameTooltip:AddLine("Your scan: " .. E.ListedCount(listing[3]) .. " listed · lowest ask "
+        .. U.Money(listing[4]) .. (scanAge and (" (" .. scanAge .. ")") or ""), 1, 1, 1, true)
+    end
+    local id = panel.planning.recipe and panel.planning.recipe.product
+    local name = id and C_Item and C_Item.GetItemNameByID and E.Readable(C_Item.GetItemNameByID(id))
+    local now = time()
+    local paid = id and E.Ledger and E.Ledger.PaidItemSummary
+      and E.Ledger.PaidItemSummary(E.CurrentRealm(), id, now - 86400, now)
+    if paid then
+      GameTooltip:AddLine("Your AH sales · last 24h: " .. plural(paid.units, "unit") ..
+        " · " .. U.Money(paid.netUnitCopper) .. " net each (item ID)", 1, 1, 1, true)
+    elseif name and E.Ledger and E.Ledger.ItemSales24h then
+      local count, average = E.Ledger.ItemSales24h(E.CurrentRealm(), name)
+      if count then
+        GameTooltip:AddLine("Your AH sales · last 24h: " .. (average
+          and (plural(count, "unit") .. " · " .. U.Money(average) .. " net each (matched by name)") or "no paid receipts"), 1, 1, 1, true)
+      end
+    end
+    local saved = savedCrafts(row.id)
+    if saved then GameTooltip:AddLine("In your plan: " .. plural(saved, "craft"), 1, 1, 1, true) end
+    GameTooltip:AddLine("Click for price breakdown", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+    return
+  end
   for _, part in ipairs(row.parts) do
     local name = part.ambiguous and part.item or (part.count .. " x " .. part.item)
     local source = part.vendor and "vendor" or priceSource(part.source, part.observed)
@@ -290,11 +331,6 @@ local function showDetails(panel)
   GameTooltip:AddLine(panel.source, 0.8, 0.8, 0.8, true)
   local saved = savedCrafts(row.id)
   if saved then GameTooltip:AddLine("In your plan: " .. plural(saved, "craft"), 1, 1, 1, true) end
-  local confirm = panel.planning.confirm
-  if confirm and panel.planning.recipe and confirm.recipeId == panel.planning.recipe.id then
-    for _, line in ipairs(confirm.lines) do GameTooltip:AddLine(line, 1, 1, 1, true) end
-  end
-  if panel.planning.receipt then GameTooltip:AddLine(panel.planning.receipt, 0.612, 0.941, 0.227, true) end
   GameTooltip:Show()
 end
 
@@ -307,37 +343,46 @@ local function previewLines(recipe, count, plan)
   end
   local name = (recipe.name or "the recipe"):gsub("|", "||")
   if count == 0 then
-    lines[1] = "Removes " .. name .. " from your plan. Press Save plan to confirm."
+    lines[1] = "Remove " .. name .. " from your shopping list?"
   else
-    lines[1] = "Plan preview: " .. plural(count, "craft") .. " of " .. name
-      .. (with.previous and (" (replaces " .. with.previous .. ")") or " (new plan)")
+    lines[1] = plural(count, "craft") .. " of " .. name
+      .. (with.previous and (" (replaces " .. with.previous .. ")") or "")
   end
-  local crafts = 0
-  for _, e in ipairs(plan.entries) do crafts = crafts + e.crafts end
-  lines[#lines + 1] = "All plans for this character: " .. plural(#plan.entries, "recipe") .. " · route: "
-    .. (plan.strategy == "cheapest" and "cheapest" or "buy all")
-  for i, r in ipairs(plan.rows) do
-    if i > 8 then lines[#lines + 1] = "... and " .. (#plan.rows - 8) .. " more"; break end
-    lines[#lines + 1] = "Need " .. r.need .. " × " .. tostring(r.item):gsub("|", "||") .. " (" .. r.full .. " without bags)"
-      .. (r.omitted and ", not listed: over 50 items" or "")
+  local needed = 0
+  for _, r in ipairs(plan.rows) do
+    if r.need > 0 then
+      needed = needed + 1
+      if needed == 1 then lines[#lines + 1] = "Still needed for your shopping list:" end
+      if needed <= 8 then
+        lines[#lines + 1] = r.need .. " × " .. tostring(r.item):gsub("|", "||")
+          .. (r.omitted and " (over the list limit)" or "")
+      end
+    end
   end
-  lines[#lines + 1] = plan.coverage.counted and "Bags counted now; bank, mail and other characters are not counted."
-    or ("Bags could not be read (" .. tostring(plan.coverage.reason) .. "): full needs shown.")
-  if crafts > 0 then
-    lines[#lines + 1] = "Materials for " .. plural(crafts, "craft") .. ": "
-      .. (plan.cost and U.Money(plan.cost) or "unknown") .. " (bags never lower this) · to buy now: "
-      .. (plan.cashCost and U.Money(plan.cashCost) or "unknown")
+  if needed > 8 then lines[#lines + 1] = "And " .. (needed - 8) .. " more" end
+  if not plan.coverage.counted then lines[#lines + 1] = "Bag contents unavailable. Showing full quantities." end
+  if needed > 0 then
+    lines[#lines + 1] = "Est. cost to buy: " .. (plan.cashCost and U.Money(plan.cashCost) or "unknown")
   end
-  local note = U.PlanNote and U.PlanNote(plan) or ""
-  if note ~= "" then lines[#lines + 1] = note end
   if #plan.unresolved > 0 then
     lines[#lines + 1] = "Partial: reagents not all known for " .. plural(#plan.unresolved, "recipe") .. "."
   end
-  lines[#lines + 1] = "Press Save plan to keep it."
+  lines[#lines + 1] = "Press Confirm to save."
   return lines
 end
 
--- Add materials: the first press previews, the second (same recipe, count and saved plans) saves.
+local function showShopping(panel)
+  if not GameTooltip then return end
+  GameTooltip:SetOwner(panel.add, "ANCHOR_TOPLEFT")
+  GameTooltip:AddLine("Auction House Shopping List")
+  local confirm, receipt = panel.planning.confirm, panel.planning.receipt
+  for _, line in ipairs(confirm and confirm.lines or {}) do GameTooltip:AddLine(line, 1, 1, 1, true) end
+  if receipt then GameTooltip:AddLine(receipt, 1, 1, 1, true) end
+  GameTooltip:AddLine("Auction House > Shopping List > Recipe plans", 0.8, 0.8, 0.8, true)
+  GameTooltip:Show()
+end
+
+-- The first press previews. The second saves only if the recipe, count and saved plans still match.
 local function addMaterials(panel)
   local CP, recipe = E.CraftingPlan, panel.planning.recipe
   if not (CP and recipe and recipe.id) then return end
@@ -373,7 +418,7 @@ local function addMaterials(panel)
       ok = plan.with and plan.with.ok, lines = previewLines(recipe, panel.planning.count, plan) }
   end
   drawControls(panel)
-  showDetails(panel)
+  showShopping(panel)
 end
 
 -- - and +: one craft (ten with Shift), from 1 (0 for a recipe already planned, to remove it) to 9,999.
@@ -384,20 +429,22 @@ local function step(panel, direction)
   panel.planning.confirm, panel.planning.receipt = nil, nil
   drawControls(panel)
   if GameTooltip and GameTooltip:IsOwned(panel) then showDetails(panel) end
+  if GameTooltip and GameTooltip:IsOwned(panel.add) then GameTooltip:Hide() end
 end
 
 local function createPanel(form)
   local panel = CreateFrame("Button", nil, form)
+  panel.expanded = false
   panel:SetSize(WIDTH, HEIGHT)
   panel.cost = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   panel.cost:SetPoint("TOPLEFT", 0, -3)
   panel.profit = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  panel.profit:SetPoint("BOTTOMLEFT", 0, 3)
+  panel.profit:SetPoint("TOPLEFT", 0, -20)
   panel.details = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  panel.details:SetPoint("BOTTOMRIGHT", 0, 3)
+  panel.details:SetPoint("TOPRIGHT", 0, -20)
   panel.details:SetText("Details")
   panel:SetScript("OnEnter", showDetails)
-  panel:SetScript("OnLeave", hideTooltip)
+  panel:SetScript("OnLeave", function(self) self.expanded = false; hideTooltip(self) end)
   panel:SetScript("OnHide", hideTooltip)
   if E.ProfessionLevelingView and panel.RegisterForClicks then panel:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
   panel:SetScript("OnClick", function(self, mouse)
@@ -408,6 +455,7 @@ local function createPanel(form)
       if type(read) == "function" then ok, info = pcall(read) end
       E.OpenProfessionLeveling(ok and type(info) == "table" and E.Readable(info.professionID) or nil)
     else
+      self.expanded = not self.expanded
       showDetails(self)
     end
   end)
@@ -421,15 +469,17 @@ local function createPanel(form)
     return b
   end
   panel.minus = small("-", 18, function() step(panel, -1) end)
-  panel.minus:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -62, 0)
+  panel.minus:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -62, 0)
   panel.countText = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  panel.countText:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -20, -3)
+  panel.countText:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -20, 3)
   panel.countText:SetWidth(42)
   panel.countText:SetJustifyH("CENTER")
   panel.plus = small("+", 18, function() step(panel, 1) end)
-  panel.plus:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
-  panel.add = small("Add materials", 96, function() addMaterials(panel) end)
-  panel.add:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -46, 0)
+  panel.plus:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
+  panel.add = small("Add to shopping list", 130, function() addMaterials(panel) end)
+  panel.add:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 0)
+  panel.add:SetScript("OnEnter", function() showShopping(panel) end)
+  panel.add:SetScript("OnLeave", function() hideTooltip(panel) end)
   panel:Hide()
   return panel
 end
@@ -445,8 +495,14 @@ local function placePanel(panel, form)
     if edge and (not reagentBottom or edge < reagentBottom) then anchor, reagentBottom = region, edge end
   end
   panel:ClearAllPoints()
+  panel.hasShoppingRoom = false
+  panel:SetHeight(HEIGHT)
   if reagentBottom and reagentBottom - bottom >= HEIGHT + 48 then
     panel:SetWidth(WIDTH)
+    if E.CraftingPlan and reagentBottom - bottom >= SHOPPING_HEIGHT + 48 then
+      panel:SetHeight(SHOPPING_HEIGHT)
+      panel.hasShoppingRoom = true
+    end
     panel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
   elseif (not reagentBottom or reagentBottom - bottom >= HEIGHT + 10)
     and not (form.AllocateBestQualityCheckbox and form.AllocateBestQualityCheckbox:IsShown()) then
@@ -470,6 +526,7 @@ local function refresh(form, panel)
   local recipe = form:IsVisible() and E.Crafting.NativeEnabled() and readRecipe(form)
   if not recipe or not placePanel(panel, form) then
     panel.estimate = nil
+    panel.expanded = false
     panel.planning = { count = 1 }
     hideTooltip(panel)
     panel:Hide()
@@ -478,7 +535,7 @@ local function refresh(form, panel)
   -- Another recipe starts at one craft, with no preview or receipt of the last one.
   local planning = panel.planning
   if not planning.recipe or planning.recipe.id ~= recipe.id then
-    planning.count, planning.confirm, planning.receipt = 1, nil, nil
+    planning.count, planning.confirm, planning.receipt, panel.expanded = 1, nil, nil, false
   end
   planning.recipe = recipe
   drawControls(panel)

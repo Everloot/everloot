@@ -7,7 +7,7 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.33, Release channel: Alpha. Crafting profit and recipe plans in WoW: Forever's profession window, the Everloot window and the auction house (see Crafting profit and recipe plans). The contract tests pass; the live checks on the exact release archive have not been observed yet, so the in-game layout, live API reads and coexistence with other addons are unverified. See `docs/2026-11-27-profession-profit-acceptance.md`.
+**Status:** 0.3.34. Click the tracker below the minimap to see individual profession cooldowns across your characters. Crafting profit and recipe plans in WoW: Forever's profession window, the Everloot window and the auction house (see Crafting profit and recipe plans). The contract tests pass; the live checks on the exact release archive have not been observed yet, so the in-game layout, live API reads and coexistence with other addons are unverified. See `docs/2026-11-27-profession-profit-acceptance.md`.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
@@ -119,11 +119,12 @@ old, then the price file's market value, then a vendor's price when a vendor you
 one profit formula. Profit and margin are per craft; margin is profit divided by materials cost. A reagent without a
 price is unpriced, never zero, and so is any total or profit that needs it. An unknown output count gives no sale.
 
-- **Profession window.** Under the selected recipe: cost per craft, estimated profit and **Details** (each reagent's
-  unit and line cost with its source and age, the output range, the AH cut, both destinations, the cheapest route as a
-  comparison, listing depth and 7-day median from your own full scans, and the break-even price of the costliest
-  reagent). Recipe rows get a short signed tag (**Tags: gold**, **margin** or **both**). The **Everloot profit list**
-  docked beside the window sorts by profit (**Sort: profit** / **Sort: name**) and filters (**Profitable only**);
+- **Profession window.** Under the selected recipe: material cost and estimated profit. Hover **Details** for
+  current price context and your paid AH receipts for the finished item over the last 24 hours. Receipts from your
+  characters on this realm count when you collect the mail. Click for the reagent and price breakdown.
+  Recipe rows get a short signed tag (**Tags: gold**, **margin** or **both**). The **Everloot profit list**
+  docks where there is room or opens with **Profit list** in the window header. Drag its title to move it, or
+  right-click the header button to reset the position. It sorts by profit or name and filters to profitable recipes;
   clicking a recipe opens it in the game's own list, which keeps Blizzard's order, categories and filters.
 - **Sell: AH / Sell: vendor.** One choice for every view. AH subtracts this house's cut (5%, 15% at the Neutral
   house). Vendor uses the game's sell price for the finished item; a vendor's purchase price is never used as a sell
@@ -136,8 +137,9 @@ price is unpriced, never zero, and so is any total or profit that needs it. An u
   (1.60.1.71139) is assumed to have none; encrypted file blocks and server changes are not covered by that data. A
   recipe with a cooldown counts only for the crafts this character's profession window reports ready now (its charges,
   or one), shared with recipes of the same cooldown category; on another build no recipe route is used.
-- **Recipe plans.** In the profession window choose a count with **-** and **+**, press **Add materials** to preview
-  this character's combined plan, and **Save plan** to keep it. Saving the same recipe again replaces its count; 0
+- **Recipe plans.** In the profession window choose a count with **-** and **+**, press **Add to shopping list** to
+  preview what you still need, and press **Confirm** to save it to Auction House > Shopping List > Recipe plans.
+  Saving the same recipe again replaces its count; 0
   removes it. A plan keeps the full requirement; what is still needed is worked out each time from this character's
   bags, read fresh and never saved (bank, mail and other characters are not counted). Owned materials lower what you
   buy, not the materials' value in the profit.
@@ -781,7 +783,7 @@ addon/
 │   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales, the gph session; display only
 │   ├── view_collection.lua  the window's Collection tab: achievements, reputation, titles, lockouts, quest chains; display only
 │   ├── view_professions.lua  the window's Professions tab: each profession, its rank and recorded recipes, crafting costs; display only
-│   ├── native_crafting.lua  the selected recipe's estimate, Details, count and Add materials; trainer hovers; display only
+│   ├── native_crafting.lua  recipe estimates, Details, shopping-list controls and trainer hovers
 │   └── native_recipes.lua  the profession window's recipe rows: profit tags and a docked Everloot profit list; display only
 ├── media/crest.tga     the crest, 128 px, packaged beside the code
 └── tests/              Lua 5.1 contract tests and their fixtures

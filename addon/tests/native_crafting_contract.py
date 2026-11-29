@@ -73,7 +73,10 @@ lua = native_world()
 lua.execute("""
 local money = Everloot.Window.Money
 local function hover()
-  panel().scripts.OnEnter(panel())
+  local p = panel()
+  p.scripts.OnLeave(p)
+  p.scripts.OnEnter(p)
+  p.scripts.OnClick(p)
   return table.concat(GameTooltip.lines, '\\n')
 end
 local function rendered(text)
@@ -94,6 +97,10 @@ assert(panel().shown and rendered(money(200)) and rendered('+' .. money(1510)),
   'visible cost and two-item profit after AH cut: ' .. tostring(panel().shown)
   .. ' / ' .. tostring(panel().cost.text) .. ' / ' .. tostring(panel().profit.text))
 assert(panel().point[2] == form.Reagents, 'the summary anchors below the reagent list when there is room')
+panel().scripts.OnEnter(panel())
+local summary = table.concat(GameTooltip.lines, '\\n')
+assert(summary:find('Est. AH profit after cut', 1, true) and summary:find('Click for price breakdown', 1, true), summary)
+assert(not summary:find('Raw Brilliant Smallfish', 1, true), summary)
 local details = hover()
 assert(details:find('Raw Brilliant Smallfish', 1, true) and details:find('Alliance', 1, true), details)
 assert(details:find('5%', 1, true), details)
@@ -472,6 +479,46 @@ Everloot.RefreshNativeCrafting()
 drain()
 assert(p.point[1] == 'TOPLEFT', 'back on the right')
 
+-- A visible quest tracker blocks the first choice. With no room on either side, opening is explicit.
+ProfessionsFrame.GetLeft = function() return 320 end
+ProfessionsFrame.GetRight = function() return 900 end
+ProfessionsFrame.GetTop = function() return 900 end
+ProfessionsFrame.rightProfessionTabs = { {
+  IsVisible = function() return true end,
+  GetRight = function() return 944 end,
+} }
+Everloot.RefreshNativeCrafting()
+assert(p.shown and p.point[1] == 'TOPLEFT' and p.point[4] >= 52, 'right dock starts beyond the native tabs')
+ObjectiveTrackerFrame = {
+  IsVisible = function() return true end,
+  GetLeft = function() return 950 end, GetRight = function() return 1250 end,
+  GetTop = function() return 850 end, GetBottom = function() return 300 end,
+}
+Everloot.RefreshNativeCrafting()
+assert(p.shown and p.point[1] == 'TOPRIGHT', 'the list avoids the quest tracker')
+ProfessionsFrame.GetLeft = function() return 140 end
+Everloot.RefreshNativeCrafting()
+assert(not p.shown and N.TagOf(r1).shown, 'tight layout keeps tags and hides the list')
+local listButton
+for _, f in ipairs(created) do
+  if f.parent == ProfessionsFrame and rawget(f, 'text') == 'Profit list' then listButton = f end
+end
+assert(listButton and listButton.shown, 'the list remains available on demand')
+listButton.scripts.OnClick(listButton, 'LeftButton')
+assert(p.shown and p.point[1] == 'CENTER' and p.point[2] == UIParent)
+p.GetLeft = function() return 1100 end
+p.GetTop = function() return 700 end
+p.help.scripts.OnDragStart()
+p.help.scripts.OnDragStop()
+Everloot.RefreshNativeCrafting()
+assert(p.point[2] == UIParent and p.point[4] == 1100 and p.point[5] == -380, 'a redraw keeps the dragged position')
+listButton.scripts.OnClick(listButton, 'RightButton')
+assert(not p.shown and EverlootDB.nativeProfitListPosition == nil, 'right-click resets the dock')
+ObjectiveTrackerFrame = nil
+ProfessionsFrame.rightProfessionTabs = nil
+ProfessionsFrame.GetLeft, ProfessionsFrame.GetRight, ProfessionsFrame.GetTop = nil, nil, nil
+Everloot.RefreshNativeCrafting()
+
 -- Old prices are said in words on the row tag and in the list.
 priceDay = '2026-10-26'
 Everloot.RefreshNativeCrafting()
@@ -499,7 +546,10 @@ C_Item.GetItemInfo = function(id)
 end
 local money = U.Money
 local function hover()
-  panel().scripts.OnEnter(panel())
+  local p = panel()
+  p.scripts.OnLeave(p)
+  p.scripts.OnEnter(p)
+  p.scripts.OnClick(p)
   return table.concat(GameTooltip.lines, '\\n')
 end
 local reads = schematicReads
@@ -635,7 +685,10 @@ local function known(recipeId)
     cooldownReturned = false, cooldownCheckedAt = time() - 60 } } } } }
 end
 local function details()
-  panel().scripts.OnEnter(panel())
+  local p = panel()
+  p.scripts.OnLeave(p)
+  p.scripts.OnEnter(p)
+  p.scripts.OnClick(p)
   return table.concat(GameTooltip.lines, '\\n')
 end
 known(2963)
@@ -668,7 +721,7 @@ said = details()
 assert(said:find('Cheapest route: buy every reagent', 1, true) and said:find('cooldown not ready now', 1, true), said)
 assert(not Everloot.Window.failed)
 """)
-# Task 6: a recipe plan from the schematic. The player picks a craft count, Add materials previews the combined plan
+# Task 6: a recipe plan from the schematic. The player picks a craft count, Add to shopping list previews the combined plan
 # for this character (this recipe at that count replacing any saved count), and a second press saves it. The summary,
 # tags and sorting stay per one craft; the preview is labelled with its count.
 lua = fresh("{ installId = 'abcd-1234', records = {} }",
@@ -699,29 +752,30 @@ local schematic = { outputItemID = 4, quantityMin = 2, quantityMax = 2, reagentS
 form:Init(fish, schematic)
 drain()
 local p = panel()
-assert(p.add and p.add.text == 'Add materials' and p.countText.text == '1 craft', 'count and Add materials controls')
+assert(p.add and p.add.text == 'Add to shopping list' and p.countText.text == '1 craft', 'count and Add to shopping list controls')
 click(p.plus); click(p.plus)
 assert(p.countText.text == '3 crafts', p.countText.text)
 assert(p.cost.text == 'Cost per craft: ' .. money(200), 'the summary stays per one craft: ' .. p.cost.text)
 click(p.add)
 local text = said()
 assert(EverlootDB.craftingPlans == nil, 'a preview saves nothing')
-assert(p.add.text == 'Save plan', 'the second press saves')
-assert(text:find('Plan preview: 3 crafts of Brilliant Smallfish (new plan)', 1, true), text)
-assert(text:find('Need 2 × Raw Brilliant Smallfish (3 without bags)', 1, true), text)
-assert(text:find('Bags counted now', 1, true) and text:find('bank, mail and other characters', 1, true), text)
-assert(text:find('Materials for 3 crafts: ' .. money(600), 1, true) and text:find('to buy now: ' .. money(400), 1, true), text)
+assert(p.add.text == 'Confirm', 'the second press saves')
+assert(text:find('3 crafts of Brilliant Smallfish', 1, true), text)
+assert(text:find('2 × Raw Brilliant Smallfish', 1, true), text)
+assert(text:find('Auction House > Shopping List > Recipe plans', 1, true), text)
+assert(not text:find('Crafting Costs', 1, true), text)
+assert(text:find('Est. cost to buy: ' .. money(400), 1, true), text)
 click(p.add)
 text = said()
 assert(EverlootDB.craftingPlans[ME].recipes[7751].crafts == 3, 'saved after the preview')
-assert(text:find('Saved: 3 crafts of Brilliant Smallfish.', 1, true) and p.add.text == 'Add materials', text)
+assert(text:find('Saved: 3 crafts of Brilliant Smallfish.', 1, true) and p.add.text == 'Add to shopping list', text)
 -- Another count replaces the saved one, again only after its preview.
 click(p.minus)
 click(p.add)
 text = said()
-assert(text:find('Plan preview: 2 crafts of Brilliant Smallfish (replaces 3)', 1, true), text)
+assert(text:find('2 crafts of Brilliant Smallfish (replaces 3)', 1, true), text)
 click(p.minus)
-assert(p.add.text == 'Add materials', 'changing the count asks for a new preview')
+assert(p.add.text == 'Add to shopping list', 'changing the count asks for a new preview')
 click(p.plus)
 click(p.add); click(p.add)
 assert(EverlootDB.craftingPlans[ME].recipes[7751].crafts == 2, 'replaced, not added: 2')
@@ -732,7 +786,7 @@ assert(said():find('In your plan: 2 crafts', 1, true), said())
 click(p.minus); click(p.minus)
 assert(p.countText.text == 'Remove', p.countText.text)
 click(p.add)
-assert(said():find('Removes Brilliant Smallfish from your plan', 1, true), said())
+assert(said():find('Remove Brilliant Smallfish from your shopping list?', 1, true), said())
 click(p.add)
 assert(EverlootDB.craftingPlans[ME].recipes[7751] == nil, 'removed')
 -- A recipe this character has not proven: refused with the reason, nothing saved.
@@ -742,7 +796,7 @@ drain()
 assert(p.countText.text == '1 craft', 'another recipe starts at one craft')
 click(p.add)
 text = said()
-assert(text:find('not proven', 1, true) and p.add.text == 'Add materials', text)
+assert(text:find('not proven', 1, true) and p.add.text == 'Add to shopping list', text)
 click(p.add)
 assert(EverlootDB.craftingPlans[ME].recipes[17187] == nil, 'nothing saved for an unproven recipe')
 assert(EverlootDB.inventory == nil, 'previews never save bag counts')
@@ -915,7 +969,10 @@ lua.execute("""
 local money = Everloot.Window.Money
 local H = Everloot.CraftingHistory
 local function hover()
-  panel().scripts.OnEnter(panel())
+  local p = panel()
+  p.scripts.OnLeave(p)
+  p.scripts.OnEnter(p)
+  p.scripts.OnClick(p)
   return table.concat(GameTooltip.lines, '\\n')
 end
 local function has(text, needle) assert(text:find(needle, 1, true), 'missing: ' .. needle .. '\\n' .. text) end
@@ -977,5 +1034,45 @@ has(hover(), 'No break-even for Arcane Crystal: the other materials already cost
 -- Nothing here writes history: hovering only reads it.
 assert(EverlootDB.records.auction_snapshot == nil, 'no upload record from Details')
 assert(not Everloot.Window.failed)
+""")
+lua = fresh("{ installId = 'abcd-1234', records = {} }",
+            NATIVE_API + "UnitGUID = function() return 'Player-1-0001' end\n",
+            extra=("modules/ledger.lua",))
+lua.execute(PRICES)
+lua.execute((root / "modules" / "native_crafting.lua").read_text(encoding="utf-8"))
+lua.execute("""
+local E, originalTime = Everloot, now
+local key, alt, offRealm = E.CharacterKey(), 'Player-1-0002', 'Player-2-0003'
+E.Roster = { Rows = function() return { { key = alt, realm = 'Forever' }, { key = offRealm, realm = 'Elsewhere' } } end }
+local item = 'Brilliant Smallfish'
+C_Item.GetItemNameByID = function(id)
+  return id == 4 and item or 'Raw Brilliant Smallfish'
+end
+local function receipt(who, name, count, net)
+  assert(E.Ledger.RecordSale(who, { itemName = name, count = count, total = net }))
+end
+now = originalTime - 86401
+receipt(key, item, 7, 700)
+now = originalTime - 86400
+receipt(alt, item, 2, 1800)
+now = originalTime
+receipt(key, item, 1, 1200)
+receipt(offRealm, item, 5, 500)
+receipt(key, 'Other product', 1, 1)
+assert(E.Ledger.RecordPending(key, item))
+openProfessions()
+fireNative('ADDON_LOADED', 'Blizzard_Professions')
+form:Init({ recipeID = 7751, name = 'Brilliant Smallfish', learned = true },
+  { outputItemID = 4, quantityMin = 2, quantityMax = 2, reagentSlotSchematics = { slot(1, 1) } })
+drain()
+local p = panel()
+p.scripts.OnEnter(p)
+local summary = table.concat(GameTooltip.lines, '\\n')
+assert(summary:find('Your AH sales', 1, true) and summary:find('3 units', 1, true)
+  and summary:find(E.Window.Money(1000) .. ' net each', 1, true), summary)
+now = originalTime + 86401
+p.scripts.OnEnter(p)
+summary = table.concat(GameTooltip.lines, '\\n')
+assert(summary:find('no paid receipts', 1, true), summary)
 """)
 print("native crafting contract PASS")

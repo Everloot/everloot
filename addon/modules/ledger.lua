@@ -479,6 +479,23 @@ function L.PaidItemSummary(realm, itemId, fromTs, toTs)
   if receipts > 0 then return { units = units, receipts = receipts, netUnitCopper = math.floor(total / units) } end
 end
 
+--- Paid auction receipts for one named item on the player's realm over a rolling 24 hours.
+--- Older receipts are timed by collection. Pending notices have no confirmed quantity or proceeds.
+function L.ItemSales24h(realm, itemName)
+  if type(realm) ~= "string" or realm == "" or not validName(itemName) then return nil end
+  local realms = realmsOfKeys()
+  local now = time()
+  local quantity, proceeds = 0, 0
+  for _, sale in ipairs(store().sales) do
+    if type(sale) == "table" and sale.status == "paid" and realms[sale.key] == realm and sale.itemName == itemName
+      and type(sale.at) == "number" and sale.at >= now - DAY and sale.at <= now
+      and whole(sale.count, 1) and whole(sale.total, 1) then
+      quantity, proceeds = quantity + sale.count, proceeds + sale.total
+    end
+  end
+  return quantity, quantity > 0 and math.floor(proceeds / quantity) or nil
+end
+
 --- Paid sales (units, total, count of sales, the newest), sales still waiting for their letter (48 hours at most),
 --- and auction purchases whose event names the item and its count. Rows from the last 90 days only; a pending sale
 --- past 48 hours, an unmatched one and a purchase without an item or count say nothing.
