@@ -22,6 +22,13 @@ local function whole(n)
   return type(n) == "number" and n >= 0 and n < math.huge and n % 1 == 0
 end
 
+local function needsPatternConfirmation(recipe, eligibility, bags)
+  local source = recipe.source
+  local id = (source.teachingItemIds or {})[1]
+  return source.kind == "teaching-item" and recipe.trainingCopper == nil
+    and eligibility[recipe.id] ~= true and (not id or not bags or (bags[id] or 0) == 0)
+end
+
 local function price(q, count)
   q = q or {}
   local left, copper, countAH = count, 0, 0
@@ -163,6 +170,9 @@ local function replay(input, candidate, endIssue, byId)
   local function craft(step)
     local recipe = byId[step.id]
     if not learned[step.id] then
+      if needsPatternConfirmation(recipe, input.eligibility, bags) then
+        return { skill = step.skill, id = step.id, reason = "prerequisite" }
+      end
       if recipe.source.kind == "starter" and not input.assumeRequirements then
         return { skill = step.skill, id = step.id, reason = "capture" }
       end
@@ -243,6 +253,7 @@ function P.Plan(provided)
     local recipe, learned = byId[id], input.learned[id]
     local source = recipe.source
     local impossible = source.kind == "observed" or input.eligibility[id] == false
+      or needsPatternConfirmation(recipe, input.eligibility, input.bags)
       or (source.kind == "starter" and (learned == false or input.learnedComplete) and not input.assumeRequirements)
       or (source.minimumLevel and input.characterLevel and input.characterLevel < source.minimumLevel)
     if learned or not impossible then

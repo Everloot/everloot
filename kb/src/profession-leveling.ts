@@ -70,6 +70,10 @@ export type LevelingPlan = {
 const money = (value: number | undefined): value is number => value !== undefined && Number.isSafeInteger(value) && value >= 0;
 const count = (row: Readonly<Record<number, number>> | undefined, id: number) => Math.max(0, Math.floor(row?.[id] ?? 0));
 
+export function needsPatternConfirmation(recipe: Pick<LevelingRecipe, "source" | "trainingCopper">): boolean {
+  return recipe.source.kind === "teaching-item" && recipe.trainingCopper == null;
+}
+
 function quote(q: LevelingQuote | undefined, need: number) {
   const vendor = q?.vendor;
   let remaining = need, knownCopper = 0, auction = 0;
@@ -136,6 +140,8 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
   const recipes = (discountBags: boolean) => input.recipes.flatMap(recipe => {
     const learned = input.learned?.[recipe.id];
     if (!learned && (recipe.source.kind === "observed" || input.eligibility?.[recipe.id] === false
+      || (needsPatternConfirmation(recipe) && input.eligibility?.[recipe.id] !== true
+        && count(input.bags, recipe.source.teachingItemIds?.[0] ?? 0) === 0)
       || (recipe.source.kind === "starter" && (learned === false || input.learnedComplete) && !input.assumeRequirements)
       || (recipe.source.minimumLevel && input.characterLevel !== undefined && input.characterLevel < recipe.source.minimumLevel))) return [];
     const windows = recipe.windows.filter(window => input.allowModeled || window.evidence !== "modeled");
@@ -189,6 +195,10 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
     function craft(step: GuideStep): Blocker | undefined {
       const recipe = byId.get(step.recipeId)!;
       if (!learned[recipe.id]) {
+        if (needsPatternConfirmation(recipe) && input.eligibility?.[recipe.id] !== true
+          && count(bags, recipe.source.teachingItemIds?.[0] ?? 0) === 0) {
+          return { skill: step.fromSkill, id: recipe.id, reason: "prerequisite" };
+        }
         if (recipe.source.kind === "starter" && !input.assumeRequirements) return { skill: step.fromSkill, id: recipe.id, reason: "capture" };
         const issue = blocked(input, recipe.source, recipe.id, step.fromSkill);
         if (issue) return issue;

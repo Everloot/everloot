@@ -44,11 +44,12 @@ for case in fixtures:
 
 lua.execute("""
 local E = Everloot
-local function checkRankRoute(id, target, expectedRankSpells)
+local function checkRankRoute(id, target, expectedRankSpells, knownPattern)
   local catalog
   for _, profession in ipairs(E.ProfessionLevelingData.professions) do if profession.id == id then catalog = profession end end
   local learned = {}
   for _, recipe in ipairs(catalog.recipes) do if recipe.source.kind == "starter" then learned[recipe.id] = true end end
+  if knownPattern then learned[knownPattern] = true end
   local plan = E.ProfessionLeveling.Plan({ fromSkill = 1, trainedCap = 75, targetSkill = target, characterLevel = 60,
     prices = {}, bags = {}, learned = learned, recipes = catalog.recipes, rankStops = catalog.rankStops, allowModeled = true })
   assert(plan.reachableSkill == target and plan.status == "complete", catalog.slug .. " stops at " .. plan.reachableSkill)
@@ -58,7 +59,7 @@ local function checkRankRoute(id, target, expectedRankSpells)
 end
 checkRankRoute(171, 125, "3101")
 checkRankRoute(171, 250, "3101,3464,11611")
-checkRankRoute(202, 300, "4037,4038,12656")
+checkRankRoute(202, 300, "4037,4038,12656", 19815)
 """)
 
 lua.execute((addon / "modules/view_profession_leveling.lua").read_text(encoding="utf-8"))

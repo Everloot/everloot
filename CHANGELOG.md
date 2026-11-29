@@ -834,6 +834,13 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 - The Characters page shows how many titles each keyed character is missing, with links to the site's collections tool and, for a linked character, its page, and a Linked characters panel with the characters you linked, the last private sync and the last link or sync problem.
 - Refreshes the disenchant results once a day into the game's price file and keeps the last good copy when a fetch fails.
 
+## [0.3.35] - 2026-11-29
+
+- Open **Everloot → Professions → Leveling** to plan from your current skill to a target. The route includes supported trainer, book, and quest steps and updates after skill or bag changes.
+- Send the remaining Auction House materials to Everloot Shopping. Existing cooldowns, merchant price comparisons, and recipe plans are included.
+- Profit shows identified sales separately from current listings. Sale evidence and prices may be unavailable.
+- Unconfirmed pattern purchases stay out of the default route. Enchanting pauses when it reaches an unverified rank-training source. Exact-archive live testing is pending.
+
 ## [0.3.34] - 2026-11-28
 
 Release channel: Alpha

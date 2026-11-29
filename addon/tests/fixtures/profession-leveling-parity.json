@@ -23,6 +23,19 @@
     }
   },
   {
+    "name": "an unconfirmed pattern purchase cannot outrank a learned recipe",
+    "input": {
+      "fromSkill":1,"targetSkill":2,"trainedCap":75,"allowModeled":true,
+      "bags":{},"learned":{"11":true},"prices":{"1":{"vendor":5},"8":{"unit":1}},
+      "recipes":[
+        {"id":10,"acquisitionSkill":1,"reagents":[],"windows":[{"fromSkill":1,"toSkill":2,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"teaching-item","teachingItemIds":[8]},"trainingCopper":null},
+        {"id":11,"acquisitionSkill":1,"reagents":[{"itemId":1,"count":1}],"windows":[{"fromSkill":1,"toSkill":2,"points":1,"chance":1,"evidence":"verified"}],"source":{"kind":"starter"}}
+      ],
+      "rankStops":[]
+    },
+    "expected":{"status":"complete","purchaseCopper":5,"steps":[{"kind":"craft","id":11,"skill":1,"toSkill":2,"crafts":1}]}
+  },
+  {
     "name": "rank book level requirement blocks the usable route",
     "input": {
       "fromSkill":125,"targetSkill":126,"trainedCap":125,"characterLevel":14,"allowModeled":true,
