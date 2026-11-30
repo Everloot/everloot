@@ -3,28 +3,30 @@ import { expect, test } from "vitest";
 import { loadNews, newsSitemapPaths, postText, publishedPost, publishedPosts, renderNewsFeed } from "./news";
 
 const FIXTURES = fileURLToPath(new URL("../test/news", import.meta.url));
+// After every fixture post's date, so the fixtures are all due.
+const NOW = new Date("2026-11-30T12:00:00Z");
 
 test("reads every post that parses, shows only the published ones, newest first", () => {
   const news = loadNews(FIXTURES);
   expect([...news.keys()].sort()).toEqual(["older-post", "test-draft", "test-post"]);
-  expect(publishedPosts(news).map((p) => p.slug)).toEqual(["test-post", "older-post"]);
-  expect(publishedPost(news, "test-draft")).toBeNull();
-  expect(publishedPost(news, "test-post")?.tags).toEqual(["site", "database"]);
+  expect(publishedPosts(news, NOW).map((p) => p.slug)).toEqual(["test-post", "older-post"]);
+  expect(publishedPost(news, "test-draft", NOW)).toBeNull();
+  expect(publishedPost(news, "test-post", NOW)?.tags).toEqual(["site", "database"]);
   // Fields the front matter leaves out get their defaults.
-  expect(publishedPost(news, "older-post")).toMatchObject({ tags: [], sources: [] });
+  expect(publishedPost(news, "older-post", NOW)).toMatchObject({ tags: [], sources: [] });
 });
 
 test("the sitemap lists the hub and each post, dated by the day it last changed", () => {
-  expect(newsSitemapPaths(loadNews(FIXTURES))).toEqual([
+  expect(newsSitemapPaths(loadNews(FIXTURES), NOW)).toEqual([
     { path: "/news", lastModified: new Date("2026-10-25") },
     { path: "/news/test-post", lastModified: new Date("2026-10-25") },
     { path: "/news/older-post", lastModified: new Date("2026-10-20") },
   ]);
-  expect(newsSitemapPaths(new Map())).toEqual([]);
+  expect(newsSitemapPaths(new Map(), NOW)).toEqual([]);
 });
 
 test("the post's text reads its paragraphs and lists, a token as one word", () => {
-  const post = publishedPost(loadNews(FIXTURES), "test-post")!;
+  const post = publishedPost(loadNews(FIXTURES), "test-post", NOW)!;
   const text = postText(post.blocks);
   expect(text).toContain("This fixture stands in for a real post.");
   expect(text).toContain("The dungeon page X is published");
@@ -41,7 +43,7 @@ test("a table's cells and caption read as the post's text and count toward its r
 });
 
 test("the feed escapes what it prints and dates the channel by the newest change", () => {
-  const posts = publishedPosts(loadNews(FIXTURES));
+  const posts = publishedPosts(loadNews(FIXTURES), NOW);
   const xml = renderNewsFeed([{ ...posts[0], title: "Tom & <Jerry>" }], { baseUrl: "https://everloot.app/", now: new Date("2026-10-26") });
   expect(xml).toContain("<title>Tom &amp; &lt;Jerry&gt;</title>");
   expect(xml).toContain('<guid isPermaLink="true">https://everloot.app/news/test-post</guid>');
@@ -69,10 +71,10 @@ test("the page body drops its own Sources and Related lists and keeps the call t
   ] })).toEqual(["Everloot", "us.forums.blizzard.com", "everloot.app.example.org"]);
   expect(readingMinutes(blocks)).toBe(1);
   const news = loadNews(FIXTURES);
-  expect(relatedPosts(news, { slug: "test-post" }, ["older-post", "test-draft"], 3).map((p) => p.slug)).toEqual(["older-post"]);
+  expect(relatedPosts(news, { slug: "test-post" }, ["older-post", "test-draft"], NOW, 3).map((p) => p.slug)).toEqual(["older-post"]);
   const expanded = new Map(news);
   for (const slug of ["alpha", "bravo", "charlie", "delta"]) expanded.set(slug, { ...news.get("test-post")!, slug });
-  expect(relatedPosts(expanded, { slug: "test-post" }, ["delta", "delta", "test-post", "test-draft", "unknown", "older-post"]).map((p) => p.slug)).toEqual(["delta", "older-post", "alpha"]);
+  expect(relatedPosts(expanded, { slug: "test-post" }, ["delta", "delta", "test-post", "test-draft", "unknown", "older-post"], NOW).map((p) => p.slug)).toEqual(["delta", "older-post", "alpha"]);
 });
 
 test("Related retains mixed items and non-news destinations while pure news links become card candidates", async () => {
@@ -85,7 +87,7 @@ test("Related retains mixed items and non-news destinations while pure news link
     type: "list", items: [(blocks.find((b) => b.type === "list") as Extract<typeof blocks[number], { type: "list" }>).items[1]],
   }]);
   expect(JSON.stringify(body.blocks)).toContain("calculator");
-  expect(relatedPosts(loadNews(FIXTURES), { slug: "test-post" }, body.relatedSlugs).map((p) => p.slug)).toEqual(["older-post"]);
+  expect(relatedPosts(loadNews(FIXTURES), { slug: "test-post" }, body.relatedSlugs, NOW).map((p) => p.slug)).toEqual(["older-post"]);
 });
 
 test("a hero is optional and checked", async () => {
@@ -118,7 +120,7 @@ test("the text reads a figure as its caption or alt text, and the feed carries t
   const { parsePage } = await import("@kb/wiki/page");
   const blocks = parsePage(["---", "slug: x", "---", "Intro.", "", '![The map](/news/figures/x/map.webp "Where the camps are")', "", "![The camp](/news/figures/x/camp.webp)", "", "![Bad](https://example.com/a.webp)"].join("\n")).blocks;
   expect(postText(blocks)).toBe("Intro. Where the camps are The camp");
-  const post = publishedPost(loadNews(FIXTURES), "test-post")!;
+  const post = publishedPost(loadNews(FIXTURES), "test-post", NOW)!;
   const xml = renderNewsFeed([{ ...post, blocks: [...post.blocks, ...blocks] }], { baseUrl: "https://everloot.app", now: new Date("2026-10-26") });
   expect(xml).not.toContain("<img");
   expect(xml).not.toContain("figures");

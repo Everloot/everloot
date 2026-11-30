@@ -9,7 +9,9 @@ for players, what to look at before launch. Blizzard's own posts and hotfixes ar
 [/changes](https://everloot.app/changes), and a post links there when it talks about one.
 
 Published posts appear at `everloot.app/news/<slug>`, on the hub at `/news`, in the feed at `/news/feed.xml`
-and in the sitemap. A draft is read by nothing on the site.
+and in the sitemap. A draft is read by nothing on the site. A published post dated in the future stays hidden
+the same way until its time: **16:30 UTC on its `published` date (9:30 AM in Arizona)**. After that it appears
+by itself, with no new deploy.
 
 ## A post
 
@@ -22,11 +24,11 @@ slug: item-names-are-live        # the file name and the address, /news/item-nam
 title: Item names are live
 summary: "One or two sentences in our own words, shown on the hub and as the search snippet."
 author: Everloot team            # who wrote it, as the page names them
-published: 2026-10-25            # the post's date; a published post cannot be dated after today
+published: 2026-10-25            # the post's date, goes live 16:30 UTC (9:30 AM Arizona) that day; may be a future date
 updated: 2026-10-26              # optional, the day it last changed
 tags: [site, database]           # optional, up to six short lowercase labels
 sources: []                      # optional, [{ title, url }]: Blizzard posts and other evidence, listed under the post
-status: draft                    # draft posts are not built on the site
+status: draft                    # a draft is never shown; "published" is shown from its date on
 ---
 ```
 
@@ -109,8 +111,8 @@ page's prose, and a hand-typed gameplay number in a cell is refused like one in 
 - **Our own words.** A post is written by a person and names that person in `author`. No AI tool credits.
 - **No invented numbers.** A count a post states comes from a page the post links to, so a reader can check it.
 - **Links name real pages.** `[[slug]]` must name a published wiki page; a site path must exist.
-- **A published post has at least 80 words of prose,** a `published` date that is today or earlier, and no `#`
-  heading in the body (the title comes from the front matter).
+- **A published post has at least 80 words of prose,** a real `published` date (`YYYY-MM-DD`; today, earlier or
+  later), and no `#` heading in the body (the title comes from the front matter).
 - No private paths, internal names or workspace folders.
 
 ## Check a post
@@ -118,4 +120,13 @@ page's prose, and a hand-typed gameplay number in a cell is refused like one in 
     npm run kb -- news-check
 
 CI runs the same check on every pull request. Every post is reviewed like code: the check passes, a
-maintainer reads the post and approves it, and it goes live with the next deploy.
+maintainer reads the post and approves it, and it goes live at its publish time.
+
+## Queue a post for a later day
+
+Merge the post with `status: published` and the future `published` date (`YYYY-MM-DD`). Until 16:30 UTC that day
+(9:30 AM in Arizona, which has no daylight saving) the post is hidden like a draft: not on the hub, not at its
+address (404), not in the feed, the sitemap or another post's related cards. At 16:30 UTC it is live. The date is
+UTC and the time is fixed; the front matter has no time field. Nothing needs to be run, deployed or scheduled:
+the pages ask the site to rebuild at the next due time (`keepUntilNextPost` in `web/src/lib/news.ts`).
+The sitemap can list it about an hour later, because its response is cached at the edge that long.
