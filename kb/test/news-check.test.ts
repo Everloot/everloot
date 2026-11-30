@@ -127,7 +127,6 @@ const TABLE = [
   "|---|---|:---:|",
   "| Defias Pillager | {item:2589} | See [[deadmines]] |",
   "| Edwin VanCleef | Cruel Barb | Rare |",
-  "",
   "Table: Drop rates seen while testing",
 ].join("\n");
 

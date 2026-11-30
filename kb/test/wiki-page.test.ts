@@ -134,13 +134,12 @@ describe("tables", () => {
       "|---|:---:|---:|",
       "| [[westfall]] | 12% | {item:2589} |",
       "| Deadmines | **5%** | a [guide](/guides/x) |",
-      "",
       "Table: Drop rates, as seen in testing",
       "",
       "After.",
     ].join("\n"));
     expect(page.badTables).toEqual([]);
-    expect(page.blocks.map((b) => [b.type, b.line])).toEqual([["paragraph", 4], ["table", 6], ["paragraph", 13]]);
+    expect(page.blocks.map((b) => [b.type, b.line])).toEqual([["paragraph", 4], ["table", 6], ["paragraph", 12]]);
     const table = page.blocks[1];
     if (table.type !== "table") throw new Error("expected a table");
     expect(table.header.map((c) => inlineText(c))).toEqual(["Zone", "Drop rate", "Item"]);
@@ -151,11 +150,19 @@ describe("tables", () => {
     expect(table.caption).toEqual([{ kind: "text", text: "Drop rates, as seen in testing" }]);
   });
 
-  test("the caption may follow the rows directly, and edge pipes are optional", () => {
+  test("the caption is the Table: line directly under the last row, and edge pipes are optional", () => {
     const page = parse("Zone | Rate\n--- | ---\nWestfall | 5%\nTable: Caption on the next line");
     expect(page.badTables).toEqual([]);
     expect(page.blocks).toHaveLength(1);
     expect(page.blocks[0]).toMatchObject({ type: "table", caption: [{ kind: "text", text: "Caption on the next line" }] });
+  });
+
+  test("a Table: line after a blank line is a following paragraph, not a caption", () => {
+    const page = parse("| A |\n|---|\n| 1 |\n\nTable: Not a caption");
+    expect(page.badTables).toEqual([]);
+    expect(page.blocks.map((b) => b.type)).toEqual(["table", "paragraph"]);
+    expect("caption" in page.blocks[0]).toBe(false);
+    expect(page.blocks[1]).toMatchObject({ type: "paragraph", inline: [{ kind: "text", text: "Table: Not a caption" }] });
   });
 
   test("a table without a caption has none, and \\| is a literal pipe in a cell", () => {
@@ -188,7 +195,7 @@ describe("tables", () => {
     expect(parse("| A | B |\n|---|---|").badTables[0].message).toContain("at least one data row");
     expect(parse("| A |").badTables[0].message).toContain("header row");
     expect(parse("| A |  |\n|---|---|\n| 1 | 2 |").badTables[0].message).toContain("header cells cannot be empty");
-    expect(parse("| A |\n|---|\n| 1 |\n\nTable:").badTables[0].message).toContain("caption is empty");
+    expect(parse("| A |\n|---|\n| 1 |\nTable:").badTables[0].message).toContain("caption is empty");
   });
 
   test("a page without tables parses as before", () => {

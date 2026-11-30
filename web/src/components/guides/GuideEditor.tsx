@@ -223,7 +223,8 @@ function Editor({ ownerId, guideId, draft, revision, waiting, author, options, l
           className="w-full rounded-control border border-edge bg-canvas px-3 py-2 font-mono text-sm text-fg focus:border-accent" spellCheck />
         <span className="block text-xs text-muted">
           Four ## sections, in order: {options.sections.join(", ")}. Plain text with **bold**, *emphasis*, [words](/path) links, {"{item:N}"} tokens
-          and [[wiki]] links. No HTML.
+          and [[wiki]] links. A table is a | header | row, a |---| separator line and a row per line, with an optional
+          Table: caption on the line right under the last row. No HTML.
         </span>
       </label>
 

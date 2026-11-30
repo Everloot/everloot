@@ -41,13 +41,48 @@ Quote a title or summary that holds a colon and a space, such as "WoW: Forever",
 and the check refuses the file.
 
 The body has four `##` sections, in this order: "Who it is for", "Why this plan", "How to play it" and "What we do
-not know yet". `###` subsections, lists and `>` quotes work inside them. Inside a text run, `[text](https://…)` and
+not know yet". `###` subsections, lists, `>` quotes and pipe tables (see "Tables" below) work inside them. Inside a text run, `[text](https://…)` and
 `[text](/database/items)` make links, and these tokens link to the database and the wiki:
 
 | Token | Renders |
 |---|---|
 | `{item:N}`, `{npc:N}`, `{quest:N}`, `{zone:N}`, `{faction:N}` | the entity's name, linked to its database page |
 | `[[slug]]` | a link to a wiki page |
+
+### Tables
+
+An ordinary Markdown pipe table fits a small grid of facts inside a section. It is a header row, a separator line,
+then one line per data row. An optional caption is a line that starts with `Table:`, on the line directly under the
+last row, with no blank line between:
+
+```markdown
+| Where | What to bring |
+|---|---|
+| [[deadmines]] | {item:N}, and why |
+| {zone:N} | A reason in our own words |
+Table: The first two stops, with what to bring to each
+```
+
+- **Cells hold what a paragraph holds:** plain words, `{item:N}` and the other tokens, `[[slug]]`, `[text](url)` links,
+  `**bold**` and `*emphasis*`. Write `\|` for a pipe inside a cell. A cell may be left empty.
+- **Every column has a name:** header cells cannot be empty. The separator line has one `---` per column (`:---`,
+  `:---:` and `---:` are accepted; the site does not align columns by them).
+- **Every row is as wide as the header,** and there is at least one data row.
+- **A caption is one paragraph of plain text,** with the same tokens and links. It becomes the table's `<caption>`.
+  Only a `Table:` line directly under the last row is a caption. After a blank line, a line that starts `Table:` is
+  an ordinary paragraph.
+- **A table needs its own lines.** Start a table after a blank line or directly under a paragraph; a line that starts
+  with `|` always begins a table, even in the middle of a paragraph (the paragraph ends above it and does not run on
+  into the table). A sentence with a `|` in the middle of it is still a sentence.
+- **Images are not supported in a cell.**
+
+The check fails a table that breaks a rule (a missing separator line, a row with too few or too many cells, no data
+rows, an empty header cell) and names its line. Tokens and links in the cells and the caption are checked like any
+other, including the rule that a link off the site is a listed source. A table's words do not count toward the 150
+words of prose, nor make a section "have words of its own". Numbers in a cell are fine, as in the prose; the reviewer
+checks each one. The guide writer on the site runs the same check, so a table there passes or fails the same way. On the
+site the table is a real `<table>` with column headers and the caption, inside a box that scrolls sideways when the
+columns are wider than the page.
 
 ## Rules
 

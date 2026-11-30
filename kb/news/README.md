@@ -71,15 +71,14 @@ of prose.
 ### Tables
 
 An ordinary Markdown pipe table shows drop rates, catch rates or any other grid of facts. It is a header row, a
-separator line, then one line per data row. An optional caption is a line that starts with `Table:`, directly under
-the rows or after one blank line:
+separator line, then one line per data row. An optional caption is a line that starts with `Table:`, on the line
+directly under the last row, with no blank line between:
 
 ```markdown
 | Source | Item | Rate (from the linked test) |
 |---|---|---|
 | [[deadmines]] | {item:N} | <rate> |
 | A creature's name | {item:N} | <rate> |
-
 Table: Drop rates from [the linked test](https://example.com/source)
 ```
 
@@ -91,8 +90,11 @@ Table: Drop rates from [the linked test](https://example.com/source)
   `:---:` and `---:` are accepted; the site does not align columns by them).
 - **Every row is as wide as the header,** and there is at least one data row.
 - **A caption is one paragraph of plain text,** with the same tokens and links. It becomes the table's `<caption>`.
+  Only a `Table:` line directly under the last row is a caption. After a blank line, a line that starts `Table:` is
+  an ordinary paragraph.
 - **A table needs its own lines.** Start a table after a blank line or directly under a paragraph; a line that starts
-  with `|` always begins a table. A sentence with a `|` in the middle of it is still a sentence.
+  with `|` always begins a table, even in the middle of a paragraph (the paragraph ends above it and does not run on
+  into the table). A sentence with a `|` in the middle of it is still a sentence.
 - **Images are not supported in a cell.**
 
 The check fails a table that breaks a rule (a missing separator line, a row with too few or too many cells, no data

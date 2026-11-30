@@ -83,6 +83,13 @@ a published guide each one has words of our own, and the guide has at least 150 
 floor as a wiki page. The floor is there to catch a guide that says nothing. It is not a target, and it promises
 nothing about search.
 
+A section may hold a pipe table: a header row, a separator line, data rows, and an optional `Table:` caption on the
+line directly under the last row (after a blank line, `Table:` is an ordinary paragraph). Cells take the same tokens
+and links as a paragraph, `\|` is a pipe inside a cell, and a pipe row begins a table even in the middle of a
+paragraph. The check reports a malformed table with its line, reads the cells for tokens and links, and does not
+count a table's words toward the 150 or toward a section's own words. The syntax is in
+[kb/guides/README.md](../kb/guides/README.md#tables); the writer on the site runs the same check.
+
 Numbers in the prose are allowed. A guide talks about levels and points, so the check does not refuse them; the
 reviewer checks each one against its evidence.
 

@@ -214,8 +214,8 @@ const CAPTION = /^Table:\s*(.*)$/;
 /**
  * A table starts at a line that begins with a pipe, or at a line with a pipe in it that a separator line follows.
  * Any other line with a pipe in it is a sentence. Returns the table block, or why the lines do not make one; either
- * way `end` is the index after the lines it used. The caption, if any, is a line starting `Table:` directly after
- * the rows or after one blank line.
+ * way `end` is the index after the lines it used. The caption, if any, is a line starting `Table:` directly under
+ * the last row; after a blank line, a `Table:` line is an ordinary paragraph.
  */
 function parseTable(lines: string[], start: number, bodyLine: number): { block?: TableBlock; problem?: string; end: number } {
   let end = start;
@@ -224,7 +224,6 @@ function parseTable(lines: string[], start: number, bodyLine: number): { block?:
   let caption: Inline[] | undefined;
   let after = end;
   let probe = end;
-  if (probe < lines.length && !lines[probe].trim() && probe + 1 < lines.length) probe++;
   if (probe < lines.length && CAPTION.test(lines[probe])) {
     const text: string[] = [];
     while (probe < lines.length && lines[probe].trim() && !/^#{1,6}\s/.test(lines[probe])) text.push(lines[probe++].replace(/^Table:\s*/, "").trim());

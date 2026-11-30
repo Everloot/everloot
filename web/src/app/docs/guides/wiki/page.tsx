@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { Fragment } from "react";
-import { Callout, C, H2, List, P, Table, docLink } from "@/components/docs/blocks";
+import { Callout, C, H2, H3, List, P, Table, docLink } from "@/components/docs/blocks";
 import { CodeGroup } from "@/components/docs/DocsClient";
 import DocPage from "@/components/docs/DocPage";
 import { pageMetadata } from "@/lib/seo";
@@ -75,6 +75,15 @@ export default function Page() {
       <P>
         Infoboxes and data blocks (bosses, loot, quests, NPCs) are placed by the page type, not written, so an editor
         cannot drop or reorder them.
+      </P>
+      <H3 id="tables">Tables</H3>
+      <P>
+        A section may hold an ordinary Markdown pipe table: a header row, a separator line such as <C>|---|---|</C>, then
+        one line per data row. An optional caption is a line that starts with <C>Table:</C>, on the line directly under
+        the last row; after a blank line, <C>Table:</C> is an ordinary paragraph. Cells take the same tokens and links as
+        a paragraph, <C>\|</C> is a pipe inside a cell, and a line that starts with <C>|</C> begins a table even in the
+        middle of a paragraph. The check fails a malformed table with its line. A table&apos;s words do not count toward
+        the 150 words of prose, and the rule on hand-typed gameplay numbers applies in a cell as in a paragraph.
       </P>
 
       <H2 id="types">Types and sections</H2>
