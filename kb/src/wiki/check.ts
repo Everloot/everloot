@@ -3,7 +3,7 @@
  * caller passes the files, the category list and what the game files know, so tests can use small fixtures.
  * The overlap check against the Warcraft Wiki dump is not here; it needs the dump, which CI does not have.
  */
-import { BINDS, BLIZZARD_SOURCED, FrontMatter, inlineText, MARKDOWN_LINK, parsePage, PREP_SECTION, SECTIONS, wikiLinkTarget, type Block, type Inline, type ParsedPage } from "./page.js";
+import { BINDS, BLIZZARD_SOURCED, FrontMatter, inlineText, MARKDOWN_LINK, parsePage, PREP_SECTION, SECTIONS, tableRuns, wikiLinkTarget, type Block, type Inline, type ParsedPage } from "./page.js";
 
 /** Ids the committed game data knows. Kinds with no committed list (NPCs, quests, factions) are checked for shape and range only. */
 export interface KnownData {
@@ -71,9 +71,10 @@ export const typedNumber = (text: string): string | null => {
 };
 
 const prose = (b: Block): Inline[][] => (b.type === "paragraph" ? [b.inline] : b.type === "list" ? b.items : []);
-const inlines = (b: Block): Inline[][] => (b.type === "quote" ? [b.inline] : prose(b));
+// A table's cells are read for tokens, links and typed numbers, but are data rather than prose: they add no words.
+const inlines = (b: Block): Inline[][] => (b.type === "quote" ? [b.inline] : b.type === "table" ? tableRuns(b) : prose(b));
 
-/** Words of the page's own prose: paragraphs and lists, not headings or quotes. A token counts as one word. */
+/** Words of the page's own prose: paragraphs and lists, not headings, quotes or tables. A token counts as one word. */
 export function proseWords(blocks: Block[]): number {
   let n = 0;
   for (const b of blocks) for (const i of prose(b)) n += (inlineText(i).match(/[\p{L}\p{N}][\p{L}\p{N}'\u2019-]*/gu) ?? []).length;
@@ -113,6 +114,7 @@ export function checkWiki(files: WikiFile[], ctx: CheckContext): CheckResult {
       continue;
     }
     for (const t of page.badTokens) report(`"${t.text}" is not a token; use {item:N}, {npc:N}, {quest:N}, {zone:N}, {faction:N} or [[slug]]`, t.line);
+    for (const t of page.badTables) report(t.message, t.line);
 
     const parsed = FrontMatter.safeParse(page.data);
     if (!parsed.success) {
@@ -195,7 +197,7 @@ function checkPage(p: CheckedPage, ctx: CheckContext, bySlug: ReadonlyMap<string
     if (n) report(`${field} has a hand-typed gameplay number ("${n}"); numbers come from the infobox and data blocks`);
   }
   for (const block of page.blocks) {
-    const texts = block.type === "heading" ? [block.text] : prose(block).map((i) => inlineText(i));
+    const texts = block.type === "heading" ? [block.text] : (block.type === "table" ? tableRuns(block) : prose(block)).map((i) => inlineText(i));
     for (const text of texts) {
       const n = typedNumber(text);
       if (n) report(`hand-typed gameplay number ("${n}") outside a quote; numbers come from the infobox and data blocks`, block.line);

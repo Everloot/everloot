@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { clampText } from "@kb/text-safety";
 import { parsePost, postFigure, PostFrontMatter } from "@kb/news/post";
-import { inlineText, type Block } from "@kb/wiki/page";
+import { inlineText, tableRuns, type Block } from "@kb/wiki/page";
 
 /**
  * The news posts under kb/news, read from disk once per server instance (they change only with a deploy;
@@ -68,7 +68,7 @@ export function postText(blocks: Block[]): string {
   return blocks.flatMap((b) => {
     const figure = postFigure(b);
     if (figure) return "figure" in figure ? [figure.figure.caption ?? figure.figure.alt] : [];
-    return b.type === "paragraph" ? [inlineText(b.inline)] : b.type === "list" ? b.items.map((i) => inlineText(i)) : [];
+    return b.type === "paragraph" ? [inlineText(b.inline)] : b.type === "list" ? b.items.map((i) => inlineText(i)) : b.type === "table" ? tableRuns(b).map((i) => inlineText(i)) : [];
   }).join(" ");
 }
 

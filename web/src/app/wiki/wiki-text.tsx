@@ -2,7 +2,7 @@ import Link from "@/components/Link";
 import { Fragment, type ReactNode } from "react";
 import { tokenKey, type TokenTarget } from "@/lib/wiki-names";
 import { wikiHref, type Block, type Inline, type WikiPage } from "@/lib/wiki";
-import { MARKDOWN_LINK, wikiLinkTarget } from "@kb/wiki/page";
+import { inlineText, MARKDOWN_LINK, wikiLinkTarget } from "@kb/wiki/page";
 
 /**
  * What a page needs to draw its text: the entity tokens' names and links, and the pages a `[[slug]]` or a Markdown
@@ -64,7 +64,38 @@ export function WikiBlock({ block, ctx }: { block: Block; ctx: TextContext }) {
       return <blockquote className="border-l-2 border-line pl-4"><InlineText inline={block.inline} ctx={ctx} /></blockquote>;
     case "list":
       return <ul>{block.items.map((item, i) => <li key={i}><InlineText inline={item} ctx={ctx} /></li>)}</ul>;
+    case "table":
+      return <WikiTable block={block} ctx={ctx} />;
     default:
       return <p><InlineText inline={block.inline} ctx={ctx} /></p>;
   }
+}
+
+/**
+ * A pipe table: a real <table> with a header row and an optional <caption>. The wrapper scrolls sideways (and takes
+ * keyboard focus, so a keyboard can scroll it) when the columns are wider than the article, so a wide drop-rate table
+ * never pushes the page wider than a phone. Columns keep a minimum width rather than squeezing into the measure.
+ */
+function WikiTable({ block, ctx }: { block: Extract<Block, { type: "table" }>; ctx: TextContext }) {
+  // The region's name is the caption as plain words: no link or emphasis marks, no tokens.
+  const label = (block.caption && inlineText(block.caption, "").replace(MARKDOWN_LINK, "$1").replace(/\*\*?|\b_|_\b/g, "").trim()) || "Table";
+  return (
+    <div data-wiki-table role="region" aria-label={label} tabIndex={0} className="max-w-full overflow-x-auto">
+      <table className="min-w-full border-collapse text-left text-sm">
+        {block.caption && <caption className="caption-top pb-2 text-left text-muted"><InlineText inline={block.caption} ctx={ctx} /></caption>}
+        <thead>
+          <tr>
+            {block.header.map((cell, i) => <th key={i} scope="col" className="whitespace-nowrap border-b border-line px-3 py-2 font-semibold text-fg"><InlineText inline={cell} ctx={ctx} /></th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {block.rows.map((row, r) => (
+            <tr key={r}>
+              {row.map((cell, c) => <td key={c} className="min-w-[7rem] border-b border-line px-3 py-2 align-top"><InlineText inline={cell} ctx={ctx} /></td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }

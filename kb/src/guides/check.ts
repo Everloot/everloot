@@ -10,7 +10,7 @@ import { levelFor, pointsAtLevel, pointsSpent } from "../../../web/src/lib/talen
 import { decodeBuild, decodeOrder, resolveBuild } from "../../../web/src/lib/talents/share";
 import type { TalentCatalog } from "../../../web/src/lib/talents/types";
 import { MIN_PROSE_WORDS, proseWords, type KnownData } from "../wiki/check.js";
-import { MARKDOWN_LINK, wikiLinkTarget, withoutVersionPrefix, type Block, type Inline, type ParsedPage } from "../wiki/page.js";
+import { MARKDOWN_LINK, tableRuns, wikiLinkTarget, withoutVersionPrefix, type Block, type Inline, type ParsedPage } from "../wiki/page.js";
 import { GUIDE_SECTIONS, GUIDE_SETS, GuideFrontMatter, guideLinkTarget, parseGuide, sitePath } from "./guide.js";
 
 export interface GuideCheckContext {
@@ -113,6 +113,7 @@ export function checkGuides(files: GuideFile[], ctx: GuideCheckContext): GuideCh
       continue;
     }
     for (const t of page.badTokens) report(`"${t.text}" is not a token; use {item:N}, {npc:N}, {quest:N}, {zone:N}, {faction:N} or [[slug]]`, t.line);
+    for (const t of page.badTables) report(t.message, t.line);
 
     const lineOf = fieldLines(f.source);
     const parsed = GuideFrontMatter.safeParse(page.data);
@@ -144,7 +145,7 @@ export function checkGuides(files: GuideFile[], ctx: GuideCheckContext): GuideCh
 }
 
 const prose = (b: Block): Inline[][] => (b.type === "paragraph" ? [b.inline] : b.type === "list" ? b.items : []);
-const inlines = (b: Block): Inline[][] => (b.type === "quote" ? [b.inline] : prose(b));
+const inlines = (b: Block): Inline[][] => (b.type === "quote" ? [b.inline] : b.type === "table" ? tableRuns(b) : prose(b));
 
 /** The `##` sections in order, each with the blocks under it (`###` subsections included). */
 function sectionsOf(blocks: Block[]): { heading: string; line: number; blocks: Block[] }[] {

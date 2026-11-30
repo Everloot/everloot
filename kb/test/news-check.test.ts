@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { checkNews, MIN_POST_WORDS, type NewsCheckContext, type NewsFile } from "../src/news/check.js";
+import { checkNews, MIN_POST_WORDS, postWords, type NewsCheckContext, type NewsFile } from "../src/news/check.js";
 import { figureSize, publishedWikiSlugs, readNewsPosts } from "../src/news/data.js";
 import { loadPrivatePathPattern } from "../src/wiki/data.js";
 import { parsePost, PostFrontMatter } from "../src/news/post.js";
@@ -120,4 +120,47 @@ test("a figure's size is read from its WebP header, lossy, lossless or extended"
   for (const name of ["lossy", "lossless", "extended"]) expect(figureSize(`/news/${name}.webp`, dir)).toEqual({ width: 1600, height: 900 });
   expect(figureSize("/news/fake.webp", dir)).toBeNull();
   expect(figureSize("/news/missing.webp", dir)).toBeNull();
+});
+
+const TABLE = [
+  "| Mob | Item | Drop rate |",
+  "|---|---|:---:|",
+  "| Defias Pillager | {item:2589} | See [[deadmines]] |",
+  "| Edwin VanCleef | Cruel Barb | Rare |",
+  "",
+  "Table: Drop rates seen while testing",
+].join("\n");
+
+test("a table is a valid body block; its cells and caption count as prose", () => {
+  const withBody = (body: string) => checkNews([file(`${FRONT}\n\n${body}\n`)], ctx);
+  expect(withBody(`${PROSE}\n\n${TABLE}`).problems).toEqual([]);
+  const table = withBody(TABLE).posts[0].post.blocks;
+  // Header 4 words (Mob, Item, Drop rate), row one 5 (a token is one word), row two 5, caption 5.
+  expect(postWords(table)).toBe(19);
+  // Cell text alone is enough to reach the published-post minimum.
+  const big = `| Zone | Notes |\n|---|---|\n${Array.from({ length: MIN_POST_WORDS }, (_, i) => `| z${i} | ${["stone", "river"][i % 2]} |`).join("\n")}`;
+  expect(withBody(big).problems).toEqual([]);
+  expect(messages([file(`${FRONT}\n\n${TABLE}`)])).toContainEqual(expect.stringContaining(`at least ${MIN_POST_WORDS} words`));
+});
+
+test("tokens and links in a table's cells and caption are checked like any other", () => {
+  const bad = (cell: string) => messages([file(`${FRONT}\n\n${PROSE}\n\n| A | B |\n|---|---|\n| ${cell} | x |`)]);
+  expect(bad("[[not-a-page]]")).toContainEqual(expect.stringContaining("[[not-a-page]] links to a wiki page that is not published"));
+  expect(bad("{spell:5}")).toContainEqual(expect.stringContaining('"{spell:5}" is not a token'));
+  expect(messages([file(`${FRONT}\n\n${PROSE}\n\n| A |\n|---|\n| x |\nTable: See [[not-a-page]]`)])).toContainEqual(expect.stringContaining("[[not-a-page]]"));
+});
+
+test("a malformed table fails the check with its line instead of drawing broken markup", () => {
+  const problems = (table: string) => checkNews([file(`${FRONT}\n\n${PROSE}\n\n${table}\n`)], ctx).problems;
+  expect(problems("| A | B |\n| 1 | 2 |")).toEqual([expect.objectContaining({ message: expect.stringContaining("separator line"), line: 14 })]);
+  expect(problems("| A | B |\n|---|---|\n| 1 | 2 | 3 |")).toEqual([expect.objectContaining({ message: expect.stringContaining("row 1 has 3 cells; the header has 2") })]);
+  expect(problems("| A | B |\n|---|---|\n| 1 |")).toEqual([expect.objectContaining({ message: expect.stringContaining("row 1 has 1 cells") })]);
+  expect(problems("| A | B |\n|---|---|")).toEqual([expect.objectContaining({ message: expect.stringContaining("at least one data row") })]);
+  expect(problems("| A |")).toEqual([expect.objectContaining({ message: expect.stringContaining("header row") })]);
+  expect(problems("|  | B |\n|---|---|\n| 1 | 2 |")).toEqual([expect.objectContaining({ message: expect.stringContaining("header cells cannot be empty") })]);
+});
+
+test("an image in a table cell is refused, as one in a list is", () => {
+  const body = `${PROSE}\n\n| A | B |\n|---|---|\n| ![map](/news/figures/launch-week/map.webp) | x |`;
+  expect(messages([file(`${FRONT}\n\n${body}\n`)])).toEqual([expect.stringContaining("a paragraph of its own")]);
 });

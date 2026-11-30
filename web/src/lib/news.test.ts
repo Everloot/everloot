@@ -31,6 +31,15 @@ test("the post's text reads its paragraphs and lists, a token as one word", () =
   expect(text).not.toContain("A quote stays a quote");
 });
 
+test("a table's cells and caption read as the post's text and count toward its reading time", async () => {
+  const { readingMinutes } = await import("./news");
+  const { parsePage } = await import("@kb/wiki/page");
+  const blocks = parsePage(["---", "slug: x", "---", "| Mob | Drop |", "|---|---|", "| Defias | {item:2589} |", "Table: Drop rates"].join("\n")).blocks;
+  expect(postText(blocks)).toBe("Drop rates Mob Drop Defias X");
+  const long = parsePage(["---", "slug: x", "---", "| A | B |", "|---|---|", ...Array.from({ length: 400 }, () => "| word word word | word word word |")].join("\n")).blocks;
+  expect(readingMinutes(long)).toBeGreaterThan(readingMinutes(blocks));
+});
+
 test("the feed escapes what it prints and dates the channel by the newest change", () => {
   const posts = publishedPosts(loadNews(FIXTURES));
   const xml = renderNewsFeed([{ ...posts[0], title: "Tom & <Jerry>" }], { baseUrl: "https://everloot.app/", now: new Date("2026-10-26") });
