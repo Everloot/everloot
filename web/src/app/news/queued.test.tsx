@@ -167,6 +167,42 @@ test("a render close to 16:30 does not inherit the longer lifetime an earlier re
   expect(lowered()).toEqual([1800, 1, 1]);
 });
 
+test("a mid-minute render registers the minute below the seconds left, never a lifetime past 16:30", async () => {
+  const { keepUntilNextPost, loadNews } = await import("@/lib/news");
+  const lowered = () => kept.calls.filter((c) => c.key.startsWith("news-next-post")).map((c) => c.revalidate);
+  const news = loadNews();
+
+  at("2026-12-02T16:00:00.000Z");
+  await keepUntilNextPost(news, new Date());
+  // 1770 s left: the 1740 bucket, its own entry, not the 1800 stored a moment ago and not 1770.
+  at("2026-12-02T16:00:30.000Z");
+  await keepUntilNextPost(news, new Date());
+  expect(lowered()).toEqual([1800, 1740]);
+  // Later in the same minute is a hit of that bucket, which stays 1740.
+  at("2026-12-02T16:00:45.000Z");
+  await keepUntilNextPost(news, new Date());
+  expect(lowered()).toEqual([1800, 1740, 1740]);
+  // Each lifetime is within the time left at the render that first stored it: 1800 of 1800 s, 1740 of 1770 s.
+  expect(1800).toBeLessThanOrEqual((Date.parse(DUE) - Date.parse("2026-12-02T16:00:00.000Z")) / 1000);
+  expect(1740).toBeLessThanOrEqual((Date.parse(DUE) - Date.parse("2026-12-02T16:00:30.000Z")) / 1000);
+});
+
+test("on the post route only a known published post, queued or live, lowers the lifetime; an unknown slug and a draft keep the page's hour", async () => {
+  const { default: NewsArticle } = await import("./[slug]/page");
+  const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
+  const entries = () => kept.calls.filter((c) => c.key.startsWith("news-next-post"));
+
+  at("2026-12-02T16:00:00.000Z");
+  await expect(NewsArticle(params("does-not-exist"))).rejects.toThrow("404");
+  await expect(NewsArticle(params("a-draft"))).rejects.toThrow("404");
+  expect(entries()).toEqual([]);
+
+  await expect(NewsArticle(params("queued-post"))).rejects.toThrow("404");
+  expect(entries().map((c) => c.revalidate)).toEqual([1800]);
+  await NewsArticle(params("live-post"));
+  expect(entries().map((c) => c.revalidate)).toEqual([1800, 1800]);
+});
+
 test("with only a queued post the hub says there are no posts and stays out of search until it is due", async () => {
   const dir = mkdtempSync(join(tmpdir(), "news-queued-only-"));
   writeFileSync(join(dir, "first.md"), ["---", "slug: first", "title: First", "summary: A summary long enough to read as one.", "author: Everloot Team", "published: 2026-12-02", "status: published", "---", "", "Body."].join("\n"));

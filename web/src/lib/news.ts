@@ -76,15 +76,20 @@ export function secondsUntilNextPost(news: Map<string, NewsPost>, now: Date): nu
 
 /**
  * The kept read that lowers a page's lifetime to the next due post, or null when nothing waits or the wait is no
- * shorter than the page's own hour. Its key holds the due instant and the seconds left: the lifetime changes with
- * the render, and a read keyed by the due instant alone would find the entry an earlier, longer-lived render wrote.
- * A render with less time left is a different key, so it asks for its own shorter lifetime.
+ * shorter than the page's own hour. Its key holds the due instant and the seconds left, rounded DOWN to the minute
+ * (1 second in the final minute): the lifetime changes with the render, and a read keyed by the due instant alone
+ * would find the entry an earlier, longer-lived render wrote. A render in a later minute is a different key, so it
+ * asks for its own shorter lifetime. The rounding only ever shortens a lifetime, so a page ends at or before the due
+ * instant, never after it, and a due instant has at most 60 minute entries plus the final-minute one, not one per second.
  */
 export function nextPostCache(news: Map<string, NewsPost>, now: Date): { key: string[]; revalidate: number } | null {
   const due = nextPostDue(news, now);
   const seconds = secondsUntilNextPost(news, now);
   if (due === null || seconds === null || seconds >= PAGE_REVALIDATE) return null;
-  return { key: ["news-next-post", String(due), String(seconds)], revalidate: seconds };
+  // From the whole seconds actually left (seconds above rounds a part second up), so the bucket never passes the wait.
+  const left = Math.max(1, Math.floor((due - now.getTime()) / 1000));
+  const bucket = left >= 60 ? Math.floor(left / 60) * 60 : 1;
+  return { key: ["news-next-post", String(due), String(bucket)], revalidate: bucket };
 }
 
 /**

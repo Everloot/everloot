@@ -66,8 +66,10 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
   const news = loadNews();
   const now = new Date();
   const post = publishedPost(news, slug, now);
-  // Before the 404 as well: a queued post's 404 must not be kept past its time.
-  await keepUntilNextPost(news, now);
+  // Only for a known published post, live or queued: a queued post's 404 must not be kept past its time, and a live
+  // post's related cards must pick up the next due post. An unknown slug and a draft (it needs a deploy to go live)
+  // 404 with the page's normal hour, so a random /news/<anything> adds no kept entry.
+  if (news.get(slug)?.status === "published") await keepUntilNextPost(news, now);
   if (!post) notFound();
 
   const wiki = loadWiki();

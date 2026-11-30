@@ -67,14 +67,43 @@ test("the wait until the next due post is in whole seconds, never less than one,
   expect(secondsUntilNextPost(n, new Date("2026-12-04T16:30:00.000Z"))).toBeNull();
 });
 
-test("the kept read is keyed by the due instant and the seconds left, and only asked for under the page's hour", () => {
+test("the kept read is keyed by the due instant and the seconds left rounded down to the minute, and only asked for under the page's hour", () => {
   const n = news([["old", "2026-11-28"], ["next", "2026-12-02"], ["later", "2026-12-04"]]);
   const due = String(publishInstant("2026-12-02"));
   expect(nextPostCache(n, new Date("2026-12-02T16:00:00.000Z"))).toEqual({ key: ["news-next-post", due, "1800"], revalidate: 1800 });
   expect(nextPostCache(n, new Date("2026-12-02T16:29:59.000Z"))).toEqual({ key: ["news-next-post", due, "1"], revalidate: 1 });
-  expect(nextPostCache(n, new Date("2026-12-02T15:30:01.000Z"))?.revalidate).toBe(3599);
+  expect(nextPostCache(n, new Date("2026-12-02T15:30:01.000Z"))?.revalidate).toBe(3540);
   expect(nextPostCache(n, new Date("2026-12-02T15:30:00.000Z"))).toBeNull();
   expect(nextPostCache(n, new Date("2026-12-04T16:30:00.000Z"))).toBeNull();
   // Later due posts do not move the key off the earliest one.
   expect(nextPostCache(n, new Date("2026-12-04T16:00:00.000Z"))?.key[1]).toBe(String(publishInstant("2026-12-04")));
+});
+
+test("the minute bucket rounds down, never exceeds the seconds left, and is at least 1", () => {
+  const n = news([["next", "2026-12-02"]]);
+  const due = String(publishInstant("2026-12-02"));
+  const bucket = (iso: string) => nextPostCache(n, new Date(iso))?.revalidate;
+  // Mid-minute: 1770 s left is 1740, not 1770.
+  expect(nextPostCache(n, new Date("2026-12-02T16:00:30.000Z"))).toEqual({ key: ["news-next-post", due, "1740"], revalidate: 1740 });
+  // Exact minute boundary: the bucket equals the true wait.
+  expect(bucket("2026-12-02T16:29:00.000Z")).toBe(60);
+  // Final minute: a floor of 1 s, not 0 and not the true 59.
+  expect(bucket("2026-12-02T16:29:01.000Z")).toBe(1);
+  expect(bucket("2026-12-02T16:29:30.000Z")).toBe(1);
+  expect(bucket("2026-12-02T16:29:59.000Z")).toBe(1);
+  // Every second of the last hour: lowered no later than the due instant, at least 1 s, and a multiple of 60 until the final minute.
+  for (let t = Date.UTC(2026, 11, 2, 15, 30, 1); t < publishInstant("2026-12-02"); t += 1000) {
+    const now = new Date(t);
+    const left = Math.floor((publishInstant("2026-12-02") - t) / 1000);
+    const revalidate = nextPostCache(n, now)!.revalidate;
+    expect(revalidate).toBeLessThanOrEqual(left);
+    expect(revalidate).toBeGreaterThanOrEqual(1);
+    if (left >= 60) expect(revalidate % 60).toBe(0);
+  }
+  // A sub-second remainder rounds the true wait up, and the bucket still does not pass it.
+  expect(nextPostCache(n, new Date("2026-12-02T16:00:00.500Z"))?.revalidate).toBe(1740);
+  // Distinct entries across the whole last hour: the minute buckets 3540..60 and the final-minute 1, not one per second.
+  const keys = new Set<string>();
+  for (let t = Date.UTC(2026, 11, 2, 15, 30, 1); t < publishInstant("2026-12-02"); t += 1000) keys.add(nextPostCache(n, new Date(t))!.key.join(","));
+  expect(keys.size).toBeLessThanOrEqual(60);
 });
