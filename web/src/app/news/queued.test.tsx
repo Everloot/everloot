@@ -8,10 +8,16 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 // A post queued for a later day: published, dated ahead, hidden everywhere until 16:30 UTC on its date (9:30 AM in
 // Arizona) and there by itself after. Time is the system clock here, so each page is drawn at an exact instant.
-const kept = vi.hoisted(() => ({ calls: [] as { key: string; revalidate: unknown }[] }));
+// The mock keeps each entry by key and, as production does on a hit, reuses the lifetime the first call stored.
+const kept = vi.hoisted(() => ({ calls: [] as { key: string; revalidate: unknown }[], stored: new Map<string, unknown>() }));
 vi.mock("next/cache", () => ({
   unstable_cache: <T extends (...args: never[]) => unknown>(fn: T, key?: string[], opts?: { revalidate?: unknown }) =>
-    ((...args: Parameters<T>) => { kept.calls.push({ key: (key ?? []).join(","), revalidate: opts?.revalidate }); return fn(...args); }) as T,
+    ((...args: Parameters<T>) => {
+      const id = (key ?? []).join(",");
+      if (!kept.stored.has(id)) kept.stored.set(id, opts?.revalidate);
+      kept.calls.push({ key: id, revalidate: kept.stored.get(id) });
+      return fn(...args);
+    }) as T,
   revalidatePath: vi.fn(),
   revalidateTag: vi.fn(),
   unstable_noStore: vi.fn(),
@@ -44,6 +50,7 @@ function newsDir(): string {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   kept.calls = [];
+  kept.stored.clear();
   vi.stubEnv("NEWS_DIR", newsDir());
   vi.stubEnv("WIKI_DIR", fileURLToPath(new URL("../../test/wiki", import.meta.url)));
 });
@@ -106,7 +113,7 @@ test("a page drawn while a post waits is kept only until the post is due, the 40
   const { default: NewsHub } = await import("./page");
   const { default: NewsArticle } = await import("./[slug]/page");
   const { GET } = await import("./feed.xml/route");
-  const revalidates = () => kept.calls.filter((c) => c.key === "news-next-post").map((c) => c.revalidate);
+  const revalidates = () => kept.calls.filter((c) => c.key.startsWith("news-next-post")).map((c) => c.revalidate);
 
   // 30 minutes before: the next due post is queued-post, so the page lives 1800 s (under its hour).
   at("2026-12-02T16:00:00.000Z");
@@ -139,6 +146,25 @@ test("a page drawn while a post waits is kept only until the post is due, the 40
   at("2026-12-04T16:30:00.000Z");
   await NewsHub();
   expect(revalidates()).toEqual([]);
+});
+
+test("a render close to 16:30 does not inherit the longer lifetime an earlier render stored", async () => {
+  const { keepUntilNextPost, loadNews } = await import("@/lib/news");
+  const lowered = () => kept.calls.filter((c) => c.key.startsWith("news-next-post")).map((c) => c.revalidate);
+  const news = loadNews();
+
+  at("2026-12-02T16:00:00.000Z");
+  await keepUntilNextPost(news, new Date());
+  expect(lowered()).toEqual([1800]);
+
+  // Same due instant, 1 s left: a different entry, so this render registers 1, not the 1800 stored at 16:00.
+  at("2026-12-02T16:29:59.000Z");
+  await keepUntilNextPost(news, new Date());
+  expect(lowered()).toEqual([1800, 1]);
+
+  // A repeat of the same moment is a hit of its own entry, which is also 1.
+  await keepUntilNextPost(news, new Date());
+  expect(lowered()).toEqual([1800, 1, 1]);
 });
 
 test("with only a queued post the hub says there are no posts and stays out of search until it is due", async () => {

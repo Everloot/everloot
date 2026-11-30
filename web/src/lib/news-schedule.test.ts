@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { PostFrontMatter, publishInstant } from "@kb/news/post";
-import { hubIndexable, isLive, loadNews, newsSitemapPaths, publishedPost, publishedPosts, relatedPosts, renderNewsFeed, secondsUntilNextPost } from "./news";
+import { hubIndexable, isLive, loadNews, newsSitemapPaths, nextPostCache, publishedPost, publishedPosts, relatedPosts, renderNewsFeed, secondsUntilNextPost } from "./news";
 
 function news(posts: [slug: string, published: string, status?: string][]) {
   const dir = mkdtempSync(join(tmpdir(), "news-schedule-"));
@@ -65,4 +65,16 @@ test("the wait until the next due post is in whole seconds, never less than one,
   expect(secondsUntilNextPost(n, new Date("2026-12-02T16:29:59.500Z"))).toBe(1);
   expect(secondsUntilNextPost(n, AT)).toBe(Math.ceil((publishInstant("2026-12-04") - AT.getTime()) / 1000));
   expect(secondsUntilNextPost(n, new Date("2026-12-04T16:30:00.000Z"))).toBeNull();
+});
+
+test("the kept read is keyed by the due instant and the seconds left, and only asked for under the page's hour", () => {
+  const n = news([["old", "2026-11-28"], ["next", "2026-12-02"], ["later", "2026-12-04"]]);
+  const due = String(publishInstant("2026-12-02"));
+  expect(nextPostCache(n, new Date("2026-12-02T16:00:00.000Z"))).toEqual({ key: ["news-next-post", due, "1800"], revalidate: 1800 });
+  expect(nextPostCache(n, new Date("2026-12-02T16:29:59.000Z"))).toEqual({ key: ["news-next-post", due, "1"], revalidate: 1 });
+  expect(nextPostCache(n, new Date("2026-12-02T15:30:01.000Z"))?.revalidate).toBe(3599);
+  expect(nextPostCache(n, new Date("2026-12-02T15:30:00.000Z"))).toBeNull();
+  expect(nextPostCache(n, new Date("2026-12-04T16:30:00.000Z"))).toBeNull();
+  // Later due posts do not move the key off the earliest one.
+  expect(nextPostCache(n, new Date("2026-12-04T16:00:00.000Z"))?.key[1]).toBe(String(publishInstant("2026-12-04")));
 });

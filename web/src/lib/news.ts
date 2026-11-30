@@ -62,10 +62,29 @@ export function publishedPost(news: Map<string, NewsPost>, slug: string, now: Da
 /** The longest a page may keep a copy that was drawn while a post waits for its time: the pages' own `revalidate`. */
 const PAGE_REVALIDATE = 3600;
 
+/** The instant of the earliest published post that is not yet due, or null when none waits. */
+const nextPostDue = (news: Map<string, NewsPost>, now: Date): number | null => {
+  const due = [...news.values()].filter((p) => p.status === "published" && !isLive(p, now)).map((p) => publishInstant(p.published));
+  return due.length ? Math.min(...due) : null;
+};
+
 /** Whole seconds from `now` until the earliest published post that is not yet due, or null when none waits. */
 export function secondsUntilNextPost(news: Map<string, NewsPost>, now: Date): number | null {
-  const due = [...news.values()].filter((p) => p.status === "published" && !isLive(p, now)).map((p) => publishInstant(p.published));
-  return due.length ? Math.max(1, Math.ceil((Math.min(...due) - now.getTime()) / 1000)) : null;
+  const due = nextPostDue(news, now);
+  return due === null ? null : Math.max(1, Math.ceil((due - now.getTime()) / 1000));
+}
+
+/**
+ * The kept read that lowers a page's lifetime to the next due post, or null when nothing waits or the wait is no
+ * shorter than the page's own hour. Its key holds the due instant and the seconds left: the lifetime changes with
+ * the render, and a read keyed by the due instant alone would find the entry an earlier, longer-lived render wrote.
+ * A render with less time left is a different key, so it asks for its own shorter lifetime.
+ */
+export function nextPostCache(news: Map<string, NewsPost>, now: Date): { key: string[]; revalidate: number } | null {
+  const due = nextPostDue(news, now);
+  const seconds = secondsUntilNextPost(news, now);
+  if (due === null || seconds === null || seconds >= PAGE_REVALIDATE) return null;
+  return { key: ["news-next-post", String(due), String(seconds)], revalidate: seconds };
 }
 
 /**
@@ -78,10 +97,10 @@ export function secondsUntilNextPost(news: Map<string, NewsPost>, now: Date): nu
  * reader, 15 at a shared cache) and the sitemap's hour at the edge can still show the old list that long.
  */
 export async function keepUntilNextPost(news: Map<string, NewsPost>, now: Date): Promise<void> {
-  const seconds = secondsUntilNextPost(news, now);
-  if (seconds === null || seconds >= PAGE_REVALIDATE) return;
+  const next = nextPostCache(news, now);
+  if (!next) return;
   // The lifetime is lowered when the cached read is called, before it looks anything up; a failed read changes nothing.
-  try { await unstable_cache(async () => true, ["news-next-post"], { revalidate: seconds })(); } catch { /* already lowered */ }
+  try { await unstable_cache(async () => true, next.key, { revalidate: next.revalidate })(); } catch { /* already lowered */ }
 }
 
 export const newsHref = (slug: string) => `/news/${slug}`;
