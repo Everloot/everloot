@@ -216,7 +216,7 @@ test("a draft or unknown slug is a 404 and is not indexed", async () => {
 test("the feed lists the published posts newest first with their pages as links", async () => {
   fixtures();
   const { GET } = await import("./feed.xml/route");
-  const res = GET();
+  const res = await GET();
   expect(res.headers.get("Content-Type")).toContain("application/rss+xml");
   const body = await res.text();
   expect(body).toContain("<title>Everloot news</title>");
@@ -337,7 +337,7 @@ test("all 18 published posts retain their editorial source and survive pages, hu
   vi.stubEnv("NEXT_PUBLIC_ADSENSE_CLIENT", "ca-pub-test");
   const { loadNews, publishedPosts, newsSitemapPaths, bodyForPage } = await import("@/lib/news");
   const news = loadNews(dir);
-  const posts = publishedPosts(news);
+  const posts = publishedPosts(news, new Date());
   const slugs = Object.keys(CORPUS).sort();
   expect(posts.map((p) => p.slug).sort()).toEqual(slugs);
   expect(posts.filter((p) => p.hero)).toHaveLength(18);
@@ -346,8 +346,8 @@ test("all 18 published posts retain their editorial source and survive pages, hu
   const { GET } = await import("./feed.xml/route");
   expect(generateStaticParams().map((p) => p.slug).sort()).toEqual(slugs);
   const hub = renderToStaticMarkup(await NewsHub());
-  const rss = await GET().text();
-  const sitemap = newsSitemapPaths(news).map((p) => p.path);
+  const rss = await (await GET()).text();
+  const sitemap = newsSitemapPaths(news, new Date()).map((p) => p.path);
   expect(hub.match(/data-news-post=/g)).toHaveLength(18);
   expect(rss.match(/<item>/g)).toHaveLength(18);
   expect(sitemap).toHaveLength(19);

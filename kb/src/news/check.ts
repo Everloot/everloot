@@ -10,8 +10,6 @@ export interface NewsCheckContext {
   wikiPages: ReadonlySet<string>;
   /** The repository's private path pattern, read from its CI guard so the two cannot drift apart. */
   privatePaths: RegExp;
-  /** Today, so a published post is never dated after it. */
-  today: string;
   /** The width and height of a figure's committed file (`/news/figures/…` under web/public), or null when there is none. */
   figureSize?: (src: string) => { width: number; height: number } | null;
 }
@@ -90,7 +88,7 @@ function checkPost({ fm, post }: CheckedPost, ctx: NewsCheckContext, report: (me
   const published = fm.status === "published";
 
   if (fm.updated && fm.updated < fm.published) report(`updated (${fm.updated}) is before published (${fm.published})`);
-  if (published && fm.published > ctx.today) report(`a published post is dated ${fm.published}, after today (${ctx.today}); keep it a draft until then`);
+  // A published post may be dated in the future: the site holds it back until 16:30 UTC that day (publishInstant).
 
   for (const block of post.blocks) {
     if (block.type === "heading" && block.level === 1) report("no # heading in the body; the title comes from the front matter", block.line);

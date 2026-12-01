@@ -5,9 +5,9 @@ import { expect, test } from "vitest";
 import { checkNews, MIN_POST_WORDS, postWords, type NewsCheckContext, type NewsFile } from "../src/news/check.js";
 import { figureSize, publishedWikiSlugs, readNewsPosts } from "../src/news/data.js";
 import { loadPrivatePathPattern } from "../src/wiki/data.js";
-import { parsePost, PostFrontMatter } from "../src/news/post.js";
+import { parsePost, PostFrontMatter, publishInstant } from "../src/news/post.js";
 
-const ctx: NewsCheckContext = { wikiPages: new Set(["deadmines"]), privatePaths: loadPrivatePathPattern(), today: "2026-10-25" };
+const ctx: NewsCheckContext = { wikiPages: new Set(["deadmines"]), privatePaths: loadPrivatePathPattern() };
 
 const PROSE = Array.from({ length: MIN_POST_WORDS }, (_, i) => ["stone", "river", "road", "hill", "mine"][i % 5]).join(" ");
 
@@ -50,13 +50,34 @@ test("the slug must match the file name and be unique", () => {
   expect(messages([file(`${FRONT}\n\n${PROSE}`), file(`${FRONT}\n\n${PROSE}`, "news/launch-week.md")])).toContainEqual(expect.stringContaining("already used by"));
 });
 
-test("a published post needs enough prose, a date not after today, and no # heading", () => {
+test("a published post needs enough prose and no # heading", () => {
   expect(messages([file(`${FRONT}\n\nShort.`)])).toContainEqual(expect.stringContaining(`at least ${MIN_POST_WORDS} words`));
   expect(messages([file(`${FRONT}\n\n> ${PROSE}`)])).toContainEqual(expect.stringContaining("words of its own prose; this one has 0"));
-  expect(messages([file(`${FRONT.replace("2026-10-24", "2026-11-01")}\n\n${PROSE}`)])).toContainEqual(expect.stringContaining("after today"));
   expect(messages([file(`${FRONT}\n\n# Title again\n\n${PROSE}`)])).toContainEqual(expect.stringContaining("no # heading"));
-  // A draft may be dated ahead and may be short: it is not built.
+  // A draft may be dated ahead and may be short: it is not shown.
   expect(messages([file(`${FRONT.replace("2026-10-24", "2026-11-01").replace("status: published", "status: draft")}\n\nShort.`)])).toEqual([]);
+});
+
+test("a published post may be dated in the future: it is held back by the site, not refused by the check", () => {
+  for (const date of ["2026-11-01", "2099-12-31"]) {
+    expect(messages([file(`${FRONT.replace("2026-10-24", date)}\n\n${PROSE}`)])).toEqual([]);
+  }
+});
+
+test("a malformed or impossible published date is still refused", () => {
+  for (const date of ["2026-1-5", "11/01/2026", "2026-11-01T16:30:00Z", "tomorrow", "2026-13-01", "2026-02-31", "2026-02-29"]) {
+    expect(messages([file(`${FRONT.replace("2026-10-24", `"${date}"`)}\n\n${PROSE}`)]), date).toContainEqual(expect.stringContaining("front matter published"));
+  }
+  expect(messages([file(`${FRONT.replace("2026-10-24", "2028-02-29")}\n\n${PROSE}`)])).toEqual([]);
+});
+
+test("a date-only published value goes live at 16:30 UTC, 9:30 AM in Arizona", () => {
+  expect(new Date(publishInstant("2026-12-02")).toISOString()).toBe("2026-12-02T16:30:00.000Z");
+  // Phoenix is UTC-7 all year, so 16:30 UTC is 09:30 there in winter and in summer.
+  for (const day of ["2026-12-02", "2026-07-02"]) {
+    const phoenix = new Date(publishInstant(day)).toLocaleTimeString("en-US", { timeZone: "America/Phoenix", hour: "2-digit", minute: "2-digit", hour12: false });
+    expect(phoenix).toBe("09:30");
+  }
 });
 
 test("links and tokens are checked", () => {
@@ -78,7 +99,7 @@ test("the committed posts pass, and a folder's README is not a post", () => {
   writeFileSync(join(dir, "README.md"), "# not a post");
   writeFileSync(join(dir, "launch-week.md"), `${FRONT}\n\n${PROSE}\n`);
   expect(readNewsPosts(dir).map((f) => f.path)).toEqual(["news/launch-week.md"]);
-  const committed = checkNews(readNewsPosts(), { ...ctx, wikiPages: publishedWikiSlugs(), today: new Date().toISOString().slice(0, 10), figureSize });
+  const committed = checkNews(readNewsPosts(), { ...ctx, wikiPages: publishedWikiSlugs(), figureSize });
   expect(committed.problems).toEqual([]);
 });
 

@@ -5,14 +5,15 @@ import { trailFor } from "@/lib/breadcrumbs";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { filterTimeline, loadTimeline, oneRowPerTitleDay, timelineDegraded, type ChangeEntry } from "@/lib/changes";
 import { keepBrieflyIf } from "@/lib/degraded-render";
-import { hubIndexable, loadNews, publishedPosts } from "@/lib/news";
+import { hubIndexable, keepUntilNextPost, loadNews, publishedPosts } from "@/lib/news";
 import { pageMetadata } from "@/lib/seo";
 import ChangeList from "../changes/change-list";
 import { FeaturedNewsCard, NewsCard } from "./news-card";
 
-// The posts change only with a deploy, so the hub asks to be rebuilt at most once an hour. "From Blizzard" reads the
-// changes timeline: with the blue store configured, that fetch revalidates every 10 minutes and on the "blue" tag the
-// cron sets when it adds posts, so the hub is rebuilt at most every 10 minutes and after each new Blizzard post.
+// The posts change with a deploy, and a post queued for a later date appears at its time: the hub asks to be rebuilt
+// at most once an hour, and sooner, exactly when the next queued post is due (keepUntilNextPost). "From Blizzard" reads
+// the changes timeline: with the blue store configured, that fetch revalidates every 10 minutes and on the "blue" tag
+// the cron sets when it adds posts, so the hub is rebuilt at most every 10 minutes and after each new Blizzard post.
 export const revalidate = 3600;
 
 const DESCRIPTION = "What is new on Everloot and what it means for WoW: Forever players: site updates, data milestones and launch notes, in Everloot's own words.";
@@ -27,13 +28,16 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     ...pageMetadata({ title: "News", description: DESCRIPTION, path: "/news" }),
     // Indexed once it lists a post; an empty hub stays out of search.
-    robots: { index: hubIndexable(loadNews()), follow: true },
+    robots: { index: hubIndexable(loadNews(), new Date()), follow: true },
   };
 }
 
 /** The news hub: the newest post as a featured card, the rest as a card grid, then Blizzard's newest posts, hotfixes and builds. */
 export default async function NewsHub() {
-  const posts = publishedPosts(loadNews());
+  const news = loadNews();
+  const now = new Date();
+  const posts = publishedPosts(news, now);
+  await keepUntilNextPost(news, now);
   // Who wrote it is checked before the six newest are taken, so an Everloot entry can neither show nor push one out.
   // Two posts under one title on one day are one row, as on the home page.
   const blizzard = oneRowPerTitleDay(filterTimeline(await loadTimeline(), "all", "forever").filter(fromBlizzard), FROM_BLIZZARD).map((r) => r.entry);
