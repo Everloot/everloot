@@ -4,7 +4,7 @@
  * Pure, with no file access, so the post check and the site read a post the same way.
  */
 import { z } from "zod";
-import { parsePage, type Block, type ParsedPage } from "../wiki/page.js";
+import { parsePage, tableRuns, type Block, type ParsedPage } from "../wiki/page.js";
 
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "lowercase letters and digits joined by single hyphens");
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD");
@@ -67,7 +67,7 @@ const FIGURE_SRC = /^\/news\/figures\/([a-z0-9]+(?:-[a-z0-9]+)*)\/[a-z0-9][a-z0-
  */
 export function postFigure(block: Block, slug?: string): { figure: Figure } | { problem: string } | null {
   if (block.type === "heading") return null;
-  const runs = block.type === "list" ? block.items : [block.inline];
+  const runs = block.type === "list" ? block.items : block.type === "table" ? tableRuns(block) : [block.inline];
   if (!runs.some((r) => r.some((t) => t.kind === "text" && IMAGE.test(t.text)))) return null;
   const folder = `/news/figures/${slug ?? "<slug>"}/`;
   const only = block.type === "paragraph" && block.inline.length === 1 && block.inline[0].kind === "text" ? FIGURE.exec(block.inline[0].text.trim()) : null;

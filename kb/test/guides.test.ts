@@ -610,3 +610,11 @@ describe("the Mage leveling pilot", () => {
     expect([...labelled]).toEqual(expect.arrayContaining(["Who it is for", "Why this plan", "How to play it"]));
   });
 });
+
+test("a table in a guide passes with its tokens and links checked, and a malformed one fails", () => {
+  const withTable = (table: string) => GUIDE.replace("## What we do not know yet", `${table}\n\n## What we do not know yet`);
+  expect(messagesOf(withTable("| Mob | Drop |\n|---|---|\n| Defias | {item:2589} |\nTable: From [[deadmines]]"))).toEqual([]);
+  expect(messagesOf(withTable("| Mob | Drop |\n|---|---|\n| Defias | {item:99999} |"))).toEqual([expect.stringContaining("{item:99999}")]);
+  expect(messagesOf(withTable("| Mob | Drop |\n|---|---|\n| Defias | [[stockades]] |"))).toEqual([expect.stringContaining("stockades")]);
+  expect(messagesOf(withTable("| Mob | Drop |\n| Defias | 1 |"))).toEqual([expect.stringContaining("separator line")]);
+});

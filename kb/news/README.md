@@ -68,6 +68,42 @@ out. The feed carries the summary only, so a figure never shows there. The post'
 reads a figure as its caption, or its alt text when it has none. A figure's words do not count toward the 80 words
 of prose.
 
+### Tables
+
+An ordinary Markdown pipe table shows drop rates, catch rates or any other grid of facts. It is a header row, a
+separator line, then one line per data row. An optional caption is a line that starts with `Table:`, on the line
+directly under the last row, with no blank line between:
+
+```markdown
+| Source | Item | Rate (from the linked test) |
+|---|---|---|
+| [[deadmines]] | {item:N} | <rate> |
+| A creature's name | {item:N} | <rate> |
+Table: Drop rates from [the linked test](https://example.com/source)
+```
+
+(The `<rate>` marks are placeholders; write the figures the linked source gives, see "No invented numbers" below.)
+
+- **Cells hold what a paragraph holds:** plain words, `{item:N}` and the other tokens, `[[slug]]`, `[text](url)` links,
+  `**bold**` and `*emphasis*`. Write `\|` for a pipe inside a cell. A cell may be left empty.
+- **Every column has a name:** header cells cannot be empty. The separator line has one `---` per column (`:---`,
+  `:---:` and `---:` are accepted; the site does not align columns by them).
+- **Every row is as wide as the header,** and there is at least one data row.
+- **A caption is one paragraph of plain text,** with the same tokens and links. It becomes the table's `<caption>`.
+  Only a `Table:` line directly under the last row is a caption. After a blank line, a line that starts `Table:` is
+  an ordinary paragraph.
+- **A table needs its own lines.** Start a table after a blank line or directly under a paragraph; a line that starts
+  with `|` always begins a table, even in the middle of a paragraph (the paragraph ends above it and does not run on
+  into the table). A sentence with a `|` in the middle of it is still a sentence.
+- **Images are not supported in a cell.**
+
+The check fails a table that breaks a rule (a missing separator line, a row with too few or too many cells, no data
+rows, an empty header cell) and names its line; the site draws nothing for one. A table's cells and caption count as
+prose for the 80 words and the reading time, and their tokens and links are checked like any other. On the site the
+table is a real `<table>` with column headers and the caption, inside a box that scrolls sideways when the columns
+are wider than the page. The wiki and the guides read a table the same way; there its words do not count toward a
+page's prose, and a hand-typed gameplay number in a cell is refused like one in a paragraph.
+
 ## Rules
 
 - **Our own words.** A post is written by a person and names that person in `author`. No AI tool credits.

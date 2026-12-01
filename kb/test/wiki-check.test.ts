@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { stringify } from "yaml";
-import { checkWiki, MIN_PROSE_WORDS, typedNumber, type CheckContext, type CheckedPage, type KnownData, type WikiFile } from "../src/wiki/check.js";
+import { checkWiki, MIN_PROSE_WORDS, proseWords, typedNumber, type CheckContext, type CheckedPage, type KnownData, type WikiFile } from "../src/wiki/check.js";
 import { loadCategories, loadKnownData, loadPrivatePathPattern, parseCategories, readWikiPages } from "../src/wiki/data.js";
 import { inlineText, PREP_SECTION } from "../src/wiki/page.js";
 
@@ -599,5 +599,30 @@ describe("the dungeon pilots", () => {
       expect(prep, p.file).toBeGreaterThan(-1);
       expect(p.page.blocks.slice(prep + 1).some((b) => b.type === "heading" && b.level === 3 && b.text === "Editor to confirm"), p.file).toBe(true);
     }
+  });
+});
+
+describe("tables", () => {
+  const table = (cell: string, caption = "") => `| Mob | Drop |\n|---|---|\n| Defias | ${cell} |${caption ? `\nTable: ${caption}` : ""}`;
+
+  test("a table in a section passes, and adds nothing to the page's word count", () => {
+    expect(problemsOf({}, withSection("History", table("{item:2589}", "Drops from [[westfall]]")))).toEqual([]);
+    const words = (body: string) => checkWiki([file({}, body)], ctx).pages[0].page.blocks;
+    expect(proseWords(words(withSection("History", table("many many many words here")))) ).toBe(proseWords(words(DUNGEON_BODY)));
+  });
+
+  test("tokens and links in cells and the caption are checked", () => {
+    expect(problemsOf({}, withSection("History", table("{item:99999}")))).toEqual([expect.stringContaining("{item:99999}")]);
+    expect(problemsOf({}, withSection("History", table("x", "See [[nowhere]]")))).toEqual([expect.stringContaining("[[nowhere]] links to a page that does not exist")]);
+    expect(problemsOf({}, withSection("History", table("{spell:5}")))).toEqual([expect.stringContaining('"{spell:5}" is not a token')]);
+  });
+
+  test("hand-typed gameplay numbers are refused in a cell as they are in a paragraph", () => {
+    expect(problemsOf({}, withSection("History", table("drops at 12% rate")))).toEqual([expect.stringContaining("hand-typed gameplay number")]);
+  });
+
+  test("a malformed table fails the page check", () => {
+    expect(problemsOf({}, withSection("History", "| A | B |\n| 1 | 2 |"))).toEqual([expect.stringContaining("separator line")]);
+    expect(problemsOf({}, withSection("History", "| A | B |\n|---|---|\n| 1 |"))).toEqual([expect.stringContaining("row 1 has 1 cells; the header has 2")]);
   });
 });

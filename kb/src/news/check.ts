@@ -2,7 +2,7 @@
  * The post check (`npm run kb -- news-check`): every rule a news post must pass before it merges. Pure: the
  * caller passes the files and the published wiki slugs, so tests can use small fixtures.
  */
-import { inlineText, type Block, type Inline, type ParsedPage } from "../wiki/page.js";
+import { inlineText, tableRuns, type Block, type Inline, type ParsedPage } from "../wiki/page.js";
 import { FIGURE_SIZE, parsePost, postFigure, PostFrontMatter } from "./post.js";
 
 export interface NewsCheckContext {
@@ -31,7 +31,8 @@ const AI_CREDIT = new RegExp(
 );
 
 // A figure is not prose, nor is a block with an image the page cannot draw.
-const prose = (b: Block): Inline[][] => (postFigure(b) ? [] : b.type === "paragraph" ? [b.inline] : b.type === "list" ? b.items : []);
+// A table's cells (and caption) are prose: they count toward the post's words and reading time.
+const prose = (b: Block): Inline[][] => (postFigure(b) ? [] : b.type === "paragraph" ? [b.inline] : b.type === "list" ? b.items : b.type === "table" ? tableRuns(b) : []);
 const inlines = (b: Block): Inline[][] => (b.type === "quote" ? [b.inline] : prose(b));
 
 /** Words of the post's own prose: paragraphs and lists, not headings or quotes. A token counts as one word. */
@@ -62,6 +63,7 @@ export function checkNews(files: NewsFile[], ctx: NewsCheckContext): NewsCheckRe
       continue;
     }
     for (const t of post.badTokens) report(`"${t.text}" is not a token; use {item:N}, {npc:N}, {quest:N}, {zone:N}, {faction:N} or [[slug]]`, t.line);
+    for (const t of post.badTables) report(t.message, t.line);
 
     const parsed = PostFrontMatter.safeParse(post.data);
     if (!parsed.success) {
