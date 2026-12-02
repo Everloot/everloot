@@ -36,6 +36,7 @@ so `web/scripts/cf-deploy.mjs` passes every var except the `*_DIR` paths to the 
 | `EVERLOOT_GUILDS` | `web/src/lib/guild-switch.ts` | Guild pages | Switch |
 | `EVERLOOT_CHARACTER_GUILD_FACTS` | `web/src/app/characters/[ruleset]/[realm]/[name]/character-guild.ts` | A character's page shows its guild rank, loot and attendance | Switch |
 | `EVERLOOT_PROFILES` | `web/src/lib/profiles.ts` | Account profiles | Switch |
+| `EVERLOOT_OPEN_SOURCE` | `web/src/lib/open-source-store.ts` | Open source addon rankings and opt-in GitHub credit. Enable on the site and cron worker after the open source addons migration. The site needs GitHub sign-in and the cron worker needs `GITHUB_TOKEN` | Switch, off by default |
 | `EVERLOOT_CHAT_WORKSPACE` | `web/src/lib/chat/workspace.ts` | The signed-in chat workspace | Switch |
 | `EVERLOOT_CHARACTER_LINKS` | `web/src/lib/character-links.ts` | Linking an in-game character to an account | Switch |
 | `EVERLOOT_SHOWCASE` | `web/src/lib/character-showcase.ts` | The character showcase pages and share cards | Switch |
@@ -149,7 +150,7 @@ the Worker. The browser bundle keeps the `NEXT_PUBLIC_*` values.
 | `NEXT_PUBLIC_POSTHOG_HOST` | `web/src/lib/analytics/config.ts` | Which analytics region to send to | Repository variable | No |
 | `NEXT_PUBLIC_SUPABASE_URL` | `web/src/app/api/auth/auth.test.ts` only | Passed to the build; read by no page today | Repository variable | No |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `web/src/app/api/auth/auth.test.ts` only | Passed to the build; read by no page today | Repository variable | No |
-| `GITHUB_TOKEN` | `web/src/lib/addon-github.ts`, `web/src/lib/polestar-github.ts`, `web/src/lib/everloot-releases.ts`, `kb/src/cli.ts` | Signed-in release reads from GitHub, past the anonymous rate limit | The workflow's own token | No |
+| `GITHUB_TOKEN` | `web/src/lib/addon-github.ts`, `web/src/lib/polestar-github.ts`, `web/src/lib/open-source-github.ts`, `web/src/lib/everloot-releases.ts`, `kb/src/cli.ts` | Authenticated GitHub release and contributor activity reads. Required by the cron worker when open source rankings are enabled | The workflow's own token for CI. A read-capable token for the cron worker | Conditional |
 | `EVERLOOT_COMMIT_SHA` | `web/src/lib/platform.ts` | The deployed commit, for the footer and the source link | `web/scripts/cf-deploy.mjs` | No |
 | `EVERLOOT_DOWNLOADS` | `web/src/lib/addon-release.ts` | The addon zips' sizes and hashes, worked out at build time | `web/next.config.js` | Build only |
 | `EVERLOOT_REVIEWED_GUIDES` | `web/src/app/layout.tsx` | "1" when kb/guides holds a reviewed guide, so the header's Guides menu lists the guides index; empty otherwise | `web/next.config.js` | Build only |
