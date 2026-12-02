@@ -138,15 +138,17 @@ export const ITEM_LIST_PARAMS: ReadonlySet<string> = new Set([
 const ITEM_LIST_PATH = /^\/database\/items(?:\/[a-z][a-z0-9-]*(?:\/[^/]+)?)?\/?$/;
 
 /**
- * The query parameters the browse page and a realm's page read: `ahQuery` in app/tools/auctions/browse.ts. A changes
- * view reads only `house`, and an item or report page reads none (auctionKeyParams). A parameter no page reads (a
- * scraper's random tag, a campaign's `?ref`) is dropped from every auction key, so one page does not mint an
- * unbounded number of misses. cf-edge-cache.test.ts holds every parameter the pages' own links write to this list.
+ * The query parameters the browse page and a realm's page read: `ahQuery` in app/tools/auctions/browse.ts, plus
+ * `realm` and `item` for the legacy `/tools/auctions?realm=…&item=…` form the page still redirects from. A changes
+ * view and a realm's item page read only `house`; the cross-realm item page and a report read none
+ * (auctionKeyParams). A parameter no page reads (a scraper's random tag, a campaign's `?ref`) is dropped from every
+ * auction key, so one page does not mint an unbounded number of misses. cf-edge-cache.test.ts holds every parameter
+ * the pages' own links write to this list.
  */
 export const AUCTION_PARAMS: ReadonlySet<string> = new Set([
-  "q", "house", "ruleset", "region", "class", "sub", "slot", "quality", "lvl", "moved", "sort", "page",
+  "q", "house", "ruleset", "region", "class", "sub", "slot", "quality", "lvl", "moved", "sort", "page", "realm", "item",
 ]);
-/** A realm's changes view reads only the house; an item or report page reads no query at all. */
+/** A realm's changes view and a realm's item page read only the house; the cross-realm item page and a report read no query. */
 const AUCTION_CHANGES_PARAMS: ReadonlySet<string> = new Set(["house"]);
 const EMPTY_PARAMS: ReadonlySet<string> = new Set();
 const AUCTION_PATH = /^\/tools\/auctions(?:\/|$)/;
@@ -366,12 +368,16 @@ const AUCTION_ITEM_PATH = /^\/tools\/auctions\/([^/]+)\/[1-9]\d{0,9}$/;
 const AUCTION_CHANGES_PATH = /^\/tools\/auctions\/([^/]+)\/changes$/;
 
 /**
- * The query parameters one Auction House page reads: the browse and a realm's page take the filters, a changes view
- * only the house, an item or a report page none, and a path the site does not serve none. A filter the page ignores
- * never mints a second entry.
+ * The query parameters one Auction House page reads: the browse page takes the filters and the legacy `realm`/`item`
+ * redirect, a realm's page takes the filters, a changes view and a realm's item page only the house, the cross-realm
+ * item page (`/tools/auctions/item/<id>`) and a report none, and a path the site does not serve none. A filter the
+ * page ignores never mints a second entry.
  */
 function auctionKeyParams(pathname: string): ReadonlySet<string> {
-  if (AUCTION_REPORT_PATH.test(pathname) || AUCTION_ITEM_PATH.test(pathname)) return EMPTY_PARAMS;
+  if (AUCTION_REPORT_PATH.test(pathname)) return EMPTY_PARAMS;
+  const item = AUCTION_ITEM_PATH.exec(pathname);
+  // `item` is the cross-realm page's static folder, not a realm (auction-house.ts gives a realm called Item "item-realm").
+  if (item) return item[1] === "item" ? EMPTY_PARAMS : AUCTION_CHANGES_PARAMS;
   if (AUCTION_CHANGES_PATH.test(pathname)) return AUCTION_CHANGES_PARAMS;
   return AUCTION_LIST_PATH.test(pathname) ? AUCTION_PARAMS : EMPTY_PARAMS;
 }

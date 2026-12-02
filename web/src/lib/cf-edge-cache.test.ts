@@ -165,12 +165,40 @@ test("every parameter the auction pages' own links write survives the key, and a
   // A scraper's random tag, a campaign's ref or a cache buster never mints a separate entry.
   expect(key("https://everloot.app/tools/auctions?house=horde&junk=1&ref=x&cb=2")).toBe(key("https://everloot.app/tools/auctions?house=horde"));
   expect(key("https://everloot.app/tools/auctions/forever/2589?utm_source=x&x=1")).toBe(key("https://everloot.app/tools/auctions/forever/2589"));
-  // An item page reads no query at all, so even a filter name it would never use is no part of the page.
-  expect(key("https://everloot.app/tools/auctions/forever/2589?page=2&house=horde")).toBe(key("https://everloot.app/tools/auctions/forever/2589"));
+  // A realm item page reads the house (the page's House switch and the "Back to … prices" link), so its page number is
+  // no part of the page but its house is: a Horde link never serves the Alliance price.
+  expect(key("https://everloot.app/tools/auctions/forever/2589?page=2&house=horde")).toBe(key("https://everloot.app/tools/auctions/forever/2589?house=horde"));
+  expect(key("https://everloot.app/tools/auctions/forever/2589?house=horde")).not.toBe(key("https://everloot.app/tools/auctions/forever/2589?house=alliance"));
   // The changes view reads only the house, so its page number is no part of the page.
   expect(key("https://everloot.app/tools/auctions/forever/changes?house=horde&page=2")).toBe(key("https://everloot.app/tools/auctions/forever/changes?house=horde"));
   // Meaningful values stay apart.
   expect(key("https://everloot.app/tools/auctions?house=horde")).not.toBe(key("https://everloot.app/tools/auctions?house=alliance"));
+});
+
+test("a realm item page keys on the house; the cross-realm item page ignores it", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const realmItem = (q = "") => `https://everloot.app/tools/auctions/forever/2589${q}`;
+  // The page leads with one house's price and its "Back to … prices" link carries the requested house: each house is
+  // its own cached page, and a URL with no house is a third.
+  const horde = key(realmItem("?house=horde"));
+  const alliance = key(realmItem("?house=alliance"));
+  const plain = key(realmItem());
+  expect(horde).not.toBe(alliance);
+  expect(horde).not.toBe(plain);
+  expect(alliance).not.toBe(plain);
+  // The cross-realm page (/tools/auctions/item/<id>) reads no query, so a house never splits its key.
+  expect(key("https://everloot.app/tools/auctions/item/2589?house=horde")).toBe(key("https://everloot.app/tools/auctions/item/2589"));
+  expect(key("https://everloot.app/tools/auctions/item/2589?house=alliance")).toBe(key("https://everloot.app/tools/auctions/item/2589"));
+});
+
+test("the legacy browse redirect keys on the realm and item it reads; a plain browse URL is unchanged", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  // /tools/auctions?realm=…&item=… redirects, so it must not be served the cached all-realms browse page.
+  expect(key("https://everloot.app/tools/auctions?realm=forever&item=2589")).not.toBe(key("https://everloot.app/tools/auctions"));
+  expect(key("https://everloot.app/tools/auctions?realm=forever&item=2589")).not.toBe(key("https://everloot.app/tools/auctions?realm=forever"));
+  // A browse URL without them is unchanged, and the redirect's own tracking tags still drop.
+  expect(key("https://everloot.app/tools/auctions?house=horde")).toBe("https://everloot.app/tools/auctions?house=horde&__edge_version=v1");
+  expect(key("https://everloot.app/tools/auctions?realm=forever&item=2589&utm_source=x")).toBe(key("https://everloot.app/tools/auctions?realm=forever&item=2589"));
 });
 
 test("the market price answer does not change with the order of items or the case of house, so those share a key", () => {
