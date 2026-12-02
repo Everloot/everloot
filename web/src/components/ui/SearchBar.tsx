@@ -7,6 +7,7 @@ import { track } from "@/lib/analytics/track";
 import type { EventMap } from "@/lib/analytics/events";
 import type { PeopleSearch } from "@/lib/people-search-types";
 import { CLASS_TEXT, classColour } from "./class-colour";
+import Icon from "./Icon";
 import { QUALITY_TEXT, qualityOf } from "./quality";
 
 /**
@@ -35,6 +36,7 @@ export const SEARCH_SCOPES = [
 
 /** Database pages answered for a text, kept for the page's life. Characters and guilds are never kept, so a hide shows at once. */
 const cache = new Map<string, Suggestion[]>();
+const NO_SUGGESTIONS: Suggestion[] = [];
 
 const LIMIT = 8;
 /** At most this many character and guild rows; database pages come first and fill the rest of the 8. */
@@ -117,27 +119,32 @@ export const PEOPLE_TIMEOUT_MS = 800;
  * of the older one. An unscoped box also asks /search/people (uncached) when the text could start a name; its rows
  * join the database rows when they arrive, and nothing waits for them.
  */
-function useSuggestions(text: string, scope: string): Suggestion[] {
-  const [rows, setRows] = useState<Suggestion[]>([]);
+function useSuggestions(text: string, scope: string) {
+  const q = text.trim();
+  const key = `${scope}|${q.toLowerCase()}`;
+  const [answer, setAnswer] = useState<{ key: string; rows: Suggestion[] }>();
   useEffect(() => {
-    const q = text.trim();
-    const key = `${scope}|${q.toLowerCase()}`;
-    if (q.length < MIN_CHARS) { setRows([]); return; }
+    if (q.length < MIN_CHARS) { setAnswer(undefined); return; }
     const hit = cache.get(key);
     const ctrl = new AbortController();
-    // What this text has so far; the list shows the older text's rows until its database rows arrive.
     let database: Suggestion[] | null = hit ?? null;
     let people: Suggestion[] = [];
-    const show = () => { if (database && !ctrl.signal.aborted) setRows(withPeople(database, people)); };
+    const show = () => { if (database && !ctrl.signal.aborted) setAnswer({ key, rows: withPeople(database, people) }); };
     show();
     const timers: ReturnType<typeof setTimeout>[] = [];
     if (!hit) {
       timers.push(setTimeout(() => {
         // The site's own route, matched on the names the pages show (/api/suggest keeps the agreed names only).
         fetch(suggestUrl(q, scope), { signal: ctrl.signal })
-          .then((r) => (r.ok ? r.json() : { results: [] }))
-          .then((body: { results?: Suggestion[] }) => { database = body.results ?? []; cache.set(key, database); show(); })
-          .catch(() => {});
+          .then(async (r) => {
+            if (!r.ok) throw new Error("Suggestions unavailable");
+            const body = (await r.json()) as { results?: Suggestion[] };
+            if (ctrl.signal.aborted) return;
+            database = body.results ?? [];
+            cache.set(key, database);
+            show();
+          })
+          .catch(() => { database = []; show(); });
       }, PAUSE_MS));
     }
     if (!scope && couldBeName(q)) {
@@ -153,8 +160,8 @@ function useSuggestions(text: string, scope: string): Suggestion[] {
       }, PAUSE_MS));
     }
     return () => { timers.forEach(clearTimeout); ctrl.abort(); };
-  }, [text, scope]);
-  return rows;
+  }, [key, q, scope]);
+  return answer?.key === key ? answer.rows : undefined;
 }
 
 /**
@@ -164,7 +171,7 @@ function useSuggestions(text: string, scope: string): Suggestion[] {
  * JavaScript it is a plain search. With `listFillsForm` the list is as wide as the nearest positioned box around the
  * field (a `relative` form holding the field and its button) instead of the field alone.
  */
-export function SuggestField({ id, name = "q", label, placeholder, defaultValue = "", scope = "", className, listClassName = "", listFillsForm = false, inputRef, describedBy, after }: {
+export function SuggestField({ id, name = "q", label, placeholder, defaultValue = "", scope = "", className, listClassName = "inset-x-0", listFillsForm = false, inputRef, describedBy, after }: {
   id: string; name?: string; label: string; placeholder?: string; defaultValue?: string; scope?: string; className: string; listClassName?: string;
   listFillsForm?: boolean; inputRef?: RefObject<HTMLInputElement | null>; describedBy?: string; after?: ReactNode;
 }) {
@@ -172,16 +179,33 @@ export function SuggestField({ id, name = "q", label, placeholder, defaultValue 
   const [open, setOpen] = useState(false);
   // The picked row is held by its link, so rows added under it (characters, guilds) leave the pick where it is.
   const [picked, setPicked] = useState<string | null>(null);
-  const sections = sectioned(useSuggestions(text, scope));
+  const suggestions = useSuggestions(text, scope);
+  const sections = sectioned(suggestions ?? NO_SUGGESTIONS);
   const found = sections.flatMap((s) => s.rows);
   const rows = found.length ? [...found, allResultsRow(text, scope)] : found;
   const active = picked === null ? -1 : rows.findIndex((r) => r.href === picked);
   const list = useRef<HTMLUListElement>(null);
   const listId = `${id}-suggestions`;
   const shown = open && rows.length > 0;
+  const status = open && !shown && text.trim().length >= MIN_CHARS
+    ? suggestions ? "Search to see all results." : "Finding matches…"
+    : "";
   useEffect(() => setPicked(null), [scope]);
+  useEffect(() => {
+    const scroller = list.current;
+    const selected = scroller?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!shown || !scroller || !selected) return;
+    const footer = scroller.lastElementChild;
+    if (!footer || selected === footer) return;
+    const bounds = scroller.getBoundingClientRect();
+    const row = selected.getBoundingClientRect();
+    const bottom = footer.getBoundingClientRect().top;
+    if (row.top < bounds.top) scroller.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bottom) scroller.scrollTop += row.bottom - bottom;
+  }, [active, shown]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown" && rows.length) { event.preventDefault(); setOpen(true); setPicked(rows[(active + 1) % rows.length].href); }
     else if (event.key === "ArrowUp" && rows.length) { event.preventDefault(); setOpen(true); setPicked(rows[active <= 0 ? rows.length - 1 : active - 1].href); }
     // Each row is a link, so Enter follows the picked one the way a click does (client-side navigation).
@@ -194,26 +218,26 @@ export function SuggestField({ id, name = "q", label, placeholder, defaultValue 
       list.current?.querySelectorAll("a")[found.indexOf(bestExact(found, text)!)]?.click();
       setOpen(false);
     }
-    else if (event.key === "Escape" && shown) { event.preventDefault(); event.stopPropagation(); setOpen(false); }
+    else if (event.key === "Escape" && (shown || status)) { event.preventDefault(); event.stopPropagation(); setOpen(false); setPicked(null); }
   };
 
   const option = (row: Suggestion, i: number) => (
-    <li key={`${row.type}-${row.href}`} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
+    <li key={`${row.type}-${row.href}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={row.type === "all" ? "sticky bottom-0 mt-1 border-t border-line bg-panel" : undefined}>
       <Link
         href={row.href}
         tabIndex={-1}
         // Pressing a row must not take focus from the field first, or the list closes before the click lands.
         onMouseDown={(event) => event.preventDefault()}
-        onMouseEnter={() => setPicked(row.href)}
         onClick={() => setOpen(false)}
-        className={`flex min-h-11 items-center gap-3 px-3 py-1 text-cell sm:min-h-9 ${i === active ? "bg-canvas" : ""}`}
+        className={`flex min-h-11 items-center gap-3 border-l-2 px-3 py-1 text-cell hover:bg-canvas sm:min-h-9 ${i === active ? "border-accent bg-canvas" : "border-transparent"}`}
       >
         {row.icon && <GameIcon src={row.icon} size={18} quality={row.type === "item" && typeof row.quality === "number" ? qualityOf(row.quality) : undefined} />}
         {row.faction && <span role="img" aria-label={row.faction} className={`h-2 w-2 shrink-0 rounded-full ${row.faction === "Alliance" ? "bg-faction-alliance" : row.faction === "Horde" ? "bg-faction-horde" : "bg-muted"}`} />}
         {/* Never cut short: a long name ("Thunderfury, Blessed Blade of the Windseeker") wraps whole beside its ID at
             390 px, and two names that start alike stay apart. */}
-        <span className={`min-w-0 flex-1 break-words ${labelColour(row)}`}>{row.label}</span>
-        <span className="shrink-0 text-cell-2 text-muted">{typeNote(row)}</span>
+        <span className={`min-w-0 flex-1 ${row.type === "all" ? "truncate" : "break-words"} ${labelColour(row)}`}>{row.label}</span>
+        <span className="max-w-[45%] shrink-0 text-right text-cell-2 text-muted [overflow-wrap:anywhere]">{typeNote(row)}</span>
+        {row.type === "all" && <Icon name="chevron" className="-rotate-90 shrink-0 text-muted" />}
       </Link>
     </li>
   );
@@ -236,19 +260,19 @@ export function SuggestField({ id, name = "q", label, placeholder, defaultValue 
         aria-autocomplete="list"
         aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined}
         aria-describedby={describedBy}
-        // The rows on screen answer the old text until the next ones arrive, so a pick made in them ends here.
         onChange={(event) => { setText(event.target.value); setOpen(true); setPicked(null); }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        onBlur={() => { setOpen(false); setPicked(null); }}
         onKeyDown={onKeyDown}
         className={className}
       />
       {after}
+      <p role="status" hidden={!status} className={`absolute top-full z-50 mt-2 rounded-card border border-edge bg-panel px-3 py-2 text-meta text-muted ${listClassName}`}>{status}</p>
       <ul ref={list} id={listId} role="listbox" aria-label={`Suggestions for ${label.toLowerCase()}`} hidden={!shown}
-        className={`absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-control border border-edge bg-panel py-1 ${listClassName}`}>
+        className={`absolute top-full z-50 mt-2 max-h-[min(24rem,50dvh)] overflow-y-auto overscroll-contain rounded-card border border-edge bg-panel py-1 ${listClassName}`}>
         {sections.map((section) => (
           <li key={section.key} role="presentation">
-            <div id={`${listId}-${section.key}`} role="presentation" className="px-3 pb-1 pt-2 text-meta text-muted">{section.label}</div>
+            <div id={`${listId}-${section.key}`} role="presentation" className="px-3 pb-1 pt-2 text-xs font-medium text-muted">{section.label}</div>
             <ul role="group" aria-labelledby={`${listId}-${section.key}`}>
               {section.rows.map((row) => option(row, found.indexOf(row)))}
             </ul>

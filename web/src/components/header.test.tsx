@@ -137,7 +137,7 @@ test("Get the addon is the primary pill and leads to /addon", () => {
   expect(html).toMatch(/<a href="\/addon" class="btn btn-primary[^"]*">Get the addon<\/a>/);
 });
 
-test("the bar stays 44 px with centered search and shows the build label inline from 1280 px, where Menu goes", () => {
+test("the bar stays 44 px, with desktop search from 1280 px and compact build links from 1536 px", () => {
   expect(DATA_SIZE.header).toBe(44);
   const bar = html.match(/<header [^>]*>\s*<div class="([^"]*)"/)?.[1] ?? "";
   expect(bar.split(" ")).toContain("h-header");
@@ -145,7 +145,7 @@ test("the bar stays 44 px with centered search and shows the build label inline 
   // The search sits in its own growing slot, centred between the nav and the account area.
   expect(html).toMatch(/<div class="[^"]*\bflex-1\b[^"]*\bjustify-center\b[^"]*"><form [^>]*role="search"/);
   // The build chip waits for 1536 px, so Players, Guilds and the search field fit from 1280; the footer always has it.
-  expect(html).toMatch(/<div class="[^"]*\bhidden shrink-0 2xl:block\b[^"]*"><div class="[^"]*rounded-full[^"]*"><a [^>]*>files read /);
+  expect(html).toMatch(/<div class="[^"]*\bhidden shrink-0 2xl:block\b[^"]*"><div class="[^"]*rounded-full[^"]*"><a [^>]*>Files [^<]+<\/a>[^<]*<a [^>]*>Latest /);
   const footer = renderToStaticMarkup(<Footer />);
   expect(footer).toMatch(/<a [^>]*href="\/changes\?show=builds[^"]*"[^>]*>files read /);
   expect(footer).toMatch(/>newest seen /);
