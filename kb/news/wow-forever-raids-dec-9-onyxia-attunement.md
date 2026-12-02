@@ -31,7 +31,7 @@ From Blizzard's raid overview:
 
 - **Barrow Deeps:** 10 players and eight bosses, with entrances from Mount Hyjal, Winterspring and Blackmaw Hold.
 - **Hyjal Summit:** 20 players and 13 bosses. It opens with an ancient guardian, then splits into routes.
-- **[Onyxia's Lair](/database/instances/249-onyxia-s-lair):** 40 players in [Dustwallow Marsh](/database/zones/1445-dustwallow-marsh). [Onyxia](/database/bosses/1084-onyxia) is a three-phase fire fight, and Blizzard says to build fire resistance first.
+- **Onyxia's Lair:** 40 players in [Dustwallow Marsh](/database/zones/1445-dustwallow-marsh). [Onyxia](/database/bosses/1084-onyxia) is a three-phase fire fight, and Blizzard says to build fire resistance first. See [Onyxia's Lair](/database/instances/249-onyxia-s-lair) in the database.
 - **Resets:** all three are planned to reset weekly.
 
 ## Onyxia attunement, short version
