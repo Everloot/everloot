@@ -330,6 +330,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Changed
 
+- Site: signed-in visitors, and anyone Cloudflare cleared after a challenge, now read the shared CDN copy of the public database, census, map, changes, search and brief tool pages instead of rendering each page again; auction report pages share the same copy, auction URLs drop query parameters no page reads, repeated market-price requests share one key, and `/api/items` answers repeats from the CDN for five minutes.
 - Site: profession plans update as you change skill, remember your Auction House, and put the recipe catalog and market analysis on a separate Reference view.
 - Site: blue posts on /changes read like WoW's blue tracker: the poster and the excerpt in Blizzard blue, a Blizzard badge, the poster's role and a chip for where it was posted. Builds stay a compact row.
 - Site: the header links Players, Guilds and Rankings directly, ahead of its menus, and Lookup no longer repeats them; the phone menu opens with them as Community. The bar's items show from 1280 px (the Menu button carries them below that) and the build label from 1536 px.
