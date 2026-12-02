@@ -329,7 +329,7 @@ const CORPUS = {
   "wow-forever-two-part-names-explained": "f2eabd19f8208c26f142f6dbee7365c89f83963e348fccde73eaebb935cd296e",
   "wow-forever-rulesets-explained-pvp-rp-pvp-hardcore": "196c39b9beb38b1076917ba209ccc1e5c63a3cf7e7d826cefde81008c9db3806",
   "wow-weekly-forever-name-reservations-zulaman-hallows-end": "64c5c8d7dff54cbeaa1b1030179939e01207d0a92e79b5b59b655e3f4c8815be",
-  "wow-forever-raids-dec-9-onyxia-attunement": "71745b9bf0104b2cf9c826e89d827a48531d3f6b4e5707246793b3b50d738633"
+  "wow-forever-raids-dec-9-onyxia-attunement": "932dbfdb74a1e8c35b5a3ec88332bc9d8f54a992bdf06439967cba0ec592a99b"
 };
 
 test("all 19 published posts retain their editorial source and survive pages, hub, RSS and sitemap, every one with a hero", async () => {
