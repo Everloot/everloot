@@ -170,6 +170,18 @@ describe("the chat page", () => {
     expect(button("Chats")?.getAttribute("aria-expanded")).toBe(String(!history));
   });
 
+  test("Escape closes desktop conversations and returns focus to Chats", async () => {
+    api();
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+    await render(<ChatClient />);
+    await click(button("Chats"));
+    const rail = container.querySelector('nav[aria-label="Conversations"]')!;
+    expect(document.activeElement).toBe(rail);
+    await act(async () => rail.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(container.querySelector('nav[aria-label="Conversations"]')).toBeNull();
+    expect(document.activeElement).toBe(button("Chats"));
+  });
+
   test("moves old browser-wide credentials into this tab before using them", async () => {
     api();
     saveKey();

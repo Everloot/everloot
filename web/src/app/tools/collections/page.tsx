@@ -160,7 +160,9 @@ async function completionOverview({ install, character, view, show }: { install:
           <div className="min-w-0 flex-1 basis-64">
             <Disclosure as="h2" summary={owned ? "Change character lookup" : "Look up your progress"}>{form}</Disclosure>
           </div>
-          {owned ? <RememberCharacter install={install} character={owned.characterKey} /> : <RememberCharacter install="" character="" />}
+          {owned
+            ? <RememberCharacter key={`${install}:${owned.characterKey}`} install={install} character={owned.characterKey} />
+            : <RememberCharacter install="" character="" view={detail?.id} />}
         </div>
       ) : (
         <Card padding="sm" as="section" aria-labelledby="lookup-heading">

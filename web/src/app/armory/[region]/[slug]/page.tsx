@@ -181,7 +181,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
 
         <DungeonRaidSlot data={progression.dungeons} href="#progress" character={c} />
 
-        <div id="character-details" className="relative scroll-mt-24">
+        <section id="character-details" aria-label="Character details" tabIndex={-1} className="relative scroll-mt-24">
           {/* Keep each tab's shareable hash at the strip, even when its panel has not loaded yet. */}
           {CHARACTER_TABS.map(([id]) => <span key={id} id={id} className="absolute inset-x-0 top-0 scroll-mt-24" aria-hidden="true" />)}
           <Tabs
@@ -189,7 +189,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
             wrap
             tabs={characterTabs(c, {}, (id) => (id === DEFAULT_TAB ? characterPanel(c, id, defaultParts) : <LaterTab region={c.region} slug={c.slug} tab={id} />))}
           />
-        </div>
+        </section>
 
         {seen && <AddonSighting seen={seen} />}
 

@@ -14,7 +14,7 @@ export default function ConversationRail({ conversations, currentId, busy, onNew
   onClose: () => void;
 }) {
   return (
-    <nav id="chat-rail" aria-label="Conversations"
+    <nav id="chat-rail" aria-label="Conversations" tabIndex={-1}
       className="absolute inset-y-0 left-0 z-10 flex w-72 flex-col border-r border-line bg-canvas lg:static lg:w-64 lg:shrink-0"
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
       <div className="flex gap-2 p-3">

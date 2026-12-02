@@ -123,6 +123,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   const thread = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const railToggle = useRef<HTMLButtonElement>(null);
+  const focusRail = useRef(false);
   const stick = useRef(true);
   const prefilled = useRef(false);
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -283,6 +284,12 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     const t = thread.current;
     if (t && stick.current) t.scrollTop = t.scrollHeight;
   }, [messages, live]);
+
+  useEffect(() => {
+    if (!railOpen || !focusRail.current) return;
+    focusRail.current = false;
+    document.getElementById("chat-rail")?.focus();
+  }, [railOpen]);
 
   /** The browser lists the current account may see: its own, and the old shared ones nobody imported. */
   function refreshLocal(id: string | null = accountIdNow()) {
@@ -694,7 +701,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     ...local.mine.map((conversation) => ({ conversation, store: "browser" as const })),
     ...local.unbound.map((conversation) => ({ conversation, store: "shared" as const })),
   ];
-  const closeRail = () => { if (narrow()) { setRailOpen(false); railToggle.current?.focus(); } };
+  const closeRail = () => { setRailOpen(false); railToggle.current?.focus(); };
   const projectName = meta.projectId ? ws.projects.find((p) => p.id === meta.projectId)?.name ?? "a project" : null;
   const others = drafts.filter((u) => u.input.id !== currentId);
   const unknown = workspace && ws.account === undefined;
@@ -721,7 +728,10 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-2 py-2 pl-3 pr-16 sm:pr-3">
-          <button ref={railToggle} type="button" className="btn min-h-9 px-3 text-sm" aria-expanded={railOpen} aria-controls="chat-rail" onClick={() => setRailOpen(!railOpen)}>
+          <button ref={railToggle} type="button" className="btn min-h-9 px-3 text-sm" aria-expanded={railOpen} aria-controls={railOpen ? "chat-rail" : undefined} onClick={() => {
+            if (railOpen) closeRail();
+            else { focusRail.current = true; setRailOpen(true); }
+          }}>
             Chats
           </button>
           {!railOpen && <button type="button" className="btn min-h-9 px-3 text-sm" disabled={busy} aria-keyshortcuts="Control+Shift+O" onClick={() => newChat()}>New chat</button>}

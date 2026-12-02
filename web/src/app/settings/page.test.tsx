@@ -271,8 +271,11 @@ test("storage trouble: each part says it is unavailable and the rest of the page
   expect(html).toContain("Thrall#1234");
   expect(html).toContain("Some details are unavailable right now.");
   expect(html).toContain("Your profile is unavailable right now.");
+  expect(html).toMatch(/<form action="\/settings#profile" method="get"[^>]*>.*?Retry profile<\/button><\/form>/);
+  expect(html).toMatch(/<form action="\/settings#overview" method="get"[^>]*>.*?Retry account details<\/button><\/form>/);
   const characters = section(html, "characters");
   expect(characters).toContain("Your profile characters are unavailable right now.");
+  expect(characters).toMatch(/<form action="\/settings#characters" method="get"[^>]*>.*?Retry profile characters<\/button><\/form>/);
   expect(characters).not.toContain("No profile characters yet.");
   expect(characters).toContain('href="/upload"');
   expect(html).not.toContain("Member since");
@@ -283,5 +286,7 @@ test("storage trouble: each part says it is unavailable and the rest of the page
 
 test("the sign-in itself failing says so instead of failing the page", async () => {
   auth.getUser.mockRejectedValue(new Error("down"));
-  expect(await render()).toContain("Your settings are unavailable right now.");
+  const html = await render();
+  expect(html).toContain("Your settings are unavailable right now.");
+  expect(html).toMatch(/<form action="\/settings" method="get"[^>]*>.*?Retry Settings<\/button><\/form>/);
 });

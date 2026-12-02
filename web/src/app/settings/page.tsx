@@ -44,6 +44,17 @@ const section = "scroll-mt-20 space-y-4 border-t border-line pt-6";
 const group = "space-y-3";
 const legacyTarget = "hidden scroll-mt-20 text-sm text-fg-2 target:block";
 
+function ReadFailure({ message, label, anchor }: { message: string; label: string; anchor?: string }) {
+  return (
+    <div className="space-y-2">
+      <p role="alert" className="text-sm text-fg-2">{message}</p>
+      <form action={anchor ? `/settings#${anchor}` : "/settings"} method="get">
+        <button type="submit" className="btn btn-sm tap-44">{label}</button>
+      </form>
+    </div>
+  );
+}
+
 /** The sections, in page order, each with its anchor in the nav. /account and its old anchors land in them. */
 const SECTIONS = [
   { id: "profile", label: "Profile" },
@@ -136,7 +147,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
     return (
       <Container width="reading">
         <YourEverlootHeader current="/settings" title="Settings" />
-        <p role="alert" className="text-fg-2">Your settings are unavailable right now. Try again in a minute.</p>
+        <ReadFailure message="Your settings are unavailable right now." label="Retry Settings" />
       </Container>
     );
   }
@@ -191,12 +202,14 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
               </div>
             </>
           )}
-          {profileFailed && <p id="status" role="alert" className="scroll-mt-20 text-sm text-fg-2">Your profile is unavailable right now. Reload Settings to try again.</p>}
+          {profileFailed && <div id="status" className="scroll-mt-20">
+            <ReadFailure message="Your profile is unavailable right now." label="Retry profile" anchor="profile" />
+          </div>}
           {!profiles && <p id="status" className={legacyTarget}>Profile status is turned off.</p>}
           <div id="overview" className="scroll-mt-20 space-y-3 rounded-card border border-line bg-panel p-4">
             <h3 className={subheading}>Account details</h3>
             <OverviewRows name={user.name} methods={methods} overview={overview} />
-            {!overview && <p role="alert" className="text-sm text-fg-2">Some details are unavailable right now. Reload Settings to try again.</p>}
+            {!overview && <ReadFailure message="Some details are unavailable right now." label="Retry account details" anchor="overview" />}
             {email && (
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
                 <dt className="text-muted">Email</dt><dd className="text-fg [overflow-wrap:anywhere]">{email}</dd>
@@ -223,7 +236,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
               <h3 className={subheading}>Profile characters</h3>
               {loaded
                 ? <Characters shell={loaded.shell} buildsEnabled={builds} />
-                : <p role="alert" className="text-sm text-fg-2">Your profile characters are unavailable right now. Reload Settings to try again.</p>}
+                : <ReadFailure message="Your profile characters are unavailable right now." label="Retry profile characters" anchor="characters" />}
             </div>
           )}
           <div className="space-y-1 text-sm">
