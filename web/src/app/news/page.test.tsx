@@ -328,10 +328,11 @@ const CORPUS = {
   "wow-forever-name-reservations-how-to-reserve": "e6ef0ebd510cc478ff17bea1667f8d82d41601739f92ceeca652487219b48e53",
   "wow-forever-two-part-names-explained": "f2eabd19f8208c26f142f6dbee7365c89f83963e348fccde73eaebb935cd296e",
   "wow-forever-rulesets-explained-pvp-rp-pvp-hardcore": "196c39b9beb38b1076917ba209ccc1e5c63a3cf7e7d826cefde81008c9db3806",
-  "wow-weekly-forever-name-reservations-zulaman-hallows-end": "64c5c8d7dff54cbeaa1b1030179939e01207d0a92e79b5b59b655e3f4c8815be"
+  "wow-weekly-forever-name-reservations-zulaman-hallows-end": "64c5c8d7dff54cbeaa1b1030179939e01207d0a92e79b5b59b655e3f4c8815be",
+  "wow-forever-raids-dec-9-onyxia-attunement": "71745b9bf0104b2cf9c826e89d827a48531d3f6b4e5707246793b3b50d738633"
 };
 
-test("all 18 published posts retain their editorial source and survive pages, hub, RSS and sitemap, every one with a hero", async () => {
+test("all 19 published posts retain their editorial source and survive pages, hub, RSS and sitemap, every one with a hero", async () => {
   const dir = fileURLToPath(new URL("../../../../kb/news/", import.meta.url));
   vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
   vi.stubEnv("NEXT_PUBLIC_ADSENSE_CLIENT", "ca-pub-test");
@@ -340,7 +341,7 @@ test("all 18 published posts retain their editorial source and survive pages, hu
   const posts = publishedPosts(news, new Date());
   const slugs = Object.keys(CORPUS).sort();
   expect(posts.map((p) => p.slug).sort()).toEqual(slugs);
-  expect(posts.filter((p) => p.hero)).toHaveLength(18);
+  expect(posts.filter((p) => p.hero)).toHaveLength(19);
   const { default: NewsArticle, generateStaticParams } = await import("./[slug]/page");
   const { default: NewsHub } = await import("./page");
   const { GET } = await import("./feed.xml/route");
@@ -348,9 +349,9 @@ test("all 18 published posts retain their editorial source and survive pages, hu
   const hub = renderToStaticMarkup(await NewsHub());
   const rss = await (await GET()).text();
   const sitemap = newsSitemapPaths(news, new Date()).map((p) => p.path);
-  expect(hub.match(/data-news-post=/g)).toHaveLength(18);
-  expect(rss.match(/<item>/g)).toHaveLength(18);
-  expect(sitemap).toHaveLength(19);
+  expect(hub.match(/data-news-post=/g)).toHaveLength(19);
+  expect(rss.match(/<item>/g)).toHaveLength(19);
+  expect(sitemap).toHaveLength(20);
   expect(hub).not.toContain("data-ad-slot");
   for (const post of posts) {
     const source = readFileSync(join(dir, `${post.slug}.md`), "utf8").replace(/\r\n/g, "\n");
