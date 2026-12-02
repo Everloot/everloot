@@ -60,16 +60,28 @@ test("it lists the account's links with their status, and a frozen one says why 
   expect(text).toContain("not checked with Blizzard");
 });
 
-test("with the switch off it renders nothing; signed out it offers sign-in; a failure says so", async () => {
+test("the server can disable linking, and an expired session offers to return here after sign-in", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ error: "Not found" }, { status: 404 }));
   await show();
-  expect(container.innerHTML).toBe("");
+  expect(container.textContent).toContain("Character linking is turned off.");
+  expect(container.textContent).not.toContain("No linked characters yet.");
+  expect(buttonNamed("Make a link code")).toBeUndefined();
   vi.stubGlobal("fetch", async () => Response.json({ error: "Sign in" }, { status: 401 }));
   await act(async () => root.render(<LinkedCharacters key="2" />));
-  expect(container.querySelector('a[href="/sign-in"]')).not.toBeNull();
-  vi.stubGlobal("fetch", async () => Response.json({ error: "Character links are unavailable right now. Try again in a minute." }, { status: 503 }));
-  await act(async () => root.render(<LinkedCharacters key="3" />));
+  expect(container.querySelector('a[href="/sign-in?returnTo=%2Fsettings%23linked-characters"]')).not.toBeNull();
+});
+
+test("a failed read offers a retry and can recover to the account's empty list", async () => {
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: "Character links are unavailable right now. Try again in a minute." }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ links: [] })));
+  await show();
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("unavailable right now");
+  expect(container.textContent).not.toContain("No linked characters yet.");
+  await click("Retry");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(container.textContent).toContain("No linked characters yet.");
+  expect(buttonNamed("Make a link code")).toBeDefined();
 });
 
 test("Make a link code shows the command to type, once, with how long it works", async () => {

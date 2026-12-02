@@ -16,7 +16,7 @@ import { loadEquippedItems } from "@/lib/equipped-item-tips";
 import { withFileLevels } from "@/lib/armory-file-levels";
 import { publicArmoryLink } from "@/lib/armory-links";
 import { Equipment, readTimes } from "../../profile";
-import { characterPanel, characterTabs, DEFAULT_TAB } from "../../character-tabs";
+import { CHARACTER_TABS, characterPanel, characterTabs, DEFAULT_TAB } from "../../character-tabs";
 import { addonSighting } from "@/lib/character-match";
 import { AddonSighting, CharacterFacts, CharacterOverview, DungeonRaidSlot, RankBadges, SheetSummary } from "./sheet";
 import { loadCharacter as load, loadProgression, loadRanks, rankBadges as badgesOf, tabParts } from "./character-data";
@@ -124,13 +124,13 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
   const rankBadges = badgesOf(c, ranks);
   const unknownIcon = assets ? unknownItemIcon(assets.base) : null;
   const addonSeenLately = playerPagesOn() && c.addonSeen && Date.now() - Date.parse(c.addonSeen) < 30 * 86_400_000;
+  const jump = `inline-flex min-h-11 items-center text-control font-medium ${link}`;
 
   return (
     <Container width="data">
-      <article className="space-y-8">
-        {/* The header and the facts under it read as one block: the header's own margin is the gap between them. */}
+      <article className="space-y-6 sm:space-y-8">
         <div data-character-head className="space-y-3">
-          <div className="flex items-start gap-3 rounded-card border border-line border-t-2 border-t-accent bg-panel p-3 sm:gap-5 sm:p-5">
+          <div className="flex items-start gap-3 rounded-card border border-line border-t-2 border-t-accent bg-panel p-3 sm:gap-5 sm:p-5 [&_[data-page-header]]:mb-0">
             <Portrait src={portrait} name={c.name} />
             <div className="min-w-0 flex-1">
               <PageHeader
@@ -158,10 +158,21 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
               {addonSeenLately && <span className="text-meta text-muted">Seen in addon uploads <span className="font-mono tabular-nums">{c.addonSeen}</span></span>}
             </div>}
             {refresh && refreshMessages[refresh] && <p role="status" className="text-sm text-fg-2">{refreshMessages[refresh]}</p>}
-            <CharacterFacts character={shown.character} lastRead={lastRead} now={Date.now()} computed={shown.computed} />
-            <RankBadges ranks={rankBadges} />
-            <ArmoryCredit at={lastRead} />
+            <Card padding="custom" className="space-y-2 px-3 pt-3 pb-2 sm:px-4">
+              <CharacterFacts character={shown.character} lastRead={lastRead} now={Date.now()} computed={shown.computed} />
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 border-t border-line pt-2">
+                <RankBadges ranks={rankBadges} />
+                <ArmoryCredit at={lastRead} />
+              </div>
+            </Card>
           </div>
+
+          <nav aria-label="Character sections" className="flex flex-wrap items-center gap-x-4 sm:gap-x-6">
+            <a href="#armory-gear" className={jump}>Equipment</a>
+            <a href="#character-details" className={jump}>Character details</a>
+            <a href="#progress" className={jump}>Dungeon &amp; raid progress</a>
+            {!!c.details?.professions?.rows.length && <a href="#armory-overview-professions" className={jump}>Professions</a>}
+          </nav>
         </div>
 
         <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles} setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} />
@@ -170,15 +181,17 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
 
         <DungeonRaidSlot data={progression.dungeons} href="#progress" character={c} />
 
-        {seen && <AddonSighting seen={seen} />}
-
-        <div id="progress">
+        <div id="character-details" className="relative scroll-mt-24">
+          {/* Keep each tab's shareable hash at the strip, even when its panel has not loaded yet. */}
+          {CHARACTER_TABS.map(([id]) => <span key={id} id={id} className="absolute inset-x-0 top-0 scroll-mt-24" aria-hidden="true" />)}
           <Tabs
             label={`${fullName}: character sheet`}
             wrap
             tabs={characterTabs(c, {}, (id) => (id === DEFAULT_TAB ? characterPanel(c, id, defaultParts) : <LaterTab region={c.region} slug={c.slug} tab={id} />))}
           />
         </div>
+
+        {seen && <AddonSighting seen={seen} />}
 
         {addon && <section aria-labelledby="armory-addon" className="space-y-6 border-t border-line pt-8">
           <SectionHeading id="armory-addon">Shared through the Everloot addon</SectionHeading>

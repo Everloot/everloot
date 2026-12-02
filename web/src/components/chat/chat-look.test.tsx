@@ -1,19 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import ChatWelcome, { WELCOME } from "./ChatWelcome";
+import { ChatSuggestions, ChatWelcome, WELCOME } from "./ChatWelcome";
 import { AssistantMessage, pageKind } from "./Message";
 import { itemQuery } from "@/lib/chat/items";
 
 const ICON = "https://assets.everloot.app/b/icons/warrior.webp";
 
-test("the empty chat welcomes with a heading, a decorative Glint and four question cards", () => {
-  const html = renderToStaticMarkup(<ChatWelcome disabled={false} onAsk={() => {}} />);
-  expect(html).toMatch(/<h2 [^>]*>Ask anything\.<br\/><span class="text-accent">See where it comes from\.<\/span><\/h2>/);
-  expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
-  const cards = [...html.matchAll(/<button type="button"[^>]*>([\s\S]*?)<\/button>/g)];
-  expect(cards).toHaveLength(WELCOME.length);
-  // Each card's name is its question alone: the icon is hidden from screen readers.
-  for (const [i, c] of cards.entries()) {
+test("the empty chat welcomes with a heading, a decorative Glint and four named suggestions", () => {
+  const html = renderToStaticMarkup(<><ChatWelcome /><ChatSuggestions disabled={false} onAsk={() => {}} /></>);
+  expect(html).toMatch(/<h2 [^>]*>Ask about WoW: Forever<\/h2>/);
+  expect(html).toMatch(/<svg[^>]*data-glint[^>]*aria-hidden="true"/);
+  const suggestions = [...html.matchAll(/<button type="button"[^>]*>([\s\S]*?)<\/button>/g)];
+  expect(suggestions).toHaveLength(WELCOME.length);
+  // Each suggestion's name is its question alone: the icon is hidden from screen readers.
+  for (const [i, c] of suggestions.entries()) {
     let name = c[1];
     for (let prev = ""; prev !== name;) { prev = name; name = name.replace(/<[^>]*>/g, ""); }
     expect(name).toBe(WELCOME[i].text);
@@ -31,11 +31,11 @@ test("no starting question asks where an item drops, which the public data canno
   expect(WELCOME.map((s) => s.text)).not.toContain("Where is Hogger?");
 });
 
-test("a card shows the game icon when the page has one, and the drawn glyph without it", () => {
-  const withIcon = renderToStaticMarkup(<ChatWelcome icons={{ warrior: ICON }} disabled={false} onAsk={() => {}} />);
+test("a suggestion shows the game icon when the page has one, and the drawn glyph without it", () => {
+  const withIcon = renderToStaticMarkup(<ChatSuggestions icons={{ warrior: ICON }} disabled={false} onAsk={() => {}} />);
   expect(withIcon).toContain(`src="${ICON}"`);
   expect(withIcon.match(/data-game-icon/g)).toHaveLength(1);
-  const without = renderToStaticMarkup(<ChatWelcome disabled={false} onAsk={() => {}} />);
+  const without = renderToStaticMarkup(<ChatSuggestions disabled={false} onAsk={() => {}} />);
   expect(without).not.toContain("data-game-icon");
 });
 

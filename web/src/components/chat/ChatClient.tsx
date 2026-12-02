@@ -19,7 +19,7 @@ import { crossesDocumentBoundary } from "@/lib/document-boundary";
 import { askPrefill, validCharacterId } from "@/lib/profiles";
 import type { AccountBuilds, SavedBuild } from "@/lib/saved-builds";
 import ChatLibrary, { type ConversationPatch } from "./ChatLibrary";
-import ChatWelcome, { WELCOME, type ChatIcons } from "./ChatWelcome";
+import { ChatSuggestions, ChatWelcome, WELCOME, type ChatIcons } from "./ChatWelcome";
 import Composer from "./Composer";
 import ConversationRail from "./ConversationRail";
 import AnswerText from "./AnswerText";
@@ -86,7 +86,7 @@ function viewIn(search: string): View {
  */
 export default function ChatClient({ savedBuilds = false, profiles = false, workspace = false, freeChat = [], icons }: {
   savedBuilds?: boolean; profiles?: boolean; workspace?: boolean; freeChat?: string[];
-  /** The suggestion cards' game icons, from the asset manifest. */
+  /** The suggestions' game icons, from the asset manifest. */
   icons?: ChatIcons;
 }) {
   const freeOn = freeChat.length > 0;
@@ -698,6 +698,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   const projectName = meta.projectId ? ws.projects.find((p) => p.id === meta.projectId)?.name ?? "a project" : null;
   const others = drafts.filter((u) => u.input.id !== currentId);
   const unknown = workspace && ws.account === undefined;
+  const chatError = error && <p role="alert" className="text-sm text-danger">{error}</p>;
 
   const rail = !workspace
     ? (
@@ -787,80 +788,91 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
         ) : (
           <>
             {providers.length > 0 && <p className="px-4 text-xs text-muted">Keys last only in this tab. Closing it forgets them.</p>}
-            <div ref={thread} className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-              onScroll={(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80; }}>
-              <Container width="reading" className="mx-auto px-4 py-6">
-                {empty ? (
-                  <ChatWelcome icons={icons} disabled={unknown} onAsk={(s) => void ask(s)}>
-                    {inAccount && !meta.projectId && meta.revision === 0 && (
-                      <div role="radiogroup" aria-label="Keep this chat in" className="flex flex-wrap items-center justify-center gap-3 text-sm text-fg-2">
-                        <span>Keep this chat in</span>
-                        {(["account", "browser"] as const).map((choice) => (
-                          <label key={choice} className="inline-flex min-h-9 items-center gap-1">
-                            <input type="radio" name="chat-store" checked={meta.store === choice} onChange={() => setMeta(freshMeta(null, choice))} />
-                            {choice === "account" ? "Your account" : "This browser"}
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </ChatWelcome>
-                ) : (
-                  <div role="log" aria-label="Conversation" aria-relevant="additions" className="space-y-6">
-                    {messages.map((m, i) => m.role === "user"
-                      ? <UserMessage key={i} m={m} />
-                      : <AssistantMessage key={i} m={m} onChoose={(item) => choose(i, item)}
-                          {...(inAccount && !busy ? {
-                            onSave: (text: string) => setSaving({ kind: "answer", title: messages[i - 1]?.text ?? "Saved answer", text, sources: m.sources }),
-                            onSaveItem: (id: number) => setSaving({ kind: "page", href: `/database/items/${id}`, title: `/database/items/${id}` }),
-                          } : {})} />)}
-                    {busy && (live?.text
-                      ? (
-                        <div aria-busy="true">
-                          <AnswerText text={live.text} />
-                          <span aria-hidden="true" className="text-accent">▍</span>
-                        </div>
-                      )
-                      : (
-                        // Before the first words arrive: three still lines where the answer will be, and what is happening.
-                        <div aria-busy="true" data-answer-pending className="space-y-2">
-                          <div aria-hidden="true" className="space-y-2">
-                            <div className="h-3 w-4/5 rounded-full bg-line" />
-                            <div className="h-3 w-full rounded-full bg-line" />
-                            <div className="h-3 w-3/5 rounded-full bg-line" />
+            <p role="status" className="sr-only">{busy ? (live?.tool ? `Looking up ${live.tool}` : "Answering") : ""}</p>
+            {/* Auto margins center the empty chat when there is room and collapse when it needs to scroll. */}
+            <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain ${empty ? "gap-4 py-6" : ""}`}>
+              {empty ? (
+                <Container width="reading" className="mx-auto mt-auto shrink-0 px-4">
+                  <ChatWelcome />
+                </Container>
+              ) : (
+                <div ref={thread} className="min-h-24 flex-1 overflow-y-auto overscroll-contain"
+                  onScroll={(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80; }}>
+                  <Container width="reading" className="mx-auto px-4 py-6">
+                    <div role="log" aria-label="Conversation" aria-relevant="additions" className="space-y-6">
+                      {messages.map((m, i) => m.role === "user"
+                        ? <UserMessage key={i} m={m} />
+                        : <AssistantMessage key={i} m={m} onChoose={(item) => choose(i, item)}
+                            {...(inAccount && !busy ? {
+                              onSave: (text: string) => setSaving({ kind: "answer", title: messages[i - 1]?.text ?? "Saved answer", text, sources: m.sources }),
+                              onSaveItem: (id: number) => setSaving({ kind: "page", href: `/database/items/${id}`, title: `/database/items/${id}` }),
+                            } : {})} />)}
+                      {busy && (live?.text
+                        ? (
+                          <div aria-busy="true">
+                            <AnswerText text={live.text} />
+                            <span aria-hidden="true" className="text-accent">▍</span>
                           </div>
-                          {!live?.tool && <p className="text-xs text-muted">Answering…</p>}
-                        </div>
-                      ))}
-                  </div>
-                )}
-                <p role="status" className="sr-only">{busy ? (live?.tool ? `Looking up ${live.tool}` : "Answering") : ""}</p>
-                {busy && live?.tool && <p className="mt-2 text-xs text-muted">Looking up {live.tool}…</p>}
-                {error && <p role="alert" className="mt-4 text-sm text-danger">{error}</p>}
-                {/* A question left unanswered by a failed or stopped turn can be sent again as it was. */}
-                {error && !busy && !full && unanswered && (
-                  <button type="button" className="btn mt-2 min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>Retry</button>
-                )}
-                {full && <button type="button" className="btn mt-2 min-h-9 px-3 text-sm" disabled={busy} onClick={() => newChat()}>Start a new chat</button>}
-              </Container>
-            </div>
+                        )
+                        : (
+                          // Before the first words arrive: three still lines where the answer will be, and what is happening.
+                          <div aria-busy="true" data-answer-pending className="space-y-2">
+                            <div aria-hidden="true" className="space-y-2">
+                              <div className="h-3 w-4/5 rounded-full bg-line" />
+                              <div className="h-3 w-full rounded-full bg-line" />
+                              <div className="h-3 w-3/5 rounded-full bg-line" />
+                            </div>
+                            {!live?.tool && <p className="text-xs text-muted">Answering…</p>}
+                          </div>
+                        ))}
+                    </div>
+                    {busy && live?.tool && <p className="mt-2 text-xs text-muted">Looking up {live.tool}…</p>}
+                    {chatError && <div className="mt-4">{chatError}</div>}
+                    {/* A question left unanswered by a failed or stopped turn can be sent again as it was. */}
+                    {error && !busy && !full && unanswered && (
+                      <button type="button" className="btn mt-2 min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>Retry</button>
+                    )}
+                    {full && <button type="button" className="btn mt-2 min-h-9 px-3 text-sm" disabled={busy} onClick={() => newChat()}>Start a new chat</button>}
+                  </Container>
+                </div>
+              )}
 
-            {saving && inAccount && (
-              <div className="px-4">
-                <SaveToProject key={`${accountId}:${saving.kind}:${saving.kind === "page" ? saving.href : saving.text}`} request={saving} projects={ws.projects}
-                  opts={ws.opts} failed={ws.failed} onProject={putProject} onClose={() => { setSaving(null); box.current?.focus(); }} />
-              </div>
-            )}
-            {unknown ? (
-              <div role="status" className="mx-auto w-full max-w-reading px-4 pb-3 text-sm text-fg-2">
-                {ws.error
-                  ? <>{ws.error} <button type="button" className="min-h-9 underline underline-offset-4 hover:text-accent" onClick={ws.recheck}>Try again</button></>
-                  : "Checking whether you are signed in…"}
-              </div>
-            ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={() => stop.current?.abort()} busy={busy}
-              providers={providers} onPickModel={(kind, model) => { try { setProviders(pickModel(providerStorage(), kind, model)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
-              keysHref={keysHref} signed={signed} free={freeChat} mode={mode} onMode={(m) => { setMode(m); box.current?.focus(); }}
-              characters={own.characters} context={context} onContext={(c) => { setContext(c); box.current?.focus(); }}
-              {...(workspace ? { sessionKey: `${currentId}:${meta.projectId ?? ""}`, note, onRemoveNote: () => { setNote(null); box.current?.focus(); } } : {})} />}
+              {saving && inAccount && (
+                <div className="shrink-0 px-4">
+                  <SaveToProject key={`${accountId}:${saving.kind}:${saving.kind === "page" ? saving.href : saving.text}`} request={saving} projects={ws.projects}
+                    opts={ws.opts} failed={ws.failed} onProject={putProject} onClose={() => { setSaving(null); box.current?.focus(); }} />
+                </div>
+              )}
+              {unknown ? (
+                <div role="status" className="mx-auto w-full max-w-reading shrink-0 px-4 text-sm text-fg-2">
+                  {ws.error
+                    ? <>{ws.error} <button type="button" className="min-h-9 underline underline-offset-4 hover:text-accent" onClick={ws.recheck}>Try again</button></>
+                    : "Checking whether you are signed in…"}
+                </div>
+              ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={() => stop.current?.abort()} empty={empty} busy={busy}
+                providers={providers} onPickModel={(kind, model) => { try { setProviders(pickModel(providerStorage(), kind, model)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
+                keysHref={keysHref} signed={signed} free={freeChat} mode={mode} onMode={(m) => { setMode(m); box.current?.focus(); }}
+                characters={own.characters} context={context} onContext={(c) => { setContext(c); box.current?.focus(); }}
+                {...(workspace ? { sessionKey: `${currentId}:${meta.projectId ?? ""}`, note, onRemoveNote: () => { setNote(null); box.current?.focus(); } } : {})} />}
+
+              {empty && (
+                <Container width="reading" className="mx-auto mb-auto shrink-0 space-y-2 px-4">
+                  {chatError}
+                  {inAccount && !meta.projectId && meta.revision === 0 && (
+                    <div role="radiogroup" aria-label="Keep this chat in" className="flex flex-wrap items-center gap-x-3 text-meta text-fg-2">
+                      <span>Keep this chat in</span>
+                      {(["account", "browser"] as const).map((choice) => (
+                        <label key={choice} className="inline-flex min-h-9 items-center gap-1">
+                          <input type="radio" name="chat-store" checked={meta.store === choice} onChange={() => setMeta(freshMeta(null, choice))} />
+                          {choice === "account" ? "Your account" : "This browser"}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <ChatSuggestions icons={icons} disabled={unknown} onAsk={(s) => void ask(s)} />
+                </Container>
+              )}
+            </div>
           </>
         )}
       </div>

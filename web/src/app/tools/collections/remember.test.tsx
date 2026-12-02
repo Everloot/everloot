@@ -31,10 +31,13 @@ const button = (text: string) => [...container.querySelectorAll("button")].find(
 test("remembering stores the install and character in this browser, and forgetting removes them", () => {
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   show("owner-install", "0a1b2c3d");
-  act(() => button("Remember this character on this browser").click());
+  const remember = button("Remember on this browser");
+  remember.focus();
+  act(() => remember.click());
   expect(JSON.parse(localStorage.getItem(REMEMBERED_SLOT)!)).toEqual({ install: "owner-install", character: "0a1b2c3d" });
   expect(container.textContent).toContain("Remembered on this browser.");
-  act(() => button("Forget").click());
+  expect(document.activeElement).toBe(button("Forget saved character"));
+  act(() => button("Forget saved character").click());
   expect(localStorage.getItem(REMEMBERED_SLOT)).toBeNull();
   expect(fetchSpy).not.toHaveBeenCalled();
 });
@@ -43,7 +46,7 @@ test("with nothing chosen it links back to the remembered character", () => {
   localStorage.setItem(REMEMBERED_SLOT, JSON.stringify({ install: "owner-install", character: "0a1b2c3d" }));
   show("", "");
   const link = container.querySelector("a")!;
-  expect(link.textContent).toBe("Open the character you remembered");
+  expect(link.textContent).toBe("Open saved character");
   expect(link.getAttribute("href")).toBe("/tools/collections?install=owner-install&character=0a1b2c3d");
 });
 

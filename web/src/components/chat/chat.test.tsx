@@ -259,7 +259,7 @@ describe("the chat page", () => {
     expect(Array.from(rail().querySelectorAll("li button")).map((b) => b.textContent)).toContain("Where does Linen Cloth drop?");
 
     await click(Array.from(rail().querySelectorAll("button")).find((b) => b.textContent === "New chat"));
-    expect(text()).toContain("See where it comes from.");
+    expect(button("Where is the Deadmines entrance?")).toBeTruthy();
     expect(text()).not.toContain("Humanoids drop it.");
 
     await click(Array.from(rail().querySelectorAll("li button")).find((b) => b.textContent === "Where does Linen Cloth drop?"));
@@ -280,6 +280,54 @@ describe("the chat page", () => {
     expect(text()).toContain("Everloot search");
     expect(text()).not.toMatch(/Source: |More: /);
     expect(text()).not.toContain("Credit observed facts as");
+  });
+
+  test("the question box comes before suggestions and keeps focus and the next draft through send and stop", async () => {
+    api({ signed: false });
+    saveKey();
+    const site = fetch as unknown as (input: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (String(input) === "https://openrouter.ai/api/v1/chat/completions") {
+        const signal = init!.signal!;
+        signal.throwIfAborted();
+        return new Promise<Response>((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+      }
+      return site(input, init);
+    }));
+    await render(<ChatClient />);
+
+    const box = textarea();
+    const suggestions = container.querySelector('[aria-label="Suggestions"]')!;
+    expect(box.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const key = async (name: string) => {
+      await act(async () => box.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+      await settle();
+    };
+    await act(async () => { box.focus(); setValue(box, "How do I train first aid?"); });
+    await key("Enter");
+    expect(container.querySelector('[role="log"]')?.textContent).toContain("How do I train first aid?");
+    expect(container.querySelector('[aria-label="Suggestions"]')).toBeNull();
+    expect(button("Stop")).toBeTruthy();
+    expect(container.querySelectorAll('textarea[aria-label="Your question"]')).toHaveLength(1);
+    expect(textarea()).toBe(box);
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe("");
+
+    await act(async () => setValue(box, "Where do I buy bandages?"));
+    await key("Escape");
+    expect(button("Stop")).toBeUndefined();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Stopped.");
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe("Where do I buy bandages?");
+    expect(button("Send")?.disabled).toBe(false);
+
+    await act(async () => box.dispatchEvent(new KeyboardEvent("keydown", { key: "O", ctrlKey: true, shiftKey: true, bubbles: true })));
+    expect(container.querySelector('[aria-label="Suggestions"]')).not.toBeNull();
+    expect(textarea()).toBe(box);
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe("");
   });
 
   test("an answer the tools did not back is labelled From the model", async () => {
@@ -333,7 +381,8 @@ describe("the chat page", () => {
     expect(text()).toContain("Humanoids drop it.");
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "O", ctrlKey: true, shiftKey: true })); });
     await settle();
-    expect(text()).toContain("See where it comes from.");
+    expect(container.querySelector('[role="log"]')).toBeNull();
+    expect(button("Where is the Deadmines entrance?")).toBeTruthy();
   });
 });
 

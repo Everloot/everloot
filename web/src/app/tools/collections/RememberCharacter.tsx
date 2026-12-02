@@ -42,24 +42,20 @@ export default function RememberCharacter({ install, character }: { install: str
   if (!current) {
     if (!saved) return null;
     return (
-      <p data-remember className="text-sm text-fg-2">
-        <Link href={viewHref({ install: saved.install, character: saved.character })} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">
-          Open the character you remembered
+      <p data-remember className="flex min-h-11 flex-wrap items-center gap-x-2 text-sm text-fg-2">
+        <Link href={viewHref({ install: saved.install, character: saved.character })} className="inline-flex min-h-11 items-center text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">
+          Open saved character
         </Link>
-        <span className="font-mono text-xs text-muted"> {saved.character || "all characters"}</span>
+        {saved.character && <span className="font-mono text-xs text-muted">{saved.character}</span>}
       </p>
     );
   }
   return (
-    <div data-remember className="flex flex-wrap items-center gap-3 text-sm text-fg-2">
-      {isSaved ? (
-        <>
-          <span role="status">Remembered on this browser.</span>
-          <button type="button" onClick={forget} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Forget</button>
-        </>
-      ) : (
-        <button type="button" onClick={remember} className="btn text-sm">Remember this character on this browser</button>
-      )}
+    <div data-remember className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-2">
+      <button type="button" onClick={isSaved ? forget : remember} className="btn text-sm">
+        {isSaved ? "Forget saved character" : "Remember on this browser"}
+      </button>
+      <span role="status">{isSaved ? "Remembered on this browser." : ""}</span>
     </div>
   );
 }
