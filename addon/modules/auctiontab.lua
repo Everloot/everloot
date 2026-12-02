@@ -45,8 +45,8 @@ local SHOP_EMPTY = "Nothing on this list yet. Add an item above, or a recipe's r
 local PLAN_EMPTY = "No recipe plan yet. In the profession window, choose a craft count and press Add to shopping list."
 local PLAN_UNKNOWN = "Nothing to list: the planned recipes' reagents are not all known."
 local SOURCE_MANUAL, SOURCE_PLAN = "Source: manual list", "Source: recipe plans"
-local MANUAL_HEADS = { want = "Want", max = "Max each", decision = "Market vs cap" }
-local PLAN_HEADS = { want = "Need", max = "Without bags", decision = "In bags" }
+local MANUAL_HEADS = { want = "Want", max = "Max each", found = "Lowest found", decision = "Market vs cap" }
+local PLAN_HEADS = { want = "Need", max = "Without bags", found = "Scan cost", decision = "In bags" }
 local FALLBACK_COLORS = { text = { 1, 1, 1, 1 }, muted = { 0.788, 0.765, 0.69, 1 }, accent = { 0.612, 0.941, 0.227, 1 } }
 local WARN = { 1, 0.4, 0.4, 1 }  -- the tooltip's warning red (prices.lua)
 
@@ -379,6 +379,7 @@ end
 local function drawShopRow(line, item)
   local S = E.Shopping
   line.item = item
+  line.scanQuote = false
   line.name:SetText(S.Shown(S.ItemName(item.itemId, item.name) or ("Item " .. item.itemId)))
   line.name:SetTextColor(unpack(tone("text")))
   line.want:SetText(tostring(item.want))
@@ -419,7 +420,7 @@ end
 
 -- One recipe-plan row: what to buy now, what the plan needs without bags, the market value, what a search found and
 -- how many are in this character's bags. Plan rows are changed from the profession window, so they have no remove.
-local function drawPlanRow(line, row, plan)
+local function drawPlanRow(line, row, plan, realm, house, now, opensBuy)
   local S = E.Shopping
   line.item = { itemId = row.id, name = row.item, want = row.need, plan = true, counted = plan.coverage.counted }
   line.name:SetText(S.Shown(S.ItemName(row.id, row.item) or row.item))
@@ -436,9 +437,17 @@ local function drawPlanRow(line, row, plan)
     line.market:SetText("no price")
     line.market:SetTextColor(unpack(tone("muted")))
   end
-  local f = S.Found(row.id)
-  line.found:SetText(f and f.min and (S.Money(f.min) .. " ×" .. f.quantity) or (f and "none" or "-"))
-  line.found:SetTextColor(unpack(tone(f and f.min and "accent" or "muted")))
+  local q = plan.own and plan.coverage.counted and row.need > 0 and E.CraftingHistory
+    and E.CraftingHistory.Quote(realm, house, row.id, row.need, now)
+  line.scanQuote = q and q.at <= now and q or false
+  if line.scanQuote then
+    line.found:SetText(q.bought .. "/" .. row.need .. (q.cost and (" · " .. S.Money(q.cost)) or ""))
+    line.found:SetTextColor(unpack(tone(q.covered and "text" or "muted")))
+  else
+    local f = not opensBuy and S.Found(row.id)
+    line.found:SetText(f and f.min and (S.Money(f.min) .. " ×" .. f.quantity) or (f and "none" or "-"))
+    line.found:SetTextColor(unpack(tone(f and f.min and "accent" or "muted")))
+  end
   line.decision:SetText(row.omitted and "not listed" or (row.have and tostring(row.have) or "-"))
   line.decision:SetTextColor(unpack(row.omitted and WARN or tone("muted")))
 end
@@ -509,15 +518,18 @@ local function refreshPlan(shop, opensBuy)
     return
   end
   shop.listName:SetText(planName(plan) .. "  |cffc9c3b0" .. (plan.own and "this character" or "view only") .. "|r")
+  shop.head.found:SetText(opensBuy and "Scan cost" or "Scan / search")
+  shop.head.found:Show()
   shop.help:SetText(coverageLine(plan))
   shop.routeButton:SetText(plan.strategy == "cheapest" and "Route: cheapest" or "Route: buy all")
   local rows = plan.rows
+  local realm, house, now = E.CurrentRealm(), E:MarketHouse(), time()
   shop.offset = math.min(shop.offset, math.floor(math.max(#rows - 1, 0) / SHOP_ROWS) * SHOP_ROWS)
   for i, line in ipairs(shop.rows) do
     local row = rows[shop.offset + i]
     if row then
-      drawPlanRow(line, row, plan)
-      if opensBuy then line.found:Hide() else line.found:Show() end
+      drawPlanRow(line, row, plan, realm, house, now, opensBuy)
+      line.found:Show()
       line.search:SetText(opensBuy and "Open in Buy" or "Search")
       line.search:SetWidth(opensBuy and 88 or 60)
       if plan.searchable and not row.omitted then line.search:Show() else line.search:Hide() end
@@ -688,6 +700,21 @@ local function buildShop(panel)
       shop.itemBox:SetText(S.ItemName(item.itemId, item.name) or tostring(item.itemId))
       shop.wantBox:SetText(tostring(item.want))
       shop.maxBox:SetText(item.max and E.Coins(item.max) or "")
+    end)
+    line:SetScript("OnEnter", function(self)
+      local q, item = self.scanQuote, self.item
+      if not (q and item and GameTooltip) then return end
+      local minutes = math.max(0, math.floor((time() - q.at) / 60))
+      local age = minutes < 1 and "just now" or minutes < 60 and (minutes .. " min ago") or (math.floor(minutes / 60) .. " h ago")
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine("Last full scan · " .. age)
+      GameTooltip:AddLine(q.bought .. " of " .. item.want .. " needed priced" .. (q.cost and (" at " .. S.Money(q.cost)) or ""))
+      if q.shortfall and q.shortfall > 0 then GameTooltip:AddLine(q.shortfall .. " short in this scan") end
+      if q.beyond then GameTooltip:AddLine(q.beyond .. " beyond the stored price levels · quantity unknown") end
+      GameTooltip:Show()
+    end)
+    line:SetScript("OnLeave", function(self)
+      if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
     -- The row's buttons are its children, so they hide with it.
     line.search = shopButton(line, "Search", 88, function()

@@ -7,7 +7,7 @@ import type { SearchRecipe } from "@/lib/profession-planner";
 import { formatCopper } from "@kb/profession-path";
 import type { FullPriceRow } from "@kb/market";
 import {
-  DEFAULT_SHARE, SHARE_LIMITS, evaluateCraft, planSale, quotesFromPriceRows, realmSlugOf, resolveCraftPlan, routeBlock, shareEntries, shareSearch, staleQuote, unitQuote, utcToday,
+  DEFAULT_SHARE, SHARE_LIMITS, evaluateCraft, planSale, quotesFromPriceRows, realmSlugOf, resolveCraftPlan, routeBlock, saleFloor, shareEntries, shareSearch, staleQuote, unitQuote, utcToday,
   type CatalogRecipe, type CraftShareState, type Destination, type Strategy,
 } from "@/lib/crafting-profit";
 import { SELECT_CLASS } from "./controls";
@@ -195,6 +195,14 @@ export default function RecipeShopping({
   const batch = plan && loaded ? planSale(estimate, crafts!, plan.cost) : null;
   const marketText = realm && house ? `${realm}, ${house} auction house` : null;
   const stale = (id: number) => staleQuote(quotes.get(id)?.market ?? null, today);
+  const output = recipe.output;
+  const floor = loaded && marketText && destination === "ah" && output && output.minimum !== null
+    && output.minimum === output.maximum && crafts !== null
+    ? saleFloor(plan?.cost ?? null, output.minimum * crafts, estimate.cutPercent) : null;
+  const floorText = floor === null ? null : `AH break-even: ${formatCopper(floor)} each before deposit risk`;
+  const outputQuote = product !== null ? quotes.get(product)?.market : undefined;
+  const belowFloor = floor !== null && estimate.value !== null && estimate.value < floor
+    ? `${outputQuote?.day ? (staleQuote(outputQuote, today) ? "Stale quote" : "Latest quote") : "Quote age unknown"}${outputQuote?.day ? ` (${outputQuote.day})` : ""} is ${formatCopper(floor - estimate.value)} below break-even.` : null;
   // Economic valuation still counts owned materials; inspect its decisions, not only the cash purchases.
   const routeStale = Boolean(plan?.decisions.some(d => d.bought > 0 && !unitQuote(quotes.get(d.itemId))?.vendor && stale(d.itemId))
     || (destination === "ah" && product !== null && stale(product)));
@@ -243,6 +251,8 @@ export default function RecipeShopping({
       ? [`Profit for ${crafts} crafts: ${formatCopper(routeProfit)}${routeStale ? " (includes stale prices)" : ""}`, `Average per craft: ${formatCopper(average!)}${pct(routeMargin)}`]
       : [`Profit unavailable: ${why}`]) : []),
     ...(loaded && buyAll ? [buyAll] : []),
+    ...(floorText ? [floorText] : []),
+    ...(belowFloor ? [belowFloor] : []),
     ...(cooldown ? [`The game files record a ${cooldown} cooldown for this recipe; not checked against any character.`] : []),
   ].join("\n");
   const link = () => {
@@ -331,6 +341,7 @@ export default function RecipeShopping({
               <p>Average per craft: {formatCopper(average!)}{pct(routeMargin)}</p>
             </>
             : <p>Profit unavailable: {why}</p>}
+          {floorText && <p>{floorText}{belowFloor && <>. {belowFloor}</>}</p>}
           {plan && (plan.cost !== null ? <p>Material value: {formatCopper(plan.cost)}</p> : pricedCount > 0 && <p>Known subtotal: {formatCopper(known)}</p>)}
           {plan && ownedMap.size > 0 && plan.cashCost !== null && <p>To buy after your counts: {formatCopper(plan.cashCost)}</p>}
           {plan && (complete ? <p className="text-meta text-muted">Materials per craft (average): {formatCopper(Math.round((plan.cost ?? known) / crafts!))}</p> : <p>Batch total incomplete. One or more reagents have no quote.</p>)}
