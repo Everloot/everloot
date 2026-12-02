@@ -34,7 +34,7 @@ test("only plain GETs without credentials use the shared cache; a cookie or auth
 });
 
 test("the pages that hold a session or the account never reach the shared cache", () => {
-  for (const path of ["/chat", "/chat/abc", "/account", "/settings", "/tools/builds", "/tools/builds/12", "/tools/alts", "/guides/write", "/ops", "/ops/contributors", "/api/ops/summary"]) {
+  for (const path of ["/chat", "/chat/abc", "/account", "/settings", "/tools/builds", "/tools/builds/12", "/tools/alts", "/guides/write", "/ops", "/ops/contributors", "/api/ops/summary", "/u/player", "/addons/polestar", "/rankings/open-source"]) {
     expect(edgeCacheable(new Request(`https://everloot.app${path}`)), path).toBe(false);
     expect(isPrivatePath(path), path).toBe(true);
   }
@@ -342,21 +342,21 @@ test("a changed template, data, knowledge or addon version misses on exactly the
     // Every route follows the template.
     ["/database/items?slot=head", "template", true],
     ["/search?q=thrall", "template", true],
-    ["/addons/Polestar", "template", true],
+    ["/addons", "template", true],
     ["/about", "template", true],
     // Data, knowledge and addon pages follow their own version, and the pages that join them.
     ["/database/items?slot=head", "data", true],
     ["/database/items?slot=head", "knowledge", true],
     ["/search?q=thrall", "knowledge", true],
-    ["/addons/Polestar", "addon", true],
-    ["/addons/Polestar", "knowledge", true],
+    ["/addons", "addon", true],
+    ["/addons", "knowledge", true],
     ["/", "addon", true],
     ["/sitemap.xml", "addon", true],
     // Versions a route does not read leave its copy in place.
     ["/search?q=thrall", "data", false],
     ["/search?q=thrall", "addon", false],
     ["/database/items?slot=head", "addon", false],
-    ["/addons/Polestar", "data", false],
+    ["/addons", "data", false],
     ["/about", "data", false],
     ["/about", "knowledge", false],
     ["/about", "addon", false],

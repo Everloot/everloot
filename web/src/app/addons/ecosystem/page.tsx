@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
-import { approvedAddon } from "@/data/addon-repos";
+import { projectHref } from "@/data/open-source-projects";
+import { openSourceRankings } from "../ContributionBoard";
 import { BADGES, buildBoards, loadEcosystem, staleNote, type BadgeId, type ProjectView } from "@/lib/ecosystem";
 import { pageMetadata } from "@/lib/seo";
 import { REPO_URL } from "@/lib/source";
@@ -30,14 +31,6 @@ const BADGE_LABEL: Record<BadgeId, string> = {
   archived: "Archived",
 };
 
-function profileHref(project: ProjectView): string | null {
-  const name = project.addonNames[0];
-  if (!name) return null;
-  // Only an owner-approved folder has a page; the link uses the owner's spelling.
-  const approved = approvedAddon(name);
-  return approved ? `/addons/${encodeURIComponent(approved.name)}` : null;
-}
-
 /** One project's repository facts, label beside value, as a line that wraps. */
 function ProjectFacts({ project }: { project: ProjectView }) {
   const m = project.metrics?.status === "ok" ? project.metrics : null;
@@ -64,7 +57,7 @@ function ProjectFacts({ project }: { project: ProjectView }) {
 }
 
 function Project({ project }: { project: ProjectView }) {
-  const profile = profileHref(project);
+  const profile = projectHref(project.id);
   const ready =
     project.foreverReady === "yes" ? "Forever-ready" : project.foreverReady === "no" ? "Not declared for Forever" : "Forever-ready not checked";
   // The other badges read as one plain line; what each means is in the explainer at the foot.
@@ -77,7 +70,7 @@ function Project({ project }: { project: ProjectView }) {
       actions={
         <>
           <a href={project.url} rel={EXT} className={`inline-flex items-center min-h-11 ${link}`}>GitHub<span className="sr-only"> repository of {project.name}</span></a>
-          {profile && <Link href={profile} className={`inline-flex items-center min-h-11 ${link}`}>Everloot page<span className="sr-only"> for {project.name}</span></Link>}
+          <Link href={profile} className={`inline-flex items-center min-h-11 ${link}`}>Project page<span className="sr-only"> for {project.name}</span></Link>
         </>
       }
     >
@@ -100,6 +93,7 @@ export default async function EcosystemPage() {
           trail={trailFor("/addons/ecosystem")!}
           title="Forever addons and projects"
           lede="A community list of addons and tools made for WoW: Forever, each checked by a maintainer."
+          actions={<Link className="btn min-h-11" href={openSourceRankings}>Contributor rankings</Link>}
           meta={<span className="font-mono text-xs">{plural(view.projects.length, "project", "projects")} · {refreshed(view.refreshedAt)}{stale && ` · ${stale}`}</span>}
         />
 

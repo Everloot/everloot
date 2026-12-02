@@ -52,7 +52,7 @@ test("installs are joined from the rollup: shown from three, otherwise 'not coun
   const page = await html();
   expect(page).toContain("7 installs");
   expect(page).toContain("not counted");
-  expect(page).toContain('href="/addons/Polestar"');
+  expect(page).toContain('href="/addons/polestar"');
 });
 
 test("when install counts cannot be read, the installed board says so instead of looking empty", async () => {

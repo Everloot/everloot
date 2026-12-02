@@ -1,3 +1,4 @@
+import { openSourceProjects, projectHref } from "@/data/open-source-projects";
 import { tools, toolHref } from "@/data/tools";
 import { allDocsPages } from "@/lib/docs/nav";
 import { entityHref } from "@/components/EntityLink";
@@ -31,7 +32,7 @@ export { byTypo, editDistance } from "./name-match";
  * the item is in the build.
  */
 export interface SearchResult { label: string; href: string; note?: string; exact: boolean; id?: number; quality?: number | null; meta?: string }
-export type SearchType = "class" | "item" | "npc" | "vendor" | "quest" | "object" | "spell" | "achievement" | "faction" | "title" | "chain" | "item-set" | "mount" | "pet" | "currency" | "holiday" | "family" | "zone" | "instance" | "boss" | "guide" | "lore" | "tool" | "doc";
+export type SearchType = "class" | "item" | "npc" | "vendor" | "quest" | "object" | "spell" | "achievement" | "faction" | "title" | "chain" | "item-set" | "mount" | "pet" | "currency" | "holiday" | "family" | "zone" | "instance" | "boss" | "guide" | "lore" | "tool" | "doc" | "addon";
 /**
  * `total` counts every match; `results` holds the first `limit` of them. `respelled` is how the typo fallback read the
  * query ("linen cloth" for "lnen clth"), on every group when it fired.
@@ -46,11 +47,11 @@ export const SEARCH_EXAMPLES = ["Elwynn Forest", "Deadmines", "Edwin VanCleef", 
 export const LORE_LIMIT = 5;
 
 export const HEADINGS: Record<SearchType, string> = {
-  class: "Classes", item: "Items", npc: "NPCs", vendor: "Vendors", quest: "Quests", object: "Objects", spell: "Spells", achievement: "Achievements", faction: "Factions", title: "Titles", chain: "Quest chains", "item-set": "Item sets", mount: "Mounts", pet: "Companion pets", currency: "Currencies", holiday: "Holidays and world events", family: "Hunter pet families", zone: "Zones", instance: "Dungeons and raids", boss: "Bosses", guide: "Wiki", lore: "Lore archive", tool: "Tools", doc: "Docs",
+  class: "Classes", item: "Items", npc: "NPCs", vendor: "Vendors", quest: "Quests", object: "Objects", spell: "Spells", achievement: "Achievements", faction: "Factions", title: "Titles", chain: "Quest chains", "item-set": "Item sets", mount: "Mounts", pet: "Companion pets", currency: "Currencies", holiday: "Holidays and world events", family: "Hunter pet families", zone: "Zones", instance: "Dungeons and raids", boss: "Bosses", guide: "Wiki", lore: "Lore archive", tool: "Tools", doc: "Docs", addon: "Open Source Addons",
 };
 /** The lore group's heading when its pages hold only some of the asked words. */
 export const LORE_SOME_WORDS = "Lore archive, some of your words";
-const ORDER: SearchType[] = ["class", "item", "npc", "vendor", "quest", "object", "spell", "achievement", "faction", "title", "chain", "item-set", "mount", "pet", "currency", "holiday", "family", "zone", "instance", "boss", "guide", "lore", "tool", "doc"];
+const ORDER: SearchType[] = ["class", "item", "npc", "vendor", "quest", "object", "spell", "achievement", "faction", "title", "chain", "item-set", "mount", "pet", "currency", "holiday", "family", "zone", "instance", "boss", "guide", "addon", "lore", "tool", "doc"];
 /** The types a search can be scoped to (`/search?q=…&in=item`); `in=lore` is the lore archive's own list. */
 export const SCOPES = ["item", "npc", "quest", "object"] as const satisfies readonly SearchType[];
 export type Scope = (typeof SCOPES)[number];
@@ -71,6 +72,19 @@ function byName<T extends { name: string }>(entries: Iterable<T>, match: Match):
   }
   return hits.sort((a, b) => a.r - b.r || a.n.localeCompare(b.n)).map((h) => ({ entry: h.entry, exact: h.r === 0, r: h.r }));
 }
+
+function addonHits(match: Match) {
+  return openSourceProjects.flatMap((project) => {
+    const r = Math.min(...[project.name, ...project.addonNames, project.id].map((name) => match(name.toLowerCase()) ?? Infinity));
+    return Number.isFinite(r)
+      ? [{ label: project.name, href: projectHref(project.id), note: project.summary, exact: r === 0, r }]
+      : [];
+  }).sort((a, b) => a.r - b.r || a.label.localeCompare(b.label));
+}
+
+export const findOpenSourceAddons = (q: string) => q.trim()
+  ? addonHits(byWords(q.toLowerCase().trim()))
+  : openSourceProjects.map(({ name, id, summary }) => ({ label: name, href: projectHref(id), note: summary }));
 
 /** An id typed whole ("1234", "#1234"): the digits, else null. */
 export function exactId(q: string): number | null {
@@ -280,8 +294,8 @@ async function loreHits(text: string): Promise<{ hits: SearchHit[]; some: Search
  * `objects` is the ids /database/objects lists when the caller already holds them (the stored search names file): the
  * object group then reads no facts.
  */
-export async function siteSearch(raw: string, { only, limit = GROUP_LIMIT, page = 1, names: given, objects, spells: spellsRead, itemSets: setsRead, vendors: vendorsRead }: {
-  only?: ResultScope; limit?: number; page?: number; names?: Names | Promise<Names>; objects?: Set<number> | Promise<Set<number> | undefined>;
+export async function siteSearch(raw: string, { only, limit = GROUP_LIMIT, page = 1, includeAddons = false, names: given, objects, spells: spellsRead, itemSets: setsRead, vendors: vendorsRead }: {
+  only?: ResultScope; limit?: number; page?: number; includeAddons?: boolean; names?: Names | Promise<Names>; objects?: Set<number> | Promise<Set<number> | undefined>;
 } & PageNames = {}): Promise<SearchGroup[]> {
   const text = raw.trim().slice(0, MAX_QUERY);
   const q = text.toLowerCase();
@@ -367,6 +381,10 @@ export async function siteSearch(raw: string, { only, limit = GROUP_LIMIT, page 
   }
 
   if (!only) {
+    if (includeAddons) {
+      const addons = addonHits(byWords(q));
+      found.set("addon", { results: addons, total: addons.length });
+    }
     // A class named anywhere in the words ("best race for a warlock") leads to its page: guides, talents, who can play it.
     const words = new Set(q.split(/[^a-z]+/).flatMap((w) => [w, w.replace(/s$/, "")]));
     const classes = CLASSES.filter((slug) => words.has(slug))
@@ -458,7 +476,10 @@ function strip(result: SearchResult & { r?: number }): SearchResult {
  * One instant suggestion under a search box: an item, NPC, quest or object page, or (unscoped only) a zone page, a
  * dungeon or raid page whose `note` says which and its level ("Dungeon, level 16"), or a spell or vendor page.
  */
-export interface Suggestion { type: Scope | "zone" | "instance" | "spell" | "vendor"; id: number; label: string; href: string; quality?: number | null; note?: string }
+type EntitySuggestionType = Scope | "zone" | "instance" | "spell" | "vendor";
+type SuggestionKind = { [Type in EntitySuggestionType]: { type: Type; id: number } }[EntitySuggestionType]
+  | { type: "addon"; id?: never };
+export type Suggestion = SuggestionKind & { label: string; href: string; quality?: number | null; note?: string };
 export const SUGGEST_LIMIT = 8;
 
 /**
@@ -489,6 +510,9 @@ export async function suggest(raw: string, scope?: Scope, names?: Names, { toler
       }
     }
     if (!scope) {
+      if (tolerant) for (const hit of addonHits(match)) {
+        ranked.push({ s: { type: "addon", label: hit.label, href: hit.href, note: "Open source addon" }, r: hit.r, t: order.length, p: 0 });
+      }
       for (const x of zoneHits(match).slice(0, SUGGEST_LIMIT)) {
         ranked.push({ s: { type: "zone", id: x.id, label: x.label, href: x.href, note: "Zone" }, r: x.r, t: order.length, p: 0 });
       }

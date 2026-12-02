@@ -170,8 +170,11 @@ test("the Polestar page shows the live release and help-wanted issues when GitHu
   expect(page).not.toContain("unavailable right now");
 });
 
-test("after the build, a failed GitHub refresh throws so the cache keeps the last good page", async () => {
-  await expect(PolestarPage()).rejects.toThrow("keep the last good page");
+test("a GitHub outage leaves the install links and season board available during normal use", async () => {
+  const page = await html(PolestarPage);
+  expect(page).toContain("Install Polestar");
+  expect(page).toContain("See current release on GitHub");
+  expect(page).toContain("Season leaderboard");
 });
 
 test("counts of one read in the singular", async () => {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { headers } from "next/headers";
 import Link from "@/components/Link";
 import { redirect } from "next/navigation";
@@ -22,6 +23,8 @@ import { signInPath } from "@/lib/auth/return-to";
 import { characterLinksOn } from "@/lib/character-links";
 import { guardOn } from "@/lib/data-guard";
 import { playerPagesOn } from "@/lib/player-pages";
+import { openSourceOn } from "@/lib/open-source-store";
+import OpenSourceCredit from "./OpenSourceCredit";
 import { profilesOn } from "@/lib/profiles";
 import { savedBuildsOn } from "@/lib/saved-builds";
 import { getUser } from "@/lib/supabase/server";
@@ -118,7 +121,7 @@ function Characters({ shell }: { shell: AccountShell }) {
  * Danger zone. /account sends here. Parts behind a switch that is off are left out; a part whose storage fails says
  * so and the rest of the page still works. What lives only in this browser (plans, alts, chat keys) is labelled so.
  */
-export default async function SettingsPage({ searchParams }: { searchParams?: Promise<{ linkError?: string | string[] }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams?: Promise<{ linkError?: string | string[]; openSource?: string }> }) {
   let account;
   try {
     const user = await getUser();
@@ -139,7 +142,8 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
   const keysOn = guardOn();
   const availableLogins: (SocialProvider | "battlenet")[] = authV2Enabled()
     ? [...(signInMethods().battlenet ? ["battlenet" as const] : []), ...configuredSocialProviders()] : [];
-  const linkError = (await searchParams)?.linkError === "1";
+  const query = await searchParams;
+  const linkError = query?.linkError === "1";
   // The overview and the profile are read side by side; when one fails, its parts say so and the rest still works.
   const [overviewRead, profileRead] = await Promise.allSettled([
     loadOverview(user),
@@ -148,6 +152,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
   const overview: AccountOverview | null = overviewRead.status === "fulfilled" ? overviewRead.value : null;
   const loaded = profileRead.status === "fulfilled" ? profileRead.value : null;
   const profileFailed = profiles && !loaded;
+  const showOpenSource = profiles && openSourceOn();
   const kept = [
     "your sign-in details",
     keysOn && "your API keys, with when each was last used and a daily count of their requests",
@@ -162,6 +167,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
         meta={loaded ? (loaded.shell.handle ? `@${loaded.shell.handle}` : "No handle yet") : undefined}
         lede="Your profile, characters, privacy, connected apps and keys." />
       <nav aria-label="Settings sections" className="mb-6 flex flex-wrap gap-x-4 gap-y-1 border-b border-line pb-2 text-meta">
+        {showOpenSource && <a href="#open-source" className="text-fg-2 hover:text-accent">Open source</a>}
         {SECTIONS.map((s) => <a key={s.id} href={`#${s.id}`} className="text-fg-2 hover:text-accent">{s.label}</a>)}
       </nav>
 
@@ -194,6 +200,17 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
           )}
           {profileFailed && <p role="alert" className="text-sm text-fg-2">Your profile is unavailable right now. Try again in a minute.</p>}
         </section>
+
+        {showOpenSource && (
+          <section id="open-source" aria-labelledby="open-source-heading" className={section}>
+            <h2 id="open-source-heading" className={heading}>Open source</h2>
+            {loaded ? (
+              <Suspense fallback={<p className="text-cell text-muted">Loading GitHub credit settings…</p>}>
+                <OpenSourceCredit userId={user.id} publicProfile={loaded.profile.publicProfile} showCharacters={loaded.profile.showCharacters} result={query?.openSource} />
+              </Suspense>
+            ) : <p className="text-cell text-fg-2">Your profile is temporarily unavailable.</p>}
+          </section>
+        )}
 
         <section id="characters" aria-labelledby="characters-heading" className={section}>
           <h2 id="characters-heading" className={heading}>Characters &amp; sync</h2>
