@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import CopyButton from "@/components/ui/CopyButton";
+import { signInPath } from "@/lib/auth/return-to";
 import ArmoryConnection from "./ArmoryConnection";
 
 /** One link as GET /api/me/characters/links lists it. */
@@ -40,6 +41,7 @@ type State = { status: "loading" } | { status: "signed-out" } | { status: "off" 
 
 const button = "inline-flex items-center justify-center min-h-11 px-3 rounded-control border border-line text-sm text-fg hover:text-accent disabled:opacity-60";
 const primary = "inline-flex items-center justify-center min-h-11 px-4 rounded-control bg-accent text-bg text-sm font-semibold hover:bg-accent/90 disabled:opacity-60";
+const textLink = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const day = (iso: string) => iso.slice(0, 10);
 /** CODE_MINUTES in web/src/lib/character-links.ts, which is server code and cannot be imported here. */
 const CODE_MINUTES = 15;
@@ -76,7 +78,7 @@ export const FROZEN_TEXT = "Frozen: another account has linked this character to
 
 /**
  * The account page's linked characters: make a code to type in game, the account's own links with their status, and
- * Unlink. Shown only while EVERLOOT_CHARACTER_LINKS=1 (the list answers 404 otherwise, and this renders nothing).
+ * Unlink. Settings mounts this while character links are on. The response can also report that linking is off.
  */
 export default function LinkedCharacters() {
   const [state, setState] = useState<State>({ status: "loading" });
@@ -194,21 +196,28 @@ export default function LinkedCharacters() {
     }
   }
 
-  if (state.status === "off") return null;
-  if (state.status === "loading") return <p className="text-sm text-fg-2">Loading your linked characters…</p>;
-  if (state.status === "signed-out") return <p className="text-sm text-fg-2"><a href="/sign-in" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Sign in</a> to link your characters.</p>;
-  if (state.status === "error") return <p role="alert" className="text-sm text-fg-2">{state.message}</p>;
+  if (state.status === "off") return <p className="text-sm text-fg-2">Character linking is turned off.</p>;
+  if (state.status === "loading") return <p role="status" className="text-sm text-fg-2">Loading your linked characters…</p>;
+  if (state.status === "signed-out") return <p className="text-sm text-fg-2"><a href={signInPath("/settings#linked-characters")} className={textLink}>Sign in</a> to link your characters.</p>;
+  if (state.status === "error") return (
+    <div className="space-y-2">
+      <p role="alert" className="text-sm text-fg-2">{state.message}</p>
+      <button type="button" className={button} onClick={() => { setState({ status: "loading" }); void load(); }}>Retry</button>
+    </div>
+  );
 
   const command = code ? `/everloot link ${code.code}` : "";
   return (
     <div className="space-y-4">
       <p className="text-sm text-fg-2">
-        Link a character by typing a code on it in game. A link says that a character typed a code from this account in its
-        Everloot addon file; it is not checked with Blizzard. Linked characters are private: nothing about them is shown
-        to anyone else{state.links.some((l) => l.page) ? " unless you make a character's page public" : ""}.
+        Link a character with the addon in game and the <a href="#integrations" className={textLink}>Desktop App connected to this account</a>.
+        Everloot confirms the code in your addon file. The link is not checked with Blizzard. Linked characters stay private{state.links.some((l) => l.page) ? " unless you make a character's page public" : ""}.
       </p>
       <div className="space-y-2">
-        <button type="button" className={primary} onClick={() => void makeCode()} disabled={busy !== null}>{busy === "code" ? "Making a code…" : "Make a link code"}</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={primary} onClick={() => void makeCode()} disabled={busy !== null}>{busy === "code" ? "Making a code…" : "Make a link code"}</button>
+          <button type="button" className={button} onClick={() => void load()} disabled={busy !== null}>Check again</button>
+        </div>
         {code && (
           <div className="space-y-2 rounded-card border border-line p-3 text-sm">
             <p className="text-fg">On the character you want to link, type <code className="font-mono">{command}</code> then <code>/reload</code>.</p>
@@ -222,7 +231,7 @@ export default function LinkedCharacters() {
       </div>
       {state.links.some((l) => l.armory?.path) && (
         <p className="text-sm">
-          <a href="/me/characters/lifetime" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Lifetime totals of your linked characters</a>
+          <a href="/me/characters/lifetime" className={textLink}>Lifetime totals of your linked characters</a>
         </p>
       )}
       {state.links.length === 0 ? (
@@ -382,7 +391,6 @@ export default function LinkedCharacters() {
           ))}
         </ul>
       )}
-      <button type="button" className={button} onClick={() => void load()} disabled={busy !== null}>Check again</button>
       <p role="status" className="text-sm text-fg-2">{said}</p>
     </div>
   );

@@ -21,9 +21,10 @@ function read(): Remembered | null {
  * Keeps one install id and character key in this browser's storage, so the overview can be opened again
  * without typing them. Nothing is sent anywhere. With nothing chosen it offers the remembered one back.
  */
-export default function RememberCharacter({ install, character }: { install: string; character: string }) {
+export default function RememberCharacter({ install, character, view }: { install: string; character: string; view?: string }) {
   // Read after mount, so the server's markup and the first client render agree.
   const [saved, setSaved] = useState<Remembered | null>(null);
+  const [problem, setProblem] = useState("");
   useEffect(() => setSaved(read()), []);
 
   const current = install.trim() ? { install: install.trim(), character: character.trim() } : null;
@@ -31,35 +32,37 @@ export default function RememberCharacter({ install, character }: { install: str
 
   const remember = () => {
     if (!current) return;
-    try { localStorage.setItem(REMEMBERED_SLOT, JSON.stringify(current)); } catch { /* storage off: nothing to keep */ }
-    setSaved(read());
+    try {
+      localStorage.setItem(REMEMBERED_SLOT, JSON.stringify(current));
+      setSaved(current);
+      setProblem("");
+    } catch { setProblem("Could not remember this character. Check your browser storage settings."); }
   };
   const forget = () => {
-    try { localStorage.removeItem(REMEMBERED_SLOT); } catch { /* storage off */ }
-    setSaved(null);
+    try {
+      localStorage.removeItem(REMEMBERED_SLOT);
+      setSaved(null);
+      setProblem("");
+    } catch { setProblem("Could not forget this character. Check your browser storage settings."); }
   };
 
   if (!current) {
     if (!saved) return null;
     return (
-      <p data-remember className="text-sm text-fg-2">
-        <Link href={viewHref({ install: saved.install, character: saved.character })} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">
-          Open the character you remembered
+      <p data-remember className="flex min-h-11 flex-wrap items-center gap-x-2 text-sm text-fg-2">
+        <Link href={viewHref({ ...saved, view })} className="inline-flex min-h-11 items-center text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">
+          Open saved character
         </Link>
-        <span className="font-mono text-xs text-muted"> {saved.character || "all characters"}</span>
+        {saved.character && <span className="font-mono text-xs text-muted">{saved.character}</span>}
       </p>
     );
   }
   return (
-    <div data-remember className="flex flex-wrap items-center gap-3 text-sm text-fg-2">
-      {isSaved ? (
-        <>
-          <span role="status">Remembered on this browser.</span>
-          <button type="button" onClick={forget} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Forget</button>
-        </>
-      ) : (
-        <button type="button" onClick={remember} className="btn text-sm">Remember this character on this browser</button>
-      )}
+    <div data-remember className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-2">
+      <button type="button" onClick={isSaved ? forget : remember} className="btn text-sm">
+        {isSaved ? "Forget saved character" : "Remember on this browser"}
+      </button>
+      <span role="status">{problem || (isSaved ? "Remembered on this browser." : "")}</span>
     </div>
   );
 }

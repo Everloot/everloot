@@ -131,10 +131,18 @@ test("one How to connect drawer per client, closed until opened, each with the M
   expect(status("Everloot Desktop App")?.textContent).toBe("Not connected");
 });
 
-test("keys that cannot be read make the Desktop App an error, not Not connected", async () => {
+test("when connections cannot be read the Desktop App does not claim to be disconnected", async () => {
   await act(async () => root.render(<Integrations methods={["battlenet"]} name="Thrall#1234" overview={null} now={NOW} />));
   expect(status("Everloot Desktop App")?.getAttribute("data-status")).toBe("error");
-  expect(status("Everloot Desktop App")?.textContent).toBe("Could not check");
+  expect(status("Everloot Desktop App")?.textContent).toBe("Connection status unavailable");
   expect(status("Everloot Desktop App")?.querySelector('[aria-hidden="true"]')?.className).toContain("bg-danger");
-  expect(container.textContent).toContain("Your keys could not be read right now");
+});
+
+test("with key management off the Desktop App remains downloadable and offers no account setup", async () => {
+  vi.stubEnv("EVERLOOT_DATA_GUARD", "0");
+  await act(async () => root.render(<Integrations methods={["battlenet"]} name="Thrall#1234" overview={null} now={NOW} />));
+  const desktop = card("Everloot Desktop App");
+  expect(status("Everloot Desktop App")?.textContent).toBe("Account connection turned off");
+  expect(desktop?.querySelector('a[href="/addon#desktop"]')).not.toBeNull();
+  expect(desktop?.querySelector("details")).toBeNull();
 });

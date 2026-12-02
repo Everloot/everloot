@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import GameIcon from "@/components/game/GameIcon";
 import Glint from "@/components/glint/Glint";
 
-/** The game's icons for the suggestion cards, read by the page from the asset manifest; absent without the asset URL. */
+/** Game icons for suggestions, read from the asset manifest when available. */
 export interface ChatIcons { warrior?: string }
 
 type Glyph = "place" | "class" | "changes" | "market";
@@ -23,46 +23,41 @@ const PATHS: Record<Glyph, ReactNode> = {
 };
 
 function Icon({ glyph, src }: { glyph: Glyph; src?: string }) {
-  if (src) return <GameIcon src={src} size={32} />;
+  if (src) return <GameIcon src={src} size={16} />;
   return (
-    <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-control border border-line bg-canvas text-accent">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{PATHS[glyph]}</svg>
-    </span>
+    <svg aria-hidden="true" className="size-4 shrink-0 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{PATHS[glyph]}</svg>
   );
 }
 
-/**
- * The empty chat: Glint, a short welcome in the home hero's type, and the starting questions as cards. A card
- * sends its question the way Send does. Glint is decorative and holds still under reduced motion.
- */
-export default function ChatWelcome({ icons = {}, disabled, onAsk, children }: {
+export function ChatWelcome() {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div className="space-y-1">
+        <h2 className="text-title-sm text-fg sm:text-title">Ask about WoW: Forever</h2>
+        <p className="text-meta text-fg-2">Items, quests, builds, realm prices and patch changes, with links to sources.</p>
+      </div>
+      <Glint size={48} still className="shrink-0" />
+    </div>
+  );
+}
+
+/** Each suggestion sends its question directly through the same action as the composer. */
+export function ChatSuggestions({ icons = {}, disabled, onAsk }: {
   icons?: ChatIcons;
   disabled: boolean;
   onAsk: (question: string) => void;
-  /** Anything the empty chat adds under the cards (where the chat is kept). */
-  children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center sm:gap-6">
-      <Glint size={88} className="size-14 sm:size-[88px]" />
-      <div className="space-y-2 sm:space-y-3">
-        <h2 className="text-2xl font-bold leading-tight tracking-tight text-fg sm:text-4xl">
-          Ask anything.<br /><span className="text-accent">See where it comes from.</span>
-        </h2>
-        <p className="mx-auto max-w-[44ch] text-sm text-fg-2 sm:text-base">Items, quests, classes, prices and patch changes, answered from Everloot&apos;s data with links to the pages.</p>
-      </div>
-      <ul aria-label="Suggestions" className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
-        {WELCOME.map((s) => (
-          <li key={s.text} className="flex">
-            <button type="button" disabled={disabled} onClick={() => onAsk(s.text)}
-              className="flex min-h-12 w-full items-center gap-3 rounded-card border border-line bg-panel px-3 py-1.5 text-left text-sm text-fg transition-colors hover:border-accent disabled:opacity-60 disabled:hover:border-line">
-              <Icon glyph={s.glyph} src={s.icon ? icons[s.icon] : undefined} />
-              <span>{s.text}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {children}
-    </div>
+    <ul aria-label="Suggestions" className="grid max-w-lg grid-cols-2 gap-x-2">
+      {WELCOME.map((s) => (
+        <li key={s.text}>
+          <button type="button" disabled={disabled} onClick={() => onAsk(s.text)}
+            className="flex min-h-11 items-center gap-2 rounded-full px-2 py-1 text-left text-meta text-fg-2 hover:bg-panel hover:text-fg disabled:opacity-60 sm:min-h-8 sm:px-3">
+            <Icon glyph={s.glyph} src={s.icon ? icons[s.icon] : undefined} />
+            <span>{s.text}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

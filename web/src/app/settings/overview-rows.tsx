@@ -10,8 +10,7 @@ const count = (n: number) => n.toLocaleString("en-US");
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 
 /**
- * The overview at the top of /settings: one dense list of what the account has. Rows behind a switch that is off are left
- * out; with no overview (storage trouble) only the sign-in rows and the Desktop App links show.
+ * Account facts below the profile controls. The name and sign-in methods are available even when the overview read fails.
  */
 export default function OverviewRows({ name, methods, overview }: { name: string; methods: string[]; overview: AccountOverview | null }) {
   const battlenetOnly = methods.length === 1 && methods[0] === "battlenet";
@@ -24,7 +23,7 @@ export default function OverviewRows({ name, methods, overview }: { name: string
     if (memberSince) items.push({ label: "Member since", value: day(memberSince) });
     if (profile) {
       items.push(
-        { label: "Handle", value: profile.handle ? `@${profile.handle}` : <Link href="/settings" className={link}>Choose one</Link> },
+        { label: "Handle", value: profile.handle ? `@${profile.handle}` : <a href="#profile" className={link}>Choose one</a> },
         {
           label: "Public profile",
           value: profile.publicProfile && profile.handle ? <Link href={`/u/${profile.handle}`} className={link}>/u/{profile.handle}</Link> : "Off",
@@ -33,7 +32,7 @@ export default function OverviewRows({ name, methods, overview }: { name: string
           label: "Main character",
           value: profile.main
             ? <span className={CLASS_TEXT[profile.main.classSlug] ?? "text-fg"}>{profile.main.name}</span>
-            : characters ? <Link href="/settings#characters" className={link}>Pick one</Link> : "None",
+            : characters ? <a href="#characters" className={link}>Pick one</a> : "None",
         },
       );
     }
@@ -46,15 +45,5 @@ export default function OverviewRows({ name, methods, overview }: { name: string
       );
     }
   }
-  const keys = overview?.keys;
-  items.push({
-    label: "Desktop App",
-    value: (
-      <>
-        {keys && <>{keys.desktop ? "Has a key" : "No key"} · </>}
-        <Link href="/addon#desktop" className={link}>Download</Link> · <Link href="/docs/guides/desktop" className={link}>Guide</Link>
-      </>
-    ),
-  });
   return <Facts layout="list" label="Account overview" items={items} />;
 }

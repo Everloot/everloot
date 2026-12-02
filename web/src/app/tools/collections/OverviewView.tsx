@@ -1,5 +1,5 @@
 import Link from "@/components/Link";
-import { Card, DataTable, LinkTabs, type Column } from "@/components/ui";
+import { Card, DataTable, Icon, LinkTabs, type Column } from "@/components/ui";
 import { achievementHref, chainHref, factionHref, titleDisplayName, titleHref } from "@/lib/completion-lists";
 import type { CompletionFacts, CompletionKind, Overview, OverviewCategory, OwnedCharacter } from "@kb/completion";
 import { Bar } from "./CompletionView";
@@ -12,34 +12,48 @@ const percent = (done: number, total: number) => (total > 0 ? Math.floor((done /
 
 function Counts({ done, total, measured }: { done: number; total: number; measured: boolean }) {
   return (
-    <span className="font-mono text-xs tabular-nums text-fg-2">
-      {done.toLocaleString("en-US")} of {total.toLocaleString("en-US")}{measured && ` · ${percent(done, total)}%`}
+    <span className="shrink-0 font-mono text-xs tabular-nums text-fg-2">
+      {measured
+        ? `${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} · ${percent(done, total)}%`
+        : `${total.toLocaleString("en-US")} ${total === 1 ? "entry" : "entries"}`}
     </span>
   );
 }
 
 /** "Total complete": every kind added once, as overviewOf counts it. */
-export function TotalBar({ overview, measured }: { overview: Overview; measured: boolean }) {
+export function TotalBar({ overview }: { overview: Overview }) {
   const { done, total } = overview.total;
   return (
     <Card className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold text-fg">Total complete</h2>
-        <Counts done={done} total={total} measured={measured} />
+        <Counts done={done} total={total} measured />
       </div>
       <Bar done={done} total={total} label="Total complete" />
     </Card>
   );
 }
 
-function BarRow({ cat, q, measured, sub }: { cat: OverviewCategory; q: ViewQuery; measured: boolean; sub?: boolean }) {
+function BarRow({ cat, q, measured, sub, standalone }: { cat: OverviewCategory; q: ViewQuery; measured: boolean; sub?: boolean; standalone?: boolean }) {
+  const href = viewHref({ ...q, view: cat.id, show: undefined });
+  if (!measured) {
+    return (
+      <li>
+        <Link href={href} className={`group flex min-h-11 items-center gap-3 rounded-control py-2 pr-2 hover:bg-canvas ${sub ? "pl-5" : "pl-2"}`}>
+          <span className={`min-w-0 flex-1 break-words text-fg underline decoration-edge underline-offset-4 group-hover:decoration-fg ${standalone ? "font-semibold" : "text-sm"}`}>{cat.label}</span>
+          <Counts done={cat.done} total={cat.total} measured={false} />
+          <Icon name="chevron" size={14} className="shrink-0 -rotate-90 text-muted group-hover:text-fg" />
+        </Link>
+      </li>
+    );
+  }
   return (
     <li className={`space-y-1.5 ${sub ? "pl-4" : ""}`}>
       <div className="flex items-baseline justify-between gap-3">
-        <Link href={viewHref({ ...q, view: cat.id, show: undefined })} className={`min-w-0 text-sm hover:text-fg underline decoration-edge underline-offset-4 hover:decoration-fg ${sub ? "text-fg-2" : "text-fg"}`}>
+        <Link href={href} className={`min-w-0 text-sm hover:text-fg underline decoration-edge underline-offset-4 hover:decoration-fg ${sub ? "text-fg-2" : "text-fg"}`}>
           {cat.label}
         </Link>
-        <Counts done={cat.done} total={cat.total} measured={measured} />
+        <Counts done={cat.done} total={cat.total} measured />
       </div>
       <Bar done={cat.done} total={cat.total} label={cat.label} />
       {cat.points && <p className="text-xs text-muted">{cat.points.have.toLocaleString("en-US")} of {cat.points.of.toLocaleString("en-US")} points</p>}
@@ -47,19 +61,20 @@ function BarRow({ cat, q, measured, sub }: { cat: OverviewCategory; q: ViewQuery
   );
 }
 
-/** One bar per category, grouped by kind; a reputation header is drawn under the reputation bar it breaks down. */
+/** Catalog links grouped by kind, with progress bars when a character was loaded. */
 export function OverviewBars({ overview, q, measured }: { overview: Overview; q: ViewQuery; measured: boolean }) {
   const kinds: CompletionKind[] = ["achievements", "reputation", "titles", "quests"];
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {kinds.map((kind) => {
-        const cats = overview.categories.filter((c) => c.kind === kind);
+        const cats = overview.categories.filter((c) => c.kind === kind && c.total > 0);
         if (cats.length === 0) return null;
+        const standalone = !measured && cats.length === 1 && cats[0].label === KIND_HEADING[kind];
         return (
-          <Card key={kind} as="section" aria-labelledby={`kind-${kind}`} className="space-y-4">
-            <h3 id={`kind-${kind}`} className="text-base font-semibold text-fg">{KIND_HEADING[kind]}</h3>
-            <ul className="space-y-4">
-              {cats.map((c) => <BarRow key={c.id} cat={c} q={q} measured={measured} sub={kind === "reputation" && Boolean(c.group)} />)}
+          <Card key={kind} as={standalone ? "div" : "section"} aria-labelledby={standalone ? undefined : `kind-${kind}`} padding="sm" className={measured ? "space-y-4" : "space-y-2"}>
+            {!standalone && <h3 id={`kind-${kind}`} className="text-base font-semibold text-fg">{KIND_HEADING[kind]}</h3>}
+            <ul className={measured ? "space-y-4" : "divide-y divide-line"}>
+              {cats.map((c) => <BarRow key={c.id} cat={c} q={q} measured={measured} standalone={standalone} sub={kind === "reputation" && Boolean(c.group)} />)}
             </ul>
           </Card>
         );
@@ -130,7 +145,7 @@ function columnsFor(cat: OverviewCategory, measured: boolean): Column<CategoryRo
 export function CategoryDetail({ facts, character, cat, q, show, categories }: {
   facts: CompletionFacts; character: OwnedCharacter | null; cat: OverviewCategory; q: ViewQuery; show: Show; categories: OverviewCategory[];
 }) {
-  const measured = character !== null;
+  const measured = character !== null && cat.total > 0;
   const all = categoryRows(facts, character, cat);
   const active = measured ? show : "all";
   const rows = filterRows(all, active);
@@ -139,17 +154,18 @@ export function CategoryDetail({ facts, character, cat, q, show, categories }: {
     href: viewHref({ ...q, view: cat.id, show: s }), label: SHOW_LABEL[s], current: s === active, count: filterRows(all, s).length,
   }));
   const noun = KIND_HEADING[cat.kind].toLowerCase();
+  const overviewHref = viewHref({ ...q, view: undefined, show: undefined });
 
   return (
     <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <nav aria-label="Categories" className="min-w-0">
+      <nav aria-label="Categories" className="hidden min-w-0 lg:block">
         <ul>
           <li>
-            <Link href={viewHref({ ...q, view: undefined, show: undefined })} className="flex min-h-7 items-center rounded-control px-2 text-control text-fg-2 hover:bg-panel hover:text-fg">
+            <Link href={overviewHref} className="flex min-h-7 items-center rounded-control px-2 text-control text-fg-2 hover:bg-panel hover:text-fg">
               Overview
             </Link>
           </li>
-          {categories.map((c) => (
+          {categories.filter((c) => c.total > 0 || c.id === cat.id).map((c) => (
             <li key={c.id}>
               <Link
                 href={viewHref({ ...q, view: c.id, show: undefined })}
@@ -164,6 +180,9 @@ export function CategoryDetail({ facts, character, cat, q, show, categories }: {
         </ul>
       </nav>
       <section aria-labelledby="detail-heading" className="min-w-0 space-y-3">
+        <Link href={overviewHref} className="inline-flex min-h-11 items-center text-sm text-fg-2 underline decoration-edge underline-offset-4 lg:hidden">
+          All categories
+        </Link>
         <div className="space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 id="detail-heading" className="text-lg font-semibold text-fg">
@@ -171,11 +190,9 @@ export function CategoryDetail({ facts, character, cat, q, show, categories }: {
             </h2>
             <Counts done={cat.done} total={cat.total} measured={measured} />
           </div>
-          <Bar done={cat.done} total={cat.total} label={cat.label} />
+          {measured && <Bar done={cat.done} total={cat.total} label={cat.label} />}
         </div>
-        {measured
-          ? <LinkTabs label="Show" tabs={filterTabs} />
-          : <p className="text-sm text-fg-2">Enter an install id to see which of these a character has done.</p>}
+        {measured && <LinkTabs label="Show" tabs={filterTabs} />}
         <DataTable
           dense
           caption={`${cat.label}: ${rows.length} ${noun}`}
@@ -186,7 +203,7 @@ export function CategoryDetail({ facts, character, cat, q, show, categories }: {
           empty={
             <div className="flex flex-wrap items-center gap-2 py-4 text-cell text-fg-2">
               <span>{active === "all" ? "Nothing listed here yet." : `Nothing ${SHOW_LABEL[active].toLowerCase()} here.`}</span>
-              <Link href={viewHref({ ...q, view: cat.id, show: undefined })} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Show all</Link>
+              {active !== "all" && <Link href={viewHref({ ...q, view: cat.id, show: undefined })} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Show all</Link>}
             </div>
           }
         />

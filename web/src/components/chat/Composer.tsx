@@ -11,7 +11,7 @@ const menu = "min-h-8 max-w-[14rem] rounded-full border border-line bg-panel px-
 const className = (slug: string) => slug.charAt(0).toUpperCase() + slug.slice(1);
 
 /**
- * The one question box, pinned under the conversation: it grows with the text, Enter sends and Shift+Enter
+ * The question box grows with the text, Enter sends and Shift+Enter
  * starts a new line, and Stop replaces Send while an answer streams. The model menu, the character attached
  * as context and whose limits the lookups use sit inside it. Without a key it says search is ready and that an AI model is optional;
  * with the free model on, the menu offers it first and the box says what it is and which provider sees the question.
@@ -22,6 +22,7 @@ export default function Composer(p: {
   onValue: (v: string) => void;
   onSend: () => void;
   onStop: () => void;
+  empty: boolean;
   busy: boolean;
   providers: SavedProvider[];
   onPickModel: (kind: SavedProvider["kind"], model: string) => void;
@@ -56,24 +57,27 @@ export default function Composer(p: {
     if (!t) return;
     t.style.height = "auto";
     t.style.height = `${Math.min(t.scrollHeight, MAX_HEIGHT)}px`;
-  }, [p.value, p.box]);
+  }, [p.empty, p.value, p.box]);
 
   return (
-    <form className="mx-auto w-full max-w-reading px-4 pb-3" aria-label="Ask Everloot"
+    <form className={`mx-auto w-full max-w-reading shrink-0 px-4 ${p.empty ? "" : "pb-3"}`} aria-label="Ask Everloot"
       onSubmit={(e) => { e.preventDefault(); p.onSend(); }}>
       <div className="rounded-card border border-edge bg-panel focus-within:border-accent">
         <textarea ref={p.box} rows={1} value={p.value} aria-label="Your question" aria-keyshortcuts="Enter Shift+Enter"
-          placeholder="Ask about WoW: Forever" maxLength={2000}
-          className="block max-h-60 w-full resize-none border-0 bg-transparent px-4 pt-3 text-base text-fg placeholder:text-muted focus:outline-none"
+          placeholder={p.empty ? "Type your question" : "Ask a follow-up"} maxLength={2000}
+          className={`block max-h-60 w-full resize-none border-0 bg-transparent px-4 pt-3 text-base text-fg placeholder:text-muted focus:outline-none ${p.empty ? "min-h-[4.5rem]" : ""}`}
           onChange={(e) => p.onValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!p.busy) p.onSend(); }
             if (e.key === "Escape" && p.busy) { e.preventDefault(); p.onStop(); }
           }} />
         <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-1">
-          <details className="min-w-0 max-w-full">
-            <summary className={`${chip} cursor-pointer hover:border-edge focus-visible:outline-accent`}>
-              {active?.model ?? (mode === "free" ? "Everloot (free)" : "Everloot search")}
+          <details className="group min-w-0 max-w-full">
+            <summary className={`${chip} max-w-full cursor-pointer hover:border-edge focus-visible:outline-accent`}>
+              <span className="truncate">{active?.model ?? (mode === "free" ? "Everloot (free)" : "Everloot search")}</span>
+              <svg aria-hidden="true" className="size-3 shrink-0 group-open:rotate-180" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m3 4.5 3 3 3-3" />
+              </svg>
             </summary>
             <div className="mt-2 space-y-2 rounded-control border border-line p-3">
               {!ready && (mode === "free" ? (
@@ -142,8 +146,8 @@ export default function Composer(p: {
             : <button type="submit" className="btn btn-primary ml-auto min-h-9 px-4 text-sm" disabled={!p.value.trim()}>Send</button>}
         </div>
       </div>
-      <p className="mt-2 hidden text-center text-xs text-muted sm:block">
-        Enter sends · Shift+Enter adds a line · Esc stops · Ctrl+Shift+O new chat
+      <p className="mt-2 hidden px-1 text-xs text-muted sm:block">
+        Enter sends · Shift+Enter adds a line · Esc stops · Ctrl+Shift+O starts a new chat
       </p>
     </form>
   );

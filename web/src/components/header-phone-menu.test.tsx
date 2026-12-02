@@ -75,3 +75,24 @@ test("the phone menu draws the current page differently from the other links", a
 test("Menu keeps a 44 px touch area on its 32 px pill", () => {
   expect(toggle().className).toMatch(/(?:^|\s)tap-44(?:\s|$)/);
 });
+
+test("switching between search and Menu leaves one panel open and releases the page for search", async () => {
+  const search = shell.querySelector<HTMLButtonElement>('button[aria-controls="header-search"]')!;
+  await open();
+  await act(async () => search.click());
+  expect(panel()).toBeNull();
+  expect(main.hasAttribute("inert")).toBe(false);
+  expect(document.activeElement?.id).toBe("header-search-field");
+  await open();
+  expect(panel()).not.toBeNull();
+  expect(search.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("slash opens compact search and Escape restores focus to its trigger", async () => {
+  const search = shell.querySelector<HTMLButtonElement>('button[aria-controls="header-search"]')!;
+  await act(async () => main.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true })));
+  expect(document.activeElement?.id).toBe("header-search-field");
+  await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(search.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(search);
+});

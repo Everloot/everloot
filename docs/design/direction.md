@@ -86,9 +86,12 @@ look for. Without their switches the bar is the six others.
 - Guides, Chat, Profile: unchanged.
 
 From 1280 px the bar shows every item, and Menu is gone (it used to repeat the bar up to 1535 px). The build chip
-joins at 1536 px so the search field keeps about 240 px at 1280; the footer shows both builds at every width.
+joins at 1536 px in a compact form so the search field stays usable. The footer shows both builds at every width.
 Below 1280 px Menu lists the same menus as groups, then More (Chat, Docs, About, Report a bug). No destination was
 dropped; `header.test.tsx` checks every one is still one click from the header or footer.
+
+Slash opens compact search or focuses the desktop field. Compact search and Menu open one at a time. Suggestions
+follow the current query, with the full search action visible while the results scroll.
 
 ## Motion
 

@@ -68,7 +68,7 @@ test("resting the pointer on an item link shows the in-game card: icon, name in 
   expect(link("/database/items/19019").getAttribute("aria-describedby")).toBe(CARD_ID);
 
   pointer("pointerout", link("/database/items/19019"), "mouse", document.body);
-  await wait(0);
+  await wait(150);
   expect(card()).toBeNull();
   expect(link("/database/items/19019").hasAttribute("aria-describedby")).toBe(false);
   // Asked once per page for the visit.
@@ -162,12 +162,33 @@ test("keyboard focus shows the card and Escape hides it, with focus left on the 
   expect(document.activeElement).toBe(a);
 });
 
+test("the pointer can move from an item link onto its card to read it", async () => {
+  const item = link("/database/items/19019");
+  pointer("pointerover", item);
+  await wait(SHOW_DELAY);
+  const shown = card()!;
+  pointer("pointerout", item, "mouse", shown);
+  pointer("pointerover", shown, "mouse", item);
+  await wait(200);
+  expect(card()).toBe(shown);
+  pointer("pointerout", shown, "mouse", document.body);
+  await wait(150);
+  expect(card()).toBeNull();
+});
+
 test("the focus a click gives a link is not keyboard focus: no card opens from it", async () => {
   const a = link("/database/items/19019");
   pointer("pointerdown", a);
   await act(async () => a.focus());
   await wait(SHOW_DELAY);
   expect(card()).toBeNull();
+});
+
+test("a click elsewhere does not block focus from opening an item card", async () => {
+  pointer("pointerdown", document.body);
+  await act(async () => link("/database/items/19019").focus());
+  await wait(SHOW_DELAY);
+  expect(card()).not.toBeNull();
 });
 
 test("a pointer that leaves before the delay asks for nothing; touch, other pages and links with their own card get none", async () => {
@@ -293,7 +314,7 @@ test("a card asked for while the pointer rested is kept after it leaves: the nex
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(card()!.querySelector("img")).not.toBeNull();
   pointer("pointerout", a, "mouse", document.body);
-  await wait(0);
+  await wait(150);
 
   pointer("pointerover", a);
   await wait(SHOW_DELAY - 1);

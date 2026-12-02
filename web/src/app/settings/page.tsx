@@ -38,17 +38,31 @@ export const metadata: Metadata = {
 };
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
-const heading = "text-cell font-semibold text-fg";
-const subheading = "text-meta font-semibold text-fg-2";
-const section = "scroll-mt-20 space-y-3";
+const heading = "text-lg font-semibold text-fg";
+const subheading = "text-sm font-semibold text-fg";
+const section = "scroll-mt-20 space-y-4 border-t border-line pt-6";
+const group = "space-y-3";
+const legacyTarget = "hidden scroll-mt-20 text-sm text-fg-2 target:block";
+
+function ReadFailure({ message, label, anchor }: { message: string; label: string; anchor?: string }) {
+  return (
+    <div className="space-y-2">
+      <p role="alert" className="text-sm text-fg-2">{message}</p>
+      <form action={anchor ? `/settings#${anchor}` : "/settings"} method="get">
+        <button type="submit" className="btn btn-sm tap-44">{label}</button>
+      </form>
+    </div>
+  );
+}
 
 /** The sections, in page order, each with its anchor in the nav. /account and its old anchors land in them. */
 const SECTIONS = [
   { id: "profile", label: "Profile" },
   { id: "characters", label: "Characters & sync" },
-  { id: "privacy", label: "Privacy" },
   { id: "integrations", label: "Integrations" },
+  { id: "chat-keys", label: "Assistant setup" },
   { id: "keys", label: "API keys" },
+  { id: "privacy", label: "Privacy" },
   { id: "danger", label: "Danger zone" },
 ] as const;
 
@@ -73,8 +87,16 @@ async function loadProfile(): Promise<{ shell: AccountShell; profile: ProfileSet
   return shell && { shell, profile: toSettings(await readProfile(shell.userId)) };
 }
 
-function Characters({ shell }: { shell: AccountShell }) {
-  const buildsEnabled = savedBuildsOn();
+function Characters({ shell, buildsEnabled }: { shell: AccountShell; buildsEnabled: boolean }) {
+  if (shell.characters.length === 0) {
+    return (
+      <div className="space-y-2 rounded-card border border-line bg-panel p-4 text-sm">
+        <p className="text-fg-2">No profile characters yet.</p>
+        {buildsEnabled && <Link href="/me" className={link}>Add a character on My builds</Link>}
+      </div>
+    );
+  }
+
   const columns: Column<ShellCharacter>[] = [
     {
       key: "name", header: "Name",
@@ -98,12 +120,11 @@ function Characters({ shell }: { shell: AccountShell }) {
     <>
       <DataTable
         dense
-        caption="Your characters"
+        caption="Your profile characters"
         columns={columns}
         rows={shell.characters}
         rowKey={(c) => c.id}
         meta={(c) => [className(c.classSlug), c.realm].filter(Boolean).join(" · ")}
-        empty={<p className="px-3 py-4 text-cell text-muted">No characters yet.</p>}
       />
       <p className="text-sm text-fg-2">
         Your main character colours your avatar and is who you play unless you switch.
@@ -114,9 +135,8 @@ function Characters({ shell }: { shell: AccountShell }) {
 }
 
 /**
- * One page for everything about the account (#1278): Profile, Characters & sync, Privacy, Integrations, API keys and
- * Danger zone. /account sends here. Parts behind a switch that is off are left out; a part whose storage fails says
- * so and the rest of the page still works. What lives only in this browser (plans, alts, chat keys) is labelled so.
+ * /account sends here and keeps its fragments. Settings hides controls for off features, retains their old link
+ * targets, and reports unavailable data where the user would otherwise expect to see it.
  */
 export default async function SettingsPage({ searchParams }: { searchParams?: Promise<{ linkError?: string | string[] }> }) {
   let account;
@@ -127,7 +147,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
     return (
       <Container width="reading">
         <YourEverlootHeader current="/settings" title="Settings" />
-        <p role="alert" className="text-fg-2">Your settings are unavailable right now. Try again in a minute.</p>
+        <ReadFailure message="Your settings are unavailable right now." label="Retry Settings" />
       </Container>
     );
   }
@@ -160,57 +180,75 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
     <Container width="reading">
       <YourEverlootHeader current="/settings" title="Settings"
         meta={loaded ? (loaded.shell.handle ? `@${loaded.shell.handle}` : "No handle yet") : undefined}
-        lede="Your profile, characters, privacy, connected apps and keys." />
-      <nav aria-label="Settings sections" className="mb-6 flex flex-wrap gap-x-4 gap-y-1 border-b border-line pb-2 text-meta">
-        {SECTIONS.map((s) => <a key={s.id} href={`#${s.id}`} className="text-fg-2 hover:text-accent">{s.label}</a>)}
+        lede="Manage your profile, character sync, and connections." />
+      <nav aria-label="Settings sections" className="mb-6 flex flex-wrap gap-x-1 rounded-card border border-line bg-panel p-1.5 text-sm">
+        {SECTIONS.filter((s) => s.id !== "keys" || keysOn).map((s) => (
+          <a key={s.id} href={`#${s.id}`} className="inline-flex min-h-11 items-center rounded-control px-3 text-fg-2 hover:bg-canvas hover:text-accent">{s.label}</a>
+        ))}
       </nav>
 
-      <div className="space-y-10">
-        <section id="profile" aria-labelledby="profile-heading" className={section}>
+      <div className="space-y-8">
+        <section id="profile" aria-labelledby="profile-heading" className={section} tabIndex={-1}>
           <h2 id="profile-heading" className={heading}>Profile</h2>
-          <div id="overview" className="scroll-mt-20 space-y-2">
-            <OverviewRows name={user.name} methods={methods} overview={overview} />
-            {!overview && <p role="alert" className="text-sm text-fg-2">Some details are unavailable right now. Try again in a minute.</p>}
-          </div>
-          {email && (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-              <dt className="text-muted">Email</dt><dd className="text-fg">{email}</dd>
-            </dl>
-          )}
-          <p className="text-sm text-fg-2">
-            Only you see your account name{email && " and email"}.
-            {profiles && " A public profile shows your handle and display name, never these."}
-          </p>
-          {methods.includes("credential") && <p className="text-sm"><Link href="/reset-password" className={link}>Change your password</Link></p>}
           {loaded && (
             <>
               <ProfileForm profile={loaded.profile} accountName={loaded.shell.displayName} />
               {loaded.profile.publicProfile && loaded.profile.handle && (
                 <p className="text-sm text-fg-2">Your public profile: <Link href={`/u/${loaded.profile.handle}`} className={link}>/u/{loaded.profile.handle}</Link></p>
               )}
-              <h3 id="status" className={`${subheading} scroll-mt-20 pt-2`}>Status</h3>
-              <StatusForm status={loaded.profile.status} />
+              <div className={group}>
+                <h3 id="status" className={`${subheading} scroll-mt-20`}>Status</h3>
+                <StatusForm status={loaded.profile.status} />
+              </div>
             </>
           )}
-          {profileFailed && <p role="alert" className="text-sm text-fg-2">Your profile is unavailable right now. Try again in a minute.</p>}
+          {profileFailed && <div id="status" className="scroll-mt-20">
+            <ReadFailure message="Your profile is unavailable right now." label="Retry profile" anchor="profile" />
+          </div>}
+          {!profiles && <p id="status" className={legacyTarget}>Profile status is turned off.</p>}
+          <div id="overview" className="scroll-mt-20 space-y-3 rounded-card border border-line bg-panel p-4">
+            <h3 className={subheading}>Account details</h3>
+            <OverviewRows name={user.name} methods={methods} overview={overview} />
+            {!overview && <ReadFailure message="Some details are unavailable right now." label="Retry account details" anchor="overview" />}
+            {email && (
+              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+                <dt className="text-muted">Email</dt><dd className="text-fg [overflow-wrap:anywhere]">{email}</dd>
+              </dl>
+            )}
+            <p className="text-sm text-fg-2">
+              Only you see your account name{email && " and email"}.
+              {profiles && " Your handle and display name are what people see on a public profile."}
+            </p>
+            {methods.includes("credential") && <p className="text-sm"><Link href="/reset-password" className={link}>Change your password</Link></p>}
+          </div>
         </section>
 
-        <section id="characters" aria-labelledby="characters-heading" className={section}>
+        <section id="characters" aria-labelledby="characters-heading" className={section} tabIndex={-1}>
           <h2 id="characters-heading" className={heading}>Characters &amp; sync</h2>
-          {loaded && <Characters shell={loaded.shell} />}
-          {links && (
-            <div id="linked-characters" className="scroll-mt-20 space-y-3">
+          {links ? (
+            <div id="linked-characters" className={`scroll-mt-20 ${group}`}>
               <h3 className={subheading}>Linked characters</h3>
               <LinkedCharacters />
             </div>
+          ) : <p id="linked-characters" className={legacyTarget}>Character linking is turned off.</p>}
+          {profiles && (
+            <div className={group}>
+              <h3 className={subheading}>Profile characters</h3>
+              {loaded
+                ? <Characters shell={loaded.shell} buildsEnabled={builds} />
+                : <ReadFailure message="Your profile characters are unavailable right now." label="Retry profile characters" anchor="characters" />}
+            </div>
           )}
           <div className="space-y-1 text-sm">
-            <h3 className={subheading}>Sync</h3>
+            <h3 className={subheading}>Upload and sync</h3>
             <p className="text-fg-2">
-              The Desktop App uploads what the addon recorded after each logout{builds && " and puts your saved builds in the game"}.
-              Whether it is connected is under <a href="#integrations" className={link}>Integrations</a>.
-              You can also <Link href="/upload" className={link}>upload a file by hand</Link>.
+              The Desktop App uploads what the addon recorded after each logout{builds && keysOn && " and puts your saved builds in the game when connected"}.
             </p>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1">
+              <li><a href="#integrations" className={link}>Desktop App in Integrations</a></li>
+              <li><Link href="/docs/guides/desktop" className={link}>Desktop App guide</Link></li>
+              <li><Link href="/upload" className={link}>Upload an addon file</Link></li>
+            </ul>
           </div>
           <div id="this-browser" className="scroll-mt-20 space-y-1 text-sm">
             <h3 className={subheading}>On this browser only</h3>
@@ -222,7 +260,29 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
           </div>
         </section>
 
-        <section id="privacy" aria-labelledby="privacy-heading" className={section}>
+        <section id="integrations" aria-labelledby="integrations-heading" className={section} tabIndex={-1}>
+          <h2 id="integrations-heading" className={heading}>Integrations</h2>
+          {linkError && <p role="alert" className="text-sm text-fg">That login could not be linked. Use a provider account with a verified email that is not already linked to another Everloot account.</p>}
+          <Integrations methods={methods} name={user.name} overview={overview} availableLogins={availableLogins} />
+        </section>
+
+        <section id="chat-keys" aria-labelledby="chat-keys-heading" className={section} tabIndex={-1}>
+          {!keysOn && <p id="keys" className={legacyTarget}>API key management is turned off. Assistant setup is still available.</p>}
+          <h2 id="chat-keys-heading" className={heading}>Assistant setup <span className="text-meta font-normal text-muted">· this tab only</span></h2>
+          <ChatKeys />
+        </section>
+
+        {keysOn && (
+          <section id="keys" aria-labelledby="keys-heading" className={section} tabIndex={-1}>
+            <h2 id="keys-heading" className={heading}>API keys</h2>
+            <p className="text-sm text-fg-2">
+              Manage account keys for the Everloot API and MCP server. Learn how to use them in <Link href="/docs/api/keys" className={link}>the API key guide</Link>.
+            </p>
+            <ApiKeys />
+          </section>
+        )}
+
+        <section id="privacy" aria-labelledby="privacy-heading" className={section} tabIndex={-1}>
           <h2 id="privacy-heading" className={heading}>Privacy</h2>
           <p id="data" className="scroll-mt-20 text-sm text-fg-2">
             Everloot keeps {listed(kept)}. Plans and alts on this device, and chat keys, stay in your browser. The{" "}
@@ -235,25 +295,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
           </ul>
         </section>
 
-        <section id="integrations" aria-labelledby="integrations-heading" className="scroll-mt-20 space-y-4">
-          <h2 id="integrations-heading" className={heading}>Integrations</h2>
-          {linkError && <p role="alert" className="text-sm text-fg">That login could not be linked. Use a provider account with a verified email that is not already linked to another Everloot account.</p>}
-          <Integrations methods={methods} name={user.name} overview={overview} availableLogins={availableLogins} />
-        </section>
-
-        <section id="keys" aria-labelledby="keys-heading" className={section}>
-          <h2 id="keys-heading" className={heading}>API keys</h2>
-          <p className="text-sm text-fg-2">
-            Keys for the Everloot API and MCP server. How to use them is in <Link href="/docs/api/keys" className={link}>the docs</Link>.
-          </p>
-          <ApiKeys />
-          <div id="chat-keys" className="scroll-mt-20 space-y-3 pt-4">
-            <h3 id="chat-keys-heading" className={subheading}>Assistant setup <span className="font-normal text-muted">· this tab only</span></h3>
-            <ChatKeys />
-          </div>
-        </section>
-
-        <section id="danger" aria-labelledby="danger-heading" className={section}>
+        <section id="danger" aria-labelledby="danger-heading" className={section} tabIndex={-1}>
           <h2 id="danger-heading" className={heading}>Danger zone</h2>
           <div className="space-y-2 rounded-card border border-danger p-4 text-sm text-fg-2">
             <ul className="space-y-1">

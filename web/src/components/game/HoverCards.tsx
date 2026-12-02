@@ -29,6 +29,7 @@ const TYPE = {
  */
 export const SHOW_DELAY = 80;
 export const CARD_ID = "hover-card";
+const LEAVE_DELAY = 150;
 /** Links inside these keep their own card, or are the card. */
 const OWN_CARD = "[data-item-tip], [data-spell-tip], [data-hover-card], [data-no-hover-card]";
 
@@ -120,10 +121,14 @@ export default function HoverCards() {
   const [open, setOpen] = useState<{ anchor: HTMLAnchorElement; x: number | null; card: CardContent } | null>(null);
 
   useEffect(() => {
-    let current: { anchor: HTMLAnchorElement; timer?: ReturnType<typeof setTimeout>; described: string | null; keyboard: boolean } | null = null;
-    let pressedAt = -Infinity;
+    let current: { anchor: HTMLAnchorElement; timer?: ReturnType<typeof setTimeout>; described: string | null; keyboard: boolean; shown?: boolean } | null = null;
+    let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+    let pressed: { anchor: HTMLAnchorElement; at: number } | null = null;
+    const inCard = (target: EventTarget | null) =>
+      target instanceof Element && target.closest(`#${CARD_ID}`) !== null;
 
     const close = () => {
+      clearTimeout(leaveTimer);
       if (!current) return;
       clearTimeout(current.timer);
       const { anchor, described } = current;
@@ -144,6 +149,7 @@ export default function HoverCards() {
       const mine: NonNullable<typeof current> = { anchor, described, keyboard: x === null };
       const show = (card: CardContent) => {
         if (current !== mine || !anchor.isConnected || repeatsLink(card, anchor)) return;
+        mine.shown = true;
         anchor.setAttribute("aria-describedby", described ? `${described} ${CARD_ID}` : CARD_ID);
         setOpen({ anchor, x, card });
       };
@@ -159,31 +165,42 @@ export default function HoverCards() {
 
     const onOver = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
+      if (inCard(e.target)) { clearTimeout(leaveTimer); return; }
       const link = linkIn(e.target);
-      if (link) start(link, e.clientX);
+      if (link) {
+        clearTimeout(leaveTimer);
+        start(link, e.clientX);
+      }
     };
     const onOut = (e: PointerEvent) => {
-      if (current && !(e.relatedTarget instanceof Node && current.anchor.contains(e.relatedTarget))) close();
+      if (!current || current.keyboard || !(e.target instanceof Node)) return;
+      if (!current.anchor.contains(e.target) && !inCard(e.target)) return;
+      if ((e.relatedTarget instanceof Node && current.anchor.contains(e.relatedTarget)) || inCard(e.relatedTarget)) return;
+      if (!current.shown) { close(); return; }
+      clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(close, LEAVE_DELAY);
     };
-    const onDown = () => {
-      pressedAt = Date.now();
-      close();
+    const onDown = (e: PointerEvent) => {
+      const anchor = linkIn(e.target);
+      pressed = anchor ? { anchor, at: Date.now() } : null;
+      if (!inCard(e.target)) close();
     };
     const onFocus = (e: FocusEvent) => {
       // A click or a tap focuses the link too: that is not keyboard focus (a hover already shows the card).
-      if (Date.now() - pressedAt < 1000) return;
       const link = linkIn(e.target);
-      if (link) start(link, null);
+      if (link && !(pressed?.anchor === link && Date.now() - pressed.at < 1000)) start(link, null);
     };
     const onBlur = (e: FocusEvent) => { if (current && e.target === current.anchor) close(); };
     // Escape closes the card wherever focus is; Enter follows the link, so the card goes with the page.
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" || e.key === "Enter") close(); };
+    const onKey = (e: KeyboardEvent) => {
+      pressed = null;
+      if (e.key === "Escape" || e.key === "Enter") close();
+    };
 
     // Scrolling closes a card opened by the pointer, which is no longer over its link. Focus scrolls the link into
     // view, so a scroll then is how the card was reached: it stays and follows the link.
-    const onScroll = () => {
-      if (current?.keyboard) setOpen((o) => (o ? { ...o } : o));
-      else close();
+    const onScroll = (event: Event) => {
+      if (!current?.keyboard && !inCard(event.target)) close();
     };
 
     document.addEventListener("pointerover", onOver);
