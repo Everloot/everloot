@@ -132,7 +132,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap | null> {
     // The wiki hub and each indexable wiki page, dated by the day a maintainer reviewed it.
     ...wikiSitemapPaths().map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
     // The news hub and each published post, dated by the day the post last changed.
-    ...newsSitemapPaths(loadNews()).map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
+    ...newsSitemapPaths(loadNews(), new Date()).map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
     // The guide index and each indexed guide, dated by the review of the version it shows.
     ...guideRoutes.map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
   ];

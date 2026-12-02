@@ -1180,7 +1180,7 @@ async function main(): Promise<number> {
     }
     case "news-check": {
       const dir = flags.get("dir") || NEWS_DIR;
-      const result = checkNews(readNewsPosts(dir), { wikiPages: publishedWikiSlugs(), privatePaths: loadPrivatePathPattern(), today: new Date().toISOString().slice(0, 10), figureSize });
+      const result = checkNews(readNewsPosts(dir), { wikiPages: publishedWikiSlugs(), privatePaths: loadPrivatePathPattern(), figureSize });
       for (const p of result.problems) console.error(`${p.file}${p.line ? `:${p.line}` : ""}: ${p.message}`);
       const published = result.posts.filter((p) => p.fm.status === "published").length;
       console.log(`${result.posts.length} posts (${published} published, ${result.posts.length - published} draft), ${result.problems.length} problems`);

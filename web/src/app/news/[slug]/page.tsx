@@ -10,7 +10,7 @@ import { couldBeBluePost, loadTimeline, postPathForUrl, timelineDegraded } from 
 import { keepBrieflyIf } from "@/lib/degraded-render";
 import { newsArticleJsonLd } from "@/lib/jsonld";
 import { FIGURE_SIZE, postFigure } from "@kb/news/post";
-import { bodyForPage, lastChanged, loadNews, newsHref, postDescription, publishedPost, publishedPosts, readingMinutes, relatedPosts, sourceNames, tagLabel } from "@/lib/news";
+import { bodyForPage, keepUntilNextPost, lastChanged, loadNews, newsHref, postDescription, publishedPost, publishedPosts, readingMinutes, relatedPosts, sourceNames, tagLabel } from "@/lib/news";
 import { pageMetadata } from "@/lib/seo";
 import { NewsCard } from "../news-card";
 import { loadWiki, publishedPage } from "@/lib/wiki";
@@ -19,20 +19,22 @@ import { WikiBlock, type TextContext } from "../../wiki/wiki-text";
 
 /**
  * One news post: Everloot's own words about the site or the game. The body is the wiki's syntax, so a post
- * links database entities and wiki pages the same way a wiki page does. Only published posts are built; a
- * draft or unknown slug answers 404.
+ * links database entities and wiki pages the same way a wiki page does. Only a published post whose time has come
+ * (16:30 UTC on its date) is shown; a draft, a post not yet due or an unknown slug answers 404.
  *
  * The page draws its own byline (author, date, reading time, sources), one Sources list and one related
  * list, combining the body's closing Related destinations with news cards (lib/news bodyForPage).
  */
 
 // A post changes only with a deploy, but its tokens read the database's names, so the page is rebuilt at most once
-// an hour. A post citing a Blizzard forum or Bluesky post also reads the changes timeline: with the blue store
+// an hour; and when a post is queued for a later time, sooner: exactly then (keepUntilNextPost), so a queued post's
+// 404 ends at its time and a live post's related cards pick it up. generateStaticParams lists only the posts due
+// at build time; a queued post's page is drawn on demand once it is due (dynamicParams stays on). A post citing a Blizzard forum or Bluesky post also reads the changes timeline: with the blue store
 // configured, that fetch revalidates every 10 minutes and on the "blue" tag the cron sets when it adds posts, so
 // such a page is rebuilt at most every 10 minutes and after each new Blizzard post. Every other post stays hourly.
 export const revalidate = 3600;
 export function generateStaticParams() {
-  return publishedPosts(loadNews()).map((p) => ({ slug: p.slug }));
+  return publishedPosts(loadNews(), new Date()).map((p) => ({ slug: p.slug }));
 }
 
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
@@ -47,7 +49,7 @@ const MEASURE = "[&_[data-prose]>:is(p,ul,ol,blockquote)]:max-w-[48ch]";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await props.params;
-  const post = publishedPost(loadNews(), slug);
+  const post = publishedPost(loadNews(), slug, new Date());
   if (!post) return { robots: { index: false, follow: true } };
   const base = pageMetadata({ title: post.title, description: postDescription(post), path: newsHref(post.slug), ...(post.hero ? { image: post.hero.share ?? post.hero.src, alt: post.hero.alt, imageWidth: post.hero.share ? 1200 : 1600, imageHeight: post.hero.share ? 675 : 900 } : {}) });
   return {
@@ -62,19 +64,24 @@ const anchor = (i: number, text: string) => `h-${i}-${text.toLowerCase().replace
 export default async function NewsArticle(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
   const news = loadNews();
-  const post = publishedPost(news, slug);
+  const now = new Date();
+  const post = publishedPost(news, slug, now);
+  // Only for a known published post, live or queued: a queued post's 404 must not be kept past its time, and a live
+  // post's related cards must pick up the next due post. An unknown slug and a draft (it needs a deploy to go live)
+  // 404 with the page's normal hour, so a random /news/<anything> adds no kept entry.
+  if (news.get(slug)?.status === "published") await keepUntilNextPost(news, now);
   if (!post) notFound();
 
   const wiki = loadWiki();
   const read = await readTokens(post);
   const ctx: TextContext = { tokens: read.tokens, pages: (s) => publishedPage(wiki, s), linkable: (href) => {
     const target = href.match(/^\/(?:beta\/)?news\/([^/?#]+)\/?(?:[?#].*)?$/);
-    return !target || (target[1] !== post.slug && publishedPost(news, target[1]) !== null);
+    return !target || (target[1] !== post.slug && publishedPost(news, target[1], now) !== null);
   } };
   const path = newsHref(post.slug);
   const trail = [...trailFor("/news")!, { name: post.title, path }];
   const body = bodyForPage(post);
-  const related = relatedPosts(news, post, body.relatedSlugs, RELATED);
+  const related = relatedPosts(news, post, body.relatedSlugs, now, RELATED);
   const sources = sourceNames(post);
   // A source that is a Blizzard post Everloot keeps a page for links that page too. Only a source on the forums or
   // Bluesky can be one, so a post citing nothing there never loads the timeline (and keeps its hourly rebuild).

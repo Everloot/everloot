@@ -43,6 +43,42 @@ and render the name the site may show:
 Infoboxes and data blocks (bosses, loot, quests, NPCs) are placed by the page type, not written, so an
 editor cannot drop or reorder them.
 
+### Tables
+
+An ordinary Markdown pipe table shows a small grid of facts inside a section. It is a header row, a separator line,
+then one line per data row. An optional caption is a line that starts with `Table:`, on the line directly under the
+last row, with no blank line between:
+
+```markdown
+| Source | Item | Note |
+|---|---|---|
+| [[deadmines]] | {item:N} | A note in our own words |
+| {npc:N} | {item:N} | |
+Table: Where the items come from, as the database lists them
+```
+
+- **Cells hold what a paragraph holds:** plain words, `{item:N}` and the other tokens, `[[slug]]`, `[text](url)` links,
+  `**bold**` and `*emphasis*`. Write `\|` for a pipe inside a cell. A cell may be left empty.
+- **Every column has a name:** header cells cannot be empty. The separator line has one `---` per column (`:---`,
+  `:---:` and `---:` are accepted; the site does not align columns by them).
+- **Every row is as wide as the header,** and there is at least one data row.
+- **A caption is one paragraph of plain text,** with the same tokens and links. It becomes the table's `<caption>`.
+  Only a `Table:` line directly under the last row is a caption. After a blank line, a line that starts `Table:` is
+  an ordinary paragraph.
+- **A table needs its own lines.** Start a table after a blank line or directly under a paragraph; a line that starts
+  with `|` always begins a table, even in the middle of a paragraph (the paragraph ends above it and does not run on
+  into the table). A sentence with a `|` in the middle of it is still a sentence.
+- **Images are not supported in a cell.**
+- **The number rule applies in cells.** A hand-typed level, rate, count or price in a cell is refused like one in a
+  paragraph; put the figure in with a token or leave it to the infobox or a data block.
+
+The check fails a table that breaks a rule (a missing separator line, a row with too few or too many cells, no data
+rows, an empty header cell) and names its line; the site draws nothing for one. Tokens and links in the cells and the
+caption are checked like any other. A table's words do not count toward the page's 150 words of prose, nor make a
+section "have words of its own". On the site the table is a real `<table>` with column headers and the caption, inside
+a box that scrolls sideways when the columns are wider than the page. The news posts, the guides and the guide writer
+read a table the same way; see [kb/news](../news/README.md#tables), where a table's words do count as prose.
+
 ## Types and sections
 
 | Type | Binds | Sections, in order |

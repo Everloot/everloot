@@ -4,10 +4,18 @@
  * Pure, with no file access, so the post check and the site read a post the same way.
  */
 import { z } from "zod";
-import { parsePage, type Block, type ParsedPage } from "../wiki/page.js";
+import { parsePage, tableRuns, type Block, type ParsedPage } from "../wiki/page.js";
 
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "lowercase letters and digits joined by single hyphens");
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD");
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD")
+  // A day that does not exist (2026-02-31) has no publish instant, so it would never go live.
+  .refine((d) => { const t = Date.parse(`${d}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().startsWith(d); }, "a real calendar date");
+
+/** A post goes live at 16:30 UTC on its `published` date: 9:30 AM in Arizona (America/Phoenix, UTC-7, no daylight saving). */
+export const PUBLISH_TIME_UTC = "16:30:00Z";
+
+/** The instant (ms since the epoch) a post goes live: 16:30 UTC on its `published` date. Never before, always at or after. */
+export const publishInstant = (published: string): number => Date.parse(`${published}T${PUBLISH_TIME_UTC}`);
 const httpsUrl = z.url({ protocol: /^https$/ });
 
 const sitePathOrUrl = z.string().trim().regex(/^(\/[^\s]*|https:\/\/[^\s]+)$/, "a site path starting with / or an https URL");
@@ -20,7 +28,10 @@ export const PostFrontMatter = z.strictObject({
   summary: z.string().trim().min(1).max(300),
   /** Who wrote it, as the page names them. */
   author: z.string().trim().min(1).max(80),
-  /** The day the post went out; the page's date and the feed's. */
+  /**
+   * The day the post goes out; the page's date and the feed's. It may be a future day: a published post stays
+   * hidden everywhere until 16:30 UTC on that day (see `publishInstant`) and appears by itself then.
+   */
   published: isoDate,
   /** The day it was last changed after that, when it was. */
   updated: isoDate.optional(),
@@ -41,7 +52,7 @@ export const PostFrontMatter = z.strictObject({
     /** The share image (og:image / twitter:image, 1200x675, title baked in); without it shares use `src`. */
     share: sitePathOrUrl.optional(),
   }).optional(),
-  /** A draft is read but never built, previews included. */
+  /** A draft is read but never shown, previews included; a published post is shown once its `published` day has come. */
   status: z.enum(["draft", "published"]),
 });
 export type PostFrontMatter = z.infer<typeof PostFrontMatter>;
@@ -67,7 +78,7 @@ const FIGURE_SRC = /^\/news\/figures\/([a-z0-9]+(?:-[a-z0-9]+)*)\/[a-z0-9][a-z0-
  */
 export function postFigure(block: Block, slug?: string): { figure: Figure } | { problem: string } | null {
   if (block.type === "heading") return null;
-  const runs = block.type === "list" ? block.items : [block.inline];
+  const runs = block.type === "list" ? block.items : block.type === "table" ? tableRuns(block) : [block.inline];
   if (!runs.some((r) => r.some((t) => t.kind === "text" && IMAGE.test(t.text)))) return null;
   const folder = `/news/figures/${slug ?? "<slug>"}/`;
   const only = block.type === "paragraph" && block.inline.length === 1 && block.inline[0].kind === "text" ? FIGURE.exec(block.inline[0].text.trim()) : null;

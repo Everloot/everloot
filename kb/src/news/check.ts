@@ -2,7 +2,7 @@
  * The post check (`npm run kb -- news-check`): every rule a news post must pass before it merges. Pure: the
  * caller passes the files and the published wiki slugs, so tests can use small fixtures.
  */
-import { inlineText, type Block, type Inline, type ParsedPage } from "../wiki/page.js";
+import { inlineText, tableRuns, type Block, type Inline, type ParsedPage } from "../wiki/page.js";
 import { FIGURE_SIZE, parsePost, postFigure, PostFrontMatter } from "./post.js";
 
 export interface NewsCheckContext {
@@ -10,8 +10,6 @@ export interface NewsCheckContext {
   wikiPages: ReadonlySet<string>;
   /** The repository's private path pattern, read from its CI guard so the two cannot drift apart. */
   privatePaths: RegExp;
-  /** Today, so a published post is never dated after it. */
-  today: string;
   /** The width and height of a figure's committed file (`/news/figures/…` under web/public), or null when there is none. */
   figureSize?: (src: string) => { width: number; height: number } | null;
 }
@@ -31,7 +29,8 @@ const AI_CREDIT = new RegExp(
 );
 
 // A figure is not prose, nor is a block with an image the page cannot draw.
-const prose = (b: Block): Inline[][] => (postFigure(b) ? [] : b.type === "paragraph" ? [b.inline] : b.type === "list" ? b.items : []);
+// A table's cells (and caption) are prose: they count toward the post's words and reading time.
+const prose = (b: Block): Inline[][] => (postFigure(b) ? [] : b.type === "paragraph" ? [b.inline] : b.type === "list" ? b.items : b.type === "table" ? tableRuns(b) : []);
 const inlines = (b: Block): Inline[][] => (b.type === "quote" ? [b.inline] : prose(b));
 
 /** Words of the post's own prose: paragraphs and lists, not headings or quotes. A token counts as one word. */
@@ -62,6 +61,7 @@ export function checkNews(files: NewsFile[], ctx: NewsCheckContext): NewsCheckRe
       continue;
     }
     for (const t of post.badTokens) report(`"${t.text}" is not a token; use {item:N}, {npc:N}, {quest:N}, {zone:N}, {faction:N} or [[slug]]`, t.line);
+    for (const t of post.badTables) report(t.message, t.line);
 
     const parsed = PostFrontMatter.safeParse(post.data);
     if (!parsed.success) {
@@ -88,7 +88,7 @@ function checkPost({ fm, post }: CheckedPost, ctx: NewsCheckContext, report: (me
   const published = fm.status === "published";
 
   if (fm.updated && fm.updated < fm.published) report(`updated (${fm.updated}) is before published (${fm.published})`);
-  if (published && fm.published > ctx.today) report(`a published post is dated ${fm.published}, after today (${ctx.today}); keep it a draft until then`);
+  // A published post may be dated in the future: the site holds it back until 16:30 UTC that day (publishInstant).
 
   for (const block of post.blocks) {
     if (block.type === "heading" && block.level === 1) report("no # heading in the body; the title comes from the front matter", block.line);

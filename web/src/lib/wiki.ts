@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { MIN_PROSE_WORDS, proseWords } from "@kb/wiki/check";
-import { FrontMatter, parsePage, SECTIONS, type Block, type Inline, type PageType } from "@kb/wiki/page";
+import { FrontMatter, parsePage, SECTIONS, tableRuns, type Block, type Inline, type PageType } from "@kb/wiki/page";
 
 export type { Block, Inline, PageType };
 
@@ -149,7 +149,7 @@ export function sectionsInOrder(page: Pick<WikiPage, "type" | "blocks">): WikiSe
 
 /** Every inline run of a block, quotes included. */
 export function inlinesOf(b: Block): Inline[][] {
-  return b.type === "list" ? b.items : b.type === "heading" ? [] : [b.inline];
+  return b.type === "list" ? b.items : b.type === "heading" ? [] : b.type === "table" ? tableRuns(b) : [b.inline];
 }
 
 /** The slugs a page links to with `[[slug]]`. */

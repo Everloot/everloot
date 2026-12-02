@@ -100,9 +100,19 @@ export type Inline =
 export type Block =
   | { type: "heading"; level: number; text: string; line: number }
   | { type: "paragraph" | "quote"; inline: Inline[]; line: number }
-  | { type: "list"; items: Inline[][]; line: number };
+  | { type: "list"; items: Inline[][]; line: number }
+  /** A Markdown pipe table: a header row, data rows of the same width, and an optional `Table: caption` line. */
+  | { type: "table"; header: Inline[][]; rows: Inline[][][]; caption?: Inline[]; line: number };
+
+export type TableBlock = Extract<Block, { type: "table" }>;
+
+/** Every inline run in a table: the caption, the header cells, then each row's cells. */
+export const tableRuns = (t: TableBlock): Inline[][] => [...(t.caption ? [t.caption] : []), ...t.header, ...t.rows.flat()];
 
 export interface BadToken { text: string; line: number }
+
+/** A line that starts a table (or is a pipe row) but does not make a valid one. The page check fails it; the site never draws it. */
+export interface BadTable { message: string; line: number }
 
 export interface ParsedPage {
   /** Front matter as written, before the schema check. */
@@ -111,6 +121,7 @@ export interface ParsedPage {
   bodyLine: number;
   blocks: Block[];
   badTokens: BadToken[];
+  badTables: BadTable[];
 }
 
 const TOKEN = /\{(item|npc|quest|zone|faction):([1-9]\d{0,8})\}|\[\[([a-z0-9]+(?:-[a-z0-9]+)*)\]\]/g;
@@ -179,6 +190,64 @@ export function wikiLinkTarget(href: string): string | null {
 
 const LIST_ITEM = /^\s*(?:[-*+]|\d+\.)\s+/;
 
+/** The cells of one table row; `\|` is a literal pipe, and a leading or trailing pipe is only the row's edge. */
+function tableCells(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  for (let k = 0; k < line.length; k++) {
+    if (line[k] === "\\" && line[k + 1] === "|") { cell += "|"; k++; }
+    else if (line[k] === "|") { cells.push(cell); cell = ""; }
+    else cell += line[k];
+  }
+  cells.push(cell);
+  const trimmed = line.trim();
+  if (trimmed.startsWith("|")) cells.shift();
+  if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) cells.pop();
+  return cells.map((c) => c.trim());
+}
+
+/** A table's separator line: `|---|:---:|---:|`, a dash run per column with optional alignment colons. */
+const isSeparator = (line: string): boolean => /\|/.test(line) && tableCells(line).every((c) => /^:?-+:?$/.test(c));
+const startsRow = (line: string): boolean => line.trimStart().startsWith("|");
+const CAPTION = /^Table:\s*(.*)$/;
+
+/**
+ * A table starts at a line that begins with a pipe, or at a line with a pipe in it that a separator line follows.
+ * Any other line with a pipe in it is a sentence. Returns the table block, or why the lines do not make one; either
+ * way `end` is the index after the lines it used. The caption, if any, is a line starting `Table:` directly under
+ * the last row; after a blank line, a `Table:` line is an ordinary paragraph.
+ */
+function parseTable(lines: string[], start: number, bodyLine: number): { block?: TableBlock; problem?: string; end: number } {
+  let end = start;
+  while (end < lines.length && lines[end].trim() && !/^#{1,6}\s/.test(lines[end]) && !CAPTION.test(lines[end])) end++;
+  const group = lines.slice(start, end);
+  let caption: Inline[] | undefined;
+  let after = end;
+  let probe = end;
+  if (probe < lines.length && CAPTION.test(lines[probe])) {
+    const text: string[] = [];
+    while (probe < lines.length && lines[probe].trim() && !/^#{1,6}\s/.test(lines[probe])) text.push(lines[probe++].replace(/^Table:\s*/, "").trim());
+    caption = parseInline(text.join(" "));
+    after = probe;
+  }
+  const fail = (problem: string) => ({ problem, end: after });
+  if (group.length < 2 || !isSeparator(group[1])) {
+    return fail("a table needs a header row, then a separator line such as |---|---| directly under it");
+  }
+  const header = tableCells(group[0]);
+  if (header.some((c) => !c)) return fail("a table's header cells cannot be empty; each column needs a name");
+  if (tableCells(group[1]).length !== header.length) return fail(`the separator line has ${tableCells(group[1]).length} columns; the header has ${header.length}`);
+  if (group.length < 3) return fail("a table needs at least one data row under the separator line");
+  if (caption && !caption.length) return fail("the Table: caption is empty; write the caption after the colon or leave the line out");
+  const rows: Inline[][][] = [];
+  for (const [n, row] of group.slice(2).entries()) {
+    const cells = tableCells(row);
+    if (cells.length !== header.length) return fail(`row ${n + 1} has ${cells.length} cells; the header has ${header.length}`);
+    rows.push(cells.map(parseInline));
+  }
+  return { block: { type: "table", header: header.map(parseInline), rows, ...(caption ? { caption } : {}), line: bodyLine + start }, end: after };
+}
+
 /** Splits a page file into its front matter (parsed YAML) and body blocks. Throws when the front matter is missing or not YAML. */
 export function parsePage(source: string): ParsedPage {
   const text = source.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
@@ -190,6 +259,7 @@ export function parsePage(source: string): ParsedPage {
 
   const badTokens = lines.flatMap((l, n) => badTokensIn(l).map((t) => ({ text: t, line: bodyLine + n })));
   const blocks: Block[] = [];
+  const badTables: BadTable[] = [];
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -204,11 +274,20 @@ export function parsePage(source: string): ParsedPage {
       i++;
       continue;
     }
+    if (startsRow(line) || (line.includes("|") && i + 1 < lines.length && isSeparator(lines[i + 1]))) {
+      const table = parseTable(lines, i, bodyLine);
+      if (table.block) blocks.push(table.block);
+      else badTables.push({ message: table.problem!, line: at });
+      i = table.end;
+      continue;
+    }
     const group: string[] = [];
     const kind = line.startsWith(">") ? "quote" : LIST_ITEM.test(line) ? "list" : "paragraph";
     while (i < lines.length && lines[i].trim() && !/^#{1,6}\s/.test(lines[i])) {
       const next = lines[i];
       if (group.length) {
+        // A pipe row starts a table, so it never runs on into the text above it.
+        if (startsRow(next)) break;
         // A quote, list or paragraph ends where a line of another kind starts.
         if ((kind === "quote") !== next.startsWith(">")) break;
         if (kind === "paragraph" && LIST_ITEM.test(next)) break;
@@ -227,5 +306,5 @@ export function parsePage(source: string): ParsedPage {
       blocks.push({ type: "list", items: items.map(parseInline), line: at });
     }
   }
-  return { data, bodyLine, blocks, badTokens };
+  return { data, bodyLine, blocks, badTokens, badTables };
 }

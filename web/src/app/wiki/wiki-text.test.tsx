@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import type { WikiPage } from "@/lib/wiki";
-import { InlineText, type TextContext } from "./wiki-text";
+import { parsePage } from "@kb/wiki/page";
+import { InlineText, WikiBlock, type TextContext } from "./wiki-text";
 
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 
@@ -22,4 +23,36 @@ test("a published page through a prefix stays a link, and other sites and prefix
   expect(draw("https://everloot.app/ptr/wiki/deadmines")).toBe('Read <a href="https://everloot.app/ptr/wiki/deadmines" rel="noopener">the page</a>.');
   expect(draw("https://warcraft.wiki.gg/beta/wiki/stockades")).toBe('Read <a href="https://warcraft.wiki.gg/beta/wiki/stockades" rel="noopener">the page</a>.');
   expect(draw("/betamax/wiki/stockades")).toBe('Read <a href="/betamax/wiki/stockades">the page</a>.');
+});
+
+// A table in a post or page body: real table markup, a scroll wrapper, and the same inline tokens as a paragraph.
+const tableCtx: TextContext = {
+  tokens: new Map([["item:2589", { name: "Linen Cloth", href: "/database/items/2589" }]]),
+  pages: (slug) => (slug === "deadmines" ? ({ slug, title: "The Deadmines" } as WikiPage) : null),
+};
+const drawBody = (body: string) => renderToStaticMarkup(<>{parsePage(`---\nid: 1\n---\n${body}`).blocks.map((block, i) => <WikiBlock key={i} block={block} ctx={tableCtx} />)}</>);
+
+test("a table draws as a real table with column headers, a body and a caption, inside a sideways scroller", () => {
+  const html = drawBody("| Mob | Drop rate |\n|---|---|\n| Defias | {item:2589} |\n| Cruel | [[deadmines]] |\nTable: Drop rates **seen** in testing");
+  expect(html.match(/<table\b/g)).toHaveLength(1);
+  expect(html).toMatch(/^<div data-wiki-table="true" role="region" aria-label="Drop rates seen in testing" tabindex="0" class="[^"]*overflow-x-auto[^"]*">/);
+  expect(html).toMatch(/<caption class="[^"]*">Drop rates <strong>seen<\/strong> in testing<\/caption><thead>/);
+  expect(html).toContain('<thead><tr><th scope="col" class="');
+  expect(html.match(/<th scope="col"/g)).toHaveLength(2);
+  expect(html).toMatch(/<\/thead><tbody><tr><td class="[^"]*">Defias<\/td>/);
+  expect(html.match(/<tr>/g)).toHaveLength(3);
+  // Tokens in cells draw as they do in a paragraph.
+  expect(html).toContain('<a href="/database/items/2589">Linen Cloth</a>');
+  expect(html).toContain('<a href="/wiki/deadmines">The Deadmines</a>');
+});
+
+test("a table without a caption has no <caption> and a plain region label", () => {
+  const html = drawBody("| A | B |\n|---|---|\n| 1 | 2 |");
+  expect(html).not.toContain("<caption");
+  expect(html).toContain('aria-label="Table"');
+});
+
+test("a malformed table draws nothing, and the text around it is untouched", () => {
+  const html = drawBody("Before.\n\n| A | B |\n| 1 | 2 |\n\nAfter.");
+  expect(html).toBe("<p>Before.</p><p>After.</p>");
 });
