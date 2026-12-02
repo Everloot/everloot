@@ -51,6 +51,7 @@ export const rankingPath = (slug: RankingSlug) => `/rankings/${slug}`;
 /** The rail: every ranking, grouped, then the boards that live elsewhere on the site. */
 export const RAIL_GROUPS: { title: string; links: { label: string; href: string }[] }[] = [
   { title: "Population", links: RANKINGS.map((r) => ({ label: r.title, href: rankingPath(r.slug) })) },
+  { title: "Community", links: [{ label: "Open Source Addons", href: "/rankings/open-source" }] },
   {
     title: "Elsewhere",
     links: [

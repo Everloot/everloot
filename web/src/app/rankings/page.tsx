@@ -65,10 +65,6 @@ export default async function RankingsHub(props: { searchParams?: Promise<Search
             ))}
           </div>
           <RankingRail row />
-          <Card>
-            <Link className="font-semibold text-fg underline underline-offset-4" href="/rankings/open-source">Open Source Addons</Link>
-            <p className="mt-1 text-cell text-fg-2">Season rankings for addon contributors, with XP, merge streaks and badges.</p>
-          </Card>
           {boards.characters !== null && <RegionTabs region={region} metric={metric} />}
           {boards.characters !== null && <BestOfClass rows={boards.bestOfClass} />}
           {boards.characters !== null && <CharacterBoards board={boards.characters} region={region} />}

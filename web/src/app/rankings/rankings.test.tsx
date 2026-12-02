@@ -242,3 +242,7 @@ test("QA round 13: each census ranking says counts are rounded, as /census does"
     expect(await ranking(slug)).toContain(footnote);
   }
 });
+
+test("the rankings navigation includes Open Source Addons", async () => {
+  expect(await hub()).toContain('href="/rankings/open-source"');
+});
