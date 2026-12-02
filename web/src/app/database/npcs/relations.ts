@@ -5,6 +5,9 @@ import { scopeSince } from "@kb/recheck-scopes";
 import { agreementLabel } from "@/components/ui/AgreementMeter";
 import { timeAgo } from "@/lib/time";
 
+/** The shared key used by the creature-type filter and links to that filter. */
+export const npcTypeParam = (type: string) => type.toLowerCase().replace(/[^a-z]+/g, "-");
+
 const installsFor = (rows: readonly { installId: string }[]) => new Set(rows.map((r) => r.installId.trim()).filter(Boolean)).size;
 
 function reported(rows: readonly { installId: string; capturedAt?: string }[], now: number): string {
