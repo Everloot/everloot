@@ -13,6 +13,7 @@ import { formatCopper } from "@kb/profession-path";
 import { GuideMarketControls, useGuideMarket } from "./leveling-guide-market";
 import { STACKED_SELECT_CLASS } from "./controls";
 import { realmSlugOf } from "@/lib/crafting-profit";
+import { auctionatorImportString, tsmImportString } from "@/lib/shopping-export";
 import ProfessionItemLink from "./item-link";
 import styles from "./leveling-guide.module.css";
 
@@ -255,6 +256,7 @@ export default function LevelingGuide({
   const [selectedMaterial, setSelectedMaterial] = useState("");
   const [ownedQuantity, setOwnedQuantity] = useState("0");
   const [owned, setOwned] = useState<Record<number, number>>({});
+  const [exportStatus, setExportStatus] = useState("");
   const personalInputs = Boolean(character || cap || level || learned.length || Object.keys(owned).length);
   const validInput = (start: number, end: number) => Number.isInteger(start) && Number.isInteger(end) && start >= MIN_SKILL && end <= MAX_SKILL
     && (character ? start <= end : start < end);
@@ -304,6 +306,14 @@ export default function LevelingGuide({
     ...materials.map(shoppingLine),
     ...shopping.crafts.map(craft => `Make ${craft.crafts} × ${craft.recipeName} before skill ${craft.beforeSkill}`),
   ].join("\n");
+  const tsm = tsmImportString(materials.map(row => ({ itemId: row.itemId, name: row.name, count: row.count })));
+  // Auctionator searches by name, so a material the site has no name for cannot be exported to it.
+  const unnamed = materials.filter(row => !items[row.itemId]?.name).map(row => row.name);
+  const auctionator = auctionatorImportString(`${profession} ${range.fromSkill}-${range.toSkill}`,
+    materials.filter(row => items[row.itemId]?.name).map(row => ({ itemId: row.itemId, name: row.name, count: row.count })));
+  const itemCount = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
+  const leftOut = (names: string[], why: string) => names.length ? ` Left out (${why}): ${names.join(", ")}.` : "";
+  const exportResult = (done: string) => (ok: boolean) => setExportStatus(ok ? done : "Copy unavailable. Select the text below.");
   function changeSkill(field: "from" | "to", value: string) {
     const next = { ...inputs, [field]: value };
     setInputs(next);
@@ -579,6 +589,24 @@ export default function LevelingGuide({
               href={`/database/npcs/${vendorNpcs[row.itemId]![0]}`}>Vendor location</Link>}
           </li>)}
         </ul>}
+        {materials.length > 0 && <div className="space-y-2 border-t border-line pt-3">
+          <h4 className="font-medium">Export to an auction addon</h4>
+          <div className="flex flex-wrap gap-2">
+            <CopyButton text={tsm.text} label="Copy for TradeSkillMaster" disabled={!tsm.text}
+              onResult={exportResult(`Copied for TradeSkillMaster: ${itemCount(tsm.included)}, no quantities.${leftOut(tsm.omitted, "no known item id")}`)} />
+            <CopyButton text={auctionator.text} label="Copy for Auctionator" disabled={!auctionator.text}
+              onResult={exportResult(`Copied for Auctionator: ${itemCount(auctionator.included)} with quantities.${leftOut([...unnamed, ...auctionator.omitted], "name Auctionator cannot import")}`)} />
+          </div>
+          <p className="text-meta text-fg-2">TradeSkillMaster: open its Groups page, choose Import Group, paste and confirm. It makes a group of these items; groups hold no quantities. Auctionator: on the auction house&apos;s Shopping tab choose Import, paste and import. It makes the list &quot;{profession} {range.fromSkill}-{range.toSkill}&quot; with an exact-name search and quantity per material. Nothing is uploaded.</p>
+          <p role="status" className="text-meta text-fg-2">{exportStatus}</p>
+          <details>
+            <summary className="cursor-pointer text-cell">Addon import strings as text</summary>
+            <p className="mt-2 text-meta text-fg-2">TradeSkillMaster</p>
+            <pre className="whitespace-pre-wrap break-all text-meta">{tsm.text || "No items with a known item id."}</pre>
+            <p className="mt-2 text-meta text-fg-2">Auctionator</p>
+            <pre className="whitespace-pre-wrap break-all text-meta">{auctionator.text || "No items to export."}</pre>
+          </details>
+        </div>}
         {shopping.copper !== null && materials.length > 0 && <p className="text-cell text-fg-2">Estimated purchases {money(shopping.copper)}</p>}
         {shopping.copper === null && materials.some(row => row.unit !== null) && <p className="text-cell text-fg-2">Known purchase subtotal {money(shopping.knownCopper)} · incomplete</p>}
         {materials.length > 0 && materials.every(row => row.unit === null) && <p className="text-cell text-fg-2">Material prices are unavailable for this plan.</p>}
