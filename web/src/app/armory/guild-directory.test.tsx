@@ -655,6 +655,12 @@ describe("QA round 4: the item level order without the database's minimum", () =
   });
 
   test("reads the first batch alone, and the rest together when it is not enough: two round trips at most", async () => {
+    // 240 guilds, every fourth qualifying: the page's own read and three batches, none past the end of the list.
+    const short = unfiltered(240, 4);
+    await html(pages.directory({ sort: "item-level" }));
+    expect(short.mock.calls.length).toBe(4);
+    expect(short.mock.calls.slice(1).map(([f]) => f.offset)).toEqual([0, 100, 200]);
+    short.mockRestore();
     const enough = unfiltered(240, 1);
     await html(pages.directory({ sort: "item-level" }));
     // The page's own read and one batch: every guild in the first 100 qualifies.

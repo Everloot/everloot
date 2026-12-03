@@ -154,8 +154,6 @@ async function hiddenPlayersOrNull(): Promise<Set<string> | null> {
  * never shown unfiltered (pages show the unavailable state, the tools answer unavailable, the export skips its files).
  */
 export async function loadGuildData(): Promise<GuildData> {
-  // The hide lists do not depend on the ladder, so they are read while it loads, not after.
-  const hides = Promise.all([hiddenGuildsForIntake(), hiddenPlayersOrNull()]);
   const stored = await loadStoredGuildLadder();
   let dataAsOf: string | null;
   let rolled: GuildRollup;
@@ -176,7 +174,8 @@ export async function loadGuildData(): Promise<GuildData> {
     rolled = memo;
   }
   const asOf = dataAsOf ? new Date(dataAsOf) : new Date();
-  const [hidden, hiddenPlayers] = await hides;
+  // Read after the rollup is chosen, so a hide made while it loaded still applies.
+  const [hidden, hiddenPlayers] = await Promise.all([hiddenGuildsForIntake(), hiddenPlayersOrNull()]);
   if (hidden === null) return UNREAD;
   const members = agreedKills(rolled.rows, asOf, rolled.instances).filter((k) => !hidden.has(hiddenKey(k)));
   const officers = rolled.officers.filter((k) => !hidden.has(hiddenKey(k)));
