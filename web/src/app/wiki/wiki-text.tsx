@@ -4,6 +4,7 @@ import { Fragment, type ReactNode } from "react";
 import { itemIdFromWikiHref, tokenKey, type TokenTarget } from "@/lib/wiki-names";
 import { wikiHref, type Block, type Inline, type WikiPage } from "@/lib/wiki";
 import { inlineText, MARKDOWN_LINK, wikiLinkTarget } from "@kb/wiki/page";
+import NewsTableScroll from "./news-table-scroll";
 
 /**
  * What a page needs to draw its text: the entity tokens' names and links, and the pages a `[[slug]]` or a Markdown
@@ -115,33 +116,34 @@ function WikiTable({ block, ctx }: { block: Extract<Block, { type: "table" }>; c
     return "text";
   }) : [];
   const align = (column: string | undefined) => column === "share" || column === "numeric" ? "whitespace-nowrap text-right tabular-nums" : "";
-  return (
-    <div data-wiki-table role="region" aria-label={label} tabIndex={0} className={`max-w-full overflow-x-auto ${ctx.newsTables ? "rounded-card border border-line focus-visible:outline-accent" : ""}`.trim()}>
-      <table className={`min-w-full border-collapse text-left text-sm ${ctx.newsTables ? "leading-relaxed" : ""}`.trim()}>
-        {block.caption && <caption className={`caption-top text-left text-muted ${ctx.newsTables ? "border-b border-line px-3 py-2" : "pb-2"}`}><InlineText inline={block.caption} ctx={ctx} /></caption>}
-        <thead>
-          <tr className={ctx.newsTables ? "bg-panel" : undefined}>
-            {block.header.map((cell, i) => <th key={i} scope="col" className={`whitespace-nowrap border-b border-line px-3 py-2 font-semibold text-fg ${align(columns[i])}`.trim()}><InlineText inline={cell} ctx={ctx} /></th>)}
+  const table = (
+    <table className={`min-w-full border-collapse text-left text-sm ${ctx.newsTables ? "leading-relaxed" : ""}`.trim()}>
+      {block.caption && <caption className={`caption-top text-left text-muted ${ctx.newsTables ? "border-b border-line px-3 py-2" : "pb-2"}`}><InlineText inline={block.caption} ctx={ctx} /></caption>}
+      <thead>
+        <tr className={ctx.newsTables ? "bg-panel" : undefined}>
+          {block.header.map((cell, i) => <th key={i} scope="col" className={`whitespace-nowrap border-b border-line px-3 py-2 font-semibold text-fg ${align(columns[i])}`.trim()}><InlineText inline={cell} ctx={ctx} /></th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {block.rows.map((row, r) => (
+          <tr key={r} className={ctx.newsTables ? "group" : undefined}>
+            {row.map((cell, c) => {
+              const column = columns[c];
+              const rate = column === "share" ? share(data[r][c]) : null;
+              return (
+                <td key={c} className={ctx.newsTables ? `border-b border-line px-3 py-2.5 align-top group-last:border-b-0 ${column === "text" ? "min-w-[10rem]" : align(column)}` : "min-w-[7rem] border-b border-line px-3 py-2 align-top"}>
+                  <InlineText inline={cell} ctx={ctx} />
+                  {rate !== null && <span aria-hidden="true" className="mt-1.5 block h-1 min-w-14 rounded-full bg-line"><span className="block h-full rounded-full bg-accent" style={{ width: `${rate}%` }} /></span>}
+                </td>
+              );
+            })}
           </tr>
-        </thead>
-        <tbody>
-          {block.rows.map((row, r) => (
-            <tr key={r} className={ctx.newsTables ? "group" : undefined}>
-              {row.map((cell, c) => {
-                const column = columns[c];
-                const rate = column === "share" ? share(data[r][c]) : null;
-                return (
-                  <td key={c} className={ctx.newsTables ? `border-b border-line px-3 py-2.5 align-top group-last:border-b-0 ${column === "text" ? "min-w-[10rem]" : align(column)}` : "min-w-[7rem] border-b border-line px-3 py-2 align-top"}>
-                    <InlineText inline={cell} ctx={ctx} />
-                    {rate !== null && <span aria-hidden="true" className="mt-1.5 block h-1 min-w-14 rounded-full bg-line"><span className="block h-full rounded-full bg-accent" style={{ width: `${rate}%` }} /></span>}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </table>
+  );
+  return ctx.newsTables ? <NewsTableScroll label={label}>{table}</NewsTableScroll> : (
+    <div data-wiki-table role="region" aria-label={label} tabIndex={0} className="max-w-full overflow-x-auto">{table}</div>
   );
 }
 
