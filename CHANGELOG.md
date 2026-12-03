@@ -651,6 +651,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the loot observations table sorts frequency by its 95% Wilson lower bound while still showing the observed share.
 - Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
 - Addon: the Characters tab keeps each character's professions after logging out; the logout save read an empty profession book and replaced the list.
+- Addon: the Professions view's tracker button reads "Show tracker" or "Hide tracker" for what a click will do, instead of "Tracker" in both states.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.
