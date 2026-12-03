@@ -3,7 +3,7 @@
 -- 1. armory_guild_directory (both the six- and seven-argument forms): a search by the start of a guild name picks its
 --    guilds first and counts only their characters. Before, every call grouped all of armory_characters by guild and
 --    only then applied the name prefix, so a search for two letters cost as much as the whole list. Now a search reads
---    the guilds whose lower(name) falls in the prefix's range (the armory_guilds_name index, text_pattern_ops), then the
+--    the guilds whose lower(name) is like the prefix (the armory_guilds_name index, text_pattern_ops), then the
 --    characters of those guilds only (the covering armory_characters_guild_directory index). A read without a prefix
 --    runs the earlier query unchanged: it lists nearly every guild, so it has to count every character anyway. Each
 --    branch is its own statement in plpgsql, so each gets its own plan. Rows, order, hide rules, the total and the
@@ -14,7 +14,8 @@
 --
 -- Apply after 20261126110000_armory_honest_ranks.sql (merged, not yet applied when this was written): apply that one,
 -- read it back, then this one. Both replace the seven-argument directory, so applying 20261126110000 after this one
--- would put the slower body back. The owner applies both; the site never applies a migration. Safe to apply twice.
+-- would put the slower body back. This one stops with an error, changing nothing, when 20261126110000 is not applied
+-- yet. The owner applies both; the site never applies a migration. Safe to apply twice.
 -- Until this is applied the site reads as before: the ladder falls back to one guild_members call per row.
 set lock_timeout = '3s';
 
@@ -23,6 +24,12 @@ begin
   if to_regclass('public.armory_guilds') is null or to_regclass('public.guild_suppressions') is null
     or to_regclass('public.armory_characters_guild_directory') is null or to_regclass('public.armory_guilds_name') is null then
     raise exception 'Apply 20261117170000_armory_guild_directory.sql first';
+  end if;
+  -- 20261126110000 replaces the seven-argument directory too; applied after this file, it would put the slow body back.
+  if to_regprocedure('public.armory_guild_directory(text,text,smallint,text,integer,integer,integer)') is null
+    or not exists(select 1 from pg_proc where oid = to_regprocedure('public.armory_rank(text,text)')
+      and pg_get_function_result(oid) like '%tied integer%') then
+    raise exception 'Apply 20261126110000_armory_honest_ranks.sql first, read it back, then apply 20261203150000_guilds_find_fast.sql';
   end if;
 end $$;
 
@@ -65,15 +72,16 @@ begin
   end if;
   -- A prefix is a literal of 2 characters or more, as before; anything else finds nothing.
   if char_length(p_prefix)<2 or p_prefix !~ '^[^%_\\]+$' then return; end if;
-  return query
+  -- The same like as before, on lower(name), the indexed expression. EXECUTE plans with the pattern's value, so the
+  -- index serves it as a range (a parameter in a cached plan would not). The pattern is passed as a parameter, never
+  -- spliced into the text, and holds no wildcard or escape (refused above), so it matches exactly the names that start
+  -- with the prefix, whatever characters follow.
+  return query execute $q$
   with guilds as (
-    -- The prefix as a range on lower(name), which the index serves with the prefix as a parameter; chr(1114111) sorts
-    -- after every character, so the range holds every name that starts with it. The like is the rule as before.
     select g.region,g.slug,g.name,g.faction,g.ruleset_id,g.ruleset,g.member_count,g.fetched_at
     from public.armory_guilds g
-    where lower(g.name) ~>=~ lower(p_prefix) and lower(g.name) ~<~ (lower(p_prefix) || chr(1114111))
-      and lower(g.name) like lower(p_prefix)||'%'
-      and (p_region is null or g.region=p_region) and (p_ruleset_id is null or g.ruleset_id=p_ruleset_id) and g.name<>'DELETED'
+    where lower(g.name) like $1
+      and ($2::text is null or g.region=$2) and ($3::smallint is null or g.ruleset_id=$3) and g.name<>'DELETED'
       and not exists(select 1 from public.guild_suppressions s
         where s.guild_key=lower(g.name) and s.realm_key ~ ('(^| )' || g.region || '[0-9]*( |$)'))
   ), read as (
@@ -87,14 +95,15 @@ begin
     select g.region,g.slug,g.name,g.faction,g.ruleset_id,g.ruleset,g.member_count,coalesce(r.members_read,0) as members_read,
       r.average_item_level,coalesce(r.level_60,0) as level_60,greatest(g.fetched_at,r.newest) as fetched_at
     from guilds g left join read r on r.region=g.region and r.guild_slug=g.slug
-    where p_min_read is null or coalesce(r.members_read,0)>=p_min_read
+    where $7::integer is null or coalesce(r.members_read,0)>=$7
   )
   select l.region,l.slug,l.name,l.faction,l.ruleset_id,l.ruleset,l.member_count,l.members_read,l.average_item_level,l.level_60,
     l.fetched_at,(count(*) over())::integer
   from listed l
-  order by case p_sort when 'item_level' then l.average_item_level when 'level_60' then l.level_60 else l.members_read end desc nulls last,
+  order by case $4::text when 'item_level' then l.average_item_level when 'level_60' then l.level_60 else l.members_read end desc nulls last,
     l.members_read desc,l.name,l.region,l.slug
-  limit least(greatest(coalesce(p_limit,50),0),100) offset greatest(coalesce(p_offset,0),0);
+  limit least(greatest(coalesce($5::integer,50),0),100) offset greatest(coalesce($6::integer,0),0)
+  $q$ using lower(p_prefix) || '%', p_region, p_ruleset_id, p_sort, p_limit, p_offset, p_min_read;
 end;
 $$;
 revoke all on function public.armory_guild_directory(text, text, smallint, text, integer, integer, integer) from public, anon, authenticated;
@@ -140,7 +149,7 @@ reset lock_timeout;
 
 -- Readback (every row t):
 --   select to_regprocedure('public.guild_member_counts(text,jsonb)') is not null as ok;
---   select pg_get_functiondef('public.armory_guild_directory(text,text,smallint,text,integer,integer,integer)'::regprocedure) like '%chr(1114111)%' as ok;
+--   select pg_get_functiondef('public.armory_guild_directory(text,text,smallint,text,integer,integer,integer)'::regprocedure) like '%lower(g.name) like $1%' as ok;
 --   select pg_get_functiondef('public.armory_guild_directory(text,text,smallint,text,integer,integer)'::regprocedure) like '%null::integer%' as ok;
 --   select has_function_privilege('service_role','public.guild_member_counts(text,jsonb)','EXECUTE')
 --     and not has_function_privilege('anon','public.guild_member_counts(text,jsonb)','EXECUTE')

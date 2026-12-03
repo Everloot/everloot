@@ -68,6 +68,16 @@ begin
   if exists(select 1 from public.armory_guild_directory('ash',null,null,'members',10,0) where slug='ashfall') then raise exception 'hidden guild listed'; end if;
 end $$;
 
+-- A name with the last Unicode character right after the prefix still starts with it: the like finds it, as before.
+select public.armory_upsert_guild('us',jsonb_build_object('slug','ash-grove','guild_id',46,'name','Ash'||chr(1114111)||' Grove',
+  'faction','Alliance','ruleset_id',1,'ruleset','PvP','member_count',4),'[]');
+do $$
+begin
+  if not exists(select 1 from public.armory_guild_directory('ASh',null,null,'members',10,0) where slug='ash-grove') then raise exception 'last character'; end if;
+  if (select min(total) from public.armory_guild_directory('ASh',null,null,'members',10,0))<>3 then raise exception 'last character total'; end if;
+  if (select min(total) from public.armory_guild_directory('ash'||chr(1114111),null,null,'members',10,0))<>1 then raise exception 'prefix ending in the last character'; end if;
+end $$;
+
 -- guild_member_counts: one row per guild asked for, in order, by guild_members' rules.
 insert into public.players(ruleset,realm,realm_key,name,name_key,race,class,level,guild,last_seen)
 select 'forever','Forever Pioneer',public.link_realm_key('Forever Pioneer'),n,lower(n),'Orc','SHAMAN',20,g,'2026-12-01'
