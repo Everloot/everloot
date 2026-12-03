@@ -1,4 +1,4 @@
-import { agreedDifficulties, bossLabel, bossNameCandidates, confirmedEntrances, instanceBosses, latest, reportedBosses, sharedEncounterNames, tieBossesByName, type InstanceBoss } from "@kb/instances";
+import { agreedDifficulties, bossLabel, bossNameCandidates, confirmedEntrances, instanceBosses, latest, reportedBosses, sharedEncounters, tieBossesByName, type InstanceBoss } from "@kb/instances";
 import type { ClientAchievements } from "@kb/client-achievements";
 import type { ClientEncounter } from "@kb/client-encounters";
 import type { WorldFacts } from "@kb/world-pages";
@@ -266,8 +266,8 @@ export function instanceRows(
     r.confirmed.push({ ...at, installs: e.reporters, lastSeen: e.lastSeen });
   }
   // A boss whose rows name no creature is tied by name to a `bossNames` NPC (tieBossesByName) when one qualifies.
-  const shared = seen.bossNames?.length ? sharedEncounterNames(encounters) : null;
-  for (const [id, list] of instanceBosses(facts.encounters, asOf, RECHECK_SCOPES, facts.entrances)) row(id).bosses = shared ? tieBossesByName(list, seen.bossNames!, shared) : list;
+  const shared = seen.bossNames?.length ? sharedEncounters(encounters) : null;
+  for (const [id, list] of instanceBosses(facts.encounters, asOf, RECHECK_SCOPES, facts.entrances)) row(id).bosses = shared ? tieBossesByName(id, list, seen.bossNames!, shared) : list;
   // A count joins a row the files or 3 installs already give; it never adds an instance of its own.
   for (const [id, counts] of reportedBosses(facts.encounters, RECHECK_SCOPES, facts.entrances)) {
     const r = out.get(id);

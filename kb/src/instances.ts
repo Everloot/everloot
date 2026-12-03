@@ -224,10 +224,10 @@ export function instanceBosses(rows: readonly EncounterRow[], asOf: Date = new D
 }
 
 /**
- * Encounters the game files (DungeonEncounter) name for a group of creatures, not one: a council, a gauntlet or an
- * event. A name tie never applies to them, even when a creature carries the encounter's name. Kept by hand from
- * `web/src/data/game-data/client-encounters.json`: when a new build adds encounters, add each one that is not a single
- * creature (two names joined by "and", a "The ..." group, a council, an event). A test checks every id here still
+ * Encounters fought as a group of creatures, not one: a council, a gauntlet, an event, or a boss with adds or a mount
+ * the loot may come from. A name tie never applies to them, even when a creature carries the encounter's name. Kept by
+ * hand from `web/src/data/game-data/client-encounters.json` (checked against build 71139): add each encounter whose
+ * loot creature differs from, or is more than, the one the encounter's name names. A test checks every id here still
  * carries its name in that file.
  */
 export const GROUP_ENCOUNTERS: ReadonlyMap<number, string> = new Map([
@@ -235,6 +235,10 @@ export const GROUP_ENCOUNTERS: ReadonlyMap<number, string> = new Map([
   [2957, "Jammal'an and Ogom"], [2958, "Morphaz and Hazzas"], [230, "Ring of Law"], [2791, "The Vault"], [243, "The Seven"],
   [788, "Edge of Madness"], [3018, "The Molten Core"], [710, "Silithid Royalty"], [715, "Twin Emperors"],
   [1121, "The Four Horsemen"], [3188, "Reborn Council"], [3144, "Three Little Wolves"], [3168, "Hans and Greta"],
+  // Bosses fought with adds or a mount: Sneed in his shredder, Whitemane with Mograine, Rend on Gyth, Thekal with his
+  // zealots, Majordomo with his guards, Thaddius after Stalagg and Feugen, and Nekrum with Sezz'ziz (one fight in practice).
+  [2742, "Sneed"], [450, "High Inquisitor Whitemane"], [3063, "Warchief Rend Blackhand"], [789, "High Priest Thekal"],
+  [671, "Majordomo Executus"], [1120, "Thaddius"], [598, "Nekrum Gutchewer"], [599, "Shadowpriest Sezz'ziz"],
 ]);
 
 /** The key a name tie compares: case and outer spaces ignored. A straight and a curly apostrophe stay different. */
@@ -248,47 +252,80 @@ export interface NameTieCandidate { npcId: number; name: string }
  * instance: Forever gives no map position inside one, so neither a sighting nor a kill window there carries a map. The
  * rule is strict instead. An NPC qualifies only when 3 installs agree on its name and on the rank boss (elite is not
  * enough), no other agreed NPC has that name, and `lootInstalls` (the installs whose loot windows of it held items) is
- * at least 3.
+ * at least 3. With `nameRankInstalls` (the installs that reported both the agreed name and rank boss), that count must
+ * be at least 3 too, so the name and the rank cannot pass on two disjoint sets of installs.
  */
-export function nameTieCandidates(npcs: ReadonlyMap<number, Pick<AgreedNpc, "npcId" | "name" | "rank">>, lootInstalls: (npcId: number) => number): NameTieCandidate[] {
+export function nameTieCandidates(npcs: ReadonlyMap<number, Pick<AgreedNpc, "npcId" | "name" | "rank">>, lootInstalls: (npcId: number) => number, nameRankInstalls?: (npcId: number, name: string) => number): NameTieCandidate[] {
   const named = new Map<string, number>();
   for (const n of npcs.values()) if (n.name?.trim()) named.set(nameKey(n.name), (named.get(nameKey(n.name)) ?? 0) + 1);
   const out: NameTieCandidate[] = [];
   for (const n of npcs.values()) {
     if (!n.name?.trim() || named.get(nameKey(n.name)) !== 1 || n.rank !== "boss" || lootInstalls(n.npcId) < WORLD_AGREEMENT) continue;
+    if (nameRankInstalls && nameRankInstalls(n.npcId, n.name) < WORLD_AGREEMENT) continue;
     out.push({ npcId: n.npcId, name: n.name });
   }
   return out.sort((a, b) => a.npcId - b.npcId);
 }
 
-/** `nameTieCandidates` over the agreed NPCs of `world`, counting the installs whose loot windows of each held items. */
+/**
+ * `nameTieCandidates` over the agreed NPCs of `world`, counting the installs whose loot windows of each held items.
+ * With the sightings at hand (the stored-views job), the name and rank are also counted from the same installs. The
+ * stored agreed table (`agreedNpcs`, `npcs` empty) keeps no installs, so a read from it checks name and rank apart.
+ */
 export function bossNameCandidates(world: Pick<WorldFacts, "npcs"> & Pick<Partial<WorldFacts>, "recheck" | "agreedNpcs">, loot: Pick<LootTables, "sources">): NameTieCandidate[] {
-  return nameTieCandidates(agreedNpcsOf(world), (npcId) => {
+  const lootInstalls = (npcId: number) => {
     const installs = new Set<string>();
     for (const item of loot.sources.get(`npc:${npcId}`)?.items.values() ?? []) for (const i of item.installs) installs.add(i);
     return installs.size;
-  });
+  };
+  if (!world.npcs.length) return nameTieCandidates(agreedNpcsOf(world), lootInstalls);
+  // Per NPC, per install: the names it reported and whether it reported rank boss.
+  const reports = new Map<number, Map<string, { names: Set<string>; boss: boolean }>>();
+  for (const r of world.npcs) {
+    const install = r.installId.trim();
+    if (!install) continue;
+    const byInstall = reports.get(r.npcId) ?? new Map<string, { names: Set<string>; boss: boolean }>();
+    const own = byInstall.get(install) ?? { names: new Set<string>(), boss: false };
+    own.names.add(r.name);
+    if (r.rank === "boss") own.boss = true;
+    byInstall.set(install, own);
+    reports.set(r.npcId, byInstall);
+  }
+  return nameTieCandidates(agreedNpcsOf(world), lootInstalls, (npcId, name) =>
+    [...(reports.get(npcId)?.values() ?? [])].filter((own) => own.boss && own.names.has(name)).length);
 }
 
-/** The encounter names the game files list in more than one instance; a name cannot say which instance an NPC is in. */
-export function sharedEncounterNames(instances: Readonly<Record<string, readonly { name: string }[]>>): Set<string> {
-  const seen = new Map<string, Set<string>>();
-  for (const [id, list] of Object.entries(instances)) for (const e of list) seen.set(nameKey(e.name), (seen.get(nameKey(e.name)) ?? new Set<string>()).add(id));
-  return new Set([...seen].filter(([, ids]) => ids.size > 1).map(([name]) => name));
+/** The `sharedEncounters` key of one encounter in one instance. */
+export const encounterKey = (instanceMapId: number, encounterId: number) => `${instanceMapId}:${encounterId}`;
+
+/**
+ * The encounters, as `encounterKey`s, whose name the game files list in more than one instance (Balnazzar on maps 329
+ * and 2856): a name cannot say which instance an NPC is in. Keyed by the files' own ids, so a report that spells the
+ * name another way is still excluded.
+ */
+export function sharedEncounters(instances: Readonly<Record<string, readonly { id: number; name: string }[]>>): Set<string> {
+  const seen = new Map<string, { maps: Set<string>; keys: string[] }>();
+  for (const [mapId, list] of Object.entries(instances)) for (const e of list) {
+    const entry = seen.get(nameKey(e.name)) ?? { maps: new Set<string>(), keys: [] };
+    entry.maps.add(mapId);
+    entry.keys.push(encounterKey(Number(mapId), e.id));
+    seen.set(nameKey(e.name), entry);
+  }
+  return new Set([...seen.values()].filter((e) => e.maps.size > 1).flatMap((e) => e.keys));
 }
 
 /**
  * The bosses with no creature 3 installs agree the encounter lists, each tied to the one `nameTieCandidates` NPC
  * whose name is the encounter's agreed name. Forever's ENCOUNTER_END carries no boss units, so the encounter rows list
  * none. No tie when the rows list a creature, agreed or not yet (`npcIdsPending`), the encounter is a group fight
- * (`GROUP_ENCOUNTERS`), or its name is one of `shared` (`sharedEncounterNames`). A tied boss is marked `tiedBy: "name"`.
+ * (`GROUP_ENCOUNTERS`), or it is one of `shared` (`sharedEncounters`). A tied boss is marked `tiedBy: "name"`.
  */
-export function tieBossesByName(bosses: readonly InstanceBoss[], candidates: readonly NameTieCandidate[], shared: ReadonlySet<string> = new Set()): InstanceBoss[] {
+export function tieBossesByName(instanceMapId: number, bosses: readonly InstanceBoss[], candidates: readonly NameTieCandidate[], shared: ReadonlySet<string> = new Set()): InstanceBoss[] {
   if (!candidates.length) return [...bosses];
   const byName = new Map<string, number[]>();
   for (const c of candidates) byName.set(nameKey(c.name), [...(byName.get(nameKey(c.name)) ?? []), c.npcId]);
   return bosses.map((b) => {
-    if (b.npcIds.length || b.npcIdsPending || !b.name?.trim() || GROUP_ENCOUNTERS.has(b.encounterId) || shared.has(nameKey(b.name))) return b;
+    if (b.npcIds.length || b.npcIdsPending || !b.name?.trim() || GROUP_ENCOUNTERS.has(b.encounterId) || shared.has(encounterKey(instanceMapId, b.encounterId))) return b;
     const ids = byName.get(nameKey(b.name)) ?? [];
     return ids.length === 1 ? { ...b, npcIds: [ids[0]!], tiedBy: "name" as const } : b;
   });

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { agreedDifficulties, confirmedEntrances, GROUP_ENCOUNTERS, instanceBosses, instanceFactsFromRecords, nameTieCandidates, reportedBosses, sharedEncounterNames, tieBossesByName } from "../src/instances.js";
+import { agreedDifficulties, bossNameCandidates, confirmedEntrances, GROUP_ENCOUNTERS, instanceBosses, instanceFactsFromRecords, nameTieCandidates, reportedBosses, sharedEncounters, tieBossesByName } from "../src/instances.js";
 import { agreedNpcsOf, worldFactsFromRecords } from "../src/world-pages.js";
 import { objectSightingRowsFromRecords, objectSpawns } from "../src/object-spawns.js";
 
@@ -87,7 +87,7 @@ describe("tieBossesByName", () => {
   const bossesOf = (encounters: object[], npcs: object[], looted: Record<number, number> = {}, shared: ReadonlySet<string> = new Set()) => {
     const bosses = instanceBosses(instanceFactsFromRecords(encounters).encounters, asOf);
     const candidates = nameTieCandidates(agreedNpcsOf(worldFactsFromRecords(npcs)), (npcId) => looted[npcId] ?? 0);
-    return new Map([...bosses].map(([id, list]) => [id, tieBossesByName(list, candidates, shared)]));
+    return new Map([...bosses].map(([id, list]) => [id, tieBossesByName(id, list, candidates, shared)]));
   };
   const untied = (boss: object | undefined) => {
     expect(boss).toMatchObject({ npcIds: [] });
@@ -130,6 +130,11 @@ describe("tieBossesByName", () => {
     expect(GROUP_ENCOUNTERS.has(715)).toBe(true);
   });
 
+  test("Thaddius is a group fight: a qualifying NPC of his name does not tie", () => {
+    expect(GROUP_ENCOUNTERS.has(1120)).toBe(true);
+    untied(bossesOf(killed(533, 1120, "Thaddius"), seen(15928, "Thaddius", DUSTWALLOW, "boss"), { 15928: 3 }).get(533)![0]);
+  });
+
   test("every group encounter is in the bundled client encounters under its name", () => {
     const file = JSON.parse(readFileSync(join(__dirname, "../../web/src/data/game-data/client-encounters.json"), "utf8")) as { instances: Record<string, { id: number; name: string }[]> };
     const names = new Map(Object.values(file.instances).flat().map((e) => [e.id, e.name]));
@@ -137,9 +142,28 @@ describe("tieBossesByName", () => {
   });
 
   test("an encounter name the files list in two instances does not tie", () => {
-    const shared = sharedEncounterNames({ 329: [{ name: "Balnazzar" }], 2856: [{ name: "Balnazzar" }], 249: [{ name: "Onyxia" }] });
-    expect([...shared]).toEqual(["balnazzar"]);
-    untied(bossesOf(killed(329, 3001, "Balnazzar"), seen(10813, "Balnazzar", ORGRIMMAR, "boss"), { 10813: 3 }, shared).get(329)![0]);
+    const shared = sharedEncounters({ 329: [{ id: 478, name: "Balnazzar" }], 2856: [{ id: 3185, name: "Balnazzar" }], 249: [{ id: 1084, name: "Onyxia" }] });
+    expect([...shared].sort()).toEqual(["2856:3185", "329:478"]);
+    untied(bossesOf(killed(329, 478, "Balnazzar"), seen(10813, "Balnazzar", ORGRIMMAR, "boss"), { 10813: 3 }, shared).get(329)![0]);
+  });
+
+  test("the shared-name guard holds whatever spelling the reports use: Balnazar still does not tie 329/478", () => {
+    const file = JSON.parse(readFileSync(join(__dirname, "../../web/src/data/game-data/client-encounters.json"), "utf8")) as { instances: Record<string, { id: number; name: string }[]> };
+    const shared = sharedEncounters(file.instances);
+    expect(shared.has("329:478") && shared.has("2856:3185")).toBe(true);
+    untied(bossesOf(killed(329, 478, "Balnazar"), seen(10813, "Balnazar", ORGRIMMAR, "boss"), { 10813: 3 }, shared).get(329)![0]);
+  });
+
+  test("name and rank from disjoint installs do not tie: 3 name it, 3 others rank it boss", () => {
+    // a, b, c agree the name with no rank; d, e, f report rank boss under names no 3 installs share.
+    const npcs = [...seen(10184, "Onyxia", DUSTWALLOW), ...seen(10184, "Onixia", DUSTWALLOW, "boss", ["d"]),
+      ...seen(10184, "Onyxïa", DUSTWALLOW, "boss", ["e"]), ...seen(10184, "Ониксия", DUSTWALLOW, "boss", ["f"])];
+    const world = worldFactsFromRecords(npcs);
+    expect(agreedNpcsOf(world).get(10184)).toMatchObject({ name: "Onyxia", rank: "boss" });
+    const looted = (installs: string[]) => ({ sources: new Map([["npc:10184", { windows: 3, installs: new Set(installs), first: null, last: null, items: new Map([[17966, { windows: 3, installs: new Set(installs) }]]) }]]) });
+    expect(bossNameCandidates(world, looted(["a", "b", "c"]))).toEqual([]);
+    // The same installs naming it and ranking it boss do tie.
+    expect(bossNameCandidates(worldFactsFromRecords(seen(10184, "Onyxia", DUSTWALLOW, "boss")), looted(["a", "b", "c"]))).toEqual([{ npcId: 10184, name: "Onyxia" }]);
   });
 
   test("a name two agreed NPCs share ties neither", () => {
