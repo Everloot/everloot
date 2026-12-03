@@ -175,8 +175,11 @@ rare, an `object_sighting` for a treasure), so it can make a pin. An NPC pin nee
 map; a treasure's, three installs within one cluster, as below; a dungeon entrance players zoned in from,
 three installs on the same map, and it confirms the entrance the game files place rather than adding a
 second one. A boss is listed for an instance once three installs report its encounter there. When the game names no creature
-for an encounter, its creature is the one three installs looted within two minutes of their own kill of it, more
-installs than any other creature looted then; only that agreed creature is shown, never one install's timing. Instance,
+for an encounter, its creature is inferred from loot timing: each install's kill counts the first creature it
+looted inside the instance within two minutes, and a creature is shown once at least three installs, in at least two
+separate kills (one group's night is one kill), name it, more than name any other and more than half of the
+installs that reported the kill. The boss page stays without a creature when fewer agree, when the votes split,
+when any install's encounter rows list a creature, or when the creature is agreed for another boss. Instance,
 encounter and object names arrive in the player's client language, so each is shown only when three
 installs report the same one; an object's spawn point needs three installs within one cluster (positions closer than 1 on the
 0 to 100 map scale), and a place seen by one or two installs is only counted, never drawn. An object's

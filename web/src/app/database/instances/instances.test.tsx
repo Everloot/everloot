@@ -249,11 +249,12 @@ test("an instance's page lists each boss's loot: the creature's own loot table, 
 });
 
 test("a boss tied to its creature by loot timing lists that creature's loot, as one whose rows list it does", async () => {
-  // SYNTHETIC: the encounter rows list no creature; three installs looted 11517 30 to 90 s after their kills.
-  const facts = instanceFactsFromRecords(INSTALLS.flatMap((installId, i) => [
-    { kind: "encounter", installId, capturedAt: "2026-11-04T20:00:00Z", encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true },
-    { kind: "loot", installId, capturedAt: new Date(Date.parse("2026-11-04T20:00:00Z") + (30 + i * 30) * 1000).toISOString(), sourceNpcId: 11517, lootType: "kill", sourceEvidence: "loot-api", items: [{ itemId: 14149, count: 1 }] },
-  ]));
+  // SYNTHETIC: the encounter rows list no creature; on two nights three installs looted 11517 first, 30 to 90 s after
+  // their kills.
+  const facts = instanceFactsFromRecords(["2026-11-03T20:00:00Z", "2026-11-04T20:00:00Z"].flatMap((night) => INSTALLS.flatMap((installId, i) => [
+    { kind: "encounter", installId, capturedAt: night, encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true },
+    { kind: "loot", installId, capturedAt: new Date(Date.parse(night) + (30 + i * 30) * 1000).toISOString(), sourceNpcId: 11517, lootType: "kill", sourceEvidence: "loot-api", items: [{ itemId: 14149, count: 1 }] },
+  ])));
   expect(facts.timingTies).toEqual([{ instanceMapId: 389, encounterId: 2732, npcId: 11517, installs: 3 }]);
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: facts };
   state.loot = looted(11517, INSTALLS, 2);

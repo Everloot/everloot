@@ -91,11 +91,13 @@ test("a boss 3 installs report: kills, installs, the creature linked, its loot t
 });
 
 test("a boss whose encounter rows list no creature shows the loot of the creature 3 installs looted right after their kills", async () => {
-  // SYNTHETIC: Forever's ENCOUNTER_END lists no creature; each install looted 11517 within a minute of its kill.
-  const facts = instanceFactsFromRecords(INSTALLS.flatMap((installId, i) => [
-    { kind: "encounter", installId, capturedAt: "2026-11-04T20:00:00Z", encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true },
-    { kind: "loot", installId, capturedAt: `2026-11-04T20:00:${String(30 + i * 10)}Z`, sourceNpcId: 11517, lootType: "kill", sourceEvidence: "loot-api", items: [{ itemId: 14149, count: 1 }] },
-  ]));
+  // SYNTHETIC: Forever's ENCOUNTER_END lists no creature; on two nights each install looted 11517 first, within a
+  // minute of its kill.
+  const facts = instanceFactsFromRecords(["2026-11-03", "2026-11-04"].flatMap((day) => INSTALLS.flatMap((installId, i) => [
+    { kind: "encounter", installId, capturedAt: `${day}T20:00:00Z`, encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true },
+    { kind: "loot", installId, capturedAt: `${day}T20:00:${String(30 + i * 10)}Z`, sourceNpcId: 11517, lootType: "kill", sourceEvidence: "loot-api", items: [{ itemId: 14149, count: 1 }] },
+  ])));
+  expect(facts.timingTies).toEqual([{ instanceMapId: 389, encounterId: 2732, npcId: 11517, installs: 3 }]);
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: facts };
   state.loot = new Map([["npc:11517", {
     windows: 3, installs: new Set(INSTALLS), first: "2026-11-04T20:00:30Z", last: "2026-11-04T20:00:50Z",
