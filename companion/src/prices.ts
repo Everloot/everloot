@@ -18,9 +18,18 @@ export const PRICES_ADDON = "EverlootPrices";
 export type PriceRow = [number, number | null, number, number, number, string, number];
 /** The auction houses a realm's prices come from; each is its own market (kb/src/market.ts). */
 export type House = "Alliance" | "Horde" | "Neutral";
+type HistoryPoint = [day: string, unit: number, reporters: number];
 /** Both faction houses are fetched for every realm, so each of the player's characters finds its own house's prices. */
 export const FACTION_HOUSES: readonly House[] = ["Alliance", "Horde"];
-export interface RealmPrices { realm: string; house: House; dataAsOf: string | null; items: PriceRow[] }
+export interface RealmPrices {
+  realm: string;
+  house: House;
+  dataAsOf: string | null;
+  items: PriceRow[];
+  /** Day-over-day change in basis points. Omitted by servers without the full price fields. */
+  dailyChanges?: [itemId: number, basisPoints: number][];
+  history?: [itemId: number, days: HistoryPoint[]][];
+}
 
 const MAX_REALMS = 20;
 const MAX_ROWS = 2000;
@@ -93,16 +102,44 @@ function priceRow(raw: unknown): PriceRow | null {
  */
 export async function fetchRealmPrices(endpoint: string, realm: string, house: House, send: typeof fetch = fetch): Promise<RealmPrices> {
   const where = `${realm} (${house})`;
-  const res = await send(`${endpoint.replace(/\/$/, "")}/api/market/prices?realm=${encodeURIComponent(realm)}&house=${house.toLowerCase()}`);
+  const res = await send(`${endpoint.replace(/\/$/, "")}/api/market/prices?fields=full&history=30&realm=${encodeURIComponent(realm)}&house=${house.toLowerCase()}`);
   if (!res.ok) throw new Error(`market prices for ${where}: HTTP ${res.status}`);
-  const body = (await res.json()) as { ok?: unknown; realm?: unknown; house?: unknown; dataAsOf?: unknown; items?: unknown };
+  const body = (await res.json()) as { ok?: unknown; realm?: unknown; house?: unknown; dataAsOf?: unknown; items?: unknown; fields?: unknown; history?: unknown };
   if (body.ok !== true || !Array.isArray(body.items) || body.house !== house) throw new Error(`market prices for ${where}: unexpected answer`);
+  const items: PriceRow[] = [];
+  const changeIndex = Array.isArray(body.fields) ? body.fields.indexOf("change1d") : -1;
+  const dailyChanges: [number, number][] | undefined = changeIndex >= 7 ? [] : undefined;
+  for (const raw of body.items.slice(0, MAX_ROWS)) {
+    const item = priceRow(raw);
+    if (!item) continue;
+    items.push(item);
+    const change: unknown = raw[changeIndex];
+    if (dailyChanges && typeof change === "number" && change >= -1) {
+      const bp = Math.round(change * 10_000);
+      if (Number.isSafeInteger(bp)) dailyChanges.push([item[0], bp]);
+    }
+  }
+  const priced = new Set(items.map((item) => item[0]));
+  const history: RealmPrices["history"] = Array.isArray(body.history) ? [] : undefined;
+  if (history && Array.isArray(body.history)) {
+    for (const group of body.history.slice(0, 64)) {
+      if (!Array.isArray(group) || !priced.has(group[0]) || !Array.isArray(group[1])) continue;
+      const days: HistoryPoint[] = [];
+      for (const point of group[1].slice(0, 30)) {
+        if (Array.isArray(point) && typeof point[0] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(point[0]) && copper(point[1]) && copper(point[2])) {
+          days.push([point[0], point[1], point[2]]);
+        }
+      }
+      if (days.length) history.push([group[0], days]);
+    }
+  }
   return {
     realm: typeof body.realm === "string" ? body.realm : realm,
     house,
     dataAsOf: typeof body.dataAsOf === "string" ? body.dataAsOf : null,
-    // The site caps a realm at 2,000 rows; the file never carries more however the answer looks.
-    items: body.items.slice(0, MAX_ROWS).map(priceRow).filter((r): r is PriceRow => r !== null),
+    items,
+    ...(dailyChanges ? { dailyChanges } : {}),
+    ...(history ? { history } : {}),
   };
 }
 
@@ -194,8 +231,12 @@ export function renderPricesAddon(realms: RealmPrices[], drops?: DropSources, so
   ].join("\n");
   const rows = realms.map((r) => {
     const data = r.items.map((i) => [i[0], i[1] ?? "", i[2], i[3], i[4], i[5], i[6]].join(",")).join(";");
+    const daily = r.dailyChanges?.map(([id, bp]) => `${id},${bp}`).join(";");
+    const dailyBlock = daily === undefined ? "" : `, ["daily"] = ${luaString(daily)}, ["dailySum"] = ${adler32(daily)}`;
+    const history = r.history?.flatMap(([id, days]) => days.map((day) => `${id},${day.join(",")}`)).join(";");
+    const historyBlock = history === undefined ? "" : `, ["history"] = ${luaString(history)}, ["historySum"] = ${adler32(history)}`;
     return `  [${luaString(priceKey(r.realm, r.house))}] = { ["dataAsOf"] = ${luaString(r.dataAsOf ?? "")}, ` +
-      `["data"] = ${luaString(data)}, ["sum"] = ${adler32(data)} },`;
+      `["data"] = ${luaString(data)}, ["sum"] = ${adler32(data)}${dailyBlock}${historyBlock} },`;
   });
   const blocks: string[] = [];
   if (disenchant) {

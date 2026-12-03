@@ -106,6 +106,9 @@ export const marketPricesResponse = z.object({
     "With fields=full three positions follow. updatedAt: when the scans behind the newest open public day were taken; null once only closed days remain. " +
     "ageDays: calendar days since day. change1d: the newest solid day's market value against the solid day one calendar day before it, (to - from) / from; null without such a pair.",
   ),
+  history: z.array(z.tuple([z.number().int().positive(), z.array(z.tuple([
+    z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.number().int().nonnegative(), z.number().int().nonnegative(),
+  ])).max(30)])).max(64).optional().describe("With history=30, public daily [day, market copper per unit, reporter count] for up to 64 priced items in this house."),
   attribution: attributionSchema,
 }).refine(
   (r) => (r.fields.length === 7 || r.fields.length === 10) && r.items.every((row) => row.length === r.fields.length),
@@ -663,6 +666,7 @@ export const API_ROUTES: readonly ApiRoute[] = [
       { name: "realm", description: "Realm name. Omit it to list realms.", schema: { type: "string", minLength: 2, maxLength: 40 } },
       { name: "house", description: "Alliance, Horde or Neutral (any case). Needs realm. Without it, only scans that recorded no house are read.", schema: { type: "string", enum: ["alliance", "horde", "neutral"] } },
       { name: "items", description: "Comma-separated positive item IDs, at most 100 entries, with a realm. Selected before the row cap; unknown and non-public items are omitted. Repeated IDs are deduplicated; repeated items parameters are rejected.", schema: { type: "string", minLength: 1, maxLength: 1700, pattern: "^[1-9][0-9]*(,[1-9][0-9]*)*$", examples: ["2589,2592"] } },
+      { name: "history", description: "With a realm and house, `30` includes public daily history for up to 64 returned items.", schema: { type: "string", enum: ["30"] } },
       { name: "fields", description: "`full` appends three positions to every row and to `fields`: updatedAt (when the scans behind the newest open public day were taken, or null once only closed days remain), ageDays and change1d (the one-day change of the market value, (to - from) / from, or null without a solid day and the solid day before it). Without it rows are the seven positions readers have always had.", schema: { type: "string", enum: ["full"] } },
     ],
     responses: {
