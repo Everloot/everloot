@@ -180,6 +180,9 @@ test("the tab row lists All, every group with its count opening its list, and Ch
   const thrall = (await render({ q: "thrall" })).match(/<nav aria-label="Result types"[\s\S]*?<\/nav>/)?.[0] ?? "";
   expect(thrall).toContain('href="/players?q=thrall"');
   expect(thrall).toContain('href="/rankings?guild=thrall#guilds"');
+  // A guild name the Rankings search refuses (digits, a hyphen) gets no tab that would open an empty search.
+  const refused = (await render({ q: "ash-2" })).match(/<nav aria-label="Result types"[\s\S]*?<\/nav>/)?.[0] ?? "";
+  expect(refused).not.toContain("/rankings?guild=");
   // Their counts come with the rows the browser asks for, in the tab itself (the Characters tab had none beside "(2)").
   expect(thrall).toMatch(/href="\/players\?q=thrall"[^>]*>Characters<span data-tab-count="characters">/);
   expect(thrall).toMatch(/href="\/rankings\?guild=thrall#guilds"[^>]*>Guilds<span data-tab-count="guilds">/);

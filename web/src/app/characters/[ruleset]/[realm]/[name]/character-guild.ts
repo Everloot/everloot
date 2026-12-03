@@ -1,9 +1,9 @@
 import { CENSUS_RACES } from "@kb/census";
-import { guildSlug, type GuildProgress } from "@kb/guilds";
+import type { GuildProgress } from "@kb/guilds";
 import { memberKey } from "@/lib/guild-alts";
 import { armoryGuildPath } from "@/lib/armory";
-import { armoryGuildOf } from "@/lib/guild-merge";
-import { guildPath, guildsOn, loadGuildPage, type GuildMember } from "@/lib/guilds";
+import { resolveAddonGuild } from "@/lib/guild-merge";
+import { guildPath, guildSegment, guildsOn, loadGuildPage, type GuildMember } from "@/lib/guilds";
 import type { Player } from "@/lib/player-pages";
 import { memberCountLine } from "@/app/guilds/parts";
 
@@ -72,7 +72,7 @@ export async function characterGuild(seen: Player, factsOn: boolean = characterG
   if (!guildsOn() || !seen.guild) return null;
   let loaded: Awaited<ReturnType<typeof loadGuildPage>>;
   try {
-    loaded = await loadGuildPage(guildSlug(seen.realm), guildSlug(seen.guild));
+    loaded = await loadGuildPage(guildSegment(seen.realm), guildSegment(seen.guild));
   } catch {
     return "unreachable";
   }
@@ -91,7 +91,8 @@ export async function characterGuild(seen: Player, factsOn: boolean = characterG
     }
     : null;
   // One page per guild: the armory's, when it has this guild.
-  const armory = await armoryGuildOf(page.summary.realm, page.summary.guildName);
+  const { hidden, armory } = await resolveAddonGuild(page.summary.realm, page.summary.guildName);
+  if (hidden) return null;
   return {
     guildName: page.summary.guildName,
     realm: page.summary.realm,

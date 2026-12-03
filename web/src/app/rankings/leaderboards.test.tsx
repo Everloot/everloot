@@ -36,7 +36,11 @@ vi.mock("@/lib/guilds", async (importOriginal) => ({
   loadGuildData: async () => ({ unreachable: ladder.unreachable }),
   loadLadder: async () => ({ rows: ladder.rows, instance: ladder.rows.length ? { instanceMapId: 409, name: ladder.kind === "raid" ? "Molten Core" : "Deadmines", instanceType: ladder.kind, tier: 1, bosses: [] } : null, instances: [], rulesets: [], realms: [], firsts: [], total: ladder.rows.length, page: 1, pages: 1, query: {} }),
   raidsOpen: () => ladder.open,
+  loadGuildRealms: async () => realmList.list,
+  loadRealmPage: async (slug: string) => realmList.pages[slug] ?? null,
 }));
+/** The realm dropdown's list, and the realm pages the players table answers by slug. */
+const realmList = vi.hoisted(() => ({ list: null as { realm: string; guilds: number; characters: number }[] | null, pages: {} as Record<string, unknown> }));
 
 import RankingsHub, { generateMetadata } from "./page";
 
@@ -62,6 +66,8 @@ beforeEach(() => {
   mem.putGuild(armoryGuild(), [{ characterSlug: armoryCharacter().slug, name: armoryCharacter().name, surname: armoryCharacter().surname, level: 60, classId: 3, raceId: 8, rank: 1 }]);
   holder.store = mem;
   holder.hidden = new Set();
+  realmList.list = null;
+  realmList.pages = {};
   ladder.rows = [];
   ladder.open = false;
   ladder.unreachable = false;
@@ -187,6 +193,23 @@ test("one progression rule: no raid board from agreed kills, and the ladders' st
   // Without the armory there is no character section and no Blizzard credit.
   expect(section(await hub(), "characters")).toBe("");
   expect(await hub()).not.toContain(BLIZZARD_CREDIT);
+});
+
+test("a realm address the dropdown does not list still filters the guild search, page by page", async () => {
+  vi.stubEnv("EVERLOOT_GUILDS", "1");
+  realmList.list = [{ realm: "CAMWOW US1 Realm 3 PvE", guilds: 4, characters: 20 }];
+  const guild = (i: number) => ({ key: `camwow us1 realm 7\u0000guild ${i}`, guildName: `Guild ${String(i).padStart(2, "0")}`, realm: "CAMWOW US1 Realm 7", faction: null, membersSeen: 2, membersPublished: null, kills: 0, latestKillAt: null, lastSeen: null, sources: ["seen"] });
+  realmList.pages = { "camwow-us1-realm-7": { realm: "CAMWOW US1 Realm 7", guilds: Array.from({ length: 51 }, (_, i) => guild(i)), capped: false, dataAsOf: null } };
+  // /guilds/camwow-us1-realm-7?page=2 redirects here: the realm is found though the list does not show it.
+  const first = section(await hub({ realm: "camwow-us1-realm-7" }), "guilds");
+  expect(first).toContain("51 guilds on CAMWOW US1 Realm 7, page 1 of 2.");
+  expect(first).toMatch(/<option value="camwow-us1-realm-7"[^>]*>CAMWOW US1 Realm 7<\/option>/);
+  expect(first).toContain('href="/rankings?realm=camwow-us1-realm-7&amp;page=2#guilds"');
+  const second = section(await hub({ realm: "camwow-us1-realm-7", page: "2" }), "guilds");
+  expect(second).toContain("Guild 50");
+  expect(second).not.toContain("Guild 49");
+  // A realm address that names no realm searches nothing.
+  expect(section(await hub({ realm: "nowhere" }), "guilds")).not.toContain("data-guild-results");
 });
 
 test("unreachable armory storage says so in the boards while the rest of the hub still renders", async () => {

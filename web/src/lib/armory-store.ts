@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { GuildCrest as CrestSchema } from "@kb/armory/crest";
+import { guildNamePrefix } from "@kb/guild-identity";
 import { ARMORY_BOARDS, ARMORY_METRICS, ARMORY_RECHECK_DAYS, armoryNameQuery, namesFromSlug, SEARCH_RULE, type ArmoryMetricKey } from "./armory";
 import { authQuery, StorageError } from "./supabase/server";
 import { ArmoryDetails, type PlayHistoryRankedKey, type ProfileDetails } from "@kb/armory/details";
@@ -373,9 +374,11 @@ export function createMemoryArmoryStore(now: () => Date = () => new Date()): Mem
   const ranked = (metric: ArmoryMetricKey, keep: (c: ArmoryCharacter) => boolean) =>
     [...characters.values()].filter((c) => valueOf(c, metric) !== null && keep(c))
       .sort((a, b) => valueOf(b, metric)! - valueOf(a, metric)! || login(b) - login(a) || a.region.localeCompare(b.region) || a.slug.localeCompare(b.slug));
+  // A guild-name prefix as armory_search_guilds and armory_guild_directory take it: a literal of 2 characters or more,
+  // spaces included ("a team"), never a LIKE wildcard.
   const prefixOf = (prefix: string) => {
     const p = prefix.trim().normalize("NFC").toLowerCase();
-    return SEARCH_RULE.test(p) ? p : null;
+    return (SEARCH_RULE.test(p) || guildNamePrefix(p) === p) && !/[%_\\]/.test(p) ? p : null;
   };
   return {
     putCharacter(c) { if (!hides.has(key(c.region, c.slug))) characters.set(key(c.region, c.slug), c); },

@@ -3,11 +3,11 @@ import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { armoryGuildPath, armoryOn } from "@/lib/armory";
 import { GUILD_HOME, guildSubmitHref } from "@/lib/armory-guilds";
-import { armoryGuildOf, armoryKeyOf } from "@/lib/guild-merge";
+import { armoryKeyOf, resolveAddonGuild } from "@/lib/guild-merge";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Card, Container, PageHeader } from "@/components/ui";
 import { dataAgeLabel } from "@/lib/data-age";
-import { factionLabel, guildPath, guildsOn, hideGuildPath, loadGuildPage } from "@/lib/guilds";
+import { factionLabel, guildPath, guildSegment, guildsOn, hideGuildPath, loadGuildPage } from "@/lib/guilds";
 import { pageMetadata } from "@/lib/seo";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import AddonSections from "../../addon-sections";
@@ -15,8 +15,10 @@ import { decodeSlug, guildRobots, link, memberCountLine } from "../../parts";
 
 /**
  * An addon guild's address. The one guild page is the armory's (docs/design/specs/2026-12-03-guilds-one-home.md):
- * when the armory has read this guild the address redirects there for good. A guild only the addon knows gets the
- * same page shell here: its name and realm, "Not read from Blizzard yet", and the addon's sections.
+ * when the armory has read this guild, and no addon guild on another realm matches it too, the address redirects
+ * there for good. A guild only the addon knows gets the same page shell here: its name and realm, "Not read from
+ * Blizzard yet", and the addon's sections. An older address (guildSlug, accents dropped) that names one guild
+ * redirects to the guild's lossless one (guildSegment). A hide on the guild's identity is a 404.
  */
 export const dynamic = "force-dynamic";
 
@@ -57,8 +59,12 @@ export default async function GuildPage(props: Params) {
     );
   }
   const { summary } = loaded.page;
-  const armory = await armoryGuildOf(summary.realm, summary.guildName);
+  const { hidden, armory } = await resolveAddonGuild(summary.realm, summary.guildName);
+  if (hidden) notFound();
   if (armory) permanentRedirect(armoryGuildPath(armory.region, armory.slug));
+  if (realm.normalize("NFC").toLowerCase() !== guildSegment(summary.realm) || name.normalize("NFC").toLowerCase() !== guildSegment(summary.guildName)) {
+    permanentRedirect(guildPath(summary.realm, summary.guildName));
+  }
   const faction = factionLabel(summary.faction);
   const memberCount = memberCountLine(loaded.board, loaded.members.length);
   const key = armoryOn() ? armoryKeyOf(summary.realm, summary.guildName) : null;

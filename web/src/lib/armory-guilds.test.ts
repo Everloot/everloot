@@ -45,6 +45,13 @@ describe("guild hides on armory guilds", () => {
     expect(armoryGuildHidden(hidden, "us", "Ash Pactum")).toBe(false);
     expect(armoryGuildHidden(new Set([guildHideKey("Forever Pioneer", "Ash Pact")]), "us", "Ash Pact")).toBe(false);
   });
+
+  test("a hide covers the guild's other spelling: one slug is one guild, in both directions", () => {
+    // The addon's "Ember Watch" hidden: Blizzard's "Ember-Watch" (slug ember-watch) goes too, and the reverse.
+    expect(armoryGuildHidden(new Set([guildHideKey("CAMWOW US1 Realm 3 PvE", "Ember Watch")]), "us", "Ember-Watch", "ember-watch")).toBe(true);
+    expect(armoryGuildHidden(new Set([guildHideKey("CAMWOW US1 Realm 3 PvE", "Ember-Watch")]), "us", "Ember Watch", "ember-watch")).toBe(true);
+    expect(armoryGuildHidden(new Set([guildHideKey("CAMWOW US1 Realm 3 PvE", "Ember Watchers")]), "us", "Ember-Watch", "ember-watch")).toBe(false);
+  });
 });
 
 describe("the directory", () => {

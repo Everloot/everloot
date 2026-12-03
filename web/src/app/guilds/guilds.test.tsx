@@ -492,7 +492,8 @@ test("a realm address redirects to the realm filter on the guild search, without
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   const read = vi.spyOn(holder.store!, "realmGuilds");
   await expect(realmPage("forever-pioneer")).rejects.toThrow("NEXT_REDIRECT 308 /rankings?realm=forever-pioneer#guilds");
-  await expect(realmPage("Forever-Pioneer", { page: "2" })).rejects.toThrow("NEXT_REDIRECT 308 /rankings?realm=forever-pioneer#guilds");
+  // The realm list's page carries over, so the 51st guild of a realm is still one link away.
+  await expect(realmPage("Forever-Pioneer", { page: "2" })).rejects.toThrow("NEXT_REDIRECT 308 /rankings?realm=forever-pioneer&page=2#guilds");
   expect(read).not.toHaveBeenCalled();
   const { generateMetadata } = await import("./[slug]/page");
   expect((await generateMetadata({ params: Promise.resolve({ slug: "forever-pioneer" }), searchParams: Promise.resolve({}) })).robots).toEqual({ index: false, follow: false });
@@ -510,4 +511,54 @@ test("with the armory on, an addon-only guild page links a read of the guild in 
   expect(html).toContain("Not read from Blizzard yet");
   expect(html).toContain('href="/armory/guilds/submit?region=us&amp;name=Glizzy+Gang"');
   expect(html).toContain('href="/rankings#guilds"');
+});
+
+test("an accented addon-only guild links to a lossless address, which opens its page", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  await holder.store!.upsert([{ name: "Mirel", realm: "Forever Pioneer", race: "Human", class: "MAGE", level: 40, guild: "Élan", seen: "2026-10-23" }]);
+  const { guildPath } = await import("@/lib/guilds");
+  // The older slug dropped the accent ("/lan"), which named no guild.
+  expect(guildPath("Forever Pioneer", "Élan")).toBe("/guilds/forever-pioneer/%C3%A9lan");
+  expect(await guildPage("forever-pioneer", "%C3%A9lan")).toContain("Élan");
+  // Hyphens and spaces stay apart: "Ember Watch" and "Ember-Watch" are two addresses.
+  expect(guildPath("Forever Pioneer", "Ember Watch")).toBe("/guilds/forever-pioneer/ember-watch");
+  expect(guildPath("Forever Pioneer", "Ember-Watch")).toBe("/guilds/forever-pioneer/ember--watch");
+});
+
+test("an older guild address redirects to the lossless one while it names one guild; two realms that slug alike name neither", async () => {
+  on();
+  const pair = (realm: string, guildName: string, encounterId: number) => ["x1", "x2"].map((installId) => ({ ...kill(installId, guildName, encounterId, "Lucifron", "2026-10-22T20:00:00Z"), realm, eventId: `${installId}:${realm}:${guildName}` }));
+  holder.records = [...world, ...memberKills, ...pair("Forever Pioneer", "Ash'ka", 663), ...pair("Réve", "Ember", 663), ...pair("Rève", "Ember", 663)];
+  // guildSlug dropped the apostrophe: "ashka" still finds Ash'ka, and says where it lives now.
+  await expect(guildPage("forever-pioneer", "ashka")).rejects.toThrow("NEXT_REDIRECT 308 /guilds/forever-pioneer/ash'ka");
+  expect(await guildPage("forever-pioneer", "ash'ka")).toContain("Ash&#x27;ka");
+  // "r-ve" was both realms' slug: it names neither now; each realm has its own address.
+  await expect(guildPage("r-ve", "ember")).rejects.toThrow("NEXT_NOT_FOUND");
+  expect(await guildPage(encodeURIComponent("réve"), "ember")).toContain("guild on Réve");
+  expect(await guildPage(encodeURIComponent("rève"), "ember")).toContain("guild on Rève");
+});
+
+test("a hide on one spelling covers the guild's other spelling: the addon page is a 404", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  await holder.store!.upsert([{ name: "Mirel", realm: "Forever Pioneer", race: "Human", class: "MAGE", level: 40, guild: "Ember Watch", seen: "2026-10-23" }]);
+  expect(await guildPage("forever-pioneer", "ember-watch")).toContain("Ember Watch");
+  // Blizzard's spelling of the guild hidden: the addon's spelling of it goes too.
+  await holder.store!.suppressGuild("Forever Pioneer", "Ember-Watch");
+  await expect(guildPage("forever-pioneer", "ember-watch")).rejects.toThrow("NEXT_NOT_FOUND");
+});
+
+test("an addon guild page redirects to the armory guild only when no addon guild on another realm matches it too", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  const { armoryGuild } = await import("@/lib/armory.fixture");
+  directory.armory.set("us/ember", armoryGuild({ region: "us", slug: "ember", name: "Ember", rulesetId: 2, ruleset: "Normal" }));
+  await holder.store!.upsert([{ name: "Mirel", realm: "CAMWOW US1 Realm 3 PvE", race: "Human", class: "MAGE", level: 40, guild: "Ember", seen: "2026-10-23" }]);
+  await expect(guildPage("camwow-us1-realm-3-pve", "ember")).rejects.toThrow("NEXT_REDIRECT 308 /armory/us/guilds/ember");
+  // A second US PvE realm with an "Ember": which one Blizzard's guild is cannot be told, so neither page redirects.
+  await holder.store!.upsert([{ name: "Arden", realm: "CAMWOW US1 Realm 5 PvE", race: "Human", class: "MAGE", level: 40, guild: "Ember", seen: "2026-10-23" }]);
+  expect(await guildPage("camwow-us1-realm-3-pve", "ember")).toContain("Not read from Blizzard yet");
+  expect(await guildPage("camwow-us1-realm-5-pve", "ember")).toContain("Not read from Blizzard yet");
 });

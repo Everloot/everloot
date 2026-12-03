@@ -50,6 +50,11 @@ describe("the armory guild an addon guild is", () => {
     expect(armoryKeyOf("Busy KR1 Realm", "Fatal")).toBeNull();
     expect(armoryKeyOf("CAMWOW US1 Realm 5 Hardcore", "Fatal")).toBeNull();
     expect(armoryKeyOf("CAMWOW US1 Realm 3 PvE", "!!")).toBeNull();
+    // A realm whose name says two regions or two rulesets is no armory realm: no guess between them.
+    expect(armoryKeyOf("CAMWOW US1 EU2 Realm PvE PvP", "Fatal")).toBeNull();
+    expect(armoryKeyOf("CAMWOW US1 EU2 Realm 3 PvE", "Fatal")).toBeNull();
+    expect(armoryKeyOf("CAMWOW US1 Realm PvE PvP", "Fatal")).toBeNull();
+    expect(armoryKeyOf("CAMWOW US1 Realm 9 RP PvP", "Fatal")).toEqual({ region: "us", slug: "fatal", rulesetId: 15 });
   });
 
   test("matches a stored armory guild on region, slug and ruleset", async () => {
@@ -147,6 +152,115 @@ describe("the one guild search", () => {
   test("nothing to search reads nothing", async () => {
     const { findGuilds } = await import("./guild-merge");
     holder.store = null;
-    expect(await findGuilds(null, null)).toEqual({ rows: [], armorySearched: false, partial: false });
+    expect(await findGuilds(null, null)).toEqual({ rows: [], total: 0, page: 1, armorySearched: false, partial: false });
+  });
+});
+
+describe("hides apply to the one identity", () => {
+  beforeEach(() => {
+    vi.stubEnv("EVERLOOT_GUILDS", "1");
+    mem.putGuild(armoryGuild({ region: "us", slug: "ember-watch", name: "Ember-Watch", rulesetId: 2, ruleset: "Normal" }), []);
+    addon.results = [summary("CAMWOW US1 Realm 3 PvE", "Ember Watch")];
+  });
+
+  test("the two spellings join as one row", async () => {
+    const { findGuilds, foundGuildPath } = await import("./guild-merge");
+    const rows = (await findGuilds("ember", null)).rows;
+    expect(rows.map((r) => [r.name, foundGuildPath(r), r.addon.length])).toEqual([["Ember-Watch", "/armory/us/guilds/ember-watch", 1]]);
+  });
+
+  test("hiding the addon's spelling hides Blizzard's row and page", async () => {
+    const { findGuilds, resolveAddonGuild } = await import("./guild-merge");
+    const { armoryGuildHidden } = await import("./armory-guilds");
+    await playerStore().suppressGuild("CAMWOW US1 Realm 3 PvE", "Ember Watch");
+    expect((await findGuilds("ember", null)).rows).toEqual([]);
+    expect(armoryGuildHidden(await playerStore().hiddenGuilds(), "us", "Ember-Watch", "ember-watch")).toBe(true);
+    expect(await resolveAddonGuild("CAMWOW US1 Realm 3 PvE", "Ember Watch")).toEqual({ hidden: true, armory: null });
+  });
+
+  test("hiding Blizzard's spelling hides the addon's row and page, on any realm that resolves to it", async () => {
+    const { findGuilds, resolveAddonGuild } = await import("./guild-merge");
+    await playerStore().suppressGuild("CAMWOW US1 Realm 3 PvE", "Ember-Watch");
+    expect((await findGuilds("ember", null)).rows).toEqual([]);
+    expect((await resolveAddonGuild("CAMWOW US1 Realm 3 PvE", "Ember Watch")).hidden).toBe(true);
+    expect((await resolveAddonGuild("CAMWOW US1 Realm 5 PvE", "Ember Watch")).hidden).toBe(true);
+    // Another region's guild of that name is another guild.
+    expect((await resolveAddonGuild("CAMWOW EU1 Realm 5 PvE", "Ember Watch")).hidden).toBe(false);
+  });
+
+  test("an unreadable hide list lists nothing", async () => {
+    const { findGuilds } = await import("./guild-merge");
+    vi.spyOn(playerStore(), "hiddenGuilds").mockRejectedValue(new Error("down"));
+    expect(await findGuilds("ember", null)).toMatchObject({ rows: [], partial: true });
+  });
+});
+
+describe("every search the rule takes finds its guilds", () => {
+  beforeEach(() => { vi.stubEnv("EVERLOOT_GUILDS", "1"); });
+
+  test("a one-letter first word: A Team", async () => {
+    const { findGuilds } = await import("./guild-merge");
+    mem.putGuild(armoryGuild({ region: "us", slug: "a-team", name: "A Team", rulesetId: 2, ruleset: "Normal" }), []);
+    expect((await findGuilds("a team", null)).rows.map((r) => r.name)).toEqual(["A Team"]);
+    expect((await findGuilds("a team", "CAMWOW US1 Realm 3 PvE")).rows.map((r) => r.name)).toEqual(["A Team"]);
+  });
+
+  test("the whole prefix before the limit: The Zebras behind more than a hundred The A... guilds", async () => {
+    const { findGuilds } = await import("./guild-merge");
+    for (let i = 0; i < 120; i++) mem.putGuild(armoryGuild({ region: "us", slug: `the-a${i}`, name: `The A${String.fromCharCode(97 + (i % 26))}${i}`, rulesetId: 2, ruleset: "Normal" }), []);
+    mem.putGuild(armoryGuild({ region: "us", slug: "the-zebras", name: "The Zebras", rulesetId: 2, ruleset: "Normal" }), []);
+    expect((await findGuilds("the zebras", null)).rows.map((r) => r.name)).toEqual(["The Zebras"]);
+    expect((await findGuilds("the zebras", "CAMWOW US1 Realm 3 PvE")).rows.map((r) => r.name)).toEqual(["The Zebras"]);
+  });
+
+  test("a realm reads that realm's addon guilds, not the first 25 of every realm", async () => {
+    const { findGuilds } = await import("./guild-merge");
+    addon.results = Array.from({ length: 25 }, (_, i) => summary("CAMWOW US1 Realm 4 PvP", `Fable ${i}`));
+    addon.realm = [summary("CAMWOW US1 Realm 3 PvE", "Fable Keepers")];
+    expect((await findGuilds("fable", "CAMWOW US1 Realm 3 PvE")).rows.map((r) => r.name)).toEqual(["Fable Keepers"]);
+  });
+
+  test("a realm's list is paged: the 51st guild is on page 2", async () => {
+    const { findGuilds, GUILD_FIND_PAGE } = await import("./guild-merge");
+    addon.realm = Array.from({ length: 51 }, (_, i) => summary("CAMWOW US1 Realm 3 PvE", `Guild ${String(i).padStart(2, "0")}`));
+    const first = await findGuilds(null, "CAMWOW US1 Realm 3 PvE");
+    expect(first).toMatchObject({ total: 51, page: 1 });
+    expect(first.rows).toHaveLength(GUILD_FIND_PAGE);
+    const second = await findGuilds(null, "CAMWOW US1 Realm 3 PvE", 2);
+    expect(second.rows.map((r) => r.name)).toEqual(["Guild 50"]);
+    expect((await findGuilds(null, "CAMWOW US1 Realm 3 PvE", 9)).page).toBe(2);
+  });
+
+  test("an addon-only accented guild links to its own lossless page", async () => {
+    const { findGuilds, foundGuildPath } = await import("./guild-merge");
+    addon.results = [summary("CAMWOW US1 Realm 3 PvE", "Élan")];
+    expect((await findGuilds("él", null)).rows.map(foundGuildPath)).toEqual(["/guilds/camwow-us1-realm-3-pve/%C3%A9lan"]);
+  });
+});
+
+describe("an ambiguous match attaches nothing and redirects nothing", () => {
+  beforeEach(() => {
+    vi.stubEnv("EVERLOOT_GUILDS", "1");
+    mem.putGuild(armoryGuild({ region: "us", slug: "ember", name: "Ember", rulesetId: 2, ruleset: "Normal" }), []);
+  });
+
+  test("one realm's Ember joins Blizzard's Ember, and the addon page resolves to it", async () => {
+    const { findGuilds, resolveAddonGuild } = await import("./guild-merge");
+    addon.results = [summary("CAMWOW US1 Realm 3 PvE", "Ember")];
+    expect((await findGuilds("ember", null)).rows.map((r) => [r.name, r.armory?.slug ?? null, r.addon.length])).toEqual([["Ember", "ember", 1]]);
+    expect((await resolveAddonGuild("CAMWOW US1 Realm 3 PvE", "Ember")).armory).toMatchObject({ slug: "ember" });
+  });
+
+  test("two US PvE realms' Embers: Blizzard's row carries no addon data, each addon guild keeps its own row and page", async () => {
+    const { addonGuildOf, findGuilds, resolveAddonGuild } = await import("./guild-merge");
+    addon.results = [summary("CAMWOW US1 Realm 3 PvE", "Ember"), summary("CAMWOW US1 Realm 5 PvE", "Ember")];
+    const rows = (await findGuilds("ember", null)).rows;
+    expect(rows.map((r) => [r.armory?.slug ?? null, r.addon.map((a) => a.realm)])).toEqual([
+      [null, ["CAMWOW US1 Realm 3 PvE"]],
+      [null, ["CAMWOW US1 Realm 5 PvE"]],
+      ["ember", []],
+    ]);
+    expect(await resolveAddonGuild("CAMWOW US1 Realm 3 PvE", "Ember")).toEqual({ hidden: false, armory: null });
+    expect(await addonGuildOf(armoryGuild({ region: "us", slug: "ember", name: "Ember", rulesetId: 2 }))).toBeNull();
   });
 });

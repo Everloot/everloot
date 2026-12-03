@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { armoryMatch, guildNamePrefix, joinGuilds, nameStartsWith, type ArmoryKey } from "../src/guild-identity.js";
+import { armoryMatch, guildNamePrefix, joinGuilds, nameStartsWith, onlyRealm, type ArmoryKey } from "../src/guild-identity.js";
 
 /** A stand-in for the site's realm map: "US1 ... PvE" is US Normal (2), "US1 ... PvP" is US PvP (1). */
 const keyOf = (realm: string, guildName: string): ArmoryKey | null => {
@@ -46,6 +46,25 @@ describe("joinGuilds", () => {
     const rows = joinGuilds([armory("eu", "glizzy-gang", "Glizzy Gang")], [addon("CAMWOW US1 Realm 3 PvE", "Glizzy Gang"), addon("Olympus", "Glizzy Gang")], keyOf);
     expect(rows.filter((r) => r.armory === null)).toHaveLength(2);
     expect(rows.find((r) => r.armory)?.addon).toEqual([]);
+  });
+
+  test("addon guilds on two realms that match one armory guild are ambiguous: none joins it", () => {
+    const rows = joinGuilds([armory("us", "ember", "Ember")], [addon("CAMWOW US1 Realm 3 PvE", "Ember"), addon("CAMWOW US1 Realm 5 PvE", "Ember")], keyOf);
+    expect(rows.map((r) => [r.id, r.addon.map((a) => a.realm)])).toEqual([
+      ["camwow us1 realm 3 pve\u0000ember", ["CAMWOW US1 Realm 3 PvE"]],
+      ["camwow us1 realm 5 pve\u0000ember", ["CAMWOW US1 Realm 5 PvE"]],
+      ["us/ember", []],
+    ]);
+    // Two spellings on one realm are still one guild, and both join.
+    const one = joinGuilds([armory("us", "ember-watch", "Ember-Watch")], [addon("CAMWOW US1 Realm 3 PvE", "Ember Watch"), addon("CAMWOW US1 Realm 3 PvE", "Ember-Watch")], keyOf);
+    expect(one).toHaveLength(1);
+    expect(one[0]!.addon).toHaveLength(2);
+  });
+
+  test("onlyRealm names the one realm of the matches, or null for none or two", () => {
+    expect(onlyRealm([addon("CAMWOW US1 Realm 3 PvE", "Ember"), addon("camwow us1 realm 3 pve", "Ember")])).toBe("CAMWOW US1 Realm 3 PvE");
+    expect(onlyRealm([addon("CAMWOW US1 Realm 3 PvE", "Ember"), addon("CAMWOW US1 Realm 5 PvE", "Ember")])).toBeNull();
+    expect(onlyRealm([])).toBeNull();
   });
 
   test("a renamed guild does not join: the armory has the new name, the addon the old", () => {

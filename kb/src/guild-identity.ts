@@ -32,7 +32,9 @@ export function armoryMatch(key: ArmoryKey | null, armory: Pick<ArmoryGuildRef, 
 
 /**
  * One row per guild from both lists, by name then id. Each addon guild joins the armory guild its key matches; the
- * rest stay addon-only. An armory guild never splits: two addon spellings of one guild both join it.
+ * rest stay addon-only. An armory guild never splits: two addon spellings of one guild on one realm both join it.
+ * Addon guilds on two different realms that match one armory guild ("Ember" on two US PvE realms) are ambiguous:
+ * none of them joins it, each stays addon-only, and the armory row carries no addon data.
  */
 export function joinGuilds<A extends ArmoryGuildRef, D extends AddonGuildRef>(
   armory: readonly A[], addon: readonly D[], keyOf: (realm: string, guildName: string) => ArmoryKey | null,
@@ -43,14 +45,34 @@ export function joinGuilds<A extends ArmoryGuildRef, D extends AddonGuildRef>(
     if (!byId.has(id)) byId.set(id, { id, name: a.name, armory: a, addon: [] });
   }
   const alone = new Map<string, { id: string; name: string; armory: null; addon: [D] }>();
+  const stayAlone = (d: D) => {
+    const id = guildKey(d.realm, d.guildName);
+    if (!alone.has(id)) alone.set(id, { id, name: d.guildName.trim(), armory: null, addon: [d] });
+  };
   for (const d of addon) {
     const key = keyOf(d.realm, d.guildName);
     const joined = key ? byId.get(`${key.region}/${key.slug}`) : undefined;
-    if (joined && armoryMatch(key, joined.armory)) { joined.addon.push(d); continue; }
-    const id = guildKey(d.realm, d.guildName);
-    if (!alone.has(id)) alone.set(id, { id, name: d.guildName.trim(), armory: null, addon: [d] });
+    if (joined && armoryMatch(key, joined.armory)) joined.addon.push(d);
+    else stayAlone(d);
+  }
+  for (const joined of byId.values()) {
+    if (joined.addon.length === 0 || onlyRealm(joined.addon) !== null) continue;
+    joined.addon.forEach(stayAlone);
+    joined.addon = [];
   }
   return [...byId.values(), ...alone.values()].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.id.localeCompare(b.id));
+}
+
+/** A realm as the guild key compares it: two spellings of one realm are one realm. */
+const realmKeyOf = (realm: string): string => guildKey(realm, "");
+
+/**
+ * The one realm among addon guilds that match an armory guild, or null when they sit on two or more realms (or there
+ * are none). Attach addon data or redirect an addon page only when this names a realm.
+ */
+export function onlyRealm(matches: readonly AddonGuildRef[]): string | null {
+  const realms = new Set(matches.map((d) => realmKeyOf(d.realm)));
+  return realms.size === 1 ? matches[0]!.realm : null;
 }
 
 /**

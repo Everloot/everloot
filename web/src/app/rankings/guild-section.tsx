@@ -1,12 +1,12 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
-import { Card, DataTable, Field, SectionHeading, type Column } from "@/components/ui";
+import { Card, DataTable, Field, Pager, SectionHeading, type Column } from "@/components/ui";
 import { FAMILIES } from "@/data/families";
 import { regionLabel } from "@/lib/armory";
-import { GUILD_HOME } from "@/lib/armory-guilds";
-import { foundGuildPath, GUILD_FIND_LIMIT, type FoundGuild, type GuildFind } from "@/lib/guild-merge";
-import { factionLabel, LADDER_LINE } from "@/lib/guilds";
-import { realmSlugOf, type GuildRealm } from "@/lib/player-store";
+import { GUILD_HOME, guildSearchHref } from "@/lib/armory-guilds";
+import { foundGuildPath, GUILD_FIND_PAGE, type FoundGuild, type GuildFind } from "@/lib/guild-merge";
+import { factionLabel, guildSegment, LADDER_LINE } from "@/lib/guilds";
+import type { GuildRealm } from "@/lib/player-store";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { link, number } from "../guilds/parts";
 
@@ -56,15 +56,18 @@ function Results({ search }: { search: GuildSearchView }) {
   const subject = text.trim() ? `starting with “${text.trim()}”` : "";
   const on = realm ? `on ${realm.realm}` : "";
   const caption = ["Guilds", subject, on].filter(Boolean).join(" ");
+  const pages = Math.ceil(find.total / GUILD_FIND_PAGE);
+  const href = (page: number) => guildSearchHref({ guild: text, realm: realm ? guildSegment(realm.realm) : null, page });
   return (
     <div data-guild-results className="space-y-2">
       <p role="status" className="text-sm text-fg-2">
-        {find.rows.length === 0
+        {find.total === 0
           ? `No guild ${[subject, on].filter(Boolean).join(" ")} yet.`
-          : `${number(find.rows.length)} ${find.rows.length === 1 ? "guild" : "guilds"} ${[subject, on].filter(Boolean).join(" ")}${find.rows.length >= GUILD_FIND_LIMIT ? `, the first ${GUILD_FIND_LIMIT}` : ""}.`}
+          : `${number(find.total)} ${find.total === 1 ? "guild" : "guilds"} ${[subject, on].filter(Boolean).join(" ")}${pages > 1 ? `, page ${find.page} of ${pages}` : ""}.`}
         {find.partial && ` ${STORAGE_UNREACHABLE}`}
       </p>
       {find.rows.length > 0 && <DataTable dense caption={caption} columns={columns(find.armorySearched)} rows={find.rows} rowKey={(g) => g.id} meta={meta(find.armorySearched)} />}
+      <Pager label="Guild search pages" page={find.page} pages={pages} href={href} nofollow />
     </div>
   );
 }
@@ -80,9 +83,13 @@ export default function GuildSection({ search, realms, boards, laddersOpen }: { 
         {realms && realms.length > 0 && (
           <div className="space-y-1">
             <label htmlFor="guild-realm" className="text-sm text-fg">Realm</label>
-            <select id="guild-realm" name="realm" defaultValue={search.realm ? realmSlugOf(search.realm.realm) : ""} className="w-full min-h-11 rounded-control border border-edge bg-canvas px-3 text-fg sm:w-56">
+            <select id="guild-realm" name="realm" defaultValue={search.realm ? guildSegment(search.realm.realm) : ""} className="w-full min-h-11 rounded-control border border-edge bg-canvas px-3 text-fg sm:w-56">
               <option value="">Every realm</option>
-              {realms.map((r) => <option key={r.realm} value={realmSlugOf(r.realm)}>{`${r.realm} (${number(r.guilds)})`}</option>)}
+              {/* A realm the address named that the list does not show (an older realm address) stays selected. */}
+              {search.realm && !realms.some((r) => guildSegment(r.realm) === guildSegment(search.realm!.realm)) && (
+                <option value={guildSegment(search.realm.realm)}>{search.realm.realm}</option>
+              )}
+              {realms.map((r) => <option key={r.realm} value={guildSegment(r.realm)}>{`${r.realm} (${number(r.guilds)})`}</option>)}
             </select>
           </div>
         )}

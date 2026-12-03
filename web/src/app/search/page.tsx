@@ -15,6 +15,7 @@ import { shownItemIcons } from "@/lib/item-icons";
 import { computeRollups, loadWorldFacts } from "@/lib/rollup-compute";
 import { npcRows, publicQuests, SIDE_LABEL, type NpcRow, type QuestRow } from "@/lib/world-lists";
 import { guildSearchPrefix, guildsOn } from "@/lib/guilds";
+import { guildNamePrefix } from "@kb/guild-identity";
 import { playerPagesOn, searchPrefix } from "@/lib/player-pages";
 import PeopleResults, { PeopleTabCount } from "./PeopleResults";
 import PendingResults from "./PendingResults";
@@ -174,7 +175,8 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
       current: false,
     })),
     ...(characters ? [{ label: <>Characters<PeopleTabCount q={q} kind="characters" /></>, href: `/players?q=${encodeURIComponent(q)}`, current: false }] : []),
-    ...(guilds ? [{ label: <>Guilds<PeopleTabCount q={q} kind="guilds" /></>, href: `/rankings?guild=${encodeURIComponent(q)}#guilds`, current: false }] : []),
+    // The tab opens the guild search on Rankings, so it shows only for text that search runs (guildNamePrefix).
+    ...(guilds && guildNamePrefix(q) ? [{ label: <>Guilds<PeopleTabCount q={q} kind="guilds" /></>, href: `/rankings?guild=${encodeURIComponent(q)}#guilds`, current: false }] : []),
   ] : null;
   const archive = (g: SearchGroup) => g.type === "lore" || g.type === "tool" || g.type === "doc";
   let split = groups?.length ?? 0;

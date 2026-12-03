@@ -119,6 +119,10 @@ test("the guild ladder shows the newest ladder's top rows, linked to each guild"
   expect(block).toContain('href="/guilds/nightslayer/merthy"');
   expect(block).toContain(">8/8<");
   expect(block).toContain('href="/rankings#guilds"');
+  // The panel says how it counts, which is not how the Rankings board does; before any kill too.
+  expect(block).toContain("A kill counts when two members&#x27; addons report it; the Rankings board counts linked characters instead.");
+  live.ladder = { instance: null, rows: [], total: 0, raidsOpen: false };
+  expect(panel(await render(), "live-ladder")).toContain("A kill counts when two members&#x27; addons report it");
 });
 
 test("before anyone has an agreed kill, the ladder says when ladders start; once raids open, what starts them", async () => {
@@ -248,7 +252,7 @@ test("what's new counts posts the way /changes folds them: a twin on the other f
 test("round 5 copy: the panel notes say what each counts, the week names its window against /census, and no pending line", async () => {
   live.ladder = { instance: null, rows: [], total: 0, raidsOpen: false };
   const html = await render();
-  expect(panel(html, "live-ladder")).toContain("Built from boss kills that two members&#x27; addons report.");
+  expect(panel(html, "live-ladder")).toContain("A kill counts when two members&#x27; addons report it; the Rankings board counts linked characters instead.");
   expect(panel(html, "live-ladder")).not.toContain("From kills two members");
   expect(panel(html, "live-newest")).toContain("Just confirmed by three installs.");
   const week = panel(html, "live-week");

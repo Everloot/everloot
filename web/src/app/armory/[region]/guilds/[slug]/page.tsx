@@ -46,7 +46,7 @@ const load = cache(async (region: string, segment: string): Promise<{ guild: Arm
     // Let every read settle first: Promise.all alone would leave the later failures unhandled.
     await Promise.allSettled(reads);
     const [guild, roster, hidden] = await Promise.all(reads);
-    return guild && !armoryGuildHidden(hidden, guild.region, guild.name) ? { guild, roster } : null;
+    return guild && !armoryGuildHidden(hidden, guild.region, guild.name, guild.slug) ? { guild, roster } : null;
   } catch {
     return "unreachable";
   }

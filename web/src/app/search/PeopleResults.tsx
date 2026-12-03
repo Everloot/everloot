@@ -4,6 +4,7 @@ import Link from "@/components/Link";
 import { useEffect, useState, type ReactNode } from "react";
 import DataTable, { type Column } from "@/components/ui/DataTable";
 import type { PeopleSearch, PersonGroup, PersonResult } from "@/lib/people-search-types";
+import { guildNamePrefix } from "@kb/guild-identity";
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 // Above the Blizzard lookup's 4 s answer (lib/armory-lookup.ts) plus the stored search, so a found character arrives.
@@ -62,7 +63,8 @@ export default function PeopleResults({ q, empty }: { q: string; empty?: ReactNo
 
   const groups = [
     { type: "character", heading: "Characters", group: found?.characters, more: `/players?q=${encodeURIComponent(q)}`, where: "Find a player" },
-    { type: "guild", heading: "Guilds", group: found?.guilds, more: `/rankings?guild=${encodeURIComponent(q)}#guilds`, where: "Guilds" },
+    // The guild search on Rankings runs only text its rule takes (guildNamePrefix); for other text there is no link.
+    { type: "guild", heading: "Guilds", group: found?.guilds, more: guildNamePrefix(q) ? `/rankings?guild=${encodeURIComponent(q.trim())}#guilds` : null, where: "Guilds" },
   ].filter((g): g is typeof g & { group: PersonGroup } => Boolean(g.group?.results?.length));
   if (groups.length === 0) return <>{empty}</>;
 
@@ -82,7 +84,7 @@ export default function PeopleResults({ q, empty }: { q: string; empty?: ReactNo
           rows={group.results}
           rowKey={(r) => r.href}
           meta={(r) => r.meta}
-          footer={group.total > group.results.length ? <Link href={more} className={link}>More on {where}</Link> : undefined}
+          footer={more && group.total > group.results.length ? <Link href={more} className={link}>More on {where}</Link> : undefined}
         />
       </section>
     );

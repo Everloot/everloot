@@ -49,8 +49,10 @@ export default async function GuildFamilyPage(props: Props) {
   if (!family) {
     const slug = decodeSlug(params.slug);
     if (!guildsOn() || slug === null) notFound();
-    // A realm's guild list is now the realm filter on the one guild search (docs/design/specs/2026-12-03-guilds-one-home.md).
-    permanentRedirect(guildSearchHref({ realm: slug.toLowerCase() }));
+    // A realm's guild list is now the realm filter on the one guild search (docs/design/specs/2026-12-03-guilds-one-home.md),
+    // its page included.
+    const page = Number((await props.searchParams)?.page);
+    permanentRedirect(guildSearchHref({ realm: slug.toLowerCase(), page: Number.isInteger(page) ? page : null }));
   }
 
   const halls = family.facts.filter((fact) => fact.kind === "guild-site");

@@ -3,6 +3,8 @@ import { unstable_cache } from "next/cache";
 import { characterProgression, dungeonProgress, progressionCatalogue, rosterProgression } from "@kb/progression";
 import { armoryOn, isArmoryRegion, validArmorySlug } from "./armory";
 import type { ArmoryMember } from "./armory-store";
+import { armoryGuildHidden } from "./armory-guilds";
+import { playerStore } from "./player-store";
 import { progressionByLink, progressionStore, type PublicHistory } from "./progression-store";
 import { bossKillSyncOn, instanceClearsOn } from "./boss-kill-sync";
 import { dungeonsAndRaids, instanceClears } from "./dungeon-clears";
@@ -94,7 +96,14 @@ const cachedRanking = unstable_cache(async (region: string | null): Promise<Guil
     .sort((a, b) => b.score - a.score || a.region.localeCompare(b.region) || a.slug.localeCompare(b.slug)).slice(0, 100);
 }, ["public-guild-progression-ranking"], { revalidate: 300, tags: ["players", "guilds"] });
 
+/**
+ * The public guild progression board. Guild hides (/guilds/hide) apply to each guild's one identity on every read,
+ * outside the five-minute cache, so a hide takes effect at once; without a readable hide list no guild is listed.
+ */
 export async function loadGuildProgressionRanking(region: string | null): Promise<GuildProgressionRank[]> {
   if (region !== null && !isArmoryRegion(region)) return [];
-  try { return await cachedRanking(region); } catch { return []; }
+  try {
+    const [ranking, hidden] = await Promise.all([cachedRanking(region), playerStore().hiddenGuilds()]);
+    return ranking.filter((g) => !armoryGuildHidden(hidden, g.region, g.name, g.slug));
+  } catch { return []; }
 }

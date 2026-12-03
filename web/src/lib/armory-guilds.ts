@@ -2,6 +2,7 @@ import { ARMORY_RECHECK_DAYS, ARMORY_RULESETS, classTokenOfId, validArmorySlug, 
 import { LEVEL_BANDS as CENSUS_LEVEL_BANDS } from "@kb/census";
 import { armoryStore, type ArmoryGuildRow, type ArmoryGuildSort, type ArmoryMember } from "./armory-store";
 import { guildProfileStore } from "./guild-profile-store";
+import { realmInfo } from "./realms";
 
 /**
  * The armory guild directory read (the Gear board on /rankings) and the summary on an armory guild page, from
@@ -22,11 +23,15 @@ export const GUILD_HOME_PATH = "/rankings";
 export const GUILD_HOME = `${GUILD_HOME_PATH}#guilds`;
 export const GUILD_SUBMIT_PATH = "/armory/guilds/submit";
 
-/** The guild search's address: `guild` the name text as typed, `realm` a realm slug; empty ones are left out. */
-export function guildSearchHref(s: { guild?: string | null; realm?: string | null } = {}): string {
+/**
+ * The guild search's address: `guild` the name text as typed, `realm` a realm segment or slug, `page` past the first;
+ * empty ones are left out.
+ */
+export function guildSearchHref(s: { guild?: string | null; realm?: string | null; page?: number | null } = {}): string {
   const params = new URLSearchParams();
   if (s.guild?.trim()) params.set("guild", s.guild.trim());
   if (s.realm?.trim()) params.set("realm", s.realm.trim());
+  if (s.page && Number.isInteger(s.page) && s.page > 1) params.set("page", String(s.page));
   const q = params.toString();
   return `${GUILD_HOME_PATH}${q ? `?${q}` : ""}#guilds`;
 }
@@ -63,15 +68,20 @@ export interface GuildDirectoryQuery {
 
 /**
  * Whether a guild hide (/guilds/hide, keyed by realm and name as `guildHideKey` writes it) covers an armory guild. The
- * armory has no realm, so a hide on any realm whose name carries the region ("CAMWOW US1 Realm 4 PvP") hides the
- * guild of that name in that region. The SQL directory applies the same rule.
+ * armory has no realm, so a hide on any realm in the guild's region (the "US1" word in the realm's name, as in
+ * "CAMWOW US1 Realm 4 PvP", or the realm map's region) covers it. The hide applies to the guild's one identity
+ * (kb/src/guild-identity.ts): a hidden name covers the armory guild of that name and the one of that slug, so hiding
+ * the addon's "Ember Watch" hides Blizzard's "Ember-Watch" (slug ember-watch), and the reverse. The SQL directory
+ * applies the name rule only; every page applies this one after it.
  */
-export function armoryGuildHidden(hidden: ReadonlySet<string>, region: string, name: string): boolean {
+export function armoryGuildHidden(hidden: ReadonlySet<string>, region: string, name: string, slug: string | null = guildSlugOf(name)): boolean {
   const guild = name.trim().toLowerCase().replace(/\s+/g, " ");
   const inRegion = new RegExp(`(^| )${region.toLowerCase()}[0-9]*( |$)`);
   for (const key of hidden) {
     const [realm, hiddenGuild] = key.split("\u0000");
-    if (hiddenGuild === guild && realm !== undefined && inRegion.test(realm)) return true;
+    if (realm === undefined || hiddenGuild === undefined) continue;
+    if (hiddenGuild !== guild && (slug === null || guildSlugOf(hiddenGuild) !== slug)) continue;
+    if (inRegion.test(realm) || realmInfo(realm)?.region === region) return true;
   }
   return false;
 }
@@ -106,7 +116,7 @@ export type GuildDirectory =
  */
 export async function loadGuildDirectory(d: GuildDirectoryQuery, hidden: ReadonlySet<string> | null, minRead?: number, scan = false): Promise<GuildDirectory> {
   if (hidden === null) return { state: "unreachable" };
-  const shown = (rows: ArmoryGuildRow[]) => rows.filter((r) => !isDisbandedGuild(r.name) && !armoryGuildHidden(hidden, r.region, r.name));
+  const shown = (rows: ArmoryGuildRow[]) => rows.filter((r) => !isDisbandedGuild(r.name) && !armoryGuildHidden(hidden, r.region, r.name, r.slug));
   const store = armoryStore();
   try {
     const sort = GUILD_SORTS.find((s) => s.slug === d.sort)!.key;
