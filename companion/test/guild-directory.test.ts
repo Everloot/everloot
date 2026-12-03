@@ -11,7 +11,7 @@ afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, f
 const directory = (name: string, extra: object = {}) => ({
   schema: 1, asOf: "2026-12-03T00:00:00Z", capped: false, generatedAt: NOW - 60, expiresAt: NOW + 1740,
   guilds: [{ name, faction: null, membersSeen: 4, membersPublished: null, gear: null, dungeons: null, roster: [], instances: [],
-    armory: { read: 18, level60: 7, itemLevel: 52.4, readAt: "2026-11-30" }, ...extra }],
+    armory: { read: 18, level60: 7, itemLevel: 52.4, readAt: "2026-11-30", rosterReadAt: "2026-11-29" }, ...extra }],
 });
 
 function setup(answers: Record<string, () => Response>) {
@@ -28,7 +28,19 @@ test("the list is stamped with the site's generatedAt and a day-long expiresAt, 
   await run();
   const lua = file();
   expect(lua).toContain(`["realm one"]={generatedAt=${NOW - 60},expiresAt=${NOW - 60 + 86_400},`);
-  expect(lua).toContain('armory={read=18,level60=7,itemLevel=52.4,readAt="2026-11-30"}');
+  expect(lua).toContain('armory={read=18,level60=7,itemLevel=52.4,readAt="2026-11-30",rosterReadAt="2026-11-29"}');
+});
+
+test("the guild roster's own read date is optional, and refused when it is not a date", async () => {
+  const older = directory("Ash Pact", { armory: { read: 18, level60: 7, itemLevel: 52.4, readAt: "2026-11-30" } });
+  const unknown = directory("Kinbound", { armory: { read: 3, level60: 0, itemLevel: null, readAt: "2026-11-30", rosterReadAt: null } });
+  const { run, file } = setup({ "realm one": () => Response.json(older), "realm two": () => Response.json(unknown) });
+  await run();
+  expect(file()).toContain('armory={read=18,level60=7,itemLevel=52.4,readAt="2026-11-30",rosterReadAt=nil}');
+  expect(file()).toContain('armory={read=3,level60=0,itemLevel=nil,readAt="2026-11-30",rosterReadAt=nil}');
+  const bad = directory("Bad Date", { armory: { read: 3, level60: 0, itemLevel: null, readAt: "2026-11-30", rosterReadAt: "29 Nov" } });
+  const next = setup({ "realm one": () => Response.json(bad), "realm two": () => new Response(null, { status: 404 }) });
+  await expect(next.run()).rejects.toThrow(/realm one: Invalid guild summary/);
 });
 
 test("a site without generatedAt or armory figures still writes, stamped now", async () => {
@@ -109,4 +121,29 @@ test("a short Retry-After is waited out and the realm asked once more", async ()
   const lua = readFileSync(join(dir, "EverlootGuildDirectory", "EverlootGuildDirectory.lua"), "utf8");
   expect(lua).toContain('name="Guild of realm one"');
   expect(lua).toContain('name="Guild of realm two"');
+});
+
+test("a retry after a short Retry-After that throws stops the run, and the next run starts after that realm", async () => {
+  const realms = ["Realm 1", "Realm 2", "Realm 3"];
+  const dir = mkdtempSync(join(tmpdir(), "everloot-guild-directory-"));
+  dirs.push(dir);
+  const asked: string[] = [];
+  let throttled = true;
+  const send = vi.fn(async (url: URL) => {
+    const realm = url.searchParams.get("realm")!;
+    asked.push(realm);
+    if (realm === "realm 1" && throttled) {
+      if (asked.filter((r) => r === "realm 1").length === 1) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
+      throw new TypeError("fetch failed");
+    }
+    return Response.json(directory(`Guild ${realm.slice(-1)}`));
+  });
+  const run = () => refreshGuildDirectory({ realms, endpoint: "https://everloot.app", addonsDir: dir, current: () => true,
+    fetch: send as unknown as typeof fetch, now: () => NOW * 1000, sleep: async () => {} });
+  await expect(run()).rejects.toThrow(/realm 1: fetch failed; realm 2: not asked after HTTP 429; realm 3: not asked after HTTP 429/);
+  expect(asked).toEqual(["realm 1", "realm 1"]);
+  throttled = false;
+  asked.length = 0;
+  await run();
+  expect(asked).toEqual(["realm 2", "realm 3", "realm 1"]);
 });

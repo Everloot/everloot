@@ -27,7 +27,8 @@ function retryAfter(response: Response, nowMs: number): number | null {
   const at = Date.parse(value);
   return Number.isFinite(at) ? Math.max(0, Math.ceil((at - nowMs) / 1000)) : null;
 }
-type Armory = { read: number; level60: number; itemLevel: number | null; readAt: string };
+/** `rosterReadAt`: when Blizzard's guild roster itself was read; absent from a site that predates it, null when unknown. */
+type Armory = { read: number; level60: number; itemLevel: number | null; readAt: string; rosterReadAt?: string | null };
 type Guild = {
   name: string;
   faction: "alliance" | "horde" | null;
@@ -51,7 +52,8 @@ function validArmory(a: Armory | null | undefined): boolean {
   if (a === undefined || a === null) return true;
   return !!a && count(a.read) && a.read > 0 && count(a.level60, a.read) &&
     (a.itemLevel === null || (Number.isFinite(a.itemLevel) && a.itemLevel > 0 && a.itemLevel <= 10_000)) &&
-    typeof a.readAt === "string" && DATE.test(a.readAt);
+    typeof a.readAt === "string" && DATE.test(a.readAt) &&
+    (a.rosterReadAt === undefined || a.rosterReadAt === null || (typeof a.rosterReadAt === "string" && DATE.test(a.rosterReadAt)));
 }
 
 function parseDirectory(raw: unknown, now: number): Directory {
@@ -88,7 +90,8 @@ function render(g: Guild) {
   const gear = g.gear ? `{average=${g.gear.average},measured=${g.gear.measured},roster=${g.gear.roster}}` : "nil";
   const dungeons = g.dungeons ? `{cleared=${g.dungeons.cleared},total=${g.dungeons.total}}` : "nil";
   const a = g.armory;
-  const armory = a ? `{read=${a.read},level60=${a.level60},itemLevel=${a.itemLevel ?? "nil"},readAt=${luaString(a.readAt)}}` : "nil";
+  const armory = a ? `{read=${a.read},level60=${a.level60},itemLevel=${a.itemLevel ?? "nil"},readAt=${luaString(a.readAt)},` +
+    `rosterReadAt=${a.rosterReadAt ? luaString(a.rosterReadAt) : "nil"}}` : "nil";
   const roster = g.roster.map((entry) => `{label=${luaString(entry.label)},count=${entry.count}}`).join(",");
   const instances = g.instances.map((i) =>
     `{name=${luaString(i.name)},kind=${luaString(i.kind)},killed=${i.killed},total=${i.total}}`).join(",");
@@ -119,8 +122,8 @@ function previousRows(path: string): Map<string, string> {
 /**
  * Writes the directory for the given realms on every run. A realm whose list fails keeps its block from the last file;
  * the failures are thrown after the file is written, for the log. A 429 with a short Retry-After (RETRY_WAIT_MAX) is
- * waited out and the realm asked once more; any other 429 stops the asking, and the next run starts from the first
- * realm this one did not ask.
+ * waited out and the realm asked once more; any other 429, or a retry that throws, stops the asking, and the next run
+ * starts from the first realm this one did not ask.
  */
 export async function refreshGuildDirectory(options: {
   realms: string[]; endpoint: string; addonsDir: string; current: () => boolean; fetch?: typeof fetch; now?: () => number;
@@ -154,7 +157,8 @@ export async function refreshGuildDirectory(options: {
       if (wait !== null && wait <= RETRY_WAIT_MAX) {
         await sleep(wait * 1000);
         if (!options.current()) return;
-        response = await ask();
+        // A retry that fails outright is the site still turning us away: stop, as a second 429 would.
+        response = await ask().catch((err: unknown) => { stoppedAt = index; throw err; });
       }
       if (response.status === 404) continue;
       if (!response.ok) {
