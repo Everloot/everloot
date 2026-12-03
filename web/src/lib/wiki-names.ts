@@ -2,7 +2,7 @@ import { MARKDOWN_LINK, type TokenKind } from "@kb/wiki/page";
 import { entityHref } from "@/components/EntityLink";
 import type { Quality } from "@/components/ui/quality";
 import { factionHref, loadCatalog } from "@/lib/completion-lists";
-import { loadSiteAssets, PRIVATE_UNREACHABLE, readItemTips, readQuestNames } from "@/lib/game-assets";
+import { loadSiteAssets, PRIVATE_UNREACHABLE, readItemTips, readQuestNames, siteAssetsFailed } from "@/lib/game-assets";
 import gameBuild from "@/data/game-data/build-version.json";
 import { itemLook } from "@/lib/item-look";
 import { loadWorldFacts } from "@/lib/rollup-compute";
@@ -30,11 +30,8 @@ export async function resolveTokens(page: Pick<WikiPage, "blocks">): Promise<Map
   return (await readTokens(page)).tokens;
 }
 
-/**
- * `resolveTokens`, and whether a source a token needed could not be read (its name may then read "Item N"): a kept
- * page drawn that way is kept only briefly (lib/degraded-render.ts).
- */
-export async function readTokens(page: Pick<WikiPage, "blocks">): Promise<{ tokens: Map<string, TokenTarget>; degraded: boolean }> {
+/** Entity tokens and authored item links that need database lookups. */
+export function tokenIds(page: Pick<WikiPage, "blocks">): Record<TokenKind, Set<number>> {
   const ids: Record<TokenKind, Set<number>> = { item: new Set(), npc: new Set(), quest: new Set(), zone: new Set(), faction: new Set() };
   for (const b of page.blocks) for (const run of inlinesOf(b)) for (const t of run) {
     if (t.kind === "entity") ids[t.entity].add(t.id);
@@ -44,7 +41,15 @@ export async function readTokens(page: Pick<WikiPage, "blocks">): Promise<{ toke
       if (id !== null) ids.item.add(id);
     }
   }
+  return ids;
+}
 
+/**
+ * `resolveTokens`, and whether a source a token needed could not be read (its name may then read "Item N"): a kept
+ * page drawn that way is kept only briefly (lib/degraded-render.ts).
+ */
+export async function readTokens(page: Pick<WikiPage, "blocks">): Promise<{ tokens: Map<string, TokenTarget>; degraded: boolean }> {
+  const ids = tokenIds(page);
   const [shown, world, questRead, catalog] = await Promise.all([
     ids.item.size ? loadShownNames() : null,
     ids.npc.size || ids.quest.size ? loadWorldFacts() : null,
@@ -53,8 +58,11 @@ export async function readTokens(page: Pick<WikiPage, "blocks">): Promise<{ toke
   ]);
   const questWiki = questRead === PRIVATE_UNREACHABLE ? null : questRead;
   const visibleItems = shown ? [...ids.item].filter(shown.showsTip) : [];
-  const itemFiles = visibleItems.length ? await readItemTips(await loadSiteAssets(), visibleItems) : null;
-  const degraded = shown?.degraded === true || itemFiles?.degraded === true || world?.unreachable === true || questRead === PRIVATE_UNREACHABLE || (ids.faction.size > 0 && catalog === null);
+  const assets = visibleItems.length ? await loadSiteAssets() : null;
+  const itemFiles = visibleItems.length ? await readItemTips(assets, visibleItems) : null;
+  const degraded = shown?.degraded === true || itemFiles?.degraded === true || itemFiles?.unreachable === true
+    || (visibleItems.length > 0 && siteAssetsFailed(assets))
+    || world?.unreachable === true || questRead === PRIVATE_UNREACHABLE || (ids.faction.size > 0 && catalog === null);
   const nameOf = tokenNamer({ shown, world, questWiki });
 
   const out = new Map<string, TokenTarget>();
