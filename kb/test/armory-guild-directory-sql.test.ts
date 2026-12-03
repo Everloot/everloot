@@ -26,5 +26,10 @@ test("the guild directory migration counts read members, honours both hides, and
     for (let i = 0; i < 2; i++) await db.exec(read("migrations/20261118120000_armory_disbanded_guilds.sql"));
     await db.exec(read("tests/armory_guild_directory.sql"));
     await db.exec(read("tests/armory_disbanded_guilds.sql"));
+    // Guilds picked before their characters are counted, and the ladder's member counts in one read: the same answers.
+    for (let i = 0; i < 2; i++) await db.exec(read("migrations/20261203150000_guilds_find_fast.sql"));
+    await db.exec(read("tests/armory_guild_directory.sql"));
+    await db.exec(read("tests/armory_disbanded_guilds.sql"));
+    await db.exec(read("tests/guilds_find_fast.sql"));
   } finally { await db.close(); }
 }, 60_000);

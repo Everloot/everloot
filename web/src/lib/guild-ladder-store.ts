@@ -90,10 +90,10 @@ export async function loadStoredGuildLadder(deps: StorageDeps = {}): Promise<Sto
   try {
     const cloud = deps.cloud === undefined ? r2FromEnv() : deps.cloud;
     if (!cloud) return null;
-    const set = await stored.get({ cloud, fetch: deps.fetch ?? fetch });
+    // The file (kept in memory five minutes) and the current authority are read side by side, not one after the other.
+    const [set, state] = await Promise.all([stored.get({ cloud, fetch: deps.fetch ?? fetch }), sharingStore.loadState()]);
     if (!set) return null;
-    const current = authorityKey(await sharingStore.loadState());
-    return set.authority === current ? set : null;
+    return set.authority === authorityKey(state) ? set : null;
   } catch { return null; }
 }
 export const forgetStoredGuildLadder = () => stored.forget();

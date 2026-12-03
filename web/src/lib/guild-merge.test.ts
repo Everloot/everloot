@@ -3,8 +3,13 @@ import { armoryGuild } from "./armory.fixture";
 import { createMemoryArmoryStore, type ArmoryStore, type MemoryArmoryStore } from "./armory-store";
 import { playerStore } from "./player-store";
 
-const holder = vi.hoisted(() => ({ store: null as ArmoryStore | null }));
+const holder = vi.hoisted(() => ({ store: null as ArmoryStore | null, corpusReads: 0 }));
 vi.mock("./armory-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("./armory-store")>()), armoryStore: () => holder.store }));
+vi.mock("./guild-ladder-store", () => ({ loadStoredGuildLadder: async () => null }));
+vi.mock("./upload-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./upload-store")>()),
+  uploadStore: { loadCorpus: async () => { holder.corpusReads += 1; return { uploads: 0, records: [], dataAsOf: "2026-11-10T00:00:00.000Z" }; } },
+}));
 
 const held = globalThis as typeof globalThis & { __everlootPlayers?: unknown };
 let mem: MemoryArmoryStore;
@@ -61,6 +66,19 @@ describe("the armory guild an addon guild is", () => {
     expect(await armoryGuildOf("CAMWOW US1 Realm 3 PvE", "Fatal")).toBeNull();
     holder.store = { ...mem, guild: async () => { throw new Error("down"); } } as ArmoryStore;
     expect(await armoryGuildOf("CAMWOW US1 Realm 3 PvE", "Frères de Sang")).toBeNull();
+  });
+
+  test("the addon's side of an armory guild reads the guild data once for the search and the page", async () => {
+    vi.stubEnv("EVERLOOT_GUILDS", "1");
+    vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+    await playerStore().upsert([{ name: "Korgash", realm: "CAMWOW US1 Realm 3 PvE", race: "Orc", class: "WARRIOR", level: 60, guild: "Fatal", seen: "2026-11-09" }]);
+    const hidden = vi.spyOn(playerStore(), "hiddenGuilds");
+    holder.corpusReads = 0;
+    const { addonGuildOf } = await import("./guild-merge");
+    const found = await addonGuildOf(armoryGuild({ region: "us", slug: "fatal", name: "Fatal", rulesetId: 2, ruleset: "Normal" }));
+    expect(found?.members.map((m) => m.name)).toEqual(["Korgash"]);
+    expect(holder.corpusReads).toBe(1);
+    expect(hidden).toHaveBeenCalledOnce();
   });
 
   test("an addon guild row is the armory guild when its key matches", async () => {

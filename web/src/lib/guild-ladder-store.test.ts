@@ -59,6 +59,19 @@ test.each(["revoke", "expire", "suppress", "unreadable"])("cached files are not 
   expect(await read()).toBeNull();
 });
 
+test("a read asks for the file and the current authority side by side", async () => {
+  await write(); forgetStoredGuildLadder(); stores.loadState.mockClear();
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  const slow = vi.fn(async (input: RequestInfo | URL) => { await held; return storage(input); });
+  const reading = loadStoredGuildLadder({ cloud, fetch: slow });
+  await vi.waitFor(() => expect(slow).toHaveBeenCalledOnce());
+  // The file is still on its way; the authority read has already started.
+  expect(stores.loadState).toHaveBeenCalledOnce();
+  release();
+  expect(await reading).not.toBeNull();
+});
+
 test("an idle cron refreshes changed authority even with an unchanged corpus stamp", async () => {
   await write(); stores.loadCorpus.mockClear();
   expect(await write(0)).toEqual({ written: false });
