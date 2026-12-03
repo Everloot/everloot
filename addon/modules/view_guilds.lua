@@ -13,16 +13,34 @@ local function realmKey(value)
   return (value:lower():gsub("’", "'"):gsub("[%s%-]+", " "):match("^%s*(.-)%s*$"))
 end
 
+local DAY = 86400
+local MISSING = "Run the Everloot Desktop App, then /reload"
+
+-- The game reads the Desktop App's file only at login or /reload, so a list is shown at any age with how old it is.
+-- Files from Desktop 0.1.25 and older carry no generatedAt; their expiresAt was 30 minutes after it.
 local function directory(realm)
   local data = EverlootGuildDirectoryDB
   if type(realm) ~= "string" or realm == "" then return nil, "Realm unavailable" end
   if type(data) ~= "table" or data.schema ~= 1 or type(data.realms) ~= "table" then
-    return nil, "Waiting for Desktop guild data"
+    return nil, "No guild directory", MISSING
   end
   local snapshot = data.realms[realmKey(realm)]
   if type(snapshot) ~= "table" or type(snapshot.guilds) ~= "table" then return nil, "No directory for this realm" end
-  if type(snapshot.expiresAt) ~= "number" or snapshot.expiresAt <= time() then return nil, "Guild directory has expired" end
   return snapshot
+end
+
+local function generatedAt(snapshot)
+  if type(snapshot.generatedAt) == "number" then return snapshot.generatedAt end
+  if type(snapshot.expiresAt) == "number" then return snapshot.expiresAt - 1800 end
+end
+
+local function freshness(snapshot)
+  local at = generatedAt(snapshot)
+  if not at then return nil end
+  local age = math.max(0, time() - at)
+  if age >= DAY then return "Directory is a day old: /reload after the Desktop App refreshes", true end
+  if age < 3600 then return "Updated " .. math.floor(age / 60) .. " min ago" end
+  return "Updated " .. math.floor(age / 3600) .. " h ago"
 end
 
 local function myCharacter(key)
@@ -69,14 +87,23 @@ end
 local function measures(view, row, ownGuild)
   local published = row and row.membersPublished
   local seen = row and row.membersSeen
-  local members = ownGuild and ownGuild.count or published or seen
+  -- What the site's armory read from Blizzard: used where the officers have published nothing.
+  local armory = row and type(row.armory) == "table" and row.armory or nil
+  local read = armory and type(armory.read) == "number" and armory.read or nil
+  local members = ownGuild and ownGuild.count or published or read or seen
   view.members.value:SetText(members and tostring(members) or DASH)
   view.members.basis:SetText(ownGuild and ownGuild.count and
     (ownGuild.online ~= nil and (ownGuild.online .. " online when read") or "Read in game")
-    or published and "Officer roster" or seen and "Members seen" or "")
+    or published and "Officer roster"
+    or read and ("Armory read" .. (type(armory.level60) == "number" and (" · " .. armory.level60 .. " at 60") or ""))
+    or seen and "Members seen" or "")
   local gear = row and row.gear
-  view.gear.value:SetText(gear and string.format("%.1f", gear.average) or DASH)
-  view.gear.basis:SetText(gear and (gear.measured .. "/" .. gear.roster .. " measured") or "No published sample")
+  local armoryLevel = armory and type(armory.itemLevel) == "number" and armory.itemLevel or nil
+  local readAt = armory and type(armory.readAt) == "string" and armory.readAt:sub(6, 10) or nil
+  view.gear.value:SetText(gear and string.format("%.1f", gear.average)
+    or armoryLevel and string.format("%.1f", armoryLevel) or DASH)
+  view.gear.basis:SetText(gear and (gear.measured .. "/" .. gear.roster .. " measured")
+    or armoryLevel and ("Armory" .. (readAt and (" · read " .. readAt) or "")) or "No published sample")
   local clears = row and row.dungeons
   view.dungeons.value:SetText(clears and (clears.cleared .. " / " .. clears.total) or DASH)
   view.dungeons.basis:SetText(clears and "Agreed boss kills" or "No public history")
@@ -147,8 +174,10 @@ local function refresh(frame)
   local realm = v.character and v.character.realm or E.CurrentRealm()
   local own = v.character and v.character.guild
   own = own and own.name and own or nil
-  local snapshot, status = directory(realm)
-  v.expiresAt = snapshot and snapshot.expiresAt
+  local snapshot, status, hint = directory(realm)
+  v.dated = snapshot and generatedAt(snapshot) ~= nil
+  local fresh, old = nil, false
+  if snapshot then fresh, old = freshness(snapshot) end
   local results, selected, localMatch = {}, nil, nil
   local query = (v.search:GetText() or ""):lower():match("^%s*(.-)%s*$")
   for _, g in ipairs(snapshot and snapshot.guilds or {}) do
@@ -160,7 +189,10 @@ local function refresh(frame)
   end
   table.sort(results, function(a, b) return a.name:lower() < b.name:lower() end)
   if v.mode == "find" and not selected then selected = results[1]; v.selected = selected and selected.name end
-  v.realm:SetText(plain(realm or ""))
+  -- The realm line carries the list's age, or what to do: a day-old warning stands alone so it fits.
+  local note = hint or fresh
+  v.realm:SetText(old and fresh or (plain(realm or "") .. (note and ((realm and realm ~= "" and " · " or "") .. note) or "")))
+  v.realm:SetTextColor(unpack((old or hint) and COLOR.gold or COLOR.muted))
   v.status:SetText(status or (#results .. (#results == 1 and " guild" or " guilds") .. (snapshot.capped and " · limited list" or "")))
   v.offset = math.min(v.offset, math.max(0, #results - LIST_SIZE))
   for i, control in ipairs(v.rows) do
@@ -181,13 +213,14 @@ end
 local function build(frame, parent)
   local v = { rows = {}, offset = 0, progressOffset = 0, mode = "mine", section = "local" }
   frame.guilds = v
+  -- While the tab is open, the list's age is redrawn once a minute.
   local elapsed = 0
   parent:SetScript("OnUpdate", function(_, dt)
-    if not v.expiresAt then return end
+    if not v.dated then return end
     elapsed = elapsed + dt
-    if elapsed < 1 then return end
+    if elapsed < 60 then return end
     elapsed = 0
-    if v.expiresAt <= time() then refresh(frame) end
+    refresh(frame)
   end)
   v.mine = button(parent, "My Guild", 8, -6, 92, function()
     v.mode, v.section, v.progressOffset = "mine", "local", 0
