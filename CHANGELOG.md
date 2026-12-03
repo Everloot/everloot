@@ -18,6 +18,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 - Site: Armory profiles show official character renders, dungeon and raid progress, dated leaderboard movement, and Completionist tracking for quests, reputations, achievements, collections, and Onyxia attunement.
 - Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
+- Site: armory gear cards show Blizzard's item level, armor, stats, Equip lines and set.
 
 - Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
 - Site: recipe shopping plans show the auction break-even price for the chosen route and flag listed prices below it.
