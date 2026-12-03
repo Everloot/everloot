@@ -118,3 +118,24 @@ test("a broken stored play history drops only itself", () => {
   expect(parsed.playHistory).toBeUndefined();
   expect(parsed.quests).toEqual({ asOf: at, completed: [1] });
 });
+test("character media keeps the official full-body render alongside the legacy avatar", () => {
+  const base = "https://render.worldofwarcraft.com/forever-us/character/6934/36/4747300";
+  const media = { assets: [
+    { key: "avatar", value: `${base}-avatar.jpg` },
+    { key: "main-raw", value: "https://example.com/character-main-raw.png" },
+    { key: "main-sd-raw", value: `${base}-main-sd-raw.png` },
+  ] };
+  expect(normalizeDetails({ media }, "2026-12-03T08:53:05.000Z").avatar).toEqual({
+    asOf: "2026-12-03T08:53:05.000Z", url: `${base}-avatar.jpg`, render: `${base}-main-sd-raw.png`,
+  });
+});
+
+test("profile collections count unique mounts and pet species and keep missing reads absent", () => {
+  const root = "https://us.api.blizzard.com/profile/wow/character/ember-vale/collections";
+  expect(detailPath({ collections: { href: root } }, "mounts", "us", "ember-vale")).toBe("/profile/wow/character/ember-vale/collections/mounts");
+  expect(detailPath({ collections: { href: root.replace("ember-vale", "other-person") } }, "pets", "us", "ember-vale")).toBeNull();
+  const data = normalizeDetails({ mounts: { mounts: [{ mount: { id: 3 } }, { mount: { id: 3 } }, { mount: { id: 7 } }] }, pets: { pets: [] } },
+    "2026-12-03T08:53:05.000Z");
+  expect(data.playHistory?.collections).toEqual({ mounts: 2, pets: 0 });
+  expect(normalizeDetails({ pets: {} }, "2026-12-03T08:53:05.000Z").playHistory).toBeUndefined();
+});

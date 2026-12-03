@@ -81,6 +81,7 @@ export interface ArmoryBoardRow {
 /** A character's place on one board, within its own region and ruleset. */
 /** `tied`: how many others on the board share the value; absent before 20261126110000_armory_honest_ranks.sql. */
 export interface ArmoryRank { metric: ArmoryMetricKey; rank: number; of: number; tied?: number }
+export interface ArmoryRankSnapshot { metric: ArmoryMetricKey; position: number; population: number; captured_on: string }
 export interface ArmoryCount { region: string; rulesetId: number; ruleset: string; characters: number; guilds: number; newest: string | null }
 
 export interface ArmoryStore {
@@ -109,6 +110,7 @@ export interface ArmoryStore {
   boardFiltered(metric: ArmoryMetricKey, region: string | null, rulesetId: number | null, className: string | null, faction: string | null, limit: number): Promise<ArmoryBoardRow[]>;
   topPerClass(metric: ArmoryMetricKey, region: string | null, rulesetId: number | null): Promise<ArmoryBoardRow[]>;
   rank(region: string, slug: string): Promise<ArmoryRank[]>;
+  rankHistory?(region: string, slug: string): Promise<ArmoryRankSnapshot[]>;
   counts(): Promise<ArmoryCount[]>;
   /** Delete the character, its roster rows and its queue rows, and never write it again. */
   hide(region: string, slug: string): Promise<void>;
@@ -228,6 +230,12 @@ const RankRow = z.object({ metric: z.string(), rank: num, of: num, tied: num.opt
 const METRIC_KEYS = new Set<string>(ARMORY_METRICS.map((m) => ARMORY_BOARDS[m].key));
 /** Every rank the database gives for a board this site knows; one for a board it does not know is left out, not fatal. */
 const RankRows = z.array(RankRow).transform((rows) => rows.filter((r): r is ArmoryRank => METRIC_KEYS.has(r.metric)));
+const RankHistoryRows = z.array(z.object({
+  metric: z.enum(["item_level", "gear_score", "honorable_kills"]),
+  position: z.number().int().positive(),
+  population: z.number().int().positive(),
+  captured_on: z.iso.date(),
+}));
 
 const CountRow = z.object({
   region: z.string(), ruleset_id: num, ruleset: z.string(), characters: num, guilds: num, newest: textOrNull,
@@ -306,6 +314,7 @@ export function createCloudArmoryStore(query: Query = authQuery): ArmoryStore {
       return rpc("armory_board_top_per_class", { p_metric: metric, p_region: region, p_ruleset_id: rulesetId }, z.array(BoardRow));
     },
     async rank(region, slug) { return rpc("armory_rank", { p_region: region, p_slug: slug }, RankRows); },
+    async rankHistory(region, slug) { return rpc("armory_rank_history", { p_region: region, p_slug: slug }, RankHistoryRows); },
     async counts() { return rpc("armory_counts", {}, z.array(CountRow)); },
     async hide(region, slug) { await query("rpc/armory_hide", { method: "POST", body: JSON.stringify({ p_region: region, p_slug: slug }) }); },
     async enqueue(region, kind, slug, source) {

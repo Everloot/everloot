@@ -9,7 +9,7 @@ import { playerPagesOn } from "@/lib/player-pages";
 import {
   armoryCharacterPath, armoryGuildPath, armoryHidePath, armoryOn, classTokenOfName, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug,
 } from "@/lib/armory";
-import { loadItemSetNames, loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
+import { loadingArt, loadItemSetNames, loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
 import { itemSetOf } from "@/lib/item-sets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { loadEquippedItems } from "@/lib/equipped-item-tips";
@@ -19,9 +19,10 @@ import { Equipment, readTimes } from "../../profile";
 import { CHARACTER_TABS, characterPanel, characterTabs, DEFAULT_TAB } from "../../character-tabs";
 import { addonSighting } from "@/lib/character-match";
 import { AddonSighting, CharacterFacts, CharacterOverview, DungeonRaidSlot, RankBadges, SheetSummary } from "./sheet";
-import { loadCharacter as load, loadProgression, loadRanks, rankBadges as badgesOf, tabParts } from "./character-data";
+import { loadCharacter as load, loadProgression, loadRankHistory, loadRanks, rankBadges as badgesOf, tabParts } from "./character-data";
 import LaterTab from "./later-tab";
 import Portrait from "../../portrait";
+import { CharacterCompletion, ProgressionSummary } from "./tracking";
 import { addonProfile } from "../../addon-profile";
 import { classText } from "@/app/players/player-view";
 import { compareHref } from "../../compare/sides";
@@ -47,6 +48,7 @@ function addressReads(region: string, segment: string) {
     name,
     sightingRead: addonSighting({ region, slug, name }),
     ranksRead: loadRanks(region, slug),
+    rankHistoryRead: loadRankHistory(region, slug),
     linkRead: publicArmoryLink(region, slug).catch(() => null),
     assetsRead: loadSiteAssets().catch(() => null),
     progressionRead,
@@ -90,10 +92,11 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
   // Every read the first screen needs starts at once; none waits on another it does not use. A tab other than the
   // default one loads its own reads when it opens (./later-tab.tsx).
   // The character's own region and slug are the address's (the store matches on both), so the early reads are its reads.
-  const { name, sightingRead, ranksRead, linkRead, assetsRead, progressionRead } = early ?? addressReads(c.region, c.slug)!;
+  const { name, sightingRead, ranksRead, rankHistoryRead, linkRead, assetsRead, progressionRead } = early ?? addressReads(c.region, c.slug)!;
   const sighting = c.name.normalize("NFC").toLowerCase() === name ? sightingRead : addonSighting(c);
-  const [ranks, associated, addon, assets, { tips, unknown, levels }, progression, seen, defaultParts, search, setNames] = await Promise.all([
+  const [ranks, rankHistory, associated, addon, assets, { tips, unknown, levels }, progression, seen, defaultParts, search, setNames] = await Promise.all([
     ranksRead,
+    rankHistoryRead,
     linkRead,
     linkRead.then((a) => (a?.sharesData ? addonProfile(a.identity).catch(() => null) : null)),
     assetsRead,
@@ -110,6 +113,8 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
   const shown = withFileLevels(c, (id) => levels.get(id));
   const race = assets?.races.get(c.race.toLowerCase());
   const portrait = c.details?.avatar?.url ?? (c.gender === "FEMALE" ? race?.female : race?.male) ?? assets?.classes.get(c.class.toLowerCase())?.icon ?? null;
+  const portraitRender = c.details?.avatar?.render;
+  const render = portraitRender?.startsWith(`https://render.worldofwarcraft.com/forever-${c.region}/`) ? portraitRender : undefined;
   const refresh = search?.refresh;
   const refreshMessages: Record<string, string> = {
     queued: "Refresh requested. Check Last read for the latest Blizzard update.",
@@ -121,17 +126,17 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
   };
   const lastLogin = utcDay(c.lastLogin);
   const lastRead = newest(readTimes(c));
-  const rankBadges = badgesOf(c, ranks);
+  const rankBadges = badgesOf(c, ranks, rankHistory);
   const unknownIcon = assets ? unknownItemIcon(assets.base) : null;
   const addonSeenLately = playerPagesOn() && c.addonSeen && Date.now() - Date.parse(c.addonSeen) < 30 * 86_400_000;
   const jump = `inline-flex min-h-11 items-center text-control font-medium ${link}`;
 
   return (
     <Container width="data">
-      <article className="space-y-6 sm:space-y-8">
+      <article className="space-y-3 sm:space-y-4">
         <div data-character-head className="space-y-3">
-          <div className="flex items-start gap-3 rounded-card border border-line border-t-2 border-t-accent bg-panel p-3 sm:gap-5 sm:p-5 [&_[data-page-header]]:mb-0">
-            <Portrait src={portrait} name={c.name} />
+          <div className="flex items-start gap-3 rounded-card border border-line border-t-2 border-t-accent bg-panel p-2.5 sm:gap-4 sm:p-3 [&_[data-page-header]]:mb-0">
+            <Portrait key={render ?? portrait} src={portrait} name={c.name} render={render} />
             <div className="min-w-0 flex-1">
               <PageHeader
                 trail={[...trailFor("/armory")!, { name: fullName, path }]}
@@ -147,6 +152,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
                   <form action={`${path}/refresh`} method="post"><button type="submit" className="btn btn-sm">Update character</button></form>
                   <Link href={compareHref({ region: c.region, slug: c.slug })} className={`text-sm ${link}`}>Compare with…</Link>
                   <a href={`https://worldofwarcraft.blizzard.com/forever/${c.region}/armory/character/${encodeURIComponent(c.slug)}`} className={`text-sm ${link}`}>Blizzard armory</a>
+                  {render && <a href={render} className={`inline-flex min-h-11 items-center text-sm ${link}`}>Full portrait</a>}
                 </>}
               />
             </div>
@@ -171,11 +177,20 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
             <a href="#armory-gear" className={jump}>Equipment</a>
             <a href="#character-details" className={jump}>Character details</a>
             <a href="#progress" className={jump}>Dungeon &amp; raid progress</a>
+            <a href="#armory-completion-title" className={jump}>Completionist</a>
             {!!c.details?.professions?.rows.length && <a href="#armory-overview-professions" className={jump}>Professions</a>}
           </nav>
         </div>
 
+        <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} links={progression.links}
+          thumbnailFor={(id) => {
+            const art = loadingArt(assets, id);
+            return art?.small?.url ?? art?.url;
+          }} />
+
         <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles} setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} />
+
+        <CharacterCompletion character={c} />
 
         <CharacterOverview character={c} />
 

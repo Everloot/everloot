@@ -46,7 +46,6 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
   /** Numbers computed on the page from the game files' item levels (lib/armory-file-levels.ts), not stored ones. */
   computed?: FileLevelView["computed"];
 }) {
-  const d = c.details;
   const withheld = Boolean(computed?.withheld) && c.itemLevel === null;
   const items: [string, ReactNode][] = [
     // The number the item-level board ranks (its formula on the dt); the sheet's Blizzard average is a second number.
@@ -55,8 +54,6 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
       : withheld ? [[RANKED_ITEM_LEVEL, <span key="few" className="block font-sans text-sm leading-5 text-fg-2">Not enough item levels known yet</span>] as [string, ReactNode]] : []),
     ...(c.gearScore !== null ? [["Gear Score", itemLevelValue(c, c.gearScore, metricValue("gear-score", c.gearScore))] as [string, ReactNode]] : []),
     ...(c.honorableKills !== null ? [["Honorable kills", metricValue("honorable-kills", c.honorableKills)] as [string, ReactNode]] : []),
-    ...(d?.achievements ? [["Achievements", d.achievements.rows.length.toLocaleString("en-US")] as [string, ReactNode]] : []),
-    ...(d?.quests ? [["Quests completed", d.quests.completed.length.toLocaleString("en-US")] as [string, ReactNode]] : []),
     ...(lastRead ? [["Last read", <time key="read" dateTime={lastRead} title={readLine(lastRead)}>{timeAgo(Date.parse(lastRead), now)}</time>] as [string, ReactNode]] : []),
   ];
   if (items.length === 0) return null;
@@ -85,15 +82,22 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
 }
 
 /** A board rank as a badge with its scope ("EU Normal · Item level #6 of 20,943"), linking to that board. */
-export interface RankBadge { label: string; href: string }
+export interface RankBadge { label: string; href: string; position?: number; population?: number; change?: { places: number; since: string } }
 
 export function RankBadges({ ranks }: { ranks: readonly RankBadge[] }) {
   if (ranks.length === 0) return null;
   return (
-    <ul data-rank-badges aria-label="Board ranks" className="flex flex-wrap gap-2">
-      {ranks.map((r) => <li key={r.href}><Link href={r.href} className="inline-flex rounded-full hover:text-fg">
-        <Badge tone="neutral">{r.label}</Badge>
-      </Link></li>)}
+    <ul data-rank-badges aria-label="Board ranks" className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {ranks.map((r) => <li key={r.href} className="min-w-0">
+        <Link href={r.href} className="block rounded-control px-1 py-1 hover:bg-canvas">
+          <span className="flex flex-wrap items-baseline gap-x-2"><Badge tone="neutral">{r.label}</Badge>
+            {r.change && <span className="text-meta text-fg-2">
+              {r.change.places === 0 ? "Unchanged" : `${r.change.places > 0 ? "Up" : "Down"} ${Math.abs(r.change.places)}`} since <time dateTime={r.change.since}>{r.change.since}</time>
+            </span>}
+          </span>
+          {r.position !== undefined && r.population !== undefined && <progress data-armory-rank-bar aria-hidden="true" className="mt-1 block h-1 w-full accent-accent" value={r.population - r.position + 1} max={r.population} />}
+        </Link>
+      </li>)}
     </ul>
   );
 }

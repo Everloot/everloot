@@ -16,6 +16,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Added
 
+- Site: Armory progression shows illustrated dungeon and raid cards with boss checklists and recorded kill dates.
+- Site: Armory profiles show official character renders, dungeon and raid progress, dated leaderboard movement, and Completionist tracking for quests, reputations, achievements, collections, and Onyxia attunement.
 - Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
 
 - Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
@@ -328,7 +330,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Web profession pages plan an individual recipe, and Desktop Market explains how to verify its price file in WoW.
 - Site: auction and recipe links keep the chosen market. Compare Blackwater prices, value a bag or bank, filter dungeons by level, and save or share a Legacy plan.
 - Site: a news post can be merged ahead of its date. It stays hidden like a draft until 16:30 UTC on its `published` day (9:30 AM in Arizona), then appears on /news, the feed and the sitemap with no deploy.
-- Addon: Run `/everloot disenchant` to review expected material yields and compare disenchanting with selling gear in your current bags.
 
 ### Changed
 
@@ -348,9 +349,19 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC pages put reported locations and quick facts up front, open on the most relevant gameplay tab, and show related guides and media where a source links them to the NPC.
 - Site: NPC pages bring vendor and quest information higher, put the illustrated map and coordinates in one tab, and make it easier to report a correction.
 - Site: NPC pages show available model portraits beside the name and can use approved player screenshots when enabled.
-- Addon: The profession Profit list fits its contents and moves or folds away when the Auction House needs the space.
+- Site: news tables make counts and percentages easier to compare. The fishing guide puts catch rates and reported zones into tables.
+- Site: news posts have larger titles, a shorter byline and a highlighted opening summary when the post provides one.
+- Site: news contents sit below the hero on phones. On desktop the reading rail also shows the date, topics and linked Everloot tools.
+- Site: item links in news and wiki articles show an icon and item quality color when Everloot has those details.
+- Site: the fishing guide links to the Fishing tool after the catch rates and shows how to contribute catches near the end.
+- Site: news posts show subheadings at their own level, and news and wiki articles distinguish quotes, tips and notes.
+- Site: news sections have more breathing room. Tables, figures and callouts span the article while paragraphs stay at reading width.
+- Site: news thumbnails use the article art’s description, and articles end with a clear link back to all news.
+- Site: the WoW: Forever fishing guide has refreshed cover art and charts for catch rates and fishing zones.
 
 ### Fixed
+- Site: wide news tables tell readers when to scroll sideways for more columns.
+- Site: news byline separators stay with the preceding text when the byline wraps.
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
 - Site: realm item price pages load again instead of erroring (they read `?house=` while built as kept pages); a test stops any page from doing both (#1693).
 - Site: realm price pages name a CAMWOW realm as their heading does; a zone's quest table with no agreed NPC is captioned as reported quests; the talent hint reads "Next row: 5 more points in Balance"; rankings tables name their first column Class, Race or Faction; guild class links land on the roster; /guilds shows the newest read day on a phone; an object's items per loot window says stacks are counted (#1694).
@@ -637,7 +648,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: search links every matching achievement, faction, title, quest chain, zone and instance through bounded result pages.
 - MCP: Price answers identify their auction house, with an unknown faction when only the realm is recorded.
 - Site: the loot observations table sorts frequency by its 95% Wilson lower bound while still showing the observed share.
-- Addon: The Everloot Auction House tab finds space beside other add-ons and uses the next row when the first is full.
+- Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.
@@ -867,8 +878,11 @@ Release channel: Alpha
 
 - **Target Range** shows an estimated yard band for the selected mob in a movable display. Enable it in Everloot's General settings or with `/everloot range on`. Choose an attack with `/everloot range spell <name, link, or ID>` for color-coded range feedback. Yard bands depend on the range checks available to your character.
 - **Action bar cooldown numbers** shows the time remaining on spell icons. Enable it in Everloot's General settings. It shares the game's Show Numbers for Cooldowns preference and applies immediately.
+- **Disenchant Review** opens with `/everloot disenchant` and compares the estimated material value of gear in your bags with its auction or vendor sale value. The review is read-only and flags items with insufficient price data.
+- **Auction House** places the Everloot tab in the next available slot alongside other add-ons. Look for it on another row if the main row is full.
+- **Professions** shows a compact, collapsible Profit list. It moves or folds away when the Auction House needs the space and returns when you close it.
 
-Built for WoW: Forever 1.60.1. Live verification of this exact archive is pending.
+Built for WoW: Forever 1.60.1. Live verification of this exact archive and tab coexistence with Disenchantry and Waylaid is pending.
 
 ## [0.3.35] - 2026-12-03
 
