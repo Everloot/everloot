@@ -15,6 +15,8 @@ import { getUser } from "@/lib/supabase/server";
 import { ownCharacterArmory } from "@/lib/character-armory";
 import { loadItemTips, loadSiteAssets } from "@/lib/game-assets";
 import { ArmoryPart } from "@/app/characters/armory-part";
+import { GATHERING_GUIDE_SLUGS } from "@/lib/gathering-guide";
+import { professionByName, professionHref } from "@/lib/professions";
 
 /**
  * /me/characters/links/<id>: the signed-in preview of one of the account's linked characters, with everything it
@@ -121,7 +123,10 @@ export default async function LinkPreviewPage({ params }: Params) {
               The public page shows each part below only while its section switch is on: Gear, Stats, Talents, PvP,
               Professions, Reputations, and Collections for achievements and completed quests.
             </p>
-            <ArmoryPart armory={armory} tips={tips} />
+            <ArmoryPart armory={armory} tips={tips} planLink={c.ruleset.toLowerCase() === "forever" ? (name) => {
+              const profession = professionByName(name);
+              if (profession && !GATHERING_GUIDE_SLUGS.has(profession.slug)) return `${professionHref(profession.slug)}?character=${id}`;
+            } : undefined} />
           </div>
         )}
       </article>

@@ -28,6 +28,12 @@ UnitGUID = function(unit) assert(unit == 'player'); return 'Player-4242-0ABCDEF1
 UnitClass = function() return 'Shaman', 'SHAMAN', 7 end
 level = 42
 UnitLevel = function() return level end
+UnitRace = function() return 'Orc' end
+UnitXP = function() return 300 end
+UnitXPMax = function() return 1000 end
+GetXPExhaustion = function() return 200 end
+GetRealZoneText = function() return 'Durotar' end
+GetBindLocation = function() return 'Razor Hill' end
 UnitFactionGroup = function() return 'Horde', 'Horde' end
 money = 1234567
 GetMoney = function() return money end
@@ -66,6 +72,11 @@ local rows = R.Rows()
 assert(#rows == 1, 'one row')
 local r = rows[1]
 assert(r.key == key and r.name == 'Thrall' and r.realm == 'Test Realm' and r.class == 'SHAMAN' and r.level == 42 and r.faction == 'Horde', 'identity fields')
+assert(r.xp == 300 and r.xpMax == 1000 and r.rested == 200, 'XP progress and rested snapshot')
+assert(r.race == 'Orc' and r.zone == 'Durotar' and r.bind == 'Razor Hill', 'character details')
+GetXPExhaustion = function() return nil end
+event('UPDATE_EXHAUSTION')
+assert(R.Rows()[1].rested == 0, 'rested clears when consumed')
 assert(r.copper == 1234567 and r.peakCopper == 1234567, 'gold read at login')
 assert(#r.professions == 2 and r.professions[1].name == 'Mining' and r.professions[1].icon == 136248
   and r.professions[1].rank == 75 and r.professions[1].maxRank == 150 and r.professions[2].name == 'Cooking', 'professions')
@@ -139,7 +150,7 @@ assert(EverlootDB.roster == nil, 'no roster table when off')
 local rowsByKey, order = {}, {}
 for i, row in ipairs(Everloot.Options.ROWS) do rowsByKey[row.key] = row; order[row.key] = i end
 assert(rowsByKey.roster and rowsByKey.roster.label == 'Your characters' and order.roster == order.gold + 1, 'options row after Your gold')
-assert(rowsByKey.roster.text == "Name, realm, class, level, faction, gold, professions and profession cooldowns of each character you log in with. Stays in this file; never uploaded.", 'options text')
+assert(rowsByKey.roster.text == "Character details, experience, location, gold, professions and cooldowns on this computer. The roster stays in this file.", 'options text')
 """)
 print("roster contract: PASS")
 
@@ -159,3 +170,193 @@ EverlootDB.installId = 'another-install'
 local third = Everloot.CharacterKey()
 assert(third ~= first and third ~= second, 'install namespaces the opaque key')
 """)
+
+
+from window_world import fresh
+
+window = fresh("""{
+  roster = {
+    old = { name = 'Old alt', level = 19, xp = 400, xpMax = 1000, rested = 98, zone = 'Durotar', professions = {} }
+  }, toggles = { roster = true, players = true, guild = true },
+  records = {
+    guild_kill = {
+      { guildName = 'Mining Club', realm = 'Forever', faction = 'alliance', encounterId = 17, instanceMapId = 20,
+        name = 'Older version', capturedAt = '2026-10-29T10:00:00Z' },
+      { guildName = 'Mining Club', realm = 'Forever', faction = 'alliance', encounterId = 17, instanceMapId = 20,
+        name = 'Latest kill', capturedAt = '2026-10-30T10:00:00Z' },
+      { guildName = 'Mining Club', realm = 'Forever', faction = 'alliance', encounterId = 18, instanceMapId = 20,
+        name = 'Other boss', capturedAt = '2026-10-30T09:00:00Z' },
+      { guildName = 'Mining Club', realm = 'Forever', faction = 'horde', encounterId = 19 },
+      { guildName = 'Mining Club', realm = 'Nightfall', faction = 'alliance', encounterId = 20 },
+      { guildName = 'Different Guild', realm = 'Forever', faction = 'alliance', encounterId = 21, name = 'Unrelated' },
+    },
+    raid_lockout = {
+      { guildName = 'Mining Club', realm = 'Forever', instance = 'Molten Core', difficulty = '9',
+        capturedAt = '2026-10-30T10:00:00Z', resetAt = '2026-11-03T00:00:00Z' },
+      { guildName = 'Mining Club', realm = 'Forever', instance = 'Molten Core', difficulty = '9',
+        capturedAt = '2026-10-30T09:00:00Z', resetAt = '2026-11-02T00:00:00Z' },
+      { guildName = 'Mining Club', realm = 'Forever', instance = 'Expired', resetAt = '2026-10-29T00:00:00Z' },
+      { guildName = 'Other Guild', realm = 'Forever', instance = 'Unrelated', resetAt = '2026-11-02T00:00:00Z' },
+    }
+  }
+}""", """
+UnitGUID = function() return 'Player-1-00001001' end
+UnitName = function() return 'Samplechar', 'Ironhand' end
+UnitXP = function() return 1 end
+UnitXPMax = function() return 4 end
+GetXPExhaustion = function() return 20 end
+GetRealZoneText = function() return 'Orgrimmar' end
+GetBindLocation = function() return 'The Drag' end
+GetAverageItemLevel = function() return 85.2, 62.3 end
+inGuild = true
+IsInGuild = function() return inGuild end
+GetGuildInfo = function(unit) assert(unit == 'player'); return 'Mining Club', 'Officer', 2 end
+GetNumGuildMembers = function() return 86, 0 end
+GetGuildLevel = function() return 12 end
+statCalls = 0
+UnitStat = function(unit, id) assert(unit == 'player'); statCalls = statCalls + 1; return 10, id * 20 end
+UnitArmor = function(unit) assert(unit == 'player'); return 50, 335 end
+UnitAttackPower = function(unit) assert(unit == 'player'); return 60, 15, -5 end
+UnitHealthMax = function(unit) assert(unit == 'player'); return 400 end
+UnitPowerMax = function(unit) assert(unit == 'player'); return 220 end
+UnitPowerType = function(unit) assert(unit == 'player'); return 0, 'MANA' end
+GetCritChance = function() return 7.25 end
+GetSpellBonusDamage = function(school) return school * 10 end
+GetDodgeChance = function() return 0 end
+""", extra=("modules/instance_data.lua", "modules/player_progress.lua"))
+window.execute("""
+local E, U = Everloot, Everloot.Window
+EverlootProgressDB = {
+  forever = { catalog = E.InstanceData.build .. '/' .. E.InstanceData.asOf, expiresAt = now + 60,
+    total = 21, players = { ['Samplechar Ironhand'] = 0 } }
+}
+assert(U.Open('characters'), U.failed)
+local v, d = U.frame.characters, U.frame.characters.detail
+assert(d.name.text == 'Samplechar Ironhand' and d.xpLabel.text:find('25%% to next level'))
+assert(d.overview.zone.text == 'Orgrimmar' and d.overview.gear.value.text == '62.3')
+local tile = d.overview.dungeons
+assert(tile.value.text == '0 / 21' and tile.source.text == 'Website', 'zero completions is a valid website result')
+EverlootProgressDB.forever.players = {}
+d.tabs[1].scripts.OnClick()
+assert(tile.value.text == '—' and tile.source.text == 'No website record')
+local kills = {}
+local instance = E.InstanceData.instances[1]
+assert(instance.tracked)
+for _, boss in ipairs(instance.bosses) do
+  kills[#kills + 1] = { characterKey = E.CharacterKey(), instanceMapId = instance.id,
+    encounterId = boss.id, lastKillAt = '2026-10-30T09:00:00Z' }
+end
+EverlootDB.records.boss_kill_owned = kills
+d.tabs[1].scripts.OnClick()
+assert(tile.value.text:match('^1 / %d+$') and tile.source.text == 'In-game history')
+assert(tile.websiteNote:find('no public dungeon record', 1, true))
+EverlootProgressDB.forever.expiresAt = now - 1
+d.tabs[1].scripts.OnClick()
+assert(tile.value.text:match('^1 / %d+$') and tile.websiteNote:find('expired', 1, true))
+assert(d.overview.guild.text == 'Mining Club')
+assert(d.pages[1].shown and not d.pages[2].shown)
+local reads = statCalls
+fire('PLAYER_MONEY')
+assert(statCalls == reads, 'ordinary money updates do not rescan combat stats or gear')
+
+d.tabs[2].scripts.OnClick()
+assert(d.pages[2].shown and not d.pages[1].shown)
+local stats = d.statistics
+local values = {}
+for _, stat in ipairs(stats.fields) do values[stat.key] = stat.value.text end
+assert(stats.health.value.text == '400' and stats.resource.value.text == '220' and stats.resource.caption.text == 'Mana')
+assert(values.strength == '20' and values.intellect == '80' and values.armor == '335')
+assert(values.attackPower == '70' and values.spellPower == '70' and values.crit == '7.2%' and values.dodge == '0.0%')
+assert(-stats.note.point[3] + 10 <= d.pages[2].height and -d.pages[2].point[3] + d.pages[2].height <= d.height)
+d.tabs[3].scripts.OnClick()
+local guild = d.guild
+assert(d.pages[3].shown and guild.name.text == 'Mining Club' and guild.rank.text == 'Rank  Officer   ·   Guild level 12')
+assert(guild.online.value.text == '0' and guild.members.value.text == '86')
+assert(guild.bosses.value.text == '2', 'unique boss observations scoped to the guild, realm and faction')
+assert(guild.recent[1].name.text == 'Latest kill' and guild.recent[1].when.text == '10-30')
+assert(guild.recent[2].name.text == 'Other boss' and guild.recent[3].name.text == '')
+assert(guild.lockouts[1].name.text == 'Molten Core' and guild.lockouts[1].when.text == '11-03')
+assert(guild.lockouts[2].name.text == '', 'only the latest current lockout for this guild and difficulty')
+
+v.sorts[2].scripts.OnClick()
+assert(v.rows[1].name.text == 'Old alt')
+v.rows[1].scripts.OnClick(v.rows[1])
+assert(d.name.text == 'Old alt' and d.guild.name.text == 'Guild not recorded' and not d.guild.details.shown)
+d.tabs[2].scripts.OnClick()
+assert(d.statistics.health.value.text == '—', 'old alts never inherit the active character stats')
+assert(d.statistics.note.text == 'Log in on this character to record its stats.')
+d.tabs[1].scripts.OnClick()
+assert(d.overview.zone.text == 'Durotar' and d.xpLabel.text:find('40%% to next level'))
+assert(d.overview.dungeons.value.text == '—' and d.overview.gear.value.text == '—')
+v.rows[2].scripts.OnClick(v.rows[2])
+
+-- Fallback excludes shirt and tabard and only estimates when every occupied gear slot has an actual item level.
+GetAverageItemLevel = nil
+GetInventoryItemID = function(unit, slot) assert(unit == 'player'); if slot == 1 or slot == 4 or slot == 18 then return slot end end
+GetInventoryItemLink = function(unit, slot) assert(unit == 'player'); if GetInventoryItemID(unit, slot) then return 'item:' .. slot end end
+C_Item = { GetDetailedItemLevelInfo = function(link) return ({ ['item:1'] = 40, ['item:4'] = 1, ['item:18'] = 50 })[link] end }
+assert(U.Open('characters'), U.failed)
+assert(d.overview.gear.value.text == '45.0' and d.overview.gear.caption.text == 'Avg. worn gear iLvl')
+C_Item.GetDetailedItemLevelInfo = function(link) if link == 'item:1' then return 40 end end
+assert(U.Open('characters'), U.failed)
+assert(d.overview.gear.value.text == '—', 'one uncached equipped item cannot distort the average')
+
+-- A guild departure clears the previous guild. An unavailable guild level is hidden for a new guild.
+inGuild = false
+fire('PLAYER_GUILD_UPDATE', 'player')
+d.tabs[3].scripts.OnClick()
+assert(guild.name.text == 'No guild' and not guild.details.shown)
+inGuild = true
+GetGuildInfo = function() return 'New Guild', 'Member' end
+GetGuildLevel = nil
+fire('GUILD_ROSTER_UPDATE')
+d.tabs[3].scripts.OnClick()
+assert(guild.name.text == 'New Guild' and guild.rank.text == 'Rank  Member' and guild.bosses.value.text == '—')
+assert(not U.failed, U.failed)
+""")
+print("Character detail contract: PASS")
+window.execute("""
+local E, U = Everloot, Everloot.Window
+GetGuildInfo = function() return 'Mining Club', 'Officer' end
+GetNumGuildMembers = function() return 86, 6 end
+EverlootGuildDirectoryDB = { schema = 1, realms = {
+  forever = { expiresAt = now + 100, asOf = '2026-10-30T10:00:00Z', guilds = {
+    { name = 'Mining Club', gear = { average = 42.6, measured = 3, roster = 14 },
+      dungeons = { cleared = 0, total = 5 }, roster = { { label = 'Warlock', count = 3 } }, instances = {
+        { name = 'Shadowfang Keep', kind = 'dungeon', killed = 4, total = 8 },
+      } },
+    { name = 'Fishing Club', faction = 'horde', membersSeen = 22, instances = {
+      { name = 'Molten Core', kind = 'raid', killed = 1, total = 10 },
+    } },
+  } },
+  nightfall = { expiresAt = now + 100, guilds = { { name = 'Other realm', instances = {} } } },
+} }
+assert(U.Open('characters'), U.failed)
+local c = U.frame.characters
+c.detail.tabs[3].scripts.OnClick()
+c.detail.guild.directory.scripts.OnClick()
+local v = U.frame.guilds
+assert(U.view == 'guilds' and v.detail.name.text == 'Mining Club' and v.detail.context.text == 'Officer', tostring(U.view) .. ' ' .. tostring(v.detail.name.text) .. ' ' .. tostring(v.detail.context.text) .. ' ' .. tostring(U.failed))
+assert(v.detail.members.value.text == '86' and v.detail.members.basis.text == '6 online when read', tostring(v.detail.members.value.text) .. ' ' .. tostring(v.detail.members.basis.text))
+assert(v.detail.gear.value.text == '42.6' and v.detail.gear.basis.text == '3/14 measured')
+assert(v.detail.dungeons.value.text == '0 / 5')
+assert(v.detail.rows[1].name.text == 'Molten Core' and v.detail.rows[1].value.text == 'Resets 11-03', tostring(v.detail.rows[1].name.text) .. ' ' .. tostring(v.detail.rows[1].value.text))
+v.detail.sections.dungeon.scripts.OnClick()
+assert(v.detail.rows[1].name.text == 'Shadowfang Keep' and v.detail.rows[1].value.text == '4 / 8')
+v.detail.sections.roster.scripts.OnClick()
+assert(v.detail.rows[1].name.text == 'Warlock' and v.detail.rows[1].value.text == '3')
+v.search:SetText('fishing')
+v.search.scripts.OnTextChanged(v.search, true)
+assert(v.rows[1].text == 'Fishing Club' and not v.rows[2].shown)
+assert(v.detail.name.text == 'Fishing Club' and v.detail.members.value.text == '22')
+assert(v.detail.members.basis.text == 'Members seen' and v.detail.gear.value.text == '—')
+v.detail.sections.raid.scripts.OnClick()
+assert(v.detail.rows[1].name.text == 'Molten Core' and v.detail.rows[1].value.text == '1 / 10')
+now = now + 100
+U.frame.views.guilds.scripts.OnUpdate(nil, 1)
+assert(v.status.text == 'Guild directory has expired' and not v.rows[1].shown)
+v.mine.scripts.OnClick()
+assert(v.detail.name.text == 'Mining Club' and v.detail.members.value.text == '86')
+assert(v.detail.gear.value.text == '—' and not U.failed)
+""")
+print("Guild directory contract: PASS")

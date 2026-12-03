@@ -7,7 +7,7 @@
 --
 -- Calls, each guarded and read through E.Readable; a missing or unreadable value records nothing for that field:
 --   UnitName, GetRealmName, UnitClass, UnitLevel, UnitFactionGroup, GetMoney, GetProfessions, GetProfessionInfo
--- Events: PLAYER_ENTERING_WORLD, PLAYER_LEVEL_UP, SKILL_LINES_CHANGED, PLAYER_MONEY (only while gold is on).
+-- XP, gear summary, combat stats, and guild membership are kept locally for the character view.
 
 local E = Everloot
 local R = {}
@@ -58,8 +58,93 @@ local function readProfessions()
   return list
 end
 
+local function numeric(value)
+  if type(value) == "number" and value >= 0 and value < math.huge then return value end
+end
+
+local ATTRIBUTES = { "strength", "agility", "stamina", "intellect", "spirit" }
+
+local function readStats()
+  local stats = {}
+  for i, key in ipairs(ATTRIBUTES) do
+    local _, effective = call("UnitStat", "player", i)
+    stats[key] = numeric(effective)
+  end
+  local _, armor = call("UnitArmor", "player")
+  stats.armor = numeric(armor)
+  stats.health = numeric((call("UnitHealthMax", "player")))
+  stats.resource = numeric((call("UnitPowerMax", "player")))
+  local _, resource = call("UnitPowerType", "player")
+  stats.resourceType = text(resource)
+  local power, bonus, penalty = call("UnitAttackPower", "player")
+  if numeric(power) and type(bonus) == "number" and type(penalty) == "number" then
+    stats.attackPower = numeric(power + bonus + penalty)
+  end
+  power, bonus, penalty = call("UnitRangedAttackPower", "player")
+  if numeric(power) and type(bonus) == "number" and type(penalty) == "number" then
+    stats.rangedAttackPower = numeric(power + bonus + penalty)
+  end
+  if type(GetSpellBonusDamage) == "function" then
+    for school = 2, 7 do
+      local spellPower = numeric((call("GetSpellBonusDamage", school)))
+      if spellPower then stats.spellPower = math.max(stats.spellPower or 0, spellPower) end
+    end
+  end
+  stats.healing = numeric((call("GetSpellBonusHealing")))
+  stats.crit = numeric((call("GetCritChance")))
+  stats.spellCrit = numeric((call("GetSpellCritChance")))
+  stats.dodge = numeric((call("GetDodgeChance")))
+  stats.parry = numeric((call("GetParryChance")))
+  stats.block = numeric((call("GetBlockChance")))
+  -- A restricted read can expose the power type by itself.
+  for key in pairs(stats) do if key ~= "resourceType" then return stats end end
+end
+
+-- Slots with combat gear on Forever. The fallback measures occupied slots, excluding shirts and tabards.
+local GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
+
+local function readItemLevel()
+  local _, equipped = call("GetAverageItemLevel")
+  if numeric(equipped) and equipped > 0 then return equipped, "equipped" end
+  local itemLevel = C_Item and C_Item.GetDetailedItemLevelInfo or GetDetailedItemLevelInfo
+  if type(itemLevel) ~= "function" or type(GetInventoryItemID) ~= "function" then return end
+  local total, count = 0, 0
+  for _, slot in ipairs(GEAR_SLOTS) do
+    local id = call("GetInventoryItemID", "player", slot)
+    local link = call("GetInventoryItemLink", "player", slot)
+    if id or link then
+      if type(link) ~= "string" then return nil, "pending" end
+      local ok, level = pcall(itemLevel, link)
+      level = ok and numeric(E.Readable(level))
+      if not level or level == 0 then return nil, "pending" end
+      total, count = total + level, count + 1
+    end
+  end
+  if count > 0 then return total / count, "occupied" end
+  return nil, "empty"
+end
+
+local function updateGuild(row)
+  if call("IsInGuild") == false then
+    row.guild = { member = false }
+    return
+  end
+  local name, rank = call("GetGuildInfo", "player")
+  name = text(name)
+  if not name then return end
+  local total, online = call("GetNumGuildMembers")
+  total, online = whole(total), whole(online)
+  local level = whole((call("GetGuildLevel")))
+  row.guild = {
+    member = true, name = name, rank = text(rank),
+    count = total and total > 0 and total or nil,
+    online = total and total > 0 and online and online <= total and online or nil,
+    level = level and level > 0 and level or nil, seen = time(),
+  }
+end
+
 --- This character's own facts into EverlootDB.roster[key]; a value that cannot be read leaves that field as it was.
-function R.Update()
+function R.Update(includeDetails)
   if not E:IsEnabled("roster") then return end
   local key, class, level = E.CharacterKey()
   if not key then return end
@@ -72,6 +157,29 @@ function R.Update()
   row.surname = text(surname)
   row.realm = text(E.LiveRealm()) or row.realm
   row.class = class
+  row.className = text((call("UnitClass", "player"))) or row.className
+  row.race = text((call("UnitRace", "player"))) or row.race
+  row.zone = text((call("GetRealZoneText"))) or row.zone
+  row.bind = text((call("GetBindLocation"))) or row.bind
+  local xp, maximum = whole((call("UnitXP", "player"))), whole((call("UnitXPMax", "player")))
+  if xp and maximum then
+    row.xp, row.xpMax = xp, maximum
+    if type(GetXPExhaustion) == "function" then
+      local ok, rested = pcall(GetXPExhaustion)
+      if ok then
+        local visible = E.Readable(rested)
+        if whole(visible) then row.rested = visible
+        elseif type(rested) == "nil" then row.rested = 0 end
+      end
+    end
+  end
+  if includeDetails ~= false then
+    local itemLevel, itemLevelSource = readItemLevel()
+    if itemLevelSource then row.itemLevel, row.itemLevelSource = itemLevel, itemLevel and itemLevelSource end
+    local stats = readStats()
+    if stats then row.stats, row.statsSeen = stats, time() end
+    updateGuild(row)
+  end
   row.level = level
   row.faction = text((call("UnitFactionGroup", "player"))) or row.faction
   row.lastSeen = time()
@@ -129,12 +237,30 @@ end
 
 E:RegisterModule("roster", function()
   local f = E.frame
-  for _, name in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "PLAYER_MONEY" }) do
+  local watched = {
+    PLAYER_ENTERING_WORLD = true, PLAYER_LEVEL_UP = true, SKILL_LINES_CHANGED = true,
+    PLAYER_MONEY = true, PLAYER_XP_UPDATE = true, UPDATE_EXHAUSTION = true,
+    ZONE_CHANGED_NEW_AREA = true, HEARTHSTONE_BOUND = true, PLAYER_EQUIPMENT_CHANGED = true, PLAYER_LOGOUT = true,
+    PLAYER_AVG_ITEM_LEVEL_UPDATE = true, PLAYER_GUILD_UPDATE = true, GUILD_ROSTER_UPDATE = true,
+  }
+  for name in pairs(watched) do
     pcall(function() f:RegisterEvent(name) end)
   end
-  f:HookScript("OnEvent", function(_, event)
+  local detailEvents = {
+    PLAYER_ENTERING_WORLD = true, PLAYER_LEVEL_UP = true, PLAYER_EQUIPMENT_CHANGED = true,
+    PLAYER_AVG_ITEM_LEVEL_UPDATE = true, PLAYER_LOGOUT = true,
+  }
+  f:HookScript("OnEvent", function(_, event, unit)
+    if not watched[event] then return end
     if event == "PLAYER_MONEY" and not E:IsEnabled("gold") then return end
-    R.Update()
+    if event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
+      if event == "PLAYER_GUILD_UPDATE" and unit and unit ~= "player" then return end
+      local key = E:IsEnabled("roster") and R.Current()
+      local row = key and EverlootDB.roster and EverlootDB.roster[key]
+      if row then updateGuild(row) end
+      return
+    end
+    R.Update(detailEvents[event] == true)
   end)
   return "ready"
 end)

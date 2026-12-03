@@ -452,6 +452,16 @@
         }
       },
       {
+        "name": "history",
+        "description": "With a realm and house, `30` includes public daily history for up to 64 returned items.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "30"
+          ]
+        }
+      },
+      {
         "name": "fields",
         "description": "`full` appends three positions to every row and to `fields`: updatedAt (when the scans behind the newest open public day were taken, or null once only closed days remain), ageDays and change1d (the one-day change of the market value, (to - from) / from, or null without a solid day and the solid day before it). Without it rows are the seven positions readers have always had.",
         "schema": {

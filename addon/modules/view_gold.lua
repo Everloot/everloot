@@ -47,9 +47,7 @@ local function box(parent, x, y, w, h)
 end
 
 local function button(parent, label, w, onClick)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w, 20)
-  b:SetText(label)
+  local b = U.Control(parent, label, w)
   b:SetScript("OnClick", function() onClick(); redraw() end)
   return b
 end
@@ -293,6 +291,9 @@ local function drawSummary(g, keys)
   g.summaryCaption:SetText((PERIOD_CAPTION[g.period] or "Last 30 days") .. " · " .. (g.scope == "account" and "Account" or "This character"))
   for _, entry in ipairs({ { "earned", sum.totalIn }, { "spent", sum.totalOut }, { "profit", sum.totalIn - sum.totalOut } }) do
     g[entry[1]]:SetText(U.MoneyShort(entry[2]))
+    local tone = entry[1] == "earned" and COLORS.accent or entry[1] == "profit" and
+      (entry[2] < 0 and { 1, 0.62, 0.48, 1 } or COLORS.gold) or COLORS.text
+    g[entry[1]]:SetTextColor(unpack(tone))
     -- Today's total is its own day; a longer period adds its average.
     g[entry[1] .. "Average"]:SetText(g.period == "today" and "" or (U.MoneyShort(entry[2] / days) .. " a day"))
   end
@@ -316,24 +317,40 @@ local function drawSummary(g, keys)
   g.summaryPeriod, g.summaryScope = g.period, g.scope
 end
 
+local function chartSelection(g)
+  local info = g.chosenSlot and g.slots[g.chosenSlot].info
+  for i, slot in ipairs(g.slots) do
+    if info and g.chosenSlot == i then slot:LockHighlight() else slot:UnlockHighlight() end
+  end
+  if info then
+    g.chartSelection:SetText(info.label .. "     Earned " .. U.MoneyShort(info.earned) ..
+      "     Spent " .. U.MoneyShort(info.spent) .. "     Net " .. U.MoneyShort(info.earned - info.spent))
+  else g.chartSelection:SetText("") end
+end
+
 local function drawOverview(g, keys)
   drawSummary(g, keys)
   local items, realm, header, account = {}, nil, nil, nil
   g.realmTotals = {}
+  local current, selected = E.Roster.Current()
   for _, r in ipairs(E.Roster.Rows()) do
-    if not header or r.realm ~= realm then
-      realm = r.realm
-      header = { name = realm or "-", header = true }
-      items[#items + 1] = header
-    end
-    items[#items + 1] = { name = r.name or "-", copper = r.copper }
+    if r.key == current then selected = r.copper end
     if type(r.copper) == "number" then
+      if not header or r.realm ~= realm then
+        realm = r.realm
+        header = { name = realm or "Realm unknown", header = true }
+        items[#items + 1] = header
+      end
+      items[#items + 1] = { name = r.name or "-", copper = r.copper }
       header.copper = (header.copper or 0) + r.copper
       account = (account or 0) + r.copper
       if realm then g.realmTotals[realm] = header.copper end
     end
   end
   g.accountTotal = account
+  if g.scope == "account" then selected = account end
+  g.balance:SetText(selected and ("On hand   " .. U.Money(selected)) or "On hand   —")
+  chartSelection(g)
   -- A realm line has the whole row for its name and gives its total on hover; a character with no gold is a dash.
   show(g.rows, items, function(row, item)
     row.name:SetText(item.name)
@@ -347,6 +364,12 @@ local function drawOverview(g, keys)
     end
   end, "No characters recorded yet.")
   g.total:SetText(#items > 0 and ("Total  " .. U.Money(account)) or "")
+end
+
+-- Presentation only: the original UTC day still selects receipts and orders the ledger.
+local function ledgerDate(day)
+  local year, month, dateOfMonth = day:match("^%d%d(%d%d)%-(%d%d)%-(%d%d)$")
+  return year and (month .. "/" .. dateOfMonth .. "/" .. year) or "-"
 end
 
 local function drawLedger(g, keys)
@@ -366,7 +389,7 @@ local function drawLedger(g, keys)
   if not kept then g.day = days[1] and days[1].date end
   show(g.days, days, function(row, d)
     row.day = d.date
-    row.date:SetText(d.date)
+    row.date:SetText(ledgerDate(d.date))
     row.date:SetTextColor(unpack(d.date == g.day and COLORS.accent or COLORS.text))
     row["in"]:SetText(U.MoneyShort(d.inCopper))
     row.out:SetText(U.MoneyShort(d.outCopper))
@@ -374,7 +397,7 @@ local function drawLedger(g, keys)
   end, NO_EVENTS)
 
   -- The item first and its category after it in muted text, so a long name cuts the category; hover for all of it.
-  g.receipts.head:SetText(g.day and ("Receipts  " .. g.day) or "Receipts")
+  g.receipts.head:SetText(g.day and ("Receipts  " .. ledgerDate(g.day)) or "Receipts")
   show(g.receipts, g.day and sum.receipts(g.day) or {}, function(row, r)
     local what = label(r.category)
     local item = r.itemName and (r.itemName .. (r.count and (" × " .. r.count) or ""))
@@ -402,13 +425,25 @@ local ITEM_CAPTIONS = { count = "Qty", unit = "Avg each", total = "Total", depos
 -- is newest first, so the first paid sale of an item is its last.
 local function drawSales(g, keys)
   local from, to = E.Ledger.Period(g.period)
-  local sales = g.grouped and E.Ledger.SalesByItem(keys, from, to) or E.Ledger.Sales(keys, from, to)
-  local lastSold = {}
-  if g.grouped then
-    for _, s in ipairs(E.Ledger.Sales(keys, from, to)) do
-      if s.status == "paid" and not lastSold[s.itemName] then lastSold[s.itemName] = s.at end
+  local receipts = E.Ledger.Sales(keys, from, to)
+  local sales, lastSold, paid, pending, nextExpiry = {}, {}, 0, 0, nil
+  for _, s in ipairs(receipts) do
+    if s.status == "paid" then
+      paid = paid + (type(s.total) == "number" and s.total or 0)
+      if not lastSold[s.itemName] then lastSold[s.itemName] = s.at end
+    elseif s.status == "pending" then
+      pending = pending + 1
+      local expiry = s.at + E.Ledger.PENDING_SECONDS
+      nextExpiry = math.min(nextExpiry or expiry, expiry)
     end
+    if not g.saleFilter or g.saleFilter == s.status then sales[#sales + 1] = s end
   end
+  g.salesRevision, g.salesDay, g.salesExpiry = E.Ledger.revision, math.floor(time() / DAY), nextExpiry
+  g.paidSales:SetText(U.MoneyShort(paid) .. " paid")
+  g.pendingSales:SetText(pending .. " awaiting mail")
+  lit(g.paidSales, g.saleFilter == "paid")
+  lit(g.pendingSales, g.saleFilter == "pending")
+  if g.grouped then sales = E.Ledger.SalesByItem(keys, from, to) end
   local days = PERIOD_DAYS[g.period] or 30
   show(g.sales, sales, function(row, s)
     local priced = type(s.count) == "number" and type(s.total) == "number"
@@ -429,8 +464,9 @@ local function drawSales(g, keys)
       row.when:SetText(date("!%m-%d %H:%M", s.at))
       row.status:SetText(STATUS_TEXT[s.status] or "-")
     end
-  end, NO_SALES)
-  g.sales.head:SetText(g.grouped and "Auction sales by item" or "Auction sales")
+  end, g.saleFilter and "No matching sales in this period." or NO_SALES)
+  g.sales.head:SetText(g.grouped and "Auction sales by item" or
+    (g.saleFilter == "paid" and "Paid sales" or (g.saleFilter == "pending" and "Awaiting mail" or "Auction sales")))
   for field, caption in pairs(g.grouped and ITEM_CAPTIONS or SALE_CAPTIONS) do g.sales.captions[field]:SetText(caption) end
   g.groupButton:SetText(g.grouped and "Each sale" or "By item")
 end
@@ -486,6 +522,7 @@ local function build(f, parent)
   local function reset()
     for _, rows in ipairs({ g.rows, g.categories, g.days, g.receipts, g.sales }) do rows.offset = 0 end
     g.day = nil
+    g.chosenSlot = nil
   end
 
   -- Tabs at the top, the period and scope under them, the open tab's page from -64 down.
@@ -524,13 +561,14 @@ local function build(f, parent)
     g[field] = s
     return s
   end
-  summaryText("summaryCaption", 8, -6, 400, 12)
-  summaryText("pending", 412, -6, 184, 12, COLORS.muted):SetJustifyH("RIGHT")
+  summaryText("summaryCaption", 12, -6, 220, 12, COLORS.gold)
+  summaryText("balance", 242, -6, 192, 12, COLORS.text, NARROW):SetJustifyH("CENTER")
+  summaryText("pending", 430, -7, 164, 11, COLORS.muted):SetJustifyH("RIGHT")
   -- Three columns as Home's figures are: a muted caption, the amount in 15 px figures, the average a day under it.
-  for i, entry in ipairs({ { "earned", "Gold earned" }, { "spent", "Gold spent" }, { "profit", "Profit" } }) do
-    local x = 8 + (i - 1) * 196
-    summaryText(entry[1] .. "Label", x, -24, 188, 12, COLORS.muted):SetText(entry[2])
-    summaryText(entry[1], x, -40, 188, 15, { 1, 1, 1, 1 }, NARROW)
+  for i, entry in ipairs({ { "earned", "Gold earned" }, { "spent", "Gold spent" }, { "profit", "Net cash flow" } }) do
+    local x = 12 + (i - 1) * 196
+    summaryText(entry[1] .. "Label", x, -26, 188, 11, COLORS.muted):SetText(entry[2])
+    summaryText(entry[1], x, -41, 188, 18, COLORS.text, NARROW)
     summaryText(entry[1] .. "Average", x, -60, 188, 12, COLORS.muted)
   end
   -- The top item lines: caption, name and amount side by side, so a long name never pushes the amount off.
@@ -541,11 +579,15 @@ local function build(f, parent)
     summaryText(entry[1] .. "Amount", 492, y, 104, 12, nil, NARROW):SetJustifyH("RIGHT")
   end
   local roster
-  g.rows, roster = list(o, 0, -118, 290, 190, "Characters", { { "name", 0, NAME_W }, { "gold", NAME_W, ROSTER_ROW - NAME_W, true } }, 7)
+  g.rows, roster = list(o, 0, -118, 290, 190, "Recorded balances", { { "name", 0, NAME_W }, { "gold", NAME_W, ROSTER_ROW - NAME_W, true } }, 7)
   g.total = text(roster, 12)
   g.total:SetPoint("BOTTOMLEFT", 8, 10)
 
   local chart = box(o, 296, -118, 308, 190)
+  g.chartSelection = text(o, 11, nil, COLORS.muted)
+  g.chartSelection:SetPoint("BOTTOMLEFT", 8, 4)
+  g.chartSelection:SetWidth(W - 16)
+  g.chartSelection:SetWordWrap(false)
   g.chartTitle = text(chart, 12, nil, COLORS.muted)
   g.chartTitle:SetPoint("TOPLEFT", PLOT_LEFT, -8)
   -- The legend at the top right: a swatch and a word for each direction.
@@ -596,6 +638,11 @@ local function build(f, parent)
     slot.spent:SetColorTexture(unpack(COLORS.bronze))
     slot:SetScript("OnEnter", function(self) if self.info then tooltip(self, slotLines(self.info)) end end)
     slot:SetScript("OnLeave", untip)
+    slot:SetScript("OnClick", function(self)
+      if not self.info then return end
+      g.chosenSlot = g.chosenSlot ~= i and i or nil
+      chartSelection(g)
+    end)
     g.slots[i] = slot
   end
 
@@ -603,7 +650,7 @@ local function build(f, parent)
   -- each, so every money column has room for its coins.
   local l = g.pages.ledger
   g.days = list(l, 0, 0, 306, 290, "By day",
-    { { "date", 0, 70 }, { "in", 70, 76, true }, { "out", 146, 76, true }, { "net", 222, 76, true } }, nil,
+    { { "date", 0, 70, false, true }, { "in", 70, 76, true }, { "out", 146, 76, true }, { "net", 222, 76, true } }, nil,
     { ["in"] = "Earned", out = "Spent", net = "Net" })
   for _, row in ipairs(g.days) do
     row:SetScript("OnClick", function(self) g.day = self.day; g.receipts.offset = 0; redraw() end)
@@ -619,12 +666,29 @@ local function build(f, parent)
 
   -- Sales, newest first, or one row per item; the cut is the auction house's, from the invoice. Widths fit the
   -- figures at 12 px: coins in 56 to 68, "11-07 11:00" in the narrow figures, "gold pending" in Friz.
+  local salesPage = g.pages.sales
+  local trading = box(salesPage, 0, 0, W, 47)
+  local function filter(status)
+    g.saleFilter = g.saleFilter ~= status and status or nil
+    g.grouped = false
+    g.sales.offset = 0
+  end
+  g.paidSales = button(trading, "", 145, function() filter("paid") end)
+  g.paidSales:SetPoint("TOPLEFT", 8, -6)
+  g.pendingSales = button(trading, "", 142, function() filter("pending") end)
+  g.pendingSales:SetPoint("TOPLEFT", 160, -6)
+  g.receiptProfit = text(trading, 12, nil, COLORS.muted)
+  g.receiptProfit:SetPoint("TOPLEFT", 315, -9)
+  g.receiptProfit:SetText("Profit unknown")
+  local note = text(trading, 11, nil, COLORS.muted)
+  note:SetPoint("BOTTOMLEFT", 10, 4)
+  note:SetText("Paid amounts exclude returned deposits. Purchase costs are not matched to sales yet.")
   local salesBox
-  g.sales, salesBox = list(g.pages.sales, 0, 0, W, 300, "Auction sales",
+  g.sales, salesBox = list(salesPage, 0, -51, W, 275, "Auction sales",
     { { "item", 0, 164 }, { "count", 164, 34, false, true }, { "unit", 198, 64, true }, { "total", 262, 68, true },
       { "deposit", 330, 56, true }, { "cut", 386, 56, true }, { "when", 448, 62, false, true }, { "status", 510, 86 } },
-    nil, SALE_CAPTIONS)
-  g.groupButton = button(salesBox, "By item", 90, function() g.grouped = not g.grouped; g.sales.offset = 0 end)
+    11, SALE_CAPTIONS)
+  g.groupButton = button(salesBox, "By item", 90, function() g.grouped = not g.grouped; g.saleFilter = nil; g.sales.offset = 0 end)
   g.groupButton:SetPoint("BOTTOMLEFT", 6, 6)
 
   -- Session: the gph lines, moving once a second while this tab is open. Tall enough for every line gph writes
@@ -651,6 +715,12 @@ local function build(f, parent)
       local now = time()
       if g.revision ~= E.Ledger.revision or g.utcDay ~= math.floor(now / DAY)
         or (g.pendingExpiry and now > g.pendingExpiry) then redraw() end
+      return
+    end
+    if g.tab == "sales" then
+      local now = time()
+      if g.salesRevision ~= E.Ledger.revision or g.salesDay ~= math.floor(now / DAY)
+        or (g.salesExpiry and now > g.salesExpiry) then redraw() end
       return
     end
     if g.tab ~= "session" then return end

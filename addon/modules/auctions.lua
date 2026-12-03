@@ -9,17 +9,22 @@
 local E = Everloot
 
 E.SCAN_CHUNK = 1000       -- replicate rows read per frame, so a large house does not stall the client
-E.SCAN_COOLDOWN = 900     -- seconds between full scans: Retail's limit; Forever's is unverified
 E.SCAN_PART_ITEMS = 1000  -- items per auction_snapshot record, the intake maximum
 E.SCANS_KEPT = 3          -- full scans kept per realm in SavedVariables
 E.SAMPLES_KEPT = 2        -- partial price samples kept per realm: the newest earlier one beside the one being taken
-E.SCAN_WAIT_SECONDS = 30  -- how long a scan waits for REPLICATE_ITEM_LIST_UPDATE before giving up
+E.SCAN_WAIT_SECONDS = 90  -- full listings can arrive more than 30 seconds after the request
 local RETRY_SECONDS = 2   -- one more read for rows whose item data had not loaded
 local FALLBACK_REQUESTS = 40  -- search requests the sample sends at most
+local scanClock = GetTime or time
 
 local function say(msg)
   print("Everloot: " .. msg)
   return msg
+end
+
+local function scanIssue(message, chat)
+  E.lastAuctionScanIssue = message
+  return say(chat or message)
 end
 
 -- Older clients: the 50 rows of the list the player opened.
@@ -108,17 +113,11 @@ end
 local function auctioneerHouse()
   if not (UnitExists and UnitFactionGroup) then return nil end
   local okExists, exists = pcall(UnitExists, "npc")
-  if not okExists or not exists then return nil end
+  if not okExists or not E.Readable(exists) then return nil end
   local ok, group = pcall(UnitFactionGroup, "npc")
-  if not ok then return nil end
+  if not ok or (issecretvalue and issecretvalue(group)) then return nil end
   if group == "Alliance" or group == "Horde" then return group end
-  return "Neutral"
-end
-
---- Clears a scan that never got its data and gives the cooldown back.
-local function refundWaitingScan()
-  EverlootDB.lastScanAt = scan.previousScanAt
-  scan = nil
+  if group == nil or group == "Neutral" then return "Neutral" end
 end
 
 -- Blizzard's Forever SendSearchQuery docs explicitly prohibit querying the entire house.
@@ -155,12 +154,13 @@ end
 local function finishFallback(s)
   if scan ~= s then return end
   scan = nil
-  if s.stored == 0 then EverlootDB.lastScanAt = s.previousScanAt end
   if s.character and s.stored > 0 then
     saveLocalScan(s, true)
     return say(string.format("sampled %d search rows. This partial sample stays on this character.", s.stored))
   end
-  say(string.format("partial price sample: stored %d search rows; this is not a full market scan. %s",
+  if s.stored > 0 then E.auctionSamplePending = true end
+  local message = s.stored > 0 and "Captured a partial sample. " .. s.fullScanIssue or s.fullScanIssue
+  scanIssue(message, string.format("partial price sample: stored %d search rows; this is not a full market scan. %s",
     s.stored, s.stored > 0 and "Upload with the Everloot Desktop App or at everloot.app/upload." or "The auction house sent no data with usable buyouts. Try again."))
 end
 
@@ -270,8 +270,9 @@ local function fallbackResult(s, event, arg)
   end
 end
 
-local function startFallback(s)
+local function startFallback(s, fullScanIssue)
   s.waiting = false -- a late REPLICATE_ITEM_LIST_UPDATE cannot take over this scan
+  s.fullScanIssue = fullScanIssue
   if not (type(C_AuctionHouse.SendBrowseQuery) == "function" and type(C_AuctionHouse.GetBrowseResults) == "function"
     and type(C_AuctionHouse.HasFullBrowseResults) == "function" and type(C_AuctionHouse.RequestMoreBrowseResults) == "function"
     and type(C_AuctionHouse.SendSearchQuery) == "function" and type(C_AuctionHouse.GetItemKeyInfo) == "function"
@@ -280,15 +281,16 @@ local function startFallback(s)
     and type(C_AuctionHouse.RequestMoreItemSearchResults) == "function" and type(C_AuctionHouse.GetNumCommoditySearchResults) == "function"
     and type(C_AuctionHouse.GetCommoditySearchResultInfo) == "function" and type(C_AuctionHouse.HasFullCommoditySearchResults) == "function"
     and type(C_AuctionHouse.RequestMoreCommoditySearchResults) == "function") then
-    refundWaitingScan()
-    return say("the auction house sent no data; price search is unavailable. Try the scan again.")
+    scan = nil
+    return scanIssue(fullScanIssue, "the auction house sent no data; price search is unavailable. " .. fullScanIssue)
   end
   s.fallback, s.stored, s.requests, s.keys, s.seen = true, 0, 0, {}, {}
   s.phase, s.pending, s.pages = "browse", "browse", 0
+  local fallbackStartedAt = scanClock()
   local elapsed = 0
   local function poll()
     if scan ~= s then return end
-    elapsed = math.max(elapsed + 1, time() - s.startedAt)
+    elapsed = math.max(elapsed + 1, scanClock() - fallbackStartedAt)
     if not E.auctionHouseOpen or not E:IsEnabled("auctions") or elapsed >= 90 or s.stored >= 1000 then
       finishFallback(s); return
     end
@@ -331,7 +333,7 @@ local function startFallback(s)
     if scan == s then C_Timer.After(1, poll) end
   end
   C_Timer.After(1, poll)
-  return say("full scan unavailable; sampling a limited set of search prices. Keep the auction house open.")
+  return say(fullScanIssue .. " Sampling a limited set of search prices. Keep the auction house open.")
 end
 
 --- One replicate row into the scan: "ok", "skip" (no price, bad size) or "incomplete" (data not loaded).
@@ -398,8 +400,7 @@ local function finish()
   local ids = {}
   for id in pairs(s.byItem) do ids[#ids + 1] = id end
   if #ids == 0 then
-    EverlootDB.lastScanAt = s.previousScanAt
-    return say("the scan found no buyouts.")
+    return scanIssue("The scan found no buyouts.", "the scan found no buyouts.")
   end
   if s.character then
     saveLocalScan(s)
@@ -408,20 +409,24 @@ local function finish()
   end
   table.sort(ids)
   local parts = math.ceil(#ids / E.SCAN_PART_ITEMS)
-  local scanId = EverlootDB.installId .. "-" .. string.format("%.0f", s.startedAt)
+  local scanId
   for p = 1, parts do
     local items = {}
     for k = (p - 1) * E.SCAN_PART_ITEMS + 1, math.min(#ids, p * E.SCAN_PART_ITEMS) do
       local auctions, quantity, minUnit, marketUnit = E.ScanSummary(s.byItem[ids[k]])
       items[#items + 1] = { ids[k], auctions, quantity, minUnit, marketUnit }
     end
-    if not E:Store("auction_snapshot", {
+    local row = {
       installId = EverlootDB.installId, capturedAt = s.at, realm = s.realm,
       faction = s.faction, house = s.house,
-      scanId = scanId, part = p, parts = parts, items = items,
-    }) then
-      return say("the scan could not be stored. Upload your file with the Everloot Desktop App or at everloot.app/upload, then scan again.")
+      part = p, parts = parts, items = items,
+    }
+    if not E:Store("auction_snapshot", row) then
+      return scanIssue("The scan could not be saved.", "the scan could not be stored. Upload your file with the Everloot Desktop App or at everloot.app/upload, then scan again.")
     end
+    -- Use the first part's event ID so two scans started in the same second stay distinct.
+    scanId = scanId or row.eventId
+    row.scanId = scanId
   end
   -- Own scans are indexed by realm and house: each house is its own market. A scan whose auctioneer could not be read
   -- has no house and is found only through the realm's latest scan, labelled as such.
@@ -452,7 +457,7 @@ local function guarded(fn)
     local ok, err = pcall(fn)
     if not ok then
       scan = nil
-      say("the scan stopped on an unexpected row (" .. tostring(err) .. ").")
+      scanIssue("Scan stopped while reading listings.", "the scan stopped on an unexpected row (" .. tostring(err) .. ").")
     end
   end
 end
@@ -497,29 +502,31 @@ function E:StartScan()
   if not E:IsEnabled("auctions") then return say("auction scans are off. /everloot auctions on, then /reload.") end
   if not E.auctionHouseOpen then return say("open the auction house first.") end
   if scan then return say("a scan is already running.") end
-  local wait = (EverlootDB.lastScanAt or 0) + E.SCAN_COOLDOWN - time()
-  if wait > 0 then return say(string.format("next full scan in %d min.", math.ceil(wait / 60))) end
-  local realm = E.LiveRealm()
+  local realm = E.LiveRealm() or (E.auctionHouseKind and E.ForeverAuctionMarket())
   local character = not realm and E.CharacterKey() or nil
   if not (realm or character) then return say("the game did not identify this character. Try again after entering the world.") end
   local history = E.CraftingHistory
   local historyAt = history and history.Clock and history.Clock() or nil
   local started = {
     realm = realm, character = character, startedAt = time(), at = date("!%Y-%m-%dT%H:%M:%SZ"), waiting = true,
+    requestedAt = scanClock(),
     historyAt = historyAt,
     faction = playerFaction(), house = E.auctionHouseKind,
     byItem = {}, names = {}, retry = {}, skipped = 0, incomplete = 0, next = 1, total = 0, retryNext = 1,
-    previousScanAt = EverlootDB.lastScanAt,
   }
   scan = started
-  EverlootDB.lastScanAt = time()
-  if not C_AuctionHouse.ReplicateItems or not pcall(C_AuctionHouse.ReplicateItems) then
-    return startFallback(started)
+  E.lastAuctionScanIssue = nil
+  if not C_AuctionHouse.ReplicateItems then
+    return startFallback(started, "The full scan API is unavailable.")
   end
-  -- If replication never answers, try the bounded partial sample; no usable prices refunds cooldown.
+  if not pcall(C_AuctionHouse.ReplicateItems) then
+    return startFallback(started, "WoW rejected the full-scan request.")
+  end
+  -- If replication never answers, try the bounded partial sample.
   C_Timer.After(E.SCAN_WAIT_SECONDS, function()
     if scan == started and started.waiting then
-      startFallback(started)
+      local issue = started.throttleSeen and "WoW reported Auction House throttling." or "The full list timed out."
+      startFallback(started, issue)
     end
   end)
   return say("scanning the auction house. Keep it open until the scan reports.")
@@ -542,7 +549,7 @@ function E:ScanProgress()
       math.min(1, s.requests / FALLBACK_REQUESTS)
   end
   if s.waiting then
-    local seconds = math.max(0, time() - s.startedAt)
+    local seconds = math.max(0, math.floor(scanClock() - s.requestedAt))
     return string.format("Waiting for the house's listings: %d s, up to %d s", seconds, E.SCAN_WAIT_SECONDS),
       math.min(1, seconds / E.SCAN_WAIT_SECONDS)
   end
@@ -580,23 +587,20 @@ local function addButton()
   E.scanButton = button
 end
 
---- True when a click could start a full scan now: enabled, the house open, nothing running, cooldown over.
+--- True when a click could start a scan: enabled, the house open, and nothing running.
 function E:ScanReady()
   return E:IsEnabled("auctions") and E.auctionHouseOpen and not scan
-    and (EverlootDB.lastScanAt or 0) + E.SCAN_COOLDOWN <= time()
 end
 
 --- One label and readiness for the tab and the fallback button; never starts a scan.
 function E:ScanAction()
   if self:Scanning() then return "Scanning...", false end
-  local wait = (EverlootDB.lastScanAt or 0) + self.SCAN_COOLDOWN - time()
-  if wait > 0 then return string.format("Ready in %d:%02d", math.floor(wait / 60), wait % 60), false end
   return "Scan prices", self:ScanReady() and true or false
 end
 
 local function onFullScanEvent(event, arg1)
   if scan and not E:IsEnabled("auctions") then
-    if scan.fallback then finishFallback(scan) elseif scan.waiting then refundWaitingScan() else scan = nil end
+    if scan.fallback then finishFallback(scan) else scan = nil end
   end
   if event == "AUCTION_HOUSE_SHOW" then
     E.auctionHouseOpen = true
@@ -607,8 +611,8 @@ local function onFullScanEvent(event, arg1)
     E.auctionHouseOpen = false
     E.auctionHouseKind = nil
     if scan then
-      if scan.fallback then finishFallback(scan) elseif scan.waiting then refundWaitingScan() else scan = nil end
-      say("scan stopped: the auction house closed.")
+      if scan.fallback then finishFallback(scan) else scan = nil end
+      scanIssue("Scan stopped because the Auction House closed.", "scan stopped: the auction house closed.")
     end
   elseif event == "ADDON_LOADED" and arg1 == "Blizzard_AuctionHouseUI" then
     addButton()
@@ -618,10 +622,17 @@ local function onFullScanEvent(event, arg1)
     if not ok and scan == s then
       if s.phase == "browse" then finishFallback(s) else nextFallbackItem(s) end
     end
+  elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" and scan and scan.waiting then
+    -- WoW gives no request ID, so a dropped message is diagnostic and cannot cancel the full scan.
+    scan.throttleSeen = true
   elseif event == "REPLICATE_ITEM_LIST_UPDATE" and scan and scan.waiting then
     local ok, total = pcall(C_AuctionHouse.GetNumReplicateItems)
     total = ok and number(total)
-    if not total then startFallback(scan); return end
+    if not total then startFallback(scan, "WoW returned an unreadable full list."); return end
+    if total <= 0 then
+      scan = nil
+      return scanIssue("WoW returned an empty full list.")
+    end
     scan.waiting = false
     scan.total = math.floor(total)
     stepFrom(scan)()
@@ -653,6 +664,7 @@ E:RegisterModule("auctions", function()
   if C_AuctionHouse and (C_AuctionHouse.ReplicateItems or C_AuctionHouse.SendBrowseQuery) then
     if not E.fullScanHooked then
       for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ADDON_LOADED", "REPLICATE_ITEM_LIST_UPDATE",
+        "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED",
         "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_BROWSE_FAILURE",
         "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED",
         "COMMODITY_SEARCH_RESULTS_ADDED" }) do

@@ -5,6 +5,12 @@ import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
 import { itemsHref } from "./items";
 
+test("character-linked profession guides always bypass the public cache", () => {
+  const guide = "https://everloot.app/tools/professions/leatherworking";
+  expect(edgeCacheable(new Request(guide))).toBe(true);
+  expect(edgeCacheable(new Request(`${guide}?character=2b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e22`))).toBe(false);
+});
+
 const page = (headers: Record<string, string>, status = 200) => new Response("<html></html>", { status, headers });
 const VERSIONS = { template: "t1", data: "d1", knowledge: "k1", addon: "a1" };
 const version = (path: string, over: Partial<typeof VERSIONS> = {}) => cacheVersionFor(path, { ...VERSIONS, ...over });

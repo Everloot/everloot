@@ -219,7 +219,7 @@ def session(rows: str):
     lua = fresh(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {RECORDS}, recipeOutput = {OUTPUTS} }}",
                 API + price_file(rows),
                 extra=("modules/inventory.lua", "modules/recipe_cooldown_data.lua", "modules/crafting_plan.lua",
-                       "modules/shopping.lua", "modules/auctiontab.lua"))
+                       "modules/crafting_history.lua", "modules/shopping.lua", "modules/auctiontab.lua"))
     for name in ("native_crafting.lua", "native_recipes.lua"):
         lua.execute((root / "modules" / name).read_text(encoding="utf-8"))
     lua.execute(SESSION)
@@ -297,6 +297,28 @@ assert(cloth and cloth.want.text == '11' and cloth.max.text == '18' and cloth.de
 assert(thread and thread.want.text == '7' and thread.max.text == '9' and thread.decision.text == '2',
   'thread: ' .. tostring(thread and thread.want.text))
 assert(not shopRow(shop, 'Bolt of Linen Cloth'), 'the cheapest route makes the bolts instead of buying them')
+-- The scan quote prices the live shortage, not the recipe's full material requirement.
+setBags({ [2589] = 4, [2996] = 1, [2320] = 2 })
+local realm, house, previousHouse = E.CurrentRealm(), E:MarketHouse(), E.auctionHouseKind
+assert(E.CraftingHistory.Observe(realm, house, time() - 90, { [2589] = { { 100, 5 }, { 120, 4 } } }, { [2589] = true }))
+T.RefreshShop()
+cloth = shopRow(shop, 'Linen Cloth')
+assert(cloth.want.text == '12' and cloth.found.shown)
+has(cloth.found.text, '9/12')
+has(cloth.found.text, short(980))
+cloth.scripts.OnEnter(cloth)
+local quote = table.concat(GameTooltip.lines, '\\n')
+has(quote, '3 short')
+has(quote, '1 min ago')
+cloth.scripts.OnLeave(cloth)
+E.auctionHouseKind = 'Horde'
+T.RefreshShop()
+assert(shop.rows[1].shown)
+for _, row in ipairs(shop.rows) do if row.shown then assert(row.found.text == '-') end end
+E.auctionHouseKind = previousHouse
+setBags({ [2589] = 5, [2996] = 1, [2320] = 2 })
+T.RefreshShop()
+has(shopRow(shop, 'Linen Cloth').found.text, '9/11')
 local searched = {}
 for _ = 1, 2 do
   local name, context = searchNext()

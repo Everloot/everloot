@@ -406,4 +406,26 @@ assert L.RecordSale(A, extra(itemName="Ore", count=2, total=300)) is True
 sales_rows = py(g.EverlootDB.ledger.sales)
 assert len(sales_rows) == 1 and sales_rows[0]["status"] == "paid" and sales_rows[0]["total"] == 300, sales_rows
 
+lua.execute("""
+local E, L = Everloot, Everloot.Ledger
+local owner = "cccccccc"
+E.CharacterKey = function() return owner end
+E.CurrentRealm = function() return "Forever" end
+L.RecordPending(owner, "Potion", 55)
+L.RecordSale(owner, { itemName = "Potion", count = 6, total = 120 })
+L.RecordPending(owner, "Potion", 55)
+L.RecordSale(owner, { itemName = "Another potion", count = 3, total = 90 })
+local realm = E.CurrentRealm()
+local paid = L.PaidItemSummary(realm, 55, time() - 86400, time())
+assert(paid.units == 6 and paid.receipts == 1 and paid.netUnitCopper == 20)
+assert(not L.PaidItemSummary("Other realm", 55, time() - 86400, time()))
+assert(not L.PaidItemSummary(realm, 55, time() - 86400, time() - 1))
+L.RecordPending(owner, "Oil", 55)
+L.RecordPending(owner, "Oil", 56)
+L.RecordSale(owner, { itemName = "Oil", count = 50, total = 800 })
+assert(L.PaidItemSummary(realm, 55, time() - 86400, time()).units == 6, "ambiguous names are excluded")
+L.RecordSale(owner, { itemName = "Oil", count = 60, total = 1200 })
+assert(not L.PaidItemSummary(realm, 56, time() - 86400, time()), "the second invoice remains ambiguous after the older row is consumed")
+""")
+
 print("ledger contract: PASS")

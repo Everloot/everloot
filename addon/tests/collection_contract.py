@@ -142,6 +142,20 @@ acceptId(180)
 acceptId(182)
 acceptId(999)
 assert(#EverlootDB.records.quest == 4, 'a repeat, a level of zero and a quest not in the log record nothing')
+-- Seen offers use the actual NPC and map. They stay local until a separate accepted-quest report qualifies.
+EverlootDB.toggles.completion = true
+C_GossipInfo = { GetAvailableQuests = function() return {{ questID = 9999, title = 'An unaccepted offer', questLevel = 8 }} end }
+GetRealZoneText = function() return 'Durotar' end
+for _, hook in ipairs(Everloot.frame.hooks) do hook(nil, 'GOSSIP_SHOW') end
+local key, offer = next(EverlootDB.questOffers.rows)
+assert(key and offer.id == 9999 and offer.zone == 'Durotar' and offer.npcId == 999 and offer.side == 'alliance')
+assert(#EverlootDB.records.quest == 4, 'unaccepted offers never produce a quest upload record')
+local placed = false
+for _, npc in ipairs(EverlootDB.records.npc_sighting) do
+ if npc.npcId == 999 and npc.mapId == 141 and npc.positionKind == 'interaction' and npc.role == 'questgiver' then placed = true end
+end
+assert(placed, 'the NPC window supplies quest-giver location evidence')
+C_GossipInfo = nil
 C_QuestLog.GetInfo, C_QuestLog.GetLogIndexForQuestID = nil, nil
 -- Vendors on Forever's client: its merchant window reads prices with C_MerchantFrame.GetItemInfo
 -- (Mainline/MerchantFrame.lua in the build); the old GetMerchantItemInfo is not there.

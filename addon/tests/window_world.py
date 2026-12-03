@@ -62,6 +62,7 @@ function Frame.SetParent(self, parent) self.parentSet = parent end
 
 function Frame.Show(self) self.shown = true end
 function Frame.Hide(self) self.shown = false end
+function Frame.SetShown(self, shown) self.shown = not not shown end
 function Frame.IsShown(self) return self.shown == true end
 function Frame.SetTexture(self, path) self.path = path end
 function Frame.SetBackdrop(self, b) self.backdrop = b end
@@ -131,7 +132,7 @@ end
 
 BEFORE = ["core.lua", "modules/auctions.lua", "modules/gold.lua", "modules/roster.lua", "modules/ledger.lua",
           "modules/prices.lua", "modules/drops.lua", "modules/gph.lua", "modules/options.lua"]
-AFTER = ["modules/crafting_sources.lua", "modules/crafting.lua", "modules/view_gold.lua", "modules/view_collection.lua",
+AFTER = ["modules/crafting_sources.lua", "modules/crafting.lua", "modules/view_gold.lua", "modules/view_characters.lua", "modules/view_guilds.lua", "modules/view_collection.lua",
          "modules/view_professions.lua", "modules/minimap.lua"]
 
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { MARKET_PRICE_FIELDS, MARKET_PRICE_FIELDS_FULL } from "@everloot/protocol";
 import { AUCTION_AGREEMENT } from "@kb/auction-history";
-import { MARKET_RULE, MAX_PRICE_ITEMS, MAX_PRICE_ROWS, marketHouses, marketPrices, marketRealms, parseHouse, validRealm } from "@kb/market";
+import { MARKET_RULE, MAX_PRICE_ITEMS, MAX_PRICE_ROWS, itemMarket, marketHouses, marketPrices, marketRealms, parseHouse, validRealm } from "@kb/market";
 import { admit, attribution, attributionHeaders } from "@/lib/data-guard";
 import { pendingRealms } from "@/lib/auction-house";
 import { uploadStore } from "@/lib/upload-store";
@@ -14,6 +14,7 @@ const FIELDS = MARKET_PRICE_FIELDS;
 // the rollback host. A request that hits the edge cache never reaches the quota.
 const CACHE = { "Cache-Control": "public, max-age=0, s-maxage=300", "CDN-Cache-Control": "max-age=300" };
 const NO_STORE = { "Cache-Control": "no-store" };
+const HISTORY_ITEMS = 64;
 
 /**
  * GET /api/market/prices?realm=<realm> — the items with the most units listed on that realm that have a
@@ -29,6 +30,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
  * `fields=full` appends `updatedAt`, `ageDays` and `change1d` to every row and to `fields`; without it the row is
  * the seven positions readers have always had, byte for byte, so an installed Desktop App (whose reader checks the
  * row length) keeps working. The edge cache keys on the whole query string (lib/cf-edge-cache.ts), so each shape is cached apart.
+ * `history=30` with a realm and house adds up to 30 days of public market values for the first 64 returned items.
  * Install ids and upload addresses stay on the site. Requests the CDN does not answer count against a
  * per-IP quota, or against the caller's key (lib/data-guard.ts).
  */
@@ -37,19 +39,24 @@ export async function GET(req: Request) {
   if (admitted instanceof Response) return admitted;
   // A keyed answer is counted against that key, so the CDN must not hand it to anyone else.
   const cache = { ...(admitted.tier === "key" ? NO_STORE : CACHE), ...attributionHeaders() };
-  const realm = new URL(req.url).searchParams.get("realm")?.trim() ?? "";
+  const params = new URL(req.url).searchParams;
+  const realm = params.get("realm")?.trim() ?? "";
   if (realm && !validRealm(realm)) return NextResponse.json({ ok: false, error: "Not a realm name." }, { status: 400, headers: NO_STORE });
-  const houseParam = new URL(req.url).searchParams.get("house");
+  const houseParam = params.get("house");
   const house = houseParam === null ? null : parseHouse(houseParam);
   if (houseParam !== null && (!house || !realm)) {
     return NextResponse.json({ ok: false, error: "house is Alliance, Horde or Neutral, with a realm." }, { status: 400, headers: NO_STORE });
   }
-  const fieldsParam = new URL(req.url).searchParams.get("fields");
+  const fieldsParam = params.get("fields");
   if (fieldsParam !== null && fieldsParam !== "full") {
     return NextResponse.json({ ok: false, error: "fields is full, or absent for the seven-position rows." }, { status: 400, headers: NO_STORE });
   }
   const full = fieldsParam === "full";
-  const itemParams = new URL(req.url).searchParams.getAll("items");
+  const historyParam = params.get("history");
+  if (historyParam !== null && (historyParam !== "30" || !realm || !house)) {
+    return NextResponse.json({ ok: false, error: "history=30 requires a realm and auction house." }, { status: 400, headers: NO_STORE });
+  }
+  const itemParams = params.getAll("items");
   let itemIds: number[] | undefined;
   if (itemParams.length) {
     const raw = itemParams[0];
@@ -70,8 +77,16 @@ export async function GET(req: Request) {
     const pending = pendingRealms(market.state).map((p) => ({ realm: p.realm, reporters: p.reporters, needed: AUCTION_AGREEMENT }));
     return NextResponse.json({ ok: true, dataAsOf: market.dataAsOf, realms: marketRealms(market.state), houses: marketHouses(market.state), pending, attribution: credit }, { headers: cache });
   }
-  return NextResponse.json(
-    { ok: true, dataAsOf: market.dataAsOf, rule: MARKET_RULE, fields: full ? MARKET_PRICE_FIELDS_FULL : FIELDS, ...marketPrices(market.state, realm, new Date(), MAX_PRICE_ROWS, house, itemIds, full), attribution: credit },
-    { headers: cache },
-  );
+  const now = new Date();
+  const state = market.state;
+  const prices = marketPrices(state, realm, now, MAX_PRICE_ROWS, house, itemIds, full);
+  const cutoff = new Date(now.getTime() - 29 * 86_400_000).toISOString().slice(0, 10);
+  const history = historyParam === "30" ? prices.items.slice(0, HISTORY_ITEMS).flatMap(([id]) => {
+    const days = itemMarket(state, realm, id, now, house).points
+      .filter((point) => point.day >= cutoff)
+      .map((point) => [point.day, point.market, point.reporters]);
+    return days.length ? [[id, days]] : [];
+  }) : undefined;
+  return NextResponse.json({ ok: true, dataAsOf: market.dataAsOf, rule: MARKET_RULE, fields: full ? MARKET_PRICE_FIELDS_FULL : FIELDS,
+    ...prices, ...(history ? { history } : {}), attribution: credit }, { headers: cache });
 }

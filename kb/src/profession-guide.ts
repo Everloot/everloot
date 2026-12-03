@@ -42,7 +42,12 @@ export type GuideStep = SkillRange & GuideChoice & {
   trainingCopper?: number | null;
 };
 
-type GuideQuery = SkillRange & { mode: GuideMode; excludedRecipeIds?: readonly number[] };
+type GuideQuery = SkillRange & {
+  mode: GuideMode;
+  excludedRecipeIds?: readonly number[];
+  minimumModeledChance?: number;
+  omitAlternatives?: boolean;
+};
 
 export type GuidePlan = SkillRange & {
   mode: GuideMode;
@@ -120,6 +125,7 @@ export function planProfessionGuide(recipes: readonly GuideRecipe[], query: Guid
   }
 
   const excluded = new Set(query.excludedRecipeIds);
+  const minimumModeledChance = query.minimumModeledChance ?? (mode === "materials" ? 0 : 0.1);
   const actions = Array.from({ length: toSkill }, () => new Map<number, Action>());
   for (const recipe of [...recipes].sort((a, b) => a.id - b.id)) {
     if (excluded.has(recipe.id)) continue;
@@ -134,7 +140,7 @@ export function planProfessionGuide(recipes: readonly GuideRecipe[], query: Guid
       for (let skill = Math.max(fromSkill, window.fromSkill); skill < Math.min(toSkill, window.toSkill); skill++) {
         const chance = window.chance + slope * (skill - window.fromSkill);
         if (!(chance > 0 && chance <= 1) || !Number.isFinite(1 / chance)) continue;
-        if (mode !== "materials" && window.evidence === "modeled" && chance < 0.1 - Number.EPSILON) continue;
+        if (window.evidence === "modeled" && chance < minimumModeledChance - Number.EPSILON) continue;
         actions[skill]!.set(recipe.id, { recipe, window, chance, copper, units });
       }
     }
@@ -198,7 +204,7 @@ export function planProfessionGuide(recipes: readonly GuideRecipe[], query: Guid
     return {
       ...selected, fromSkill: start, toSkill: end,
       reagents: mergeReagents(action.recipe.reagents.map((r) => ({ ...r, count: r.count * selected.plannedCrafts }))),
-      alternatives: alternatives(actions, start, end, toSkill, action.recipe.id),
+      alternatives: query.omitAlternatives ? [] : alternatives(actions, start, end, toSkill, action.recipe.id),
       ...(training === undefined ? {} : { trainingCopper: training }),
     };
   });

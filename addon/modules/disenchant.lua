@@ -123,9 +123,7 @@ local function got(id)
   return out.count > 0 and out or nil
 end
 
--- The faction houses' cut (gph.lua's G.AH_CUT): materials and the item sold at auction pay this much less.
-local AH_CUT = 0.05
-local function afterCut(copper) return copper and math.floor(copper * (1 - AH_CUT)) end
+local function afterCut(copper, cut) return copper and math.floor(copper * (1 - cut)) end
 
 --- The tooltip block for an armor or weapon in a disenchant band: one headline with what disenchanting pays against
 --- what selling pays (the better of the auction estimate and the vendor price), both as the player is paid, after the
@@ -150,11 +148,12 @@ function D.Lines(realm, id, compact)
   local mats = {}
   for _, r in ipairs(rows) do mats[r.id] = r.mean end
   local gross, missing, fresh = D.Value(realm, mats)
-  local value = afterCut(gross)
+  local cut = E.SellCheck and E.SellCheck.Cut(E:MarketHouse()) or 0.05
+  local value = afterCut(gross, cut)
   local auction, auctionFresh = D.Price(realm, id)
   local item = D.Item(id)
   local vendor = item and whole(item.sell, 0) and item.sell or nil
-  local sell = (auction or vendor) and math.max(afterCut(auction) or 0, vendor or 0) or nil
+  local sell = (auction or vendor) and math.max(afterCut(auction, cut) or 0, vendor or 0) or nil
 
   local verdict = ""
   if not missing and fresh and auction and auctionFresh and vendor then
@@ -180,7 +179,7 @@ function D.Lines(realm, id, compact)
     add("  " .. name .. " · " .. chance .. " · " .. (price and (E.Coins(price) .. " each") or "no price"),
       "  " .. D.Label(r.id), chance .. " · " .. (price and (E.PriceCoinIcons(price) .. " each") or "no price"))
   end
-  if not unpriced or auction then add("  Auction amounts are after the 5% house cut") end
+  if not unpriced or auction then add(string.format("  Auction amounts are after the %.0f%% house cut", 100 * cut)) end
   local day = E.StaleDay(file.asOf)
   if day then add("  Disenchant data from " .. day) end
   if not fresh and not missing then add("  Prices are stale, thin or their age is unknown") end

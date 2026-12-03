@@ -226,12 +226,27 @@ function H.Observe(realm, house, at, byItem, interests)
   return job.committed or nil, job.committed and nil or "canceled"
 end
 
-function H.Quote(realm, house, itemId, quantity, now)
+local function ladderItem(realm, house, itemId, now)
   local h = houseOf(realm, house)
   local item = h and whole(itemId) and h.items[itemId]
-  if type(item) ~= "table" or not whole(item.at) or type(item.levels) ~= "string" or not whole(quantity) then return nil end
+  if type(item) ~= "table" or not whole(item.at) or type(item.levels) ~= "string" then return nil end
   local day = now ~= nil and dayFrom(now)
   if day and dayOf(item.at) < day - H.DAYS + 1 then return nil end
+  return item, h
+end
+
+function H.PriceLadder(realm, house, itemId, now)
+  local item = ladderItem(realm, house, itemId, now)
+  if not item then return nil end
+  local rows = {}
+  for u, q in item.levels:gmatch("(%d+):(%d+)") do rows[#rows + 1] = { tonumber(u), tonumber(q) } end
+  return rows, item.truncated == true, item.at
+end
+
+function H.Quote(realm, house, itemId, quantity, now)
+  if not whole(quantity) then return nil end
+  local item, h = ladderItem(realm, house, itemId, now)
+  if not item then return nil end
   h.seq = h.seq + 1
   item.used = h.seq
   local need, cost, available = quantity, 0, 0

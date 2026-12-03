@@ -109,6 +109,15 @@ test("a linked recipe requests only its validated matching realm and house befor
   } finally { await ui.done(); }
 });
 
+test("a below-break-even quote shows its age and shortfall", async () => {
+  const ui = await mount({ initial: share() }, async () =>
+    ({ ok: true, items: [row(2320, 10), row(2589, 100), row(2996, 500), row(4245, 500, "2026-11-21", 9)] }));
+  try {
+    expect(ui.host.textContent).toContain("AH break-even: 6s 64c each before deposit risk");
+    expect(ui.host.textContent).toContain("Stale quote (2026-11-21) is 1s 64c below break-even.");
+  } finally { await ui.done(); }
+});
+
 test("a selected plan prices the plan's items once, follows allowed catalog makes and typed stock, and shares its state", async () => {
   const ui = await mount({ initial: share({ make: [2963, 424242], have: [[2996, 1], [777777, 5]] }) }, async () =>
     ({ ok: true, items: [row(2320, 10), row(2589, 100), row(2996, 500), row(4245, 4000)] }));
@@ -133,6 +142,7 @@ test("a selected plan prices the plan's items once, follows allowed catalog make
     expect(text()).toContain("Material value: 12s 60c");
     expect(text()).toContain("To buy after your counts: 10s 60c");
     expect(text()).toContain("Profit for 2 crafts: 63s 40c");
+    expect(text()).toContain("AH break-even: 6s 64c each before deposit risk");
     const steps = [...ui.host.querySelectorAll("[data-plan-steps] li")].map(li => li.textContent);
     expect(steps[0]).toContain("5 × Bolt of Linen Cloth");
     expect(steps[0]).toContain("Tailoring");

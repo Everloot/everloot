@@ -102,7 +102,6 @@ UnitClass = function() return 'Mage', 'MAGE' end
 UnitLevel = function() return 40 end
 UnitExists = function() return true end
 UnitFactionGroup = function() return 'Horde' end
-EverlootDB.lastScanAt = nil
 for _, hook in ipairs(E.frame.hooks) do hook(nil, 'AUCTION_HOUSE_SHOW') end
 local before = #E:Rows('auction_snapshot')
 E:StartScan()
@@ -126,6 +125,71 @@ GetRealmName = function() return 'New Realm' end
 assert(E.CurrentRealm() == 'New Realm', 'a readable live realm wins')
 """)
 print("Lua 5.1 auctions: blank realm scans stay local and are isolated by character and house")
+
+lua.execute("""
+local E = Everloot
+GetRealmName = function() return '' end
+WOW_PROJECT_ID, WOW_PROJECT_CAMELOT = 30, 30
+GetCurrentRegion = function() return 1 end
+Enum = { GameRule = { PvPRuleset = 10, RPRuleset = 20, HardcoreRuleset = 30 } }
+local flags = { [10] = true, [20] = false, [30] = false }
+C_GameRules = { IsGameRuleActive = function(rule) return flags[rule] end }
+local now = time()
+time = function() return now end
+
+local function scan()
+  now = now + 1
+  for _, hook in ipairs(E.frame.hooks) do hook(nil, 'AUCTION_HOUSE_SHOW') end
+  E:StartScan()
+  for _, hook in ipairs(E.frame.hooks) do hook(nil, 'REPLICATE_ITEM_LIST_UPDATE') end
+  assert(not E:Scanning(), 'the triggered scan completed')
+end
+
+local rows = E:Rows('auction_snapshot')
+local before = #rows
+local oldData = '2589,175,170,165,40,2026-11-15,3'
+local data = '2589,205,200,190,40,2026-11-15,3'
+EverlootDB.roster = { [E.CharacterKey()] = { realm = 'Earlier Realm' } }
+EverlootPricesDB = { realms = { ['earlier realm|horde'] = { data = oldData, sum = E.Adler32(oldData) } } }
+E:ResetPrices()
+assert(E.AuctionTab.Lookup('2589'):find('Everloot market 1s 75c', 1, true), 'an empty regional market does not hide existing prices')
+EverlootPricesDB.realms['forever us pvp|horde'] = { data = data, sum = E.Adler32(data) }
+E:ResetPrices()
+assert(E.AuctionTab.Lookup('2589'):find('Everloot market 2s 5c', 1, true), 'a verified regional file takes over without an own scan')
+EverlootPricesDB = nil
+E:ResetPrices()
+EverlootDB.roster = {}
+scan()
+assert(#rows == before + 1, 'a blank realm with a known Forever market must queue an upload')
+assert(rows[#rows].realm == 'Forever US PvP' and rows[#rows].house == 'Horde', 'the upload names the open market')
+assert(rows[#rows].capturedAt == '2026-11-15T00:00:00Z', 'the upload carries the actual scan time')
+assert(not E.LiveRealm() and not E.CurrentRealm(), 'an auction market does not become a character realm')
+assert(E.AuctionTab.Lookup('2589'):find('Your scan', 1, true), 'the auction lookup finds the market scan')
+EverlootPricesDB = { realms = { ['forever us pvp|horde'] = { data = data, sum = E.Adler32(data) } } }
+E:ResetPrices()
+assert(E.AuctionTab.Lookup('2589'):find('Everloot market 2s 5c', 1, true), 'the addon reads the matching community price block')
+
+flags[20] = true
+GetCurrentRegion = function() return 3 end
+UnitFactionGroup = function(unit) if unit == 'player' then return 'Horde' end end
+scan()
+assert(rows[#rows].realm == 'Forever EU RP-PvP' and rows[#rows].house == 'Neutral', 'the open neutral house wins over the player faction')
+before = #rows
+UnitExists = function() return false end
+scan()
+assert(#rows == before, 'an unidentifiable auctioneer does not publish to the character faction')
+assert(E:OwnScan(E.CurrentAuctionMarket()).items[2589][4] == 100, 'the unknown house scan is still available locally')
+UnitExists = function() return true end
+flags[10] = nil
+scan()
+assert(#rows == before, 'an unknown ruleset does not default to PvE')
+flags[10] = false
+flags[30] = true
+scan()
+assert(#rows == before, 'Hardcore does not publish to an open-era market')
+""")
+check_all(lua)
+print("Lua 5.1 auctions: full Forever scans publish by region, ruleset and house when the realm is blank")
 
 # The scan's progress, for the tab's bar: words and a fraction through the wait, the read and the second read; nothing
 # between scans. Three rows read one a frame; the second row's item has not loaded until the second read.
@@ -166,7 +230,7 @@ assert(Everloot:ScanProgress() == nil, 'no progress between scans')
 Everloot:StartScan()
 now = now + 4
 local words, fraction = Everloot:ScanProgress()
-assert(words == "Waiting for the house's listings: 4 s, up to 30 s" and math.abs(fraction - 4 / 30) < 0.001, tostring(words) .. ' ' .. tostring(fraction))
+assert(words == "Waiting for the house's listings: 4 s, up to 90 s" and math.abs(fraction - 4 / 90) < 0.001, tostring(words) .. ' ' .. tostring(fraction))
 timers = {}
 for _, hook in ipairs(Everloot.frame.hooks) do hook(nil, 'REPLICATE_ITEM_LIST_UPDATE') end
 words, fraction = Everloot:ScanProgress()

@@ -353,3 +353,29 @@ print("Lua 5.1 Collection view: off says what the tracker reads and turns it on;
       "missing titles, this week's raids, quest chains that open on their quests; Missing only at every level; achievements, reputation and quests read from the game "
       "for this character, titles and lockouts from rows, the roster's with the holder named; empty lines when nothing is "
       "read or no key")
+
+
+# The released zone catalog drills into NPCs, respects character faction and de-duplicates its progress count.
+lua = fresh("{ installId = 'abcd-1234', toggles = { completion = true }, records = {} }", API, extra=EXTRA)
+lua.execute(HELPERS + """
+UnitFactionGroup = function() return 'Alliance' end
+EverlootQuestCatalog = { schema = 1, zones = {
+  { id = 10, name = 'A zone', quests = {
+    { id = 101, title = 'Done there', npcId = 50, npc = 'Trainer A' },
+    { id = 803, title = 'Finish me', npcId = 50, npc = 'Trainer A', side = 'alliance' },
+    { id = 804, title = 'Other faction', side = 'horde' }
+  } },
+  { id = 20, name = 'B zone', quests = { { id = 803, title = 'Finish me' } } }
+} }
+assert(U.Open('collection'))
+local c = U.frame.collection
+click(c.sections.quests)
+assert(c.summary.text == '1 / 2 tracked quests done', c.summary.text)
+assert(names(c.rows) == 'A zone | B zone', names(c.rows))
+click(c.rows[1])
+assert(c.rows[2].name.text == 'Trainer A' and c.rows[2].detail.text:find('1 / 2', 1, true))
+click(c.rows[2])
+assert(names(c.rows) == 'A zone | Trainer A | Done there | Finish me | B zone', names(c.rows))
+click(c.missingOnly)
+assert(names(c.rows) == 'A zone | Trainer A | Finish me | B zone', names(c.rows))
+""")

@@ -72,7 +72,7 @@ assert(m.recipes.text == 'Open the profession window to read its recipes.', m.re
 assert(not m.last.shown, 'no Last read without recipes')
 -- One line for the trainer: the lowest recipe at or above rank 112. The addon cannot tell whether this character
 -- already trained it, so it says "At your rank" in the text colour, never "Learn now" in the accent; the full list is
--- on Ranks and trainers.
+-- is available under Training on the profession card.
 assert(m.next.shown and m.next.text == 'At your rank: Copper Bar · ' .. U.MoneyShort(1000) .. ' · Brock Stonebrow', m.next.text)
 assert(m.next.color[2] == U.COLORS.text[2] and m.next.color[1] == U.COLORS.text[1], 'a recipe at your rank is plain, not lit')
 assert(rawget(m, 'trainer') == nil, 'no wall of trainer lines in the list')
@@ -105,11 +105,12 @@ assert(p.others.point[1] == 'TOPLEFT' and p.others.point[3] == -(3 * 64 + 4), p.
 assert(p.other[1].shown and p.other[1].text == 'Alt · Forever: Cooking 40, Fishing 5', p.other[1].text)
 assert(p.other[2].shown and p.other[2].text == 'Mage · Nightfall: no professions read yet', p.other[2].text)
 assert(not p.other[3].shown)
-assert(p.footer.text == 'Planner: everloot.app/tools/profession-planner')
+assert(p.footer.text == 'Planner: everloot.app')
 assert(p.footer.point[1] == 'BOTTOMLEFT' and p.footer.point[2] == 8 and p.footer.point[3] == 8, 'the footer sits at the bottom of the view')
 assert(#p.footer.text * 6 <= p.footer.width, 'the footer fits beside the two buttons')
--- Two buttons name the other two screens.
-assert(p.nav.text == 'Ranks and trainers' and p.toggle.text == 'Crafting costs', p.nav.text)
+-- The overview offers crafting and keeps training on the applicable profession cards.
+assert(not p.nav.shown and p.toggle.text == 'Crafting costs' and m.training.shown)
+assert(not fi.training.shown and not c.training.shown)
 assert(p.toggle.point[1] == 'BOTTOMRIGHT' and p.nav.point[1] == 'BOTTOMRIGHT')
 assert(8 + p.footer.width <= 604 + p.nav.point[2] - p.nav.width, 'the footer ends before the buttons')
 assert(#p.blocks == 5, 'one block per profession book slot')
@@ -131,7 +132,7 @@ assert(p.other[1].shown and p.other[1].text == 'Alt · Forever: Cooking 40, Fish
 assert(EverlootWindow.shown and not U.failed)
 """)
 
-# Ranks and trainers: per profession, what a trainer teaches next, at what rank, for how much and where. Grouped
+# Contextual training: for the selected profession, what a trainer teaches next, at what rank, for how much and where. Grouped
 # under each profession's heading, the trainer named once for a run of its recipes, the zone from its sighting.
 TRAINER_API = API + "C_Map = { GetMapInfo = function(id) if id == 1 then return { name = 'Elwynn Forest' } end end }\n"
 lua = fresh(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {RECORDS}, roster = {ROSTER} }}", TRAINER_API)
@@ -140,10 +141,11 @@ local U = Everloot.Window
 local M = U.MoneyShort
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.nav.scripts.OnClick()
+p.blocks[1].training.scripts.OnClick()
 local t = p.trainers
-assert(t.page.shown and not p.craft.page.shown and not p.blocks[1].shown and not p.others.shown and not p.other[1].shown)
-assert(p.nav.text == 'Professions' and p.toggle.text == 'Crafting costs', p.nav.text)
+assert(t.page.shown and not p.craft.page.shown and p.blocks[1].shown and p.others.shown and p.other[1].shown)
+assert(not p.nav.shown and p.toggle.text == 'Crafting costs')
+assert(t.page.point[3] == -64, 'training is anchored below its profession card')
 assert(t.head.rank.text == 'Rank' and t.head.recipe.text == 'Recipe' and t.head.cost.text == 'Cost'
   and t.head.where.text == 'Trainer', t.head.where.text)
 -- The columns never run together, and each heading fits its column.
@@ -153,7 +155,7 @@ for i, k in ipairs(order) do
   assert(#s.text * 6 <= s.width, k)
   if order[i + 1] then assert(s.point[2] + s.width <= t.head[order[i + 1]].point[2], k .. ' overlaps') end
 end
-local s = t.sections[1]
+local s = t.section
 assert(s.shown and s.name.text == 'Mining', s.name.text)
 assert(s.summary.text == '112 / 150 · 1 at your rank', s.summary.text)
 -- Lowest rank first. The row at 100 is below the character's rank and left out; Copper Bar, listed by two trainers,
@@ -169,19 +171,13 @@ assert(r[3].rank.text == '150' and r[3].cost.text == M(2500) and r[3].where.text
 assert(r[4].shown and r[4].rank.text == '175' and r[4].recipe.text == 'Smelt Iron' and r[4].where.text == '', r[4].where.text)
 assert(not r[5].shown)
 assert(s.point[3] == -20, s.point[3])
-local fish = t.sections[2]
-assert(fish.name.text == 'Fishing' and fish.summary.text == '20 / 75 · no trainer seen', fish.summary.text)
-assert(fish.rows[1].shown and fish.rows[1].recipe.text == "Nothing from a trainer yet. Open a trainer's window.")
-assert(fish.rows[1].rank.text == '' and fish.rows[1].cost.text == '' and not fish.rows[2].shown)
--- Each section is as tall as its rows and sits under the one before.
-assert(fish.point[3] == s.point[3] - s.height - 4, fish.point[3])
-assert(t.sections[3].shown and t.sections[3].name.text == 'Cooking' and not t.sections[4].shown)
-for _, sec in ipairs(t.sections) do
-  if sec.shown then assert(-sec.point[3] + sec.height <= 366, 'above the footer') end
-end
--- Back to the list.
-p.nav.scripts.OnClick()
-assert(not t.page.shown and p.blocks[1].shown and p.nav.text == 'Ranks and trainers' and not U.failed)
+assert(-t.page.point[3] + t.page.height <= 366, 'training keeps clear of the footer')
+t.close.scripts.OnClick()
+assert(not t.page.shown and p.blocks[1].shown and p.others.shown and not U.failed)
+p.blocks[1].training.scripts.OnClick()
+assert(t.page.shown)
+p.blocks[1].training.scripts.OnClick()
+assert(not t.page.shown)
 """)
 # Task 7: a trainer row's hover estimates its profit and training payback from the recorded recipe spell ID and the
 # schematic the client can read for it, priced like every other estimate. Same-name recipes stay separate rows, each
@@ -218,8 +214,8 @@ function Everloot:PriceFile(realm) return { status = 'ready', house = 'Alliance'
 local U = Everloot.Window
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.nav.scripts.OnClick()
-local r = p.trainers.sections[1].rows
+p.blocks[1].training.scripts.OnClick()
+local r = p.trainers.section.rows
 local function hover(line) line.scripts.OnEnter(line); return table.concat(GameTooltip.lines, '\\n') end
 assert(r[1].recipe.text == 'Smelt Bronze' and r[2].recipe.text == 'Smelt Bronze' and r[3].recipe.text == 'Smelt Brass',
   'two same-name recipes with their own spell IDs are two rows; the name-only copy is not a third')
@@ -234,30 +230,44 @@ r[3].scripts.OnLeave(r[3])
 assert(not GameTooltip.shown and not U.failed)
 """)
 
-# Five professions: two rows each, the rest counted in the heading, every section above the footer.
+# Five professions: training stays available at full height for the selected card.
 lua = fresh(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {RECORDS} }}",
-            TRAINER_API + "GetProfessions = function() return 1, 4, 5, 1, 4 end\n")
+            TRAINER_API + """
+local defaultProfessionInfo = GetProfessionInfo
+GetProfessionInfo = function(i)
+  if i == 2 then return 'Alchemy', 136240, 250, 300 end
+  return defaultProfessionInfo(i)
+end
+GetProfessions = function() return 1, 4, 5, 2, 4 end
+""")
 lua.execute("""
 local U = Everloot.Window
+for rank = 250, 254 do
+  table.insert(EverlootDB.records.trainer_seen, { profession = 'Alchemy', recipe = 'Potion ' .. rank, requiredRank = rank })
+end
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.nav.scripts.OnClick()
+p.blocks[1].training.scripts.OnClick()
 local t = p.trainers
-local s = t.sections[1]
-assert(s.rows[2].shown and not s.rows[3].shown, 'two rows with five professions')
-assert(s.summary.text == '112 / 150 · 1 at your rank · 2 more', s.summary.text)
-local last = t.sections[5]
-assert(last.shown and -last.point[3] + last.height <= 366, 'the last section ends above the footer')
-assert(not U.failed)
+assert(t.page.shown and t.section.rows[4].shown and not t.section.rows[5].shown)
+assert(t.section.summary.text == '112 / 150 · 1 at your rank', t.section.summary.text)
+assert(p.blocks[5].shown and -t.page.point[3] + t.page.height <= 366)
+-- A card near the bottom opens above itself, leaving its own button visible.
+p.blocks[4].training.scripts.OnClick()
+assert(t.page.shown and t.section.name.text == 'Alchemy' and t.section.rows[5].shown)
+assert(-t.page.point[3] + t.page.height < -p.blocks[4].point[3])
+p.toggle.scripts.OnClick()
+assert(not t.page.shown and p.craft.page.shown)
+p.nav.scripts.OnClick()
+assert(not t.page.shown and p.blocks[5].shown and not U.failed)
 """)
-# No profession book: the trainers screen says so.
+# No profession book: the overview says so.
 lua = fresh(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {RECORDS} }}", "GetProfessions = nil\n")
 lua.execute("""
 local U = Everloot.Window
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.nav.scripts.OnClick()
-assert(p.empty.shown and p.empty.text == 'No profession book in this client.' and not p.trainers.sections[1].shown)
+assert(p.empty.shown and p.empty.text == 'No profession book in this client.' and not p.trainers.page.shown)
 assert(not U.failed)
 """)
 
@@ -362,7 +372,7 @@ local real = E.CommunityPrice
 E.CommunityPrice = function(self, realm, id) calls[id] = (calls[id] or 0) + 1; return real(self, realm, id) end
 p.toggle.scripts.OnClick()
 local c = p.craft
-assert(c.page.shown and p.toggle.text == 'Ranks and trainers' and p.nav.text == 'Professions' and not p.blocks[1].shown and not p.others.shown)
+assert(c.page.shown and not p.toggle.shown and p.nav.text == 'Professions' and not p.blocks[1].shown and not p.others.shown)
 for id, n in pairs(calls) do assert(n == 1, 'item ' .. id .. ' priced ' .. n .. ' times in one redraw') end
 assert(calls[2678] == 1 and calls[2840] == 1)
 -- One dedicated source line below the buttons; the full sentence is in its hover.
@@ -501,9 +511,7 @@ c.sortButton.scripts.OnClick()
 c.sortButton.scripts.OnClick()
 -- No product price: after Herb Baked Egg by name.
 assert(row(4) == 'Smelt Tin' and c.rows[4].cost.text == M(60) and c.rows[4].value.text == 'no price', tostring(row(4)))
--- On to Ranks and trainers, then back to the blocks.
-p.toggle.scripts.OnClick()
-assert(not c.page.shown and p.trainers.page.shown and p.toggle.text == 'Crafting costs')
+-- Return directly to the profession cards.
 p.nav.scripts.OnClick()
 assert(not c.page.shown and p.blocks[1].shown and p.toggle.text == 'Crafting costs')
 assert(EverlootWindow.shown and not U.failed)

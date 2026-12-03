@@ -221,7 +221,7 @@ function S.ParseMoney(text)
   if text == "" then return nil, true end
   local plain = tonumber(text)
   if plain then
-    if plain <= 0 then return nil, false end
+    if plain < 0.00005 then return nil, false end
     return math.min(math.floor(plain * 10000 + 0.5), S.MAX_COPPER)
   end
   local total, rest = 0, text
@@ -243,7 +243,7 @@ end
 --- The price file's market value for one item ({ market, day }), or nil: no file, still being checked, failed, or no
 --- market value recorded for the item.
 function S.Market(itemId)
-  local realm = E.CurrentRealm()
+  local realm = E.CurrentAuctionMarket()
   local row = realm and E.CommunityPrice and E:CommunityPrice(realm, itemId)
   if row and row.market then return { market = row.market, day = row.day } end
 end
@@ -260,7 +260,7 @@ end
 
 --- One line on where the market values come from and how old the file is, and whether to warn.
 function S.FileLine()
-  local realm = E.CurrentRealm()
+  local realm = E.CurrentAuctionMarket()
   if type(EverlootPricesDB) ~= "table" or not realm or not E.PriceFile then
     return "Market: no price file in the game yet. The Everloot Desktop App writes it, then /reload.", false
   end
@@ -309,7 +309,7 @@ end
 --- This session's search result for one item in this house: { min, quantity, at } or { none = true, at }, or nil.
 function S.Found(itemId)
   local f = found[itemId]
-  if f and f.realm == E.CurrentRealm() and f.house == (E.MarketHouse and E:MarketHouse() or nil) then return f end
+  if f and f.realm == E.CurrentAuctionMarket() and f.house == (E.MarketHouse and E:MarketHouse() or nil) then return f end
 end
 
 --- True while a search for the current context waits for its results.
@@ -322,7 +322,7 @@ function S.Waiting() return pending ~= nil and time() - pending.at < S.WAIT end
 --- plan and its revision.
 function S.Token()
   local CP = E.CraftingPlan
-  local parts = { tostring(E.CharacterKey and E.CharacterKey() or nil), tostring(E.CurrentRealm()),
+  local parts = { tostring(E.CharacterKey and E.CharacterKey() or nil), tostring(E.CurrentAuctionMarket()),
     tostring(E.MarketHouse and E:MarketHouse() or nil), S.source, tostring(S.contextRevision or 0) }
   if S.source == "plan" then
     parts[#parts + 1] = tostring(S.planOwner)
@@ -341,7 +341,7 @@ end
 
 --- Shows and searches the manual lists ('manual') or the recipe plans ('plan').
 function S.SetSource(source)
-  source = source == "plan" and "plan" or "manual"
+  if source ~= "plan" and not (source == "leveling" and E.ProfessionLevelingView) then source = "manual" end
   if source == S.source then return end
   S.source = source
   S.Invalidate("source")
@@ -387,7 +387,7 @@ local function readResults()
     say("Ignored a late reply for " .. S.Shown(s.name) .. ": the list, character or house changed since that search.")
     return
   end
-  local where = { realm = E.CurrentRealm(), house = E.MarketHouse and E:MarketHouse() or nil }
+  local where = { realm = E.CurrentAuctionMarket(), house = E.MarketHouse and E:MarketHouse() or nil }
   local ok, results = pcall(C_AuctionHouse.GetBrowseResults)
   results = ok and readable(results)
   local min, quantity, matched = nil, 0, false
@@ -428,7 +428,7 @@ end
 -- Recipe plans -------------------------------------------------------------------------------------------------
 
 local function planContext()
-  local realm, house = E.CurrentRealm(), E.MarketHouse and E:MarketHouse() or nil
+  local realm, house = E.CurrentAuctionMarket(), E.MarketHouse and E:MarketHouse() or nil
   local U = E.Window
   if U and U.CraftContext then return (U.CraftContext(realm, house)) end
   if E.Crafting and E.Crafting.Context then return E.Crafting.Context(realm, house, { scan = true }) end
@@ -461,6 +461,10 @@ end
 --- The shown character's recipe plans worked out now (CraftingPlan.Preview), or nil without the planner. This
 --- character's bags are read each time and never saved; another character's plan is its full requirement.
 function S.PlanView(fresh)
+  if S.source == "leveling" then
+    local view = E.ProfessionLevelingView
+    return view and view.ShopPlan(fresh)
+  end
   local CP = E.CraftingPlan
   if not (CP and CP.Preview) then return nil end
   local current = E.CharacterKey and E.CharacterKey() or nil
@@ -478,7 +482,7 @@ function S.PlanView(fresh)
   local CS = E.CraftingSources
   local sourceName, sourceFallback = "everloot", false
   if CS then sourceName, sourceFallback = CS.Choice() end
-  local key = table.concat({ tostring(owner), tostring(current), tostring(CP.revision), tostring(E.CurrentRealm()),
+  local key = table.concat({ tostring(owner), tostring(current), tostring(CP.revision), tostring(E.CurrentAuctionMarket()),
     tostring(E.MarketHouse and E:MarketHouse() or nil), bagSignature(bags), sourceName, tostring(sourceFallback) }, "|")
   if not fresh and viewCache and viewCache.key == key and time() - viewCache.at < S.VIEW_SECONDS then return viewCache.plan end
   local context = planContext()
@@ -537,7 +541,7 @@ local function onEvent(_, event, arg1)
       say("The auction house refused the search for " .. S.Shown(pending.name) .. ": try again in a moment.")
     end
     pending = nil
-  elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+  elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
     if not pcall(readResults) then pending = nil; say("The search results could not be read.") end
   else
     return
@@ -546,7 +550,8 @@ local function onEvent(_, event, arg1)
 end
 
 S.frame = CreateFrame("Frame")
-for _, event in ipairs({ "ADDON_LOADED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_FAILURE", "AUCTION_HOUSE_CLOSED",
+for _, event in ipairs({ "ADDON_LOADED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+  "AUCTION_HOUSE_BROWSE_FAILURE", "AUCTION_HOUSE_CLOSED",
   "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED" }) do
   pcall(S.frame.RegisterEvent, S.frame, event)
 end

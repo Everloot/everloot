@@ -75,15 +75,20 @@ test("realms come from the player's own auction scans, once each; guild and gold
   expect(readRealms(more)).toEqual(["Forever", "Doomhowl"]);
 });
 
-test("positions the site appends after the seven known ones are read past, and the file keeps its seven", async () => {
+test("the day-over-day block is separate from the seven-field price rows", async () => {
   const items = [
     [2589, 100, 90, 95, 40, "2026-11-10", 3, "2026-11-10T10:00:00.000Z", 0, 0.05],
     [765, null, 5, 5, 5, "2026-11-10", 3, null, 0, null],
     [1, 2, 3],
   ];
-  const prices = await fetchRealmPrices("https://e.example", "Forever", "Horde", vi.fn().mockResolvedValue(Response.json({ ...body, house: "Horde", items })));
+  const fields = [...body.fields, "updatedAt", "ageDays", "change1d"];
+  const history = [[2589, [["2026-11-10", 100, 3]]], [9999, [["2026-11-10", 50, 2]]]];
+  const prices = await fetchRealmPrices("https://e.example", "Forever", "Horde", vi.fn().mockResolvedValue(Response.json({ ...body, house: "Horde", items, fields, history })));
   expect(prices.items).toEqual([[2589, 100, 90, 95, 40, "2026-11-10", 3], [765, null, 5, 5, 5, "2026-11-10", 3]]);
   expect(renderPricesAddon([prices]).lua).toContain("2589,100,90,95,40,2026-11-10,3;765,,5,5,5,2026-11-10,3");
+  expect(prices.dailyChanges).toEqual([[2589, 500]]);
+  expect(renderPricesAddon([prices]).lua).toContain('["daily"] = "2589,500", ["dailySum"]');
+  expect(renderPricesAddon([prices]).lua).toContain('["history"] = "2589,2026-11-10,100,3", ["historySum"]');
 });
 
 test("a long answer is cut to the site's row cap", async () => {
@@ -101,7 +106,7 @@ const body = {
 test("a realm's prices are fetched per house and every tuple is checked", async () => {
   const send = vi.fn().mockResolvedValue(Response.json({ ...body, house: "Alliance", items: [...body.items, [1, "x"], [2, 1, 1, 1, 1, "bad day", 1]] }));
   const prices = await fetchRealmPrices("https://everloot.example", "Forever", "Alliance", send);
-  expect(send.mock.calls[0][0]).toBe("https://everloot.example/api/market/prices?realm=Forever&house=alliance");
+  expect(send.mock.calls[0][0]).toBe("https://everloot.example/api/market/prices?fields=full&history=30&realm=Forever&house=alliance");
   expect(prices).toEqual({ realm: "Forever", house: "Alliance", dataAsOf: "2026-10-20T06:30:00.000Z", items: body.items });
 });
 
@@ -191,7 +196,7 @@ test("refresh writes the slot addon for each house of the realms in the file, an
   const ok = vi.fn(async (url: string) => Response.json({ ...body, realm: url.includes("Nightfall") ? "Nightfall" : "Forever", house: url.endsWith("horde") ? "Horde" : "Alliance" }));
   expect(await refreshPrices({ svFiles: [sv], addonsDir: addons, endpoint: "https://e.example", fetch: ok as unknown as typeof fetch }))
     .toEqual({ realms: 2, items: 8 });
-  expect(ok.mock.calls.map(([url]) => url.split("?")[1])).toEqual(["realm=Forever&house=alliance", "realm=Forever&house=horde", "realm=Nightfall&house=alliance", "realm=Nightfall&house=horde"]);
+  expect(ok.mock.calls.map(([url]) => url.split("?")[1])).toEqual(["fields=full&history=30&realm=Forever&house=alliance", "fields=full&history=30&realm=Forever&house=horde", "fields=full&history=30&realm=Nightfall&house=alliance", "fields=full&history=30&realm=Nightfall&house=horde"]);
   const written = join(addons, PRICES_ADDON, `${PRICES_ADDON}.lua`);
   const before = readFileSync(written, "utf8");
   expect(before).toContain('["nightfall|alliance"]');
