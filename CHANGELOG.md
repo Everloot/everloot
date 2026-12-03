@@ -16,6 +16,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Added
 
+- Site: a dungeon or raid boss whose encounter names no creature is tied to the creature 3 installs looted within 2 minutes of their kill of it, so its boss page, instance page and NPC page show that creature's loot.
 - Site: Armory profiles show official character renders, dungeon and raid progress, dated leaderboard movement, and Completionist tracking for quests, reputations, achievements, collections, and Onyxia attunement.
 - Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
 

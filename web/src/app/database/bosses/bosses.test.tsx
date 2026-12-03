@@ -32,6 +32,7 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
   loadSiteAssets: async () => art.assets,
 }));
 
+import { instanceFactsFromRecords } from "@kb/instances";
 import BossPage, { generateMetadata } from "./[boss]/page";
 import BossListPage from "./page";
 
@@ -87,6 +88,25 @@ test("a boss 3 installs report: kills, installs, the creature linked, its loot t
   expect(loot).toContain('href="/database/items/14149"');
   expect(text(loot)).toContain("confirmed by 3 players");
   expect(html).toContain('src="https://a.test/renders/x.webp"');
+});
+
+test("a boss whose encounter rows list no creature shows the loot of the creature 3 installs looted right after their kills", async () => {
+  // SYNTHETIC: Forever's ENCOUNTER_END lists no creature; each install looted 11517 within a minute of its kill.
+  const facts = instanceFactsFromRecords(INSTALLS.flatMap((installId, i) => [
+    { kind: "encounter", installId, capturedAt: "2026-11-04T20:00:00Z", encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true },
+    { kind: "loot", installId, capturedAt: `2026-11-04T20:00:${String(30 + i * 10)}Z`, sourceNpcId: 11517, lootType: "kill", sourceEvidence: "loot-api", items: [{ itemId: 14149, count: 1 }] },
+  ]));
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: facts };
+  state.loot = new Map([["npc:11517", {
+    windows: 3, installs: new Set(INSTALLS), first: "2026-11-04T20:00:30Z", last: "2026-11-04T20:00:50Z",
+    items: new Map([[14149, { windows: 3, installs: new Set(INSTALLS) }]]),
+  }]]);
+  const html = await page("2732-oggleflint");
+  expect(html).toContain('href="/database/npcs/11517"');
+  const loot = panel(html, "loot");
+  expect(loot).toContain('data-boss-loot="11517"');
+  expect(loot).toContain('href="/database/items/14149"');
+  expect(text(loot)).not.toContain("no creature is tied to this boss");
 });
 
 test("linked characters' kills of the boss are counts only, with no character named", async () => {

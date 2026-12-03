@@ -43,6 +43,7 @@ vi.mock("@/lib/item-view", async (importOriginal) => {
   return { ...real, loadListNames: async () => (listNames.value as Awaited<ReturnType<typeof real.loadListNames>> | null) ?? real.loadListNames() };
 });
 
+import { instanceFactsFromRecords } from "@kb/instances";
 import InstancesPage from "./page";
 import InstancePage, { generateMetadata as instanceMetadata } from "./[instance]/page";
 
@@ -241,6 +242,25 @@ test("an instance's page lists each boss's loot: the creature's own loot table, 
     // Six windows, all six holding the item, from 3 installs.
     expect(text(row)).toContain("|6|6|100.0% (61.0%–100.0%) · few windows|confirmed by 3 players|");
     expect(text(loot)).toContain("Data as of 2026-11-05.");
+  } finally {
+    state.seen = { unreachable: true };
+    state.loot = new Map();
+  }
+});
+
+test("a boss tied to its creature by loot timing lists that creature's loot, as one whose rows list it does", async () => {
+  // SYNTHETIC: the encounter rows list no creature; three installs looted 11517 30 to 90 s after their kills.
+  const facts = instanceFactsFromRecords(INSTALLS.flatMap((installId, i) => [
+    { kind: "encounter", installId, capturedAt: "2026-11-04T20:00:00Z", encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true },
+    { kind: "loot", installId, capturedAt: new Date(Date.parse("2026-11-04T20:00:00Z") + (30 + i * 30) * 1000).toISOString(), sourceNpcId: 11517, lootType: "kill", sourceEvidence: "loot-api", items: [{ itemId: 14149, count: 1 }] },
+  ]));
+  expect(facts.timingTies).toEqual([{ instanceMapId: 389, encounterId: 2732, npcId: 11517, installs: 3 }]);
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: facts };
+  state.loot = looted(11517, INSTALLS, 2);
+  try {
+    const loot = await lootOf("389-ragefire-chasm");
+    expect(loot).toContain('href="/database/npcs/11517"');
+    expect(loot).toContain('href="/database/items/14149"');
   } finally {
     state.seen = { unreachable: true };
     state.loot = new Map();

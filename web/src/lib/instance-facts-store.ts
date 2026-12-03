@@ -12,12 +12,13 @@ import type { R2Config } from "./upload-store";
  * instances are open and to link them, but read the whole aggregate set for them (10 MB on 2026-11-27): a fresh server
  * instance spent about 200 ms of CPU and 40 MB of heap on it, and armory views mostly land on fresh instances. This
  * file is about 160 KB. The rows are the ones the aggregates file holds, in the same private bucket. With no file, the
- * pages read the aggregates as before.
+ * pages read the aggregates as before. `timingTies` are the bosses' creatures tied by loot timing (`bossTimingTies`),
+ * worked out by the job with the rest of the set; a page only reads them.
  */
 
 export const INSTANCE_FACTS_KEY = "snapshots/instance-facts.json";
 /** The file's shape in its stamp. Change it when the file changes shape, so the next job run rewrites it. */
-export const INSTANCE_FACTS_REVISION = "instance-facts-2";
+export const INSTANCE_FACTS_REVISION = "instance-facts-timing-1";
 const KEEP_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 
@@ -26,20 +27,24 @@ export type StoredInstanceFacts = Pick<InstanceFactsFile, "dataAsOf" | "instance
 
 /** The facts from the set the job just stored. */
 export function buildInstanceFacts(set: AggregateSet): InstanceFactsFile {
-  return { version: 1, revision: INSTANCE_FACTS_REVISION, dataAsOf: set.dataAsOf, instances: { entrances: set.instances.entrances, encounters: set.instances.encounters } };
+  const { entrances, encounters, timingTies } = set.instances;
+  return { version: 1, revision: INSTANCE_FACTS_REVISION, dataAsOf: set.dataAsOf, instances: { entrances, encounters, ...(timingTies?.length ? { timingTies } : {}) } };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isEntrance = (v: unknown) => isObject(v) && Number.isInteger(v.instanceMapId) && typeof v.installId === "string";
 const isEncounter = (v: unknown) => isObject(v) && Number.isInteger(v.instanceMapId) && Number.isInteger(v.encounterId) && typeof v.success === "boolean";
+const isTimingTie = (v: unknown) => isObject(v) && Number.isInteger(v.instanceMapId) && Number.isInteger(v.encounterId) && Number.isInteger(v.npcId);
 
 /** The file as read, or null for text that is not the file (the pages then read the aggregates). Never throws. */
 export function parseInstanceFacts(text: string): StoredInstanceFacts | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (!isObject(raw) || raw.version !== 1 || (raw.dataAsOf !== null && typeof raw.dataAsOf !== "string") || !isObject(raw.instances)) return null;
-  const { entrances, encounters } = raw.instances;
+  const { entrances, encounters, timingTies } = raw.instances;
   if (!Array.isArray(entrances) || !entrances.every(isEntrance) || !Array.isArray(encounters) || !encounters.every(isEncounter)) return null;
+  // A file from before the timing ties reads without them until the job rewrites it.
+  if (timingTies !== undefined && !(Array.isArray(timingTies) && timingTies.every(isTimingTie))) return null;
   return { dataAsOf: raw.dataAsOf as string | null, instances: raw.instances as unknown as InstanceFacts };
 }
 

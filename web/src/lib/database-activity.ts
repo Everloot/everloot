@@ -84,7 +84,7 @@ function candidates(records: Corpus["records"], now: Date): Candidate[] {
   }
   const instances = instanceFactsFromRecords(records);
   for (const e of confirmedEntrances(instances.entrances, now, RECHECK_SCOPES)) out.push({ kind: "entrance", id: e.instanceMapId, name: e.name ?? `Instance #${e.instanceMapId}`, path: `/database/instances/${e.instanceMapId}`, installs: e.reporters });
-  for (const [instance, bosses] of instanceBosses(instances.encounters, now, RECHECK_SCOPES, instances.entrances)) {
+  for (const [instance, bosses] of instanceBosses(instances.encounters, now, RECHECK_SCOPES, instances.entrances, instances.timingTies)) {
     for (const b of bosses) out.push({ kind: "boss", id: b.encounterId, name: b.name ?? `Encounter #${b.encounterId}`, path: `/database/instances/${instance}`, installs: b.reporters });
   }
   return out;
