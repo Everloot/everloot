@@ -41,8 +41,8 @@ const CACHE_POLICY = {
   },
   auctions: {
     maxAge: 300,
-    reason: "Market browse and item pages read no session and cost about 5 s of CPU each; five minutes, the same as their revalidate.",
-    // `/tools/auctions/:realm/:itemId` also covers `/tools/auctions/item/:itemId`.
+    reason: "Market browse and item pages read no session and cost about 5 s of CPU each; five minutes, the same as their revalidate. The two-segment sources also cover the daily report index and its dated pages.",
+    // `/tools/auctions/:realm/:itemId` also covers `/tools/auctions/item/:itemId` and `/tools/auctions/report/<date>`.
     sources: ["/tools/auctions", "/tools/auctions/:realm", "/tools/auctions/:realm/:itemId"],
     pages: ["tools/auctions/item/[itemId]", "tools/auctions/[realm]/[itemId]"],
   },

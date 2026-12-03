@@ -60,23 +60,42 @@ const SCREENSHOT_FILE_PATH = /^\/screenshots\/file\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9
  * The public Auction House pages read only the market rollup, its stored history and item names: no cookie, no
  * header and no install id. The browse page (`/tools/auctions`), a realm's page and an item's price page (on one
  * realm, or `item/<id>` across realms) drop credentials like the hover cards. The realm must already be the
- * lower-case slug the page serves, so a spelling the page redirects keeps its credentials. The market report
- * (`report`, a static folder beside the realms) is left out, as is every other tool: the collections page shows one
- * install's progress, and the Blizzard auction page is private.
+ * lower-case slug the page serves, so a spelling the page redirects keeps its credentials. The daily reports
+ * (`report`, its date pages and their cards and feed) are frozen public JSON, so they drop credentials too; every
+ * other tool is left out: the collections page shows one install's progress, and the Blizzard auction page is
+ * private.
  */
+const AUCTION_REPORT_PATH = /^\/tools\/auctions\/report(?:\/(?:\d{4}-\d{2}-\d{2}(?:\/(?:card\.png|opengraph-image))?|feed\.xml|opengraph-image))?$/;
 function credentialFreeAuctionPath(pathname: string): boolean {
-  if (pathname === "/tools/auctions") return true;
+  if (pathname === "/tools/auctions" || AUCTION_REPORT_PATH.test(pathname)) return true;
   const item = AUCTION_ITEM_PATH.exec(pathname) ?? AUCTION_CHANGES_PATH.exec(pathname);
   if (item) return plainRealm(item[1]);
   const list = AUCTION_LIST_PATH.exec(pathname);
   return list?.[1] !== undefined && plainRealm(list[1]);
 }
 
+/**
+ * The public pages that next.config.js already keeps at the CDN (src/lib/cache-policy.js) and whose pages call
+ * neither `cookies()` nor `headers()`: the database lists and detail pages, the census, the map, changes, the search
+ * page and its suggest box, and the brief tools that price from the market rollup or the corpus. They render the
+ * same HTML for every visitor. A signed-in visitor, or one Cloudflare cleared after a challenge (cf_clearance),
+ * sends a cookie on every request; without this the edge cache refused all of their requests and rendered each page
+ * again. `withoutCredentials` treats such a request as the anonymous one before the lookup and before the handler,
+ * so the page cannot depend on what it never sees. Everything else (the account, the chat, the people search, the
+ * ad-free trees) keeps its credentials and bypasses the cache. `/search/people` is separate on purpose: it is
+ * `private, no-store` and rate-limited.
+ */
+const PUBLIC_CATALOG_PATH = /^\/(?:database|census|map|changes)(?:\/|$)|^\/tools\/(?:bags|disenchanting|farming-routes|professions)(?:\/|$)/;
+const PUBLIC_SEARCH_PATH = /^\/search(?:\/suggest)?\/?$/;
+
 /** The request without its Cookie and Authorization headers on a route that reads neither; any other request as it is. */
 export function withoutCredentials(req: Request): Request {
   if (req.method !== "GET" || !(req.headers.has("cookie") || req.headers.has("authorization"))) return req;
   const pathname = new URL(req.url).pathname;
-  if (!CREDENTIAL_FREE_PATH.test(pathname) && !SCREENSHOT_FILE_PATH.test(pathname) && !credentialFreeAuctionPath(pathname)) return req;
+  // A route the shared cache refuses by route keeps its credentials: the handler may read them.
+  if (isPrivatePath(pathname)) return req;
+  if (!CREDENTIAL_FREE_PATH.test(pathname) && !SCREENSHOT_FILE_PATH.test(pathname) && !PUBLIC_CATALOG_PATH.test(pathname)
+    && !PUBLIC_SEARCH_PATH.test(pathname) && !credentialFreeAuctionPath(pathname)) return req;
   const headers = new Headers(req.headers);
   headers.delete("cookie");
   headers.delete("authorization");
@@ -117,6 +136,25 @@ export const ITEM_LIST_PARAMS: ReadonlySet<string> = new Set([
   "class", "level", "role",
 ]);
 const ITEM_LIST_PATH = /^\/database\/items(?:\/[a-z][a-z0-9-]*(?:\/[^/]+)?)?\/?$/;
+
+/**
+ * The query parameters the browse page and a realm's page read: `ahQuery` in app/tools/auctions/browse.ts, plus
+ * `realm` and `item` for the legacy `/tools/auctions?realm=…&item=…` form the page still redirects from. A changes
+ * view and a realm's item page read only `house`; the cross-realm item page and a report read none
+ * (auctionKeyParams). A parameter no page reads (a scraper's random tag, a campaign's `?ref`) is dropped from every
+ * auction key, so one page does not mint an unbounded number of misses. cf-edge-cache.test.ts holds every parameter
+ * the pages' own links write to this list.
+ */
+export const AUCTION_PARAMS: ReadonlySet<string> = new Set([
+  "q", "house", "ruleset", "region", "class", "sub", "slot", "quality", "lvl", "moved", "sort", "page", "realm", "item",
+]);
+/** A realm's changes view and a realm's item page read only the house; the cross-realm item page and a report read no query. */
+const AUCTION_CHANGES_PARAMS: ReadonlySet<string> = new Set(["house"]);
+const EMPTY_PARAMS: ReadonlySet<string> = new Set();
+const AUCTION_PATH = /^\/tools\/auctions(?:\/|$)/;
+
+/** The market prices answer is the same whatever order `items` comes in and whatever case `house` is asked in. */
+const MARKET_PRICES_PATH = "/api/market/prices";
 
 /**
  * Parameters a campaign or bot appends that no page reads, and this cache's own markers (`__edge_*`): a request
@@ -177,19 +215,30 @@ const CASELESS_Q: ReadonlySet<string> = new Set(["/api/suggest", "/search", "/se
  * The cache key: the URL plus the route's content version, so a deploy only starts an empty cache for the pages
  * whose content changed. Parameters the page never reads (tracking tags, cache busters bots add, this cache's own
  * markers) are dropped and the rest ordered by name on every route, so they cannot mint an unbounded number of
- * misses; the item lists keep only the parameters they read. Meaningful values stay, and different ones are
- * different keys. The values of one repeated name keep the order they came in: a page reads the first of them, so
- * `?realm=a&realm=b` and `?realm=b&realm=a` are different pages and must not share a key.
+ * misses; the item lists and the Auction House pages keep only the parameters they read. Meaningful values stay,
+ * and different ones are different keys. The market prices answer does not change with the order of `items` or the
+ * case of `house`, so those two are normalised. The values of one repeated name keep the order they came in: a page
+ * reads the first of them, so `?realm=a&realm=b` and `?realm=b&realm=a` are different pages and must not share a key.
  */
 export function edgeCacheKey(req: Request, version: string): Request {
   const url = new URL(req.url);
   const kept = ITEM_LIST_PATH.test(url.pathname)
     ? [...url.searchParams].filter(([k]) => ITEM_LIST_PARAMS.has(k))
-    : [...url.searchParams].filter(([k]) => !isTracking(k));
+    : AUCTION_PATH.test(url.pathname)
+      ? [...url.searchParams].filter(([k]) => auctionKeyParams(url.pathname).has(k))
+      : [...url.searchParams].filter(([k]) => !isTracking(k));
   // Array.prototype.sort is stable: equal names stay in request order.
   kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   // Search and the suggest boxes answer `Thunder` and `thunder ` alike (they match in lower case), so they share a key.
   if (CASELESS_Q.has(url.pathname)) for (const pair of kept) if (pair[0] === "q") pair[1] = pair[1].trim().toLowerCase();
+  // The market prices endpoint returns its rows most units first whatever order the ids were asked in, and a house
+  // in any case is the same house, so those two spellings must not split the entry.
+  if (url.pathname === MARKET_PRICES_PATH) {
+    for (const pair of kept) {
+      if (pair[0] === "house") pair[1] = pair[1].toLowerCase();
+      if (pair[0] === "items") pair[1] = [...new Set(pair[1].split(","))].sort((a, b) => Number(a) - Number(b)).join(",");
+    }
+  }
   url.search = new URLSearchParams(kept).toString();
   url.searchParams.set("__edge_version", version || "unknown");
   return new Request(url.toString(), { method: "GET" });
@@ -317,6 +366,21 @@ const AUCTION_LIST_PATH = /^\/tools\/auctions(?:\/([^/]+))?$/;
 const AUCTION_ITEM_PATH = /^\/tools\/auctions\/([^/]+)\/[1-9]\d{0,9}$/;
 // A realm's Market changes view reads the stored boards only, like the realm page; its house is a query parameter.
 const AUCTION_CHANGES_PATH = /^\/tools\/auctions\/([^/]+)\/changes$/;
+
+/**
+ * The query parameters one Auction House page reads: the browse page takes the filters and the legacy `realm`/`item`
+ * redirect, a realm's page takes the filters, a changes view and a realm's item page only the house, the cross-realm
+ * item page (`/tools/auctions/item/<id>`) and a report none, and a path the site does not serve none. A filter the
+ * page ignores never mints a second entry.
+ */
+function auctionKeyParams(pathname: string): ReadonlySet<string> {
+  if (AUCTION_REPORT_PATH.test(pathname)) return EMPTY_PARAMS;
+  const item = AUCTION_ITEM_PATH.exec(pathname);
+  // `item` is the cross-realm page's static folder, not a realm (auction-house.ts gives a realm called Item "item-realm").
+  if (item) return item[1] === "item" ? EMPTY_PARAMS : AUCTION_CHANGES_PARAMS;
+  if (AUCTION_CHANGES_PATH.test(pathname)) return AUCTION_CHANGES_PARAMS;
+  return AUCTION_LIST_PATH.test(pathname) ? AUCTION_PARAMS : EMPTY_PARAMS;
+}
 const AUCTION_REALM_SLUG = /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u;
 const REVALIDATION_HEADERS = ["x-prerender-revalidate", "x-isr"];
 // Static folders beside [realm] in app/tools/auctions: not realms, and the market reports answer 404 with no report stored.

@@ -14,8 +14,14 @@ import { recordUsage } from "@/lib/usage-metrics";
  */
 export const dynamic = "force-dynamic";
 
+// The build's item taxonomy changes only with a game-data release, and the rows are paged, so the CDN answers
+// repeat requests for the same filters for five minutes; a hit never reaches the data guard's quota, as on the
+// market prices route. `generatedAt` is therefore the time the copy was made, not the time it was served.
+const CACHE = { "Cache-Control": "public, max-age=0, s-maxage=300", "CDN-Cache-Control": "max-age=300" };
+const NO_STORE = { "Cache-Control": "no-store" };
+
 function bad(error: string): Response {
-  return Response.json({ ok: false, error }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  return Response.json({ ok: false, error }, { status: 400, headers: NO_STORE });
 }
 
 export async function GET(req: Request) {
@@ -75,5 +81,5 @@ export async function GET(req: Request) {
     total: page.total,
     next: page.next,
     gameData: gameDataNotice(),
-  });
+  }, { headers: admitted.tier === "key" ? NO_STORE : CACHE });
 }
