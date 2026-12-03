@@ -330,7 +330,7 @@ const CORPUS = {
   "wow-forever-rulesets-explained-pvp-rp-pvp-hardcore": "196c39b9beb38b1076917ba209ccc1e5c63a3cf7e7d826cefde81008c9db3806",
   "wow-weekly-forever-name-reservations-zulaman-hallows-end": "64c5c8d7dff54cbeaa1b1030179939e01207d0a92e79b5b59b655e3f4c8815be",
   "wow-forever-raids-dec-9-onyxia-attunement": "932dbfdb74a1e8c35b5a3ec88332bc9d8f54a992bdf06439967cba0ec592a99b",
-  "wow-forever-fishing-guide-catch-rates": "5776d2ca298fdb7aef54acbbfae56cf1c3eff0abfca3f8206235c91594131cdc"
+  "wow-forever-fishing-guide-catch-rates": "5afaa4d51cd294642efcb99f337d1b462651fa41ebd72c35777edd25d98a8cbe"
 };
 
 test("all 20 published posts retain their editorial source and survive pages, hub, RSS and sitemap, every one with a hero", async () => {
@@ -373,6 +373,12 @@ test("all 20 published posts retain their editorial source and survive pages, hu
       expect(toc).toBeLessThan(html.indexOf("data-news-body"));
       const rail = html.split("data-reading-meta")[1].split("</aside>")[0];
       for (const href of ["/tools/professions/fishing", "/addon"]) expect(rail).toContain(`href="${href}"`);
+      const actions = html.match(/data-news-cta[^]*?<\/div>/g) ?? [];
+      expect(actions).toHaveLength(2);
+      expect(actions[0]).toContain('href="/tools/professions/fishing"');
+      expect(actions[1]).toContain('href="/addon"');
+      expect(html.match(/Help the DB grow/g)).toHaveLength(1);
+      expect(html).not.toContain("[!CTA]");
     }
     expect(html.match(/id="sources"/g) ?? []).toHaveLength(post.sources.length ? 1 : 0);
     expect(html.match(/id="related"/g)).toHaveLength(1);
