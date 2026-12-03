@@ -111,8 +111,8 @@ function gearWords(r: DirectoryRow): string {
   const il = r.itemLevel ? metricValue("item-level", r.itemLevel) : null;
   const gs = r.gearScore ? metricValue("gear-score", r.gearScore) : null;
   // Non-breaking spaces: on a phone the phrase, or each "ilvl N" and "GS N" pair, stays on one line.
-  if (il && il === gs) return ` · ilvl and GS ${il}`;
-  return `${il ? ` · ilvl ${il}` : ""}${gs ? ` · GS ${gs}` : ""}`;
+  if (il && il === gs) return ` · ilvl and GS ${il}`;
+  return `${il ? ` · ilvl ${il}` : ""}${gs ? ` · GS ${gs}` : ""}`;
 }
 
 /** The guild's page and last login a directory row carries once 20261126100000 is applied; nothing before it. */
