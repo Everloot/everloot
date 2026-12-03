@@ -57,7 +57,7 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
     const icon = item && src
       ? <GameIcon src={src} size={ICON} quality={qualityName(item.quality) ?? qualityName(tip?.quality)} />
       : <span aria-hidden="true" className="h-10 w-10 shrink-0 rounded-sm border border-dashed border-line" />;
-    const row = `flex min-h-14 min-w-0 items-center gap-3 rounded-control px-2 py-2 ${mirror ? "lg:flex-row-reverse lg:text-right" : ""}`;
+    const row = `flex min-h-11 min-w-0 items-center gap-2 rounded-control px-2 py-1 ${mirror ? "lg:flex-row-reverse lg:text-right" : ""}`;
     const content = <>
       {icon}
       <span className="min-w-0 flex-1">

@@ -4,9 +4,11 @@ import type { Fact } from "@/components/ui";
 import {
   armoryBoardHref, isArmoryRegion, metricOfKey, PLAY_HISTORY_METRICS, rankText, regionLabel, slugFromSegment, validArmorySlug, ARMORY_BOARDS,
 } from "@/lib/armory";
-import { armoryStore, type ArmoryCharacter, type ArmoryRank } from "@/lib/armory-store";
+import { armoryStore, type ArmoryCharacter, type ArmoryRank, type ArmoryRankSnapshot } from "@/lib/armory-store";
 import { loadCatalog } from "@/lib/completion-lists";
 import { loadCharacterProgression } from "@/lib/progression";
+import { loadWorldFacts } from "@/lib/rollup-compute";
+import { publicZones, zoneContents } from "@/lib/zones";
 import type { CharacterTabId, SheetParts } from "../../character-tabs";
 import type { HistoryRank } from "../../profile";
 import { link } from "../../parts";
@@ -27,6 +29,9 @@ export const loadCharacter = cache(async (region: string, segment: string): Prom
 /** A rank the store cannot give leaves the ranks out; the rest of the page stands. */
 export const loadRanks = cache((region: string, slug: string): Promise<ArmoryRank[]> =>
   armoryStore().rank(region, slug).catch(() => [] as ArmoryRank[]));
+
+export const loadRankHistory = cache(async (region: string, slug: string): Promise<ArmoryRankSnapshot[]> =>
+  await armoryStore().rankHistory?.(region, slug).catch(() => []) ?? []);
 
 export const loadProgression = cache((region: string, slug: string) => loadCharacterProgression(region, slug));
 
@@ -82,11 +87,16 @@ function historyRanks(c: ArmoryCharacter, ranks: ArmoryRank[]): HistoryRank[] {
  * Every rank but the play-history ones shows as a badge under the facts strip, scoped by region and ruleset, in the
  * same words as every other rank (rankText: the tie count and top share once the database returns them).
  */
-export function rankBadges(c: ArmoryCharacter, ranks: ArmoryRank[]): RankBadge[] {
+export function rankBadges(c: ArmoryCharacter, ranks: ArmoryRank[], history: readonly ArmoryRankSnapshot[] = []): RankBadge[] {
   return shownRanks(c, ranks).flatMap((r) => {
     const metric = metricOfKey(r.metric);
     if (!metric || historyKeys.has(r.metric)) return [];
-    return [{ label: `${regionLabel(c.region)} ${c.ruleset} · ${ARMORY_BOARDS[metric].title} ${rankText(r)}`, href: boardHref(c, metric) }];
+    const previous = history.find((snapshot) => snapshot.metric === r.metric);
+    return [{
+      label: `${regionLabel(c.region)} ${c.ruleset} · ${ARMORY_BOARDS[metric].title} ${rankText(r)}`,
+      href: boardHref(c, metric), position: r.rank, population: r.of,
+      change: previous ? { places: previous.position - r.rank, since: previous.captured_on } : undefined,
+    }];
   });
 }
 
@@ -94,6 +104,31 @@ export function rankBadges(c: ArmoryCharacter, ranks: ArmoryRank[]): RankBadge[]
 export async function tabParts(c: ArmoryCharacter, id: CharacterTabId): Promise<SheetParts> {
   switch (id) {
     case "achievements": return { categories: await loadCategories(c) };
+    case "quests": {
+      if (!c.details?.quests?.completed.length) return {};
+      const completed = new Set(c.details.quests.completed);
+      const [catalog, world] = await Promise.all([
+        loadCatalog().catch(() => null),
+        loadWorldFacts().catch(() => null),
+      ]);
+      const chains = (catalog?.chains ?? []).flatMap((chain) => {
+        if (!chain.confirmed || chain.truncated || !chain.questIds.length) return [];
+        const ids = [...new Set(chain.questIds)];
+        const done = ids.filter((id) => completed.has(id)).length;
+        return done ? [{ id: chain.questLineId, name: chain.name, completed: done, total: ids.length }] : [];
+      });
+      const side = c.faction.toLowerCase();
+      const contents = world && !world.unreachable ? zoneContents(world) : null;
+      const zones = contents ? publicZones().flatMap(({ mapId, name }) => {
+        const quests = contents.get(mapId)?.quests ?? [];
+        const ids = new Set(quests.filter((quest) => quest.side === side || quest.side === "both").map((quest) => quest.questId));
+        const done = [...ids].filter((questId) => completed.has(questId)).length;
+        return done ? [{ id: mapId, name, completed: done, total: ids.size }] : [];
+      }) : [];
+      const byProgress = (a: { completed: number; total: number; name: string }, b: typeof a) =>
+        b.completed / b.total - a.completed / a.total || a.name.localeCompare(b.name);
+      return { questChains: chains.sort(byProgress), questZones: zones.sort(byProgress) };
+    }
     case "pvp": return { pvpFacts: pvpFacts(c, await loadRanks(c.region, c.slug)) };
     case "history": return { historyRanks: historyRanks(c, await loadRanks(c.region, c.slug)) };
     case "progress": return { progression: await loadProgression(c.region, c.slug) };

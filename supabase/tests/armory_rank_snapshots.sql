@@ -1,0 +1,28 @@
+-- Isolated database: snapshots use the same ties and board populations as the live ranks.
+begin;
+select public.armory_upsert_characters('us','[
+ {"slug":"ember-vale","character_id":9001,"name":"Ember","surname":"Vale","level":60,"ruleset_id":1,"ruleset":"PvP","race_id":8,"race":"Troll","class_id":9,"class":"Warlock","faction":"Horde","item_level":50,"honorable_kills":1},
+ {"slug":"ash-wood","character_id":9002,"name":"Ash","surname":"Wood","level":60,"ruleset_id":1,"ruleset":"PvP","race_id":8,"race":"Troll","class_id":1,"class":"Warrior","faction":"Horde","item_level":50,"honorable_kills":0},
+ {"slug":"reed-moss","character_id":9003,"name":"Reed","surname":"Moss","level":60,"ruleset_id":2,"ruleset":"Normal","race_id":1,"race":"Human","class_id":2,"class":"Paladin","faction":"Alliance","item_level":60}
+]');
+
+do $$ begin
+  if public.armory_snapshot_ranks('us') <> 3 then raise exception 'one snapshot per ranked character'; end if;
+  if public.armory_snapshot_ranks('us') <> 0 then raise exception 'recaptured the same day'; end if;
+  if not exists(select 1 from public.armory_rank_snapshots where region='us' and slug='ember-vale'
+      and placements->'item_level'=jsonb_build_array(1,2) and placements->'honorable_kills'=jsonb_build_array(1,2)) then
+    raise exception 'wrong tie, ruleset, or population in snapshot';
+  end if;
+  update public.armory_rank_snapshots set captured_on=captured_on-1;
+  update public.armory_characters set item_level=60 where slug='ash-wood';
+  if not exists(select 1 from public.armory_rank_history('us','ember-vale') where metric='item_level' and position=1 and population=2) then
+    raise exception 'previous rank missing';
+  end if;
+  if exists(select 1 from public.armory_rank_history('eu','ember-vale')) then raise exception 'rank history crossed regions'; end if;
+  update public.armory_characters set ruleset_id=2 where slug='ember-vale';
+  if exists(select 1 from public.armory_rank_history('us','ember-vale')) then raise exception 'rank history mixed rulesets'; end if;
+  perform public.armory_hide('us','ember-vale');
+  if exists(select 1 from public.armory_rank_snapshots where slug='ember-vale') then raise exception 'hide left rank history'; end if;
+  if has_function_privilege('anon','public.armory_rank_history(text,text)','execute') then raise exception 'public history RPC bypass'; end if;
+end $$;
+rollback;

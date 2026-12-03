@@ -6,13 +6,15 @@ import type { ArmoryCharacter } from "@/lib/armory-store";
 import ProgressionMatrix, { shownProgress, type ProgressionMatrixProps } from "@/components/progression/ProgressionMatrix";
 import { characterProgression, PROGRESSION_GROUPS, progressionCatalogue } from "@kb/progression";
 import { Achievements, blizzardBossKillsLine, NO_ACHIEVEMENTS, PlayHistoryView, QuestCount, ReputationList, StatList, TalentTrees, type HistoryRank } from "./profile";
+import { chainHref } from "@/lib/completion-lists";
+import { zoneHref } from "@/lib/zones";
 
 /**
  * The character sheet's tabs: one per part of a Blizzard profile the armory stores, below the gear sheet (which is the
  * page's own, not a tab). Every tab is drawn, so the strip is
  * the same on every sheet; a part the last read did not bring says so in one sentence rather than leaving a gap.
  * Professions is no tab: its bars sit in the overview above the gear (sheet.tsx CharacterOverview).
- * Gold, Completionist and Alts wait on #1275. Progress lists the files and synced boss kills publicly for everyone. Legacy perks waits on a stored field.
+ * Progress lists the files and public synced boss kills. Completionist links to quests, achievements, and reputations.
  */
 export const CHARACTER_TABS = [
   ["talents", "Talents"], ["stats", "Stats"], ["pvp", "PvP"],
@@ -47,6 +49,8 @@ export interface SheetParts {
   pvpFacts?: Fact[];
   /** The character's places on the play-history boards, shown beside each count. */
   historyRanks?: readonly HistoryRank[];
+  questChains?: readonly { id: number; name: string; completed: number; total: number }[];
+  questZones?: SheetParts["questChains"];
   progression?: ProgressionMatrixProps;
 }
 
@@ -72,7 +76,24 @@ export function characterPanel(c: ArmoryCharacter, id: CharacterTabId, parts: Sh
       ? <Achievements rows={d.achievements.rows} categories={parts.categories ?? new Map()} />
       : <p className="py-3 text-sm text-fg-2">{NO_ACHIEVEMENTS}</p>;
     case "reputations": return d?.reputations?.rows.length ? <ReputationList rows={d.reputations.rows} /> : <Empty id={id} />;
-    case "quests": return d?.quests ? <QuestCount completed={d.quests.completed} /> : <Empty id={id} />;
+    case "quests": return d?.quests ? <>
+      <QuestCount completed={d.quests.completed} />
+      {!!parts.questChains?.length && <Disclosure as="h3" summary={`Tracked quest chains (${parts.questChains.length})`}>
+        <ul className="divide-y divide-line">{parts.questChains.map((chain) => <li key={chain.id}>
+          <Link href={chainHref(chain.id, chain.name)} className="flex min-h-11 items-center justify-between gap-3 text-sm text-fg underline decoration-edge underline-offset-4">
+            <span>{chain.name}</span><span className="shrink-0 font-mono tabular-nums">{chain.completed} / {chain.total}</span>
+          </Link>
+        </li>)}</ul>
+      </Disclosure>}
+      {!!parts.questZones?.length && <Disclosure as="h3" summary={`Confirmed zone quests (${parts.questZones.length} zones)`}>
+        <p className="text-sm text-fg-2">Counts cover player-confirmed quests for your faction in each zone.</p>
+        <ul className="divide-y divide-line">{parts.questZones.map((zone) => <li key={zone.id}>
+          <Link href={zoneHref(zone.id, zone.name)} className="flex min-h-11 items-center justify-between gap-3 text-sm text-fg underline decoration-edge underline-offset-4">
+            <span>{zone.name}</span><span className="shrink-0 font-mono tabular-nums">{zone.completed} / {zone.total}</span>
+          </Link>
+        </li>)}</ul>
+      </Disclosure>}
+    </> : <Empty id={id} />;
     case "history": return d?.playHistory?.groups.length ? <PlayHistoryView history={d.playHistory} ranks={parts.historyRanks} source /> : <Empty id={id} />;
     case "progress": {
       const progression = parts.progression ?? { instances: characterProgression(progressionCatalogue(null), null) };

@@ -4,8 +4,9 @@ import { armoryCharacter } from "@/lib/armory.fixture";
 import ProgressionMatrix from "@/components/progression/ProgressionMatrix";
 import { characterProgression } from "@kb/progression";
 import { CHARACTER_TABS, characterPanel, isCharacterTab } from "./character-tabs";
-import { CharacterFacts, DungeonRaidSlot, SheetSummary } from "./[region]/[slug]/sheet";
+import { CharacterFacts, DungeonRaidSlot, RankBadges, SheetSummary } from "./[region]/[slug]/sheet";
 import { rankBadges, shownRanks } from "./[region]/[slug]/character-data";
+import { CharacterCompletion, ProgressionSummary } from "./[region]/[slug]/tracking";
 
 const at = "2026-11-23T14:40:00.000Z";
 const noKills = { synced: false, summary: null, instances: [] };
@@ -101,6 +102,40 @@ test("reputations are ordered by standing, Exalted first, then by name", () => {
   const html = renderToStaticMarkup(<>{characterPanel(c, "reputations", {})}</>);
   const order = ["Orgrimmar", "Darkspear Trolls", "Zandalar Tribe"].map((n) => html.indexOf(n));
   expect(order).toEqual([...order].sort((a, b) => a - b));
+});
+
+test("the rank strip compares against the dated placement on the same board", () => {
+  const c = armoryCharacter();
+  const ranks = [{ metric: "item_level" as const, rank: 6, of: 20 }];
+  const badges = rankBadges(c, ranks, [
+    { metric: "item_level", position: 8, population: 16, captured_on: "2026-12-02" },
+    { metric: "honorable_kills", position: 1, population: 16, captured_on: "2026-12-02" },
+  ]);
+  const html = renderToStaticMarkup(<RankBadges ranks={badges} />);
+  expect(html).toContain('Up 2 since <time dateTime="2026-12-02">2026-12-02</time>');
+  expect(html).toContain("Item level #6 of 20");
+  expect(html).not.toContain("Honorable kills");
+});
+
+test("a public history with no kills shows zero dungeons and holds back an incomplete raid checklist", () => {
+  const emptyHistory = { synced: true, summary: { cleared: 0, total: 5 }, instances: [] };
+  const afterOpening = new Date("2026-12-10T12:00:00Z");
+  const out = renderToStaticMarkup(<ProgressionSummary data={emptyHistory} instances={[]} now={afterOpening} />);
+  expect(out).toMatch(/Dungeons cleared<\/dt><dd[^>]*>0 \/ 5/);
+  expect(out).toMatch(/Current-tier raids cleared<\/dt><dd[^>]*>— \/ 3/);
+  expect(out).toContain("Boss list unverified");
+});
+
+test("Completionist shows distinct collection counts and a recorded final attunement quest", () => {
+  const character = armoryCharacter({ faction: "Horde", details: {
+    revision: 1, quests: { asOf: at, completed: [6602] },
+    playHistory: { ...history, collections: { mounts: 3, pets: 6 } },
+  } });
+  const out = renderToStaticMarkup(<CharacterCompletion character={character} />);
+  expect(out).toMatch(/Mounts listed<\/span><span[^>]*>3</);
+  expect(out).toMatch(/Pet species listed<\/span><span[^>]*>6</);
+  expect(out).toContain("Final quest recorded");
+  expect(out).toContain("Blood of the Black Dragon Champion");
 });
 
 test("QA round 2: an empty item level and a Gear Score of 0 both read as a dash, never 0", () => {

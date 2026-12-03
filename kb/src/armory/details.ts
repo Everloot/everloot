@@ -20,6 +20,7 @@ const PlayHistory = z.object({
   groups: z.array(z.object({ name: text, rows: z.array(z.object({ id: gameId, name: text, value: count, note: text.optional() })) }))
     .refine((groups) => groups.reduce((n, g) => n + g.rows.length, 0) <= MAX_PLAY_HISTORY),
   ranked: z.object(Object.fromEntries(Object.keys(PLAY_HISTORY_RANKED).map((k) => [k, count.optional()])) as Record<PlayHistoryRankedKey, z.ZodOptional<typeof count>>),
+  collections: z.object({ mounts: count.optional(), pets: count.optional() }).optional().catch(undefined),
 });
 export const ArmoryDetails = z.object({
   revision: z.literal(1),
@@ -27,7 +28,7 @@ export const ArmoryDetails = z.object({
   statistics: z.object({ asOf: date, rows: z.array(z.object({ label: text, value: amount, percent: z.boolean() })).max(40) }).optional(),
   talents: z.object({ asOf: date, trees: z.array(z.object({ name: text, points: amount, talents: z.array(z.object({ name: text, rank: amount })).max(100) })).max(10) }).optional(),
   professions: z.object({ asOf: date, rows: z.array(z.object({ name: text, rank: amount, max: amount.positive() })).max(10) }).optional(),
-  avatar: z.object({ asOf: date, url: z.string().url().refine(safePortrait) }).optional(),
+  avatar: z.object({ asOf: date, url: z.string().url().refine(safePortrait), render: z.string().refine(safeCharacterRender).nullable().optional().catch(undefined) }).optional(),
   // Completed achievements only; Forever's points are always 0, so they are not kept.
   achievements: z.object({ asOf: date, rows: z.array(z.object({ id: gameId, name: text, completedAt: date })).max(MAX_ACHIEVEMENTS) }).optional(),
   reputations: z.object({ asOf: date, rows: z.array(z.object({ id: gameId, name: text, standing: text, tier: amount.int().optional() })).max(MAX_REPUTATIONS) }).optional(),
@@ -44,14 +45,22 @@ const number = (v: unknown) => amount.safeParse(v).success ? v as number : null;
 const id = (v: unknown) => gameId.safeParse(v).success ? v as number : null;
 
 export function safePortrait(value: string): boolean {
+  return safeMedia(value, /-avatar\.(jpg|png)$/);
+}
+
+export function safeCharacterRender(value: string): boolean {
+  return safeMedia(value, /-main(?:-sd)?-raw\.png$/);
+}
+
+function safeMedia(value: string, variant: RegExp): boolean {
   try {
     const u = new URL(value);
     return u.protocol === "https:" && u.hostname === "render.worldofwarcraft.com" && !u.port && !u.username && !u.password &&
-      /^\/forever-(us|eu)\/character\/[\w/-]+-avatar\.(jpg|png)$/.test(u.pathname) && !u.search && !u.hash;
+      /^\/forever-(us|eu)\/character\/[\w/-]+\.(jpg|png)$/.test(u.pathname) && variant.test(u.pathname) && !u.search && !u.hash;
   } catch { return false; }
 }
 
-export const DETAIL_KEYS = ["statistics", "specializations", "professions", "media", "achievements", "reputations", "quests", "achievement-statistics"] as const;
+export const DETAIL_KEYS = ["statistics", "specializations", "professions", "media", "achievements", "reputations", "quests", "achievement-statistics", "mounts", "pets"] as const;
 export type DetailKey = typeof DETAIL_KEYS[number];
 /**
  * Follow a profile's advertised link, never a submitted URL or a link to another character.
@@ -60,14 +69,15 @@ export type DetailKey = typeof DETAIL_KEYS[number];
  */
 export function detailPath(profile: unknown, key: DetailKey, region: string, slug: string): string | null {
   const root = obj(profile);
-  const field = key === "achievement-statistics" ? "achievements" : key;
+  const collection = key === "mounts" || key === "pets";
+  const field = collection ? "collections" : key === "achievement-statistics" ? "achievements" : key;
   const href = obj(root[field] ?? root[key === "media" ? "character_media" : field]).href;
   if (typeof href !== "string") return null;
   try {
     const u = new URL(href);
     const base = `/profile/wow/character/${encodeURIComponent(slug)}/`;
     const suffix = key === "media" ? "character-media" : field;
-    const part = key === "quests" ? "/completed" : key === "achievement-statistics" ? "/statistics" : "";
+    const part = collection ? `/${key}` : key === "quests" ? "/completed" : key === "achievement-statistics" ? "/statistics" : "";
     return u.protocol === "https:" && u.host === `${region}.api.blizzard.com` && !u.username && !u.password &&
       decodeURIComponent(u.pathname) === decodeURIComponent(`${base}${suffix}`) ? `${u.pathname}${part}` : null;
   } catch { return null; }
@@ -83,6 +93,13 @@ const STATS: [string, string, boolean?][] = [
   ["fire_resistance", "Fire resistance"], ["frost_resistance", "Frost resistance"], ["shadow_resistance", "Shadow resistance"],
   ["nature_resistance", "Nature resistance"], ["arcane_resistance", "Arcane resistance"],
 ];
+
+function uniqueCollectionCount(value: unknown, bucket: "mounts" | "pets", key: "mount" | "species"): number | undefined {
+  const rows = obj(value)[bucket];
+  if (!Array.isArray(rows)) return undefined;
+  const ids = rows.map((row) => id(obj(obj(row)[key]).id));
+  return ids.includes(null) ? undefined : new Set(ids).size;
+}
 
 export function normalizeDetails(responses: Partial<Record<DetailKey, unknown>>, asOf: string): ProfileDetails {
   const out: ProfileDetails = { revision: 1 };
@@ -114,8 +131,14 @@ export function normalizeDetails(responses: Partial<Record<DetailKey, unknown>>,
     return label && rank !== null && max !== null && max > 0 && rank <= max ? [{ name: label, rank, max }] : [];
   }).slice(0, 10);
   if (skills.length) out.professions = { asOf, rows: skills };
-  const avatar = list(obj(responses.media).assets).map(obj).find((a) => a.key === "avatar" && typeof a.value === "string" && safePortrait(a.value));
-  if (avatar) out.avatar = { asOf, url: avatar.value as string };
+  const media = list(obj(responses.media).assets).map(obj);
+  const avatar = media.find((a) => a.key === "avatar" && typeof a.value === "string" && safePortrait(a.value))?.value;
+  if (typeof avatar === "string") {
+    const stem = avatar.replace(/-avatar\.(jpg|png)$/, "");
+    const render = ["main-sd-raw", "main-raw"].map((key) => `${stem}-${key}.png`)
+      .find((url) => media.some((asset) => asset.value === url && (asset.key === "main-sd-raw" || asset.key === "main-raw")));
+    out.avatar = { asOf, url: avatar, render: render ?? null };
+  }
   // A well-formed answer with nothing completed is still a read, so these keep an empty list.
   if (Array.isArray(obj(responses.achievements).achievements)) {
     const seen = new Set<number>();
@@ -174,6 +197,12 @@ export function normalizeDetails(responses: Partial<Record<DetailKey, unknown>>,
       }
     }
     out.playHistory = { asOf, groups, ranked };
+  }
+  const mounts = uniqueCollectionCount(responses.mounts, "mounts", "mount");
+  const pets = uniqueCollectionCount(responses.pets, "pets", "species");
+  if (mounts !== undefined || pets !== undefined) {
+    out.playHistory ??= { asOf, groups: [], ranked: {} };
+    out.playHistory.collections = { ...(mounts !== undefined ? { mounts } : {}), ...(pets !== undefined ? { pets } : {}) };
   }
   return out;
 }
