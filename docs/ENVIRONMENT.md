@@ -164,6 +164,7 @@ the Worker. The browser bundle keeps the `NEXT_PUBLIC_*` values.
 | `BUILD_WATCH_TOKEN` | `build-watch.yml`, `changes.yml`, `ecosystem.yml`, `spot-check.yml` | Opens data pull requests with a token whose pushes start checks; falls back to the workflow's own token | No |
 | `ANSWER_EVAL_KEY` | `.github/workflows/build-watch.yml` | The answer evaluation's model provider key | With `ANSWER_EVAL_MODEL` |
 | `CF_API_KEY` | `.github/workflows/release.yml`, `scripts/upload-curseforge.py` | Uploads the tested addon archive to CurseForge | For releases |
+| `WAGO_API_TOKEN` | `.github/workflows/release.yml`, `scripts/upload-wago.py` | Uploads the tested addon archive to Wago Addons; the Wago job is skipped with a warning while it or `WAGO_PROJECT_ID` is empty | No |
 | `DISCORD_BOT_TOKEN` | `.github/workflows/discord-bridge.yml`, `scripts/discord_bridge.py` | The Discord bridge | For the bridge |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | `.github/workflows/stored-views.yml` | The cron Worker's read-write uploads bucket key, for the stored-views job | For that job |
 | `VIEWS_SUPABASE_URL`, `VIEWS_SUPABASE_SERVICE_ROLE_KEY` | `.github/workflows/stored-views.yml` | The cron Worker's Supabase project, under their own names so the job's publication pass reads the same opt-outs whatever `SUPABASE_*` hold | For that job |
@@ -179,6 +180,7 @@ the Worker. The browser bundle keeps the `NEXT_PUBLIC_*` values.
 | `ANSWER_EVAL_MODEL` | `.github/workflows/build-watch.yml` | The model the answer evaluation runs against; the job is skipped while empty | No |
 | `ANSWER_EVAL_BASE_URL` | `.github/workflows/build-watch.yml` | That provider's endpoint; has a default | No |
 | `BLIZZARD_AUCTIONS` | `.github/workflows/blizzard-auctions.yml` | The hourly Blizzard auction house pull runs only while this is `on` (and the Battle.net and Supabase secrets exist). GitHub starts scheduled runs late or drops them under load (every 4 to 7 hours in November 2026), so the maintainer also starts it each hour with `workflow_dispatch` from a machine of their own; a second pass in the hour writes nothing for an unchanged house | No |
+| `WAGO_PROJECT_ID` | `.github/workflows/release.yml`, `scripts/upload-wago.py` | The Wago Addons project the release uploads to | With `WAGO_API_TOKEN` |
 | `STORED_VIEWS_JOB` | `.github/workflows/stored-views.yml` | The stored-views job runs only while this is `on` ([OPERATIONS.md](OPERATIONS.md), "The stored-views job") | No |
 | `NEXT_PUBLIC_*` | `.github/workflows/deploy-worker.yml` | The eleven build-time names above, passed to the build | See above |
 

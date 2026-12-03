@@ -140,6 +140,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Docs: document wiki name fallbacks and labelled partial stat reports.
 - Site: keep local boss-kill history out of public upload batches.
 - Docs: explain how to regenerate Collection instance data and its agreement snapshot.
+- Docs: tagged addon releases also upload to Wago Addons once its token and project id are set, and attach a byte-identical `Everloot-<version>-forever.zip` for WowUp; RELEASING.md adds the manual WowInterface step, and the CurseForge description leads with tooltip prices, the Armory and the profession planner, says how to check Everloot's claims and drops the removed Disenchanting tab.
 - Site: search engines and AI assistants now find more of the site: spell pages that create, cost or teach
   something or sit in a talent tree, each zone's coverage page once players have confirmed something there, the
   class chooser once it is reviewed, and the lore pages about an NPC, item or quest players have named in WoW:

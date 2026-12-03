@@ -60,6 +60,8 @@ jobs:
         run: python scripts/test_discord_bridge.py
       - name: CurseForge upload metadata and archive bytes
         run: python scripts/test_upload_curseforge.py
+      - name: Wago upload metadata, archive bytes and the release's -forever copy
+        run: python scripts/test_upload_wago.py
       - name: The launch smoke list judges each answer correctly
         run: python scripts/test_launch_smoke.py
       # Game data for a new build blanks every item name until that build's asset folder is uploaded, so a pull
