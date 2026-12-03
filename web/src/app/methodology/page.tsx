@@ -174,8 +174,9 @@ export default async function MethodologyPage() {
               earliest of their reports. One member&apos;s upload is not enough.
             </p>
             <ul className="list-disc pl-6 space-y-1 text-fg-2">
-              <li>The ladder ranks one raid or dungeon at a time: bosses killed, then whoever reached their latest kill first. Guilds
-                level on both share a rank. There is no score and no total across instances.</li>
+              <li>These agreed kills rank nothing. A guild page shows their count as one line, &ldquo;Seen by the addon&rdquo;. The guild
+                ranking on Rankings is guild progression: a boss counts once enough roster members&apos; linked characters hold its kill
+                (5 for a dungeon, the raid&apos;s size for a raid, 40 for a world boss).</li>
               <li>An instance&apos;s boss list is the encounters three installs reported there. A kill of a boss not on it counts for
                 nothing.</li>
               <li>Officers can also publish their guild&apos;s lockouts through the guild board. Those kills carry no date, so they rank
@@ -183,7 +184,7 @@ export default async function MethodologyPage() {
               <li>The roster on a guild page is the characters the addon saw in that guild, newest first. They are sightings, not the
                 game&apos;s member list. An officers&apos; roster, when they publish one, is shown above it.</li>
               <li>Anyone can hide a guild on the <Link href="/guilds/hide" className={link}>guild hide form</Link>, without an account or
-                an officer rank. The guild leaves the pages, the ladder and the search at once, and its kills are not kept from then on.
+                an officer rank. The guild leaves the pages, the rankings and the search at once, and its kills are not kept from then on.
                 A character is hidden on its own <Link href="/players/opt-out" className={link}>hide form</Link>.</li>
             </ul>
           </div>

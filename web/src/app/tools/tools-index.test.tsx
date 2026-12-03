@@ -15,7 +15,7 @@ const hrefs = (html: string) => [...html.matchAll(/<a href="([^"]+)"/g)].map((m)
 
 test("every Tools menu link has a one-line description", () => {
   for (const href of TOOL_GROUPS.flatMap((g) => g.links.map((l) => l.href))) expect(TOOL_LINES[href], href).toBeTruthy();
-  expect(TOOL_LINES["/guilds"]).toBeTruthy();
+  expect(TOOL_LINES["/rankings#guilds"]).toBeTruthy();
 });
 
 test("the catalogue keeps the old slugs with the current names and destinations", () => {
@@ -57,7 +57,7 @@ test("with the guild switch on, /tools offers Guilds in place of the guild board
   vi.stubEnv("EVERLOOT_GUILDS", "1");
   const { default: ToolsPage } = await import("./page");
   const html = renderToStaticMarkup(await ToolsPage());
-  expect(html).toContain('<a href="/guilds"');
+  expect(html).toContain('<a href="/rankings#guilds"');
   expect(html).toContain(">Guilds</a>");
   expect(html).not.toContain('href="/tools/guild-board"');
 });
@@ -70,7 +70,7 @@ test("/about names the tools as the menu does and no longer uses the old names",
   expect(hrefs(html)).not.toContain("/tools/collections");
   for (const old of ["Completionist Tracker", "Forever Guild Tracker", "Profession Hubs", "Thottbot"]) expect(html).not.toContain(old);
   expect(hrefs(html)).toContain("/tools");
-  expect(hrefs(html)).not.toContain("/guilds");
+  expect(hrefs(html)).not.toContain("/rankings#guilds");
 });
 
 test("the sitemap lists /tools", async () => {

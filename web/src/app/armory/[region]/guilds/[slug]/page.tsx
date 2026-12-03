@@ -16,14 +16,14 @@ import {
   slugFromSegment, UNKNOWN, validArmorySlug, ARMORY_RECHECK_DAYS,
 } from "@/lib/armory";
 import { armoryStore, type ArmoryGuild, type ArmoryMember } from "@/lib/armory-store";
-import { armoryGuildHidden, GUILD_DIRECTORY_PATH, guildReadDue, guildSubmitHref, rosterSummary, type RosterSummary } from "@/lib/armory-guilds";
+import { armoryGuildHidden, GUILD_HOME, guildReadDue, guildSubmitHref, rosterSummary, type RosterSummary } from "@/lib/armory-guilds";
 import { addonGuildOf } from "@/lib/guild-merge";
 import { guildProfileStore } from "@/lib/guild-profile-store";
 import { loadGuildProgression } from "@/lib/progression";
-import type { GuildMember, GuildPageData } from "@/lib/guilds";
+import type { GuildMember } from "@/lib/guilds";
 import { playerStore } from "@/lib/player-store";
 import { className, classText } from "@/app/players/player-view";
-import { InstanceCard } from "@/app/guilds/parts";
+import AddonSections from "@/app/guilds/addon-sections";
 import { CENSUS_MEDIA, censusIcons, type CensusIcons } from "@/lib/census-media";
 import { ArmoryCredit, armoryMetadata, day, link, NOT_FOUND_METADATA, RegionChip, Unreachable } from "../../../parts";
 import { utcDay } from "@/lib/time";
@@ -340,16 +340,17 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
         </section>
 
         <GuildProgression members={roster} region={g.region} progress={progressionRead} />
-        {addon && <AddonSection addon={addon} />}
         <Summary members={roster} summary={summary} readDay={utcDay(g.fetchedAt)}
           classHref={(cls) => `${href({ cls })}#armory-roster`} levelHref={(level) => href({ level })} activity={
             <ActivityStrip members={roster} asOf={asOf} readDay={utcDay(g.fetchedAt)} href={(active) => href({ active })} />} />
+        {/* The addon's data comes after Blizzard's sections, under its own source caption. */}
+        {addon && <AddonSections addon={addon} />}
 
         <footer className="space-y-3 text-sm">
           {guildReadDue(g.checkedAt)
             ? <Link href={guildSubmitHref(g)} className={link}>Refresh this guild</Link>
             : <p className="text-muted">Last read {utcDay(g.checkedAt) ?? "date unrecorded"}. A new read can be requested after {ARMORY_RECHECK_DAYS} days.</p>}
-          <p><Link href={guildSubmitHref(g)} className={link}>Your guild is missing or out of date? Ask for a read</Link> · <Link href={GUILD_DIRECTORY_PATH} className={link}>Find another guild</Link></p>
+          <p><Link href={guildSubmitHref(g)} className={link}>Your guild is missing or out of date? Ask for a read</Link> · <Link href={GUILD_HOME} className={link}>Find another guild</Link></p>
           <ArmoryCredit at={g.fetchedAt} />
         </footer>
       </article>
@@ -368,7 +369,7 @@ function GuildHeader({ guild: g, crest, banner, path, rosterSize }: { guild: Arm
         {crest}
         <div className="min-w-0 flex-1">
           <PageHeader
-            trail={[...trailFor(GUILD_DIRECTORY_PATH)!, { name: g.name, path }]}
+            trail={[...trailFor("/rankings")!, { name: g.name, path }]}
             title={g.name}
             lede={<><span className={`font-medium ${tone}`}>{g.faction}</span> guild on WoW: Forever</>}
             meta={
@@ -418,39 +419,6 @@ function rosterFilters(rows: readonly Row[], view: RosterView, href: (over: Part
 }
 
 const SORT_MENU: [SortKey, string][] = [["rank", "Rank"], ["level", "Level"], ["item-level", "Item level"], ["last-login", "Last login"], ["name", "Name"], ["class", "Class"]];
-
-const seenColumns: Column<GuildMember>[] = [
-  { key: "name", header: "Name", cell: (m) => (m.path ? <Link href={m.path} className={`${link} font-medium ${classText(m.class)}`}>{m.name}</Link> : <span className={`font-medium ${classText(m.class)}`}>{m.name}</span>) },
-  { key: "class", header: "Class", nowrap: true, cell: (m) => <span className={classText(m.class)}>{className(m.class)}</span> },
-  { key: "level", header: "Level", numeric: true, cell: (m) => m.level },
-  { key: "rank", header: "Rank", cell: (m) => m.rank ?? muted("–") },
-  { key: "seen", header: "Last seen", numeric: true, cell: (m) => m.lastSeen ?? muted("–") },
-];
-
-/** What Everloot's addon saw of the guild: kills two members' uploads agree on, and the characters seen in it. */
-function AddonSection({ addon }: { addon: GuildPageData }) {
-  const { page, members } = addon;
-  if (page.progression.length === 0 && members.length === 0) return null;
-  return (
-    <>
-      {page.progression.length > 0 && (
-        <section aria-labelledby="addon-progression" className="space-y-3">
-          <SectionHeading id="addon-progression" note="A kill counts once two members' uploads report it, or when the guild's officers publish it.">Kills reported by members</SectionHeading>
-          <div className="grid gap-4 md:grid-cols-2 lg:gap-6">{page.progression.map((p) => <InstanceCard key={p.instanceMapId} progress={p} />)}</div>
-        </section>
-      )}
-      {members.length > 0 && (
-        <section aria-labelledby="addon-members" className="space-y-3">
-          <SectionHeading id="addon-members" note={`Characters Everloot's addon saw in this guild on ${page.summary.realm}: ${members.length.toLocaleString("en-US")} seen. Not Blizzard's roster.`}>Seen by the addon</SectionHeading>
-          <DataTable
-            dense caption="Characters the addon saw in this guild" columns={seenColumns} rows={members} rowKey={(m) => `${m.realm}/${m.name}`}
-            meta={(m) => [`${m.level} ${className(m.class)}`, m.rank, m.lastSeen ? `seen ${m.lastSeen}` : null].filter(Boolean).join(" · ")}
-          />
-        </section>
-      )}
-    </>
-  );
-}
 
 /** "30.8 (931 read)": on a phone the count moves under the average whole, never split as "(931" over "read)". */
 const averageRead = (average: number, read: number) => <>{`${metricValue("item-level", average)} `}<span className="whitespace-nowrap">({read} read)</span></>;

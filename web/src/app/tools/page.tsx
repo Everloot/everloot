@@ -21,7 +21,7 @@ const TOOL_ICONS: Record<string, IconPick[]> = {
   "/census": [{ poi: "service" }],
   "/rankings": [{ currency: 3468 }], // Rank Points
   "/tools/guild-board": [{ poi: "dungeon" }],
-  "/guilds": [{ poi: "dungeon" }],
+  "/rankings#guilds": [{ poi: "dungeon" }],
   "/tools/auctions": [{ currency: 3402 }], // Merchant's Favor, a gold coin
   "/tools/bags": [{ profession: "Tailoring" }],
   "/tools/disenchanting": [{ profession: "Enchanting" }],

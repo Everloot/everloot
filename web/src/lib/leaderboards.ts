@@ -3,13 +3,13 @@ import { unstable_cache } from "next/cache";
 import { ARMORY_BOARDS, ARMORY_METRICS, ARMORY_REGIONS, armoryOn, isArmoryMetric, isArmoryRegion, type ArmoryMetric, type ArmoryRegion } from "./armory";
 import { loadGuildDirectory } from "./armory-guilds";
 import { armoryStore, type ArmoryBoardRow, type ArmoryGuildRow } from "./armory-store";
-import { GUILD_SEARCH_TAG, guildsOn, loadGuildData, loadLadder, raidsOpen, type RankedRow } from "./guilds";
+import { GUILD_SEARCH_TAG } from "./guilds";
 import { PLAYER_SEARCH_TAG } from "@/app/players/player-view";
 import { playerStore } from "./player-store";
 
 // The leaderboards the /rankings hub leads with: one armory character board at a time (its metric a tab), each region
-// ranked on its own beside the other, guild gear, and the progression ladder from members' uploads. Each is a preview
-// of a page that lists everything; the hub never computes a rank itself.
+// ranked on its own beside the other, guild gear, and guild progression by the linked-character rule (lib/progression.ts),
+// the only guild ladder (docs/design/specs/2026-12-03-guilds-one-home.md).
 
 /** Rows each board previews; its full list is one link away. */
 export const BOARD_PREVIEW = 10;
@@ -20,7 +20,7 @@ export interface RegionRows { region: ArmoryRegion; rows: ArmoryBoardRow[] | nul
 export interface CharacterBoard { metric: ArmoryMetric; regions: RegionRows[] }
 /**
  * The guild gear board keeps guilds with at least this many members read (owner decision D6, the benchmark's
- * recommended default, awaiting the owner): one member's gear is not a guild's. The full directory still lists them all.
+ * recommended default, awaiting the owner): one member's gear is not a guild's. The guild search still finds them all.
  */
 export const GUILD_GEAR_MIN_READ = 5;
 
@@ -29,8 +29,6 @@ export const GUILD_GEAR_MIN_READ = 5;
  * `minRead` is the minimum the database applied; absent until 20261126110000_armory_honest_ranks.sql is applied.
  */
 export type GuildGear = { state: "ready"; rows: ArmoryGuildRow[]; minRead?: number } | { state: "not-ready" } | { state: "unreachable" };
-/** The newest raid's ladder: its top rows, the raid's name, whether raids have opened, and whether uploads could be read. */
-export interface RaidProgress { rows: RankedRow[]; instance: string | null; open: boolean; unreachable: boolean }
 
 export interface Leaderboards {
   progression?: GuildProgressionRank[];
@@ -40,8 +38,6 @@ export interface Leaderboards {
   /** Null while the armory is off. */
   guildGear: GuildGear | null;
   bestOfClass: ArmoryBoardRow[] | null;
-  /** Null while guild progression is off. */
-  raids: RaidProgress | null;
 }
 
 /** `?metric=` names the board the hub shows; anything else the first one. */
@@ -89,25 +85,14 @@ const guildGear = unstable_cache(async (region: ArmoryRegion | null): Promise<Gu
   return dir.minRead === undefined ? { state: "ready", rows } : { state: "ready", rows, minRead: dir.minRead };
 }, ["rankings-guild-gear"], { revalidate: BOARDS_KEPT_SECONDS, tags: [GUILD_SEARCH_TAG, PLAYER_SEARCH_TAG] });
 
-/** The newest raid's ladder; a dungeon ladder (the only kind before raids open) is not raid progress, so it stays empty. */
-async function raidProgress(): Promise<RaidProgress> {
-  const open = raidsOpen();
-  const data = await loadGuildData();
-  if (data.unreachable) return { rows: [], instance: null, open, unreachable: true };
-  const view = await loadLadder(data, {});
-  if (view.instance?.instanceType !== "raid") return { rows: [], instance: null, open, unreachable: false };
-  return { rows: view.rows.slice(0, BOARD_PREVIEW), instance: view.instance.name, open, unreachable: false };
-}
-
 /** Every board at once; a board that cannot be read says so on its own, never the whole hub. */
 export async function loadLeaderboards(region: ArmoryRegion | null, metric: ArmoryMetric = ARMORY_METRICS[0]!): Promise<Leaderboards> {
   const armory = armoryOn();
-  const [characters, gear, raids, best] = await Promise.all([
+  const [characters, gear, best] = await Promise.all([
     armory ? characterBoard(metric, region) : null,
     armory ? guildGear(region).catch((): GuildGear => ({ state: "unreachable" })) : null,
-    guildsOn() ? raidProgress().catch((): RaidProgress => ({ rows: [], instance: null, open: raidsOpen(), unreachable: true })) : null,
     armory ? bestOfClass(region).catch(() => null) : null,
   ]);
   const progression = armory ? await loadGuildProgressionRanking(region) : [];
-  return { region, characters, guildGear: gear, raids, bestOfClass: best, ...(progression.length ? { progression } : {}) };
+  return { region, characters, guildGear: gear, bestOfClass: best, ...(progression.length ? { progression } : {}) };
 }

@@ -62,7 +62,7 @@ export default function PeopleResults({ q, empty }: { q: string; empty?: ReactNo
 
   const groups = [
     { type: "character", heading: "Characters", group: found?.characters, more: `/players?q=${encodeURIComponent(q)}`, where: "Find a player" },
-    { type: "guild", heading: "Guilds", group: found?.guilds, more: `/guilds?q=${encodeURIComponent(q)}`, where: "Guilds" },
+    { type: "guild", heading: "Guilds", group: found?.guilds, more: `/rankings?guild=${encodeURIComponent(q)}#guilds`, where: "Guilds" },
   ].filter((g): g is typeof g & { group: PersonGroup } => Boolean(g.group?.results?.length));
   if (groups.length === 0) return <>{empty}</>;
 

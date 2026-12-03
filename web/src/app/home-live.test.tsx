@@ -118,7 +118,7 @@ test("the guild ladder shows the newest ladder's top rows, linked to each guild"
   expect(block).toContain("The Deadmines");
   expect(block).toContain('href="/guilds/nightslayer/merthy"');
   expect(block).toContain(">8/8<");
-  expect(block).toContain('href="/guilds"');
+  expect(block).toContain('href="/rankings#guilds"');
 });
 
 test("before anyone has an agreed kill, the ladder says when ladders start; once raids open, what starts them", async () => {

@@ -40,9 +40,9 @@ test("Players and Guilds stand in the bar when their routes are enabled; Communi
   const enabled = renderToStaticMarkup(<Header players guilds />);
   const nav = enabled.match(/<nav aria-label="Primary"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
   expect(topItems(nav)).toEqual(["Players", "Guilds", "Community", "Database", "Tools", "Guides", "Chat", "Profile"]);
-  expect(menuHrefs("Community", navItems({ players: true, guilds: true }))).toEqual(["/players", "/guilds", "/rankings", "/census", "/addons"]);
+  expect(menuHrefs("Community", navItems({ players: true, guilds: true }))).toEqual(["/players", "/rankings#guilds", "/rankings", "/census", "/addons"]);
   // Players and Guilds: the bar's link and Community's; Rankings only in Community.
-  for (const href of ["/players", "/guilds"]) expect(nav.split(`href="${href}"`)).toHaveLength(3);
+  for (const href of ["/players", "/rankings#guilds"]) expect(nav.split(`href="${href}"`)).toHaveLength(3);
   expect(nav.split(`href="/rankings"`)).toHaveLength(2);
   // Without the guild routes the Guild board stands in for Guilds.
   expect(menuHrefs("Community")).toEqual(["/rankings", "/census", "/tools/guild-board", "/addons"]);

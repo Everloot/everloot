@@ -90,7 +90,8 @@ test("with the armory on, the hub leads with the character boards and the guild 
   const guilds = section(html, "guilds");
   const guild = armoryGuild();
   expect(guilds).toContain(`href="/armory/${guild.region}/guilds/${guild.slug}"`);
-  expect(guilds).toContain('href="/guilds?sort=item-level"');
+  // The full directory page is gone: the guild search finds the rest.
+  expect(guilds).not.toContain('href="/guilds?sort=item-level"');
   expect(html).toContain(BLIZZARD_CREDIT);
   // The census rankings stay below, under their own heading.
   expect(html.indexOf('aria-labelledby="characters"')).toBeLessThan(html.indexOf("Who plays"));
@@ -139,7 +140,7 @@ test("a region tab narrows the boards and rides on their full-list links", async
   expect(characters).toContain("No characters with item level read on US realms yet.");
   // QA round 8: an empty board offers no full-list link; the guild board below still carries the region.
   expect(characters).not.toContain('href="/armory/rankings/item-level?region=us"');
-  expect(section(html, "guilds")).toContain('href="/guilds?region=us&amp;sort=item-level"');
+  expect(section(html, "guilds")).not.toContain("/guilds?region=us");
   // An unknown region reads as every region; any casing is read.
   expect(section(await hub({ region: "kr" }), "characters")).toContain(`href="/armory/eu/${armoryCharacter().slug}"`);
   expect(section(await hub({ region: "EU" }), "characters")).toContain(`href="/armory/eu/${armoryCharacter().slug}"`);
@@ -166,23 +167,23 @@ test("the character board shows US and EU side by side for one metric at a time,
   expect(section(await hub({ metric: "dps" }), "characters")).toContain('href="/armory/rankings/item-level?region=eu"');
 });
 
-test("raid progress lists the ladder's top guilds, and says where it will start before any kill", async () => {
+test("one progression rule: no raid board from agreed kills, and the ladders' start said once before December 9", async () => {
   vi.stubEnv("EVERLOOT_GUILDS", "1");
-  expect(section(await hub(), "guilds")).toContain("Progression ladders start December 9.");
+  const before = section(await hub(), "guilds");
+  expect(before.split("Progression ladders start December 9.")).toHaveLength(2);
   ladder.open = true;
-  expect(section(await hub(), "guilds")).toContain("The ladder starts with the first kill two members report.");
-  ladder.rows = [kill("Danish Vanguard", "Nightslayer", 3), kill("Moon Guard", "Nightslayer", 1)];
+  ladder.rows = [kill("Danish Vanguard", "Nightslayer", 3)];
   const guilds = section(await hub(), "guilds");
-  expect(guilds).toContain(`href="${guildPath("Nightslayer", "Danish Vanguard")}"`);
-  expect(guilds).toContain("Molten Core");
-  expect(guilds).toMatch(/3<!-- -->\/<!-- -->10|3\/10/);
-  expect(guilds).toContain('href="/guilds"');
-  // Before any raid kill the ladder's newest instance is a dungeon: that is not raid progress.
-  ladder.kind = "dungeon";
-  const dungeon = section(await hub(), "guilds");
-  expect(dungeon).not.toContain("Deadmines");
-  expect(dungeon).toContain("The ladder starts with the first kill two members report.");
-  ladder.kind = "raid";
+  expect(guilds).not.toContain("Progression ladders start December 9.");
+  // The two-install ladder is no board of its own any more.
+  expect(guilds).not.toContain(`href="${guildPath("Nightslayer", "Danish Vanguard")}"`);
+  expect(guilds).not.toContain("board-raids");
+  expect(guilds).not.toContain("Raid progress");
+  // The section keeps the search, the cards and the hide link.
+  expect(guilds).toContain('action="/rankings#guilds"');
+  expect(guilds).toContain("Publish your guild");
+  expect(guilds).toContain('href="/guilds/olympus"');
+  expect(guilds).toContain('href="/guilds/hide"');
   // Without the armory there is no character section and no Blizzard credit.
   expect(section(await hub(), "characters")).toBe("");
   expect(await hub()).not.toContain(BLIZZARD_CREDIT);
@@ -199,10 +200,12 @@ test("unreachable armory storage says so in the boards while the rest of the hub
 
 test("the hub is kept out of search engines while it shows Blizzard's boards, as every armory page is, and the ladder follows the guild pages' switch", async () => {
   vi.stubEnv("EVERLOOT_ARMORY", "1");
-  expect((await generateMetadata()).robots).toMatchObject({ index: false });
+  expect((await generateMetadata({})).robots).toMatchObject({ index: false });
   vi.unstubAllEnvs();
   vi.stubEnv("EVERLOOT_GUILDS", "1");
-  expect((await generateMetadata()).robots).toMatchObject({ index: false });
+  expect((await generateMetadata({})).robots).toMatchObject({ index: false });
+  // A guild search is a view of the hub, never indexed.
+  expect((await generateMetadata({ searchParams: Promise.resolve({ guild: "fat" }) })).robots).toMatchObject({ index: false });
   // The ad script never loads where Blizzard's rows are shown: the hub is an ad-free path like the armory.
   expect(adFree).toContain("/rankings");
 });
@@ -219,8 +222,11 @@ test("the hub has labelled directory searches, class winners, guild links and ad
   vi.stubEnv("EVERLOOT_ARMORY", "1");
   const out = await hub();
   expect(out).toContain('action="/players"');
-  expect(out).toContain('action="/guilds"');
-  expect(out.match(/name="q"/g)).toHaveLength(2);
+  // One guild search, in the guilds section.
+  expect(out).toContain('action="/rankings#guilds"');
+  expect(out).not.toContain('action="/guilds"');
+  expect(out.match(/name="q"/g)).toHaveLength(1);
+  expect(out.match(/name="guild"/g)).toHaveLength(1);
   expect(out).toContain('Character name');
   expect(out).toContain('Guild name');
   const winners = section(out, "best-of-class");

@@ -174,7 +174,7 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
       current: false,
     })),
     ...(characters ? [{ label: <>Characters<PeopleTabCount q={q} kind="characters" /></>, href: `/players?q=${encodeURIComponent(q)}`, current: false }] : []),
-    ...(guilds ? [{ label: <>Guilds<PeopleTabCount q={q} kind="guilds" /></>, href: `/guilds?q=${encodeURIComponent(q)}`, current: false }] : []),
+    ...(guilds ? [{ label: <>Guilds<PeopleTabCount q={q} kind="guilds" /></>, href: `/rankings?guild=${encodeURIComponent(q)}#guilds`, current: false }] : []),
   ] : null;
   const archive = (g: SearchGroup) => g.type === "lore" || g.type === "tool" || g.type === "doc";
   let split = groups?.length ?? 0;

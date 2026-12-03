@@ -1,23 +1,35 @@
-import { ARMORY_RECHECK_DAYS, ARMORY_RULESETS, classTokenOfId, isArmoryRegion, SEARCH_RULE, validArmorySlug, type ArmoryRegion } from "./armory";
+import { ARMORY_RECHECK_DAYS, ARMORY_RULESETS, classTokenOfId, validArmorySlug, type ArmoryRegion } from "./armory";
 import { LEVEL_BANDS as CENSUS_LEVEL_BANDS } from "@kb/census";
 import { armoryStore, type ArmoryGuildRow, type ArmoryGuildSort, type ArmoryMember } from "./armory-store";
 import { guildProfileStore } from "./guild-profile-store";
 
 /**
- * The guild directory on /guilds and the summary on an armory guild page, from Blizzard's API data.
+ * The armory guild directory read (the Gear board on /rankings) and the summary on an armory guild page, from
+ * Blizzard's API data.
  *
- * Blizzard's Developer API Terms allow no ad on a page that shows this data, so /guilds is on the ad-free list
- * (data/ad-free-paths.json) with the armory. The old address, /armory/guilds, redirects there. /guilds also keeps its
- * ladder and its search over members' uploads and the players table. The two lists are not merged row by row: uploads
- * name a guild by realm and name, the armory by region and slug, and nothing joins the two reliably yet, so one table
- * holding both would double a guild or fold two different guilds into one.
+ * Blizzard's Developer API Terms allow no ad on a page that shows this data, so /rankings and the armory are on the
+ * ad-free list (data/ad-free-paths.json).
  *
- * The filters live in the address: `q`, `region`, `rules`, `sort` and `p`. The ruleset and the page are `rules` and
- * `p`, not `ruleset` and `page`, because the ladder on the same page already reads those two.
+ * One identity per guild (kb/src/guild-identity.ts, lib/guild-merge.ts): a guild is Blizzard's region + slug when the
+ * armory has read it, and the addon's data, keyed by realm + name, joins it when the realm's region and ruleset and
+ * the name's slug agree. A guild only the addon knows keeps its realm + name key and its own page until the armory
+ * reads it. Known failure mode: a renamed guild. Blizzard's slug follows the new name and the addon's older rows keep
+ * the old one, so the old name stays an addon-only guild until the addon reports the new name.
  */
 
-export const GUILD_DIRECTORY_PATH = "/guilds";
+/** The guilds' one home: the guilds section of /rankings, with the guild search. */
+export const GUILD_HOME_PATH = "/rankings";
+export const GUILD_HOME = `${GUILD_HOME_PATH}#guilds`;
 export const GUILD_SUBMIT_PATH = "/armory/guilds/submit";
+
+/** The guild search's address: `guild` the name text as typed, `realm` a realm slug; empty ones are left out. */
+export function guildSearchHref(s: { guild?: string | null; realm?: string | null } = {}): string {
+  const params = new URLSearchParams();
+  if (s.guild?.trim()) params.set("guild", s.guild.trim());
+  if (s.realm?.trim()) params.set("realm", s.realm.trim());
+  const q = params.toString();
+  return `${GUILD_HOME_PATH}${q ? `?${q}` : ""}#guilds`;
+}
 
 /** The queue and Forever API identify a guild by region and slug, without a realm or ruleset. */
 export function guildSlugOf(name: string): string | null {
@@ -40,9 +52,6 @@ export const GUILD_SORTS = [
 ] as const satisfies readonly { slug: string; key: ArmoryGuildSort; label: string }[];
 export type GuildSortSlug = (typeof GUILD_SORTS)[number]["slug"];
 
-/** "Roleplay PvP" -> "roleplay-pvp": a ruleset as the address names it. */
-export const rulesetSlug = (label: string) => label.toLowerCase().replace(/\s+/g, "-");
-
 export interface GuildDirectoryQuery {
   /** The start of a guild name, already checked by the caller's search rule; null to list every guild. */
   prefix: string | null;
@@ -50,61 +59,6 @@ export interface GuildDirectoryQuery {
   ruleset: number | null;
   sort: GuildSortSlug;
   page: number;
-}
-
-type Search = Record<string, string | string[] | undefined>;
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
-/**
- * The start of a guild name the directory searches for, under the rule of the armory's character search: 2 to 24
- * letters, matched from the start of the name. Null for no search; "invalid" for text the rule refuses.
- */
-export function directoryPrefix(raw: string | undefined): string | null | "invalid" {
-  const text = (raw ?? "").trim().slice(0, 24).normalize("NFC").toLowerCase();
-  if (!text) return null;
-  return SEARCH_RULE.test(text) ? text : "invalid";
-}
-
-/** The directory's filters from the address; anything it does not know is dropped, never an error. */
-export function guildDirectoryQuery(search: Search): GuildDirectoryQuery {
-  const prefix = directoryPrefix(one(search.q));
-  const region = one(search.region)?.toLowerCase();
-  const rules = one(search.rules)?.toLowerCase();
-  const sort = one(search.sort)?.toLowerCase();
-  const page = Number(one(search.p));
-  return {
-    prefix: prefix === "invalid" ? null : prefix,
-    region: isArmoryRegion(region) ? region : null,
-    ruleset: ARMORY_RULESETS.find((r) => rulesetSlug(r.label) === rules)?.id ?? null,
-    sort: GUILD_SORTS.find((s) => s.slug === sort)?.slug ?? "members",
-    page: Number.isInteger(page) && page > 1 && page <= 10_000 ? page : 1,
-  };
-}
-
-/** The address of a directory view; defaults (every region and ruleset, members read, page 1) are left out. */
-export function guildDirectoryHref(d: Partial<GuildDirectoryQuery>): string {
-  const params = new URLSearchParams();
-  if (d.prefix) params.set("q", d.prefix);
-  if (d.region) params.set("region", d.region);
-  const rules = ARMORY_RULESETS.find((r) => r.id === d.ruleset);
-  if (rules) params.set("rules", rulesetSlug(rules.label));
-  if (d.sort && d.sort !== "members") params.set("sort", d.sort);
-  if (d.page && d.page > 1) params.set("p", String(d.page));
-  const s = params.toString();
-  return s ? `${GUILD_DIRECTORY_PATH}?${s}` : GUILD_DIRECTORY_PATH;
-}
-
-/** The old /armory/guilds names for the ruleset and the page. */
-const MOVED_PARAMS: Record<string, string> = { ruleset: "rules", page: "p" };
-
-/** The directory's address on /guilds for an old /armory/guilds one: every parameter carried over, two renamed. */
-export function movedDirectoryHref(search: Search): string {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(search)) {
-    for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(MOVED_PARAMS[key] ?? key, v);
-  }
-  const s = params.toString();
-  return s ? `${GUILD_DIRECTORY_PATH}?${s}` : GUILD_DIRECTORY_PATH;
 }
 
 /**
@@ -146,9 +100,9 @@ export type GuildDirectory =
 
 /**
  * One page of the directory. `hidden` is the guild hide list (null when it could not be read: then no guild is
- * listed, as /guilds lists none). A row it covers is dropped here too, so the development store, which knows no
+ * listed). A row it covers is dropped here too, so the development store, which knows no
  * hides, follows the same rule as the SQL. With `scan`, a minimum the database cannot apply yet is applied here over
- * the top of the order (/guilds); without it the rows come as the database gives them (the /rankings board).
+ * the top of the order; without it the rows come as the database gives them (the /rankings board).
  */
 export async function loadGuildDirectory(d: GuildDirectoryQuery, hidden: ReadonlySet<string> | null, minRead?: number, scan = false): Promise<GuildDirectory> {
   if (hidden === null) return { state: "unreachable" };
