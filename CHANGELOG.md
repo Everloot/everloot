@@ -650,6 +650,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - MCP: Price answers identify their auction house, with an unknown faction when only the realm is recorded.
 - Site: the loot observations table sorts frequency by its 95% Wilson lower bound while still showing the observed share.
 - Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
+- Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.

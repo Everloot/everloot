@@ -14,6 +14,16 @@ export interface AddonRelease {
 // Release 0.3.36 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
+/**
+ * The /addon page's one-paragraph summary of the release in addon/Everloot.toc, written by hand from its CHANGELOG
+ * entry. The page shows it only beside the zip of the same version, and addon-release.test.ts fails when the TOC moves
+ * on without it, so a summary of an older release never sits under a newer version.
+ */
+export const RELEASE_SUMMARY = {
+  version: "0.3.36",
+  text: "This release adds Disenchant Review, which ranks the gear in your bags by what disenchanting gains over selling, Target Range, an estimated yard band to the mob you have selected, and cooldown numbers on action bar icons. The Everloot auction tab finds a free slot beside other add-ons' tabs, and the profession window's Profit list is compact and folds away when the Auction House needs the space.",
+};
+
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;
 
 /**
