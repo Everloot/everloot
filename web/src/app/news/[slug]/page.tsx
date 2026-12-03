@@ -211,9 +211,11 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
             </section>
           )}
 
-          <p className="mt-10 text-sm text-fg-2">
-            <Link href="/news" className={LINK}>All news</Link>
-          </p>
+          <footer className="mt-10 border-t border-line pt-4">
+            <Link href="/news" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-fg-2 hover:text-accent focus-visible:text-accent">
+              <span aria-hidden="true">←</span> All news
+            </Link>
+          </footer>
         </article>
       </ReadingLayout>
     </div>

@@ -259,7 +259,8 @@ test("posts with a hero get card thumbnails, a featured card and the share image
   const page = renderToStaticMarkup(await NewsArticle({ params: Promise.resolve({ slug: "new-one" }) }));
   expect(page).toMatch(/<img data-news-hero[^>]*src="\/news\/heroes\/new-one\/clean.webp" alt="The new art" width="1600" height="900"/);
   expect(page).toContain('"image":["https://everloot.app/news/heroes/new-one/share.png"]');
-  expect(page).toMatch(/data-related-card[^]*src="\/news\/heroes\/mid-one\/card.webp"/);
+  expect(page).toMatch(/data-related-card[^]*src="\/news\/heroes\/mid-one\/card.webp" alt="The mid art"/);
+  expect(page).toMatch(/<footer[^>]*><a href="\/news"[^]*All news<\/a><\/footer>/);
   const meta = await generateMetadata({ params: Promise.resolve({ slug: "new-one" }) });
   expect(meta.openGraph?.images).toEqual([{ url: "/news/heroes/new-one/share.png", width: 1200, height: 675, alt: "The new art" }]);
   const fallback = await generateMetadata({ params: Promise.resolve({ slug: "mid-one" }) });
