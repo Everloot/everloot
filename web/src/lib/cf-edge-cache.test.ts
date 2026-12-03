@@ -137,6 +137,45 @@ test("on the item lists, parameters the page never reads do not split the cache,
   expect(key("https://everloot.app/search?q=thrall")).not.toBe(key("https://everloot.app/search?q=jaina"));
 });
 
+test("an item detail page keys only on the drops page it reads; a scraper's junk parameter does not split it", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const plain = key("https://everloot.app/database/items/2589");
+  expect(key("https://everloot.app/database/items/2589?x=1")).toBe(plain);
+  expect(key("https://everloot.app/database/items/2589?x=1&y=2")).toBe(plain);
+  expect(key("https://everloot.app/database/items/2589?utm_source=x&cb=1&_=1")).toBe(plain);
+  // The loot table's own pager (`?drops=2`) is a different page.
+  expect(key("https://everloot.app/database/items/2589?drops=2")).not.toBe(plain);
+  expect(key("https://everloot.app/database/items/2589?drops=2&x=1")).toBe(key("https://everloot.app/database/items/2589?drops=2"));
+  expect(key("https://everloot.app/database/items/2589?x=1&drops=2")).toBe(key("https://everloot.app/database/items/2589?drops=2"));
+  // `lootPage` shows page 1 for an array, `drops=1`, an empty or an invalid value, so they share page 1's key.
+  for (const q of ["?drops=1", "?drops=", "?drops=02", "?drops=2&drops=3", "?drops=first"]) {
+    expect(key(`https://everloot.app/database/items/2589${q}`), q).toBe(plain);
+  }
+  // The category lists keep their allow-list.
+  expect(key("https://everloot.app/database/items/weapons?x=1")).toBe(key("https://everloot.app/database/items/weapons"));
+});
+
+test("the corpus feed keeps only kinds/offset/limit, canonicalised the way its route reads them", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const plain = key("https://everloot.app/api/corpus/public");
+  // A caller's tag, a cache buster or any other parameter the route never reads is not part of the entry.
+  expect(key("https://everloot.app/api/corpus/public?utm_source=x&x=1")).toBe(plain);
+  // Kinds are trimmed, deduplicated and sorted; numeric pagination drops leading zeros.
+  expect(key("https://everloot.app/api/corpus/public?kinds=loot,auction_scan&offset=00&limit=01"))
+    .toBe(key("https://everloot.app/api/corpus/public?limit=1&kinds=auction_scan,loot&offset=0"));
+  expect(key("https://everloot.app/api/corpus/public?kinds=%20loot%20,loot&limit=1")).toBe(key("https://everloot.app/api/corpus/public?kinds=loot&limit=1"));
+  // Only the first repeated value is read, so it is the one in the key.
+  expect(key("https://everloot.app/api/corpus/public?kinds=a&kinds=b")).toBe(key("https://everloot.app/api/corpus/public?kinds=a"));
+  expect(key("https://everloot.app/api/corpus/public?offset=1&offset=2")).toBe(key("https://everloot.app/api/corpus/public?offset=1"));
+  // Meaningful values stay apart, and an empty value is a different (400) request, never the whole corpus.
+  expect(key("https://everloot.app/api/corpus/public?kinds=a,b")).not.toBe(key("https://everloot.app/api/corpus/public?kinds=a"));
+  expect(key("https://everloot.app/api/corpus/public?offset=1")).not.toBe(key("https://everloot.app/api/corpus/public?offset=0"));
+  expect(key("https://everloot.app/api/corpus/public?kinds=")).not.toBe(plain);
+  expect(key("https://everloot.app/api/corpus/public?offset=")).not.toBe(plain);
+  // The route's kind allow-list is case-sensitive, so two spellings are two answers.
+  expect(key("https://everloot.app/api/corpus/public?kinds=LOOT")).not.toBe(key("https://everloot.app/api/corpus/public?kinds=loot"));
+});
+
 test("every parameter the item lists' own links write survives the key", () => {
   const href = itemsHref("armor", "cloth", {
     q: "x", slot: ["head"], quality: ["epic"], src: ["vendor"] as never, skill: "tailoring", crafted: true, reagent: true, set: true, seen: true,
@@ -273,6 +312,39 @@ test("a second request is a HIT without rendering; an unrelated deploy keeps it 
   expect(await changed.text()).toBe("<html>Worn Shortsword 2</html>");
   await Promise.all(ctx.waits);
   expect(store.entries.size).toBe(2);
+});
+
+test("the corpus feed answers equivalent anonymous queries from one edge copy; a cookie or key still bypasses it", async () => {
+  const store = fakeStore();
+  const ctx = fakeContext();
+  let rendered = 0;
+  const handler = async () => {
+    rendered++;
+    return new Response(JSON.stringify({ ok: true, n: rendered }), {
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "public, max-age=60",
+        "cdn-cache-control": "max-age=300, stale-while-revalidate=3600",
+      },
+    });
+  };
+  const first = await cachedResponse(new Request("https://everloot.app/api/corpus/public?kinds=loot,auction_scan&offset=00&limit=01&x=1"), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  const firstBody = await first.text();
+  const second = await cachedResponse(new Request("https://everloot.app/api/corpus/public?offset=0&limit=1&kinds=auction_scan,loot&utm_source=x"), VERSIONS, handler, store, ctx);
+  expect(rendered).toBe(1);
+  expect(second.headers.get("x-everloot-edge-cache")).toBe("HIT");
+  expect(await second.text()).toBe(firstBody);
+  // A page that is not the same (another kind) is its own entry.
+  await cachedResponse(new Request("https://everloot.app/api/corpus/public?kinds=loot&limit=1"), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(rendered).toBe(2);
+  // A cookie or an API key is never answered from the shared copy.
+  for (const header of ["cookie", "authorization"]) {
+    const res = await cachedResponse(new Request("https://everloot.app/api/corpus/public?kinds=loot&limit=1", { headers: { [header]: "private" } }), VERSIONS, handler, store, ctx);
+    expect(res.headers.get("x-everloot-edge-cache"), header).toBeNull();
+  }
+  expect(rendered).toBe(4);
 });
 
 test("a route that reads the session keeps its cookie, bypasses the cache and stores nothing", async () => {

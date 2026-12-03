@@ -215,7 +215,7 @@ function edge() {
 test("successful public responses are kept at the edge for five minutes", async () => {
   const res = await GET(req());
   expect(res.headers.get("cache-control")).toBe("public, max-age=60");
-  expect(res.headers.get("cdn-cache-control")).toBe("max-age=300");
+  expect(res.headers.get("cdn-cache-control")).toBe("max-age=300, stale-while-revalidate=3600");
 });
 
 test("the same query renders once and its cached answer equals the original", async () => {
@@ -248,7 +248,7 @@ test.each(["?kinds=private", "?limit=0", "?offset=-1"])("bad query %s is never c
     const res = await serve(req(query));
     expect(res.status).toBe(400);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(res.headers.get("cdn-cache-control")).toBeNull();
+    expect(res.headers.get("cdn-cache-control")).toBe("private, no-store");
     expect(res.headers.get("x-everloot-corpus-cache")).toBeNull();
   }
   expect(store.loadCorpus).not.toHaveBeenCalled();
@@ -260,17 +260,18 @@ test("an unavailable corpus is never cached and can recover on the next request"
   const failed = await serve(req());
   expect(failed.status).toBe(503);
   expect(failed.headers.get("cache-control")).toBe("no-store");
-  expect(failed.headers.get("cdn-cache-control")).toBeNull();
+  expect(failed.headers.get("cdn-cache-control")).toBe("private, no-store");
   expect((await serve(req())).status).toBe(200);
   expect(store.loadCorpus).toHaveBeenCalledTimes(2);
 });
 
-test("quota-controlled responses reuse public data but never skip admission", async () => {
+test("quota-controlled responses reuse public data but a route-cache hit still pays admission", async () => {
   vi.stubEnv("EVERLOOT_DATA_GUARD", "1");
   const serve = edge();
   const first = await serve(req());
-  expect(first.headers.get("cache-control")).toBe("no-store");
-  expect(first.headers.get("cdn-cache-control")).toBeNull();
+  // An anonymous answer is shared whether the guard is off or on; the edge cache may answer repeats without admission.
+  expect(first.headers.get("cache-control")).toBe("public, max-age=60");
+  expect(first.headers.get("cdn-cache-control")).toBe("max-age=300, stale-while-revalidate=3600");
   store.api.mockResolvedValue({ allowed: false, retryAfter: 60 });
   const second = await serve(req());
   expect(second.status).toBe(429);
@@ -284,7 +285,7 @@ test.each(["cookie", "authorization"])("a request with %s bypasses a warmed publ
   await serve(req());
   const res = await serve(new Request(req(), { headers: { [header]: "private" } }));
   expect(res.headers.get("cache-control")).toBe("no-store");
-  expect(res.headers.get("cdn-cache-control")).toBeNull();
+  expect(res.headers.get("cdn-cache-control")).toBe("private, no-store");
   expect(res.headers.get("x-everloot-corpus-cache")).toBeNull();
   expect(store.loadCorpus).toHaveBeenCalledTimes(2);
 });
@@ -313,8 +314,8 @@ test("guard on: repeated anonymous queries reuse the corpus but spend quota each
   expect(body.records).toHaveLength(ANON_PAGE);
   expect(await second.json()).toEqual(body);
   expect(second.headers.get("x-everloot-corpus-cache")).toBe("HIT");
-  expect(second.headers.get("cache-control")).toBe("no-store");
-  expect(second.headers.get("cdn-cache-control")).toBeNull();
+  expect(second.headers.get("cache-control")).toBe("public, max-age=60");
+  expect(second.headers.get("cdn-cache-control")).toBe("max-age=300, stale-while-revalidate=3600");
   expect(store.loadCorpus).toHaveBeenCalledTimes(1);
   expect(store.api).toHaveBeenCalledTimes(2);
 });

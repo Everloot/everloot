@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
  * so anyone can count installs without learning the id. The site's own pages and MCP endpoints read the corpus in process.
  */
 
-const NO_STORE = { "Cache-Control": "no-store" };
-const CACHE = { "Cache-Control": "public, max-age=60", "CDN-Cache-Control": "max-age=300" };
+const NO_STORE = { "Cache-Control": "no-store", "CDN-Cache-Control": "private, no-store" };
+const CACHE = { "Cache-Control": "public, max-age=60", "CDN-Cache-Control": "max-age=300, stale-while-revalidate=3600" };
 
 /**
  * `?kinds=a,b` returns only those record kinds, so an MCP tool fetches what it reads, not the whole corpus.
@@ -29,7 +29,12 @@ export async function GET(req: Request) {
   const admitted = await admit(req, "corpus");
   if (admitted instanceof Response) return admitted;
   const at = pageRequest(req, admitted.pageMax);
-  if (!at) return badPage();
+  if (!at) {
+    // The route's own no-store, not just data-guard's: the config marks this path for the shared CDN, and a 400 must
+    // never be stored even if a cache ignores the status rule.
+    const bad = badPage();
+    return new Response(bad.body, { status: bad.status, headers: { "Content-Type": "application/json", ...NO_STORE } });
+  }
   const secret = publicInstallSecret();
   // Canonical pagination links and the kinds echo must agree across equivalent cache keys.
   const url = new URL(req.url);
@@ -39,10 +44,16 @@ export async function GET(req: Request) {
   if (at.limit !== null) url.searchParams.set("limit", String(at.limit));
   url.searchParams.sort();
   const credentialed = req.headers.has("cookie") || req.headers.has("authorization");
-  const shared = admitted.tier === "open" && !credentialed;
+  // An anonymous caller may share the answer, whether the guard is off (`open`) or on (`anonymous`): the page is
+  // identical for every anonymous caller. A keyed or cookie-bearing request never shares it. The Worker's edge cache
+  // (lib/cf-edge-cache.ts) stores a shared 200 for 300 s and answers a repeat without running this handler; a route
+  // cache hit still pays admission, but an edge hit does not. That is the documented quota trade: repeat reads of the
+  // same page within 300 s no longer spend the caller's hourly allowance. Keyed/cookie callers keep their own answer.
+  const shared = (admitted.tier === "open" || admitted.tier === "anonymous") && !credentialed;
   const headers = { "Content-Type": "application/json", ...(shared ? CACHE : NO_STORE), ...attributionHeaders() };
-  // Cache only after admission, so a hit still spends the caller's quota. The effective limit is
-  // in the key; an anonymous page can never read a larger keyed page. Cookies/keys bypass it.
+  // The route cache is filled only after admission, so a route hit still spends the caller's quota. The effective
+  // limit is in the key; an anonymous page can never read a larger keyed page. Cookies/keys bypass it. The edge key
+  // normalises `kinds`/`offset`/`limit` and drops every other parameter before this handler runs.
   const cache = credentialed ? undefined : (globalThis as unknown as {
     caches?: { default?: Pick<Cache, "match" | "put"> };
   }).caches?.default;

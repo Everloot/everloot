@@ -138,6 +138,53 @@ export const ITEM_LIST_PARAMS: ReadonlySet<string> = new Set([
 const ITEM_LIST_PATH = /^\/database\/items(?:\/[a-z][a-z0-9-]*(?:\/[^/]+)?)?\/?$/;
 
 /**
+ * One item's own page (app/database/items/[id]): the numeric detail route, not a class or subclass list. It reads only
+ * `drops`, the loot-table page (lootPage in app/database/loot-tables.tsx); every other parameter is ignored. A scraper
+ * appending a unique tag (`?x=…`, `?cachebust=…`) to thousands of item URLs therefore gets the key it would have
+ * without it instead of minting a fresh miss and a fresh 320–470 ms render.
+ */
+export const ITEM_DETAIL_PARAMS: ReadonlySet<string> = new Set(["drops"]);
+const ITEM_DETAIL_PATH = /^\/database\/items\/[1-9]\d*\/?$/;
+
+/**
+ * The detail key's one parameter. `lootPage` reads a single `drops` value of `all` or a page number, and an array
+ * (a repeated name) or any other spelling shows page 1, exactly like no `drops` at all. Page 1's own link carries no
+ * `drops`, so `drops=1` is dropped too. Those spellings share page 1's key instead of minting entries for URLs that
+ * render the same HTML.
+ */
+function itemDetailKeyParams(params: URLSearchParams): [string, string][] {
+  const drops = params.getAll("drops");
+  if (drops.length !== 1) return [];
+  const raw = drops[0];
+  if (raw === "all") return [["drops", "all"]];
+  return /^[1-9]\d{0,3}$/.test(raw) && Number(raw) > 1 ? [["drops", String(Number(raw))]] : [];
+}
+
+/**
+ * The public corpus feed (app/api/corpus/public/route.ts) reads `kinds`, `offset` and `limit`; the route trims,
+ * dedupes and sorts `kinds` and reads the first value of each name. Any other parameter is ignored, so it is dropped
+ * from the key. Numeric pagination is canonicalised so `offset=00` and `offset=0` share one entry.
+ */
+const CORPUS_PATH = "/api/corpus/public";
+const CORPUS_PARAMS = ["kinds", "offset", "limit"] as const;
+
+/** The corpus key's parameters, canonicalised the way the route reads them (first value only, kinds sorted/deduped). */
+function corpusKeyParams(params: URLSearchParams): [string, string][] {
+  const kept: [string, string][] = [];
+  for (const name of CORPUS_PARAMS) {
+    const raw = params.get(name);
+    if (raw === null) continue;
+    if (name === "kinds") {
+      kept.push([name, [...new Set(raw.split(",").map((k) => k.trim()).filter(Boolean))].sort().join(",")]);
+    } else {
+      // pageRequest (lib/data-guard.ts) accepts whole digits only; a leading zero is the same number.
+      kept.push([name, /^\d{1,9}$/.test(raw) ? String(Number(raw)) : raw]);
+    }
+  }
+  return kept;
+}
+
+/**
  * The query parameters the browse page and a realm's page read: `ahQuery` in app/tools/auctions/browse.ts, plus
  * `realm` and `item` for the legacy `/tools/auctions?realm=…&item=…` form the page still redirects from. A changes
  * view and a realm's item page read only `house`; the cross-realm item page and a report read none
@@ -215,18 +262,23 @@ const CASELESS_Q: ReadonlySet<string> = new Set(["/api/suggest", "/search", "/se
  * The cache key: the URL plus the route's content version, so a deploy only starts an empty cache for the pages
  * whose content changed. Parameters the page never reads (tracking tags, cache busters bots add, this cache's own
  * markers) are dropped and the rest ordered by name on every route, so they cannot mint an unbounded number of
- * misses; the item lists and the Auction House pages keep only the parameters they read. Meaningful values stay,
+ * misses; the item lists, item detail pages and the Auction House pages keep only the parameters they read, and the
+ * corpus feed keeps only `kinds`/`offset`/`limit`, canonicalised as its route reads them. Meaningful values stay,
  * and different ones are different keys. The market prices answer does not change with the order of `items` or the
  * case of `house`, so those two are normalised. The values of one repeated name keep the order they came in: a page
  * reads the first of them, so `?realm=a&realm=b` and `?realm=b&realm=a` are different pages and must not share a key.
  */
 export function edgeCacheKey(req: Request, version: string): Request {
   const url = new URL(req.url);
-  const kept = ITEM_LIST_PATH.test(url.pathname)
-    ? [...url.searchParams].filter(([k]) => ITEM_LIST_PARAMS.has(k))
-    : AUCTION_PATH.test(url.pathname)
-      ? [...url.searchParams].filter(([k]) => auctionKeyParams(url.pathname).has(k))
-      : [...url.searchParams].filter(([k]) => !isTracking(k));
+  const kept = url.pathname === CORPUS_PATH
+    ? corpusKeyParams(url.searchParams)
+    : ITEM_DETAIL_PATH.test(url.pathname)
+      ? itemDetailKeyParams(url.searchParams)
+      : ITEM_LIST_PATH.test(url.pathname)
+        ? [...url.searchParams].filter(([k]) => ITEM_LIST_PARAMS.has(k))
+        : AUCTION_PATH.test(url.pathname)
+          ? [...url.searchParams].filter(([k]) => auctionKeyParams(url.pathname).has(k))
+          : [...url.searchParams].filter(([k]) => !isTracking(k));
   // Array.prototype.sort is stable: equal names stay in request order.
   kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   // Search and the suggest boxes answer `Thunder` and `thunder ` alike (they match in lower case), so they share a key.
