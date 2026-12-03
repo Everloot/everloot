@@ -138,6 +138,7 @@ local byKey = {}
 for _, box in ipairs(O.page.boxes) do byKey[box.row.key] = box end
 assert(#O.page.boxes == #O.ROWS and byKey.auctions.checked and byKey.census.checked and byKey.scanPrompt.checked and byKey.players.checked)
 assert(byKey.gear == nil and byKey.talents == nil, 'no switch for gear or talents, which are no longer recorded')
+assert(byKey.actionCooldownNumbers == nil, 'omit the shortcut when the client has no cooldown setting')
 assert(string.find(O.page.note.text, 'Everloot ' .. Everloot.VERSION, 1, true))
 
 -- Every switch stays reachable in a bounded viewport, including small panels and long descriptions.
@@ -167,6 +168,49 @@ assert(EverlootDB.toggles.gold == true)
 
 O.page.reload.scripts.OnClick()
 assert(reloads == 1, 'Reload now reloads')
+""")
+
+# The cooldown shortcut shares the game's preference and only writes on a click.
+lua = fresh(SETTINGS + """
+nativeCooldowns, nativeWrites, refuseCooldownChange = true, 0, false
+C_CVar = {
+  GetCVarBool = function(key)
+    assert(key == 'countdownForCooldowns')
+    return nativeCooldowns
+  end,
+  SetCVar = function(key, value)
+    assert(key == 'countdownForCooldowns' and (value == '1' or value == '0'))
+    nativeWrites = nativeWrites + 1
+    if refuseCooldownChange then return false end
+    nativeCooldowns = value == '1'
+    return true
+  end,
+}
+""")
+lua.execute("""
+local O = Everloot.Options
+O.page:Show()
+local cooldowns
+for _, box in ipairs(O.page.boxes) do
+  if box.row.key == 'actionCooldownNumbers' then cooldowns = box end
+end
+assert(cooldowns and cooldowns.row.group == 'general', 'native cooldown numbers are in General')
+assert(cooldowns.checked and nativeWrites == 0, 'preserve the existing client setting on load')
+cooldowns.checked = false
+cooldowns.scripts.OnClick(cooldowns)
+assert(not nativeCooldowns and nativeWrites == 1 and not cooldowns.checked)
+assert(not O.changed and reloads == 0 and EverlootDB.actionCooldownNumbers == nil)
+cooldowns.checked = true
+cooldowns.scripts.OnClick(cooldowns)
+assert(cooldowns.checked and nativeCooldowns and nativeWrites == 2)
+nativeCooldowns = false
+O.page:Hide()
+O.page:Show()
+assert(not cooldowns.checked and nativeWrites == 2, 'reopening reflects changes made in the native settings')
+refuseCooldownChange = true
+cooldowns.checked = true
+cooldowns.scripts.OnClick(cooldowns)
+assert(not cooldowns.checked and not nativeCooldowns, 'a rejected write restores the real value')
 """)
 
 # --- With sub-pages: an overview, and five pages that hold every switch once ---

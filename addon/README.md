@@ -22,6 +22,10 @@ Use `/everloot range spell <name, spell link, or ID>` for green or red range fee
 `/everloot range spell clear` for distance alone. Use `/everloot range move` to drag the readout, then run it
 again to lock it. It saves only preferences and never uploads range readings.
 
+**Action bar cooldown numbers** is also in Everloot's General settings. It controls the game's
+**Show Numbers for Cooldowns** setting under Action Bars, so both places reflect the same preference.
+The countdowns appear on supported action buttons as soon as you turn it on.
+
 Download the zip from everloot.app/addon, or build it from the repository root:
 
     python scripts/package-addon.py

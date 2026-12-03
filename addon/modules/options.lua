@@ -8,6 +8,14 @@ local E = Everloot
 local O = {}
 E.Options = O
 
+local COOLDOWN_NUMBERS = "countdownForCooldowns"
+
+local function cooldownNumbers()
+  if not (C_CVar and type(C_CVar.GetCVarBool) == "function") then return end
+  local ok, value = pcall(C_CVar.GetCVarBool, COOLDOWN_NUMBERS)
+  if ok and type(E.Readable(value)) == "boolean" then return value end
+end
+
 -- In page order. `group` is the settings page the row sits on (O.GROUPS); `command` is the /everloot word; `field` is a top-level EverlootDB key instead of a toggle;
 -- `defaultOff` reads a missing field as off; `live` applies at once, without a reload.
 O.ROWS = {
@@ -57,6 +65,10 @@ O.ROWS = {
 if E.TargetRange then
   O.ROWS[#O.ROWS + 1] = { key = "targetRange", group = "general", command = "range", field = true, defaultOff = true, live = true,
     label = "Target Range", text = "Shows the estimated distance to your target. Use /everloot range move to position it or /everloot range spell to choose an attack. Records nothing." }
+end
+if cooldownNumbers() ~= nil and type(C_CVar.SetCVar) == "function" then
+  O.ROWS[#O.ROWS + 1] = { key = "actionCooldownNumbers", group = "general", live = true,
+    label = "Action bar cooldown numbers", text = "Show time remaining on action bar icons. Uses the game's Show Numbers for Cooldowns setting and applies immediately." }
 end
 -- Only in the builds that carry the pulls module (E.RUN_RECORDS in core.lua).
 if E.Pulls then
@@ -244,6 +256,7 @@ function O.NativeCrafting()
 end
 
 function O.IsOn(row)
+  if row.key == "actionCooldownNumbers" then return cooldownNumbers() == true end
   if row.choices then return O.Choice(row) ~= "off" end
   if row.perCharacter then
     local choice = O.NativeCraftingChoice()
@@ -261,6 +274,9 @@ end
 function O.Set(row, on)
   if row.command and SlashCmdList and SlashCmdList.EVERLOOT then
     SlashCmdList.EVERLOOT(row.command .. (on and " on" or " off"))
+  elseif row.key == "actionCooldownNumbers" then
+    local ok, changed = pcall(C_CVar and C_CVar.SetCVar, COOLDOWN_NUMBERS, on and "1" or "0")
+    if not ok or changed ~= true then print("Everloot: the game could not update action bar cooldown numbers.") end
   elseif row.perCharacter then
     O.SetNativeCrafting(on)
   elseif row.field then
