@@ -248,8 +248,8 @@ export function EntityArt({ src, alt, width, height }: { src: string; alt: strin
 }
 
 /** A CSS-only wide rail; its tracks exist on the first server render. */
-export function EntityLayout({ children }: { children: ReactNode }) {
-  return <article className="entity-layout xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8">{children}</article>;
+export function EntityLayout({ children, singleColumn = false }: { children: ReactNode; singleColumn?: boolean }) {
+  return <article className={singleColumn ? "mx-auto w-full min-w-0 max-w-5xl" : "entity-layout xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8"}>{children}</article>;
 }
 
 /** Existing page blocks keep their DOM order below xl, without duplicate maps or links. */
@@ -271,7 +271,7 @@ export const ENTITY_SLOTS = ["header", "top", "notices", "side", "media", "summa
  * open-data row with its Report wrong data link and any credit line. Pages pass what they have; they never reorder.
  */
 export function EntityPage({
-  name, degraded, jsonLd, header, box, facts, notices, media, summary, main, related, map, changes, screenshots, comments, openData, credit,
+  name, degraded, jsonLd, header, box, facts, notices, media, summary, main, related, map, changes, screenshots, comments, community, openData, credit, collapseDetails = false,
 }: {
   /** The plain name, for the quick facts' label. */
   name: string;
@@ -293,30 +293,41 @@ export function EntityPage({
   changes?: ReactNode;
   screenshots?: ReactNode;
   comments?: ReactNode;
+  community?: ReactNode;
+  /** Keep supporting facts and imagery in a disclosure on pages that lead with gameplay. */
+  collapseDetails?: boolean;
   openData?: Parameters<typeof OpenData>[0] | null | false;
   credit?: ReactNode;
 }) {
   const inShort = summary && summary.length > 0;
+  const top = <EntityTop box={box} facts={facts && <Facts layout="list" label={`${name}: quick facts`} items={foldUnreported(facts)} />} />;
+  const side = (media || inShort) && (
+    <EntitySidebar>
+      {media && <div data-slot="media">{media}</div>}
+      {inShort && <div data-slot="summary"><InShort summary="In short" bullets={summary} note={<Link href="/database#reading" className={LINK}>How to read these numbers</Link>} /></div>}
+    </EntitySidebar>
+  );
   return (
     <Container width="data">
       {degraded !== undefined && <EdgeDegraded when={degraded} />}
       {jsonLd && <JsonLd data={entityPageJsonLd(jsonLd)} />}
-      <EntityLayout>
+      <EntityLayout singleColumn={collapseDetails}>
         <EntityHeader {...header} />
-        <EntityTop box={box} facts={facts && <Facts layout="list" label={`${name}: quick facts`} items={foldUnreported(facts)} />} />
+        {collapseDetails ? (box || facts || side) && (
+          <details className="border-y border-line py-1">
+            <summary className="min-h-10 cursor-pointer py-2 text-control font-medium text-fg">Data details</summary>
+            <div className="max-w-3xl py-2">{top}{side}</div>
+          </details>
+        ) : top}
         {notices && <div data-slot="notices">{notices}</div>}
-        {(media || inShort) && (
-          <EntitySidebar>
-            {media && <div data-slot="media">{media}</div>}
-            {inShort && <div data-slot="summary"><InShort summary="In short" bullets={summary} note={<Link href="/database#reading" className={LINK}>How to read these numbers</Link>} /></div>}
-          </EntitySidebar>
-        )}
+        {!collapseDetails && side}
         {map && <div data-slot="map" className="mt-6">{map}</div>}
         {main && <div data-slot="main" className="mt-6">{main}</div>}
         {related && <div data-slot="related" className="mt-6 space-y-6 empty:hidden">{related}</div>}
         {changes && <div data-slot="changes">{changes}</div>}
         {screenshots && <div data-slot="screenshots">{screenshots}</div>}
         {comments && <div data-slot="comments">{comments}</div>}
+        {community}
         {(openData || credit) && (
           // flow-root: OpenData's own top margin adds to this one in the grid and in the flow alike.
           <div data-slot="footer" className="mt-3 flow-root">

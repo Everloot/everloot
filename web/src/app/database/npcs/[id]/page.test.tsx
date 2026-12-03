@@ -42,7 +42,7 @@ const html = async (search: Record<string, string> = {}, id = "1125") => renderT
 const panel = (out: string, id: string) => out.split(`data-tab-panel="${id}"`)[1]?.split('role="tabpanel"')[0] ?? "";
 const fact = (out: string, name: string) => new RegExp(`>${name}</dt><dd[^>]*>(.*?)</dd>`).exec(out)?.[1];
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -88,7 +88,7 @@ test("the tabs with rows link agreed goods and the quests it starts and ends wit
   }
   expect(panel(out, "sells")).not.toContain(">Installs<");
   expect(out).toContain("1 goods and 3 quests");
-  expect(panel(out, "sells")).toContain("This NPC sells goods.");
+  expect(panel(out, "sells")).toContain("Open the vendor page");
   expect(mocks.world).toHaveBeenCalledTimes(1);
   expect(mocks.items).toHaveBeenCalledTimes(1);
 });
@@ -104,6 +104,8 @@ test("Wulan uses the shared breadcrumb, reported map point, vendor tab and relat
   expect(fact(out, "Roles")).toBe("Vendor");
   expect(out).toContain('href="https://www.wowhead.com/forever/npc=12033/wulan"');
   expect(out).toContain("Show on the world map");
+  expect(out).toMatch(/<details[^>]*>\s*<summary[^>]*>Data details<\/summary>/);
+  expect(out.split("</header>")[0]).toContain("Report a correction");
   expect(fact(out, "Estimated position")).toContain("26.2, 69.7");
   expect(fact(out, "Estimated position")).toContain("3 installs reported this map");
   expect(fact(out, "Estimated position")).toMatch(/datetime="2026-11-08"/i);
@@ -112,7 +114,38 @@ test("Wulan uses the shared breadcrumb, reported map point, vendor tab and relat
   expect(panel(out, "map")).toContain("Desolace");
   expect(out).toContain('href="/tools/professions/cooking"');
   expect(out).toContain('href="https://www.youtube.com/watch?v=JrHfXO5w2Yg"');
+  expect(out).toContain('aria-labelledby="npc-related"');
   for (const id of ["outfit", "sounds"]) expect(out).not.toContain(`id="${id}"`);
+});
+
+test("repeated evidence and unlimited stock appear once for a vendor's identical rows", async () => {
+  const stock = goods().map((row) => ({ ...row, unlimited: true }));
+  facts.vendors = [...stock, ...stock.map((row) => ({ ...row, itemId: 118 }))];
+  const sells = panel(await html(), "sells");
+  expect(sells).toContain("All listed stock is unlimited.");
+  expect(sells.match(/3 of 3 installs agree/g)).toHaveLength(1);
+  expect(sells).toContain('href="/database/items/118"');
+  expect(sells).not.toContain(">Reported<");
+  facts.vendors = [...stock, ...stock.map((row) => ({ ...row, itemId: 118 })), ...stock.map((row) => ({ ...row, capturedAt: "2026-11-09T12:00:00Z", itemId: 119, unlimited: false, limitedStock: 2 }))];
+  const mixed = panel(await html(), "sells");
+  expect(mixed).not.toContain("All listed stock is unlimited.");
+  expect(mixed).toContain("Stock is unlimited unless noted.");
+  expect(mixed.match(/last seen 2 days ago/g)).toHaveLength(1);
+  expect(mixed).toContain("last seen 24 h ago");
+  expect(mixed).toContain("stock ");
+});
+
+test("community navigation is shown when contributions are enabled and corrections stay reachable when disabled", async () => {
+  vi.stubEnv("EVERLOOT_PROFILES", "1");
+  vi.stubEnv("EVERLOOT_COMMENTS", "0");
+  vi.stubEnv("EVERLOOT_SCREENSHOTS", "0");
+  const disabled = await html();
+  expect(disabled).toContain("Report a correction");
+  expect(disabled).not.toContain('href="#npc-community"');
+  vi.stubEnv("EVERLOOT_COMMENTS", "1");
+  const enabled = await html();
+  expect(enabled).toContain('href="#npc-community"');
+  expect(enabled).toContain('aria-labelledby="npc-community"');
 });
 
 test("a quest giver opens its quests before its recorded drops and retains both tab panels", async () => {

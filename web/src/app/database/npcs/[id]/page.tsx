@@ -14,7 +14,7 @@ import { pinLink, WORLD_MAP } from "@/lib/world-map";
 import { publicZones, zoneByMapId, zoneHref } from "@/lib/zones";
 import { killZones } from "@/lib/farming";
 import { trailFor } from "@/lib/breadcrumbs";
-import { Badge, DataTable, Tabs, TooltipFrame, type SortDirection } from "@/components/ui";
+import { Badge, DataTable, SectionHeading, Tabs, type SortDirection } from "@/components/ui";
 import ItemTip from "@/components/game/ItemTip";
 import { EMPTY, EmptyTab, EntityPage, known, LINK, ModelPicture, PinTable, Unreachable } from "../../entity";
 import { loadRenders } from "@/lib/game-renders";
@@ -38,8 +38,9 @@ import LoreSection from "@/components/LoreSection";
 import { npcIndexable } from "@/lib/indexable";
 import { entityTitle, npcDescription } from "@/lib/entity-meta";
 import { dayLabel } from "@/lib/report-labels";
-import EntityComments from "@/components/comments/EntityComments";
-import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
+import EntityComments, { commentsOn } from "@/components/comments/EntityComments";
+import EntityScreenshots, { screenshotsOn } from "@/components/screenshots/EntityScreenshots";
+import { wrongDataUrl } from "@/lib/report-wrong-data";
 import { bossesOfNpc, bossHref } from "@/lib/bosses";
 import { instanceHref, instanceRows, instanceTitle, loadSightings } from "@/lib/instances";
 
@@ -79,24 +80,18 @@ function dropSort(raw: unknown): DropSort {
 }
 
 /**
- * In place of a tooltip, a small picture of the zone with the NPC's point on it, linked to the world map.
- * The zone's own map art when the asset manifest has it, otherwise a plain panel of the zone's shape.
+ * A compact location cue beside the name. The full image and the coordinates live in the Map tab.
  */
-function MapThumb({ pin, zone, art }: { pin: NpcPin; zone: string; art: string | null }) {
+function MapThumb({ pin, art }: { pin: NpcPin; art: string }) {
   const shape = WORLD_MAP.zones.find((z) => z.uiMapId === pin.mapId);
-  const href = pinLink(pin.mapId, pin.x, pin.y);
-  if (!shape || !href) return null;
+  if (!shape) return null;
   const ratio = `${Math.abs(shape.bounds.left - shape.bounds.right)} / ${Math.abs(shape.bounds.top - shape.bounds.bottom)}`;
   return (
-    <figure data-map-thumb className="w-full sm:max-w-tip">
-      <Link href={href} aria-label={`${zone} at ${pin.x}, ${pin.y}, on the map`} className="relative block overflow-hidden rounded-control border border-line bg-panel" style={{ aspectRatio: ratio }}>
-        {/* The zone's picture from the asset bucket as it is; next/image would only proxy it. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {art && <img src={art} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />}
-        <span aria-hidden="true" className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent ring-2 ring-black/60" style={{ left: `${pin.x}%`, top: `${pin.y}%` }} />
-      </Link>
-      <figcaption className="mt-1 text-meta text-muted">{zone} · <span className="tabular-nums">{pin.x}, {pin.y}</span></figcaption>
-    </figure>
+    <span data-map-thumb aria-hidden="true" className="relative block h-10 shrink-0 overflow-hidden rounded-control border border-line bg-panel" style={{ aspectRatio: ratio }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={art} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full" />
+      <span className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent ring-1 ring-black/60" style={{ left: `${pin.x}%`, top: `${pin.y}%` }} />
+    </span>
   );
 }
 
@@ -141,7 +136,7 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   const names = itemFacts && !itemFacts.unreachable ? itemNames(itemFacts) : new Map<number, string>();
   const assets = dropped.length > 0 || goods.length > 0 || pins.length > 0 || references?.outfit?.length ? await loadSiteAssets() : null;
   const tips = await loadItemTips(goods.length ? assets : null, goods.map((o) => o.itemId));
-  // The map slot draws every agreed position on its zone's art; the pin table below is its text.
+  // The Map tab keeps the illustrated map and its accessible coordinates together.
   const mapZones = entityMapZones(pins.map((p) => ({ kind: "npc", mapId: p.mapId, x: p.x, y: p.y, label: title, agreed: true })), assets?.maps);
   const art = zone ? assets?.maps.find((m) => m.kind === "zone" && m.uiMapId === zone.mapId && !m.heldBack) : undefined;
   const lore = !unreachable && page.name ? await loreFor("npc", npcId, page.name) : null;
@@ -186,6 +181,8 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
     ...(ends.length ? ["Quest turn-in"] : []),
     ...(traits?.roles ?? []).map((role) => ROLE_LABELS[role]),
   ])];
+  const reportHref = wrongDataUrl({ type: "NPC", id: npcId, path: `/database/npcs/${npcId}` });
+  const showCommunity = commentsOn() || screenshotsOn();
   // Shareable hashes still override this order in Tabs. Published positions take precedence over pending loot.
   const firstTab = unreachable || search?.sort || search?.drops ? "drops" : bosses.length ? "boss" : goods.length ? "sells"
     : starts.length ? "starts" : ends.length ? "ends" : dropped.length || lootTable.rows.length ? "drops" : pins.length ? "map" : "drops";
@@ -212,13 +209,21 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   return (
     <EntityPage
       name={title}
+      collapseDetails
       degraded={unreachable || seen?.unreachable === true}
       jsonLd={{ name: title, path: `/database/npcs/${npcId}`, identifier: `npc:${npcId}` }}
       header={{
         trail,
         showTrail: true,
         title: shown.fromWiki ? <a href={shown.wikiPage} title={NAME_FROM.wiki}>{title}<span className="sr-only">. {NAME_FROM.wiki}</span></a> : title,
-        aside: firstPinHref ? <Link href={firstPinHref} className="btn btn-sm">Show on the world map</Link> : undefined,
+        aside: <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-control">
+          {firstPin && firstPinHref && <Link href={firstPinHref} className={`inline-flex min-h-10 items-center gap-2 ${LINK}`}>
+            {art?.smallUrl && <MapThumb pin={firstPin} art={art.smallUrl} />}
+            <span>Show on the world map <span className="tabular-nums text-muted">· {firstPin.x}, {firstPin.y}</span></span>
+          </Link>}
+          {showCommunity && <a href="#npc-community" className={`inline-flex min-h-10 items-center ${LINK}`}>Community</a>}
+          <a href={reportHref} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-10 items-center ${LINK}`}>Report a correction</a>
+        </div>,
         // What it is, from the traits 3 installs agree on: level, rank (a badge unless normal), type, reaction, zone.
         meta: [
           roles[0] ?? "NPC",
@@ -230,13 +235,6 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
           named ? <span key="id" className="tabular-nums">ID {npcId}</span> : null,
         ],
       }}
-      // No box without an agreed position: the Map tab says why, and a frame with only the name would repeat the title.
-      // With the map slot drawn, the thumbnail would be a second copy of it.
-      box={firstPin && mapZones.length === 0 && (zone ? <MapThumb pin={firstPin} zone={zone.name} art={art?.smallUrl ?? art?.url ?? null} /> : (
-        <TooltipFrame name={title} label={`${title}, as players saw it`}>
-          <p>Map {firstPin.mapId} at {firstPin.x}, {firstPin.y}</p>
-        </TooltipFrame>
-      ))}
       facts={!unreachable && [
         { label: "Reported name", value: known(page.name, npcNameReporters(npcId, facts)) },
         { label: "Level", value: known(level), numeric: true },
@@ -267,7 +265,6 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
       ]}
       media={picture && <ModelPicture picture={picture} name={title} />}
       summary={summary}
-      map={mapZones.length > 0 && <EntityMap name={title} zones={mapZones} />}
       main={<Tabs
         key={npcId}
         label={`${title}: relations`}
@@ -297,8 +294,8 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
             id: "sells", label: "Sells", count: unreachable || (!goods.length && goodsReported) ? undefined : new Set(goods.map((o) => o.itemId)).size,
             panel: unreachable ? <Unreachable />
               : goods.length ? <>
-                <p className="py-2 text-meta text-fg-2">This NPC sells goods. <Link href={`/database/vendors/${npcId}`} className={LINK}>Open the vendor page</Link></p>
-                <VendorGoods title={title} offers={goods} tips={tips} items={names} evidence={goodsEvidence} />
+                <VendorGoods title={title} offers={goods} tips={tips} items={names} evidence={goodsEvidence} compact />
+                <p className="mt-2 text-meta"><Link href={`/database/vendors/${npcId}`} className={LINK}>Open the vendor page</Link></p>
               </>
               : <EmptyTab reported={goodsReported} message={EMPTY.goods} />,
           },
@@ -335,7 +332,10 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
           {
             id: "map", label: "Map", count: unreachable ? undefined : page.pins.length,
             panel: unreachable ? <Unreachable />
-              : page.pins.length ? <PinTable caption={`Where ${title} stands`} rows={page.pins} rowKey={(p) => `${p.mapId}-${p.x}-${p.y}`} />
+              : pins.length ? <>
+                {mapZones.length > 0 && <EntityMap name={title} zones={mapZones} />}
+                <PinTable caption={`Where ${title} stands`} rows={pins} rowKey={(p) => `${p.mapId}-${p.x}-${p.y}`} />
+              </>
               : <EmptyTab message={EMPTY.position} />,
           },
         ]).sort((a, b) => Number(b.id === firstTab) - Number(a.id === firstTab))}
@@ -345,10 +345,14 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
         <LoreSection match={lore} />
         {!unreachable && (page.name !== null || dropped.length > 0 || zero !== undefined) && <AdSlot slot="inContent" />}
       </>}
-      screenshots={<EntityScreenshots type="npc" id={npcId} name={title} />}
-      comments={<EntityComments type="npc" id={npcId} />}
+      community={showCommunity && <section aria-labelledby="npc-community" className="mt-6 border-t border-line pt-4">
+        <SectionHeading id="npc-community" size="data">Community</SectionHeading>
+        <div className="[&>section]:mt-3">
+          <EntityScreenshots type="npc" id={npcId} name={title} />
+          <EntityComments type="npc" id={npcId} />
+        </div>
+      </section>}
       openData={{
-        report: { type: "NPC", id: npcId, path: `/database/npcs/${npcId}` },
         text: [`${title} (npc ${npcId})`, ...(summary ?? []), `Source: https://everloot.app/database/npcs/${npcId}`].join("\n"),
         jsonHref: !facts.unreachable && hasCard.npc(page) ? `/api/tooltip/npc/${npcId}` : undefined,
       }}
