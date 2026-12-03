@@ -1,13 +1,21 @@
 import Field from "@/components/ui/Field";
-import { cannotEdit, GUILD_CLASSES, staleClaim, type GuildAccess, type GuildFields } from "@/lib/guild-profile";
+import { cannotEdit, GUILD_BANNER_NAMES, GUILD_CLASSES, GuildBannerPreset, staleClaim, type GuildAccess, type GuildFields } from "@/lib/guild-profile";
 const button = "min-h-11 rounded-control border border-edge px-3 py-2 text-sm text-fg";
 const area = "block min-h-24 w-full rounded-control border border-edge bg-canvas px-3 py-2 text-base text-fg focus:border-accent";
 
-export function GuildEditForm({ fields, access, action }: { fields: GuildFields; access: GuildAccess; action: (data: FormData) => Promise<void> }) {
+export function GuildEditForm({ fields, access, action, banner }: { fields: GuildFields; access: GuildAccess; action: (data: FormData) => Promise<void>; banner?: GuildBannerPreset }) {
   const candidates = [...new Map(access.members.map((m) => [m.user_id, m])).values()];
   return <div className="space-y-6">
     {access.stale && <p className="text-sm text-muted">{staleClaim}</p>}
     {access.eligible && !access.owner && <form action={action}><button name="action" value="claim" className={button}>Claim this guild</button></form>}
+    {(access.owner || access.editor) && banner && <form action={action} className="flex flex-wrap items-end gap-3">
+      <label className="grid gap-1 text-sm">Guild banner
+        <select name="banner" defaultValue={banner} className="min-h-11 rounded-control border border-edge bg-canvas px-3 text-base text-fg">
+          {GuildBannerPreset.options.map((preset) => <option key={preset} value={preset}>{GUILD_BANNER_NAMES[preset]}</option>)}
+        </select>
+      </label>
+      <button name="action" value="banner" className={button}>Save banner</button>
+    </form>}
     {access.owner || access.editor ? <form action={action} className="space-y-4">
       <label className="block space-y-1 text-sm">Bio (up to 1,000 characters)<textarea name="bio" maxLength={1000} defaultValue={fields.bio} className={area} /></label>
       <Field label="Raid days (up to 200 characters)" name="raidDays" maxLength={200} defaultValue={fields.details.raidDays} />

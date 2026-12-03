@@ -3,12 +3,13 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import GuildProfile from "@/components/guild-profile";
 import GuildCrest from "@/components/guild-crest";
+import GuildBannerArt from "@/components/game/GuildBannerArt";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { trailFor } from "@/lib/breadcrumbs";
 import { cache } from "react";
 import { LEVEL_BANDS as CENSUS_LEVEL_BANDS } from "@kb/census";
-import { Container, DataTable, Facts, FilterBar, PageHeader, Pager, SectionHeading, type Column, type FilterControl, type SortDirection } from "@/components/ui";
+import { Container, DataTable, Disclosure, Facts, FilterBar, PageHeader, Pager, SectionHeading, Tabs, type Column, type FilterControl, type SortDirection } from "@/components/ui";
 import { CLASS_BG, classColour } from "@/components/ui/class-colour";
 import {
   armoryCharacterPath, armoryGuildPath, armoryOn, classTokenOfId, isArmoryRegion, metricValue, raceOfId, regionLabel,
@@ -26,6 +27,7 @@ import { InstanceCard } from "@/app/guilds/parts";
 import { CENSUS_MEDIA, censusIcons, type CensusIcons } from "@/lib/census-media";
 import { ArmoryCredit, armoryMetadata, day, link, NOT_FOUND_METADATA, RegionChip, Unreachable } from "../../../parts";
 import { utcDay } from "@/lib/time";
+import Portrait from "../../../portrait";
 
 /** Read on every request, so a hidden character leaves the roster, and a hidden guild the site, at once. */
 export const dynamic = "force-dynamic";
@@ -296,17 +298,23 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
   const href = (over: Partial<RosterView>) => rosterHref(path, { ...view, page: 1, ...over });
   const filters = rosterFilters(rows, view, href);
   const summary = rosterSummary(roster);
+  const [banner, featured] = await Promise.all([
+    Promise.resolve(profileRead).catch(() => null).then((profile) => GuildBannerArt({ preset: profile?.banner_preset })),
+    progressionRead.catch(() => null).then((progress) => FeaturedMembers({ region: g.region, rows, icons, memberKills: progress?.memberKills })),
+  ]);
 
   return (
     <Container width="data">
-      <article className="space-y-8">
-        <GuildHeader guild={g} crest={crest} path={path} rosterSize={roster.length} />
-        <SummaryStrip guild={g} members={roster} summary={summary} classHref={(cls) => `${href({ cls })}#armory-roster`} activity={<>
-          <LevelStrip members={roster} summary={summary} href={(level) => href({ level })} />
-          <ActivityStrip members={roster} asOf={asOf} readDay={utcDay(g.fetchedAt)} href={(active) => href({ active })} />
-        </>} />
+      <article className="space-y-4 sm:space-y-5">
+        <GuildHeader guild={g} crest={crest} banner={banner} path={path} rosterSize={roster.length} />
+        <SummaryStrip guild={g} members={roster} summary={summary} />
+        <nav aria-label="Guild sections" className="flex flex-wrap gap-x-4 text-sm">
+          <a href="#armory-roster" className={`inline-flex min-h-11 items-center ${link}`}>Roster</a>
+          <a href="#guild-progression" className={`inline-flex min-h-11 items-center ${link}`}>Progression</a>
+          <a href="#armory-summary" className={`inline-flex min-h-11 items-center ${link}`}>Roster stats</a>
+        </nav>
         <GuildProfile guild={g} profile={profileRead} />
-        <TopItemLevels region={g.region} rows={rows} />
+        {featured}
 
         <section aria-labelledby="armory-roster" className="space-y-3">
           <SectionHeading id="armory-roster" note="Item level and last login show once the character itself has been read.">Roster</SectionHeading>
@@ -333,7 +341,9 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
 
         <GuildProgression members={roster} region={g.region} progress={progressionRead} />
         {addon && <AddonSection addon={addon} />}
-        <Summary members={roster} summary={summary} />
+        <Summary members={roster} summary={summary} readDay={utcDay(g.fetchedAt)}
+          classHref={(cls) => `${href({ cls })}#armory-roster`} levelHref={(level) => href({ level })} activity={
+            <ActivityStrip members={roster} asOf={asOf} readDay={utcDay(g.fetchedAt)} href={(active) => href({ active })} />} />
 
         <footer className="space-y-3 text-sm">
           {guildReadDue(g.checkedAt)
@@ -348,25 +358,28 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
 }
 
 /** The guild's name with its crest (or faction emblem), faction, region and ruleset, roster size and the day it was made. */
-function GuildHeader({ guild: g, crest, path, rosterSize }: { guild: ArmoryGuild; crest: ReactNode; path: string; rosterSize: number }) {
+function GuildHeader({ guild: g, crest, banner, path, rosterSize }: { guild: ArmoryGuild; crest: ReactNode; banner: ReactNode; path: string; rosterSize: number }) {
   const created = utcDay(g.createdAt);
   const tone = g.faction === "Alliance" ? "text-faction-alliance" : g.faction === "Horde" ? "text-faction-horde" : "text-fg-2";
   return (
-    <div data-guild-header className="flex items-center gap-4 sm:gap-6 [&_[data-page-header]]:mb-0">
-      {crest}
-      <div className="min-w-0 flex-1">
-        <PageHeader
-          trail={[...trailFor(GUILD_DIRECTORY_PATH)!, { name: g.name, path }]}
-          title={g.name}
-          lede={<><span className={`font-medium ${tone}`}>{g.faction}</span> guild on WoW: Forever</>}
-          meta={
-            <>
-              <span className="inline-flex items-center gap-1.5"><RegionChip region={g.region} />{g.ruleset}</span>
-              <span>{g.memberCount.toLocaleString("en-US")} {g.memberCount === 1 ? "member" : "members"}{rosterSize !== g.memberCount ? ` (${rosterSize.toLocaleString("en-US")} shown)` : ""}</span>
-              {created && <span>Created <span className="font-mono tabular-nums">{created}</span></span>}
-            </>
-          }
-        />
+    <div data-guild-header className="overflow-hidden rounded-card border border-line bg-panel [&_[data-page-header]]:mb-0">
+      {banner}
+      <div className="flex items-center gap-3 p-3 sm:gap-4">
+        {crest}
+        <div className="min-w-0 flex-1">
+          <PageHeader
+            trail={[...trailFor(GUILD_DIRECTORY_PATH)!, { name: g.name, path }]}
+            title={g.name}
+            lede={<><span className={`font-medium ${tone}`}>{g.faction}</span> guild on WoW: Forever</>}
+            meta={
+              <>
+                <span className="inline-flex items-center gap-1.5"><RegionChip region={g.region} />{g.ruleset}</span>
+                <span>{g.memberCount.toLocaleString("en-US")} {g.memberCount === 1 ? "member" : "members"}{rosterSize !== g.memberCount ? ` (${rosterSize.toLocaleString("en-US")} shown)` : ""}</span>
+                {created && <span>Created <span className="font-mono tabular-nums">{created}</span></span>}
+              </>
+            }
+          />
+        </div>
       </div>
     </div>
   );
@@ -443,7 +456,7 @@ function AddonSection({ addon }: { addon: GuildPageData }) {
 const averageRead = (average: number, read: number) => <>{`${metricValue("item-level", average)} `}<span className="whitespace-nowrap">({read} read)</span></>;
 
 /** The guild at a glance, under its header: roster size, members read, level 60s, average item level, roster read, and the class mix as one bar. */
-function SummaryStrip({ guild: g, members, summary: s, activity, classHref }: { guild: ArmoryGuild; members: ArmoryMember[]; summary: RosterSummary; activity: ReactNode; classHref: (cls: string) => string }) {
+function SummaryStrip({ guild: g, members, summary: s }: { guild: ArmoryGuild; members: ArmoryMember[]; summary: RosterSummary }) {
   const read = members.filter((m) => m.stored).length;
   // The all-levels average mixes in low characters; at 60 it says what a raid-ready member wears.
   const at60 = members.filter((m) => m.level === 60 && m.itemLevel !== null).map((m) => m.itemLevel!);
@@ -464,8 +477,6 @@ function SummaryStrip({ guild: g, members, summary: s, activity, classHref }: { 
         ...(average60 === null ? [] : [{ label: "Average item level at 60", value: averageRead(average60, at60.length), numeric: true }]),
         { label: "Roster read", value: utcDay(g.fetchedAt) ?? "Not known", numeric: true },
       ]} />
-      {s.classes.length > 0 && <ClassBar total={members.length} classes={s.classes} href={classHref} />}
-      {activity}
     </section>
   );
 }
@@ -539,48 +550,92 @@ function ClassBar({ total, classes, href }: { total: number; classes: RosterSumm
   );
 }
 
-/** The five members with the highest item level read, each linking to their character. */
-function TopItemLevels({ region, rows }: { region: string; rows: readonly Row[] }) {
-  const read = rows
-    .filter((r) => r.m.stored && r.m.itemLevel !== null)
-    .sort((a, b) => b.m.itemLevel! - a.m.itemLevel! || byName(a, b));
-  const top = read.slice(0, 5);
-  if (top.length === 0) return null;
-  const figure = (v: number) => <span className="font-mono tabular-nums text-fg">{metricValue("item-level", v)}</span>;
+/** Three members per category, with ties kept and avatars fetched only for the shortlist. */
+async function FeaturedMembers({ region, rows, icons, memberKills }: {
+  region: string; rows: readonly Row[]; icons: CensusIcons; memberKills?: ReadonlyMap<string, number>;
+}) {
+  const scores = (valueOf: (row: Row) => number | null | undefined) => rows.flatMap((row) => {
+    const value = valueOf(row);
+    return value != null && value > 0 ? [{ row, value }] : [];
+  }).sort((a, b) => b.value - a.value || byName(a.row, b.row));
+  const boards = [
+    { id: "guild-featured-gear", label: "Gear", metric: "Ranked item level", rows: scores(({ m }) => m.itemLevel) },
+    { id: "guild-featured-pve", label: "PvE", metric: "Distinct synced dungeon and raid bosses", rows: scores(({ m }) => memberKills?.get(m.characterSlug)) },
+    { id: "guild-featured-pvp", label: "PvP", metric: "Lifetime honorable kills", rows: scores(({ m }) => m.honorableKills) },
+  ];
+  const first = boards.find((board) => board.rows.length > 0);
+  if (!first) return null;
+  const slugs = [...new Set(boards.flatMap((board) => board.rows.slice(0, 3).map(({ row }) => row.m.characterSlug)))];
+  const store = armoryStore();
+  const portraits = new Map(await Promise.all(slugs.map(async (slug) => [
+    slug, (await store.character(region, slug).catch(() => null))?.details?.avatar?.url ?? null,
+  ] as const)));
+  const figure = (value: number) => <span className="font-mono tabular-nums text-fg">{metricValue("item-level", value)}</span>;
   return (
-    <section aria-labelledby="guild-top" className="space-y-3">
-      <SectionHeading id="guild-top" note="Among the members the armory has read.">Top item levels</SectionHeading>
-      {read.length > 1 && <p data-item-level-spread className="text-meta text-fg-2">Spread among the {read.length} read: {figure(read.at(-1)!.m.itemLevel!)} to {figure(read[0].m.itemLevel!)}</p>}
-      <ol className="grid gap-x-6 gap-y-1 text-cell sm:grid-cols-2 lg:grid-cols-5">
-        {top.map(({ m, token }) => (
-          <li key={m.characterSlug} className="flex min-w-0 items-baseline justify-between gap-3 border-b border-line py-2">
-            <Link href={armoryCharacterPath(region, m.characterSlug)} className={`${token ? classText(token) : "text-fg"} truncate font-medium underline decoration-edge underline-offset-4 hover:decoration-fg`}>{fullName(m)}</Link>
-            <span className="font-mono tabular-nums text-fg">{metricValue("item-level", m.itemLevel!)}</span>
-          </li>
-        ))}
-      </ol>
+    <section aria-labelledby="guild-top" className="space-y-2">
+      <SectionHeading id="guild-top">Featured members</SectionHeading>
+      <Tabs label="Featured guild members" wrap tabs={[first, ...boards.filter((board) => board !== first)].map((board) => ({
+        id: board.id, label: board.label, panel: <div className="space-y-2">
+          <p className="text-meta text-fg-2">{board.metric} &middot; {board.rows.length.toLocaleString("en-US")} of {rows.length.toLocaleString("en-US")} roster members with a recorded score</p>
+          {board.rows.length === 0 ? <p className="text-sm text-muted">No scores available.</p> : <>
+            {board.label === "Gear" && board.rows.length > 1 && <p data-item-level-spread className="text-meta text-fg-2">
+              Spread among the {board.rows.length} read: {figure(board.rows.at(-1)!.value)} to {figure(board.rows[0]!.value)}
+            </p>}
+            <ol className="grid gap-2 sm:grid-cols-3">
+              {board.rows.slice(0, 3).map(({ row: { m, token }, value }) => {
+                const rank = board.rows.findIndex((r) => r.value === value) + 1;
+                const tied = board.rows[rank]?.value === value;
+                return <li key={m.characterSlug} className="min-w-0">
+                  <Link href={armoryCharacterPath(region, m.characterSlug)} className="flex min-h-11 items-center gap-2 rounded-control border border-line p-2 hover:bg-panel">
+                    <Portrait src={portraits.get(m.characterSlug) ?? null} name={m.name} compact fallback={token ? icons[token] : undefined} />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-sm font-medium [overflow-wrap:anywhere] ${token ? classText(token) : "text-fg"}`}>{fullName(m)}</span>
+                      <span className="block text-meta text-fg-2">#{rank}{tied ? " tied" : ""} &middot; {board.label === "Gear" ? figure(value) : value.toLocaleString("en-US")}</span>
+                    </span>
+                  </Link>
+                </li>;
+              })}
+            </ol>
+          </>}
+        </div>,
+      }))} />
     </section>
   );
 }
 
 /** The class mix, level spread and item-level spread in full, below the roster. */
-function Summary({ members, summary: s }: { members: ArmoryMember[]; summary: RosterSummary }) {
+function Summary({ members, summary: s, readDay, classHref, levelHref, activity }: {
+  members: ArmoryMember[];
+  summary: RosterSummary;
+  readDay: string | null;
+  classHref: (cls: string) => string;
+  levelHref: (level: string) => string;
+  activity: ReactNode;
+}) {
+  const classes = s.classes.map((c) => ({ label: className(c.token), count: c.count, colour: classColour(CLASS_BG, c.token) }));
+  const classUnknown = members.length - classes.reduce((total, row) => total + row.count, 0);
+  const classRows = classUnknown ? [...classes, { label: "Not known", count: classUnknown }] : classes;
+  const levels = s.levelUnknown > 0 ? [...s.levels, { label: "Not known", count: s.levelUnknown }] : s.levels;
   return (
-    <section aria-labelledby="armory-summary" className="space-y-4">
-      <SectionHeading id="armory-summary" note="From the roster as Blizzard lists it. Item level comes from the members the armory has read; hidden characters are left out.">
-        Class and level spread
-      </SectionHeading>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <PopulationBars kind="classes" title="Class mix" total={members.length} rows={s.classes.map((c) => ({ label: className(c.token), count: c.count, colour: classColour(CLASS_BG, c.token) }))} />
-        <div className="space-y-2">
-          <PopulationBars kind="levels" title="Level spread" total={members.length} rows={s.levels} />
-          {s.levelUnknown > 0 && <p className="text-meta text-muted">{s.levelUnknown} without a level on the roster.</p>}
-        </div>
-        <div className="space-y-2">
-          <PopulationBars kind="item-levels" title="Item level spread" total={s.itemLevelsRead} rows={s.itemLevels} />
-          <p className="text-meta text-muted">From {s.itemLevelsRead} members with an item level read.</p>
-        </div>
-      </div>
+    <section aria-labelledby="armory-summary">
+      <Disclosure as="h2" id="armory-summary" summary="Roster stats" wide>
+        <p className="text-meta text-muted">{members.length.toLocaleString("en-US")} roster characters · {readDay ? `Roster read ${readDay}` : "Read date unknown"}</p>
+        <Tabs label="Roster statistics" wrap tabs={[
+          { id: "guild-level-spread", label: "Level spread", panel: <div className="space-y-3">
+            <LevelStrip members={members} summary={s} href={levelHref} />
+            <PopulationBars kind="levels" title="Level spread" total={members.length} rows={levels} />
+          </div> },
+          { id: "guild-class-mix", label: "Class mix", panel: <div className="space-y-3">
+            {classes.length > 0 && <ClassBar total={members.length} classes={s.classes} href={classHref} />}
+            <PopulationBars kind="classes" title="Class mix" total={members.length} rows={classRows} />
+          </div> },
+          { id: "guild-item-levels", label: "Item level spread", panel: <div className="space-y-2">
+            <PopulationBars kind="item-levels" title="Item level spread" total={s.itemLevelsRead} rows={s.itemLevels} />
+            <p className="text-meta text-muted">From {s.itemLevelsRead} members with an item level read.</p>
+          </div> },
+          { id: "guild-activity", label: "Last login", panel: activity },
+        ]} />
+      </Disclosure>
     </section>
   );
 }
@@ -606,6 +661,17 @@ function PopulationBars({ kind, title, total, rows }: { kind: string; title: str
           })}
         </dl>
       )}
+      {rows.length > 0 && <Disclosure summary="View as table">
+        <table className="w-full text-left text-cell">
+          <caption className="sr-only">{title}</caption>
+          <thead><tr><th scope="col">{title}</th><th scope="col" className="text-right">Characters</th><th scope="col" className="text-right">Share</th></tr></thead>
+          <tbody>{rows.map(({ label, count }) => <tr key={label} className="border-t border-line">
+            <th scope="row" className="py-1 font-normal">{label}</th>
+            <td className="text-right font-mono tabular-nums">{count}</td>
+            <td className="text-right font-mono tabular-nums">{share(count, total)}%</td>
+          </tr>)}</tbody>
+        </table>
+      </Disclosure>}
     </div>
   );
 }

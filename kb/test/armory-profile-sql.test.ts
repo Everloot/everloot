@@ -40,5 +40,8 @@ test("armory profile migration and behavior on a disposable PostgreSQL database"
     await db.exec(read("migrations/20261203104500_armory_rank_snapshots.sql"));
     await db.exec(read("migrations/20261203104500_armory_rank_snapshots.sql"));
     await db.exec(read("tests/armory_rank_snapshots.sql"));
+    await db.exec(read("migrations/20261203220000_armory_roster_featured.sql"));
+    await db.exec(read("migrations/20261203220100_guild_banner_presets.sql"));
+    await db.exec(read("tests/armory_guild_featured.sql"));
   } finally { await db.close(); }
 }, 30_000);
