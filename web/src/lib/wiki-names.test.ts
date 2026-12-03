@@ -6,7 +6,7 @@ const src = vi.hoisted(() => ({ namesDown: false, worldDown: false, questsDown: 
 const UNREACHABLE = vi.hoisted(() => Symbol("private bucket unreachable"));
 vi.mock("@/lib/shown-item-names", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/shown-item-names")>()),
-  loadShownNames: async () => ({ facts: { unreachable: src.namesDown, rates: [] }, agreed: new Map([[2589, "Linen Cloth"]]), matched: null, degraded: src.namesDown }),
+  loadShownNames: async () => ({ facts: { unreachable: src.namesDown, rates: [] }, agreed: new Map([[2589, "Linen Cloth"]]), matched: null, degraded: src.namesDown, showsTip: (id: number) => id === 2589 }),
 }));
 vi.mock("@/lib/rollup-compute", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rollup-compute")>()),
@@ -15,6 +15,12 @@ vi.mock("@/lib/rollup-compute", async (importOriginal) => ({
 vi.mock("@/lib/game-assets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/game-assets")>()),
   PRIVATE_UNREACHABLE: UNREACHABLE,
+  loadSiteAssets: async () => null,
+  readItemTips: async (_: unknown, ids: number[]) => ({
+    tips: new Map(ids.map((id) => [id, { icon: "/icons/cloth.webp", quality: "Common" }])),
+    icons: new Map(),
+    degraded: false,
+  }),
   readQuestNames: async () => (src.questsDown ? UNREACHABLE : null),
 }));
 
@@ -31,6 +37,15 @@ test("tokens whose sources answered are not degraded, and resolveTokens is readT
   expect(read.degraded).toBe(false);
   expect(read.tokens.get("item:2589")?.name).toBe("Linen Cloth");
   expect(await resolveTokens(page(["item", 2589]))).toEqual((await readTokens(page(["item", 2589]))).tokens);
+});
+
+test("authored item links and item tokens share visible icon and quality data", async () => {
+  const { tokens } = await readTokens({ blocks: [{ type: "paragraph", line: 1, inline: [
+    { kind: "text", text: "[Cloth](/database/items/2589) and [Unconfirmed](/database/items/999999999)" },
+  ] }] });
+  expect(tokens.get("item:2589")).toMatchObject({ icon: "/icons/cloth.webp", quality: "common" });
+  expect(tokens.get("item:999999999")?.icon).toBeNull();
+  expect(tokens.get("item:999999999")?.quality).toBeUndefined();
 });
 
 test.each([

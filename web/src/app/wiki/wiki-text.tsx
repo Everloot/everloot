@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
+import EntityLink from "@/components/EntityLink";
 import { Fragment, type ReactNode } from "react";
-import { tokenKey, type TokenTarget } from "@/lib/wiki-names";
+import { itemIdFromWikiHref, tokenKey, type TokenTarget } from "@/lib/wiki-names";
 import { wikiHref, type Block, type Inline, type WikiPage } from "@/lib/wiki";
 import { inlineText, MARKDOWN_LINK, wikiLinkTarget } from "@kb/wiki/page";
 
@@ -31,7 +32,15 @@ function marked(text: string, key: string, ctx: TextContext): ReactNode[] {
     // So is a link the page refuses.
     const slug = m[1] ? wikiLinkTarget(m[2]) : null;
     if ((slug !== null && !ctx.pages(slug)) || (m[1] && ctx.linkable && !ctx.linkable(m[2]))) out.push(m[1]);
-    else if (m[1]) out.push(m[2].startsWith("/") ? <Link key={k} href={m[2]}>{m[1]}</Link> : <a key={k} href={m[2]} rel="noopener">{m[1]}</a>);
+    else if (m[1]) {
+      const id = itemIdFromWikiHref(m[2]);
+      const target = id === null ? undefined : ctx.tokens.get(tokenKey("item", id));
+      if (id !== null && (target?.icon || target?.quality)) {
+        out.push(<EntityLink key={k} kind="item" id={id} name={m[1]} icon={target.icon} quality={target.quality} inline />);
+      } else {
+        out.push(m[2].startsWith("/") ? <Link key={k} href={m[2]}>{m[1]}</Link> : <a key={k} href={m[2]} rel="noopener">{m[1]}</a>);
+      }
+    }
     else if (m[3]) out.push(<strong key={k}>{m[3]}</strong>);
     else out.push(<em key={k}>{m[4] ?? m[5]}</em>);
     last = m.index + m[0].length;
@@ -46,9 +55,14 @@ export function InlineText({ inline, ctx }: { inline: Inline[]; ctx: TextContext
       {inline.map((t, i) => {
         if (t.kind === "text") return <Fragment key={i}>{marked(t.text, String(i), ctx)}</Fragment>;
         if (t.kind === "entity") {
-          const target = ctx.tokens.get(tokenKey(t.entity, t.id));
+          const key = tokenKey(t.entity, t.id);
+          const target = ctx.tokens.get(key);
           if (!target) return null;
-          return target.href ? <Link key={i} href={target.href} data-wiki-token={tokenKey(t.entity, t.id)}>{target.name}</Link> : <span key={i}>{target.name}</span>;
+          if (!target.href) return <span key={i}>{target.name}</span>;
+          if (t.entity === "item" && (target.icon || target.quality)) {
+            return <EntityLink key={i} kind="item" id={t.id} name={target.name} icon={target.icon} quality={target.quality} data-wiki-token={key} inline />;
+          }
+          return <Link key={i} href={target.href} data-wiki-token={key}>{target.name}</Link>;
         }
         const page = ctx.pages(t.slug);
         return page ? <Link key={i} href={wikiHref(page.slug)} data-wiki-link={page.slug}>{page.title}</Link> : <span key={i}>{t.slug.replace(/-/g, " ")}</span>;

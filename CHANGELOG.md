@@ -351,6 +351,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: news tables make counts and percentages easier to compare. The fishing guide puts catch rates and reported zones into tables.
 - Site: news posts have larger titles, a shorter byline and a highlighted opening summary when the post provides one.
 - Site: news contents sit below the hero on phones. On desktop the reading rail also shows the date, topics and linked Everloot tools.
+- Site: item links in news and wiki articles show an icon and item quality color when Everloot has those details.
 
 ### Fixed
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
