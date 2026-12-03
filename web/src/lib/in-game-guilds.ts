@@ -183,7 +183,7 @@ async function buildInGameGuilds(realm: string): Promise<InGameGuildDirectory | 
       gear: board?.averageItemLevel != null && sample && sample.measured > 0
         ? { average: board.averageItemLevel, measured: sample.measured, roster: sample.roster, source: "officer" } : null,
       dungeons: hasDungeonHistory ? { cleared, total: tracked.length, source: "kills" } : null,
-      armory: armoryFigures(matched[index]!, rosterReads),
+      armory: armoryFigures(matched[index] ?? null, rosterReads),
       roster: rosterBreakdown(board), instances,
     };
   });
