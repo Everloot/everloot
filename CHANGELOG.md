@@ -347,6 +347,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC pages put reported locations and quick facts up front, open on the most relevant gameplay tab, and show related guides and media where a source links them to the NPC.
 - Site: NPC pages bring vendor and quest information higher, put the illustrated map and coordinates in one tab, and make it easier to report a correction.
 - Site: NPC pages show available model portraits beside the name and can use approved player screenshots when enabled.
+- Addon: The profession Profit list fits its contents and moves or folds away when the Auction House needs the space.
 
 ### Fixed
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
