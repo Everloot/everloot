@@ -49,6 +49,8 @@ Each fishing catch is one loot window with one item. The 326 windows came from 8
 
 **The chest question.** Chests, trunks, and crates were 9 of 326 catches, about 2.8%. At that rate, expect roughly one container every 36 casts on average. That's a rough guide for low-level water, not a promise.
 
+> [!CTA] **Plan your next catch.** Browse reported catches by zone and find a trainer. [Open the Fishing page](/tools/professions/fishing)
+
 ## Where Everloot players actually fished
 
 The [Fishing page](/tools/professions/fishing) shows a zone once 3 or more installs report catches there. Right now that covers five zones:
@@ -94,10 +96,10 @@ So if your camp has a Fishing Rack, fish beside it. It's a free lure for the who
 - **High-level water.** The list has almost no high-level fish yet, so expect it to change as more players reach those zones.
 - **Bloated Fish.** None show up in this sample.
 
+> [!CTA] **Help the DB grow.** Fish with the Everloot addon on. Every catch you open adds to these numbers, and per-zone tables unlock as more players report. [Get the addon](/addon)
+
 ## Related
 
 - [The WoW: Forever launch-week checklist](/news/wow-forever-launch-week-checklist-nov-4)
 - [Layering changes at launch](/news/wow-forever-layering-world-refresh-fixes)
 - Turn fish into food with the [Cooking recipes](/tools/professions/cooking)
-
-**Help the DB grow:** install the [Everloot addon](/addon) and fish with it on. Every catch you open adds to these numbers, and per-zone tables unlock as more players report.

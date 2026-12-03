@@ -14,6 +14,7 @@ import { FIGURE_SIZE, postFigure } from "@kb/news/post";
 import { bodyForPage, keepUntilNextPost, lastChanged, linkedNewsTools, loadNews, newsHref, postDescription, publishedPost, publishedPosts, readingMinutes, relatedPosts, tagLabel } from "@/lib/news";
 import { pageMetadata } from "@/lib/seo";
 import { NewsCard } from "../news-card";
+import { NewsCta, newsCtaContent } from "../news-cta";
 import { loadWiki, publishedPage } from "@/lib/wiki";
 import { readTokens } from "@/lib/wiki-names";
 import { InlineText, WikiBlock, type TextContext } from "../../wiki/wiki-text";
@@ -160,6 +161,8 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
                 }
                 const heading = headings.find((h) => h.i === i);
                 if (heading) return <h2 key={i} id={heading.id} className="scroll-mt-24 !mt-10 text-[22px] font-semibold leading-snug text-fg sm:text-[24px]">{heading.label}</h2>;
+                const cta = newsCtaContent(b);
+                if (cta) return <NewsCta key={i} inline={cta} ctx={ctx} />;
                 // A figure the check refuses (see kb/src/news/post postFigure) is left out rather than drawn as a broken link.
                 const figure = postFigure(b, post.slug);
                 if (!figure) return <WikiBlock key={i} block={b} ctx={ctx} />;
