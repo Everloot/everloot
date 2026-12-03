@@ -297,10 +297,10 @@ sends `renders.json` to the build folder last. If the live folder is a re-extrac
 
 **On the site.** The item and NPC pages read `renders.json` from the build folder at the end of
 `NEXT_PUBLIC_GAME_ASSETS_URL` (`web/src/lib/game-renders.ts`, kept an hour, a miss a minute) and take the picture
-from `renders/` one level up. The picture is first in the side column, lazy-loaded, with the alt text "Model of
-<name>". An item's shows only where the page shows the item's name and its icon; an NPC's only where the page
-names the NPC. No picture, no `renders.json`, or one that cannot be read: nothing shows in its place. The
-credit is the site footer's, as for the icons. The social cards do not use the pictures.
+from `renders/` one level up. An item shows its model first in the side column when the page has its name and icon.
+A named NPC shows its model as a linked thumbnail beside the title. If the model is missing and player screenshots
+are enabled, the header can show an approved screenshot with its author's handle. Model images are lazy-loaded,
+with the alt text "Model of <name>" and the same footer credit as icons. The social cards do not use the pictures.
 
 **Next build.** Run `render-ids.mts` again (the gates grow as players report), then `client-renders`, and
 compare the counts with the last run. A jump in `encrypted` or `failed` means Blizzard changed something.
