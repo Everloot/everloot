@@ -15,6 +15,10 @@ end
 
 local DAY = 86400
 local MISSING = "Run the Everloot Desktop App, then /reload"
+-- Blizzard's terms (docs/DATA_POLICY.md, Armory): armory figures are labelled and credited wherever they show, and a
+-- copy kept offline is shown for at most a day after the Desktop App fetched it.
+local CREDIT = "Data from Blizzard Entertainment"
+local ARMORY_OLD = "Armory figures are a day old"
 
 -- The game reads the Desktop App's file only at login or /reload, so a list is shown at any age with how old it is.
 -- Files from Desktop 0.1.25 and older carry no generatedAt; their expiresAt was 30 minutes after it.
@@ -25,7 +29,7 @@ local function directory(realm)
     return nil, "No guild directory", MISSING
   end
   local snapshot = data.realms[realmKey(realm)]
-  if type(snapshot) ~= "table" or type(snapshot.guilds) ~= "table" then return nil, "No directory for this realm" end
+  if type(snapshot) ~= "table" or type(snapshot.guilds) ~= "table" then return nil, "No directory for this realm", MISSING end
   return snapshot
 end
 
@@ -84,29 +88,34 @@ local function metric(parent, x, title)
   return frame
 end
 
-local function measures(view, row, ownGuild)
+-- Fills the three figures and returns the armory row when one of them came from it, for the credit line.
+-- `stale` is a file more than a day old: its armory figures show as dashes.
+local function measures(view, row, ownGuild, stale)
   local published = row and row.membersPublished
   local seen = row and row.membersSeen
-  -- What the site's armory read from Blizzard: used where the officers have published nothing.
+  -- What the site's armory read from Blizzard: used where the in-game count and the officers give nothing.
   local armory = row and type(row.armory) == "table" and row.armory or nil
   local read = armory and type(armory.read) == "number" and armory.read or nil
-  local members = ownGuild and ownGuild.count or published or read or seen
+  local ownCount = ownGuild and ownGuild.count
+  local armoryMembers = not ownCount and not published and read ~= nil
+  local members = ownCount or published or (not stale and read) or (not armoryMembers and seen) or nil
   view.members.value:SetText(members and tostring(members) or DASH)
-  view.members.basis:SetText(ownGuild and ownGuild.count and
+  view.members.basis:SetText(ownCount and
     (ownGuild.online ~= nil and (ownGuild.online .. " online when read") or "Read in game")
     or published and "Officer roster"
-    or read and ("Armory read" .. (type(armory.level60) == "number" and (" · " .. armory.level60 .. " at 60") or ""))
+    or armoryMembers and (stale and "Over a day old" or
+      ("Blizzard API" .. (type(armory.level60) == "number" and (" · " .. armory.level60 .. " at 60") or "")))
     or seen and "Members seen" or "")
   local gear = row and row.gear
-  local armoryLevel = armory and type(armory.itemLevel) == "number" and armory.itemLevel or nil
-  local readAt = armory and type(armory.readAt) == "string" and armory.readAt:sub(6, 10) or nil
+  local armoryLevel = not gear and armory and type(armory.itemLevel) == "number" and armory.itemLevel or nil
   view.gear.value:SetText(gear and string.format("%.1f", gear.average)
-    or armoryLevel and string.format("%.1f", armoryLevel) or DASH)
+    or armoryLevel and not stale and string.format("%.1f", armoryLevel) or DASH)
   view.gear.basis:SetText(gear and (gear.measured .. "/" .. gear.roster .. " measured")
-    or armoryLevel and ("Armory" .. (readAt and (" · read " .. readAt) or "")) or "No published sample")
+    or armoryLevel and (stale and "Over a day old" or "Blizzard API") or "No published sample")
   local clears = row and row.dungeons
   view.dungeons.value:SetText(clears and (clears.cleared .. " / " .. clears.total) or DASH)
   view.dungeons.basis:SetText(clears and "Agreed boss kills" or "No public history")
+  return not stale and (armoryMembers or armoryLevel) and armory or nil
 end
 
 local function publicProgress(row, kind)
@@ -138,13 +147,13 @@ local function ownActivity(row)
   return entries
 end
 
-local function detail(view, own, guild, snapshot)
+local function detail(view, own, guild, snapshot, stale)
   local website = guild ~= nil
   view.detail.name:SetText(plain(own and own.name or website and guild.name or
     (view.mode == "mine" and "No guild recorded" or "Choose a guild")))
   local context = own and own.rank or website and guild.faction
   view.detail.context:SetText(context and plain(context) or "")
-  measures(view.detail, guild, own)
+  local armory = measures(view.detail, guild, own, stale)
   local entries = view.section == "local" and ownActivity(view.character) or publicProgress(guild, view.section)
   view.progressOffset = math.min(view.progressOffset, math.max(0, #entries - PROGRESS_SIZE))
   for i, slot in ipairs(view.detail.rows) do
@@ -164,7 +173,10 @@ local function detail(view, own, guild, snapshot)
     if key == view.section then tab:LockHighlight() else tab:UnlockHighlight() end
   end
   local source = view.section == "roster" and "Officer reports" or "Everloot website"
-  view.detail.asOf:SetText(view.section == "local" and "Recent records on this install" or
+  local readAt = armory and type(armory.readAt) == "string" and armory.readAt:sub(6, 10) or nil
+  -- Figures from Blizzard's API carry its credit and the day they were read, whichever section is open.
+  view.detail.asOf:SetText(armory and (CREDIT .. (readAt and (" · read " .. readAt) or "")) or
+    view.section == "local" and "Recent records on this install" or
     website and snapshot and (source .. " · " .. (snapshot.asOf and snapshot.asOf:sub(1, 10) or "Date unavailable")) or "")
 end
 
@@ -189,10 +201,11 @@ local function refresh(frame)
   end
   table.sort(results, function(a, b) return a.name:lower() < b.name:lower() end)
   if v.mode == "find" and not selected then selected = results[1]; v.selected = selected and selected.name end
-  -- The realm line carries the list's age, or what to do: a day-old warning stands alone so it fits.
-  local note = hint or fresh
-  v.realm:SetText(old and fresh or (plain(realm or "") .. (note and ((realm and realm ~= "" and " · " or "") .. note) or "")))
-  v.realm:SetTextColor(unpack((old or hint) and COLOR.gold or COLOR.muted))
+  -- The realm line carries the list's age (a day-old warning stands alone); what to do goes on the line below, whole.
+  -- The realm line does not wrap, so a long realm name is cut at its width.
+  v.realm:SetText(old and fresh or (plain(realm or "") .. (fresh and ((realm and realm ~= "" and " · " or "") .. fresh) or "")))
+  v.realm:SetTextColor(unpack(old and COLOR.gold or COLOR.muted))
+  v.hint:SetText(hint or old and ARMORY_OLD or "")
   v.status:SetText(status or (#results .. (#results == 1 and " guild" or " guilds") .. (snapshot.capped and " · limited list" or "")))
   v.offset = math.min(v.offset, math.max(0, #results - LIST_SIZE))
   for i, control in ipairs(v.rows) do
@@ -206,8 +219,8 @@ local function refresh(frame)
   v.next:SetShown(v.offset + LIST_SIZE < #results)
   if v.mode == "mine" then v.mine:LockHighlight(); v.find:UnlockHighlight()
   else v.find:LockHighlight(); v.mine:UnlockHighlight() end
-  if v.mode == "mine" then detail(v, own, localMatch, snapshot)
-  else detail(v, nil, selected, snapshot) end
+  if v.mode == "mine" then detail(v, own, localMatch, snapshot, old)
+  else detail(v, nil, selected, snapshot, old) end
 end
 
 local function build(frame, parent)
@@ -230,7 +243,8 @@ local function build(frame, parent)
     v.mode, v.section, v.progressOffset = "find", "dungeon", 0
     refresh(frame)
   end)
-  v.realm = caption(parent, "", 214, -10, 380, 11, COLOR.muted)
+  v.realm = caption(parent, "", 214, -4, 380, 11, COLOR.muted)
+  v.hint = caption(parent, "", 214, -19, 380, 10, COLOR.gold)
   local list = panel(parent, 8, -40, 190, 342)
   caption(list, "Search by guild name", 10, -11, 170, 11, COLOR.gold)
   v.search = CreateFrame("EditBox", nil, list, "InputBoxTemplate")

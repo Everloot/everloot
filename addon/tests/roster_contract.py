@@ -330,6 +330,8 @@ EverlootGuildDirectoryDB = { schema = 1, realms = {
       { name = 'Molten Core', kind = 'raid', killed = 1, total = 10 },
     }, armory = { read = 18, level60 = 7, itemLevel = 52.4, readAt = '2026-11-30' } },
     { name = 'Quiet Club', membersSeen = 5, instances = {} },
+    { name = 'Officer Club', membersPublished = 40, membersSeen = 12, instances = {},
+      armory = { read = 18, level60 = 7, itemLevel = 52.4, readAt = '2026-11-30' } },
   } },
   nightfall = { expiresAt = now + 100, guilds = { { name = 'Other realm', instances = {} } } },
 } }
@@ -354,13 +356,23 @@ v.search.scripts.OnTextChanged(v.search, true)
 assert(v.rows[1].text == 'Fishing Club' and not v.rows[2].shown)
 -- With no officer figures, the armory's members read and item level show with their source.
 assert(v.detail.name.text == 'Fishing Club' and v.detail.members.value.text == '18', tostring(v.detail.members.value.text))
-assert(v.detail.members.basis.text == 'Armory read · 7 at 60', tostring(v.detail.members.basis.text))
-assert(v.detail.gear.value.text == '52.4' and v.detail.gear.basis.text == 'Armory · read 11-30', tostring(v.detail.gear.basis.text))
+assert(v.detail.members.basis.text == 'Blizzard API · 7 at 60', tostring(v.detail.members.basis.text))
+assert(v.detail.gear.value.text == '52.4' and v.detail.gear.basis.text == 'Blizzard API', tostring(v.detail.gear.basis.text))
+-- Armory figures carry Blizzard's credit and the day they were read.
+assert(v.detail.asOf.text == 'Data from Blizzard Entertainment · read 11-30', tostring(v.detail.asOf.text))
 v.detail.sections.raid.scripts.OnClick()
 assert(v.detail.rows[1].name.text == 'Molten Core' and v.detail.rows[1].value.text == '1 / 10')
+assert(v.detail.asOf.text == 'Data from Blizzard Entertainment · read 11-30')
+-- An officer-published member count wins over the armory's; the armory item level still fills the empty gear box.
+v.search:SetText('officer')
+v.search.scripts.OnTextChanged(v.search, true)
+assert(v.detail.members.value.text == '40' and v.detail.members.basis.text == 'Officer roster', tostring(v.detail.members.value.text))
+assert(v.detail.gear.value.text == '52.4' and v.detail.gear.basis.text == 'Blizzard API')
 v.search:SetText('quiet')
 v.search.scripts.OnTextChanged(v.search, true)
 assert(v.detail.members.value.text == '5' and v.detail.members.basis.text == 'Members seen' and v.detail.gear.value.text == '—')
+assert(v.detail.asOf.text == 'Everloot website · 2026-10-30', tostring(v.detail.asOf.text))
+assert(v.hint.text == '', tostring(v.hint.text))
 -- A list is never hidden for its age; the age is redrawn while the tab is open.
 EverlootGuildDirectoryDB.realms.forever.generatedAt = now - 300
 U.frame.views.guilds.scripts.OnUpdate(nil, 60)
@@ -372,12 +384,26 @@ now = now + 86400
 U.frame.views.guilds.scripts.OnUpdate(nil, 60)
 assert(v.realm.text == 'Directory is a day old: /reload after the Desktop App refreshes', tostring(v.realm.text))
 assert(v.rows[1].shown and v.detail.name.text == 'Quiet Club')
+-- Past a day the armory figures in the file are not shown: dashes, and the line below says why.
+assert(v.hint.text == 'Armory figures are a day old', tostring(v.hint.text))
+v.search:SetText('fishing')
+v.search.scripts.OnTextChanged(v.search, true)
+assert(v.detail.members.value.text == '—' and v.detail.members.basis.text == 'Over a day old', tostring(v.detail.members.value.text))
+assert(v.detail.gear.value.text == '—' and v.detail.gear.basis.text == 'Over a day old', tostring(v.detail.gear.value.text))
+assert(not v.detail.asOf.text:find('Blizzard', 1, true), tostring(v.detail.asOf.text))
+-- The file has no block for this realm: the realm line says so and the Desktop hint has its own line.
+EverlootGuildDirectoryDB.realms.forever = nil
+v.search:SetText('')
+v.search.scripts.OnTextChanged(v.search, true)
+assert(v.status.text == 'No directory for this realm' and not v.rows[1].shown, tostring(v.status.text))
+assert(v.hint.text == 'Run the Everloot Desktop App, then /reload', tostring(v.hint.text))
+assert(not v.realm.text:find('/reload', 1, true), tostring(v.realm.text))
 -- No file at all: one line on what to do.
 EverlootGuildDirectoryDB = nil
 v.search:SetText('')
 v.search.scripts.OnTextChanged(v.search, true)
 assert(v.status.text == 'No guild directory' and not v.rows[1].shown)
-assert(v.realm.text:find('Run the Everloot Desktop App, then /reload', 1, true), tostring(v.realm.text))
+assert(v.hint.text == 'Run the Everloot Desktop App, then /reload', tostring(v.hint.text))
 v.mine.scripts.OnClick()
 assert(v.detail.name.text == 'Mining Club' and v.detail.members.value.text == '86')
 assert(v.detail.gear.value.text == '—' and not U.failed)
