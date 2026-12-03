@@ -70,14 +70,16 @@ progression and deduplicates roster characters. The dynamic guild page places it
 section after the population summary and extends `ProgressionMatrix` with guild
 counts and thresholds. Nothing private is put in a shared cache.
 
-The hub's request-scoped `loadGuildProgressionRanking` considers guilds of the
-viewer's linked characters, rechecks guild hides and current rosters, and ranks
-positive scores, descending with region/slug ties. Under the owner-only rule no
-other guild can score: every counted kill must come from one of those linked
-characters. Anonymous viewers and views without positive scores get no board.
-This is a ranking within the viewer's permitted histories, not a public standing.
-Public rankings still need the #1275 publication decision; the existing two-install
-raid ladder remains separate and keeps its existing rules.
+The hub's `loadGuildProgressionRanking` (`web/src/lib/progression.ts`) is public:
+it reads every public linked history in the region from the store, groups them by
+each character's armory guild, and ranks positive scores, descending with
+region/slug ties, top 100, kept five minutes. #1275 (whether a public ranking may
+ship) was decided by shipping it: the CHANGELOG records "character and guild
+progression are public". This is the only guild ladder on the site and the only
+"Progression" a guild page shows
+(`docs/design/specs/2026-12-03-guilds-one-home.md`); the two-install agreed kills
+(`kb/src/guilds.ts`) show only as one line on the guild page, "Seen by the addon:
+N kills reported by members", and stay behind the MCP guild tools.
 
 ## Release information
 

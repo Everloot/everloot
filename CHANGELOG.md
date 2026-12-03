@@ -334,6 +334,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Changed
 
+- Site: guilds have one home, the guilds section of Rankings: one search finds a guild by the start of its name (2 to 24 letters, the whole prefix) across Blizzard's API and the Everloot addon in one list, with a realm filter; /guilds, its realm pages and /armory/guilds redirect there. A guild the addon saw joins Blizzard's guild of the same name in its realm's region and ruleset, so each guild has one page; a guild only the addon knows keeps its page, marked "Not read from Blizzard yet".
+- Site: guild progression has one rule: the public linked-character ranking is the only guild ladder. The Raid progress board and the two-install ladder on /guilds are gone; a guild page says "Seen by the addon: N kills reported by members" after Blizzard's sections, and Rankings says once that ladders start December 9.
 - Site: signed-in visitors, and anyone Cloudflare cleared after a challenge, now read the shared CDN copy of the public database, census, map, changes, search and brief tool pages instead of rendering each page again; auction report pages share the same copy, auction URLs drop query parameters no page reads, repeated market-price requests share one key, and `/api/items` answers repeats from the CDN for five minutes.
 - Site: profession plans update as you change skill, remember your Auction House, and put the recipe catalog and market analysis on a separate Reference view.
 - Site: blue posts on /changes read like WoW's blue tracker: the poster and the excerpt in Blizzard blue, a Blizzard badge, the poster's role and a chip for where it was posted. Builds stay a compact row.
