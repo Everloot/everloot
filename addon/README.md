@@ -35,8 +35,9 @@ That writes `web/public/downloads/Everloot-<version>.zip`. Extract `Everloot/` i
 client's `Interface/AddOns/`, `/reload`, then run `/everloot status`. Login and `/reload` print one line (the
 version, how many modules are on and off, any that could not start and any paused collection); `/everloot status`
 lists every module and row count. Auction capture is on in a new
-install (`/everloot auctions off` turns it off). At the auction house, open the **Everloot** tab after
-Blizzard's tabs and click **Scan prices** (or type `/everloot scan`) for a full scan: at most one every 15 minutes, read in chunks, summarised per item,
+install (`/everloot auctions off` turns it off). At the auction house, open the **Everloot** tab and click
+**Scan prices** (or type `/everloot scan`) for a full scan. If the tab row is full, look for **Everloot** on the
+next row. Full scans run at most once every 15 minutes, read in chunks, summarised per item,
 and the last three scans per realm kept. Nothing scans without that click. The tab shows the cooldown,
 whether the last scan is saved, a **Save scan** button that reloads the UI, and a price lookup with the tooltip's lines.
 When the game gives no realm name, the scan is saved for that character and stays out of uploads. If the tab cannot be
