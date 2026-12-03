@@ -349,6 +349,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC pages bring vendor and quest information higher, put the illustrated map and coordinates in one tab, and make it easier to report a correction.
 - Site: NPC pages show available model portraits beside the name and can use approved player screenshots when enabled.
 - Site: news tables make counts and percentages easier to compare. The fishing guide puts catch rates and reported zones into tables.
+- Site: news posts have larger titles, a shorter byline and a highlighted opening summary when the post provides one.
 
 ### Fixed
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.

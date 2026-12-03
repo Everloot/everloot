@@ -16,7 +16,7 @@ const chipLabel = (tags: string[]): string | null => {
   return tag ? tagLabel(tag) : null;
 };
 
-/** The publishers a post cites, named as the post's byline names them. */
+/** The publishers a post cites. */
 function Sources({ post, className = "" }: { post: CardPost; className?: string }) {
   const names = sourceNames(post);
   return names.length > 0 ? <p data-news-sources className={`text-meta text-muted${className ? ` ${className}` : ""}`}>Source: {names.join(", ")}</p> : null;
