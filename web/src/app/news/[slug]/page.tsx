@@ -74,7 +74,7 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
 
   const wiki = loadWiki();
   const read = await readTokens(post);
-  const ctx: TextContext = { tokens: read.tokens, pages: (s) => publishedPage(wiki, s), linkable: (href) => {
+  const ctx: TextContext = { tokens: read.tokens, pages: (s) => publishedPage(wiki, s), newsTables: true, linkable: (href) => {
     const target = href.match(/^\/(?:beta\/)?news\/([^/?#]+)\/?(?:[?#].*)?$/);
     return !target || (target[1] !== post.slug && publishedPost(news, target[1], now) !== null);
   } };

@@ -29,19 +29,21 @@ hero:
 
 Each fishing catch is one loot window with one item. The 326 windows came from 8 installs, and every rate below is "confirmed" in Everloot's [drop data](/database/drops), with the 95% range in brackets. Data is as of November 30, 2026 (16:01 UTC), game build 1.60.1.71139.
 
-- [Raw Slitherskin Mackerel](/database/items/6303): 102 of 326, 31% (27–37%)
-- [Raw Rainbow Fin Albacore](/database/items/6361): 54, 17% (13–21%)
-- [Firefin Snapper](/database/items/6359): 25, 8% (5–11%)
-- [Raw Bristle Whisker Catfish](/database/items/6308): 23, 7% (5–10%)
-- [Oily Blackmouth](/database/items/6358): 23, 7% (5–10%)
-- [Raw Longjaw Mud Snapper](/database/items/6289): 21, 6% (4–10%)
-- [Raw Mithril Head Trout](/database/items/8365): 21, 6% (4–10%)
-- [Raw Brilliant Smallfish](/database/items/6291): 15, 5% (3–8%)
-- [Raw Rockscale Cod](/database/items/6362): 12, 4% (2–6%)
-- [Raw Sagefish](/database/items/21071) and [Raw Spotted Yellowtail](/database/items/4603): 7 each, 2% (1–4%)
-- [Battered Chest](/database/items/6356): 5, 1.5%
-- [Stranglekelp](/database/items/3820): 3, 0.9%
-- Everything else ([Rumsey Rum Dark](/database/items/21114) and [Rumsey Rum Light](/database/items/20709), [Oil Covered Fish](/database/items/6458), a [Small Chest](/database/items/6353), a [Dented Crate](/database/items/6351), an [Iron Bound Trunk](/database/items/21150) and a [Tightly Sealed Trunk](/database/items/20708)): 1 or 2 each
+| Item | Catches | Share | 95% range |
+| --- | --- | --- | --- |
+| [Raw Slitherskin Mackerel](/database/items/6303) | 102 of 326 | 31% | 27–37% |
+| [Raw Rainbow Fin Albacore](/database/items/6361) | 54 | 17% | 13–21% |
+| [Firefin Snapper](/database/items/6359) | 25 | 8% | 5–11% |
+| [Raw Bristle Whisker Catfish](/database/items/6308) | 23 | 7% | 5–10% |
+| [Oily Blackmouth](/database/items/6358) | 23 | 7% | 5–10% |
+| [Raw Longjaw Mud Snapper](/database/items/6289) | 21 | 6% | 4–10% |
+| [Raw Mithril Head Trout](/database/items/8365) | 21 | 6% | 4–10% |
+| [Raw Brilliant Smallfish](/database/items/6291) | 15 | 5% | 3–8% |
+| [Raw Rockscale Cod](/database/items/6362) | 12 | 4% | 2–6% |
+| [Raw Sagefish](/database/items/21071) and [Raw Spotted Yellowtail](/database/items/4603) | 7 each | 2% | 1–4% |
+| [Battered Chest](/database/items/6356) | 5 | 1.5% |  |
+| [Stranglekelp](/database/items/3820) | 3 | 0.9% |  |
+| Everything else ([Rumsey Rum Dark](/database/items/21114) and [Rumsey Rum Light](/database/items/20709), [Oil Covered Fish](/database/items/6458), a [Small Chest](/database/items/6353), a [Dented Crate](/database/items/6351), an [Iron Bound Trunk](/database/items/21150) and a [Tightly Sealed Trunk](/database/items/20708)) | 1 or 2 each |  |  |
 
 **How to read it.** These are shares of all the catches players logged, not one zone's loot table. Most fish on this list are low and mid-level catches, so higher-level fish are underrepresented. Fishing in different places gives different results, as the [Warcraft Wiki](https://warcraft.wiki.gg/wiki/Fishing) notes, so a single pool of water can look very different from this list.
 
@@ -51,11 +53,13 @@ Each fishing catch is one loot window with one item. The 326 windows came from 8
 
 The [Fishing page](/tools/professions/fishing) shows a zone once 3 or more installs report catches there. Right now that covers five zones:
 
-- [Hillsbrad Foothills](/database/zones/1424-hillsbrad-foothills) (6 installs): [Raw Longjaw Mud Snapper](/database/items/6289) and [Raw Sagefish](/database/items/21071)
-- [Orgrimmar](/database/zones/1454-orgrimmar) (4 installs): [Raw Longjaw Mud Snapper](/database/items/6289), [Raw Brilliant Smallfish](/database/items/6291), [Raw Bristle Whisker Catfish](/database/items/6308) and even [Lesser Mana Potions](/database/items/3385)
-- [Stranglethorn Vale](/database/zones/1434-stranglethorn-vale) (4 installs): [Raw Spotted Yellowtail](/database/items/4603), [Firefin Snapper](/database/items/6359) and [Raw Rockscale Cod](/database/items/6362)
-- [The Barrens](/database/zones/1413-the-barrens) (4 installs): [Deviate Fish](/database/items/6522) and [Tightly Sealed Trunks](/database/items/20708)
-- [Stonetalon Mountains](/database/zones/1442-stonetalon-mountains) (3 installs): [Raw Bristle Whisker Catfish](/database/items/6308) and [Firefin Snapper](/database/items/6359)
+| Zone | Installs | What was caught |
+| --- | --- | --- |
+| [Hillsbrad Foothills](/database/zones/1424-hillsbrad-foothills) | 6 | [Raw Longjaw Mud Snapper](/database/items/6289) and [Raw Sagefish](/database/items/21071) |
+| [Orgrimmar](/database/zones/1454-orgrimmar) | 4 | [Raw Longjaw Mud Snapper](/database/items/6289), [Raw Brilliant Smallfish](/database/items/6291), [Raw Bristle Whisker Catfish](/database/items/6308) and even [Lesser Mana Potions](/database/items/3385) |
+| [Stranglethorn Vale](/database/zones/1434-stranglethorn-vale) | 4 | [Raw Spotted Yellowtail](/database/items/4603), [Firefin Snapper](/database/items/6359) and [Raw Rockscale Cod](/database/items/6362) |
+| [The Barrens](/database/zones/1413-the-barrens) | 4 | [Deviate Fish](/database/items/6522) and [Tightly Sealed Trunks](/database/items/20708) |
+| [Stonetalon Mountains](/database/zones/1442-stonetalon-mountains) | 3 | [Raw Bristle Whisker Catfish](/database/items/6308) and [Firefin Snapper](/database/items/6359) |
 
 If you want Sagefish for cooking, Hillsbrad is the zone with the most agreement so far. For Rockscale Cod and Yellowtail, Stranglethorn is where players are finding them.
 
