@@ -7,7 +7,7 @@ local E = Everloot
 -- The game passes the folder name as the first argument of each file; a folder extracted as Everloot-0.3.20 is still this addon.
 local addonName = ... or "Everloot"
 
-E.VERSION = "0.3.35"
+E.VERSION = "0.3.36"
 E.MAX_ROWS_PER_KIND = 2000
 -- Boss pull timing, dungeon and raid runs, and pull summaries (docs/design/specs/2026-11-02-pull-and-run-records-design.md).
 -- Off in every build made from this file, nightlies included: openworld.lua then writes encounter rows as before,
@@ -540,6 +540,8 @@ SlashCmdList["EVERLOOT"] = function(msg)
   if item and E.PriceCommand and msg:lower():match("^%s*price%f[%s%z]") then return E.PriceCommand(item) end
   local where = type(msg) == "string" and msg:match("^%s*[Ww][Hh][Ee][Rr][Ee]%s*(.-)%s*$")
   if where and msg:lower():match("^%s*where%f[%s%z]") then return E.WhereCommand(where) end
+  local range = type(msg) == "string" and msg:match("^%s*[Rr][Aa][Nn][Gg][Ee]%f[%s%z]%s*(.-)%s*$")
+  if range and E.TargetRange then return E.TargetRange.Command(range) end
   local workspace = type(msg) == "string" and msg:lower():match("^%s*planner%f[%s%z]%s*(.-)%s*$")
   if workspace and E.Planner then return E.Planner.Open(workspace) end
   msg = msg and msg:lower():gsub("^%s+", "") or ""
