@@ -87,7 +87,7 @@ const PAGES: [string, () => Promise<ReactNode>][] = [
   ["instance", () => InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) })],
 ];
 
-test.each(PAGES)("the %s page fills the entity template's slots in its one order", async (_, page) => {
+test.each(PAGES)("the %s page fills the entity template's slots in its one order", async (name, page) => {
   const html = renderToStaticMarkup(await page());
   const slots = [...html.matchAll(/data-slot="([a-z]+)"/g)].map((m) => m[1]);
   // Every page has a header, a top band or side column, and the open-data row, which is last.
@@ -98,7 +98,8 @@ test.each(PAGES)("the %s page fills the entity template's slots in its one order
   expect(slots).toEqual(ENTITY_SLOTS.filter((slot) => slots.includes(slot)));
   const footer = html.slice(html.indexOf('data-slot="footer"'));
   expect(footer).toContain("Copy for AI");
-  expect(footer).toContain("Report wrong data");
+  if (name === "NPC") expect(html.split("</header>")[0]).toContain("Report a correction");
+  else expect(footer).toContain("Report wrong data");
 });
 
 test("facts nobody has reported fold into one Not yet reported row with a single meter", () => {

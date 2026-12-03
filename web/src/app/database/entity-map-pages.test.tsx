@@ -59,7 +59,7 @@ const PAGES: [string, () => Promise<ReactNode>, string][] = [
 ];
 const mapSlot = (html: string) => html.split('data-slot="map"')[1]?.split('data-slot="main"')[0] ?? "";
 
-test.each(PAGES)("the %s page shows its agreed position on the zone's map, before the tabs", async (_, page, kind) => {
+test.each(PAGES.filter(([name]) => name !== "NPC"))("the %s page shows its agreed position on the zone's map, before the tabs", async (_, page, kind) => {
   const html = renderToStaticMarkup(await page());
   expect(html).toContain('data-slot="map"');
   expect(html.indexOf('data-slot="map"')).toBeLessThan(html.indexOf('data-slot="main"'));
@@ -70,12 +70,14 @@ test.each(PAGES)("the %s page shows its agreed position on the zone's map, befor
   expect(map).toContain("Open on the world map");
 });
 
-test("the NPC page keeps its pin table, the accessible version of the map", async () => {
+test("the NPC page keeps the illustrated map and its accessible pin table in the same tab", async () => {
   const html = renderToStaticMarkup(await NpcPage(id("1")));
-  expect(html).toContain("Where Guard Thomas stands");
-  // The map slot replaces the top band's thumbnail of the same zone.
-  expect(html).not.toContain("data-map-thumb");
-  expect(mapSlot(html)).toContain('href="/map?zone=1429&amp;x=40&amp;y=60"');
+  expect(html).not.toContain('data-slot="map"');
+  const map = html.split('data-tab-panel="map"')[1]?.split('role="tabpanel"')[0];
+  expect(map).toContain('src="https://a.test/maps/1429.webp"');
+  expect(map).toContain('data-mark="npc" data-agreed="true"');
+  expect(map).toContain("Where Guard Thomas stands");
+  expect(map).toContain('href="/map?zone=1429&amp;x=40&amp;y=60"');
 });
 
 test.each(PAGES)("the %s page has no map without map art", async (_, page) => {

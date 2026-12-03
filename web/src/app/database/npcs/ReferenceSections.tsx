@@ -17,17 +17,28 @@ function Entries({ id, title, children }: { id: string; title: string; children:
 
 export function NpcReferenceSections({ references, item }: { references: NpcReferences; item: (id: number) => ReactNode }) {
   const { guides, outfit, sounds, videos, sources } = references;
+  const links = [
+    ...(guides ?? []).map((entry) => ({ ...entry, label: "Guide", anchor: "guides" })),
+    ...(videos ?? []).map((entry) => ({ ...entry, label: "Video", anchor: "videos" })),
+    ...(sources ?? []).map((entry) => ({ ...entry, label: "Reference", anchor: "references", publisher: null })),
+  ];
   return (
     <>
-      {guides && guides.length > 0 && (
-        <Entries id="guides" title="Related guides">
-          {guides.map((guide) => (
-            <li key={guide.href}>
-              <Link href={guide.href} prefetch={false} className={LINK}>{guide.title}</Link>
-              <p className="mt-1 text-meta text-muted">{guide.publisher}</p>
+      {links.length > 0 && (
+        <section aria-labelledby="npc-related">
+          <SectionHeading id="npc-related" size="data">Related</SectionHeading>
+          <ul className="divide-y divide-line border-y border-line">
+          {links.map((entry, i) => (
+            <li key={`${entry.anchor}-${entry.href}`} id={i === 0 || links[i - 1].anchor !== entry.anchor ? entry.anchor : undefined} className="grid scroll-mt-24 grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-x-2 py-2 text-meta">
+              <span className="text-muted">{entry.label}</span>
+              <div>
+                <Link href={entry.href} prefetch={false} className={LINK}>{entry.title}</Link>
+                {entry.publisher && <span className="ml-2 text-muted">{entry.publisher}</span>}
+              </div>
             </li>
           ))}
-        </Entries>
+          </ul>
+        </section>
       )}
       {outfit && outfit.length > 0 && (
         <Entries id="outfit" title="Outfit">
@@ -50,21 +61,6 @@ export function NpcReferenceSections({ references, item }: { references: NpcRefe
               </audio>
             </li>
           ))}
-        </Entries>
-      )}
-      {videos && videos.length > 0 && (
-        <Entries id="videos" title="Videos">
-          {videos.map((video) => (
-            <li key={video.href}>
-              <a className={LINK} href={video.href}>{video.title}</a>
-              <p className="mt-1 text-meta text-muted">{video.publisher}</p>
-            </li>
-          ))}
-        </Entries>
-      )}
-      {sources && sources.length > 0 && (
-        <Entries id="references" title="External references">
-          {sources.map((source) => <li key={source.href}><a className={LINK} href={source.href}>{source.title}</a></li>)}
         </Entries>
       )}
     </>

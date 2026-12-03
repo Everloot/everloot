@@ -31,13 +31,31 @@ const otherPrices = (o: GoodsRow): ReactNode => o.otherPrices.length > 0 && (
 
 const stock = (o: VendorOffer): ReactNode => o.limitedStock !== null ? <>stock <span className="font-mono tabular-nums">{o.limitedStock}</span></> : stockLabel(o);
 
-export function VendorGoods({ title, offers, tips, items, evidence }: {
+export function VendorGoods({ title, offers, tips, items, evidence, compact = false }: {
   title: string; offers: VendorOffer[];
   tips: Map<number, NonNullable<ComponentProps<typeof ItemTip>["tip"]>>; items: Map<number, string>;
   evidence?: (offer: VendorOffer) => ReactNode;
+  compact?: boolean;
 }) {
   const rows = goodsRows(offers);
+  const reports = new Map(rows.map((row) => [row.itemId, evidence?.(row)]));
+  const repeated = new Map<string, number>();
+  if (compact) for (const report of reports.values()) {
+    if (typeof report === "string" && report) repeated.set(report, (repeated.get(report) ?? 0) + 1);
+  }
+  const [commonEvidence, reportCount] = [...repeated].sort((a, b) => b[1] - a[1]).find(([, count]) => count > 1) ?? [null, 0];
+  const unlimited = (row: GoodsRow) => row.unlimited && row.limitedStock === null;
+  const unlimitedCount = compact ? rows.filter(unlimited).length : 0;
+  const commonStock = unlimitedCount > 1;
+  const rowStock = (row: GoodsRow) => commonStock && unlimited(row) ? null : stock(row);
+  const rowEvidence = (row: GoodsRow) => commonEvidence && reports.get(row.itemId) === commonEvidence ? null : reports.get(row.itemId);
   return (
+    <>
+    {(commonStock || commonEvidence) && <p className="py-1 text-meta text-muted">
+      {commonStock && (unlimitedCount === rows.length ? "All listed stock is unlimited." : "Stock is unlimited unless noted.")}
+      {commonStock && commonEvidence && " "}
+      {commonEvidence && (reportCount === rows.length ? commonEvidence : `Unless noted: ${commonEvidence}`)}
+    </p>}
     <DataTable
       dense
       caption={`What ${title} sells`}
@@ -46,16 +64,21 @@ export function VendorGoods({ title, offers, tips, items, evidence }: {
         // As the vendor window prints a price: a zero coin is left out ("1s", not "1s 0c").
         { key: "price", header: "Price", numeric: true, cell: (o: GoodsRow) => <><Coins copper={o.priceCopper} />{otherPrices(o)}</> },
         // Words in the text face; only a stock count is a figure.
-        { key: "stock", header: "Stock", nowrap: true, cell: (o: GoodsRow) => stock(o) },
-        ...(evidence ? [{ key: "reported", header: "Reported", cell: evidence }] : [
+        ...(!(commonStock && unlimitedCount === rows.length) ? [{ key: "stock", header: "Stock", nowrap: true, cell: rowStock }] : []),
+        ...(evidence ? reportCount === rows.length ? [] : [{ key: "reported", header: "Reported", cell: rowEvidence }] : [
           { key: "installs", header: "Installs", numeric: true, cell: (o: GoodsRow) => o.reporters },
         ]),
       ]}
       // On a phone the item carries the row: price, stock and the evidence fold into its second line, so the evidence
       // column never squeezes to one word a line.
-      meta={(o) => <>{<Coins copper={o.priceCopper} />} · {stock(o)} · {evidence ? evidence(o) : `${o.reporters} installs`}{otherPrices(o)}</>}
+      meta={(o) => {
+        const stockNote = rowStock(o);
+        const report = evidence ? rowEvidence(o) : `${o.reporters} installs`;
+        return <><Coins copper={o.priceCopper} />{stockNote && <> · {stockNote}</>}{report && <> · {report}</>}{otherPrices(o)}</>;
+      }}
       rows={rows}
       rowKey={(o) => `${o.itemId}-${o.priceCopper}`}
     />
+    </>
   );
 }
