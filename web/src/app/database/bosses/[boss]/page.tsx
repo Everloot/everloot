@@ -220,7 +220,7 @@ export default async function BossPage(props: Props) {
         <div className="space-y-6">
           <Disclosure as="h2" summary="How this is counted">
             <p>The name, the instance and the order are the game files&apos; encounter list (DungeonEncounter), unconfirmed until 3 installs report the boss. The files of this build carry no encounter journal, so no abilities are listed.</p>
-            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together. The game does not say which creature a boss is, so the creature must be on the encounter&apos;s candidate list (kept in the repository, each entry with its source), and 3 installs must loot it first within two minutes of their own kill.</p>
+            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together. When 3 installs report which creature the encounter lists, that creature is used. Otherwise an install&apos;s kill counts for a creature only when it is on the encounter&apos;s candidate list (kept in the repository, each entry with its source) and is the first creature on that list the install loots inside the instance, with items, within two minutes of its own kill; 3 installs must agree, and no install may have a creature report for the encounter still pending.</p>
             <p>Loot: the loot table of that creature, the same rows its NPC page shows. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
           </Disclosure>
           <Tabs label={`${title}: sections`} tabs={tabs} />

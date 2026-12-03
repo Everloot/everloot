@@ -25,7 +25,7 @@ test("every encounter in the candidate list is in the game files' encounters, on
 });
 
 test("the list cannot shrink without this count changing, and keeps the bosses the readback relies on", () => {
-  expect(bossCreatures.encounters.length).toBe(242);
+  expect(bossCreatures.encounters.length).toBe(235);
   expect(BOSS_CANDIDATES.get("249|1084")).toEqual([10184]); // Onyxia
   expect(BOSS_CANDIDATES.get("389|2732")).toEqual([11517]); // Oggleflint, Ragefire Chasm
   expect(BOSS_CANDIDATES.get("36|2747")).toEqual([639]); // Edwin VanCleef, Deadmines

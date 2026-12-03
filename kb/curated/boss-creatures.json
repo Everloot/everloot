@@ -13,6 +13,10 @@
   "Forever's own dungeons (DBM-Party-Forever) register no creature ids; left out until a source names them.",
   "The Molten Core (3018) is the whole-raid encounter, not one boss."
  ],
+ "repeats": [
+  "Six creatures are listed for two Blackfathom Deeps encounters each, the classic id and Forever's: 4887 (2761, 2916), 4831 (2762, 2915), 6243 (2763, 2914), 4830 (2765, 2912), 4832 (2766, 2911), 4829 (2767, 2910). The source marks the second id \"is Forever\". Each pair is one fight in two versions of the dungeon; when an install's kill rows carry both ids at the same second, a window abstains (bossTimingTies), and a creature that would tie to both ties to neither.",
+  "Seven Sunken Temple creatures were listed twice, under 486-493 and 3583-3589. The source marks 3583-3589 \"TODO: Verify\" (possibly a Forever version of the Season of Discovery raid), so those seven are in uncovered; each creature now has one encounter."
+ ],
  "uncovered": [
   "13|3078 Rahuz",
   "48|2913 Lorgus Jett",
@@ -112,7 +116,14 @@
   "3065|3493 Faldrim Anvilmar",
   "3065|3495 Infurnus",
   "3065|3494 Plunder",
-  "3065|3496 Durgen Dirgehammer"
+  "3065|3496 Durgen Dirgehammer",
+  "109|3583 Avatar of Hakkar: encounter id unverified for Forever in the source",
+  "109|3584 Shade of Eranikus: encounter id unverified for Forever in the source",
+  "109|3585 Hazzas: encounter id unverified for Forever in the source",
+  "109|3586 Morphaz: encounter id unverified for Forever in the source",
+  "109|3587 Weaver: encounter id unverified for Forever in the source",
+  "109|3588 Dreamscythe: encounter id unverified for Forever in the source",
+  "109|3589 Jammal'an the Prophet: encounter id unverified for Forever in the source"
  ],
  "encounters": [
   {
@@ -590,55 +601,6 @@
    "name": "Atal'alarion",
    "npcIds": [8580],
    "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Atalalarion.lua"
-  },
-  {
-   "instanceMapId": 109,
-   "encounterId": 3583,
-   "name": "Avatar of Hakkar",
-   "npcIds": [8443],
-   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/AvatarofHakkar.lua"
-  },
-  {
-   "instanceMapId": 109,
-   "encounterId": 3584,
-   "name": "Shade of Eranikus",
-   "npcIds": [5709],
-   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/ShadeofEranikus.lua"
-  },
-  {
-   "instanceMapId": 109,
-   "encounterId": 3585,
-   "name": "Hazzas",
-   "npcIds": [5722],
-   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Hazzas.lua"
-  },
-  {
-   "instanceMapId": 109,
-   "encounterId": 3586,
-   "name": "Morphaz",
-   "npcIds": [5719],
-   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Morphaz.lua"
-  },
-  {
-   "instanceMapId": 109,
-   "encounterId": 3587,
-   "name": "Weaver",
-   "npcIds": [5720],
-   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Weaver.lua"
-  },
-  {
-   "instanceMapId": 109,
-   "encounterId": 3588,
-   "name": "Dreamscythe",
-   "npcIds": [5721],
-   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Dreamscythe.lua"
-  },
-  {
-   "instanceMapId": 109,
-   "encounterId": 3589,
-   "name": "Jammal'an the Prophet",
-   "npcIds": [5710],
-   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/JammalantheProphet.lua"
   },
   {
    "instanceMapId": 129,

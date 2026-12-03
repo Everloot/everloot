@@ -31,13 +31,13 @@ import { uploadStore, type Corpus, type R2Config } from "./upload-store";
 
 export const AGGREGATES_KEY = "snapshots/aggregates.json";
 /** The set's shape in the file's stamp. Change it when the set gains a table, so the next cron rewrites the file. */
-export const AGGREGATES_REVISION = "timing-ties-3";
+export const AGGREGATES_REVISION = "timing-ties-4";
 /**
  * The stamp of a file that still holds the NPC sightings, written when the NPC facts could not be: its own stamp, so the
  * next run, with the facts written, rewrites the file without them. Change it with AGGREGATES_REVISION, so a file kept
  * with the sightings is rewritten when the set gains a table too.
  */
-const WITH_NPC_ROWS_REVISION = "timing-ties-3-npcs";
+const WITH_NPC_ROWS_REVISION = "timing-ties-4-npcs";
 /** How long one server instance keeps the file before asking for it again: the cron rewrites it at most every 10 minutes. */
 const KEEP_MS = 5 * 60_000;
 /** A missing or unreadable file is asked for again after a minute, not after the full KEEP_MS. */

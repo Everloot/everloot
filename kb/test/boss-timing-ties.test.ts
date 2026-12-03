@@ -85,9 +85,32 @@ describe("bossTimingTies: the reviewers' inputs", () => {
     expect(tiesOf(records)).toEqual([]);
     // Nor does a window on another encounter's boss: 11517 is Oggleflint's, not VanCleef's.
     expect(tiesOf(three.flatMap((id) => [encounter(id, vanCleef), loot(id, BOSS, 100)]))).toEqual([]);
-    // A window with a map or position on the listed boss still counts: the list decides, not the position.
-    expect(tiesOf(three.flatMap((id) => [encounter(id, vanCleef), loot(id, 639, 30, { mapId: 1581, x: 40, y: 50 })])))
+    // Without a map or position, the listed boss counts.
+    expect(tiesOf(three.flatMap((id) => [encounter(id, vanCleef), loot(id, 639, 30)])))
       .toEqual([{ instanceMapId: 36, encounterId: 2747, npcId: 639, installs: 3 }]);
+  });
+
+  test("outdoor windows never vote, even on a listed creature: a map or position means the addon was outdoors", () => {
+    const onyxia = { encounterId: 1084, name: "Onyxia", instanceMapId: 249, size: 40 };
+    const at = (extra: object) => three.flatMap((id) => [encounter(id, onyxia), loot(id, 10184, 10, extra)]);
+    expect(tiesOf(at({ mapId: 1414, x: 52.1, y: 76.3 }))).toEqual([]);
+    expect(tiesOf(at({ mapId: 1414 }))).toEqual([]);
+    expect(tiesOf(at({ x: 52.1 }))).toEqual([]);
+    expect(tiesOf(at({ y: 76.3 }))).toEqual([]);
+    expect(tiesOf(at({}))).toEqual([{ instanceMapId: 249, encounterId: 1084, npcId: 10184, installs: 3 }]);
+  });
+
+  test("one fight under two encounter ids at the same second: the window abstains, whatever the input order", () => {
+    // Ghamoo-ra 4887 is listed for 48/2761 and 48/2916 (the classic and Forever ids of one fight).
+    const classic = { encounterId: 2761, name: "Ghamoo-ra", instanceMapId: 48 };
+    const forever = { encounterId: 2916, name: "Ghamoo-ra", instanceMapId: 48 };
+    const records = three.flatMap((id) => [encounter(id, classic), encounter(id, forever), loot(id, 4887, 10)]);
+    expect(tiesOf(records)).toEqual([]);
+    const reversed = three.flatMap((id) => [encounter(id, forever), encounter(id, classic), loot(id, 4887, 10)]);
+    expect(tiesOf(reversed)).toEqual([]);
+    // With only the Forever id reported, the window has one kill and votes.
+    expect(tiesOf(three.flatMap((id) => [encounter(id, forever), loot(id, 4887, 10)])))
+      .toEqual([{ instanceMapId: 48, encounterId: 2916, npcId: 4887, installs: 3 }]);
   });
 
   test("same second: a trash window beside the boss's no longer matters; two listed creatures in the first second abstain", () => {
