@@ -293,6 +293,18 @@ local function showDetails(panel)
   elseif row.missing then
     GameTooltip:AddLine("Finished item: no price" .. U.CraftMissingNote(row.priceSource, row.missing), 1, 1, 1, true)
   end
+  local crafts = panel.planning.count or 1
+  if E:MarketHouse() and row.cost and row.output and row.output.minimum == row.output.maximum then
+    local floor = E.Crafting.SaleFloor(row.cost * crafts, row.output.minimum * crafts, row.cut)
+    if floor then
+      local line = "AH break-even for " .. plural(crafts, "craft") .. " (buy all): " .. U.Money(floor) .. " each before deposit risk"
+      if row.value and row.value < floor then
+        local age = row.oldQuote and "old quote" or ((not row.observed or row.unknownAge) and "quote age unknown" or "current quote")
+        line = line .. " · " .. age .. " is " .. U.Money(floor - row.value) .. " below"
+      end
+      GameTooltip:AddLine(line, 1, 1, 1, true)
+    end
+  end
   -- Both destinations per craft; the selected one drives the summary, the row tags and the list's order.
   GameTooltip:AddLine(U.CraftComparison(row, "ah"), 1, 1, 1, true)
   GameTooltip:AddLine(U.CraftComparison(row, "vendor"), 1, 1, 1, true)

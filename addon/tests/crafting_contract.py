@@ -35,6 +35,14 @@ function Everloot:PriceFile(realm) return { status = 'ready', house = 'Alliance'
 lua.execute("""
 local E, U = Everloot, Everloot.Window
 local C = E.Crafting
+for _, case in ipairs({ { 1, 5, 3942 }, { 2, 5, 1971 }, { 1, 15, 4405 } }) do
+  local count, cut, price = unpack(case)
+  assert(C.SaleFloor(3744, count, cut) == price)
+  assert(math.floor((price - 1) * count * (100 - cut) / 100) < 3744)
+  assert(math.floor(price * count * (100 - cut) / 100) >= 3744)
+end
+assert(not C.SaleFloor(nil, 1, 5) and not C.SaleFloor(0, 1, 5))
+assert(not C.SaleFloor(3744, 1.5, 5) and not C.SaleFloor(3744, 1, nil))
 assert(type(C) == 'table' and type(C.Context) == 'function' and type(C.Evaluate) == 'function',
   'Everloot.Crafting.Context and Evaluate exist')
 local fish = { id = 7751, key = 'Cooking|7751', name = 'Brilliant Smallfish', product = 4, live = true,

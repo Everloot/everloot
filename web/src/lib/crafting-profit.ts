@@ -619,6 +619,13 @@ export function planSale(estimate: CraftEstimate, crafts: number, cost: number |
   return { gross: s.gross, cut: s.cut, profit: cost === null ? null : s.net - cost };
 }
 
+/** Minimum gross unit listing price for a batch with a fixed output and known material cost. */
+export function saleFloor(cost: number | null, units: number, cut: number | null): number | null {
+  if (cost === null || !isUnit(cost) || !Number.isSafeInteger(cost * 100) || !isUnit(units)
+    || cut === null || !Number.isInteger(cut) || cut < 0 || cut >= 100 || !Number.isSafeInteger(units * 100)) return null;
+  return Math.ceil(cost * 100 / (units * (100 - cut)));
+}
+
 /**
  * The catalog recipes that could make a plan's materials, breadth-first from the root's reagents through every
  * producing recipe in `byItem` (any profession: catalog planning is hypothetical), within the planner's depth and
