@@ -107,12 +107,13 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
     ? [...headings, ...(post.sources.length > 0 ? [{ id: "sources", label: "Sources" }] : []), ...((related.length > 0 || body.relatedBlocks.length > 0) ? [{ id: "related", label: "Related" }] : [])]
     : [];
 
+  const separator = <span aria-hidden className="text-muted">·</span>;
   const byline = (
-    <div data-byline className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-fg-2">
-      <span>By <span data-author className="font-semibold text-fg">{post.author}</span></span>
-      <span className="inline-flex items-center gap-2"><span aria-hidden className="text-muted">·</span><time dateTime={post.published}>{longDate(post.published)}</time></span>
-      {post.updated && post.updated !== post.published && <span className="inline-flex items-center gap-2"><span aria-hidden className="text-muted">·</span><span>Updated <time dateTime={post.updated}>{longDate(post.updated)}</time></span></span>}
-      <span className="inline-flex items-center gap-2"><span aria-hidden className="text-muted">·</span><span data-reading-time>{minutes} min read</span></span>
+    <div data-byline className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-fg-2">
+      <span className="inline-flex items-baseline gap-2"><span>By <span data-author className="font-semibold text-fg">{post.author}</span></span>{separator}</span>
+      <span className="inline-flex items-baseline gap-2"><time dateTime={post.published}>{longDate(post.published)}</time>{separator}</span>
+      {post.updated && post.updated !== post.published && <span className="inline-flex items-baseline gap-2"><span>Updated <time dateTime={post.updated}>{longDate(post.updated)}</time></span>{separator}</span>}
+      <span data-reading-time>{minutes} min read</span>
       {post.sources.length > 0 && (
         <a href="#sources" data-source-badge className="rounded-control border border-line px-2 py-0.5 text-xs text-fg-2 hover:border-edge hover:text-fg">
           Sources
