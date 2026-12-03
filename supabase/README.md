@@ -47,3 +47,15 @@ connections, after applying every migration to a disposable local Postgres named
 | `migrations/` | Users, sessions, profiles, characters, suppressions, revoked guilds and tokens; uploads and waitlist, verified publication, intake quotas, MCP quota scope, usage counters, API keys and bulk-read limits; Better Auth accounts (`auth_session`, `auth_account`, `auth_verification`, `auth_rate_limit`) |
 | `tests/` | SQL tests |
 | `certs/` | The Supabase root certificate for maintenance connections |
+
+## Open source addon rankings
+
+Apply `20261201000000_open_source_addons.sql` before enabling `EVERLOOT_OPEN_SOURCE=1` on the
+site and cron Worker. The site must have verified GitHub sign-in configured. The cron Worker needs
+`CRON_SECRET`, the existing Supabase service credentials, and `GITHUB_TOKEN` with read access to public
+repositories. The hourly trigger checks for work and refreshes active Polestar scores at most every
+six hours. It also finalizes the preceding UTC month. An incomplete read leaves the prior snapshot in place.
+
+Settings users publish their GitHub credit explicitly. Score rows for people are stored only while that
+GitHub account has opted in. Unlinking or hiding credit deletes those scores, including archived seasons.
+Newly published credit appears on the player profile immediately, with ranked activity after the next refresh.

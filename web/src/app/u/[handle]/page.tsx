@@ -6,6 +6,9 @@ import { Badge, Container, DataTable, DataTitle, type Column } from "@/component
 import { publicProfile, type PublicProfile } from "@/lib/account-shell";
 import { profilesOn } from "@/lib/profiles";
 import { savedBuildsOn, shortPath } from "@/lib/saved-builds";
+import Link from "@/components/Link";
+import { scoredProjects } from "@/data/open-source-projects";
+import { activeContributionScore, publicOpenSourceCredit } from "@/lib/open-source-store";
 import { pageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +40,11 @@ export default async function PublicProfilePage({ params }: Props) {
   const profile = await load((await params).handle);
   if (!profile) notFound();
   const { characters, status } = profile;
+  const github = await publicOpenSourceCredit(profile.handle);
+  const now = new Date();
+  const highlights = github ? await Promise.all(scoredProjects.map(async (project) => ({
+    project, score: await activeContributionScore(project.id, github.github_id, now),
+  }))) : [];
   // A shared build opens at /b/<slug>, which is a 404 while EVERLOOT_SAVED_BUILDS is off.
   const builds = savedBuildsOn() ? profile.builds : null;
 
@@ -80,7 +88,21 @@ export default async function PublicProfilePage({ params }: Props) {
               empty={<p className="px-3 py-4 text-cell text-muted">No shared builds yet.</p>} />
           </section>
         )}
-        {!characters && !builds && !status && <p className="text-cell text-muted">Nothing shared here yet.</p>}
+        {github && (
+          <section aria-labelledby="open-source" className="space-y-2 text-cell">
+            <h2 id="open-source" className="font-semibold text-fg">Open source</h2>
+            <p><a className="text-fg underline underline-offset-4" href={`https://github.com/${encodeURIComponent(github.github_login)}`}>@{github.github_login}</a> · Verified GitHub</p>
+            {github.character_name && <p className="text-fg-2">{[github.character_name, github.character_realm].filter(Boolean).join(" · ")}</p>}
+            {highlights.map(({ project, score }) => score && (
+              <p key={project.id}>
+                <Link className="text-fg underline underline-offset-4" href={`/rankings/open-source?project=${project.id}`}>{project.name}</Link>
+                {" · "}{score.xp.toLocaleString("en")} XP · Level {score.level}
+                {score.badges.length > 0 && ` · ${score.badges.join(", ")}`}
+              </p>
+            ))}
+          </section>
+        )}
+        {!characters && !builds && !status && !github && <p className="text-cell text-muted">Nothing shared here yet.</p>}
       </div>
     </Container>
   );

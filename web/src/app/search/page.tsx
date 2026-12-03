@@ -9,7 +9,7 @@ import { Container, DataTable, DataTitle, Entry, EntryList, filledColumns, LinkT
 import { CLASS_TEXT, classNameOf } from "@/components/ui/class-colour";
 import { CC_BY_SA } from "@/lib/jsonld";
 import { BROWSE_HEADINGS, BROWSE_TYPES, hasTypes, loreSlug, loreSnippet, MAX_QUERY, searchLore, UNAVAILABLE, UNAVAILABLE_COPY, type BrowseSlug, type LoreType } from "@/lib/lore";
-import { HEADINGS, isResultScope, SEARCH_EXAMPLES, siteSearch, type ResultScope, type SearchGroup, type SearchResult, type SearchType } from "@/lib/site-search";
+import { findOpenSourceAddons, HEADINGS, isResultScope, SEARCH_EXAMPLES, siteSearch, type ResultScope, type SearchGroup, type SearchResult, type SearchType } from "@/lib/site-search";
 import { loadSearchShown } from "@/lib/shown-search-names";
 import { shownItemIcons } from "@/lib/item-icons";
 import { computeRollups, loadWorldFacts } from "@/lib/rollup-compute";
@@ -75,7 +75,7 @@ const listHrefFor = (type: SearchType, q: string): string | undefined => {
  */
 const KINDS: { type: SearchType; href: string }[] = [
   ...(Object.keys(LIST_OF) as ResultScope[]).map((type) => ({ type, href: LIST_OF[type] })),
-  { type: "class", href: "/classes" }, { type: "guide", href: "/wiki" }, { type: "lore", href: "/lore" }, { type: "tool", href: "/tools" }, { type: "doc", href: "/docs" },
+  { type: "class", href: "/classes" }, { type: "guide", href: "/wiki" }, { type: "lore", href: "/lore" }, { type: "tool", href: "/tools" }, { type: "doc", href: "/docs" }, { type: "addon", href: "/search?in=addon" },
 ];
 /** Four queries to try, each finding a page from the game files alone; the field's placeholder from the second. */
 const EXAMPLES = SEARCH_EXAMPLES;
@@ -140,6 +140,7 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
   // A search scoped to one type (the box's scope chips, the links this page gave out before) is that type's own
   // database list with the query applied: the full table, its sorts and its filters.
   const scope = first(params.in);
+  if (scope === "addon") return AddonResults(q);
   if (isResultScope(scope)) redirect(listHrefFor(scope, q)!);
 
   // The names the database pages show (the stored names file, else the aggregates within this render), and from the
@@ -147,7 +148,7 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
   const shown = q ? loadSearchShown() : undefined;
   // Matched on the names the database pages show, so a name a list prints is found here too.
   const groups = q ? await siteSearch(q, {
-    limit: OVERVIEW_LIMIT, names: shown!.then((s) => s.names), objects: shown!.then((s) => s.objects),
+    limit: OVERVIEW_LIMIT, includeAddons: true, names: shown!.then((s) => s.names), objects: shown!.then((s) => s.objects),
     spells: shown!.then((s) => s.spells), itemSets: shown!.then((s) => s.itemSets), vendors: shown!.then((s) => s.vendors),
   }) : null;
   // The game icon beside each item hit, where its page shows one, and the facts beside each quest and NPC hit.
@@ -170,7 +171,7 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
     ...groups.map((g) => ({
       label: g.heading,
       count: g.total,
-      href: listHrefFor(g.type, q) ?? (g.type === "lore" ? `${base}&in=lore` : `${base}#results-${g.type}`),
+      href: listHrefFor(g.type, q) ?? (g.type === "lore" || g.type === "addon" ? `${base}&in=${g.type}` : `${base}#results-${g.type}`),
       current: false,
     })),
     ...(characters ? [{ label: <>Characters<PeopleTabCount q={q} kind="characters" /></>, href: `/players?q=${encodeURIComponent(q)}`, current: false }] : []),
@@ -218,11 +219,33 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
   );
 }
 
+function AddonResults(q: string) {
+  const results = findOpenSourceAddons(q);
+  return (
+    <Container width="data">
+      <DataTitle title="Open Source Addons" />
+      <form action="/search" role="search" className="mb-6 flex max-w-lg flex-wrap items-end gap-3">
+        <input type="hidden" name="in" value="addon" />
+        <label className="grid flex-1 gap-1 text-cell">
+          Addon name
+          <input name="q" type="search" defaultValue={q} maxLength={MAX_QUERY} className="min-h-11 rounded-control border border-edge bg-panel px-3" />
+        </label>
+        <button type="submit" className="btn min-h-11">Search</button>
+      </form>
+      {results.length ? (
+        <EntryList label="Open source addon results">
+          {results.map((row) => <Entry key={row.href} as="h2" title={row.label} href={row.href}><p>{row.note}</p></Entry>)}
+        </EntryList>
+      ) : <p className="text-fg-2">No open source addons match “{q}”.</p>}
+    </Container>
+  );
+}
+
 /** One of a type, for the best-match card: "Item", "Dungeon or raid". */
 const ONE: Record<SearchType, string> = {
   class: "Class", item: "Item", npc: "NPC", vendor: "Vendor", quest: "Quest", object: "Object", spell: "Spell", achievement: "Achievement", faction: "Faction", title: "Title",
   chain: "Quest chain", "item-set": "Item set", mount: "Mount", pet: "Companion pet", currency: "Currency", holiday: "Holiday or world event", family: "Hunter pet family",
-  zone: "Zone", instance: "Dungeon or raid", boss: "Boss", guide: "Wiki page", lore: "Lore page", tool: "Tool", doc: "Docs page",
+  zone: "Zone", instance: "Dungeon or raid", boss: "Boss", guide: "Wiki page", lore: "Lore page", tool: "Tool", doc: "Docs page", addon: "Open source addon",
 };
 
 /** The hit that leads the page: the first exact name or id in the first group, unless that group is the lore archive. */

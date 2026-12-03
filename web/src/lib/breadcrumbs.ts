@@ -43,6 +43,7 @@ const NAMES: Record<string, string> = {
   "/wow-forever": "What is WoW: Forever",
   "/census": "Census",
   "/rankings": "Rankings",
+  "/rankings/open-source": "Open Source Addons",
   "/wiki": "Wiki",
   "/news": "News",
   "/lore": "Lore archive",
@@ -101,6 +102,7 @@ const NAMES: Record<string, string> = {
 
 /** The parent of a page, when it is not Home. */
 const PARENT: Record<string, string> = {
+  "/rankings/open-source": "/rankings",
   // The lists kept in this browser are part of Profile, beside the account pages.
   "/tools/builds": "/settings",
   "/tools/alts": "/settings",

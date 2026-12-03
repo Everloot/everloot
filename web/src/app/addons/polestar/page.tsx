@@ -4,12 +4,13 @@ import Link from "@/components/Link";
 import { POLESTAR } from "@/data/polestar";
 import TrackedDownload from "@/components/TrackedDownload";
 import { polestarLive } from "@/lib/polestar-github";
-import { keepBrieflyIf } from "@/lib/degraded-render";
-import EdgeDegraded from "@/components/EdgeDegraded";
 import { trailFor } from "@/lib/breadcrumbs";
-import { Container, DataTable, PageHeader, SectionHeading } from "@/components/ui";
+import { Card, Container, DataTable, Entry, EntryList, PageHeader, SectionHeading } from "@/components/ui";
+import { ContributionBoard, openSourceRankings, seasonLabel } from "../ContributionBoard";
+import { loadOpenSourceBoard } from "@/lib/open-source-store";
+import { monthKey } from "@/lib/open-source-score";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "Polestar: WoW Forever Leveling Guide Addon", description: "What Polestar is, how to install it, its commands and licence, where it needs help, and its guide packs for WoW: Forever leveling.", path: "/addons/polestar" }),
@@ -23,48 +24,77 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 type Command = (typeof POLESTAR.commands)[number];
 
 export default async function PolestarPage() {
-  const live = await polestarLive();
-  // A failed refresh throws so the cache keeps serving the last good page; only the build, which has
-  // no earlier page, renders the fallback.
-  if (!live && process.env.NEXT_PHASE !== "phase-production-build") throw new Error("GitHub unavailable: keep the last good page");
-  // That fallback is kept seconds, not the hour, so the first visit after the deploy asks GitHub again.
-  const degraded = await keepBrieflyIf(!live);
+  const season = monthKey(new Date());
+  const [live, board] = await Promise.all([polestarLive(), loadOpenSourceBoard("polestar", season)]);
   return (
-    <Container width="reading">
-      <EdgeDegraded when={degraded} />
+    <Container width="data">
       <article>
-        <PageHeader
-          trail={trailFor("/addons/polestar")!}
-          title="Polestar"
-          lede="A leveling-guide addon for WoW: Forever. It is free and open source, made by its own authors."
-        />
-        <div className="space-y-12 text-fg-2">
-          <p>
-            A guide window tells you the next step, an arrow points the way, and goals tick themselves off as you play. Its
-            1 to 60 routes come from a simulator that compares millions of complete routes from each starting zone; the
-            guides are written by hand from the route it settles on for each faction. Anyone can add guides of their own as
-            a guide pack.
-          </p>
-
-          <section aria-labelledby="install" className="space-y-3">
-            <SectionHeading id="install">Install</SectionHeading>
-            <div className="flex flex-wrap gap-3">
-              <TrackedDownload className={button} href={POLESTAR.curseforge} addon="polestar" to="curseforge">CurseForge</TrackedDownload>
-              <TrackedDownload className={button} href={POLESTAR.releases} addon="polestar" to="github">GitHub releases</TrackedDownload>
-              <a className={button} href={POLESTAR.discord}>Discord</a>
+        <div className="relative mb-8 overflow-hidden rounded-card border border-line bg-panel px-5 pt-5 sm:px-8 sm:pt-8">
+          <div className="relative z-10 max-w-3xl">
+            <PageHeader
+              trail={trailFor("/addons/polestar")!}
+              title={<span className="font-bold tracking-tight sm:text-6xl">Polestar</span>}
+              lede="Leveling routes, waypoints and community guide packs for WoW: Forever."
+              actions={
+                <>
+                  <TrackedDownload className={`${button} btn-primary`} href={POLESTAR.curseforge} addon="polestar" to="curseforge">Install Polestar</TrackedDownload>
+                  <TrackedDownload className={button} href={POLESTAR.releases} addon="polestar" to="github">GitHub releases</TrackedDownload>
+                  <Link className={button} href="/addons/polestar/packs">Guide packs</Link>
+                </>
+              }
+            />
+          </div>
+          <div className="pointer-events-none absolute right-14 top-8 hidden size-44 place-items-center rounded-full border border-edge lg:grid" aria-hidden="true">
+            <div className="grid size-32 place-items-center rounded-full border border-edge">
+              <div className="grid size-12 rotate-45 place-items-center border-2 border-accent">
+                <div className="size-4 bg-accent" />
+              </div>
             </div>
+          </div>
+          <div className="relative z-10 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line py-4 text-cell">
+            <strong className="text-fg">Latest release</strong>
             {live ? (
-              <p>Latest release <a className={link} href={live.release.url}>{live.release.tag}</a>, published {live.release.date}.</p>
-            ) : (
-              <p>Live details from GitHub are unavailable right now. The <a className={link} href={POLESTAR.releases}>releases page</a> has the newest version.</p>
-            )}
+              <>
+                <a className={link} href={live.release.url}>{live.release.tag}</a>
+                <time dateTime={live.release.date} className="text-muted">{live.release.date}</time>
+              </>
+            ) : <a className={link} href={POLESTAR.releases}>See current release on GitHub</a>}
+          </div>
+        </div>
+
+        <div className="space-y-10 text-fg-2">
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
+            <Card as="section" aria-labelledby="season">
+              <SectionHeading id="season" note={seasonLabel(season)}>Season leaderboard</SectionHeading>
+              <ContributionBoard board={board} project="Polestar" preview />
+              <Link className={`${button} mt-4`} href={`${openSourceRankings}?project=polestar`}>Open Source Addons rankings</Link>
+            </Card>
+            <Card as="section" aria-labelledby="activity">
+              <SectionHeading id="activity">Recently shipped</SectionHeading>
+              {board.state === "ready" && board.recent.length > 0 ? (
+                <EntryList label="Recent Polestar changes">
+                  {board.recent.slice(0, 4).map((change) => (
+                    <Entry key={change.number} as="h3" href={`https://github.com/fitzforge/polestar/pull/${change.number}`}
+                      title={change.title} meta={`#${change.number} · ${change.at.slice(0, 10)}`} />
+                  ))}
+                </EntryList>
+              ) : <p>See the work included in <a className={link} href={live?.release.url ?? POLESTAR.releases}>Polestar&apos;s releases</a>.</p>}
+            </Card>
+          </div>
+
+          <section aria-labelledby="install" className="max-w-3xl space-y-3">
+            <SectionHeading id="install">About and installation</SectionHeading>
             <p>
-              From a download, unzip the Polestar folders straight into the game&apos;s AddOns folder and restart the game
-              completely; a /reload does not load new addons.
+              A guide window tells you the next step, an arrow points the way, and goals tick themselves off as you play.
+              The 1 to 60 guides use routes calculated for each faction. Anyone can write and publish a guide pack.
+            </p>
+            <p>
+              Unzip the Polestar folders straight into the game&apos;s AddOns folder and restart the game completely.
+              Find support and share reports on <a className={link} href={POLESTAR.discord}>Discord</a>.
             </p>
           </section>
 
-          <section aria-labelledby="commands" className="space-y-3">
+          <section aria-labelledby="commands" className="max-w-3xl space-y-3">
             <SectionHeading id="commands">Commands</SectionHeading>
             <DataTable<Command>
               caption="Polestar slash commands"

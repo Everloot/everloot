@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { headers } from "next/headers";
 import Link from "@/components/Link";
 import { redirect } from "next/navigation";
@@ -22,6 +23,8 @@ import { signInPath } from "@/lib/auth/return-to";
 import { characterLinksOn } from "@/lib/character-links";
 import { guardOn } from "@/lib/data-guard";
 import { playerPagesOn } from "@/lib/player-pages";
+import { openSourceOn } from "@/lib/open-source-store";
+import OpenSourceCredit from "./OpenSourceCredit";
 import { profilesOn } from "@/lib/profiles";
 import { savedBuildsOn } from "@/lib/saved-builds";
 import { getUser } from "@/lib/supabase/server";
@@ -138,7 +141,7 @@ function Characters({ shell, buildsEnabled }: { shell: AccountShell; buildsEnabl
  * /account sends here and keeps its fragments. Settings hides controls for off features, retains their old link
  * targets, and reports unavailable data where the user would otherwise expect to see it.
  */
-export default async function SettingsPage({ searchParams }: { searchParams?: Promise<{ linkError?: string | string[] }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams?: Promise<{ linkError?: string | string[]; openSource?: string }> }) {
   let account;
   try {
     const user = await getUser();
@@ -159,7 +162,8 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
   const keysOn = guardOn();
   const availableLogins: (SocialProvider | "battlenet")[] = authV2Enabled()
     ? [...(signInMethods().battlenet ? ["battlenet" as const] : []), ...configuredSocialProviders()] : [];
-  const linkError = (await searchParams)?.linkError === "1";
+  const query = await searchParams;
+  const linkError = query?.linkError === "1";
   // The overview and the profile are read side by side; when one fails, its parts say so and the rest still works.
   const [overviewRead, profileRead] = await Promise.allSettled([
     loadOverview(user),
@@ -168,6 +172,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
   const overview: AccountOverview | null = overviewRead.status === "fulfilled" ? overviewRead.value : null;
   const loaded = profileRead.status === "fulfilled" ? profileRead.value : null;
   const profileFailed = profiles && !loaded;
+  const showOpenSource = profiles && openSourceOn();
   const kept = [
     "your sign-in details",
     keysOn && "your API keys, with when each was last used and a daily count of their requests",
@@ -182,6 +187,9 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
         meta={loaded ? (loaded.shell.handle ? `@${loaded.shell.handle}` : "No handle yet") : undefined}
         lede="Manage your profile, character sync, and connections." />
       <nav aria-label="Settings sections" className="mb-6 flex flex-wrap gap-x-1 rounded-card border border-line bg-panel p-1.5 text-sm">
+        {showOpenSource && (
+          <a href="#open-source" className="inline-flex min-h-11 items-center rounded-control px-3 text-fg-2 hover:bg-canvas hover:text-accent">Open source</a>
+        )}
         {SECTIONS.filter((s) => s.id !== "keys" || keysOn).map((s) => (
           <a key={s.id} href={`#${s.id}`} className="inline-flex min-h-11 items-center rounded-control px-3 text-fg-2 hover:bg-canvas hover:text-accent">{s.label}</a>
         ))}
@@ -222,6 +230,17 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
             {methods.includes("credential") && <p className="text-sm"><Link href="/reset-password" className={link}>Change your password</Link></p>}
           </div>
         </section>
+
+        {showOpenSource && (
+          <section id="open-source" aria-labelledby="open-source-heading" className={section} tabIndex={-1}>
+            <h2 id="open-source-heading" className={heading}>Open source</h2>
+            {loaded ? (
+              <Suspense fallback={<p className="text-cell text-muted">Loading GitHub credit settings…</p>}>
+                <OpenSourceCredit userId={user.id} publicProfile={loaded.profile.publicProfile} showCharacters={loaded.profile.showCharacters} result={query?.openSource} />
+              </Suspense>
+            ) : <ReadFailure message="GitHub credit settings are temporarily unavailable." label="Retry open source settings" anchor="open-source" />}
+          </section>
+        )}
 
         <section id="characters" aria-labelledby="characters-heading" className={section} tabIndex={-1}>
           <h2 id="characters-heading" className={heading}>Characters &amp; sync</h2>

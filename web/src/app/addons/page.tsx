@@ -3,6 +3,8 @@ import Link from "@/components/Link";
 import { pageMetadata } from "@/lib/seo";
 import { trailFor } from "@/lib/breadcrumbs";
 import { approvedAddon } from "@/data/addon-repos";
+import { projectHref } from "@/data/open-source-projects";
+import { openSourceRankings } from "./ContributionBoard";
 import { loadEcosystem, staleNote, starGainLabel } from "@/lib/ecosystem";
 import {
   boardHref, boardQuery, boardRows, changeSince, initials, sortBoard, TAG_LABEL,
@@ -21,19 +23,6 @@ const dash = <span className="text-muted">—</span>;
 const day = (iso: string) => iso.slice(0, 10);
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-/** Pages on this site for a project; the rest get the install profile when one exists. */
-const OWN_PAGE: Record<string, string> = { everloot: "/addon", polestar: "/addons/polestar" };
-
-function sitePage(row: BoardRow): string | null {
-  const own = OWN_PAGE[row.project.id];
-  if (own) return own;
-  const name = row.project.addonNames[0];
-  if (!name) return null;
-  // Only an owner-approved folder has a page; the link uses the owner's spelling.
-  const approved = approvedAddon(name);
-  return approved ? `/addons/${encodeURIComponent(approved.name)}` : null;
-}
 
 /** The ranking views, as OpenRouter lists its rankings: each one a sort of the same board. */
 const RANKINGS: { sort: BoardSort; desc: boolean; label: string }[] = [
@@ -90,7 +79,7 @@ function columns(q: BoardQuery, showChange: boolean, showInstalls: boolean): Col
 function AddonCard({ row, showChange, showInstalls }: { row: BoardRow; showChange: boolean; showInstalls: boolean }) {
   const p = row.project;
   const source = p.addonNames[0] ? approvedAddon(p.addonNames[0])?.source : undefined;
-  const page = sitePage(row);
+  const page = projectHref(p.id);
   const tags = [p.kind === "addon" ? "Addon" : "Tool", ...p.badges.map((b) => TAG_LABEL[b]).filter((t): t is string => Boolean(t))];
   const facts: [string, React.ReactNode][] = [
     ["Stars", row.stars === null ? dash : <>{row.stars}{showChange && row.change !== null && <span className={`ml-1 ${row.change > 0 ? "text-accent" : "text-muted"}`}>{signed(row.change)}</span>}</>],
@@ -151,10 +140,22 @@ export default async function AddonsPage(props: { searchParams?: Promise<Search>
         <PageHeader
           trail={trailFor("/addons")!}
           title="Addons"
-          lede="Addons and tools made for WoW: Forever, ranked by GitHub stars."
+          lede="Discover addons, guide packs and open source tools for WoW: Forever."
           meta={<span className="font-mono text-xs">{plural(all.length, "project", "projects")}{view.refreshedAt && ` · updated ${day(view.refreshedAt)} ${view.refreshedAt.slice(11, 16)} UTC`}{stale && ` · ${stale}`}</span>}
         />
 
+        <Card as="section" aria-labelledby="featured-addon" className="mb-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 id="featured-addon" className="text-h2 font-semibold text-fg">Polestar</h2>
+              <p className="mt-1 text-cell text-fg-2">Leveling routes, waypoint navigation and community guide packs.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link className="btn btn-primary min-h-11" href="/addons/polestar">Explore Polestar</Link>
+              <Link className="btn min-h-11" href={openSourceRankings}>Open Source Addons rankings</Link>
+            </div>
+          </div>
+        </Card>
         <div className="grid gap-4 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-6">
           <nav aria-label="Rankings" className="min-w-0">
             <h2 className="mb-1 text-th text-muted">Rank by</h2>

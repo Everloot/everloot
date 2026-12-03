@@ -546,3 +546,13 @@ test("the queries the empty search page suggests each find an exact page from th
     expect(groups[0]?.results[0]?.exact, q).toBe(true);
   }
 });
+
+test("open source addon discovery uses the canonical project page in website results and suggestions", async () => {
+  const { findOpenSourceAddons, siteSearch, suggest } = await import("./site-search");
+  expect(findOpenSourceAddons("polestar")).toEqual([expect.objectContaining({ label: "Polestar", href: "/addons/polestar" })]);
+  expect((await siteSearch("Polestar", { includeAddons: true })).find((group) => group.type === "addon")?.results)
+    .toEqual([expect.objectContaining({ label: "Polestar", href: "/addons/polestar", exact: true })]);
+  expect((await siteSearch("Polestar")).some((group) => group.type === "addon")).toBe(false);
+  expect(await suggest("polestar", undefined, mocks.names, { tolerant: true }))
+    .toContainEqual(expect.objectContaining({ type: "addon", href: "/addons/polestar" }));
+});

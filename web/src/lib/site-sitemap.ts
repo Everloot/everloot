@@ -28,6 +28,7 @@ import { loadNews, newsSitemapPaths } from "@/lib/news";
 import { wikiSitemapPaths } from "@/lib/wiki";
 import { LEGACY_PERKS } from "@/data/game-data/legacy-perks";
 import { CLIENT_PROFESSIONS, professionHref, RECIPES_EXTRACTED_AT } from "@/lib/professions";
+import { ecosystemProjects, projectHref } from "@/data/open-source-projects";
 import { approvedAddonNames } from "@/data/addon-repos";
 
 const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://everloot.app";
@@ -99,7 +100,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap | null> {
   const professionRoutes = CLIENT_PROFESSIONS.map((p) => professionHref(p.slug));
   const toolRoutes = tools.filter((tool) => !tool.private && !tool.hidden && tool.status !== "coming-soon").map(toolHref)
     .filter((path) => path !== "/rankings" || hubIndexable(rankings.weeks));
-  const paths = [...new Set([...staticRoutes, ...addonRoutes, ...rankingRoutes, ...talentRoutes, ...professionRoutes, ...classRoutes, ...chooserRoutes, ...itemRoutes, ...zoneRoutes, ...coverageRoutes, ...instanceRoutes, ...catalogRoutes, ...collectibleRoutes, ...eventRoutes, ...toolRoutes, ...allDocsPages().map((page) => page.href)])];
+  const paths = [...new Set([...staticRoutes, ...addonRoutes, ...ecosystemProjects.map(({ id }) => projectHref(id)), ...rankingRoutes, ...talentRoutes, ...professionRoutes, ...classRoutes, ...chooserRoutes, ...itemRoutes, ...zoneRoutes, ...coverageRoutes, ...instanceRoutes, ...catalogRoutes, ...collectibleRoutes, ...eventRoutes, ...toolRoutes, ...allDocsPages().map((page) => page.href)])];
 
   const timeline = await loadTimeline();
   const newestChange = timeline[0]?.at;
