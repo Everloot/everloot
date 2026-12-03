@@ -89,6 +89,25 @@ test("a boss 3 installs report: kills, installs, the creature linked, its loot t
   expect(html).toContain('src="https://a.test/renders/x.webp"');
 });
 
+test("a boss whose rows list no creature ties to the one creature of its agreed name, saying so; with none, the page says what to upload", async () => {
+  // SYNTHETIC: Forever's ENCOUNTER_END names no creature, so the rows carry no npcIds.
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed.map((r) => ({ ...r, npcIds: [] })) } };
+  const empty = await page("2732-oggleflint");
+  expect(text(panel(empty, "loot"))).toContain("no creature is tied to this boss");
+  expect(text(panel(empty, "loot"))).toContain("upload your saved file");
+  expect(text(empty)).not.toContain("Creature tied by matching name");
+  world.npcs = INSTALLS.map((installId) => ({ installId, npcId: 11517, name: "Oggleflint", mapId: 1, x: 10, y: 10 }));
+  state.loot = new Map([["npc:11517", {
+    windows: 6, installs: new Set(INSTALLS), first: "2026-11-03T20:00:00Z", last: "2026-11-04T20:00:00Z",
+    items: new Map([[14149, { windows: 6, installs: new Set(INSTALLS) }]]),
+  }]]);
+  const html = await page("2732-oggleflint");
+  expect(html).toContain('href="/database/npcs/11517"');
+  expect(text(html)).toContain("Creature tied by matching name");
+  expect(panel(html, "loot")).toContain('href="/database/items/14149"');
+  world.npcs = [];
+});
+
 test("linked characters' kills of the boss are counts only, with no character named", async () => {
   const { instanceClears } = await import("@/lib/dungeon-clears");
   const k = (encounterId: number, killCount: number) => ({ instanceMapId: 389, encounterId, difficulty: 1, firstKillAt: "2026-11-10T00:00:00Z", lastKillAt: "2026-11-20T00:00:00Z", killCount });

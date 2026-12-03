@@ -13,7 +13,7 @@ import { INSTANCE_TYPES } from "@everloot/protocol";
 import type { RecheckScope } from "./coverage.js";
 import { recheckRows } from "./fact-states.js";
 import { busiestMap, scopeSince } from "./recheck-scopes.js";
-import { agreedLabelsById, WORLD_AGREEMENT } from "./world-pages.js";
+import { agreedLabelsById, WORLD_AGREEMENT, type AgreedNpc, type NpcRank } from "./world-pages.js";
 
 export type InstanceType = (typeof INSTANCE_TYPES)[number];
 
@@ -52,8 +52,10 @@ export interface InstanceBoss {
   name: string | null;
   /** Kills reported, every install's together; wipes are not kills. */
   kills: number;
-  /** Boss creature ids 3 installs agree the encounter lists. */
+  /** Boss creature ids 3 installs agree the encounter lists, or the one `tieBossesByName` matched by name. */
   npcIds: number[];
+  /** "name" when `tieBossesByName` tied the creature by its agreed name; absent when the encounter rows list it. */
+  tiedBy?: "name";
   reporters: number;
   /** The latest time an install reported the encounter, a kill or a wipe, as ISO; null when no row carries a time. */
   lastSeen: string | null;
@@ -215,6 +217,34 @@ export function instanceBosses(rows: readonly EncounterRow[], asOf: Date = new D
     out.set(instanceMapId, [...(out.get(instanceMapId) ?? []), boss].sort((a, b) => a.encounterId - b.encounterId));
   }
   return out;
+}
+
+/** Ranks a boss creature carries; a creature of another rank ties by name only when it has a loot table. */
+const BOSS_RANKS: readonly (NpcRank | null)[] = ["boss", "elite", "rare_elite"];
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/**
+ * The bosses with no creature 3 installs agree the encounter lists, each tied to the creature whose agreed name is the
+ * encounter's agreed name. Forever's ENCOUNTER_END carries no boss units, so the encounter rows list none. A tie needs exactly one creature with that name among every agreed NPC, so a name two creatures share ties
+ * neither, and that creature must look like a boss: a loot table in the drop rollup (`looted`) or an agreed boss,
+ * elite or rare elite rank. A council fight is named for no one creature and stays untied. A boss whose rows list
+ * creatures keeps them. A tied boss is marked `tiedBy: "name"`.
+ */
+export function tieBossesByName(bosses: readonly InstanceBoss[], npcs: ReadonlyMap<number, Pick<AgreedNpc, "npcId" | "name" | "rank">>, looted: (npcId: number) => boolean): InstanceBoss[] {
+  if (!bosses.some((b) => b.npcIds.length === 0 && b.name)) return [...bosses];
+  const byName = new Map<string, number[]>();
+  for (const n of npcs.values()) {
+    if (!n.name?.trim()) continue;
+    const key = nameKey(n.name);
+    byName.set(key, [...(byName.get(key) ?? []), n.npcId]);
+  }
+  return bosses.map((b) => {
+    if (b.npcIds.length || !b.name) return b;
+    const ids = byName.get(nameKey(b.name)) ?? [];
+    const id = ids.length === 1 ? ids[0]! : null;
+    if (id === null || !(looted(id) || BOSS_RANKS.includes(npcs.get(id)?.rank ?? null))) return b;
+    return { ...b, npcIds: [id], tiedBy: "name" as const };
+  });
 }
 
 /**

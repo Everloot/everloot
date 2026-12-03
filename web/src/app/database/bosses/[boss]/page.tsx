@@ -24,7 +24,8 @@ import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { EmptyTab, EntityArt, EntityPage, known, LINK, ModelPicture, Unreachable } from "../../entity";
 import { lootPage, NpcLootPanel } from "../../loot-tables";
 import { listHref } from "../../list-parts";
-import { agreedNpc } from "@kb/world-pages";
+import { agreedNpc, agreedNpcsOf } from "@kb/world-pages";
+import { tieBossesByName } from "@kb/instances";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,9 @@ async function find(segment: string): Promise<{ boss: BossEntry; unreachable: bo
   const boss = bossEntry(id, instanceRows(seen.unreachable ? {} : seen));
   return boss ? { boss, unreachable: seen.unreachable, asOf: seen.unreachable ? undefined : seen.asOf } : null;
 }
+
+/** The method note beside a creature tied by its name rather than by the encounter rows. */
+const NAME_TIE = "Creature tied by matching name";
 
 const kindOf = (boss: BossEntry) => (boss.instance.raid === null ? "Boss" : boss.instance.raid ? "Raid boss" : "Dungeon boss");
 
@@ -73,21 +77,29 @@ export default async function BossPage(props: Props) {
   const path = bossHref(boss.id, boss.row.name);
   if (`/database/bosses/${segment}` !== path) permanentRedirect(path);
   const title = boss.name;
-  const reported = unreachable ? null : boss.row.boss;
-  const npcIds = reported?.npcIds ?? [];
+  const listed = unreachable ? null : boss.row.boss;
+  // A boss whose rows list no creature may still tie to one by its agreed name (tieBossesByName), which needs the
+  // NPC names and loot tables.
+  const byName = Boolean(listed && listed.npcIds.length === 0 && listed.name);
   const instance = boss.instance;
   const instanceName = instanceTitle(instance);
   const instancePath = instanceHref(instance.instanceMapId, instance.name);
   const instanceLink = <Link href={instancePath} className={LINK}>{instanceName}</Link>;
 
   // The creature's loot table, the same rows its NPC page shows; item names and icons as there.
+  const wanted = Boolean(listed?.npcIds.length) || byName;
   const [loot, world, clears, renders, assets] = await Promise.all([
-    npcIds.length ? loadLootTables() : null,
-    npcIds.length ? loadWorldFacts() : null,
+    wanted ? loadLootTables() : null,
+    wanted ? loadWorldFacts() : null,
     loadInstanceClears(instance.instanceMapId),
-    npcIds.length ? loadRenders() : null,
+    wanted ? loadRenders() : null,
     loadSiteAssets(),
   ]);
+  const reported = listed && byName && loot && !loot.unreachable && world && !world.unreachable
+    ? tieBossesByName([listed], agreedNpcsOf(world), (id) => loot.tables.sources.has(`npc:${id}`))[0]!
+    : listed;
+  const npcIds = reported?.npcIds ?? [];
+  const tiedByName = reported?.tiedBy === "name";
   const tables = new Map(loot && !loot.unreachable ? npcIds.map((id) => [id, npcLootTable(loot.tables, id)]) : []);
   const droppedIds = [...tables.values()].flatMap((t) => t.rows.map((r) => r.itemId));
   // Each item's name, quality and icon as its own page and hover card show them (lib/item-look.ts).
@@ -120,7 +132,7 @@ export default async function BossPage(props: Props) {
       ? <span className="inline-flex items-center gap-2"><span>{reported.kills.toLocaleString("en-US")}</span><AgreementMeter count={reported.reporters} /></span>
       : known(null, boss.row.reported), numeric: Boolean(reported) },
     ...(reported ? [{ label: "Last seen", value: utcDay(reported.lastSeen) ?? PLACEHOLDER, numeric: true }] : []),
-    { label: npcIds.length === 1 ? "Creature" : "Creatures", value: npcIds.length ? <span>{npcIds.map((id, i) => <span key={id}>{i > 0 && ", "}{creature(id)}</span>)}</span> : unreachable ? PLACEHOLDER : known(null, boss.row.reported) },
+    { label: npcIds.length === 1 ? "Creature" : "Creatures", value: npcIds.length ? <span>{npcIds.map((id, i) => <span key={id}>{i > 0 && ", "}{creature(id)}</span>)}{tiedByName && <span className="ml-2 text-meta text-muted">{NAME_TIE}</span>}</span> : unreachable ? PLACEHOLDER : known(null, boss.row.reported) },
     { label: "Encounter ID", value: boss.id, numeric: true },
   ];
 
@@ -152,7 +164,7 @@ export default async function BossPage(props: Props) {
       {next && <Link href={bossHref(next.id, next.row.name)} rel="next" className={LINK}>{next.name} →</Link>}
     </nav>
   );
-  const noCreature = "Not reported yet: no creature is tied to this boss. Its loot shows once 3 installs report which creature they fought in the encounter.";
+  const noCreature = "Not reported yet: no creature is tied to this boss. Its loot shows once 3 installs report which creature they fought in the encounter, or agree on the name of the one creature it is named for. Kill and loot it with the addon running, then upload your saved file.";
 
   const lootTab: TabItem = {
       id: "loot", label: "Loot",
@@ -162,7 +174,7 @@ export default async function BossPage(props: Props) {
           <div className="space-y-4">
             {npcIds.map((id) => (
               <div key={id} data-boss-loot={id}>
-                <p className="pt-1 text-meta">{creature(id)}</p>
+                <p className="pt-1 text-meta">{creature(id)}{tiedByName && <span className="ml-2 text-muted">{NAME_TIE}</span>}</p>
                 <NpcLootPanel
                   table={tables.get(id)!}
                   title={title}
@@ -219,7 +231,7 @@ export default async function BossPage(props: Props) {
         <div className="space-y-6">
           <Disclosure as="h2" summary="How this is counted">
             <p>The name, the instance and the order are the game files&apos; encounter list (DungeonEncounter), unconfirmed until 3 installs report the boss. The files of this build carry no encounter journal, so no abilities are listed.</p>
-            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together, and the creature is the one 3 installs tie to the encounter.</p>
+            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together, and the creature is the one 3 installs tie to the encounter. Forever does not name the creature when an encounter ends, so when no install ties one, the creature is the only one whose agreed name is the boss&apos;s, if it has a loot table or a boss or elite rank; a fight of several creatures stays untied.</p>
             <p>Loot: the loot table of that creature, the same rows its NPC page shows. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
           </Disclosure>
           <Tabs label={`${title}: sections`} tabs={tabs} />

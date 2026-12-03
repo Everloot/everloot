@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { agreedDifficulties, confirmedEntrances, instanceBosses, instanceFactsFromRecords, reportedBosses } from "../src/instances.js";
+import { agreedDifficulties, confirmedEntrances, instanceBosses, instanceFactsFromRecords, reportedBosses, tieBossesByName } from "../src/instances.js";
+import { agreedNpcsOf, worldFactsFromRecords } from "../src/world-pages.js";
 import { objectSightingRowsFromRecords, objectSpawns } from "../src/object-spawns.js";
 
 // SYNTHETIC records; ids, names and times are made up.
@@ -66,6 +67,56 @@ describe("reportedBosses", () => {
     const scope = [{ since: "2026-10-15T00:00:00Z", source: "test", ids: [9] }];
     expect(instanceBosses(facts.encounters, asOf, scope).get(36)).toBeUndefined();
     expect(reportedBosses(facts.encounters, scope).get(36)).toEqual(new Map([[9, 1]]));
+  });
+});
+
+describe("tieBossesByName", () => {
+  // SYNTHETIC rows named after real bosses: no npcIds, as Forever's ENCOUNTER_END leaves them.
+  const killed = (instanceMapId: number, encounterId: number, name: string, npcIds: number[] = []) =>
+    ["a", "b", "c"].map((i) => encounter(i, "2026-10-18T10:00:00Z", true, { instanceMapId, encounterId, name, npcIds }));
+  const seen = (npcId: number, name: string, rank?: string) =>
+    ["a", "b", "c"].map((installId) => ({ kind: "npc_sighting", installId, npcId, name, mapId: 1, x: 10, y: 10, ...(rank ? { rank } : {}) }));
+  const bossesOf = (encounters: object[], npcs: object[], looted: number[] = []) => {
+    const bosses = instanceBosses(instanceFactsFromRecords(encounters).encounters, asOf);
+    const table = agreedNpcsOf(worldFactsFromRecords(npcs));
+    return new Map([...bosses].map(([id, list]) => [id, tieBossesByName(list, table, (npcId) => looted.includes(npcId))]));
+  };
+
+  test("a single-creature boss ties to the one creature of its name: a raid boss by rank, a dungeon boss by its loot table", () => {
+    const bosses = bossesOf(
+      [...killed(249, 1084, "Onyxia"), ...killed(36, 2741, "Rhahk'Zor")],
+      [...seen(10184, "Onyxia", "boss"), ...seen(644, "Rhahk'Zor")],
+      [644],
+    );
+    expect(bosses.get(249)).toEqual([expect.objectContaining({ encounterId: 1084, npcIds: [10184], tiedBy: "name" })]);
+    expect(bosses.get(36)).toEqual([expect.objectContaining({ encounterId: 2741, npcIds: [644], tiedBy: "name" })]);
+  });
+
+  test("a council fight is named for no one creature and stays untied", () => {
+    const [boss] = bossesOf(killed(531, 715, "Twin Emperors"), [...seen(15276, "Emperor Vek'lor", "boss"), ...seen(15275, "Emperor Vek'nilash", "boss")]).get(531)!;
+    expect(boss).toMatchObject({ npcIds: [] });
+    expect(boss).not.toHaveProperty("tiedBy");
+  });
+
+  test("a name two creatures share ties neither", () => {
+    const [boss] = bossesOf(killed(36, 2741, "Rhahk'Zor"), [...seen(644, "Rhahk'Zor", "elite"), ...seen(99644, "Rhahk'Zor", "elite")], [644, 99644]).get(36)!;
+    expect(boss).toMatchObject({ npcIds: [] });
+  });
+
+  test("a creature with neither a loot table nor a boss rank does not tie", () => {
+    const [boss] = bossesOf(killed(36, 2741, "Rhahk'Zor"), seen(644, "Rhahk'Zor", "normal")).get(36)!;
+    expect(boss).toMatchObject({ npcIds: [] });
+  });
+
+  test("a name short of 3 installs does not tie", () => {
+    const [boss] = bossesOf(killed(36, 2741, "Rhahk'Zor"), seen(644, "Rhahk'Zor", "elite").slice(0, 2), [644]).get(36)!;
+    expect(boss).toMatchObject({ npcIds: [] });
+  });
+
+  test("an encounter whose rows list creatures keeps them", () => {
+    const [boss] = bossesOf(killed(36, 2741, "Rhahk'Zor", [644]), seen(645, "Rhahk'Zor", "elite"), [645]).get(36)!;
+    expect(boss).toMatchObject({ npcIds: [644] });
+    expect(boss).not.toHaveProperty("tiedBy");
   });
 });
 

@@ -17,7 +17,8 @@ import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { wikiHref } from "@/lib/wiki";
 import { prepPage } from "@/lib/wiki-dungeon";
 import { missingLine, npcLootTable, spanPhrase } from "@kb/loot-tables";
-import { agreedNpc } from "@kb/world-pages";
+import { agreedNpc, agreedNpcsOf } from "@kb/world-pages";
+import { tieBossesByName } from "@kb/instances";
 import { loadRenders } from "@/lib/game-renders";
 import EntityLink from "@/components/EntityLink";
 import { loadingArt, loadItemSetNames, loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
@@ -114,7 +115,19 @@ export default async function InstancePage(props: Props) {
   ];
   // Player-first: the bosses 3 installs report, then the encounters the files list that no report has confirmed.
   // When storage is down the files' list stands alone, every row marked unconfirmed.
-  const bosses = bossRows(unreachable ? { bosses: [], encounters: row.encounters } : row);
+  const listedBosses = bossRows(unreachable ? { bosses: [], encounters: row.encounters } : row);
+  // A boss whose rows list no creature may tie to one by its agreed name (tieBossesByName), which reads the NPC names
+  // and the loot tables; the loot tables and world facts are read once for that and for the tables below.
+  const byName = listedBosses.some((b) => b.boss && b.boss.npcIds.length === 0 && b.boss.name);
+  const listedTie = listedBosses.some((b) => b.boss?.npcIds.length);
+  const [loot, world] = unreachable ? [null, null] : await Promise.all([
+    byName || listedTie ? loadLootTables() : null,
+    byName || listedTie || row.name !== null ? loadWorldFacts() : null,
+  ]);
+  const named = byName && loot && !loot.unreachable && world && !world.unreachable
+    ? new Map(tieBossesByName(listedBosses.flatMap((b) => (b.boss ? [b.boss] : [])), agreedNpcsOf(world), (id) => loot.tables.sources.has(`npc:${id}`)).map((b) => [b.encounterId, b]))
+    : null;
+  const bosses = named ? listedBosses.map((b) => (b.boss ? { ...b, boss: named.get(b.encounterId) ?? b.boss } : b)) : listedBosses;
   // Linked characters' public synced kills here, as counts only: their names are Blizzard's and stay on the armory.
   const clears = await loadInstanceClears(row.instanceMapId);
   const clearColumns: Column<InstanceClears["bosses"][number]>[] = [
@@ -132,8 +145,7 @@ export default async function InstancePage(props: Props) {
 
   // Loot, per boss: every boss above, with the loot table of each creature 3 installs tie to its encounter, the same
   // table its NPC page shows. A boss with no creature tied yet keeps its line, saying so.
-  const lootBosses = bosses.map((b) => ({ encounterId: b.encounterId, name: b.name ?? `Encounter ${b.encounterId}`, href: bossHref(b.encounterId, b.name), npcIds: b.boss?.npcIds ?? [] }));
-  const loot = unreachable || !lootBosses.some((b) => b.npcIds.length) ? null : await loadLootTables();
+  const lootBosses = bosses.map((b) => ({ encounterId: b.encounterId, name: b.name ?? `Encounter ${b.encounterId}`, href: bossHref(b.encounterId, b.name), npcIds: b.boss?.npcIds ?? [], byName: b.boss?.tiedBy === "name" }));
   const lootTables = new Map(loot && !loot.unreachable ? lootBosses.flatMap((b) => b.npcIds).map((id) => [id, npcLootTable(loot.tables, id)]) : []);
   // Each drop row's name, quality and icon as the item's own page and hover card show them (lib/item-look.ts).
   const droppedIds = [...lootTables.values()].flatMap((t) => t.rows.map((r) => r.itemId));
@@ -155,7 +167,6 @@ export default async function InstancePage(props: Props) {
 
   // Quests: the ones 3 installs file under this instance's name in the quest log, from the stored world facts.
   const tied = lootBosses.some((b) => b.npcIds.length);
-  const world = unreachable || (row.name === null && !tied) ? null : await loadWorldFacts();
   const renders = tied ? await loadRenders() : null;
   const quests = world && !world.unreachable && row.name !== null ? instanceQuests(world, row.name, asOf) : [];
   const npcName = world && !world.unreachable && (quests.length || tied) ? npcNames(world) : new Map<number, string>();
@@ -310,7 +321,7 @@ export default async function InstancePage(props: Props) {
               <p data-boss-loot-pending className="text-meta text-fg-2">
                 {"Not reported yet: "}
                 {lootBosses.filter((b) => b.npcIds.length === 0).map((b, i) => <span key={b.encounterId}>{i > 0 && ", "}<Link href={b.href} className={link}>{b.name}</Link></span>)}
-                {". Boss loot shows once 3 installs report which creature dropped it."}
+                {". Boss loot shows once 3 installs report which creature dropped it. Kill and loot these bosses with the addon running, then upload your saved file."}
               </p>
             )}
             {lootBosses.some((b) => b.npcIds.length > 0) && <ul className="space-y-1 text-meta">
@@ -329,6 +340,7 @@ export default async function InstancePage(props: Props) {
                       </span>
                     );
                   })}
+                  {b.byName && <span className="ml-2 text-muted">Creature tied by matching name</span>}
                 </li>
               ))}
             </ul>}
@@ -440,7 +452,7 @@ export default async function InstancePage(props: Props) {
             <p>Facts: the type is from the game files where they place the entrance, else as 3 installs agree. The level is from the game files, which give one level for most instances rather than a range. The difficulty is the id 3 installs agree on; the game files' own list of the instance's difficulties shows beside it when they give one. Players is the group size the game files give those difficulties. The entrance is the one players confirmed, else the game files' own.</p>
             <p>Entrance: confirmed by the instance id, the last place outside where 3 installs stood before zoning in, at the median of their positions.</p>
             <p>Bosses: a boss is listed once 3 installs report its encounter ending here. Kills count every install's kills together; wipes are not kills. The encounters the game files list for this instance follow, marked unconfirmed until 3 installs report them.</p>
-            <p>Loot: each boss's loot is the loot table of the creature 3 installs tie to its encounter, the same rows its NPC page shows, gathered into one table with the highest chance first; the Bosses tab shows each boss's three most frequent drops, and its creature's level and picture when 3 installs agree on the level and the site has a model picture. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
+            <p>Loot: each boss's loot is the loot table of the creature 3 installs tie to its encounter, or, as Forever does not name the creature when an encounter ends, of the only creature whose agreed name is the boss's when it has a loot table or a boss or elite rank (a fight of several creatures stays untied); the same rows its NPC page shows, gathered into one table with the highest chance first; the Bosses tab shows each boss's three most frequent drops, and its creature's level and picture when 3 installs agree on the level and the site has a model picture. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
             <p>Quests: a quest is listed once 3 installs file it under this instance's name in the quest log, where the game files a dungeon's quests. This matches the quest log's header, not the quest's giver or turn-in, so a quest filed under another header is not here. Installs counts the installs that agreed on the header.</p>
           </Disclosure>
         </div>

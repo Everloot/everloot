@@ -262,6 +262,26 @@ test("a boss whose creature one install looted shows the reported rate; one nobo
   }
 });
 
+test("a boss whose rows list no creature ties to the one creature of its agreed name, with the method beside it", async () => {
+  // SYNTHETIC: Forever's ENCOUNTER_END names no creature, so the rows carry no npcIds.
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517).map((r) => ({ ...r, npcIds: [] })) } };
+  state.loot = looted(11517, INSTALLS, 2);
+  try {
+    const none = await lootOf("389-ragefire-chasm");
+    expect(none.match(/data-boss-loot=/g)).toBeNull();
+    expect(text(none)).toContain("upload your saved file");
+    state.npcs = INSTALLS.map((installId) => ({ installId, npcId: 11517, name: "Oggleflint", mapId: 1, x: 10, y: 10 }));
+    const tied = await lootOf("389-ragefire-chasm");
+    expect(tied).toContain('data-boss-loot="2732"');
+    expect(tied).toContain('href="/database/items/14149"');
+    expect(text(tied)).toContain("Creature tied by matching name");
+  } finally {
+    state.seen = { unreachable: true };
+    state.loot = new Map();
+    state.npcs = [];
+  }
+});
+
 test("the loot section names every boss with no creature yet in one line, not once per boss, and says storage is down when it is", async () => {
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517).slice(0, 1) } };
   state.loot = looted(11517, INSTALLS, 2);
