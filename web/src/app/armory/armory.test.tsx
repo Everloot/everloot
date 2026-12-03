@@ -189,7 +189,8 @@ describe("the character page", () => {
     // The controls and their anchors follow the equipment. The default panel cannot push the gear further down.
     expect(at('id="armory-gear"')).toBeLessThan(at('id="character-details"'));
     expect(out).toMatch(/<section id="character-details"[^>]*aria-label="Character details"[^>]*tabindex="-1"/);
-    const detailAnchors = out.slice(at('id="character-details"'), at('role="tablist"'));
+    const detailStart = at('id="character-details"');
+    const detailAnchors = out.slice(detailStart, out.indexOf('role="tablist"', detailStart));
     for (const tab of ["talents", "stats", "pvp", "achievements", "reputations", "quests", "history", "progress"]) {
       expect(detailAnchors).toContain(`id="${tab}"`);
     }

@@ -2,7 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { armoryCharacter } from "@/lib/armory.fixture";
 import ProgressionMatrix from "@/components/progression/ProgressionMatrix";
-import { characterProgression } from "@kb/progression";
+import { characterProgression, progressionCatalogue } from "@kb/progression";
+import type { SiteAssets } from "@/lib/game-assets";
+import { dungeonsAndRaids } from "@/lib/dungeon-clears";
 import { CHARACTER_TABS, characterPanel, isCharacterTab } from "./character-tabs";
 import { CharacterFacts, DungeonRaidSlot, RankBadges, SheetSummary } from "./[region]/[slug]/sheet";
 import { rankBadges, shownRanks } from "./[region]/[slug]/character-data";
@@ -121,8 +123,8 @@ test("a public history with no kills shows zero dungeons and holds back an incom
   const emptyHistory = { synced: true, summary: { cleared: 0, total: 5 }, instances: [] };
   const afterOpening = new Date("2026-12-10T12:00:00Z");
   const out = renderToStaticMarkup(<ProgressionSummary data={emptyHistory} instances={[]} now={afterOpening} />);
-  expect(out).toMatch(/Dungeons cleared<\/dt><dd[^>]*>0 \/ 5/);
-  expect(out).toMatch(/Current-tier raids cleared<\/dt><dd[^>]*>— \/ 3/);
+  expect(out).toMatch(/Dungeons cleared <span[^>]*>0 \/ 5/);
+  expect(out).toMatch(/Current-tier raids cleared <span[^>]*>— \/ 3/);
   expect(out).toContain("Boss list unverified");
 });
 
@@ -136,6 +138,38 @@ test("Completionist shows distinct collection counts and a recorded final attune
   expect(out).toMatch(/Pet species listed<\/span><span[^>]*>6</);
   expect(out).toContain("Final quest recorded");
   expect(out).toContain("Blood of the Black Dragon Champion");
+});
+
+test("progression cards use the small released map art and keep held-back artwork out", () => {
+  const thumbnail = (mapId: number, heldBack: boolean) => ({
+    mapId, name: "Loading screen", kind: "dungeon" as const, heldBack,
+    url: `https://assets.everloot.app/loading/${mapId}.webp`, width: 1600,
+    small: { url: `https://assets.everloot.app/loading/${mapId}-small.webp`, width: 640 },
+  });
+  const assets: Pick<SiteAssets, "loadingScreens"> = { loadingScreens: new Map([[33, thumbnail(33, false)], [249, thumbnail(249, true)]]) };
+  const instances = characterProgression(progressionCatalogue(null), null);
+  const html = renderToStaticMarkup(<ProgressionSummary data={noKills} instances={instances} now={new Date("2026-12-03")} assets={assets} />);
+  expect(html).toMatch(/role="tablist"[^>]*aria-label="Progression type"/);
+  expect(html).toContain("33-small.webp");
+  expect(html).not.toContain("249-small.webp");
+  expect(html).toContain("Shadowfang Keep");
+  expect(html).toContain("Boss checklist");
+});
+
+test("a synced dungeon card shows partial boss progress and its recorded dates", () => {
+  const catalogue = progressionCatalogue(null);
+  const shadowfang = catalogue.find((instance) => instance.id === 33)!;
+  const kills = shadowfang.bosses.slice(0, 4).map(({ id }) => ({
+    instanceMapId: 33, encounterId: id, firstKillAt: "2026-12-01T15:00:00Z", lastKillAt: "2026-12-02T15:00:00Z", killCount: 2,
+  }));
+  const instances = characterProgression(catalogue, kills);
+  const data = dungeonsAndRaids(instances, kills, {});
+  const html = renderToStaticMarkup(<ProgressionSummary data={data} instances={instances} now={new Date("2026-12-03")} />);
+  expect(html).toMatch(/>4 \/ 8<\/span> bosses defeated/);
+  expect(html).toContain('aria-label="Shadowfang Keep bosses defeated"');
+  expect(html).toContain('First <time dateTime="2026-12-01">2026-12-01</time>');
+  expect(html).toContain('Latest <time dateTime="2026-12-02">2026-12-02</time>');
+  expect(html).toContain("No kill recorded");
 });
 
 test("QA round 2: an empty item level and a Gear Score of 0 both read as a dash, never 0", () => {

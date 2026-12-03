@@ -182,7 +182,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
           </nav>
         </div>
 
-        <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} />
+        <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} assets={assets} links={progression.links} />
 
         <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles} setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} />
 
