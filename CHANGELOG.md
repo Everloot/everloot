@@ -353,6 +353,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: news contents sit below the hero on phones. On desktop the reading rail also shows the date, topics and linked Everloot tools.
 - Site: item links in news and wiki articles show an icon and item quality color when Everloot has those details.
 - Site: the fishing guide links to the Fishing tool after the catch rates and shows how to contribute catches near the end.
+- Site: news posts show subheadings at their own level, and news and wiki articles distinguish quotes, tips and notes.
 
 ### Fixed
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.

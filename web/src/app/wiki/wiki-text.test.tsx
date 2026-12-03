@@ -78,3 +78,11 @@ test("a malformed table draws nothing, and the text around it is untouched", () 
   const html = drawBody("Before.\n\n| A | B |\n| 1 | 2 |\n\nAfter.");
   expect(html).toBe("<p>Before.</p><p>After.</p>");
 });
+
+test("tips and notes keep their links and draw with labels, while quotations stay blockquotes", () => {
+  const html = drawBody("> [!TIP] [Open the map](/map).\n\n> [!NOTE] This counts once.\n\n> A quotation.");
+  expect(html).toMatch(/role="note" aria-label="Tip"[^]*href="\/map"/);
+  expect(html).toMatch(/role="note" aria-label="Note"[^]*This counts once/);
+  expect(html).toMatch(/<blockquote[^>]+>A quotation\.<\/blockquote>/);
+  expect(html).not.toMatch(/\[!(TIP|NOTE)\]/);
+});
