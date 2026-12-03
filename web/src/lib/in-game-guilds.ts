@@ -2,12 +2,13 @@ import { validGuildName } from "@everloot/protocol";
 import type { GuildBoard } from "@kb/guild-board";
 import { CENSUS_CLASSES, LEVEL_BANDS } from "@kb/census";
 import { trackedDungeons } from "@kb/progression";
-import { armoryOn } from "./armory";
+import { armoryOn, BLIZZARD_CREDIT } from "./armory";
 import { armoryGuildHidden, isDisbandedGuild } from "./armory-guilds";
 import { armoryStore, type ArmoryGuildRow } from "./armory-store";
 import { linkRealmKey } from "./character-links";
 import { armoryKeyOf } from "./guild-merge";
 import { loadGuildData, loadRealmPage } from "./guilds";
+import { type Memo, remembered } from "./in-game-guilds-memo";
 import { guildHideKey, realmSlugOf } from "./player-store";
 
 export const IN_GAME_GUILD_LIMIT = 200;
@@ -19,7 +20,12 @@ export const IN_GAME_GUILD_TTL = 1800;
 /** Armory guilds read per region and ruleset to find the directory's guilds in, 100 a call, and how long they are kept. */
 export const ARMORY_SCAN_CALLS = 5;
 const ARMORY_SCAN_BATCH = 100;
-const ARMORY_KEPT_MS = 10 * 60_000;
+export const ARMORY_KEPT_MS = 5 * 60_000;
+/** How long one realm's built directory is answered from this isolate: the window its `generatedAt` stands for. */
+export const REALM_KEPT_MS = 60_000;
+export { forgetInGameGuilds } from "./in-game-guilds-memo";
+/** The label and credit every armory figure carries in the feed (docs/DATA_POLICY.md, Armory: API answers). */
+export const ARMORY_LABEL = "From Blizzard's API";
 const INSTANCE_LIMIT = 40;
 const tracked = trackedDungeons();
 const trackedById = new Map(tracked.map((dungeon) => [dungeon.id, dungeon]));
@@ -32,13 +38,18 @@ export interface InGameGuild {
   gear: { average: number; measured: number; roster: number; source: "officer" } | null;
   dungeons: { cleared: number; total: number; source: "kills" } | null;
   /** What the site's armory has read of the guild's characters from Blizzard; null when it has no such guild. */
-  armory: { read: number; level60: number; itemLevel: number | null; readAt: string; source: "armory" } | null;
+  armory: {
+    read: number; level60: number; itemLevel: number | null; readAt: string; source: "armory";
+    label: typeof ARMORY_LABEL; credit: typeof BLIZZARD_CREDIT;
+  } | null;
   roster: { label: string; count: number }[];
   instances: { name: string; kind: "dungeon" | "raid"; killed: number; total: number }[];
 }
 
 export interface InGameGuildDirectory {
   asOf: string | null;
+  /** When this answer was built, in Unix seconds; a kept answer keeps the stamp of its build. */
+  generatedAt: number;
   capped: boolean;
   guilds: InGameGuild[];
 }
@@ -56,29 +67,29 @@ function rosterBreakdown(board: GuildBoard | undefined): InGameGuild["roster"] {
 }
 
 type ArmoryFigures = NonNullable<InGameGuild["armory"]>;
-const armoryKept = new Map<string, { at: number; bySlug: Map<string, ArmoryGuildRow> }>();
+const armoryKept = new Map<string, Memo<Map<string, ArmoryGuildRow>>>();
+const realmsKept = new Map<string, Memo<InGameGuildDirectory | null>>();
 
 /**
  * The armory guilds of one region and ruleset by slug, most members read first, at most ARMORY_SCAN_CALLS pages,
- * kept for ten minutes in this isolate. A guild past that depth gets no armory figures. Never a throw: an
- * unreachable armory gives an empty map, which is not kept.
+ * kept for five minutes in this isolate and read once for any number of requests that arrive while it is read. A
+ * guild past that depth gets no armory figures. Never a throw: an unreachable armory gives an empty map, which is not
+ * kept.
  */
 async function armoryGuilds(region: string, rulesetId: number | null): Promise<Map<string, ArmoryGuildRow>> {
-  const key = `${region}:${rulesetId ?? "*"}`;
-  const kept = armoryKept.get(key);
-  if (kept && Date.now() - kept.at < ARMORY_KEPT_MS) return kept.bySlug;
-  const bySlug = new Map<string, ArmoryGuildRow>();
-  try {
-    const store = armoryStore();
-    for (let call = 0; call < ARMORY_SCAN_CALLS; call++) {
-      const page = await store.guildDirectory({ prefix: null, region, rulesetId, sort: "members", limit: ARMORY_SCAN_BATCH, offset: call * ARMORY_SCAN_BATCH });
-      if (!page) return bySlug;
-      for (const row of page.rows) if (!bySlug.has(row.slug)) bySlug.set(row.slug, row);
-      if (page.rows.length < ARMORY_SCAN_BATCH || (call + 1) * ARMORY_SCAN_BATCH >= page.total) break;
-    }
-  } catch { return new Map(); }
-  armoryKept.set(key, { at: Date.now(), bySlug });
-  return bySlug;
+  return remembered(armoryKept, `${region}:${rulesetId ?? "*"}`, async () => {
+    const bySlug = new Map<string, ArmoryGuildRow>();
+    try {
+      const store = armoryStore();
+      for (let call = 0; call < ARMORY_SCAN_CALLS; call++) {
+        const page = await store.guildDirectory({ prefix: null, region, rulesetId, sort: "members", limit: ARMORY_SCAN_BATCH, offset: call * ARMORY_SCAN_BATCH });
+        if (!page) return { value: bySlug, keepMs: 0 };
+        for (const row of page.rows) if (!bySlug.has(row.slug)) bySlug.set(row.slug, row);
+        if (page.rows.length < ARMORY_SCAN_BATCH || (call + 1) * ARMORY_SCAN_BATCH >= page.total) break;
+      }
+    } catch { return { value: new Map(), keepMs: 0 }; }
+    return { value: bySlug, keepMs: ARMORY_KEPT_MS };
+  });
 }
 
 /** The armory figures for one addon guild by guild-merge.ts's match rule, with hidden and disbanded guilds left out. */
@@ -86,16 +97,29 @@ function armoryFigures(realm: string, guildName: string, bySlug: Map<string, Arm
   const key = armoryKeyOf(realm, guildName);
   const row = key && bySlug.get(key.slug);
   if (!key || !row || row.membersRead === 0 || isDisbandedGuild(row.name) || armoryGuildHidden(hidden, row.region, row.name)) return null;
-  return { read: row.membersRead, level60: row.level60, itemLevel: row.averageItemLevel, readAt: row.fetchedAt.slice(0, 10), source: "armory" };
+  return { read: row.membersRead, level60: row.level60, itemLevel: row.averageItemLevel, readAt: row.fetchedAt.slice(0, 10), source: "armory",
+    label: ARMORY_LABEL, credit: BLIZZARD_CREDIT };
 }
 
-/** Only aggregates that the existing exact-realm guild pages are allowed to publish. */
+/**
+ * Only aggregates that the existing exact-realm guild pages are allowed to publish. One realm's answer is built once
+ * per REALM_KEPT_MS in this isolate, and requests that arrive while it is built wait on that build. An unreachable
+ * store (null) is not kept.
+ */
 export async function loadInGameGuilds(realm: string): Promise<InGameGuildDirectory | null> {
+  return remembered(realmsKept, linkRealmKey(realm), async () => {
+    const built = await buildInGameGuilds(realm);
+    return { value: built, keepMs: built ? REALM_KEPT_MS : 0 };
+  });
+}
+
+async function buildInGameGuilds(realm: string): Promise<InGameGuildDirectory | null> {
+  const generatedAt = Math.floor(Date.now() / 1000);
   const data = await loadGuildData();
   if (data.unreachable) return null;
   const page = await loadRealmPage(realmSlugOf(realm), data);
   if (page === "unreachable") return null;
-  if (!page) return { asOf: data.dataAsOf, capped: false, guilds: [] };
+  if (!page) return { asOf: data.dataAsOf, generatedAt, capped: false, guilds: [] };
 
   const realmKey = linkRealmKey(realm);
   const summaries = page.guilds.filter((guild) => linkRealmKey(guild.realm) === realmKey &&
@@ -144,5 +168,5 @@ export async function loadInGameGuilds(realm: string): Promise<InGameGuildDirect
       roster: rosterBreakdown(board), instances,
     };
   });
-  return { asOf: data.dataAsOf, capped: page.capped || summaries.length > IN_GAME_GUILD_LIMIT, guilds };
+  return { asOf: data.dataAsOf, generatedAt, capped: page.capped || summaries.length > IN_GAME_GUILD_LIMIT, guilds };
 }

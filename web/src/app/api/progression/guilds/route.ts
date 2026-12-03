@@ -16,8 +16,7 @@ export async function GET(request: Request) {
   try {
     const directory = await loadInGameGuilds(realm);
     if (!directory) return unavailable(503);
-    const generatedAt = Math.floor(Date.now() / 1000);
-    return Response.json({ schema: 1, ...directory, generatedAt, expiresAt: generatedAt + IN_GAME_GUILD_TTL }, { headers });
+    return Response.json({ schema: 1, ...directory, expiresAt: directory.generatedAt + IN_GAME_GUILD_TTL }, { headers });
   } catch {
     return unavailable(503);
   }

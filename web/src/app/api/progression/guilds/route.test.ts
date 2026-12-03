@@ -9,11 +9,12 @@ const { loadGuildData, loadRealmPage, guildDirectory } = vi.hoisted(() => ({ loa
 vi.mock("@/lib/guilds", () => ({ loadGuildData, loadRealmPage }));
 vi.mock("@/lib/armory-store", () => ({ armoryStore: () => ({ guildDirectory }) }));
 import { GET } from "./route";
+import { forgetInGameGuilds } from "@/lib/in-game-guilds";
 import { guildHideKey } from "@/lib/player-store";
 
 const url = "https://everloot.app/api/progression/guilds?realm=Forever-US1+PvE";
 const realm = "Forever US1 PvE";
-afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); forgetInGameGuilds(); });
 
 test("only public exact-realm summaries reach Desktop and an updated snapshot replaces removed guilds", async () => {
   vi.stubEnv("EVERLOOT_GUILDS", "1");
@@ -62,6 +63,7 @@ test("only public exact-realm summaries reach Desktop and an updated snapshot re
     expect(body).toContain('name="Kinbound"');
     expect(body).not.toMatch(/Private Character|Hidden Guild|Wrong Realm|Unexpected Free Text/);
     loadRealmPage.mockResolvedValue(null);
+    forgetInGameGuilds();
     await refreshGuildDirectory(options);
     expect(readFileSync(slot, "utf8")).not.toContain("Kinbound");
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -83,12 +85,43 @@ test("each guild carries what the armory read of it, matched by region, ruleset 
   const data = await (await GET(new Request("https://everloot.app/api/progression/guilds?realm=CAMWOW+US1+Realm+4+PvP"))).json();
   expect(guildDirectory).toHaveBeenCalledWith(expect.objectContaining({ region: "us", rulesetId: 1, sort: "members", limit: 100, offset: 0 }));
   expect(Object.fromEntries(data.guilds.map((g: { name: string; armory: unknown }) => [g.name, g.armory]))).toEqual({
-    "Ash Pact": { read: 18, level60: 7, itemLevel: 52.4, readAt: "2026-11-30", source: "armory" },
+    "Ash Pact": { read: 18, level60: 7, itemLevel: 52.4, readAt: "2026-11-30", source: "armory",
+      label: "From Blizzard's API", credit: "Data from Blizzard Entertainment" },
     "Quiet Ones": null, "Unread Hall": null, "Not Stored": null,
   });
   // The armory read is kept a few minutes per region and ruleset, so a Desktop run's realms do not each re-read it.
-  await GET(new Request("https://everloot.app/api/progression/guilds?realm=CAMWOW+US1+Realm+4+PvP"));
+  await GET(new Request("https://everloot.app/api/progression/guilds?realm=CAMWOW+US1+Realm+3+PvP"));
   expect(guildDirectory).toHaveBeenCalledTimes(1);
+  // A hide clears what this isolate kept (the hide routes call forgetInGameGuilds): a member who left the count is gone.
+  guildDirectory.mockResolvedValue({ rows: [row("ash-pact", "Ash Pact", 17)], total: 1 });
+  forgetInGameGuilds();
+  const after = await (await GET(new Request("https://everloot.app/api/progression/guilds?realm=CAMWOW+US1+Realm+4+PvP"))).json();
+  expect(after.guilds[0].armory.read).toBe(17);
+  expect(guildDirectory).toHaveBeenCalledTimes(2);
+});
+
+test("concurrent cold requests for one realm share one build and one armory read; the answer is kept a minute", async () => {
+  vi.stubEnv("EVERLOOT_GUILDS", "1");
+  vi.stubEnv("EVERLOOT_DATA_GUARD", "");
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  const pvp = "CAMWOW US1 Realm 4 PvP";
+  loadGuildData.mockResolvedValue({ unreachable: false, dataAsOf: null, namesWithheld: false, instances: [], progress: [], boards: new Map(), hidden: new Set() });
+  loadRealmPage.mockResolvedValue({ capped: false, guilds: [{ key: "0", realm: pvp, guildName: "Ash Pact", faction: "horde", membersPublished: null, membersSeen: 4 }] });
+  // Full pages, so a cold read would make all ARMORY_SCAN_CALLS calls.
+  guildDirectory.mockImplementation(async ({ offset }: { offset: number }) => ({
+    rows: Array.from({ length: 100 }, (_, i) => ({ region: "us", slug: `g-${offset + i}`, name: `G ${offset + i}`, faction: "horde", rulesetId: 1,
+      ruleset: "PvP", memberCount: 40, membersRead: 10, averageItemLevel: 50, level60: 1, fetchedAt: "2026-11-30T08:00:00.000Z" })),
+    total: 10_000,
+  }));
+  const ask = (realm: string) => GET(new Request(`https://everloot.app/api/progression/guilds?realm=${encodeURIComponent(realm)}`));
+  const answers = await Promise.all([...Array.from({ length: 20 }, () => ask(pvp)), ...Array.from({ length: 20 }, () => ask("CAMWOW US1 Realm 5 PvP"))]);
+  expect(answers.every((r) => r.status === 200)).toBe(true);
+  expect(guildDirectory).toHaveBeenCalledTimes(5);
+  expect(loadGuildData).toHaveBeenCalledTimes(2);
+  const stamps = new Set(await Promise.all(answers.slice(0, 20).map(async (r) => (await r.json()).generatedAt)));
+  expect(stamps.size).toBe(1);
+  await ask(pvp);
+  expect(loadGuildData).toHaveBeenCalledTimes(2);
 });
 
 test("the feed checks publication, realm validation and reachability before exposing rows", async () => {
