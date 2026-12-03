@@ -8,7 +8,7 @@ import { armoryStore, type ArmoryGuildRow } from "./armory-store";
 import { linkRealmKey } from "./character-links";
 import { armoryKeyOf } from "./guild-merge";
 import { loadGuildData, loadRealmPage } from "./guilds";
-import { type Memo, remembered } from "./in-game-guilds-memo";
+import { checkRevision, type Memo, remembered } from "./in-game-guilds-memo";
 import { guildHideKey, realmSlugOf } from "./player-store";
 
 export const IN_GAME_GUILD_LIMIT = 200;
@@ -39,7 +39,8 @@ export interface InGameGuild {
   dungeons: { cleared: number; total: number; source: "kills" } | null;
   /** What the site's armory has read of the guild's characters from Blizzard; null when it has no such guild. */
   armory: {
-    read: number; level60: number; itemLevel: number | null; readAt: string; source: "armory";
+    /** `readAt` is the newest read of the guild or any member counted; `rosterReadAt` the guild roster's own, or null. */
+    read: number; level60: number; itemLevel: number | null; readAt: string; rosterReadAt: string | null; source: "armory";
     label: typeof ARMORY_LABEL; credit: typeof BLIZZARD_CREDIT;
   } | null;
   roster: { label: string; count: number }[];
@@ -93,20 +94,35 @@ async function armoryGuilds(region: string, rulesetId: number | null): Promise<M
 }
 
 /** The armory figures for one addon guild by guild-merge.ts's match rule, with hidden and disbanded guilds left out. */
-function armoryFigures(realm: string, guildName: string, bySlug: Map<string, ArmoryGuildRow>, hidden: ReadonlySet<string>): ArmoryFigures | null {
+function armoryRow(realm: string, guildName: string, bySlug: Map<string, ArmoryGuildRow>, hidden: ReadonlySet<string>): ArmoryGuildRow | null {
   const key = armoryKeyOf(realm, guildName);
   const row = key && bySlug.get(key.slug);
   if (!key || !row || row.membersRead === 0 || isDisbandedGuild(row.name) || armoryGuildHidden(hidden, row.region, row.name)) return null;
-  return { read: row.membersRead, level60: row.level60, itemLevel: row.averageItemLevel, readAt: row.fetchedAt.slice(0, 10), source: "armory",
-    label: ARMORY_LABEL, credit: BLIZZARD_CREDIT };
+  return row;
+}
+
+function armoryFigures(row: ArmoryGuildRow | null, rosterReads: Map<string, string> | null): ArmoryFigures | null {
+  if (!row) return null;
+  const roster = rosterReads?.get(row.slug);
+  return { read: row.membersRead, level60: row.level60, itemLevel: row.averageItemLevel, readAt: row.fetchedAt.slice(0, 10),
+    rosterReadAt: roster ? roster.slice(0, 10) : null, source: "armory", label: ARMORY_LABEL, credit: BLIZZARD_CREDIT };
+}
+
+/** The roster read dates of the matched guilds, one call; null when unknown (not applied yet, or out of reach). */
+async function rosterReadsOf(region: string, rows: (ArmoryGuildRow | null)[]): Promise<Map<string, string> | null> {
+  const slugs = [...new Set(rows.flatMap((row) => (row ? [row.slug] : [])))];
+  if (!slugs.length) return null;
+  try { return await armoryStore().guildRosterReads(region, slugs); } catch { return null; }
 }
 
 /**
  * Only aggregates that the existing exact-realm guild pages are allowed to publish. One realm's answer is built once
  * per REALM_KEPT_MS in this isolate, and requests that arrive while it is built wait on that build. An unreachable
- * store (null) is not kept.
+ * store (null) is not kept. Both kept reads are dropped first when a guild or Armory hide anywhere moved the shared
+ * revision (checkRevision), so another isolate's hide is out of this one's answer within REVISION_KEPT_MS.
  */
 export async function loadInGameGuilds(realm: string): Promise<InGameGuildDirectory | null> {
+  await checkRevision();
   return remembered(realmsKept, linkRealmKey(realm), async () => {
     const built = await buildInGameGuilds(realm);
     return { value: built, keepMs: built ? REALM_KEPT_MS : 0 };
@@ -136,7 +152,10 @@ async function buildInGameGuilds(realm: string): Promise<InGameGuildDirectory | 
     else progress.set(row.key, [row]);
   }
 
-  const guilds = summaries.slice(0, IN_GAME_GUILD_LIMIT).map((guild): InGameGuild => {
+  const shown = summaries.slice(0, IN_GAME_GUILD_LIMIT);
+  const matched = shown.map((guild) => armoryRow(guild.realm, guild.guildName, armory, data.hidden));
+  const rosterReads = realmArmory ? await rosterReadsOf(realmArmory.region, matched) : null;
+  const guilds = shown.map((guild, index): InGameGuild => {
     const board = data.namesWithheld ? undefined : data.boards.get(guild.key);
     const sample = board?.gearCoverage;
     const rows = progress.get(guild.key) ?? [];
@@ -164,7 +183,7 @@ async function buildInGameGuilds(realm: string): Promise<InGameGuildDirectory | 
       gear: board?.averageItemLevel != null && sample && sample.measured > 0
         ? { average: board.averageItemLevel, measured: sample.measured, roster: sample.roster, source: "officer" } : null,
       dungeons: hasDungeonHistory ? { cleared, total: tracked.length, source: "kills" } : null,
-      armory: armoryFigures(guild.realm, guild.guildName, armory, data.hidden),
+      armory: armoryFigures(matched[index]!, rosterReads),
       roster: rosterBreakdown(board), instances,
     };
   });

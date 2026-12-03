@@ -5,16 +5,17 @@ import { afterEach, expect, test, vi } from "vitest";
 import { trackedDungeons } from "@kb/progression";
 import { refreshGuildDirectory } from "../../../../../../companion/src/guild-directory";
 
-const { loadGuildData, loadRealmPage, guildDirectory } = vi.hoisted(() => ({ loadGuildData: vi.fn(), loadRealmPage: vi.fn(), guildDirectory: vi.fn() }));
+const { loadGuildData, loadRealmPage, guildDirectory, guildRosterReads } = vi.hoisted(() =>
+  ({ loadGuildData: vi.fn(), loadRealmPage: vi.fn(), guildDirectory: vi.fn(), guildRosterReads: vi.fn() }));
 vi.mock("@/lib/guilds", () => ({ loadGuildData, loadRealmPage }));
-vi.mock("@/lib/armory-store", () => ({ armoryStore: () => ({ guildDirectory }) }));
+vi.mock("@/lib/armory-store", () => ({ armoryStore: () => ({ guildDirectory, guildRosterReads }) }));
 import { GET } from "./route";
 import { forgetInGameGuilds } from "@/lib/in-game-guilds";
 import { guildHideKey } from "@/lib/player-store";
 
 const url = "https://everloot.app/api/progression/guilds?realm=Forever-US1+PvE";
 const realm = "Forever US1 PvE";
-afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); forgetInGameGuilds(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.resetAllMocks(); forgetInGameGuilds(); });
 
 test("only public exact-realm summaries reach Desktop and an updated snapshot replaces removed guilds", async () => {
   vi.stubEnv("EVERLOOT_GUILDS", "1");
@@ -82,10 +83,14 @@ test("each guild carries what the armory read of it, matched by region, ruleset 
   const row = (slug: string, name: string, membersRead: number) => ({ region: "us", slug, name, faction: "horde", rulesetId: 1, ruleset: "PvP",
     memberCount: 40, membersRead, averageItemLevel: membersRead ? 52.4 : null, level60: membersRead ? 7 : 0, fetchedAt: "2026-11-30T08:00:00.000Z" });
   guildDirectory.mockResolvedValue({ rows: [row("ash-pact", "Ash Pact", 18), row("quiet-ones", "Quiet Ones", 5), row("unread-hall", "Unread Hall", 0)], total: 3 });
+  // The roster's own read is a day older than the newest member read (row's fetchedAt); the footer shows the roster's.
+  guildRosterReads.mockResolvedValue(new Map([["ash-pact", "2026-11-29T21:00:00.000Z"]]));
   const data = await (await GET(new Request("https://everloot.app/api/progression/guilds?realm=CAMWOW+US1+Realm+4+PvP"))).json();
   expect(guildDirectory).toHaveBeenCalledWith(expect.objectContaining({ region: "us", rulesetId: 1, sort: "members", limit: 100, offset: 0 }));
+  // Only guilds that get figures are asked about, in one call.
+  expect(guildRosterReads).toHaveBeenCalledExactlyOnceWith("us", ["ash-pact"]);
   expect(Object.fromEntries(data.guilds.map((g: { name: string; armory: unknown }) => [g.name, g.armory]))).toEqual({
-    "Ash Pact": { read: 18, level60: 7, itemLevel: 52.4, readAt: "2026-11-30", source: "armory",
+    "Ash Pact": { read: 18, level60: 7, itemLevel: 52.4, readAt: "2026-11-30", rosterReadAt: "2026-11-29", source: "armory",
       label: "From Blizzard's API", credit: "Data from Blizzard Entertainment" },
     "Quiet Ones": null, "Unread Hall": null, "Not Stored": null,
   });
@@ -134,4 +139,55 @@ test("the feed checks publication, realm validation and reachability before expo
   loadGuildData.mockResolvedValue({ unreachable: true });
   expect((await GET(new Request(url))).status).toBe(503);
   expect(loadRealmPage).not.toHaveBeenCalled();
+});
+
+test("a hide in one isolate reaches another on its next request through the shared revision, not after its own memos run out", async () => {
+  vi.stubEnv("EVERLOOT_GUILDS", "1");
+  vi.stubEnv("EVERLOOT_DATA_GUARD", "");
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  vi.stubEnv("SUPABASE_URL", "https://db.example");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "server-key");
+  const pvp = "CAMWOW US1 Realm 4 PvP";
+  // public.data_revisions, which the hide functions and the triggers on both hide tables raise.
+  let revision = 7;
+  const revisionReads = vi.fn(async (input: RequestInfo | URL) => {
+    expect(String(input)).toBe("https://db.example/rest/v1/data_revisions?select=revision&scope=eq.guild-directory");
+    return Response.json([{ revision }]);
+  });
+  vi.stubGlobal("fetch", revisionReads);
+  const quota = { request: vi.fn(), guildDirectory: vi.fn(async () => ({ allowed: true, retryAfter: 0 })) };
+  vi.doMock("@/lib/intake-quota", () => ({ intakeQuota: quota }));
+  loadGuildData.mockResolvedValue({ unreachable: false, dataAsOf: null, namesWithheld: false, instances: [], progress: [], boards: new Map(), hidden: new Set() });
+  loadRealmPage.mockResolvedValue({ capped: false, guilds: [{ key: "0", realm: pvp, guildName: "Ash Pact", faction: "horde", membersPublished: null, membersSeen: 4 }] });
+  const row = (membersRead: number) => ({ region: "us", slug: "ash-pact", name: "Ash Pact", faction: "horde", rulesetId: 1, ruleset: "PvP",
+    memberCount: 40, membersRead, averageItemLevel: 52.4, level60: 7, fetchedAt: "2026-11-30T08:00:00.000Z" });
+  guildDirectory.mockResolvedValue({ rows: [row(18)], total: 1 });
+  guildRosterReads.mockResolvedValue(new Map());
+  // Two isolates: two instances of the route and its modules, sharing only the database.
+  const isolate = async () => { vi.resetModules(); return (await import("./route")).GET; };
+  const [a, b] = [await isolate(), await isolate()];
+  const read = async (get: typeof GET) =>
+    (await (await get(new Request("https://everloot.app/api/progression/guilds?realm=CAMWOW+US1+Realm+4+PvP"))).json()).guilds[0].armory.read;
+  let clock = Date.parse("2026-12-03T12:00:00Z");
+  vi.spyOn(Date, "now").mockImplementation(() => clock);
+  expect([await read(a), await read(b)]).toEqual([18, 18]);
+  expect(guildDirectory).toHaveBeenCalledTimes(2);
+  // Isolate A takes a member's Armory hide: the database drops the member and raises the revision.
+  revision = 8;
+  guildDirectory.mockResolvedValue({ rows: [row(17)], total: 1 });
+  // B still holds its 5-minute scan and its 60-second build; once its few-second revision read runs out, it reads 8 and
+  // builds again, long before either memo would have.
+  clock += 5_000;
+  expect(await read(b)).toBe(17);
+  expect(guildDirectory).toHaveBeenCalledTimes(3);
+  // Repeats inside the window are memo hits and read the revision no more often than once per window.
+  const before = revisionReads.mock.calls.length;
+  expect(await read(b)).toBe(17);
+  expect(revisionReads.mock.calls.length).toBe(before);
+  expect(guildDirectory).toHaveBeenCalledTimes(3);
+  // The directory spends its own quota, never the request scope's.
+  expect(quota.guildDirectory).toHaveBeenCalled();
+  expect(quota.request).not.toHaveBeenCalled();
+  vi.doUnmock("@/lib/intake-quota");
+  vi.unstubAllGlobals();
 });

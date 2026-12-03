@@ -106,6 +106,12 @@ export interface ArmoryStore {
    * Null while that migration is not applied, so the page can say the directory is not ready rather than down.
    */
   guildDirectory(filter: ArmoryGuildFilter): Promise<ArmoryGuildPage | null>;
+  /**
+   * When Blizzard's guild roster itself was last read, by slug, for at most 200 guilds of one region; the directory's
+   * `fetchedAt` is the newer of that and any member's read. Null while 20261203160000_guild_directory_revision.sql is
+   * not applied.
+   */
+  guildRosterReads(region: string, slugs: string[]): Promise<Map<string, string> | null>;
   /** One board, highest first; a null region or ruleset means all of them. */
   board(metric: ArmoryMetricKey, region: string | null, rulesetId: number | null, limit: number): Promise<ArmoryBoardRow[]>;
   boardFiltered(metric: ArmoryMetricKey, region: string | null, rulesetId: number | null, className: string | null, faction: string | null, limit: number): Promise<ArmoryBoardRow[]>;
@@ -306,6 +312,17 @@ export function createCloudArmoryStore(query: Query = authQuery): ArmoryStore {
         })),
       };
     },
+    async guildRosterReads(region, slugs) {
+      if (!slugs.length) return new Map();
+      try {
+        const rows = await rpc("armory_guild_roster_reads", { p_region: region, p_slugs: slugs.slice(0, 200) },
+          z.array(z.object({ slug: z.string(), fetched_at: z.string() })));
+        return new Map(rows.map((r) => [r.slug, r.fetched_at]));
+      } catch (err) {
+        if (err instanceof StorageError && err.status === 404 && (err.code === "PGRST202" || err.code === "42883")) return null;
+        throw err;
+      }
+    },
     async board(metric, region, rulesetId, limit) {
       return rpc("armory_board", { p_metric: metric, p_region: region, p_ruleset_id: rulesetId, p_limit: limit }, z.array(BoardRow));
     },
@@ -334,7 +351,7 @@ const unavailableReason = new WeakMap<ArmoryStore, string>();
 /** A store with nothing behind it: every call fails, so each page shows storage as out of reach. */
 export function createUnavailableArmoryStore(reason: string): ArmoryStore {
   const fail = async (): Promise<never> => { throw new Error(reason); };
-  const store = { directory: fail, character: fail, guild: fail, roster: fail, search: fail, searchGuilds: fail, people: fail, guildDirectory: fail, board: fail, boardFiltered: fail, topPerClass: fail, rank: fail, counts: fail, hide: fail, enqueue: fail, refresh: fail, lookupRegions: fail, lookupMiss: fail, storeLookup: fail };
+  const store = { directory: fail, character: fail, guild: fail, roster: fail, search: fail, searchGuilds: fail, people: fail, guildDirectory: fail, guildRosterReads: fail, board: fail, boardFiltered: fail, topPerClass: fail, rank: fail, counts: fail, hide: fail, enqueue: fail, refresh: fail, lookupRegions: fail, lookupMiss: fail, storeLookup: fail };
   unavailableReason.set(store, reason);
   return store;
 }
@@ -451,6 +468,12 @@ export function createMemoryArmoryStore(now: () => Date = () => new Date()): Mem
       rows.sort((a, b) => (value(b) ?? -Infinity) - (value(a) ?? -Infinity) || b.membersRead - a.membersRead || a.name.localeCompare(b.name) || a.region.localeCompare(b.region));
       const kept = f.minRead === undefined ? rows : rows.filter((r) => r.membersRead >= f.minRead!);
       return { rows: kept.slice(f.offset, f.offset + Math.min(f.limit, 100)), total: kept.length, ...(f.minRead === undefined ? {} : { minRead: f.minRead }) };
+    },
+    async guildRosterReads(region, slugs) {
+      return new Map(slugs.slice(0, 200).flatMap((slug) => {
+        const g = guilds.get(key(region, slug));
+        return g ? [[slug, g.fetchedAt] as const] : [];
+      }));
     },
     async board(metric, region, rulesetId, limit) {
       return ranked(metric, (c) => (region === null || c.region === region) && (rulesetId === null || c.rulesetId === rulesetId)).slice(0, limit).map((c, i) => ({
