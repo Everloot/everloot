@@ -281,10 +281,10 @@ export interface RealmPageData {
  * realm_guilds migration is applied. An address that is not a realm slug, or is reserved, is null without a read. One
  * call per request: the page and its metadata share it.
  */
-export const loadRealmPage = cache(async (slug: string): Promise<RealmPageData | null | "unreachable"> => {
+export const loadRealmPage = cache(async (slug: string, loaded?: GuildData): Promise<RealmPageData | null | "unreachable"> => {
   const wanted = slug.toLowerCase();
   if (!realmSlugAllowed(wanted)) return null;
-  const data = await loadGuildData();
+  const data = loaded ?? await loadGuildData();
   if (data.unreachable) return "unreachable";
   const onRealm = <T extends { realm: string }>(rows: Iterable<T>) => [...rows].filter((r) => realmSlugOf(r.realm) === wanted);
   let hits: GuildHit[] = [];

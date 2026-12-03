@@ -81,6 +81,45 @@ function E.CurrentRealm()
   if row then return realmName(row.realm) end
 end
 
+local auctionRegions = { [1] = "US", [2] = "KR", [3] = "EU", [4] = "TW" }
+
+local function auctionIdentityValue(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, value = pcall(fn, ...)
+  if ok then return E.Readable(value) end
+end
+
+--- Forever's regional auction market when the client hides the realm. Every rule must be readable.
+function E.ForeverAuctionMarket()
+  if not WOW_PROJECT_CAMELOT or WOW_PROJECT_ID ~= WOW_PROJECT_CAMELOT then return nil end
+  local region = auctionRegions[auctionIdentityValue(GetCurrentRegion)]
+  local rules = Enum and Enum.GameRule
+  local active = C_GameRules and C_GameRules.IsGameRuleActive
+  if not (region and rules and rules.PvPRuleset and rules.RPRuleset and rules.HardcoreRuleset) then return nil end
+  if auctionIdentityValue(active, rules.HardcoreRuleset) ~= false then return nil end
+  local pvp = auctionIdentityValue(active, rules.PvPRuleset)
+  local rp = auctionIdentityValue(active, rules.RPRuleset)
+  if type(pvp) ~= "boolean" or type(rp) ~= "boolean" then return nil end
+  local ruleset = rp and (pvp and "RP-PvP" or "RP") or (pvp and "PvP" or "PvE")
+  return "Forever " .. region .. " " .. ruleset
+end
+
+--- Switch price lookups to a regional market once this house has a full scan or a verified price file.
+function E.CurrentAuctionMarket()
+  local live = E.LiveRealm()
+  if live then return live end
+  if not E.auctionHouseOpen or E.auctionHouseKind then
+    local market = E.ForeverAuctionMarket()
+    local house = market and E.MarketHouse and E:MarketHouse()
+    if house then
+      local scans = EverlootDB and EverlootDB.houseScans and EverlootDB.houseScans[market]
+      if scans and scans[house] then return market end
+      if E.PriceFile and E:PriceFile(market, house).status == "ready" then return market end
+    end
+  end
+  return E.CurrentRealm()
+end
+
 --- The NPC id in a creature GUID (Creature-0-server-instance-zone-NPCID-spawn); nil for anything else.
 function E.NpcIdFromGuid(guid)
   guid = E.Readable(guid)

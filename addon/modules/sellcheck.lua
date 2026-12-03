@@ -75,6 +75,15 @@ function S.Verdict(c)
         .. "An estimate from observed disenchants; it needs an enchanter.")
     end
   end
+
+  local competitor = c.competitorUnit
+  if type(competitor) == "number" and competitor > 0 and competitor < math.huge then
+    local unit = total / quantity
+    local relation = unit == competitor and "matches" or (unit > competitor and "is above" or "is below")
+    say("Your price " .. relation .. " the lowest competing ask of " .. money(math.ceil(competitor)) .. " each.")
+    local risk = deposit > 0 and (" · " .. money(deposit) .. " deposit if unsold") or ""
+    say(money(net) .. " after the cut if sold" .. risk)
+  end
   return out
 end
 
@@ -126,7 +135,7 @@ function S.Read(frame)
   -- The deposit as Blizzard's own Deposit line shows it (already rounded the way the house charges it).
   local deposit = frame.Deposit and call(frame.Deposit, "GetAmount")
   if not whole(deposit) then deposit = call(frame, "GetDepositAmount") end
-  return { itemId = itemId, quantity = call(frame, "GetQuantity"), total = call(frame, "GetTotalPrice"), deposit = deposit }
+  return { itemId = itemId, quantity = call(frame, "GetQuantity"), total = call(frame, "GetTotalPrice"), deposit = deposit }, location
 end
 
 --- The check is on unless the player turned it off (Esc > Options > AddOns > Everloot > Auction House).
@@ -158,13 +167,21 @@ function S.Update(frame)
   if not note then return end
   local verdict
   if S.On() then
-    local listing = S.Read(frame)
+    local listing, location = S.Read(frame)
     if listing then
-      local realm = E.CurrentRealm()
+      local realm = E.CurrentAuctionMarket()
       listing.house = E:MarketHouse()
       listing.vendorUnit = vendorUnit(listing.itemId)
       listing.marketUnit, listing.marketSource = marketUnit(realm, listing.itemId)
       listing.disenchantUnit = disenchantUnit(realm, listing.itemId)
+      local book = E.AuctionMarket and E.AuctionMarket.PostingDepth(location)
+      listing.competitorUnit = book and book.minimum
+      if listing.competitorUnit and C_Timer and C_Timer.After and note.depthAt ~= book.at then
+        note.depthAt = book.at
+        C_Timer.After(math.max(1, 61 - (time() - book.at)), function()
+          if note:IsShown() then S.Update(frame) end
+        end)
+      end
       verdict = S.Verdict(listing)
     end
   end

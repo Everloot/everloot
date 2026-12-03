@@ -1,9 +1,9 @@
--- Everloot window, Professions: three screens, plus a shortcut to the on-screen cooldown tracker.
+-- Everloot window, Professions, with a shortcut to the on-screen cooldown tracker.
 --   Professions: each profession in the character's profession book with its rank bar, how many recipes the addon
 --     has recorded for it in each difficulty colour (professions.lua writes them, read here through Everloot:Rows),
 --     the day they were last read, and one line for the next recipe a trainer teaches. Under the blocks, every other
 --     character in the roster (roster.lua) with its professions and ranks.
---   Ranks and trainers: per profession, the recipes a trainer teaches at or above the current rank, lowest first,
+--   Training: on the selected profession card, the recipes a trainer teaches at or above the current rank, lowest first,
 --     with the rank, the cost and where: the trainer's name and zone (trainer_seen rows; name and map from the
 --     matching npc_sighting row). A row's hover estimates its profit and training payback (U.TrainerLines) when the
 --     row has the recipe's spell ID and the client can read that recipe's schematic.
@@ -35,17 +35,17 @@ local OTHERS = "Other characters"
 local NO_OTHERS = "No other characters seen by this install yet."
 local NO_BOOK = "No profession book in this client."
 local NONE_LEARNED = "No professions learned yet."
-local FOOTER = "Planner: everloot.app/tools/profession-planner"
+local FOOTER = "Planner: everloot.app"
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 -- The two screens the navigation buttons open from each screen, left then right.
-local TO_LIST, TO_CRAFTING, TO_RANKS = "Professions", "Crafting costs", "Ranks and trainers"
-local SCREENS = { list = TO_LIST, crafting = TO_CRAFTING, trainers = TO_RANKS }
-local GO = { list = { "trainers", "crafting" }, crafting = { "list", "trainers" }, trainers = { "list", "crafting" } }
-GO.leveling = { "list", "crafting" }
+local TO_LIST, TO_CRAFTING = "Professions", "Crafting costs"
+local SCREENS = { list = TO_LIST, crafting = TO_CRAFTING }
+local GO = { list = { nil, "crafting" }, crafting = { "list" },
+  leveling = { "list", "crafting" }, gather = { "list", "crafting" } }
 local NAV_W, COOLDOWN_NAV_W = 112, 84
 
--- The ranks and trainers page: a heading row, then a box per profession with its rows.
+-- The training panel shows one profession at a time.
 local TRAIN_ROWS, TRAIN_HEAD, SECTION_HEAD, ROW_H = 5, 20, 26, 16
 local TRAIN_COLUMNS = { { "rank", 10, 34 }, { "recipe", 48, 200 }, { "cost", 252, 70 }, { "where", 330, 264 } }
 
@@ -197,11 +197,14 @@ local function draw(block, p, names)
     block.last:Hide()
   end
   local first = trainerRows(p.name, p.rank, names)[1]
+  block.professionName = p.name
   if first then
+    block.training:Show()
     local s, now = nextLine(first, p.rank)
     block.next:SetText(s)
     block.next:SetTextColor(unpack(now and COLORS.text or COLORS.muted))
   else
+    block.training:Hide()
     block.next:SetText(NO_TRAINER)
     block.next:SetTextColor(unpack(COLORS.muted))
   end
@@ -209,7 +212,7 @@ local function draw(block, p, names)
   return BLOCK_H
 end
 
--- Ranks and trainers ------------------------------------------------------------------------------------------
+-- Training details ------------------------------------------------------------------------------------------
 
 -- One profession's box: its name, rank and what is waiting at a trainer, then a row per recipe up to `limit`. The
 -- trainer and zone are said once for a run of rows from the same trainer. Returns the box's height.
@@ -262,7 +265,7 @@ local function showService(line)
   local te, why, checking
   if r.spellId and E.Crafting and E.Crafting.TrainerEstimate then
     local context, _
-    context, _, checking = U.CraftContext(E.CurrentRealm(), E:MarketHouse())
+    context, _, checking = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
     te, why = E.Crafting.TrainerEstimate({ spellId = r.spellId, trainingCostCopper = r.cost, name = r.recipe }, context)
   else
     why = r.itemId and "item" or "no spell ID"
@@ -275,24 +278,15 @@ end
 
 local function hideService(line) if GameTooltip and GameTooltip:IsOwned(line) then GameTooltip:Hide() end end
 
-local function refreshTrainers(t, list)
-  for _, cell in pairs(t.head) do if #list > 0 then cell:Show() else cell:Hide() end end
-  -- As many rows per profession as let every box fit above the footer, at least one and at most five.
-  local k = math.max(#list, 1)
-  local each = (PAGE_H - TRAIN_HEAD - (k - 1) * GAP) / k
-  local limit = math.max(1, math.min(TRAIN_ROWS, math.floor((each - SECTION_HEAD - 4) / ROW_H)))
-  local names = trainerNames()
-  local y = TRAIN_HEAD
-  for i, s in ipairs(t.sections) do
-    local prof = list[i]
-    if prof then
-      s:SetPoint("TOPLEFT", 0, -y)
-      y = y + drawSection(s, prof, limit, names) + GAP
-      s:Show()
-    else
-      s:Hide()
-    end
-  end
+local function showTraining(t, profession, names, cardTop)
+  local height = TRAIN_HEAD + drawSection(t.section, profession, TRAIN_ROWS, names) + 25
+  local top = cardTop + BLOCK_H + GAP
+  if top + height > PAGE_H then top = cardTop - height - GAP end
+  t.page:ClearAllPoints()
+  t.page:SetPoint("TOPLEFT", 0, -top)
+  t.page:SetSize(W, height)
+  t.section:Show()
+  t.page:Show()
 end
 
 local function professionText(list)
@@ -563,7 +557,7 @@ end
 
 -- The native window prices the current schematic directly. It does not depend on a saved recipe observation.
 function U.NativeCraftEstimate(recipe)
-  local context, detail, checking = U.CraftContext(E.CurrentRealm(), E:MarketHouse())
+  local context, detail, checking = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
   local row = E.Crafting.Evaluate(recipe, context, 1)
   if context.own then
     row.listing = context.own.items[recipe.product]
@@ -585,7 +579,7 @@ local NO_ESTIMATE = {
   ["no materials"] = "the game has not provided the recipe's material costs",
 }
 
---- A trainer recipe's profit and training payback in lines, for the trainer window's hover and the Ranks and trainers
+--- A trainer recipe's profit and training payback in lines, for the trainer window's hover and the Training
 --- page: TrainerEstimate's result (te, why), or nil and why. The profit says its count (per craft), destination, cut
 --- and price source; the payback appears only for a complete positive profit.
 function U.TrainerLines(te, why, checking)
@@ -885,7 +879,7 @@ local function drawCraftRow(line, row, selected, showDemand)
 end
 
 local function refreshCrafting(c)
-  local realm = E.CurrentRealm()
+  local realm = E.CurrentAuctionMarket()
   local all, context = craftRows(realm)
   local age, color, detail = ageLine(realm)
   local checking = age == CHECKING
@@ -953,17 +947,125 @@ local function refreshCrafting(c)
   drawBuy(c, selected)
 end
 
+local GATHER = { ore = { 186, "Mining" }, herb = { 182, "Herbalism" } }
+local SPOT_ROWS, MAP_SIZE = 8, 224
+
+local function clientRead(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, a, b, c, d, e, f, g, h = pcall(fn, ...)
+  if ok then
+    return E.Readable(a), E.Readable(b), E.Readable(c), E.Readable(d),
+      E.Readable(e), E.Readable(f), E.Readable(g), E.Readable(h)
+  end
+end
+
+local function gatherRank(kind)
+  local slots = { clientRead(GetProfessions) }
+  for i = 1, 6 do
+    if slots[i] then
+      local _, _, rank, cap, _, _, id, bonus = clientRead(GetProfessionInfo, slots[i])
+      if id == GATHER[kind][1] and type(rank) == "number" then
+        return rank + (type(bonus) == "number" and math.max(0, bonus) or 0), cap
+      end
+    end
+  end
+end
+
+local function validSpot(row, kind, mapId)
+  return type(row) == "table" and row.sourceEvidence == "loot-api" and row.lootType == "gather" and row.gatherKind == kind
+    and type(row.sourceObjectId) == "number" and row.sourceObjectId > 0 and row.mapId == mapId
+    and type(row.x) == "number" and row.x >= 0 and row.x <= 100
+    and type(row.y) == "number" and row.y >= 0 and row.y <= 100
+end
+
+local function drawGather(g)
+  local map = C_Map and clientRead(C_Map.GetBestMapForUnit, "player")
+  local history = E:Rows("loot")
+  if g.lastMap ~= map then g.active, g.offset = nil, 0 end
+  g.lastMap, g.lastLoot, g.lastCount = map, history[#history], #history
+  local rank, cap = gatherRank(g.kind)
+  g.lastRank = rank
+  local heading = (map and (zoneName(map) or ("Zone " .. map)) or "Map unavailable") .. "  ·  " .. GATHER[g.kind][2]
+  if rank then heading = heading .. "  ·  " .. rank .. " effective skill" end
+  g.heading:SetText(heading)
+  g.mining:UnlockHighlight(); g.herbs:UnlockHighlight()
+  if g.kind == "ore" then g.mining:LockHighlight() else g.herbs:LockHighlight() end
+  local spots, seen = {}, {}
+  if map then
+    for _, row in ipairs(history) do
+      if validSpot(row, g.kind, map) then
+        local key = string.format("%d:%.1f:%.1f", row.sourceObjectId, row.x, row.y)
+        local at = type(row.capturedAt) == "string" and row.capturedAt or ""
+        if not seen[key] or at > seen[key].at then
+          local name = type(row.sourceObjectName) == "string" and row.sourceObjectName:gsub("|", "||") or ("Node " .. row.sourceObjectId)
+          seen[key] = { id = key, name = name, x = row.x, y = row.y, at = at, skill = row.gatherSkill, items = row.items }
+        end
+      end
+    end
+    for _, spot in pairs(seen) do spots[#spots + 1] = spot end
+    table.sort(spots, function(a, b) return a.at > b.at or (a.at == b.at and a.id < b.id) end)
+  end
+  g.offset = math.min(g.offset, math.floor(math.max(0, #spots - 1) / SPOT_ROWS) * SPOT_ROWS)
+  local selected
+  for i, row in ipairs(g.rows) do
+    local spot = spots[g.offset + i]
+    row.spot = spot
+    local dot = g.dots[i]
+    if spot then
+      row.name:SetText(string.format("%s  ·  %.1f, %.1f", spot.name, spot.x, spot.y))
+      local active = spot.id == g.active
+      if active then row:LockHighlight(); selected = spot else row:UnlockHighlight() end
+      row:Show()
+      dot:ClearAllPoints()
+      dot:SetPoint("CENTER", g.map, "TOPLEFT", 8 + (MAP_SIZE - 16) * spot.x / 100, -8 - (MAP_SIZE - 16) * spot.y / 100)
+      dot.tint:SetColorTexture(unpack(active and COLORS.accent or COLORS.bronze))
+      dot:Show()
+    else row:Hide(); dot:Hide() end
+  end
+  local detail = cap and ("Trained cap " .. cap .. "  ·  Check Training beside the profession.") or ""
+  if not map then detail = "Open an outdoor zone to see its recorded gathering spots."
+  elseif #spots == 0 then detail = "No spots saved here yet. Gather a node to record a spot."
+  elseif selected then
+    detail = selected.name .. "  ·  " .. (selected.at ~= "" and selected.at:sub(1, 10) or "Date unknown")
+      .. (type(selected.skill) == "number" and ("  ·  Observed skill " .. selected.skill) or "")
+  end
+  g.detail:SetText(detail)
+  local finds = {}
+  if selected and type(selected.items) == "table" then
+    for _, item in ipairs(selected.items) do
+      if type(item) == "table" and type(item.itemId) == "number" and type(item.count) == "number" and item.count > 0 then
+        local name = E.Shopping and E.Shopping.ItemName(item.itemId)
+        name = name and name:gsub("|", "||") or ("Item " .. item.itemId)
+        finds[#finds + 1] = item.count .. " × " .. name
+      end
+    end
+  end
+  g.finds:SetText(#finds > 0 and ("Gathered: " .. table.concat(finds, ", ")) or "")
+  g.previous:SetShown(g.offset > 0)
+  g.more:SetShown(g.offset + SPOT_ROWS < #spots)
+end
+
 function refresh(f)
   local p = f.professions
   local go = GO[p.mode]
-  p.nav:SetText(SCREENS[go[1]])
-  p.toggle:SetText(SCREENS[go[2]])
+  if go[1] then p.nav:SetText(SCREENS[go[1]]); p.nav:Show() else p.nav:Hide() end
+  if go[2] then p.toggle:SetText(SCREENS[go[2]]); p.toggle:Show() else p.toggle:Hide() end
+  if p.mode ~= "list" then p.trainingName = nil end
   for _, block in ipairs(p.blocks) do block:Hide() end
   p.empty:Hide(); p.others:Hide()
   for _, line in ipairs(p.other) do line:Hide() end
-  p.craft.page:Hide(); p.trainers.page:Hide()
+  p.craft.page:Hide(); p.trainers.page:Hide(); p.gather.page:Hide()
+  if p.leveling and p.mode ~= "leveling" then p.leveling.page:Hide() end
+  p.gatherButton:SetShown(p.mode ~= "gather" and p.mode ~= "leveling")
+  if p.mode == "gather" then
+    p.footer:Hide()
+    if p.levelingButton then p.levelingButton:Show() end
+    p.gather.page:Show()
+    drawGather(p.gather)
+    return
+  end
+  p.footer:Show()
   if p.leveling then
-    p.leveling.page:Hide()
     p.levelingButton:SetShown(p.mode ~= "leveling")
     p.footer:SetShown(p.mode ~= "leveling")
     if p.mode == "leveling" then
@@ -980,28 +1082,24 @@ function refresh(f)
   local list = U.Professions()
   local empty = list == nil and NO_BOOK or (#list == 0 and NONE_LEARNED) or nil
   if empty then p.empty:SetText(empty); p.empty:Show() end
-  if p.mode == "trainers" then
-    p.trainers.page:Show()
-    refreshTrainers(p.trainers, list or {})
-    return
-  end
   local names = trainerNames()
-  local y = 0
+  local y, focused, cardTop = 0, nil, nil
   for i, block in ipairs(p.blocks) do
     local prof = list and list[i]
     if prof then
       block:SetPoint("TOPLEFT", 0, -y)
-      y = y + draw(block, prof, names) + GAP
+      local height = draw(block, prof, names)
+      if p.trainingName == prof.name and block.training:IsShown() then focused, cardTop = prof, y end
+      y = y + height + GAP
       block:Show()
     end
   end
   drawOthers(p, empty and 32 or y + 4)
+  if focused then showTraining(p.trainers, focused, names, cardTop) end
 end
 
 local function button(parent, label, w, onClick)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w, 20)
-  b:SetText(label)
+  local b = U.Control(parent, label, w)
   b:SetScript("OnClick", function() onClick(); redraw() end)
   return b
 end
@@ -1241,13 +1339,17 @@ buildCrafting = function(parent)
   return c
 end
 
--- The heading row, then a box per profession slot, each with its name and summary and TRAIN_ROWS rows.
-local function buildTrainers(parent)
-  local t = { head = {}, sections = {} }
+-- The shared panel includes column headings, the selected profession and its trainer rows.
+local function buildTrainers(parent, close)
+  local t = { head = {} }
   t.page = CreateFrame("Frame", nil, parent)
-  t.page:SetPoint("TOPLEFT", 0, 0)
-  t.page:SetSize(W, PAGE_H)
+  t.page:SetSize(W, 1)
+  if parent.GetFrameLevel and t.page.SetFrameLevel then t.page:SetFrameLevel((parent:GetFrameLevel() or 0) + 8) end
+  if t.page.EnableMouse then t.page:EnableMouse(true) end
+  surface(t.page)
   t.page:Hide()
+  t.close = button(t.page, "Close training", 100, close)
+  t.close:SetPoint("BOTTOMRIGHT", -6, 3)
   local HEADINGS = { rank = "Rank", recipe = "Recipe", cost = "Cost", where = "Trainer" }
   for _, col in ipairs(TRAIN_COLUMNS) do
     local s = text(t.page, 12, nil, COLORS.muted)
@@ -1257,42 +1359,110 @@ local function buildTrainers(parent)
     s:SetText(HEADINGS[col[1]])
     t.head[col[1]] = s
   end
-  for i = 1, BLOCKS do
-    local s = CreateFrame("Frame", nil, t.page)
-    s:SetPoint("TOPLEFT", 0, -TRAIN_HEAD)
-    s:SetSize(W, SECTION_HEAD + ROW_H + 4)
-    surface(s)
-    s.name = text(s, 14)
-    s.name:SetPoint("TOPLEFT", 10, -6)
-    s.name:SetWidth(200)
-    s.summary = text(s, 12, nil, COLORS.muted)
-    s.summary:SetPoint("TOPRIGHT", -10, -8)
-    s.summary:SetWidth(W - 230)
-    s.summary:SetJustifyH("RIGHT")
-    s.rows = {}
-    for j = 1, TRAIN_ROWS do
-      local line = CreateFrame("Frame", nil, s)
-      line:SetPoint("TOPLEFT", 0, -(SECTION_HEAD + (j - 1) * ROW_H))
-      line:SetSize(W, ROW_H)
-      if line.EnableMouse then line:EnableMouse(true) end
-      line:SetScript("OnEnter", showService)
-      line:SetScript("OnLeave", hideService)
-      for _, col in ipairs(TRAIN_COLUMNS) do
-        -- Ranks and costs in the narrow figures, words in Friz; the trainer in the muted colour.
-        local figures = col[1] == "rank" or col[1] == "cost"
-        local cell = text(line, 12, figures and NARROW or nil, col[1] == "where" and COLORS.muted or nil)
-        cell:SetPoint("LEFT", col[2], 0)
-        cell:SetWidth(col[3])
-        if cell.SetWordWrap then cell:SetWordWrap(false) end
-        if col[1] == "cost" then cell:SetJustifyH("RIGHT") end
-        line[col[1]] = cell
-      end
-      s.rows[j] = line
+  local s = CreateFrame("Frame", nil, t.page)
+  s:SetPoint("TOPLEFT", 0, -TRAIN_HEAD)
+  s:SetSize(W, SECTION_HEAD + ROW_H + 4)
+  surface(s)
+  s.name = text(s, 14)
+  s.name:SetPoint("TOPLEFT", 10, -6)
+  s.name:SetWidth(200)
+  s.summary = text(s, 12, nil, COLORS.muted)
+  s.summary:SetPoint("TOPRIGHT", -10, -8)
+  s.summary:SetWidth(W - 230)
+  s.summary:SetJustifyH("RIGHT")
+  s.rows = {}
+  for j = 1, TRAIN_ROWS do
+    local line = CreateFrame("Frame", nil, s)
+    line:SetPoint("TOPLEFT", 0, -(SECTION_HEAD + (j - 1) * ROW_H))
+    line:SetSize(W, ROW_H)
+    if line.EnableMouse then line:EnableMouse(true) end
+    line:SetScript("OnEnter", showService)
+    line:SetScript("OnLeave", hideService)
+    for _, col in ipairs(TRAIN_COLUMNS) do
+      -- Ranks and costs in the narrow figures, words in Friz; the trainer in the muted colour.
+      local figures = col[1] == "rank" or col[1] == "cost"
+      local cell = text(line, 12, figures and NARROW or nil, col[1] == "where" and COLORS.muted or nil)
+      cell:SetPoint("LEFT", col[2], 0)
+      cell:SetWidth(col[3])
+      if cell.SetWordWrap then cell:SetWordWrap(false) end
+      if col[1] == "cost" then cell:SetJustifyH("RIGHT") end
+      line[col[1]] = cell
     end
-    s:Hide()
-    t.sections[i] = s
+    s.rows[j] = line
   end
+  s:Hide()
+  t.section = s
   return t
+end
+
+local function buildGather(parent)
+  local g = { kind = gatherRank("ore") and "ore" or "herb", offset = 0, rows = {}, dots = {} }
+  g.page = CreateFrame("Frame", nil, parent)
+  g.page:SetAllPoints()
+  local page = g.page
+  local function switch(kind) g.kind, g.active, g.offset = kind, nil, 0 end
+  g.mining = button(page, "Mining", 90, function() switch("ore") end)
+  g.mining:SetPoint("TOPLEFT", 8, -5)
+  g.herbs = button(page, "Herbalism", 90, function() switch("herb") end)
+  g.herbs:SetPoint("LEFT", g.mining, "RIGHT", 6, 0)
+  g.heading = text(page, 15)
+  g.heading:SetPoint("TOPLEFT", 8, -35)
+  local caption = text(page, 12, nil, COLORS.muted)
+  caption:SetPoint("TOPLEFT", 8, -57)
+  caption:SetText("Saved on this install  ·  Observed positions in this zone")
+  g.map = box(page, 8, -80, MAP_SIZE, MAP_SIZE)
+  local midX = g.map:CreateTexture(nil, "BACKGROUND")
+  midX:SetColorTexture(unpack(COLORS.line))
+  midX:SetSize(1, MAP_SIZE - 16)
+  midX:SetPoint("CENTER")
+  local midY = g.map:CreateTexture(nil, "BACKGROUND")
+  midY:SetColorTexture(unpack(COLORS.line))
+  midY:SetSize(MAP_SIZE - 16, 1)
+  midY:SetPoint("CENTER")
+  for i = 1, SPOT_ROWS do
+    local index = i
+    local function selectSpot()
+      local spot = g.rows[index].spot
+      if spot then g.active = spot.id end
+    end
+    local row = button(page, "", W - MAP_SIZE - 34, selectSpot)
+    row:SetPoint("TOPLEFT", MAP_SIZE + 18, -80 - (i - 1) * 27)
+    row:SetSize(W - MAP_SIZE - 34, 25)
+    row.name = text(row, 12)
+    row.name:SetPoint("LEFT", 8, 0)
+    row.name:SetWidth(W - MAP_SIZE - 56)
+    row.name:SetWordWrap(false)
+    g.rows[i] = row
+    local dot = CreateFrame("Button", nil, g.map)
+    dot:SetSize(12, 12)
+    dot.tint = dot:CreateTexture(nil, "ARTWORK")
+    dot.tint:SetAllPoints()
+    dot:SetScript("OnClick", function() selectSpot(); redraw() end)
+    g.dots[i] = dot
+  end
+  g.previous = button(page, "Previous", 80, function() g.offset = math.max(0, g.offset - SPOT_ROWS); g.active = nil end)
+  g.previous:SetPoint("TOPLEFT", MAP_SIZE + 18, -301)
+  g.more = button(page, "Next", 80, function() g.offset = g.offset + SPOT_ROWS; g.active = nil end)
+  g.more:SetPoint("LEFT", g.previous, "RIGHT", 6, 0)
+  g.detail = text(page, 12, nil, COLORS.muted)
+  g.detail:SetPoint("TOPLEFT", 8, -331)
+  g.detail:SetWidth(W - 16)
+  g.finds = text(page, 12)
+  g.finds:SetPoint("TOPLEFT", 8, -348)
+  g.finds:SetWidth(W - 16)
+  g.finds:SetWordWrap(false)
+  local wait = 0
+  page:SetScript("OnUpdate", function(_, elapsed)
+    wait = wait + elapsed
+    if wait < 1 then return end
+    wait = 0
+    local history = E:Rows("loot")
+    local map = C_Map and clientRead(C_Map.GetBestMapForUnit, "player")
+    local rank = gatherRank(g.kind)
+    if map ~= g.lastMap or history[#history] ~= g.lastLoot or #history ~= g.lastCount or rank ~= g.lastRank then redraw() end
+  end)
+  page:Hide()
+  return g
 end
 
 local function build(f, parent)
@@ -1330,8 +1500,13 @@ local function build(f, parent)
     b.last:SetJustifyH("RIGHT")
     b.next = text(b, 12, nil, COLORS.muted)
     b.next:SetPoint("TOPLEFT", 46, -HEAD_H)
-    b.next:SetWidth(W - 56)
+    b.next:SetWidth(W - 144)
     if b.next.SetWordWrap then b.next:SetWordWrap(false) end
+    b.training = button(b, "Training", 80, function()
+      p.trainingName = p.trainingName ~= b.professionName and b.professionName or nil
+    end)
+    b.training:SetPoint("BOTTOMRIGHT", -8, 5)
+    b.training:Hide()
     p.blocks[i] = b
   end
   p.empty = text(parent, 12, nil, COLORS.muted)
@@ -1356,7 +1531,7 @@ local function build(f, parent)
   p.footer:SetText(FOOTER)
   -- Beside the footer: the other two screens, named on the buttons (GO).
   p.mode = "list"
-  p.nav = button(parent, TO_RANKS, NAV_W, function() p.mode = GO[p.mode][1] end)
+  p.nav = button(parent, TO_LIST, NAV_W, function() p.mode = GO[p.mode][1] end)
   p.nav:SetPoint("BOTTOMRIGHT", -(NAV_W + 4), 2)
   p.toggle = button(parent, TO_CRAFTING, NAV_W, function() p.mode = GO[p.mode][2] end)
   p.toggle:SetPoint("BOTTOMRIGHT", 0, 2)
@@ -1365,12 +1540,17 @@ local function build(f, parent)
   end)
   p.cooldownNav:SetPoint("BOTTOMRIGHT", -2 * (NAV_W + 4), 2)
   p.craft = buildCrafting(parent)
-  p.trainers = buildTrainers(parent)
+  p.trainers = buildTrainers(parent, function() p.trainingName = nil end)
+  p.gather = buildGather(parent)
+  local gatherRight = 2 * (NAV_W + 4) + COOLDOWN_NAV_W + 4
+  p.gatherButton = button(parent, "Gathering", 86, function() p.mode = "gather" end)
+  p.gatherButton:SetPoint("BOTTOMRIGHT", -gatherRight - (E.ProfessionLevelingView and 90 or 0), 2)
+  p.footer:SetWidth(W - gatherRight - 106)
   if E.ProfessionLevelingView then
     p.leveling = E.ProfessionLevelingView.Build(parent, redraw)
     p.levelingButton = button(parent, "Leveling", 86, function() p.mode = "leveling" end)
     p.levelingButton:SetPoint("BOTTOMRIGHT", -2 * (NAV_W + 4) - COOLDOWN_NAV_W - 4, 2)
-    p.footer:SetWidth(W - 2 * NAV_W - COOLDOWN_NAV_W - 106)
+    p.footer:SetWidth(W - gatherRight - 196)
   end
 end
 
@@ -1395,7 +1575,8 @@ function E.OpenProfessionLeveling(professionId)
   if professionId and professionId ~= p.leveling.id then
     p.leveling.id = professionId
     p.leveling.target:SetText("")
-    p.leveling.offset = 0
+    p.leveling.selected, p.leveling.routeKey = nil, nil
+    p.leveling.scroll:SetVerticalScroll(0)
   end
   p.mode = "leveling"
   redraw()

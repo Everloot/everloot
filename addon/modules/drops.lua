@@ -164,7 +164,7 @@ end
 
 --- The drop lines for one item as { text, r, g, b }, and a note when there is nothing to show: no source with a reporter, no drops block in the file, or a failed checksum. Nil and nil while the block is still being checked.
 --- A rate carries its windows; only old uploads need a date beneath the sources.
-function E:DropLines(itemId)
+function E:DropLines(itemId, all)
   local entry = dropFile()
   if entry.status == "absent" then return {}, "drop sources not in the price file yet" end
   if entry.status == "bad" then return {}, "drop sources failed their checksum" end
@@ -172,7 +172,8 @@ function E:DropLines(itemId)
   if not sources then return nil, nil end
   if #sources == 0 then return {}, "no drop source reported yet" end
   local out = {}
-  for i = 1, math.min(#sources, E.DROP_SOURCES_SHOWN) do
+  local limit = all and #sources or E.DROP_SOURCES_SHOWN
+  for i = 1, math.min(#sources, limit) do
     local s = sources[i]
     local source = string.format("%s %d", s.kind == "npc" and "NPC" or "object", s.id)
     local percent = 100 * s.drops / s.windows
@@ -187,13 +188,13 @@ function E:DropLines(itemId)
     -- `right` as a row, the rate and windows in the value column like a price.
     out[#out + 1] = { r = 0.9, g = 0.8, b = 0.5, wrap = true,
       text = "Everloot drop: " .. said .. " · " .. value,
-      left = "Drops from " .. label, right = value }
+      left = "Drops from " .. label, right = value, sourceKind = s.kind, sourceId = s.id }
   end
   local day = E.StaleDay(entry.asOf)
   if day then
     out[#out + 1] = { r = 0.788, g = 0.765, b = 0.69, wrap = true, text = "  drops as of " .. day }
   end
-  local more = #sources - E.DROP_SOURCES_SHOWN
+  local more = #sources - limit
   if more > 0 then
     out[#out + 1] = { r = 0.788, g = 0.765, b = 0.69, wrap = true,
       text = string.format("  %d more %s", more, more == 1 and "source" or "sources") }

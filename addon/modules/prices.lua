@@ -11,6 +11,7 @@ local E = Everloot
 --- shown, never another house's.
 function E:MarketHouse()
   if E.auctionHouseKind then return E.auctionHouseKind end
+  if E.auctionHouseOpen and not E.LiveRealm() and E.ForeverAuctionMarket() then return nil end
   if not UnitFactionGroup then return nil end
   local ok, group = pcall(UnitFactionGroup, "player")
   group = ok and E.Readable(group)
@@ -162,18 +163,79 @@ local function communityFor(realm, house)
   return entry
 end
 
-local function communityRow(entry, itemId)
-  if entry.status ~= "ready" then return nil end
-  local from = entry.data:find(";" .. itemId .. ",", 1, true)
-  if not from then return nil end
-  local text = entry.data:match("^;([^;]+)", from)
+local function communityRowText(text)
   local id, market, min, historical, quantity, day, reporters =
     text:match("^(%d+),(%d*),(%d+),(%d+),(%d+),([%d%-]+),(%d+)$")
   if not id then return nil end
   return {
-    market = tonumber(market), min = tonumber(min), historical = tonumber(historical),
+    id = tonumber(id), market = tonumber(market), min = tonumber(min), historical = tonumber(historical),
     quantity = tonumber(quantity), day = day, reporters = tonumber(reporters),
   }
+end
+
+local function communityRow(entry, itemId)
+  if entry.status ~= "ready" then return nil end
+  local from = entry.data:find(";" .. itemId .. ",", 1, true)
+  if from then return communityRowText(entry.data:match("^;([^;]+)", from)) end
+end
+
+function E:CommunityPriceRows(realm, house)
+  local entry = communityFor(realm, house)
+  if entry.status ~= "ready" then return nil, entry.status end
+  if not entry.rows then
+    entry.rows = {}
+    for row in entry.data:gmatch("[^;]+") do entry.rows[#entry.rows + 1] = communityRowText(row) end
+  end
+  if entry.daily == nil then
+    entry.daily = false
+    local key = realm:lower() .. "|" .. entry.house:lower()
+    local realms = type(EverlootPricesDB) == "table" and EverlootPricesDB.realms
+    local db = type(realms) == "table" and realms[key]
+    if type(db) == "table" and type(db.daily) == "string" and type(db.dailySum) == "number" then
+      entry.dailyPending = true
+      verify(db.daily, db.dailySum, function(ok)
+        entry.dailyPending = false
+        if not ok then return end
+        local daily = {}
+        for row in db.daily:gmatch("[^;]+") do
+          local id, bp = row:match("^(%d+),(-?%d+)$")
+          if id then daily[tonumber(id)] = tonumber(bp) / 100 end
+        end
+        entry.daily = daily
+      end)
+    end
+  end
+  return entry.rows, entry.dailyPending and "verifying" or entry.status, entry.daily
+end
+
+function E:CommunityHistory(realm, id, house)
+  local entry = communityFor(realm, house)
+  if entry.status ~= "ready" then return nil, entry.status end
+  if entry.history == nil then
+    entry.history = false
+    local key = realm:lower() .. "|" .. entry.house:lower()
+    local realms = type(EverlootPricesDB) == "table" and EverlootPricesDB.realms
+    local db = type(realms) == "table" and realms[key]
+    if type(db) == "table" and type(db.history) == "string" and type(db.historySum) == "number" then
+      entry.historyPending = true
+      verify(db.history, db.historySum, function(ok)
+        entry.historyPending = false
+        if not ok then return end
+        local history = {}
+        for row in db.history:gmatch("[^;]+") do
+          local item, day, price, reporters = row:match("^(%d+),([%d%-]+),(%d+),(%d+)$")
+          item = tonumber(item)
+          if item and E.DayNumber(day) then
+            local series = history[item] or {}
+            series[#series + 1] = { day = day, price = tonumber(price), reporters = tonumber(reporters) }
+            history[item] = series
+          end
+        end
+        entry.history = history
+      end)
+    end
+  end
+  return entry.history and entry.history[id], entry.historyPending and "verifying" or "ready"
 end
 
 --- The community row for one item in one house of a realm ({ market, min, historical, quantity, day, reporters }), or
@@ -410,6 +472,12 @@ local function zoneName(mapId)
   return (name:gsub("|", "||"))
 end
 
+function E.SourceZone(kind, id)
+  indexOwnRows()
+  local mapId = own.maps[(kind == "npc" and "n" or "o") .. id]
+  if mapId then return zoneName(mapId) end
+end
+
 --- The item's name as the client knows it, or nil while it is not loaded.
 local function itemName(itemId)
   local info = (type(C_Item) == "table" and C_Item.GetItemInfo) or GetItemInfo
@@ -427,7 +495,7 @@ end
 function E:SourceLines(itemId)
   indexOwnRows()
   local out = {}
-  local function add(text) out[#out + 1] = { text = text, r = META[1], g = META[2], b = META[3], wrap = true } end
+  local function add(text, source) out[#out + 1] = { text = text, r = META[1], g = META[2], b = META[3], wrap = true, source = source } end
   local public = E.PublicSources and E:PublicSources(itemId)
   local function npcName(id)
     return (E.SourceName and E:SourceName("npc", id)) or (public and public.names[("n" .. id)]) or ("NPC " .. id)
@@ -436,12 +504,12 @@ function E:SourceLines(itemId)
   if not vendors or #vendors == 0 then vendors, suffix = public and public.vendors, "" end
   if vendors and #vendors > 0 then
     local more = #vendors - 1
-    add("Sold by " .. npcName(vendors[1]) .. (more > 0 and string.format(" and %d more", more) or "") .. suffix)
+    add("Sold by " .. npcName(vendors[1]) .. (more > 0 and string.format(" and %d more", more) or "") .. suffix, "vendor")
   end
   local name = itemName(itemId)
   local known = name and own.reagents[name]
   if known and known.n > 0 then
-    add(string.format("Reagent for %d recipe%s you know", known.n, known.n == 1 and "" or "s"))
+    add(string.format("Reagent for %d recipe%s you know", known.n, known.n == 1 and "" or "s"), "known")
   elseif public and public.reagentOf > 0 then
     add(string.format("Reagent for %d recipe%s", public.reagentOf, public.reagentOf == 1 and "" or "s"))
   end
@@ -456,7 +524,7 @@ function E:SourceLines(itemId)
   end
   if #zones > 0 then
     local more = #zones - 1
-    add("Seen in " .. zones[1] .. (more > 0 and string.format(" and %d more zone%s", more, more == 1 and "" or "s") or ""))
+    add("Seen in " .. zones[1] .. (more > 0 and string.format(" and %d more zone%s", more, more == 1 and "" or "s") or ""), "zone")
   end
   return out
 end
@@ -503,6 +571,8 @@ local function historyLines(realm, itemId)
   return out
 end
 
+E.ItemActivityLines = historyLines
+
 --- The tooltip: price lines, then the player's own history, then drop lines, then the source lines. Once the Desktop
 --- App's file is in the game and its prices have been checked, what is missing is said in one muted line; without the
 --- file a tooltip carries no Everloot line it has no value for. Each of the three parts can be switched off on the
@@ -527,9 +597,11 @@ local function merchantPrices(realm, itemId)
 end
 
 local function addLines(tooltip, itemId)
+  local compactAH = E.auctionHouseOpen and E.AuctionMarket and not (IsShiftKeyDown and IsShiftKeyDown())
   local mode = type(EverlootDB) == "table" and EverlootDB.tooltip or "full"
   if mode == "off" then return end
-  local realm = E.CurrentRealm()
+  if compactAH then mode = "compact" end
+  local realm = E.CurrentAuctionMarket()
   -- Without the file the tooltip stays quiet, so the first item tooltip says once per install, in chat, where
   -- community prices come from. A line in every tooltip would repeat it forever to players who never install the app.
   local market, history, sources = E.TooltipShows("tooltipMarket"), E.TooltipShows("tooltipHistory"), E.TooltipShows("tooltipSources")
@@ -542,8 +614,18 @@ local function addLines(tooltip, itemId)
   if market then lines, entry = priceLines(realm, itemId, atMerchant) else lines, entry = {}, communityFor(realm) end
   if mode == "compact" then
     local compact = {}
-    for _, line in ipairs(lines) do if line.compact then compact[#compact + 1] = line end end
+    for _, line in ipairs(lines) do
+      if line.compact then compact[#compact + 1] = line end
+    end
     lines = compact
+    if compactAH and sources then
+      local counts = E.AuctionMarket.SourceCounts(itemId)
+      if counts.npc + counts.vendor + counts.object > 0 then
+        local summary = string.format("Reported · |cff9cda75%d mobs|r · |cffffcd78%d vendors|r · |cff8dc8ff%d objects|r",
+          counts.npc, counts.vendor, counts.object)
+        lines[#lines + 1] = { text = summary, r = META[1], g = META[2], b = META[3] }
+      end
+    end
     history, sources = false, false
   end
   local priced = #lines
@@ -553,7 +635,7 @@ local function addLines(tooltip, itemId)
     table.insert(lines, 1, vendor)
   end
   if history then
-    for _, line in ipairs(historyLines(realm, itemId)) do lines[#lines + 1] = line end
+    for _, line in ipairs(historyLines(E.CurrentRealm(), itemId)) do lines[#lines + 1] = line end
   end
   if E.Disenchant and E.TooltipShows("tooltipDisenchant") then
     for _, line in ipairs(E.Disenchant.Lines(realm, itemId, mode == "compact")) do lines[#lines + 1] = line end
@@ -630,7 +712,7 @@ function E.ItemIdFrom(text)
     local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
     if id then return id end
   end
-  return (E.ScanItemsNamed(E.CurrentRealm(), text))
+  return (E.ScanItemsNamed(E.CurrentAuctionMarket(), text))
 end
 
 --- The items this realm's scans named whose name holds `text`, case-insensitively: the id of the one named exactly
@@ -695,7 +777,7 @@ function E.PriceCommand(text, tries)
     print("Everloot: shift-click an item into the command (/everloot price [item]), or give its item id.")
     return
   end
-  local realm = E.CurrentRealm()
+  local realm = E.CurrentAuctionMarket()
   local lines, entry = priceLines(realm, id)
   -- A large price file is checked a slice per frame the first time it is read; wait for it.
   if entry.status == "verifying" and (tries or 0) < 100 and C_Timer and C_Timer.After then
@@ -709,7 +791,7 @@ function E.PriceCommand(text, tries)
   -- prices were there to be shown.
   if #lines == 0 or (entry.status == "bad" and not entry.silent) or entry.legacy then print("  " .. missingNote(realm, entry)) end
   for _, line in ipairs(lines) do print(hex(line.r, line.g, line.b) .. line.text .. "|r") end
-  for _, line in ipairs(historyLines(realm, id)) do print(hex(line.r, line.g, line.b) .. line.text .. "|r") end
+  for _, line in ipairs(historyLines(E.CurrentRealm(), id)) do print(hex(line.r, line.g, line.b) .. line.text .. "|r") end
   local dropLines, dropNote = E:DropLines(id)
   for _, line in ipairs(dropLines or {}) do print(hex(line.r, line.g, line.b) .. line.text .. "|r") end
   if dropNote and type(EverlootPricesDB) == "table" then print("  " .. dropNote:gsub("^%l", string.upper)) end

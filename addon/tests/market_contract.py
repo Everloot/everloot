@@ -34,9 +34,9 @@ function fire(event, arg1) for _, hook in ipairs(Everloot.frame.hooks or {}) do 
 -- C_Timer runs nothing by itself: the test drains it, so chunking is visible.
 timers = {}
 C_Timer = { After = function(seconds, f) table.insert(timers, { seconds = seconds, f = f }) end }
--- Counts the chunk and retry steps; the scan's own give-up timer (30 s) fires too but is not a step.
-function drain() local n = 0; while #timers > 0 do local t = table.remove(timers, 1); if t.seconds < 30 then n = n + 1 end; t.f() end return n end
-function stepsPending() local n = 0; for _, t in ipairs(timers) do if t.seconds < 30 then n = n + 1 end end return n end
+-- Counts the chunk and retry steps; the scan's own give-up timer (90 s) fires too but is not a step.
+function drain() local n = 0; while #timers > 0 do local t = table.remove(timers, 1); if t.seconds < 10 then n = n + 1 end; t.f() end return n end
+function stepsPending() local n = 0; for _, t in ipairs(timers) do if t.seconds < 10 then n = n + 1 end end return n end
 
 -- Nothing may ever buy, bid or post: every such API is a trap that records the call.
 forbidden = {}
@@ -141,18 +141,20 @@ assert(not found[2592] and not found[765], 'bid-only and zero-count rows are ski
 assert(not found[777], 'a buyout below its stack size (0 copper a unit) is dropped, never stored')
 assert(said('1202 items'), 'the scan reports what it stored')
 
--- The cooldown: no second scan until 15 minutes have passed.
+-- A user can start a new scan in the same second, and its parts share a fresh scan identity.
+local previousScanId = parts[1].scanId
 SlashCmdList.EVERLOOT('scan')
-assert(replicateCalls == 1 and said('next full scan in 15 min'), 'cooldown blocks a second scan')
+assert(replicateCalls == 2, 'a second user click can start a fresh scan')
+fire('REPLICATE_ITEM_LIST_UPDATE')
+drain()
+assert(#parts == 4 and parts[3].scanId ~= previousScanId and parts[3].scanId == parts[4].scanId,
+  'same-second scans have distinct group ids and matching part ids')
 
--- Closing the auction house stops a scan in progress, and the next one can run after the cooldown.
-now = now + 901
-local lastBefore = EverlootDB.lastScanAt
+-- Closing the house stops a scan that is in progress.
 SlashCmdList.EVERLOOT('scan')
-assert(replicateCalls == 2)
+assert(replicateCalls == 3)
 fire('AUCTION_HOUSE_CLOSED')
 assert(said('auction house closed'))
-assert(EverlootDB.lastScanAt == lastBefore, 'a scan that never got data gives the cooldown back')
 fire('REPLICATE_ITEM_LIST_UPDATE')
 assert(stepsPending() == 0, 'a stopped scan reads nothing')
 
@@ -231,7 +233,7 @@ SlashCmdList.EVERLOOT('scan')
 assert(said('already running'), 'while waiting, a scan is running')
 local giveUp
 for _, t in ipairs(timers) do if t.seconds == Everloot.SCAN_WAIT_SECONDS then giveUp = t end end
-assert(giveUp and giveUp.seconds == 30, 'a give-up timer is set when the scan starts')
+assert(giveUp and giveUp.seconds == 90, 'a give-up timer is set when the scan starts')
 printed = {}
 drain()
 assert(said('sent no data'), 'the timeout says what happened')

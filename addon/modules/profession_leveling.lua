@@ -106,14 +106,42 @@ local function split(input)
   return route
 end
 
-local function less(a, b)
+local function less(a, b, priority)
+  if priority and a[1] == b[1] and a[priority] ~= b[priority] then return a[priority] < b[priority] end
   for i = 1, #a do
     if a[i] ~= b[i] then return a[i] < b[i] end
   end
   return false
 end
 
-local function route(segment, opts, excluded)
+local function chanceAt(window, skill)
+  local width = window.toSkill - window.fromSkill
+  local slope = ((window.chanceAtEnd or window.chance) - window.chance) / width
+  return window.chance + slope * (skill - window.fromSkill)
+end
+
+function P.SkillUpChance(recipe, skill, allowModeled)
+  local highest
+  for _, window in ipairs(recipe.windows or {}) do
+    if skill >= window.fromSkill and skill < window.toSkill and (window.evidence ~= "modeled" or allowModeled) then
+      local chance = chanceAt(window, skill)
+      if chance > 0 and chance <= 1 then highest = math.max(highest or 0, chance) end
+    end
+  end
+  return highest
+end
+
+function P.CraftMaterialsCost(recipe, count, prices)
+  local total = 0
+  for _, reagent in ipairs(recipe.reagents) do
+    local copper, unpriced = price(prices[reagent.itemId], count * reagent.count)
+    if unpriced > 0 then return nil end
+    total = total + copper
+  end
+  return total
+end
+
+local function route(segment, opts, excluded, fewestCrafts)
   local first, last = segment.from, segment.to
   local actions, best = {}, { [last] = { score = { 0, 0, 0, 0, 0, 0 } } }
   for skill = first, last - 1 do actions[skill] = {} end
@@ -122,9 +150,8 @@ local function route(segment, opts, excluded)
     if recipe.id ~= excluded then
       for _, w in ipairs(recipe.windows) do
         if w.evidence ~= "modeled" or option.modeled then
-          local slope = ((w.chanceAtEnd or w.chance) - w.chance) / (w.toSkill - w.fromSkill)
           for skill = math.max(first, w.fromSkill), math.min(last, w.toSkill) - 1 do
-            local chance = w.chance + slope * (skill - w.fromSkill)
+            local chance = chanceAt(w, skill)
             if chance > 0 and chance <= 1 and (w.evidence ~= "modeled" or chance >= 0.1 - EPS) then
               local at = actions[skill]
               at[#at + 1] = { recipe = recipe, chance = chance, points = w.points, evidence = w.evidence,
@@ -145,7 +172,7 @@ local function route(segment, opts, excluded)
       local gain = nextSkill - skill
       local candidate = { rest[1], rest[2] + (action.cost == nil and gain or 0), rest[3] + attempts * (action.cost or 0),
         rest[4] + (action.evidence == "modeled" and gain or 0), rest[5] + attempts * action.units, rest[6] + attempts }
-      if less(candidate, best[skill].score) then best[skill] = { score = candidate, next = nextSkill, action = action } end
+      if less(candidate, best[skill].score, fewestCrafts and 6) then best[skill] = { score = candidate, next = nextSkill, action = action } end
     end
   end
   local steps, skill = {}, first
@@ -268,12 +295,26 @@ local function replay(input, candidate, endIssue, byId)
       if bags[id] > 0 then plan.leftovers[#plan.leftovers + 1] = { itemId = id, count = bags[id] } end
     end
   end
-  local modeled = 0
+  local copper = plan.knownPurchaseCopper + plan.knownTrainingCopper
+  if input.goal == "netVendor" then
+    local resale = 0
+    for _, row in ipairs(plan.producedLeftovers) do
+      local value = (input.vendorValues or {})[row.itemId]
+      if whole(value) then resale = resale + value * row.count end
+    end
+    copper = copper - resale
+    plan.vendorReturnCopper = resale
+    if plan.purchaseCopper and plan.trainingCopper then plan.netVendorCopper = copper end
+  end
+  local modeled, expectedCrafts = 0, 0
   for _, step in ipairs(plan.steps) do
-    if step.kind == "craft" and step.probabilistic then modeled = modeled + step.expectedCrafts end
+    if step.kind == "craft" then
+      expectedCrafts = expectedCrafts + step.expectedCrafts
+      if step.probabilistic then modeled = modeled + step.expectedCrafts end
+    end
   end
   return plan, { -plan.reachableSkill, unpriced + plan.unknownTrainingCount,
-    plan.knownPurchaseCopper + plan.knownTrainingCopper, modeled }
+    copper, modeled, input.goal == "fewestCrafts" and expectedCrafts or 0 }
 end
 
 function P.Plan(provided)
@@ -286,7 +327,7 @@ function P.Plan(provided)
     return plan
   end
   local segments, issue = split(input)
-  local byId, direct, discounted = {}, {}, {}
+  local byId, direct, discounted, known = {}, {}, {}, {}
   for _, recipe in ipairs(input.recipes) do byId[recipe.id] = recipe end
   for _, id in ipairs(keys(byId)) do
     local recipe, learned = byId[id], input.learned[id]
@@ -307,17 +348,26 @@ function P.Plan(provided)
         local p2, u2 = price(priceRow, math.max(0, row.count - bagQty))
         costs[1], costs[2], unknown[1], unknown[2] = costs[1] + p1, costs[2] + p2, unknown[1] + u1, unknown[2] + u2
       end
+      if input.goal == "netVendor" and recipe.output then
+        local value = (input.vendorValues or {})[recipe.output.itemId]
+        if whole(value) then
+          local credit = value * (recipe.output.minimum or 0)
+          costs[1], costs[2] = costs[1] - credit, costs[2] - credit
+        end
+      end
       direct[#direct + 1] = { recipe = recipe, cost = unknown[1] == 0 and costs[1] or nil, units = units, modeled = input.allowModeled }
       discounted[#discounted + 1] = { recipe = recipe, cost = unknown[2] == 0 and costs[2] or nil, units = units, modeled = input.allowModeled }
+      if input.compareRoutes and learned then known[#known + 1] = discounted[#discounted] end
     end
   end
   local best, bestScore
-  local seen, excluded, excludedSet = {}, {}, {}
+  local fewestCrafts = input.goal == "fewestCrafts"
+  local seen, excluded, excludedSet, compared = {}, {}, {}, {}
   local function consider(options, without, seed)
     local candidate, signature = {}, {}
     for _, segment in ipairs(segments) do
       local row = clone(segment)
-      row.steps = route(segment, options, without)
+      row.steps = route(segment, options, without, fewestCrafts)
       candidate[#candidate + 1] = row
       for _, step in ipairs(row.steps) do
         signature[#signature + 1] = step.skill .. ":" .. step.id
@@ -328,13 +378,51 @@ function P.Plan(provided)
       end
     end
     local key = table.concat(signature, ",")
-    if seen[key] then return end
-    seen[key] = true
+    if seen[key] then return seen[key] end
     local plan, score = replay(input, candidate, issue, byId)
-    if not bestScore or less(score, bestScore) then best, bestScore = plan, score end
+    local result = { plan = plan, score = score, signature = key }
+    seen[key] = result
+    if input.compareRoutes then compared[#compared + 1] = result end
+    if not bestScore or less(score, bestScore, fewestCrafts and 5) then best, bestScore = plan, score end
+    return result
   end
   consider(direct, nil, true)
   consider(discounted, nil, true)
   for _, id in ipairs(excluded) do consider(direct, id) end
-  return best
+  if not input.compareRoutes then return best end
+
+  local onlyKnown
+  if #known > 0 and #known < #discounted then onlyKnown = consider(known) end
+  local choices = { { key = "recommended", plan = best } }
+  local picked = { [best] = true }
+  if onlyKnown and not picked[onlyKnown.plan] and onlyKnown.plan.reachableSkill > from then
+    choices[#choices + 1] = { key = "known", plan = onlyKnown.plan }
+    picked[onlyKnown.plan] = true
+  end
+  local function firstCraft(plan)
+    for _, step in ipairs(plan.steps) do if step.kind == "craft" then return step.id end end
+  end
+  local used = {}
+  for _, choice in ipairs(choices) do
+    local id = firstCraft(choice.plan)
+    if id then used[id] = true end
+  end
+  table.sort(compared, function(a, b)
+    local priority = fewestCrafts and 5
+    if less(a.score, b.score, priority) then return true end
+    if less(b.score, a.score, priority) then return false end
+    return a.signature < b.signature
+  end)
+  for _, result in ipairs(compared) do
+    if #choices == 4 then break end
+    local plan = result.plan
+    if not picked[plan] and plan.reachableSkill == best.reachableSkill then
+      local id = firstCraft(plan)
+      if id and not used[id] then
+        choices[#choices + 1] = { key = "craft:" .. id, plan = plan }
+        used[id] = true
+      end
+    end
+  end
+  return best, choices
 end

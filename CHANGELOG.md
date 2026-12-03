@@ -19,8 +19,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
 
 - Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
-- Addon: the Professions Leveling screen uses your current skill, known recipes, faction standing, and bags to build a route and send the remaining purchases to Shopping.
-- Addon: Craft Details shows the auction break-even price for a fixed-output batch. Recipe Plans in Auction House Shopping show how much of the current shortage the last full scan could cover, with cost and scan age in the row's tooltip.
 - Site: recipe shopping plans show the auction break-even price for the chosen route and flag listed prices below it.
 - Site: Auction House Activity opens your Everloot sales ledger locally for the same cycles and links from profession recipes and auction item pages. Market timing by item shows AH Ledger asking-price windows and scan coverage.
 - Site: all Forever professions have leveling or gathering guides. Crafting guides plan recipes, training stops and a copyable shopping list for your skill range, with optional auction prices. Gathering guides show sourced trainers, zones and materials.
@@ -846,12 +844,19 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 - The Characters page shows how many titles each keyed character is missing, with links to the site's collections tool and, for a linked character, its page, and a Linked characters panel with the characters you linked, the last private sync and the last link or sync problem.
 - Refreshes the disenchant results once a day into the game's price file and keeps the last good copy when a fetch fails.
 
-## [0.3.35] - 2026-11-29
+## [0.3.35] - 2026-12-03
 
-- Open **Everloot → Professions → Leveling** to plan from your current skill to a target. The route includes supported trainer, book, and quest steps and updates after skill or bag changes.
-- Send the remaining Auction House materials to Everloot Shopping. Existing cooldowns, merchant price comparisons, and recipe plans are included.
-- Profit shows identified sales separately from current listings. Sale evidence and prices may be unavailable.
-- Unconfirmed pattern purchases stay out of the default route. Enchanting pauses when it reaches an unverified rank-training source. Exact-archive live testing is pending.
+Release channel: Alpha
+
+- **Professions** suggests your next craft, training stop, or material pickup using your current skill, known recipes, bags, and supported recipe requirements. Compare lowest cost, fewest crafts, and cost after vendor sales. Click a material to search for it with the Auction House open.
+- **Characters** brings together XP, equipped item level, stats, professions, guild membership, and dungeon progress. Local boss records fill in when the website sync has no row for your character.
+- **Guilds** shows local kill history and lockouts. With an updated Everloot Desktop sync, search public guilds on your realm and see their reported roster, gear coverage, and dungeon or raid progress.
+- **Collection** organizes quests by zone and NPC when the Desktop-synced catalog is available. Mining and Herbalism show your recorded gathering spots in the current zone.
+- **Auction House** opens to Market with prices and quantities. Sniper lets you check saved targets on demand, and Blizzard Buy can show Everloot prices inline. Shopping shows scan coverage for material shortages, and Craft Details shows break-even prices.
+- **Gold** adds an interactive daily chart, clearer sales and receipts, and compact dates.
+- **Home** brings gold, professions, and characters into a more compact view. Select a character to open their details.
+
+Exact-archive live verification is pending.
 
 ## [0.3.34] - 2026-11-28
 

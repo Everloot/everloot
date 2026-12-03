@@ -118,19 +118,18 @@ drain()
 local part = EverlootDB.records.auction_snapshot[1]
 assert(part.faction == 'Horde' and part.house == 'Horde', 'a scan records the faction and the house')
 
--- The same visit, or a new one inside the cooldown: no prompt.
+-- The same visit and a new one both stay quiet.
 fire('AUCTION_HOUSE_SHOW')
-assert(Everloot.scanPrompt == nil, 'no prompt while the cooldown runs')
+assert(Everloot.scanPrompt == nil, 'no prompt on the same visit')
 fire('AUCTION_HOUSE_CLOSED')
 fire('AUCTION_HOUSE_SHOW')
-assert(Everloot.scanPrompt == nil, 'no prompt on a new visit inside the cooldown')
+assert(Everloot.scanPrompt == nil, 'no prompt on a new visit')
 fire('AUCTION_HOUSE_CLOSED')
 
--- A goblin house, after the cooldown: the auctioneer has no faction, so the house is Neutral.
-now = now + 901
+-- A goblin auctioneer has no faction, so the house is Neutral.
 npc.faction = nil
 fire('AUCTION_HOUSE_SHOW')
-assert(Everloot.scanPrompt == nil, 'no recurring prompt after cooldown or later visits')
+assert(Everloot.scanPrompt == nil, 'no recurring prompt on later visits')
 SlashCmdList.EVERLOOT('scan')
 fire('REPLICATE_ITEM_LIST_UPDATE')
 drain()
@@ -139,7 +138,6 @@ assert(last.house == 'Neutral' and last.faction == 'Horde', 'a goblin house is N
 fire('AUCTION_HOUSE_CLOSED')
 
 -- No auctioneer unit: the house is left out rather than guessed.
-now = now + 901
 npc.exists = false
 playerFaction = 'Alliance'
 fire('AUCTION_HOUSE_SHOW')
@@ -151,7 +149,6 @@ assert(last.house == nil and last.faction == 'Alliance', 'an unreadable house is
 fire('AUCTION_HOUSE_CLOSED')
 
 -- The prompt can be turned off; the button and the command still work.
-now = now + 901
 SlashCmdList.EVERLOOT('scanprompt off')
 assert(EverlootDB.scanPrompt == false)
 fire('AUCTION_HOUSE_SHOW')

@@ -142,7 +142,7 @@ local function marketLines(panel, row)
   local H, recipe = E.CraftingHistory, panel.planning.recipe
   if not (H and recipe) then return {} end
   local crafts = math.max(1, panel.planning.count or 1)
-  local context = U.CraftContext(E.CurrentRealm(), E:MarketHouse())
+  local context = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
   local realm, house, now = context.realm, context.house, time()
   local lines, any = { "Your " .. tostring(house) .. " scans, for " .. plural(crafts, "craft") .. ":" }, false
   -- Another addon prices the estimate; these lines stay this install's own full scans, and say so.
@@ -423,7 +423,7 @@ local function addMaterials(panel)
       end
     end
   else
-    local context = U.CraftContext(E.CurrentRealm(), E:MarketHouse())
+    local context = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
     local plan = CP.Preview(key, context, { with = { recipeId = recipe.id, crafts = panel.planning.count,
       unresolved = unresolvedOf(recipe) } })
     panel.planning.confirm = { recipeId = recipe.id, count = panel.planning.count, revision = CP.revision, plan = plan,
@@ -634,7 +634,7 @@ local function trainerHover(frame)
   local identity
   if E.TrainerServiceIdentity then identity, why = E.TrainerServiceIdentity(index) else why = "no identity" end
   if identity and identity.spellId then
-    local context, _, busy = U.CraftContext(E.CurrentRealm(), E:MarketHouse())
+    local context, _, busy = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
     checking = busy
     te, why = E.Crafting.TrainerEstimate({ spellId = identity.spellId, trainingCostCopper = cost }, context)
   elseif identity then

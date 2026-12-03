@@ -407,7 +407,7 @@ and everloot.app/players/opt-out to hide a character.
 
 ## The Everloot window
 
-Left-click the minimap button, or `/everloot window`, for the Everloot window. Its sidebar has Home, Gold, Collection,
+Left-click the minimap button, or `/everloot window`, for the Everloot window. Its sidebar has Home, Characters, Gold, Collection,
 Professions and Settings. Drag the grip in its bottom-right corner, which sits in its own strip under the pages, to make the whole window bigger or smaller (from three quarters to one and a half times,
 never larger than the screen); right-click the grip for the normal size. The size is kept for the next session.
 
@@ -423,11 +423,16 @@ never larger than the screen); right-click the grip for the normal size. The siz
   day or by receipt. **Sales** lists auction sales one by one or by item. **Session** is the gold per hour session.
   Overview, Ledger and Sales can be set to today, 7 days, 30 days or all, and to this character or the account;
   Session has neither.
+- **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
+  zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
+  Everloot Desktop has a current public summary for that exact character and realm.
 - **Collection** opens on an overview: one row per area (achievements, reputation, titles, quests, dungeons and raids,
   mounts, pets, toys and flight paths) with how much of it is done and a bar, and the overall count at the top; click a
   row to open that area. Achievements, reputation, titles, raid lockouts and quest chains come from the rows the
   completion tracker wrote, so they need `/everloot completion on`; with it off the tab says so and has a button that
-  runs that command. It shows this character, or the account: every character in the roster, each item done when any
+  runs that command. Quests can be browsed by zone and giver or by chain. Desktop supplies player-confirmed
+  website quests. Offers seen at local NPCs and quest progress stay on this install. The browser counts
+  the quests it can track. It shows this character, or the account: every character in the roster, each item done when any
   of them has it, with the name of the character that does. Inside an area the list is grouped under headings that
   open and close with a click (achievements by category, reputation by the reputation window's headers, quest chains,
   mounts and pets by their journal source, flight paths by continent), each with how many of the items under it are
