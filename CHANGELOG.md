@@ -349,6 +349,14 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC pages put reported locations and quick facts up front, open on the most relevant gameplay tab, and show related guides and media where a source links them to the NPC.
 - Site: NPC pages bring vendor and quest information higher, put the illustrated map and coordinates in one tab, and make it easier to report a correction.
 - Site: NPC pages show available model portraits beside the name and can use approved player screenshots when enabled.
+- Site: news tables make counts and percentages easier to compare. The fishing guide puts catch rates and reported zones into tables.
+- Site: news posts have larger titles, a shorter byline and a highlighted opening summary when the post provides one.
+- Site: news contents sit below the hero on phones. On desktop the reading rail also shows the date, topics and linked Everloot tools.
+- Site: item links in news and wiki articles show an icon and item quality color when Everloot has those details.
+- Site: the fishing guide links to the Fishing tool after the catch rates and shows how to contribute catches near the end.
+- Site: news posts show subheadings at their own level, and news and wiki articles distinguish quotes, tips and notes.
+- Site: news sections have more breathing room. Tables, figures and callouts span the article while paragraphs stay at reading width.
+- Site: news thumbnails use the article art’s description, and articles end with a clear link back to all news.
 
 ### Fixed
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.

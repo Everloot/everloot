@@ -143,7 +143,7 @@ test("a post page shows the byline, the body with its links and tokens, the sour
   expect(html).toContain("Test Post");
   expect(html).toMatch(/<span data-author(?:="[^"]*")?(?: class="[^"]*")?>Test Author<\/span>/);
   expect(html).toContain("data-reading-time");
-  expect(html).toContain("Source: worldofwarcraft.blizzard.com");
+  expect(html).toMatch(/href="#sources" data-source-badge[^>]*>Sources<\/a>/);
   // One Sources list and one related list, no "More news".
   expect(html.match(/id="sources"/g)).toHaveLength(1);
   expect(html).toContain('id="related"');
@@ -162,7 +162,8 @@ test("a post page shows the byline, the body with its links and tokens, the sour
   expect(timeline.loads).toBe(0);
   expect(html).not.toContain("On Everloot");
   // The body's text runs at reading measure; the column, its headings and an in-article ad keep their width.
-  expect(html).toContain('<div data-news-body="true" class="mt-8 [&amp;_[data-prose]&gt;:is(p,ul,ol,blockquote)]:max-w-[48ch]">');
+  expect(html).toContain('[&amp;_[data-prose]]:leading-[1.75]');
+  expect(html).toContain('[&amp;_[data-prose]&gt;:is(p,ul,ol)]:max-w-[48ch]');
   expect(html).toContain('href="/news/older-post"');
   expect(html).toContain('"@type":"NewsArticle"');
   expect(html).not.toContain('"@type":"Article"');
@@ -213,6 +214,19 @@ test("a draft or unknown slug is a 404 and is not indexed", async () => {
   }
 });
 
+test("news keeps third-level headings in the body and the contents at section level", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "news-headings-"));
+  writeFileSync(join(dir, "headings.md"), ["---", "slug: headings", "title: Headings", "summary: A post with nested headings.", "author: Everloot Team", "published: 2026-10-25", "status: published", "---", "", "## First section", "### Details", "Words.", "## Second section", "More words."].join("\n"));
+  vi.stubEnv("NEWS_DIR", dir);
+  vi.stubEnv("WIKI_DIR", WIKI);
+  const { default: NewsArticle } = await import("./[slug]/page");
+  const html = renderToStaticMarkup(await NewsArticle({ params: Promise.resolve({ slug: "headings" }) }));
+  expect(html).toMatch(/<h3 id="h-1-details"[^>]*>Details<\/h3>/);
+  expect(html).not.toContain('href="#h-1-details"');
+  expect(html).toContain('href="#h-0-first-section"');
+  expect(html).toContain('href="#h-3-second-section"');
+});
+
 test("the feed lists the published posts newest first with their pages as links", async () => {
   fixtures();
   const { GET } = await import("./feed.xml/route");
@@ -245,7 +259,8 @@ test("posts with a hero get card thumbnails, a featured card and the share image
   const page = renderToStaticMarkup(await NewsArticle({ params: Promise.resolve({ slug: "new-one" }) }));
   expect(page).toMatch(/<img data-news-hero[^>]*src="\/news\/heroes\/new-one\/clean.webp" alt="The new art" width="1600" height="900"/);
   expect(page).toContain('"image":["https://everloot.app/news/heroes/new-one/share.png"]');
-  expect(page).toMatch(/data-related-card[^]*src="\/news\/heroes\/mid-one\/card.webp"/);
+  expect(page).toMatch(/data-related-card[^]*src="\/news\/heroes\/mid-one\/card.webp" alt="The mid art"/);
+  expect(page).toMatch(/<footer[^>]*><a href="\/news"[^]*All news<\/a><\/footer>/);
   const meta = await generateMetadata({ params: Promise.resolve({ slug: "new-one" }) });
   expect(meta.openGraph?.images).toEqual([{ url: "/news/heroes/new-one/share.png", width: 1200, height: 675, alt: "The new art" }]);
   const fallback = await generateMetadata({ params: Promise.resolve({ slug: "mid-one" }) });
@@ -264,7 +279,7 @@ test("cards name the publishers a post cites, mark an unconfirmed post with the 
   const { default: NewsHub } = await import("./page");
   const hub = renderToStaticMarkup(await NewsHub());
   const card = (slug: string) => hub.slice(hub.indexOf(`href="/news/${slug}"`), hub.indexOf("</a>", hub.indexOf(`href="/news/${slug}"`)));
-  // The same names the post's byline badge gives (#449's sourceNames), on the featured card and the grid's.
+  // Publisher names on the featured card and the grid's cards.
   expect(card("lead")).toContain('<p data-news-sources="true" class="text-meta text-muted">Source: Wowhead</p>');
   expect(card("cited")).toContain('<p data-news-sources="true" class="text-meta text-muted mt-auto pt-1">Source: Blizzard, Blizzard forums</p>');
   expect(card("plain")).not.toContain("data-news-sources");
@@ -330,7 +345,7 @@ const CORPUS = {
   "wow-forever-rulesets-explained-pvp-rp-pvp-hardcore": "196c39b9beb38b1076917ba209ccc1e5c63a3cf7e7d826cefde81008c9db3806",
   "wow-weekly-forever-name-reservations-zulaman-hallows-end": "64c5c8d7dff54cbeaa1b1030179939e01207d0a92e79b5b59b655e3f4c8815be",
   "wow-forever-raids-dec-9-onyxia-attunement": "932dbfdb74a1e8c35b5a3ec88332bc9d8f54a992bdf06439967cba0ec592a99b",
-  "wow-forever-fishing-guide-catch-rates": "f6c532d7f01e19f4a9507b2e149f29990d0edad05355db4e90517dfcd15f5dc8"
+  "wow-forever-fishing-guide-catch-rates": "5afaa4d51cd294642efcb99f337d1b462651fa41ebd72c35777edd25d98a8cbe"
 };
 
 test("all 20 published posts retain their editorial source and survive pages, hub, RSS and sitemap, every one with a hero", async () => {
@@ -364,6 +379,22 @@ test("all 20 published posts retain their editorial source and survive pages, hu
     expect(sitemap).toContain(href);
     const html = renderToStaticMarkup(await NewsArticle({ params: Promise.resolve({ slug: post.slug }) }));
     expect(html).toContain(`data-author="true"`);
+    if (post.slug === "wow-forever-fishing-guide-catch-rates") {
+      expect(html).not.toContain("Updated <time");
+      expect(html).toMatch(/data-news-tldr[^>]*><p[^>]*><strong>TL;DR:<\/strong>/);
+      const hero = html.indexOf("data-news-hero");
+      const toc = html.indexOf('aria-label="On this page"');
+      expect(toc).toBeGreaterThan(hero);
+      expect(toc).toBeLessThan(html.indexOf("data-news-body"));
+      const rail = html.split("data-reading-meta")[1].split("</aside>")[0];
+      for (const href of ["/tools/professions/fishing", "/addon"]) expect(rail).toContain(`href="${href}"`);
+      const actions = html.match(/data-news-cta[^]*?<\/div>/g) ?? [];
+      expect(actions).toHaveLength(2);
+      expect(actions[0]).toContain('href="/tools/professions/fishing"');
+      expect(actions[1]).toContain('href="/addon"');
+      expect(html.match(/Help the DB grow/g)).toHaveLength(1);
+      expect(html).not.toContain("[!CTA]");
+    }
     expect(html.match(/id="sources"/g) ?? []).toHaveLength(post.sources.length ? 1 : 0);
     expect(html.match(/id="related"/g)).toHaveLength(1);
     expect(html.match(/data-related-card=/g)).toHaveLength(3);

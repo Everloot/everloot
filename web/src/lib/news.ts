@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { unstable_cache } from "next/cache";
 import { clampText } from "@kb/text-safety";
 import { parsePost, postFigure, PostFrontMatter, publishInstant } from "@kb/news/post";
-import { inlineText, tableRuns, type Block } from "@kb/wiki/page";
+import { inlineText, MARKDOWN_LINK, tableRuns, type Block } from "@kb/wiki/page";
+import { trailFor } from "@/lib/breadcrumbs";
+import { inlinesOf } from "@/lib/wiki";
 
 /**
  * The news posts under kb/news, read from disk once per server instance (they change only with a deploy;
@@ -183,6 +185,21 @@ const siteName = (url: string): string => {
 export function sourceNames(post: Pick<NewsPost, "sources">): string[] {
   const names = post.sources.map((s) => (s.title.includes(":") ? s.title.slice(0, s.title.indexOf(":")) : siteName(s.url)).trim());
   return [...new Set(names.filter(Boolean))];
+}
+
+/** Everloot tools and the addon, in the order the post links to them. */
+export function linkedNewsTools(blocks: Block[]) {
+  const tools = new Map<string, string>();
+  for (const block of blocks) for (const run of inlinesOf(block)) for (const inline of run) {
+    if (inline.kind !== "text") continue;
+    for (const [, , href] of inline.text.matchAll(MARKDOWN_LINK)) {
+      const path = href.split(/[?#]/, 1)[0].replace(/\/$/, "");
+      if (path !== "/addon" && !path.startsWith("/tools/")) continue;
+      const page = trailFor(path)?.at(-1);
+      if (page) tools.set(page.path, page.name);
+    }
+  }
+  return tools;
 }
 
 const TRAILING = /^(sources|related|related posts|related news|more news|read more)$/i;
