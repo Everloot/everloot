@@ -162,7 +162,8 @@ test("a post page shows the byline, the body with its links and tokens, the sour
   expect(timeline.loads).toBe(0);
   expect(html).not.toContain("On Everloot");
   // The body's text runs at reading measure; the column, its headings and an in-article ad keep their width.
-  expect(html).toContain('<div data-news-body="true" class="mt-8 [&amp;_[data-prose]&gt;:is(p,ul,ol,blockquote)]:max-w-[48ch]">');
+  expect(html).toContain('[&amp;_[data-prose]]:leading-[1.75]');
+  expect(html).toContain('[&amp;_[data-prose]&gt;:is(p,ul,ol)]:max-w-[48ch]');
   expect(html).toContain('href="/news/older-post"');
   expect(html).toContain('"@type":"NewsArticle"');
   expect(html).not.toContain('"@type":"Article"');
