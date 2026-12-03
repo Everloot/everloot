@@ -354,6 +354,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: item links in news and wiki articles show an icon and item quality color when Everloot has those details.
 - Site: the fishing guide links to the Fishing tool after the catch rates and shows how to contribute catches near the end.
 - Site: news posts show subheadings at their own level, and news and wiki articles distinguish quotes, tips and notes.
+- Site: news sections have more breathing room. Tables, figures and callouts span the article while paragraphs stay at reading width.
 
 ### Fixed
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.

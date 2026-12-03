@@ -42,12 +42,12 @@ export function generateStaticParams() {
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const RELATED = 3;
 /** Article type: 17 px body at a 1.75 line height. */
-const ARTICLE = "text-[17px] leading-[1.75] [&_[data-prose]]:max-w-none [&_[data-prose]]:text-fg [&_[data-prose]>*+*]:mt-5";
+const ARTICLE = "text-[17px] leading-[1.75] [&_[data-prose]]:max-w-none [&_[data-prose]]:leading-[1.75] [&_[data-prose]]:text-fg [&_[data-prose]>*+*]:mt-5";
 /**
  * The body's measure, on its text only: 48ch of Geist runs about 70 letters a line at 17 px (its "0", which sets
- * the ch, is wider than its average letter). Headings keep the column's full width.
+ * the ch, is wider than its average letter). Tables, figures and callout panels span the column.
  */
-const MEASURE = "[&_[data-prose]>:is(p,ul,ol,blockquote)]:max-w-[48ch]";
+const MEASURE = "[&_[data-prose]>:is(p,ul,ol)]:max-w-[48ch] [&_[data-prose]>div>p]:max-w-[48ch]";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await props.params;
@@ -162,7 +162,7 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
                 if (b.type === "heading") {
                   const id = anchor(i, b.text);
                   if (b.level > 2) return <h3 key={i} id={id} className="scroll-mt-24 !mt-7 text-lg font-semibold leading-snug text-fg">{b.text}</h3>;
-                  return <h2 key={i} id={id} className="scroll-mt-24 !mt-10 text-[22px] font-semibold leading-snug text-fg sm:text-[24px]">{b.text}</h2>;
+                  return <h2 key={i} id={id} className="scroll-mt-24 !mt-12 border-t border-line pt-5 text-[22px] font-semibold leading-snug text-fg sm:!mt-14 sm:pt-6 sm:text-[24px]">{b.text}</h2>;
                 }
                 const cta = newsCtaContent(b);
                 if (cta) return <NewsCta key={i} inline={cta} ctx={ctx} />;
