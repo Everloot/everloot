@@ -3,7 +3,6 @@ import { Card, Disclosure, Tabs } from "@/components/ui";
 import { trackedDungeons, type CharacterProgress } from "@kb/progression";
 import type { ArmoryCharacter } from "@/lib/armory-store";
 import type { DungeonsAndRaidsData, InstanceClear } from "@/lib/dungeon-clears";
-import { loadingArt, type LoadingArt, type SiteAssets } from "@/lib/game-assets";
 import { link } from "../../parts";
 
 const dungeons = trackedDungeons();
@@ -43,28 +42,26 @@ function OnyxiaAttunement({ character }: { character: ArmoryCharacter }) {
   </Disclosure>;
 }
 
-function InstanceCard({ name, meta, art, bosses = [], row, history, href, unavailable }: {
+function InstanceCard({ name, meta, thumbnail, bosses = [], row, history, href, unavailable }: {
   name: string;
   meta: string;
-  art: LoadingArt | null;
+  thumbnail?: string;
   bosses?: CharacterProgress["bosses"];
   row?: CharacterProgress;
   history?: InstanceClear;
   href?: string;
   unavailable?: string;
 }) {
-  const thumbnail = art?.small ?? art;
   const killed = row?.killed ?? null;
   return <li className="min-w-0 overflow-hidden rounded-control border border-line" data-armory-instance={name}>
-    <div className="relative isolate flex min-h-20 items-end overflow-hidden bg-canvas p-2.5">
-      {thumbnail && <>
+    <div className="bg-canvas">
+      {thumbnail && <div className="h-16 overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={thumbnail.url} alt="" loading="lazy" decoding="async" className="absolute inset-0 -z-10 h-full w-full object-cover" />
-        <span aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black/95 via-black/65 to-transparent" />
-      </>}
-      <div className={thumbnail ? "text-white" : "text-fg"}>
+        <img src={thumbnail} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+      </div>}
+      <div className="px-2.5 py-2 text-fg">
         <h3 className="text-sm font-semibold leading-tight [overflow-wrap:anywhere]">{name}</h3>
-        <p className="mt-1 text-meta">{meta}</p>
+        <p className="mt-1 text-meta text-fg-2">{meta}</p>
       </div>
     </div>
     {(killed !== null || unavailable || bosses.length > 0) && <div className="space-y-1.5 px-2.5 py-1.5">
@@ -95,22 +92,23 @@ function InstanceCard({ name, meta, art, bosses = [], row, history, href, unavai
   </li>;
 }
 
-export function ProgressionSummary({ data, instances, now, assets = null, links = {} }: {
+export function ProgressionSummary({ data, instances, now, thumbnailFor, links = {} }: {
   data: DungeonsAndRaidsData;
   instances: readonly CharacterProgress[];
   now: Date;
-  assets?: Pick<SiteAssets, "loadingScreens"> | null;
+  thumbnailFor?: (mapId: number) => string | undefined;
   links?: Readonly<Record<number, string>>;
 }) {
   const upcoming = now.toISOString().slice(0, 10) < OPENING_DAY;
   const raidRows = OPENING_RAIDS.map((raid) => {
     const row = instances.find((r) => r.group === "Raids" && ("id" in raid ? r.id === raid.id : r.name.replace(/^The /, "") === raid.name));
-    return { ...raid, row, counted: row?.total === raid.bosses, art: loadingArt(assets, ("id" in raid ? raid.id : row?.id) ?? 0) };
+    const mapId = "id" in raid ? raid.id : row?.id;
+    return { ...raid, row, counted: row?.total === raid.bosses, thumbnail: mapId === undefined ? undefined : thumbnailFor?.(mapId) };
   });
   const completeCatalog = raidRows.every((raid) => raid.counted);
   const raidClears = !upcoming && data.synced && completeCatalog ? raidRows.filter((raid) => raid.row?.state === "cleared").length : null;
   const dungeonRows = dungeons.map((dungeon) => ({
-    ...dungeon, row: instances.find((r) => r.id === dungeon.id), art: loadingArt(assets, dungeon.id),
+    ...dungeon, row: instances.find((r) => r.id === dungeon.id), thumbnail: thumbnailFor?.(dungeon.id),
   }));
   const count = (cleared: number | null, total: number) => <span className="ml-1 font-mono tabular-nums">{cleared ?? "—"} / {total || "—"}</span>;
   const history = (id: number) => data.instances.find((entry) => entry.id === id);
@@ -125,22 +123,22 @@ export function ProgressionSummary({ data, instances, now, assets = null, links 
       { id: "progress-dungeons", label: <>Dungeons cleared {count(data.summary?.cleared ?? null, data.summary?.total ?? dungeons.length)}</>, panel: <div className="space-y-2">
         <p className="text-meta text-fg-2">{dungeonNote}</p>
         <ul aria-label="Tracked dungeons" className="grid grid-cols-2 items-start gap-2 md:grid-cols-3 xl:grid-cols-5">
-          {dungeonRows.map(({ id, name, bosses, art, row }) => <InstanceCard key={id} name={name} meta={`${bosses.length} tracked bosses`}
-            art={art} bosses={bosses} row={row} history={history(id)} href={links[id]} />)}
+          {dungeonRows.map(({ id, name, bosses, thumbnail, row }) => <InstanceCard key={id} name={name} meta={`${bosses.length} tracked bosses`}
+            thumbnail={thumbnail} bosses={bosses} row={row} history={history(id)} href={links[id]} />)}
         </ul>
       </div> },
       { id: "progress-raids", label: <>Current-tier raids cleared {count(raidClears, OPENING_RAIDS.length)}</>, panel: <div className="space-y-2">
         <p className="text-meta text-fg-2">{raidNote}</p>
         <ul aria-label="Current raid tier" className="grid grid-cols-2 items-start gap-2 sm:grid-cols-3">
-          {raidRows.map(({ name, players, bosses, counted, row, art }) => <InstanceCard key={name} name={name}
-            meta={`${players} players · ${bosses} ${bosses === 1 ? "boss" : "bosses"}`} art={art}
+          {raidRows.map(({ name, players, bosses, counted, row, thumbnail }) => <InstanceCard key={name} name={name}
+            meta={`${players} players · ${bosses} ${bosses === 1 ? "boss" : "bosses"}`} thumbnail={thumbnail}
             unavailable={!upcoming && !counted ? "Boss list unverified" : undefined}
             row={!upcoming && counted ? row : undefined} bosses={!upcoming && counted ? row?.bosses : undefined}
             history={row ? history(row.id) : undefined} href={row ? links[row.id] : undefined} />)}
         </ul>
       </div> },
     ]} />
-    {[...dungeonRows, ...raidRows].some((r) => r.art) && <p className="text-meta text-muted">Loading art © Blizzard Entertainment</p>}
+    {[...dungeonRows, ...raidRows].some((r) => r.thumbnail) && <p className="text-meta text-muted">Loading art © Blizzard Entertainment</p>}
   </Card>;
 }
 

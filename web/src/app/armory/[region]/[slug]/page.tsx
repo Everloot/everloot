@@ -9,7 +9,7 @@ import { playerPagesOn } from "@/lib/player-pages";
 import {
   armoryCharacterPath, armoryGuildPath, armoryHidePath, armoryOn, classTokenOfName, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug,
 } from "@/lib/armory";
-import { loadItemSetNames, loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
+import { loadingArt, loadItemSetNames, loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
 import { itemSetOf } from "@/lib/item-sets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { loadEquippedItems } from "@/lib/equipped-item-tips";
@@ -182,7 +182,11 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
           </nav>
         </div>
 
-        <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} assets={assets} links={progression.links} />
+        <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} links={progression.links}
+          thumbnailFor={(id) => {
+            const art = loadingArt(assets, id);
+            return art?.small?.url ?? art?.url;
+          }} />
 
         <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles} setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} />
 

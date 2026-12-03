@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { armoryCharacter } from "@/lib/armory.fixture";
 import ProgressionMatrix from "@/components/progression/ProgressionMatrix";
 import { characterProgression, progressionCatalogue } from "@kb/progression";
-import type { SiteAssets } from "@/lib/game-assets";
+import { loadingArt, type SiteAssets } from "@/lib/game-assets";
 import { dungeonsAndRaids } from "@/lib/dungeon-clears";
 import { CHARACTER_TABS, characterPanel, isCharacterTab } from "./character-tabs";
 import { CharacterFacts, DungeonRaidSlot, RankBadges, SheetSummary } from "./[region]/[slug]/sheet";
@@ -148,7 +148,10 @@ test("progression cards use the small released map art and keep held-back artwor
   });
   const assets: Pick<SiteAssets, "loadingScreens"> = { loadingScreens: new Map([[33, thumbnail(33, false)], [249, thumbnail(249, true)]]) };
   const instances = characterProgression(progressionCatalogue(null), null);
-  const html = renderToStaticMarkup(<ProgressionSummary data={noKills} instances={instances} now={new Date("2026-12-03")} assets={assets} />);
+  const html = renderToStaticMarkup(<ProgressionSummary data={noKills} instances={instances} now={new Date("2026-12-03")} thumbnailFor={(id) => {
+    const art = loadingArt(assets, id);
+    return art?.small?.url ?? art?.url;
+  }} />);
   expect(html).toMatch(/role="tablist"[^>]*aria-label="Progression type"/);
   expect(html).toContain("33-small.webp");
   expect(html).not.toContain("249-small.webp");
