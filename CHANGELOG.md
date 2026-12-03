@@ -328,8 +328,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Web profession pages plan an individual recipe, and Desktop Market explains how to verify its price file in WoW.
 - Site: auction and recipe links keep the chosen market. Compare Blackwater prices, value a bag or bank, filter dungeons by level, and save or share a Legacy plan.
 - Site: a news post can be merged ahead of its date. It stays hidden like a draft until 16:30 UTC on its `published` day (9:30 AM in Arizona), then appears on /news, the feed and the sitemap with no deploy.
-- Addon: Target Range shows an estimated yard band for the selected mob in a movable display, with optional color-coded range feedback for a chosen attack. Turn it on in Everloot's General settings.
-- Addon: Turn on countdown numbers on your action bar icons from Everloot's General settings. The switch shares the game's existing cooldown number preference.
 
 ### Changed
 
@@ -859,6 +857,15 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 - Refreshes shared dungeon progress for in-game tooltips and syncs boss kills for linked characters. Older sites and sites with Dungeon Progress turned off can still acknowledge boss kills.
 - The Characters page shows how many titles each keyed character is missing, with links to the site's collections tool and, for a linked character, its page, and a Linked characters panel with the characters you linked, the last private sync and the last link or sync problem.
 - Refreshes the disenchant results once a day into the game's price file and keeps the last good copy when a fetch fails.
+
+## [0.3.36] - 2026-12-03
+
+Release channel: Alpha
+
+- **Target Range** shows an estimated yard band for the selected mob in a movable display. Enable it in Everloot's General settings or with `/everloot range on`. Choose an attack with `/everloot range spell <name, link, or ID>` for color-coded range feedback. Yard bands depend on the range checks available to your character.
+- **Action bar cooldown numbers** shows the time remaining on spell icons. Enable it in Everloot's General settings. It shares the game's Show Numbers for Cooldowns preference and applies immediately.
+
+Built for WoW: Forever 1.60.1. Live verification of this exact archive is pending.
 
 ## [0.3.35] - 2026-12-03
 
