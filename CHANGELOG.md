@@ -357,6 +357,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: news posts show subheadings at their own level, and news and wiki articles distinguish quotes, tips and notes.
 - Site: news sections have more breathing room. Tables, figures and callouts span the article while paragraphs stay at reading width.
 - Site: news thumbnails use the article art’s description, and articles end with a clear link back to all news.
+- Site: the WoW: Forever fishing guide has refreshed cover art and charts for catch rates and fishing zones.
 
 ### Fixed
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
