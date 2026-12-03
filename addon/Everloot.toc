@@ -6,7 +6,7 @@
 ## Category: Auction & Economy
 ## X-Website: https://everloot.app
 ## X-Curse-Project-ID: 1762765
-## Version: 0.3.34
+## Version: 0.3.35
 ## X-License: AGPL-3.0
 ## SavedVariables: EverlootDB
 ## OptionalDeps: EverlootAnswers, EverlootPrices, EverlootBuilds, EverlootProgress
@@ -61,6 +61,9 @@ modules\crafting_sources.lua
 modules\crafting.lua
 modules\view_gold.lua
 modules\view_collection.lua
+modules\profession_leveling_data.lua
+modules\profession_leveling.lua
+modules\view_profession_leveling.lua
 modules\view_professions.lua
 modules\native_crafting.lua
 modules\native_recipes.lua

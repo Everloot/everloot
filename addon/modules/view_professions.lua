@@ -42,6 +42,7 @@ local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local TO_LIST, TO_CRAFTING, TO_RANKS = "Professions", "Crafting costs", "Ranks and trainers"
 local SCREENS = { list = TO_LIST, crafting = TO_CRAFTING, trainers = TO_RANKS }
 local GO = { list = { "trainers", "crafting" }, crafting = { "list", "trainers" }, trainers = { "list", "crafting" } }
+GO.leveling = { "list", "crafting" }
 local NAV_W, COOLDOWN_NAV_W = 112, 84
 
 -- The ranks and trainers page: a heading row, then a box per profession with its rows.
@@ -843,7 +844,7 @@ local function drawBuy(c, row)
   if b.showDetails then b.output:Show(); b.math:Show(); b.alt:Show() else b.output:Hide(); b.math:Hide(); b.alt:Hide() end
 end
 
-local function drawCraftRow(line, row, selected)
+local function drawCraftRow(line, row, selected, showDemand)
   if selected then line.selection:Show() else line.selection:Hide() end
   line.name:SetText(row.name)
   line.name:SetTextColor(unpack(selected and COLORS.accent or COLORS.text))
@@ -858,6 +859,12 @@ local function drawCraftRow(line, row, selected)
   local profit = row.profit
   line.profit:SetText(profit and ((profit > 0 and "+" or "") .. U.MoneyShort(profit) .. (row.oldQuote and " old" or "")) or "-")
   line.profit:SetTextColor(unpack(not profit and COLORS.muted or (profit > 0 and COLORS.accent) or (profit < 0 and WARN) or COLORS.text))
+  if showDemand then
+    line.change:SetText(row.paidUnits and tostring(row.paidUnits) or "Unknown")
+    line.change:SetTextColor(unpack(COLORS.muted))
+    for _, bar in ipairs(line.bars) do bar:Hide() end
+    return
+  end
   -- Your scans: the product's lowest buyout change since the previous scan of this house, in figures the font draws.
   -- A change that rounds to 0% is "0%", muted, not a coloured "+0%".
   local change = row.marketChange
@@ -906,7 +913,21 @@ local function refreshCrafting(c)
     end)
   end
   local rows = E.Crafting.Rank(all, { sort = c.sort, profitableOnly = c.profitable })
-  c.sortButton:SetText(c.sort == "name" and "Sort: name" or SORT_PROFIT)
+  local showDemand = c.sort == "demand" and E.Ledger and E.Ledger.PaidItemSummary
+  if showDemand then
+    local now, order = time(), {}
+    for i, row in ipairs(rows) do
+      local paid = row.output and E.Ledger.PaidItemSummary(realm, row.output.itemId, now - 7 * 86400, now)
+      row.paidUnits, order[row] = paid and paid.units, i
+    end
+    table.sort(rows, function(a, b)
+      local sold, other = a.paidUnits or -1, b.paidUnits or -1
+      if sold ~= other then return sold > other end
+      return order[a] < order[b]
+    end)
+  end
+  c.head.change:SetText(showDemand and "Your sold / 7d" or "Your scans")
+  c.sortButton:SetText(showDemand and "Sort: your sales" or c.sort == "name" and "Sort: name" or SORT_PROFIT)
   c.filterButton:SetText(c.profitable and "Show all" or PROFITABLE)
   local vendor = context.destination == "vendor"
   c.destButton:SetText(vendor and "Sell: vendor" or "Sell: AH")
@@ -923,7 +944,7 @@ local function refreshCrafting(c)
   for i, line in ipairs(list) do
     local row = rows[list.offset + i]
     line.row = row
-    if row then drawCraftRow(line, row, row.key == c.selected); line:Show() else line:Hide() end
+    if row then drawCraftRow(line, row, row.key == c.selected, showDemand); line:Show() else line:Hide() end
   end
   list.empty:SetText(#all == 0 and NO_RECIPES or NONE_PROFITABLE)
   if #rows == 0 then list.empty:Show() else list.empty:Hide() end
@@ -941,6 +962,16 @@ function refresh(f)
   p.empty:Hide(); p.others:Hide()
   for _, line in ipairs(p.other) do line:Hide() end
   p.craft.page:Hide(); p.trainers.page:Hide()
+  if p.leveling then
+    p.leveling.page:Hide()
+    p.levelingButton:SetShown(p.mode ~= "leveling")
+    p.footer:SetShown(p.mode ~= "leveling")
+    if p.mode == "leveling" then
+      p.leveling.page:Show()
+      E.ProfessionLevelingView.Refresh(p.leveling)
+      return
+    end
+  end
   if p.mode == "crafting" then
     p.craft.page:Show()
     refreshCrafting(p.craft)
@@ -1008,7 +1039,10 @@ buildCrafting = function(parent)
   c.page:SetSize(W, PAGE_H)
   c.page:Hide()
   c.sortButton = button(c.page, SORT_PROFIT, 150, function()
-    c.sort = c.sort == "name" and "profit" or "name"; c.rows.offset = 0
+    if c.sort == "profit" then c.sort = "name"
+    elseif c.sort == "name" and E.ProfessionLevelingView then c.sort = "demand"
+    else c.sort = "profit" end
+    c.rows.offset = 0
   end)
   c.sortButton:SetPoint("TOPLEFT", 0, -6)
   c.filterButton = button(c.page, PROFITABLE, 150, function() c.profitable = not c.profitable; c.rows.offset = 0 end)
@@ -1332,6 +1366,12 @@ local function build(f, parent)
   p.cooldownNav:SetPoint("BOTTOMRIGHT", -2 * (NAV_W + 4), 2)
   p.craft = buildCrafting(parent)
   p.trainers = buildTrainers(parent)
+  if E.ProfessionLevelingView then
+    p.leveling = E.ProfessionLevelingView.Build(parent, redraw)
+    p.levelingButton = button(parent, "Leveling", 86, function() p.mode = "leveling" end)
+    p.levelingButton:SetPoint("BOTTOMRIGHT", -2 * (NAV_W + 4) - COOLDOWN_NAV_W - 4, 2)
+    p.footer:SetWidth(W - 2 * NAV_W - COOLDOWN_NAV_W - 106)
+  end
 end
 
 U.Views.professions = { build = build, refresh = refresh }
@@ -1345,5 +1385,18 @@ end
 function U.OpenCrafting()
   if not U.Open("professions") then return end
   U.frame.professions.mode = "crafting"
+  redraw()
+end
+
+function E.OpenProfessionLeveling(professionId)
+  if not E.ProfessionLevelingView or not U.Open("professions") then return end
+  local p = U.frame.professions
+  if not p.leveling then return end
+  if professionId and professionId ~= p.leveling.id then
+    p.leveling.id = professionId
+    p.leveling.target:SetText("")
+    p.leveling.offset = 0
+  end
+  p.mode = "leveling"
   redraw()
 end

@@ -374,7 +374,7 @@ event('CHAT_MSG_SYSTEM', 'SECRET LINE')
 event('CHAT_MSG_SYSTEM', 'Your auction of Linen Cloth has expired.')
 event('CHAT_MSG_SYSTEM', 42)
 assert(#sales == 0, 'a secret, unrelated or non-string line records nothing')
-event('CHAT_MSG_SYSTEM', string.format(ERR_AUCTION_SOLD_S, 'Linen Cloth'))
+event('CHAT_MSG_SYSTEM', string.format(ERR_AUCTION_SOLD_S, '|Hitem:2589::::::::|h[Linen Cloth]|h'))
 assert(#sales == 1 and sales[1].key == key and sales[1].itemName == 'Linen Cloth' and sales[1].status == 'pending', 'one pending sale')
 assert(sales[1].total == nil and sales[1].count == nil and sales[1].unit == nil, 'no gold is known yet')
 assert(#(EverlootDB.records.money_event or {}) == 0 and #EverlootDB.ledger.events == 0, 'the notice moves no money and uploads nothing')
@@ -383,6 +383,7 @@ GetInboxHeaderInfo = function() return 'icon', 'paper', 'Auction House', 'Auctio
 TakeInboxMoney(1)
 money = money + 3900; event('PLAYER_MONEY')
 assert(#sales == 1, 'the invoice fills the pending row, it does not add one')
+assert(sales[1].itemId == 2589, 'a uniquely matched paid sale retains the sold notice item link')
 local sale = sales[1]
 assert(sale.status == 'paid' and sale.count == 20 and sale.unit == 190 and sale.total == 3800 and sale.deposit == 100 and sale.cut == 200, 'the same row, paid')
 -- With nothing pending, a sale still appends as before.

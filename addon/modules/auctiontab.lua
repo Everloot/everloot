@@ -501,9 +501,16 @@ local function refreshPlan(shop, opensBuy)
   local S = E.Shopping
   local plan = S.PlanView()
   showSource(shop, true)
+  local leveling = S.source == "leveling"
+  shop.prevOwner:SetShown(not leveling)
+  shop.nextOwner:SetShown(not leveling)
+  if leveling then
+    shop.sourceButton:SetText("Source: leveling")
+    shop.routeButton:Hide()
+  end
   if not plan then
-    shop.listName:SetText("Recipe plans")
-    shop.help:SetText("Recipe plans are not available in this load.")
+    shop.listName:SetText(leveling and "Leveling materials" or "Recipe plans")
+    shop.help:SetText(leveling and "Create a route in Everloot Professions." or "Recipe plans are not available in this load.")
     for _, line in ipairs(shop.rows) do line.item = nil; line:Hide() end
     shop.empty:SetText(PLAN_EMPTY); shop.empty:Show(); shop.up:Hide(); shop.down:Hide()
     return
@@ -525,7 +532,7 @@ local function refreshPlan(shop, opensBuy)
       line:Show()
     else line.item = nil; line:Hide() end
   end
-  shop.empty:SetText(#plan.entries == 0 and PLAN_EMPTY or PLAN_UNKNOWN)
+  shop.empty:SetText(leveling and "No Auction House materials needed." or (#plan.entries == 0 and PLAN_EMPTY or PLAN_UNKNOWN))
   if #rows == 0 then shop.empty:Show() else shop.empty:Hide() end
   if shop.offset > 0 then shop.up:Show() else shop.up:Hide() end
   if shop.offset + SHOP_ROWS < #rows then shop.down:Show() else shop.down:Hide() end
@@ -546,8 +553,9 @@ function T.RefreshShop()
   local opensBuy = nativeBuy(T.house) ~= nil
   shop.head.found:SetShown(not opensBuy)
   shop.message:SetText(S.message or "")
-  if S.source == "plan" then return refreshPlan(shop, opensBuy) end
+  if S.source ~= "manual" then return refreshPlan(shop, opensBuy) end
   showSource(shop, false)
+  shop.prevOwner:Show(); shop.nextOwner:Show()
   shop.help:SetText(SHOP_HELP)
   shop.empty:SetText(SHOP_EMPTY)
   local items = list and list.items or {}
@@ -596,7 +604,9 @@ local function buildShop(panel)
   shop.prevOwner, shop.nextOwner = prev, nextButton
   -- The source: the manual lists or the character recipe plans; each is searched on its own, never merged.
   shop.sourceButton = shopButton(page, SOURCE_MANUAL, 120, function()
-    S.SetSource(S.source == "plan" and "manual" or "plan")
+    if S.source == "manual" then S.SetSource("plan")
+    elseif S.source == "plan" and E.ProfessionLevelingView and E.ProfessionLevelingView.Current() then S.SetSource("leveling")
+    else S.SetSource("manual") end
     shop.offset = 0
   end)
   shop.sourceButton:SetPoint("TOPLEFT", page, "TOPLEFT", 620, 0)
@@ -807,6 +817,12 @@ function T.Show()
   T.panel:Show()
   layout(T.panel)
   T.Refresh()
+end
+
+function T.OpenLevelingShopping()
+  if not E.auctionHouseOpen or not T.panel then return end
+  T.SetMode("shop")
+  T.Show()
 end
 
 function T.Hide()

@@ -6,8 +6,9 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useState, type ReactNod
 import { Card, CopyButton, Input } from "@/components/ui";
 import type { ProfessionGuideRecipe, ProfessionRankStop } from "@/lib/profession-guide-data";
 import { guideBuyPrice, priceGuideRecipe, requestedGuideItems, type GuideDisenchants, type VendorPrices } from "@/lib/profession-guide-prices";
-import { planGuideShopping } from "@/lib/profession-guide-shopping";
-import { planProfessionGuide, type GuideMode, type GuideStep } from "@kb/profession-guide";
+import { planGuideWithShopping } from "@/lib/profession-guide-shopping";
+import type { GuideMode, GuideStep } from "@kb/profession-guide";
+import { needsPatternConfirmation, planProfessionLeveling, type LevelingOffer, type LevelingQuote } from "@kb/profession-leveling";
 import { formatCopper } from "@kb/profession-path";
 import { GuideMarketControls, useGuideMarket } from "./leveling-guide-market";
 import { STACKED_SELECT_CLASS } from "./controls";
@@ -39,6 +40,26 @@ const MAX_SKILL = 300;
 const skillPercent = (skill: number) => (skill - MIN_SKILL) / (MAX_SKILL - MIN_SKILL) * 100;
 
 type Items = Readonly<Record<number, { name: string; icon?: string }>>;
+const STANDINGS = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
+const FACTIONS: Readonly<Record<number, string>> = {
+  92: "Gelkis Clan Centaur", 93: "Magram Clan Centaur", 2586: "Azeroth Commerce Authority", 2587: "Durotar Supply and Logistics",
+};
+
+function offerTerms(offer: LevelingOffer, items: Items): string {
+  const rep = offer.reputation;
+  return [
+    ...(rep ? [`${STANDINGS[rep.standing - 1]} with ${FACTIONS[rep.factionId] ?? `faction ${rep.factionId}`}`] : []),
+    ...(offer.items ?? []).map(row => `${row.count} × ${items[row.itemId]?.name ?? (row.itemId === 254432 ? "Carved Centaur Totem" : `Item ${row.itemId}`)}`),
+    ...(offer.currencies ?? []).map(row => `${row.count} ${row.currencyId === 3402 ? "Merchant’s Favor" : `currency ${row.currencyId}`}`),
+    ...(offer.copper === undefined ? [] : [money(offer.copper)]),
+  ].join(" + ");
+}
+
+export type GuideCharacter = {
+  name: string; skill: number; cap: number; level: number; asOf: string;
+  standings: Record<number, number>;
+  completedQuests: number[];
+};
 type Props = {
   profession: string;
   recipes: readonly ProfessionGuideRecipe[];
@@ -56,6 +77,7 @@ type Props = {
   disenchants?: GuideDisenchants;
   rankStops?: readonly ProfessionRankStop[];
   contextFields?: readonly [string, string][];
+  character?: GuideCharacter;
 };
 
 function GuideItem({ items, id, count, fallback = `Item ${id}` }: { items: Items; id: number; count?: number; fallback?: string }) {
@@ -217,7 +239,7 @@ function StepRow({ stops, icon, ...props }: StepProps & { stops: readonly Profes
 
 export default function LevelingGuide({
   profession, recipes, items, recipeIcons, from, to, initialMode = "materials", initialRealm = "", initialHouse = "", initialModeled = true,
-  vendor = EMPTY_VENDOR, vendorNpcs = {}, disenchants = EMPTY_DISENCHANTS, rankStops = NO_RANK_STOPS, contextFields, factionIcons,
+  vendor = EMPTY_VENDOR, vendorNpcs = {}, disenchants = EMPTY_DISENCHANTS, rankStops = NO_RANK_STOPS, contextFields, factionIcons, character,
 }: Props) {
   const [inputs, setInputs] = useState({ from: String(from), to: String(to) });
   const [validRange, setValidRange] = useState({ fromSkill: from, toSkill: to });
@@ -226,15 +248,28 @@ export default function LevelingGuide({
   const [modeled, setModeled] = useState(initialModeled);
   const [makeIfCheaper, setMakeIfCheaper] = useState(false);
   const [excluded, setExcluded] = useState<number[]>([]);
-  const validInput = (start: number, end: number) => Number.isInteger(start) && Number.isInteger(end) && start >= MIN_SKILL && end <= MAX_SKILL && start < end;
+  const [cap, setCap] = useState(character ? String(character.cap) : "");
+  const [level, setLevel] = useState(character ? String(character.level) : "");
+  const [learned, setLearned] = useState<number[]>([]);
+  const [selectedRecipe, setSelectedRecipe] = useState("");
+  const [selectedMaterial, setSelectedMaterial] = useState("");
+  const [ownedQuantity, setOwnedQuantity] = useState("0");
+  const [owned, setOwned] = useState<Record<number, number>>({});
+  const personalInputs = Boolean(character || cap || level || learned.length || Object.keys(owned).length);
+  const validInput = (start: number, end: number) => Number.isInteger(start) && Number.isInteger(end) && start >= MIN_SKILL && end <= MAX_SKILL
+    && (character ? start <= end : start < end);
   const invalidDraft = !validInput(Number(inputs.from), Number(inputs.to));
   const rankRequirements = useMemo(() => rankStops.flatMap(stop =>
     stop.cap >= range.fromSkill && stop.cap < range.toSkill && stop.source?.kind === "quest"
       ? [{ beforeSkill: stop.cap, reagents: stop.source.requirements }] : []), [rankStops, range]);
   const ids = useMemo(() => [...new Set([
     ...requestedGuideItems(recipes, disenchants),
-    ...rankStops.flatMap(stop => stop.source?.kind === "quest" ? stop.source.requirements.map(row => row.itemId) : []),
-  ])].sort((a, b) => a - b), [recipes, disenchants, rankStops]);
+    ...(personalInputs ? recipes.flatMap(recipe => recipe.source.kind === "teaching-item"
+      ? [...recipe.source.teachingItemIds, ...(recipe.source.offers ?? []).flatMap(offer => (offer.items ?? []).map(row => row.itemId))] : [])
+      : []),
+    ...rankStops.flatMap(stop => stop.source?.kind === "quest" ? stop.source.requirements.map(row => row.itemId)
+      : stop.source?.kind === "book" ? [stop.source.itemId] : []),
+  ])].sort((a, b) => a - b), [recipes, disenchants, rankStops, personalInputs]);
   const market = useGuideMarket(ids, { realm: initialRealm, house: initialHouse });
   const marketValues = useMemo(() => market.market
     ? new Map([...market.market.quotes].map(([id, row]) => [id, row[2]]))
@@ -243,15 +278,17 @@ export default function LevelingGuide({
     ? new Map([...market.market.quotes].flatMap(([id, row]) => typeof row[1] === "number" && Number.isFinite(row[1]) && row[1] >= 0 ? [[id, row[1]] as const] : []))
     : EMPTY_MAP, [market.market]);
   const byId = useMemo(() => new Map(recipes.map(recipe => [recipe.id, recipe])), [recipes]);
-  const pricedRecipes = useMemo(() => recipes.map(recipe => ({
+  const pricedRecipes = useMemo(() => character ? [] : recipes.map(recipe => ({
     ...recipe,
     windows: modeled ? recipe.windows : recipe.windows.filter(window => window.evidence !== "modeled"),
     prices: priceGuideRecipe(recipe, { buy: marketValues, resale: resaleValues }, vendor, market.house, recipe.output ? disenchants[recipe.output.itemId] : undefined),
-  })), [recipes, modeled, marketValues, resaleValues, market.house, vendor, disenchants]);
-  const plan = useMemo(() => planProfessionGuide(pricedRecipes, { ...range, mode, excludedRecipeIds: excluded }),
-    [pricedRecipes, range, mode, excluded]);
-  const shopping = useMemo(() => planGuideShopping(plan.steps, recipes, id => guideBuyPrice(id, marketValues, vendor), { makeIfCheaper, rankRequirements }),
-    [plan.steps, recipes, marketValues, vendor, makeIfCheaper, rankRequirements]);
+  })), [character, recipes, modeled, marketValues, resaleValues, market.house, vendor, disenchants]);
+  const { route: plan, shopping } = useMemo(() => planGuideWithShopping(
+    pricedRecipes.filter(recipe => !needsPatternConfirmation(recipe)),
+    { fromSkill: Math.min(range.fromSkill, Math.max(2, range.toSkill) - 1), toSkill: Math.max(2, range.toSkill),
+      mode, excludedRecipeIds: excluded },
+    id => guideBuyPrice(id, marketValues, vendor), { makeIfCheaper, rankRequirements },
+  ), [pricedRecipes, range, mode, excluded, marketValues, vendor, makeIfCheaper, rankRequirements]);
   const materials = shopping.purchases.map(row => {
     const quote = market.market?.quotes.get(row.itemId);
     const unit = row.unitCopper;
@@ -276,8 +313,9 @@ export default function LevelingGuide({
   }
 
   function moveHandle(field: "from" | "to", value: number) {
-    const fromSkill = field === "from" ? Math.min(value, validRange.toSkill - 1) : validRange.fromSkill;
-    const toSkill = field === "to" ? Math.max(value, validRange.fromSkill + 1) : validRange.toSkill;
+    const gap = character ? 0 : 1;
+    const fromSkill = field === "from" ? Math.min(value, validRange.toSkill - gap) : validRange.fromSkill;
+    const toSkill = field === "to" ? Math.max(value, validRange.fromSkill + gap) : validRange.toSkill;
     setInputs({ from: String(fromSkill), to: String(toSkill) });
     setValidRange({ fromSkill, toSkill });
   }
@@ -305,6 +343,39 @@ export default function LevelingGuide({
   const trainingStops = rankStops.filter(stop => stop.cap >= range.fromSkill && stop.cap < range.toSkill);
   const skillSpan = validRange.toSkill - validRange.fromSkill;
   const rows = routeRows(plan.steps, plan.gaps, trainingStops);
+  const materialIds = ids.filter(id => items[id]);
+  const selectedId = Number(selectedMaterial || materialIds[0]);
+  const selectedRecipeId = Number(selectedRecipe || recipes[0]?.id);
+  const trainedCap = Number(cap || rankStops.find(stop => stop.cap >= range.fromSkill)?.cap || MAX_SKILL);
+  const personal = useMemo(() => {
+    if (!personalInputs) return null;
+    const prices: Record<number, LevelingQuote> = {};
+    for (const id of ids) {
+      const unit = marketValues.get(id);
+      prices[id] = { unit: unit ?? undefined, vendor: vendor[id] };
+    }
+    const completed = new Set(character?.completedQuests);
+    const eligible = (source: { kind: string; questIds?: readonly number[] } | undefined) =>
+      source?.kind === "trainer" && source.questIds?.some(id => completed.has(id));
+    const eligibility = Object.fromEntries([
+      ...recipes.filter(recipe => eligible(recipe.source)).map(recipe => [recipe.id, true]),
+      ...rankStops.filter(stop => eligible(stop.source)).map(stop => [stop.nextSpellId, true]),
+    ]);
+    return planProfessionLeveling({
+      fromSkill: range.fromSkill, targetSkill: range.toSkill, trainedCap,
+      characterLevel: level ? Number(level) : undefined, allowModeled: modeled, bags: owned,
+      standings: character?.standings, eligibility,
+      assumeRequirements: !character,
+      learned: Object.fromEntries([...recipes.filter(recipe => recipe.source.kind === "starter").map(recipe => recipe.id), ...learned].map(id => [id, true])),
+      prices, rankStops,
+      recipes: recipes.filter(recipe => !excluded.includes(recipe.id)).map(recipe => ({
+        ...recipe, acquisitionSkill: recipe.windows[0]?.fromSkill ?? 1,
+      })),
+    });
+  }, [level, learned, owned, ids, marketValues, vendor, range, trainedCap, modeled, rankStops, recipes, excluded, character, personalInputs]);
+  const restrictedPatterns = recipes.filter(recipe => recipe.source.kind === "teaching-item" && recipe.source.offers?.length
+    && recipe.windows.some(window => window.fromSkill < range.toSkill && window.toSkill > range.fromSkill)
+    && !learned.includes(recipe.id));
   return <section aria-labelledby="prof-path" className="space-y-4">
     <h2 id="prof-path" className="sr-only">{profession} leveling guide</h2>
     <Card padding="custom" className="px-3 pt-2 sm:px-4">
@@ -341,11 +412,11 @@ export default function LevelingGuide({
         <div className="space-y-3 pb-3">
           <div className="flex flex-wrap items-start gap-3">
             <GuideMarketControls state={market} factionIcons={factionIcons} />
-            <label className="grid min-w-0 gap-1 text-cell text-fg-2">Pricing mode
+          {!character && <label className="grid min-w-0 gap-1 text-cell text-fg-2">Pricing mode
               <select className={STACKED_SELECT_CLASS} value={mode} onChange={event => setMode(event.target.value as GuideMode)}>
                 {Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
-            </label>
+            </label>}
           </div>
           {recipes.some(recipe => recipe.windows.some(window => window.evidence === "modeled")) && <div>
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-cell text-fg">
@@ -354,15 +425,113 @@ export default function LevelingGuide({
             </label>
             <p id="guide-estimate-note" className="text-meta text-fg-2">Chance falls from 100% at yellow to 0% at grey in the Classic model. This is an estimate for Forever.</p>
           </div>}
-          {market.market && <label className="flex cursor-pointer items-center gap-2 text-cell text-fg">
+          {!character && market.market && <label className="flex cursor-pointer items-center gap-2 text-cell text-fg">
             <input type="checkbox" checked={makeIfCheaper} onChange={event => setMakeIfCheaper(event.target.checked)} />
             Make cheaper intermediate materials
           </label>}
-          {mode !== "materials" && <p className="text-meta text-fg-2">Net costs assume direct reagent purchases and resale or disenchanting of all output. The shopping list accounts for materials you keep. Recovery modes skip modeled chances under 10%.</p>}
+          {!character && mode !== "materials" && <p className="text-meta text-fg-2">Net costs assume direct reagent purchases and resale or disenchanting of all output. The shopping list accounts for materials you keep. Recovery modes skip modeled chances under 10%.</p>}
         </div>
       </details>
     </Card>
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <Card>
+      <details open={character ? true : undefined}>
+        <summary className="cursor-pointer font-medium">{character ? `Plan for ${character.name}` : "Plan with your character's materials"}</summary>
+        {character && <p className="mt-2 text-meta text-fg-2">
+          Armory skill {character.skill} / {character.cap} · {character.asOf.slice(0, 10)}. Enter your current bags or mark learned recipes to refine this route.
+        </p>}
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-cell">Trained skill cap
+            <Input className="w-28" aria-label="Trained skill cap" type="number" min={range.fromSkill} max={MAX_SKILL}
+              placeholder={String(trainedCap)} value={cap} onChange={event => setCap(event.target.value)} />
+          </label>
+          <label className="grid gap-1 text-cell">Character level
+            <Input className="w-28" type="number" min={1} max={100} value={level} onChange={event => setLevel(event.target.value)} />
+          </label>
+          {materialIds.length > 0 && <>
+            <label className="grid gap-1 text-cell">Material
+              <select className={STACKED_SELECT_CLASS} value={selectedId} onChange={event => setSelectedMaterial(event.target.value)}>
+                {materialIds.map(id => <option key={id} value={id}>{items[id]!.name}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-cell">Owned quantity
+              <Input className="w-24" aria-label="Owned material quantity" type="number" min={0} max={99999}
+                value={ownedQuantity} onChange={event => setOwnedQuantity(event.target.value)} />
+            </label>
+            <button className="btn" type="button" onClick={() => {
+              const amount = Number(ownedQuantity);
+              if (Number.isSafeInteger(amount) && amount >= 0 && amount <= 99999) setOwned(previous => ({ ...previous, [selectedId]: amount }));
+            }}>Set owned quantity</button>
+          </>}
+          {recipes.length > 0 && <>
+            <label className="grid gap-1 text-cell">Recipe you know
+              <select className={STACKED_SELECT_CLASS} value={selectedRecipeId} onChange={event => setSelectedRecipe(event.target.value)}>
+                {recipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.name}</option>)}
+              </select>
+            </label>
+            <button className="btn" type="button" onClick={() => setLearned(previous =>
+              previous.includes(selectedRecipeId) ? previous.filter(id => id !== selectedRecipeId) : [...previous, selectedRecipeId])}>
+              {learned.includes(selectedRecipeId) ? "Remove learned recipe" : "Mark learned"}
+            </button>
+          </>}
+        </div>
+        {Object.entries(owned).some(([, qty]) => qty > 0) && <p className="mt-2 text-meta text-fg-2">
+          Owned {Object.entries(owned).filter(([, qty]) => qty > 0).map(([id, qty]) => `${qty} × ${items[Number(id)]?.name ?? id}`).join(", ")}
+        </p>}
+        {personal && <section aria-label="Character leveling route" className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <h3 className="font-medium">Character route</h3>
+            {personal.status === "invalid" && <p className="text-meta text-fg-2">Enter a trained cap at or above your current skill.</p>}
+            {personal.status === "complete" && personal.steps.length === 0 && <p className="text-meta text-fg-2">This character has reached the target skill.</p>}
+            {personal.firstBlocker && <p className="text-meta text-fg-2">Route stops at skill {personal.firstBlocker.skill}. Check training requirements and recipe coverage.</p>}
+            <ol className="space-y-1 text-cell">
+              {personal.steps.map((step, index) => <li key={index}>
+                {step.kind === "craft"
+                  ? `${step.skill}–${step.toSkill} · Craft ${step.crafts} × ${byId.get(step.id)?.name ?? step.id}${step.probabilistic ? " (estimated)" : ""}`
+                  : step.kind === "trainRank"
+                    ? `${step.skill} · Train ${rankStops.find(stop => stop.nextSpellId === step.id)?.nextRank ?? step.id}`
+                    : `${step.skill} · Learn ${byId.get(step.id)?.name ?? step.id}`}
+                {step.kind !== "craft" && step.source.usedOffer && <p className="text-meta text-fg-2">
+                  {offerTerms(step.source.usedOffer, items)} · <Link prefetch={false} href={`/database/npcs/${step.source.usedOffer.npcId}`}>Vendor location</Link>
+                </p>}
+              </li>)}
+            </ol>
+          </div>
+          <div>
+            <h3 className="font-medium">Materials to buy</h3>
+            {personal.cart.some(row => row.need > 0) && <CopyButton label="Copy character shopping list"
+              text={personal.cart.filter(row => row.need > 0).map(row => `${row.need} × ${items[row.itemId]?.name ?? `Item ${row.itemId}`}`).join("\n")} />}
+            <ul className="space-y-1 text-cell">
+              {personal.cart.filter(row => row.need > 0).map(row => <li key={row.itemId}>
+                <ProfessionItemLink id={row.itemId} name={items[row.itemId]?.name ?? `Item ${row.itemId}`} count={row.need} />
+              </li>)}
+            </ul>
+            <p className="text-meta text-fg-2">{personal.purchaseCopper === null
+              ? `Known purchases ${money(personal.knownPurchaseCopper)} · incomplete`
+              : `Estimated purchases ${money(personal.purchaseCopper)}`}</p>
+            <p className="text-meta text-fg-2">Known training fees {money(personal.knownTrainingCopper)}
+              {personal.unknownTrainingCount > 0 ? ` · ${personal.unknownTrainingCount} unpriced` : ""}</p>
+          </div>
+        </section>}
+      </details>
+    </Card>
+    {restrictedPatterns.length > 0 && <Card>
+      <details>
+        <summary className="cursor-pointer text-cell">Patterns with extra requirements</summary>
+        <ul className="mt-2 space-y-2 text-cell">
+          {restrictedPatterns.map(recipe => recipe.source.kind === "teaching-item" && <li key={recipe.id}>
+            <GuideItem items={items} id={recipe.source.teachingItemIds[0]!} fallback={`Pattern for ${recipe.name}`} />
+            {recipe.source.requiredStanding && <span> · {STANDINGS[recipe.source.requiredStanding.standing - 1]} with faction {recipe.source.requiredStanding.factionId}</span>}
+            <ul className="pl-4 text-meta text-fg-2">
+              {recipe.source.offers?.map(offer => <li key={offer.npcId}>
+                {offerTerms(offer, items)} · <Link prefetch={false} href={`/database/npcs/${offer.npcId}`}>Vendor location</Link>
+              </li>)}
+            </ul>
+            {recipe.source.referenceUrl && <a className="text-meta underline" href={recipe.source.referenceUrl}>Pattern source</a>}
+          </li>)}
+        </ul>
+      </details>
+    </Card>}
+    {!character && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <Card padding="custom" className="space-y-2 p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h3 className="text-lg font-semibold text-fg">Skill {range.fromSkill}–{range.toSkill}</h3>
@@ -423,6 +592,6 @@ export default function LevelingGuide({
           <p className="text-meta text-fg-2">Update your skill if these extra crafts grant skill points.</p>
         </div>}
       </Card>}
-    </div>
+    </div>}
   </section>;
 }

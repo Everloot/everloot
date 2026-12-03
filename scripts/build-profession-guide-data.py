@@ -114,7 +114,7 @@ def trainer_facts(folder, professions):
     return {spell: row for spell, row in result.items() if row is not None}
 
 
-def vendor_facts(folder, relevant_item_ids):
+def vendor_facts(folder, relevant_item_ids, restricted_items=None, observed_copper=None):
     result = {}
     for build in EG_BUILDS:
         vendors, as_of = source_rows(folder, build, "vendors")
@@ -132,6 +132,20 @@ def vendor_facts(folder, relevant_item_ids):
                 and isinstance(price := offer.get("costs", {}).get("4"), int) and price > 0 and price % stack == 0
             ]
             result[item] = [min(prices, default=None), build, as_of, sorted({npc for npc, _ in offers})]
+            if restricted_items is not None and all(offer.get("costItems") or offer.get("bartered") for _, offer in offers):
+                restricted_items[item] = True
+            if observed_copper is not None and not prices:
+                # Some vendors were only seen with a reputation discount. Keep those quotations
+                # separate from the neutral reagent prices and use the highest observed one as an estimate.
+                estimates = [
+                    price // stack for _, offer in offers
+                    if not offer.get("limited") and not offer.get("costItems") and not offer.get("bartered")
+                    and isinstance(stack := offer.get("stack"), int) and stack > 0
+                    for price in offer.get("costs", {}).values()
+                    if isinstance(price, int) and price > 0 and price % stack == 0
+                ]
+                if estimates:
+                    observed_copper[item] = max(estimates)
     return result
 
 
@@ -175,6 +189,7 @@ def profession_ranks(db, folder, professions, quests):
     profession_by_spell = {spell: professions[key[0]] for key, spell in spells.items()}
     caps = {}
     trainer_routes = {}
+    unmarked_routes = {}
     for build in EG_BUILDS:
         rules, as_of = source_rows(folder, build, "game_rules", payload="professionCaps")
         for skill, ranks in rules.items():
@@ -186,12 +201,15 @@ def profession_ranks(db, folder, professions, quests):
         for npc, trainer in trainers.items():
             for spell, service in trainer["services"].items():
                 spell = int(spell)
+                # The client spell effect identifies the rank even when a captured trainer
+                # service does not set its step flag.
                 if (spell in profession_by_spell and service.get("skill") == profession_by_spell[spell]
-                        and service.get("step") and not service.get("bartered") and service.get("skillRank", 0) > 0):
-                    entries[spell].append((int(npc), service))
-        for spell, rows in entries.items():
+                        and not service.get("bartered") and service.get("skillRank", 0) > 0):
+                    entries[spell, bool(service.get("step"))].append((int(npc), service))
+        for (spell, marked), rows in entries.items():
+            routes = trainer_routes if marked else unmarked_routes
             skills = {s["skillRank"] for _, s in rows}
-            if len(skills) != 1 or spell in trainer_routes:
+            if len(skills) != 1 or spell in routes:
                 continue
             levels = {s["level"] for _, s in rows if s.get("level", 0) > 0}
             source = {
@@ -200,7 +218,27 @@ def profession_ranks(db, folder, professions, quests):
             }
             if len(levels) == 1:
                 source["minimumLevel"] = levels.pop()
-            trainer_routes[spell] = source
+            routes[spell] = source
+    for spell, source in unmarked_routes.items():
+        trainer_routes.setdefault(spell, source)
+    tiers = defaultdict(set)
+    for (raw,) in db.execute("SELECT raw FROM client_rows WHERE tbl = 'SkillRaceClassInfo'"):
+        row = json.loads(raw)
+        skill, tier = row.get("SkillID"), row.get("SkillTierID")
+        if skill in professions and tier:
+            tiers[skill].add(tier)
+    tier_caps = defaultdict(set)
+    for (skill, ordinal), cap in caps.items():
+        if len(tiers[skill]) == 1:
+            tier_caps[next(iter(tiers[skill])), ordinal].add(cap)
+    for skill in professions:
+        if len(tiers[skill]) != 1:
+            continue
+        tier = next(iter(tiers[skill]))
+        for ordinal in (1, 2, 3, 4):
+            known = tier_caps[tier, ordinal]
+            if (skill, ordinal) in spells and len(known) == 1:
+                caps.setdefault((skill, ordinal), next(iter(known)))
     rank_books = {3413: 16072, 7732: 16083, 7924: 16084}
     book_stats = {row["ID"]: row for row in table(db, "ItemSparse", set(rank_books.values()))}
     for spell, item in rank_books.items():
@@ -264,12 +302,21 @@ def main():
             for (raw,) in db.execute("SELECT raw FROM client_rows WHERE tbl = 'SkillLine'")
             if (row := json.loads(raw))["ParentSkillLineID"] > 0
         }
+        pattern_rows = table(db, "ItemSparse", teaching_items)
         item_requirements = {
             row["ID"]: [skill_parents.get(row["RequiredSkill"], row["RequiredSkill"]), row["RequiredSkillRank"]]
-            for row in table(db, "ItemSparse", teaching_items)
+            for row in pattern_rows
             if row["RequiredSkill"] > 0 and row["RequiredSkillRank"] > 0
         }
+        # ItemSparse uses 0-based standings. The game reputation API uses 1-based reactions.
+        pattern_standings = {
+            row["ID"]: [row["MinFactionID"], row["MinReputation"] + 1]
+            for row in pattern_rows if row["MinFactionID"] > 0 and 0 <= row["MinReputation"] <= 7
+        }
         rank_stops = profession_ranks(db, args.eg_folder, {p["id"]: p["name"] for p in catalog["professions"]}, quests)
+    restricted_vendors = {}
+    observed_copper = {}
+    vendors = vendor_facts(args.eg_folder, item_ids | teaching_items, restricted_vendors, observed_copper)
     output = {
         "version": version,
         "credit": "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.",
@@ -279,7 +326,10 @@ def main():
         "client": client,
         "teachingRequirements": item_requirements,
         "trainers": trainer_facts(args.eg_folder, professions),
-        "vendors": vendor_facts(args.eg_folder, item_ids | teaching_items),
+        "vendors": vendors,
+        "restrictedVendorItems": {item: True for item in restricted_vendors if item in teaching_items},
+        "patternObservedCopper": {item: copper for item, copper in observed_copper.items() if item in teaching_items},
+        "patternStandings": pattern_standings,
         "quests": quests,
         "rankStops": rank_stops,
     }
