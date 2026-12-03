@@ -2,20 +2,20 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import JsonLd from "@/components/JsonLd";
-import { Card, PageHeader, Prose, ReadingLayout, type TocItem } from "@/components/ui";
+import { Card, Prose, ReadingLayout, type TocItem } from "@/components/ui";
 import { longDate } from "@/data/wow-forever";
 import { trailFor } from "@/lib/breadcrumbs";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { couldBeBluePost, loadTimeline, postPathForUrl, timelineDegraded } from "@/lib/changes";
 import { keepBrieflyIf } from "@/lib/degraded-render";
-import { newsArticleJsonLd } from "@/lib/jsonld";
+import { breadcrumbJsonLd, newsArticleJsonLd } from "@/lib/jsonld";
 import { FIGURE_SIZE, postFigure } from "@kb/news/post";
-import { bodyForPage, keepUntilNextPost, lastChanged, loadNews, newsHref, postDescription, publishedPost, publishedPosts, readingMinutes, relatedPosts, sourceNames, tagLabel } from "@/lib/news";
+import { bodyForPage, keepUntilNextPost, lastChanged, loadNews, newsHref, postDescription, publishedPost, publishedPosts, readingMinutes, relatedPosts, tagLabel } from "@/lib/news";
 import { pageMetadata } from "@/lib/seo";
 import { NewsCard } from "../news-card";
 import { loadWiki, publishedPage } from "@/lib/wiki";
 import { readTokens } from "@/lib/wiki-names";
-import { WikiBlock, type TextContext } from "../../wiki/wiki-text";
+import { InlineText, WikiBlock, type TextContext } from "../../wiki/wiki-text";
 
 /**
  * One news post: Everloot's own words about the site or the game. The body is the wiki's syntax, so a post
@@ -39,8 +39,8 @@ export function generateStaticParams() {
 
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const RELATED = 3;
-/** Article type: 17 px body at a 1.75 line height, brighter text, larger title and section headings. */
-const ARTICLE = "text-[17px] leading-[1.75] [&_[data-prose]]:max-w-none [&_[data-prose]]:text-fg [&_[data-prose]>*+*]:mt-5 [&_h1]:text-[28px] [&_h1]:leading-tight sm:[&_h1]:text-[36px]";
+/** Article type: 17 px body at a 1.75 line height. */
+const ARTICLE = "text-[17px] leading-[1.75] [&_[data-prose]]:max-w-none [&_[data-prose]]:text-fg [&_[data-prose]>*+*]:mt-5";
 /**
  * The body's measure, on its text only: 48ch of Geist runs about 70 letters a line at 17 px (its "0", which sets
  * the ch, is wider than its average letter). Headings keep the column's full width.
@@ -82,7 +82,6 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
   const trail = [...trailFor("/news")!, { name: post.title, path }];
   const body = bodyForPage(post);
   const related = relatedPosts(news, post, body.relatedSlugs, now, RELATED);
-  const sources = sourceNames(post);
   // A source that is a Blizzard post Everloot keeps a page for links that page too. Only a source on the forums or
   // Bluesky can be one, so a post citing nothing there never loads the timeline (and keeps its hourly rebuild).
   const bluePosts = post.sources.some((s) => couldBeBluePost(s.url));
@@ -97,16 +96,14 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
     : [];
 
   const byline = (
-    <div data-byline className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-fg-2">
-      <span>By <span data-author className="font-medium text-fg">{post.author}</span></span>
-      <span aria-hidden className="text-muted">·</span>
-      <time dateTime={post.published}>{longDate(post.published)}</time>
-      {post.updated && <><span aria-hidden className="text-muted">·</span><span>Updated <time dateTime={post.updated}>{longDate(post.updated)}</time></span></>}
-      <span aria-hidden className="text-muted">·</span>
-      <span data-reading-time>{minutes} min read</span>
-      {sources.length > 0 && (
+    <div data-byline className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-fg-2">
+      <span>By <span data-author className="font-semibold text-fg">{post.author}</span></span>
+      <span className="inline-flex items-center gap-2"><span aria-hidden className="text-muted">·</span><time dateTime={post.published}>{longDate(post.published)}</time></span>
+      {post.updated && post.updated !== post.published && <span className="inline-flex items-center gap-2"><span aria-hidden className="text-muted">·</span><span>Updated <time dateTime={post.updated}>{longDate(post.updated)}</time></span></span>}
+      <span className="inline-flex items-center gap-2"><span aria-hidden className="text-muted">·</span><span data-reading-time>{minutes} min read</span></span>
+      {post.sources.length > 0 && (
         <a href="#sources" data-source-badge className="rounded-control border border-line px-2 py-0.5 text-xs text-fg-2 hover:border-edge hover:text-fg">
-          Source: {sources.join(", ")}
+          Sources
         </a>
       )}
     </div>
@@ -116,24 +113,38 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
     <div data-news-article className={`mx-auto w-full max-w-[66rem] ${ARTICLE}`}>
       <ReadingLayout items={toc}>
         <EdgeDegraded when={degraded} />
+        <JsonLd data={breadcrumbJsonLd(trail)} />
         <JsonLd data={newsArticleJsonLd({ title: post.title, description: postDescription(post), path, published: post.published, modified: lastChanged(post), author: post.author, ...(post.hero ? { image: post.hero.share ?? post.hero.src } : {}) })} />
         <article data-news-post>
-          <PageHeader trail={trail} title={post.title} lede={<span className="text-base leading-relaxed">{post.summary}</span>} />
-          {byline}
-          {post.tags.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2 text-meta text-muted">
-              {[...new Set(post.tags.map(tagLabel))].map((label) => <span key={label} data-news-tag className="rounded-control border border-line px-2">{label}</span>)}
-            </div>
-          )}
+          <header className="pt-2 sm:pt-4">
+            <h1 className="text-balance text-[clamp(2rem,4vw,3rem)] font-semibold leading-[1.1] tracking-tight text-fg [overflow-wrap:anywhere]">{post.title}</h1>
+            <p className="mt-4 max-w-[58ch] text-pretty text-lg leading-snug text-fg-2">{post.summary}</p>
+            {byline}
+            {post.tags.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2 text-meta text-muted">
+                {[...new Set(post.tags.map(tagLabel))].map((label) => <span key={label} data-news-tag className="rounded-control border border-line px-2">{label}</span>)}
+              </div>
+            )}
+          </header>
 
           {post.hero && (
-            // eslint-disable-next-line @next/next/no-img-element -- a fixed 16:9 frame; the file is pre-sized for it.
-            <img data-news-hero src={post.hero.src} alt={post.hero.alt} width={1600} height={900} sizes="(min-width: 1024px) 760px, 100vw" decoding="async" className="mt-6 aspect-video w-full rounded-card border border-line object-cover" fetchPriority="high" />
+            <figure className="mt-7">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 16:9 frame; the file is pre-sized for it. */}
+              <img data-news-hero src={post.hero.src} alt={post.hero.alt} width={1600} height={900} sizes="(min-width: 1024px) 760px, 100vw" decoding="async" className="aspect-video w-full rounded-card border border-line object-cover" fetchPriority="high" />
+            </figure>
           )}
 
           <div data-news-body className={`mt-8 ${MEASURE}`}>
             <Prose>
               {body.blocks.map((b, i) => {
+                const first = b.type === "paragraph" ? b.inline[0] : undefined;
+                if (i === 0 && b.type === "paragraph" && first?.kind === "text" && first.text.startsWith("**TL;DR:**")) {
+                  return (
+                    <div key={i} data-news-tldr className="rounded-card border border-line border-l-4 border-l-accent bg-panel px-4 py-3 sm:px-5 sm:py-4">
+                      <p className="[&>strong:first-child]:!text-accent"><InlineText inline={b.inline} ctx={ctx} /></p>
+                    </div>
+                  );
+                }
                 const heading = headings.find((h) => h.i === i);
                 if (heading) return <h2 key={i} id={heading.id} className="scroll-mt-24 !mt-10 text-[22px] font-semibold leading-snug text-fg sm:text-[24px]">{heading.label}</h2>;
                 // A figure the check refuses (see kb/src/news/post postFigure) is left out rather than drawn as a broken link.

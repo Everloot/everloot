@@ -143,7 +143,7 @@ test("a post page shows the byline, the body with its links and tokens, the sour
   expect(html).toContain("Test Post");
   expect(html).toMatch(/<span data-author(?:="[^"]*")?(?: class="[^"]*")?>Test Author<\/span>/);
   expect(html).toContain("data-reading-time");
-  expect(html).toContain("Source: worldofwarcraft.blizzard.com");
+  expect(html).toMatch(/href="#sources" data-source-badge[^>]*>Sources<\/a>/);
   // One Sources list and one related list, no "More news".
   expect(html.match(/id="sources"/g)).toHaveLength(1);
   expect(html).toContain('id="related"');
@@ -264,7 +264,7 @@ test("cards name the publishers a post cites, mark an unconfirmed post with the 
   const { default: NewsHub } = await import("./page");
   const hub = renderToStaticMarkup(await NewsHub());
   const card = (slug: string) => hub.slice(hub.indexOf(`href="/news/${slug}"`), hub.indexOf("</a>", hub.indexOf(`href="/news/${slug}"`)));
-  // The same names the post's byline badge gives (#449's sourceNames), on the featured card and the grid's.
+  // Publisher names on the featured card and the grid's cards.
   expect(card("lead")).toContain('<p data-news-sources="true" class="text-meta text-muted">Source: Wowhead</p>');
   expect(card("cited")).toContain('<p data-news-sources="true" class="text-meta text-muted mt-auto pt-1">Source: Blizzard, Blizzard forums</p>');
   expect(card("plain")).not.toContain("data-news-sources");
@@ -364,6 +364,10 @@ test("all 20 published posts retain their editorial source and survive pages, hu
     expect(sitemap).toContain(href);
     const html = renderToStaticMarkup(await NewsArticle({ params: Promise.resolve({ slug: post.slug }) }));
     expect(html).toContain(`data-author="true"`);
+    if (post.slug === "wow-forever-fishing-guide-catch-rates") {
+      expect(html).not.toContain("Updated <time");
+      expect(html).toMatch(/data-news-tldr[^>]*><p[^>]*><strong>TL;DR:<\/strong>/);
+    }
     expect(html.match(/id="sources"/g) ?? []).toHaveLength(post.sources.length ? 1 : 0);
     expect(html.match(/id="related"/g)).toHaveLength(1);
     expect(html.match(/data-related-card=/g)).toHaveLength(3);
