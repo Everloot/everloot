@@ -113,6 +113,7 @@ function currentPlace(path: string): { label: string; href: string } | undefined
 export const currentItem = (path: string): string | undefined => currentPlace(path)?.label;
 
 const menuId = (label: string) => `${label.toLowerCase()}-menu`;
+const WIDE_HEADER = "(min-width: 1280px)";
 
 // The ring sits inside the box: these items start at the top edge of the window, where a ring offset outward is cut off.
 const navItem = "inline-flex min-h-11 items-center whitespace-nowrap border-b-2 px-2 transition-colors focus-visible:outline-offset-[-2px]";
@@ -185,7 +186,9 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
   const path = usePathname() ?? "/";
   const place = currentPlace(path);
   const current = place?.label;
-  const [open, setOpen] = useState(false);
+  const [compactPanel, setCompactPanel] = useState<"menu" | "search" | null>(null);
+  const open = compactPanel === "menu";
+  const searchOpen = compactPanel === "search";
   // The phone menu groups opened past their first links with More….
   const [moreOpen, setMoreOpen] = useState<string[]>([]);
   // More… removes itself when pressed, so focus moves to the first link it showed instead of falling to the page body.
@@ -198,8 +201,6 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
   }, [moreOpen]);
   // The top bar menu that is open, by its label; one at a time.
   const [menu, setMenu] = useState<string | null>(null);
-  // Below 1280 px the bar has no room for the field: the search icon opens it full width under the bar.
-  const [searchOpen, setSearchOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -213,7 +214,7 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
     if (!open || !header.current) return;
     const release = holdPage(header.current);
     const keep = (event: FocusEvent) => { if (!header.current?.contains(event.target as Node)) toggle.current?.focus(); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); toggle.current?.focus(); } };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { setCompactPanel(null); toggle.current?.focus(); } };
     document.addEventListener("focusin", keep);
     document.addEventListener("keydown", escape);
     return () => {
@@ -224,9 +225,14 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
   }, [open]);
 
   useEffect(() => { if (searchOpen) searchRow.current?.focus(); }, [searchOpen]);
-  // A new page closes the opened field and the menu: a suggestion picked in either is a client-side link, and the
-  // menu would otherwise stay over the page it opened.
-  useEffect(() => { setSearchOpen(false); setOpen(false); }, [path]);
+  const closeAll = () => { setCompactPanel(null); setMenu(null); };
+  useEffect(closeAll, [path]);
+  // Release the compact menu's background scroll lock when the desktop navigation takes over.
+  useEffect(() => {
+    const wide = window.matchMedia?.(WIDE_HEADER);
+    wide?.addEventListener("change", closeAll);
+    return () => wide?.removeEventListener("change", closeAll);
+  }, []);
 
   // A click outside the bar's menus closes the open one.
   useEffect(() => {
@@ -239,19 +245,19 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
   // "/" focuses the search field, as on GitHub, unless the visitor is typing somewhere already.
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.isComposing || event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       const field = search.current;
-      if (!field || field.offsetParent === null) return;
       event.preventDefault();
-      field.focus();
+      setMenu(null);
+      if (field?.offsetParent) field.focus();
+      else if (compactPanel === "search") searchRow.current?.focus();
+      else setCompactPanel("search");
     };
     document.addEventListener("keydown", focusSearch);
     return () => document.removeEventListener("keydown", focusSearch);
-  }, []);
-
-  const closeAll = () => { setOpen(false); setMenu(null); };
+  }, [compactPanel]);
 
   // The menu ArrowDown opened from its closed trigger: its first link takes focus once the panel is shown.
   const focusFirst = useRef<string | null>(null);
@@ -304,7 +310,7 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
       if (event.key !== "Escape") return;
       if (menu) { document.getElementById(`${menuId(menu)}-button`)?.focus(); setMenu(null); }
       // The open phone menu closes on the document's Escape (above), wherever focus is.
-      if (searchOpen) { setSearchOpen(false); searchButton.current?.focus(); }
+      if (searchOpen) { setCompactPanel(null); searchButton.current?.focus(); }
     }}>
       {/* The data column's width and gutters (globals.css), so the logo lines up with the data tables. */}
       <div className="mx-auto flex h-header max-w-data items-center gap-1 px-4 sm:gap-3 lg:gap-4 lg:px-6">
@@ -353,14 +359,15 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
         {/* The site's one search, in the middle of the bar: items, NPCs, quests, zones, lore and tools, with instant
             suggestions for database pages. A GET form, so it works without JavaScript. */}
         <div className="hidden min-w-0 flex-1 justify-center xl:flex">
-          <form action="/search" method="get" role="search" aria-label="Site search" onSubmit={() => track("search", { surface: "header" })} className="flex h-8 w-full min-w-0 max-w-[360px] items-center gap-2 rounded-full border border-edge bg-panel px-3 text-muted focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+          <form action="/search" method="get" role="search" aria-label="Site search" onFocus={() => setMenu(null)} onSubmit={() => track("search", { surface: "header" })} className="relative flex h-8 w-full min-w-0 max-w-[360px] items-center gap-2 rounded-full border border-edge bg-panel px-3 text-muted focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
             <SearchIcon />
             <SuggestField
               id="site-search"
               inputRef={search}
               label="Search Everloot"
               placeholder="Search Everloot"
-              listClassName="-left-9 -right-3 mt-2"
+              listFillsForm
+              listClassName="inset-x-0 min-w-96"
               className="h-7 w-full min-w-0 bg-transparent text-sm text-fg placeholder:text-muted focus:outline-none"
             />
             <kbd aria-hidden="true" className="rounded-control border border-line px-1.5 font-mono text-xs text-muted">/</kbd>
@@ -374,29 +381,31 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
             aria-label="Search"
             aria-expanded={searchOpen}
             aria-controls="header-search"
-            onClick={() => setSearchOpen(!searchOpen)}
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-fg-2 hover:text-accent focus-visible:outline-offset-[-2px] xl:hidden"
+            onClick={() => setCompactPanel(searchOpen ? null : "search")}
+            className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control hover:text-accent focus-visible:outline-offset-[-2px] xl:hidden ${searchOpen ? "bg-panel text-accent" : "text-fg-2"}`}
           ><SearchIcon /></button>
           {/* From 1280 px the bar holds Players and Guilds, and the search field needs the room: the build chip shows
               from 1536 px. Below 1280 the menu panel shows both builds, and the footer shows them at every width. */}
-          <GameVersionLabel className="hidden shrink-0 2xl:block" />
+          <GameVersionLabel compact className="hidden shrink-0 2xl:block" />
           <AccountControls savedBuilds={savedBuilds} profiles={profiles} accountSwitching={accountSwitching} />
-          <button ref={toggle} type="button" aria-label={open ? "Close menu" : "Menu"} aria-expanded={open} aria-controls="site-navigation" onClick={() => setOpen(!open)} className="btn btn-sm tap-44 shrink-0 xl:hidden">
+          <button ref={toggle} type="button" aria-label={open ? "Close menu" : "Menu"} aria-expanded={open} aria-controls="site-navigation" onClick={() => setCompactPanel(open ? null : "menu")} className="btn btn-sm tap-44 shrink-0 xl:hidden">
             {open ? "Close" : "Menu"}
           </button>
         </div>
       </div>
 
       <div id="header-search" hidden={!searchOpen} className="border-t border-line bg-canvas xl:hidden">
-        <form action="/search" method="get" role="search" aria-label="Site search" onSubmit={() => track("search", { surface: "header-phone" })} className="mx-auto flex max-w-wide items-center gap-2 px-4 py-2">
+        <form action="/search" method="get" role="search" aria-label="Site search" onSubmit={() => track("search", { surface: "header-phone" })} className="relative mx-auto flex max-w-data items-center gap-2 px-4 py-2 lg:px-6">
           <SuggestField
             id="header-search-field"
             inputRef={searchRow}
             label="Search Everloot"
             placeholder="Search Everloot"
-            className="h-10 w-full min-w-0 rounded-control border border-edge bg-panel px-3 text-base text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+            listFillsForm
+            listClassName="inset-x-4 lg:inset-x-6"
+            className="h-11 w-full min-w-0 rounded-control border border-edge bg-panel px-3 text-base text-fg placeholder:text-muted focus:border-accent focus:outline-none"
           />
-          <button type="submit" className="btn btn-primary h-10 shrink-0 px-4 text-sm">Search</button>
+          <button type="submit" className="btn btn-primary shrink-0 px-4 text-sm">Search</button>
         </form>
       </div>
 
@@ -404,15 +413,15 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
         // Fixed from under the bar to the bottom of the window, so the open menu covers the page instead of showing it beneath.
         <nav id="site-navigation" aria-label="Site menu" className="pop fixed inset-x-0 bottom-0 top-header overflow-y-auto overscroll-contain bg-panel xl:hidden">
           <div className="mx-auto max-w-data space-y-6 px-4 py-6 lg:px-6">
-            <form action="/search" method="get" role="search" aria-label="Site search" onSubmit={() => track("search", { surface: "menu" })} className="flex items-center gap-2 rounded-full border border-edge bg-canvas px-3 text-muted focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+            <form action="/search" method="get" role="search" aria-label="Site search" onSubmit={() => track("search", { surface: "menu" })} className="relative flex items-center gap-2 rounded-full border border-edge bg-canvas px-3 text-muted focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
               <SearchIcon />
               {/* The bar's suggesting field, so the menu's search finds the same pages as you type. */}
               <SuggestField
                 id="menu-search"
                 label="Search Everloot"
                 placeholder="Search Everloot"
-                listClassName="-left-9 -right-3 mt-2"
-                className="h-9 w-full min-w-0 bg-transparent text-base text-fg placeholder:text-muted focus:outline-none"
+                listFillsForm
+                className="h-11 w-full min-w-0 bg-transparent text-base text-fg placeholder:text-muted focus:outline-none"
               />
             </form>
             {/* The top bar's menus as groups, in the same order; More holds Chat, the pages outside the bar, and the bug

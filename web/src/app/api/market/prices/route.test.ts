@@ -96,6 +96,29 @@ test("fields is full or absent; anything else is 400 and reads nothing", async (
   expect(store.loadMarket).not.toHaveBeenCalled();
 });
 
+test("opt-in price history uses public days from the requested house and keeps the 30-day boundary", async () => {
+  const rows = [
+    ["today", "Horde", 0, 110, 3],
+    ["included", "Horde", 29, 100, 3],
+    ["outside", "Horde", 30, 90, 3],
+    ["private", "Horde", 5, 1, 2],
+    ["other", "Alliance", 4, 5, 3],
+  ] as const;
+  const input = rows.flatMap(([key, house, age, price, reporters]) => scans.slice(0, reporters).map((scan) => ({
+    ...scan, house, eventId: `${key}:${scan.eventId}`, scanId: `${key}:${scan.scanId}`,
+    capturedAt: new Date(NOW.getTime() - age * 86_400_000).toISOString(), items: [[2589, 2, 40, price, price]],
+  })));
+  store.loadMarket.mockResolvedValue({ state: foldMarket(emptyMarket(), input, NOW), dataAsOf: NOW.toISOString() });
+  const query = "?realm=Forever&house=Horde";
+  const basic = await (await GET(req(query))).json();
+  const extra = await (await GET(req(query + "&history=30"))).json();
+  expect(basic).not.toHaveProperty("history");
+  expect(extra.items).toEqual(basic.items);
+  expect(extra.history).toEqual([[2589, [[new Date(NOW.getTime() - 29 * 86_400_000).toISOString().slice(0, 10), 100, 3], [day, 110, 3]]]]);
+  expect(() => marketPricesResponse.parse(extra)).not.toThrow();
+  expect((await GET(req("?realm=Forever&history=30"))).status).toBe(400);
+});
+
 test("without a realm it lists the realms that have scans", async () => {
   expect(await (await GET(req())).json()).toMatchObject({ ok: true, realms: ["Forever"] });
 });

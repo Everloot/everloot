@@ -181,10 +181,10 @@ const render = async (props: { workspace?: boolean; savedBuilds?: boolean } = { 
   if (openRail && props.workspace && window.matchMedia("(min-width: 1024px)").matches && button("Chats")?.getAttribute("aria-expanded") === "false") await click("Chats");
 };
 const text = () => container.textContent ?? "";
-const button = (label: string) => Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.trim() === label || b.getAttribute("aria-label") === label);
+const button = (label: string, scope: ParentNode = container) => Array.from(scope.querySelectorAll("button")).find((b) => b.textContent?.trim() === label || b.getAttribute("aria-label") === label);
 const field = (label: string) => container.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[aria-label="${label}"]`)!;
-async function click(label: string) {
-  const b = button(label);
+async function click(label: string, scope?: ParentNode) {
+  const b = button(label, scope);
   if (!b) throw new Error(`No button ${label} in: ${text()}`);
   await act(async () => { b.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); b.click(); });
   await settle();
@@ -380,7 +380,9 @@ test("an answer's selected text and an item's page are saved to a project, witho
   await click("Save");
   expect(posts("/api/me/chat/entries")[0]).toMatchObject({ entry: { kind: "answer", projectId: project.id, title: "Where does Linen Cloth drop?", text: "Humanoids drop it.", sources: ["https://warcraft.wiki.gg/wiki/Linen_Cloth"] } });
   expect(text()).toContain("Saved to Gold.");
-  await click("Close");
+  const dialog = container.querySelector('[role="dialog"][aria-label="Save to a project"]')!;
+  await click("Close", dialog);
+  expect(dialog.isConnected).toBe(false);
 
   await click("Save item to a project");
   await type("Project", "new");
@@ -738,7 +740,9 @@ test("the phone conversation drawer has a close button that returns focus to Cha
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   await render();
   await click("Chats");
-  expect(container.querySelector('nav[aria-label="Conversations"]')).not.toBeNull();
+  const drawer = container.querySelector('nav[aria-label="Conversations"]');
+  expect(drawer).not.toBeNull();
+  expect(document.activeElement).toBe(drawer);
   await click("Close conversations");
   expect(container.querySelector('nav[aria-label="Conversations"]')).toBeNull();
   expect(document.activeElement).toBe(button("Chats"));

@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { hasCard } from "@/lib/tooltip";
-import { agreedNpc, npcNameReporters, npcPage, npcTraits, vendorPage, type NpcPin, type NpcRank } from "@kb/world-pages";
+import { agreedNpc, NPC_CREATURE_TYPES, npcNameReporters, npcPage, vendorPage, type NpcPin, type NpcRank, type NpcRole } from "@kb/world-pages";
 import { pendingLine } from "@kb/pending-loot";
 import { npcLootTable } from "@kb/loot-tables";
 import { computeRollups, loadLootTables, loadWorldFacts } from "@/lib/rollup-compute";
@@ -14,7 +14,7 @@ import { pinLink, WORLD_MAP } from "@/lib/world-map";
 import { publicZones, zoneByMapId, zoneHref } from "@/lib/zones";
 import { killZones } from "@/lib/farming";
 import { trailFor } from "@/lib/breadcrumbs";
-import { Badge, DataTable, Tabs, TooltipFrame, type SortDirection } from "@/components/ui";
+import { Badge, DataTable, SectionHeading, Tabs, type SortDirection } from "@/components/ui";
 import ItemTip from "@/components/game/ItemTip";
 import { EMPTY, EmptyTab, EntityPage, known, LINK, ModelPicture, PinTable, Unreachable } from "../../entity";
 import { loadRenders } from "@/lib/game-renders";
@@ -23,7 +23,9 @@ import { entityMapZones } from "../../entity-map";
 import { NPC_LOOT_SORTS, NpcLootPanel, lootPage } from "../../loot-tables";
 import { listHref, nextSort, plural, sortParam, sortRows } from "../../list-parts";
 import { VendorGoods } from "../../vendors/goods";
-import { npcRelations } from "../relations";
+import { npcRelations, npcTypeParam } from "../relations";
+import { npcReferences } from "../references";
+import { NpcReferenceSections } from "../ReferenceSections";
 import { unknownNpc } from "../../unknown";
 import { entitySummary, observedLine } from "@/lib/evidence";
 import { loadItemFacts } from "@/lib/rollup-compute";
@@ -35,8 +37,11 @@ import EntityLink from "@/components/EntityLink";
 import LoreSection from "@/components/LoreSection";
 import { npcIndexable } from "@/lib/indexable";
 import { entityTitle, npcDescription } from "@/lib/entity-meta";
-import EntityComments from "@/components/comments/EntityComments";
-import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
+import { dayLabel } from "@/lib/report-labels";
+import EntityComments, { commentsOn } from "@/components/comments/EntityComments";
+import EntityScreenshots, { screenshotsOn } from "@/components/screenshots/EntityScreenshots";
+import NpcScreenshotPortrait from "@/components/screenshots/NpcScreenshotPortrait";
+import { wrongDataUrl } from "@/lib/report-wrong-data";
 import { bossesOfNpc, bossHref } from "@/lib/bosses";
 import { instanceHref, instanceRows, instanceTitle, loadSightings } from "@/lib/instances";
 
@@ -60,6 +65,10 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
 /** `UnitClassification` in words, as the game shows it. */
 const RANK_LABELS: Record<NpcRank, string> = { normal: "Normal", elite: "Elite", rare: "Rare", rare_elite: "Rare elite", boss: "Boss" };
 const REACTION_LABELS = { friendly: "Friendly", neutral: "Neutral", hostile: "Hostile" } as const;
+const ROLE_LABELS: Record<NpcRole, string> = {
+  vendor: "Vendor", trainer: "Trainer", questgiver: "Quest giver", flightmaster: "Flight master",
+  banker: "Banker", auctioneer: "Auctioneer", stablemaster: "Stable master", innkeeper: "Innkeeper", repair: "Repairs",
+};
 
 type DropSort = { key: (typeof NPC_LOOT_SORTS)[number]; desc: boolean };
 /** The loot table's own order: the most frequent item first. */
@@ -72,24 +81,18 @@ function dropSort(raw: unknown): DropSort {
 }
 
 /**
- * In place of a tooltip, a small picture of the zone with the NPC's point on it, linked to the world map.
- * The zone's own map art when the asset manifest has it, otherwise a plain panel of the zone's shape.
+ * A compact location cue beside the name. The full image and the coordinates live in the Map tab.
  */
-function MapThumb({ pin, zone, art }: { pin: NpcPin; zone: string; art: string | null }) {
+function MapThumb({ pin, art }: { pin: NpcPin; art: string }) {
   const shape = WORLD_MAP.zones.find((z) => z.uiMapId === pin.mapId);
-  const href = pinLink(pin.mapId, pin.x, pin.y);
-  if (!shape || !href) return null;
+  if (!shape) return null;
   const ratio = `${Math.abs(shape.bounds.left - shape.bounds.right)} / ${Math.abs(shape.bounds.top - shape.bounds.bottom)}`;
   return (
-    <figure data-map-thumb className="w-full sm:max-w-tip">
-      <Link href={href} aria-label={`${zone} at ${pin.x}, ${pin.y}, on the map`} className="relative block overflow-hidden rounded-control border border-line bg-panel" style={{ aspectRatio: ratio }}>
-        {/* The zone's picture from the asset bucket as it is; next/image would only proxy it. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {art && <img src={art} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />}
-        <span aria-hidden="true" className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent ring-2 ring-black/60" style={{ left: `${pin.x}%`, top: `${pin.y}%` }} />
-      </Link>
-      <figcaption className="mt-1 text-meta text-muted">{zone} · <span className="tabular-nums">{pin.x}, {pin.y}</span></figcaption>
-    </figure>
+    <span data-map-thumb aria-hidden="true" className="relative block h-10 shrink-0 overflow-hidden rounded-control border border-line bg-panel" style={{ aspectRatio: ratio }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={art} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full" />
+      <span className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent ring-1 ring-black/60" style={{ left: `${pin.x}%`, top: `${pin.y}%` }} />
+    </span>
   );
 }
 
@@ -106,19 +109,24 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   if (unknownNpc(npcId, facts, rollup)) notFound();
   const unreachable = facts.unreachable || rollup.stats.unreachable;
   const page = npcPage(npcId, facts);
+  const references = npcReferences(npcId);
   const goods = vendorPage(npcId, facts).offers;
   const now = Date.now();
   const { quests, goodsEvidence, goodsReported, questsReported } = npcRelations(npcId, facts, now);
   const starts = quests.filter((q) => q.role === "starts"), ends = quests.filter((q) => q.role === "ends");
   // The same traits as the NPC list, each shown when 3 installs agree.
-  const traits = agreedNpc(npcId, facts) ?? npcTraits([]);
+  const traits = unreachable ? null : agreedNpc(npcId, facts);
+  const level = traits?.level ?? (traits?.levelRange ? `${traits.levelRange.min}–${traits.levelRange.max}` : null);
   const pending = !unreachable && page.pendingLoot ? <p className="py-2 text-meta text-fg-2">{pendingLine(page.pendingLoot)}</p> : null;
   const shown = shownNpcName(npcId, { ...facts, unreachable }, wiki);
   const title = shown.name ?? `NPC ${page.npcId}`;
   const zero = rollup.measuredZeros.find((row) => row.reporters > 0 && row.sourceNpcId === npcId);
   const dropped = rollup.rates.filter((row) => row.reporters > 0 && row.sourceNpcId === npcId);
-  const firstPin = unreachable ? undefined : page.pins[0];
+  const pins = unreachable ? [] : page.pins;
+  const firstPin = pins.find((p) => zoneByMapId(p.mapId)) ?? pins[0];
   const zone = firstPin ? zoneByMapId(firstPin.mapId) : undefined;
+  const firstPinHref = firstPin ? pinLink(firstPin.mapId, firstPin.x, firstPin.y) : null;
+  const pinDate = traits?.pinDates.find(([mapId]) => mapId === firstPin?.mapId)?.[1];
   // With no agreed position, the zones where 3 installs looted its kills (the farming routes' rule).
   const killedIn = zone || unreachable ? [] : killZones((facts.kills ?? []).filter((k) => k.npcId === npcId), publicZones()).get(npcId) ?? [];
   const zoneLinks = (zones: { mapId: number; name: string }[]) => zones.map((z, i) => (
@@ -127,10 +135,9 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   // Item names (and icons, when the game files have them) for the goods list; an item nobody named stays "Item N".
   const itemFacts = unreachable || goods.length === 0 ? null : await loadItemFacts();
   const names = itemFacts && !itemFacts.unreachable ? itemNames(itemFacts) : new Map<number, string>();
-  const pins = unreachable ? [] : page.pins;
-  const assets = dropped.length > 0 || goods.length > 0 || pins.length > 0 ? await loadSiteAssets() : null;
+  const assets = dropped.length > 0 || goods.length > 0 || pins.length > 0 || references?.outfit?.length ? await loadSiteAssets() : null;
   const tips = await loadItemTips(goods.length ? assets : null, goods.map((o) => o.itemId));
-  // The map slot draws every agreed position on its zone's art; the pin table below is its text.
+  // The Map tab keeps the illustrated map and its accessible coordinates together.
   const mapZones = entityMapZones(pins.map((p) => ({ kind: "npc", mapId: p.mapId, x: p.x, y: p.y, label: title, agreed: true })), assets?.maps);
   const art = zone ? assets?.maps.find((m) => m.kind === "zone" && m.uiMapId === zone.mapId && !m.heldBack) : undefined;
   const lore = !unreachable && page.name ? await loreFor("npc", npcId, page.name) : null;
@@ -138,7 +145,13 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   const loot = await loadLootTables();
   const table = npcLootTable(loot.tables, npcId);
   // The drop rows name, colour and draw each item as its own page and hover card do (lib/item-look.ts).
-  const look = table.rows.length ? await loadItemLooks(assets, table.rows.map((r) => r.itemId)) : null;
+  const lookIds = [...table.rows.map((r) => r.itemId), ...(references?.outfit?.map((r) => r.itemId) ?? [])];
+  const look = lookIds.length ? await loadItemLooks(assets, lookIds) : null;
+  const item = (id: number) => {
+    const x = look?.(id);
+    // The item tooltip already draws its icon. Icon-only items draw it in the link.
+    return <ItemTip tip={x?.tip}><EntityLink kind="item" id={id} name={x?.name?.name} quality={x?.quality} icon={x?.tip ? null : x?.icon} unconfirmed={x?.name?.source === "files"} noCard={!x || !lookHasCard(x)} /></ItemTip>;
+  };
   const itemName = (itemId: number) => look?.(itemId).name?.name ?? null;
   const lootTable = { ...table, rows: sortRows([...table.rows], (r) => drops.key === "item" ? itemName(r.itemId)?.toLowerCase() ?? null : drops.key === "with" ? r.withItem : r.rate, drops.desc, (r) => r.itemId) };
   const dropHref = (key: string, dir: SortDirection) => {
@@ -150,27 +163,45 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
     const sort = sortParam(nextSort(drops.key, drops.desc ? "desc" : "asc", DROP_DEFAULT));
     return `${listHref(`/database/npcs/${npcId}`, [["sort", sort], ["drops", page === 1 ? undefined : String(page)]])}#drops`;
   };
-  const trail = [...trailFor("/database/npcs")!, { name: title, path: `/database/npcs/${npcId}` }];
+  const type = NPC_CREATURE_TYPES.find((type) => type === traits?.creatureType);
+  const trail = [
+    ...trailFor("/database/npcs")!,
+    ...(type ? [{ name: type, path: `/database/npcs?type=${npcTypeParam(type)}` }] : []),
+    { name: title, path: `/database/npcs/${npcId}` },
+  ];
   const named = title !== `NPC ${npcId}`;
   // The model picture only where the page names the NPC; renders.json lists only NPCs the site lists.
   const picture = named && !unreachable ? (await loadRenders())?.npcs.get(npcId) : undefined;
   // The bosses 3 installs tie this creature to, each linked to its page and its instance's.
   const seen = unreachable ? null : await loadSightings();
   const bosses = seen && !seen.unreachable ? bossesOfNpc(npcId, instanceRows(seen)) : [];
+  const roles = unreachable ? [] : [...new Set([
+    ...(bosses.length ? ["Boss encounter"] : []),
+    ...(goods.length ? ["Vendor"] : []),
+    ...(starts.length ? ["Quest giver"] : []),
+    ...(ends.length ? ["Quest turn-in"] : []),
+    ...(traits?.roles ?? []).map((role) => ROLE_LABELS[role]),
+  ])];
+  const reportHref = wrongDataUrl({ type: "NPC", id: npcId, path: `/database/npcs/${npcId}` });
+  const showScreenshots = screenshotsOn();
+  const showCommunity = commentsOn() || showScreenshots;
+  // Shareable hashes still override this order in Tabs. Published positions take precedence over pending loot.
+  const firstTab = unreachable || search?.sort || search?.drops ? "drops" : bosses.length ? "boss" : goods.length ? "sells"
+    : starts.length ? "starts" : ends.length ? "ends" : dropped.length || lootTable.rows.length ? "drops" : pins.length ? "map" : "drops";
   // The page in three lines: where it is, what players reported, and where the name came from.
-  const summary = entitySummary({
+  const summary = unreachable ? undefined : entitySummary({
     identity: zone
       ? `Seen in ${zone.name}`
       : killedIn.length
         ? `Killed in ${killedIn.map((z) => z.name).join(", ")}`
         : firstPin
         ? `Seen at map ${firstPin.mapId}, ${firstPin.x}, ${firstPin.y}`
-        : "No position has been reported yet",
+        : "No map position has been confirmed yet",
     observed: observedLine(
       [dropped.length ? `${dropped.length} ${dropped.length === 1 ? "item drop" : "item drops"}` : null, page.pins.length ? `${page.pins.length} ${page.pins.length === 1 ? "map position" : "map positions"}` : null, goods.length ? `${goods.length} goods` : null, quests.length ? ((n) => `${n} ${n === 1 ? "quest" : "quests"}`)(new Set(quests.map((q) => q.questId)).size) : null],
       null,
       now,
-      unreachable ? [] : ([[traits.level !== null, "level"], [traits.creatureType !== null, "type"], [traits.reaction !== null, "reaction"], [traits.rank !== null, "rank"]] as const)
+      ([[level !== null, "level"], [Boolean(traits?.creatureType), "type"], [Boolean(traits?.reaction), "reaction"], [Boolean(traits?.rank), "rank"]] as const)
         .filter(([on]) => on).map(([, word]) => word),
       page.name ? 0 : npcNameReporters(npcId, facts),
     ),
@@ -180,50 +211,68 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   return (
     <EntityPage
       name={title}
+      collapseDetails
+      degraded={unreachable || seen?.unreachable === true}
       jsonLd={{ name: title, path: `/database/npcs/${npcId}`, identifier: `npc:${npcId}` }}
       header={{
         trail,
+        showTrail: true,
+        icon: picture ? <ModelPicture picture={picture} name={title} thumbnail />
+          : named && !unreachable && showScreenshots ? <NpcScreenshotPortrait key={npcId} id={npcId} name={title} /> : undefined,
         title: shown.fromWiki ? <a href={shown.wikiPage} title={NAME_FROM.wiki}>{title}<span className="sr-only">. {NAME_FROM.wiki}</span></a> : title,
+        aside: <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-control">
+          {firstPin && firstPinHref && <Link href={firstPinHref} className={`inline-flex min-h-10 items-center gap-2 ${LINK}`}>
+            {art?.smallUrl && <MapThumb pin={firstPin} art={art.smallUrl} />}
+            <span>Show on the world map <span className="tabular-nums text-muted">· {firstPin.x}, {firstPin.y}</span></span>
+          </Link>}
+          {showCommunity && <a href="#npc-community" className={`inline-flex min-h-10 items-center ${LINK}`}>Community</a>}
+          <a href={reportHref} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-10 items-center ${LINK}`}>Report a correction</a>
+        </div>,
         // What it is, from the traits 3 installs agree on: level, rank (a badge unless normal), type, reaction, zone.
         meta: [
-          "NPC",
-          !unreachable && traits.level !== null ? <span key="level" className="tabular-nums">Level {traits.level}</span> : null,
-          !unreachable && traits.rank && traits.rank !== "normal" ? <Badge key="rank" tone="neutral">{RANK_LABELS[traits.rank]}</Badge> : null,
-          !unreachable ? traits.creatureType : null,
-          !unreachable && traits.reaction ? REACTION_LABELS[traits.reaction] : null,
+          roles[0] ?? "NPC",
+          level !== null ? <span key="level" className="tabular-nums">Level {level}</span> : null,
+          traits?.rank && traits.rank !== "normal" ? <Badge key="rank" tone="neutral">{RANK_LABELS[traits.rank]}</Badge> : null,
+          traits?.creatureType,
+          traits?.reaction ? REACTION_LABELS[traits.reaction] : null,
           zone ? <Link key="zone" href={zoneHref(zone.mapId, zone.name)} className={LINK}>{zone.name}</Link> : killedIn.length ? <span key="zone">{zoneLinks(killedIn)}</span> : null,
           named ? <span key="id" className="tabular-nums">ID {npcId}</span> : null,
         ],
       }}
-      // No box without an agreed position: the Map tab says why, and a frame with only the name would repeat the title.
-      // With the map slot drawn, the thumbnail would be a second copy of it.
-      box={firstPin && mapZones.length === 0 && (zone ? <MapThumb pin={firstPin} zone={zone.name} art={art?.smallUrl ?? art?.url ?? null} /> : (
-        <TooltipFrame name={title} label={`${title}, as players saw it`}>
-          <p>Map {firstPin.mapId} at {firstPin.x}, {firstPin.y}</p>
-        </TooltipFrame>
-      ))}
       facts={!unreachable && [
         { label: "Reported name", value: known(page.name, npcNameReporters(npcId, facts)) },
-        { label: "Level", value: known(traits.level), numeric: true },
-        { label: "Type", value: known(traits.creatureType) },
-        { label: "Reaction", value: known(traits.reaction && REACTION_LABELS[traits.reaction]) },
-        { label: "Rank", value: known(traits.rank && RANK_LABELS[traits.rank]) },
+        { label: "Level", value: known(level), numeric: true },
+        { label: "Type", value: known(traits?.creatureType) },
+        { label: "Reaction", value: known(traits?.reaction && REACTION_LABELS[traits.reaction]) },
+        { label: "Rank", value: known(traits?.rank && RANK_LABELS[traits.rank]) },
+        ...(roles.length ? [{ label: "Roles", value: roles.join(", ") }] : []),
         ...(bosses.length ? [{ label: "Boss", value: <span>{bosses.map((b, i) => (
           <span key={b.id}>{i > 0 && "; "}<Link href={bossHref(b.id, b.row.name)} className={LINK}>{b.name}</Link> in <Link href={instanceHref(b.instance.instanceMapId, b.instance.name)} className={LINK}>{instanceTitle(b.instance)}</Link></span>
         ))}</span> }] : []),
         { label: "Zone", value: zone ? <Link href={zoneHref(zone.mapId, zone.name)} className={LINK}>{zone.name}</Link>
           : killedIn.length ? <>{zoneLinks(killedIn)}<span className="block text-muted">Player reports: where 3 installs looted its kills</span></>
           : known(null) },
-        { label: "Map positions", value: known(page.pins.length || null), numeric: true },
+        { label: "Estimated position", value: firstPin ? <>
+          {firstPinHref
+            ? <Link href={firstPinHref} className={LINK}>{firstPin.x}, {firstPin.y}</Link>
+            : <span>{firstPin.x}, {firstPin.y}</span>}
+          <span className="block text-meta text-muted">{plural(firstPin.reporters, "install")} reported this map</span>
+          {pinDate && <span className="block text-meta text-muted">Latest report <time dateTime={pinDate}>{dayLabel(pinDate)}</time></span>}
+          {pins.length > 1 && <span className="block text-meta text-muted">{pins.length} positions</span>}
+        </> : known(null), numeric: true },
         // Drop rows show from one install; their table labels the agreement tier.
         { label: "Drops", value: known(zero ? `None in ${zero.kills} windows` : dropped.length ? plural(dropped.length, "item") : null, lootTable.state === "short" ? lootTable.span.installs : 0) },
+        ...(facts.dataAsOf ? [{
+          label: "Data source",
+          value: <><Link href="/database#reading" className={LINK}>Player reports</Link><span className="block text-meta text-muted">Data as of <time dateTime={facts.dataAsOf}>{dayLabel(facts.dataAsOf)}</time></span></>,
+        }] : []),
       ]}
-      media={picture && <ModelPicture picture={picture} name={title} />}
       summary={summary}
-      map={mapZones.length > 0 && <EntityMap name={title} zones={mapZones} />}
       main={<Tabs
+        key={npcId}
         label={`${title}: relations`}
-        tabs={[
+        empty={<EmptyTab message={EMPTY.npc} />}
+        tabs={([
           {
             // No rates yet but loot windows on record (short of 3 installs, none with an item, or outside the rates):
             // no count, so the tab and its line stay.
@@ -234,11 +283,7 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
                   table={lootTable}
                   title={title}
                   dataAsOf={loot.dataAsOf}
-                  item={(itemId) => {
-                    const x = look!(itemId);
-                    // The tooltip draws its own icon in front; an item the files give only an icon for draws it in the link.
-                    return <ItemTip tip={x.tip}><EntityLink kind="item" id={itemId} name={x.name?.name} quality={x.quality} icon={x.tip ? null : x.icon} unconfirmed={x.name?.source === "files"} noCard={!lookHasCard(x)} /></ItemTip>;
-                  }}
+                  item={item}
                   sort={{ key: drops.key, direction: drops.desc ? "desc" : "asc" }}
                   sortHref={dropHref}
                   pages={{ page: dropPage, href: dropPageHref }}
@@ -252,8 +297,8 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
             id: "sells", label: "Sells", count: unreachable || (!goods.length && goodsReported) ? undefined : new Set(goods.map((o) => o.itemId)).size,
             panel: unreachable ? <Unreachable />
               : goods.length ? <>
-                <p className="py-2 text-meta text-fg-2">This NPC sells goods. <Link href={`/database/vendors/${npcId}`} className={LINK}>Open the vendor page</Link></p>
-                <VendorGoods title={title} offers={goods} tips={tips} items={names} evidence={goodsEvidence} />
+                <VendorGoods title={title} offers={goods} tips={tips} items={names} evidence={goodsEvidence} compact />
+                <p className="mt-2 text-meta"><Link href={`/database/vendors/${npcId}`} className={LINK}>Open the vendor page</Link></p>
               </>
               : <EmptyTab reported={goodsReported} message={EMPTY.goods} />,
           },
@@ -290,20 +335,28 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
           {
             id: "map", label: "Map", count: unreachable ? undefined : page.pins.length,
             panel: unreachable ? <Unreachable />
-              : page.pins.length ? <PinTable caption={`Where ${title} stands`} rows={page.pins} rowKey={(p) => String(p.mapId)} />
+              : pins.length ? <>
+                {mapZones.length > 0 && <EntityMap name={title} zones={mapZones} />}
+                <PinTable caption={`Where ${title} stands`} rows={pins} rowKey={(p) => `${p.mapId}-${p.x}-${p.y}`} />
+              </>
               : <EmptyTab message={EMPTY.position} />,
           },
-        ]}
+        ]).sort((a, b) => Number(b.id === firstTab) - Number(a.id === firstTab))}
       />}
       related={<>
+        {references && <NpcReferenceSections references={references} item={item} />}
         <LoreSection match={lore} />
         {!unreachable && (page.name !== null || dropped.length > 0 || zero !== undefined) && <AdSlot slot="inContent" />}
       </>}
-      screenshots={<EntityScreenshots type="npc" id={npcId} name={title} />}
-      comments={<EntityComments type="npc" id={npcId} />}
+      community={showCommunity && <section aria-labelledby="npc-community" className="mt-6 border-t border-line pt-4">
+        <SectionHeading id="npc-community" size="data">Community</SectionHeading>
+        <div className="[&>section]:mt-3">
+          <EntityScreenshots type="npc" id={npcId} name={title} />
+          <EntityComments type="npc" id={npcId} />
+        </div>
+      </section>}
       openData={{
-        report: { type: "NPC", id: npcId, path: `/database/npcs/${npcId}` },
-        text: [`${title} (npc ${npcId})`, ...summary, `Source: https://everloot.app/database/npcs/${npcId}`].join("\n"),
+        text: [`${title} (npc ${npcId})`, ...(summary ?? []), `Source: https://everloot.app/database/npcs/${npcId}`].join("\n"),
         jsonHref: !facts.unreachable && hasCard.npc(page) ? `/api/tooltip/npc/${npcId}` : undefined,
       }}
     />

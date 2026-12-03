@@ -6,7 +6,9 @@ import { lazyEngine, mcpAnswerSources, mcpEngine, mcpMarketValue, siteItemSearch
 import { llmEngine } from "../../../companion/src/bridge/llm-engine";
 import { providersOnDemand } from "../../../companion/src/providers/config";
 import { linkSummary, sendLinks } from "../../../companion/src/link-sender";
+import { refreshQuestCatalog } from "../../../companion/src/quest-catalog";
 import { refreshDungeonProgress } from "../../../companion/src/dungeon-progress";
+import { refreshGuildDirectory } from "../../../companion/src/guild-directory";
 import { findEverlootFiles } from "../../../companion/src/savedvariables";
 import { createSentState } from "../../../companion/src/sent-state";
 import { createSiteCollects } from "../../../companion/src/site-collects";
@@ -149,12 +151,19 @@ export function companionJobs(dataFolder: string, current: () => Settings): { de
       const s = current();
       const dir = addonsDir();
       await readyFacts(files);
-      await refreshDungeonProgress({
-        realms: characterRealms(files).slice(0, 6),
+      const options = {
         endpoint: s.endpoint,
         addonsDir: dir,
         current: () => isCurrent() && current().endpoint === s.endpoint && addonsDir() === dir,
-      });
+      };
+      const realms = characterRealms(files).slice(0, 6);
+      const results = await Promise.allSettled([
+        refreshDungeonProgress({ ...options, realms }),
+        refreshGuildDirectory({ ...options, realms }),
+        refreshQuestCatalog(options),
+      ]);
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure?.status === "rejected") throw failure.reason;
     },
     async ask(file) {
       const s = current();

@@ -22,13 +22,13 @@ import { Card, Container, DataTitle, Disclosure, EmptyState, Field, LinkTabs, Se
 export const dynamic = "force-dynamic";
 
 const HEADING = "Completion and collections";
-const lede = "How much of the agreed achievement, reputation, title and quest chain lists a character has done, and owned versus missing in a collection.";
+const lede = "Browse WoW: Forever collection lists and look up your character’s progress.";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "WoW Forever Completionist: Collections, Achievements, Reputation", description: "Owned versus missing in a WoW: Forever collection, plus a character's achievement, reputation, title and quest progress. Lists come from agreeing uploads.", path: "/tools/collections" }),
 };
 
-const NO_LIST = `No list is public yet: an entry appears when ${COMPLETION_AGREEMENT} players (installs uploading from different addresses) report the same achievement, faction, title or chain.`;
+const NO_LIST = `No list is public yet. An entry appears once ${COMPLETION_AGREEMENT} installs from different addresses report the same achievement, faction, title or quest chain.`;
 
 function one(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
@@ -36,30 +36,79 @@ function one(value: string | string[] | undefined): string {
 
 const className = (cls: string) => `${cls[0] ?? ""}${cls.slice(1).toLowerCase()}`;
 
+function InstallField({ id, install }: { id: string; install: string }) {
+  return (
+    <Field label="Install ID" name="install" defaultValue={install} aria-describedby={id} autoComplete="off" autoCapitalize="none" spellCheck={false} required mono />
+  );
+}
+
+function InstallHint({ id }: { id: string }) {
+  return (
+    <p id={id} className="text-sm text-fg-2">
+      Run <code className="text-fg">/everloot status</code> in game. Copy the ID in parentheses on the first line.
+    </p>
+  );
+}
+
+function CompletionLookup({ install, character, view, show }: { install: string; character: string; view: string; show: string }) {
+  return (
+    <form method="get" className="space-y-2">
+      {view && <input type="hidden" name="view" value={view} />}
+      {view && showOf(show) !== "all" && <input type="hidden" name="show" value={showOf(show)} />}
+      <InstallHint id="completion-install-hint" />
+      <div className="flex flex-wrap items-end gap-x-2 gap-y-2">
+        <div className="min-w-32 flex-1"><InstallField id="completion-install-hint" install={install} /></div>
+        <button type="submit" className="btn btn-primary shrink-0 text-sm">Show progress</button>
+      </div>
+      <div className="flex flex-wrap items-start justify-between gap-x-3">
+        <details open={character.trim() ? true : undefined}>
+          <summary className="min-h-11 w-fit cursor-pointer py-2.5 text-sm text-fg-2">Character key (optional)</summary>
+          <div className="max-w-xs space-y-2 pb-2">
+            <Field label="Character key" name="character" defaultValue={character} maxLength={8} autoComplete="off" autoCapitalize="none" spellCheck={false} mono />
+            <p className="text-sm text-fg-2">Leave blank to choose from the characters shared by this install.</p>
+          </div>
+        </details>
+        <Link href="/upload" className="inline-flex min-h-11 items-center text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg">Upload addon data</Link>
+      </div>
+    </form>
+  );
+}
+
 async function gapView({ collection, install }: { collection: string; install: string }) {
   const corpus = await uploadStore.loadCorpus();
   const facts = corpus.unreachable ? null : collectionFactsFromRecords(corpus.records);
-  const answer = facts ? handleCollectionGap({ collection, ownerInstallId: install }, facts) : STORAGE_UNREACHABLE;
-  // No collection upload of any kind yet: every gap would read "unrecorded".
-  const pending = facts !== null && facts.catalog.length + facts.owned.length === 0;
+  const hasRecords = facts !== null && facts.catalog.length + facts.owned.length > 0;
+  const answer = facts && hasRecords && collection.trim() && install.trim() ? handleCollectionGap({ collection, ownerInstallId: install }, facts) : null;
+  const mountsAction = { href: viewHref({ view: MOUNTS_VIEW }), label: "Browse mounts" };
   return (
-    <>
-      <p className="text-meta text-muted">{corpus.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(corpus.dataAsOf)}</p>
-      <Card>
-        <form method="get" className="flex flex-wrap items-end gap-3">
-          <input type="hidden" name="view" value={GAP_VIEW} />
-          <div className="min-w-48 flex-1"><Field label="Collection" name="collection" defaultValue={collection} /></div>
-          <div className="min-w-48 flex-1"><Field label="Install id" name="install" defaultValue={install} /></div>
-          <button type="submit" className="btn btn-primary text-sm">Show the gap</button>
-        </form>
-      </Card>
-      <section aria-labelledby="gap-heading">
-        <SectionHeading id="gap-heading">Collection gap</SectionHeading>
-        {pending
-          ? <EmptyState message="No collection list yet: an item joins a list once 3 installs agree on it and its source." />
-          : <Card><pre className="whitespace-pre-wrap text-sm text-fg">{answer}</pre></Card>}
-      </section>
-    </>
+    <section aria-labelledby="gap-heading">
+      <SectionHeading id="gap-heading">Collection gap</SectionHeading>
+      {hasRecords ? (
+        <Card padding="sm" className="space-y-3">
+          <p className="text-sm text-fg-2">Name a collection, such as Mounts, to compare your upload with the public list.</p>
+          <InstallHint id="gap-install-hint" />
+          <form method="get" className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="view" value={GAP_VIEW} />
+            <div className="min-w-32 flex-1"><Field label="Collection" name="collection" defaultValue={collection} required /></div>
+            <div className="min-w-32 flex-1"><InstallField id="gap-install-hint" install={install} /></div>
+            <button type="submit" className="btn btn-primary shrink-0 text-sm">Show the gap</button>
+          </form>
+        </Card>
+      ) : facts ? (
+        <EmptyState message="No collection list yet. An item joins a list once 3 installs agree on it and its source." action={mountsAction} />
+      ) : (
+        <Card padding="sm" className="space-y-2">
+          <p className="text-sm text-fg-2" role="status">{STORAGE_UNREACHABLE}</p>
+          <Link href={mountsAction.href} className="btn text-sm">{mountsAction.label}</Link>
+        </Card>
+      )}
+      {answer && (
+        <Card padding="sm" className="mt-3 space-y-2">
+          <pre className="whitespace-pre-wrap text-sm text-fg [overflow-wrap:anywhere]">{answer}</pre>
+          <p className="text-meta text-muted">{dataAgeLabel(corpus.dataAsOf)}</p>
+        </Card>
+      )}
+    </section>
   );
 }
 
@@ -76,53 +125,57 @@ async function mountsView() {
 }
 
 async function completionOverview({ install, character, view, show }: { install: string; character: string; view: string; show: string }) {
-  // With no install this is the agreed lists alone: no one's progress is read.
+  const form = <CompletionLookup install={install} character={character} view={view} show={show} />;
   const completion = await loadCompletion(install);
   if (!completion) {
-    return <Card><p className="text-fg-2" role="status">Completion data is unavailable right now. It is unrecorded, not zero.</p></Card>;
+    return (
+      <>
+        <Card padding="sm"><p className="text-sm text-fg-2" role="status">Completion data is unavailable right now. Progress and catalog counts are unrecorded.</p></Card>
+        <Card padding="sm">
+          {!install.trim() && <RememberCharacter install="" character="" />}
+          {form}
+        </Card>
+      </>
+    );
   }
   const { facts } = completion;
-  const age = <p className="text-meta text-muted">{dataAgeLabel(completion.dataAsOf)}</p>;
-  const form = (
-    <Card>
-      <form method="get" className="flex flex-wrap items-end gap-3">
-        {view && <input type="hidden" name="view" value={view} />}
-        <div className="min-w-48 flex-1"><Field label="Install id" name="install" defaultValue={install} /></div>
-        <div className="w-40"><Field label="Character key (optional)" name="character" defaultValue={character} maxLength={8} mono /></div>
-        <button type="submit" className="btn btn-primary text-sm">Show progress</button>
-      </form>
-    </Card>
-  );
-
   const progress = install.trim() ? completionProgress(install, character, facts) : null;
-  if (progress && (completionEmptyState(progress) || facts.achievements.size + facts.factions.size + facts.titles.size + facts.chains.size === 0)) {
-    // Not shared, an unknown character, or no list yet: say which, instead of drawing bars.
-    return <>{age}{form}<CompletionView progress={progress} /></>;
-  }
-
-  // Owned progress is only in `facts` for this install, and only while its grant is live (loadCompletion).
+  const failedLookup = progress && completionEmptyState(progress);
+  // Only live sharing grants can make a character visible in these facts.
   const chosen = progress?.characters[0] ?? null;
   const owned = chosen ? facts.owned.find((c) => c.characterKey === chosen.characterKey) ?? null : null;
   const overview = overviewOf(facts, owned);
-  const q: ViewQuery = { install, character: chosen ? chosen.characterKey : character };
-  const remember = <RememberCharacter install={install} character={chosen?.characterKey ?? ""} />;
-  if (overview.total.total === 0) return <>{age}{form}{remember}<EmptyState message={NO_LIST} /></>;
-
-  const dropped = progress && droppedCharactersNote(progress);
-  const others = install.trim() ? facts.owned.slice().sort((a, b) => a.characterKey.localeCompare(b.characterKey)) : [];
+  const q: ViewQuery = owned ? { install, character: owned.characterKey } : {};
+  const hasList = overview.total.total > 0;
+  const dropped = progress && !failedLookup && droppedCharactersNote(progress);
+  const others = owned ? facts.owned.slice().sort((a, b) => a.characterKey.localeCompare(b.characterKey)) : [];
   const detail = overview.categories.find((c) => c.id === view);
 
   return (
     <>
-      {age}
-      {form}
-      {remember}
+      {failedLookup && <CompletionView progress={progress} />}
       {dropped && <p className="text-sm text-fg-2" role="status">{dropped}</p>}
+      {owned || (detail && hasList && !failedLookup) ? (
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+          <div className="min-w-0 flex-1 basis-64">
+            <Disclosure as="h2" summary={owned ? "Change character lookup" : "Look up your progress"}>{form}</Disclosure>
+          </div>
+          {owned
+            ? <RememberCharacter key={`${install}:${owned.characterKey}`} install={install} character={owned.characterKey} />
+            : <RememberCharacter install="" character="" view={detail?.id} />}
+        </div>
+      ) : (
+        <Card padding="sm" as="section" aria-labelledby="lookup-heading">
+          <h2 id="lookup-heading" className="mb-2 text-base font-semibold text-fg">Look up your progress</h2>
+          {!install.trim() && <RememberCharacter install="" character="" />}
+          {form}
+        </Card>
+      )}
       {others.length > 1 && (
         <LinkTabs
           label="Character"
           tabs={others.map((c) => ({
-            href: viewHref({ ...q, character: c.characterKey, view: detail?.id, show: detail ? showOf(show) : undefined }),
+            href: viewHref({ install, character: c.characterKey, view: detail?.id, show: detail ? showOf(show) : undefined }),
             label: <>{className(c.class)} {c.level} <span className="ml-1 font-mono text-xs text-muted">{c.characterKey}</span></>,
             current: c.characterKey === chosen?.characterKey,
           }))}
@@ -131,12 +184,15 @@ async function completionOverview({ install, character, view, show }: { install:
       {chosen && others.length <= 1 && (
         <p className="text-sm text-fg">{className(chosen.class)} level {chosen.level} <span className="font-mono text-xs text-muted">key {chosen.characterKey}</span></p>
       )}
-      {!install.trim() && <p className="text-sm text-fg-2">Enter an install id to see a character&apos;s progress. Until then the bars show the agreed lists with nothing counted as done.</p>}
-      {detail ? (
+      {!hasList ? (
+        <EmptyState message={NO_LIST} />
+      ) : detail ? (
         <CategoryDetail facts={facts} character={owned} cat={detail} q={q} show={showOf(show)} categories={overview.categories} />
       ) : (
         <>
-          <TotalBar overview={overview} measured={owned !== null} />
+          {owned
+            ? <TotalBar overview={overview} />
+            : <SectionHeading id="completion-catalog" note={`${overview.total.total.toLocaleString("en-US")} ${overview.total.total === 1 ? "entry" : "entries"} reported by players`}>Browse the public catalog</SectionHeading>}
           <OverviewBars overview={overview} q={q} measured={owned !== null} />
           {chosen && (
             <Card as="section" aria-labelledby="closest-heading" className="space-y-4">
@@ -147,6 +203,7 @@ async function completionOverview({ install, character, view, show }: { install:
         </>
       )}
       {owned && <p className="text-xs text-muted">{ANOTHER_CHARACTER_NOTE}</p>}
+      <p className="text-meta text-muted">{dataAgeLabel(completion.dataAsOf)}</p>
     </>
   );
 }
@@ -173,7 +230,7 @@ export default async function CollectionsPage(
           title={HEADING}
           meta={<span>{lede}</span>}
           trail={trailFor("/tools/collections")!}
-          aside={<Link href="/upload" className="btn">Upload addon data</Link>}
+          aside={(gap || mounts) && <Link href="/upload" className="btn btn-sm">Upload addon data</Link>}
         />
         <LinkTabs
           label="View"
@@ -183,7 +240,7 @@ export default async function CollectionsPage(
             { href: viewHref({ view: MOUNTS_VIEW }), label: "Mounts", current: mounts },
           ]}
         />
-        <div className="mt-4 space-y-6">
+        <div className="mt-4 space-y-4 sm:space-y-6">
           {gap
             ? await gapView({ collection, install })
             : mounts

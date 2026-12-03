@@ -11,6 +11,7 @@ import { loadWikiEntityNames } from "@/lib/wiki-entity-names";
 import { wikiNpcNames } from "@/lib/wiki-npc-names";
 import { NAME_FROM } from "@/lib/items";
 import { LINK } from "../entity";
+import { npcTypeParam } from "./relations";
 import { byRank, countBy, facetRows, nameMatches, Respelled, unrecordedNote,
   COUNTED_LEVEL_BRACKETS, flag, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, pageParams, plural, range, rangeParam, sortRows, Unreadable,
   type ListQuery, type Search,
@@ -25,9 +26,7 @@ const DEFAULT_SORT = { key: "id" as Sort, desc: false };
 const REACTIONS: Record<string, NpcReaction> = { f: "friendly", n: "neutral", h: "hostile" };
 const REACTION_LABEL: Record<NpcReaction, string> = { friendly: "Friendly", neutral: "Neutral", hostile: "Hostile" };
 const RANK_LABEL: Record<NpcRank, string> = { normal: "Normal", elite: "Elite", rare: "Rare", rare_elite: "Rare elite", boss: "Boss" };
-/** A creature type in the URL: lower case, spaces and hyphens as one hyphen (`non-combat-pet`). */
-const typeParam = (type: string) => type.toLowerCase().replace(/[^a-z]+/g, "-");
-const TYPES = new Map(NPC_CREATURE_TYPES.map((t) => [typeParam(t), t]));
+const TYPES = new Map(NPC_CREATURE_TYPES.map((t) => [npcTypeParam(t), t]));
 const rankParam = (rank: NpcRank) => rank.replace("_", "-");
 const RANKS = new Map(NPC_RANKS.map((r) => [rankParam(r), r]));
 

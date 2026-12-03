@@ -142,7 +142,7 @@ local function marketLines(panel, row)
   local H, recipe = E.CraftingHistory, panel.planning.recipe
   if not (H and recipe) then return {} end
   local crafts = math.max(1, panel.planning.count or 1)
-  local context = U.CraftContext(E.CurrentRealm(), E:MarketHouse())
+  local context = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
   local realm, house, now = context.realm, context.house, time()
   local lines, any = { "Your " .. tostring(house) .. " scans, for " .. plural(crafts, "craft") .. ":" }, false
   -- Another addon prices the estimate; these lines stay this install's own full scans, and say so.
@@ -194,7 +194,13 @@ local function marketLines(panel, row)
       end
     end
   end
+  local listingLine
   if recipe.product then
+    local listings = H.Quote(realm, house, recipe.product, 1, now)
+    if listings then
+      listingLine = "Finished item: " .. (listings.truncated and "at least " or "") ..
+        listings.available .. " listed (scan " .. ago(math.max(0, now - listings.at)) .. ")"
+    end
     local c = H.Change(realm, house, recipe.product, now)
     if c.median then
       any = true
@@ -205,6 +211,7 @@ local function marketLines(panel, row)
   if not any then
     lines = { "No depth or 7-day history: only your completed full scans of this house count, for recipes this character has learned." }
   end
+  if listingLine then lines[#lines + 1] = listingLine end
   if costliest then
     local u, why = E.Crafting.BreakEven(recipe, costliest.id, context, crafts)
     if u then
@@ -224,6 +231,7 @@ local function showDetails(panel)
   if not row or not GameTooltip then return end
   GameTooltip:SetOwner(panel, "ANCHOR_TOPLEFT")
   GameTooltip:AddLine("Everloot Crafting Costs")
+  if E.ProfessionLevelingView then GameTooltip:AddLine("Right-click to open the Leveling planner.", 0.8, 0.8, 0.8, true) end
   if not panel.expanded then
     GameTooltip:AddLine("Materials per craft: " .. (row.cost and U.Money(row.cost) or "unpriced"), 1, 1, 1, true)
     local ah = row.ahProfit
@@ -246,11 +254,17 @@ local function showDetails(panel)
     end
     local id = panel.planning.recipe and panel.planning.recipe.product
     local name = id and C_Item and C_Item.GetItemNameByID and E.Readable(C_Item.GetItemNameByID(id))
-    if name and E.Ledger and E.Ledger.ItemSales24h then
+    local now = time()
+    local paid = id and E.Ledger and E.Ledger.PaidItemSummary
+      and E.Ledger.PaidItemSummary(E.CurrentRealm(), id, now - 86400, now)
+    if paid then
+      GameTooltip:AddLine("Your AH sales · last 24h: " .. plural(paid.units, "unit") ..
+        " · " .. U.Money(paid.netUnitCopper) .. " net each (item ID)", 1, 1, 1, true)
+    elseif name and E.Ledger and E.Ledger.ItemSales24h then
       local count, average = E.Ledger.ItemSales24h(E.CurrentRealm(), name)
       if count then
         GameTooltip:AddLine("Your AH sales · last 24h: " .. (average
-          and (plural(count, "unit") .. " · " .. U.Money(average) .. " net each") or "no paid receipts"), 1, 1, 1, true)
+          and (plural(count, "unit") .. " · " .. U.Money(average) .. " net each (matched by name)") or "no paid receipts"), 1, 1, 1, true)
       end
     end
     local saved = savedCrafts(row.id)
@@ -279,6 +293,18 @@ local function showDetails(panel)
   elseif row.missing then
     GameTooltip:AddLine("Finished item: no price" .. U.CraftMissingNote(row.priceSource, row.missing), 1, 1, 1, true)
   end
+  local crafts = panel.planning.count or 1
+  if E:MarketHouse() and row.cost and row.output and row.output.minimum == row.output.maximum then
+    local floor = E.Crafting.SaleFloor(row.cost * crafts, row.output.minimum * crafts, row.cut)
+    if floor then
+      local line = "AH break-even for " .. plural(crafts, "craft") .. " (buy all): " .. U.Money(floor) .. " each before deposit risk"
+      if row.value and row.value < floor then
+        local age = row.oldQuote and "old quote" or ((not row.observed or row.unknownAge) and "quote age unknown" or "current quote")
+        line = line .. " · " .. age .. " is " .. U.Money(floor - row.value) .. " below"
+      end
+      GameTooltip:AddLine(line, 1, 1, 1, true)
+    end
+  end
   -- Both destinations per craft; the selected one drives the summary, the row tags and the list's order.
   GameTooltip:AddLine(U.CraftComparison(row, "ah"), 1, 1, 1, true)
   GameTooltip:AddLine(U.CraftComparison(row, "vendor"), 1, 1, 1, true)
@@ -286,6 +312,21 @@ local function showDetails(panel)
   -- Context only: a failure here never takes the estimate's own lines with it.
   local ok, market = pcall(marketLines, panel, row)
   for _, line in ipairs(ok and market or {}) do GameTooltip:AddLine(line, 1, 1, 1, true) end
+  local product = row.output and row.output.itemId
+  if product and E.Ledger and E.Ledger.PaidItemSummary then
+    local now, realm = time(), E.CurrentRealm()
+    local found
+    for _, window in ipairs({ { 86400, "24h" }, { 7 * 86400, "7d" } }) do
+      local paid = E.Ledger.PaidItemSummary(realm, product, now - window[1], now)
+      if paid then
+        found = true
+        GameTooltip:AddLine("Your paid sales on this realm (" .. window[2] .. " collected): " ..
+          plural(paid.units, "unit") .. ", " .. plural(paid.receipts, "receipt") .. ", " ..
+          U.Money(paid.netUnitCopper) .. " net per unit", 1, 1, 1, true)
+      end
+    end
+    if not found then GameTooltip:AddLine("Demand unknown - no identified paid sales on this realm.", 0.8, 0.8, 0.8, true) end
+  end
   -- A comparison only: the cost and profit above buy every reagent for one craft.
   if row.plan and U.PlanSummary then
     GameTooltip:AddLine(U.PlanSummary(row.plan), 1, 1, 1, true)
@@ -382,7 +423,7 @@ local function addMaterials(panel)
       end
     end
   else
-    local context = U.CraftContext(E.CurrentRealm(), E:MarketHouse())
+    local context = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
     local plan = CP.Preview(key, context, { with = { recipeId = recipe.id, crafts = panel.planning.count,
       unresolved = unresolvedOf(recipe) } })
     panel.planning.confirm = { recipeId = recipe.id, count = panel.planning.count, revision = CP.revision, plan = plan,
@@ -417,7 +458,20 @@ local function createPanel(form)
   panel:SetScript("OnEnter", showDetails)
   panel:SetScript("OnLeave", function(self) self.expanded = false; hideTooltip(self) end)
   panel:SetScript("OnHide", hideTooltip)
-  panel:SetScript("OnClick", function(self) self.expanded = not self.expanded; showDetails(self) end)
+  if E.ProfessionLevelingView and panel.RegisterForClicks then panel:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  panel:SetScript("OnClick", function(self, mouse)
+    if mouse == "RightButton" and E.OpenProfessionLeveling then
+      local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+      local read = page and C_TradeSkillUI and C_TradeSkillUI.GetBaseProfessionInfo
+      local ok, info
+      if type(read) == "function" then ok, info = pcall(read) end
+      E.OpenProfessionLeveling(ok and type(info) == "table" and E.Readable(info.professionID) or nil)
+    else
+      self.expanded = not self.expanded
+      showDetails(self)
+    end
+  end)
+  -- Planning: the count at the top right, Add materials beside Details. Children of the panel, hidden with it.
   panel.planning = { count = 1 }
   local function small(label, width, onClick)
     local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -580,7 +634,7 @@ local function trainerHover(frame)
   local identity
   if E.TrainerServiceIdentity then identity, why = E.TrainerServiceIdentity(index) else why = "no identity" end
   if identity and identity.spellId then
-    local context, _, busy = U.CraftContext(E.CurrentRealm(), E:MarketHouse())
+    local context, _, busy = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
     checking = busy
     te, why = E.Crafting.TrainerEstimate({ spellId = identity.spellId, trainingCostCopper = cost }, context)
   elseif identity then
@@ -612,6 +666,7 @@ function E.RefreshNativeCrafting()
   if refreshPanel then refreshPanel() end
   if E.NativeRecipes then E.NativeRecipes.PricesChanged() end
   if U.RefreshCrafting then U.RefreshCrafting() end
+  if E.ProfessionLevelingView and E.ProfessionLevelingView.Schedule then E.ProfessionLevelingView.Schedule() end
 end
 
 local listener = CreateFrame("Frame")

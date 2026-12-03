@@ -16,6 +16,10 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Added
 
+- Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
+
+- Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
+- Site: recipe shopping plans show the auction break-even price for the chosen route and flag listed prices below it.
 - Site: Auction House Activity opens your Everloot sales ledger locally for the same cycles and links from profession recipes and auction item pages. Market timing by item shows AH Ledger asking-price windows and scan coverage.
 - Site: all Forever professions have leveling or gathering guides. Crafting guides plan recipes, training stops and a copyable shopping list for your skill range, with optional auction prices. Gathering guides show sourced trainers, zones and materials.
 - Site: guild pages link each class count to the roster filtered by class, show the spread of item levels read, and say when rank names are not public; /guilds shows active region and ruleset filters as chips on a phone; the raid planner has a shorter banner and suggests the class that would bring the most missing buffs and debuffs; talent trees say what the next locked row needs, show a tree's role where a class's trees differ, and explain what Save does (#1687).
@@ -322,13 +326,13 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the world map shows zone or continent coordinates on hover and shares pins in the address; Shift-click or use Pin map centre, and Clear pin removes it.
 - Knowledge base: count stack units and average coin per loot window internally, keeping public answers and exports unchanged.
 - Web profession pages plan an individual recipe, and Desktop Market explains how to verify its price file in WoW.
-- Desktop: Market keeps price refreshes tied to the selected game installation and shows the age of saved full scans.
 - Site: auction and recipe links keep the chosen market. Compare Blackwater prices, value a bag or bank, filter dungeons by level, and save or share a Legacy plan.
 - Site: a news post can be merged ahead of its date. It stays hidden like a draft until 16:30 UTC on its `published` day (9:30 AM in Arizona), then appears on /news, the feed and the sitemap with no deploy.
 - Site: Polestar and curated addon projects have dedicated pages. Search and Rankings include Open Source Addons, with monthly Polestar scores and optional verified GitHub credit on player profiles.
 
 ### Changed
 
+- Site: signed-in visitors, and anyone Cloudflare cleared after a challenge, now read the shared CDN copy of the public database, census, map, changes, search and brief tool pages instead of rendering each page again; auction report pages share the same copy, auction URLs drop query parameters no page reads, repeated market-price requests share one key, and `/api/items` answers repeats from the CDN for five minutes.
 - Site: profession plans update as you change skill, remember your Auction House, and put the recipe catalog and market analysis on a separate Reference view.
 - Site: blue posts on /changes read like WoW's blue tracker: the poster and the excerpt in Blizzard blue, a Blizzard badge, the poster's role and a chip for where it was posted. Builds stay a compact row.
 - Site: the header links Players, Guilds and Rankings directly, ahead of its menus, and Lookup no longer repeats them; the phone menu opens with them as Community. The bar's items show from 1280 px (the Menu button carries them below that) and the build label from 1536 px.
@@ -341,8 +345,12 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the census race and class tables use WoW class colours, with a stronger shade for higher counts. The sample limits and counting method are easier to find.
 - Site: crafting guides show faction emblems and filter auction realms by available prices. Drag either skill handle or enter exact values to update the plan. Shopping lists and recipe details show the original item icons, with matching artwork in the hover cards.
 - Site: profession routes surface the next steps sooner on phones, show recipe artwork and learning sources inline, and give gathering tools the same item previews as crafting materials. Consecutive crafts of the same recipe share a row while its skill bands remain in the details.
+- Site: NPC pages put reported locations and quick facts up front, open on the most relevant gameplay tab, and show related guides and media where a source links them to the NPC.
+- Site: NPC pages bring vendor and quest information higher, put the illustrated map and coordinates in one tab, and make it easier to report a correction.
+- Site: NPC pages show available model portraits beside the name and can use approved player screenshots when enabled.
 
 ### Fixed
+- Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
 - Site: realm item price pages load again instead of erroring (they read `?house=` while built as kept pages); a test stops any page from doing both (#1693).
 - Site: realm price pages name a CAMWOW realm as their heading does; a zone's quest table with no agreed NPC is captioned as reported quests; the talent hint reads "Next row: 5 more points in Balance"; rankings tables name their first column Class, Race or Faction; guild class links land on the roster; /guilds shows the newest read day on a phone; an object's items per loot window says stacks are counted (#1694).
 - Site: the guild directory's date column is "Newest read", the latest read of the roster or any member, and its note says why it can be newer than the guild page's Roster read (#1685).
@@ -821,6 +829,21 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
   and report separate answerability rates.
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
+- Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [desktop-v0.1.25] - 2026-12-03
+
+Pairs with Everloot 0.3.35 Alpha.
+
+### Added
+
+- Syncs public guild progress and roster coverage to the addon's Guilds view for the realms you play on.
+- Syncs confirmed quest locations and NPCs to the addon's Collection view.
+- Refreshes day-over-day price changes and up to 30 days of shared price history for eligible items, scoped to each realm and auction house.
+
+### Fixed
+
+- Market refreshes prices for the selected game installation and shows the age of saved full scans.
 
 ## [desktop-v0.1.24] - 2026-11-24
 
@@ -835,6 +858,21 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 - Refreshes shared dungeon progress for in-game tooltips and syncs boss kills for linked characters. Older sites and sites with Dungeon Progress turned off can still acknowledge boss kills.
 - The Characters page shows how many titles each keyed character is missing, with links to the site's collections tool and, for a linked character, its page, and a Linked characters panel with the characters you linked, the last private sync and the last link or sync problem.
 - Refreshes the disenchant results once a day into the game's price file and keeps the last good copy when a fetch fails.
+
+## [0.3.35] - 2026-12-03
+
+Release channel: Alpha
+
+- **Professions** suggests your next craft, training stop, or material pickup using your current skill, known recipes, bags, and supported recipe requirements. Compare lowest cost, fewest crafts, and cost after vendor sales. Click a material to search for it with the Auction House open.
+- **Characters** brings together XP, equipped item level, stats, professions, guild membership, and dungeon progress. Local boss records fill in when the website sync has no row for your character.
+- **Guilds** shows local kill history and lockouts. With an updated Everloot Desktop sync, search public guilds on your realm and see their reported roster, gear coverage, and dungeon or raid progress.
+- **Collection** organizes quests by zone and NPC when the Desktop-synced catalog is available. Mining and Herbalism show your recorded gathering spots in the current zone.
+- **Auction House** opens to a Market treemap. Select a category to see its items, sized by listed quantity and colored by price movement. Blizzard Buy shows the lowest available buyout first, with its source and a separate market estimate when available. Live prices work without the Desktop price file. Sniper lets you check saved targets on demand. Shopping shows scan coverage for material shortages, and Craft Details shows break-even prices.
+- Disenchant tooltips use the selected house's commission when comparing auction proceeds. Vendor prices stay at face value.
+- **Gold** adds an interactive daily chart, clearer sales and receipts, and compact dates.
+- **Home** brings gold, professions, and characters into a more compact view. Select a character to open their details.
+
+Exact-archive live verification is pending.
 
 ## [0.3.34] - 2026-11-28
 

@@ -31,6 +31,7 @@ const PROFILE = {
   public_profile: true, show_characters: true, show_builds: false, show_status: true, main_character_id: THRALL, active_character_id: null,
 };
 let profileRow: object | null;
+let characterRows: object[];
 
 const row = (over: Partial<KeyRow>): KeyRow => ({
   id: KEY_A, hint: "abcd", label: "Everloot Desktop App", scopes: ["read:public"], created_at: "2026-10-10T00:00:00Z",
@@ -46,9 +47,7 @@ const KEYS: KeyRow[] = [
 function store(path: string): unknown {
   if (path.startsWith("users?")) return [{ created_at: "2026-10-03T12:00:00+00:00" }];
   if (path.startsWith("user_profiles?")) return profileRow ? [profileRow] : [];
-  if (path.startsWith("build_characters?")) {
-    return [{ id: THRALL, name: "Thrall", class_slug: "warrior", realm: null, note: null }, { id: JAINA, name: "Jaina", class_slug: "mage", realm: "Pioneer", note: "alt" }];
-  }
+  if (path.startsWith("build_characters?")) return characterRows;
   if (path.startsWith("saved_builds?")) return [{ id: "b1" }, { id: "b2" }, { id: "b3" }];
   if (path.startsWith("api_keys?")) return KEYS;
   if (path.startsWith("api_key_usage?")) return [{ count: 1200 }, { count: "34" }];
@@ -60,11 +59,19 @@ const switches = (on: boolean) => SWITCHES.forEach((name) => vi.stubEnv(name, on
 const render = async (query: { linkError?: string } = {}) => renderToStaticMarkup(await SettingsPage({ searchParams: Promise.resolve(query) }));
 /** A section's markup, by its id: "" when it is not on the page. */
 const section = (html: string, id: string) => new RegExp(`<section id="${id}"[^>]*>(.*?)</section>`).exec(html)?.[1] ?? "";
-const SECTIONS = ["profile", "characters", "privacy", "integrations", "keys", "danger"];
+const SECTIONS = ["profile", "characters", "integrations", "chat-keys", "keys", "privacy", "danger"];
+const sectionLinks = (html: string) => Array.from(
+  html.match(/<nav aria-label="Settings sections"[^>]*>(.*?)<\/nav>/)?.[1].matchAll(/href="#([^"]+)"/g) ?? [],
+  ([, id]) => id,
+);
 
 beforeEach(() => {
   switches(true);
   profileRow = PROFILE;
+  characterRows = [
+    { id: THRALL, name: "Thrall", class_slug: "warrior", realm: null, note: null },
+    { id: JAINA, name: "Jaina", class_slug: "mage", realm: "Pioneer", note: "alt" },
+  ];
   auth.getUser.mockReset().mockResolvedValue(USER);
   auth.authQuery.mockReset().mockImplementation(async (path: string) => store(path));
 });
@@ -76,20 +83,12 @@ test("signed out: the page sends the visitor to sign in and come back, and reads
   expect(auth.authQuery).not.toHaveBeenCalled();
 });
 
-test("six sections in order, each with an anchor in the page's nav", async () => {
+test("settings navigation follows the page, with an entry for Assistant setup", async () => {
   const html = await render();
   const at = SECTIONS.map((id) => html.indexOf(`<section id="${id}"`));
   expect(at.every((i) => i >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((a, b) => a - b));
-  expect(html.match(/<a href="#[a-z-]+" class="text-fg-2 hover:text-accent">[^<]+<\/a>/g)).toEqual([
-    '<a href="#profile" class="text-fg-2 hover:text-accent">Profile</a>',
-    '<a href="#characters" class="text-fg-2 hover:text-accent">Characters &amp; sync</a>',
-    '<a href="#privacy" class="text-fg-2 hover:text-accent">Privacy</a>',
-    '<a href="#integrations" class="text-fg-2 hover:text-accent">Integrations</a>',
-    '<a href="#keys" class="text-fg-2 hover:text-accent">API keys</a>',
-    '<a href="#danger" class="text-fg-2 hover:text-accent">Danger zone</a>',
-  ]);
-  expect(html).toContain('aria-label="Settings sections"');
+  expect(sectionLinks(html)).toEqual(SECTIONS);
 });
 
 test("every anchor an old /account or /settings link used is still on the page, so the redirect lands in the right place", async () => {
@@ -110,6 +109,7 @@ test("Profile: the overview, the profile form and the status, with the handle in
   expect(profile).toMatch(/API keys<\/dt><dd[^>]*><a href="#keys"[^>]*>2 of 5<\/a>/);
   expect(profile).toMatch(/Requests, last 7 days<\/dt><dd[^>]*>1,234<\/dd>/);
   expect(profile).toMatch(/name="handle"[^>]*value="thrall"/);
+  expect(profile.indexOf('name="handle"')).toBeLessThan(profile.indexOf('id="overview"'));
   expect(profile).toMatch(/name="publicProfile"[^>]*checked/);
   expect(profile).toContain('href="/u/thrall"');
   expect(profile).toMatch(/<h3 id="status"[^>]*>Status<\/h3>/);
@@ -141,13 +141,26 @@ test("Characters & sync: the characters with the main marked, sync, and what liv
   expect(characters).not.toContain(">alt<");
 });
 
-test("character links on: Linked characters sits in Characters & sync, and Privacy and Danger zone say what is kept and where to unlink", async () => {
-  expect(await render()).not.toContain('id="linked-characters"');
+test("character links on: Linked characters leads Characters & sync, and Privacy and Danger zone say what is kept and where to unlink", async () => {
+  const disabled = section(await render(), "characters");
+  expect(disabled).toContain('id="linked-characters"');
+  expect(disabled).not.toMatch(/<h3[^>]*>Linked characters<\/h3>/);
   vi.stubEnv("EVERLOOT_CHARACTER_LINKS", "1");
   const html = await render();
-  expect(section(html, "characters")).toMatch(/<div id="linked-characters"[^>]*><h3[^>]*>Linked characters<\/h3>/);
+  const characters = section(html, "characters");
+  expect(characters).toMatch(/<div id="linked-characters"[^>]*><h3[^>]*>Linked characters<\/h3>/);
+  expect(characters.indexOf('id="linked-characters"')).toBeLessThan(characters.indexOf("Make Jaina your main"));
   expect(section(html, "privacy")).toContain("the characters you linked");
   expect(section(html, "danger")).toContain('Unlink a character in <a href="#linked-characters"');
+});
+
+test("no profile characters shows how to add one and keeps manual upload reachable", async () => {
+  characterRows = [];
+  const characters = section(await render(), "characters");
+  expect(characters).toContain("No profile characters yet.");
+  expect(characters).toMatch(/<a href="\/me"[^>]*>Add a character on My builds<\/a>/);
+  expect(characters).toContain('href="/upload"');
+  expect(characters).not.toContain("unavailable");
 });
 
 test("every PROFILES and SAVED_BUILDS combination: the page opens, and the profile form and characters show only while profiles are on", async () => {
@@ -177,6 +190,18 @@ test("switches off: rows behind them are left out quietly and their tables are n
   expect(read).toEqual([`users?select=created_at&id=eq.${USER.id}&limit=1`]);
 });
 
+test("with keys disabled the legacy target still exists and Assistant setup remains accessible", async () => {
+  vi.stubEnv("EVERLOOT_DATA_GUARD", "0");
+  const html = await render();
+  expect(sectionLinks(html)).toContain("chat-keys");
+  expect(sectionLinks(html)).not.toContain("keys");
+  expect(section(html, "keys")).toBe("");
+  expect(html).toContain('id="keys"');
+  expect(html).toContain("API key management is turned off.");
+  expect(html).not.toContain("<div>api keys</div>");
+  expect(section(html, "chat-keys")).toContain('aria-label="Chat providers"');
+});
+
 test("Privacy: what is kept, the key's last use among it, that it shows only to its owner, and the policy", async () => {
   const privacy = section(await render(), "privacy");
   expect(privacy).toContain("Everloot keeps your sign-in details, your API keys, with when each was last used and a daily count of their requests, your saved builds and characters, and your profile.");
@@ -203,11 +228,14 @@ test("a social link that failed comes back with linkError=1 and says why", async
   expect(section(await render({ linkError: "1" }), "integrations")).toContain("That login could not be linked.");
 });
 
-test("API keys holds the key list and Assistant setup, the chat's setup target, labelled as kept in this tab", async () => {
-  const keys = section(await render(), "keys");
+test("account API keys and tab-only Assistant setup have separate destinations", async () => {
+  const html = await render();
+  const keys = section(html, "keys");
   expect(keys).toContain("api keys");
-  expect(keys).toMatch(/<div id="chat-keys"[^>]*><h3 id="chat-keys-heading"[^>]*>Assistant setup <span[^>]*>· this tab only<\/span><\/h3>/);
-  expect(keys).toContain("Everloot&#x27;s servers never receive them");
+  expect(keys).not.toContain('aria-label="Chat providers"');
+  const assistant = section(html, "chat-keys");
+  expect(assistant).toMatch(/<h2 id="chat-keys-heading"[^>]*>Assistant setup <span[^>]*>· this tab only<\/span><\/h2>/);
+  expect(assistant).toContain("Everloot&#x27;s servers never receive them");
 });
 
 test("Danger zone: deletion is by email, as the privacy policy says; there is no self-serve delete or export", async () => {
@@ -243,13 +271,22 @@ test("storage trouble: each part says it is unavailable and the rest of the page
   expect(html).toContain("Thrall#1234");
   expect(html).toContain("Some details are unavailable right now.");
   expect(html).toContain("Your profile is unavailable right now.");
+  expect(html).toMatch(/<form action="\/settings#profile" method="get"[^>]*>.*?Retry profile<\/button><\/form>/);
+  expect(html).toMatch(/<form action="\/settings#overview" method="get"[^>]*>.*?Retry account details<\/button><\/form>/);
+  const characters = section(html, "characters");
+  expect(characters).toContain("Your profile characters are unavailable right now.");
+  expect(characters).toMatch(/<form action="\/settings#characters" method="get"[^>]*>.*?Retry profile characters<\/button><\/form>/);
+  expect(characters).not.toContain("No profile characters yet.");
+  expect(characters).toContain('href="/upload"');
   expect(html).not.toContain("Member since");
-  expect(html).toContain("Your keys could not be read right now");
+  expect(html).toContain("Connection status unavailable");
   for (const id of SECTIONS) expect(html).toContain(`<section id="${id}"`);
   expect(html).toContain('id="chat-keys"');
 });
 
 test("the sign-in itself failing says so instead of failing the page", async () => {
   auth.getUser.mockRejectedValue(new Error("down"));
-  expect(await render()).toContain("Your settings are unavailable right now.");
+  const html = await render();
+  expect(html).toContain("Your settings are unavailable right now.");
+  expect(html).toMatch(/<form action="\/settings" method="get"[^>]*>.*?Retry Settings<\/button><\/form>/);
 });

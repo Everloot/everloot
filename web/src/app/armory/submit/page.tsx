@@ -36,7 +36,7 @@ export default async function ArmorySubmitPage(props: { searchParams: Promise<Se
         <PageHeader
           trail={[...trailFor("/armory")!, { name: "Add a character", path: ARMORY_SUBMIT_PATH }]}
           title="Add a character"
-          lede="Enter a character's region, name and surname, and Everloot asks Blizzard's API for it on its next run, usually within a few hours. If Blizzard does not know the character, nothing is added."
+          lede="Enter a character's region, name and surname to request a profile. The page appears once Everloot reads the character from Blizzard. If Blizzard does not know the character, nothing is added."
           meta={<ArmoryCredit at={counts ? newest(counts.map((c) => c.newest)) : null} />}
         />
 

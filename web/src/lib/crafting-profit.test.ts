@@ -1,6 +1,18 @@
 import { expect, test } from "vitest";
 import { houseParam, realmSlug, slugParam } from "./auction-house";
-import { DEFAULT_SHARE, catalogTree, evaluateCraft, parseCraftShare, realmSlugOf, routeBlock, shareSearch, staleDay, type CatalogRecipe } from "./crafting-profit";
+import { DEFAULT_SHARE, catalogTree, evaluateCraft, parseCraftShare, realmSlugOf, routeBlock, saleFloor, shareSearch, staleDay, type CatalogRecipe } from "./crafting-profit";
+
+test("the lowest whole-copper listing price covers batch material cost after the house cut", () => {
+  for (const [units, cut, price] of [[1, 5, 3942], [2, 5, 1971], [1, 15, 4405]]) {
+    expect(saleFloor(3744, units, cut)).toBe(price);
+    expect(Math.floor((price - 1) * units * (100 - cut) / 100)).toBeLessThan(3744);
+    expect(Math.floor(price * units * (100 - cut) / 100)).toBeGreaterThanOrEqual(3744);
+  }
+  expect(saleFloor(null, 1, 5)).toBeNull();
+  expect(saleFloor(0, 1, 5)).toBeNull();
+  expect(saleFloor(3744, 1.5, 5)).toBeNull();
+  expect(saleFloor(3744, 1, null)).toBeNull();
+});
 
 test("strict decimal crafts 1..9999; anything else is 1 and explained", () => {
   for (const [raw, want] of [["1", 1], ["7", 7], ["9999", 9999]] as const) expect(parseCraftShare({ crafts: raw }).state.crafts).toBe(want);

@@ -5,7 +5,7 @@ import { back, notAForm, notFoundAnswer, readSubmissionForm } from "../../form";
 
 /**
  * POST /armory/submit/send: put one character in the crawler's queue (armory_enqueue, source "website"). The crawler
- * reads it on its next run; a character Blizzard does not know is dropped there. Nothing is written to a page here.
+ * reads website requests ahead of discovery; a character Blizzard does not know is dropped there.
  * Limited per address like every other form.
  */
 export const dynamic = "force-dynamic";

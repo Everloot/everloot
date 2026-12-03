@@ -706,6 +706,7 @@ function C.Withdraw()
     if EverlootDB.paused then EverlootDB.paused[kind] = nil end
   end
   EverlootDB.completionSeen = nil
+  EverlootDB.questOffers = nil
 end
 
 E:RegisterModule("completion", function()

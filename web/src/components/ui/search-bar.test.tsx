@@ -10,8 +10,7 @@ vi.mock("next/link", () => ({
 import SearchBar, { couldBeName, PAUSE_MS, suggestUrl } from "./SearchBar";
 
 // Each test types its own text: the suggestion cache outlives a render.
-// The suggestions are asked for 200 ms after the last key. Until they do, the list still shows the rows for what was
-// typed before, so a highlight picked on those rows must not outlive the text it was picked for.
+// The suggestions are asked for 200 ms after the last key, and a match belongs to the text that requested it.
 
 let container: HTMLDivElement;
 let root: Root;
@@ -109,8 +108,9 @@ test("typing after picking a row drops the pick: Enter before the new suggestion
   expect(container.querySelector("[role=option]")!.getAttribute("aria-selected")).toBe("true");
 
   await type("linen");
-  // The request for "linen" is still out; the list still shows the "lin" row, but nothing is picked in it.
-  expect(container.querySelector("[role=option]")!.getAttribute("aria-selected")).toBe("false");
+  // A slow answer never leaves the previous query's matches available for pointer or keyboard selection.
+  expect(container.querySelector("[role=option]")).toBeNull();
+  expect((await press("ArrowDown")).defaultPrevented).toBe(false);
   expect(field().hasAttribute("aria-activedescendant")).toBe(false);
   const clicks = watchClicks();
   const enter = await press("Enter");

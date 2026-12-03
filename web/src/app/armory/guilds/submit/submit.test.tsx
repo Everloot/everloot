@@ -31,7 +31,7 @@ test("guild form and directory search are labelled, honest and noindex", async (
   expect(out).toContain('action="/guilds"');
   expect(out).toContain('name="q"');
   expect(out).toContain('action="/armory/guilds/submit/send"');
-  expect(out).toContain("usually within a few hours");
+  expect(out).toContain("The guild page updates once Everloot reads it from Blizzard.");
   expect(out).toContain("nothing is added");
   expect(out).toContain('value="Ember Wardens"');
   expect((await import("./page")).generateMetadata().robots).toEqual({ index: false, follow: false });

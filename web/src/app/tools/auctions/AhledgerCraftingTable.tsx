@@ -39,7 +39,8 @@ const columns: Column<Row>[] = [
   { key: "cost", header: "Cost", numeric: true, sortable: true, cell: (r) => r.cost === null ? "unpriced" : <Coins copper={r.cost} /> },
   { key: "net", header: "Net value", numeric: true, sortable: true, cell: (r) => coins(r.netValue) },
   { key: "margin", header: "Margin", numeric: true, sortable: true, cell: (r) => coins(r.margin) },
-  { key: "sales", header: "Sales per day", numeric: true, sortable: true, cell: (r) => salesText(r.salesPerDay) },
+  { key: "sales", header: "Sales per day", numeric: true, sortable: true, cell: (r) => r.salesPerDay === null
+    ? <span title="Demand unknown">unrecorded</span> : salesText(r.salesPerDay) },
   { key: "profit", header: "Profit per day", numeric: true, sortable: true, cell: (r) => coins(r.profitPerDay) },
 ];
 

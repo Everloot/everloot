@@ -7,6 +7,11 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/game-assets")>()),
   loadItemNames: async () => ({ version: "1.60.1.70450", wiki: { name: "Warcraft Wiki", url: "https://warcraft.wiki.gg" }, names: new Map([[2589, { name: "Linen Cloth", color: "#fff", wikiPage: "https://warcraft.wiki.gg/wiki/Linen_Cloth" }]]) }),
 }));
+// A keyed request is admitted without storage, so the route's cache headers can be checked for both tiers.
+vi.mock("@/lib/api-keys", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api-keys")>()),
+  consumeKey: async () => ({ allowed: true, retryAfter: 0, keyId: "11111111-1111-1111-1111-111111111111" }),
+}));
 
 import { GET } from "./route";
 import { GET as categoriesGET } from "./categories/route";
@@ -63,6 +68,19 @@ test("with the guard on, anonymous pages are capped like the other bulk endpoint
   expect(body.total).toBe(CLIENT_TAXONOMY.items.length);
   expect(body.items).toHaveLength(500);
   expect(body.next).toContain("offset=500");
+});
+
+test("a successful answer is shared at the CDN for five minutes; a keyed answer is never stored", async () => {
+  const shared = await GET(req("?class=weapons"));
+  expect(shared.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=300");
+  expect(shared.headers.get("cdn-cache-control")).toBe("max-age=300");
+  // A bad filter is answered uncached, as before.
+  expect((await GET(req("?class=dragons"))).headers.get("cache-control")).toBe("no-store");
+  // A keyed answer is sized for its account and spends its own quota, so no shared copy may keep it.
+  vi.stubEnv("EVERLOOT_DATA_GUARD", "1");
+  const keyed = await GET(new Request("https://everloot.app/api/items?class=weapons", { headers: { authorization: "Bearer evl_test" } }));
+  expect(keyed.headers.get("cache-control")).toBe("no-store");
+  expect(keyed.headers.get("cdn-cache-control")).toBeNull();
 });
 
 test("an item the pages name from the game files and the wiki has no name in the API", async () => {

@@ -77,9 +77,7 @@ local function box(parent, x, y, w, h)
 end
 
 local function button(parent, label, w, onClick)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w, 20)
-  b:SetText(label)
+  local b = U.Control(parent, label, w)
   b:SetScript("OnClick", function() onClick(); redraw() end)
   return b
 end
@@ -445,13 +443,8 @@ local DROPS_STATUS = { absent = { "none yet", "Drop rates: not in the price file
   verifying = { "checking", "Drop rates: checking the price file." },
   bad = { "failed check", "Drop rates: the price file failed its checksum." } }
 
--- The shipped player agreement gates instances; personal kills never change that public catalog.
-local function raids(s)
-  local data = E.InstanceData or { instances = {}, asOf = "unknown" }
-  local now = date("!%Y-%m-%dT%H:%M:%SZ", time())
-  local keys = {}
-  for _, key in ipairs(s.keys) do keys[key] = true end
-  local items, listed, dropStatus = {}, {}, nil
+-- Both Collection and the character detail count against the same tracked boss lists.
+function U.DungeonKillHistory(keys)
   local kills, hasHistory = {}, false
   for _, row in ipairs(E:Rows("boss_kill_owned")) do
     if keys[row.characterKey] and row.instanceMapId and row.encounterId and type(row.lastKillAt) == "string" then
@@ -460,6 +453,10 @@ local function raids(s)
       if not kills[id] or row.lastKillAt > kills[id].lastKillAt then kills[id] = row end
     end
   end
+  return kills, hasHistory
+end
+
+function U.CountTrackedDungeons(data, kills)
   local cleared, tracked = 0, 0
   for _, instance in ipairs(data.instances) do
     if instance.tracked then
@@ -471,6 +468,18 @@ local function raids(s)
       if complete then cleared = cleared + 1 end
     end
   end
+  return cleared, tracked
+end
+
+-- The shipped player agreement gates instances; personal kills never change that public catalog.
+local function raids(s)
+  local data = E.InstanceData or { instances = {}, asOf = "unknown" }
+  local now = date("!%Y-%m-%dT%H:%M:%SZ", time())
+  local keys = {}
+  for _, key in ipairs(s.keys) do keys[key] = true end
+  local items, listed, dropStatus = {}, {}, nil
+  local kills, hasHistory = U.DungeonKillHistory(keys)
+  local cleared, tracked = U.CountTrackedDungeons(data, kills)
   if tracked > 0 then
     items[#items + 1] = { name = "Dungeon progress", color = COLORS.accent,
       detail = hasHistory and (cleared .. "/" .. tracked .. " tracked dungeons") or "No boss history recorded",
@@ -655,7 +664,7 @@ end
 -- One heading per chain the tracker read, closed, with a bar of this character's quests done of its total, from the
 -- game's list of completed quests; under it each quest, its title asked for when drawn. A chain the tracker cut at its
 -- quest limit is never counted complete.
-local function quests(s)
+local function questChains(s)
   local C, me = E.Completion, s.keys[1]
   local completed = C and C.CompletedQuests and C.CompletedQuests() or {}
   -- quest id -> the chains holding it, so each key's completed quests are walked once, not once per chain.
@@ -702,6 +711,122 @@ local function quests(s)
     .. percent(complete, #heads), s), nil, complete, #heads
 end
 
+local function liveQuest(method, ...)
+  local api = C_QuestLog and C_QuestLog[method]
+  if type(api) ~= "function" then return nil end
+  local ok, value = pcall(api, ...)
+  if ok then return E.Readable(value) end
+end
+
+local function zoneQuests(s)
+  local catalog = type(EverlootQuestCatalog) == "table" and EverlootQuestCatalog.schema == 1 and EverlootQuestCatalog
+  local zones, seen, done, total, localTotal = {}, {}, 0, 0, 0
+  local completed = liveQuest("GetAllCompletedQuestIDs")
+  local finished, playerSide = {}, nil
+  if type(completed) == "table" then for _, id in ipairs(completed) do finished[id] = true end end
+  local identity = EverlootDB and EverlootDB.roster and EverlootDB.roster[s.keys[1]]
+  if identity and type(identity.faction) == "string" then playerSide = identity.faction:lower() end
+  if not playerSide and type(UnitFactionGroup) == "function" then
+    local ok, faction = pcall(UnitFactionGroup, "player")
+    faction = ok and E.Readable(faction)
+    if type(faction) == "string" then playerSide = faction:lower() end
+  end
+
+  local function add(zoneKey, zoneName, q, personal)
+    if q.side and q.side ~= "both" and playerSide and q.side ~= playerSide then return end
+    local zone = zones[zoneKey]
+    if not zone then zone = { name = zoneName, key = zoneKey, npcs = {} }; zones[zoneKey] = zone end
+    local key = q.npcId or 0
+    local npc = zone.npcs[key]
+    if not npc then
+      npc = { name = q.npc or (q.npcId and ("NPC " .. q.npcId) or "Giver unknown"), key = key, quests = {}, seen = {} }
+      zone.npcs[key] = npc
+    elseif q.npc then npc.name = q.npc end
+    if npc.seen[q.id] then return end
+    npc.seen[q.id] = true
+    local completedQuest = finished[q.id] or liveQuest("IsQuestFlaggedCompleted", q.id)
+    if type(completedQuest) ~= "boolean" and type(completed) == "table" then completedQuest = false end
+    if not seen[q.id] then
+      total = total + 1
+      if completedQuest then done = done + 1 end
+      if personal then localTotal = localTotal + 1 end
+      seen[q.id] = true
+    end
+    local onQuest = completedQuest ~= true and liveQuest("IsOnQuest", q.id) == true
+    local state = completedQuest == true and "Completed" or onQuest and "In log" or
+      completedQuest == false and "Incomplete" or "Status unknown"
+    npc.quests[#npc.quests + 1] = { questId = q.id, name = q.title, fixedTitle = true, depth = 2, done = completedQuest,
+      detail = (q.level and ("Lv " .. q.level .. "   ·   ") or "") .. state,
+      tip = personal and "Recorded on this install." or "Confirmed by Everloot community reports." }
+  end
+
+  local names = {}
+  for _, zone in ipairs(catalog and catalog.zones or {}) do
+    names[zone.name] = zone.id
+    for _, q in ipairs(zone.quests) do add(zone.id, zone.name, q, false) end
+  end
+  local function plain(str) return str:gsub("|", "||") end
+  local offers = EverlootDB and EverlootDB.questOffers
+  for _, q in pairs(offers and offers.rows or {}) do
+    local zoneName = plain(q.zone)
+    names[zoneName] = q.mapId
+    add(q.mapId, zoneName, { id = q.id, title = plain(q.title), npcId = q.npcId,
+      npc = q.npc and plain(q.npc), level = q.level, side = q.side }, true)
+  end
+  for _, q in ipairs(E:Rows("quest")) do
+    if type(q.questId) == "number" and type(q.title) == "string" and not seen[q.questId] then
+      local category = type(q.category) == "string" and plain(q.category) or "Zone unknown"
+      add(names[category] or category, category, { id = q.questId, title = plain(q.title), level = q.level,
+        npcId = q.giverNpcId, side = q.faction }, true)
+    end
+  end
+  local function ordered(entries)
+    local rows = {}
+    for _, row in pairs(entries) do rows[#rows + 1] = row end
+    table.sort(rows, function(a, b)
+      if a.name ~= b.name then return a.name < b.name end
+      return tostring(a.key) < tostring(b.key)
+    end)
+    return rows
+  end
+  local map
+  if C_Map and type(C_Map.GetBestMapForUnit) == "function" then
+    local ok, id = pcall(C_Map.GetBestMapForUnit, "player")
+    if ok then map = E.Readable(id) end
+  end
+  local items = {}
+  local orderedZones = ordered(zones)
+  for i, zone in ipairs(orderedZones) do
+    if zone.key == map then
+      table.remove(orderedZones, i)
+      table.insert(orderedZones, 1, zone)
+      break
+    end
+  end
+  for _, zone in ipairs(orderedZones) do
+    items[#items + 1] = { name = zone.name, key = "quest-zone:" .. zone.key, heading = true, depth = 0,
+      open = zone.key == map, progress = true }
+    for _, npc in ipairs(ordered(zone.npcs)) do
+      items[#items + 1] = { name = npc.name, key = "quest-giver:" .. zone.key .. ":" .. npc.key,
+        heading = true, depth = 1, open = false, progress = true }
+      table.sort(npc.quests, function(a, b) return a.name == b.name and a.questId < b.questId or a.name < b.name end)
+      for _, q in ipairs(npc.quests) do items[#items + 1] = q end
+    end
+  end
+  local summary = total > 0 and (done .. " / " .. total .. " tracked quests done") or "No zone quests tracked yet"
+  local hint = "Quest availability depends on your faction, quest chain and requirements."
+  if not catalog then hint = "Showing quests recorded on this install. Everloot Desktop supplies community-confirmed zones and givers." end
+  if catalog and catalog.asOf then hint = hint .. " Website snapshot " .. catalog.asOf:sub(1, 10) .. "." end
+  if catalog and localTotal > 0 then hint = hint .. " Includes " .. localTotal .. " quests recorded on this install." end
+  return items, live(summary, s), hint, done, total
+end
+
+local function quests(s)
+  local items, summary, hint, done, total = zoneQuests(s)
+  if total > 0 then return items, summary, hint, done, total end
+  return questChains(s)
+end
+
 local READ = { achievements = achievements, reputation = reputation, titles = titles, raids = raids, quests = quests,
   mounts = mounts, pets = pets, toys = toys, flights = flights }
 local EMPTY = { quests = NO_CHAINS, mounts = NO_MOUNTS, pets = NO_PETS, toys = NO_TOYS, flights = NO_FLIGHTS }
@@ -725,6 +850,7 @@ local function count(items)
         local tally = h.done_ .. " / " .. h.total .. percent(h.done_, h.total)
         h.item.detail = (h.item.detail ~= "" and h.item.detail and (h.item.detail .. " · ") or "") .. tally
         h.item.left = h.total - h.done_
+        if h.item.progress then h.item.bar = { 0, h.total, h.done_ } end
       end
     end
   end
@@ -822,7 +948,7 @@ local function draw(row, item)
     row.icon:Hide()
   end
   local nameX = x + 16 + (item.icon and 20 or 0)
-  if item.questId then item.name = questTitle(item.questId) end
+  if item.questId and not item.fixedTitle then item.name = questTitle(item.questId) end
   row.name:SetPoint("LEFT", nameX, 0)
   row.name:SetWidth(NAME_END - nameX)
   row.name:SetText(item.name)
@@ -880,6 +1006,11 @@ function refresh(f)
   for _, s in ipairs(SECTIONS) do lit(c.sections[s[1]], s[1] == c.section) end
   for _, s in ipairs(SCOPES) do lit(c.scopes[s[1]], s[1] == c.scope) end
   c.missingOnly:SetText(c.missing and "Show all" or "Missing only")
+  if c.section == "quests" then
+    c.questModeButton:SetText((c.questMode == "chains" or (not c.questMode and not EverlootQuestCatalog and not EverlootDB.questOffers and #E:Rows("quest") == 0))
+      and "Browse zones" or "Browse chains")
+    c.questModeButton:Show()
+  else c.questModeButton:Hide() end
   local ok, key = pcall(E.CharacterKey)
   local items, summary, tip, empty = {}, "", nil, NO_KEY
   if ok and key then
@@ -891,9 +1022,14 @@ function refresh(f)
       local areaKey = c.scope .. ":" .. key
       local areas = c.areas[areaKey] or {}
       c.areas[areaKey] = areas
-      local all, said, hint, g, t = READ[c.section](scopeFor(c.scope, key), areas)
+      local reader = READ[c.section]
+      if c.section == "quests" then
+        if c.questMode == "chains" then reader = questChains
+        elseif c.questMode == "zones" then reader = zoneQuests end
+      end
+      local all, said, hint, g, t = reader(scopeFor(c.scope, key), areas)
       local done, total = tally(all, said, hint, g, t)
-      if c.section ~= "overview" then areas[c.section] = { done, total } end
+      if c.section ~= "overview" and reader ~= questChains then areas[c.section] = { done, total } end
       cache = { section = c.section, scope = c.scope, key = key, items = all, summary = said, tip = hint }
       c.cache, c.list = cache, nil
       -- A price file still being checked is read again each second until the check ends, while Dungeons & raids is open.
@@ -906,7 +1042,8 @@ function refresh(f)
       end
     end
     items, summary, tip = cache.items, cache.summary, cache.tip
-    empty = EMPTY[c.section] or NOTHING_READ
+    empty = c.section == "quests" and (c.questMode == "zones" or EverlootQuestCatalog) and
+      "Visit quest givers or sync Everloot Desktop to add quests here." or EMPTY[c.section] or NOTHING_READ
     if #items > 0 then
       c.list = c.list or visible(items, c.open, c.missing)
       items = c.list
@@ -974,6 +1111,11 @@ local function build(f, parent)
     c.missing, c.rows.offset, c.soft, c.list = not c.missing, 0, true, nil
   end)
   c.missingOnly:SetPoint("TOPRIGHT", 0, -8)
+  c.questModeButton = button(c.onPage, "Browse chains", 112, function()
+    c.questMode = c.questModeButton:GetText() == "Browse zones" and "zones" or "chains"
+    c.rows.offset, c.soft = 0, false
+  end)
+  c.questModeButton:SetPoint("TOPRIGHT", 0, -32)
   local right = 0
   for i = #SCOPES, 1, -1 do
     local s = SCOPES[i]

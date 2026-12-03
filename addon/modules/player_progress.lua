@@ -2,6 +2,8 @@
 local E = Everloot
 local green = { 0.612, 0.941, 0.227 }
 local bar, shown
+local P = {}
+E.PlayerProgress = P
 
 local function realmKey(realm)
   return realm:lower():gsub("’", "'"):gsub("[%s%-]+", " "):match("^%s*(.-)%s*$")
@@ -10,6 +12,21 @@ end
 local function realmId(unit)
   local guid = E.Readable(UnitGUID(unit))
   return type(guid) == "string" and guid:match("^Player%-(%d+)%-")
+end
+
+function P.Dungeons(realm, name, surname)
+  if type(realm) ~= "string" or type(name) ~= "string" or type(surname) ~= "string"
+    or realm == "" or name == "" or surname == "" then return nil, nil, "identity" end
+  local snapshot = type(EverlootProgressDB) == "table" and EverlootProgressDB[realmKey(realm)]
+  if type(snapshot) ~= "table" then return nil, nil, "feed" end
+  local catalog = E.InstanceData
+  if not catalog or snapshot.catalog ~= catalog.build .. "/" .. catalog.asOf then return nil, nil, "catalog" end
+  if type(snapshot.expiresAt) ~= "number" or snapshot.expiresAt <= time() then return nil, nil, "expired" end
+  if type(snapshot.total) ~= "number" or snapshot.total < 1 or snapshot.total > 100
+    or type(snapshot.players) ~= "table" then return nil, nil, "feed" end
+  local count = snapshot.players[name .. " " .. surname]
+  if type(count) == "number" and count >= 0 and count <= snapshot.total then return count, snapshot.total end
+  return nil, nil, "missing"
 end
 
 local function addProgress(tooltip)
@@ -22,21 +39,13 @@ local function addProgress(tooltip)
   -- CurrentRealm may have a previously read realm for this same player GUID.
   local realm = E.CurrentRealm()
   if not realm then return end
-  local snapshot = type(EverlootProgressDB) == "table" and EverlootProgressDB[realmKey(realm)]
-  local catalog = E.InstanceData
-  if type(snapshot) ~= "table" or not catalog or snapshot.catalog ~= catalog.build .. "/" .. catalog.asOf
-    or type(snapshot.expiresAt) ~= "number" or snapshot.expiresAt <= time()
-    or type(snapshot.total) ~= "number" or snapshot.total < 1 or snapshot.total > 100
-    or type(snapshot.players) ~= "table" then return end
   local name, surname = UnitName(unit, true)
-  name, surname = E.Readable(name), E.Readable(surname)
-  if type(name) ~= "string" or type(surname) ~= "string" then return end
-  local count = snapshot.players[name .. " " .. surname]
-  if type(count) ~= "number" or count < 0 or count > snapshot.total then return end
+  local count, total = P.Dungeons(realm, E.Readable(name), E.Readable(surname))
+  if count == nil then return end
   shown = true
-  tooltip:AddLine(string.format("Everloot  %d/%d dungeons", count, snapshot.total), unpack(green))
+  tooltip:AddLine(string.format("Everloot  %d/%d dungeons", count, total), unpack(green))
   if bar then
-    bar:SetMinMaxValues(0, snapshot.total)
+    bar:SetMinMaxValues(0, total)
     bar:SetValue(count)
     GameTooltip_InsertFrame(tooltip, bar)
   end

@@ -35,7 +35,7 @@ function Mark({ letters, provider }: { letters?: string; provider?: string }) {
   );
 }
 
-/** Connected (accent), not connected or not known (grey), or could not be checked (red). The words carry the state; the dot repeats it. */
+/** The dot repeats the written state. */
 type State = "connected" | "off" | "error";
 const DOT: Record<State, string> = { connected: "bg-accent", off: "bg-muted", error: "bg-danger" };
 
@@ -123,8 +123,8 @@ const Endpoint = () => <p>The address: <code className="font-mono text-fg [overf
  * no unlink, so nothing to press) and each live key, with when it was last used and Disconnect, which is the key
  * list's own Revoke. A key with the name the Desktop App's connect page gives is the "Desktop App key": a name is not
  * proof the app is installed. Claude and ChatGPT keep nothing per account, so they say so (Not tracked) rather than
- * claim a state; a key given to either shows with the other keys. With keys on but unread, the Desktop App is an error,
- * not "not connected".
+ * claim a state. A key given to either shows with the other keys. The Desktop App can still be downloaded when its
+ * account connection is disabled.
  */
 export default function Integrations({ methods, name, overview, availableLogins = [], now = Date.now() }: {
   methods: string[]; name: string; overview: AccountOverview | null; availableLogins?: (SocialProvider | "battlenet")[]; now?: number;
@@ -134,9 +134,9 @@ export default function Integrations({ methods, name, overview, availableLogins 
   const toLink = availableLogins.filter((provider) => !methods.includes(provider));
   // The name is a BattleTag only when Battle.net is the one way in; otherwise it is the name the account chose.
   const battleTag = battlenet && methods.length === 1 ? name : null;
-  // With keys on, no overview means the keys could not be read: say so, and claim nothing about the Desktop App.
-  const unread = guardOn() && !overview;
-  const live = overview?.keys?.liveKeys ?? [];
+  const keysEnabled = guardOn();
+  const unread = keysEnabled && !overview?.keys;
+  const live = keysEnabled ? overview?.keys?.liveKeys ?? [] : [];
   const desktopKeys = live.filter((k) => k.label === DESKTOP_KEY_LABEL);
   const otherKeys = live.filter((k) => k.label !== DESKTOP_KEY_LABEL);
   return (
@@ -165,7 +165,7 @@ export default function Integrations({ methods, name, overview, availableLogins 
         ) : <p className="text-muted">None.</p>}
         {toLink.length > 0 && (
           <div className="space-y-3 pt-2">
-            <p className="text-fg-2">Link another login to sign in to this same Everloot account. Your saved builds and API keys stay here.</p>
+            <p className="text-fg-2">Link another login to sign in to this same Everloot account.</p>
             <SocialSignIn providers={toLink} mode="link" />
           </div>
         )}
@@ -176,7 +176,7 @@ export default function Integrations({ methods, name, overview, availableLogins 
         <ul aria-labelledby="apps-heading" className={grid}>
           {desktopKeys.map((k) => <KeyEntry key={k.id} k={k} now={now} />)}
           {desktopKeys.length === 0 && (
-            <Entry name="Everloot Desktop App" action={(
+            <Entry name="Everloot Desktop App" action={keysEnabled ? (
               <HowTo name="the Desktop App">
                 <ol className="list-decimal space-y-1 pl-5">
                   <li><Link href="/addon#desktop" className={link}>Download the Desktop App</Link> and open it.</li>
@@ -185,8 +185,12 @@ export default function Integrations({ methods, name, overview, availableLogins 
                   <li>It gets a key named Everloot Desktop App, which then shows here with when it was last used.</li>
                 </ol>
               </HowTo>
+            ) : (
+              <Link href="/addon#desktop" className={action}>Download the Desktop App</Link>
             )}>
-              {unread ? <Status state="error">Could not check</Status> : <Status state="off">Not connected</Status>}
+              <Status state={unread ? "error" : "off"}>
+                {!keysEnabled ? "Account connection turned off" : unread ? "Connection status unavailable" : "Not connected"}
+              </Status>
               <p className="text-fg-2">Uploads after each logout and puts community prices in your tooltips.</p>
             </Entry>
           )}
@@ -210,7 +214,7 @@ export default function Integrations({ methods, name, overview, availableLogins 
             <p className="text-fg-2">Records what you see in WoW: Forever and saves it for you to upload. It does not sign in, so there is nothing to connect.</p>
           </Entry>
         </ul>
-        {unread && <p className="text-muted">Your keys could not be read right now, so apps that use one are not shown.</p>}
+        {unread && <p className="text-fg-2">Reload Settings to check apps that use account keys.</p>}
       </div>
 
       {otherKeys.length > 0 && (
@@ -222,7 +226,7 @@ export default function Integrations({ methods, name, overview, availableLogins 
           </ul>
         </div>
       )}
-      <KeysRefresh />
+      {keysEnabled && <KeysRefresh />}
     </>
   );
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "@/components/Link";
-import { Badge, Card } from "@/components/ui";
+import { Badge, Card, Disclosure } from "@/components/ui";
 import DungeonsAndRaids from "@/components/progress/DungeonsAndRaids";
 import type { DungeonsAndRaidsData } from "@/lib/dungeon-clears";
 import { ARMORY_BOARDS, metricValue, readLine } from "@/lib/armory";
@@ -60,11 +60,11 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
     ...(lastRead ? [["Last read", <time key="read" dateTime={lastRead} title={readLine(lastRead)}>{timeAgo(Date.parse(lastRead), now)}</time>] as [string, ReactNode]] : []),
   ];
   if (items.length === 0) return null;
-  // What the numbers are, said on the page and not only on hover (phones never hover); only for the numbers shown.
   const made = [computed?.itemLevel && "Ranked item level", computed?.gearScore && "Gear Score"].filter(Boolean);
   const notes = [
     made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "are" : "is"} computed on this page from the game files' item levels, as Blizzard's armory no longer sends them: computed from ${computed!.slots} of 17 slots, leaving out items with no known level; not ranked until a read stores them.` : null,
     withheld ? `Item levels are known for ${computed!.slots} of 17 slots: Ranked item level and Gear Score need at least ${MIN_KNOWN_SLOTS}, as Blizzard's armory no longer sends item levels and the game files lack some items.` : null,
+    c.itemLevel !== null && !computed?.itemLevel ? "Everloot averages 17 slots. An empty slot counts as 0 and a two-handed weapon fills both hands." : null,
     c.itemLevel !== null && c.averageItemLevel !== null ? "Ranked item level uses Everloot's 17-slot formula; Blizzard's average item level counts what Blizzard counts." : null,
     c.gearScore !== null ? "Gear Score is Everloot's weighted item level, not the GearScore addon's number." : null,
     // The two read the same 17 levels, so close levels round to the same number: said, so two equal tiles do not read as a bug.
@@ -72,10 +72,15 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
   ].filter((n): n is string => n !== null);
   // Counts in mono with tabular figures; the read age is words ("3 days ago"), so it is sans (docs/design/direction.md).
   return (<>
-    <dl data-character-facts aria-label="At a glance" className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-card border border-line bg-panel px-4 py-3 sm:grid-cols-3 lg:grid-cols-6">
+    <dl data-character-facts aria-label="At a glance" className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-6">
       {items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-meta text-muted" {...(DT_TITLE[label] ? { title: DT_TITLE[label] } : {})}>{label}</dt><dd className={`${label === "Last read" ? "" : "font-mono tabular-nums "}text-lg text-fg`}>{value}</dd></div>)}
     </dl>
-    {notes.length > 0 && <p data-facts-note className="text-meta text-muted">{notes.join(" ")}</p>}
+    {made.length > 0 && <p className="text-meta text-fg-2">{made.join(" and ")} {made.length > 1 ? "use" : "uses"} item levels from the game files. Rankings use stored armory reads.</p>}
+    {notes.length > 0 && <Disclosure summary="How gear metrics are calculated" as="h2">
+      <div data-facts-note className="space-y-2 text-meta text-fg-2">
+        {notes.map((note) => <p key={note}>{note}</p>)}
+      </div>
+    </Disclosure>}
   </>);
 }
 
@@ -117,7 +122,7 @@ export function CharacterOverview({ character: c }: { character: ArmoryCharacter
         </ul>
       </section>}
       {professions.length > 0 && <section aria-labelledby="armory-overview-professions" className="min-w-0 space-y-3">
-        <h2 id="armory-overview-professions" className="text-h2 text-fg">Professions</h2>
+        <h2 id="armory-overview-professions" className="scroll-mt-24 text-h2 text-fg">Professions</h2>
         <ProfessionList rows={professions} grid />
       </section>}
     </div>

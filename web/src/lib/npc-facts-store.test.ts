@@ -10,7 +10,7 @@ const sight = (installId: string, npcId: number, name: string, extra: Record<str
   ({ kind: "npc_sighting", installId, npcId, name, mapId: 1429, x: 40, y: 60, positionKind: "npc", level: 5, reaction: "hostile", creatureType: "Beast", rank: "normal", capturedAt: AS_OF, ...extra });
 // One NPC with every fact agreed, one two installs named (a candidate and a drop name), one with nothing agreed.
 const world = worldFactsFromRecords([
-  ...["a", "b", "c"].map((i) => sight(i, 7, "Hogger")),
+  ...["a", "b", "c"].map((i) => sight(i, 7, "Hogger", { positionKind: "interaction", role: "repair" })),
   ...["a", "b"].map((i) => sight(i, 8, "Murk-Eye", { mapId: 0 })),
   sight("a", 9, "Stray"), sight("b", 9, "Other"),
 ]);
@@ -37,9 +37,11 @@ test("the file reads back as the agreed table, in the order first seen, with emp
   // The NPC with nothing agreed keeps only its zone and its leading name's one reporter (a zone 0 is still written).
   expect(file.npcs.find((n) => n.npcId === 9)).toEqual({ npcId: 9, zone: 1429, nameReporters: 1 });
   expect(file.npcs.find((n) => n.npcId === 8)).toMatchObject({ zone: 0, nameReporters: 2 });
+  expect(file.npcs.find((n) => n.npcId === 7)?.roles).toEqual(["repair"]);
   const read = parseNpcFacts(JSON.stringify(file));
   expect(read?.dataAsOf).toBe(AS_OF);
   expect([...read!.npcs]).toEqual([...agreedNpcFacts(world)]);
+  expect(parseNpcFacts(JSON.stringify({ ...file, revision: "npc-facts-3", npcs: [{ npcId: 7 }] }))?.npcs.get(7)?.roles).toEqual([]);
 });
 
 test("anything else is not the file", () => {
@@ -51,6 +53,16 @@ test("anything else is not the file", () => {
   expect(parseNpcFacts(JSON.stringify({ ...file, npcs: [{ npcId: 7, rank: "legend" }] }))).toBeNull();
   expect(parseNpcFacts(JSON.stringify({ ...file, npcs: [{ npcId: 7, pins: [{ mapId: 1, x: 1 }] }] }))).toBeNull();
   expect(parseNpcFacts(JSON.stringify({ ...file, npcs: [{ npcId: 7, pinDates: [[1]] }] }))).toBeNull();
+});
+
+test("a pin's latest report is dated in UTC even when an upload includes a time-zone offset", () => {
+  const world = worldFactsFromRecords([
+    sight("one", 7, "Hogger", { capturedAt: "2026-12-02T01:00:00+10:00" }),
+    sight("two", 7, "Hogger", { capturedAt: "2026-12-01T23:15:00Z" }),
+    sight("three", 7, "Hogger", { capturedAt: "2026-12-01T20:05:00Z" }),
+  ]);
+  const file = buildNpcFacts({ ...set, world });
+  expect(parseNpcFacts(JSON.stringify(file))?.npcs.get(7)?.pinDates).toEqual([[1429, "2026-12-01"]]);
 });
 
 test("the job writes the file stamped with the snapshot and revision, builds nothing while the stamp is current, and rewrites on a new snapshot", async () => {

@@ -213,6 +213,7 @@ H.Start = start
 
 def upload_records(with_history):
     w = world()
+    w.execute('EverlootDB.eventEpoch, EverlootDB.nextEvent = "fixture-scan-epoch", 0')
     if not with_history:
         w.execute("Everloot.CraftingHistory = nil")
     w.execute("""

@@ -14,7 +14,7 @@ export const armoryHeading = (fetchedAt: string) => `From Blizzard's API, ${day(
  * with its source and the time of the read, and credited once with the newest read. Only the parts the
  * caller allows reach the markup (shownCharacter).
  */
-export function ArmoryPart({ armory, tips }: { armory: CharacterArmory; tips: Map<number, ItemTip> }) {
+export function ArmoryPart({ armory, tips, planLink }: { armory: CharacterArmory; tips: Map<number, ItemTip>; planLink?: (name: string) => string | undefined }) {
   const c = shownCharacter(armory.character, armory.shown);
   const numbers = [
     ...(c.itemLevel !== null ? [{ label: "Item level", value: metricValue("item-level", c.itemLevel), numeric: true }] : []),
@@ -33,7 +33,7 @@ export function ArmoryPart({ armory, tips }: { armory: CharacterArmory; tips: Ma
         <ArmoryCredit at={newest(readTimes(c))} />
       </div>
       {armory.shown.gear && <Equipment character={c} tips={tips} />}
-      <div className="space-y-8"><ProfileDetailsView character={c} /></div>
+      <div className="space-y-8"><ProfileDetailsView character={c} planLink={planLink} /></div>
     </section>
   );
 }

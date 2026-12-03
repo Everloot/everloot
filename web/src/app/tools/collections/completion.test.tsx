@@ -48,22 +48,34 @@ beforeEach(() => {
   store.loadState.mockReset().mockResolvedValue({ grants: [grant], suppressions: [] });
 });
 
-test("with no install the overview is the agreed lists with nothing counted as done", async () => {
+test("with no install the overview links to the agreed catalog without indicating character progress", async () => {
   const html = await render({});
-  expect(html).toContain("Enter an install id");
-  expect(html).toContain("Total complete");
-  // One achievement, one faction, one title and one chain are agreed: 0 of 4, no percentage, nobody's progress.
-  expect(html).toMatch(/aria-label="Total complete" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0"/);
-  expect(html).not.toMatch(/ · \d+%/);
+  expect(html).toContain("Look up your progress");
+  expect(html).toContain("/everloot status");
+  expect(html).toContain("ID in parentheses on the first line");
+  expect(html).toMatch(/<details><summary[^>]*>Character key \(optional\)/);
+  expect(html).toContain('href="/tools/collections?view=achievements-quests"');
+  expect(html).toContain("4 entries reported by players");
+  expect(html).not.toContain("Total complete");
+  expect(html).not.toContain('role="progressbar"');
   expect(html).not.toContain("Friendly");
   expect(html).not.toContain("Closest to done");
   expect(store.loadCorpus).not.toHaveBeenCalled();
+});
+
+test("an authorized character with collected records and no completed entries shows measured zero", async () => {
+  store.loadCompletion.mockResolvedValue({ state: rollup(records.filter((r) => r.kind !== "title_owned")), dataAsOf: null });
+  const html = await render({ install: "owner-install" });
+  expect(html).toMatch(/aria-label="Total complete" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0"/);
+  expect(html).toContain("0 of 4 · 0%");
 });
 
 test("with no collection upload yet, the gap view is the empty state", async () => {
   const html = await render({ view: "gap" });
   expect(html).toContain("No collection list yet");
   expect(html).toContain("data-empty-state");
+  expect(html).toContain('href="/tools/collections?view=mounts">Browse mounts</a>');
+  expect(html).not.toContain("Show the gap");
 });
 
 test("once collection lists exist, the gap box asks for a collection", async () => {
@@ -71,7 +83,24 @@ test("once collection lists exist, the gap box asks for a collection", async () 
     uploads: 3, dataAsOf: null,
     records: three({ kind: "collection_catalog", collection: "Mounts", itemId: 1, source: "Vendor" }),
   });
-  expect(await render({ view: "gap" })).toContain("Name a collection.");
+  const html = await render({ view: "gap" });
+  expect(html).toContain("Name a collection, such as Mounts");
+  expect(html).toContain("/everloot status");
+  expect(html).not.toContain("<pre");
+});
+
+test("a submitted gap shows the owned and missing items from that collection", async () => {
+  store.loadCorpus.mockResolvedValue({
+    uploads: 3, dataAsOf: null,
+    records: [
+      ...three({ kind: "collection_catalog", collection: "Mounts", itemId: 1, source: "Vendor" }),
+      ...three({ kind: "collection_catalog", collection: "Mounts", itemId: 2, source: "Vendor" }),
+      row("owner-install", { kind: "collection_owned", collection: "Mounts", itemId: 1 }),
+    ],
+  });
+  const html = await render({ collection: "Mounts", install: "owner-install" });
+  expect(html).toContain("Owned: 1");
+  expect(html).toContain("Missing: 2");
 });
 
 test("an install that uploaded no completion data gets an honest empty state, not zeros", async () => {
@@ -81,6 +110,7 @@ test("an install that uploaded no completion data gets an honest empty state, no
   expect(html).toContain("/everloot completion on");
   expect(html).not.toContain('role="progressbar"');
   expect(html).not.toContain("Name a collection.");
+  expect(html).toContain("4 entries reported by players");
 });
 
 test("a character shows what is done and what is closest to done", async () => {
@@ -105,7 +135,14 @@ test("a character shows what is done and what is closest to done", async () => {
 });
 
 test("a character key that is not in the upload is named, and the collection box still works", async () => {
-  expect(await render({ install: "owner-install", character: "ffffffff" })).toContain("No character ffffffff");
+  store.loadCompletion.mockResolvedValue({ state: rollup([
+    ...records,
+    mine({ kind: "title_owned", characterKey: "1234abcd", titleIds: [4] }),
+  ]), dataAsOf: null });
+  const html = await render({ install: "owner-install", character: "ffffffff" });
+  expect(html).toContain("No character ffffffff");
+  expect(html).not.toContain("1234abcd");
+  expect(html).not.toContain("0a1b2c3d");
   expect(await render({ install: "owner-install", collection: "Mounts" })).toContain("Collection gap");
 });
 
@@ -122,7 +159,12 @@ test("an unreachable store is said to be unreachable", async () => {
   store.loadCompletion.mockResolvedValue({ state: null, dataAsOf: null, unreachable: true });
   const html = await render({ install: "owner-install" });
   expect(html).not.toContain('role="progressbar"');
-  expect(html).toMatch(/unreachable|unavailable|could not/i);
+  expect(html).toContain("Completion data is unavailable");
+  expect(html).toContain("Show progress");
+  expect(html).not.toContain("entries reported by players");
+  const gap = await render({ view: "gap" });
+  expect(gap).toContain("Storage unreachable");
+  expect(gap).not.toContain("No collection list yet");
 });
 
 test("two installs agreeing is not enough: the lists stay unpublished", async () => {
@@ -138,6 +180,7 @@ test("without a live grant the owner's progress is not shown", async () => {
   const html = await render({ install: "owner-install" });
   expect(html).toContain("No completion data from this install");
   expect(html).not.toContain("Friendly · 500 to go");
+  expect(html).not.toContain("Remember on this browser");
 });
 
 test("without an install the page does not read the completion rollup", async () => {
@@ -180,7 +223,9 @@ test("a category's detail view lists its rows, and each filter is a GET link", a
 
   expect(names(await detail("done"))).toEqual(["Five Quests"]);
   expect(names(await detail("missing"))).toEqual(["Ten Quests", "Twenty Quests"]);
-  expect(names(await detail("started"))).toEqual(["Ten Quests"]);
+  const started = await detail("started");
+  expect(names(started)).toEqual(["Ten Quests"]);
+  expect(started).toMatch(/<input(?=[^>]*name="show")(?=[^>]*value="started")/);
 });
 
 test("a filter with nothing in it says so and links back to all", async () => {
@@ -201,7 +246,18 @@ test("with no install a detail view lists the agreed rows without filters or sta
   expect(names(html)).toEqual(["Five Quests", "Ten Quests", "Twenty Quests"]);
   expect(html).not.toContain("show=done");
   expect(html).not.toContain("criteria");
-  expect(html).toContain("Enter an install id to see which of these a character has done.");
+  expect(html).not.toContain('role="progressbar"');
+  expect(html).toContain("All categories");
+  expect(html).toContain("Look up your progress");
+});
+
+test("an empty category is skipped in the catalog but its existing URL explains the empty list", async () => {
+  store.loadCompletion.mockResolvedValue({ state: rollup(records.filter((r) => r.kind !== "title_catalog")), dataAsOf: null });
+  expect(await render({})).not.toContain('href="/tools/collections?view=titles"');
+  const html = await render({ view: "titles", install: "owner-install", show: "done" });
+  expect(html).toContain("Nothing listed here yet.");
+  expect(html).not.toContain('role="progressbar"');
+  expect(html).not.toContain("0 of 0");
 });
 
 test("before any list is agreed there is one framed empty state and no bars", async () => {
@@ -214,6 +270,6 @@ test("before any list is agreed there is one framed empty state and no bars", as
 
 test("the remember helper is offered for a chosen character and makes no request", async () => {
   const html = await render({ install: "owner-install" });
-  expect(html).toContain("Remember this character on this browser");
-  expect(await render({})).not.toContain("Remember this character");
+  expect(html).toContain("Remember on this browser");
+  expect(await render({})).not.toContain("Remember on this browser");
 });

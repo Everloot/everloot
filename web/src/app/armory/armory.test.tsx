@@ -61,7 +61,7 @@ const broken = (): ArmoryStore => new Proxy({} as ArmoryStore, { get: () => asyn
 
 const pages = {
   hub: async (search: Record<string, string> = {}) => (await import("./page")).default({ searchParams: Promise.resolve(search) }),
-  character: async (region: string, slug: string) => (await import("./[region]/[slug]/page")).default({ params: Promise.resolve({ region, slug }) }),
+  character: async (region: string, slug: string, refresh?: string) => (await import("./[region]/[slug]/page")).default({ params: Promise.resolve({ region, slug }), searchParams: Promise.resolve({ refresh }) }),
   guild: async (region: string, slug: string) => (await import("./[region]/guilds/[slug]/page")).default({ params: Promise.resolve({ region, slug }) }),
   board: async (metric: string, search: Record<string, string> = {}) => (await import("./rankings/[metric]/page")).default({ params: Promise.resolve({ metric }), searchParams: Promise.resolve(search) }),
   hide: async (search: Record<string, string> = {}) => (await import("./hide/page")).default({ searchParams: Promise.resolve(search) }),
@@ -110,6 +110,13 @@ test("every page stays out of search engines and carries the credit line", async
 });
 
 describe("the character page", () => {
+  test("a refresh confirmation directs the player to the profile timestamp", async () => {
+    for (const refresh of ["queued", "queued-already"]) {
+      const out = await html(pages.character("eu", "velkara-duskmantle", refresh));
+      expect(out).toMatch(/role="status"[^>]*>[^<]*Check Last read/);
+    }
+  });
+
   test("shows who it is, the numbers, the ranks, the gear and the hide link", async () => {
     const out = await html(pages.character("eu", "velkara-duskmantle"));
     expect(out).toContain("Velkara Duskmantle");
@@ -149,16 +156,30 @@ describe("the character page", () => {
     expect(out).not.toContain("tied with");
   });
 
-  test("the sheet: gear around the summary above the tabs, the summary's numbers and key stats, and no Gear tab", async () => {
+  test("the sheet keeps gear around the summary, with direct section jumps before equipment", async () => {
     mem.putCharacter(armoryCharacter({ details: { revision: 1, statistics: { asOf: "2026-11-09T10:00:00.000Z", rows: [
       { label: "Health", value: 4512, percent: false }, { label: "Agility", value: 412, percent: false }, { label: "Fire resistance", value: 15, percent: false },
     ] } } }));
     const out = await html(pages.character("eu", "velkara-duskmantle"));
     const at = (s: string) => out.indexOf(s);
-    // Left column, the summary in the model's place, right column, weapons, then the tabs.
+    const navigation = at('<nav aria-label="Character sections"');
+    const shortcuts = out.slice(navigation, out.indexOf('</nav>', navigation));
+    expect(shortcuts).toContain('href="#armory-gear"');
+    expect(shortcuts).toContain('href="#character-details"');
+    expect(shortcuts).toContain('href="#progress"');
+    expect(shortcuts).not.toContain('href="#armory-overview-professions"');
+    expect(at('data-character-facts')).toBeLessThan(navigation);
+    expect(navigation).toBeLessThan(at('id="armory-gear"'));
+    // The controls and their anchors follow the equipment. The default panel cannot push the gear further down.
+    expect(at('id="armory-gear"')).toBeLessThan(at('id="character-details"'));
+    expect(out).toMatch(/<section id="character-details"[^>]*aria-label="Character details"[^>]*tabindex="-1"/);
+    const detailAnchors = out.slice(at('id="character-details"'), at('role="tablist"'));
+    for (const tab of ["talents", "stats", "pvp", "achievements", "reputations", "quests", "history", "progress"]) {
+      expect(detailAnchors).toContain(`id="${tab}"`);
+    }
+    // Left column, the summary in the model's place, right column, then weapons.
     expect(at('data-equipment-slot="WRIST"')).toBeLessThan(at("data-sheet-summary"));
     expect(at("data-sheet-summary")).toBeLessThan(at('data-equipment-slot="HANDS"'));
-    expect(at('data-equipment-slot="RANGED"')).toBeLessThan(at('role="tablist"'));
     const summary = out.slice(at("data-sheet-summary"), at('data-equipment-slot="HANDS"'));
     // The item level, Gear Score and ranks moved up to the facts strip and the rank badges; the summary keeps the rest.
     for (const text of ["Blizzard&#x27;s average item level", "58", "4,512", "412"]) expect(summary).toContain(text);
@@ -214,7 +235,7 @@ describe("the character page", () => {
     test("a facts strip under the header: item level, Gear Score, kills, achievements, quests and how long ago it was read", async () => {
       mem.putCharacter(detailed());
       const out = await html(pages.character("eu", "velkara-duskmantle"));
-      const strip = out.slice(out.indexOf("data-character-facts"), out.indexOf("data-paper-doll"));
+      const strip = out.slice(out.indexOf("data-character-facts"), out.indexOf("</dl>", out.indexOf("data-character-facts")));
       expect(out.indexOf("data-character-facts")).toBeGreaterThan(-1);
       // The text between the tags of each <dd>, read rather than stripped.
       const textOf = (markup: string) => [...`>${markup}<`.matchAll(/>([^<]*)</g)].map((t) => t[1]).join("");
@@ -227,11 +248,13 @@ describe("the character page", () => {
       expect(strip).toContain('title="Read Nov 9, 2026, 10:00 UTC"');
     });
 
-    test("a visible line under the facts says what the item levels and Gear Score are, for phones that never hover", async () => {
+    test("a closed disclosure under the facts explains the item levels and Gear Score without hover", async () => {
       mem.putCharacter(armoryCharacter({ averageItemLevel: 58 }));
       const out = await html(pages.character("eu", "velkara-duskmantle"));
-      const note = out.slice(out.indexOf("data-facts-note"), out.indexOf("data-paper-doll"));
+      const note = out.match(/<details[^>]*>(?:(?!<details)[\s\S])*?How gear metrics are calculated[\s\S]*?<\/details>/)?.[0];
       expect(out.indexOf("data-facts-note")).toBeGreaterThan(out.indexOf("data-character-facts"));
+      expect(note).toBeDefined();
+      expect(note?.slice(0, note.indexOf(">"))).not.toMatch(/\sopen(?:\s|=|$)/);
       expect(note).toContain("Ranked item level uses Everloot&#x27;s 17-slot formula; Blizzard&#x27;s average item level counts what Blizzard counts.");
       expect(note).toContain("Gear Score is Everloot&#x27;s weighted item level, not the GearScore addon&#x27;s number.");
       mem.putCharacter(armoryCharacter({ gearScore: null, averageItemLevel: null }));
@@ -267,6 +290,7 @@ describe("the character page", () => {
       expect(cards).toEqual([["Marksmanship", "fg"], ["Beast Mastery", "fg-2"], ["Survival", "fg-2"]]);
       expect(overview).toMatch(/>31<\/span> points</);
       expect(overview).toContain('href="#talents"');
+      expect(out).toContain('href="#armory-overview-professions"');
       expect(overview).toContain("265 / 300");
       expect(overview).toMatch(/<progress[^>]*value="265" max="300"/);
       // The Talents tab is still the one that opens (the default tab waits on an owner decision).

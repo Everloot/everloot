@@ -1,8 +1,15 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
-import { DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
+import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
+import { ahHref } from "../app/tools/auctions/browse";
 import { itemsHref } from "./items";
+
+test("character-linked profession guides always bypass the public cache", () => {
+  const guide = "https://everloot.app/tools/professions/leatherworking";
+  expect(edgeCacheable(new Request(guide))).toBe(true);
+  expect(edgeCacheable(new Request(`${guide}?character=2b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e22`))).toBe(false);
+});
 
 const page = (headers: Record<string, string>, status = 200) => new Response("<html></html>", { status, headers });
 const VERSIONS = { template: "t1", data: "d1", knowledge: "k1", addon: "a1" };
@@ -148,6 +155,70 @@ test("every parameter the item lists' own links write survives the key", () => {
   expect([...kept.keys()].sort()).toEqual(["__edge_version", "class", "level", "role", "sort"]);
 });
 
+test("every parameter the auction pages' own links write survives the key, and a parameter no page reads does not split it", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  // ahHref only reads the slugs of the category objects.
+  const href = ahHref("/tools/auctions", {
+    q: "sword", house: "Horde", region: "us", ruleset: "pvp",
+    cls: { slug: "weapons" } as never, sub: { slug: "one-handed-swords" } as never, slot: "chest",
+    quality: "epic", lvl: { min: 10, max: 20 }, moved: true, sort: { key: "market", desc: true }, page: 2,
+  });
+  const written = [...new URL(href, "https://everloot.app").searchParams.keys()];
+  expect(written.length).toBeGreaterThan(10);
+  for (const k of written) expect(AUCTION_PARAMS.has(k), k).toBe(true);
+  const kept = new URL(edgeCacheKey(new Request(new URL(href, "https://everloot.app")), "v1").url).searchParams;
+  expect([...kept.keys()].sort()).toEqual([...written, "__edge_version"].sort());
+  // A scraper's random tag, a campaign's ref or a cache buster never mints a separate entry.
+  expect(key("https://everloot.app/tools/auctions?house=horde&junk=1&ref=x&cb=2")).toBe(key("https://everloot.app/tools/auctions?house=horde"));
+  expect(key("https://everloot.app/tools/auctions/forever/2589?utm_source=x&x=1")).toBe(key("https://everloot.app/tools/auctions/forever/2589"));
+  // A realm item page reads the house (the page's House switch and the "Back to … prices" link), so its page number is
+  // no part of the page but its house is: a Horde link never serves the Alliance price.
+  expect(key("https://everloot.app/tools/auctions/forever/2589?page=2&house=horde")).toBe(key("https://everloot.app/tools/auctions/forever/2589?house=horde"));
+  expect(key("https://everloot.app/tools/auctions/forever/2589?house=horde")).not.toBe(key("https://everloot.app/tools/auctions/forever/2589?house=alliance"));
+  // The changes view reads only the house, so its page number is no part of the page.
+  expect(key("https://everloot.app/tools/auctions/forever/changes?house=horde&page=2")).toBe(key("https://everloot.app/tools/auctions/forever/changes?house=horde"));
+  // Meaningful values stay apart.
+  expect(key("https://everloot.app/tools/auctions?house=horde")).not.toBe(key("https://everloot.app/tools/auctions?house=alliance"));
+});
+
+test("a realm item page keys on the house; the cross-realm item page ignores it", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const realmItem = (q = "") => `https://everloot.app/tools/auctions/forever/2589${q}`;
+  // The page leads with one house's price and its "Back to … prices" link carries the requested house: each house is
+  // its own cached page, and a URL with no house is a third.
+  const horde = key(realmItem("?house=horde"));
+  const alliance = key(realmItem("?house=alliance"));
+  const plain = key(realmItem());
+  expect(horde).not.toBe(alliance);
+  expect(horde).not.toBe(plain);
+  expect(alliance).not.toBe(plain);
+  // The cross-realm page (/tools/auctions/item/<id>) reads no query, so a house never splits its key.
+  expect(key("https://everloot.app/tools/auctions/item/2589?house=horde")).toBe(key("https://everloot.app/tools/auctions/item/2589"));
+  expect(key("https://everloot.app/tools/auctions/item/2589?house=alliance")).toBe(key("https://everloot.app/tools/auctions/item/2589"));
+});
+
+test("the legacy browse redirect keys on the realm and item it reads; a plain browse URL is unchanged", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  // /tools/auctions?realm=…&item=… redirects, so it must not be served the cached all-realms browse page.
+  expect(key("https://everloot.app/tools/auctions?realm=forever&item=2589")).not.toBe(key("https://everloot.app/tools/auctions"));
+  expect(key("https://everloot.app/tools/auctions?realm=forever&item=2589")).not.toBe(key("https://everloot.app/tools/auctions?realm=forever"));
+  // A browse URL without them is unchanged, and the redirect's own tracking tags still drop.
+  expect(key("https://everloot.app/tools/auctions?house=horde")).toBe("https://everloot.app/tools/auctions?house=horde&__edge_version=v1");
+  expect(key("https://everloot.app/tools/auctions?realm=forever&item=2589&utm_source=x")).toBe(key("https://everloot.app/tools/auctions?realm=forever&item=2589"));
+});
+
+test("the market price answer does not change with the order of items or the case of house, so those share a key", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  expect(key("https://everloot.app/api/market/prices?realm=Forever&items=2,1")).toBe(key("https://everloot.app/api/market/prices?realm=Forever&items=1,2"));
+  expect(key("https://everloot.app/api/market/prices?realm=Forever&house=Horde")).toBe(key("https://everloot.app/api/market/prices?realm=Forever&house=horde"));
+  // A repeated id selects the same rows once.
+  expect(key("https://everloot.app/api/market/prices?realm=Forever&items=1,1")).toBe(key("https://everloot.app/api/market/prices?realm=Forever&items=1"));
+  // The realm is echoed as asked when it is unknown, so its spelling stays part of the key.
+  expect(key("https://everloot.app/api/market/prices?realm=Forever")).not.toBe(key("https://everloot.app/api/market/prices?realm=forever"));
+  // Other queries keep their order and are not normalised.
+  expect(key("https://everloot.app/api/ahledger/forever.pvp.horde.us?items=2,1")).toBe("https://everloot.app/api/ahledger/forever.pvp.horde.us?items=2%2C1&__edge_version=v1");
+});
+
 test("router (RSC) requests bypass the shared cache, so they never share a key with the HTML", () => {
   const u = "https://everloot.app/database/items/weapons";
   for (const h of ["RSC", "Next-Router-State-Tree", "Next-Router-Prefetch", "Next-Router-Segment-Prefetch", "Next-Url"]) {
@@ -210,12 +281,13 @@ test("a second request is a HIT without rendering; an unrelated deploy keeps it 
   expect(store.entries.size).toBe(2);
 });
 
-test("a request with a session bypasses the cache even on a public route, and stores nothing", async () => {
+test("a route that reads the session keeps its cookie, bypasses the cache and stores nothing", async () => {
   const store = fakeStore();
   const ctx = fakeContext();
   let rendered = 0;
   const handler = async () => { rendered++; return cachedPage("<html>public</html>"); };
-  const withCookie = () => new Request("https://everloot.app/database", { headers: { cookie: "evl_session=abc" } });
+  // /home reads the visitor's session cookie, so it never drops it; a protected catalog page does (its own test).
+  const withCookie = () => new Request("https://everloot.app/home", { headers: { cookie: "evl_session=abc" } });
   await cachedResponse(withCookie(), VERSIONS, handler, store, ctx);
   await Promise.all(ctx.waits);
   await cachedResponse(withCookie(), VERSIONS, handler, store, ctx);
@@ -427,11 +499,43 @@ test.each(["/card/item/2589", "/card/spell/10", "/card/vendor/3934", "/database/
   expect([...store.entries.keys()]).toEqual([`https://everloot.app${cardPath}?__edge_version=${version(cardPath)}`]);
 });
 
-test.each(["/card/spell", "/card/vendor", "/database/card/spell"])("only the exact %s card path drops credentials", (type) => {
+test("a catalog page with a session cookie is rendered once and its anonymous twin reads that copy", async () => {
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const seen: (string | null)[] = [];
+  let rendered = 0;
+  const handler = async (r: Request) => {
+    rendered++;
+    seen.push(r.headers.get("cookie") ?? r.headers.get("authorization"));
+    return new Response("<html>Worn Shortsword</html>", { headers: { "content-type": "text/html", "cdn-cache-control": "max-age=3600", "cache-control": "private, no-cache" } });
+  };
+  const signedIn = () => new Request("https://everloot.app/database/items?slot=head", { headers: { cookie: "__Secure-everloot.session_token=abc; cf_clearance=x" } });
+  const first = await cachedResponse(signedIn(), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  const second = await cachedResponse(signedIn(), VERSIONS, handler, store, ctx);
+  expect(rendered).toBe(1);
+  expect(seen).toEqual([null]);
+  expect(await first.text()).toBe("<html>Worn Shortsword</html>");
+  expect(second.headers.get("x-everloot-edge-cache")).toBe("HIT");
+  expect(second.headers.get("cache-control")).toBe("private, no-cache");
+  expect(store.entries.size).toBe(1);
+});
+
+test.each(["/card/spell", "/card/vendor"])("only the exact %s card path drops credentials", (type) => {
   for (const path of [`${type}/10/extra`, `${type}/010`, `${type}/10/`, `${type}-private/10`, `${type}/me`, "/card/unknown/10", "/cards/item/10"]) {
     const req = new Request(`https://everloot.app${path}`, { headers: { cookie: "session=private", authorization: "Bearer private" } });
     expect(withoutCredentials(req)).toBe(req);
     expect(edgeCacheable(req)).toBe(false);
+  }
+});
+
+test("the database tree is public, so every path under it drops credentials, a legacy card spelling included", () => {
+  for (const path of ["/database/card/spell/10", "/database/card/spell/10/extra", "/database/card/spell/010"]) {
+    const req = new Request(`https://everloot.app${path}`, { headers: { cookie: "session=private", authorization: "Bearer private" } });
+    const prepared = withoutCredentials(req);
+    expect(prepared.headers.has("cookie"), path).toBe(false);
+    expect(prepared.headers.has("authorization"), path).toBe(false);
+    expect(edgeCacheable(prepared), path).toBe(true);
   }
 });
 
@@ -450,13 +554,44 @@ test("an approved screenshot's file drops credentials, so signed-in visitors sha
   }
 });
 
-test("only the card route drops credentials: a page, a card spelled another way or a POST keeps them and bypasses the cache", () => {
+test("a public catalog page drops credentials, so a signed-in visitor or one Cloudflare cleared reads the shared copy", () => {
+  const cookie = { cookie: "__Secure-everloot.session_token=abc; cf_clearance=x" };
+  for (const url of [
+    "https://everloot.app/database", "https://everloot.app/database/items", "https://everloot.app/database/items/2589",
+    "https://everloot.app/database/npcs/448", "https://everloot.app/census", "https://everloot.app/map", "https://everloot.app/map/kalimdor",
+    "https://everloot.app/changes", "https://everloot.app/search", "https://everloot.app/search/suggest?q=thrall",
+    "https://everloot.app/tools/professions/alchemy", "https://everloot.app/tools/bags", "https://everloot.app/tools/disenchanting",
+    "https://everloot.app/tools/farming-routes",
+  ]) {
+    const req = new Request(url, { headers: cookie });
+    const prepared = withoutCredentials(req);
+    expect(prepared.headers.has("cookie"), url).toBe(false);
+    expect(prepared.url, url).toBe(req.url);
+    expect(edgeCacheable(prepared), url).toBe(true);
+  }
+});
+
+test("a route that reads a session, one install or a rate-limited lookup keeps its credentials and bypasses the cache", () => {
   const cookie = { cookie: "a=1" };
-  for (const url of ["https://everloot.app/database/items/2589", "https://everloot.app/card/item/2589/extra", "https://everloot.app/%63ard/item/2589", "https://everloot.app/card/item/02589", "https://everloot.app/database/card/item/02589", "https://everloot.app/me"]) {
+  for (const url of [
+    "https://everloot.app/me", "https://everloot.app/account", "https://everloot.app/chat", "https://everloot.app/home",
+    "https://everloot.app/search/people", "https://everloot.app/search/people?q=thrall",
+    "https://everloot.app/tools/collections", "https://everloot.app/tools/gold-ledger", "https://everloot.app/tools/alts",
+    // A protected page inside the public catalog or auction tree keeps its credentials even though its siblings drop theirs.
+    "https://everloot.app/tools/bags/value", "https://everloot.app/tools/auctions/activity",
+    "https://everloot.app/blizzard-auctions", "https://everloot.app/rankings", "https://everloot.app/players",
+    "https://everloot.app/card/item/2589/extra", "https://everloot.app/%63ard/item/2589", "https://everloot.app/card/item/02589",
+  ]) {
     const req = new Request(url, { headers: cookie });
     expect(withoutCredentials(req), url).toBe(req);
     expect(edgeCacheable(withoutCredentials(req)), url).toBe(false);
   }
+  // A protected page inside the catalog or auction tree keeps its cookie (so its handler can read it) and never
+  // reaches the shared cache (isPrivatePath refuses it by route).
+  for (const path of ["/tools/auctions/activity", "/tools/bags/value"]) {
+    expect(withoutCredentials(new Request(`https://everloot.app${path}`, { headers: cookie })).headers.get("cookie"), path).toBe("a=1");
+  }
+  // A POST is never treated as a page, even on a route whose GET drops credentials.
   const post = new Request("https://everloot.app/card/item/2589", { method: "POST", headers: cookie });
   expect(withoutCredentials(post)).toBe(post);
   const card = withoutCredentials(new Request("https://everloot.app/card/npc/448?utm_source=x", { headers: { ...cookie, accept: "application/json" } }));
@@ -472,6 +607,10 @@ test.each([
   "/tools/auctions/camwow-us1-realm-4-pvp/2589",
   "/tools/auctions/item/2589",
   "/tools/auctions/camwow-us1-realm-4-pvp/changes",
+  "/tools/auctions/report",
+  "/tools/auctions/report/2026-11-17",
+  "/tools/auctions/report/feed.xml",
+  "/tools/auctions/report/2026-11-17/card.png",
 ])("the public auction page %s drops credentials: a signed-in visitor reads the shared copy", (path) => {
   const req = new Request(`https://everloot.app${path}?house=horde`, { headers: { cookie: "__Secure-everloot.session_token=abc; cf_clearance=x", authorization: "Bearer t" } });
   const prepared = withoutCredentials(req);
@@ -484,8 +623,6 @@ test.each([
 test.each([
   // Pages that read a cookie, a session or one install's data, or are private.
   "/tools/collections", "/tools/gold-ledger", "/tools/alts", "/blizzard-auctions", "/me",
-  // The market report is not a browse, realm or item page.
-  "/tools/auctions/report", "/tools/auctions/report/2026-11-17",
   // Spellings the auction pages redirect or refuse: they keep their credentials and bypass the cache.
   "/tools/auctions/", "/tools/auctions/CamWow-US1", "/tools/auctions/realm/02589", "/tools/auctions/realm/2589/extra", "/tools/auctionsx",
   "/tools/auctions/CamWow-US1/changes", "/tools/auctions/realm/changes/extra", "/tools/auctions/report/changes",
@@ -564,13 +701,16 @@ test("HEAD preserves every cache refusal and passes the original request to the 
 });
 
 
-test("database detail pages retain analytics and session cookies and bypass shared copies", () => {
+test("a public catalog page drops an analytics-only cookie too, so a consent tag cannot bypass the shared copy", () => {
   for (const cookie of ["_ga=analytics", "cf_clearance=challenge", "evl_session=private"]) {
     const request = new Request("https://everloot.app/database/npcs/721", { headers: { cookie } });
     const prepared = withoutCredentials(request);
-    expect(prepared.headers.get("cookie")).toBe(cookie);
-    expect(edgeCacheable(prepared)).toBe(false);
+    expect(prepared.headers.has("cookie"), cookie).toBe(false);
+    expect(edgeCacheable(prepared), cookie).toBe(true);
   }
+  // The routes that read a session keep their credentials, an analytics cookie included.
+  const chat = new Request("https://everloot.app/chat", { headers: { cookie: "_ga=analytics" } });
+  expect(withoutCredentials(chat).headers.get("cookie")).toBe("_ga=analytics");
 });
 
 test("a HEAD for an Auction House page with no stored copy is answered without rendering", async () => {
@@ -641,7 +781,7 @@ test("the light HEAD says 200 only for URLs the pages' own validators accept wit
   }
 });
 
-test("a profession page keeps one copy per recipe page and filter: order and tracking tags do not split it, a cookie bypasses it", async () => {
+test("a profession page keeps one copy per recipe page and filter: order and tracking tags do not split it, a cookie shares it", async () => {
   const store = fakeStore();
   const ctx = fakeContext();
   let rendered = 0;
@@ -661,7 +801,8 @@ test("a profession page keeps one copy per recipe page and filter: order and tra
   }
   expect(rendered).toBe(4);
   const entries = store.entries.size;
-  await get("/tools/professions/alchemy?page=2&size=100&q=potion&min=1&max=75", { cookie: "everloot.session_token=abc" });
-  expect(rendered).toBe(5);
+  const withCookie = await get("/tools/professions/alchemy?page=2&size=100&q=potion&min=1&max=75", { cookie: "everloot.session_token=abc" });
+  expect(withCookie.headers.get("x-everloot-edge-cache")).toBe("HIT");
+  expect(rendered).toBe(4);
   expect(store.entries.size).toBe(entries);
 });

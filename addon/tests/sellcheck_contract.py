@@ -74,6 +74,9 @@ assert(v.level == 'thin', v.level)
 assert(text(v):find('barely beats a vendor') and text(v):find('for all 20'))
 -- With a deposit smaller than the gain, nothing is said.
 assert(#S.Verdict({ quantity = 20, total = 3000, deposit = 500, house = 'Horde', vendorUnit = 100 }).lines == 0)
+v = S.Verdict({ quantity = 20, total = 3000, deposit = 500, house = 'Horde', competitorUnit = 140 })
+assert(text(v):find('above the lowest competing ask', 1, true) and text(v):find('after the cut', 1, true)
+  and text(v):find('deposit if unsold', 1, true), 'a fresh variant comparison gives the player the posting economics')
 
 -- The player's price beats the vendor, but this house's current value after the cut does not.
 v = S.Verdict({ quantity = 1, total = 500, deposit = 10, house = 'Alliance', vendorUnit = 100, marketUnit = 104,
