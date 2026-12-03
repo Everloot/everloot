@@ -15,6 +15,13 @@ Neither adapter is verified on Forever 1.60.1 (interface 16001). Auctionator's d
 
 ## Run it
 
+**Target Range** is off until you enable it under Esc > Options > AddOns > Everloot > General, or run
+`/everloot range on`. It shows an estimated yard band below screen center for your current living enemy NPC,
+using the range checks your learned attacks provide. You may see a single bound or `Range unavailable`.
+Use `/everloot range spell <name, spell link, or ID>` for green or red range feedback on one attack, and
+`/everloot range spell clear` for distance alone. Use `/everloot range move` to drag the readout, then run it
+again to lock it. It saves only preferences and never uploads range readings.
+
 Download the zip from everloot.app/addon, or build it from the repository root:
 
     python scripts/package-addon.py

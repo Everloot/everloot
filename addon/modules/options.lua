@@ -54,6 +54,10 @@ O.ROWS = {
   { key = "players", group = "data", command = "players", label = "Player pages",
     text = "Name, realm, race, class, level and guild of characters you see, for the site's player pages. On in a new install. Sent from the upload page, or by the Desktop App while its player pages setting is on. Off deletes its rows." },
 }
+if E.TargetRange then
+  O.ROWS[#O.ROWS + 1] = { key = "targetRange", group = "general", command = "range", field = true, defaultOff = true, live = true,
+    label = "Target Range", text = "Shows the estimated distance to your target. Use /everloot range move to position it or /everloot range spell to choose an attack. Records nothing." }
+end
 -- Only in the builds that carry the pulls module (E.RUN_RECORDS in core.lua).
 if E.Pulls then
   O.ROWS[#O.ROWS + 1] = { key = "pulls", group = "data", command = "pulls", label = "Boss pulls",

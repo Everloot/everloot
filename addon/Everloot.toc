@@ -55,6 +55,7 @@ modules\auctionmarket.lua
 modules\auctiontab.lua
 modules\gph.lua
 modules\conveniences.lua
+modules\target_range.lua
 modules\options.lua
 modules\planner.lua
 modules\window.lua

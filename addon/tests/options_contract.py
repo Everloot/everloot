@@ -105,7 +105,7 @@ def fresh(api: str, saved: str = "nil", window: bool = False):
     lua.execute(api)
     lua.execute(f"EverlootDB = {saved}")
     # The TOC loads the window's file after this one; the page is built at ADDON_LOADED, once both are in.
-    for file in ["core.lua", "modules/census.lua", "modules/options.lua"] + (["modules/window.lua"] if window else []):
+    for file in ["core.lua", "modules/census.lua", "modules/target_range.lua", "modules/options.lua"] + (["modules/window.lua"] if window else []):
         lua.execute((root / file).read_text(encoding="utf-8"))
     lua.execute("Everloot.frame.onEvent(nil, 'ADDON_LOADED', 'Everloot')")
     return lua
