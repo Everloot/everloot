@@ -52,13 +52,18 @@
   <h2>Gold, auctions &amp; professions</h2>
   <div style="border:solid #68894a;border-width:0 0 0 2px;padding-left:16px">
     <h3>Gold &amp; farming</h3>
-    <p>See the gold on every character you play. The ledger shows income and spending, the Sales tab tracks auction proceeds, and the session timer measures gold per hour while you farm.</p>
+    <p>The Gold Overview shows the gold on every character you play, with a daily chart of what you earned and spent. The gold ledger lists income and spending by category and day, the Sales tab lists auction proceeds one by one or by item, and the gold per hour session timer values what you loot and sell while you farm. With the Your gold setting on, Everloot also keeps your character's lifetime gold statistics for the Desktop App's private sync.</p>
 
     <h3>Auction house</h3>
-    <p>Start a scan from the Everloot tab, look up items by name and keep shopping lists with quantities and price caps. <strong>Open in Buy</strong> searches the game's Buy tab for the item. The Sell tab can flag when vendoring or disenchanting may pay more. You control every purchase, bid and listing.</p>
+    <p>Start a scan from the Everloot tab, find items by name with Price lookup and keep shopping lists with quantities and price caps. <strong>Open in Buy</strong> searches the game's Buy tab for a shopping-list item. The tab opens on a Market treemap: pick a category to see its items, sized by listed quantity and colored by price movement. My Auctions lists your active listings beside the lowest competing ask, and Sniper checks your saved price targets when you press Check. In the game's Buy tab, a card beside the selected item shows its lowest buyout and where that price came from, with a separate market estimate when one is available.</p>
+    <p>The vendor check when you sell adds a line under Post when a vendor or disenchanting may pay more than your price. The first-visit auction introduction explains scanning once in chat. You control every purchase, bid and listing.</p>
 
     <h3>Crafting costs</h3>
-    <p>See your profession ranks and recipe costs, compare the product's estimated value with its reagent costs, and send the materials for a batch to your shopping list.</p>
+    <p>The Crafting costs page compares each recorded recipe's estimated value with its reagent costs and sends the materials for a batch to your shopping list. Profit in the profession window adds profit tags to recipe rows, an Everloot list that sorts and filters by profit, and a cost summary under the selected recipe. <strong>Add to shopping list</strong> saves material goals for a character's recipe plans and subtracts what that character already carries in its bags. A recipe's Details compare material prices with the scan price history from your own full scans of that house. The Prices button can switch crafting estimates to other price sources, Auctionator or TSM, with Everloot as a fallback.</p>
+
+    <h3>Professions &amp; leveling</h3>
+    <p>The Professions tab shows profession ranks and trainers: each skill bar, how many recipes you have recorded, what a trainer teaches next, and your other characters' professions. The leveling route suggests your next craft, training stop or material pickup from your current skill, known recipes and bags, and compares lowest cost, fewest crafts and cost after vendor sales. Gathering spots shows where you recorded Mining and Herbalism nodes in the current zone.</p>
+    <p>The cooldown tracker below the minimap lists profession cooldowns for every character you play on this computer. Click it to expand the timers, drag it to move it, or use <strong>Tracker</strong> in the Professions tab to show or hide it.</p>
 
     <h3>Item tooltips &amp; disenchanting</h3>
     <p>Hover an item to see available auction and vendor prices, your own sale and purchase history, drop rates, sources and disenchant estimates. Open <strong>Disenchanting</strong> in Everloot to review your materials and their estimated value. Use <code>/everloot price</code> or <code>/everloot where</code> with an item link to look it up in chat.</p>
@@ -82,13 +87,17 @@
 
   <h2>Planners &amp; everyday helpers</h2>
   <ul>
-    <li><strong>Talent and raid planners.</strong> Type <code>/everloot</code> to import a plan from the <a href="https://everloot.app/tools/talents">talent calculator</a> or <a href="https://everloot.app/tools/raid">raid planner</a>. Follow the next talent point when the plan includes an order, or compare your raid groups and check for missing buffs.</li>
-    <li><strong>Merchant and auction mail.</strong> Opt in to selling grey items and repairing with your own gold at merchants. The optional mailbox button collects gold and items from auction mail when you click it.</li>
+    <li><strong>Talent and raid planners.</strong> Type <code>/everloot</code> to import a plan from the <a href="https://everloot.app/tools/talents">talent calculator</a> or <a href="https://everloot.app/tools/raid">raid planner</a>. Follow the next talent point when the plan includes an order, or compare your raid groups and check for missing buffs. <code>/everloot plan</code> with a share code shows a talent plan beside the talent window, and <code>/everloot raid</code> lists the raid buffs nobody in a group has.</li>
+    <li><strong>Merchant and auction mail.</strong> Opt in with <code>/everloot vendor on</code> to sell grey items and repair with your own gold at merchants. <code>/everloot mail on</code> adds a <strong>Collect all</strong> button that takes gold and items from auction mail when you click it.</li>
     <li><strong>Ask in chat.</strong> Use <code>/ask</code> with the optional Desktop App to look up recorded prices and other Everloot data. Answers appear in chat after the app processes the question and you reload.</li>
   </ul>
 
+  <h2>Characters &amp; guilds</h2>
+  <p>Home brings gold, professions and your characters into one view. Characters shows each character's experience, equipped item level, stats, professions, guild and dungeon progress. Guilds shows the kill history and lockouts recorded on this computer. With the Desktop App, search public guilds on your realm and see their reported roster, gear coverage and dungeon or raid progress.</p>
+
   <h2>See what you've collected</h2>
-  <p>The Collection tab tracks achievements, reputation, titles, quests, dungeon and raid kills, lockouts, mounts, pets and toys. Switch between the current character and your account where supported. Optional local inventory snapshots count items in your bags, bank and mail when the game makes them available.</p>
+  <p>The Collection tab tracks achievements, reputation, titles, quests, dungeon and raid kills, lockouts, mounts, pets and toys. Switch between the current character and your account where supported. The completion tracker records your titles, lockouts and boss kills. Boss kills of a linked character sync through the Desktop App and are public on its character and guild pages. With the Desktop App, player tooltips show a compact dungeon progress bar for players who shared their progress.</p>
+  <p>Optional local inventory snapshots count items in your bags, bank and mail when the game makes them available. Bag check: <code>/everloot bagcheck</code> copies your bag or open bank counts for the <a href="https://everloot.app/tools/bags/value">Inventory Value tool</a>.</p>
 
   <h2>Get started</h2>
   <ol>
@@ -97,8 +106,35 @@
     <li>At an auctioneer, open the Everloot tab and click <strong>Scan prices</strong> for your first price snapshot.</li>
   </ol>
 
+  <h2>On everloot.app</h2>
+  <div style="display:flex;flex-wrap:wrap;gap:16px">
+    <div style="flex:1;min-width:220px">
+      <h3>Armory character</h3>
+      <img src="screenshots/website-armory.webp" alt="Website view: an Armory character page on everloot.app with item level, Gear Score, rankings and dungeon and raid progression." style="display:block;width:100%;border-radius:6px">
+      <p style="font-size:13px">Website view. A character's public page.</p>
+    </div>
+    <div style="flex:1;min-width:220px">
+      <h3>Profession guide</h3>
+      <img src="screenshots/website-profession-planner.webp" alt="Website view: the Alchemy profession guide on everloot.app with a skill range, crafting steps, and a shopping list priced for a selected realm." style="display:block;width:100%;border-radius:6px">
+      <p style="font-size:13px">Website view. A leveling plan priced for one realm.</p>
+    </div>
+  </div>
+
+  <h2>Commands</h2>
+  <ul>
+    <li><code>/everloot window</code> opens Everloot, <code>/everloot options</code> opens the settings and <code>/everloot setup</code> asks the preset question again.</li>
+    <li><code>/everloot price</code> and <code>/everloot where</code> look up an item link or item id in chat. <code>/everloot where</code> also takes an NPC name.</li>
+    <li><code>/everloot scan</code> scans prices with the auction house open. <code>/everloot auctions on|off</code> and <code>/everloot scanprompt on|off</code> switch scans and the first-visit introduction.</li>
+    <li><code>/everloot gph start|pause|stop|reset|show|hide|history</code> runs the gold per hour session. <code>/everloot gph cut on|off</code> takes the 5% auction cut from market and scan values.</li>
+    <li><code>/everloot bagcheck</code> or <code>/everloot bagcheck bank</code> copies item counts for the Inventory Value tool.</li>
+    <li><code>/everloot planner talents|raid</code> and <code>/everloot plan</code> open plans. <code>/everloot raid code</code> prints a link that opens your raid on the site.</li>
+    <li><code>/everloot buttons on|off</code>, <code>/everloot flight on|off</code>, <code>/everloot vendor on|off</code> and <code>/everloot mail on|off</code> switch the helpers.</li>
+    <li><code>/everloot completion</code>, <code>/everloot census</code>, <code>/everloot players</code> and <code>/everloot addons</code> each take <code>on</code> or <code>off</code>. <code>/everloot link</code> takes a code from the site, or <code>clear</code>.</li>
+    <li><code>/everloot version</code> prints the version to quote in a bug report. <code>/ask</code> leaves a question for the Desktop App to answer.</li>
+  </ul>
+
   <h2>Help build the Forever database</h2>
-  <p>Everloot records observations such as loot, NPC sightings, vendor stock, recipes, gathering and auction prices in <code>SavedVariables/Everloot.lua</code>. To contribute, log out or use <code>/reload</code>, then <a href="https://everloot.app/upload">preview and upload</a> the file, or set up the optional Desktop App. Census, player and guild data have their own settings, and <code>/everloot link</code> connects your character to your Everloot account using a code from the site. Your gold ledger and local character roster stay in your save file. See <a href="https://everloot.app/privacy">what is shared</a>.</p>
+  <p>Everloot records observations such as loot, NPC sightings, vendor stock, recipes, gathering and auction prices in <code>SavedVariables/Everloot.lua</code>. To contribute, log out or use <code>/reload</code>, then <a href="https://everloot.app/upload">preview and upload</a> the file, or set up the optional Desktop App. The census, player pages, guild data and installed addon list have their own settings, and <code>/everloot link</code> connects your character to your Everloot account using a code from the site. Your gold ledger and local character roster stay in your save file. See <a href="https://everloot.app/privacy">what is shared</a>.</p>
 
   <p><strong><a href="https://everloot.app/">Explore the database</a> · <a href="https://discord.gg/9CKsbHTRu3">Discord</a> · <a href="https://github.com/Everloot/everloot">Source</a> · <a href="https://github.com/Everloot/everloot/issues">Report a bug</a></strong></p>
   <p>Everloot is an independent fan project. Code is licensed AGPL-3.0 and data is CC BY-SA 4.0.</p>

@@ -1,0 +1,92 @@
+# Addon features
+
+Every tool in the released Everloot add-on, with where a player opens it and the section of the
+[CurseForge description](media/curseforge/description.html) that describes it. Built from
+`addon/core.lua` (the `/everloot` commands), `addon/modules/options.lua` (the settings switches), the
+Everloot window's tabs (`addon/modules/window.lua`) and [CHANGELOG.md](../CHANGELOG.md). It covers the
+code in addon 0.3.35. Work that has not been released is left out until its release.
+
+`python scripts/check_curseforge_listing.py` keeps this page and the description in step: every
+`/everloot` command and every settings switch must be named here, every tool name in the table must
+appear in the description, and every command a player uses must be named in the description too.
+
+**Version** is the first addon release whose CHANGELOG section names the tool. "unconfirmed" means the
+CHANGELOG did not settle it. **Desktop** says whether the tool needs the optional Everloot Desktop App:
+"no" works from the add-on alone, "for community data" works alone and adds community prices, drop
+rates or synced data when the app is installed, "yes" does nothing useful without it.
+
+## Tools
+
+| Tool | How to open it | Module | Version | Desktop | Listing section |
+| --- | --- | --- | --- | --- | --- |
+| Everloot window | Minimap button left-click, `/everloot window`; switch "Everloot window" | `window.lua` | 0.3.22 (rebuilt around tabs) | no | Get started |
+| Minimap button | Minimap; switch "Minimap button" | `minimap.lua` | 0.3.11 | no | Minimap & travel |
+| /everloot setup | `/everloot setup`; asked once per install | `options.lua` | 0.3.24 | no | Get started |
+| /everloot options | `/everloot options` (also `settings`, `config`), Esc > Options > AddOns > Everloot, minimap right-click, the window's Settings tab | `options.lua` | 0.3.7 | no | Get started |
+| Home | Window tab Home | `window.lua` | 0.3.22 | no | Characters & guilds |
+| Characters | Window tab Characters | `view_characters.lua` | 0.3.35 | for community data (dungeon progress) | Characters & guilds |
+| Guilds | Window tab Guilds | `view_guilds.lua` | 0.3.35 | for community data (public guild search) | Characters & guilds |
+| Gold Overview | Window tab Gold, Overview | `view_gold.lua`, `ledger.lua`, `gold.lua`; switch "Your gold" | 0.3.22 | no | Gold & farming |
+| Gold ledger | Window tab Gold, Ledger | `ledger.lua`, `gold.lua` | 0.2.2 | no | Gold & farming |
+| Sales | Window tab Gold, Sales | `ledger.lua`, `view_gold.lua` | 0.3.22 | no | Gold & farming |
+| Gold per hour | `/everloot gph start`, `pause`, `stop`, `reset`, `show`, `hide`, `cut on`, `cut off`, `history`; window tab Gold, Session | `gph.lua` | 0.3.4 | for community data (item values) | Gold & farming |
+| Lifetime gold statistics | Recorded with switch "Your gold" | `wealth.lua` | 0.3.30 | yes (private sync is the only way it leaves) | Gold & farming |
+| Everloot tab | Auction house, Everloot tab; `/everloot scan`; `/everloot auctions on`, `off`; switch "Auction scans" | `auctiontab.lua`, `auctions.lua` | 0.3.6 | no | Auction house |
+| First-visit auction introduction | `/everloot scanprompt on`, `off`; switch "First-visit auction introduction" | `auctiontab.lua` | 0.3.4 | no | Auction house |
+| Market treemap | Everloot tab, Market | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
+| My Auctions | Everloot tab, My Auctions | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
+| Sniper | Everloot tab, Sniper | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
+| Lowest buyout | Price card beside the selected item in Blizzard's Buy tab | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
+| Price lookup | Everloot tab, Price lookup; `/everloot price <item>` | `auctiontab.lua`, `prices.lua` | 0.3.4 (chat), 0.3.25 (tab) | for community data | Auction house |
+| Shopping lists | Everloot tab, Shopping list; Open in Buy | `shopping.lua`, `auctiontab.lua` | 0.3.23 | no | Auction house |
+| Vendor check when you sell | Blizzard Sell tab, under Post; switch "Vendor check when you sell" | `sellcheck.lua` | 0.3.25 | for community data | Auction house |
+| Crafting costs | Window tab Professions, Crafting costs | `view_professions.lua`, `crafting.lua` | 0.3.23 | for community data | Crafting costs |
+| Profit in the profession window | The game's profession window; switch "Profit in the profession window" | `native_crafting.lua`, `native_recipes.lua`, `crafting.lua` | 0.3.31 | for community data | Crafting costs |
+| Material goals | Add to shopping list in the profession window; Add materials | `crafting_plan.lua`, `shopping.lua` | 0.3.33 | no | Crafting costs |
+| Scan price history | Profession window recipe Details | `crafting_history.lua` | 0.3.33 | no | Crafting costs |
+| Other price sources | Prices button on the Crafting costs page and the profession window's Everloot list; Auctionator or TSM when installed | `crafting_sources.lua` | 0.3.33 | no | Crafting costs |
+| Profession ranks and trainers | Window tab Professions | `view_professions.lua`, `professions.lua`; switch "Recipes and trainers" | 0.3.22 | no | Professions & leveling |
+| Leveling route | Window tab Professions, Leveling | `view_profession_leveling.lua`, `profession_leveling.lua`, `profession_leveling_data.lua` | 0.3.35 | no | Professions & leveling |
+| Gathering spots | Window tab Professions, Gathering | `view_professions.lua` | 0.3.35 | no | Professions & leveling |
+| Cooldown tracker | Below the minimap; Tracker button on the window's Professions tab | `cooldowns.lua`, `recipe_cooldown_data.lua` | 0.3.34 | no | Professions & leveling |
+| Item tooltips | Hover an item; switches "Prices", "Your sale and purchase history", "Item sources", "Detail" | `prices.lua`, `drops.lua`, `ledger.lua` | 0.3.0 | for community data | Item tooltips & disenchanting |
+| Disenchant estimate | Item tooltip; switch "Disenchant estimate" | `disenchant.lua`, `disenchant_data.lua` | 0.3.25 | for community data | Item tooltips & disenchanting |
+| /everloot where | `/everloot where <item link, item id or NPC name>` | `core.lua` | 0.3.23 | no | Item tooltips & disenchanting |
+| Bag check | `/everloot bagcheck` or `/everloot bagcheck bank`; needs switch "Local inventory snapshots" | `inventory.lua` | 0.3.34 | no | See what you've collected |
+| Local inventory snapshots | Switch "Local inventory snapshots" | `inventory.lua` | 0.3.34 | no | See what you've collected |
+| Minimap button drawer | Hover the minimap button; `/everloot buttons on`, `off`; switch "Addon buttons in the Everloot button" | `drawer.lua` | 0.3.18 | no | Minimap & travel |
+| Flight path tracker | Flight map tooltips and the bar while flying; `/everloot flight on`, `off`; switch "Flight path bar" | `flight.lua`, `flight_data.lua`, `flight_times.lua` | 0.3.26 | no | Minimap & travel |
+| Talent and raid planners | `/everloot`, `/everloot planner talents`, `/everloot planner raid`, `/everloot plan <share code>`, `plan hide`, `plan clear`, `/everloot raid`, `/everloot raid code` | `planner.lua`, `plan.lua`, `talents.lua`, `raid.lua`, `raid_data.lua` | 0.2.7 (talents), 0.2.8 (raid) | no | Planners & everyday helpers |
+| /everloot vendor | `/everloot vendor on`, `off`; switch "Sell greys and repair at merchants" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
+| Collect all | `/everloot mail on`, `off`; switch "Collect all at the mailbox" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
+| /ask | `/ask <question>` or `/everloot ask <question>` | `ask.lua` | 0.2.2 | yes | Planners & everyday helpers |
+| Collection | Window tab Collection | `view_collection.lua`, `completion.lua`, `owned.lua`, `instance_data.lua` | 0.3.22 | for community data (quest catalog) | See what you've collected |
+| Completion tracker | `/everloot completion on`, `off`, `/everloot completion` to read now; switch "Completion tracker" | `completion.lua`, `owned.lua` | 0.3.3 | no | See what you've collected |
+| Boss kills | Recorded with the completion tracker for a linked character | `boss_kills.lua` | unconfirmed | yes | See what you've collected |
+| Player tooltips | Hover a player | `player_progress.lua` | 0.3.30 | yes | See what you've collected |
+| /everloot link | `/everloot link <code>`, `/everloot link clear` | `link.lua` | 0.3.15 | yes, for private sync | Help build the Forever database |
+| Observations | Switches "World", "Recipes and trainers", "Zone map corners" | `openworld.lua`, `itemfacts.lua`, `professions.lua`, `mapbounds.lua` | 0.2.1 | no (upload page or Desktop App sends it) | Help build the Forever database |
+| Census | `/everloot census on`, `off`, `/everloot census`; switch "Census" | `census.lua` | 0.3.4 | no | Help build the Forever database |
+| Player pages | `/everloot players on`, `off`, `/everloot players`; switch "Player pages" | `players.lua` | 0.3.4 | no | Help build the Forever database |
+| Guild data | Switch "Guild" | `guild.lua` | unconfirmed | no | Help build the Forever database |
+| Character roster | Switch "Your characters" | `roster.lua` | unconfirmed | no | Help build the Forever database |
+| Installed addon list | `/everloot addons on`, `off`; switch "Installed addon list" | `addons.lua` | 0.2.6 | no | Help build the Forever database |
+| /everloot version | `/everloot version` | `core.lua` | 0.3.22 | no | Commands |
+
+## Not shown on the listing
+
+Commands that stay in the add-on but are not described on CurseForge. The check's allowlist names the same
+words.
+
+| Command | Why it stays off the listing |
+| --- | --- |
+| `/everloot status` | A count of the rows in the saved file and any game call this client lacks; a support aid, printed with no arguments as well. |
+| `/everloot selftest` | Checks the talent API on a new client build and writes the result to the saved file, for development. |
+| `/everloot talents` | Prints the talent build the add-on reads, the same read the self-test uses, for debugging plans. |
+| `/everloot settings`, `/everloot config` | Other spellings of `/everloot options`, which the listing names. |
+| `/everloot pulls` | Boss pull summaries load only when `E.RUN_RECORDS` is true in `addon/core.lua`; it is false in released builds. The "Boss pulls" switch is hidden with it. |
+
+## Not released
+
+Kept out of this page until they are in a tagged addon release: mob distance and target range (0.3.36 draft)
+and the vendor helpers in pull request #1342.

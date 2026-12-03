@@ -305,9 +305,11 @@ export default async function AddonPage() {
           </p>
           <ul className="list-disc space-y-2 pl-5 text-sm text-fg-2">
             <li><strong>Home:</strong> your characters, gold, professions and last seen times, realm and account totals, this week&apos;s gold changes and your gold per hour session.</li>
+            <li><strong>Characters:</strong> each character&apos;s experience, equipped item level, stats, professions, guild and dungeon progress.</li>
+            <li><strong>Guilds:</strong> kill history and lockouts recorded on this computer; with the Desktop App, public guilds on your realm with their reported roster and progress.</li>
             <li><strong>Gold:</strong> gold by realm, a chart of gold earned and spent each day, the money ledger, auction sales and gold per hour.</li>
             <li><strong>Collection:</strong> an overview of every area with its progress, then achievements, reputation, titles, quest chains, dungeon and raid progress, mounts, pets, toys and flight paths, each grouped under headings that count what is missing. Achievements, reputation, titles and raids need the completion tracker on.</li>
-            <li><strong>Professions:</strong> ranks, recorded recipes by difficulty colour, a Ranks and trainers screen, and crafting costs with each recipe&apos;s materials, cost per item and estimated profit, plus reagents to add to your shopping list.</li>
+            <li><strong>Professions:</strong> ranks, recorded recipes by difficulty colour, a Ranks and trainers screen, and crafting costs with each recipe&apos;s materials, cost per item and estimated profit, plus reagents to add to your shopping list. Leveling suggests your next craft, training stop or material pickup, Gathering shows your recorded Mining and Herbalism spots in the zone, and Tracker shows or hides the profession cooldown tracker below the minimap.</li>
             <li><strong>Settings:</strong> switches for each part of the addon and counts of what you&apos;ve recorded.</li>
             <li>Item tooltips show prices, your own sale and purchase history, recorded sources and, for armor and weapons, whether disenchanting beats selling. Player tooltips require Desktop App 0.1.24 or later to show shared dungeon progress once it is available for your realm.</li>
             <li>Optional helpers sell grey items and repair with your own gold at merchants, and add a Collect all button at the mailbox.</li>
