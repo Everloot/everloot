@@ -11,14 +11,13 @@ export async function GET(request: Request) {
   if (!guildsOn()) return unavailable(404);
   const realm = new URL(request.url).searchParams.get("realm");
   if (!validRealm(realm)) return Response.json({ error: "Invalid realm" }, { status: 400, headers });
-  const admitted = await admit(request, "corpus");
+  const admitted = await admit(request, "corpus", { anonymousAs: "guild-directory" });
   if (admitted instanceof Response) return admitted;
   try {
     const directory = await loadInGameGuilds(realm);
     if (!directory) return unavailable(503);
-    return Response.json({
-      schema: 1, ...directory, expiresAt: Math.floor(Date.now() / 1000) + IN_GAME_GUILD_TTL,
-    }, { headers });
+    const generatedAt = Math.floor(Date.now() / 1000);
+    return Response.json({ schema: 1, ...directory, generatedAt, expiresAt: generatedAt + IN_GAME_GUILD_TTL }, { headers });
   } catch {
     return unavailable(503);
   }

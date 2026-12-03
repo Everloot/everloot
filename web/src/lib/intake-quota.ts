@@ -156,6 +156,14 @@ export function createIntakeQuota(opts: {
     async lookup(req: Request) {
       return consume("lookup", clientIp(req));
     },
+    /**
+     * The in-game guild directory Desktop fetches (/api/progression/guilds): its own per-IP bucket of the request
+     * scope, 200 an hour, so a Desktop run (one request per realm, at most six) never spends the bulk endpoints'
+     * allowance. No migration: the `guild-directory:` prefix makes the bucket, as the MCP's did before its scope.
+     */
+    async guildDirectory(req: Request) {
+      return consume("request", `guild-directory:${clientIp(req)}`);
+    },
     install(installId: string) { return consume("install", installId); },
     /**
      * Private sync (POST /api/me/characters/sync): 20 requests an hour per sync:own key, given as its SHA-256 hash.

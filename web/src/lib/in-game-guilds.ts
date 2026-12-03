@@ -2,12 +2,24 @@ import { validGuildName } from "@everloot/protocol";
 import type { GuildBoard } from "@kb/guild-board";
 import { CENSUS_CLASSES, LEVEL_BANDS } from "@kb/census";
 import { trackedDungeons } from "@kb/progression";
+import { armoryOn } from "./armory";
+import { armoryGuildHidden, isDisbandedGuild } from "./armory-guilds";
+import { armoryStore, type ArmoryGuildRow } from "./armory-store";
 import { linkRealmKey } from "./character-links";
+import { armoryKeyOf } from "./guild-merge";
 import { loadGuildData, loadRealmPage } from "./guilds";
 import { guildHideKey, realmSlugOf } from "./player-store";
 
 export const IN_GAME_GUILD_LIMIT = 200;
+/**
+ * The `expiresAt` the feed stamps, for Desktop 0.1.25 and older: their check refuses a stamp more than 35 minutes
+ * ahead, so it stays at 30 minutes. Newer Desktop apps read `generatedAt` and write their own day-long stamp.
+ */
 export const IN_GAME_GUILD_TTL = 1800;
+/** Armory guilds read per region and ruleset to find the directory's guilds in, 100 a call, and how long they are kept. */
+export const ARMORY_SCAN_CALLS = 5;
+const ARMORY_SCAN_BATCH = 100;
+const ARMORY_KEPT_MS = 10 * 60_000;
 const INSTANCE_LIMIT = 40;
 const tracked = trackedDungeons();
 const trackedById = new Map(tracked.map((dungeon) => [dungeon.id, dungeon]));
@@ -17,8 +29,10 @@ export interface InGameGuild {
   faction: "alliance" | "horde" | null;
   membersPublished: number | null;
   membersSeen: number | null;
-  gear: { average: number; measured: number; roster: number } | null;
-  dungeons: { cleared: number; total: number } | null;
+  gear: { average: number; measured: number; roster: number; source: "officer" } | null;
+  dungeons: { cleared: number; total: number; source: "kills" } | null;
+  /** What the site's armory has read of the guild's characters from Blizzard; null when it has no such guild. */
+  armory: { read: number; level60: number; itemLevel: number | null; readAt: string; source: "armory" } | null;
   roster: { label: string; count: number }[];
   instances: { name: string; kind: "dungeon" | "raid"; killed: number; total: number }[];
 }
@@ -41,6 +55,40 @@ function rosterBreakdown(board: GuildBoard | undefined): InGameGuild["roster"] {
   return [...classes, ...levels];
 }
 
+type ArmoryFigures = NonNullable<InGameGuild["armory"]>;
+const armoryKept = new Map<string, { at: number; bySlug: Map<string, ArmoryGuildRow> }>();
+
+/**
+ * The armory guilds of one region and ruleset by slug, most members read first, at most ARMORY_SCAN_CALLS pages,
+ * kept for ten minutes in this isolate. A guild past that depth gets no armory figures. Never a throw: an
+ * unreachable armory gives an empty map, which is not kept.
+ */
+async function armoryGuilds(region: string, rulesetId: number | null): Promise<Map<string, ArmoryGuildRow>> {
+  const key = `${region}:${rulesetId ?? "*"}`;
+  const kept = armoryKept.get(key);
+  if (kept && Date.now() - kept.at < ARMORY_KEPT_MS) return kept.bySlug;
+  const bySlug = new Map<string, ArmoryGuildRow>();
+  try {
+    const store = armoryStore();
+    for (let call = 0; call < ARMORY_SCAN_CALLS; call++) {
+      const page = await store.guildDirectory({ prefix: null, region, rulesetId, sort: "members", limit: ARMORY_SCAN_BATCH, offset: call * ARMORY_SCAN_BATCH });
+      if (!page) return bySlug;
+      for (const row of page.rows) if (!bySlug.has(row.slug)) bySlug.set(row.slug, row);
+      if (page.rows.length < ARMORY_SCAN_BATCH || (call + 1) * ARMORY_SCAN_BATCH >= page.total) break;
+    }
+  } catch { return new Map(); }
+  armoryKept.set(key, { at: Date.now(), bySlug });
+  return bySlug;
+}
+
+/** The armory figures for one addon guild by guild-merge.ts's match rule, with hidden and disbanded guilds left out. */
+function armoryFigures(realm: string, guildName: string, bySlug: Map<string, ArmoryGuildRow>, hidden: ReadonlySet<string>): ArmoryFigures | null {
+  const key = armoryKeyOf(realm, guildName);
+  const row = key && bySlug.get(key.slug);
+  if (!key || !row || row.membersRead === 0 || isDisbandedGuild(row.name) || armoryGuildHidden(hidden, row.region, row.name)) return null;
+  return { read: row.membersRead, level60: row.level60, itemLevel: row.averageItemLevel, readAt: row.fetchedAt.slice(0, 10), source: "armory" };
+}
+
 /** Only aggregates that the existing exact-realm guild pages are allowed to publish. */
 export async function loadInGameGuilds(realm: string): Promise<InGameGuildDirectory | null> {
   const data = await loadGuildData();
@@ -53,6 +101,8 @@ export async function loadInGameGuilds(realm: string): Promise<InGameGuildDirect
   const summaries = page.guilds.filter((guild) => linkRealmKey(guild.realm) === realmKey &&
     validGuildName(guild.guildName) && !data.hidden.has(guildHideKey(guild.realm, guild.guildName)));
   const keys = new Set(summaries.slice(0, IN_GAME_GUILD_LIMIT).map((guild) => guild.key));
+  const realmArmory = armoryOn() ? armoryKeyOf(realm, "Guild") : null;
+  const armory = realmArmory ? await armoryGuilds(realmArmory.region, realmArmory.rulesetId) : new Map<string, ArmoryGuildRow>();
   const instanceTypes = new Map(data.instances.map((instance) => [instance.instanceMapId, instance.instanceType]));
   const progress = new Map<string, typeof data.progress>();
   for (const row of data.progress) {
@@ -88,8 +138,9 @@ export async function loadInGameGuilds(realm: string): Promise<InGameGuildDirect
       name: guild.guildName, faction: guild.faction,
       membersPublished: guild.membersPublished, membersSeen: guild.membersSeen,
       gear: board?.averageItemLevel != null && sample && sample.measured > 0
-        ? { average: board.averageItemLevel, measured: sample.measured, roster: sample.roster } : null,
-      dungeons: hasDungeonHistory ? { cleared, total: tracked.length } : null,
+        ? { average: board.averageItemLevel, measured: sample.measured, roster: sample.roster, source: "officer" } : null,
+      dungeons: hasDungeonHistory ? { cleared, total: tracked.length, source: "kills" } : null,
+      armory: armoryFigures(guild.realm, guild.guildName, armory, data.hidden),
       roster: rosterBreakdown(board), instances,
     };
   });
