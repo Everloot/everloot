@@ -851,21 +851,31 @@ local function checksum(s)
 end
 local row = '2589,40,30,20,400,2026-10-20,3;765,20,10,40,40,2026-10-20,3'
 EverlootPricesDB = { realms = { ['forever|horde'] = { data = row, sum = checksum(row), dataAsOf = '2026-10-20T11:00:00Z' } } }
+C_Item.GetItemInfoInstant = function(id)
+  return id, 'Trade Goods', id == 2589 and 'Cloth' or 'Herbs'
+end
 E:ResetPrices()
 p.workspace[1].scripts.OnClick()
 drain(); T.Refresh()
-assert(p.tileCount == 2 and p.marketTiles[1].caption.text:find('+100.0%', 1, true), 'market shows dated price comparisons using its own verified block')
-assert(p.marketTiles[1].caption.text:find('400 listed', 1, true) and p.marketGuide.shown and p.marketGuide.text:find('median', 1, true),
-  'tiles show listed quantity explicitly and explain their comparison above the grid')
+assert(p.tileCount == 2 and p.marketTiles[1].caption.text == 'Cloth' and p.marketTiles[1].changeText.text == '+100.0%',
+  'the Market overview opens with categories and their price movement')
+assert(p.marketGuide.shown and p.marketGuide.text:find('median', 1, true), 'the comparison is explained above the map')
 assert(p.workspace[1].fill.colorTexture[1] > p.workspace[2].fill.colorTexture[1], 'the active Market section is visually distinct')
 assert(p.marketTiles[1]:GetWidth() > p.marketTiles[2]:GetWidth(), 'more units listed get a wider tile')
+assert(p.marketTiles[1]:GetHeight() == p.marketTiles[2]:GetHeight(), 'category tiles fill the board on a shared edge')
 EverlootPricesDB.realms['forever|horde'].daily = '2589,500'
 EverlootPricesDB.realms['forever|horde'].dailySum = checksum('2589,500')
 E:ResetPrices()
 p.workspace[1].scripts.OnClick()
 drain(); T.Refresh()
-assert(p.marketTiles[1].caption.text:find('+5.0%', 1, true) and not p.marketTiles[2].caption.text:find('%%'),
-  'daily changes have their own checksum and missing comparisons stay blank')
+assert(p.marketTiles[1].changeText.text == '+5.0%' and p.marketTiles[2].changeText.text == '--',
+  'verified daily changes replace the historical comparison, and missing data looks distinct from a flat price')
+p.marketTiles[1].scripts.OnClick()
+assert(p.tileCount == 1 and p.marketTiles[1].caption.text == 'Linen Cloth' and p.marketBack.shown,
+  'a category filters the map to its own items')
+p.marketBack.scripts.OnClick()
+assert(p.tileCount == 2 and not p.marketBack.shown, 'All categories returns to the overview')
+p.marketTiles[1].scripts.OnClick()
 EverlootDB.records.auction_snapshot = {
   { scanId = 'complete', part = 1, parts = 1, realm = 'Forever', house = 'Horde', capturedAt = '2026-10-20T10:00:00Z', items = {{ 2589, 1, 5, 30, 35 }} },
   { scanId = 'other house', part = 1, parts = 1, realm = 'Forever', house = 'Alliance', capturedAt = '2026-10-20T10:00:00Z', items = {{ 2589, 1, 5, 4, 5 }} },
@@ -913,7 +923,8 @@ local function summary(host)
   error('No inline Everloot summary on Blizzard Buy')
 end
 local itemCard = summary(AuctionHouseFrame.ItemBuyFrame)
-assert(itemCard.caption.text:find('Market estimate', 1, true) and not p.shown, 'item data appears in Blizzard Buy without opening the addon page')
+assert(itemCard.caption.text == 'Market estimate' and itemCard.price.text == E.AuctionMarket.BuySummary(765).estimate and not p.shown,
+  'item Buy shows the label and price separately from the tooltip')
 local function results(event, key) p.workspaceEvents.scripts.OnEvent(p.workspaceEvents, event, key) end
 C_AuctionHouse.GetItemKeyInfo = function(key) return { isCommodity = key.itemID == 2589 } end
 C_AuctionHouse.GetItemKeyFromItem = function(location) return location.key end
@@ -937,9 +948,14 @@ assert(p.detailItem == 2589, 'the tools tab does not automatically navigate to t
 T.Hide()
 AuctionHouseFrame:SetDisplayMode(5)
 AuctionHouseFrame.CommoditiesBuyFrame.GetItemID = function() return 2589 end
+local market = E.CurrentAuctionMarket()
+EverlootDB.houseScans = { [market] = { Horde = { scanId = 'complete', at = time() } } }
 local commodityCard = summary(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay)
-assert(commodityCard.caption.text:find('Market estimate', 1, true) and commodityCard.caption.shown and not p.shown,
-  'commodity data also appears inside Buy with no change to the purchase controls')
+assert(commodityCard.caption.text == 'Market estimate' and commodityCard.scanCaption.text == 'Scan low' and not p.shown,
+  'commodity Buy shows a distinct line for each source')
+local linen = E.AuctionMarket.BuySummary(2589)
+assert(commodityCard.price.text == linen.estimate and commodityCard.scanPrice.text == linen.lowest,
+  'prices appear on their own without a clipped inline date')
 assert(not summary(AuctionHouseFrame.ItemBuyFrame).caption.shown, 'a different native mode clears the old summary')
 local function hover()
   local lines = {}
@@ -1042,9 +1058,9 @@ EverlootPricesDB.realms['forever|horde'] = { data = crowdedData, sum = checksum(
 C_Item.GetItemInfoInstant = function(id) return id, 'Trade Goods', id <= 3020 and 'Ammo' or 'Herbs' end
 E:ResetPrices(); drain()
 local tiles = E.AuctionMarket.Top()
-local herbs = 0
-for _, tile in ipairs(tiles) do if tile.category == 'Herbs' then herbs = herbs + 1 end end
-assert(#tiles == 18 and herbs == 2, 'one busy category does not crowd everything else out of Market')
+local herbs = E.AuctionMarket.Top('Herbs')
+assert(#tiles == 2 and tiles[2].category == 'Herbs' and #herbs == 2,
+  'categories remain available even when one category has many more items')
 """)
 
 print("Lua 5.1 auction tab: scan and save, native tabs, price lookup, and the market, item detail, current auctions, Sniper and ledger workflows passed")

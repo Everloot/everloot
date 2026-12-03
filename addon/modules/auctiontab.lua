@@ -191,6 +191,36 @@ end
 
 --- Lays the result down the column: the item or the message, then each row below the last. A value keeps one
 --- line at the column's right edge and its label wraps beside it, never into it; a long result scrolls.
+-- Divide each area on its long edge. Square-root weighting keeps quiet categories selectable.
+local function placeMarketTiles(tiles, first, last, total, content, x, y, width, depth)
+  if first == last then
+    local tile = tiles[first]
+    local w, h = math.max(1, width - 3), math.max(1, depth - 3)
+    tile:ClearAllPoints()
+    tile:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+    tile:SetSize(w, h)
+    tile.caption:SetWidth(math.max(1, w - 12))
+    tile.changeText:SetWidth(math.max(1, w - 12))
+    tile.caption:SetShown(w >= 33 and h >= 22)
+    tile.changeText:SetShown(w >= 42 and h >= 40)
+    return
+  end
+  local middle, weight = first, tiles[first].weight
+  while middle + 1 < last and weight + tiles[middle + 1].weight / 2 < total / 2 do
+    middle = middle + 1
+    weight = weight + tiles[middle].weight
+  end
+  if width >= depth then
+    local split = width * weight / total
+    placeMarketTiles(tiles, first, middle, weight, content, x, y, split, depth)
+    placeMarketTiles(tiles, middle + 1, last, total - weight, content, x + split, y, width - split, depth)
+  else
+    local split = depth * weight / total
+    placeMarketTiles(tiles, first, middle, weight, content, x, y, width, split)
+    placeMarketTiles(tiles, middle + 1, last, total - weight, content, x, y + split, width, depth - split)
+  end
+end
+
 local function layoutResults(panel)
   local column = panel.column
   if not column then return end
@@ -221,44 +251,16 @@ local function layoutResults(panel)
     y = y + 4
     line(panel.marketGuide)
   end
-  local tiles = panel.marketTiles
-  local labels = tiles and panel.marketGroupLabels
-  for _, label in ipairs(labels or {}) do label:Hide() end
-  if tiles and panel.tileCount > 0 then
-    local columns = inner < 390 and 2 or 3
-    local width = (inner - GAP * (columns - 1)) / columns
-    local first, groups, previousCategory = 1, 0, nil
-    while first <= panel.tileCount do
-      local category, last = tiles[first].category, first
-      while last < math.min(first + columns - 1, panel.tileCount) and tiles[last + 1].category == category do last = last + 1 end
-      if previousCategory ~= category then
-        groups, previousCategory = groups + 1, category
-        local label = labels[groups] or words(content, "GameFontNormalSmall")
-        labels[groups] = label
-        label:SetText(category)
-        label:Show()
-        y = y + 7
-        line(label)
-      end
-      local total, x = 0, PAD
-      for i = first, last do total = total + tiles[i].quantity end
-      y = y + 7
-      for i = first, last do
-        local tile = tiles[i]
-        local w = width * 0.58 + (width * 0.42 * (last - first + 1)) * tile.quantity / total
-        tile:ClearAllPoints()
-        tile:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
-        tile:SetSize(w, 52)
-        local showIcon = tile.hasIcon and w >= 120
-        tile.icon:SetShown(showIcon)
-        tile.caption:ClearAllPoints()
-        tile.caption:SetPoint("LEFT", tile, "LEFT", showIcon and 42 or 9, 0)
-        tile.caption:SetWidth(math.max(1, w - (showIcon and 48 or 16)))
-        x = x + w + GAP
-      end
-      first = last + 1
-      y = y + 52
-    end
+  if panel.marketBack and panel.marketBack:IsShown() then
+    panel.marketBack:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -PAD)
+  end
+  if panel.marketTiles and panel.tileCount > 0 then
+    local depth = math.max(180, math.min(345, panel.results:GetHeight() - y - 2 * PAD))
+    local total = 0
+    for i = 1, panel.tileCount do total = total + panel.marketTiles[i].weight end
+    y = y + 8
+    placeMarketTiles(panel.marketTiles, 1, panel.tileCount, total, content, PAD, y, inner, depth)
+    y = y + depth
   end
   for i = 1, panel.used do
     local row, previous = panel.rows[i], panel.rows[i - 1]
@@ -295,7 +297,6 @@ local function render(panel, result)
   local rows, used, amounts = panel.rows, 0, false
   if E.AuctionMarket then
     panel.marketTiles = panel.marketTiles or {}
-    panel.marketGroupLabels = panel.marketGroupLabels or {}
     panel.tileCount = #(result.tiles or {})
     if panel.marketGuide then
       panel.marketGuide:SetText(result.guide or "")
@@ -306,37 +307,48 @@ local function render(panel, result)
       button.fill:SetColorTexture(unpack(active and SELECTED or SURFACE))
       button.caption:SetTextColor(unpack(active and GOLD or FALLBACK_COLORS.text))
     end
+    if panel.marketBack then panel.marketBack:SetShown(result.filtered == true) end
     for i, data in ipairs(result.tiles or {}) do
       local tile = panel.marketTiles[i]
       if not tile then
         tile = CreateFrame("Button", nil, panel.content)
         tile.fill = tile:CreateTexture(nil, "BACKGROUND")
         tile.fill:SetAllPoints()
-        tile.caption = words(tile, "GameFontHighlightSmall")
-        tile.caption:SetJustifyH("LEFT")
+        local hover = tile:CreateTexture(nil, "HIGHLIGHT")
+        hover:SetAllPoints()
+        hover:SetColorTexture(1, 1, 1, 0.14)
+        tile.caption = words(tile, "GameFontHighlight")
+        tile.caption:SetJustifyH("CENTER")
+        tile.caption:SetPoint("CENTER", tile, "CENTER", 0, 7)
         tile.caption:SetWordWrap(false)
-        tile.icon = tile:CreateTexture(nil, "ARTWORK")
-        tile.icon:SetSize(26, 26)
-        tile.icon:SetPoint("LEFT", tile, "LEFT", 9, 0)
+        tile.changeText = words(tile, "GameFontHighlightSmall")
+        tile.changeText:SetJustifyH("CENTER")
+        tile.changeText:SetPoint("TOP", tile.caption, "BOTTOM", 0, -4)
+        tile.changeText:SetWordWrap(false)
         panel.marketTiles[i] = tile
       end
       local change = data.change
-      if not change or math.abs(change) < 0.1 then tile.fill:SetColorTexture(0.20, 0.185, 0.15, 1)
-      elseif change > 0 then tile.fill:SetColorTexture(0.15, 0.29, 0.23, 1)
-      else tile.fill:SetColorTexture(0.31, 0.19, 0.18, 1) end
-      tile.quantity = data.quantity
-      tile.category = data.category
-      local icon = C_Item and C_Item.GetItemIconByID and E.Readable(C_Item.GetItemIconByID(data.id))
-      tile.hasIcon = type(icon) == "number"
-      tile.icon:SetTexture(tile.hasIcon and icon or nil)
-      local delta = change and string.format("%+.1f%%", change) or "—"
-      tile.caption:SetText(data.name .. "\n" .. E.PriceCoinIcons(data.price) .. "  " .. delta .. "\n|cffd4c7b1" .. E.ListedCount(data.quantity) .. " listed|r")
-      tile:SetScript("OnClick", function() T.ShowDetails(data.id) end)
+      local intensity = change and math.min(math.abs(change) / 25, 1) or 0
+      if not change then tile.fill:SetColorTexture(0.18, 0.205, 0.24, 1)
+      elseif change >= 0.05 then tile.fill:SetColorTexture(0.11, 0.26 + 0.18 * intensity, 0.20 + 0.07 * intensity, 1)
+      elseif change <= -0.05 then tile.fill:SetColorTexture(0.30 + 0.25 * intensity, 0.16, 0.18, 1)
+      else tile.fill:SetColorTexture(0.28, 0.27, 0.22, 1) end
+      local delta = change and string.format("%+.1f%%", change) or "--"
+      tile.weight = math.sqrt(data.quantity)
+      tile.caption:SetText(data.name)
+      tile.changeText:SetText(delta)
+      tile:SetScript("OnClick", function()
+        if data.id then T.ShowDetails(data.id)
+        else T.ShowWorkspace("market", data.category) end
+      end)
       tile:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(data.name)
-        GameTooltip:AddLine(E.ListedCount(data.quantity) .. " units listed · " .. data.day, 1, 1, 1)
+        GameTooltip:AddLine(E.ListedCount(data.quantity) .. " units listed", 1, 1, 1)
+        GameTooltip:AddLine(change and ("Price change " .. delta) or "Price change unavailable", 1, 1, 1)
+        if data.price then GameTooltip:AddDoubleLine("Price per unit", E.PriceCoinIcons(data.price)) end
+        if data.day then GameTooltip:AddLine("Snapshot " .. data.day) end
         GameTooltip:Show()
       end)
       tile:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -481,21 +493,27 @@ local function say(text) E.Shopping.message = text end
 local function refreshBuySummary(card)
   local id, commodity = E.AuctionMarket.NativeSelection(card.house)
   if not E.auctionHouseOpen or type(id) ~= "number" or id <= 0 or id ~= math.floor(id) or commodity ~= card.commodity then
-    card.caption:Hide(); card.details:Hide()
+    card.caption:Hide(); card.price:Hide(); card.details:Hide()
+    if card.commodity then card.scanCaption:Hide(); card.scanPrice:Hide(); card.rule:Hide() end
     return
   end
   local width = tonumber(card.host:GetWidth()) or 0
   local anchorWidth = tonumber(card.anchor:GetWidth()) or 0
   if width > 0 then card:SetWidth(math.max(80, width - (commodity and 45 or anchorWidth + 35))) end
   local summary = E.AuctionMarket.BuySummary(id)
-  local parts = {}
-  if summary.estimate then parts[#parts + 1] = "Market estimate  " .. summary.estimate .. "  |cffaaa593" .. summary.day .. "|r" end
-  if summary.lowest then
-    local age = summary.ageMinutes
-    local since = age < 60 and age .. "m ago" or math.floor(age / 60) .. "h ago"
-    parts[#parts + 1] = summary.scanLabel .. "  " .. summary.lowest .. "  |cffaaa593" .. since .. "|r"
+  local price = summary.estimate or summary.lowest
+  local heading = summary.estimate and "Market estimate" or summary.lowest and summary.scanLabel or "Price history unavailable"
+  card.caption:SetText(heading)
+  card.price:SetText(price or "")
+  card.price:SetShown(not not price)
+  if commodity then
+    local showScan = not not (summary.estimate and summary.lowest)
+    card.scanCaption:SetText(summary.scanLabel or "")
+    card.scanPrice:SetText(summary.lowest or "")
+    card.scanCaption:SetShown(showScan)
+    card.scanPrice:SetShown(showScan)
+    card.rule:Show()
   end
-  card.caption:SetText(#parts > 0 and table.concat(parts, commodity and "\n" or "     ") or "No Everloot price history yet")
   card.caption:Show(); card.details:Show()
 end
 
@@ -509,17 +527,28 @@ local function attachBuySummary(house, host, anchor, commodity)
   else
     card:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 12, 0)
   end
-  card:SetHeight(commodity and 52 or 22)
+  card:SetHeight(commodity and 74 or 22)
   card.details = CreateFrame("Button", nil, card)
-  card.details:SetSize(62, 20)
-  card.details:SetPoint("TOPRIGHT")
-  local label = card.details:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  card.details:SetSize(commodity and 108 or 62, 20)
+  card.details:SetPoint(commodity and "TOPLEFT" or "TOPRIGHT", card, commodity and "TOPLEFT" or "TOPRIGHT", 0, commodity and -6 or 0)
+  local label = words(card.details, "GameFontNormalSmall")
   label:SetAllPoints()
-  label:SetText("Everloot")
-  card.caption = words(card, "GameFontHighlightSmall")
-  card.caption:SetPoint("TOPLEFT", card, "TOPLEFT", 0, commodity and 0 or -5)
-  card.caption:SetPoint("TOPRIGHT", card.details, "TOPLEFT", -6, commodity and 0 or -5)
-  card.caption:SetWordWrap(false)
+  label:SetText(commodity and "Everloot prices" or "Everloot")
+  card.caption = words(card, "GameFontNormalSmall")
+  card.caption:SetPoint("TOPLEFT", card, "TOPLEFT", 0, commodity and -30 or -5)
+  card.price = words(card, commodity and "GameFontHighlight" or "GameFontHighlightSmall")
+  card.price:SetPoint("LEFT", card.caption, "LEFT", commodity and 118 or 104, 0)
+  if commodity then
+    card.rule = card:CreateTexture(nil, "ARTWORK")
+    card.rule:SetPoint("TOPLEFT")
+    card.rule:SetPoint("TOPRIGHT")
+    card.rule:SetHeight(1)
+    card.rule:SetColorTexture(0.60, 0.49, 0.29, 0.55)
+    card.scanCaption = words(card, "GameFontNormalSmall")
+    card.scanCaption:SetPoint("TOPLEFT", card.caption, "BOTTOMLEFT", 0, -8)
+    card.scanPrice = words(card, "GameFontHighlight")
+    card.scanPrice:SetPoint("LEFT", card.scanCaption, "LEFT", 118, 0)
+  end
   card.details:SetScript("OnEnter", function(self)
     local id, activeCommodity = E.AuctionMarket.NativeSelection(house)
     if not GameTooltip or not id or commodity ~= activeCommodity then return end
@@ -528,6 +557,14 @@ local function attachBuySummary(house, host, anchor, commodity)
     if summary.realm then scope = scope .. " · " .. summary.realm end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText("Everloot · " .. scope)
+    if summary.estimate then
+      GameTooltip:AddDoubleLine("Market estimate" .. (summary.day and (" · " .. summary.day) or ""), summary.estimate)
+    end
+    if summary.lowest then
+      local age = summary.ageMinutes
+      local since = age < 60 and age .. "m ago" or math.floor(age / 60) .. "h ago"
+      GameTooltip:AddDoubleLine(summary.scanLabel .. " · " .. since, summary.lowest)
+    end
     if summary.historical then
       GameTooltip:AddDoubleLine("Historical median per unit", summary.historical, 0.9, 0.8, 0.5, 1, 1, 1)
     end
@@ -1151,13 +1188,20 @@ function T.ShowDetails(id, days)
 end
 
 local function showMarket()
-  local tiles, status, comparison = E.AuctionMarket.Top()
-  T.panel.marketVerifying = status == "verifying"
+  local panel = T.panel
+  local filter = panel.marketCategory
+  local tiles, status, comparison = E.AuctionMarket.Top(filter)
+  if filter and status == "ready" and #tiles == 0 then
+    panel.marketCategory, filter = nil, nil
+    tiles, status, comparison = E.AuctionMarket.Top()
+  end
+  panel.marketVerifying = status == "verifying"
   if not tiles or #tiles == 0 then
     return showWorkspace({ message = status == "verifying" and "Checking the market price file…" or "No public price snapshot for this auction house yet." })
   end
-  showWorkspace({ item = "Market · " .. (E:MarketHouse() or "Auction House"), realm = E.CurrentAuctionMarket(), tiles = tiles,
-    guide = "Most listed items by category · price change " .. comparison })
+  local title = filter and filter:gsub("|", "||") or "Market · " .. (E:MarketHouse() or "Auction House")
+  showWorkspace({ item = title, realm = E.CurrentAuctionMarket(), tiles = tiles, filtered = filter ~= nil,
+    guide = (filter and "Most listed items" or "Select a category") .. " · Size by listed quantity · Price change " .. comparison })
 end
 
 local function showOwned()
@@ -1265,7 +1309,9 @@ function T.ShowWorkspace(view, refresh)
   if not (panel and panel.workspace) then return end
   panel.workspaceView = view
   panel.workspaceNotice = false
-  if view == "market" then showMarket()
+  if view == "market" then
+    panel.marketCategory = refresh
+    showMarket()
   elseif view == "owned" then
     if refresh then panel.ownedNote = E.AuctionMarket.RefreshOwned() end
     showOwned()
@@ -1480,12 +1526,18 @@ local function buildPanel(house)
   panel.unit:SetText("per unit")
   panel.message = words(content, "GameFontHighlight")
   panel.workspace, panel.workspaceView, panel.workspaceNotice, panel.marketTiles, panel.ownedNote = false, false, false, false, false
-  panel.marketGroupLabels, panel.marketGuide = false, false
+  panel.marketBack, panel.marketGuide = false, false
   if E.AuctionMarket and E.Shopping then
     panel.workspace = {}
     panel.workspaceView = "market"
     panel.marketGuide = words(content, "GameFontDisable")
     panel.marketGuide:Hide()
+    panel.marketBack = workspaceButton(content)
+    panel.marketBack:SetSize(112, 20)
+    panel.marketBack:SetText("All categories")
+    panel.marketBack.caption:SetText("All categories")
+    panel.marketBack:SetScript("OnClick", function() T.ShowWorkspace("market") end)
+    panel.marketBack:Hide()
     for _, view in ipairs({ { "market", "Market" }, { "owned", "My Auctions" }, { "sniper", "Sniper" }, { "ledger", "Ledger" } }) do
       local button = workspaceButton(panel)
       button.view = view[1]

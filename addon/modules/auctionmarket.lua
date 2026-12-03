@@ -181,54 +181,63 @@ function M.Details(id, days)
     pending = historyStatus == "verifying" or entry.status == "verifying" or (drops == nil and note == nil) }
 end
 
-function M.Top()
+function M.Top(filter)
   local market, house = E.CurrentAuctionMarket(), E:MarketHouse()
   local rows, status, daily = E:CommunityPriceRows(market, house)
   if not rows or status ~= "ready" then return nil, status end
-  local mostListed = {}
-  for _, row in ipairs(rows) do
-    if row.quantity > 0 then mostListed[#mostListed + 1] = row end
-  end
-  table.sort(mostListed, function(a, b)
-    if a.quantity ~= b.quantity then return a.quantity > b.quantity end
-    return a.id < b.id
-  end)
-  local tiles, reserve, perCategory = {}, {}, {}
+  local tiles, sections = {}, {}
   local age = E.DayNumber(date("!%Y-%m-%d"))
   local itemClass = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
-  for i = 1, math.min(#mostListed, 160) do
-    local row = mostListed[i]
-    local day = E.DayNumber(row.day)
-    local comparable = row.market and age and day and age >= day and age - day <= E.STALE_DAYS and row.quantity > E.THIN_UNITS
-    local change
-    if comparable then
-      if daily then change = daily[row.id]
-      elseif row.historical > 0 then change = (row.market - row.historical) / row.historical * 100 end
-    end
-    local category = "Items"
-    if type(itemClass) == "function" then
-      local ok, _, class, subclass = pcall(itemClass, row.id)
-      class, subclass = E.Readable(class), E.Readable(subclass)
-      if ok and type(class) == "string" and class ~= "" then
-        category = type(subclass) == "string" and subclass ~= "" and subclass or class
+  for _, row in ipairs(rows) do
+    if row.quantity > 0 then
+      local category = "Other"
+      if type(itemClass) == "function" then
+        local ok, _, class, subclass, _, _, classID = pcall(itemClass, row.id)
+        class, subclass, classID = E.Readable(class), E.Readable(subclass), E.Readable(classID)
+        if ok and type(class) == "string" and class ~= "" then
+          local materials = classID == 7 or class == "Trade Goods"
+          category = materials and type(subclass) == "string" and subclass ~= "" and subclass or class
+        end
+      end
+      if not filter or filter == category then
+        local day = E.DayNumber(row.day)
+        local change
+        if row.market and age and day and age >= day and age - day <= E.STALE_DAYS and row.quantity > E.THIN_UNITS then
+          if daily then change = daily[row.id]
+          elseif row.historical > 0 then change = (row.market - row.historical) / row.historical * 100 end
+        end
+        if filter then
+          tiles[#tiles + 1] = { id = row.id, category = category, quantity = row.quantity, day = row.day,
+            change = change, price = row.market or row.min }
+        else
+          local section = sections[category]
+          if not section then
+            section = { category = category, name = safe(category), quantity = 0, comparable = 0, movement = 0 }
+            sections[category] = section
+            tiles[#tiles + 1] = section
+          end
+          section.quantity = section.quantity + row.quantity
+          if change then
+            section.comparable = section.comparable + row.quantity
+            section.movement = section.movement + row.quantity * change
+          end
+        end
       end
     end
-    local tile = { id = row.id, name = safe(M.Name(row.id)), quantity = row.quantity, day = row.day, category = safe(category),
-      change = change, price = row.market or row.min }
-    if (perCategory[category] or 0) < 4 then
-      tiles[#tiles + 1] = tile
-      perCategory[category] = (perCategory[category] or 0) + 1
-      if #tiles == 18 then break end
-    elseif #reserve < 18 then
-      reserve[#reserve + 1] = tile
-    end
   end
-  for i = 1, math.min(18 - #tiles, #reserve) do tiles[#tiles + 1] = reserve[i] end
   table.sort(tiles, function(a, b)
-    if a.category ~= b.category then return a.category < b.category end
     if a.quantity ~= b.quantity then return a.quantity > b.quantity end
+    if not filter then return a.category < b.category end
     return a.id < b.id
   end)
+  if filter then
+    for i = #tiles, 19, -1 do tiles[i] = nil end
+    for _, tile in ipairs(tiles) do tile.name = safe(M.Name(tile.id)) end
+  else
+    for _, tile in ipairs(tiles) do
+      if tile.comparable > 0 then tile.change = tile.movement / tile.comparable end
+    end
+  end
   return tiles, status, daily and "day over day" or "versus the 60-day median"
 end
 
