@@ -42,7 +42,7 @@ export function EntityHeader({ trail, title, quality, icon, meta = [], aside, sh
         </nav>
       )}
       {icon}
-      <div className={aside ? "min-w-0 flex-[1_1_16rem]" : "min-w-0"}>
+      <div className={aside ? "min-w-0 flex-[1_1_16rem] max-sm:basis-0" : "min-w-0"}>
         <h1 className={`text-title-sm [overflow-wrap:anywhere] sm:text-title ${quality ? QUALITY_TEXT[quality] : "text-fg"}`}>{title}</h1>
         {parts.length > 0 && (
           <p data-entity-meta className="text-meta text-muted">
@@ -218,18 +218,18 @@ export function PinTable<P extends Pin>({ caption, rows, rowKey, lead = [] }: { 
 
 /**
  * An item's or NPC's model picture (docs/ASSETS.md, "Model pictures"), first in the side column: the rail on a wide
- * screen, under the quick facts on a phone. Nothing without one, no empty box. The credit is the site footer's, as for
+ * screen, under the quick facts on a phone, or a linked thumbnail in a header. The credit is the site footer's, as for
  * the icons.
  */
-export function ModelPicture({ picture, name }: { picture: ModelPictureFile | null | undefined; name: string }) {
+export function ModelPicture({ picture, name, thumbnail = false }: { picture: ModelPictureFile | null | undefined; name: string; thumbnail?: boolean }) {
   if (!picture) return null;
-  return (
-    <div data-model-picture className="w-full sm:max-w-tip">
-      {/* The picture from the asset bucket as it is; next/image would only proxy it. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={picture.url} alt={`Model of ${name}`} width={picture.size} height={picture.size} loading="lazy" decoding="async" className="block aspect-square h-auto w-full rounded-control border border-line bg-panel object-contain" />
-    </div>
+  const image = (
+    // eslint-disable-next-line @next/next/no-img-element -- the asset bucket already serves the sized WebP
+    <img src={picture.url} alt={`Model of ${name}`} width={picture.size} height={picture.size} loading="lazy" decoding="async" className="block aspect-square h-auto w-full rounded-control border border-line bg-panel object-contain" />
   );
+  return thumbnail
+    ? <a data-model-picture href={picture.url} aria-label={`View full-size model of ${name}`} className="block w-14 shrink-0 rounded-control sm:w-16">{image}</a>
+    : <div data-model-picture className="w-full sm:max-w-tip">{image}</div>;
 }
 
 /**

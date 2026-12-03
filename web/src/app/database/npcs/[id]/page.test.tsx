@@ -103,6 +103,8 @@ test("Wulan uses the shared breadcrumb, reported map point, vendor tab and relat
   expect(breadcrumb).toContain('href="/database/npcs?type=humanoid"');
   expect(fact(out, "Roles")).toBe("Vendor");
   expect(out).toContain('href="https://www.wowhead.com/forever/npc=12033/wulan"');
+  expect(out).toContain('href="https://www.wow-professions.com/images/npc/forever/wulan-cooking-supplies-desolace.webp"');
+  expect(out).not.toContain('src="https://www.wow-professions.com/');
   expect(out).toContain("Show on the world map");
   expect(out).toMatch(/<details[^>]*>\s*<summary[^>]*>Data details<\/summary>/);
   expect(out.split("</header>")[0]).toContain("Report a correction");
@@ -352,12 +354,14 @@ test("disagreeing reports cannot borrow a wiki name", async () => {
 
 const MODEL = { url: `https://assets.example.test/renders/${"a".repeat(32)}.webp`, size: 512 };
 
-test("a named NPC with a model picture shows it in the side column: lazy, sized, its alt the name", async () => {
+test("a named NPC shows one linked model picture beside its name", async () => {
   facts.npcs = facts.npcs.map((r) => ({ ...r, name: "Hogger" }));
   mocks.renders.mockResolvedValue({ npcs: new Map([[1125, MODEL]]), items: new Map() });
   const out = await html();
-  const sidebar = out.split("data-entity-sidebar")[1] ?? "";
-  expect(sidebar).toMatch(new RegExp(`^[^>]*><div data-slot="media"><div data-model-picture[^>]*><img src="${MODEL.url}" alt="Model of Hogger" width="512" height="512" loading="lazy"`));
+  const header = out.split("</header>")[0];
+  expect(header).toContain(`<a data-model-picture="true" href="${MODEL.url}" aria-label="View full-size model of Hogger"`);
+  expect(header).toContain(`<img src="${MODEL.url}" alt="Model of Hogger" width="512" height="512" loading="lazy"`);
+  expect(out.match(/data-model-picture/g)).toHaveLength(1);
 });
 
 test("no picture for the NPC, or no renders.json: nothing in its place", async () => {

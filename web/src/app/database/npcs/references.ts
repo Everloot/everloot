@@ -40,7 +40,10 @@ const references: Readonly<Partial<Record<number, NpcReferences>>> = {
   },
   12033: {
     ...cooking,
-    sources: [{ title: "Wowhead (WoW: Forever)", href: "https://www.wowhead.com/forever/npc=12033/wulan" }],
+    sources: [
+      { title: "Wulan screenshot (WoW-Professions)", href: "https://www.wow-professions.com/images/npc/forever/wulan-cooking-supplies-desolace.webp" },
+      { title: "Wowhead (WoW: Forever)", href: "https://www.wowhead.com/forever/npc=12033/wulan" },
+    ],
   },
 };
 

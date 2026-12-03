@@ -40,6 +40,7 @@ import { entityTitle, npcDescription } from "@/lib/entity-meta";
 import { dayLabel } from "@/lib/report-labels";
 import EntityComments, { commentsOn } from "@/components/comments/EntityComments";
 import EntityScreenshots, { screenshotsOn } from "@/components/screenshots/EntityScreenshots";
+import NpcScreenshotPortrait from "@/components/screenshots/NpcScreenshotPortrait";
 import { wrongDataUrl } from "@/lib/report-wrong-data";
 import { bossesOfNpc, bossHref } from "@/lib/bosses";
 import { instanceHref, instanceRows, instanceTitle, loadSightings } from "@/lib/instances";
@@ -182,7 +183,8 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
     ...(traits?.roles ?? []).map((role) => ROLE_LABELS[role]),
   ])];
   const reportHref = wrongDataUrl({ type: "NPC", id: npcId, path: `/database/npcs/${npcId}` });
-  const showCommunity = commentsOn() || screenshotsOn();
+  const showScreenshots = screenshotsOn();
+  const showCommunity = commentsOn() || showScreenshots;
   // Shareable hashes still override this order in Tabs. Published positions take precedence over pending loot.
   const firstTab = unreachable || search?.sort || search?.drops ? "drops" : bosses.length ? "boss" : goods.length ? "sells"
     : starts.length ? "starts" : ends.length ? "ends" : dropped.length || lootTable.rows.length ? "drops" : pins.length ? "map" : "drops";
@@ -215,6 +217,8 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
       header={{
         trail,
         showTrail: true,
+        icon: picture ? <ModelPicture picture={picture} name={title} thumbnail />
+          : named && !unreachable && showScreenshots ? <NpcScreenshotPortrait key={npcId} id={npcId} name={title} /> : undefined,
         title: shown.fromWiki ? <a href={shown.wikiPage} title={NAME_FROM.wiki}>{title}<span className="sr-only">. {NAME_FROM.wiki}</span></a> : title,
         aside: <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-control">
           {firstPin && firstPinHref && <Link href={firstPinHref} className={`inline-flex min-h-10 items-center gap-2 ${LINK}`}>
@@ -263,7 +267,6 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
           value: <><Link href="/database#reading" className={LINK}>Player reports</Link><span className="block text-meta text-muted">Data as of <time dateTime={facts.dataAsOf}>{dayLabel(facts.dataAsOf)}</time></span></>,
         }] : []),
       ]}
-      media={picture && <ModelPicture picture={picture} name={title} />}
       summary={summary}
       main={<Tabs
         key={npcId}
