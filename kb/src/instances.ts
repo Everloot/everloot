@@ -13,7 +13,8 @@ import { INSTANCE_TYPES } from "@everloot/protocol";
 import type { RecheckScope } from "./coverage.js";
 import { recheckRows } from "./fact-states.js";
 import { busiestMap, scopeSince } from "./recheck-scopes.js";
-import { agreedLabelsById, WORLD_AGREEMENT, type AgreedNpc, type NpcRank } from "./world-pages.js";
+import type { LootTables } from "./loot-tables.js";
+import { agreedLabelsById, agreedNpcsOf, WORLD_AGREEMENT, type AgreedNpc, type WorldFacts } from "./world-pages.js";
 
 export type InstanceType = (typeof INSTANCE_TYPES)[number];
 
@@ -56,6 +57,8 @@ export interface InstanceBoss {
   npcIds: number[];
   /** "name" when `tieBossesByName` tied the creature by its agreed name; absent when the encounter rows list it. */
   tiedBy?: "name";
+  /** Set when some install's rows list a creature for the encounter but none has 3 installs yet; no name tie then. */
+  npcIdsPending?: true;
   reporters: number;
   /** The latest time an install reported the encounter, a kill or a wipe, as ISO; null when no row carries a time. */
   lastSeen: string | null;
@@ -213,37 +216,81 @@ export function instanceBosses(rows: readonly EncounterRow[], asOf: Date = new D
       if (voters) voters.push(r); else npcRows.set(npcId, [r]);
     }
     const npcIds = [...npcRows].filter(([, voters]) => new Set(recheckRows(voters, s).rows.map((r) => r.installId)).size >= WORLD_AGREEMENT).map(([npcId]) => npcId).sort((a, b) => a - b);
-    const boss = { encounterId, name, kills: list.filter((r) => r.success).length, npcIds, reporters, lastSeen: latest(list, asOf) };
+    const pending = npcIds.length === 0 && npcRows.size > 0;
+    const boss: InstanceBoss = { encounterId, name, kills: list.filter((r) => r.success).length, npcIds, reporters, lastSeen: latest(list, asOf), ...(pending ? { npcIdsPending: true as const } : {}) };
     out.set(instanceMapId, [...(out.get(instanceMapId) ?? []), boss].sort((a, b) => a.encounterId - b.encounterId));
   }
   return out;
 }
 
-/** Ranks a boss creature carries; a creature of another rank ties by name only when it has a loot table. */
-const BOSS_RANKS: readonly (NpcRank | null)[] = ["boss", "elite", "rare_elite"];
-const nameKey = (name: string) => name.trim().toLowerCase();
+/**
+ * Encounters the game files (DungeonEncounter) name for a group of creatures, not one: a council, a gauntlet or an
+ * event. A name tie never applies to them, even when a creature carries the encounter's name. Kept by hand from
+ * `web/src/data/game-data/client-encounters.json`: when a new build adds encounters, add each one that is not a single
+ * creature (two names joined by "and", a "The ..." group, a council, an event). A test checks every id here still
+ * carries its name in that file.
+ */
+export const GROUP_ENCOUNTERS: ReadonlyMap<number, string> = new Map([
+  [548, "The Lost Dwarves"], [2935, "Mechanical Menagerie"], [2954, "Atal'ai Defenders"], [2955, "Dreamscythe and Weaver"],
+  [2957, "Jammal'an and Ogom"], [2958, "Morphaz and Hazzas"], [230, "Ring of Law"], [2791, "The Vault"], [243, "The Seven"],
+  [788, "Edge of Madness"], [3018, "The Molten Core"], [710, "Silithid Royalty"], [715, "Twin Emperors"],
+  [1121, "The Four Horsemen"], [3188, "Reborn Council"], [3144, "Three Little Wolves"], [3168, "Hans and Greta"],
+]);
+
+/** The key a name tie compares: case and outer spaces ignored. A straight and a curly apostrophe stay different. */
+export const nameKey = (name: string) => name.trim().toLowerCase();
+
+/** An NPC a boss may be tied to by its name; see `nameTieCandidates`. */
+export interface NameTieCandidate { npcId: number; name: string }
 
 /**
- * The bosses with no creature 3 installs agree the encounter lists, each tied to the creature whose agreed name is the
- * encounter's agreed name. Forever's ENCOUNTER_END carries no boss units, so the encounter rows list none. A tie needs exactly one creature with that name among every agreed NPC, so a name two creatures share ties
- * neither, and that creature must look like a boss: a loot table in the drop rollup (`looted`) or an agreed boss,
- * elite or rare elite rank. A council fight is named for no one creature and stays untied. A boss whose rows list
- * creatures keeps them. A tied boss is marked `tiedBy: "name"`.
+ * The NPCs a boss with no listed creature may be tied to by name. Nothing in players' reports places an NPC in an
+ * instance: Forever gives no map position inside one, so neither a sighting nor a kill window there carries a map. The
+ * rule is strict instead. An NPC qualifies only when 3 installs agree on its name and on the rank boss (elite is not
+ * enough), no other agreed NPC has that name, and `lootInstalls` (the installs whose loot windows of it held items) is
+ * at least 3.
  */
-export function tieBossesByName(bosses: readonly InstanceBoss[], npcs: ReadonlyMap<number, Pick<AgreedNpc, "npcId" | "name" | "rank">>, looted: (npcId: number) => boolean): InstanceBoss[] {
-  if (!bosses.some((b) => b.npcIds.length === 0 && b.name)) return [...bosses];
-  const byName = new Map<string, number[]>();
+export function nameTieCandidates(npcs: ReadonlyMap<number, Pick<AgreedNpc, "npcId" | "name" | "rank">>, lootInstalls: (npcId: number) => number): NameTieCandidate[] {
+  const named = new Map<string, number>();
+  for (const n of npcs.values()) if (n.name?.trim()) named.set(nameKey(n.name), (named.get(nameKey(n.name)) ?? 0) + 1);
+  const out: NameTieCandidate[] = [];
   for (const n of npcs.values()) {
-    if (!n.name?.trim()) continue;
-    const key = nameKey(n.name);
-    byName.set(key, [...(byName.get(key) ?? []), n.npcId]);
+    if (!n.name?.trim() || named.get(nameKey(n.name)) !== 1 || n.rank !== "boss" || lootInstalls(n.npcId) < WORLD_AGREEMENT) continue;
+    out.push({ npcId: n.npcId, name: n.name });
   }
+  return out.sort((a, b) => a.npcId - b.npcId);
+}
+
+/** `nameTieCandidates` over the agreed NPCs of `world`, counting the installs whose loot windows of each held items. */
+export function bossNameCandidates(world: Pick<WorldFacts, "npcs"> & Pick<Partial<WorldFacts>, "recheck" | "agreedNpcs">, loot: Pick<LootTables, "sources">): NameTieCandidate[] {
+  return nameTieCandidates(agreedNpcsOf(world), (npcId) => {
+    const installs = new Set<string>();
+    for (const item of loot.sources.get(`npc:${npcId}`)?.items.values() ?? []) for (const i of item.installs) installs.add(i);
+    return installs.size;
+  });
+}
+
+/** The encounter names the game files list in more than one instance; a name cannot say which instance an NPC is in. */
+export function sharedEncounterNames(instances: Readonly<Record<string, readonly { name: string }[]>>): Set<string> {
+  const seen = new Map<string, Set<string>>();
+  for (const [id, list] of Object.entries(instances)) for (const e of list) seen.set(nameKey(e.name), (seen.get(nameKey(e.name)) ?? new Set<string>()).add(id));
+  return new Set([...seen].filter(([, ids]) => ids.size > 1).map(([name]) => name));
+}
+
+/**
+ * The bosses with no creature 3 installs agree the encounter lists, each tied to the one `nameTieCandidates` NPC
+ * whose name is the encounter's agreed name. Forever's ENCOUNTER_END carries no boss units, so the encounter rows list
+ * none. No tie when the rows list a creature, agreed or not yet (`npcIdsPending`), the encounter is a group fight
+ * (`GROUP_ENCOUNTERS`), or its name is one of `shared` (`sharedEncounterNames`). A tied boss is marked `tiedBy: "name"`.
+ */
+export function tieBossesByName(bosses: readonly InstanceBoss[], candidates: readonly NameTieCandidate[], shared: ReadonlySet<string> = new Set()): InstanceBoss[] {
+  if (!candidates.length) return [...bosses];
+  const byName = new Map<string, number[]>();
+  for (const c of candidates) byName.set(nameKey(c.name), [...(byName.get(nameKey(c.name)) ?? []), c.npcId]);
   return bosses.map((b) => {
-    if (b.npcIds.length || !b.name) return b;
+    if (b.npcIds.length || b.npcIdsPending || !b.name?.trim() || GROUP_ENCOUNTERS.has(b.encounterId) || shared.has(nameKey(b.name))) return b;
     const ids = byName.get(nameKey(b.name)) ?? [];
-    const id = ids.length === 1 ? ids[0]! : null;
-    if (id === null || !(looted(id) || BOSS_RANKS.includes(npcs.get(id)?.rank ?? null))) return b;
-    return { ...b, npcIds: [id], tiedBy: "name" as const };
+    return ids.length === 1 ? { ...b, npcIds: [ids[0]!], tiedBy: "name" as const } : b;
   });
 }
 

@@ -2,7 +2,7 @@ import { placeEntrances, worldToZone, zoneAt, zoneTable, zoneToWorld, type World
 import type { WorldMapData } from "@kb/world-map-data";
 import { observedPins } from "@kb/world-map-near";
 import { npcTraits, questPage, questTraits, type NpcRank, type NpcReaction, type NpcSightingRow, type QuestSide, type WorldFacts } from "@kb/world-pages";
-import { confirmedEntrances, instanceBosses, type InstanceBoss, type InstanceFacts } from "@kb/instances";
+import { confirmedEntrances, instanceBosses, type InstanceBoss, type InstanceFacts, type NameTieCandidate } from "@kb/instances";
 import { objectSpawns, type ObjectSpawnPin, type ObjectSpawnRow } from "@kb/object-spawns";
 import { slugify } from "@kb/lore-slug";
 import { RECHECK_SCOPES } from "./recheck-scopes";
@@ -85,9 +85,10 @@ export interface ZoneContents { npcs: ZoneNpc[]; quests: ZoneQuest[]; entrances:
 
 /**
  * What players' clients saw of dungeons and objects, for `zoneContents`. Names are the agreed object names. `asOf` is
- * when the corpus was current: a report dated after it does not set "last seen".
+ * when the corpus was current: a report dated after it does not set "last seen". `bossNames`: the NPCs a boss may be
+ * tied to by name (`bossNameCandidates`), for `instanceRows`.
  */
-export interface ZoneSightings { instances?: InstanceFacts; sightings?: ObjectSpawnRow[]; objectNames?: ReadonlyMap<number, string>; asOf?: Date }
+export interface ZoneSightings { instances?: InstanceFacts; sightings?: ObjectSpawnRow[]; objectNames?: ReadonlyMap<number, string>; asOf?: Date; bossNames?: readonly NameTieCandidate[] }
 
 /**
  * A dungeon or raid entrance in the world, with what players confirmed of it: the one list the zone pages, the

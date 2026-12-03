@@ -24,8 +24,7 @@ import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { EmptyTab, EntityArt, EntityPage, known, LINK, ModelPicture, Unreachable } from "../../entity";
 import { lootPage, NpcLootPanel } from "../../loot-tables";
 import { listHref } from "../../list-parts";
-import { agreedNpc, agreedNpcsOf } from "@kb/world-pages";
-import { tieBossesByName } from "@kb/instances";
+import { agreedNpc } from "@kb/world-pages";
 
 export const dynamic = "force-dynamic";
 
@@ -77,29 +76,24 @@ export default async function BossPage(props: Props) {
   const path = bossHref(boss.id, boss.row.name);
   if (`/database/bosses/${segment}` !== path) permanentRedirect(path);
   const title = boss.name;
-  const listed = unreachable ? null : boss.row.boss;
-  // A boss whose rows list no creature may still tie to one by its agreed name (tieBossesByName), which needs the
-  // NPC names and loot tables.
-  const byName = Boolean(listed && listed.npcIds.length === 0 && listed.name);
+  // The creature is the one the encounter rows list, else the one `instanceRows` tied by name from the small stored
+  // instance facts; the aggregate set (loot tables, world facts) and the render manifest are read only once one is tied.
+  const reported = unreachable ? null : boss.row.boss;
+  const npcIds = reported?.npcIds ?? [];
+  const tiedByName = reported?.tiedBy === "name";
   const instance = boss.instance;
   const instanceName = instanceTitle(instance);
   const instancePath = instanceHref(instance.instanceMapId, instance.name);
   const instanceLink = <Link href={instancePath} className={LINK}>{instanceName}</Link>;
 
   // The creature's loot table, the same rows its NPC page shows; item names and icons as there.
-  const wanted = Boolean(listed?.npcIds.length) || byName;
   const [loot, world, clears, renders, assets] = await Promise.all([
-    wanted ? loadLootTables() : null,
-    wanted ? loadWorldFacts() : null,
+    npcIds.length ? loadLootTables() : null,
+    npcIds.length ? loadWorldFacts() : null,
     loadInstanceClears(instance.instanceMapId),
-    wanted ? loadRenders() : null,
+    npcIds.length ? loadRenders() : null,
     loadSiteAssets(),
   ]);
-  const reported = listed && byName && loot && !loot.unreachable && world && !world.unreachable
-    ? tieBossesByName([listed], agreedNpcsOf(world), (id) => loot.tables.sources.has(`npc:${id}`))[0]!
-    : listed;
-  const npcIds = reported?.npcIds ?? [];
-  const tiedByName = reported?.tiedBy === "name";
   const tables = new Map(loot && !loot.unreachable ? npcIds.map((id) => [id, npcLootTable(loot.tables, id)]) : []);
   const droppedIds = [...tables.values()].flatMap((t) => t.rows.map((r) => r.itemId));
   // Each item's name, quality and icon as its own page and hover card show them (lib/item-look.ts).
@@ -164,7 +158,7 @@ export default async function BossPage(props: Props) {
       {next && <Link href={bossHref(next.id, next.row.name)} rel="next" className={LINK}>{next.name} →</Link>}
     </nav>
   );
-  const noCreature = "Not reported yet: no creature is tied to this boss. Its loot shows once 3 installs report which creature they fought in the encounter, or agree on the name of the one creature it is named for. Kill and loot it with the addon running, then upload your saved file.";
+  const noCreature = "Not reported yet: no creature is tied to this boss. Its loot shows once 3 installs report which creature they fought in the encounter. Kill and loot it with the addon running, then upload your saved file.";
 
   const lootTab: TabItem = {
       id: "loot", label: "Loot",
@@ -231,7 +225,7 @@ export default async function BossPage(props: Props) {
         <div className="space-y-6">
           <Disclosure as="h2" summary="How this is counted">
             <p>The name, the instance and the order are the game files&apos; encounter list (DungeonEncounter), unconfirmed until 3 installs report the boss. The files of this build carry no encounter journal, so no abilities are listed.</p>
-            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together, and the creature is the one 3 installs tie to the encounter. Forever does not name the creature when an encounter ends, so when no install ties one, the creature is the only one whose agreed name is the boss&apos;s, if it has a loot table or a boss or elite rank; a fight of several creatures stays untied.</p>
+            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together, and the creature is the one 3 installs tie to the encounter. Forever does not name the creature when an encounter ends. When no install lists one, the creature is the only NPC whose agreed name is the boss&apos;s, and only when 3 installs agree its rank is boss (elite is not enough) and 3 installs looted items from it. No report places an NPC inside an instance, so a fight of several creatures, a name two instances share and an elite dungeon boss stay untied.</p>
             <p>Loot: the loot table of that creature, the same rows its NPC page shows. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
           </Disclosure>
           <Tabs label={`${title}: sections`} tabs={tabs} />

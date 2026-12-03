@@ -10,12 +10,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/ui/OpenData", () => ({ default: ({ text, report }: { text: string; report?: { type: string; id: number } }) => <pre data-open-data data-report={report ? `${report.type} ${report.id}` : ""}>{text}</pre> }));
 // Storage is down unless a test hands in sightings: the page is then the game files' encounter alone.
 const world = vi.hoisted(() => ({ npcs: [] as unknown[] }));
-const state = vi.hoisted(() => ({ seen: { unreachable: true } as Record<string, unknown>, loot: new Map<string, unknown>() }));
+const state = vi.hoisted(() => ({ seen: { unreachable: true } as Record<string, unknown>, loot: new Map<string, unknown>(), reads: [] as string[] }));
 vi.mock("@/lib/rollup-compute", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rollup-compute")>()),
-  loadLootTables: async () => ({ tables: { sources: state.loot, leftOut: 0 }, unreachable: false, dataAsOf: "2026-11-05T00:00:00Z" }),
+  loadLootTables: async () => { state.reads.push("loot"); return { tables: { sources: state.loot, leftOut: 0 }, unreachable: false, dataAsOf: "2026-11-05T00:00:00Z" }; },
   loadItemFacts: async () => ({ rates: [], names: [], npcs: [], unreachable: false }),
-  loadWorldFacts: async () => ({ npcs: world.npcs, quests: [], vendors: [], unreachable: false }),
+  loadWorldFacts: async () => { state.reads.push("world"); return { npcs: world.npcs, quests: [], vendors: [], unreachable: false }; },
 }));
 vi.mock("@/lib/instances", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/instances")>()),
@@ -25,7 +25,7 @@ vi.mock("@/lib/instances", async (importOriginal) => ({
 const clears = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock("@/lib/progression", () => ({ loadInstanceClears: async () => clears.value }));
 const renders = vi.hoisted(() => ({ npcs: new Map<number, { url: string; size: number }>() }));
-vi.mock("@/lib/game-renders", () => ({ loadRenders: async () => ({ npcs: renders.npcs, items: new Map() }) }));
+vi.mock("@/lib/game-renders", () => ({ loadRenders: async () => { state.reads.push("renders"); return { npcs: renders.npcs, items: new Map() }; } }));
 const art = vi.hoisted(() => ({ assets: null as unknown }));
 vi.mock("@/lib/game-assets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/game-assets")>()),
@@ -45,7 +45,7 @@ const INSTALLS = ["install-a", "install-b", "install-c"];
 const killed = INSTALLS.map((installId) => ({ installId, encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true, npcIds: [11517], capturedAt: "2026-11-04T20:00:00Z" }));
 const reported = () => { state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed } }; };
 
-afterEach(() => { state.seen = { unreachable: true }; state.loot = new Map(); clears.value = null; renders.npcs = new Map(); art.assets = null; });
+afterEach(() => { state.seen = { unreachable: true }; state.loot = new Map(); state.reads = []; clears.value = null; renders.npcs = new Map(); art.assets = null; });
 
 test("a boss page from the game files alone: its name marked unconfirmed, its instance linked, its place in the files' order", async () => {
   const html = await page("2733-taragaman-the-hungerer");
@@ -89,14 +89,22 @@ test("a boss 3 installs report: kills, installs, the creature linked, its loot t
   expect(html).toContain('src="https://a.test/renders/x.webp"');
 });
 
-test("a boss whose rows list no creature ties to the one creature of its agreed name, saying so; with none, the page says what to upload", async () => {
-  // SYNTHETIC: Forever's ENCOUNTER_END names no creature, so the rows carry no npcIds.
-  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed.map((r) => ({ ...r, npcIds: [] })) } };
+test("a boss whose rows name no creature reads no aggregate or render manifest unless the stored boss names tie one, and then says so", async () => {
+  // SYNTHETIC: Forever's ENCOUNTER_END names no creature; uploads carry no npcIds key, which instanceFactsFromRecords
+  // stores as [] (kb/test/instances.test.ts reads the raw shape).
+  const rows = killed.map((r) => ({ ...r, npcIds: [] }));
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: rows }, bossNames: [] };
   const empty = await page("2732-oggleflint");
   expect(text(panel(empty, "loot"))).toContain("no creature is tied to this boss");
   expect(text(panel(empty, "loot"))).toContain("upload your saved file");
   expect(text(empty)).not.toContain("Creature tied by matching name");
-  world.npcs = INSTALLS.map((installId) => ({ installId, npcId: 11517, name: "Oggleflint", mapId: 1, x: 10, y: 10 }));
+  expect(state.reads).toEqual([]);
+  // A group fight's name never ties, even to a stored candidate of that name.
+  state.seen = { ...state.seen, instances: { entrances: [], encounters: rows.map((r) => ({ ...r, instanceMapId: 531, encounterId: 715, name: "Twin Emperors" })) }, bossNames: [{ npcId: 99715, name: "Twin Emperors" }] };
+  expect(text(await page("715-twin-emperors"))).not.toContain("Creature tied by matching name");
+  expect(state.reads).toEqual([]);
+  // bossNames holds only NPCs that passed nameTieCandidates (rank boss, 3 installs looted items, a name no other NPC has).
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: rows }, bossNames: [{ npcId: 11517, name: "Oggleflint" }] };
   state.loot = new Map([["npc:11517", {
     windows: 6, installs: new Set(INSTALLS), first: "2026-11-03T20:00:00Z", last: "2026-11-04T20:00:00Z",
     items: new Map([[14149, { windows: 6, installs: new Set(INSTALLS) }]]),
@@ -105,7 +113,7 @@ test("a boss whose rows list no creature ties to the one creature of its agreed 
   expect(html).toContain('href="/database/npcs/11517"');
   expect(text(html)).toContain("Creature tied by matching name");
   expect(panel(html, "loot")).toContain('href="/database/items/14149"');
-  world.npcs = [];
+  expect(state.reads.sort()).toEqual(["loot", "renders", "world"]);
 });
 
 test("linked characters' kills of the boss are counts only, with no character named", async () => {

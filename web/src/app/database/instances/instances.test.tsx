@@ -262,23 +262,28 @@ test("a boss whose creature one install looted shows the reported rate; one nobo
   }
 });
 
-test("a boss whose rows list no creature ties to the one creature of its agreed name, with the method beside it", async () => {
-  // SYNTHETIC: Forever's ENCOUNTER_END names no creature, so the rows carry no npcIds.
-  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517).map((r) => ({ ...r, npcIds: [] })) } };
+test("a boss whose rows list no creature ties to the one stored boss-name NPC, with the method beside it; a pending id or a group fight does not", async () => {
+  // SYNTHETIC: Forever's ENCOUNTER_END names no creature, so the rows carry no npcIds. bossNames holds only NPCs that
+  // passed nameTieCandidates (rank boss, 3 installs looted items, a name no other agreed NPC has).
+  const rows = killed(389, 2732, 11517).map((r) => ({ ...r, npcIds: [] }));
+  const seen = (encounters: unknown[], bossNames: unknown[]) => ({ unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters }, bossNames });
   state.loot = looted(11517, INSTALLS, 2);
   try {
+    state.seen = seen(rows, []);
     const none = await lootOf("389-ragefire-chasm");
     expect(none.match(/data-boss-loot=/g)).toBeNull();
     expect(text(none)).toContain("upload your saved file");
-    state.npcs = INSTALLS.map((installId) => ({ installId, npcId: 11517, name: "Oggleflint", mapId: 1, x: 10, y: 10 }));
+    state.seen = seen(rows, [{ npcId: 11517, name: "Oggleflint" }]);
     const tied = await lootOf("389-ragefire-chasm");
     expect(tied).toContain('data-boss-loot="2732"');
     expect(tied).toContain('href="/database/items/14149"');
     expect(text(tied)).toContain("Creature tied by matching name");
+    // Two installs list creature 11518 for the encounter: it waits for a third, and no name tie stands in meanwhile.
+    state.seen = seen(rows.map((r, i) => (i < 2 ? { ...r, npcIds: [11518] } : r)), [{ npcId: 11517, name: "Oggleflint" }]);
+    expect(await lootOf("389-ragefire-chasm")).not.toContain('data-boss-loot="2732"');
   } finally {
     state.seen = { unreachable: true };
     state.loot = new Map();
-    state.npcs = [];
   }
 });
 

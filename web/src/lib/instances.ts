@@ -1,4 +1,4 @@
-import { agreedDifficulties, bossLabel, confirmedEntrances, instanceBosses, latest, reportedBosses, type InstanceBoss } from "@kb/instances";
+import { agreedDifficulties, bossLabel, bossNameCandidates, confirmedEntrances, instanceBosses, latest, reportedBosses, sharedEncounterNames, tieBossesByName, type InstanceBoss } from "@kb/instances";
 import type { ClientAchievements } from "@kb/client-achievements";
 import type { ClientEncounter } from "@kb/client-encounters";
 import type { WorldFacts } from "@kb/world-pages";
@@ -11,7 +11,7 @@ import { slugify } from "@kb/lore-slug";
 import { playableEncounters } from "@kb/encounter-set";
 import { objectNames } from "./names";
 import { RECHECK_SCOPES } from "./recheck-scopes";
-import { loadInstanceFacts, loadItemFacts } from "./rollup-compute";
+import { loadInstanceFacts, loadItemFacts, loadLootTables, loadWorldFacts } from "./rollup-compute";
 import { loadStoredInstanceFacts, type StoredInstanceFacts } from "./instance-facts-store";
 import { WORLD_MAP } from "./world-map";
 import { placedEntrances, publicZones, type PlacedEntrance, type ZoneSightings } from "./zones";
@@ -265,7 +265,9 @@ export function instanceRows(
     if (r.raid === null && e.instanceType) r.raid = e.instanceType === "raid";
     r.confirmed.push({ ...at, installs: e.reporters, lastSeen: e.lastSeen });
   }
-  for (const [id, list] of instanceBosses(facts.encounters, asOf, RECHECK_SCOPES, facts.entrances)) row(id).bosses = list;
+  // A boss whose rows name no creature is tied by name to a `bossNames` NPC (tieBossesByName) when one qualifies.
+  const shared = seen.bossNames?.length ? sharedEncounterNames(encounters) : null;
+  for (const [id, list] of instanceBosses(facts.encounters, asOf, RECHECK_SCOPES, facts.entrances)) row(id).bosses = shared ? tieBossesByName(list, seen.bossNames!, shared) : list;
   // A count joins a row the files or 3 installs already give; it never adds an instance of its own.
   for (const [id, counts] of reportedBosses(facts.encounters, RECHECK_SCOPES, facts.entrances)) {
     const r = out.get(id);
@@ -301,9 +303,17 @@ export async function loadInstanceFactsStoredFirst(): Promise<StoredInstanceFact
   return (await loadStoredInstanceFacts()) ?? aggregateInstanceFacts();
 }
 
-async function aggregateInstanceFacts(): Promise<StoredInstanceFacts | null> {
-  const facts = await loadInstanceFacts().catch(() => null);
-  return facts && !facts.unreachable ? { dataAsOf: facts.dataAsOf, instances: { entrances: facts.entrances, encounters: facts.encounters } } : null;
+/** `bossNames`: also the boss name candidates, from the same set's world facts and loot tables (one read of the set). */
+async function aggregateInstanceFacts({ bossNames = false } = {}): Promise<StoredInstanceFacts | null> {
+  const [facts, world, loot] = await Promise.all([
+    loadInstanceFacts().catch(() => null),
+    bossNames ? loadWorldFacts().catch(() => null) : null,
+    bossNames ? loadLootTables().catch(() => null) : null,
+  ]);
+  if (!facts || facts.unreachable) return null;
+  const instances = { entrances: facts.entrances, encounters: facts.encounters };
+  if (!bossNames) return { dataAsOf: facts.dataAsOf, instances };
+  return { dataAsOf: facts.dataAsOf, instances, bossNames: world && !world.unreachable && loot && !loot.unreachable ? bossNameCandidates(world, loot.tables) : [] };
 }
 
 /**
@@ -313,8 +323,8 @@ async function aggregateInstanceFacts(): Promise<StoredInstanceFacts | null> {
  * from it; holding the stored file too would only add heap.
  */
 export async function loadInstanceSightings({ fromAggregates = false } = {}): Promise<ZoneSightings & { unreachable: boolean }> {
-  const facts = fromAggregates ? await aggregateInstanceFacts() : await loadInstanceFactsStoredFirst();
+  const facts = fromAggregates ? await aggregateInstanceFacts({ bossNames: true }) : (await loadStoredInstanceFacts()) ?? await aggregateInstanceFacts({ bossNames: true });
   if (!facts) return { unreachable: true };
   const asOf = facts.dataAsOf && Number.isFinite(Date.parse(facts.dataAsOf)) ? new Date(facts.dataAsOf) : undefined;
-  return { instances: facts.instances, ...(asOf ? { asOf } : {}), unreachable: false };
+  return { instances: facts.instances, ...(asOf ? { asOf } : {}), ...(facts.bossNames ? { bossNames: facts.bossNames } : {}), unreachable: false };
 }

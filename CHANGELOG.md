@@ -350,7 +350,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC pages show available model portraits beside the name and can use approved player screenshots when enabled.
 
 ### Fixed
-- Site: boss and instance pages tie a boss to the one creature whose agreed name is the boss's when Forever's encounter rows name no creature, so their loot tabs can fill; a name two creatures share, or a fight of several creatures, stays untied, and the page says the creature was tied by matching name.
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
 - Site: realm item price pages load again instead of erroring (they read `?house=` while built as kept pages); a test stops any page from doing both (#1693).
 - Site: realm price pages name a CAMWOW realm as their heading does; a zone's quest table with no agreed NPC is captioned as reported quests; the talent hint reads "Next row: 5 more points in Balance"; rankings tables name their first column Class, Race or Faction; guild class links land on the roster; /guilds shows the newest read day on a phone; an object's items per loot window says stacks are counted (#1694).
@@ -637,6 +636,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: search links every matching achievement, faction, title, quest chain, zone and instance through bounded result pages.
 - MCP: Price answers identify their auction house, with an unknown faction when only the realm is recorded.
 - Site: the loot observations table sorts frequency by its 95% Wilson lower bound while still showing the observed share.
+- Site: a boss whose encounter rows name no creature (Forever's encounter end names none) is tied to the one NPC that 3 installs agree has its name and the rank boss and that 3 installs looted items from; group fights, names two instances share and elite dungeon bosses stay untied, and boss and instance pages say when a creature was tied by name.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.

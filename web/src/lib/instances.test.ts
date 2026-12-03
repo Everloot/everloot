@@ -3,11 +3,12 @@ import type { WorldMapData } from "@kb/world-map-data";
 import type { EncounterRow, InstanceEntranceRow } from "@kb/instances";
 
 // The loaders read storage; these tests hand the readers their facts directly.
-vi.mock("./rollup-compute", () => ({ loadInstanceFacts: vi.fn(), loadItemFacts: vi.fn() }));
+vi.mock("./rollup-compute", () => ({ loadInstanceFacts: vi.fn(), loadItemFacts: vi.fn(), loadWorldFacts: vi.fn(async () => ({ unreachable: true })), loadLootTables: vi.fn(async () => ({ unreachable: true })) }));
 vi.mock("./instance-facts-store", () => ({ loadStoredInstanceFacts: vi.fn() }));
 
 import { bossLine, bossRows, compareInstances, difficultyLabel, difficultyLabelIn, difficultyList, entranceLinks, instanceHref, instanceQuests, instanceRows as rowsWith, levelLabel, loadInstanceSightings, parseInstanceSegment, statisticNames } from "./instances";
-import { loadInstanceFacts, loadItemFacts } from "./rollup-compute";
+import { loadInstanceFacts, loadItemFacts, loadLootTables, loadWorldFacts } from "./rollup-compute";
+import { worldFactsFromRecords } from "@kb/world-pages";
 import { loadStoredInstanceFacts } from "./instance-facts-store";
 
 // The synthetic world has no encounter list of its own; the one test that merges the files' bosses hands one in.
@@ -305,7 +306,7 @@ describe("loadInstanceSightings", () => {
     vi.mocked(loadInstanceFacts).mockClear(); vi.mocked(loadItemFacts).mockClear();
     vi.mocked(loadStoredInstanceFacts).mockResolvedValue(null);
     vi.mocked(loadInstanceFacts).mockResolvedValue({ entrances: [entrance], encounters: [], sightings: [], unreachable: false, dataAsOf: null });
-    expect(await loadInstanceSightings()).toEqual({ instances: { entrances: [entrance], encounters: [] }, unreachable: false });
+    expect(await loadInstanceSightings()).toEqual({ instances: { entrances: [entrance], encounters: [] }, bossNames: [], unreachable: false });
     expect(loadItemFacts).not.toHaveBeenCalled();
     vi.mocked(loadInstanceFacts).mockResolvedValue({ entrances: [], encounters: [], sightings: [], unreachable: true, dataAsOf: null });
     expect(await loadInstanceSightings()).toEqual({ unreachable: true });
@@ -314,8 +315,22 @@ describe("loadInstanceSightings", () => {
     vi.mocked(loadStoredInstanceFacts).mockClear(); vi.mocked(loadItemFacts).mockClear();
     vi.mocked(loadStoredInstanceFacts).mockResolvedValue({ dataAsOf: null, instances: { entrances: [], encounters: [] } });
     vi.mocked(loadInstanceFacts).mockResolvedValue({ entrances: [entrance], encounters: [], sightings: [], unreachable: false, dataAsOf: null });
-    expect(await loadInstanceSightings({ fromAggregates: true })).toEqual({ instances: { entrances: [entrance], encounters: [] }, unreachable: false });
+    expect(await loadInstanceSightings({ fromAggregates: true })).toEqual({ instances: { entrances: [entrance], encounters: [] }, bossNames: [], unreachable: false });
     expect(loadStoredInstanceFacts).not.toHaveBeenCalled();
     expect(loadItemFacts).not.toHaveBeenCalled();
+  });
+  test("from the aggregate set, the boss names come from its world facts and loot tables, and tie a boss in instanceRows", async () => {
+    // SYNTHETIC: three installs agree on a boss-rank NPC and looted items from it; Forever's rows name no creature.
+    const installs = ["invented-a", "invented-b", "invented-c"];
+    const npcs = worldFactsFromRecords(installs.map((installId) => ({ kind: "npc_sighting", installId, npcId: 10184, name: "Onyxia", mapId: 1445, x: 40, y: 60, rank: "boss" }))).npcs;
+    const encounters = installs.map((installId) => ({ installId, encounterId: 1084, name: "Onyxia", instanceMapId: 249, success: true, npcIds: [] })) as EncounterRow[];
+    vi.mocked(loadInstanceFacts).mockResolvedValue({ entrances: [], encounters, sightings: [], unreachable: false, dataAsOf: null });
+    vi.mocked(loadWorldFacts).mockResolvedValueOnce({ npcs, quests: [], vendors: [], unreachable: false });
+    vi.mocked(loadLootTables).mockResolvedValueOnce({ tables: { sources: new Map([["npc:10184", { windows: 3, installs: new Set(installs), first: null, last: null, items: new Map([[17966, { windows: 3, installs: new Set(installs) }]]) }]]), leftOut: 0 }, unreachable: false, dataAsOf: null });
+    const seen = await loadInstanceSightings({ fromAggregates: true });
+    expect(seen).toMatchObject({ bossNames: [{ npcId: 10184, name: "Onyxia" }] });
+    expect(rowsWith(seen, data, { 249: [{ id: 1084, name: "Onyxia" }] }).get(249)?.bosses).toEqual([expect.objectContaining({ npcIds: [10184], tiedBy: "name" })]);
+    // The same name in two instances' encounter lists: no tie.
+    expect(rowsWith(seen, data, { 249: [{ id: 1084, name: "Onyxia" }], 999: [{ id: 9, name: "Onyxia" }] }).get(249)?.bosses).toEqual([expect.objectContaining({ npcIds: [] })]);
   });
 });

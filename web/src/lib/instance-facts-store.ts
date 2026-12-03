@@ -1,5 +1,5 @@
 import { AwsClient } from "aws4fetch";
-import type { InstanceFacts } from "@kb/instances";
+import { bossNameCandidates, type InstanceFacts, type NameTieCandidate } from "@kb/instances";
 import type { AggregateSet } from "./aggregate-set";
 import { asciiJsonText } from "./ascii-json";
 import { keep } from "./kept";
@@ -12,26 +12,32 @@ import type { R2Config } from "./upload-store";
  * instances are open and to link them, but read the whole aggregate set for them (10 MB on 2026-11-27): a fresh server
  * instance spent about 200 ms of CPU and 40 MB of heap on it, and armory views mostly land on fresh instances. This
  * file is about 160 KB. The rows are the ones the aggregates file holds, in the same private bucket. With no file, the
- * pages read the aggregates as before.
+ * pages read the aggregates as before. `bossNames` are the NPCs a boss may be tied to by name (`bossNameCandidates`),
+ * worked out here from the same set, so a boss page learns its creature without reading the aggregates.
  */
 
 export const INSTANCE_FACTS_KEY = "snapshots/instance-facts.json";
 /** The file's shape in its stamp. Change it when the file changes shape, so the next job run rewrites it. */
-export const INSTANCE_FACTS_REVISION = "instance-facts-2";
+export const INSTANCE_FACTS_REVISION = "instance-facts-3";
 const KEEP_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 
-export interface InstanceFactsFile { version: 1; revision: string; dataAsOf: string | null; instances: InstanceFacts }
-export type StoredInstanceFacts = Pick<InstanceFactsFile, "dataAsOf" | "instances">;
+export interface InstanceFactsFile { version: 1; revision: string; dataAsOf: string | null; instances: InstanceFacts; bossNames: NameTieCandidate[] }
+export type StoredInstanceFacts = Pick<InstanceFactsFile, "dataAsOf" | "instances"> & Partial<Pick<InstanceFactsFile, "bossNames">>;
 
 /** The facts from the set the job just stored. */
 export function buildInstanceFacts(set: AggregateSet): InstanceFactsFile {
-  return { version: 1, revision: INSTANCE_FACTS_REVISION, dataAsOf: set.dataAsOf, instances: { entrances: set.instances.entrances, encounters: set.instances.encounters } };
+  return {
+    version: 1, revision: INSTANCE_FACTS_REVISION, dataAsOf: set.dataAsOf,
+    instances: { entrances: set.instances.entrances, encounters: set.instances.encounters },
+    bossNames: bossNameCandidates(set.world, set.loot),
+  };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isEntrance = (v: unknown) => isObject(v) && Number.isInteger(v.instanceMapId) && typeof v.installId === "string";
 const isEncounter = (v: unknown) => isObject(v) && Number.isInteger(v.instanceMapId) && Number.isInteger(v.encounterId) && typeof v.success === "boolean";
+const isBossName = (v: unknown) => isObject(v) && Number.isInteger(v.npcId) && typeof v.name === "string";
 
 /** The file as read, or null for text that is not the file (the pages then read the aggregates). Never throws. */
 export function parseInstanceFacts(text: string): StoredInstanceFacts | null {
@@ -40,7 +46,9 @@ export function parseInstanceFacts(text: string): StoredInstanceFacts | null {
   if (!isObject(raw) || raw.version !== 1 || (raw.dataAsOf !== null && typeof raw.dataAsOf !== "string") || !isObject(raw.instances)) return null;
   const { entrances, encounters } = raw.instances;
   if (!Array.isArray(entrances) || !entrances.every(isEntrance) || !Array.isArray(encounters) || !encounters.every(isEncounter)) return null;
-  return { dataAsOf: raw.dataAsOf as string | null, instances: raw.instances as unknown as InstanceFacts };
+  // A file from before `bossNames` reads without them: no boss ties by name until the job rewrites it.
+  if (raw.bossNames !== undefined && !(Array.isArray(raw.bossNames) && raw.bossNames.every(isBossName))) return null;
+  return { dataAsOf: raw.dataAsOf as string | null, instances: raw.instances as unknown as InstanceFacts, ...(raw.bossNames ? { bossNames: raw.bossNames as NameTieCandidate[] } : {}) };
 }
 
 /** The uploads bucket's settings, read here rather than through upload-store so a page that mocks the store still renders. */
