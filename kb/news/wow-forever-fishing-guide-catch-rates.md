@@ -45,6 +45,8 @@ Each fishing catch is one loot window with one item. The 326 windows came from 8
 | [Stranglekelp](/database/items/3820) | 3 | 0.9% |  |
 | Everything else ([Rumsey Rum Dark](/database/items/21114) and [Rumsey Rum Light](/database/items/20709), [Oil Covered Fish](/database/items/6458), a [Small Chest](/database/items/6353), a [Dented Crate](/database/items/6351), an [Iron Bound Trunk](/database/items/21150) and a [Tightly Sealed Trunk](/database/items/20708)) | 1 or 2 each |  |  |
 
+![Horizontal bar chart of the top seven WoW: Forever fishing catches by share of 326 logged catches, led by Raw Slitherskin Mackerel at 31%](/news/figures/wow-forever-fishing-guide-catch-rates/wow-forever-fishing-guide-catch-rates-fig-catch-rates.webp "Top seven catches by share. Chests, trunks and crates were 9 of 326, about 2.8%.")
+
 **How to read it.** These are shares of all the catches players logged, not one zone's loot table. Most fish on this list are low and mid-level catches, so higher-level fish are underrepresented. Fishing in different places gives different results, as the [Warcraft Wiki](https://warcraft.wiki.gg/wiki/Fishing) notes, so a single pool of water can look very different from this list.
 
 **The chest question.** Chests, trunks, and crates were 9 of 326 catches, about 2.8%. At that rate, expect roughly one container every 36 casts on average. That's a rough guide for low-level water, not a promise.
@@ -62,6 +64,8 @@ The [Fishing page](/tools/professions/fishing) shows a zone once 3 or more insta
 | [Stranglethorn Vale](/database/zones/1434-stranglethorn-vale) | 4 | [Raw Spotted Yellowtail](/database/items/4603), [Firefin Snapper](/database/items/6359) and [Raw Rockscale Cod](/database/items/6362) |
 | [The Barrens](/database/zones/1413-the-barrens) | 4 | [Deviate Fish](/database/items/6522) and [Tightly Sealed Trunks](/database/items/20708) |
 | [Stonetalon Mountains](/database/zones/1442-stonetalon-mountains) | 3 | [Raw Bristle Whisker Catfish](/database/items/6308) and [Firefin Snapper](/database/items/6359) |
+
+![Five WoW: Forever zones where 3 or more Everloot installs reported fishing catches, with the catches logged in each](/news/figures/wow-forever-fishing-guide-catch-rates/wow-forever-fishing-guide-catch-rates-fig-zones.webp "Where Everloot players fished. Zones shown once 3 or more installs report catches there.")
 
 If you want Sagefish for cooking, Hillsbrad is the zone with the most agreement so far. For Rockscale Cod and Yellowtail, Stranglethorn is where players are finding them.
 
