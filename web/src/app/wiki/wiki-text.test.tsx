@@ -5,7 +5,7 @@ import type { WikiPage } from "@/lib/wiki";
 import { parsePage } from "@kb/wiki/page";
 import { InlineText, WikiBlock, type TextContext } from "./wiki-text";
 
-vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
 // Wiki and news bodies draw their text here. Only "deadmines" is published; "stockades" is a draft.
 const ctx: TextContext = { tokens: new Map(), pages: (slug) => (slug === "deadmines" ? ({ slug, title: "The Deadmines" } as WikiPage) : null) };
@@ -31,6 +31,21 @@ const tableCtx: TextContext = {
   pages: (slug) => (slug === "deadmines" ? ({ slug, title: "The Deadmines" } as WikiPage) : null),
 };
 const drawBody = (body: string, context = tableCtx) => renderToStaticMarkup(<>{parsePage(`---\nid: 1\n---\n${body}`).blocks.map((block, i) => <WikiBlock key={i} block={block} ctx={context} />)}</>);
+
+test("items with presentation data get an icon and quality color while retaining authored link text", () => {
+  const html = drawBody("{item:2589} and [pieces of cloth](/database/items/2589).", {
+    ...tableCtx,
+    tokens: new Map([["item:2589", { name: "Linen Cloth", href: "/database/items/2589", icon: "/icons/cloth.webp", quality: "common" }]]),
+  });
+  const links = html.match(/<a href="\/database\/items\/2589"[^>]*>.*?<\/a>/g) ?? [];
+  expect(links).toHaveLength(2);
+  for (const link of links) {
+    expect(link).toContain("text-q-common");
+    expect(link).toContain('src="/icons/cloth.webp" alt=""');
+  }
+  expect(links[0]).toContain("Linen Cloth");
+  expect(links[1]).toContain("pieces of cloth");
+});
 
 test("a news table plots only the exact percentage in a rate column", () => {
   const html = drawBody("| Item | Catches | Share | 95% range |\n|---|---|---|---|\n| Fish | 7 each | 2% | 1–4% |\n| Chest | 1 |  |  |", { ...tableCtx, newsTables: true });
