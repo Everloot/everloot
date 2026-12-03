@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 export const GUILD_CLASSES = ["WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID"] as const;
+export const GuildBannerPreset = z.enum(["guild-colors", "molten-core", "scarlet-monastery"]);
+export type GuildBannerPreset = z.infer<typeof GuildBannerPreset>;
+export const GUILD_BANNER_NAMES: Record<GuildBannerPreset, string> = {
+  "guild-colors": "Guild colors", "molten-core": "Molten Core", "scarlet-monastery": "Scarlet Monastery",
+};
 const url = z.union([z.literal(""), z.string().max(500).url().refine((s) => {
   const u = new URL(s);
   return u.protocol === "https:" && !u.username && !u.password;
@@ -15,6 +20,7 @@ export const EMPTY_GUILD_FIELDS: GuildFields = { bio: "", details: { raidDays: "
 export interface GuildProfile extends GuildFields {
   region: string; slug: string; owner_user_id: string | null; owner_character_slug: string | null;
   updated_at: string; updated_by: string;
+  banner_preset?: GuildBannerPreset;
 }
 export interface GuildAccess {
   owner: boolean; editor: boolean; eligible: boolean; stale: boolean;
