@@ -6,8 +6,8 @@ import { armoryOn } from "@/lib/armory";
 import { dataAgeLabel } from "@/lib/data-age";
 import { guildNamePrefix } from "@kb/guild-identity";
 import { findGuilds } from "@/lib/guild-merge";
-import { guildIndexingOn, guildsOn, loadGuildRealms, raidsOpen } from "@/lib/guilds";
-import { realmSlugOf } from "@/lib/player-store";
+import { guildIndexingOn, guildSegment, guildsOn, loadGuildRealms, loadRealmPage, raidsOpen } from "@/lib/guilds";
+import { realmSlugOf, type GuildRealm } from "@/lib/player-store";
 import { leaderboardMetric, leaderboardRegion, loadLeaderboards } from "@/lib/leaderboards";
 import {
   COLLECTING_LINE, RANKINGS, hubIndexable, hubMetrics, itemListJsonLd, loadRankingWeeks, rankingPath, rankingView, topMovers, weeklyCharacters,
@@ -29,8 +29,8 @@ const hubBoardsIndexable = () => !armoryOn() && (!guildsOn() || guildIndexingOn(
 type Search = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-export async function generateMetadata(props?: { searchParams?: Promise<Search> }): Promise<Metadata> {
-  const search = await props?.searchParams;
+export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
+  const search = await props.searchParams;
   const { weeks, unreachable } = await loadRankingWeeks();
   // With the armory on the hub shows Blizzard's boards, which stay out of search engines as every armory page does;
   // the ladder's guild names follow the guild pages' own indexing switch.
@@ -43,15 +43,34 @@ export async function generateMetadata(props?: { searchParams?: Promise<Search> 
   };
 }
 
-/** The guild search from the address: `guild` the name text, `realm` a realm slug from the realm list. */
-async function loadGuildSearchView(search: Search | undefined): Promise<{ view: GuildSearchView; realms: Awaited<ReturnType<typeof loadGuildRealms>> }> {
+type Realms = Awaited<ReturnType<typeof loadGuildRealms>>;
+
+/**
+ * The realm an address names: a realm on the list by its lossless segment (guildSegment), else by its realm slug while
+ * that names one realm on the list, else the realm the players table keeps under that slug, so a redirected
+ * /guilds/<realm> address finds its realm whether or not the list shows it. Null for none.
+ */
+async function realmFromAddress(raw: string, realms: Realms): Promise<GuildRealm | null> {
+  const wanted = raw.normalize("NFC").trim().toLowerCase();
+  if (!wanted) return null;
+  const listed = realms?.find((r) => guildSegment(r.realm) === wanted);
+  if (listed) return listed;
+  const bySlug = realms?.filter((r) => realmSlugOf(r.realm) === wanted) ?? [];
+  if (bySlug.length === 1) return bySlug[0]!;
+  if (bySlug.length > 1) return null;
+  const page = await loadRealmPage(wanted).catch(() => null);
+  return page && page !== "unreachable" ? { realm: page.realm, guilds: page.guilds.length, characters: 0 } : null;
+}
+
+/** The guild search from the address: `guild` the name text, `realm` a realm segment or slug, `page` the page. */
+async function loadGuildSearchView(search: Search | undefined): Promise<{ view: GuildSearchView; realms: Realms }> {
   const text = (first(search?.guild) ?? "").slice(0, 40);
-  const realmSlug = (first(search?.realm) ?? "").trim().toLowerCase();
   const realms = guildsOn() ? await loadGuildRealms().catch(() => null) : null;
-  const realm = realmSlug ? realms?.find((r) => realmSlugOf(r.realm) === realmSlug) ?? null : null;
+  const realm = guildsOn() ? await realmFromAddress((first(search?.realm) ?? "").slice(0, 80), realms) : null;
   const prefix = guildNamePrefix(text);
   const refused = Boolean(text.trim()) && prefix === null;
-  const find = refused || (prefix === null && realm === null) ? null : await findGuilds(prefix, realm?.realm ?? null);
+  const page = Number(first(search?.page));
+  const find = refused || (prefix === null && realm === null) ? null : await findGuilds(prefix, realm?.realm ?? null, Number.isInteger(page) && page > 1 ? page : 1);
   return { view: { text, realm, refused, find }, realms };
 }
 
