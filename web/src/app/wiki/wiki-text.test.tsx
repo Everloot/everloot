@@ -30,7 +30,14 @@ const tableCtx: TextContext = {
   tokens: new Map([["item:2589", { name: "Linen Cloth", href: "/database/items/2589" }]]),
   pages: (slug) => (slug === "deadmines" ? ({ slug, title: "The Deadmines" } as WikiPage) : null),
 };
-const drawBody = (body: string) => renderToStaticMarkup(<>{parsePage(`---\nid: 1\n---\n${body}`).blocks.map((block, i) => <WikiBlock key={i} block={block} ctx={tableCtx} />)}</>);
+const drawBody = (body: string, context = tableCtx) => renderToStaticMarkup(<>{parsePage(`---\nid: 1\n---\n${body}`).blocks.map((block, i) => <WikiBlock key={i} block={block} ctx={context} />)}</>);
+
+test("a news table plots only the exact percentage in a rate column", () => {
+  const html = drawBody("| Item | Catches | Share | 95% range |\n|---|---|---|---|\n| Fish | 7 each | 2% | 1–4% |\n| Chest | 1 |  |  |", { ...tableCtx, newsTables: true });
+  expect(html).toContain("7 each");
+  expect(html).toContain("1–4%");
+  expect(html.match(/style="width:[^"]+"/g)).toEqual(['style="width:2%"']);
+});
 
 test("a table draws as a real table with column headers, a body and a caption, inside a sideways scroller", () => {
   const html = drawBody("| Mob | Drop rate |\n|---|---|\n| Defias | {item:2589} |\n| Cruel | [[deadmines]] |\nTable: Drop rates **seen** in testing");

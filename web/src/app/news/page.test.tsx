@@ -330,7 +330,7 @@ const CORPUS = {
   "wow-forever-rulesets-explained-pvp-rp-pvp-hardcore": "196c39b9beb38b1076917ba209ccc1e5c63a3cf7e7d826cefde81008c9db3806",
   "wow-weekly-forever-name-reservations-zulaman-hallows-end": "64c5c8d7dff54cbeaa1b1030179939e01207d0a92e79b5b59b655e3f4c8815be",
   "wow-forever-raids-dec-9-onyxia-attunement": "932dbfdb74a1e8c35b5a3ec88332bc9d8f54a992bdf06439967cba0ec592a99b",
-  "wow-forever-fishing-guide-catch-rates": "f6c532d7f01e19f4a9507b2e149f29990d0edad05355db4e90517dfcd15f5dc8"
+  "wow-forever-fishing-guide-catch-rates": "5776d2ca298fdb7aef54acbbfae56cf1c3eff0abfca3f8206235c91594131cdc"
 };
 
 test("all 20 published posts retain their editorial source and survive pages, hub, RSS and sitemap, every one with a hero", async () => {

@@ -14,6 +14,7 @@ export interface TextContext {
   /** Whether a Markdown link may be drawn; one that may not stands as its words alone. A guide's page refuses links
    *  to guides that are not published. Without it, every link is drawn but one to a wiki page that is not published. */
   linkable?: (href: string) => boolean;
+  newsTables?: boolean;
 }
 
 // The Markdown a text run may carry: [text](an https address or a /path), **bold**, *emphasis* or _emphasis_. The link
@@ -79,23 +80,47 @@ export function WikiBlock({ block, ctx }: { block: Block; ctx: TextContext }) {
 function WikiTable({ block, ctx }: { block: Extract<Block, { type: "table" }>; ctx: TextContext }) {
   // The region's name is the caption as plain words: no link or emphasis marks, no tokens.
   const label = (block.caption && inlineText(block.caption, "").replace(MARKDOWN_LINK, "$1").replace(/\*\*?|\b_|_\b/g, "").trim()) || "Table";
+  const data = ctx.newsTables ? block.rows.map((row) => row.map((cell) => inlineText(cell).trim())) : [];
+  const columns = ctx.newsTables ? block.header.map((header, i) => {
+    const values = data.map((row) => row[i]).filter(Boolean);
+    if (/\b(?:share|rate|percent(?:age)?)\b|%/i.test(inlineText(header)) && values.some((value) => share(value) !== null)) return "share";
+    if (values.length && values.every((value) => /^\d[\d,.]*(?:\s*(?:%|[\u2013-]\s*\d[\d,.]*%?|(?:of|or) \d[\d,.]*))?(?: each)?$/.test(value))) return "numeric";
+    return "text";
+  }) : [];
+  const align = (column: string | undefined) => column === "share" || column === "numeric" ? "whitespace-nowrap text-right tabular-nums" : "";
   return (
-    <div data-wiki-table role="region" aria-label={label} tabIndex={0} className="max-w-full overflow-x-auto">
-      <table className="min-w-full border-collapse text-left text-sm">
-        {block.caption && <caption className="caption-top pb-2 text-left text-muted"><InlineText inline={block.caption} ctx={ctx} /></caption>}
+    <div data-wiki-table role="region" aria-label={label} tabIndex={0} className={`max-w-full overflow-x-auto ${ctx.newsTables ? "rounded-card border border-line focus-visible:outline-accent" : ""}`.trim()}>
+      <table className={`min-w-full border-collapse text-left text-sm ${ctx.newsTables ? "leading-relaxed" : ""}`.trim()}>
+        {block.caption && <caption className={`caption-top text-left text-muted ${ctx.newsTables ? "border-b border-line px-3 py-2" : "pb-2"}`}><InlineText inline={block.caption} ctx={ctx} /></caption>}
         <thead>
-          <tr>
-            {block.header.map((cell, i) => <th key={i} scope="col" className="whitespace-nowrap border-b border-line px-3 py-2 font-semibold text-fg"><InlineText inline={cell} ctx={ctx} /></th>)}
+          <tr className={ctx.newsTables ? "bg-panel" : undefined}>
+            {block.header.map((cell, i) => <th key={i} scope="col" className={`whitespace-nowrap border-b border-line px-3 py-2 font-semibold text-fg ${align(columns[i])}`.trim()}><InlineText inline={cell} ctx={ctx} /></th>)}
           </tr>
         </thead>
         <tbody>
           {block.rows.map((row, r) => (
-            <tr key={r}>
-              {row.map((cell, c) => <td key={c} className="min-w-[7rem] border-b border-line px-3 py-2 align-top"><InlineText inline={cell} ctx={ctx} /></td>)}
+            <tr key={r} className={ctx.newsTables ? "group" : undefined}>
+              {row.map((cell, c) => {
+                const column = columns[c];
+                const rate = column === "share" ? share(data[r][c]) : null;
+                return (
+                  <td key={c} className={ctx.newsTables ? `border-b border-line px-3 py-2.5 align-top group-last:border-b-0 ${column === "text" ? "min-w-[10rem]" : align(column)}` : "min-w-[7rem] border-b border-line px-3 py-2 align-top"}>
+                    <InlineText inline={cell} ctx={ctx} />
+                    {rate !== null && <span aria-hidden="true" className="mt-1.5 block h-1 min-w-14 rounded-full bg-line"><span className="block h-full rounded-full bg-accent" style={{ width: `${rate}%` }} /></span>}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
   );
+}
+
+/** Only exact percentages get a bar. Empty cells, ranges and qualified values remain text. */
+function share(value: string): number | null {
+  if (!/^\d+(?:\.\d+)?%$/.test(value)) return null;
+  const number = Number(value.slice(0, -1));
+  return number <= 100 ? number : null;
 }
