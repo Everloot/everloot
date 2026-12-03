@@ -859,6 +859,15 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 - The Characters page shows how many titles each keyed character is missing, with links to the site's collections tool and, for a linked character, its page, and a Linked characters panel with the characters you linked, the last private sync and the last link or sync problem.
 - Refreshes the disenchant results once a day into the game's price file and keeps the last good copy when a fetch fails.
 
+## [0.3.36] - 2026-12-03
+
+Release channel: Alpha
+
+- **Target Range** shows an estimated yard band for the selected mob in a movable display. Enable it in Everloot's General settings or with `/everloot range on`. Choose an attack with `/everloot range spell <name, link, or ID>` for color-coded range feedback. Yard bands depend on the range checks available to your character.
+- **Action bar cooldown numbers** shows the time remaining on spell icons. Enable it in Everloot's General settings. It shares the game's Show Numbers for Cooldowns preference and applies immediately.
+
+Built for WoW: Forever 1.60.1. Live verification of this exact archive is pending.
+
 ## [0.3.35] - 2026-12-03
 
 Release channel: Alpha

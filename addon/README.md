@@ -7,13 +7,25 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.35. Open Leveling under Everloot Professions to plan the next ranks and send the current material shortfall to Auction House Shopping. Click the tracker below the minimap to see individual profession cooldowns across your characters. Crafting profit and recipe plans in WoW: Forever's profession window, the Everloot window and the auction house (see Crafting profit and recipe plans). The contract tests pass; the live checks on the exact release archive have not been observed yet, so the in-game layout, live API reads and coexistence with other addons are unverified. See `docs/2026-11-27-profession-profit-acceptance.md`.
+**Status:** 0.3.36 Alpha. Open Everloot's General settings to turn on Target Range or show cooldown numbers
+on action bar icons. Live WoW: Forever verification of the exact release archive is pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
 Neither adapter is verified on Forever 1.60.1 (interface 16001). Auctionator's documented v1 call comes from the author's README shipped with retail version 327, whose TOC does not list that interface; the [current version 354 source repository](https://github.com/TheMouseNest/Auctionator) returned 404 at verification. TSM's signatures come from the [archived official API documentation generated December 21, 2022](https://web.archive.org/web/20251203084633id_/http://api.tradeskillmaster.com/addon/); the live documentation's TLS certificate was expired, so it was not used. Both addons are absent from the Forever validation install and report unavailable (not loaded). Runtime API checks report unsupported or failing sources explicitly; they do not establish price age, market scope or compatibility.
 
 ## Run it
+
+**Target Range** is off until you enable it under Esc > Options > AddOns > Everloot > General, or run
+`/everloot range on`. It shows an estimated yard band below screen center for your current living enemy NPC,
+using the range checks your learned attacks provide. You may see a single bound or `Range unavailable`.
+Use `/everloot range spell <name, spell link, or ID>` for green or red range feedback on one attack, and
+`/everloot range spell clear` for distance alone. Use `/everloot range move` to drag the readout, then run it
+again to lock it. It saves only preferences and never uploads range readings.
+
+**Action bar cooldown numbers** is also in Everloot's General settings. It controls the game's
+**Show Numbers for Cooldowns** setting under Action Bars, so both places reflect the same preference.
+The countdowns appear on supported action buttons as soon as you turn it on.
 
 Download the zip from everloot.app/addon, or build it from the repository root:
 
