@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import JsonLd from "@/components/JsonLd";
-import { Card, Prose, ReadingLayout, type TocItem } from "@/components/ui";
+import { Card, Prose, RailFacts, ReadingLayout, type TocItem } from "@/components/ui";
+import { ReadingToc } from "@/components/ui/ReadingLayout";
 import { longDate } from "@/data/wow-forever";
 import { trailFor } from "@/lib/breadcrumbs";
 import EdgeDegraded from "@/components/EdgeDegraded";
@@ -10,7 +11,7 @@ import { couldBeBluePost, loadTimeline, postPathForUrl, timelineDegraded } from 
 import { keepBrieflyIf } from "@/lib/degraded-render";
 import { breadcrumbJsonLd, newsArticleJsonLd } from "@/lib/jsonld";
 import { FIGURE_SIZE, postFigure } from "@kb/news/post";
-import { bodyForPage, keepUntilNextPost, lastChanged, loadNews, newsHref, postDescription, publishedPost, publishedPosts, readingMinutes, relatedPosts, tagLabel } from "@/lib/news";
+import { bodyForPage, keepUntilNextPost, lastChanged, linkedNewsTools, loadNews, newsHref, postDescription, publishedPost, publishedPosts, readingMinutes, relatedPosts, tagLabel } from "@/lib/news";
 import { pageMetadata } from "@/lib/seo";
 import { NewsCard } from "../news-card";
 import { loadWiki, publishedPage } from "@/lib/wiki";
@@ -82,6 +83,16 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
   const trail = [...trailFor("/news")!, { name: post.title, path }];
   const body = bodyForPage(post);
   const related = relatedPosts(news, post, body.relatedSlugs, now, RELATED);
+  const tags = [...new Set(post.tags.map(tagLabel))];
+  const tools = linkedNewsTools(post.blocks);
+  const facts = [
+    { label: "Published", value: <time dateTime={post.published}>{longDate(post.published)}</time> },
+    ...(tags.length ? [{ label: "Topics", value: tags.join(", ") }] : []),
+    ...(tools.size ? [{
+      label: "On Everloot",
+      value: <ul className="space-y-1">{[...tools].map(([href, name]) => <li key={href}><Link href={href} className={`${LINK} hover:text-accent`}>{name}</Link></li>)}</ul>,
+    }] : []),
+  ];
   // A source that is a Blizzard post Everloot keeps a page for links that page too. Only a source on the forums or
   // Bluesky can be one, so a post citing nothing there never loads the timeline (and keeps its hourly rebuild).
   const bluePosts = post.sources.some((s) => couldBeBluePost(s.url));
@@ -111,7 +122,7 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
 
   return (
     <div data-news-article className={`mx-auto w-full max-w-[66rem] ${ARTICLE}`}>
-      <ReadingLayout items={toc}>
+      <ReadingLayout items={toc} meta={<RailFacts items={facts} />} inlineMobileToc>
         <EdgeDegraded when={degraded} />
         <JsonLd data={breadcrumbJsonLd(trail)} />
         <JsonLd data={newsArticleJsonLd({ title: post.title, description: postDescription(post), path, published: post.published, modified: lastChanged(post), author: post.author, ...(post.hero ? { image: post.hero.share ?? post.hero.src } : {}) })} />
@@ -120,9 +131,9 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
             <h1 className="text-balance text-[clamp(2rem,4vw,3rem)] font-semibold leading-[1.1] tracking-tight text-fg [overflow-wrap:anywhere]">{post.title}</h1>
             <p className="mt-4 max-w-[58ch] text-pretty text-lg leading-snug text-fg-2">{post.summary}</p>
             {byline}
-            {post.tags.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2 text-meta text-muted">
-                {[...new Set(post.tags.map(tagLabel))].map((label) => <span key={label} data-news-tag className="rounded-control border border-line px-2">{label}</span>)}
+            {tags.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2 text-meta text-muted lg:hidden">
+                {tags.map((label) => <span key={label} data-news-tag className="rounded-control border border-line px-2">{label}</span>)}
               </div>
             )}
           </header>
@@ -133,6 +144,8 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
               <img data-news-hero src={post.hero.src} alt={post.hero.alt} width={1600} height={900} sizes="(min-width: 1024px) 760px, 100vw" decoding="async" className="aspect-video w-full rounded-card border border-line object-cover" fetchPriority="high" />
             </figure>
           )}
+
+          <ReadingToc items={toc} className="mt-6 lg:hidden" />
 
           <div data-news-body className={`mt-8 ${MEASURE}`}>
             <Prose>

@@ -367,6 +367,12 @@ test("all 20 published posts retain their editorial source and survive pages, hu
     if (post.slug === "wow-forever-fishing-guide-catch-rates") {
       expect(html).not.toContain("Updated <time");
       expect(html).toMatch(/data-news-tldr[^>]*><p[^>]*><strong>TL;DR:<\/strong>/);
+      const hero = html.indexOf("data-news-hero");
+      const toc = html.indexOf('aria-label="On this page"');
+      expect(toc).toBeGreaterThan(hero);
+      expect(toc).toBeLessThan(html.indexOf("data-news-body"));
+      const rail = html.split("data-reading-meta")[1].split("</aside>")[0];
+      for (const href of ["/tools/professions/fishing", "/addon"]) expect(rail).toContain(`href="${href}"`);
     }
     expect(html.match(/id="sources"/g) ?? []).toHaveLength(post.sources.length ? 1 : 0);
     expect(html.match(/id="related"/g)).toHaveLength(1);
