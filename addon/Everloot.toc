@@ -50,6 +50,7 @@ modules\drops.lua
 modules\disenchant_data.lua
 modules\disenchant.lua
 modules\sellcheck.lua
+modules\disenchant_review.lua
 modules\shopping.lua
 modules\auctionmarket.lua
 modules\auctiontab.lua

@@ -394,6 +394,11 @@ observed chance, units range and price. Missing prices make the value "at least"
 prevent a comparison. Compact tooltips keep the first line alone. Estimates leave out the deposit and do not
 promise a sale, profit, eligibility of an individual bound copy, or the character's enchanting skill.
 
+Type `/everloot disenchant` to open **Disenchant Review** for your current bags. It ranks gear with complete,
+current estimates by gain per item and shows expected materials when you select a row. Bound items compare with
+vendor value. Rows with uncertain prices or binding are listed without a ranked gain. This review reads the bags
+without saving inventory or using items.
+
 When a character on this install has disenchanted the item before, a last line says what those disenchants gave.
 Disenchant with Everloot's open-world collection on to start. The last 500 entries per character stay only in
 `EverlootDB.disenchantLog`, outside uploaded records; when the local ledger knows a purchase, the entry also saves
