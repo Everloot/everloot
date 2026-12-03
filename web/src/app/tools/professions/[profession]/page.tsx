@@ -36,7 +36,7 @@ import { LEVEL_BRACKETS, listHref, range, rangeParam } from "../../../database/l
 import FarmAreaTable from "../../farming-routes/area-table";
 import ProfessionPicker from "../picker";
 import { buildRecipeCatalog, teachingItemIds } from "@/lib/recipe-catalog";
-import LevelingGuide from "../leveling-guide";
+import LevelingGuide, { type GuideCharacter } from "../leveling-guide";
 import { buildProfessionGuideData, PROFESSION_TRAINER_LICENSE_URL, PROFESSION_TRAINER_SOURCE_URL } from "@/lib/profession-guide-data";
 import { loadDisenchant } from "@/lib/disenchant";
 import { GATHERING_GUIDE_SLUGS } from "@/lib/gathering-guide";
@@ -51,6 +51,10 @@ import { trainingCostBySpell } from "@kb/recipe-thresholds";
 import { HOUSE_CUT, catalogTree, parseCraftShare, professionRanking, quotesFromPriceRows, utcToday } from "@/lib/crafting-profit";
 import { catalogProducers, planCardCatalog } from "@/lib/crafting-catalog";
 import GatheringGuide from "./gathering/guide";
+import { ownCharacterArmory } from "@/lib/character-armory";
+import { ownSyncedLink } from "@/lib/private-sync-store";
+import { validId } from "@/lib/saved-builds";
+import { getUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +62,31 @@ type Search = Record<string, string | string[] | undefined>;
 type Props = { params: Promise<{ profession: string }>; searchParams?: Promise<Search> };
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] ?? "" : value ?? "");
+const standingNames = ["hated", "hostile", "unfriendly", "neutral", "friendly", "honored", "revered", "exalted"];
+
+async function linkedGuideCharacter(linkId: string, profession: string) {
+  if (!validId(linkId)) notFound();
+  const user = await getUser();
+  if (!user) notFound();
+  const link = await ownSyncedLink(user.id, linkId);
+  if (link?.status !== "linked" || link.ruleset.toLowerCase() !== "forever") notFound();
+  const armory = await ownCharacterArmory(user.id, linkId);
+  const profile = armory?.character;
+  const professions = profile?.details?.professions;
+  const row = professions?.rows.find(entry => entry.name.toLowerCase() === profession.toLowerCase());
+  if (!professions || !row || !Number.isInteger(row.rank) || !Number.isInteger(row.max)
+    || row.rank < 1 || row.rank > row.max || row.max > 300) return { link, character: undefined };
+  const character: GuideCharacter = {
+    name: link.name, skill: row.rank, cap: row.max, level: profile?.level ?? link.level, asOf: professions.asOf,
+    standings: Object.fromEntries(profile?.details?.reputations?.rows.flatMap(entry => {
+      const standing = standingNames.indexOf(entry.standing.toLowerCase()) + 1;
+      return standing ? [[entry.id, standing]] : [];
+    }) ?? []),
+    completedQuests: profile?.details?.quests?.completed ?? [],
+  };
+  return { link, character };
+}
+
 function skill(value: string, fallback: number): number {
   if (!/^\d+$/.test(value)) return fallback;
   const n = Number(value);
@@ -90,6 +119,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const p = professionBySegment((await props.params).profession);
   if (!p) notFound();
   const gathering = GATHERING_GUIDE_SLUGS.has(p.slug);
+  const linked = one((await props.searchParams)?.character);
   return {
     ...pageMetadata({
       title: gathering ? `WoW Forever ${p.name} Gathering Guide` : `WoW Forever ${p.name} Leveling Guide & Recipes`,
@@ -99,6 +129,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
           : `Plan your WoW: Forever ${p.name} leveling route, compare recipes and realm prices, and build a shopping list for your skill range.`,
       path: professionHref(p.slug),
     }),
+    ...(linked ? { robots: { index: false, follow: false } } : {}),
     keywords: [`wow forever ${p.name.toLowerCase()}`, `wow forever ${p.name.toLowerCase()} recipes`, `wow forever ${p.name.toLowerCase()} leveling`],
   };
 }
@@ -161,11 +192,14 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
   const path = professionHref(p.slug);
   const read = parseClassContext(search);
   const context = read.ok ? read.context : null;
-  const to = Math.max(2, skill(one(search.to), 300));
-  const from = Math.min(skill(one(search.from), 1), to - 1);
+  const characterId = one(search.character);
+  const linked = characterId ? await linkedGuideCharacter(characterId, p.name) : undefined;
+  const character = linked?.character;
+  const to = Math.max(2, character?.skill ?? 0, skill(one(search.to), 300));
+  const from = character ? Math.min(skill(one(search.from), character.skill), to) : Math.min(skill(one(search.from), 1), to - 1);
   const modeParam = one(search.mode);
   const mode = GUIDE_MODES.has(modeParam) ? modeParam as GuideMode : undefined;
-  const realm = one(search.realm), house = one(search.house);
+  const realm = one(search.realm) || linked?.link.realm || "", house = one(search.house) || linked?.link.faction || "";
   const modeled = one(search.estimate) !== "0";
   const [view, assets, shown, spellNames] = await Promise.all([
     loadProfessions(), loadSiteAssets(), loadListNames(), loadSpellNames(CLIENT_LAYER.build.version),
@@ -176,6 +210,7 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
     ...(recipe.toolIds ?? []),
     ...(recipe.unlockReagents?.map(reagent => reagent.itemId) ?? []),
     ...("teachingItemIds" in recipe.source ? recipe.source.teachingItemIds : []),
+    ...(recipe.source.kind === "teaching-item" ? recipe.source.offers?.flatMap(offer => offer.items?.map(row => row.itemId) ?? []) ?? [] : []),
   ]));
   const outputIds = new Set(guide.recipes.flatMap(recipe => recipe.output ? [recipe.output.itemId] : []));
   for (const { source } of guide.rankStops) {
@@ -222,10 +257,15 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
       <ClassContextChip read={read} here={withoutClassContext(path, search)} className="-mt-2 mb-6" />
       <div className="space-y-4">
         <ProfessionViewTabs path={path} reference={false} initialQuery={queryString(search)} referenceParams={REFERENCE_PARAMS} referenceAnchors={REFERENCE_ANCHORS}
-          professions={CLIENT_PROFESSIONS.map(profession => ({ path: withClassContext(professionHref(profession.slug), context), label: profession.name }))} />
+          professions={CLIENT_PROFESSIONS.map(profession => ({
+            path: withClassContext(professionHref(profession.slug) + (characterId && !GATHERING_GUIDE_SLUGS.has(profession.slug) ? `?character=${characterId}` : ""), context),
+            label: profession.name,
+          }))} />
+        {linked && !character && <p role="status" className="text-sm text-fg-2">No {p.name} skill snapshot is available for {linked.link.name}. You can enter the skill below.</p>}
         <LevelingGuide
-          key={JSON.stringify([p.slug, from, to, mode, realm, house, modeled])}
+          key={JSON.stringify([p.slug, from, to, mode, realm, house, modeled, characterId, character?.asOf])}
           profession={p.name} recipes={recipes} items={items} recipeIcons={recipeIcons} from={from} to={to} initialMode={mode}
+          character={character}
           contextFields={context ? classContextParams(context) : undefined}
           initialRealm={realm} initialHouse={house} initialModeled={modeled}
           factionIcons={assets?.factions ? Object.fromEntries(assets.factions) : undefined}
@@ -233,6 +273,7 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
         />
         <Disclosure summary="Guide sources">
           <p>Selected Forever trainer and vendor facts are adapted from <a href={PROFESSION_TRAINER_SOURCE_URL} className="underline underline-offset-4">Efficient Games</a> under <a href={PROFESSION_TRAINER_LICENSE_URL} className="underline underline-offset-4">CC BY 4.0</a>.</p>
+          <p>Centaur reward standings are adapted from Warcraft Wiki’s <a href="https://warcraft.wiki.gg/wiki/Magram_Clan_Centaur#Forever_rewards" className="underline">Magram</a> and <a href="https://warcraft.wiki.gg/wiki/Gelkis_Clan_Centaur#Forever_rewards" className="underline">Gelkis</a> contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" className="underline">CC BY-SA 4.0</a>.</p>
         </Disclosure>
       </div>
     </Container>

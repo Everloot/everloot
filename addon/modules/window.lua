@@ -35,6 +35,8 @@ local COLORS = {
 -- of the addon. Files loaded after this one fill U.Views.
 U.NAV = {
   { key = "home", label = "Home", icon = "INV_Misc_Book_09" },
+  { key = "characters", label = "Characters", icon = "Achievement_Character_Human_Male" },
+  { key = "guilds", label = "Guilds", icon = "INV_Misc_TabardPVP_01" },
   { key = "gold", label = "Gold", icon = "INV_Misc_Coin_02" },
   { key = "collection", label = "Collection", icon = "INV_Misc_Bag_10" },
   { key = "professions", label = "Professions", icon = "Trade_BlackSmithing" },
@@ -218,6 +220,24 @@ local function text(parent, size, font, color)
   return s
 end
 
+-- Shared controls for the window's tabbed views. The highlight stays visible on the selected tab.
+function U.Control(parent, caption, width, height, fontSize)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetSize(width, height or 20)
+  local label = text(button, fontSize or 12)
+  label:SetAllPoints()
+  label:SetJustifyH("CENTER")
+  label:SetWordWrap(false)
+  button:SetFontString(label)
+  button:SetText(caption)
+  fill(button, COLORS.surface)
+  local selected = button:CreateTexture(nil, "HIGHLIGHT")
+  selected:SetAllPoints()
+  selected:SetColorTexture(0.41, 0.53, 0.26, 0.40)
+  button:SetHighlightTexture(selected)
+  return button, label
+end
+
 local function icon(parent, size, path)
   local t = parent:CreateTexture(nil, "ARTWORK")
   t:SetSize(size, size)
@@ -299,14 +319,26 @@ U.COLORS, U.NARROW = COLORS, NARROW
 U.Text, U.Surface, U.Backdrop, U.Heading = text, surface, backdrop, heading
 
 local function stat(parent, x, path, caption)
-  local i = icon(parent, 28, "Interface\\Icons\\" .. path)
+  local i = icon(parent, 24, "Interface\\Icons\\" .. path)
   i:SetPoint("TOPLEFT", x, -10)
   local l = text(parent, 12, FRIZ, COLORS.muted)
-  l:SetPoint("TOPLEFT", i, "TOPRIGHT", 8, 1)
+  l:SetPoint("TOPLEFT", i, "TOPRIGHT", 6, 1)
+  l:SetWidth(100)
+  l:SetWordWrap(false)
   l:SetText(caption)
   local v = text(parent, 15, NARROW, { 1, 1, 1, 1 })
   v:SetPoint("TOPLEFT", l, "BOTTOMLEFT", 0, -2)
+  v:SetWidth(100)
+  v:SetWordWrap(false)
   return v
+end
+
+local function goldStat(label, copper, suffix)
+  suffix = suffix or ""
+  label:SetText(type(copper) == "number" and (U.Money(copper) .. suffix) or "-")
+  if type(copper) ~= "number" or not label.GetUnboundedStringWidth then return end
+  local width = tonumber((label:GetUnboundedStringWidth()))
+  if width and width > label:GetWidth() then label:SetText(U.MoneyShort(copper) .. suffix) end
 end
 
 -- Every view is VIEW_W x VIEW_H, 48 below the top; the strip under it holds the corner grip, so the grip never covers
@@ -431,8 +463,7 @@ local function buildHome(f)
   f.weekAccount:SetWidth(424)
   f.session = text(gold, 12, FRIZ, COLORS.muted)
   f.session:SetPoint("BOTTOMLEFT", 10, 10)
-  local toggle = CreateFrame("Button", nil, gold, "UIPanelButtonTemplate")
-  toggle:SetSize(74, 20)
+  local toggle = U.Control(gold, "Start", 74, 20)
   toggle:SetPoint("BOTTOMRIGHT", -8, 6)
   toggle:SetScript("OnClick", function()
     local g = U.GphData()
@@ -481,9 +512,16 @@ local function buildHome(f)
     r.heads[c[1]] = head
   end
   for i = 1, U.ROSTER_ROWS do
-    local row = CreateFrame("Frame", nil, roster)
+    local row = CreateFrame("Button", nil, roster)
     row:SetPoint("TOPLEFT", 4, -36 - (i - 1) * 16)
     row:SetSize(436, 16)
+    local hover = row:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints()
+    hover:SetColorTexture(COLORS.accent[1], COLORS.accent[2], COLORS.accent[3], 0.12)
+    row:SetHighlightTexture(hover)
+    row:SetScript("OnClick", function(self)
+      if self.characterKey and U.OpenCharacter then U.OpenCharacter(self.characterKey) end
+    end)
     for _, c in ipairs(U.ROSTER_COLUMNS) do
       local s = text(row, 12, c[6] and NARROW or nil)
       s:SetPoint("LEFT", c[2], 0)
@@ -516,6 +554,21 @@ local function buildHome(f)
   r.down:SetScript("OnClick", function() page(1) end)
 end
 
+-- Positions use the parent screen's units so they survive changes to the window's own scale.
+local function restorePosition(f)
+  local pos = EverlootDB and EverlootDB.windowPosition
+  if type(pos) ~= "table" or type(pos.x) ~= "number" or type(pos.y) ~= "number"
+    or pos.x ~= pos.x or pos.y ~= pos.y then return end
+  local width = UIParent and UIParent.GetWidth and tonumber((UIParent:GetWidth()))
+  local height = UIParent and UIParent.GetHeight and tonumber((UIParent:GetHeight()))
+  local scale = tonumber((f:GetScale()))
+  if not (width and height and scale and scale > 0) then return end
+  local x = math.max(0, math.min(pos.x, width - W * scale))
+  local y = math.max(H * scale, math.min(pos.y, height - 20 * scale))
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+end
+
 local function build()
   if U.frame then return U.frame end
   local ok, f = pcall(CreateFrame, "Frame", "EverlootWindow", UIParent, "BackdropTemplate")
@@ -530,7 +583,11 @@ local function build()
   f:EnableMouse(true)
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local left, top, scale = self:GetLeft(), self:GetTop(), self:GetScale()
+    if EverlootDB and left and top and scale then EverlootDB.windowPosition = { x = left * scale, y = top * scale } end
+  end)
   goldFrame(f)
 
   -- The crest sits centred on the frame's top edge with the name in gold beneath it, a title crown like the game's
@@ -636,8 +693,9 @@ local function build()
     wait = wait + (dt or 0)
     if wait < 1 then return end
     wait = 0
-    if U.view == "home" then
-      local okLive, err = pcall(U.RefreshLive)
+    if U.view == "home" or U.view == "characters" then
+      local live = U.view == "characters" and U.Views.characters and U.Views.characters.refresh or U.RefreshLive
+      local okLive, err = pcall(live, f)
       if not okLive then U.Fail(err) end
     end
   end)
@@ -653,9 +711,9 @@ function U.RefreshLive()
   local f = U.frame
   if not (f and f:IsShown()) then return end
   local copper = readable(GetMoney)
-  f.onHand:SetText(type(copper) == "number" and U.Money(copper) or "-")
+  goldStat(f.onHand, copper)
   local g = U.GphData()
-  f.perHour:SetText(g and (U.Money(g.perHour) .. " |cffc9c3b0/h|r") or "-")
+  goldStat(f.perHour, g and g.perHour, " |cffc9c3b0/h|r")
   if g and g.running then
     f.session:SetText("|cff9cf03aRunning|r  " .. minutes(g.seconds))
     f.gphButton:SetText("Pause")
@@ -757,6 +815,8 @@ local function classColor(token)
   return unpack(COLORS.text)
 end
 
+U.ClassColor = classColor
+
 -- When a character was last seen, by the player's own calendar: "today", "1d ago" to "6d ago", then "11-14" (the
 -- month and day), or "2025-11" from another year.
 local function seenText(t)
@@ -778,27 +838,41 @@ function U.RefreshRoster()
   if E.Roster and E.Roster.Rows then ok, rows = pcall(E.Roster.Rows) end
   if not (ok and type(rows) == "table") then rows = {} end
   local current = E.Roster and E.Roster.Current()
-  local items, realm, header, account, realms = {}, nil, nil, nil, 0
+  local items, groups, realms, account, unknown = {}, {}, {}, nil, {}
   local lockouts, raids = {}, false
   r.realmTotals = {}
   for _, c in ipairs(rows) do
-    if not header or c.realm ~= realm then
-      realm = c.realm
-      header = { header = true, realm = realm or "-" }
-      items[#items + 1] = header
-      r.realmTotals[header.realm] = header
-      realms = realms + 1
+    local realm = type(c.realm) == "string" and c.realm:match("^%s*(.-)%s*$") or ""
+    local group = unknown
+    if realm ~= "" and realm ~= "-" then
+      group = groups[realm]
+      if not group then
+        group = { header = true, realm = realm }
+        groups[realm] = group
+        realms[#realms + 1] = group
+        r.realmTotals[realm] = group
+      end
     end
-    items[#items + 1] = c
+    group[#group + 1] = c
     if type(c.copper) == "number" then
-      header.copper = (header.copper or 0) + c.copper
+      group.copper = (group.copper or 0) + c.copper
       account = (account or 0) + c.copper
     end
     lockouts[c] = lockoutText(c.key)
     raids = raids or lockouts[c] ~= "-"
   end
-  -- With one realm its total is the account's, which the line under the list already says.
-  for _, h in pairs(r.realmTotals) do h.text = realms > 1 and (h.realm .. " · " .. U.Money(h.copper)) or h.realm end
+  for _, group in ipairs(realms) do
+    group.text = group.realm
+    if #realms > 1 then
+      if group.copper ~= nil then group.text = group.text .. " · " .. U.Money(group.copper) end
+      items[#items + 1] = group
+    end
+    for _, character in ipairs(group) do items[#items + 1] = character end
+  end
+  if #unknown > 0 then
+    items[#items + 1] = { header = true, text = "Realm not recorded" }
+    for _, character in ipairs(unknown) do items[#items + 1] = character end
+  end
   r.accountTotal:SetText("Account: " .. U.Money(account))
   local cols = {}
   for _, c in ipairs(U.ROSTER_COLUMNS) do cols[c[1]] = c end
@@ -810,6 +884,8 @@ function U.RefreshRoster()
   r.offset = math.min(r.offset, math.floor(math.max(n - 1, 0) / U.ROSTER_ROWS) * U.ROSTER_ROWS)
   for i, row in ipairs(r.rows) do
     local item = items[r.offset + i]
+    row.characterKey = item and item.key
+    row:EnableMouse(row.characterKey ~= nil)
     if not item then
       row:Hide()
     else
@@ -820,7 +896,9 @@ function U.RefreshRoster()
         row.name:SetTextColor(unpack(COLORS.muted))
       else
         row.name:SetWidth(88)
-        row.name:SetText(item.name or "-")
+        local name = item.name or "-"
+        if type(item.surname) == "string" and item.surname ~= "" then name = name .. " " .. item.surname end
+        row.name:SetText((name:gsub("|", "||")))
         if item.key == current then row.name:SetTextColor(unpack(COLORS.accent))
         else row.name:SetTextColor(classColor(item.class)) end
         row.level:SetText(type(item.level) == "number" and tostring(item.level) or "-")
@@ -857,7 +935,7 @@ function U.Refresh()
   f.realm:SetText(d.realm or "")
   if SetPortraitTexture then pcall(SetPortraitTexture, f.portrait, "player") end
 
-  f.peak:SetText(d.peak and U.Money(d.peak) or "-")
+  goldStat(f.peak, d.peak)
   -- The account's week only when it says something this character's does not (another character moved gold).
   local mine, account = U.WeekLine(), U.AccountWeekLine()
   f.week:SetText(mine)
@@ -958,6 +1036,7 @@ function U.Open(key)
     return false
   end
   pcall(U.frame.SetScale, U.frame, scaleFor(EverlootDB and EverlootDB.windowScale))
+  pcall(restorePosition, U.frame)
   U.frame:Show()
   local shown, why = pcall(U.Select, key or U.view or "home")
   if not shown then U.Fail(why); return false end

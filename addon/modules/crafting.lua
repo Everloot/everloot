@@ -288,6 +288,14 @@ function C.PlanSale(estimate, crafts, cost, destination)
   return sale, sale - net, cost and (net - cost) or nil
 end
 
+-- Minimum gross unit listing price for a batch with a fixed output and known material cost.
+function C.SaleFloor(cost, units, cut)
+  if type(cost) ~= "number" or cost <= 0 or cost > 90071992547409 or cost % 1 ~= 0
+    or type(units) ~= "number" or units <= 0 or units > 90071992547409 or units % 1 ~= 0
+    or type(cut) ~= "number" or cut < 0 or cut >= 100 or cut % 1 ~= 0 then return nil end
+  return math.ceil(cost * 100 / (units * (100 - cut)))
+end
+
 -- An output that pins the product: its item, and a whole minimum and maximum of at least one.
 local function knownOutput(output, product)
   local function whole(n) return type(n) == "number" and n >= 1 and n % 1 == 0 and n < math.huge end

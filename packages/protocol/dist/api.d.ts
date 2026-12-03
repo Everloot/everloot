@@ -97,6 +97,7 @@ export declare const marketPricesResponse: z.ZodObject<{
         Neutral: "Neutral";
     }>>;
     items: z.ZodArray<z.ZodTuple<[z.ZodNumber, z.ZodNullable<z.ZodNumber>, z.ZodNumber, z.ZodNumber, z.ZodNumber, z.ZodString, z.ZodNumber, z.ZodOptional<z.ZodNullable<z.ZodString>>, z.ZodOptional<z.ZodNumber>, z.ZodOptional<z.ZodNullable<z.ZodNumber>>], null>>;
+    history: z.ZodOptional<z.ZodArray<z.ZodTuple<[z.ZodNumber, z.ZodArray<z.ZodTuple<[z.ZodString, z.ZodNumber, z.ZodNumber], null>>], null>>>;
     attribution: z.ZodObject<{
         licence: z.ZodString;
         licenceUrl: z.ZodString;
@@ -1558,6 +1559,7 @@ export declare const API_SCHEMAS: {
             Neutral: "Neutral";
         }>>;
         items: z.ZodArray<z.ZodTuple<[z.ZodNumber, z.ZodNullable<z.ZodNumber>, z.ZodNumber, z.ZodNumber, z.ZodNumber, z.ZodString, z.ZodNumber, z.ZodOptional<z.ZodNullable<z.ZodString>>, z.ZodOptional<z.ZodNumber>, z.ZodOptional<z.ZodNullable<z.ZodNumber>>], null>>;
+        history: z.ZodOptional<z.ZodArray<z.ZodTuple<[z.ZodNumber, z.ZodArray<z.ZodTuple<[z.ZodString, z.ZodNumber, z.ZodNumber], null>>], null>>>;
         attribution: z.ZodObject<{
             licence: z.ZodString;
             licenceUrl: z.ZodString;

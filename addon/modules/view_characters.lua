@@ -1,0 +1,456 @@
+local E = Everloot
+local U = E.Window
+if not U then return end
+
+local colors, text = U.COLORS, U.Text
+local WIDTH, ROWS, DETAIL_W = 604, 10, 414
+local DASH = "—"
+local SORTS = {
+  { "Last played", "lastSeen" },
+  { "Rested XP", "rested" },
+  { "Level", "level" },
+}
+local TABS = { "Overview", "Stats", "Guild" }
+local STAT_GROUPS = {
+  { title = "Attributes", fields = {
+    { "Strength", "strength" }, { "Agility", "agility" }, { "Stamina", "stamina" },
+    { "Intellect", "intellect" }, { "Spirit", "spirit" }, { "Armor", "armor" },
+    { "Dodge", "dodge", true }, { "Parry", "parry", true },
+  } },
+  { title = "Combat", fields = {
+    { "Attack power", "attackPower" }, { "Ranged attack power", "rangedAttackPower" }, { "Highest spell power", "spellPower" },
+    { "Bonus healing", "healing" }, { "Melee crit", "crit", true }, { "Spell crit", "spellCrit", true }, { "Block", "block", true },
+  } },
+}
+
+local function panel(parent, x, y, w, h)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetPoint("TOPLEFT", x, y)
+  f:SetSize(w, h)
+  return U.Surface(f)
+end
+
+local function label(parent, x, y, width, size, color)
+  local f = text(parent, size, nil, color or colors.text)
+  f:SetPoint("TOPLEFT", x, y)
+  f:SetWidth(width)
+  f:SetWordWrap(false)
+  return f
+end
+
+local function counter(parent, x, y, w, caption)
+  local block = panel(parent, x, y, w, 48)
+  block.caption = label(block, 8, -7, w - 16, 10, colors.muted)
+  block.caption:SetText(caption)
+  block.value = label(block, 8, -22, w - 16, 15, colors.gold)
+  return block
+end
+
+local function rowText(parent, x, y, width, caption, labelWidth)
+  local title = label(parent, x, y, labelWidth, 10, colors.muted)
+  title:SetText(caption)
+  return label(parent, x + labelWidth + 4, y, width - labelWidth - 4, 11), title
+end
+
+local function nameOf(row)
+  local name = row.name or ""
+  if row.surname and row.surname ~= "" then name = name .. " " .. row.surname end
+  return (name:gsub("|", "||"))
+end
+
+local function number(value, style)
+  if type(value) ~= "number" or value < 0 or value >= math.huge or value ~= value then return DASH end
+  if style == "percent" then return string.format("%.1f%%", value) end
+  if style == "itemLevel" then return string.format("%.1f", value) end
+  return tostring(math.floor(value + 0.5))
+end
+
+local WEBSITE_PROGRESS = {
+  identity = "The website needs the character's realm, first name, and surname.",
+  feed = "No Desktop dungeon feed is loaded for this realm.",
+  catalog = "The website and addon use different dungeon checklists.",
+  expired = "The Desktop dungeon feed has expired.",
+  missing = "The website has no public dungeon record for this character.",
+}
+local WEBSITE_BADGE = { identity = "Identity missing", feed = "No website feed", catalog = "Catalog mismatch",
+  expired = "Website feed expired", missing = "No website record" }
+
+local function refreshDungeons(tile, row)
+  local cleared, total, status
+  if E.PlayerProgress then cleared, total, status = E.PlayerProgress.Dungeons(row.realm, row.name, row.surname) end
+  local source = cleared ~= nil and "Website" or nil
+  if not source and E.InstanceData and U.DungeonKillHistory and U.CountTrackedDungeons then
+    local kills, known = U.DungeonKillHistory({ [row.key] = true })
+    if known then
+      local done, tracked = U.CountTrackedDungeons(E.InstanceData, kills)
+      if tracked > 0 then cleared, total, source = done, tracked, "In-game history" end
+    end
+  end
+  tile.value:SetText(source and (cleared .. " / " .. total) or DASH)
+  tile.source:SetText(source or WEBSITE_BADGE[status] or "No history")
+  tile.websiteNote = WEBSITE_PROGRESS[status]
+end
+
+local function refreshOverview(view, row)
+  view.gear.caption:SetText(row.itemLevelSource == "occupied" and "Avg. worn gear iLvl" or "Equipped item level")
+  view.gear.value:SetText(number(row.itemLevel, "itemLevel"))
+  view.gold.value:SetText(row.copper and U.MoneyShort(row.copper) or DASH)
+  refreshDungeons(view.dungeons, row)
+  view.zone:SetText(row.zone or DASH)
+  view.bind:SetText(row.bind or DASH)
+  local guild = type(row.guild) == "table" and row.guild
+  view.guild:SetText(guild and (guild.name or (guild.member == false and "No guild")) or DASH)
+  for i, line in ipairs(view.professions) do
+    local p = row.professions[i]
+    line.name:SetText(p and (p.name .. "  " .. (p.rank or "?") .. (p.maxRank and (" / " .. p.maxRank) or "")) or "")
+    if p then line.icon:SetTexture(p.icon or "Interface\\Icons\\INV_Misc_Book_09"); line.icon:Show()
+    else line.icon:Hide() end
+  end
+  view.noProfessions:SetShown(#row.professions == 0)
+end
+
+local POWER = { MANA = "Mana", RAGE = "Rage", ENERGY = "Energy", FOCUS = "Focus", RUNIC_POWER = "Runic power" }
+
+local function refreshStats(view, row, playing)
+  local stats = type(row.stats) == "table" and row.stats or {}
+  view.health.value:SetText(number(stats.health))
+  view.resource.caption:SetText(POWER[stats.resourceType] or "Resource")
+  view.resource.value:SetText(number(stats.resource))
+  for _, field in ipairs(view.fields) do
+    field.value:SetText(number(stats[field.key], field.percent and "percent"))
+  end
+  view.note:SetText(row.statsSeen and ("Recorded " .. date("%Y-%m-%d %H:%M", row.statsSeen)) or
+    (playing and "Character stats are unavailable." or "Log in on this character to record its stats."))
+end
+
+local function guildBosses(row, guild)
+  local bosses, latest = {}, {}
+  if not (row.realm and row.faction and E:IsEnabled("players")) then return bosses end
+  for _, kill in ipairs(E:Rows("guild_kill")) do
+    if kill.guildName == guild and kill.realm == row.realm and kill.faction == row.faction:lower()
+      and type(kill.encounterId) == "number" then
+      local key = (kill.instanceMapId or 0) .. ":" .. kill.encounterId
+      local at = type(kill.capturedAt) == "string" and kill.capturedAt or ""
+      if not latest[key] or at > latest[key].at then
+        latest[key] = { name = kill.name or ("Boss #" .. kill.encounterId), at = at, key = key }
+      end
+    end
+  end
+  for _, kill in pairs(latest) do bosses[#bosses + 1] = kill end
+  table.sort(bosses, function(a, b)
+    if a.at ~= b.at then return a.at > b.at end
+    return a.key < b.key
+  end)
+  return bosses
+end
+
+local function guildLockouts(row, guild)
+  local locks, latest = {}, {}
+  if not (row.realm and E:IsEnabled("guild")) then return locks end
+  local now = date("!%Y-%m-%dT%H:%M:%SZ", time())
+  for _, lock in ipairs(E:Rows("raid_lockout")) do
+    if lock.guildName == guild and lock.realm == row.realm and type(lock.instance) == "string"
+      and type(lock.resetAt) == "string" and lock.resetAt > now then
+      local key = lock.instance .. "/" .. (lock.difficulty or "")
+      if not latest[key] or (lock.capturedAt or "") > (latest[key].capturedAt or "") then latest[key] = lock end
+    end
+  end
+  for _, lock in pairs(latest) do locks[#locks + 1] = lock end
+  table.sort(locks, function(a, b)
+    if a.resetAt ~= b.resetAt then return a.resetAt < b.resetAt end
+    if a.instance ~= b.instance then return a.instance < b.instance end
+    return (a.difficulty or "") < (b.difficulty or "")
+  end)
+  return locks
+end
+
+function U.CharacterGuildActivity(row)
+  local guild = row and type(row.guild) == "table" and row.guild.name
+  if not guild then return {}, {} end
+  return guildBosses(row, guild), guildLockouts(row, guild)
+end
+
+local function fillGuildRows(lines, entries, empty)
+  for i, line in ipairs(lines) do
+    local item = entries[i]
+    local at = item and (item.at or item.resetAt)
+    line.name:SetText(item and (item.name or item.instance) or (i == 1 and empty or ""))
+    line.when:SetText(at and at:match("^%d%d%d%d%-(%d%d%-%d%d)") or "")
+  end
+end
+
+local function refreshGuild(view, row, playing)
+  local guild = type(row.guild) == "table" and row.guild or {}
+  view.name:SetText(guild.name or (guild.member == false and "No guild" or "Guild not recorded"))
+  view.directory:SetShown(guild.name ~= nil and U.OpenGuilds ~= nil)
+  view.rank:SetText((guild.rank and ("Rank  " .. guild.rank) or "") ..
+    (guild.level and ((guild.rank and "   ·   " or "") .. "Guild level " .. guild.level) or ""))
+  view.members.value:SetText(number(guild.count))
+  view.online.value:SetText(number(guild.online))
+  view.details:SetShown(guild.name ~= nil)
+  local note = ""
+  if guild.name then
+    local bosses, locks = U.CharacterGuildActivity(row)
+    view.bosses.value:SetText(number(#bosses > 0 and #bosses or nil))
+    fillGuildRows(view.recent, bosses, "No recorded kills")
+    fillGuildRows(view.lockouts, locks, "No active lockouts")
+    if playing and not guild.count then note = "Open the guild roster to load member counts."
+    elseif guild.seen then note = "Roster read " .. date("%Y-%m-%d %H:%M", guild.seen) end
+  elseif guild.member ~= false and not playing then
+    note = "Log in on this character to record its guild."
+  end
+  view.note:SetText(note)
+end
+
+local function showCharacter(v, row, playing)
+  local d = v.detail
+  d.name:SetText(nameOf(row))
+  d.name:SetTextColor(U.ClassColor(row.class))
+  d.stripe:SetColorTexture(U.ClassColor(row.class))
+  local coords = CLASS_ICON_TCOORDS and row.class and CLASS_ICON_TCOORDS[row.class]
+  if coords then
+    d.icon:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+    d.icon:SetTexCoord(unpack(coords))
+  else
+    d.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
+    d.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  end
+  d.identity:SetText("Level " .. (row.level or "?") .. "  " .. (row.race or "") .. " " ..
+    (row.className or row.class or "") .. (row.realm and ("  ·  " .. row.realm) or ""))
+  d.played:SetText(playing and "Playing now" or (row.lastSeen and ("Last played " .. date("%Y-%m-%d", row.lastSeen)) or "Last played unknown"))
+  d.played:SetTextColor(unpack(playing and colors.accent or colors.muted))
+  local progress = row.xp and row.xpMax and row.xpMax > 0
+  if progress then
+    d.xp:SetMinMaxValues(0, row.xpMax)
+    local earned = math.min(row.xp, row.xpMax)
+    d.xp:SetValue(earned)
+    local rested = math.min(row.rested or 0, row.xpMax - earned)
+    if rested > 0 then
+      d.rested:ClearAllPoints()
+      d.rested:SetPoint("LEFT", d.xp, "LEFT", earned * (DETAIL_W - 28) / row.xpMax, 0)
+      d.rested:SetSize(rested * (DETAIL_W - 28) / row.xpMax, 7)
+    end
+    d.rested:SetShown(rested > 0)
+  end
+  d.xp:SetShown(not not progress)
+  d.xpLabel:SetText(progress and (math.floor(math.min(row.xp / row.xpMax, 1) * 100) .. "% to next level" ..
+    (row.rested and row.rested > 0 and ("   ·   " .. row.rested .. " rested XP") or "")) or "Level progress unavailable")
+  for i, tab in ipairs(d.tabs) do
+    if i == v.tab then tab:LockHighlight() else tab:UnlockHighlight() end
+    d.pages[i]:SetShown(i == v.tab)
+  end
+  if v.tab == 1 then refreshOverview(d.overview, row)
+  elseif v.tab == 2 then refreshStats(d.statistics, row, playing)
+  else refreshGuild(d.guild, row, playing) end
+end
+
+local function refresh(f)
+  local v = f.characters
+  local rows, current = E.Roster.Rows(), E.Roster.Current()
+  local sort = SORTS[v.sort][2]
+  table.sort(rows, function(a, b)
+    if v.sort == 1 and (a.key == current) ~= (b.key == current) then return a.key == current end
+    local aa, bb = a[sort] or -1, b[sort] or -1
+    if aa ~= bb then return aa > bb end
+    if a.name ~= b.name then return (a.name or "") < (b.name or "") end
+    return a.key < b.key
+  end)
+  local selected, copper
+  for _, row in ipairs(rows) do
+    if row.key == v.key then selected = row end
+    if type(row.copper) == "number" then copper = (copper or 0) + row.copper end
+  end
+  selected = selected or rows[1]
+  v.key = selected and selected.key
+  v.heading:SetText(#rows .. (#rows == 1 and " character" or " characters"))
+  v.balance:SetText(copper and ("Recorded gold  " .. U.MoneyShort(copper)) or "")
+  for i, control in ipairs(v.sorts) do if i == v.sort then control:LockHighlight() else control:UnlockHighlight() end end
+  v.offset = math.max(0, math.min(v.offset, #rows - ROWS))
+  for i, line in ipairs(v.rows) do
+    local row = rows[v.offset + i]
+    line.key = row and row.key
+    if row then
+      line.name:SetText(nameOf(row))
+      line.name:SetTextColor(U.ClassColor(row.class))
+      local detail = row.key == current and "Playing" or row.className or row.class
+      line.meta:SetText("Lv " .. (row.level or "?") .. (detail and ("  ·  " .. detail) or ""))
+      line.active:SetShown(row == selected)
+      line:Show()
+    else line:Hide() end
+  end
+  v.detail:SetShown(selected ~= nil)
+  v.empty:SetShown(selected == nil)
+  if selected then showCharacter(v, selected, selected.key == current) end
+end
+
+local function buildOverview(body)
+  local v = {}
+  v.gear = counter(body, 0, 0, 123, "Equipped item level")
+  v.gold = counter(body, 131, 0, 124, "Gold")
+  v.dungeons = counter(body, 263, 0, 123, "Dungeons cleared")
+  v.dungeons.value:SetPoint("TOPLEFT", 8, -19)
+  v.dungeons.source = label(v.dungeons, 8, -36, 107, 9, colors.muted)
+  v.dungeons:EnableMouse(true)
+  v.dungeons:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Tracked dungeons")
+    GameTooltip:AddLine("A dungeon counts when its full boss checklist is recorded.", 1, 1, 1, true)
+    if self.websiteNote then GameTooltip:AddLine(self.websiteNote, 1, 1, 1, true) end
+    GameTooltip:Show()
+  end)
+  v.dungeons:SetScript("OnLeave", function()
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+  v.zone = rowText(body, 0, -61, 386, "Zone", 75)
+  v.bind = rowText(body, 0, -79, 386, "Hearthstone", 75)
+  v.guild = rowText(body, 0, -97, 386, "Guild", 75)
+  label(body, 0, -124, 386, 12, colors.gold):SetText("Professions")
+  v.noProfessions = label(body, 0, -147, 386, 11, colors.muted)
+  v.noProfessions:SetText("No professions recorded.")
+  v.professions = {}
+  for i = 1, 6 do
+    local x, y = ((i - 1) % 2) * 195, -146 - math.floor((i - 1) / 2) * 19
+    local icon = body:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", x, y)
+    icon:SetSize(14, 14)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    v.professions[i] = { icon = icon, name = label(body, x + 20, y - 1, 163, 11) }
+  end
+  return v
+end
+
+local function buildStats(body)
+  local v = { fields = {} }
+  v.health = counter(body, 0, 0, 189, "Health")
+  v.resource = counter(body, 197, 0, 189, "Resource")
+  for column, group in ipairs(STAT_GROUPS) do
+    local x = (column - 1) * 197
+    label(body, x, -62, 189, 12, colors.gold):SetText(group.title)
+    for i, stat in ipairs(group.fields) do
+      local value = rowText(body, x, -79 - (i - 1) * 14, 189, stat[1], 118)
+      value:SetJustifyH("RIGHT")
+      v.fields[#v.fields + 1] = { key = stat[2], percent = stat[3], value = value }
+    end
+  end
+  v.note = label(body, 0, -191, 386, 10, colors.muted)
+  return v
+end
+
+local function guildList(parent, x, title)
+  label(parent, x, -110, 190, 11, colors.gold):SetText(title)
+  local lines = {}
+  for i = 1, 4 do
+    local y = -130 - (i - 1) * 14
+    local name = label(parent, x, y, 147, 10)
+    local when = label(parent, x + 150, y, 38, 9, colors.muted)
+    when:SetJustifyH("RIGHT")
+    lines[i] = { name = name, when = when, }
+  end
+  return lines
+end
+
+local function buildGuild(body)
+  local v = {}
+  v.name = label(body, 0, 0, 259, 16, colors.gold)
+  v.rank = label(body, 0, -24, 386, 11, colors.muted)
+  v.directory = U.Control(body, "Open Guilds", 110, 21, 11)
+  v.directory:SetPoint("TOPRIGHT", 0, 0)
+  v.details = CreateFrame("Frame", nil, body)
+  v.details:SetAllPoints()
+  v.members = counter(v.details, 0, -52, 123, "Members")
+  v.online = counter(v.details, 131, -52, 124, "Online when read")
+  v.bosses = counter(v.details, 263, -52, 123, "Bosses recorded")
+  v.recent = guildList(v.details, 0, "Recent guild kills")
+  v.lockouts = guildList(v.details, 197, "Raid lockouts · resets")
+  v.note = label(body, 0, -190, 386, 10, colors.muted)
+  return v
+end
+
+local function build(f, parent)
+  local v = { sort = 1, tab = 1, offset = 0, rows = {}, sorts = {} }
+  f.characters = v
+  v.heading = label(parent, 8, -7, 190, 14, colors.gold)
+  v.balance = label(parent, 283, -7, 313, 11, colors.muted)
+  v.balance:SetJustifyH("RIGHT")
+  for i, sort in ipairs(SORTS) do
+    local control = U.Control(parent, sort[1], 82, 22, 11)
+    control:SetPoint("TOPLEFT", 8 + (i - 1) * 88, -31)
+    control:SetScript("OnClick", function() v.sort, v.offset = i, 0; refresh(f) end)
+    v.sorts[i] = control
+  end
+
+  local roster = panel(parent, 8, -62, 164, 324)
+  roster:EnableMouseWheel(true)
+  roster:SetScript("OnMouseWheel", function(_, delta)
+    v.offset = v.offset + (delta < 0 and 1 or -1)
+    refresh(f)
+  end)
+  for i = 1, ROWS do
+    local line = U.Control(roster, "", 156, 30)
+    line:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 32)
+    line:SetScript("OnClick", function(self) v.key = self.key; refresh(f) end)
+    line.name = label(line, 9, -2, 141, 11)
+    line.meta = label(line, 9, -16, 141, 10, colors.muted)
+    line.active = line:CreateTexture(nil, "ARTWORK")
+    line.active:SetPoint("TOPLEFT")
+    line.active:SetPoint("BOTTOMLEFT")
+    line.active:SetWidth(2)
+    line.active:SetColorTexture(unpack(colors.accent))
+    v.rows[i] = line
+  end
+
+  v.empty = label(parent, 190, -83, 402, 12, colors.muted)
+  v.empty:SetText("Log in with a character to start your roster.")
+  local d = panel(parent, WIDTH - DETAIL_W - 8, -62, DETAIL_W, 324)
+  v.detail = d
+  d.stripe = d:CreateTexture(nil, "ARTWORK")
+  d.stripe:SetPoint("TOPLEFT")
+  d.stripe:SetPoint("TOPRIGHT")
+  d.stripe:SetHeight(2)
+  d.icon = d:CreateTexture(nil, "ARTWORK")
+  d.icon:SetPoint("TOPLEFT", 14, -11)
+  d.icon:SetSize(29, 29)
+  d.name = label(d, 53, -9, DETAIL_W - 64, 18)
+  d.identity = label(d, 53, -31, DETAIL_W - 64, 10)
+  d.played = label(d, 14, -48, DETAIL_W - 28, 10, colors.muted)
+  d.played:SetJustifyH("RIGHT")
+  d.xp = CreateFrame("StatusBar", nil, d)
+  d.xp:SetPoint("TOPLEFT", 14, -63)
+  d.xp:SetSize(DETAIL_W - 28, 7)
+  d.xp:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+  d.xp:SetStatusBarColor(unpack(colors.accent))
+  local track = d.xp:CreateTexture(nil, "BACKGROUND")
+  track:SetAllPoints()
+  track:SetColorTexture(unpack(colors.line))
+  d.rested = d.xp:CreateTexture(nil, "ARTWORK")
+  d.rested:SetColorTexture(0.45, 0.56, 0.38, 1)
+  d.xpLabel = label(d, 14, -74, DETAIL_W - 28, 10, colors.muted)
+  d.tabs, d.pages = {}, {}
+  for i, caption in ipairs(TABS) do
+    local tab = U.Control(d, caption, 124, 21, 11)
+    tab:SetPoint("TOPLEFT", 14 + (i - 1) * 131, -91)
+    tab:SetScript("OnClick", function() v.tab = i; refresh(f) end)
+    d.tabs[i] = tab
+    local page = CreateFrame("Frame", nil, d)
+    page:SetPoint("TOPLEFT", 14, -121)
+    page:SetSize(DETAIL_W - 28, 202)
+    d.pages[i] = page
+  end
+  d.overview = buildOverview(d.pages[1])
+  d.statistics = buildStats(d.pages[2])
+  d.guild = buildGuild(d.pages[3])
+  d.guild.directory:SetScript("OnClick", function() if U.OpenGuilds then U.OpenGuilds(v.key) end end)
+end
+
+function U.OpenCharacter(key)
+  if not U.Open("characters") then return end
+  local view = U.frame.characters
+  view.key, view.tab = key, 1
+  refresh(U.frame)
+end
+
+U.Views.characters = { build = build, refresh = function(f)
+  E.Roster.Update()
+  refresh(f)
+end }

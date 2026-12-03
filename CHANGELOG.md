@@ -18,6 +18,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 - Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
 
+- Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
+- Site: recipe shopping plans show the auction break-even price for the chosen route and flag listed prices below it.
 - Site: Auction House Activity opens your Everloot sales ledger locally for the same cycles and links from profession recipes and auction item pages. Market timing by item shows AH Ledger asking-price windows and scan coverage.
 - Site: all Forever professions have leveling or gathering guides. Crafting guides plan recipes, training stops and a copyable shopping list for your skill range, with optional auction prices. Gathering guides show sourced trainers, zones and materials.
 - Site: guild pages link each class count to the roster filtered by class, show the spread of item levels read, and say when rank names are not public; /guilds shows active region and ruleset filters as chips on a phone; the raid planner has a shorter banner and suggests the class that would bring the most missing buffs and debuffs; talent trees say what the next locked row needs, show a tree's role where a class's trees differ, and explain what Save does (#1687).
@@ -348,6 +350,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC pages show available model portraits beside the name and can use approved player screenshots when enabled.
 
 ### Fixed
+- Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
 - Site: realm item price pages load again instead of erroring (they read `?house=` while built as kept pages); a test stops any page from doing both (#1693).
 - Site: realm price pages name a CAMWOW realm as their heading does; a zone's quest table with no agreed NPC is captioned as reported quests; the talent hint reads "Next row: 5 more points in Balance"; rankings tables name their first column Class, Race or Faction; guild class links land on the roster; /guilds shows the newest read day on a phone; an object's items per loot window says stacks are counted (#1694).
 - Site: the guild directory's date column is "Newest read", the latest read of the roster or any member, and its note says why it can be newer than the guild page's Roster read (#1685).
@@ -840,6 +843,21 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 - Refreshes shared dungeon progress for in-game tooltips and syncs boss kills for linked characters. Older sites and sites with Dungeon Progress turned off can still acknowledge boss kills.
 - The Characters page shows how many titles each keyed character is missing, with links to the site's collections tool and, for a linked character, its page, and a Linked characters panel with the characters you linked, the last private sync and the last link or sync problem.
 - Refreshes the disenchant results once a day into the game's price file and keeps the last good copy when a fetch fails.
+
+## [0.3.35] - 2026-12-03
+
+Release channel: Alpha
+
+- **Professions** suggests your next craft, training stop, or material pickup using your current skill, known recipes, bags, and supported recipe requirements. Compare lowest cost, fewest crafts, and cost after vendor sales. Click a material to search for it with the Auction House open.
+- **Characters** brings together XP, equipped item level, stats, professions, guild membership, and dungeon progress. Local boss records fill in when the website sync has no row for your character.
+- **Guilds** shows local kill history and lockouts. With an updated Everloot Desktop sync, search public guilds on your realm and see their reported roster, gear coverage, and dungeon or raid progress.
+- **Collection** organizes quests by zone and NPC when the Desktop-synced catalog is available. Mining and Herbalism show your recorded gathering spots in the current zone.
+- **Auction House** opens to a Market treemap. Select a category to see its items, sized by listed quantity and colored by price movement. Blizzard Buy shows the lowest available buyout first, with its source and a separate market estimate when available. Live prices work without the Desktop price file. Sniper lets you check saved targets on demand. Shopping shows scan coverage for material shortages, and Craft Details shows break-even prices.
+- Disenchant tooltips use the selected house's commission when comparing auction proceeds. Vendor prices stay at face value.
+- **Gold** adds an interactive daily chart, clearer sales and receipts, and compact dates.
+- **Home** brings gold, professions, and characters into a more compact view. Select a character to open their details.
+
+Exact-archive live verification is pending.
 
 ## [0.3.34] - 2026-11-28
 

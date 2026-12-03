@@ -86,7 +86,8 @@ assert(rows[2].copper==150 and rows[2].count==10)
 assert(rows[3].copper==33 and rows[3].count==3)
 assert(not EverlootDB.records.auction_snapshot,'partial observations never claim full snapshot')
 assert(not EverlootDB.lastScans,'partial observations never replace the own full scan')
-assert(EverlootDB.lastScanAt==now,'usable observations consume cooldown')
+assert(Everloot:ScanReady(), 'the scan action becomes available after a usable partial sample')
+assert(Everloot.auctionSamplePending, 'a completed shared sample is ready to save')
 for i=2,#calls do assert(calls[i].at-calls[i-1].at>=1,'requests paced') end
 ''')
 from protocol_schema import check_all
@@ -118,7 +119,14 @@ assert(E:OwnScan(nil) == nil, 'a sample does not become a full scan for valuatio
 for replicate in ["function() call('replicate') end", "function() error('unsupported') end"]:
     lua=runtime(replicate)
     lua.execute('''
-Everloot:StartScan(); tick(C_AuctionHouse.ReplicateItems and countCalls('replicate')==1 and 31 or 1)
+Everloot:StartScan()
+if countCalls('replicate') == 1 then
+ fire('AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED')
+ tick(89)
+ assert(countCalls('browse') == 0 and Everloot:Scanning(), 'a throttle notice leaves the full scan waiting')
+ tick(2)
+ assert(printed[#printed]:find('reported Auction House throttling', 1, true))
+else tick(1) end
 assert(countCalls('browse')==1,'timeout or throw falls back')
 fire('REPLICATE_ITEM_LIST_UPDATE')
 assert(Everloot:Scanning(),'late replicate does not replace fallback')
@@ -211,6 +219,7 @@ lua.execute("""
 C_AuctionHouse.GetNumReplicateItems=function() return 0 end
 Everloot:StartScan(); fire('REPLICATE_ITEM_LIST_UPDATE')
 assert(not Everloot:Scanning() and EverlootDB.lastScanAt==nil,'no usable replicate results refund too')
+assert(Everloot.lastAuctionScanIssue == 'WoW returned an empty full list.')
 """)
 
 lua=runtime("function() call('replicate') end")

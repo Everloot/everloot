@@ -57,6 +57,7 @@ function Frame.SetText(self, t) self.text = t end
 function Frame.GetText(self) return self.text end
 function Frame.Show(self) self.shown = true end
 function Frame.Hide(self) self.shown = false end
+function Frame.SetShown(self, shown) self.shown = not not shown end
 function Frame.IsShown(self) return self.shown end
 function Frame.HasFocus(self) return self.focus end
 function Frame.SetPoint(self, point, ...) self.points = rawget(self, 'points') or {}; self.points[point] = { ... } end
@@ -184,6 +185,20 @@ assert(#queries == 2 and queries[2].searchString == 'Silverleaf')
 assert(T.buyContext.text:find('Want 2', 1, true) and T.buyContext.text:find('no price cap', 1, true))
 T.Hide()
 assert(not T.buyContext.shown, 'leaving the flow clears the context')
+
+-- A Leveling material fills the native search bar by ID independently of a shopping list.
+ready = false
+local filled, queuedMessage = T.OpenMaterialInBuy(2589)
+assert(filled and queuedMessage and house.searchText == 'Linen Cloth' and #queries == 2,
+  'the busy house can prefill without sending another query')
+ready = true
+assert(T.OpenMaterialInBuy(765))
+assert(#queries == 3 and queries[3].searchString == 'Silverleaf' and queries[3].filters[1] == 5)
+assert(not T.buyContext.shown, 'the item handoff adds no shopping list context')
+Everloot.auctionHouseOpen = false
+local opened, reason = T.OpenMaterialInBuy(2589)
+assert(not opened and reason:find('Open the auction house', 1, true) and #queries == 3)
+
 """)
 
 # --- Lists: create, rename, choose, delete; caps said in words; a hand-edited file trimmed to the caps ---
@@ -466,6 +481,8 @@ touchedOnly(ALLOWED)
 -- Remove, lists, two-press delete.
 click(shop.rows[3].remove)
 assert(not shop.rows[3].shown and shop.message.text == 'Removed Copper Ore.')
+assert(shop.manageButton.shown and not shop.nameBox.shown, 'list management stays hidden until requested')
+click(shop.manageButton)
 shop.nameBox:SetText('Alchemy'); click(shop.newButton)
 assert(shop.listName.text:find('Alchemy', 1, true) and shop.listName.text:find('2 of 2', 1, true) and shop.empty.shown)
 click(shop.deleteButton)

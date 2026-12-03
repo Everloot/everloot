@@ -70,7 +70,7 @@ end
 -- One context per open window and price change: every row and the list price the same way.
 local function context()
   if not state.context then
-    state.context, state.detail, state.checking = U.CraftContext(E.CurrentRealm(), E:MarketHouse())
+    state.context, state.detail, state.checking = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
   end
   return state.context
 end

@@ -16,7 +16,7 @@ GetItemInfo = function(id)
   return 'Item ' .. id, 'item:' .. id, id == 100 and 2 or 1, 10, 1, '', '', 1, '', 123, 20, id == 100 and 4 or 7
 end
 """
-lua = fresh(api=api, extra=("modules/disenchant_data.lua", "modules/disenchant.lua"))
+lua = fresh(api=api, extra=("modules/disenchant_data.lua", "modules/disenchant.lua", "modules/sellcheck.lua"))
 assert not (root / "modules/view_disenchanting.lua").exists(), "the Disenchanting tab is gone"
 assert "view_disenchanting" not in (root / "Everloot.toc").read_text(encoding="utf-8"), "and out of the TOC"
 
@@ -84,6 +84,12 @@ assert(lines[2].text:find('Item 200 · 80%% · 1%-3 · 1s 0c each$'), lines[2].t
 assert(lines[3].text:find('Item 203 · 10%% · 1 · 50c each$'), lines[3].text)
 assert(lines[4].text == '  Auction amounts are after the 5% house cut', lines[4].text)
 assert(#lines == 4, joined(lines))
+EverlootPricesDB.realms['forever|neutral'] = EverlootPricesDB.realms['forever|alliance']
+E.auctionHouseKind = 'Neutral'
+lines = D.Lines('Forever', 100)
+assert(lines[1].text == 'Disenchant: better than selling · 1s 40c vs sell 59c', lines[1].text)
+assert(lines[4].text == '  Auction amounts are after the 15% house cut', lines[4].text)
+E.auctionHouseKind = nil
 now = now + 2 * 86400
 assert(#D.Lines('Forever', 100) == 4, 'two days is fresh')
 now = now + 86400

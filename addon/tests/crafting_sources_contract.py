@@ -432,6 +432,7 @@ SENTINELS = [7771001, 8881002, 7771003, 8881004]
 def saved_after(source):
     w = world()
     w.execute(f"""
+EverlootDB.eventEpoch, EverlootDB.nextEvent = "fixture-scan-epoch", 0
 local E, U, O, CS = Everloot, Everloot.Window, Everloot.Options, Everloot.CraftingSources
 installAuctionator(); installTSM()
 auctionatorPrices = {{ [2589] = {SENTINELS[0]}, [4] = {SENTINELS[1]} }}

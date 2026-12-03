@@ -349,6 +349,43 @@ local function questCapture(arg1, arg2)
   if E:Store("quest", row) then EverlootDB.questSeen[seenKey] = true end
 end
 
+-- Real NPC offers are local browsing evidence. Public quest reports still come from accepted quests.
+local function questOffers()
+  if not E:IsEnabled("openworld") or not E:IsEnabled("completion") or
+    not (C_GossipInfo and C_GossipInfo.GetAvailableQuests and C_Map and C_Map.GetBestMapForUnit) then return end
+  local npcId = npcIdFromGuid(UnitGUID("npc"))
+  local mapId = whole(E.Readable(C_Map.GetBestMapForUnit("player")), 1, MAX_ID)
+  local zone = GetRealZoneText and E.Readable(GetRealZoneText())
+  local faction = E.Readable(UnitFactionGroup("player"))
+  local side = faction == "Horde" and "horde" or faction == "Alliance" and "alliance" or nil
+  local offers = E.Readable(C_GossipInfo.GetAvailableQuests())
+  if not (npcId and mapId and type(zone) == "string" and zone ~= "" and side and type(offers) == "table") then return end
+  local npc = E.Readable(UnitName("npc"))
+  local book = EverlootDB.questOffers or { rows = {}, order = {}, cursor = 1 }
+  local found = false
+  for i = 1, math.min(#offers, 100) do
+    local q = E.Readable(offers[i])
+    if type(q) == "table" then
+      local id, title = whole(E.Readable(q.questID), 1, MAX_ID), E.Readable(q.title)
+      if id and type(title) == "string" and title ~= "" then
+        local key = side .. ":" .. mapId .. ":" .. npcId .. ":" .. id
+        if not book.rows[key] then
+          local evict = book.order[book.cursor]
+          if evict then book.rows[evict] = nil end
+          book.order[book.cursor] = key
+          book.cursor = book.cursor % 2500 + 1
+        end
+        book.rows[key] = { id = id, title = title:sub(1, 200), level = whole(E.Readable(q.questLevel), 1, 100),
+          zone = zone:sub(1, 120), mapId = mapId, npcId = npcId, npc = type(npc) == "string" and npc:sub(1, 120),
+          side = side }
+        EverlootDB.questOffers = book
+        found = true
+      end
+    end
+  end
+  return found
+end
+
 local QUALITY = {
   [0] = "poor", [1] = "common", [2] = "uncommon", [3] = "rare",
   [4] = "epic", [5] = "legendary", [6] = "artifact", [7] = "heirloom",
@@ -1013,6 +1050,10 @@ E:RegisterModule("openworld", function()
     end
     if event == "MERCHANT_SHOW" then guarded("vendorCapture", vendorCapture) end
     local role = WINDOW_ROLES[event]
+    if event == "GOSSIP_SHOW" then
+      local ok, offered = pcall(questOffers)
+      if ok and offered then role = "questgiver" end
+    end
     if role == false then
       local ok, found = pcall(gossipRole)
       role = ok and found or false

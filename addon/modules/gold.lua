@@ -139,15 +139,16 @@ local function soldNoticePattern()
 end
 
 --- A sold notice names the item and nothing else; the gold comes with the letter. The line may carry an item link,
---- of which only the bracketed name is kept. A secret or non-string line records nothing.
+--- of which we keep the bracketed name and numeric item ID. A secret or non-string line records nothing.
 local function soldNotice(text)
   text = E.Readable(text)
   if not soldPattern or type(text) ~= "string" then return end
   local ok, item = pcall(string.match, text, soldPattern)
   if not ok or not item then return end
+  local itemId = tonumber(item:match("|Hitem:(%d+)[:|]"))
   item = item:match("%[(.-)%]") or item
   local key = ledgerKey()
-  if key then E.Ledger.RecordPending(key, item) end
+  if key then E.Ledger.RecordPending(key, item, itemId) end
 end
 
 local function whole(copper)

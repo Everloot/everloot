@@ -114,7 +114,7 @@ end
 --- (the player's own last full scan), "vendor" (the game's sell price) or "none". `cut` takes the auction
 --- house's 5% from market and scan values: they are prices someone pays, not what the seller keeps.
 function G.Value(itemId, cut)
-  local realm = E.CurrentRealm()
+  local realm = E.CurrentAuctionMarket()
   local unit, source = 0, "none"
   local row = realm and E.CommunityPrice and E:CommunityPrice(realm, itemId)
   local own = E.OwnScan and E:OwnScan(realm)

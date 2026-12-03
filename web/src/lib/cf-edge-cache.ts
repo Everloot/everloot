@@ -121,6 +121,7 @@ export function edgeCacheable(req: Request): boolean {
   const url = new URL(req.url);
   if (isPrivatePath(url.pathname)) return false;
   if (url.searchParams.has("_rsc")) return false;
+  if (url.pathname.startsWith("/tools/professions/") && url.searchParams.has("character")) return false;
   // A name search on an item list is one-off text: caching it only fills the cache with keys nobody repeats.
   if (ITEM_LIST_PATH.test(url.pathname) && url.searchParams.getAll("q").some((v) => v.trim() !== "")) return false;
   return true;

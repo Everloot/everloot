@@ -1,4 +1,4 @@
--- Everloot tab at the auction house: the scan and its cooldown, whether the last scan is in the saved
+-- Everloot tab at the auction house: the scan action, whether the last scan is in the saved
 -- file yet, a Save scan button (a /reload, which writes the file so the Desktop App can send it) and a
 -- price lookup, by link, id or name, with the same lines as the tooltip. The tab sits beside Blizzard's tabs
 -- without joining their tab system, so their code is never changed: it shows a panel over the house, and clicking
@@ -40,31 +40,36 @@ local SHOP_ROWS, SHOP_ROW_H = 10, 18
 local SHOP_COLUMNS = { { "name", 0, 156 }, { "want", 160, 38 }, { "max", 203, 67 },
   { "market", 275, 113 }, { "found", 393, 83 }, { "decision", 481, 85 } }
 local MODE_WIDTH = 94
-local SHOP_HELP = "Item: a name, an id or shift-click. Want: how many. Max each: like 1g 50s, blank for no limit."
-local SHOP_EMPTY = "Nothing on this list yet. Add an item above, or a recipe's reagents from the Professions tab of the Everloot window."
+local SHOP_HELP = "Quantity defaults to 1. Enter a price like 1g 50s, or leave it blank."
+local SHOP_EMPTY = "Your list is empty. Add an item above, then use its Buy button to find listings."
 local PLAN_EMPTY = "No recipe plan yet. In the profession window, choose a craft count and press Add to shopping list."
 local PLAN_UNKNOWN = "Nothing to list: the planned recipes' reagents are not all known."
 local SOURCE_MANUAL, SOURCE_PLAN = "Source: manual list", "Source: recipe plans"
-local MANUAL_HEADS = { want = "Want", max = "Max each", decision = "Market vs cap" }
-local PLAN_HEADS = { want = "Need", max = "Without bags", decision = "In bags" }
+local MANUAL_HEADS = { want = "Want", max = "Max each", found = "Lowest found", decision = "Market vs cap" }
+local PLAN_HEADS = { want = "Need", max = "Without bags", found = "Scan cost", decision = "In bags" }
 local FALLBACK_COLORS = { text = { 1, 1, 1, 1 }, muted = { 0.788, 0.765, 0.69, 1 }, accent = { 0.612, 0.941, 0.227, 1 } }
 local WARN = { 1, 0.4, 0.4, 1 }  -- the tooltip's warning red (prices.lua)
+local SURFACE = { 0.15, 0.135, 0.11, 1 }
+local SELECTED = { 0.23, 0.21, 0.13, 1 }
+local GOLD = { 0.92, 0.77, 0.42 }
 
 -- Scan readiness lives on the action; the toolbar shows only the last scan, the footer its saved state.
 function T.StatusLines()
   local lines = {}
-  local own = E:OwnScan(E.CurrentRealm(), nil, true)
+  local sampleFooter = E.auctionSamplePending and "Sample ready to save. Save scan reloads the UI."
+  local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
   if not own then
-    lines[1] = "No scan on this realm yet."
+    lines[1] = E.lastAuctionScanIssue or "No scan on this realm yet."
+    lines[2] = sampleFooter
     return lines
   end
   local items = 0
   for _ in pairs(own.items) do items = items + 1 end
   local minutes = math.floor((time() - own.at) / 60)
   local label = own.partial and "Last partial sample" or (own.names and "Last local scan" or "Last scan on this realm")
-  lines[1] = string.format("%s: %d items, %s.", label, items,
+  lines[1] = E.lastAuctionScanIssue or string.format("%s: %d items, %s.", label, items,
     minutes < 1 and "just now" or minutes < 60 and (minutes .. " min ago") or (math.floor(minutes / 60) .. " h ago"))
-  lines[2] = own.at < sessionStart and (own.names and "Saved for this character." or "Saved in your file.")
+  lines[2] = sampleFooter or own.at < sessionStart and (own.names and "Saved for this character." or "Saved in your file.")
     or "Not saved yet. Save scan reloads the UI."
   return lines
 end
@@ -96,7 +101,7 @@ local function named(realm, text)
     local id, name = matches[k][1], matches[k][2]
     local item = own and own.items[id]
     local priced = item and ("  ·  min " .. E.Coins(item[4]) .. "  ·  " .. item[3] .. " listed") or ""
-    lines[#lines + 1] = { text = "  " .. name .. priced }
+    lines[#lines + 1] = { text = "  " .. name .. priced, itemId = id }
   end
   if #matches > MATCHES then
     lines[#lines + 1] = { text = string.format("  and %d more", #matches - MATCHES), r = 0.788, g = 0.765, b = 0.69 }
@@ -110,7 +115,7 @@ end
 --- there is one. Part of a name lists the scanned items it matches.
 function T.Result(text)
   local id = E.ItemIdFrom(text)
-  local realm = E.CurrentRealm()
+  local realm = E.CurrentAuctionMarket()
   if not id then return named(realm, text) end
   local lines, entry
   if E.PriceLines then lines, entry = E.PriceLines(realm, id) end
@@ -166,8 +171,56 @@ local function newRow(content)
   return row
 end
 
+local function workspaceButton(parent, listRow)
+  local button = CreateFrame("Button", nil, parent)
+  button.fill = button:CreateTexture(nil, "BACKGROUND")
+  button.fill:SetAllPoints()
+  button.fill:SetColorTexture(unpack(SURFACE))
+  local hover = button:CreateTexture(nil, "HIGHLIGHT")
+  hover:SetAllPoints()
+  hover:SetColorTexture(1, 0.83, 0.48, 0.12)
+  local label = words(button, "GameFontHighlightSmall")
+  label:SetPoint("LEFT", button, "LEFT", 8, 0)
+  label:SetPoint("RIGHT", button, "RIGHT", -8, 0)
+  label:SetJustifyH(listRow and "LEFT" or "CENTER")
+  label:SetWordWrap(false)
+  button:SetFontString(label)
+  button.caption = label
+  return button
+end
+
 --- Lays the result down the column: the item or the message, then each row below the last. A value keeps one
 --- line at the column's right edge and its label wraps beside it, never into it; a long result scrolls.
+-- Divide each area on its long edge. Square-root weighting keeps quiet categories selectable.
+local function placeMarketTiles(tiles, first, last, total, content, x, y, width, depth)
+  if first == last then
+    local tile = tiles[first]
+    local w, h = math.max(1, width - 3), math.max(1, depth - 3)
+    tile:ClearAllPoints()
+    tile:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+    tile:SetSize(w, h)
+    tile.caption:SetWidth(math.max(1, w - 12))
+    tile.changeText:SetWidth(math.max(1, w - 12))
+    tile.caption:SetShown(w >= 33 and h >= 22)
+    tile.changeText:SetShown(w >= 42 and h >= 40)
+    return
+  end
+  local middle, weight = first, tiles[first].weight
+  while middle + 1 < last and weight + tiles[middle + 1].weight / 2 < total / 2 do
+    middle = middle + 1
+    weight = weight + tiles[middle].weight
+  end
+  if width >= depth then
+    local split = width * weight / total
+    placeMarketTiles(tiles, first, middle, weight, content, x, y, split, depth)
+    placeMarketTiles(tiles, middle + 1, last, total - weight, content, x + split, y, width - split, depth)
+  else
+    local split = depth * weight / total
+    placeMarketTiles(tiles, first, middle, weight, content, x, y, width, split)
+    placeMarketTiles(tiles, middle + 1, last, total - weight, content, x, y + split, width, depth - split)
+  end
+end
+
 local function layoutResults(panel)
   local column = panel.column
   if not column then return end
@@ -194,10 +247,38 @@ local function layoutResults(panel)
   else
     line(panel.item)
   end
+  if panel.marketGuide and panel.marketGuide:IsShown() then
+    y = y + 4
+    line(panel.marketGuide)
+  end
+  if panel.marketBack and panel.marketBack:IsShown() then
+    panel.marketBack:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -PAD)
+  end
+  if panel.marketTiles and panel.tileCount > 0 then
+    local depth = math.max(180, math.min(345, panel.results:GetHeight() - y - 2 * PAD))
+    local total = 0
+    for i = 1, panel.tileCount do total = total + panel.marketTiles[i].weight end
+    y = y + 8
+    placeMarketTiles(panel.marketTiles, 1, panel.tileCount, total, content, PAD, y, inner, depth)
+    y = y + depth
+  end
   for i = 1, panel.used do
     local row, previous = panel.rows[i], panel.rows[i - 1]
     y = y + (i == 1 and 6 or (row.pair and not previous.pair) and 8 or 3)
-    if row.pair then pair(row.label, row.value) else line(row.note) end
+    if row.clickable then
+      row.action:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+      row.action:SetWidth(row.listRow and inner or math.min(inner, math.max(102, natural(row.action.caption) + 26)))
+      local inset = row.action.detail:IsShown() and math.min(inner * 0.54, natural(row.action.detail) + 18) or 8
+      row.action.detail:SetWidth(math.max(1, inset - 16))
+      row.action.caption:SetPoint("RIGHT", row.action, "RIGHT", -inset, 0)
+      y = y + (row.listRow and 26 or 22)
+    elseif row.pair then pair(row.label, row.value) else line(row.note) end
+    if row.bar then
+      row.bar:ClearAllPoints()
+      row.bar:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y - 2)
+      row.bar:SetSize(math.max(1, inner * row.fraction), 4)
+      if row.fraction > 0 then row.bar:Show(); y = y + 8 else row.bar:Hide() end
+    end
   end
   y = y + PAD
   content:SetHeight(y)
@@ -214,14 +295,99 @@ end
 -- its text. Rows an earlier, longer result used are hidden.
 local function render(panel, result)
   local rows, used, amounts = panel.rows, 0, false
+  if E.AuctionMarket then
+    panel.marketTiles = panel.marketTiles or {}
+    panel.tileCount = #(result.tiles or {})
+    if panel.marketGuide then
+      panel.marketGuide:SetText(result.guide or "")
+      panel.marketGuide:SetShown(result.guide ~= nil)
+    end
+    for _, button in ipairs(panel.workspace or {}) do
+      local active = panel.workspaceView == button.view
+      button.fill:SetColorTexture(unpack(active and SELECTED or SURFACE))
+      button.caption:SetTextColor(unpack(active and GOLD or FALLBACK_COLORS.text))
+    end
+    if panel.marketBack then panel.marketBack:SetShown(result.filtered == true) end
+    for i, data in ipairs(result.tiles or {}) do
+      local tile = panel.marketTiles[i]
+      if not tile then
+        tile = CreateFrame("Button", nil, panel.content)
+        tile.fill = tile:CreateTexture(nil, "BACKGROUND")
+        tile.fill:SetAllPoints()
+        local hover = tile:CreateTexture(nil, "HIGHLIGHT")
+        hover:SetAllPoints()
+        hover:SetColorTexture(1, 1, 1, 0.14)
+        tile.caption = words(tile, "GameFontHighlight")
+        tile.caption:SetJustifyH("CENTER")
+        tile.caption:SetPoint("CENTER", tile, "CENTER", 0, 7)
+        tile.caption:SetWordWrap(false)
+        tile.changeText = words(tile, "GameFontHighlightSmall")
+        tile.changeText:SetJustifyH("CENTER")
+        tile.changeText:SetPoint("TOP", tile.caption, "BOTTOM", 0, -4)
+        tile.changeText:SetWordWrap(false)
+        panel.marketTiles[i] = tile
+      end
+      local change = data.change
+      local intensity = change and math.min(math.abs(change) / 25, 1) or 0
+      if not change then tile.fill:SetColorTexture(0.18, 0.205, 0.24, 1)
+      elseif change >= 0.05 then tile.fill:SetColorTexture(0.11, 0.26 + 0.18 * intensity, 0.20 + 0.07 * intensity, 1)
+      elseif change <= -0.05 then tile.fill:SetColorTexture(0.30 + 0.25 * intensity, 0.16, 0.18, 1)
+      else tile.fill:SetColorTexture(0.28, 0.27, 0.22, 1) end
+      local delta = change and string.format("%+.1f%%", change) or "--"
+      tile.weight = math.sqrt(data.quantity)
+      tile.caption:SetText(data.name)
+      tile.changeText:SetText(delta)
+      tile:SetScript("OnClick", function()
+        if data.id then T.ShowDetails(data.id)
+        else T.ShowWorkspace("market", data.category) end
+      end)
+      tile:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(data.name)
+        GameTooltip:AddLine(E.ListedCount(data.quantity) .. " units listed", 1, 1, 1)
+        GameTooltip:AddLine(change and ("Price change " .. delta) or "Price change unavailable", 1, 1, 1)
+        if data.price then GameTooltip:AddDoubleLine("Price per unit", E.PriceCoinIcons(data.price)) end
+        if data.day then GameTooltip:AddLine("Snapshot " .. data.day) end
+        GameTooltip:Show()
+      end)
+      tile:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+      tile:Show()
+    end
+    for i = panel.tileCount + 1, #panel.marketTiles do panel.marketTiles[i]:Hide() end
+  end
   for _, line in ipairs(result.lines or {}) do
     local pair = type(line.left) == "string" and line.left ~= "" and type(line.right) == "string" and line.right ~= ""
     if pair or type(line.text) == "string" then
       used = used + 1
       local row = rows[used] or newRow(panel.content)
       rows[used], row.pair = row, pair
+      row.fraction = line.bar or 0
+      if line.bar and not row.bar then
+        row.bar = panel.content:CreateTexture(nil, "ARTWORK")
+        row.bar:SetColorTexture(0.62, 0.78, 0.36, 1)
+      end
       local r, g, b = tonumber(line.r) or 1, tonumber(line.g) or 1, tonumber(line.b) or 1
-      if pair then
+      row.clickable = type(line.action) == "function"
+      row.listRow = line.listRow
+      if row.action then row.action:Hide() end
+      if row.clickable then
+        if not row.action then
+          row.action = workspaceButton(panel.content, true)
+          row.action.detail = words(row.action, "GameFontHighlightSmall")
+          row.action.detail:SetPoint("RIGHT", row.action, "RIGHT", -8, 0)
+          row.action.detail:SetJustifyH("RIGHT")
+          row.action.detail:SetWordWrap(false)
+        end
+        row.action:SetText(line.text)
+        row.action.caption:SetText(line.text)
+        row.action.detail:SetText(line.detail or "")
+        row.action.detail:SetShown(line.detail ~= nil)
+        row.action:SetHeight(row.listRow and 26 or 22)
+        row.action.fill:SetColorTexture(unpack(row.listRow and SURFACE or SELECTED))
+        row.action:SetScript("OnClick", line.action)
+        row.label:Hide(); row.value:Hide(); row.note:Hide(); row.action:Show()
+      elseif pair then
         amounts = true
         row.label:SetText(line.left); row.label:SetTextColor(r, g, b)
         row.value:SetText(line.right); row.value:SetTextColor(1, 1, 1)
@@ -232,7 +398,12 @@ local function render(panel, result)
       end
     end
   end
-  for i = used + 1, #rows do rows[i].label:Hide(); rows[i].value:Hide(); rows[i].note:Hide() end
+  for i = used + 1, #rows do
+    local row = rows[i]
+    row.label:Hide(); row.value:Hide(); row.note:Hide()
+    if row.action then row.action:Hide() end
+    if row.bar then row.bar:Hide() end
+  end
   panel.used, panel.hasItem, panel.perUnit = used, result.message == nil, amounts
   if result.message then
     panel.message:SetText(result.message)
@@ -241,7 +412,7 @@ local function render(panel, result)
     panel.item:SetText(result.item .. (result.realm and ("  |cffc9c3b0on " .. result.realm .. "|r") or ""))
     panel.item:Show(); panel.message:Hide()
     -- Every amount is for one unit; the tooltip says so once in its header, and so does this heading.
-    if amounts then panel.unit:Show() else panel.unit:Hide() end
+    if amounts and not result.mixed then panel.unit:Show() else panel.unit:Hide() end
   end
   panel.results:SetVerticalScroll(0)
   layoutResults(panel)
@@ -273,6 +444,17 @@ local function layout(panel, width)
   panel.shareButton:SetWidth(math.min(120, column / 2))
   panel.lookup:SetWidth(math.max(40, math.min(300, column - 90)))
   panel.results:SetWidth(column)
+  if panel.workspace then
+    local wrap = column < 400
+    local count = wrap and 2 or 4
+    local w = math.min(115, math.floor((column - (count - 1) * 4) / count))
+    for i, button in ipairs(panel.workspace) do
+      button:ClearAllPoints()
+      button:SetPoint("TOPLEFT", panel.lookup, "BOTTOMLEFT", -6 + ((i - 1) % count) * (w + 4), -7 - math.floor((i - 1) / count) * 24)
+      button:SetWidth(w)
+    end
+    panel.results:SetPoint("TOPLEFT", panel.lookup, "BOTTOMLEFT", -6, wrap and -58 or -34)
+  end
   panel.footer:SetWidth(math.max(1, width - 48 - panel.shareButton:GetWidth()))
   layoutResults(panel)
 end
@@ -308,6 +490,103 @@ end
 
 local function say(text) E.Shopping.message = text end
 
+local function refreshBuySummary(card)
+  local id, commodity = E.AuctionMarket.NativeSelection(card.house)
+  if not E.auctionHouseOpen or type(id) ~= "number" or id <= 0 or id ~= math.floor(id) or commodity ~= card.commodity then
+    card.caption:Hide(); card.price:Hide(); card.details:Hide()
+    if card.commodity then card.scanCaption:Hide(); card.scanPrice:Hide(); card.rule:Hide() end
+    return
+  end
+  local width = tonumber(card.host:GetWidth()) or 0
+  local anchorWidth = tonumber(card.anchor:GetWidth()) or 0
+  if width > 0 then card:SetWidth(math.max(80, width - (commodity and 45 or anchorWidth + 35))) end
+  local summary = E.AuctionMarket.BuySummary(id, card.house)
+  local price = summary.lowest or summary.estimate
+  local heading = summary.lowLabel or (summary.estimate and "Market estimate" or "No AH price yet")
+  card.caption:SetText(heading)
+  card.price:SetText(price or "")
+  card.price:SetShown(not not price)
+  if commodity then
+    card.scanCaption:SetText(price and "Market estimate" or "Use Everloot > Scan prices")
+    card.scanPrice:SetText(summary.estimate or "")
+    card.scanCaption:SetShown(not price or not not (summary.lowest and summary.estimate))
+    card.scanPrice:SetShown(not not (summary.lowest and summary.estimate))
+    card.rule:Show()
+  end
+  card.caption:Show(); card.details:Show()
+end
+
+local function attachBuySummary(house, host, anchor, commodity)
+  if type(host) ~= "table" or type(anchor) ~= "table" then return end
+  local card = CreateFrame("Frame", nil, host)
+  card.house, card.commodity, card.host, card.anchor = house, commodity, host, anchor
+  card:SetWidth(commodity and 290 or 390)
+  if commodity then
+    card:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -100, -16)
+  else
+    card:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 12, 0)
+  end
+  card:SetHeight(commodity and 74 or 22)
+  card.details = CreateFrame("Button", nil, card)
+  card.details:SetSize(commodity and 108 or 62, 20)
+  card.details:SetPoint(commodity and "TOPLEFT" or "TOPRIGHT", card, commodity and "TOPLEFT" or "TOPRIGHT", 0, commodity and -6 or 0)
+  local label = words(card.details, "GameFontNormalSmall")
+  label:SetAllPoints()
+  label:SetText(commodity and "Everloot prices" or "Everloot")
+  card.caption = words(card, "GameFontNormalSmall")
+  card.caption:SetPoint("TOPLEFT", card, "TOPLEFT", 0, commodity and -30 or -5)
+  card.price = words(card, commodity and "GameFontHighlight" or "GameFontHighlightSmall")
+  card.price:SetPoint("LEFT", card.caption, "LEFT", commodity and 118 or 104, 0)
+  if commodity then
+    card.rule = card:CreateTexture(nil, "ARTWORK")
+    card.rule:SetPoint("TOPLEFT")
+    card.rule:SetPoint("TOPRIGHT")
+    card.rule:SetHeight(1)
+    card.rule:SetColorTexture(0.60, 0.49, 0.29, 0.55)
+    card.scanCaption = words(card, "GameFontNormalSmall")
+    card.scanCaption:SetPoint("TOPLEFT", card.caption, "BOTTOMLEFT", 0, -8)
+    card.scanPrice = words(card, "GameFontHighlight")
+    card.scanPrice:SetPoint("LEFT", card.scanCaption, "LEFT", 118, 0)
+  end
+  card.details:SetScript("OnEnter", function(self)
+    local id, activeCommodity = E.AuctionMarket.NativeSelection(house)
+    if not GameTooltip or not id or commodity ~= activeCommodity then return end
+    local summary = E.AuctionMarket.BuySummary(id, house)
+    local scope = summary.house and (summary.house .. " AH") or "Auction House"
+    if summary.realm then scope = scope .. " · " .. summary.realm end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText("Everloot · " .. scope)
+    if summary.lowest then
+      local observed = summary.lowObserved and (" · " .. summary.lowObserved) or ""
+      GameTooltip:AddDoubleLine(summary.lowLabel .. observed, summary.lowest)
+    end
+    if summary.estimate then
+      GameTooltip:AddDoubleLine("Market estimate" .. (summary.day and (" · " .. summary.day) or ""), summary.estimate)
+    end
+    if not summary.lowest and not summary.estimate then
+      GameTooltip:AddLine("Scan prices in the Everloot tab, or choose Refresh prices in Everloot Desktop and type /reload.", 1, 1, 1, true)
+    end
+    if summary.historical then
+      GameTooltip:AddDoubleLine("Historical median per unit", summary.historical, 0.9, 0.8, 0.5, 1, 1, 1)
+    end
+    local counts = E.AuctionMarket.SourceCounts(id)
+    if counts.npc > 0 then GameTooltip:AddLine(counts.npc .. " mob sources", 0.65, 0.85, 0.47) end
+    if counts.vendor > 0 then GameTooltip:AddLine(counts.vendor .. " vendors", 1, 0.82, 0.5) end
+    if counts.object > 0 then GameTooltip:AddLine(counts.object .. " object sources", 0.56, 0.79, 1) end
+    GameTooltip:Show()
+  end)
+  card.details:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  local function refresh() refreshBuySummary(card) end
+  card:SetScript("OnShow", refresh)
+  local elapsed = 0
+  card:SetScript("OnUpdate", function(_, dt)
+    elapsed = elapsed + dt
+    if elapsed >= 1 then elapsed = 0; refresh() end
+  end)
+  refresh()
+  return card
+end
+
 local function nativeBuy(house)
   local mode = AuctionHouseFrameDisplayMode and AuctionHouseFrameDisplayMode.Buy
   local filter = Enum and Enum.AuctionHouseFilter and Enum.AuctionHouseFilter.ExactMatch
@@ -329,24 +608,29 @@ local function openInBuy(item)
     if not current then return say("That item is no longer needed by this plan.") end
     item = { itemId = current.id, name = current.item, want = current.need, plan = true, counted = plan.coverage.counted }
   end
-  local mode, filter = nativeBuy(house)
-  if not mode then return (S.Search(item.itemId, item.name)) end
   if not E.auctionHouseOpen then return say("Open the auction house first.") end
-  local ready, canSend = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
-  if E:Scanning() or (S.Waiting and S.Waiting() or S.Pending()) or not ready or E.Readable(canSend) ~= true then
-    return say("The auction house is busy. Try again when it finishes.")
+  local mode, filter = nativeBuy(house)
+  if not mode then
+    if item.material then return say("The native Buy search bar is unavailable.") end
+    return (S.Search(item.itemId, item.name))
   end
+  local ready, canSend = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
+  local busy = E:Scanning() or (S.Waiting and S.Waiting() or S.Pending()) or not ready or E.Readable(canSend) ~= true
+  if busy and not item.material then return say("The auction house is busy. Try again when it finishes.") end
   local name = S.ItemName(item.itemId, item.name)
   if not name then return say("The client has not loaded that item's name yet. Try again in a moment.") end
   local ok, started = pcall(function()
     house:GetCategoriesList():SetSelectedCategory(nil)
     house:SetDisplayMode(mode)
     if not house:SetSearchText(name) then return false end
-    house:SendBrowseQuery(name, 0, 0, { filter })
+    if not busy then house:SendBrowseQuery(name, 0, 0, { filter }) end
     return true
   end)
   if not ok or not started then return say("Could not open the Buy search. Try again in a moment.") end
   T.Hide()
+  if item.material then
+    return true, busy and "Search filled. Press Search when the Auction House is ready." or nil
+  end
   local cap = item.max and ("Max " .. S.Money(item.max) .. " each") or "no price cap"
   local market = S.Market(item.itemId)
   local estimate = market and ("  ·  Market " .. S.Money(market.market) .. " (" .. S.Age(market.day) .. ")") or ""
@@ -358,6 +642,15 @@ local function openInBuy(item)
   return true
 end
 
+--- Put one material into the native Buy search without changing the active shopping list.
+function T.OpenMaterialInBuy(itemId, name)
+  local S = E.Shopping
+  if not S then return false, "Auction House shopping is unavailable." end
+  local opened, message = openInBuy({ itemId = itemId, name = name, material = true })
+  if opened then return true, message end
+  return false, S.message
+end
+
 -- Adds what the three boxes say to the active list, or updates the item when it is already there.
 local function addFromBoxes(shop)
   local S = E.Shopping
@@ -367,18 +660,27 @@ local function addFromBoxes(shop)
   local want = wantText == "" and 1 or tonumber(wantText)
   if not want or want < 1 or want ~= math.floor(want) then return say("Want is a whole number of at least 1.") end
   local max, blank = S.ParseMoney(shop.maxBox:GetText())
-  if not max and not blank then return say("Max each reads like 1g 50s, 75s or 2 (gold); leave it blank for no limit.") end
+  if not max then
+    if shop.forSniper then return say("Enter a max price per item, such as 75s.") end
+    if not blank then return say("Max each reads like 1g 50s, 75s or 2 (gold); leave it blank for no limit.") end
+  end
   local item, why = S.Set(id, want, max, S.ItemName(id))
   if not item then return say(why) end
+  shop.editing = false
   shop.itemBox:SetText(""); shop.wantBox:SetText(""); shop.maxBox:SetText("")
   say("Saved " .. S.Shown(S.ItemName(id, item.name) or ("item " .. id)) .. ": want " .. item.want
     .. (item.max and (", max " .. E.Coins(item.max) .. " each.") or ", no max."))
+  if shop.forSniper then
+    T.SetMode("lookup")
+    T.ShowWorkspace("sniper")
+  end
 end
 
 -- One list row: the item (a click puts it in the boxes to change), its numbers, Search and remove.
 local function drawShopRow(line, item)
   local S = E.Shopping
   line.item = item
+  line.scanQuote = false
   line.name:SetText(S.Shown(S.ItemName(item.itemId, item.name) or ("Item " .. item.itemId)))
   line.name:SetTextColor(unpack(tone("text")))
   line.want:SetText(tostring(item.want))
@@ -419,7 +721,7 @@ end
 
 -- One recipe-plan row: what to buy now, what the plan needs without bags, the market value, what a search found and
 -- how many are in this character's bags. Plan rows are changed from the profession window, so they have no remove.
-local function drawPlanRow(line, row, plan)
+local function drawPlanRow(line, row, plan, realm, house, now, opensBuy)
   local S = E.Shopping
   line.item = { itemId = row.id, name = row.item, want = row.need, plan = true, counted = plan.coverage.counted }
   line.name:SetText(S.Shown(S.ItemName(row.id, row.item) or row.item))
@@ -436,9 +738,17 @@ local function drawPlanRow(line, row, plan)
     line.market:SetText("no price")
     line.market:SetTextColor(unpack(tone("muted")))
   end
-  local f = S.Found(row.id)
-  line.found:SetText(f and f.min and (S.Money(f.min) .. " ×" .. f.quantity) or (f and "none" or "-"))
-  line.found:SetTextColor(unpack(tone(f and f.min and "accent" or "muted")))
+  local q = plan.own and plan.coverage.counted and row.need > 0 and E.CraftingHistory
+    and E.CraftingHistory.Quote(realm, house, row.id, row.need, now)
+  line.scanQuote = q and q.at <= now and q or false
+  if line.scanQuote then
+    line.found:SetText(q.bought .. "/" .. row.need .. (q.cost and (" · " .. S.Money(q.cost)) or ""))
+    line.found:SetTextColor(unpack(tone(q.covered and "text" or "muted")))
+  else
+    local f = not opensBuy and S.Found(row.id)
+    line.found:SetText(f and f.min and (S.Money(f.min) .. " ×" .. f.quantity) or (f and "none" or "-"))
+    line.found:SetTextColor(unpack(tone(f and f.min and "accent" or "muted")))
+  end
   line.decision:SetText(row.omitted and "not listed" or (row.have and tostring(row.have) or "-"))
   line.decision:SetTextColor(unpack(row.omitted and WARN or tone("muted")))
 end
@@ -485,39 +795,78 @@ end
 
 -- The page's controls for one source: the manual list's boxes and list buttons, or the plan's Route and Search needed.
 local function showSource(shop, plan)
-  for _, part in ipairs({ shop.nameBox, shop.newButton, shop.renameButton, shop.deleteButton, shop.itemBox,
-    shop.wantBox, shop.maxBox, shop.addButton }) do
+  for _, part in ipairs({ shop.itemBox, shop.wantBox, shop.maxBox, shop.addButton }) do
     if plan then part:Hide() else part:Show() end
   end
+  local manage = not plan and not shop.forSniper
+  shop.manageButton:SetShown(manage)
+  shop.manageButton:SetText(shop.managing and "Done managing" or "Manage lists")
+  for _, part in ipairs({ shop.nameBox, shop.newButton, shop.renameButton, shop.deleteButton }) do
+    part:SetShown(manage and shop.managing == true)
+  end
+  for _, label in ipairs(shop.inputLabels) do label:SetShown(not plan) end
   for _, part in ipairs({ shop.routeButton, shop.needButton }) do
     if plan then part:Show() else part:Hide() end
   end
   local heads = plan and PLAN_HEADS or MANUAL_HEADS
   for key, text in pairs(heads) do shop.head[key]:SetText(text) end
   shop.sourceButton:SetText(plan and SOURCE_PLAN or SOURCE_MANUAL)
+  shop.sourceButton:SetShown(not shop.forSniper)
+  shop.addButton:SetText(shop.forSniper and "Save target" or (shop.editing and "Update item" or "Add to list"))
+  shop.inputLabels[3]:SetText(shop.forSniper and "Max price each" or "Max price each (optional)")
+end
+
+local function quoteHeading(house, row, quote, now)
+  local label = house and (house .. " AH") or "Auction house unknown"
+  local item = row and ("  |  " .. E.Shopping.Shown(row.item)) or ""
+  if not quote then return label .. item .. "  |  No full-scan quote" end
+  local age = math.floor((now - quote.at) / 60)
+  local when = age < 1 and "just now" or age < 60 and (age .. "m ago") or math.floor(age / 60) .. "h ago"
+  local _, stale = E.Shopping.Age(date("!%Y-%m-%d", quote.at))
+  local coverage = quote.covered and "Full" or "Partial"
+  local cost = quote.cost and (" for " .. E.Shopping.Money(quote.cost)) or ""
+  return label .. "  |  " .. (stale and "Old scan " or "Scan ") .. when .. item
+    .. "  |  " .. coverage .. " " .. quote.bought .. "/" .. row.need .. cost
 end
 
 local function refreshPlan(shop, opensBuy)
   local S = E.Shopping
   local plan = S.PlanView()
   showSource(shop, true)
+  shop.quoteHeading:Show()
+  shop.quoteHeading:SetText(quoteHeading(E:MarketHouse()))
+  local leveling = S.source == "leveling"
+  shop.prevOwner:SetShown(not leveling)
+  shop.nextOwner:SetShown(not leveling)
+  if leveling then
+    shop.sourceButton:SetText("Source: leveling")
+    shop.routeButton:Hide()
+  end
   if not plan then
-    shop.listName:SetText("Recipe plans")
-    shop.help:SetText("Recipe plans are not available in this load.")
+    shop.listName:SetText(leveling and "Leveling materials" or "Recipe plans")
+    shop.help:SetText(leveling and "Create a route in Everloot Professions." or "Recipe plans are not available in this load.")
     for _, line in ipairs(shop.rows) do line.item = nil; line:Hide() end
     shop.empty:SetText(PLAN_EMPTY); shop.empty:Show(); shop.up:Hide(); shop.down:Hide()
     return
   end
   shop.listName:SetText(planName(plan) .. "  |cffc9c3b0" .. (plan.own and "this character" or "view only") .. "|r")
+  shop.head.found:SetText(opensBuy and "Scan cost" or "Scan / search")
+  shop.head.found:Show()
   shop.help:SetText(coverageLine(plan))
   shop.routeButton:SetText(plan.strategy == "cheapest" and "Route: cheapest" or "Route: buy all")
   local rows = plan.rows
+  local realm, house, now = E.CurrentRealm(), E:MarketHouse(), time()
   shop.offset = math.min(shop.offset, math.floor(math.max(#rows - 1, 0) / SHOP_ROWS) * SHOP_ROWS)
+  local selected
   for i, line in ipairs(shop.rows) do
     local row = rows[shop.offset + i]
     if row then
-      drawPlanRow(line, row, plan)
-      if opensBuy then line.found:Hide() else line.found:Show() end
+      drawPlanRow(line, row, plan, realm, house, now, opensBuy)
+      if row.id == shop.quoteItem or (not selected and line.scanQuote) then
+        selected = line
+        shop.quoteHeading:SetText(quoteHeading(house, row, line.scanQuote, now))
+      end
+      line.found:Show()
       line.search:SetText(opensBuy and "Open in Buy" or "Search")
       line.search:SetWidth(opensBuy and 88 or 60)
       if plan.searchable and not row.omitted then line.search:Show() else line.search:Hide() end
@@ -525,7 +874,7 @@ local function refreshPlan(shop, opensBuy)
       line:Show()
     else line.item = nil; line:Hide() end
   end
-  shop.empty:SetText(#plan.entries == 0 and PLAN_EMPTY or PLAN_UNKNOWN)
+  shop.empty:SetText(leveling and "No Auction House materials needed." or (#plan.entries == 0 and PLAN_EMPTY or PLAN_UNKNOWN))
   if #rows == 0 then shop.empty:Show() else shop.empty:Hide() end
   if shop.offset > 0 then shop.up:Show() else shop.up:Hide() end
   if shop.offset + SHOP_ROWS < #rows then shop.down:Show() else shop.down:Hide() end
@@ -546,9 +895,12 @@ function T.RefreshShop()
   local opensBuy = nativeBuy(T.house) ~= nil
   shop.head.found:SetShown(not opensBuy)
   shop.message:SetText(S.message or "")
-  if S.source == "plan" then return refreshPlan(shop, opensBuy) end
+  if S.source ~= "manual" then return refreshPlan(shop, opensBuy) end
   showSource(shop, false)
-  shop.help:SetText(SHOP_HELP)
+  shop.quoteHeading:Hide()
+  shop.quoteItem = nil
+  shop.prevOwner:Show(); shop.nextOwner:Show()
+  shop.help:SetText(shop.forSniper and "Enter the most you would pay for one item, such as 75s." or SHOP_HELP)
   shop.empty:SetText(SHOP_EMPTY)
   local items = list and list.items or {}
   shop.offset = math.min(shop.offset, math.floor(math.max(#items - 1, 0) / SHOP_ROWS) * SHOP_ROWS)
@@ -596,7 +948,9 @@ local function buildShop(panel)
   shop.prevOwner, shop.nextOwner = prev, nextButton
   -- The source: the manual lists or the character recipe plans; each is searched on its own, never merged.
   shop.sourceButton = shopButton(page, SOURCE_MANUAL, 120, function()
-    S.SetSource(S.source == "plan" and "manual" or "plan")
+    if S.source == "manual" then S.SetSource("plan")
+    elseif S.source == "plan" and E.ProfessionLevelingView and E.ProfessionLevelingView.Current() then S.SetSource("leveling")
+    else S.SetSource("manual") end
     shop.offset = 0
   end)
   shop.sourceButton:SetPoint("TOPLEFT", page, "TOPLEFT", 620, 0)
@@ -646,24 +1000,44 @@ local function buildShop(panel)
   shop.deleteButton = shopButton(page, "Delete", 70, shop.deleteClick)
   shop.deleteButton:SetPoint("TOPLEFT", page, "TOPLEFT", 544, 0)
 
-  shop.itemBox = shopBox(page, 214, 6, -30)
-  shop.itemBox:SetScript("OnEnterPressed", function(self) self:ClearFocus(); addFromBoxes(shop); T.RefreshShop() end)
-  shop.wantBox = shopBox(page, 40, 230, -30)
-  shop.maxBox = shopBox(page, 90, 276, -30)
-  shop.addButton = shopButton(page, "Add or update", 120, function() addFromBoxes(shop) end)
-  shop.addButton:SetPoint("TOPLEFT", page, "TOPLEFT", 374, -30)
+  shop.itemBox = shopBox(page, 206, 6, -47)
+  shop.wantBox = shopBox(page, 55, 225, -47)
+  shop.maxBox = shopBox(page, 126, 293, -47)
+  for _, box in ipairs({ shop.itemBox, shop.wantBox, shop.maxBox }) do
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); addFromBoxes(shop); T.RefreshShop() end)
+  end
+  shop.inputLabels = {}
+  for i, field in ipairs({ { shop.itemBox, "Item name, ID or shift-click" }, { shop.wantBox, "Quantity" }, { shop.maxBox, "Max price each (optional)" } }) do
+    local label = words(page, "GameFontNormalSmall")
+    label:SetPoint("BOTTOMLEFT", field[1], "TOPLEFT", -5, 4)
+    label:SetText(field[2])
+    shop.inputLabels[i] = label
+  end
+  shop.addButton = shopButton(page, "Add to list", 120, function() addFromBoxes(shop) end)
+  shop.addButton:SetPoint("TOPLEFT", page, "TOPLEFT", 430, -47)
+  shop.manageButton = shopButton(page, "Manage lists", 112, function()
+    shop.managing = not shop.managing
+    if shop.managing then shop.nameBox:SetFocus() end
+  end)
+  shop.manageButton:SetPoint("TOPLEFT", page, "TOPLEFT", 556, -47)
+  shop.quoteHeading = words(page, "GameFontHighlight")
+  shop.quoteHeading:SetPoint("TOPLEFT", page, "TOPLEFT", 6, -34)
+  shop.quoteHeading:SetPoint("TOPRIGHT", page, "TOPRIGHT", -6, -34)
+  shop.quoteHeading:SetJustifyH("LEFT")
+  shop.quoteHeading:SetWordWrap(false)
+  shop.quoteHeading:Hide()
   shop.help = words(page, "GameFontDisable")
-  shop.help:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -56)
+  shop.help:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -72)
   shop.help:SetText(SHOP_HELP)
   shop.file = words(page, "GameFontDisable")
-  shop.file:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -70)
+  shop.file:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -86)
 
   shop.head = {}
   local heads = { name = "Item", want = "Want", max = "Max each", market = "Market · age",
     found = "Lowest found", decision = "Market vs cap" }
   for _, col in ipairs(SHOP_COLUMNS) do
     local s = words(page, "GameFontDisable")
-    s:SetPoint("TOPLEFT", page, "TOPLEFT", col[2], -90)
+    s:SetPoint("TOPLEFT", page, "TOPLEFT", col[2], -104)
     s:SetWidth(col[3])
     if col[1] ~= "name" then s:SetJustifyH("RIGHT") end
     s:SetText(heads[col[1]])
@@ -671,7 +1045,7 @@ local function buildShop(panel)
   end
   for i = 1, SHOP_ROWS do
     local line = CreateFrame("Button", nil, page)
-    line:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -106 - (i - 1) * SHOP_ROW_H)
+    line:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -120 - (i - 1) * SHOP_ROW_H)
     line:SetSize(686, SHOP_ROW_H)
     for _, col in ipairs(SHOP_COLUMNS) do
       local s = words(line, "GameFontHighlight", 12, "text", col[1] ~= "name")
@@ -684,10 +1058,32 @@ local function buildShop(panel)
     -- A click on the row puts the item in the boxes, to change its numbers with Add or update.
     line:SetScript("OnClick", function()
       local item = line.item
-      if not item or item.plan then return end
+      if not item then return end
+      if item.plan then
+        shop.quoteItem = item.itemId
+        T.RefreshShop()
+        return
+      end
       shop.itemBox:SetText(S.ItemName(item.itemId, item.name) or tostring(item.itemId))
       shop.wantBox:SetText(tostring(item.want))
       shop.maxBox:SetText(item.max and E.Coins(item.max) or "")
+      shop.editing = true
+      T.RefreshShop()
+    end)
+    line:SetScript("OnEnter", function(self)
+      local q, item = self.scanQuote, self.item
+      if not (q and item and GameTooltip) then return end
+      local minutes = math.max(0, math.floor((time() - q.at) / 60))
+      local age = minutes < 1 and "just now" or minutes < 60 and (minutes .. " min ago") or (math.floor(minutes / 60) .. " h ago")
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine("Last full scan · " .. age)
+      GameTooltip:AddLine(q.bought .. " of " .. item.want .. " needed priced" .. (q.cost and (" at " .. S.Money(q.cost)) or ""))
+      if q.shortfall and q.shortfall > 0 then GameTooltip:AddLine(q.shortfall .. " short in this scan") end
+      if q.beyond then GameTooltip:AddLine(q.beyond .. " beyond the stored price levels · quantity unknown") end
+      GameTooltip:Show()
+    end)
+    line:SetScript("OnLeave", function(self)
+      if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
     -- The row's buttons are its children, so they hide with it.
     line.search = shopButton(line, "Search", 88, function()
@@ -702,7 +1098,7 @@ local function buildShop(panel)
     shop.rows[i] = line
   end
   shop.empty = words(page, "GameFontHighlight")
-  shop.empty:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -108)
+  shop.empty:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -122)
   shop.empty:SetWidth(560)
   shop.caps = words(page, "GameFontDisable")
   shop.caps:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 0, 0)
@@ -716,7 +1112,10 @@ local function buildShop(panel)
   shop.down:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 12)
   shop.empty:SetText(SHOP_EMPTY)
   panel.shop = shop
-  S.OnChange = T.RefreshShop
+  S.OnChange = function()
+    if panel.mode == "shop" then T.RefreshShop()
+    elseif panel.workspaceView == "sniper" then T.Refresh() end
+  end
   -- A plan or source change clears a plan's Buy context: its need may no longer be right.
   S.OnInvalidate = function()
     if T.buyContext and T.buyContext.plan then T.buyContext.plan = nil; T.buyContext:Hide() end
@@ -725,13 +1124,18 @@ local function buildShop(panel)
 end
 
 --- Shows the price lookup ("lookup") or the shopping lists ("shop"); each hides what the other shows.
-function T.SetMode(mode)
+function T.SetMode(mode, forSniper)
   local panel = T.panel
   if not (panel and panel.shop) then return end
   local shopping = mode == "shop"
+  panel.shop.forSniper = shopping and forSniper == true
+  panel.lookupModeButton:SetText(panel.shop.forSniper and "Back to Sniper" or "Price lookup")
   panel.mode = shopping and "shop" or "lookup"
   for _, part in ipairs({ panel.scanButton, panel.shareButton, panel.status, panel.footer, panel.lookupLabel, panel.lookup, panel.searchButton, panel.results }) do
     if shopping then part:Hide() else part:Show() end
+  end
+  for _, button in ipairs(panel.workspace or {}) do
+    if shopping then button:Hide() else button:Show() end
   end
   if shopping then
     panel.shop.page:Show()
@@ -750,18 +1154,197 @@ function T.SetMode(mode)
   end
 end
 
+local function action(label, callback, detail) return { text = label, action = callback, detail = detail, listRow = detail ~= nil } end
+
+local function showWorkspace(result)
+  result.mixed = true
+  render(T.panel, result)
+end
+
+function T.ShowDetails(id, days)
+  local panel, M = T.panel, E.AuctionMarket
+  if not panel or not M then return end
+  panel.workspaceView = "details"
+  if panel.detailItem ~= id then panel.detailDays, panel.workspaceNotice = 7, false end
+  panel.detailItem = id
+  panel.detailDays = days or panel.detailDays or 7
+  local details = M.Details(id, panel.detailDays)
+  panel.detailPending = details.pending and id or false
+  local name = E.Shopping.ItemName(id)
+  table.insert(details.lines, 1, action("Open in Buy", function()
+    local ok = openInBuy({ itemId = id, name = name, want = 1 })
+    if not ok then panel.workspaceNotice = E.Shopping.message or "Buy is unavailable."; T.Refresh() end
+  end))
+  local sell = AuctionHouseFrameDisplayMode and AuctionHouseFrameDisplayMode.ItemSell
+  if sell and type(T.house.SetDisplayMode) == "function" then
+    table.insert(details.lines, 2, action("Open Blizzard Sell", function()
+      if pcall(T.house.SetDisplayMode, T.house, sell) then T.Hide() end
+    end))
+  end
+  if details.publicHistory then
+    local nextDays = panel.detailDays == 7 and 30 or 7
+    table.insert(details.lines, 2, action("Show " .. nextDays .. "-day public price history", function() T.ShowDetails(id, nextDays) end))
+  end
+  showWorkspace(details)
+end
+
+local function showMarket()
+  local panel = T.panel
+  local filter = panel.marketCategory
+  local tiles, status, comparison = E.AuctionMarket.Top(filter)
+  if filter and status == "ready" and #tiles == 0 then
+    panel.marketCategory, filter = nil, nil
+    tiles, status, comparison = E.AuctionMarket.Top()
+  end
+  panel.marketVerifying = status == "verifying"
+  if not tiles or #tiles == 0 then
+    local message = status == "verifying" and "Checking the market price file…"
+      or "No shared prices for this auction house. Choose Refresh prices in Everloot Desktop, then type /reload in WoW."
+    return showWorkspace({ message = message })
+  end
+  local title = filter and filter:gsub("|", "||") or "Market · " .. (E:MarketHouse() or "Auction House")
+  showWorkspace({ item = title, realm = E.CurrentAuctionMarket(), tiles = tiles, filtered = filter ~= nil,
+    guide = (filter and "Most listed items" or "Select a category") .. " · Size by listed quantity · Price change " .. comparison })
+end
+
+local function showOwned()
+  local rows, complete = E.AuctionMarket.Owned()
+  local lines = { action("Refresh listings", function() T.ShowWorkspace("owned", true) end) }
+  local mode = AuctionHouseFrameDisplayMode and AuctionHouseFrameDisplayMode.Auctions
+  if mode and type(T.house.SetDisplayMode) == "function" then
+    lines[#lines + 1] = action("Manage in Blizzard Auctions", function()
+      if pcall(T.house.SetDisplayMode, T.house, mode) then T.Hide() end
+    end)
+  end
+  if not rows then lines[#lines + 1] = { text = "Your listings could not be read." }
+  elseif complete ~= true then lines[#lines + 1] = { text = "Listings may be incomplete. Refresh to ask WoW for the current list." }
+  elseif #rows == 0 then lines[#lines + 1] = { text = "This character has no active listings." } end
+  local expires = math.huge
+  for _, row in ipairs(rows or {}) do
+    local duration = row.seconds and (row.seconds < 3600 and math.floor(row.seconds / 60) .. " min" or math.ceil(row.seconds / 3600) .. " h") or "time unknown"
+    local total = row.buyout and row.buyout > 0 and E.Coins(row.buyout) or "bid only"
+    local expiring = row.seconds and row.seconds < 3600 and " · expiring" or ""
+    local label = E.Shopping.Shown(row.name) .. " ×" .. row.quantity
+    lines[#lines + 1] = action(label, function() T.ShowDetails(row.id) end, total .. "   |cffc7b696" .. duration .. expiring .. "|r")
+    if row.competition then
+      expires = math.min(expires, row.competition.at + 60)
+      local low = row.competition.minimum
+      if low then
+        local label = row.unit == low and "Matches lowest competing ask" or
+          (row.unit > low and "Above lowest competing ask" or "Below lowest competing ask")
+        lines[#lines + 1] = { left = label, right = E.PriceCoinIcons(math.ceil(low)) .. " each" }
+      else
+        lines[#lines + 1] = { text = "No competing buyouts in the selected Buy results." }
+      end
+    end
+  end
+  T.panel.ownedExpires = expires
+  if T.panel.ownedNote then lines[#lines + 1] = { text = T.panel.ownedNote } end
+  showWorkspace({ item = "My Auctions · this character", lines = lines })
+end
+
+local function showSniper()
+  local S, M = E.Shopping, E.AuctionMarket
+  local expires = math.huge
+  local rows = M.Sniper()
+  local lines = { action("Add a price target", function()
+    local shop = T.panel.shop
+    S.SetSource("manual")
+    S.message = nil
+    shop.itemBox:SetText(""); shop.wantBox:SetText(""); shop.maxBox:SetText("")
+    shop.editing = false
+    T.SetMode("shop", true)
+    shop.itemBox:SetFocus()
+  end) }
+  if #rows == 0 then lines[#lines + 1] = { text = "No targets yet. Add an item and the most you'd pay per unit." } end
+  if S.message then lines[#lines + 1] = { text = S.message } end
+  for _, row in ipairs(rows) do
+    local item, found = row.target, row.found
+    if found then expires = math.min(expires, found.at + 60) end
+    local name = S.Shown(S.ItemName(item.itemId, item.name) or M.Name(item.itemId))
+    local quote = found and (found.min and (" · lowest " .. E.Coins(found.min)
+      .. (row.match and " (at or under cap)" or " (over cap)")) or " · no buyout found") or " · press Check for a quote"
+    lines[#lines + 1] = { text = name .. " · want " .. item.want .. " · max " .. E.Coins(item.max) .. quote }
+    if row.book then
+      expires = math.min(expires, row.book.at + 60)
+      lines[#lines + 1] = { text = row.under .. " units at or below your cap · "
+        .. (row.book.commodity and "Buy results" or "selected variant") }
+    end
+    lines[#lines + 1] = action("Check " .. name, function()
+      S.SetSource("manual")
+      S.Search(item.itemId, item.name)
+      showSniper()
+    end)
+    if row.match then lines[#lines + 1] = action("Open " .. name .. " in Buy", function() openInBuy(item) end) end
+  end
+  T.panel.sniperMessage = S.message
+  T.panel.sniperExpires = expires
+  showWorkspace({ item = "Sniper · watched prices", lines = lines })
+end
+
+local function showLedger()
+  local L, key = E.Ledger, E.CharacterKey()
+  local now = time()
+  local sales = L and key and L.SalesByItem({ key }, now - 86400, now) or {}
+  local summary = L and key and L.Summary({ key }, now - 86400, now)
+  local lines, units, count, total = {}, 0, 0, 0
+  for _, sale in ipairs(sales) do
+    units, count, total = units + sale.count, count + sale.sales, total + sale.total
+    lines[#lines + 1] = { left = E.Shopping.Shown(sale.itemName) .. " · " .. sale.count .. (sale.count == 1 and " unit" or " units")
+      .. " · " .. sale.sales .. (sale.sales == 1 and " sale" or " sales"),
+      right = E.PriceCoinIcons(sale.total) }
+  end
+  table.insert(lines, 1, { text = count > 0 and string.format("%d units in %d confirmed sales · %s received after AH cut", units, count, E.Coins(total))
+    or "No confirmed sales for this character in the last 24 hours." })
+  for _, category in ipairs(summary and summary.categories or {}) do
+    if category.category == "auction_spend" then
+      table.insert(lines, 2, { left = "Auction purchases · " .. category.events .. " recorded", right = E.PriceCoinIcons(category.copper) })
+    end
+  end
+  if E.Window and E.Window.Open then
+    lines[#lines + 1] = action("Open Gold ledger", function() E.Window.Open("gold") end)
+  end
+  showWorkspace({ item = "Ledger · your last 24 hours", lines = lines })
+end
+
+function T.ShowWorkspace(view, refresh)
+  local panel = T.panel
+  if not (panel and panel.workspace) then return end
+  panel.workspaceView = view
+  panel.workspaceNotice = false
+  if view == "market" then
+    panel.marketCategory = refresh
+    showMarket()
+  elseif view == "owned" then
+    if refresh then panel.ownedNote = E.AuctionMarket.RefreshOwned() end
+    showOwned()
+  elseif view == "sniper" then showSniper()
+  elseif view == "ledger" then showLedger() end
+end
+
 --- Looks up what the player typed and shows it in the panel.
 function T.ShowResult(text)
-  if T.panel then render(T.panel, T.Result(text)) end
+  if not T.panel then return end
+  T.panel.workspaceNotice = false
+  local id = T.panel.workspace and E.ItemIdFrom(text)
+  if id then return T.ShowDetails(id) end
+  T.panel.workspaceView = false
+  local result = T.Result(text)
+  if T.panel.workspace then
+    for _, line in ipairs(result.lines or {}) do
+      if line.itemId then line.action = function() T.ShowDetails(line.itemId) end end
+    end
+  end
+  render(T.panel, result)
 end
 
 function T.Refresh()
   if T.panel and T.panel.status then
     local lines = T.StatusLines()
     T.panel.status:SetText(lines[1])
-    T.panel.footer:SetText(lines[2] or "Prices from scans appear in your tooltips.")
-    local own = E:OwnScan(E.CurrentRealm(), nil, true)
-    T.panel.shareButton:SetEnabled(own ~= nil and own.at >= sessionStart)
+    T.panel.footer:SetText(lines[2] or T.panel.workspaceNotice or "Prices from scans appear in your tooltips.")
+    local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
+    T.panel.shareButton:SetEnabled(E.auctionSamplePending == true or (own ~= nil and own.at >= sessionStart))
     local label, enabled = E:ScanAction()
     T.panel.scanButton:SetText(label)
     T.panel.scanButton:SetEnabled(enabled)
@@ -778,6 +1361,13 @@ function T.Refresh()
   -- A search the house never answered is let go after a while; the shopping page redraws its ages and results.
   if E.Shopping then E.Shopping.Tick() end
   if T.panel and T.panel.mode == "shop" then T.RefreshShop() end
+  if T.panel and T.panel.mode ~= "shop" and T.panel:IsShown() then
+    local panel = T.panel
+    if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
+    if panel.workspaceView == "details" and panel.detailPending then T.ShowDetails(panel.detailPending) end
+    if panel.workspaceView == "owned" and time() > panel.ownedExpires then showOwned() end
+    if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message or time() > panel.sniperExpires) then showSniper() end
+  end
 end
 
 function T.Show()
@@ -805,8 +1395,15 @@ function T.Show()
   lift(T.house and T.house.NineSlice)
   lift(T.house and T.house.PortraitContainer)
   T.panel:Show()
+  if T.panel.workspaceView == "market" and T.panel.mode ~= "shop" then showMarket() end
   layout(T.panel)
   T.Refresh()
+end
+
+function T.OpenLevelingShopping()
+  if not E.auctionHouseOpen or not T.panel then return end
+  T.SetMode("shop")
+  T.Show()
 end
 
 function T.Hide()
@@ -931,6 +1528,44 @@ local function buildPanel(house)
   panel.unit:SetJustifyH("RIGHT")
   panel.unit:SetText("per unit")
   panel.message = words(content, "GameFontHighlight")
+  panel.workspace, panel.workspaceView, panel.workspaceNotice, panel.marketTiles, panel.ownedNote = false, false, false, false, false
+  panel.marketBack, panel.marketGuide = false, false
+  if E.AuctionMarket and E.Shopping then
+    panel.workspace = {}
+    panel.workspaceView = "market"
+    panel.marketGuide = words(content, "GameFontDisable")
+    panel.marketGuide:Hide()
+    panel.marketBack = workspaceButton(content)
+    panel.marketBack:SetSize(112, 20)
+    panel.marketBack:SetText("All categories")
+    panel.marketBack.caption:SetText("All categories")
+    panel.marketBack:SetScript("OnClick", function() T.ShowWorkspace("market") end)
+    panel.marketBack:Hide()
+    for _, view in ipairs({ { "market", "Market" }, { "owned", "My Auctions" }, { "sniper", "Sniper" }, { "ledger", "Ledger" } }) do
+      local button = workspaceButton(panel)
+      button.view = view[1]
+      button:SetSize(MODE_WIDTH, 20)
+      button:SetText(view[2])
+      button.caption:SetText(view[2])
+      button:SetScript("OnClick", function() T.ShowWorkspace(button.view) end)
+      panel.workspace[#panel.workspace + 1] = button
+    end
+    local events = CreateFrame("Frame", nil, panel)
+    panel.workspaceEvents = events
+    for _, event in ipairs({ "OWNED_AUCTIONS_UPDATED", "AUCTION_HOUSE_CLOSED", "ITEM_SEARCH_RESULTS_UPDATED",
+        "ITEM_SEARCH_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_ADDED" }) do
+      pcall(events.RegisterEvent, events, event)
+    end
+    events:SetScript("OnEvent", function(_, event, key)
+      if event == "AUCTION_HOUSE_CLOSED" then E.AuctionMarket.ClearDepth(); return end
+      if event == "OWNED_AUCTIONS_UPDATED" then panel.ownedNote = false
+      else E.AuctionMarket.RecordDepth(house, event:sub(1, 9) == "COMMODITY", key) end
+      if panel:IsShown() and panel.mode ~= "shop" then
+        if panel.workspaceView == "owned" then showOwned()
+        elseif panel.workspaceView == "sniper" and event ~= "OWNED_AUCTIONS_UPDATED" then showSniper() end
+      end
+    end)
+  end
   render(panel, { message = HINT })
   -- Both modes keep their names and positions while a scan or lookup is running.
   if E.Shopping then
@@ -1047,5 +1682,12 @@ function T.Attach(house)
     return false
   end
   T.tab, T.house = tab, house
+  if E.AuctionMarket then
+    local commodity = house.CommoditiesBuyFrame
+    local display = type(commodity) == "table" and commodity.BuyDisplay
+    local item = house.ItemBuyFrame
+    if type(display) == "table" then pcall(attachBuySummary, house, display, display.BuyButton, true) end
+    if type(item) == "table" then pcall(attachBuySummary, house, item, item.BackButton, false) end
+  end
   return true
 end

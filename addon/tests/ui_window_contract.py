@@ -158,6 +158,16 @@ U.Toggle(); assert(U.Open() == true and scale == (600 - 32) / f.height, 'never l
 UIParent.GetHeight = function() return 1080 end
 EverlootDB.windowScale = nil
 U.Toggle(); assert(U.Open() == true and scale == 1, 'normal size until the grip is used')
+-- Dragging records the selected position and clamps it back inside a smaller screen on the next open.
+f.scripts.OnDragStop(f)
+assert(EverlootDB.windowPosition.x == 100 and EverlootDB.windowPosition.y == 700)
+UIParent.GetWidth = function() return 850 end
+UIParent.GetHeight = function() return 540 end
+U.Toggle(); assert(U.Open())
+assert(f.point[4] == 50 and f.point[5] == 520, 'the saved top-left corner is restored in screen bounds')
+UIParent.GetWidth = function() return 1920 end
+UIParent.GetHeight = function() return 1080 end
+EverlootDB.windowPosition = nil
 assert(f.title.text == 'EVERLOOT' and f.title.color[1] > 0.9 and f.title.color[2] > 0.7 and f.title.color[3] < 0.4,
   'EVERLOOT in gold, as the frame')
 assert(f.subtitle.text == 'Home' and f.home.shown ~= false and f.nav.home.on.shown, 'Home is open, its nav item lit')
@@ -165,6 +175,12 @@ assert(f.name.text == 'Samplechar' and f.realm.text == 'Forever', f.name.text)
 assert(f.class.text:find('^Level 24 Orc |cff0070dd') and f.class.text:find('Shaman'), f.class.text)
 assert(f.onHand.text:find('^48|TInterface\\\\MoneyFrame\\\\UI%-GoldIcon') and f.onHand.text:find('96|T.-Silver') and f.onHand.text:find('85|T.-Copper'), f.onHand.text)
 assert(f.peak.text:find('^48|T'), 'the peak the gold module saved: ' .. f.peak.text)
+assert(f.peak.width + 306 + 24 + 6 <= 444 - 8, 'peak gold ends inside the card')
+f.peak.GetUnboundedStringWidth = function(self) return self.text:find('Copper') and 120 or 70 end
+U.Refresh()
+assert(f.peak.text:find('Silver') and not f.peak.text:find('Copper'), 'a wide peak value compacts to its two largest denominations')
+f.peak.GetUnboundedStringWidth = function() return nil end
+U.Refresh()
 local U0 = Everloot.Window
 -- The seeded events (12345 in, 77 out) plus the vendor sale, quest reward and flight the gold module just recorded live.
 assert(f.week.text == 'This week: +' .. U0.Money(12345 + 41000 + 67500) .. ' / -' .. U0.Money(77 + 55), 'this character, last 7 days only: ' .. f.week.text)
@@ -204,7 +220,7 @@ assert(r.rows[3].name.color[1] < 0.7 and r.rows[3].name.color[2] > 0.9 and r.row
 local mine = EverlootDB.roster[Everloot.CharacterKey()].copper
 assert(mine == money, 'this character reads gold from the client when the window opens')
 assert(r.realmTotals.Forever.text == 'Forever · ' .. Everloot.Window.Money(mine + 500) and r.realmTotals.Forever.copper == mine + 500, r.realmTotals.Forever.text)
-assert(r.realmTotals.Nightfall.text == 'Nightfall · -' and r.realmTotals.Nightfall.copper == nil, 'no gold read, a dash')
+assert(r.realmTotals.Nightfall.text == 'Nightfall' and r.realmTotals.Nightfall.copper == nil, 'a realm with no gold read shows just its name')
 assert(r.accountTotal.text == 'Account: ' .. Everloot.Window.Money(mine + 500), r.accountTotal.text)
 -- The whole amount, every coin, as on the Gold tab's totals; a character with no gold is a dash, not "0c".
 assert(r.rows[3].level.text == '24' and r.rows[3].gold.text == Everloot.Window.Money(mine) and r.rows[2].gold.text == Everloot.Window.Money(500), r.rows[2].gold.text)
@@ -247,11 +263,19 @@ EverlootDB.roster.aaaa0001.lastSeen = now - 8 * 86400
 Everloot.Window.Refresh()
 assert(r.rows[2].seen.text == os.date('%m-%d', now - 8 * 86400), r.rows[2].seen.text)
 EverlootDB.roster.aaaa0001.lastSeen = nil
--- One realm: its line names it without a total, which would only repeat the Account line under the list.
+-- A single known realm needs no group header. Unassigned characters keep an explicit label after the known rows.
 local mage = EverlootDB.roster.bbbb0002
 EverlootDB.roster.bbbb0002 = nil
 Everloot.Window.Refresh()
-assert(r.rows[1].name.text == 'Forever' and r.accountTotal.text == 'Account: ' .. Everloot.Window.Money(mine + 500), r.rows[1].name.text)
+assert(r.rows[1].name.text == 'Alt' and r.accountTotal.text == 'Account: ' .. Everloot.Window.Money(mine + 500), r.rows[1].name.text)
+EverlootDB.roster.unknown = { name = 'Unknown', surname = 'Dawn', level = 6 }
+Everloot.Window.Refresh()
+assert(r.rows[3].name.text == 'Realm not recorded' and r.rows[4].name.text == 'Unknown Dawn')
+assert(not rawget(r.rows[3], 'characterKey') and r.rows[4].characterKey == 'unknown')
+r.rows[4].scripts.OnClick(r.rows[4])
+assert(U.view == 'characters' and f.characters.detail.name.text == 'Unknown Dawn')
+assert(U.Open('home'))
+EverlootDB.roster.unknown = nil
 EverlootDB.roster.bbbb0002 = mage
 Everloot.Window.Refresh()
 assert(r.rows[1].name.text == r.realmTotals.Forever.text, 'two realms: each line carries its total')
