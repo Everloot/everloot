@@ -326,7 +326,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the world map shows zone or continent coordinates on hover and shares pins in the address; Shift-click or use Pin map centre, and Clear pin removes it.
 - Knowledge base: count stack units and average coin per loot window internally, keeping public answers and exports unchanged.
 - Web profession pages plan an individual recipe, and Desktop Market explains how to verify its price file in WoW.
-- Desktop: Market keeps price refreshes tied to the selected game installation and shows the age of saved full scans.
 - Site: auction and recipe links keep the chosen market. Compare Blackwater prices, value a bag or bank, filter dungeons by level, and save or share a Legacy plan.
 - Site: a news post can be merged ahead of its date. It stays hidden like a draft until 16:30 UTC on its `published` day (9:30 AM in Arizona), then appears on /news, the feed and the sitemap with no deploy.
 
@@ -829,6 +828,20 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
   and report separate answerability rates.
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
+
+## [desktop-v0.1.25] - 2026-12-03
+
+Pairs with Everloot 0.3.35 Alpha.
+
+### Added
+
+- Syncs public guild progress and roster coverage to the addon's Guilds view for the realms you play on.
+- Syncs confirmed quest locations and NPCs to the addon's Collection view.
+- Refreshes day-over-day price changes and up to 30 days of shared price history for eligible items, scoped to each realm and auction house.
+
+### Fixed
+
+- Market refreshes prices for the selected game installation and shows the age of saved full scans.
 
 ## [desktop-v0.1.24] - 2026-11-24
 
