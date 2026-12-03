@@ -215,13 +215,13 @@ test("every database entity route has its own share image", () => {
   for (const dir of entityRoutes) expect(existsSync(join(dir, "opengraph-image.tsx")), dir).toBe(true);
 });
 
-test("every database entity page gives its open-data row a Report wrong data link", () => {
+test("every database entity page links to report wrong data", () => {
   const sources = entityRoutes.map((dir) => join(dir, "page.tsx"));
   for (const file of sources) {
     const source = readFileSync(file, "utf8");
     // The mount, pet and currency pages draw through the shared collectible page, which passes it on.
     const page = source.includes("<CollectiblePage") ? readFileSync(join(ROOT, "collectible-page.tsx"), "utf8") : source;
     // EntityPage draws the row from its openData prop (entity-slots.test.tsx renders the link on every type).
-    expect(page, file).toMatch(/\bopenData=\{[^\n]*?\{\s*report: \{/);
+    expect(page, file).toMatch(/\bopenData=\{[^\n]*?\{\s*report: \{|\bwrongDataUrl\(\{/);
   }
 });

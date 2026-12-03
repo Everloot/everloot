@@ -1,5 +1,5 @@
 import { AwsClient } from "aws4fetch";
-import { agreedNpcsOf, NPC_RANKS, NPC_REACTIONS, type AgreedNpc } from "@kb/world-pages";
+import { agreedNpcsOf, NPC_RANKS, NPC_REACTIONS, NPC_ROLES, type AgreedNpc, type NpcRole } from "@kb/world-pages";
 import type { AggregateSet } from "./aggregate-set";
 import { asciiJsonText } from "./ascii-json";
 import { keep } from "./kept";
@@ -8,7 +8,7 @@ import type { R2Config } from "./upload-store";
 
 /**
  * What the agreement rules give each NPC (kb world-pages.ts `agreedNpcFacts`: name, pins, level, reaction, creature
- * type, rank, coverage zone, drop source name, the name's reporters and candidate, and the pin dates), stored by the
+ * type, rank, roles, coverage zone, drop source name, the name's reporters and candidate, and the pin dates), stored by the
  * stored-views job from the aggregate set. The aggregates file used to carry every raw NPC sighting instead (45,545
  * rows, 12 MB of its 19.3 MB on 2026-11-23), and each page that read it ran the rules over them again. The job now
  * writes this table first and leaves the sightings out of the aggregates file; `loadStoredAggregates` puts the table
@@ -18,7 +18,7 @@ import type { R2Config } from "./upload-store";
 
 export const NPC_FACTS_KEY = "snapshots/npc-facts.json";
 /** The table's shape in the file's stamp. Change it when a row changes shape, so the next job run rewrites the file. */
-export const NPC_FACTS_REVISION = "npc-facts-3";
+export const NPC_FACTS_REVISION = "npc-facts-4";
 const KEEP_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 
@@ -27,7 +27,7 @@ export interface StoredNpcFacts { dataAsOf: string | null; npcs: ReadonlyMap<num
 
 /** A row's fields that hold nothing are left out of the file and filled back in on reading; `listName` is always kept as it is. */
 const emptyRow = (): Omit<AgreedNpc, "npcId"> => ({
-  name: null, pins: [], level: null, levelRange: null, reaction: null, creatureType: null, rank: null, zone: null, dropName: null,
+  name: null, pins: [], level: null, levelRange: null, reaction: null, creatureType: null, rank: null, roles: [], zone: null, dropName: null,
   nameReporters: 0, reportedName: null, pinDates: [],
 });
 const isEmpty = (k: string, v: unknown) => v === null || (Array.isArray(v) && v.length === 0) || (k === "nameReporters" && v === 0);
@@ -52,7 +52,7 @@ const isRow = (n: Record<string, unknown>) => int(n.npcId) && text(n.name) && Ar
   && (n.levelRange === null || (isObject(n.levelRange) && int(n.levelRange.min) && int(n.levelRange.max))) && (n.reaction === null || NPC_REACTIONS.includes(n.reaction as never))
   && text(n.creatureType) && (n.rank === null || NPC_RANKS.includes(n.rank as never)) && (n.zone === null || int(n.zone))
   && (n.listName === undefined || text(n.listName)) && (n.dropName === null || (isObject(n.dropName) && typeof n.dropName.name === "string" && typeof n.dropName.tier === "string"))
-  && int(n.nameReporters) && text(n.reportedName)
+  && int(n.nameReporters) && text(n.reportedName) && Array.isArray(n.roles) && n.roles.every((role) => NPC_ROLES.includes(role as NpcRole))
   && Array.isArray(n.pinDates) && n.pinDates.every((d) => Array.isArray(d) && d.length === 2 && int(d[0]) && typeof d[1] === "string");
 
 /** The file as read, or null for text that is not the file (the set then counts as unread). Never throws. */

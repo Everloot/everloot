@@ -140,6 +140,8 @@ export type AgreedNpc = {
   reaction: NpcReaction | null;
   creatureType: string | null;
   rank: NpcRank | null;
+  /** `npcRoles`, from agreed interactions. */
+  roles: NpcRole[];
   /** Where the coverage score counts it (`zonesFor`), for the recheck scopes of its quests and goods. */
   zone: number | null;
   /** `agreedNpcNames`' name, kept apart only where it differs from `name` (a row with no install can tip a scope). */
@@ -434,11 +436,16 @@ export function agreedNpcFacts(facts: Pick<WorldFacts, "npcs"> & Pick<Partial<Wo
     const { name, pins } = npcPage(npcId, own);
     const listName = listNames.get(npcId) ?? null;
     const pinDates = pins.flatMap((pin): [number, string][] => {
-      const last = rows.filter((r) => r.mapId === pin.mapId && isPinPosition(r.positionKind)).flatMap((r) => (r.capturedAt ? [r.capturedAt] : [])).sort().at(-1);
-      return last ? [[pin.mapId, last.slice(0, 10)]] : [];
+      let latest = -Infinity;
+      for (const row of rows) {
+        if (!row.installId.trim() || row.mapId !== pin.mapId || !isPinPosition(row.positionKind)) continue;
+        const timestamp = Date.parse(row.capturedAt ?? "");
+        if (timestamp > latest) latest = timestamp;
+      }
+      return Number.isFinite(latest) ? [[pin.mapId, new Date(latest).toISOString().slice(0, 10)]] : [];
     });
     out.set(npcId, {
-      npcId, name, pins, ...npcTraits(rows, recheck), zone: zones.get(npcId) ?? null,
+      npcId, name, pins, ...npcTraits(rows, recheck), roles: npcRoles(rows, recheck), zone: zones.get(npcId) ?? null,
       ...(listName === name ? {} : { listName }), dropName: dropNames.get(npcId) ?? null,
       nameReporters: npcNameReporters(npcId, own), reportedName: npcReportedName(npcId, own), pinDates,
     });

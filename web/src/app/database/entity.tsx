@@ -12,7 +12,7 @@ import { pinLink, WORLD_MAP } from "@/lib/world-map";
 // The layout every database entity page shares (item, NPC, object, quest, spell, vendor, achievement, faction, title,
 // quest chain, zone and instance), read like an item database: a compact title with its type line, the tooltip box
 // and the quick facts side by side, then full-width tabs of dense tables. Stacked on a phone. No breadcrumb on
-// screen: the trail is only the BreadcrumbList JSON-LD.
+// screen by default: the trail feeds BreadcrumbList JSON-LD.
 
 /**
  * The page title of every database detail page: an optional icon, the name (in its quality colour for items) and
@@ -20,17 +20,29 @@ import { pinLink, WORLD_MAP } from "@/lib/world-map";
  * already emits it for routes lib/breadcrumbs.ts knows, so it is emitted here only for the others. `aside` is one
  * quiet control at the row's end (a zone's "Open on the map"), under the title on a phone.
  */
-export function EntityHeader({ trail, title, quality, icon, meta = [], aside }: {
-  trail: Crumb[]; title: ReactNode; quality?: Quality; icon?: ReactNode; meta?: ReactNode[]; aside?: ReactNode;
+export function EntityHeader({ trail, title, quality, icon, meta = [], aside, showTrail = false }: {
+  trail: Crumb[]; title: ReactNode; quality?: Quality; icon?: ReactNode; meta?: ReactNode[]; aside?: ReactNode; showTrail?: boolean;
 }) {
   const page = trail[trail.length - 1];
   const emitJsonLd = trail.length > 1 && page && !trailFor(page.path);
   const parts = meta.filter((m) => m !== null && m !== undefined && m !== false && m !== "");
   return (
-    <header data-slot="header" data-page-header data-entity-header className={`mb-4 flex min-w-0 items-center gap-3 ${aside ? "flex-wrap" : ""}`.trim()}>
+    <header data-slot="header" data-page-header data-entity-header className={`mb-4 flex min-w-0 items-center gap-3 ${aside || showTrail ? "flex-wrap" : ""}`.trim()}>
       {emitJsonLd && <JsonLd data={breadcrumbJsonLd(trail)} />}
+      {showTrail && trail.length > 1 && (
+        <nav aria-label="Database breadcrumb" className="basis-full">
+          <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
+            {trail.slice(0, -1).map((crumb, i) => (
+              <li key={crumb.path} className="flex items-center gap-2">
+                {i > 0 && <span aria-hidden="true">/</span>}
+                <Link href={crumb.path} className={LINK}>{crumb.name}</Link>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
       {icon}
-      <div className={aside ? "min-w-0 flex-[1_1_16rem]" : "min-w-0"}>
+      <div className={aside ? "min-w-0 flex-[1_1_16rem] max-sm:basis-0" : "min-w-0"}>
         <h1 className={`text-title-sm [overflow-wrap:anywhere] sm:text-title ${quality ? QUALITY_TEXT[quality] : "text-fg"}`}>{title}</h1>
         {parts.length > 0 && (
           <p data-entity-meta className="text-meta text-muted">
@@ -118,6 +130,7 @@ export function EmptyTab({ message, reported = 0, players = true, action = GET_T
  * table, shown through EmptyTab, so the pages word it alike.
  */
 export const EMPTY = {
+  npc: "No public goods, quests, drop data, or confirmed map positions yet. Goods, quests, and pins need 3 installs to agree.",
   position: "No agreed position yet. A pin needs 3 installs at the same spot.",
   goods: "No agreed goods yet. An item shows once 3 installs agree on it and its price in copper.",
   rewards: "No agreed rewards yet. A reward shows once 3 installs report it.",
@@ -205,18 +218,18 @@ export function PinTable<P extends Pin>({ caption, rows, rowKey, lead = [] }: { 
 
 /**
  * An item's or NPC's model picture (docs/ASSETS.md, "Model pictures"), first in the side column: the rail on a wide
- * screen, under the quick facts on a phone. Nothing without one, no empty box. The credit is the site footer's, as for
+ * screen, under the quick facts on a phone, or a linked thumbnail in a header. The credit is the site footer's, as for
  * the icons.
  */
-export function ModelPicture({ picture, name }: { picture: ModelPictureFile | null | undefined; name: string }) {
+export function ModelPicture({ picture, name, thumbnail = false }: { picture: ModelPictureFile | null | undefined; name: string; thumbnail?: boolean }) {
   if (!picture) return null;
-  return (
-    <div data-model-picture className="w-full sm:max-w-tip">
-      {/* The picture from the asset bucket as it is; next/image would only proxy it. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={picture.url} alt={`Model of ${name}`} width={picture.size} height={picture.size} loading="lazy" decoding="async" className="block aspect-square h-auto w-full rounded-control border border-line bg-panel object-contain" />
-    </div>
+  const image = (
+    // eslint-disable-next-line @next/next/no-img-element -- the asset bucket already serves the sized WebP
+    <img src={picture.url} alt={`Model of ${name}`} width={picture.size} height={picture.size} loading="lazy" decoding="async" className="block aspect-square h-auto w-full rounded-control border border-line bg-panel object-contain" />
   );
+  return thumbnail
+    ? <a data-model-picture href={picture.url} aria-label={`View full-size model of ${name}`} className="block w-14 shrink-0 rounded-control sm:w-16">{image}</a>
+    : <div data-model-picture className="w-full sm:max-w-tip">{image}</div>;
 }
 
 /**
@@ -235,8 +248,8 @@ export function EntityArt({ src, alt, width, height }: { src: string; alt: strin
 }
 
 /** A CSS-only wide rail; its tracks exist on the first server render. */
-export function EntityLayout({ children }: { children: ReactNode }) {
-  return <article className="entity-layout xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8">{children}</article>;
+export function EntityLayout({ children, singleColumn = false }: { children: ReactNode; singleColumn?: boolean }) {
+  return <article className={singleColumn ? "mx-auto w-full min-w-0 max-w-5xl" : "entity-layout xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-x-8"}>{children}</article>;
 }
 
 /** Existing page blocks keep their DOM order below xl, without duplicate maps or links. */
@@ -258,7 +271,7 @@ export const ENTITY_SLOTS = ["header", "top", "notices", "side", "media", "summa
  * open-data row with its Report wrong data link and any credit line. Pages pass what they have; they never reorder.
  */
 export function EntityPage({
-  name, degraded, jsonLd, header, box, facts, notices, media, summary, main, related, map, changes, screenshots, comments, openData, credit,
+  name, degraded, jsonLd, header, box, facts, notices, media, summary, main, related, map, changes, screenshots, comments, community, openData, credit, collapseDetails = false,
 }: {
   /** The plain name, for the quick facts' label. */
   name: string;
@@ -280,30 +293,41 @@ export function EntityPage({
   changes?: ReactNode;
   screenshots?: ReactNode;
   comments?: ReactNode;
+  community?: ReactNode;
+  /** Keep supporting facts and imagery in a disclosure on pages that lead with gameplay. */
+  collapseDetails?: boolean;
   openData?: Parameters<typeof OpenData>[0] | null | false;
   credit?: ReactNode;
 }) {
   const inShort = summary && summary.length > 0;
+  const top = <EntityTop box={box} facts={facts && <Facts layout="list" label={`${name}: quick facts`} items={foldUnreported(facts)} />} />;
+  const side = (media || inShort) && (
+    <EntitySidebar>
+      {media && <div data-slot="media">{media}</div>}
+      {inShort && <div data-slot="summary"><InShort summary="In short" bullets={summary} note={<Link href="/database#reading" className={LINK}>How to read these numbers</Link>} /></div>}
+    </EntitySidebar>
+  );
   return (
     <Container width="data">
       {degraded !== undefined && <EdgeDegraded when={degraded} />}
       {jsonLd && <JsonLd data={entityPageJsonLd(jsonLd)} />}
-      <EntityLayout>
+      <EntityLayout singleColumn={collapseDetails}>
         <EntityHeader {...header} />
-        <EntityTop box={box} facts={facts && <Facts layout="list" label={`${name}: quick facts`} items={foldUnreported(facts)} />} />
+        {collapseDetails ? (box || facts || side) && (
+          <details className="border-y border-line py-1">
+            <summary className="min-h-10 cursor-pointer py-2 text-control font-medium text-fg">Data details</summary>
+            <div className="max-w-3xl py-2">{top}{side}</div>
+          </details>
+        ) : top}
         {notices && <div data-slot="notices">{notices}</div>}
-        {(media || inShort) && (
-          <EntitySidebar>
-            {media && <div data-slot="media">{media}</div>}
-            {inShort && <div data-slot="summary"><InShort summary="In short" bullets={summary} note={<Link href="/database#reading" className={LINK}>How to read these numbers</Link>} /></div>}
-          </EntitySidebar>
-        )}
+        {!collapseDetails && side}
         {map && <div data-slot="map" className="mt-6">{map}</div>}
         {main && <div data-slot="main" className="mt-6">{main}</div>}
         {related && <div data-slot="related" className="mt-6 space-y-6 empty:hidden">{related}</div>}
         {changes && <div data-slot="changes">{changes}</div>}
         {screenshots && <div data-slot="screenshots">{screenshots}</div>}
         {comments && <div data-slot="comments">{comments}</div>}
+        {community}
         {(openData || credit) && (
           // flow-root: OpenData's own top margin adds to this one in the grid and in the flow alike.
           <div data-slot="footer" className="mt-3 flow-root">

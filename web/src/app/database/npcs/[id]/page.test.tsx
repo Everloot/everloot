@@ -38,11 +38,11 @@ const quest = (questId: number, role: "giverNpcId" | "turnInNpcId", count = 3) =
   installId, questId, title: `Quest ${questId} title`, level: 55, [role]: 1125, rewardItemIds: [], capturedAt: at,
 }));
 const goods = (count = 3) => installs.slice(0, count).map((installId) => ({ installId, vendorNpcId: 1125, itemId: 117, priceCopper: 12345, capturedAt: at }));
-const html = async (search: Record<string, string> = {}) => renderToStaticMarkup(await NpcPage({ params: Promise.resolve({ id: "1125" }), searchParams: Promise.resolve(search) }));
+const html = async (search: Record<string, string> = {}, id = "1125") => renderToStaticMarkup(await NpcPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve(search) }));
 const panel = (out: string, id: string) => out.split(`data-tab-panel="${id}"`)[1]?.split('role="tabpanel"')[0] ?? "";
 const fact = (out: string, name: string) => new RegExp(`>${name}</dt><dd[^>]*>(.*?)</dd>`).exec(out)?.[1];
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -70,6 +70,7 @@ test("the tabs with rows link agreed goods and the quests it starts and ends wit
   // Sells, then the quests it starts, then the ones it ends.
   expect([...out.matchAll(/data-tab-panel="([a-z-]+)"/g)].map((m) => m[1])).toEqual(["sells", "starts", "ends"]);
   expect(out).toMatch(/role="tab"[^>]*>Sells<span[^>]*> \(1\)<\/span>/);
+  expect(out).toMatch(/aria-selected="true"[^>]*>Sells</);
   expect(out).toMatch(/role="tab"[^>]*>Starts<span[^>]*> \(2\)<\/span>/);
   expect(out).toMatch(/role="tab"[^>]*>Ends<span[^>]*> \(2\)<\/span>/);
   // No drop and no agreed position: no "Drops (0)" or "Map (0)" before the tabs with rows.
@@ -87,9 +88,93 @@ test("the tabs with rows link agreed goods and the quests it starts and ends wit
   }
   expect(panel(out, "sells")).not.toContain(">Installs<");
   expect(out).toContain("1 goods and 3 quests");
-  expect(panel(out, "sells")).toContain("This NPC sells goods.");
+  expect(panel(out, "sells")).toContain("Open the vendor page");
   expect(mocks.world).toHaveBeenCalledTimes(1);
   expect(mocks.items).toHaveBeenCalledTimes(1);
+});
+
+test("Wulan uses the shared breadcrumb, reported map point, vendor tab and related cooking guide", async () => {
+  facts.npcs = facts.npcs.map((row) => ({ ...row, npcId: 12033, name: "Wulan", mapId: 1443, x: 26.2, y: 69.7, positionKind: "npc" }));
+  facts.vendors = goods().map((row) => ({ ...row, vendorNpcId: 12033, itemId: 159 }));
+  const out = await html({}, "12033");
+  const breadcrumb = out.match(/<nav aria-label="Database breadcrumb"[\s\S]*?<\/nav>/)?.[0];
+  expect(breadcrumb).toContain('href="/database"');
+  expect(breadcrumb).toContain('href="/database/npcs"');
+  expect(breadcrumb).toContain('href="/database/npcs?type=humanoid"');
+  expect(fact(out, "Roles")).toBe("Vendor");
+  expect(out).toContain('href="https://www.wowhead.com/forever/npc=12033/wulan"');
+  expect(out).toContain('href="https://www.wow-professions.com/images/npc/forever/wulan-cooking-supplies-desolace.webp"');
+  expect(out).not.toContain('src="https://www.wow-professions.com/');
+  expect(out).toContain("Show on the world map");
+  expect(out).toMatch(/<details[^>]*>\s*<summary[^>]*>Data details<\/summary>/);
+  expect(out.split("</header>")[0]).toContain("Report a correction");
+  expect(fact(out, "Estimated position")).toContain("26.2, 69.7");
+  expect(fact(out, "Estimated position")).toContain("3 installs reported this map");
+  expect(fact(out, "Estimated position")).toMatch(/datetime="2026-11-08"/i);
+  expect(out).toMatch(/aria-selected="true"[^>]*>Sells</);
+  expect(panel(out, "sells")).toContain('href="/database/items/159"');
+  expect(panel(out, "map")).toContain("Desolace");
+  expect(out).toContain('href="/tools/professions/cooking"');
+  expect(out).toContain('href="https://www.youtube.com/watch?v=JrHfXO5w2Yg"');
+  expect(out).toContain('aria-labelledby="npc-related"');
+  for (const id of ["outfit", "sounds"]) expect(out).not.toContain(`id="${id}"`);
+});
+
+test("repeated evidence and unlimited stock appear once for a vendor's identical rows", async () => {
+  const stock = goods().map((row) => ({ ...row, unlimited: true }));
+  facts.vendors = [...stock, ...stock.map((row) => ({ ...row, itemId: 118 }))];
+  const sells = panel(await html(), "sells");
+  expect(sells).toContain("All listed stock is unlimited.");
+  expect(sells.match(/3 of 3 installs agree/g)).toHaveLength(1);
+  expect(sells).toContain('href="/database/items/118"');
+  expect(sells).not.toContain(">Reported<");
+  facts.vendors = [...stock, ...stock.map((row) => ({ ...row, itemId: 118 })), ...stock.map((row) => ({ ...row, capturedAt: "2026-11-09T12:00:00Z", itemId: 119, unlimited: false, limitedStock: 2 }))];
+  const mixed = panel(await html(), "sells");
+  expect(mixed).not.toContain("All listed stock is unlimited.");
+  expect(mixed).toContain("Stock is unlimited unless noted.");
+  expect(mixed.match(/last seen 2 days ago/g)).toHaveLength(1);
+  expect(mixed).toContain("last seen 24 h ago");
+  expect(mixed).toContain("stock ");
+});
+
+test("community navigation is shown when contributions are enabled and corrections stay reachable when disabled", async () => {
+  vi.stubEnv("EVERLOOT_PROFILES", "1");
+  vi.stubEnv("EVERLOOT_COMMENTS", "0");
+  vi.stubEnv("EVERLOOT_SCREENSHOTS", "0");
+  const disabled = await html();
+  expect(disabled).toContain("Report a correction");
+  expect(disabled).not.toContain('href="#npc-community"');
+  vi.stubEnv("EVERLOOT_COMMENTS", "1");
+  const enabled = await html();
+  expect(enabled).toContain('href="#npc-community"');
+  expect(enabled).toContain('aria-labelledby="npc-community"');
+});
+
+test("a quest giver opens its quests before its recorded drops and retains both tab panels", async () => {
+  facts.quests = quest(10, "giverNpcId");
+  mocks.rollup.mockResolvedValue({ rates: [{ sourceNpcId: 1125, itemId: 117, reporters: 1 }], measuredZeros: [], stats: { unreachable: false } });
+  const out = await html();
+  expect(out).toMatch(/aria-selected="true"[^>]*>Starts</);
+  expect(panel(out, "starts")).toContain('href="/database/quests/10"');
+  expect(out).toContain('data-tab-panel="drops"');
+});
+
+test("a published position opens before a loot table still waiting for reports", async () => {
+  facts.npcs = facts.npcs.map((row) => ({ ...row, mapId: 1429, x: 41, y: 62, positionKind: "npc" }));
+  mocks.loot.mockReturnValue({ npcId: 1125, state: "short", span: { windows: 1, installs: 1, first: null, last: null }, rows: [], missingInstalls: 2 });
+  const out = await html();
+  expect(out).toMatch(/aria-selected="true"[^>]*>Map</);
+  expect(out).toContain('data-tab-panel="drops"');
+});
+
+test("reported services and level ranges use the same quick facts for non-vendors", async () => {
+  facts.npcs = facts.npcs.map((row, i) => ({ ...row, positionKind: "interaction", role: "trainer", level: 30 + i }));
+  const out = await html();
+  expect(fact(out, "Level")).toBe("30–32");
+  expect(fact(out, "Roles")).toBe("Trainer");
+  expect(out).not.toContain('data-tab-panel="sells"');
+  facts.npcs = facts.npcs.slice(0, 2);
+  expect(fact(await html(), "Roles")).toBeUndefined();
 });
 
 test("the summary counts the traits players agree on, and never says nobody reported an NPC it shows them for", async () => {
@@ -212,6 +297,8 @@ test("unreachable storage shows unavailable panels rather than empty agreements"
   const out = await html();
   expect(panel(out, "sells")).not.toContain("No agreed goods");
   expect(panel(out, "starts")).not.toContain("No agreed quest");
+  expect(out).not.toContain("No map position has been confirmed");
+  expect(out).not.toContain("Show on the world map");
 });
 
 test("vendor page keeps the same goods table after sharing it with NPC pages", async () => {
@@ -267,12 +354,14 @@ test("disagreeing reports cannot borrow a wiki name", async () => {
 
 const MODEL = { url: `https://assets.example.test/renders/${"a".repeat(32)}.webp`, size: 512 };
 
-test("a named NPC with a model picture shows it in the side column: lazy, sized, its alt the name", async () => {
+test("a named NPC shows one linked model picture beside its name", async () => {
   facts.npcs = facts.npcs.map((r) => ({ ...r, name: "Hogger" }));
   mocks.renders.mockResolvedValue({ npcs: new Map([[1125, MODEL]]), items: new Map() });
   const out = await html();
-  const sidebar = out.split("data-entity-sidebar")[1] ?? "";
-  expect(sidebar).toMatch(new RegExp(`^[^>]*><div data-slot="media"><div data-model-picture[^>]*><img src="${MODEL.url}" alt="Model of Hogger" width="512" height="512" loading="lazy"`));
+  const header = out.split("</header>")[0];
+  expect(header).toContain(`<a data-model-picture="true" href="${MODEL.url}" aria-label="View full-size model of Hogger"`);
+  expect(header).toContain(`<img src="${MODEL.url}" alt="Model of Hogger" width="512" height="512" loading="lazy"`);
+  expect(out.match(/data-model-picture/g)).toHaveLength(1);
 });
 
 test("no picture for the NPC, or no renders.json: nothing in its place", async () => {
@@ -306,6 +395,7 @@ test("an NPC 3 installs tie to a boss encounter links that boss's page; others n
   expect(boss).toContain('href="/database/instances/389-ragefire-chasm"');
   // Its own tab too, linking the boss page and the instance.
   expect(out).toMatch(/role="tab"[^>]*>Boss<span[^>]*> \(1\)<\/span>/);
+  expect(out).toMatch(/aria-selected="true"[^>]*>Boss</);
   expect(panel(out, "boss")).toContain('href="/database/bosses/2732-oggleflint"');
   expect(panel(out, "boss")).toContain('href="/database/instances/389-ragefire-chasm"');
 });
