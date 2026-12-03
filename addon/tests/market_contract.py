@@ -202,7 +202,11 @@ Everloot.SourceLines = function() error('compact and off must not read source de
 Everloot.DropLines = function() error('compact and off must not read drop details') end
 EverlootDB.tooltip = 'compact'
 local compact = tooltipFor(2589)
-assert(compact:find('Everloot market 2s 5c') and compact:find('Your scan: min 1s 0c'), 'compact retains market and own scan')
+assert(compact:find('AH low (scan): 1s 0c', 1, true) < compact:find('Everloot market 2s 5c', 1, true),
+  'compact leads with the lowest buyout and keeps the market estimate separate')
+local thin = tooltipFor(765)
+assert(thin:find('AH low (shared)', 1, true) and not thin:find('market unrecorded', 1, true),
+  'a thin listing still has its known minimum in the compact tooltip')
 assert(#compact < #both and not compact:find('historical') and not compact:find('  value'), 'compact drops extra price lines')
 EverlootDB.tooltip = 'off'
 assert(tooltipFor(2589) == '', 'off draws no Everloot tooltip lines')

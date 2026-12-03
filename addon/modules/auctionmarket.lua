@@ -67,21 +67,6 @@ function M.SourceCounts(id)
   return counts
 end
 
-function M.BuySummary(id)
-  local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
-  local public = E:CommunityPrice(realm, id, house)
-  local own = E:OwnScan(realm, house, true)
-  local item = own and own.items[id]
-  return {
-    realm = realm, house = house, estimate = public and public.market and money(public.market),
-    day = public and (E.ShortDay(public.day) or public.day),
-    historical = public and public.historical > 0 and money(public.historical),
-    lowest = item and money(item[4]),
-    scanLabel = own and (own.partial and "Sample low" or "Scan low"),
-    ageMinutes = own and math.max(0, math.floor((time() - own.at) / 60)),
-  }
-end
-
 function M.Details(id, days)
   days = days == 30 and 30 or 7
   local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
@@ -300,7 +285,7 @@ function M.RecordDepth(house, commodity, resultKey)
   if read(full, searchKey) ~= true then return end
   local n = number(read(size, searchKey))
   if not n or n > 1000 then return end
-  local rows, seen, minimum = {}, {}, nil
+  local rows, seen, minimum, listingMinimum = {}, {}, nil, nil
   for i = 1, n do
     local row = read(result, searchKey, i)
     if type(row) ~= "table" then return end
@@ -316,10 +301,11 @@ function M.RecordDepth(house, commodity, resultKey)
     local price = number(amount)
     if not quantity or quantity == 0 or (not price and (commodity or issecretvalue and issecretvalue(amount))) then return end
     if price and price > 0 then
+      local unit = commodity and price or price / quantity
+      listingMinimum = math.min(listingMinimum or unit, unit)
       local owned = E.Readable(row.containsAccountItem)
       local owner = E.Readable(row.containsOwnerItem)
       if owned == false and owner == false then
-        local unit = commodity and price or price / quantity
         rows[#rows + 1] = { unit = unit, quantity = quantity }
         minimum = math.min(minimum or unit, unit)
       elseif not (owned == true and number(row.totalNumberOfOwners) == 1) then
@@ -328,13 +314,41 @@ function M.RecordDepth(house, commodity, resultKey)
       end
     end
   end
-  depth[identity] = { id = id, at = now, realm = realm, house = marketHouse, rows = rows, minimum = minimum, commodity = commodity }
+  depth[identity] = { id = id, at = now, realm = realm, house = marketHouse, rows = rows, minimum = minimum,
+    listingMinimum = listingMinimum, commodity = commodity }
 end
 
 function M.Depth(id, identity)
   local book = depth[identity or selected[id]]
   if book and book.id == id and E.auctionHouseOpen and book.realm == E.CurrentAuctionMarket() and book.house == E:MarketHouse()
       and time() >= book.at and time() - book.at <= DEPTH_TTL then return book end
+end
+
+function M.BuySummary(id, frame)
+  local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
+  local public = E:CommunityPrice(realm, id, house)
+  local own = E:OwnScan(realm, house, true)
+  local item = own and own.items[id]
+  local scanLow = item and number(item[4])
+  local selectedId, commodity, key = M.NativeSelection(frame)
+  local identity = selectedId == id and (commodity and tostring(id) or variant(key))
+  local live = identity and M.Depth(id, identity)
+  local lowest, label, observed
+  if live and live.listingMinimum then
+    lowest, label = math.ceil(live.listingMinimum), "AH low (live)"
+  elseif scanLow and scanLow > 0 and (not public or public.min == 0 or date("!%Y-%m-%d", own.at) >= public.day) then
+    local minutes = math.max(0, math.floor((time() - own.at) / 60))
+    lowest, label = scanLow, own.partial and "AH low (sample)" or "AH low (scan)"
+    observed = minutes < 60 and minutes .. "m ago" or math.floor(minutes / 60) .. "h ago"
+  elseif public and public.min > 0 then
+    lowest, label, observed = public.min, "AH low (shared)", E.ShortDay(public.day) or public.day
+  end
+  return {
+    realm = realm, house = house, estimate = public and public.market and money(public.market),
+    day = public and (E.ShortDay(public.day) or public.day),
+    historical = public and public.historical > 0 and money(public.historical),
+    lowest = lowest and money(lowest), lowLabel = label, lowObserved = observed,
+  }
 end
 
 local function depthForKey(key)

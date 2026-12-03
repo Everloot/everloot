@@ -344,8 +344,11 @@ local function priceLines(realm, itemId, atMerchant)
     local house = entry.house .. " house"
     add("Everloot market " .. (row.market and E.Coins(row.market) or unrecorded) .. " · per unit · " .. house, LABEL,
       "Market value · " .. house, row.market and coinIcons(row.market) or quiet(unrecorded))
-    out[#out].compact = true
+    out[#out].compact = row.market ~= nil
     add("  min " .. E.Coins(row.min), LABEL, "  Min buyout", coinIcons(row.min))
+    if row.min > 0 then
+      out[#out].buyout = { label = "AH low (shared)", value = row.min, day = row.day }
+    end
     add("  historical " .. E.Coins(row.historical), LABEL, "  Historical", coinIcons(row.historical))
     add(string.format("  %s listed%s · %d %s · %s", E.ListedCount(row.quantity), thin and " (thin)" or "",
       row.reporters, row.reporters == 1 and "reporter" or "reporters", E.ShortDay(row.day) or row.day), META)
@@ -372,6 +375,9 @@ local function priceLines(realm, itemId, atMerchant)
     local label = own.partial and "Your partial sample" or "Your scan"
     add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]))
     out[#out].compact = true
+    if type(item[4]) == "number" and item[4] > 0 then
+      out[#out].buyout = { label = own.partial and "AH low (sample)" or "AH low (scan)", value = item[4], day = date("!%Y-%m-%d", own.at) }
+    end
     if not own.partial then add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5])) end
     add(string.format("  %s %s · %s%s", E.ListedCount(item[3]), own.partial and "sampled" or "listed",
       hours < 1 and "under 1 h ago" or (hours .. " h ago"),
@@ -613,9 +619,18 @@ local function addLines(tooltip, itemId)
   local lines, entry
   if market then lines, entry = priceLines(realm, itemId, atMerchant) else lines, entry = {}, communityFor(realm) end
   if mode == "compact" then
-    local compact = {}
+    local compact, low = {}, nil
     for _, line in ipairs(lines) do
-      if line.compact then compact[#compact + 1] = line end
+      if line.buyout then
+        if not low or line.buyout.day >= low.buyout.day then low = line end
+      elseif line.compact then
+        compact[#compact + 1] = line
+      end
+    end
+    if low then
+      local quote = low.buyout
+      table.insert(compact, 1, { text = quote.label .. ": " .. E.Coins(quote.value), left = quote.label, right = low.right,
+        r = low.r, g = low.g, b = low.b })
     end
     lines = compact
     if compactAH and sources then

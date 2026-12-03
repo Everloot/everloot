@@ -923,8 +923,8 @@ local function summary(host)
   error('No inline Everloot summary on Blizzard Buy')
 end
 local itemCard = summary(AuctionHouseFrame.ItemBuyFrame)
-assert(itemCard.caption.text == 'Market estimate' and itemCard.price.text == E.AuctionMarket.BuySummary(765).estimate and not p.shown,
-  'item Buy shows the label and price separately from the tooltip')
+assert(itemCard.caption.text == 'AH low (shared)' and itemCard.price.text == E.PriceCoinIcons(10) and not p.shown,
+  'item Buy prioritizes a shared lowest listing even when there is no personal scan')
 local function results(event, key) p.workspaceEvents.scripts.OnEvent(p.workspaceEvents, event, key) end
 C_AuctionHouse.GetItemKeyInfo = function(key) return { isCommodity = key.itemID == 2589 } end
 C_AuctionHouse.GetItemKeyFromItem = function(location) return location.key end
@@ -939,6 +939,11 @@ assert(not E.AuctionMarket.PostingDepth({ key = exact }), 'a different suffix ca
 results('ITEM_SEARCH_RESULTS_UPDATED', exact)
 local post = E.AuctionMarket.PostingDepth({ key = exact })
 assert(post and #post.rows == 1 and post.minimum == 32.5, 'competitor unit price uses stack buyout and excludes own items')
+assert(summary(AuctionHouseFrame.ItemBuyFrame).price.text == E.PriceCoinIcons(1),
+  'the live Buy low also includes the player’s listing while competitor quotes exclude it')
+AuctionHouseFrame.ItemBuyFrame.itemKey = different
+assert(summary(AuctionHouseFrame.ItemBuyFrame).caption.text == 'AH low (shared)', 'a different variant does not inherit a live low')
+AuctionHouseFrame.ItemBuyFrame.itemKey = exact
 assert(not E.AuctionMarket.PostingDepth({ key = different }), 'an exact quote cannot price another suffix')
 E.auctionHouseKind = 'Alliance'
 assert(not E.AuctionMarket.PostingDepth({ key = exact }), 'an exact quote does not carry across houses')
@@ -951,10 +956,10 @@ AuctionHouseFrame.CommoditiesBuyFrame.GetItemID = function() return 2589 end
 local market = E.CurrentAuctionMarket()
 EverlootDB.houseScans = { [market] = { Horde = { scanId = 'complete', at = time() } } }
 local commodityCard = summary(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay)
-assert(commodityCard.caption.text == 'Market estimate' and commodityCard.scanCaption.text == 'Scan low' and not p.shown,
-  'commodity Buy shows a distinct line for each source')
+assert(commodityCard.caption.text == 'AH low (scan)' and commodityCard.scanCaption.text == 'Market estimate' and not p.shown,
+  'commodity Buy leads with the lowest listing and keeps the estimate separate')
 local linen = E.AuctionMarket.BuySummary(2589)
-assert(commodityCard.price.text == linen.estimate and commodityCard.scanPrice.text == linen.lowest,
+assert(commodityCard.price.text == linen.lowest and commodityCard.scanPrice.text == linen.estimate,
   'prices appear on their own without a clipped inline date')
 assert(not summary(AuctionHouseFrame.ItemBuyFrame).caption.shown, 'a different native mode clears the old summary')
 local function hover()
@@ -969,6 +974,7 @@ end
 EverlootDB.tooltip = 'full'
 assert(hover():find('Market value', 1, true) and not hover():find('Historical', 1, true),
   'the usual Buy hover remains compact even with full tooltips selected')
+assert(hover():find('AH low (scan)', 1, true), 'the compact hover says what the item was listed for')
 IsShiftKeyDown = function() return true end
 assert(hover():find('Historical', 1, true), 'shift-hover preserves the player’s full tooltip')
 IsShiftKeyDown = nil
@@ -986,6 +992,19 @@ assert(not E.AuctionMarket.Depth(2589), 'an incomplete price book is withheld')
 depthFull = true
 results('COMMODITY_SEARCH_RESULTS_ADDED', 2589)
 assert(E.AuctionMarket.Depth(2589), 'a complete response for the selected Buy item is captured')
+local savedPrices, savedScans = EverlootPricesDB, EverlootDB.houseScans
+EverlootPricesDB, EverlootDB.houseScans = nil, nil
+E:ResetPrices()
+assert(summary(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay).caption.text == 'AH low (live)'
+  and commodityCard.price.text == E.PriceCoinIcons(30), 'native Buy can show a live low without either saved price source')
+E.AuctionMarket.ClearDepth()
+assert(summary(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay).caption.text == 'No AH price yet',
+  'an empty Buy summary clearly distinguishes missing data from a zero price')
+assert(commodityCard.scanCaption.shown and commodityCard.scanCaption.text == 'Use Everloot > Scan prices',
+  'the empty Buy summary gives a first action')
+EverlootPricesDB, EverlootDB.houseScans = savedPrices, savedScans
+E:ResetPrices()
+results('COMMODITY_SEARCH_RESULTS_ADDED', 2589)
 T.tab.scripts.OnClick()
 lookup('2589')
 p.rows[1].action.scripts.OnClick()

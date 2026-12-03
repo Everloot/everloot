@@ -500,18 +500,17 @@ local function refreshBuySummary(card)
   local width = tonumber(card.host:GetWidth()) or 0
   local anchorWidth = tonumber(card.anchor:GetWidth()) or 0
   if width > 0 then card:SetWidth(math.max(80, width - (commodity and 45 or anchorWidth + 35))) end
-  local summary = E.AuctionMarket.BuySummary(id)
-  local price = summary.estimate or summary.lowest
-  local heading = summary.estimate and "Market estimate" or summary.lowest and summary.scanLabel or "Price history unavailable"
+  local summary = E.AuctionMarket.BuySummary(id, card.house)
+  local price = summary.lowest or summary.estimate
+  local heading = summary.lowLabel or (summary.estimate and "Market estimate" or "No AH price yet")
   card.caption:SetText(heading)
   card.price:SetText(price or "")
   card.price:SetShown(not not price)
   if commodity then
-    local showScan = not not (summary.estimate and summary.lowest)
-    card.scanCaption:SetText(summary.scanLabel or "")
-    card.scanPrice:SetText(summary.lowest or "")
-    card.scanCaption:SetShown(showScan)
-    card.scanPrice:SetShown(showScan)
+    card.scanCaption:SetText(price and "Market estimate" or "Use Everloot > Scan prices")
+    card.scanPrice:SetText(summary.estimate or "")
+    card.scanCaption:SetShown(not price or not not (summary.lowest and summary.estimate))
+    card.scanPrice:SetShown(not not (summary.lowest and summary.estimate))
     card.rule:Show()
   end
   card.caption:Show(); card.details:Show()
@@ -552,18 +551,20 @@ local function attachBuySummary(house, host, anchor, commodity)
   card.details:SetScript("OnEnter", function(self)
     local id, activeCommodity = E.AuctionMarket.NativeSelection(house)
     if not GameTooltip or not id or commodity ~= activeCommodity then return end
-    local summary = E.AuctionMarket.BuySummary(id)
+    local summary = E.AuctionMarket.BuySummary(id, house)
     local scope = summary.house and (summary.house .. " AH") or "Auction House"
     if summary.realm then scope = scope .. " · " .. summary.realm end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText("Everloot · " .. scope)
+    if summary.lowest then
+      local observed = summary.lowObserved and (" · " .. summary.lowObserved) or ""
+      GameTooltip:AddDoubleLine(summary.lowLabel .. observed, summary.lowest)
+    end
     if summary.estimate then
       GameTooltip:AddDoubleLine("Market estimate" .. (summary.day and (" · " .. summary.day) or ""), summary.estimate)
     end
-    if summary.lowest then
-      local age = summary.ageMinutes
-      local since = age < 60 and age .. "m ago" or math.floor(age / 60) .. "h ago"
-      GameTooltip:AddDoubleLine(summary.scanLabel .. " · " .. since, summary.lowest)
+    if not summary.lowest and not summary.estimate then
+      GameTooltip:AddLine("Scan prices in the Everloot tab, or choose Refresh prices in Everloot Desktop and type /reload.", 1, 1, 1, true)
     end
     if summary.historical then
       GameTooltip:AddDoubleLine("Historical median per unit", summary.historical, 0.9, 0.8, 0.5, 1, 1, 1)
@@ -1197,7 +1198,9 @@ local function showMarket()
   end
   panel.marketVerifying = status == "verifying"
   if not tiles or #tiles == 0 then
-    return showWorkspace({ message = status == "verifying" and "Checking the market price file…" or "No public price snapshot for this auction house yet." })
+    local message = status == "verifying" and "Checking the market price file…"
+      or "No shared prices for this auction house. Choose Refresh prices in Everloot Desktop, then type /reload in WoW."
+    return showWorkspace({ message = message })
   end
   local title = filter and filter:gsub("|", "||") or "Market · " .. (E:MarketHouse() or "Auction House")
   showWorkspace({ item = title, realm = E.CurrentAuctionMarket(), tiles = tiles, filtered = filter ~= nil,
