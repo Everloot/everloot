@@ -61,3 +61,52 @@ test("a 429 keeps each realm's last list, stops the asking and still writes the 
   expect(file()).toContain('name="Fresh Guild"');
   expect(file()).not.toContain("Kinbound");
 });
+
+test("a realm that keeps answering 429 with a long Retry-After does not starve the realms after it", async () => {
+  const realms = ["Realm 1", "Realm 2", "Realm 3", "Realm 4", "Realm 5", "Realm 6"];
+  const dir = mkdtempSync(join(tmpdir(), "everloot-guild-directory-"));
+  dirs.push(dir);
+  const asked: string[] = [];
+  const sleep = vi.fn(async () => {});
+  const send = vi.fn(async (url: URL) => {
+    const realm = url.searchParams.get("realm")!;
+    asked.push(realm);
+    return realm === "realm 2" ? new Response(null, { status: 429, headers: { "Retry-After": "120" } }) : Response.json(directory(`Guild ${realm.slice(-1)}`));
+  });
+  const run = () => refreshGuildDirectory({ realms, endpoint: "https://everloot.app", addonsDir: dir, current: () => true,
+    fetch: send as unknown as typeof fetch, now: () => NOW * 1000, sleep });
+  await expect(run()).rejects.toThrow(/realm 2: HTTP 429; realm 3: not asked after HTTP 429/);
+  expect(asked).toEqual(["realm 1", "realm 2"]);
+  // The next run starts from the first realm the last one did not ask, so every realm is refreshed within two runs.
+  asked.length = 0;
+  await expect(run()).rejects.toThrow(/realm 2: HTTP 429/);
+  expect(asked).toEqual(["realm 3", "realm 4", "realm 5", "realm 6", "realm 1", "realm 2"]);
+  const lua = readFileSync(join(dir, "EverlootGuildDirectory", "EverlootGuildDirectory.lua"), "utf8");
+  for (const n of [1, 3, 4, 5, 6]) expect(lua).toContain(`name="Guild ${n}"`);
+  asked.length = 0;
+  await expect(run()).rejects.toThrow(/realm 2: HTTP 429/);
+  expect(asked[0]).toBe("realm 3");
+  // A 120-second wait is never slept within a run.
+  expect(sleep).not.toHaveBeenCalled();
+});
+
+test("a short Retry-After is waited out and the realm asked once more", async () => {
+  let first = true;
+  const dir = mkdtempSync(join(tmpdir(), "everloot-guild-directory-"));
+  dirs.push(dir);
+  const sleep = vi.fn(async () => {});
+  const send = vi.fn(async (url: URL) => {
+    if (url.searchParams.get("realm") === "realm one" && first) {
+      first = false;
+      return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
+    }
+    return Response.json(directory(`Guild of ${url.searchParams.get("realm")}`));
+  });
+  await refreshGuildDirectory({ realms: ["Realm One", "Realm Two"], endpoint: "https://everloot.app", addonsDir: dir, current: () => true,
+    fetch: send as unknown as typeof fetch, now: () => NOW * 1000, sleep });
+  expect(sleep).toHaveBeenCalledWith(5000);
+  expect(send).toHaveBeenCalledTimes(3);
+  const lua = readFileSync(join(dir, "EverlootGuildDirectory", "EverlootGuildDirectory.lua"), "utf8");
+  expect(lua).toContain('name="Guild of realm one"');
+  expect(lua).toContain('name="Guild of realm two"');
+});

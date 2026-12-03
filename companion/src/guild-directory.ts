@@ -11,6 +11,22 @@ const MAX_BYTES = 2_000_000;
  * it passes.
  */
 const DAY = 86_400;
+/** A 429 whose Retry-After is at most this many seconds is waited out within the run; a longer one ends the run. */
+export const RETRY_WAIT_MAX = 15;
+/**
+ * The realm the next run starts from, by addons folder: the first realm a run stopped by a 429 did not ask, so a realm
+ * that keeps answering 429 cannot starve the realms after it.
+ */
+const resumeFrom = new Map<string, string>();
+
+/** Retry-After in seconds (a number or an HTTP date), or null when absent or unreadable. */
+function retryAfter(response: Response, nowMs: number): number | null {
+  const value = response.headers.get("retry-after")?.trim();
+  if (!value) return null;
+  if (/^\d+$/.test(value)) return Number(value);
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? Math.max(0, Math.ceil((at - nowMs) / 1000)) : null;
+}
 type Armory = { read: number; level60: number; itemLevel: number | null; readAt: string };
 type Guild = {
   name: string;
@@ -101,18 +117,26 @@ function previousRows(path: string): Map<string, string> {
 }
 
 /**
- * Writes the directory for the given realms on every run. A realm whose list fails (a 429 stops the asking for the rest)
- * keeps its block from the last file; the failures are thrown after the file is written, for the log.
+ * Writes the directory for the given realms on every run. A realm whose list fails keeps its block from the last file;
+ * the failures are thrown after the file is written, for the log. A 429 with a short Retry-After (RETRY_WAIT_MAX) is
+ * waited out and the realm asked once more; any other 429 stops the asking, and the next run starts from the first
+ * realm this one did not ask.
  */
 export async function refreshGuildDirectory(options: {
   realms: string[]; endpoint: string; addonsDir: string; current: () => boolean; fetch?: typeof fetch; now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
 }) {
   const dir = join(options.addonsDir, ADDON);
   const previous = previousRows(join(dir, `${ADDON}.lua`));
   const rows: string[] = [];
   const failures: string[] = [];
-  let limited = false;
-  for (const realm of new Set(options.realms.map(realmKey))) {
+  const nowMs = options.now ?? Date.now;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const realms = [...new Set(options.realms.map(realmKey))];
+  const start = Math.max(0, realms.indexOf(resumeFrom.get(options.addonsDir) ?? ""));
+  const order = [...realms.slice(start), ...realms.slice(0, start)];
+  let stoppedAt: number | null = null;
+  for (const [index, realm] of order.entries()) {
     if (!options.current()) return;
     const key = luaString(realm);
     const keep = (why: string) => {
@@ -120,16 +144,27 @@ export async function refreshGuildDirectory(options: {
       const row = previous.get(key);
       if (row) rows.push(row);
     };
-    if (limited) { keep("not asked after HTTP 429"); continue; }
+    if (stoppedAt !== null) { keep("not asked after HTTP 429"); continue; }
     try {
       const url = new URL("/api/progression/guilds", options.endpoint);
       url.searchParams.set("realm", realm);
-      const response = await (options.fetch ?? fetch)(url, { redirect: "error", signal: AbortSignal.timeout(15_000) });
+      const ask = () => (options.fetch ?? fetch)(url, { redirect: "error", signal: AbortSignal.timeout(15_000) });
+      let response = await ask();
+      const wait = response.status === 429 ? retryAfter(response, nowMs()) : null;
+      if (wait !== null && wait <= RETRY_WAIT_MAX) {
+        await sleep(wait * 1000);
+        if (!options.current()) return;
+        response = await ask();
+      }
       if (response.status === 404) continue;
-      if (!response.ok) { limited = response.status === 429; keep(`HTTP ${response.status}`); continue; }
+      if (!response.ok) {
+        if (response.status === 429) stoppedAt = index;
+        keep(`HTTP ${response.status}`);
+        continue;
+      }
       const body = await response.text();
       if (Buffer.byteLength(body) > MAX_BYTES) throw new Error("exceeds size limit");
-      const now = Math.floor((options.now ?? Date.now)() / 1000);
+      const now = Math.floor(nowMs() / 1000);
       const data = parseDirectory(JSON.parse(body), now);
       const generatedAt = data.generatedAt ?? now;
       const asOf = data.asOf === null ? "nil" : luaString(data.asOf);
@@ -140,6 +175,8 @@ export async function refreshGuildDirectory(options: {
     }
   }
   if (!options.current()) return;
+  if (stoppedAt === null) resumeFrom.delete(options.addonsDir);
+  else resumeFrom.set(options.addonsDir, order[(stoppedAt + 1) % order.length]!);
   mkdirSync(dir, { recursive: true });
   for (const [file, body] of [
     [`${ADDON}.lua`, `${HEAD}${rows.join(",\n")}${TAIL}`],
