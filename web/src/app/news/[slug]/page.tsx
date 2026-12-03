@@ -16,7 +16,7 @@ import { pageMetadata } from "@/lib/seo";
 import { NewsCard } from "../news-card";
 import { NewsCta, newsCtaContent } from "../news-cta";
 import { loadWiki, publishedPage } from "@/lib/wiki";
-import { readTokens } from "@/lib/wiki-names";
+import { readTokens, tokenIds } from "@/lib/wiki-names";
 import { InlineText, WikiBlock, type TextContext } from "../../wiki/wiki-text";
 
 /**
@@ -30,13 +30,14 @@ import { InlineText, WikiBlock, type TextContext } from "../../wiki/wiki-text";
 
 // A post changes only with a deploy, but its tokens read the database's names, so the page is rebuilt at most once
 // an hour; and when a post is queued for a later time, sooner: exactly then (keepUntilNextPost), so a queued post's
-// 404 ends at its time and a live post's related cards pick it up. generateStaticParams lists only the posts due
-// at build time; a queued post's page is drawn on demand once it is due (dynamicParams stays on). A post citing a Blizzard forum or Bluesky post also reads the changes timeline: with the blue store
+// 404 ends at its time and a live post's related cards pick it up. Queued posts are drawn on demand once due.
+// Posts with item links are also drawn on demand: the build has no private item store, and its prerender would
+// seed the cache with plain links. A post citing a Blizzard forum or Bluesky post also reads the changes timeline: with the blue store
 // configured, that fetch revalidates every 10 minutes and on the "blue" tag the cron sets when it adds posts, so
 // such a page is rebuilt at most every 10 minutes and after each new Blizzard post. Every other post stays hourly.
 export const revalidate = 3600;
 export function generateStaticParams() {
-  return publishedPosts(loadNews(), new Date()).map((p) => ({ slug: p.slug }));
+  return publishedPosts(loadNews(), new Date()).filter((p) => tokenIds(p).item.size === 0).map((p) => ({ slug: p.slug }));
 }
 
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";

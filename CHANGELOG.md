@@ -647,6 +647,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: search links every matching achievement, faction, title, quest chain, zone and instance through bounded result pages.
 - MCP: Price answers identify their auction house, with an unknown faction when only the realm is recorded.
 - Site: the loot observations table sorts frequency by its 95% Wilson lower bound while still showing the observed share.
+- Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.
