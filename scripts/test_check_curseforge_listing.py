@@ -9,6 +9,7 @@ CORE = '''
 SLASH_EVERLOOT1 = "/everloot"
 SlashCmdList["EVERLOOT"] = function(msg)
   local question = type(msg) == "string" and msg:match("^%s*[Aa][Ss][Kk]%s+(.+)$")
+  local range = type(msg) == "string" and msg:match("^%s*[Rr][Aa][Nn][Gg][Ee]%f[%s%z]%s*(.-)%s*$")
   if plan and E.PlanCommand and msg:lower():match("^%s*plan%f[%s%z]") then return end
   local gph = msg:match("^gph%f[%s%z]%s*(.-)%s*$")
   if msg == "window" and E.Window then
@@ -40,6 +41,7 @@ INVENTORY = '''# Addon features
 | Talent plans | `/everloot plan <code>` |
 | /ask | `/ask <question>` |
 | Tooltips | switch "Detail" |
+| Target Range | `/everloot range on`, `off` |
 
 ## Not shown on the listing
 
@@ -49,14 +51,15 @@ LISTING = '''<!-- /everloot nothing -->
 <p>Gold per hour: <code>/everloot gph start</code>. Talent plans with <code>/everloot plan</code>, <code>/ask</code>.</p>
 <p>The <code>/everloot window</code> opens. The census: <code>/everloot census on</code>. Tooltips &amp; more.</p>
 <p>Everloot window</p>
+<p>Target Range: <code>/everloot range on</code>.</p>
 '''
 
-# What core.lua registers: plain words, on/off pairs, case-kept routes and the letter-class /ask route.
-assert commands(CORE) == {"ask", "plan", "gph", "window", "census", "status"}
+# What core.lua registers: plain words, on/off pairs, case-kept routes and the letter-class /ask and range routes.
+assert commands(CORE) == {"ask", "range", "plan", "gph", "window", "census", "status"}
 assert slash_commands(CORE + ASK) == {"/everloot", "/ask"}
 # Settings rows, including one whose label follows a choices table on the next line; setup answers are not switches.
 assert switches(OPTIONS) == {"Everloot window", "Boss pulls", "Detail"}
-assert tool_names(INVENTORY) == ["Gold per hour", "Everloot window", "Census", "Talent plans", "/ask", "Tooltips"]
+assert tool_names(INVENTORY) == ["Gold per hour", "Everloot window", "Census", "Talent plans", "/ask", "Tooltips", "Target Range"]
 assert "tooltips & more" in plain(LISTING) and "nothing" not in plain(LISTING)
 
 # The fixture is complete: status is allowlisted and Boss pulls is an unreleased switch.
@@ -67,6 +70,10 @@ without_census = LISTING.replace("The census: <code>/everloot census on</code>."
 found = problems(CORE, CORE + ASK, OPTIONS, without_census, INVENTORY)
 assert any("/everloot census is registered" in p for p in found), found
 assert any('tool "Census"' in p for p in found), found
+
+# A letter-class route like range is checked in both files too.
+found = problems(CORE, CORE + ASK, OPTIONS, LISTING.replace("<code>/everloot range on</code>", ""), INVENTORY)
+assert any("/everloot range is registered" in p and "listing" in p for p in found), found
 
 # A new command must reach both files; /everloot planner does not count as /everloot plan.
 core_new = CORE + 'elseif msg == "bagcheck" then\n'
@@ -84,4 +91,4 @@ assert any("/ask is a slash command but not in the listing" in p for p in found)
 found = problems(CORE, CORE + ASK, OPTIONS, LISTING, INVENTORY.replace("| `/everloot status` | a support aid |", ""))
 assert any("/everloot status is registered" in p and "inventory" in p for p in found), found
 
-print("check_curseforge_listing: 13 cases pass")
+print("check_curseforge_listing: 14 cases pass")

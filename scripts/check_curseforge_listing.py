@@ -31,7 +31,7 @@ COMMAND_PATTERNS = [
     re.compile(r'msg\s*==\s*"([a-z]+)'),                          # msg == "window", msg == "census on"
     re.compile(r'msg:match\("\^([a-z]+)%f'),                      # msg:match("^gph%f[%s%z]...")
     re.compile(r'msg:lower\(\):match\("\^%s\*([a-z]+)%f'),       # msg:lower():match("^%s*plan%f[%s%z]")
-    re.compile(r'msg:match\("\^%s\*((?:\[[A-Za-z]{2}\])+)%s'),   # msg:match("^%s*[Aa][Ss][Kk]%s+(.+)$")
+    re.compile(r'msg:match\("\^%s\*((?:\[[A-Za-z]{2}\])+)%[sf]'),  # msg:match("^%s*[Aa][Ss][Kk]%s+(.+)$"), "^%s*[Rr]...%f[%s%z]"
 ]
 
 

@@ -4,7 +4,7 @@ Every tool in the released Everloot add-on, with where a player opens it and the
 [CurseForge description](media/curseforge/description.html) that describes it. Built from
 `addon/core.lua` (the `/everloot` commands), `addon/modules/options.lua` (the settings switches), the
 Everloot window's tabs (`addon/modules/window.lua`) and [CHANGELOG.md](../CHANGELOG.md). It covers the
-code in addon 0.3.35. Work that has not been released is left out until its release.
+code in addon 0.3.36. Work that has not been released is left out until its release.
 
 `python scripts/check_curseforge_listing.py` keeps this page and the description in step: every
 `/everloot` command and every settings switch must be named here, every tool name in the table must
@@ -31,7 +31,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Sales | Window tab Gold, Sales | `ledger.lua`, `view_gold.lua` | 0.3.22 | no | Gold & farming |
 | Gold per hour | `/everloot gph start`, `pause`, `stop`, `reset`, `show`, `hide`, `cut on`, `cut off`, `history`; window tab Gold, Session | `gph.lua` | 0.3.4 | for community data (item values) | Gold & farming |
 | Lifetime gold statistics | Recorded with switch "Your gold" | `wealth.lua` | 0.3.30 | yes (private sync is the only way it leaves) | Gold & farming |
-| Everloot tab | Auction house, Everloot tab; `/everloot scan`; `/everloot auctions on`, `off`; switch "Auction scans" | `auctiontab.lua`, `auctions.lua` | 0.3.6 | no | Auction house |
+| Everloot tab | Auction house, Everloot tab (on the next row when the tab row is full); `/everloot scan`; `/everloot auctions on`, `off`; switch "Auction scans" | `auctiontab.lua`, `auctions.lua` | 0.3.6 | no | Auction house |
 | First-visit auction introduction | `/everloot scanprompt on`, `off`; switch "First-visit auction introduction" | `auctiontab.lua` | 0.3.4 | no | Auction house |
 | Market treemap | Everloot tab, Market | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | My Auctions | Everloot tab, My Auctions | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
@@ -41,7 +41,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Shopping lists | Everloot tab, Shopping list; Open in Buy | `shopping.lua`, `auctiontab.lua` | 0.3.23 | no | Auction house |
 | Vendor check when you sell | Blizzard Sell tab, under Post; switch "Vendor check when you sell" | `sellcheck.lua` | 0.3.25 | for community data | Auction house |
 | Crafting costs | Window tab Professions, Crafting costs | `view_professions.lua`, `crafting.lua` | 0.3.23 | for community data | Crafting costs |
-| Profit in the profession window | The game's profession window; switch "Profit in the profession window" | `native_crafting.lua`, `native_recipes.lua`, `crafting.lua` | 0.3.31 | for community data | Crafting costs |
+| Profit in the profession window | The game's profession window, **Profit** in its header for the compact list; switch "Profit in the profession window" | `native_crafting.lua`, `native_recipes.lua`, `crafting.lua` | 0.3.31 | for community data | Crafting costs |
 | Material goals | Add to shopping list in the profession window; Add materials | `crafting_plan.lua`, `shopping.lua` | 0.3.33 | no | Crafting costs |
 | Scan price history | Profession window recipe Details | `crafting_history.lua` | 0.3.33 | no | Crafting costs |
 | Other price sources | Prices button on the Crafting costs page and the profession window's Everloot list; Auctionator or TSM when installed | `crafting_sources.lua` | 0.3.33 | no | Crafting costs |
@@ -59,6 +59,9 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Talent and raid planners | `/everloot`, `/everloot planner talents`, `/everloot planner raid`, `/everloot plan <share code>`, `plan hide`, `plan clear`, `/everloot raid`, `/everloot raid code` | `planner.lua`, `plan.lua`, `talents.lua`, `raid.lua`, `raid_data.lua` | 0.2.7 (talents), 0.2.8 (raid) | no | Planners & everyday helpers |
 | /everloot vendor | `/everloot vendor on`, `off`; switch "Sell greys and repair at merchants" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
 | Collect all | `/everloot mail on`, `off`; switch "Collect all at the mailbox" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
+| Disenchant Review | `/everloot disenchant` | `disenchant_review.lua`, `disenchant.lua` | 0.3.36 | for community data | Planners & everyday helpers |
+| Target Range | `/everloot range on`, `off`, `/everloot range move`, `/everloot range spell <name, link, ID or clear>`; switch "Target Range" | `target_range.lua` | 0.3.36 | no | Planners & everyday helpers |
+| Action bar cooldown numbers | Switch "Action bar cooldown numbers" (the game's Show Numbers for Cooldowns setting) | `options.lua` | 0.3.36 | no | Planners & everyday helpers |
 | /ask | `/ask <question>` or `/everloot ask <question>` | `ask.lua` | 0.2.2 | yes | Planners & everyday helpers |
 | Collection | Window tab Collection | `view_collection.lua`, `completion.lua`, `owned.lua`, `instance_data.lua` | 0.3.22 | for community data (quest catalog) | See what you've collected |
 | Completion tracker | `/everloot completion on`, `off`, `/everloot completion` to read now; switch "Completion tracker" | `completion.lua`, `owned.lua` | 0.3.3 | no | See what you've collected |
@@ -88,5 +91,4 @@ words.
 
 ## Not released
 
-Kept out of this page until they are in a tagged addon release: mob distance and target range (0.3.36 draft)
-and the vendor helpers in pull request #1342.
+Kept out of this page until they are in a tagged addon release: the vendor helpers in pull request #1342.
