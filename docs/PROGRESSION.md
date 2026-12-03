@@ -32,14 +32,17 @@ request-scoped loader for the character sheet. It returns `instances` and `links
 only for instance pages the existing route can serve. It does not cache private
 results. Failed reads keep the complete catalogue with no character data.
 
-Issue [#1275](https://github.com/Everloot/everloot/issues/1275) remained open and
-undecided when this feature was implemented. Boss history remains private: the
-signed-in account must own the armory association, the character must still be
-visible and linked, and the existing boss-kill RPC must return consent and a stored
-capture. Both private sync and boss-kill sync gates remain required. Frozen links,
-revoked consent, missing captures and other viewers get no history. No migration,
-collection switch or publication permission changes here. Blizzard's API gives no
-encounter data for Forever; the histories are the Everloot addon's own uploads.
+Issue [#1275](https://github.com/Everloot/everloot/issues/1275) was open when this
+feature was first built, and boss history was then private to the signed-in owner.
+The owner decision of 2026-11-20 answered #1275 for progression only: a linked
+character's synced boss kills show on its Progress tab to every viewer, a guild's
+progression counts its roster's synced kills under the thresholds below, and the
+guild progression board on /rankings is public. The hide tools still remove a
+character or a guild, and a frozen link, a character no longer visible or linked,
+or a missing capture still gives no history. The rest of #1275 (account import, a
+defaults-on consent screen, gold sync) stays open and undecided. Blizzard's API
+gives no encounter data for Forever; the histories are the Everloot addon's own
+uploads.
 
 ## Guild completion and score
 
@@ -73,13 +76,18 @@ counts and thresholds. Nothing private is put in a shared cache.
 The hub's `loadGuildProgressionRanking` (`web/src/lib/progression.ts`) is public:
 it reads every public linked history in the region from the store, groups them by
 each character's armory guild, and ranks positive scores, descending with
-region/slug ties, top 100, kept five minutes. #1275 (whether a public ranking may
-ship) was decided by shipping it: the CHANGELOG records "character and guild
-progression are public". This is the only guild ladder on the site and the only
-"Progression" a guild page shows
-(`docs/design/specs/2026-12-03-guilds-one-home.md`); the two-install agreed kills
-(`kb/src/guilds.ts`) show only as one line on the guild page, "Seen by the addon:
-N kills reported by members", and stay behind the MCP guild tools.
+region/slug ties, top 100, kept five minutes. Guild hides apply on every read,
+outside that cache, to the guild's one identity (a hidden name covers the armory
+guild of that name or slug in its region). The ranking is public by the owner
+decision of 2026-11-20 on #1275 (above). This is the only guild ladder on /rankings
+and the only "Progression" a guild page shows
+(`docs/design/specs/2026-12-03-guilds-one-home.md`). The two-install agreed kills
+(`kb/src/guilds.ts`) count a boss for a guild when the addons of two members
+(two installs) report the kill. They show as one line on the guild page, "Seen by
+the addon: N kills reported by members", stay behind the MCP guild tools, and
+still fill the home page's "Guild ladder" panel, which says on the panel that it
+counts kills two members' addons report, not the linked characters this ranking
+counts.
 
 ## Release information
 

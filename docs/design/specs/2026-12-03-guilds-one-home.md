@@ -78,15 +78,16 @@ No guild address is in the sitemap (they never were); llms.txt names `/rankings#
 - The realm pages' own list (the realm filter on the search replaces it).
 - The Raid progress board on `/rankings`, and the second "Find guild" box there.
 - On the guild page: the agreed-kill instance cards and the activity table (now the one "Seen by the addon" line).
-- `docs/PROGRESSION.md`'s "viewer-only, pending #1275" paragraph: the ranking shipped public (CHANGELOG, "character
-  and guild progression are public"), so #1275 is decided by shipping.
+- `docs/PROGRESSION.md`'s "viewer-only, pending #1275" paragraph: the owner decision of 2026-11-20 made progression
+  public (character boss kills, guild progression and the progression board); the rest of #1275 stays open.
 
 ## Out of scope
 
 - The guild load and query layer (`lib/guilds.ts` internals, `guild-ladder-store.ts`, the directory SQL): the
   `t3/guilds-find-fast` lane.
 - The in-game directory endpoint (`/api/progression/guilds`), Desktop, companion and the addon.
-- The home page's guild ladder panel, which still reads the stored two-install ladder; its link now goes to
-  `/rankings#guilds`. Moving it to the linked rule needs the ladder store, which the other lane owns.
+- The home page's guild ladder panel, which still reads the stored two-install ladder and says so on the panel (a
+  kill counts when two members' addons report it, not the linked characters the Rankings board counts); its link
+  now goes to `/rankings#guilds`. Moving it to the linked rule needs the ladder store, which the other lane owns.
 - The MCP guild tools and the bulk export, which keep the two-install data under their own names.
 - A paged directory of every Blizzard guild by item level: the Gear board shows the top ten; search finds the rest.
