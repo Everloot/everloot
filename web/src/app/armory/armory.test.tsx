@@ -61,7 +61,7 @@ const broken = (): ArmoryStore => new Proxy({} as ArmoryStore, { get: () => asyn
 
 const pages = {
   hub: async (search: Record<string, string> = {}) => (await import("./page")).default({ searchParams: Promise.resolve(search) }),
-  character: async (region: string, slug: string) => (await import("./[region]/[slug]/page")).default({ params: Promise.resolve({ region, slug }) }),
+  character: async (region: string, slug: string, refresh?: string) => (await import("./[region]/[slug]/page")).default({ params: Promise.resolve({ region, slug }), searchParams: Promise.resolve({ refresh }) }),
   guild: async (region: string, slug: string) => (await import("./[region]/guilds/[slug]/page")).default({ params: Promise.resolve({ region, slug }) }),
   board: async (metric: string, search: Record<string, string> = {}) => (await import("./rankings/[metric]/page")).default({ params: Promise.resolve({ metric }), searchParams: Promise.resolve(search) }),
   hide: async (search: Record<string, string> = {}) => (await import("./hide/page")).default({ searchParams: Promise.resolve(search) }),
@@ -110,6 +110,13 @@ test("every page stays out of search engines and carries the credit line", async
 });
 
 describe("the character page", () => {
+  test("a refresh confirmation directs the player to the profile timestamp", async () => {
+    for (const refresh of ["queued", "queued-already"]) {
+      const out = await html(pages.character("eu", "velkara-duskmantle", refresh));
+      expect(out).toMatch(/role="status"[^>]*>[^<]*Check Last read/);
+    }
+  });
+
   test("shows who it is, the numbers, the ranks, the gear and the hide link", async () => {
     const out = await html(pages.character("eu", "velkara-duskmantle"));
     expect(out).toContain("Velkara Duskmantle");

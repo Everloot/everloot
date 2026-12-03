@@ -490,10 +490,12 @@ export function createMemoryArmoryStore(now: () => Date = () => new Date()): Mem
     },
     async enqueue(region, kind, slug, source) {
       const qk = `${region}/${kind}/${slug}`;
-      if (queue.has(qk) || (kind === "character" && hides.has(key(region, slug)))) return false;
+      if (kind === "character" && hides.has(key(region, slug))) return false;
       // Fresh is checked_at, as the SQL has it: a 304 counts as a read.
       const stored = kind === "character" ? characters.get(key(region, slug)) : guilds.get(key(region, slug));
       if (stored && now().getTime() - Date.parse(stored.checkedAt) < ARMORY_RECHECK_DAYS * 86_400_000) return false;
+      const queued = queue.get(qk);
+      if (queued && (source !== "website" || queued.source === "website" || queued.source === "refresh")) return false;
       queue.set(qk, { region, kind, slug, source });
       return true;
     },
@@ -515,14 +517,21 @@ export function createMemoryArmoryStore(now: () => Date = () => new Date()): Mem
         fetchedAt: at, checkedAt: at,
       });
       // armory_upsert_characters puts the character's guild in the crawler's queue; so does this.
-      if (row.guild_slug && !guilds.has(key(region, row.guild_slug))) queue.set(`${region}/guild/${row.guild_slug}`, { region, kind: "guild", slug: row.guild_slug, source: "character" });
+      if (row.guild_slug && !guilds.has(key(region, row.guild_slug))) {
+        const guildQueueKey = `${region}/guild/${row.guild_slug}`;
+        if (!queue.has(guildQueueKey)) queue.set(guildQueueKey, { region, kind: "guild", slug: row.guild_slug, source: "character" });
+      }
       return true;
     },
     async refresh(region, slug) {
       const stored = characters.get(key(region, slug));
       if (!stored || hides.has(key(region, slug))) return "unavailable";
       const qk = `${region}/character/${slug}`;
-      if (queue.has(qk)) return "queued-already";
+      const queued = queue.get(qk);
+      if (queued) {
+        if (queued.source !== "website" && queued.source !== "refresh") queued.source = "refresh";
+        return "queued-already";
+      }
       if (now().getTime() - Date.parse(stored.checkedAt) < 3_600_000) return "cooldown";
       queue.set(qk, { region, kind: "character", slug, source: "refresh" });
       return "queued";

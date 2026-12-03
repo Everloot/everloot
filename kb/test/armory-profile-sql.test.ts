@@ -32,5 +32,10 @@ test("armory profile migration and behavior on a disposable PostgreSQL database"
     await db.query("select public.armory_upsert_guild('us',$1::jsonb,'[]'::jsonb)", [JSON.stringify({ slug: "star-watch", guild_id: 12, name: "Star Watch", faction: "Alliance", ruleset_id: 2, ruleset: "Normal", member_count: 0, crest })]);
     expect((await db.query<{ crest: unknown }>("select crest from public.armory_guild('us','star-watch')")).rows[0].crest).toEqual(crest);
     expect((await db.query("select count(*)::int as n from public.armory_characters")).rows).toEqual([{ n: 0 }]);
+    await db.exec(read("migrations/20261122100000_armory_details_columns.sql"));
+    await db.exec(read("migrations/20261203090000_armory_request_priority.sql"));
+    await db.exec(read("migrations/20261203090000_armory_request_priority.sql"));
+    await db.exec(read("tests/armory_profiles.sql"));
+    await db.exec(read("tests/armory_request_priority.sql"));
   } finally { await db.close(); }
 }, 30_000);
