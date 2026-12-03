@@ -361,6 +361,61 @@ tab.hooked.OnShow(tab)
 assert(#resized == n + 1 and resized[n + 1].padding == 20 and resized[n + 1].minWidth == 70, 'the native sizing after the template resizes it')
 """)
 
+# Standalone addon tabs can be added after Everloot and never appear in the native Tabs table.
+lua = fresh(STYLED, """
+local function bounds(frame, l, r, b, t)
+  frame.GetLeft = function() return l end
+  frame.GetRight = function() return r end
+  frame.GetBottom = function() return b end
+  frame.GetTop = function() return t end
+  frame.GetObjectType = function() return 'Button' end
+end
+UIParent = { GetRight = function() return 1200 end, GetBottom = function() return 0 end }
+local edge = 800
+setupAuctionHouse = function(house)
+  bounds(house, 100, 800, 300, 800)
+  house.GetRight = function() return edge end
+  for i, tab in ipairs(blizzardTabs) do bounds(tab, 120 + 93 * (i - 1), 210 + 93 * (i - 1), 268, 300) end
+  house.addonTabs = {}
+  house.GetChildren = function(self) return unpack(self.addonTabs) end
+end
+function addAddonTab(label, l, r)
+  local tab = CreateFrame('Button', nil, AuctionHouseFrame)
+  tab:SetText(label)
+  bounds(tab, l, r, 268, 300)
+  table.insert(AuctionHouseFrame.addonTabs, tab)
+  return tab
+end
+function narrowHouse() edge = 665 end
+""")
+lua.execute("""
+openHouse()
+local T = Everloot.AuctionTab
+local first = addAddonTab('Disenchantry', 399, 499)
+local second = addAddonTab('Waylaid', 502, 592)
+second.GetBottom = function() return 259 end -- A taller custom template still occupies the row.
+assert(T.tab.scripts.OnUpdate, 'recheck the space when tabs arrive after attachment')
+T.tab.scripts.OnUpdate(T.tab, .5)
+local spot = T.tab.points.BOTTOMLEFT
+assert(spot[1] == AuctionHouseFrame and spot[3] == 495, 'the next clear slot follows both addon tabs')
+assert(#AuctionHouseFrame.Tabs == 3 and rawget(first, 'points') == nil, 'do not change the native registry or third-party anchors')
+showPanel()
+first.hooked.OnClick(first)
+assert(not T.panel.shown, 'clicking an unregistered addon tab dismisses the Everloot page')
+narrowHouse()
+T.tab.scripts.OnUpdate(T.tab, .5)
+local overflow = T.tab.points.TOPLEFT
+assert(overflow[1] == AuctionHouseFrame and overflow[4] < -32, 'a full row uses clear space below the other tabs')
+second:Hide()
+T.tab.scripts.OnUpdate(T.tab, .5)
+assert(T.tab.points.BOTTOMLEFT[3] == 402, 'a slot becomes available again when another tab hides')
+local registered = addAddonTab('Also registered', 502, 580)
+table.insert(AuctionHouseFrame.Tabs, registered)
+T.tab.scripts.OnUpdate(T.tab, .5)
+assert(T.tab.points.TOPLEFT and #AuctionHouseFrame.Tabs == 4, 'a newly registered tab also gets its space')
+assert(#first.hooks == 1 and #registered.hooks == 1, 'repeat layouts do not install duplicate click hooks')
+""")
+
 lua = fresh(STYLED, """
 PanelTemplates_SelectTab = function() error('tab textures unavailable') end
 PanelTemplates_DeselectTab = function() error('tab textures unavailable') end

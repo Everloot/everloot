@@ -19,12 +19,12 @@ function D.Item(id)
     icon = E.Readable(icon), sell = E.Readable(sell), class = E.Readable(class) }
 end
 
-function D.Band(id)
+function D.Band(id, item)
   if E.NO_DISENCHANT[id] then return nil end
-  local item = D.Item(id)
+  item = item or D.Item(id)
   if not item or not whole(item.level, 1) then return nil end
   for _, b in ipairs(E.DISENCHANT_BANDS) do
-    if item.class == b[2] and item.quality == b[3] and item.level >= b[4] and item.level <= b[5] then return b[1] end
+    if item.class == b[2] and item.quality == b[3] and item.level >= b[4] and item.level <= b[5] then return b[1], item end
   end
 end
 
@@ -125,13 +125,33 @@ end
 
 local function afterCut(copper, cut) return copper and math.floor(copper * (1 - cut)) end
 
+--- Per-item net estimates shared by the tooltip and the bag review.
+function D.Compare(realm, id, rows, item, bound)
+  local mats = {}
+  for _, r in ipairs(rows) do mats[r.id] = r.mean end
+  local gross, missing, fresh = D.Value(realm, mats)
+  local cut = E.SellCheck and E.SellCheck.Cut(E:MarketHouse()) or 0.05
+  local auction, auctionFresh
+  if not bound then auction, auctionFresh = D.Price(realm, id) end
+  local vendor = item and whole(item.sell, 0) and item.sell or nil
+  local sale = (auction or vendor) and math.max(afterCut(auction, cut) or 0, vendor or 0) or nil
+  local value = afterCut(gross, cut)
+  local saleCertain = vendor and (bound or (auction and auctionFresh))
+  return {
+    net = not (missing and gross == 0) and value or nil,
+    sale = sale, missing = missing, fresh = fresh, saleCertain = saleCertain,
+    auction = auction, cut = cut,
+    gain = not missing and fresh and saleCertain and (value - sale) or nil,
+  }
+end
+
 --- The tooltip block for an armor or weapon in a disenchant band: one headline with what disenchanting pays against
 --- what selling pays (the better of the auction estimate and the vendor price), both as the player is paid, after the
 --- house cut on anything sold at auction, and which is worth more when every price is known and current; then each
 --- material with its chance, units and price; then what this install's own disenchants of the item gave. Compact mode
 --- keeps the headline alone. Nothing without a disenchant block in the price file.
 function D.Lines(realm, id, compact)
-  local band = D.Band(id)
+  local band, item = D.Band(id)
   if not band then return {} end
   local out = {}
   local function add(text, left, right)
@@ -145,25 +165,15 @@ function D.Lines(realm, id, compact)
     add(file.status == "bad" and "Disenchant: data failed its checksum" or "Disenchant: not enough data yet")
     return out
   end
-  local mats = {}
-  for _, r in ipairs(rows) do mats[r.id] = r.mean end
-  local gross, missing, fresh = D.Value(realm, mats)
-  local cut = E.SellCheck and E.SellCheck.Cut(E:MarketHouse()) or 0.05
-  local value = afterCut(gross, cut)
-  local auction, auctionFresh = D.Price(realm, id)
-  local item = D.Item(id)
-  local vendor = item and whole(item.sell, 0) and item.sell or nil
-  local sell = (auction or vendor) and math.max(afterCut(auction, cut) or 0, vendor or 0) or nil
-
+  local estimate = D.Compare(realm, id, rows, item)
+  local gain, sell = estimate.gain, estimate.sale
   local verdict = ""
-  if not missing and fresh and auction and auctionFresh and vendor then
-    verdict = value > sell and ": better than selling" or value < sell and ": selling is better" or ": same as selling"
+  if gain then
+    verdict = gain > 0 and ": better than selling" or gain < 0 and ": selling is better" or ": same as selling"
   end
-  -- Nothing priced at all is no amount; part priced is a floor.
-  local unpriced = missing and gross == 0
   local function amount(coins)
-    if unpriced then return "not priced" end
-    return (missing and "at least " or "") .. coins(value)
+    if not estimate.net then return "not priced" end
+    return (estimate.missing and "at least " or "") .. coins(estimate.net)
   end
   local function against(coins) return sell and (" vs sell " .. coins(sell)) or "" end
   add("Disenchant" .. verdict .. " · " .. amount(E.Coins) .. against(E.Coins), "Disenchant" .. verdict,
@@ -179,10 +189,10 @@ function D.Lines(realm, id, compact)
     add("  " .. name .. " · " .. chance .. " · " .. (price and (E.Coins(price) .. " each") or "no price"),
       "  " .. D.Label(r.id), chance .. " · " .. (price and (E.PriceCoinIcons(price) .. " each") or "no price"))
   end
-  if not unpriced or auction then add(string.format("  Auction amounts are after the %.0f%% house cut", 100 * cut)) end
+  if estimate.net or estimate.auction then add(string.format("  Auction amounts are after the %.0f%% house cut", 100 * estimate.cut)) end
   local day = E.StaleDay(file.asOf)
   if day then add("  Disenchant data from " .. day) end
-  if not fresh and not missing then add("  Prices are stale, thin or their age is unknown") end
+  if not estimate.fresh and not estimate.missing then add("  Prices are stale, thin or their age is unknown") end
   local mine = got(id)
   if mine then
     local ids, parts = {}, {}

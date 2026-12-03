@@ -549,6 +549,7 @@ SlashCmdList["EVERLOOT"] = function(msg)
   if gph and E.GphCommand then return E.GphCommand(gph) end
   local inventory = msg:match("^bagcheck%f[%s%z]%s*(.-)%s*$")
   if inventory and E.Inventory then return E.Inventory.OpenBagCheck(inventory == "" and "bags" or inventory) end
+  if msg == "disenchant" and E.DisenchantReview then return E.DisenchantReview.Open() end
   local link = msg:match("^link%f[%s%z]%s*(.-)%s*$")
   if link and E.Link then return E.Link.Command(link) end
   if msg == "" and E.Planner then

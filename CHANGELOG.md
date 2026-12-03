@@ -879,8 +879,11 @@ Release channel: Alpha
 
 - **Target Range** shows an estimated yard band for the selected mob in a movable display. Enable it in Everloot's General settings or with `/everloot range on`. Choose an attack with `/everloot range spell <name, link, or ID>` for color-coded range feedback. Yard bands depend on the range checks available to your character.
 - **Action bar cooldown numbers** shows the time remaining on spell icons. Enable it in Everloot's General settings. It shares the game's Show Numbers for Cooldowns preference and applies immediately.
+- **Disenchant Review** opens with `/everloot disenchant` and compares the estimated material value of gear in your bags with its auction or vendor sale value. The review is read-only and flags items with insufficient price data.
+- **Auction House** places the Everloot tab in the next available slot alongside other add-ons. Look for it on another row if the main row is full.
+- **Professions** shows a compact, collapsible Profit list. It moves or folds away when the Auction House needs the space and returns when you close it.
 
-Built for WoW: Forever 1.60.1. Live verification of this exact archive is pending.
+Built for WoW: Forever 1.60.1. Live verification of this exact archive and tab coexistence with Disenchantry and Waylaid is pending.
 
 ## [0.3.35] - 2026-12-03
 
