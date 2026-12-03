@@ -150,6 +150,9 @@ test("a post page shows the byline, the body with its links and tokens, the sour
   expect(html).not.toContain("More news");
   expect(html).toContain('<time dateTime="2026-10-24">October 24, 2026</time>');
   expect(html).toContain('<span>Updated <time dateTime="2026-10-25">October 25, 2026</time></span>');
+  expect(html).toMatch(/Test Author<\/span><\/span><span aria-hidden="true"[^>]*>·<\/span><\/span>/);
+  expect(html).toMatch(/October 24, 2026<\/time><span aria-hidden="true"[^>]*>·<\/span><\/span>/);
+  expect(html).toMatch(/October 25, 2026<\/time><\/span><span aria-hidden="true"[^>]*>·<\/span><\/span>/);
   expect(html).toContain("data-news-article");
   expect(html).toContain('href="/database/items"');
   expect(html).toContain('<a href="/database/items/2589">Rough Copper Vest</a>');
@@ -381,6 +384,9 @@ test("all 20 published posts retain their editorial source and survive pages, hu
     expect(html).toContain(`data-author="true"`);
     if (post.slug === "wow-forever-fishing-guide-catch-rates") {
       expect(html).not.toContain("Updated <time");
+      const byline = html.split("data-byline")[1].split("</div>")[0];
+      expect(byline.match(/aria-hidden="true"[^>]*>·<\/span><\/span>/g) ?? []).toHaveLength(2);
+      expect(byline).toMatch(/href="#sources" data-source-badge[^>]*>Sources<\/a>/);
       expect(html).toMatch(/data-news-tldr[^>]*><p[^>]*><strong>TL;DR:<\/strong>/);
       const hero = html.indexOf("data-news-hero");
       const toc = html.indexOf('aria-label="On this page"');
