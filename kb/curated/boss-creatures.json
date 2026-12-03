@@ -1,0 +1,1835 @@
+{
+ "schema": "everloot.boss-creatures/1",
+ "note": "Which creatures are each encounter's boss, so loot timing (kb/src/instances.ts bossTimingTies) can only confirm a listed creature, never nominate one. A mapping used to check player reports; not published as data. Creature ids are facts read from the sources named per entry.",
+ "sources": {
+  "dbmDungeons": "https://github.com/DeadlyBossMods/DBM-Dungeons/tree/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964",
+  "dbmVanilla": "https://github.com/DeadlyBossMods/DBM-Vanilla/tree/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b",
+  "everlootAgreed": "none: Forever's ENCOUNTER_END lists no creature, so no encounter has npcIds 3 installs agree on",
+  "gameFiles": "none: the extract (web/src/data/game-data) has no table linking encounters to creatures"
+ },
+ "gaps": [
+  "Barrow Deeps and Hyjal Summit are not in client-encounters.json (build 71139); add them when the extract has them.",
+  "Season of Discovery encounters (Blackfathom Deeps, Gnomeregan, Sunken Temple, Demon Fall Canyon, Scarlet Enclave variants): DBM lists only Season of Discovery creature ids (100000+), left out.",
+  "Forever's own dungeons (DBM-Party-Forever) register no creature ids; left out until a source names them.",
+  "The Molten Core (3018) is the whole-raid encounter, not one boss."
+ ],
+ "uncovered": [
+  "13|3078 Rahuz",
+  "48|2913 Lorgus Jett",
+  "48|2694 Baron Aquanis",
+  "48|2697 Ghamoo-ra",
+  "48|2699 Lady Sarevess",
+  "48|2704 Gelihast",
+  "48|2764 Lorgus Jett",
+  "48|2710 Lorgus Jett",
+  "48|2825 Twilight Lord Kelris",
+  "48|2891 Aku'mai",
+  "90|2925 Grubbis",
+  "90|2928 Viscous Fallout",
+  "90|2899 Crowd Pummeler 9-60",
+  "90|2927 Electrocutioner 6000",
+  "90|2935 Mechanical Menagerie",
+  "90|2940 Mekgineer Thermaplugg",
+  "109|2952 Atal'alarion",
+  "109|2953 Festering Rotslime",
+  "109|2954 Atal'ai Defenders",
+  "109|2955 Dreamscythe and Weaver",
+  "109|2956 Avatar of Hakkar",
+  "109|2957 Jammal'an and Ogom",
+  "109|2958 Morphaz and Hazzas",
+  "109|2959 Shade of Eranikus",
+  "109|2814 Atal'alarion",
+  "230|240 Ribbly Screwspigot",
+  "230|2791 The Vault",
+  "230|2789 Princess Moira Bronzebeard",
+  "289|3055 Kormok",
+  "329|2795 Black Guard Swordsmith",
+  "329|2796 Crimson Hammersmith",
+  "329|2797 Ezra Grimm",
+  "329|2799 Skul",
+  "329|2800 Stonespine",
+  "409|3018 The Molten Core",
+  "429|2792 Pusillin",
+  "429|2793 Lord Hel'nurath",
+  "429|2794 Tsu'zee",
+  "2720|3025 Testwerk",
+  "2784|3023 Grimroot",
+  "2784|3028 Destructor's Wraith",
+  "2784|3029 Zilbagob",
+  "2784|3030 Pyranis",
+  "2784|3024 Diathorus the Seeker",
+  "2784|3031 Hellscream's Phantom",
+  "2784|3080 Azgaloth",
+  "2789|3026 Lord Kazzak",
+  "2791|3027 Azuregos",
+  "2804|3079 Prince Thunderaan",
+  "2832|3111 Emeriss",
+  "2832|3112 Lethon",
+  "2832|3113 Taerar",
+  "2832|3114 Ysondre",
+  "2856|3185 Balnazzar",
+  "2856|3187 Beatrix",
+  "2856|3196 Beastmaster",
+  "2856|3186 Solistrasza",
+  "2856|3197 Mason",
+  "2856|3188 Reborn Council",
+  "2856|3190 Lillian Voss",
+  "2856|3189 Caldoran",
+  "2875|3141 Harbinger of Sin",
+  "2875|3146 Creeping Malison",
+  "2875|3144 Three Little Wolves",
+  "2875|3145 Dark Rider",
+  "2875|3143 Kharon",
+  "2875|3152 Unk'omon",
+  "2875|3168 Hans and Greta",
+  "2875|3169 The Ugly Goblin",
+  "2875|3170 Kaigy Maryla",
+  "2875|3171 Sairuh Maryla",
+  "2875|3172 Barian Maryla",
+  "2921|3296 Spirit of Mograine",
+  "2959|3298 Arcane Anomaly",
+  "2959|3299 Fel Ancient",
+  "2959|3300 Mana Devourer",
+  "2959|3301 Mana Elemental",
+  "2959|3302 Unstable Sentinel",
+  "2959|3310 Lyn the Ignored",
+  "2959|3311 Atrexis the Grave Knight",
+  "2959|3312 Mana Wraith",
+  "2959|3303 Shade of the Archmage",
+  "2998|3480 Saltspine",
+  "2998|3481 Shadetooth",
+  "2998|3644 Highland Horror",
+  "2998|3482 Relic Guardian",
+  "2999|3353 Witherfang",
+  "2999|3357 The Abandoned",
+  "2999|3355 The Butcher",
+  "2999|3408 Lordaeron Captain",
+  "2999|3411 Viktor the Vile",
+  "2999|3412 Bjork",
+  "2999|3354 Rath'mael",
+  "3002|3369 Deathulus",
+  "3002|3371 Crushfist Bloodbreaker",
+  "3065|3493 Faldrim Anvilmar",
+  "3065|3495 Infurnus",
+  "3065|3494 Plunder",
+  "3065|3496 Durgen Dirgehammer"
+ ],
+ "encounters": [
+  {
+   "instanceMapId": 33,
+   "encounterId": 2748,
+   "name": "Rethilgore",
+   "npcIds": [3914],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/Shadowfangkeep/Rethilgore.lua"
+  },
+  {
+   "instanceMapId": 33,
+   "encounterId": 2749,
+   "name": "Razorclaw the Butcher",
+   "npcIds": [3886],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/Shadowfangkeep/RazorclawtheButcher.lua"
+  },
+  {
+   "instanceMapId": 33,
+   "encounterId": 2750,
+   "name": "Baron Silverlaine",
+   "npcIds": [3887],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/Shadowfangkeep/BaronSilverlaine.lua"
+  },
+  {
+   "instanceMapId": 33,
+   "encounterId": 2751,
+   "name": "Commander Springvale",
+   "npcIds": [4278],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/Shadowfangkeep/CommanderSpringvale.lua"
+  },
+  {
+   "instanceMapId": 33,
+   "encounterId": 2752,
+   "name": "Odo the Blindwatcher",
+   "npcIds": [4279],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/Shadowfangkeep/OdotheBlindwatcher.lua"
+  },
+  {
+   "instanceMapId": 33,
+   "encounterId": 2753,
+   "name": "Fenrus the Devourer",
+   "npcIds": [4274],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/Shadowfangkeep/FenrustheDevourer.lua"
+  },
+  {
+   "instanceMapId": 33,
+   "encounterId": 2754,
+   "name": "Wolf Master Nandos",
+   "npcIds": [3927],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/Shadowfangkeep/WolfMasterNandos.lua"
+  },
+  {
+   "instanceMapId": 33,
+   "encounterId": 2755,
+   "name": "Archmage Arugal",
+   "npcIds": [4275],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/Shadowfangkeep/ArchmageArugal.lua"
+  },
+  {
+   "instanceMapId": 34,
+   "encounterId": 2756,
+   "name": "Targorr the Dread",
+   "npcIds": [1696],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/StormwindStockaid/Targorr.lua"
+  },
+  {
+   "instanceMapId": 34,
+   "encounterId": 2757,
+   "name": "Kam Deepfury",
+   "npcIds": [1666],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/StormwindStockaid/KamDeepfury.lua"
+  },
+  {
+   "instanceMapId": 34,
+   "encounterId": 2758,
+   "name": "Hamhock",
+   "npcIds": [1717],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/StormwindStockaid/Hamhock.lua"
+  },
+  {
+   "instanceMapId": 34,
+   "encounterId": 2759,
+   "name": "Dextren Ward",
+   "npcIds": [1663],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/StormwindStockaid/DextrenWard.lua"
+  },
+  {
+   "instanceMapId": 34,
+   "encounterId": 2760,
+   "name": "Bazil Thredd",
+   "npcIds": [1716],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/StormwindStockaid/BazilThredd.lua"
+  },
+  {
+   "instanceMapId": 36,
+   "encounterId": 2741,
+   "name": "Rhahk'Zor",
+   "npcIds": [644],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Deadmines/RhahkZor.lua"
+  },
+  {
+   "instanceMapId": 36,
+   "encounterId": 2742,
+   "name": "Sneed",
+   "npcIds": [642, 643],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Deadmines/SneedsShredder.lua"
+  },
+  {
+   "instanceMapId": 36,
+   "encounterId": 2743,
+   "name": "Gilnid",
+   "npcIds": [1763],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Deadmines/Gilnid.lua"
+  },
+  {
+   "instanceMapId": 36,
+   "encounterId": 2744,
+   "name": "Captain Greenskin",
+   "npcIds": [647],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Deadmines/CaptainGreenskin.lua"
+  },
+  {
+   "instanceMapId": 36,
+   "encounterId": 2745,
+   "name": "Mr. Smite",
+   "npcIds": [646],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Deadmines/MrSmite.lua"
+  },
+  {
+   "instanceMapId": 36,
+   "encounterId": 2746,
+   "name": "Cookie",
+   "npcIds": [645],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Deadmines/Cookie.lua"
+  },
+  {
+   "instanceMapId": 36,
+   "encounterId": 2747,
+   "name": "Edwin VanCleef",
+   "npcIds": [639],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Deadmines/EdwinVanCleef.lua"
+  },
+  {
+   "instanceMapId": 36,
+   "encounterId": 3676,
+   "name": "Miner Johnson",
+   "npcIds": [3586],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Deadmines/MinerJohnson.lua"
+  },
+  {
+   "instanceMapId": 43,
+   "encounterId": 585,
+   "name": "Lady Anacondra",
+   "npcIds": [3671],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/WailingCaverns/LadyAnacondra.lua"
+  },
+  {
+   "instanceMapId": 43,
+   "encounterId": 586,
+   "name": "Lord Cobrahn",
+   "npcIds": [3669],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/WailingCaverns/LordCobrahn.lua"
+  },
+  {
+   "instanceMapId": 43,
+   "encounterId": 587,
+   "name": "Kresh",
+   "npcIds": [3653],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/WailingCaverns/Kresh.lua"
+  },
+  {
+   "instanceMapId": 43,
+   "encounterId": 588,
+   "name": "Lord Pythas",
+   "npcIds": [3670],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/WailingCaverns/LordPythas.lua"
+  },
+  {
+   "instanceMapId": 43,
+   "encounterId": 589,
+   "name": "Skum",
+   "npcIds": [3674],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/WailingCaverns/Skum.lua"
+  },
+  {
+   "instanceMapId": 43,
+   "encounterId": 590,
+   "name": "Lord Serpentis",
+   "npcIds": [3673],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/WailingCaverns/LordSerpentis.lua"
+  },
+  {
+   "instanceMapId": 43,
+   "encounterId": 591,
+   "name": "Verdan the Everliving",
+   "npcIds": [5775],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/WailingCaverns/VerantheEverliving.lua"
+  },
+  {
+   "instanceMapId": 43,
+   "encounterId": 592,
+   "name": "Mutanus the Devourer",
+   "npcIds": [3654],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/WailingCaverns/MutanustheDevourer.lua"
+  },
+  {
+   "instanceMapId": 47,
+   "encounterId": 2773,
+   "name": "Roogug",
+   "npcIds": [6168],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenKraul/Roogug.lua"
+  },
+  {
+   "instanceMapId": 47,
+   "encounterId": 2774,
+   "name": "Aggem Thorncurse",
+   "npcIds": [4424],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenKraul/AggemThorncurse.lua"
+  },
+  {
+   "instanceMapId": 47,
+   "encounterId": 2775,
+   "name": "Death Speaker Jargba",
+   "npcIds": [4428],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenKraul/DeathSpeakerJargba.lua"
+  },
+  {
+   "instanceMapId": 47,
+   "encounterId": 2776,
+   "name": "Overlord Ramtusk",
+   "npcIds": [4420],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenKraul/OverlordRamtusk.lua"
+  },
+  {
+   "instanceMapId": 47,
+   "encounterId": 2777,
+   "name": "Agathelos the Raging",
+   "npcIds": [4422],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenKraul/AgathelostheRaging.lua"
+  },
+  {
+   "instanceMapId": 47,
+   "encounterId": 2778,
+   "name": "Charlga Razorflank",
+   "npcIds": [4421],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenKraul/CharlgaRazorflank.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2761,
+   "name": "Ghamoo-ra",
+   "npcIds": [4887],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/GhamooRa.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2762,
+   "name": "Lady Sarevess",
+   "npcIds": [4831],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/LadySerevess.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2763,
+   "name": "Geilhast",
+   "npcIds": [6243],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/Gelihast.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2765,
+   "name": "Old Serra'kis",
+   "npcIds": [4830],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/OldSerrakis.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2766,
+   "name": "Twilight Lord Kelris",
+   "npcIds": [4832],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/TwilightLordKelris.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2767,
+   "name": "Aku'mai",
+   "npcIds": [4829],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/Akumai.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2910,
+   "name": "Aku'mai",
+   "npcIds": [4829],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/Akumai.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2911,
+   "name": "Twilight Lord Kelris",
+   "npcIds": [4832],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/TwilightLordKelris.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2912,
+   "name": "Old Serra'kis",
+   "npcIds": [4830],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/OldSerrakis.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2914,
+   "name": "Geilhast",
+   "npcIds": [6243],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/Gelihast.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2915,
+   "name": "Lady Sarevess",
+   "npcIds": [4831],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/LadySerevess.lua"
+  },
+  {
+   "instanceMapId": 48,
+   "encounterId": 2916,
+   "name": "Ghamoo-ra",
+   "npcIds": [4887],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/BlackfathomDeeps/GhamooRa.lua"
+  },
+  {
+   "instanceMapId": 70,
+   "encounterId": 547,
+   "name": "Revelosh",
+   "npcIds": [6910],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Uldaman/Revelosh.lua"
+  },
+  {
+   "instanceMapId": 70,
+   "encounterId": 548,
+   "name": "The Lost Dwarves",
+   "npcIds": [6906, 6907, 6908],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Uldaman/TheLostDwarves.lua"
+  },
+  {
+   "instanceMapId": 70,
+   "encounterId": 549,
+   "name": "Ironaya",
+   "npcIds": [7228],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Uldaman/Ironaya.lua"
+  },
+  {
+   "instanceMapId": 70,
+   "encounterId": 551,
+   "name": "Ancient Stone Keeper",
+   "npcIds": [7206],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Uldaman/AncientStoneKeeper.lua"
+  },
+  {
+   "instanceMapId": 70,
+   "encounterId": 552,
+   "name": "Galgann Firehammer",
+   "npcIds": [7291],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Uldaman/GalgannFirehammer.lua"
+  },
+  {
+   "instanceMapId": 70,
+   "encounterId": 553,
+   "name": "Grimlok",
+   "npcIds": [4854],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Uldaman/Grimlok.lua"
+  },
+  {
+   "instanceMapId": 70,
+   "encounterId": 554,
+   "name": "Archaedas",
+   "npcIds": [2748],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Uldaman/Archaedas.lua"
+  },
+  {
+   "instanceMapId": 70,
+   "encounterId": 1887,
+   "name": "Obsidian Sentinel",
+   "npcIds": [7023],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Uldaman/ObsidianSentinel.lua"
+  },
+  {
+   "instanceMapId": 90,
+   "encounterId": 2768,
+   "name": "Grubbis",
+   "npcIds": [7361],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Gnomeregan/Grubbis.lua"
+  },
+  {
+   "instanceMapId": 90,
+   "encounterId": 2769,
+   "name": "Viscous Fallout",
+   "npcIds": [7079],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Gnomeregan/ViscousFallout.lua"
+  },
+  {
+   "instanceMapId": 90,
+   "encounterId": 2770,
+   "name": "Electrocutioner 6000",
+   "npcIds": [6235],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Gnomeregan/Electrocutioner6000.lua"
+  },
+  {
+   "instanceMapId": 90,
+   "encounterId": 2771,
+   "name": "Crowd Pummeler 9-60",
+   "npcIds": [6229],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Gnomeregan/CrowdPummeler.lua"
+  },
+  {
+   "instanceMapId": 90,
+   "encounterId": 2772,
+   "name": "Mekgineer Thermaplugg",
+   "npcIds": [7800],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Gnomeregan/MekgineerThermaplugg.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 486,
+   "name": "Dreamscythe",
+   "npcIds": [5721],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Dreamscythe.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 487,
+   "name": "Weaver",
+   "npcIds": [5720],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Weaver.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 488,
+   "name": "Jammal'an the Prophet",
+   "npcIds": [5710],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/JammalantheProphet.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 490,
+   "name": "Morphaz",
+   "npcIds": [5719],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Morphaz.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 491,
+   "name": "Hazzas",
+   "npcIds": [5722],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Hazzas.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 492,
+   "name": "Avatar of Hakkar",
+   "npcIds": [8443],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/AvatarofHakkar.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 493,
+   "name": "Shade of Eranikus",
+   "npcIds": [5709],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/ShadeofEranikus.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 3582,
+   "name": "Atal'alarion",
+   "npcIds": [8580],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Atalalarion.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 3583,
+   "name": "Avatar of Hakkar",
+   "npcIds": [8443],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/AvatarofHakkar.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 3584,
+   "name": "Shade of Eranikus",
+   "npcIds": [5709],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/ShadeofEranikus.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 3585,
+   "name": "Hazzas",
+   "npcIds": [5722],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Hazzas.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 3586,
+   "name": "Morphaz",
+   "npcIds": [5719],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Morphaz.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 3587,
+   "name": "Weaver",
+   "npcIds": [5720],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Weaver.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 3588,
+   "name": "Dreamscythe",
+   "npcIds": [5721],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/Dreamscythe.lua"
+  },
+  {
+   "instanceMapId": 109,
+   "encounterId": 3589,
+   "name": "Jammal'an the Prophet",
+   "npcIds": [5710],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/SunkenTemple/JammalantheProphet.lua"
+  },
+  {
+   "instanceMapId": 129,
+   "encounterId": 2780,
+   "name": "Tuten'kash",
+   "npcIds": [7355],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenDowns/Tutenkash.lua"
+  },
+  {
+   "instanceMapId": 129,
+   "encounterId": 2781,
+   "name": "Plaguemaw the Rotting",
+   "npcIds": [7356],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenDowns/PlaguemawtheRotting.lua"
+  },
+  {
+   "instanceMapId": 129,
+   "encounterId": 2782,
+   "name": "Mordresh Fire Eye",
+   "npcIds": [7357],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenDowns/MordreshFireEye.lua"
+  },
+  {
+   "instanceMapId": 129,
+   "encounterId": 2783,
+   "name": "Ragglesnout",
+   "npcIds": [7354],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenDowns/Ragglesnout.lua"
+  },
+  {
+   "instanceMapId": 129,
+   "encounterId": 2784,
+   "name": "Glutton",
+   "npcIds": [8567],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenDowns/Glutton.lua"
+  },
+  {
+   "instanceMapId": 129,
+   "encounterId": 2785,
+   "name": "Amnennar the Coldbringer",
+   "npcIds": [7358],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RazorfenDowns/AmnennartheColdbringer.lua"
+  },
+  {
+   "instanceMapId": 189,
+   "encounterId": 444,
+   "name": "Interrogator Vishas",
+   "npcIds": [3983],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ScarletMonastery_Old/InterrogatorVishas.lua"
+  },
+  {
+   "instanceMapId": 189,
+   "encounterId": 446,
+   "name": "Houndmaster Loksey",
+   "npcIds": [3974],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ScarletMonastery_Old/HoundmasterLoksey.lua"
+  },
+  {
+   "instanceMapId": 189,
+   "encounterId": 447,
+   "name": "Arcanist Doan",
+   "npcIds": [6487],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ScarletMonastery_Old/ArcanistDoan.lua"
+  },
+  {
+   "instanceMapId": 189,
+   "encounterId": 448,
+   "name": "Herod",
+   "npcIds": [3975],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ScarletMonastery_Old/Herod.lua"
+  },
+  {
+   "instanceMapId": 189,
+   "encounterId": 449,
+   "name": "High Inquisitor Fairbanks",
+   "npcIds": [4542],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ScarletMonastery_Old/HighInquisitorFairbanks.lua"
+  },
+  {
+   "instanceMapId": 189,
+   "encounterId": 450,
+   "name": "High Inquisitor Whitemane",
+   "npcIds": [3976, 3977],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ScarletMonastery_Old/Mograine_and_Whitemane.lua"
+  },
+  {
+   "instanceMapId": 189,
+   "encounterId": 2779,
+   "name": "Bloodmage Thalnos",
+   "npcIds": [4543],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ScarletMonastery_Old/BloodmageThalnos.lua"
+  },
+  {
+   "instanceMapId": 209,
+   "encounterId": 593,
+   "name": "Hydromancer Velratha",
+   "npcIds": [7795],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ZulFarrak/HydromancerVelrath.lua"
+  },
+  {
+   "instanceMapId": 209,
+   "encounterId": 594,
+   "name": "Gahz'rilla",
+   "npcIds": [7273],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ZulFarrak/Gahzrilla.lua"
+  },
+  {
+   "instanceMapId": 209,
+   "encounterId": 595,
+   "name": "Antu'sul",
+   "npcIds": [8127],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ZulFarrak/Antusul.lua"
+  },
+  {
+   "instanceMapId": 209,
+   "encounterId": 596,
+   "name": "Theka the Martyr",
+   "npcIds": [7272],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ZulFarrak/ThekatheMartyr.lua"
+  },
+  {
+   "instanceMapId": 209,
+   "encounterId": 597,
+   "name": "Witch Doctor Zum'rah",
+   "npcIds": [7271],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ZulFarrak/WitchDoctorZumrah.lua"
+  },
+  {
+   "instanceMapId": 209,
+   "encounterId": 598,
+   "name": "Nekrum Gutchewer",
+   "npcIds": [7796],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ZulFarrak/Nekrum_Sezzziz.lua (SetCreatureID comment names each boss)"
+  },
+  {
+   "instanceMapId": 209,
+   "encounterId": 599,
+   "name": "Shadowpriest Sezz'ziz",
+   "npcIds": [7275],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ZulFarrak/Nekrum_Sezzziz.lua (SetCreatureID comment names each boss)"
+  },
+  {
+   "instanceMapId": 209,
+   "encounterId": 600,
+   "name": "Chief Ukorz Sandscalp",
+   "npcIds": [7267],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/ZulFarrak/ChiefUkorzSandscalp.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 267,
+   "name": "Highlord Omokk",
+   "npcIds": [9196],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/LowerBlackrockSpire/HighlordOmokk.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 268,
+   "name": "Shadow Hunter Vosh'gajin",
+   "npcIds": [9236],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/LowerBlackrockSpire/ShadowHunterVoshgajin.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 269,
+   "name": "War Master Voone",
+   "npcIds": [9237],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/LowerBlackrockSpire/WarMasterVoone.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 270,
+   "name": "Mother Smolderweb",
+   "npcIds": [10596],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/LowerBlackrockSpire/MotherSmolderweb.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 271,
+   "name": "Urok Doomhowl",
+   "npcIds": [10584],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/LowerBlackrockSpire/UrokDoomhowl.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 272,
+   "name": "Quartermaster Zigris",
+   "npcIds": [9736],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/LowerBlackrockSpire/QuartermasterZigris.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 273,
+   "name": "Gizrul the Slavener",
+   "npcIds": [10268],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/LowerBlackrockSpire/Gizrul.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 274,
+   "name": "Halycon",
+   "npcIds": [10220],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/LowerBlackrockSpire/Halycon.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 275,
+   "name": "Overlord Wyrmthalak",
+   "npcIds": [9568],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/LowerBlackrockSpire/OverlordWyrmthalak.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 3062,
+   "name": "Pyroguard Emberseer",
+   "npcIds": [9816],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/UpperBlackrockSpire/PyroguardEmberseer.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 3063,
+   "name": "Warchief Rend Blackhand",
+   "npcIds": [10339, 10429],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/UpperBlackrockSpire/WarchiefRendBlackhand.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 3068,
+   "name": "The Beast",
+   "npcIds": [10430],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/UpperBlackrockSpire/TheBeast.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 3069,
+   "name": "General Drakkisath",
+   "npcIds": [10363],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/UpperBlackrockSpire/GeneralDrakkisath.lua"
+  },
+  {
+   "instanceMapId": 229,
+   "encounterId": 3070,
+   "name": "Lord Valthalak",
+   "npcIds": [16042],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/UpperBlackrockSpire/LordValthalak.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 227,
+   "name": "High Interrogator Gerstahn",
+   "npcIds": [9018],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/Gerstahn.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 228,
+   "name": "Lord Roccor",
+   "npcIds": [9025],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/LordRoccor.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 229,
+   "name": "Houndmaster Grebmar",
+   "npcIds": [9319],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/HoundmasterGrebmar.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 230,
+   "name": "Ring of Law",
+   "npcIds": [9027, 9028, 9029, 9030, 9031, 9032],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/RingofLaw.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 231,
+   "name": "Pyromancer Loregrain",
+   "npcIds": [9024],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/PyromancerLoregrain.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 232,
+   "name": "Lord Incendius",
+   "npcIds": [9017],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/LordIncendius.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 233,
+   "name": "Warder Stilgiss",
+   "npcIds": [9041],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/WardenStilgiss.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 234,
+   "name": "Fineous Darkvire",
+   "npcIds": [9056],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/FineousDarkvire.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 235,
+   "name": "Bael'Gar",
+   "npcIds": [9016],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/BaelGar.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 236,
+   "name": "General Angerforge",
+   "npcIds": [9033],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/GeneralAngerforge.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 237,
+   "name": "Golem Lord Argelmach",
+   "npcIds": [8983],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/GolemLordArgelmach.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 238,
+   "name": "Hurley Blackbreath",
+   "npcIds": [9537],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/HurleyBlackbreath.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 239,
+   "name": "Phalanx",
+   "npcIds": [9502],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/Phalanx.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 241,
+   "name": "Plugger Spazzring",
+   "npcIds": [9499],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/PluggerSpazzring.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 242,
+   "name": "Ambassador Flamelash",
+   "npcIds": [9156],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/AmbassadorFlamelash.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 243,
+   "name": "The Seven",
+   "npcIds": [9034, 9035, 9036, 9037, 9038, 9039, 9040],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/TheSeven.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 244,
+   "name": "Magmus",
+   "npcIds": [9938],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/Magmus.lua"
+  },
+  {
+   "instanceMapId": 230,
+   "encounterId": 2790,
+   "name": "Emperor Dagran Thaurissan",
+   "npcIds": [9019],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/BlackrockDepths/EmperorDagranThaurissan.lua"
+  },
+  {
+   "instanceMapId": 249,
+   "encounterId": 1084,
+   "name": "Onyxia",
+   "npcIds": [10184],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaOnyxia/Onyxia.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2801,
+   "name": "Darkmaster Gandling",
+   "npcIds": [1853],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/DarkmasterGandling.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2802,
+   "name": "Doctor Theolen Krastinov",
+   "npcIds": [11261],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/DoctorTheolenKrastinov.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2803,
+   "name": "Instructor Malicia",
+   "npcIds": [10505],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/InstructorMalicia.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2804,
+   "name": "Jandice Barov",
+   "npcIds": [10503],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/JandiceBarov.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2805,
+   "name": "Kirtonos",
+   "npcIds": [10506],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/KirtonostheHerald.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2806,
+   "name": "Lady Illucia Barov",
+   "npcIds": [10502],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/LadyIlluciaBarov.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2807,
+   "name": "Lord Alexei Barov",
+   "npcIds": [10504],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/LordAlexeiBarov.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2808,
+   "name": "Lorekeeper Polkelt",
+   "npcIds": [10901],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/LorekeeperPolkelt.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2809,
+   "name": "Marduk Blackpool",
+   "npcIds": [10433],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/MardukBlackpool.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2810,
+   "name": "Ras Frostwhisperer",
+   "npcIds": [10508],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/RasFrostwhisper.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2811,
+   "name": "Rattlegore",
+   "npcIds": [11622],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/Rattlegore.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2812,
+   "name": "The Ravenian",
+   "npcIds": [10507],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/TheRavenian.lua"
+  },
+  {
+   "instanceMapId": 289,
+   "encounterId": 2813,
+   "name": "Vectus",
+   "npcIds": [10432],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Scholomance_Old/Vectus.lua"
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 784,
+   "name": "High Priest Venoxis",
+   "npcIds": [14507],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/Venoxis.lua"
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 785,
+   "name": "High Priestess Jeklik",
+   "npcIds": [14517],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/Jeklik.lua"
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 786,
+   "name": "High Priestess Mar'li",
+   "npcIds": [14510],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/Marli.lua"
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 787,
+   "name": "Bloodlord Mandokir",
+   "npcIds": [11382],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/Bloodlord.lua",
+   "excluded": [
+    {
+     "npcId": 14988,
+     "reason": "Ohgan (Mandokir's raptor)"
+    }
+   ]
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 788,
+   "name": "Edge of Madness",
+   "npcIds": [15083],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/EdgeOfMadness.lua"
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 789,
+   "name": "High Priest Thekal",
+   "npcIds": [11347, 11348, 14509],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/Thekal.lua"
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 790,
+   "name": "Gahz'ranka",
+   "npcIds": [15114],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/Gahzranka.lua"
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 791,
+   "name": "High Priestess Arlokk",
+   "npcIds": [14515],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/Arlokk.lua"
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 792,
+   "name": "Jin'do the Hexxer",
+   "npcIds": [11380],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/Jindo.lua"
+  },
+  {
+   "instanceMapId": 309,
+   "encounterId": 793,
+   "name": "Hakkar",
+   "npcIds": [14834],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaZG/Hakkar.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 472,
+   "name": "The Unforgiven",
+   "npcIds": [10516],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/TheUnforgiven.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 473,
+   "name": "Hearthsinger Forresten",
+   "npcIds": [10558],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/HearthsingerForresten.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 474,
+   "name": "Timmy the Cruel",
+   "npcIds": [10808],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/TimmytheCruel.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 475,
+   "name": "Cannon Master Willey",
+   "npcIds": [10997],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/WilleyHopebreaker.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 476,
+   "name": "Malor the Zealous",
+   "npcIds": [11032],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/CommanderMalor.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 477,
+   "name": "Archivist Galford",
+   "npcIds": [10811],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/InstructorGalford.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 478,
+   "name": "Balnazzar",
+   "npcIds": [10812, 10813],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/Balnazzar.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 479,
+   "name": "Baroness Anastari",
+   "npcIds": [10436],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/BaronessAnastari.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 480,
+   "name": "Nerub'enkan",
+   "npcIds": [10437],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/Narubenkan.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 481,
+   "name": "Maleki the Pallid",
+   "npcIds": [10438],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/MalekithePallid.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 482,
+   "name": "Magistrate Barthilas",
+   "npcIds": [10435],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/MagistrateBarthilas.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 483,
+   "name": "Ramstein the Gorger",
+   "npcIds": [10439],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/RamsteintheGorger.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 484,
+   "name": "Baron Rivendare",
+   "npcIds": [10440],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/LordAuriusRivendare.lua"
+  },
+  {
+   "instanceMapId": 329,
+   "encounterId": 2798,
+   "name": "Postmaster Malown",
+   "npcIds": [11143],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Stratholme/PostmasterMalown.lua (mod names encounter 1885, the retail id; matched by name in zone 329)"
+  },
+  {
+   "instanceMapId": 349,
+   "encounterId": 422,
+   "name": "Noxxion",
+   "npcIds": [13282],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Maraudon/Noxxion.lua"
+  },
+  {
+   "instanceMapId": 349,
+   "encounterId": 423,
+   "name": "Razorlash",
+   "npcIds": [12258],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Maraudon/Razorlash.lua"
+  },
+  {
+   "instanceMapId": 349,
+   "encounterId": 424,
+   "name": "Lord Vyletongue",
+   "npcIds": [12236],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Maraudon/LordVyletongue.lua"
+  },
+  {
+   "instanceMapId": 349,
+   "encounterId": 425,
+   "name": "Celebras the Cursed",
+   "npcIds": [12225],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Maraudon/CelebrastheCursed.lua"
+  },
+  {
+   "instanceMapId": 349,
+   "encounterId": 426,
+   "name": "Landslide",
+   "npcIds": [12203],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Maraudon/Landslide.lua"
+  },
+  {
+   "instanceMapId": 349,
+   "encounterId": 427,
+   "name": "Tinkerer Gizlock",
+   "npcIds": [13601],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Maraudon/TinkererGizlock.lua"
+  },
+  {
+   "instanceMapId": 349,
+   "encounterId": 428,
+   "name": "Rotgrip",
+   "npcIds": [13596],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Maraudon/Rotgrip.lua"
+  },
+  {
+   "instanceMapId": 349,
+   "encounterId": 429,
+   "name": "Princess Theradras",
+   "npcIds": [12201],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/Maraudon/PrincessTheradras.lua"
+  },
+  {
+   "instanceMapId": 389,
+   "encounterId": 2732,
+   "name": "Oggleflint",
+   "npcIds": [11517],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RagefireChasm/Oggleflint.lua"
+  },
+  {
+   "instanceMapId": 389,
+   "encounterId": 2733,
+   "name": "Taragaman the Hungerer",
+   "npcIds": [11520],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RagefireChasm/Taragaman.lua"
+  },
+  {
+   "instanceMapId": 389,
+   "encounterId": 2734,
+   "name": "Jergosh the Invoker",
+   "npcIds": [11518],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RagefireChasm/Jergosh.lua"
+  },
+  {
+   "instanceMapId": 389,
+   "encounterId": 2735,
+   "name": "Bazzalan",
+   "npcIds": [11519],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Classic/RagefireChasm/Bazzalan.lua"
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 663,
+   "name": "Lucifron",
+   "npcIds": [12118],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Lucifron.lua"
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 664,
+   "name": "Magmadar",
+   "npcIds": [11982],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Magmadar.lua"
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 665,
+   "name": "Gehennas",
+   "npcIds": [12259],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Gehennas.lua"
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 666,
+   "name": "Garr",
+   "npcIds": [12057],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Garr.lua",
+   "excluded": [
+    {
+     "npcId": 12099,
+     "reason": "Firesworn (adds)"
+    }
+   ]
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 667,
+   "name": "Shazzrah",
+   "npcIds": [12264],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Shazzrah.lua"
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 668,
+   "name": "Baron Geddon",
+   "npcIds": [12056],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Geddon.lua"
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 669,
+   "name": "Sulfuron Harbinger",
+   "npcIds": [12098],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Sulfuron.lua"
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 670,
+   "name": "Golemagg the Incinerator",
+   "npcIds": [11988],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Golemagg.lua"
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 671,
+   "name": "Majordomo Executus",
+   "npcIds": [12018],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Majordomo.lua",
+   "excluded": [
+    {
+     "npcId": 11663,
+     "reason": "Flamewaker Healer (adds)"
+    },
+    {
+     "npcId": 11664,
+     "reason": "Flamewaker Elite (adds)"
+    }
+   ]
+  },
+  {
+   "instanceMapId": 409,
+   "encounterId": 672,
+   "name": "Ragnaros",
+   "npcIds": [11502],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/MC/Ragnaros.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 343,
+   "name": "Zevrim Thornhoof",
+   "npcIds": [11490],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/ZevrimThornhoof.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 344,
+   "name": "Hydrospawn",
+   "npcIds": [13280],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/Hydrospawn.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 345,
+   "name": "Lethtendris",
+   "npcIds": [14327],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/Lethtendris.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 346,
+   "name": "Alzzin the Wildshaper",
+   "npcIds": [11492],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/Alzzin.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 347,
+   "name": "Illyanna Ravenoak",
+   "npcIds": [11488],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/IllyannaRavensoak.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 348,
+   "name": "Magister Kalendris",
+   "npcIds": [11487],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/MagisterKelendris.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 349,
+   "name": "Immol'thar",
+   "npcIds": [11496],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/Immolthar.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 350,
+   "name": "Tendris Warpwood",
+   "npcIds": [11489],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/TendrisWarpwood.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 361,
+   "name": "Prince Tortheldrin",
+   "npcIds": [11486],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/PrinceTortheldrin.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 362,
+   "name": "Guard Mol'dar",
+   "npcIds": [14326],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/GuardMoldar.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 363,
+   "name": "Stomper Kreeg",
+   "npcIds": [14322],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/StomperKreeg.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 364,
+   "name": "Guard Fengus",
+   "npcIds": [14321],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/GuardFengus.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 365,
+   "name": "Guard Slip'kik",
+   "npcIds": [14323],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/GuardSlipkik.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 366,
+   "name": "Captain Kromcrush",
+   "npcIds": [14325],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/CaptainKromcrush.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 367,
+   "name": "Cho'Rush the Observer",
+   "npcIds": [14324],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/ChoRush.lua"
+  },
+  {
+   "instanceMapId": 429,
+   "encounterId": 368,
+   "name": "King Gordok",
+   "npcIds": [11501],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Dungeons/blob/46eff2fbdac0834ce1c4a8c7b2b56b2617e50964/DBM-Party-Vanilla/Shared/DireMaul/KingGordok.lua"
+  },
+  {
+   "instanceMapId": 469,
+   "encounterId": 610,
+   "name": "Razorgore the Untamed",
+   "npcIds": [12435],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/BWL/Razorgore.lua"
+  },
+  {
+   "instanceMapId": 469,
+   "encounterId": 611,
+   "name": "Vaelastrasz the Corrupt",
+   "npcIds": [13020],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/BWL/Vaelastrasz.lua"
+  },
+  {
+   "instanceMapId": 469,
+   "encounterId": 612,
+   "name": "Broodlord Lashlayer",
+   "npcIds": [12017],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/BWL/Broodlord.lua"
+  },
+  {
+   "instanceMapId": 469,
+   "encounterId": 613,
+   "name": "Firemaw",
+   "npcIds": [11983],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/BWL/Firemaw.lua"
+  },
+  {
+   "instanceMapId": 469,
+   "encounterId": 614,
+   "name": "Ebonroc",
+   "npcIds": [14601],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/BWL/Ebonroc.lua"
+  },
+  {
+   "instanceMapId": 469,
+   "encounterId": 615,
+   "name": "Flamegor",
+   "npcIds": [11981],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/BWL/Flamegor.lua"
+  },
+  {
+   "instanceMapId": 469,
+   "encounterId": 616,
+   "name": "Chromaggus",
+   "npcIds": [14020],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/BWL/Chromaggus.lua"
+  },
+  {
+   "instanceMapId": 469,
+   "encounterId": 617,
+   "name": "Nefarian",
+   "npcIds": [11583],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/BWL/Nefarian.lua"
+  },
+  {
+   "instanceMapId": 509,
+   "encounterId": 718,
+   "name": "Kurinnaxx",
+   "npcIds": [15348],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ20/Kurinnaxx.lua"
+  },
+  {
+   "instanceMapId": 509,
+   "encounterId": 719,
+   "name": "General Rajaxx",
+   "npcIds": [15341],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ20/Rajaxx.lua"
+  },
+  {
+   "instanceMapId": 509,
+   "encounterId": 720,
+   "name": "Moam",
+   "npcIds": [15340],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ20/Moam.lua"
+  },
+  {
+   "instanceMapId": 509,
+   "encounterId": 721,
+   "name": "Buru the Gorger",
+   "npcIds": [15370],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ20/Buru.lua"
+  },
+  {
+   "instanceMapId": 509,
+   "encounterId": 722,
+   "name": "Ayamiss the Hunter",
+   "npcIds": [15369],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ20/Ayamiss.lua"
+  },
+  {
+   "instanceMapId": 509,
+   "encounterId": 723,
+   "name": "Ossirian the Unscarred",
+   "npcIds": [15339],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ20/Ossirian.lua"
+  },
+  {
+   "instanceMapId": 531,
+   "encounterId": 709,
+   "name": "The Prophet Skeram",
+   "npcIds": [15263],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ40/Skeram.lua"
+  },
+  {
+   "instanceMapId": 531,
+   "encounterId": 710,
+   "name": "Silithid Royalty",
+   "npcIds": [15511, 15543, 15544],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ40/ThreeBugs.lua"
+  },
+  {
+   "instanceMapId": 531,
+   "encounterId": 711,
+   "name": "Battleguard Sartura",
+   "npcIds": [15516],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ40/Sartura.lua"
+  },
+  {
+   "instanceMapId": 531,
+   "encounterId": 712,
+   "name": "Fankriss the Unyielding",
+   "npcIds": [15510],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ40/Fankriss.lua"
+  },
+  {
+   "instanceMapId": 531,
+   "encounterId": 713,
+   "name": "Viscidus",
+   "npcIds": [15299],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ40/Viscidus.lua"
+  },
+  {
+   "instanceMapId": 531,
+   "encounterId": 714,
+   "name": "Princess Huhuran",
+   "npcIds": [15509],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ40/Huhuran.lua"
+  },
+  {
+   "instanceMapId": 531,
+   "encounterId": 715,
+   "name": "Twin Emperors",
+   "npcIds": [15275, 15276],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ40/TwinEmps.lua"
+  },
+  {
+   "instanceMapId": 531,
+   "encounterId": 716,
+   "name": "Ouro",
+   "npcIds": [15517],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ40/Ouro.lua"
+  },
+  {
+   "instanceMapId": 531,
+   "encounterId": 717,
+   "name": "C'thun",
+   "npcIds": [15589, 15727],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/AQ40/CThun.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1107,
+   "name": "Anub'Rekhan",
+   "npcIds": [15956],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/ArachnidQuarter/Anub'Rekhan.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1108,
+   "name": "Gluth",
+   "npcIds": [15932],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/ConstructQuarter/Gluth.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1109,
+   "name": "Gothik the Harvester",
+   "npcIds": [16060],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/MilitaryQuarter/Gothik.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1110,
+   "name": "Grand Widow Faerlina",
+   "npcIds": [15953],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/ArachnidQuarter/Faerlina.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1111,
+   "name": "Grobbulus",
+   "npcIds": [15931],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/ConstructQuarter/Grobbulus.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1112,
+   "name": "Heigan the Unclean",
+   "npcIds": [15936],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/PlagueQuarter/Heigan.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1113,
+   "name": "Instructor Razuvious",
+   "npcIds": [16061],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/MilitaryQuarter/Razuvious.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1114,
+   "name": "Kel'Thuzad",
+   "npcIds": [15990],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/FrostwyrmLair/Kel'Thuzad.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1115,
+   "name": "Loatheb",
+   "npcIds": [16011],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/PlagueQuarter/Loatheb.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1116,
+   "name": "Maexxna",
+   "npcIds": [15952],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/ArachnidQuarter/Maexxna.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1117,
+   "name": "Noth the Plaguebringer",
+   "npcIds": [15954],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/PlagueQuarter/Noth.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1118,
+   "name": "Patchwerk",
+   "npcIds": [16028],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/ConstructQuarter/Patchwerk.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1119,
+   "name": "Sapphiron",
+   "npcIds": [15989],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/FrostwyrmLair/Sapphiron.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1120,
+   "name": "Thaddius",
+   "npcIds": [15928],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/ConstructQuarter/Thaddius.lua"
+  },
+  {
+   "instanceMapId": 533,
+   "encounterId": 1121,
+   "name": "The Four Horsemen",
+   "npcIds": [16062, 16063, 16064, 16065],
+   "source": "DBM https://github.com/DeadlyBossMods/DBM-Vanilla/blob/d1365d915e2b1b825f99c6e6b4f4a5d555456d2b/DBM-Raids-Vanilla/VanillaNaxx/MilitaryQuarter/Horsemen.lua"
+  }
+ ]
+}

@@ -249,9 +249,9 @@ test("an instance's page lists each boss's loot: the creature's own loot table, 
 });
 
 test("a boss tied to its creature by loot timing lists that creature's loot, as one whose rows list it does", async () => {
-  // SYNTHETIC: the encounter rows list no creature; on two nights three installs looted 11517 first, 30 to 90 s after
-  // their kills.
-  const facts = instanceFactsFromRecords(["2026-11-03T20:00:00Z", "2026-11-04T20:00:00Z"].flatMap((night) => INSTALLS.flatMap((installId, i) => [
+  // SYNTHETIC: the encounter rows list no creature; on one night three installs looted 11517, Oggleflint's listed
+  // creature, 30 to 90 s after their kills.
+  const facts = instanceFactsFromRecords(["2026-11-04T20:00:00Z"].flatMap((night) => INSTALLS.flatMap((installId, i) => [
     { kind: "encounter", installId, capturedAt: night, encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true },
     { kind: "loot", installId, capturedAt: new Date(Date.parse(night) + (30 + i * 30) * 1000).toISOString(), sourceNpcId: 11517, lootType: "kill", sourceEvidence: "loot-api", items: [{ itemId: 14149, count: 1 }] },
   ])));

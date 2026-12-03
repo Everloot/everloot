@@ -91,9 +91,9 @@ test("a boss 3 installs report: kills, installs, the creature linked, its loot t
 });
 
 test("a boss whose encounter rows list no creature shows the loot of the creature 3 installs looted right after their kills", async () => {
-  // SYNTHETIC: Forever's ENCOUNTER_END lists no creature; on two nights each install looted 11517 first, within a
-  // minute of its kill.
-  const facts = instanceFactsFromRecords(["2026-11-03", "2026-11-04"].flatMap((day) => INSTALLS.flatMap((installId, i) => [
+  // SYNTHETIC: Forever's ENCOUNTER_END lists no creature; on one night each install looted 11517, the creature the
+  // candidate list gives Oggleflint, within a minute of its kill.
+  const facts = instanceFactsFromRecords(["2026-11-04"].flatMap((day) => INSTALLS.flatMap((installId, i) => [
     { kind: "encounter", installId, capturedAt: `${day}T20:00:00Z`, encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true },
     { kind: "loot", installId, capturedAt: `${day}T20:00:${String(30 + i * 10)}Z`, sourceNpcId: 11517, lootType: "kill", sourceEvidence: "loot-api", items: [{ itemId: 14149, count: 1 }] },
   ])));
@@ -109,6 +109,7 @@ test("a boss whose encounter rows list no creature shows the loot of the creatur
   expect(loot).toContain('data-boss-loot="11517"');
   expect(loot).toContain('href="/database/items/14149"');
   expect(text(loot)).not.toContain("no creature is tied to this boss");
+  expect(text(html)).toContain("Creature confirmed by loot timing");
 });
 
 test("linked characters' kills of the boss are counts only, with no character named", async () => {

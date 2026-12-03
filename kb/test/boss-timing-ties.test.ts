@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { BOSS_LOOT_WINDOW_SECONDS, bossTimingTies, instanceBosses, instanceFactsFromRecords } from "../src/instances.js";
 
-// SYNTHETIC records: install ids, creature ids and times are made up. Encounter 2732 in instance 389 stands for a boss
-// whose ENCOUNTER_END, like Forever's, lists no creature. Night 1 and night 2 are two separate kills (two cohorts).
+// SYNTHETIC records: install ids and times are made up. Encounter and creature ids are the candidate list's
+// (kb/curated/boss-creatures.json): Oggleflint (389/2732) is creature 11517. Like Forever's, the encounter rows list no creature.
 const NIGHT_1 = "2026-12-01T20:00:00Z";
 const NIGHT_2 = "2026-12-02T20:00:00Z";
 const after = (seconds: number, from = NIGHT_1) => new Date(Date.parse(from) + seconds * 1000).toISOString();
@@ -26,143 +26,145 @@ const kill = (installs: string[], night: string, npcs: (i: number) => number[], 
 };
 const tie = (installs: number) => [{ instanceMapId: 389, encounterId: 2732, npcId: BOSS, installs }];
 
-describe("bossTimingTies", () => {
-  test("two groups of three loot the boss first, on two nights: the boss is tied to it", () => {
-    expect(tiesOf([...kill(three, NIGHT_1, () => [BOSS, TRASH]), ...kill(others, NIGHT_2, () => [BOSS])])).toEqual(tie(6));
+describe("bossTimingTies: a listed creature is confirmed", () => {
+  test("a dungeon boss: three installs on one night loot it first, and it is tied", () => {
+    expect(tiesOf(kill(three, NIGHT_1, () => [BOSS, TRASH]))).toEqual(tie(3));
   });
 
-  test("the same three installs on two nights are two kills and tie it", () => {
-    expect(tiesOf([...kill(three, NIGHT_1, () => [BOSS]), ...kill(three, NIGHT_2, () => [BOSS])])).toEqual(tie(3));
+  test("Onyxia: three installs in one 40-player kill loot her, and she is tied", () => {
+    const onyxia = { encounterId: 1084, name: "Onyxia", instanceMapId: 249, size: 40 };
+    expect(tiesOf(kill(three, NIGHT_1, () => [10184], onyxia))).toEqual([{ instanceMapId: 249, encounterId: 1084, npcId: 10184, installs: 3 }]);
   });
 
-  test("one group cannot tie a boss by itself, however many installs it has", () => {
-    expect(tiesOf(kill([...three, ...others], NIGHT_1, () => [BOSS]))).toEqual([]);
+  test("two installs are not enough", () => {
+    expect(tiesOf(kill(["install-a", "install-b"], NIGHT_1, () => [BOSS]))).toEqual([]);
   });
 
-  test("3-to-2 correlated trash: two installs loot the boss at +10 s, all three loot trash at +30 s; nothing is tied", () => {
+  test("an encounter with no candidate list gets no tie, however many installs loot one creature", () => {
+    const rahuz = { encounterId: 3078, name: "Rahuz", instanceMapId: 13 };
+    expect(tiesOf(kill([...three, ...others], NIGHT_1, () => [TRASH], rahuz))).toEqual([]);
+  });
+
+  test("a group fight ties each listed creature 3 installs loot first", () => {
+    // Sneed (36/2742) lists Sneed's Shredder 642 and Sneed 643.
+    const sneed = { encounterId: 2742, name: "Sneed", instanceMapId: 36 };
+    expect(tiesOf([...kill(three, NIGHT_1, () => [642, 643], sneed), ...kill(others, NIGHT_2, () => [643, 642], sneed)])).toEqual([
+      { instanceMapId: 36, encounterId: 2742, npcId: 642, installs: 3 },
+      { instanceMapId: 36, encounterId: 2742, npcId: 643, installs: 3 },
+    ]);
+  });
+});
+
+describe("bossTimingTies: the reviewers' inputs", () => {
+  test("3-to-2 correlated trash: trash cannot vote, so two boss votes tie nothing and a third ties the boss", () => {
     const records = [
       encounter("install-a"), loot("install-a", BOSS, 10), loot("install-a", TRASH, 30),
       encounter("install-b"), loot("install-b", BOSS, 10), loot("install-b", TRASH, 30),
       encounter("install-c"), loot("install-c", TRASH, 30),
     ];
     expect(tiesOf(records)).toEqual([]);
-    // The same on a second night by other installs: the boss now has 4 of 6 and two cohorts, trash only 2.
-    const second = records.map((r) => ({ ...r, installId: r.installId.replace("install-", "night2-"), capturedAt: after((Date.parse(r.capturedAt) - Date.parse(NIGHT_1)) / 1000, NIGHT_2) }));
-    expect(tiesOf([...records, ...second])).toEqual(tie(4));
+    // install-c loots the boss after the trash: its kill's first candidate window is the boss.
+    expect(tiesOf([...records, loot("install-c", BOSS, 40)])).toEqual(tie(3));
   });
 
-  test("all three loot trash first in one group: trash leads, and one cohort ties nothing", () => {
-    expect(tiesOf(kill(three, NIGHT_1, () => [TRASH, BOSS]))).toEqual([]);
+  test("6 of 6 loot trash first: trash is ignored and the boss each looted next is tied; trash alone ties nothing", () => {
+    expect(tiesOf([...kill(three, NIGHT_1, () => [TRASH, BOSS]), ...kill(others, NIGHT_2, () => [TRASH, BOSS])])).toEqual(tie(6));
+    expect(tiesOf([...kill(three, NIGHT_1, () => [TRASH]), ...kill(others, NIGHT_2, () => [TRASH])])).toEqual([]);
   });
 
-  test("one group unanimous on trash, the other on the boss: no majority, no tie", () => {
-    expect(tiesOf([...kill(three, NIGHT_1, () => [BOSS]), ...kill(others, NIGHT_2, () => [TRASH, BOSS])])).toEqual([]);
+  test("repeated installs across nights: two installs are two voters however many kills they report", () => {
+    const nights = [0, 1, 2, 3].map((d) => after(d * 86_400));
+    expect(tiesOf(nights.flatMap((night) => kill(["install-a", "install-b"], night, () => [BOSS])))).toEqual([]);
+    expect(tiesOf(nights.flatMap((night) => kill(["install-a", "install-b"], night, () => [TRASH])))).toEqual([]);
   });
 
-  test("a majority overall with both groups voting for the boss ties it", () => {
-    const records = [...kill(three, NIGHT_1, () => [BOSS]), ...kill(others, NIGHT_2, (i) => (i === 0 ? [TRASH] : [BOSS]))];
-    expect(tiesOf(records)).toEqual(tie(5));
-  });
-
-  test("installs whose kill owned no window count against the majority", () => {
-    // 3 of 7 installs that killed it looted the boss: not more than half.
-    const records = [...kill(["a", "b"], NIGHT_1, () => [BOSS]), ...kill(["c"], NIGHT_2, () => [BOSS]), ...kill(["d", "e", "f", "g"], NIGHT_2, () => [])];
+  test("mapless outdoor loot: a window with no map or position on a creature the encounter does not list never votes", () => {
+    const vanCleef = { encounterId: 2747, name: "Edwin VanCleef", instanceMapId: 36 };
+    // Legacy outdoor rows had no map or position; a failed position drops the map too.
+    const records = three.flatMap((id) => [encounter(id, vanCleef), loot(id, TRASH, 100)]);
     expect(tiesOf(records)).toEqual([]);
+    // Nor does a window on another encounter's boss: 11517 is Oggleflint's, not VanCleef's.
+    expect(tiesOf(three.flatMap((id) => [encounter(id, vanCleef), loot(id, BOSS, 100)]))).toEqual([]);
+    // A window with a map or position on the listed boss still counts: the list decides, not the position.
+    expect(tiesOf(three.flatMap((id) => [encounter(id, vanCleef), loot(id, 639, 30, { mapId: 1581, x: 40, y: 50 })])))
+      .toEqual([{ instanceMapId: 36, encounterId: 2747, npcId: 639, installs: 3 }]);
   });
 
-  test("two installs are not enough", () => {
-    expect(tiesOf([...kill(["install-a"], NIGHT_1, () => [BOSS]), ...kill(["install-b"], NIGHT_2, () => [BOSS])])).toEqual([]);
+  test("same second: a trash window beside the boss's no longer matters; two listed creatures in the first second abstain", () => {
+    expect(tiesOf(three.flatMap((id) => [encounter(id), loot(id, TRASH, 10), loot(id, BOSS, 10)]))).toEqual(tie(3));
+    const sneed = { encounterId: 2742, name: "Sneed", instanceMapId: 36 };
+    const split = [...three, ...others].flatMap((id) => [encounter(id, sneed), loot(id, 643, 10), loot(id, 642, 10)]);
+    expect(tiesOf(split)).toEqual([]);
+    // A second apart, the first is the kill's vote.
+    expect(tiesOf(three.flatMap((id) => [encounter(id, sneed), loot(id, 643, 10), loot(id, 642, 11)])))
+      .toEqual([{ instanceMapId: 36, encounterId: 2742, npcId: 643, installs: 3 }]);
   });
 
-  test("a window more than 2 minutes after the kill is not the boss's", () => {
-    const late = (night: string) => three.flatMap((id) => [encounter(id, { capturedAt: night }), { ...loot(id, BOSS, 0), capturedAt: after(BOSS_LOOT_WINDOW_SECONDS + 1, night) }]);
-    expect(tiesOf([...late(NIGHT_1), ...late(NIGHT_2)])).toEqual([]);
+  test("recheck with mixed dates: only kills strictly after the latest matching date count", () => {
+    const scopes = [
+      { since: "2026-11-20T00:00:00Z", source: "older", type: "bosses" as const, ids: [2732] },
+      { since: "2026-12-02T00:00:00Z", source: "newer", type: "bosses" as const, ids: [2732] },
+      { since: "2026-12-05T00:00:00Z", source: "another boss", type: "bosses" as const, ids: [9999] },
+    ];
+    const before = kill(three, NIGHT_1, () => [BOSS]); // 12/01, before the newer date
+    const afterTwo = kill(["install-g", "install-h"], NIGHT_2, () => [BOSS]); // 12/02, after it
+    expect(tiesOf([...before, ...afterTwo])).toEqual(tie(5));
+    // Pre-cutoff votes are dropped before counting, even though the older votes alone reached three.
+    expect(tiesOf([...before, ...afterTwo], scopes)).toEqual([]);
+    expect(tiesOf([...before, ...afterTwo, ...kill(["install-i"], NIGHT_2, () => [BOSS])], scopes)).toEqual(tie(3));
+    // A kill at the cut-off itself does not count.
+    expect(tiesOf(kill(three, "2026-12-02T00:00:00Z", () => [BOSS]), scopes)).toEqual([]);
+    // A scope on the listed creature cuts the same way.
+    expect(tiesOf([...before, ...afterTwo], [{ ...scopes[1]!, ids: [BOSS] }])).toEqual([]);
+  });
+
+  test("explicit reservation on another map: a creature 3 installs list for another encounter cannot be tied by timing", () => {
+    const listed = three.map((id) => encounter(id, { instanceMapId: 36, encounterId: 2741, name: "Rhahk'Zor", capturedAt: after(7200), npcIds: [BOSS] }));
+    expect(tiesOf(kill(three, NIGHT_1, () => [BOSS]))).toEqual(tie(3));
+    expect(tiesOf([...kill(three, NIGHT_1, () => [BOSS]), ...listed])).toEqual([]);
+  });
+
+  test("pending id: an encounter any install's rows list a creature for gets no timing tie", () => {
+    const pending = [encounter("install-g", { capturedAt: after(7200), npcIds: [99] })];
+    expect(tiesOf([...kill(three, NIGHT_1, () => [BOSS]), ...pending])).toEqual([]);
+  });
+
+  test("wipes, a window before the kill, another install's window, a skinning window and a late window count for nothing", () => {
+    const records = [
+      encounter("a", { success: false }), loot("a", BOSS, 30),
+      encounter("b"), loot("b", BOSS, -5),
+      encounter("c"), loot("d", BOSS, 30),
+      encounter("e"), loot("e", BOSS, 30, { lootType: "skinning" }),
+      encounter("f"), loot("f", BOSS, BOSS_LOOT_WINDOW_SECONDS + 1),
+      encounter("g"), loot("g", BOSS, 30, { sourceEvidence: "empty-window", items: [] }),
+    ];
+    expect(tiesOf(records)).toEqual([]);
     expect(BOSS_LOOT_WINDOW_SECONDS).toBe(120);
   });
+});
 
-  test("a loot window with a map or position was opened outdoors and never votes", () => {
-    // Three Deadmines kills, then three Stormwind loot windows at +100 s, on two nights.
-    const outdoors = (night: string, ids: string[]) => ids.flatMap((id) => [
-      encounter(id, { capturedAt: night, instanceMapId: 36, encounterId: 2748, name: "Edwin VanCleef" }),
-      { ...loot(id, TRASH, 0, { mapId: 1453, x: 60.1, y: 70.2 }), capturedAt: after(100, night) },
+describe("bossTimingTies: kills and windows", () => {
+  test("a window goes to the closest earlier kill whose encounter lists its creature", () => {
+    // Oggleflint (2732, 11517) at 0, Taragaman (2733, 11520) at +80; at +90 each install loots both bosses.
+    const rows = three.flatMap((installId) => [
+      { installId, encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true, npcIds: [], capturedAt: after(0) },
+      { installId, encounterId: 2733, name: "Taragaman", instanceMapId: 389, success: true, npcIds: [], capturedAt: after(80) },
     ]);
-    expect(tiesOf([...outdoors(NIGHT_1, three), ...outdoors(NIGHT_2, others)])).toEqual([]);
-  });
-
-  test("empty windows never vote; the first window with items does", () => {
-    const records = [NIGHT_1, NIGHT_2].flatMap((night, n) => (n ? others : three).flatMap((id) => [
-      encounter(id, { capturedAt: night }),
-      { ...loot(id, TRASH, 0, { sourceEvidence: "empty-window", items: [] }), capturedAt: after(5, night) },
-      { ...loot(id, BOSS, 0), capturedAt: after(15, night) },
-    ]));
-    expect(tiesOf(records)).toEqual(tie(6));
-  });
-
-  test("a window goes to the install's closest kill before it: +90 s after kill A and +10 s after kill B votes for B only", () => {
-    const rows = [...three, ...others].flatMap((id, i) => {
-      const night = i < 3 ? 0 : 86_400;
-      return [
-        { installId: id, encounterId: 1, name: "A", instanceMapId: 36, success: true, npcIds: [], capturedAt: after(night) },
-        { installId: id, encounterId: 2, name: "B", instanceMapId: 36, success: true, npcIds: [], capturedAt: after(night + 80) },
-      ];
-    });
-    const windows = [...three, ...others].map((installId, i) => ({ installId, npcId: 7, t: Date.parse(after((i < 3 ? 0 : 86_400) + 90)) }));
-    expect(bossTimingTies(rows, windows)).toEqual([{ instanceMapId: 36, encounterId: 2, npcId: 7, installs: 6 }]);
-  });
-
-  test("a wipe, a window before the kill, another install's window and a skinning window count for nothing", () => {
-    const night = (n: number) => (n ? NIGHT_2 : NIGHT_1);
-    const records = [0, 1].flatMap((n) => [
-      encounter(`a${n}`, { success: false, capturedAt: night(n) }), loot(`a${n}`, BOSS, n * 86_400 + 30),
-      encounter(`b${n}`, { capturedAt: night(n) }), loot(`b${n}`, BOSS, n * 86_400 - 5),
-      encounter(`c${n}`, { capturedAt: night(n) }), loot(`d${n}`, BOSS, n * 86_400 + 30),
-      encounter(`e${n}`, { capturedAt: night(n) }), loot(`e${n}`, BOSS, n * 86_400 + 30, { lootType: "skinning" }),
+    const windows = three.flatMap((installId) => [11517, 11520].map((npcId) => ({ installId, npcId, t: Date.parse(after(90)) })));
+    expect(bossTimingTies(rows, windows)).toEqual([
+      { instanceMapId: 389, encounterId: 2732, npcId: 11517, installs: 3 },
+      { instanceMapId: 389, encounterId: 2733, npcId: 11520, installs: 3 },
     ]);
-    expect(tiesOf(records)).toEqual([]);
   });
 
   test("a creature that would be tied to two encounters is tied to neither", () => {
-    const rows = [...three, ...others].flatMap((id, i) => {
-      const night = i < 3 ? 0 : 86_400;
-      return [
-        { installId: id, encounterId: 1, name: "One", instanceMapId: 36, success: true, npcIds: [], capturedAt: after(night) },
-        { installId: id, encounterId: 2, name: "Two", instanceMapId: 36, success: true, npcIds: [], capturedAt: after(night + 3600) },
-      ];
-    });
-    const windows = [...three, ...others].flatMap((installId, i) => {
-      const night = i < 3 ? 0 : 86_400;
-      return [{ installId, npcId: 7, t: Date.parse(after(night + 30)) }, { installId, npcId: 7, t: Date.parse(after(night + 3630)) }];
-    });
-    expect(bossTimingTies(rows, windows)).toEqual([]);
-  });
-
-  test("a creature 3 installs list on another encounter cannot be tied by timing", () => {
-    const timed = [...kill(three, NIGHT_1, () => [644]), ...kill(others, NIGHT_2, () => [644])];
-    expect(tiesOf(timed).map((t) => t.npcId)).toEqual([644]);
-    const listed = three.map((id) => encounter(id, { encounterId: 2733, name: "Other", capturedAt: after(7200), npcIds: [644] }));
-    expect(tiesOf([...timed, ...listed])).toEqual([]);
-  });
-
-  test("an encounter any install's rows list a creature for gets no timing tie, agreed or pending", () => {
-    const timed = [...kill(three, NIGHT_1, () => [BOSS]), ...kill(others, NIGHT_2, () => [BOSS])];
-    const pending = [encounter("install-g", { capturedAt: after(7200), npcIds: [99] })];
-    expect(tiesOf([...timed, ...pending])).toEqual([]);
-  });
-
-  test("a recheck scope cuts the votes: three kills with loot before it and three after without loot tie nothing", () => {
-    const scope = [{ since: "2026-12-02T00:00:00Z", source: "test", type: "bosses" as const, ids: [2732] }];
-    const before = [...kill(three, NIGHT_1, () => [BOSS]), ...kill(others, after(3600), () => [BOSS])];
-    const afterCut = kill(["install-g", "install-h", "install-i"], NIGHT_2, () => []);
-    expect(tiesOf([...before, ...afterCut])).toEqual(tie(6));
-    expect(tiesOf([...before, ...afterCut], scope)).toEqual([]);
-    // A scope on the candidate creature cuts the same way.
-    expect(tiesOf([...before, ...afterCut], [{ ...scope[0]!, ids: [BOSS] }])).toEqual([]);
-  });
-
-  test("a 40-player raid encounter ties the same way", () => {
-    const raid = { encounterId: 663, name: "Lucifron", instanceMapId: 409, size: 40 };
-    const records = [...kill(three, NIGHT_1, () => [12118], raid), ...kill(others, NIGHT_2, () => [12118], raid)];
-    expect(tiesOf(records)).toEqual([{ instanceMapId: 409, encounterId: 663, npcId: 12118, installs: 6 }]);
+    const candidates = new Map([["36|1", [7]], ["36|2", [7]]]);
+    const rows = three.flatMap((installId) => [
+      { installId, encounterId: 1, name: "One", instanceMapId: 36, success: true, npcIds: [], capturedAt: after(0) },
+      { installId, encounterId: 2, name: "Two", instanceMapId: 36, success: true, npcIds: [], capturedAt: after(3600) },
+    ]);
+    const windows = three.flatMap((installId) => [30, 3630].map((s) => ({ installId, npcId: 7, t: Date.parse(after(s)) })));
+    expect(bossTimingTies(rows, windows, { candidates })).toEqual([]);
   });
 });
 
@@ -176,6 +178,12 @@ describe("instanceBosses with timing ties", () => {
     ]);
     // Without the ties passed in, nothing changes.
     expect(instanceBosses(facts.encounters, asOf).get(389)![0]!.npcIds).toEqual([]);
+  });
+
+  test("a group fight shows each tied creature", () => {
+    const sneed = { encounterId: 2742, name: "Sneed", instanceMapId: 36 };
+    const facts = instanceFactsFromRecords([...kill(three, NIGHT_1, () => [642], sneed), ...kill(others, NIGHT_2, () => [643], sneed)]);
+    expect(instanceBosses(facts.encounters, asOf, [], [], facts.timingTies).get(36)![0]).toMatchObject({ npcIds: [642, 643], tiedBy: "timing" });
   });
 
   test("a creature 3 installs agree the rows list is shown and no timing tie is made", () => {

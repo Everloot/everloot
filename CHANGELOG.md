@@ -329,7 +329,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Web profession pages plan an individual recipe, and Desktop Market explains how to verify its price file in WoW.
 - Site: auction and recipe links keep the chosen market. Compare Blackwater prices, value a bag or bank, filter dungeons by level, and save or share a Legacy plan.
 - Site: a news post can be merged ahead of its date. It stays hidden like a draft until 16:30 UTC on its `published` day (9:30 AM in Arizona), then appears on /news, the feed and the sitemap with no deploy.
-- Site: a dungeon or raid boss whose encounter names no creature is tied to the creature players loot first after killing it, once 3 installs in at least two separate kills agree and they are most of the installs that reported the kill, so its boss page, instance page and NPC page show that creature's loot.
+- Site: a dungeon or raid boss whose encounter names no creature is tied to a creature on its sourced candidate list once 3 installs loot that creature within two minutes of their own kill, so its boss page, instance page and NPC page show that creature's loot.
 
 ### Changed
 

@@ -10,6 +10,7 @@
  * boss under a recheck scope that was agreed before the scope's date counts only the rows captured after it.
  */
 import { INSTANCE_TYPES } from "@everloot/protocol";
+import bossCreaturesFile from "../curated/boss-creatures.json";
 import type { RecheckScope } from "./coverage.js";
 import { recheckRows } from "./fact-states.js";
 import { busiestMap, laterSince, scopeSince } from "./recheck-scopes.js";
@@ -29,7 +30,7 @@ export interface EncounterRow {
   capturedAt?: string;
   difficulty?: number;
 }
-/** A boss's creature, tied by loot timing (`bossTimingTies`). */
+/** A boss's creature, listed for its encounter and confirmed by loot timing (`bossTimingTies`); a group fight has one per creature. */
 export interface TimingTie { instanceMapId: number; encounterId: number; npcId: number; installs: number }
 export interface InstanceFacts {
   entrances: InstanceEntranceRow[]; encounters: EncounterRow[];
@@ -58,7 +59,7 @@ export interface InstanceBoss {
   name: string | null;
   /** Kills reported, every install's together; wipes are not kills. */
   kills: number;
-  /** Boss creature ids 3 installs agree the encounter lists, or the one a timing tie gives (`bossTimingTies`). */
+  /** Boss creature ids 3 installs agree the encounter lists, or the ones timing ties confirm (`bossTimingTies`). */
   npcIds: number[];
   /** How the creature was tied when the encounter rows list none: "timing" (`bossTimingTies`) or "name"; absent when they list it. */
   tiedBy?: "timing" | "name";
@@ -97,14 +98,22 @@ function extras(r: Record<string, unknown>): { capturedAt?: string; difficulty?:
 
 /** Seconds after a boss kill in which a loot window still counts toward the boss's creature (`bossTimingTies`). */
 export const BOSS_LOOT_WINDOW_SECONDS = 120;
-/** Kills of one encounter within this many minutes of a cohort's first kill are one cohort: one group's raid night. */
-export const BOSS_COHORT_MINUTES = 10;
 
-/** One install's kill loot window on a creature, at a time in ms: inside an instance and with items in it. */
+/**
+ * Each encounter's boss creatures, by `instanceMapId|encounterId`, from `kb/curated/boss-creatures.json` (each entry
+ * names its source). Loot timing can only confirm a creature listed here; it never nominates one.
+ */
+export const BOSS_CANDIDATES: ReadonlyMap<string, readonly number[]> = new Map(
+  bossCreaturesFile.encounters.map((e) => [`${e.instanceMapId}|${e.encounterId}`, e.npcIds] as const),
+);
+
+const LISTED_NPCS = new Set([...BOSS_CANDIDATES.values()].flat());
+
+/** One install's kill loot window on a creature, at a time in ms, with items in it. */
 export interface TimedLoot { installId: string; npcId: number; t: number }
 
-/** One install's kill of an encounter and the creature its first loot window after the kill was on, or null. */
-interface KillVote { installId: string; key: string; t: number; capturedAt: string; npcId: number | null }
+/** One install's kill of an encounter and the listed creature its first candidate window was on; null for none or a split. */
+interface KillVote { installId: string; key: string; t: number; npcId: number | null; firstAt: number | null }
 
 /**
  * Creature ids 3 installs agree an encounter's rows list, each id's voters cut at `s` (`recheckRows`): the creatures
@@ -120,54 +129,60 @@ function listedNpcIds(all: readonly EncounterRow[], s: string | null): number[] 
 }
 
 /**
- * The creature each boss encounter drops its loot from, by timing. Forever's `ENCOUNTER_END` lists no creature, so the
- * encounter rows carry no `npcIds`, but each install's boss kill (an `encounter` row with `success`) and its kill loot
- * windows carry the same install's clock. `loot` holds only windows with items opened inside an instance (an instance
- * window carries no map or position); empty windows and outdoor windows never vote.
+ * Confirms each boss encounter's creature by loot timing. Forever's `ENCOUNTER_END` lists no creature, so the encounter
+ * rows carry no `npcIds`; `candidates` (`BOSS_CANDIDATES`) says which creatures each encounter's boss can be, and the
+ * timing only confirms one of them.
  *
- * - Each loot window belongs to at most one kill: the install's closest kill before it, of any encounter, at most
- *   `BOSS_LOOT_WINDOW_SECONDS` earlier. Each kill votes once, for the creature of the first window it owns (the boss
- *   corpse is looted first); later windows vote for nothing.
- * - A kill's cohort: the kills of the encounter within `BOSS_COHORT_MINUTES` of the cohort's first kill, one group's
- *   night. A creature needs votes from at least two cohorts, so a single group cannot tie a boss by itself.
- * - A creature is tied when at least 3 installs vote for it, more than vote for any other creature, and more than half
- *   of the installs that reported a kill of the encounter, counting those whose kill owned no window.
- * - Recheck scopes (`kb/curated/recheck.json`) cut the votes as they cut the encounter's rows, at the latest date that
- *   covers the encounter or any creature voted for it.
+ * - Only windows on a creature listed for the encounter vote: trash, outdoor and position-less windows on any other
+ *   creature are dropped before anything is counted.
+ * - A window goes to its install's closest kill at or before it, at most `BOSS_LOOT_WINDOW_SECONDS` earlier, among the
+ *   kills of encounters that list its creature. Each kill votes once, for the creature of its first such window; when
+ *   two listed creatures share that first second, the kill abstains.
+ * - Recheck scopes (`kb/curated/recheck.json`) covering the encounter or any of its listed creatures drop every kill
+ *   at or before the latest such date before anything is counted.
+ * - Every listed creature at least 3 installs vote for is tied, so a group fight ties each of its bosses that reach 3.
  * - Rows that list creatures come first: an encounter any of whose rows lists one gets no timing tie (3 agreeing
  *   installs show it; fewer leave it pending), and a creature 3 installs agree any encounter lists cannot be tied by
  *   timing. A creature that would be tied to two encounters is tied to neither.
  *
  * Wipes and rows without a time count for nothing. An install's alts share its id, so two characters on one install
- * are one voter; the majority and cohort rules keep one group from deciding alone.
+ * are one voter.
  */
 export function bossTimingTies(encounters: readonly EncounterRow[], loot: readonly TimedLoot[], opts: {
   recheck?: readonly RecheckScope[]; entrances?: readonly InstanceEntranceRow[]; windowSeconds?: number;
+  candidates?: ReadonlyMap<string, readonly number[]>;
 } = {}): TimingTie[] {
-  const { recheck = [], entrances = [], windowSeconds = BOSS_LOOT_WINDOW_SECONDS } = opts;
+  const { recheck = [], entrances = [], windowSeconds = BOSS_LOOT_WINDOW_SECONDS, candidates = BOSS_CANDIDATES } = opts;
   const windowMs = windowSeconds * 1000;
-  // Each install's kills in time order, one per encounter and time.
+  // Each install's kills of encounters with listed creatures, in time order, one per encounter and time.
   const killsOf = new Map<string, KillVote[]>();
   const seenKill = new Set<string>();
   for (const e of encounters) {
-    if (!e.success || !e.capturedAt) continue;
-    const t = Date.parse(e.capturedAt);
     const key = `${e.instanceMapId}|${e.encounterId}`;
+    if (!e.success || !e.capturedAt || !candidates.has(key)) continue;
+    const t = Date.parse(e.capturedAt);
     if (!Number.isFinite(t) || seenKill.has(`${e.installId}|${key}|${t}`)) continue;
     seenKill.add(`${e.installId}|${key}|${t}`);
-    const kill: KillVote = { installId: e.installId, key, t, capturedAt: e.capturedAt, npcId: null };
+    const kill: KillVote = { installId: e.installId, key, t, npcId: null, firstAt: null };
     const list = killsOf.get(e.installId);
     if (list) list.push(kill); else killsOf.set(e.installId, [kill]);
   }
   for (const list of killsOf.values()) list.sort((a, b) => a.t - b.t);
-  // Windows in time order: each goes to its install's closest kill at or before it, in reach; a kill keeps its first.
-  for (const w of [...loot].sort((a, b) => a.t - b.t)) {
+  // Windows in time order: each goes to the closest kill before it that lists its creature; a kill keeps its first.
+  const listed = new Set([...candidates.values()].flat());
+  for (const w of [...loot].filter((w) => listed.has(w.npcId)).sort((a, b) => a.t - b.t)) {
     const kills = killsOf.get(w.installId);
     if (!kills) continue;
     let lo = 0, hi = kills.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (kills[mid]!.t <= w.t) lo = mid + 1; else hi = mid; }
-    const kill = kills[lo - 1];
-    if (kill && w.t - kill.t <= windowMs && kill.npcId === null) kill.npcId = w.npcId;
+    for (let i = lo - 1; i >= 0 && w.t - kills[i]!.t <= windowMs; i -= 1) {
+      const kill = kills[i]!;
+      if (!candidates.get(kill.key)!.includes(w.npcId)) continue;
+      if (kill.firstAt === null) { kill.firstAt = w.t; kill.npcId = w.npcId; }
+      // Two listed creatures in the kill's first second: the order cannot tell which was the boss, so it abstains.
+      else if (Math.floor(kill.firstAt / 1000) === Math.floor(w.t / 1000) && kill.npcId !== w.npcId) kill.npcId = null;
+      break;
+    }
   }
   const votesOf = new Map<string, KillVote[]>();
   for (const list of killsOf.values()) for (const k of list) {
@@ -175,36 +190,33 @@ export function bossTimingTies(encounters: readonly EncounterRow[], loot: readon
     if (votes) votes.push(k); else votesOf.set(k.key, [k]);
   }
   const tallies = encounterTallies(encounters, recheck, entrances);
-  // Creatures 3 installs agree some encounter lists: none of them can be a timing winner anywhere.
+  // Creatures 3 installs agree some encounter lists: none of them can be tied by timing anywhere.
   const reserved = new Set(tallies.flatMap((t) => listedNpcIds(t.all, t.s)));
   const zones = recheck.length ? entranceZones(entrances) : new Map<number, number | null>();
   const ties: TimingTie[] = [];
   for (const { instanceMapId, encounterId, all, s } of tallies) {
-    const votes = votesOf.get(`${instanceMapId}|${encounterId}`);
+    const key = `${instanceMapId}|${encounterId}`;
+    const votes = votesOf.get(key);
     if (!votes || all.some((r) => r.npcIds.length)) continue;
-    const candidates = [...new Set(votes.flatMap((v) => (v.npcId === null ? [] : [v.npcId])))];
-    const since = recheck.length ? candidates.reduce<string | null>((at, npcId) => laterSince(at,
-      scopeSince(recheck, { types: ["bosses"], zones: [zones.get(instanceMapId) ?? null], ids: [instanceMapId, encounterId, npcId] })), s) : null;
-    const counted = recheckRows(votes, since, { value: (v) => String(v.npcId) }).rows.sort((a, b) => a.t - b.t);
-    // Cohorts: one per run of kills within BOSS_COHORT_MINUTES of the run's first.
-    let cohort = -1, cohortStart = -Infinity;
-    const byNpc = new Map<number, { installs: Set<string>; cohorts: Set<number> }>();
-    for (const v of counted) {
-      if (v.t - cohortStart > BOSS_COHORT_MINUTES * 60_000) { cohort += 1; cohortStart = v.t; }
-      if (v.npcId === null) continue;
-      const tally = byNpc.get(v.npcId) ?? { installs: new Set<string>(), cohorts: new Set<number>() };
-      tally.installs.add(v.installId); tally.cohorts.add(cohort);
-      byNpc.set(v.npcId, tally);
+    // The cut-off: the latest recheck date covering the encounter or any creature listed for it.
+    const since = recheck.length ? laterSince(s, scopeSince(recheck, {
+      types: ["bosses"], zones: [zones.get(instanceMapId) ?? null], ids: [instanceMapId, encounterId, ...candidates.get(key)!],
+    })) : null;
+    const cutoff = since ? Date.parse(since) : -Infinity;
+    const installsOf = new Map<number, Set<string>>();
+    for (const v of votes) {
+      if (v.t <= cutoff || v.npcId === null) continue;
+      const installs = installsOf.get(v.npcId) ?? new Set<string>();
+      installsOf.set(v.npcId, installs.add(v.installId));
     }
-    const killers = new Set(counted.map((v) => v.installId)).size;
-    const [top, next] = [...byNpc].map(([npcId, t]) => ({ npcId, installs: t.installs.size, cohorts: t.cohorts.size })).sort((a, b) => b.installs - a.installs);
-    if (!top || top.installs < WORLD_AGREEMENT || (next && next.installs === top.installs)) continue;
-    if (top.installs * 2 <= killers || top.cohorts < 2 || reserved.has(top.npcId)) continue;
-    ties.push({ instanceMapId, encounterId, npcId: top.npcId, installs: top.installs });
+    for (const [npcId, installs] of installsOf) {
+      if (installs.size >= WORLD_AGREEMENT && !reserved.has(npcId)) ties.push({ instanceMapId, encounterId, npcId, installs: installs.size });
+    }
   }
   const perNpc = new Map<number, number>();
   for (const t of ties) perNpc.set(t.npcId, (perNpc.get(t.npcId) ?? 0) + 1);
-  return ties.filter((t) => perNpc.get(t.npcId) === 1).sort((a, b) => a.instanceMapId - b.instanceMapId || a.encounterId - b.encounterId);
+  return ties.filter((t) => perNpc.get(t.npcId) === 1)
+    .sort((a, b) => a.instanceMapId - b.instanceMapId || a.encounterId - b.encounterId || a.npcId - b.npcId);
 }
 
 /**
@@ -227,9 +239,9 @@ export function instanceFactsFromRecords(records: unknown[], recheck: readonly R
       const npcIds = Array.isArray(r.npcIds) ? [...new Set(r.npcIds.filter(valid))] : [];
       facts.encounters.push({ installId: r.installId.trim(), encounterId: r.encounterId, name: r.name, instanceMapId: r.instanceMapId, success: r.success, npcIds, ...extras(r) });
     }
-    // A boss window: a kill window with items, opened inside an instance, where the addon records no map or position.
-    if (r.kind === "loot" && (r.lootType === undefined || r.lootType === "kill") && valid(r.sourceNpcId) && typeof r.capturedAt === "string"
-      && r.sourceEvidence === "loot-api" && Array.isArray(r.items) && r.items.length > 0 && r.mapId === undefined && r.x === undefined && r.y === undefined) {
+    // A kill window with items on a creature some encounter lists (`BOSS_CANDIDATES`); `bossTimingTies` drops the rest.
+    if (r.kind === "loot" && (r.lootType === undefined || r.lootType === "kill") && valid(r.sourceNpcId) && LISTED_NPCS.has(r.sourceNpcId)
+      && typeof r.capturedAt === "string" && r.sourceEvidence === "loot-api" && Array.isArray(r.items) && r.items.length > 0) {
       const t = Date.parse(r.capturedAt);
       if (Number.isFinite(t)) loot.push({ installId: r.installId.trim(), npcId: r.sourceNpcId, t });
     }
@@ -337,7 +349,11 @@ export function reportedBosses(rows: readonly EncounterRow[], recheck: readonly 
 export function instanceBosses(rows: readonly EncounterRow[], asOf: Date = new Date(), recheck: readonly RecheckScope[] = [], entrances: readonly InstanceEntranceRow[] = [],
   timingTies: readonly TimingTie[] = []): Map<number, InstanceBoss[]> {
   const out = new Map<number, InstanceBoss[]>();
-  const tied = new Map(timingTies.map((t) => [`${t.instanceMapId}|${t.encounterId}`, t.npcId]));
+  const tied = new Map<string, number[]>();
+  for (const t of timingTies) {
+    const key = `${t.instanceMapId}|${t.encounterId}`;
+    tied.set(key, [...(tied.get(key) ?? []), t.npcId].sort((a, b) => a - b));
+  }
   for (const { instanceMapId, encounterId, all, s, list, reporters } of encounterTallies(rows, recheck, entrances)) {
     if (reporters < WORLD_AGREEMENT) continue;
     const name = agreedLabelsById(all.map((r) => ({ id: encounterId, installId: r.installId, label: r.name, ...at(r) })), () => s).get(encounterId) ?? null;
@@ -345,7 +361,7 @@ export function instanceBosses(rows: readonly EncounterRow[], asOf: Date = new D
     // Creatures 3 installs agree the rows list come first; a timing tie (`bossTimingTies`) fills only a boss with none.
     const timed = npcIds.length ? undefined : tied.get(`${instanceMapId}|${encounterId}`);
     const boss: InstanceBoss = {
-      encounterId, name, kills: list.filter((r) => r.success).length, npcIds: timed ? [timed] : npcIds, reporters, lastSeen: latest(list, asOf),
+      encounterId, name, kills: list.filter((r) => r.success).length, npcIds: timed ?? npcIds, reporters, lastSeen: latest(list, asOf),
       ...(timed ? { tiedBy: "timing" as const } : {}),
     };
     out.set(instanceMapId, [...(out.get(instanceMapId) ?? []), boss].sort((a, b) => a.encounterId - b.encounterId));

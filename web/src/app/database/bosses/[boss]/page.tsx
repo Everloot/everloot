@@ -131,6 +131,7 @@ export default async function BossPage(props: Props) {
       : boss.row.reported ? `Not confirmed yet: ${boss.row.reported} of 3 installs reported it.`
       : "No install has reported this boss yet.",
     boss.filesName ? `${CLIENT_LABEL}: the name and order are read from the game files.` : "The name is the one 3 installs agree on.",
+    ...(reported?.tiedBy === "timing" ? ["Creature confirmed by loot timing: it is on this encounter's candidate list, and 3 installs looted it within two minutes of their own kill."] : []),
   ];
 
   type Other = BossEntry;
@@ -152,7 +153,7 @@ export default async function BossPage(props: Props) {
       {next && <Link href={bossHref(next.id, next.row.name)} rel="next" className={LINK}>{next.name} →</Link>}
     </nav>
   );
-  const noCreature = "Not reported yet: no creature is tied to this boss. Its loot shows once 3 installs report which creature they fought in the encounter.";
+  const noCreature = "Not reported yet: no creature is tied to this boss. Its loot shows once 3 installs loot a creature on this encounter's candidate list within two minutes of their kill.";
 
   const lootTab: TabItem = {
       id: "loot", label: "Loot",
@@ -219,7 +220,7 @@ export default async function BossPage(props: Props) {
         <div className="space-y-6">
           <Disclosure as="h2" summary="How this is counted">
             <p>The name, the instance and the order are the game files&apos; encounter list (DungeonEncounter), unconfirmed until 3 installs report the boss. The files of this build carry no encounter journal, so no abilities are listed.</p>
-            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together, and the creature is the one 3 installs tie to the encounter.</p>
+            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together. The game does not say which creature a boss is, so the creature must be on the encounter&apos;s candidate list (kept in the repository, each entry with its source), and 3 installs must loot it first within two minutes of their own kill.</p>
             <p>Loot: the loot table of that creature, the same rows its NPC page shows. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
           </Disclosure>
           <Tabs label={`${title}: sections`} tabs={tabs} />
