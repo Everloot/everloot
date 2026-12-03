@@ -102,7 +102,7 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
   const degraded = await keepBrieflyIf(read.degraded || (bluePosts && await timelineDegraded()));
   const minutes = readingMinutes(post.blocks);
   // Contents from the body's own headings; a post with fewer than two needs none. Sources and Related appear once each.
-  const headings = body.blocks.flatMap((b, i) => (b.type === "heading" ? [{ i, id: anchor(i, b.text), label: b.text }] : []));
+  const headings = body.blocks.flatMap((b, i) => (b.type === "heading" && b.level <= 2 ? [{ id: anchor(i, b.text), label: b.text }] : []));
   const toc: TocItem[] = headings.length > 1
     ? [...headings, ...(post.sources.length > 0 ? [{ id: "sources", label: "Sources" }] : []), ...((related.length > 0 || body.relatedBlocks.length > 0) ? [{ id: "related", label: "Related" }] : [])]
     : [];
@@ -159,8 +159,11 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
                     </div>
                   );
                 }
-                const heading = headings.find((h) => h.i === i);
-                if (heading) return <h2 key={i} id={heading.id} className="scroll-mt-24 !mt-10 text-[22px] font-semibold leading-snug text-fg sm:text-[24px]">{heading.label}</h2>;
+                if (b.type === "heading") {
+                  const id = anchor(i, b.text);
+                  if (b.level > 2) return <h3 key={i} id={id} className="scroll-mt-24 !mt-7 text-lg font-semibold leading-snug text-fg">{b.text}</h3>;
+                  return <h2 key={i} id={id} className="scroll-mt-24 !mt-10 text-[22px] font-semibold leading-snug text-fg sm:text-[24px]">{b.text}</h2>;
+                }
                 const cta = newsCtaContent(b);
                 if (cta) return <NewsCta key={i} inline={cta} ctx={ctx} />;
                 // A figure the check refuses (see kb/src/news/post postFigure) is left out rather than drawn as a broken link.

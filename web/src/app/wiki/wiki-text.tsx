@@ -75,8 +75,21 @@ export function WikiBlock({ block, ctx }: { block: Block; ctx: TextContext }) {
   switch (block.type) {
     case "heading":
       return <h3 className="text-base font-semibold text-fg">{block.text}</h3>;
-    case "quote":
-      return <blockquote className="border-l-2 border-line pl-4"><InlineText inline={block.inline} ctx={ctx} /></blockquote>;
+    case "quote": {
+      const [first, ...rest] = block.inline;
+      const callout = first?.kind === "text" ? /^\[!(TIP|NOTE)\] /.exec(first.text) : null;
+      if (callout && first.kind === "text") {
+        const label = callout[1] === "TIP" ? "Tip" : "Note";
+        const inline = [{ ...first, text: first.text.slice(callout[0].length) }, ...rest];
+        return (
+          <div role="note" aria-label={label} className="rounded-card border border-line border-l-4 border-l-accent bg-panel px-4 py-3 sm:px-5">
+            <p className="text-sm font-semibold text-accent">{label}</p>
+            <p className="mt-1"><InlineText inline={inline} ctx={ctx} /></p>
+          </div>
+        );
+      }
+      return <blockquote className="rounded-r-card border-l-4 border-edge bg-panel px-4 py-3 text-fg-2 sm:px-5"><InlineText inline={block.inline} ctx={ctx} /></blockquote>;
+    }
     case "list":
       return <ul>{block.items.map((item, i) => <li key={i}><InlineText inline={item} ctx={ctx} /></li>)}</ul>;
     case "table":

@@ -56,6 +56,8 @@ A quote beginning with `[!CTA]` shows as an action card in a news post. Use a sh
 > [!CTA] **Help the DB grow.** Fish with Everloot on. [Get the addon](/addon)
 ```
 
+Use `> [!TIP] Your tip here.` or `> [!NOTE] Your note here.` for a labeled callout. A plain `>` still quotes text.
+
 A paragraph that is only an image shows as a figure, the image across the column with its caption under it:
 
 ```markdown

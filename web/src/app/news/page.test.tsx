@@ -213,6 +213,19 @@ test("a draft or unknown slug is a 404 and is not indexed", async () => {
   }
 });
 
+test("news keeps third-level headings in the body and the contents at section level", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "news-headings-"));
+  writeFileSync(join(dir, "headings.md"), ["---", "slug: headings", "title: Headings", "summary: A post with nested headings.", "author: Everloot Team", "published: 2026-10-25", "status: published", "---", "", "## First section", "### Details", "Words.", "## Second section", "More words."].join("\n"));
+  vi.stubEnv("NEWS_DIR", dir);
+  vi.stubEnv("WIKI_DIR", WIKI);
+  const { default: NewsArticle } = await import("./[slug]/page");
+  const html = renderToStaticMarkup(await NewsArticle({ params: Promise.resolve({ slug: "headings" }) }));
+  expect(html).toMatch(/<h3 id="h-1-details"[^>]*>Details<\/h3>/);
+  expect(html).not.toContain('href="#h-1-details"');
+  expect(html).toContain('href="#h-0-first-section"');
+  expect(html).toContain('href="#h-3-second-section"');
+});
+
 test("the feed lists the published posts newest first with their pages as links", async () => {
   fixtures();
   const { GET } = await import("./feed.xml/route");
