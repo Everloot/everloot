@@ -852,7 +852,7 @@ Release channel: Alpha
 - **Characters** brings together XP, equipped item level, stats, professions, guild membership, and dungeon progress. Local boss records fill in when the website sync has no row for your character.
 - **Guilds** shows local kill history and lockouts. With an updated Everloot Desktop sync, search public guilds on your realm and see their reported roster, gear coverage, and dungeon or raid progress.
 - **Collection** organizes quests by zone and NPC when the Desktop-synced catalog is available. Mining and Herbalism show your recorded gathering spots in the current zone.
-- **Auction House** opens to Market with prices and quantities. Sniper lets you check saved targets on demand, and Blizzard Buy can show Everloot prices inline. Shopping shows scan coverage for material shortages, and Craft Details shows break-even prices.
+- **Auction House** opens to a Market treemap. Select a category to see its items, sized by listed quantity and colored by price movement. Everloot prices align with Blizzard Buy, and Sniper lets you check saved targets on demand. Shopping shows scan coverage for material shortages, and Craft Details shows break-even prices.
 - **Gold** adds an interactive daily chart, clearer sales and receipts, and compact dates.
 - **Home** brings gold, professions, and characters into a more compact view. Select a character to open their details.
 
