@@ -112,8 +112,8 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
   const portrait = c.details?.avatar?.url ?? (c.gender === "FEMALE" ? race?.female : race?.male) ?? assets?.classes.get(c.class.toLowerCase())?.icon ?? null;
   const refresh = search?.refresh;
   const refreshMessages: Record<string, string> = {
-    queued: "Refresh queued. The profile updates after the next armory run.",
-    "queued-already": "A refresh is already queued.",
+    queued: "Refresh requested. Check Last read for the latest Blizzard update.",
+    "queued-already": "A refresh was already queued when you clicked. Check Last read for the latest Blizzard update.",
     cooldown: "This character was checked within the last hour. Try again later.",
     unavailable: "This character cannot be refreshed right now.",
     limit: "Too many requests from this connection. Try again later.",

@@ -34,7 +34,7 @@ export default async function GuildSubmitPage(props: { searchParams: Promise<Sea
         <PageHeader
           trail={[...trailFor(GUILD_DIRECTORY_PATH)!, { name: "Add a guild", path: GUILD_SUBMIT_PATH }]}
           title="Add a guild"
-          lede="Enter your guild's region and name, and Everloot asks Blizzard's API for its roster on the next run, usually within a few hours. If Blizzard does not know the guild, nothing is added. Roster members are then queued for their own reads."
+          lede="Enter your guild's region and name to request its roster. The guild page updates once Everloot reads it from Blizzard. If Blizzard does not know the guild, nothing is added. Individual character profiles may update later."
         />
         {done === "1" && <p role="status" className="rounded-card border border-line bg-panel p-4 text-fg">The guild is queued. Its page appears or updates once it has been read; members follow as the queue is read.</p>}
         {done === "0" && <p role="status" className="rounded-card border border-line bg-panel p-4 text-fg">Nothing to add: that guild is queued already or was read in the last {ARMORY_RECHECK_DAYS} days.</p>}
