@@ -328,7 +328,7 @@ EverlootGuildDirectoryDB = { schema = 1, realms = {
       } },
     { name = 'Fishing Club', faction = 'horde', membersSeen = 22, instances = {
       { name = 'Molten Core', kind = 'raid', killed = 1, total = 10 },
-    }, armory = { read = 18, level60 = 7, itemLevel = 52.4, readAt = '2026-11-30' } },
+    }, armory = { read = 18, level60 = 7, itemLevel = 52.4, readAt = '2026-11-30', rosterReadAt = '2026-11-29' } },
     { name = 'Quiet Club', membersSeen = 5, instances = {} },
     { name = 'Officer Club', membersPublished = 40, membersSeen = 12, instances = {},
       armory = { read = 18, level60 = 7, itemLevel = 52.4, readAt = '2026-11-30' } },
@@ -358,16 +358,18 @@ assert(v.rows[1].text == 'Fishing Club' and not v.rows[2].shown)
 assert(v.detail.name.text == 'Fishing Club' and v.detail.members.value.text == '18', tostring(v.detail.members.value.text))
 assert(v.detail.members.basis.text == 'Blizzard API · 7 at 60', tostring(v.detail.members.basis.text))
 assert(v.detail.gear.value.text == '52.4' and v.detail.gear.basis.text == 'Blizzard API', tostring(v.detail.gear.basis.text))
--- Armory figures carry Blizzard's credit and the day they were read.
-assert(v.detail.asOf.text == 'Data from Blizzard Entertainment · read 11-30', tostring(v.detail.asOf.text))
+-- Armory figures carry Blizzard's label with the day its guild roster was read (not a newer member read), and its credit.
+assert(v.detail.asOf.text == "From Blizzard's API, 11-29\\nData from Blizzard Entertainment", tostring(v.detail.asOf.text))
 v.detail.sections.raid.scripts.OnClick()
 assert(v.detail.rows[1].name.text == 'Molten Core' and v.detail.rows[1].value.text == '1 / 10')
-assert(v.detail.asOf.text == 'Data from Blizzard Entertainment · read 11-30')
+assert(v.detail.asOf.text == "From Blizzard's API, 11-29\\nData from Blizzard Entertainment")
 -- An officer-published member count wins over the armory's; the armory item level still fills the empty gear box.
 v.search:SetText('officer')
 v.search.scripts.OnTextChanged(v.search, true)
 assert(v.detail.members.value.text == '40' and v.detail.members.basis.text == 'Officer roster', tostring(v.detail.members.value.text))
 assert(v.detail.gear.value.text == '52.4' and v.detail.gear.basis.text == 'Blizzard API')
+-- A file from a Desktop App that predates the roster date shows the label and credit with no date.
+assert(v.detail.asOf.text == "From Blizzard's API\\nData from Blizzard Entertainment", tostring(v.detail.asOf.text))
 v.search:SetText('quiet')
 v.search.scripts.OnTextChanged(v.search, true)
 assert(v.detail.members.value.text == '5' and v.detail.members.basis.text == 'Members seen' and v.detail.gear.value.text == '—')

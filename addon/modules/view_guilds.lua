@@ -17,6 +17,7 @@ local DAY = 86400
 local MISSING = "Run the Everloot Desktop App, then /reload"
 -- Blizzard's terms (docs/DATA_POLICY.md, Armory): armory figures are labelled and credited wherever they show, and a
 -- copy kept offline is shown for at most a day after the Desktop App fetched it.
+local LABEL = "From Blizzard's API"
 local CREDIT = "Data from Blizzard Entertainment"
 local ARMORY_OLD = "Armory figures are a day old"
 
@@ -173,9 +174,10 @@ local function detail(view, own, guild, snapshot, stale)
     if key == view.section then tab:LockHighlight() else tab:UnlockHighlight() end
   end
   local source = view.section == "roster" and "Officer reports" or "Everloot website"
-  local readAt = armory and type(armory.readAt) == "string" and armory.readAt:sub(6, 10) or nil
-  -- Figures from Blizzard's API carry its credit and the day they were read, whichever section is open.
-  view.detail.asOf:SetText(armory and (CREDIT .. (readAt and (" · read " .. readAt) or "")) or
+  -- The day Blizzard's guild roster was read; files from Desktop apps before it carry none, and then no date shows.
+  local rosterReadAt = armory and type(armory.rosterReadAt) == "string" and armory.rosterReadAt:sub(6, 10) or nil
+  -- Figures from Blizzard's API carry its label, the roster's read date and its credit, whichever section is open.
+  view.detail.asOf:SetText(armory and (LABEL .. (rosterReadAt and (", " .. rosterReadAt) or "") .. "\n" .. CREDIT) or
     view.section == "local" and "Recent records on this install" or
     website and snapshot and (source .. " · " .. (snapshot.asOf and snapshot.asOf:sub(1, 10) or "Date unavailable")) or "")
 end
@@ -293,7 +295,10 @@ local function build(frame, parent)
     value:SetJustifyH("RIGHT")
     d.rows[i] = { name = caption(d, "", 10, y, 265, 11), value = value }
   end
-  d.asOf = caption(d, "", 9, -319, 215, 9, COLOR.muted)
+  -- Two lines: Blizzard's label and date over its credit. A one-line caption sits where it always did.
+  d.asOf = caption(d, "", 9, -313, 215, 9, COLOR.muted)
+  d.asOf:SetHeight(22)
+  d.asOf:SetWordWrap(true)
   d.prev = button(d, "Previous", 229, -313, 72, function()
     v.progressOffset = math.max(0, v.progressOffset - PROGRESS_SIZE); refresh(frame)
   end)
