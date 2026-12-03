@@ -60,6 +60,9 @@ export class ArmoryStore {
   seedFromPlayers() {
     return this.rpc<number>("armory_seed_from_players");
   }
+  snapshotRanks(region: Region) {
+    return this.rpc<number>("armory_snapshot_ranks", { p_region: region });
+  }
   /** Queue up to `limit` never-read guilds that stored characters name; returns how many were queued. */
   spiderGuilds(region: Region, limit: number) {
     return this.rpc<number>("armory_spider_guilds", {

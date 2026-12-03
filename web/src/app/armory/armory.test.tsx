@@ -110,6 +110,22 @@ test("every page stays out of search engines and carries the credit line", async
 });
 
 describe("the character page", () => {
+  test("puts progression, completion and visual board ranks in the compact profile", async () => {
+    const at = "2026-12-03T08:53:05.000Z";
+    const render = "https://render.worldofwarcraft.com/forever-eu/character/6934/36/4747300-main-raw.png";
+    mem.putCharacter(armoryCharacter({ details: { revision: 1,
+      avatar: { asOf: at, url: render.replace("main-raw.png", "avatar.jpg"), render },
+      quests: { asOf: at, completed: [788, 789, 804] },
+      achievements: { asOf: at, rows: [{ id: 6, name: "Level 10", completedAt: at }] },
+    } }));
+    const out = await html(pages.character("eu", "velkara-duskmantle"));
+    expect(out).toContain(`srcSet="${render}"`);
+    expect(out.indexOf('data-armory-progression-summary')).toBeLessThan(out.indexOf('data-paper-doll'));
+    expect(out).toContain('No public kill history');
+    expect(out).toContain('data-armory-completion');
+    expect(out).toContain('data-armory-rank-bar');
+  });
+
   test("a refresh confirmation directs the player to the profile timestamp", async () => {
     for (const refresh of ["queued", "queued-already"]) {
       const out = await html(pages.character("eu", "velkara-duskmantle", refresh));
@@ -232,7 +248,7 @@ describe("the character page", () => {
       expect(out).not.toContain("btn-secondary");
     });
 
-    test("a facts strip under the header: item level, Gear Score, kills, achievements, quests and how long ago it was read", async () => {
+    test("key facts stay by the header and quest and achievement totals appear in Completionist", async () => {
       mem.putCharacter(detailed());
       const out = await html(pages.character("eu", "velkara-duskmantle"));
       const strip = out.slice(out.indexOf("data-character-facts"), out.indexOf("</dl>", out.indexOf("data-character-facts")));
@@ -242,8 +258,10 @@ describe("the character page", () => {
       const pairs = [...strip.matchAll(/<dt[^>]*>([^<]+)<\/dt><dd[^>]*>(.*?)<\/dd>/g)].map((m) => [m[1], textOf(m[2])]);
       expect(pairs).toEqual([
         ["Ranked item level", "57.41"], ["Gear Score", "61.2"], ["Honorable kills", "1,234"],
-        ["Achievements", "3"], ["Quests completed", "4"], ["Last read", "3 days ago"],
+        ["Last read", "3 days ago"],
       ]);
+      expect(out).toMatch(/Quests completed<\/span><span[^>]*>4</);
+      expect(out).toMatch(/Achievements earned<\/span><span[^>]*>3</);
       // The exact read time stays one hover away.
       expect(strip).toContain('title="Read Nov 9, 2026, 10:00 UTC"');
     });

@@ -270,9 +270,10 @@ export async function runCrawl(cfg: {
         .some((section) => section && now() - Date.parse(section.asOf) >= 20 * 86_400_000);
       // Rows read before progress was crawled get it on their next turn instead of after a 304.
       const noProgress = oldDetails?.success && !oldDetails.data.achievements && !oldDetails.data.reputations && !oldDetails.data.quests;
-      // Rows read before play history was crawled get it the same way (20261121100000).
-      const noPlayHistory = oldDetails?.success && !oldDetails.data.playHistory;
-      const backfill = cfg.details && kind === "character" && (!oldDetails?.success || oldDetails.data.retry || agedDetails || noProgress || noPlayHistory);
+      // Backfill older play history and collections. An empty object records that the public endpoints were checked.
+      const legacyCollections = oldDetails?.success && oldDetails.data.playHistory?.collections === undefined;
+      const legacyPortrait = oldDetails?.success && oldDetails.data.avatar && oldDetails.data.avatar.render === undefined;
+      const backfill = cfg.details && kind === "character" && (!oldDetails?.success || oldDetails.data.retry || agedDetails || noProgress || legacyCollections || legacyPortrait);
       const modified = backfill ? null : stored[0]?.last_modified;
       const result = await read(
         kind === "guild" ? `${base}/roster` : base,
@@ -366,6 +367,7 @@ export async function runCrawl(cfg: {
               if (failed.has(endpoint) && previous && now() - Date.parse(previous.asOf) < 30 * 86_400_000) Object.assign(details, { [key]: previous });
             }
           }
+          if (details.playHistory && !failed.has("mounts") && !failed.has("pets")) details.playHistory.collections ??= {};
           if (retry) details.retry = true;
           Object.assign(parsed, { details });
         }

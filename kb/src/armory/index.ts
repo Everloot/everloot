@@ -57,5 +57,9 @@ export async function armoryCrawl(flags: Map<string, string>): Promise<void> {
       serviceKey: required("SUPABASE_SERVICE_ROLE_KEY"),
     });
   }
-  await runCrawl({ region, budget, api, store, dryRun, details: true, log: console.log });
+  const summary = await runCrawl({ region, budget, api, store, dryRun, details: true, log: console.log });
+  if (store instanceof ArmoryStore && summary.calls > 0) {
+    // An optional history snapshot should never fail a finished profile refresh.
+    await store.snapshotRanks(region).catch((error: unknown) => console.warn("Armory rank snapshot failed", error));
+  }
 }
