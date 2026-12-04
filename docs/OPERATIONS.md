@@ -99,6 +99,7 @@ answers 503 in that case and does not write.
 | `*/10 * * * *` | `/api/cron/snapshot` | The corpus snapshot, then the market, completion and census rollups, then the heartbeat object `cron/last-run.json`. After the heartbeat come the settled list (stamped with the snapshot and the ISO week, so a new week rewrites it with no new upload), the stored views (item view, aggregates, search names, auction history, professions, map pins, database activity), the guild ladder, the Auction House boards, the coverage score and the auction reports. Each of those is rewritten whenever its stamp is not the snapshot's, so an idle run catches up on one a run could not write. A failed snapshot, market or completion step answers 500 and does not move that heartbeat, so the next run retries the same uploads (`web/src/app/api/cron/snapshot/route.ts`, `web/src/lib/upload-store.ts`). |
 | `*/10 * * * *` | `/api/cron/blue` | The objects `changes/blue-posts.json` and `changes/blue-fetch-state.json` (`web/src/lib/blue-store.ts`). New posts revalidate the `blue` cache tag (`web/src/app/api/cron/blue/route.ts`). |
 | `23 * * * *` | `/api/cron/indexnow` | Nothing in storage. When `/changes` has an entry from the last two hours, the run submits `/changes`, `/changes/feed.xml` and `/wow-forever` (`web/src/lib/indexnow.ts`). No `INDEXNOW_KEY` means nothing is sent. An empty list sends nothing (`web/src/app/api/cron/indexnow/route.ts`). |
+| `23 * * * *` | `/api/cron/purge` | Storage retention on its own schedule, not only at the end of a refresh or crawl: `blizzard_auctions_purge()` deletes Blizzard auction price rows and house document times past 30 days, and `armory_purge()` deletes armory details sections, members, characters and guilds past 30 days plus `armory_rank_snapshots` past 7 days. A function whose migration is not applied yet is reported as `null`, not a failure. The Actions `purge` job stays as a backup (`web/src/app/api/cron/purge/route.ts`, `web/src/lib/storage-purge.ts`). |
 | `7,37 * * * *` | `/api/cron/profiles` | The gear-board snapshot and each ranked character's tracking points (`web/src/lib/profile-pipeline.ts`). The route writes only when `leaderboardsOn()` is true: `EVERLOOT_LEADERBOARDS`, `EVERLOOT_CHARACTER_LINKS`, `EVERLOOT_SHOWCASE` and `EVERLOOT_PRIVATE_SYNC` each set to `1` (`web/src/lib/leaderboard-switch.ts`). Otherwise it writes nothing and answers `ok: true`, `skipped: "off"` (`web/src/app/api/cron/profiles/route.ts`). |
 
 `?rebuild=1` on `/api/cron/snapshot` rebuilds the snapshot and the market rollup from empty, and the
@@ -162,8 +163,8 @@ at the same minute. That is safe:
   professions, map pins, database activity, coverage, settled list, market boards, auction reports,
   guild ladder) are whole-file writes from the same snapshot. Whichever run writes last wins, with the
   same content. The heartbeat is the same.
-- The prunes (intake quota, API keys, players, pull summaries) delete by age; a second pass deletes
-  nothing more.
+- The prunes (intake quota, API keys, players, pull summaries, and the storage purges of Blizzard auction data
+  and armory rows) delete by age; a second pass deletes nothing more.
 - `/api/cron/blue` reads the forum feeds twice in that slot and both runs write the same store.
   `/api/cron/indexnow` can submit the same URLs twice in the hour. `/api/cron/profiles` deletes a
   file that is already gone, which counts as success.
@@ -175,13 +176,13 @@ Supabase reads. Keep the overlap short: switch after the first good run.
 
 The cron Worker has its own secrets; it does not see the site's. Cloudflare does not show a
 secret's value. The names are from `npx wrangler secret list --name everloot-web` and from what the
-four cron routes it runs import.
+five cron routes it runs import.
 
 | Name | Read by | Value |
 |---|---|---|
 | `CRON_SECRET` | the trigger and every cron route | its own; the site's routes keep the site's |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | every stored file: uploads, snapshot, rollups, views, heartbeat, blue posts | any key pair that can read, write and delete in `everloot-uploads` |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | the upload index the snapshot reads, and the quota, API key, player and pull prunes | the project's service role key or a secret key |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | the upload index the snapshot reads, the quota, API key, player and pull prunes, and the Blizzard and armory storage purges | the project's service role key or a secret key |
 | `EVERLOOT_TRUSTED_INSTALLS` | which installs publish market and census alone | the site's: a different list builds different data |
 | `GAME_DATA_ACCESS_KEY_ID`, `GAME_DATA_SECRET_ACCESS_KEY`, `GAME_DATA_BUCKET`, `GAME_DATA_S3_ENDPOINT` | the private game-data store the auction reports, market boards and coverage read | a key that can read `everloot-game-data` |
 | `INDEXNOW_KEY` | `/api/cron/indexnow` | the site's, which `https://everloot.app/indexnow.txt` shows |

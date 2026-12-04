@@ -25,4 +25,19 @@ do $$ begin
   if exists(select 1 from public.armory_rank_snapshots where slug='ember-vale') then raise exception 'hide left rank history'; end if;
   if has_function_privilege('anon','public.armory_rank_history(text,text)','execute') then raise exception 'public history RPC bypass'; end if;
 end $$;
+
+-- The scheduled purge keeps the same 7-day window armory_rank_history reads, even when no crawl or capture runs.
+do $$
+declare n integer;
+begin
+  update public.armory_rank_snapshots set captured_on=(now() at time zone 'UTC')::date-8;
+  n := public.armory_purge();
+  if exists(select 1 from public.armory_rank_snapshots) then raise exception 'armory_purge kept rank snapshots past 7 days'; end if;
+  if n < 2 then raise exception 'armory_purge counted no rank snapshots'; end if;
+  -- A row exactly inside the window survives; the cutoff is the same one armory_snapshot_ranks uses.
+  insert into public.armory_rank_snapshots(region,slug,captured_on,ruleset_id,placements)
+    values ('us','ash-wood',(now() at time zone 'UTC')::date-7,1,'{"item_level":[1,2]}'::jsonb);
+  perform public.armory_purge();
+  if not exists(select 1 from public.armory_rank_snapshots where slug='ash-wood') then raise exception 'armory_purge cut the 7-day window'; end if;
+end $$;
 rollback;
