@@ -678,5 +678,10 @@ listener:RegisterEvent("TRAINER_SHOW")
 listener:SetScript("OnEvent", function(_, event, name)
   if event == "TRADE_SKILL_SHOW" or name == "Everloot" or name == "Blizzard_Professions" then attach() end
   if event == "TRAINER_SHOW" or name == "Everloot" or name == "Blizzard_TrainerUI" then attachTrainer() end
-  if event == "AUCTION_HOUSE_SHOW" or event == "AUCTION_HOUSE_CLOSED" then E.RefreshNativeCrafting() end
+  if event == "AUCTION_HOUSE_SHOW" or event == "AUCTION_HOUSE_CLOSED" then
+    E.RefreshNativeCrafting()
+    -- The Auction House may finish placing or hiding its frame after this event.
+    local recipes = E.NativeRecipes
+    if recipes and C_Timer and C_Timer.After then C_Timer.After(0, recipes.Refresh) end
+  end
 end)

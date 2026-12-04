@@ -31,12 +31,11 @@ export default async function EditGuildPage({ params, searchParams }: { params: 
     try {
       const store = guildProfileStore();
       const [profile, access] = await Promise.all([store.profile(region, slug), store.access(user.id, region, slug)]);
-      content = <GuildEditForm fields={profile ?? EMPTY_GUILD_FIELDS} access={access} action={changeGuild.bind(null, region, slug)} />;
+      content = <GuildEditForm fields={profile ?? EMPTY_GUILD_FIELDS} banner={profile?.banner_preset} access={access} action={changeGuild.bind(null, region, slug)} />;
     } catch { content = <p className="text-sm text-muted">Guild profile is unavailable right now. Try again later.</p>; }
   }
   const result = (await searchParams).result;
   return <Container width="reading"><div className="space-y-6"><PageHeader title={`Edit ${g.name}`} />
-    <p className="text-sm text-muted">Banners come from the guild&apos;s in-game crest.</p>
     {result && messages[result] && <p role="status" className="text-sm">{messages[result]}</p>}{content}
     <Link href={armoryGuildPath(region, slug)} className="text-sm text-fg underline underline-offset-4">Back to guild</Link>
   </div></Container>;

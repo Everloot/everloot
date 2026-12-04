@@ -5,7 +5,7 @@ import type { WikiPage } from "@/lib/wiki";
 import { parsePage } from "@kb/wiki/page";
 import { InlineText, WikiBlock, type TextContext } from "./wiki-text";
 
-vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
 // Wiki and news bodies draw their text here. Only "deadmines" is published; "stockades" is a draft.
 const ctx: TextContext = { tokens: new Map(), pages: (slug) => (slug === "deadmines" ? ({ slug, title: "The Deadmines" } as WikiPage) : null) };
@@ -30,7 +30,29 @@ const tableCtx: TextContext = {
   tokens: new Map([["item:2589", { name: "Linen Cloth", href: "/database/items/2589" }]]),
   pages: (slug) => (slug === "deadmines" ? ({ slug, title: "The Deadmines" } as WikiPage) : null),
 };
-const drawBody = (body: string) => renderToStaticMarkup(<>{parsePage(`---\nid: 1\n---\n${body}`).blocks.map((block, i) => <WikiBlock key={i} block={block} ctx={tableCtx} />)}</>);
+const drawBody = (body: string, context = tableCtx) => renderToStaticMarkup(<>{parsePage(`---\nid: 1\n---\n${body}`).blocks.map((block, i) => <WikiBlock key={i} block={block} ctx={context} />)}</>);
+
+test("items with presentation data get an icon and quality color while retaining authored link text", () => {
+  const html = drawBody("{item:2589} and [pieces of cloth](/database/items/2589).", {
+    ...tableCtx,
+    tokens: new Map([["item:2589", { name: "Linen Cloth", href: "/database/items/2589", icon: "/icons/cloth.webp", quality: "common" }]]),
+  });
+  const links = html.match(/<a href="\/database\/items\/2589"[^>]*>.*?<\/a>/g) ?? [];
+  expect(links).toHaveLength(2);
+  for (const link of links) {
+    expect(link).toContain("text-q-common");
+    expect(link).toContain('src="/icons/cloth.webp" alt=""');
+  }
+  expect(links[0]).toContain("Linen Cloth");
+  expect(links[1]).toContain("pieces of cloth");
+});
+
+test("a news table plots only the exact percentage in a rate column", () => {
+  const html = drawBody("| Item | Catches | Share | 95% range |\n|---|---|---|---|\n| Fish | 7 each | 2% | 1–4% |\n| Chest | 1 |  |  |", { ...tableCtx, newsTables: true });
+  expect(html).toContain("7 each");
+  expect(html).toContain("1–4%");
+  expect(html.match(/style="width:[^"]+"/g)).toEqual(['style="width:2%"']);
+});
 
 test("a table draws as a real table with column headers, a body and a caption, inside a sideways scroller", () => {
   const html = drawBody("| Mob | Drop rate |\n|---|---|\n| Defias | {item:2589} |\n| Cruel | [[deadmines]] |\nTable: Drop rates **seen** in testing");
@@ -55,4 +77,12 @@ test("a table without a caption has no <caption> and a plain region label", () =
 test("a malformed table draws nothing, and the text around it is untouched", () => {
   const html = drawBody("Before.\n\n| A | B |\n| 1 | 2 |\n\nAfter.");
   expect(html).toBe("<p>Before.</p><p>After.</p>");
+});
+
+test("tips and notes keep their links and draw with labels, while quotations stay blockquotes", () => {
+  const html = drawBody("> [!TIP] [Open the map](/map).\n\n> [!NOTE] This counts once.\n\n> A quotation.");
+  expect(html).toMatch(/role="note" aria-label="Tip"[^]*href="\/map"/);
+  expect(html).toMatch(/role="note" aria-label="Note"[^]*This counts once/);
+  expect(html).toMatch(/<blockquote[^>]+>A quotation\.<\/blockquote>/);
+  expect(html).not.toMatch(/\[!(TIP|NOTE)\]/);
 });

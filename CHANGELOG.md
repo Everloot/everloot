@@ -15,10 +15,14 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: a gathering-for-gold cheat sheet at /guides/gathering-for-gold links each gathering page, lists every herb with the selected auction house's current prices, and gives the auction cut. It stays a draft, out of search and unlinked, until it is reviewed.
 - Site: the dungeon and raid list opens with the three raids of December 9, linking Onyxia's Lair and naming the Barrow Deeps and Hyjal Summit until the raid build adds their pages, and the raid buff planner links the raid list.
 
+- Site: Guild profiles put the roster up front, show featured Gear, PvE, and PvP members, and offer roster charts, tables, and banner presets.
+- Site: Armory progression shows illustrated dungeon and raid cards with boss checklists and recorded kill dates.
 - Site: Armory profiles show official character renders, dungeon and raid progress, dated leaderboard movement, and Completionist tracking for quests, reputations, achievements, collections, and Onyxia attunement.
 - Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
+- Docs: `docs/PROCESS.md` describes how work enters the project, the gates that need the owner, and the weekly release slot; `docs/labels.md` maps every label; the feature form asks for the player job, evidence and the smallest usable version; `ROADMAP.md` matches what is live.
 
 - Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
 - Site: recipe shopping plans show the auction break-even price for the chosen route and flag listed prices below it.
@@ -349,8 +353,19 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC pages put reported locations and quick facts up front, open on the most relevant gameplay tab, and show related guides and media where a source links them to the NPC.
 - Site: NPC pages bring vendor and quest information higher, put the illustrated map and coordinates in one tab, and make it easier to report a correction.
 - Site: NPC pages show available model portraits beside the name and can use approved player screenshots when enabled.
+- Site: news tables make counts and percentages easier to compare. The fishing guide puts catch rates and reported zones into tables.
+- Site: news posts have larger titles, a shorter byline and a highlighted opening summary when the post provides one.
+- Site: news contents sit below the hero on phones. On desktop the reading rail also shows the date, topics and linked Everloot tools.
+- Site: item links in news and wiki articles show an icon and item quality color when Everloot has those details.
+- Site: the fishing guide links to the Fishing tool after the catch rates and shows how to contribute catches near the end.
+- Site: news posts show subheadings at their own level, and news and wiki articles distinguish quotes, tips and notes.
+- Site: news sections have more breathing room. Tables, figures and callouts span the article while paragraphs stay at reading width.
+- Site: news thumbnails use the article art’s description, and articles end with a clear link back to all news.
+- Site: the WoW: Forever fishing guide has refreshed cover art and charts for catch rates and fishing zones.
 
 ### Fixed
+- Site: wide news tables tell readers when to scroll sideways for more columns.
+- Site: news byline separators stay with the preceding text when the byline wraps.
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
 - Site: realm item price pages load again instead of erroring (they read `?house=` while built as kept pages); a test stops any page from doing both (#1693).
 - Site: realm price pages name a CAMWOW realm as their heading does; a zone's quest table with no agreed NPC is captioned as reported quests; the talent hint reads "Next row: 5 more points in Balance"; rankings tables name their first column Class, Race or Faction; guild class links land on the roster; /guilds shows the newest read day on a phone; an object's items per loot window says stacks are counted (#1694).
@@ -637,6 +652,9 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: search links every matching achievement, faction, title, quest chain, zone and instance through bounded result pages.
 - MCP: Price answers identify their auction house, with an unknown faction when only the realm is recorded.
 - Site: the loot observations table sorts frequency by its 95% Wilson lower bound while still showing the observed share.
+- Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
+- Site: /changes lists a WoW: Forever build once when the beta product serves a version WoW: Forever already had, and "Latest build" stays on the newest version instead of the repeat.
+- Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.
@@ -859,6 +877,18 @@ list and stays empty while everloot.app has Dungeon Progress turned off.
 - Refreshes shared dungeon progress for in-game tooltips and syncs boss kills for linked characters. Older sites and sites with Dungeon Progress turned off can still acknowledge boss kills.
 - The Characters page shows how many titles each keyed character is missing, with links to the site's collections tool and, for a linked character, its page, and a Linked characters panel with the characters you linked, the last private sync and the last link or sync problem.
 - Refreshes the disenchant results once a day into the game's price file and keeps the last good copy when a fetch fails.
+
+## [0.3.36] - 2026-12-03
+
+Release channel: Alpha
+
+- **Target Range** shows an estimated yard band for the selected mob in a movable display. Enable it in Everloot's General settings or with `/everloot range on`. Choose an attack with `/everloot range spell <name, link, or ID>` for color-coded range feedback. Yard bands depend on the range checks available to your character.
+- **Action bar cooldown numbers** shows the time remaining on spell icons. Enable it in Everloot's General settings. It shares the game's Show Numbers for Cooldowns preference and applies immediately.
+- **Disenchant Review** opens with `/everloot disenchant` and compares the estimated material value of gear in your bags with its auction or vendor sale value. The review is read-only and flags items with insufficient price data.
+- **Auction House** places the Everloot tab in the next available slot alongside other add-ons. Look for it on another row if the main row is full.
+- **Professions** shows a compact, collapsible Profit list. It moves or folds away when the Auction House needs the space and returns when you close it.
+
+Built for WoW: Forever 1.60.1. Live verification of this exact archive and tab coexistence with Disenchantry and Waylaid is pending.
 
 ## [0.3.35] - 2026-12-03
 

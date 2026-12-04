@@ -16,8 +16,8 @@ if not (C and U) then return end
 local N = {}
 E.NativeRecipes = N
 
-local WIDTH, ROWS, ROW_H = 250, 16, 18
-local TOP = 92                -- the title, two button rows and the price line above the recipe rows
+local WIDTH, ROWS, ROW_H = 250, 8, 18
+local TOP, OPTIONS_HEIGHT, FOOTER = 48, 44, 30
 local GAP = 8
 local TAG_W = 96              -- Blizzard's 304 px row reserves no room for an addon: one short line, right-aligned
 local FAST_TRIES = 40         -- price-file checks every 0.25 s; after that every 2 s until the window closes
@@ -202,39 +202,52 @@ local function rightEdge(right)
   return right
 end
 
--- Compare the quest tracker and both dock candidates in the profession window's coordinate space.
-local function clearsTracker(left, right, top, height)
-  local tracker = ObjectiveTrackerFrame or WatchFrame
-  if not (tracker and tracker.IsVisible and tracker:IsVisible() and tracker.GetLeft) then return true end
-  local l, r, t, b = tracker:GetLeft(), tracker:GetRight(), tracker:GetTop(), tracker:GetBottom()
-  if not (left and right and top and l and r and t and b) then return true end
-  local ratio = scaleOf(tracker) / scaleOf(ProfessionsFrame)
+local function visible(frame)
+  return frame and frame.IsVisible and frame:IsVisible()
+end
+
+-- Compare a dock rectangle with another window in profession-window coordinates.
+local function clears(frame, left, right, top, height)
+  if not visible(frame) then return true end
+  local l, r, t, b = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+  if not (left and right and top and l and r and t and b) then return false end
+  local ratio = scaleOf(frame) / scaleOf(ProfessionsFrame)
   return right + GAP <= l * ratio or left - GAP >= r * ratio
     or top + GAP <= b * ratio or top - height - GAP >= t * ratio
 end
 
 local function dock(f, explicit, movable)
   if f.dragging == true then return true end
+  local auction = AuctionHouseFrame or AuctionFrame
+  local ratio = scaleOf(UIParent) / scaleOf(ProfessionsFrame)
+  local screenWidth, screenHeight = UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
+  local height = f:GetHeight()
+  local function fits(left, top)
+    if top then top = math.max(height, math.min(top, screenHeight)) end
+    local right = left and left + WIDTH
+    return clears(ObjectiveTrackerFrame or WatchFrame, left, right, top, height)
+      and clears(auction, left, right, top, height)
+  end
   local position = movable and EverlootDB and EverlootDB.nativeProfitListPosition
   if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number" then
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", position.x, position.y)
-    return true
+    local left = math.max(0, math.min(position.x, screenWidth - WIDTH))
+    if not visible(auction) or fits(left, screenHeight + position.y) then
+      f:ClearAllPoints()
+      f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", position.x, position.y)
+      return true
+    end
   end
   local left = ProfessionsFrame.GetLeft and ProfessionsFrame:GetLeft()
   local frameRight = ProfessionsFrame.GetRight and ProfessionsFrame:GetRight()
   local right = rightEdge(frameRight)
   local top = ProfessionsFrame.GetTop and ProfessionsFrame:GetTop()
-  local screen = UIParent and UIParent:GetWidth() * scaleOf(UIParent) / scaleOf(ProfessionsFrame)
-  local height = f == notice and 66 or TOP + ROWS * ROW_H + 30
   if f.ClearAllPoints then f:ClearAllPoints() end
-  if (not right or not screen or right + GAP + WIDTH <= screen)
-    and clearsTracker(right and right + GAP, right and right + GAP + WIDTH, top and top - 24, height) then
+  if (not right or right + GAP + WIDTH <= screenWidth) and fits(right and right + GAP, top and top - 24) then
     f:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", GAP + (right and right - frameRight or 0), -24)
   elseif (not left or left - GAP - WIDTH >= 0)
-    and clearsTracker(left and left - GAP - WIDTH, left and left - GAP, top and top - 24, height) then
+    and fits(left and left - GAP - WIDTH, top and top - 24) then
     f:SetPoint("TOPRIGHT", ProfessionsFrame, "TOPLEFT", -GAP, -24)
-  elseif explicit then
+  elseif explicit and not visible(auction) then
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   else
     return false
@@ -256,12 +269,11 @@ local function drawPanel()
   if not panel then return end
   if not state.enabled or not windowShown() then panel:Hide(); toggle:Hide(); return end
   toggle:Show()
-  if state.listOpen == false or not dock(panel, state.listOpen == true, true) then
-    toggle:SetText("Profit list")
+  if not (EverlootDB and EverlootDB.nativeProfitListOpen == true) then
+    toggle:SetText("Profit")
     panel:Hide()
     return
   end
-  toggle:SetText("Hide profit list")
   local infos, ids = listed()
   state.ids = ids
   local all = {}
@@ -272,11 +284,29 @@ local function drawPanel()
   local rows = C.Rank(all, { sort = state.sort, profitableOnly = state.profitableOnly })
   local selected = selection()
   state.offset = math.min(state.offset, math.floor(math.max(#rows - 1, 0) / ROWS) * ROWS)
+  local top = TOP + (state.optionsOpen and OPTIONS_HEIGHT or 0)
+  local count = math.min(ROWS, #rows - state.offset)
+  panel:SetHeight(top + math.max(2, count) * ROW_H + FOOTER)
+  if not dock(panel, state.explicitDock, true) then
+    toggle:SetText("Profit")
+    panel:Hide()
+    return
+  end
+  toggle:SetText("Hide profit")
+  for _, control in ipairs({ panel.sort, panel.filter, panel.source, panel.tagMode, panel.destination, panel.off }) do
+    control:SetShown(state.optionsOpen == true)
+  end
+  panel.prices:ClearAllPoints()
+  panel.prices:SetPoint("TOPLEFT", 10, 15 - top)
+  panel.empty:ClearAllPoints()
+  panel.empty:SetPoint("TOPLEFT", 10, -top - 2)
   local visible = false
   for i, line in ipairs(panel.rows) do
     local row = rows[state.offset + i]
     line.estimate = row
     if row then
+      line:ClearAllPoints()
+      line:SetPoint("TOPLEFT", 6, -top - (i - 1) * ROW_H)
       line.name:SetText(row.name)
       line.name:SetWidth(state.tag == "both" and WIDTH - 12 - 146 or WIDTH - 12 - 100)
       line.tag:SetWidth(state.tag == "both" and 140 or 94)
@@ -405,6 +435,7 @@ local function closed()
   state.recipes = {}
   state.context, state.cache, state.pending, state.asked, state.message, state.ids = nil, {}, nil, nil, nil, nil
   state.retrying, state.panelPending, state.tries, state.checking = false, false, 0, false
+  state.explicitDock, state.optionsOpen = nil, nil
   if panel then panel:Hide() end
   if notice then notice:Hide() end
   if toggle then toggle:Hide() end
@@ -426,10 +457,18 @@ local function small(parent, template)
   return s
 end
 
+local function tooltipAnchor(frame)
+  local right = frame:GetRight()
+  if right and right * scaleOf(frame) + 280 * scaleOf(UIParent) > UIParent:GetWidth() * scaleOf(UIParent) then
+    return "ANCHOR_LEFT"
+  end
+  return "ANCHOR_RIGHT"
+end
+
 local function showRow(line)
   local row = line.estimate
   if not (row and GameTooltip) then return end
-  GameTooltip:SetOwner(line, "ANCHOR_RIGHT")
+  GameTooltip:SetOwner(line, tooltipAnchor(line))
   GameTooltip:AddLine(row.name)
   GameTooltip:AddLine("Est. profit per craft: " .. C.Tag(row, "both", state.checking), 1, 1, 1)
   GameTooltip:AddLine("Materials: " .. (row.cost and U.Money(row.cost)
@@ -445,7 +484,7 @@ local function hideTip(owner) if GameTooltip and GameTooltip:IsOwned(owner) then
 
 local function createPanel()
   local f = CreateFrame("Frame", nil, ProfessionsFrame, "BackdropTemplate")
-  f:SetSize(WIDTH, TOP + ROWS * ROW_H + 30)
+  f:SetSize(WIDTH, TOP + ROWS * ROW_H + FOOTER)
   if f.SetClampedToScreen then f:SetClampedToScreen(true) end
   if f.SetMovable then f:SetMovable(true) end
   if U.Backdrop then U.Backdrop(f) end
@@ -460,7 +499,7 @@ local function createPanel()
   f.title:SetText("Everloot profit list")
   f.help = CreateFrame("Frame", nil, f)
   f.help:SetPoint("TOPLEFT", 6, -6)
-  f.help:SetSize(WIDTH - 12, 16)
+  f.help:SetSize(WIDTH - 76, 16)
   if f.help.EnableMouse then f.help:EnableMouse(true) end
   if f.help.RegisterForDrag then
     f.help:RegisterForDrag("LeftButton")
@@ -481,7 +520,7 @@ local function createPanel()
   end
   f.help:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(self, tooltipAnchor(self))
     GameTooltip:AddLine("Everloot profit list")
     GameTooltip:AddLine("Drag to move. Right-click the Profit list button to reset its position.", 1, 1, 1, true)
     GameTooltip:AddLine(LEGEND, 1, 1, 1, true)
@@ -489,6 +528,8 @@ local function createPanel()
     GameTooltip:Show()
   end)
   f.help:SetScript("OnLeave", hideTip)
+  f.options = button(f, 58, "Options", function() state.optionsOpen = not state.optionsOpen end)
+  f.options:SetPoint("TOPRIGHT", -6, -6)
   f.sort = button(f, 76, "Sort: profit", function()
     state.sort = state.sort == "name" and "profit" or "name"; state.offset = 0; state.message = nil
   end)
@@ -591,12 +632,13 @@ local function attach()
   if not panel then
     panel = createPanel()
     notice = createNotice()
-    toggle = button(ProfessionsFrame, 104, "Profit list", function(_, mouseButton)
+    toggle = button(ProfessionsFrame, 104, "Profit", function(_, mouseButton)
       if mouseButton == "RightButton" then
         if EverlootDB then EverlootDB.nativeProfitListPosition = nil end
-        state.listOpen = nil
+        state.explicitDock = nil
       else
-        state.listOpen = not panel:IsShown()
+        if EverlootDB then EverlootDB.nativeProfitListOpen = not panel:IsShown() end
+        state.explicitDock = not panel:IsShown()
       end
     end)
     toggle:SetPoint("TOPRIGHT", ProfessionsFrame, "TOPRIGHT", -36, -6)

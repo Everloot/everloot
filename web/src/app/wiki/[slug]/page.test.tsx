@@ -96,7 +96,7 @@ test("an adapted page shows exactly one credit line and stays out of search; an 
 
 test("tokens link to their database pages under the name rules, and [[links]] to published pages only", async () => {
   const html = await render("test-dungeon");
-  expect(html).toContain('<a href="/database/items/2589" data-wiki-token="item:2589">Linen Cloth</a>');
+  expect(html).toMatch(/<a href="\/database\/items\/2589"[^>]*data-wiki-token="item:2589"[^>]*>Linen Cloth<\/a>/);
   expect(html).toContain('<a href="/database/npcs/639" data-wiki-token="npc:639">Edwin VanCleef</a>');
   expect(html).toContain('<a href="/database/quests/166" data-wiki-token="quest:166">Quest 166</a>');
   expect(html).toContain('<a href="/database/zones/1436-westfall" data-wiki-token="zone:1436">Westfall</a>');
