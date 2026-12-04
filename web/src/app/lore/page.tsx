@@ -25,9 +25,10 @@ export const metadata: Metadata = pageMetadata({ title: "Lore archive", descript
 const formatter = new Intl.NumberFormat("en-US");
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 
-// Background to Forever's zones and dungeons, from the existing 2023 archive, not Forever facts.
+// Background to Forever's zones and dungeons, from the existing 2023 archive, not Forever facts. Each opening
+// sentence must read as the old world: no later expansion, level or faction-council references (owner pick, 2026-12-04).
 const FEATURED_STORIES = [
-  "321633-mount-hyjal", "10915-dalaran", "519874-lordaeron",
+  "445722-westfall", "52960-searing-gorge", "519874-lordaeron",
 ] as const satisfies readonly `${number}-${string}`[];
 
 const START_DESCRIPTIONS: Record<string, string> = {

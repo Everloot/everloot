@@ -53,8 +53,8 @@ test("search precedes the five category tiles and story cards", async () => {
   const lore = await import("@/lib/lore");
   const lookup = lore.loreByExtId;
   const openers = {
-    "321633": { name: "Mount Hyjal", body: "An opening sentence from the snapshot. Another sentence." },
-    "10915": { name: "Dalaran", body: "Dalaran is a city of mages. Another sentence." },
+    "445722": { name: "Westfall", body: "An opening sentence from the snapshot. Another sentence." },
+    "52960": { name: "Searing Gorge", body: "The Searing Gorge is a contested region in southern Khaz Modan. Another sentence." },
     "519874": { name: "Lordaeron", body: "Lordaeron is a land in the Eastern Kingdoms. Another sentence." },
   };
   vi.spyOn(lore, "loreByExtId").mockImplementation(async (id) => {
@@ -64,10 +64,10 @@ test("search precedes the five category tiles and story cards", async () => {
   const html = await render();
   expect(html).toContain('aria-labelledby="featured-story"');
   expect(html).toContain('aria-labelledby="browse-categories"');
-  expect(html).toContain('href="/lore/321633-mount-hyjal"');
+  expect(html).toContain('href="/lore/445722-westfall"');
   expect(html).toContain("An opening sentence from the snapshot.");
   expect(html.indexOf('name="q"')).toBeLessThan(html.indexOf('id="featured-story"'));
-  expect(html).toContain('href="/lore/10915-dalaran"');
+  expect(html).toContain('href="/lore/52960-searing-gorge"');
   expect(html).toContain('href="/lore/519874-lordaeron"');
   expect(html).not.toContain("Another sentence.");
   expect(html.indexOf('name="q"')).toBeLessThan(html.indexOf('id="browse-categories"'));

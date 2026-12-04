@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CopyButton, SectionHeading, Tooltip } from "@/components/ui";
 import type { LegacyPerkCatalog } from "@kb/legacy-perks/catalog";
 import LegacyTree from "./LegacyTree";
@@ -19,6 +19,24 @@ export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCat
   const [message, setMessage] = useState("");
   const [importNotes, setImportNotes] = useState<string[]>([]);
   const [manualLink, setManualLink] = useState(false);
+  // Reset asks once: the first press arms it, the second clears the plan (owner decision, 2026-12-04).
+  const [resetArmed, setResetArmed] = useState(false);
+  // The pressed button leaves the page on each step, so focus moves on purpose: to Keep plan when armed, back to
+  // Reset plan after Keep plan, and to Load saved plan (else the status line) after the reset.
+  const [focusNext, setFocusNext] = useState<"keep" | "reset" | "after-reset" | null>(null);
+  const resetRef = useRef<HTMLButtonElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const loadRef = useRef<HTMLButtonElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!focusNext) return;
+    const target = focusNext === "keep" ? keepRef.current : focusNext === "reset" ? resetRef.current
+      : loadRef.current && !loadRef.current.disabled ? loadRef.current : statusRef.current;
+    target?.focus();
+    setFocusNext(null);
+  }, [focusNext]);
+  // A plan that changes while the reset is armed (a rank edit, a load, a link) is not the one the warning named.
+  useEffect(() => setResetArmed(false), [purchases]);
 
   const readPlan = useCallback((code: string, source: "linked" | "saved") => {
     const plan = decodePlan(code);
@@ -125,20 +143,37 @@ export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCat
               setMessage(ok ? "Plan link copied." : "Clipboard unavailable. Select the plan link below to copy it.");
             }} />
             <button type="button" className={action} onClick={savePlan} disabled={!purchases.length}>Save on this device</button>
-            <button type="button" className={action} onClick={loadPlan} disabled={!saved}>Load saved plan</button>
-            <button type="button" className={action} disabled={!purchases.length && !importNotes.length} onClick={() => {
-              setPurchases([]);
-              setImportNotes([]);
-              setManualLink(false);
-              setMessage("Plan reset.");
-              const url = new URL(window.location.href);
-              url.hash = hashParts(url.hash).filter((part) => !part.startsWith(HASH_KEY)).join("&");
-              window.history.replaceState(window.history.state, "", url);
-            }}>Reset plan</button>
+            <button ref={loadRef} type="button" className={action} onClick={loadPlan} disabled={!saved}>Load saved plan</button>
+            {resetArmed ? (
+              <>
+                <button type="button" className={action} onClick={() => {
+                  setPurchases([]);
+                  setImportNotes([]);
+                  setManualLink(false);
+                  setResetArmed(false);
+                  setMessage("Plan reset.");
+                  setFocusNext("after-reset");
+                  const url = new URL(window.location.href);
+                  url.hash = hashParts(url.hash).filter((part) => !part.startsWith(HASH_KEY)).join("&");
+                  window.history.replaceState(window.history.state, "", url);
+                }}>Confirm reset</button>
+                <button ref={keepRef} type="button" className={action} onClick={() => {
+                  setResetArmed(false);
+                  setMessage("Plan kept.");
+                  setFocusNext("reset");
+                }}>Keep plan</button>
+              </>
+            ) : (
+              <button ref={resetRef} type="button" className={action} disabled={!purchases.length && !importNotes.length} onClick={() => {
+                setResetArmed(true);
+                setMessage("Reset clears every planned rank. Select Confirm reset to go on, or Keep plan.");
+                setFocusNext("keep");
+              }}>Reset plan</button>
+            )}
           </div>
         </div>
         {manualLink && <input className="mt-3 w-full rounded-control border border-edge bg-canvas p-2 text-cell text-fg" aria-label="Plan link" value={shareURL()} readOnly onFocus={(event) => event.currentTarget.select()} />}
-        <p className="mt-2 text-meta text-fg-2 empty:hidden" role="status">{message}</p>
+        <p ref={statusRef} tabIndex={-1} className="mt-2 text-meta text-fg-2 empty:hidden" role="status">{message}</p>
         {importNotes.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-meta text-fg-2">{importNotes.map((note) => <li key={note}>{note}</li>)}</ul>}
       </Card>
       <div>

@@ -418,6 +418,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.
 - Site: The Changes feed shows rewritten hotfixes once on their update day, counts cards in its filters, and puts the build and hotfix count above the feed on phones.
 - Site: wide news tables tell readers when to scroll sideways for more columns.
 - Site: news byline separators stay with the preceding text when the byline wraps.

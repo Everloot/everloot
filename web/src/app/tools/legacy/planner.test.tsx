@@ -61,7 +61,26 @@ test("edits ranks, explains stored blockers, and restores a saved plan after res
   expect(budget.getAttribute("aria-valuemax")).toBe("16");
   await click("Save on this device");
   await click("Reset plan");
+  expect(text()).toContain("2 ranks planned");
+  expect(text()).toContain("Reset clears every planned rank.");
+  // Each step removes the pressed button, so focus is moved on purpose.
+  expect(document.activeElement).toBe(button("Keep plan"));
+  await click("Keep plan");
+  expect(text()).toContain("2 ranks planned");
+  expect(text()).toContain("Plan kept.");
+  expect(document.activeElement).toBe(button("Reset plan"));
+  // A rank edit while armed disarms the reset: the warning named a different plan.
+  await click("Reset plan");
+  await click("Dedicated Study");
+  await click("Remove rank from Dedicated Study");
+  expect(text()).toContain("1 rank planned");
+  expect(button("Confirm reset")).toBeUndefined();
+  await click("Add rank to Dedicated Study");
+  await click("Reset plan");
+  await click("Confirm reset");
   expect(text()).toContain("0 ranks planned");
+  expect(text()).toContain("Plan reset.");
+  expect(document.activeElement).toBe(button("Load saved plan"));
   await click("Load saved plan");
   expect(text()).toContain("2 ranks planned");
   expect(text()).toContain("Loaded the saved plan.");
@@ -134,6 +153,7 @@ test("opens a share link in purchase order and exposes a manual link when clipbo
   expect(new URL(link.value).hash).toBe(`#legacy=${code}`);
 
   await click("Reset plan");
+  await click("Confirm reset");
   expect(window.location.hash).toBe("#everloot-cookie-rejected&everloot-analytics-rejected");
   expect(text()).toContain("0 ranks planned");
   await act(async () => {
