@@ -288,7 +288,10 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       let value: unknown | null = null;
       try {
         const signed = await client.sign(url, { method: "GET", headers: { accept: "application/json" } });
-        const res = await (fetcher ?? fetch)(signed, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), cache: "no-store" });
+        // No `cache: "no-store"`: in Next that option turns a prerendered route dynamic the moment it reads the bucket
+        // (the Legacy planner lost its hourly revalidate once the build could read it). The default fetches once at
+        // build and on every request at runtime, and the `kept` map above is the only cache these reads need.
+        const res = await (fetcher ?? fetch)(signed, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
         value = res.ok ? await res.json() : res.status === 404 ? null : PRIVATE_UNREACHABLE;
       } catch {
         value = PRIVATE_UNREACHABLE;
