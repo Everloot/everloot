@@ -82,6 +82,10 @@
     // Market prices get their own hourly global bucket (5,000), so price polls cannot use up the MCP's. Merge only
     // after 20261104120000_market_quota_scope.sql is applied: before it, the database rejects the "market" scope.
     "EVERLOOT_MARKET_QUOTA_SCOPE": "market",
+    // The in-game guild directory counts against its own hourly bucket (20,000 global, 200 per address) instead of the
+    // uploads' 10,000. Merge only after 20261203160000_guild_directory_revision.sql is applied (applied 2026-12-04): before
+    // it, the database rejects the "guild-directory" scope.
+    "EVERLOOT_GUILD_DIRECTORY_QUOTA_SCOPE": "guild-directory",
     "EVERLOOT_MCP_PUBLIC": "1",
     "EVERLOOT_PLAYER_PAGES": "1",
     "EVERLOOT_SAVED_BUILDS": "1",
