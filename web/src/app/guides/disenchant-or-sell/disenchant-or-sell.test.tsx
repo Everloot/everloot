@@ -44,11 +44,13 @@ beforeEach(() => {
   store.loadCorpus.mockResolvedValue({ uploads: 3, records, dataAsOf: capturedAt });
 });
 
-test("the draft stays out of search and links to the two reference tools", async () => {
-  expect(generateMetadata().robots).toEqual({ index: false, follow: true });
+test("the reviewed guide is indexed, sits under Guides and links to the two reference tools", async () => {
+  expect(generateMetadata().robots).toEqual({ index: true, follow: true });
   expect(trailFor(DISENCHANT_OR_SELL_HREF)?.map((crumb) => crumb.path)).toEqual(["/", "/guides", DISENCHANT_OR_SELL_HREF]);
   const html = await page();
-  expect(html).toContain("Draft: not reviewed yet.");
+  expect(html).toContain("Reviewed by Everloot on 2026-12-04.");
+  expect(html).toContain("Choose a realm and house to see a comparison from current listings.");
+  expect(html).toContain("1.33 on average");
   expect(html).toContain('href="/tools/disenchanting"');
   expect(html).toContain('href="/tools/professions/enchanting?view=reference"');
   expect(html).toContain("Uncommon armor, item level 5 to 15");
@@ -71,4 +73,26 @@ test("a missing material price leaves the comparison open", async () => {
   expect(html).toContain("Some materials have no price");
   expect(html).not.toContain("Disenchanting comes out ahead");
   expect(html).not.toContain(`/database/items/${ITEM}#disenchant`);
+});
+
+test("the neutral house keeps 15% and a dear green makes selling come out ahead", async () => {
+  store.loadMarket.mockResolvedValue({ state: foldMarket(emptyMarket(), scans("Neutral", [[ITEM, 5_000], [DUST, 900], [ESSENCE, 2_400]]), today), dataAsOf: capturedAt });
+  const html = await page({ realm: "forever", house: "neutral" });
+  expect(html).toContain("after the 15% cut");
+  // 5,000 copper less 15% is 4,250; the band's 2,000 less 15% is 1,700.
+  expect(html).toContain("42 silver 50 copper");
+  expect(html).toContain("17 silver");
+  expect(html).toContain("Selling the green comes out ahead");
+});
+
+test("says when prices or recorded yields cannot be read, and when the realm is unknown", async () => {
+  store.loadMarket.mockResolvedValue({ state: null, dataAsOf: null, unreachable: true });
+  expect(await page()).toContain("Public auction prices are unavailable right now.");
+  store.loadMarket.mockResolvedValue({ state: market, dataAsOf: capturedAt });
+  expect(await page({ realm: "nowhere", house: "horde" })).toContain("This realm and house have no public prices available.");
+  store.loadCorpus.mockRejectedValue(new Error("store down"));
+  const html = await page({ realm: "forever", house: "horde" });
+  expect(html).toContain("Recorded yields are unavailable right now.");
+  expect(html).not.toContain("<table");
+  expect(html).not.toContain("Disenchanting comes out ahead");
 });

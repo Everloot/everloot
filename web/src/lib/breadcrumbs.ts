@@ -1,5 +1,6 @@
 import type { Crumb } from "./jsonld";
 import { CLASSES } from "@/design/tokens";
+import { DISENCHANT_OR_SELL_HREF, DISENCHANT_OR_SELL_TITLE } from "@/app/guides/disenchant-or-sell/review";
 
 /**
  * Where a page sits, for the visible breadcrumb and its BreadcrumbList. /tools is the index of the menu, but a
@@ -10,7 +11,7 @@ const NAMES: Record<string, string> = {
   "/database/objects": "Objects",
   "/database/items": "Items",
   "/guides": "Guides",
-  "/guides/disenchant-or-sell": "Should I sell this green or disenchant it?",
+  [DISENCHANT_OR_SELL_HREF]: DISENCHANT_OR_SELL_TITLE,
   "/guilds": "Guilds",
   "/classes": "Classes",
   "/classes/choose": "Class chooser",

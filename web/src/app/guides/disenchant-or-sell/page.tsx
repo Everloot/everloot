@@ -58,7 +58,7 @@ export default async function DisenchantOrSell({ searchParams }: { searchParams:
       materials: y.rows.map((r) => ({
         id: r.materialId,
         name: name(r.materialId),
-        result: `${chanceText(r.chance)} chance, ${unitsRange(r)} each`,
+        result: `${chanceText(r.chance)} chance of ${unitsRange(r)}, ${r.perDisenchant.toFixed(2)} on average`,
       })),
       afterCut: value?.complete ? value.afterCut : null,
     };
@@ -84,8 +84,8 @@ export default async function DisenchantOrSell({ searchParams }: { searchParams:
         <SectionHeading id="compare">Compare what you take home</SectionHeading>
         <ol className="max-w-prose list-decimal space-y-2 pl-5 text-cell">
           <li>Look up the green&apos;s auction price on the realm and house where you would sell it. Take off the house&apos;s cut to estimate what you would keep.</li>
-          <li>Find its armor or weapon band by item level. Multiply each material&apos;s average yield by its unit price on that same house, add them up, then take off the cut.</li>
-          <li>Pick the higher amount. Vendor the green if its merchant sell price is higher than both estimates, or if a guaranteed sale now is worth more to you than waiting for an auction. Check the item page for its sell price.</li>
+          <li>Open the green&apos;s item page and its Disenchant tab to see its band, or find the band in the table below. Multiply each material&apos;s average by its unit price on that same house, add them up, then take off the cut.</li>
+          <li>Pick the higher amount. Vendor the green if its merchant sell price is higher than both estimates, or if a guaranteed sale now is worth more to you than waiting for an auction. Check the item page for its sell price. The auction deposit is not counted here; you lose it if the auction does not sell. Disenchanting needs the Enchanting profession, so ask an enchanter if you do not have it.</li>
         </ol>
         <p className="text-cell">Faction houses keep {percent(auctionCut("Horde"))} of a sale. The neutral house keeps {percent(auctionCut("Neutral"))}.</p>
       </section>
@@ -97,11 +97,11 @@ export default async function DisenchantOrSell({ searchParams }: { searchParams:
         <Card>
           {example && exampleBand && gearPrice !== null && gearAfterCut !== null && board ? (
             <div className="space-y-2 text-cell">
-              <p>{house} auction house on {realmDisplayName(board.realm.name)}. Open the Disenchant tab for <Link href={`/database/items/${example.value.itemId}#disenchant`} className={LINK}>{name(example.value.itemId)}</Link> for its recorded yields.</p>
-              <p>{bandLabel(exampleBand.yield.band)}.</p>
+              <p>{house} auction house on {realmDisplayName(board.realm.name)}. Open <Link href={`/database/items/${example.value.itemId}#disenchant`} className={LINK}>{name(example.value.itemId)}</Link> and its Disenchant tab to see its recorded yields.</p>
+              <p>It disenchants as {bandLabel(exampleBand.yield.band)}.</p>
               <p>Sell the green for <CoinText text={formatCopper(gearPrice)} /> and keep <CoinText text={formatCopper(gearAfterCut)} /> after the {percent(cut)} cut.</p>
               <p>The band&apos;s materials average <CoinText text={formatCopper(exampleBand.value)} /> per disenchant, or <CoinText text={formatCopper(exampleBand.afterCut)} /> after the same cut.</p>
-              <p>{exampleBand.afterCut > gearAfterCut ? "Disenchanting comes out ahead" : exampleBand.afterCut < gearAfterCut ? "Selling the green comes out ahead" : "Both come out even"} at these prices, before comparing the vendor price.</p>
+              <p>{exampleBand.afterCut > gearAfterCut ? "Disenchanting comes out ahead" : exampleBand.afterCut < gearAfterCut ? "Selling the green comes out ahead" : "Both come out the same"} at these prices. Check its vendor price before you choose.</p>
             </div>
           ) : (
             <p className="text-cell text-fg-2">
