@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { trailFor } from "@/lib/breadcrumbs";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { figureLabel, getFamily, type FamilyFact } from "@/data/families";
 import { Container, DataTable, Explainer, Facts, PageHeader, SectionHeading } from "@/components/ui";
+import { guildSearchHref } from "@/lib/armory-guilds";
 import { guildsOn } from "@/lib/guilds";
 import { decodeSlug } from "../parts";
-import { RealmGuilds, realmMetadata } from "./realm";
 
 const KIND_LABEL: Record<FamilyFact["kind"], string> = {
   "guild-site": "Their page",
@@ -17,7 +17,7 @@ const KIND_LABEL: Record<FamilyFact["kind"], string> = {
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 
-// Rendered per request: a realm's guild list reads the players table and the page number. The family pages are static
+// Rendered per request: a realm address redirects to the realm filter on the guild search. The family pages are static
 // data and cost little to render each time.
 export const dynamic = "force-dynamic";
 
@@ -28,11 +28,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const params = await props.params;
   const family = getFamily(params.slug);
   if (!family) {
-    // Not a family: a realm's guild list, behind the guild switch like the other guild pages.
-    if (!guildsOn()) return { title: "Guild family" };
-    const slug = decodeSlug(params.slug);
-    if (slug === null) return { robots: { index: false, follow: false } };
-    return realmMetadata(slug, (await props.searchParams) ?? {});
+    // Not a family: an old realm address, which redirects.
+    return guildsOn() ? { robots: { index: false, follow: false } } : { title: "Guild family" };
   }
   return pageMetadata({ title: `${family.name} – WoW Forever Guild`, description: familyDescription(family.summary, family.facts), path: `/guilds/${family.slug}` });
 }
@@ -52,7 +49,10 @@ export default async function GuildFamilyPage(props: Props) {
   if (!family) {
     const slug = decodeSlug(params.slug);
     if (!guildsOn() || slug === null) notFound();
-    return RealmGuilds({ slug, search: (await props.searchParams) ?? {} });
+    // A realm's guild list is now the realm filter on the one guild search (docs/design/specs/2026-12-03-guilds-one-home.md),
+    // its page included.
+    const page = Number((await props.searchParams)?.page);
+    permanentRedirect(guildSearchHref({ realm: slug.toLowerCase(), page: Number.isInteger(page) ? page : null }));
   }
 
   const halls = family.facts.filter((fact) => fact.kind === "guild-site");

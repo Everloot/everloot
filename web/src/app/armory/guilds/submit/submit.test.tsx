@@ -26,10 +26,11 @@ const send = async (fields: Record<string, string>) => {
 };
 const result = (r: Response) => new URL(r.headers.get("location")!).searchParams;
 
-test("guild form and directory search are labelled, honest and noindex", async () => {
+test("the guild form is labelled, honest and noindex, with no search form above it", async () => {
   const out = await page({ region: "eu", name: "Ember Wardens" });
-  expect(out).toContain('action="/guilds"');
-  expect(out).toContain('name="q"');
+  // No search form above the page's name: the one guild search is on /rankings.
+  expect(out).not.toContain('role="search"');
+  expect(out).toContain('href="/rankings#guilds"');
   expect(out).toContain('action="/armory/guilds/submit/send"');
   expect(out).toContain("The guild page updates once Everloot reads it from Blizzard.");
   expect(out).toContain("nothing is added");

@@ -162,7 +162,7 @@ export const tools: Tool[] = [
   },
   {
     slug: "professions",
-    group: "Guides",
+    group: "Tools",
     line: "Plan crafting levels and your shopping list, or find gathering zones and trainers.",
     title: "WoW Forever Profession Guides",
     shortTitle: "Profession guides",
@@ -195,7 +195,7 @@ export const tools: Tool[] = [
   },
   {
     slug: "legacy",
-    group: "Guides",
+    group: "Tools",
     line: "Plan and share Legacy ranks, and read the prerequisites and spend gates from the game files.",
     href: "/tools/legacy",
     title: "Legacy perks",
@@ -308,11 +308,11 @@ export const TOOL_GROUPS = TOOL_GROUP_TITLES.map((title) => ({
 /** One plain line per Tools menu link, for /tools and /about. */
 export const TOOL_LINES: Record<string, string> = {
   ...Object.fromEntries(tools.map((tool) => [toolHref(tool), tool.line])),
-  "/guilds": "Guilds by progression, from their members' uploads.",
+  "/rankings#guilds": "Find a guild by name; guilds by gear and by progression.",
 };
 
-/** The Tools menu with the guild switch applied: with EVERLOOT_GUILDS on, "Guild board" becomes "Guilds", the ladder hub. */
+/** The Tools menu with the guild switch applied: with EVERLOOT_GUILDS on, "Guild board" becomes "Guilds", their home on /rankings. */
 export function toolGroups(guilds: boolean): typeof TOOL_GROUPS {
   if (!guilds) return TOOL_GROUPS;
-  return TOOL_GROUPS.map((g) => ({ ...g, links: g.links.map((l) => (l.href === "/tools/guild-board" ? { label: "Guilds", href: "/guilds" } : l)) }));
+  return TOOL_GROUPS.map((g) => ({ ...g, links: g.links.map((l) => (l.href === "/tools/guild-board" ? { label: "Guilds", href: "/rankings#guilds" } : l)) }));
 }

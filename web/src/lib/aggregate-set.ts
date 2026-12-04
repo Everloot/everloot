@@ -85,7 +85,8 @@ export function buildAggregates(corpus: Pick<Corpus, "uploads" | "records" | "da
     // The NPC page reads the pending loot count with the world facts: the same count the item facts hold.
     // The readers count only new reports for a fact under a recheck scope (kb/curated/recheck.json).
     world: { ...worldFactsFromRecords(corpus.records), pending: items.pending, recheck: RECHECK_SCOPES },
-    instances: instanceFactsFromRecords(corpus.records),
+    // The same records and scopes as the activity list (database-activity.ts), so both work out the same boss ties.
+    instances: instanceFactsFromRecords(corpus.records, RECHECK_SCOPES),
     sightings: objectSightingRowsFromRecords(corpus.records),
     itemFacts: itemFactRowsFromRecords(corpus.records),
     crafted: craftedItemsFromRecords(corpus.records),

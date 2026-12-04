@@ -22,7 +22,7 @@ export default async function EditGuildPage({ params, searchParams }: { params: 
   const slug = slugFromSegment(segment);
   if (!armoryOn() || !isArmoryRegion(region) || !slug || !validArmorySlug(slug)) notFound();
   const g = await armoryStore().guild(region, slug);
-  if (!g || armoryGuildHidden(await playerStore().hiddenGuilds(), region, g.name)) notFound();
+  if (!g || armoryGuildHidden(await playerStore().hiddenGuilds(), region, g.name, g.slug)) notFound();
   const path = `${armoryGuildPath(region, slug)}/edit`;
   const user = await getUser();
   let content;

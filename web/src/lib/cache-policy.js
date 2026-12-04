@@ -39,6 +39,12 @@ const CACHE_POLICY = {
     reason: "Reads no cookies, but new blue posts should show within minutes.",
     sources: ["/changes"],
   },
+  corpus: {
+    maxAge: 300,
+    staleWhileRevalidate: 3600,
+    reason: "The public corpus feed is the same JSON for every anonymous caller, and a shared copy skips admission and the route's own 300 s cache lookup; the Worker's copy is dropped at 300 s.",
+    sources: ["/api/corpus/public"],
+  },
   auctions: {
     maxAge: 300,
     reason: "Market browse and item pages read no session and cost about 5 s of CPU each; five minutes, the same as their revalidate. The two-segment sources also cover the daily report index and its dated pages.",

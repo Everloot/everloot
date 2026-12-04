@@ -154,6 +154,7 @@ test("only the public pages rendered per request are marked for the shared CDN c
     ...["npcs", "quests", "objects", "vendors", "spells", "achievements", "titles", "factions", "quest-chains", "zones", "instances", "coverage"].map((type) => `/database/${type}/:detail`),
     "/census",
     "/changes",
+    "/api/corpus/public",
     "/database",
     "/database/achievements/:path*",
     "/database/coverage/:path*",

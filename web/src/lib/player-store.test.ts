@@ -154,6 +154,22 @@ describe("the Supabase store", () => {
     expect(JSON.parse(guildInit.body as string)).toEqual({ p_ruleset: "forever", p_realm_slug: "forever-pioneer", p_limit: 1000 });
   });
 
+  test("member counts for many guilds are one call with the realm keys, at most 50, in the order asked", async () => {
+    const { send, store } = call([{ realm: "forever pioneer", guild: "Night Watch", members: 3 }, { realm: "forever pioneer", guild: "Ember", members: "0" }]);
+    expect(await store.guildMemberCounts([{ realm: "Forever Pioneer", guild: "Night Watch" }, { realm: "Forever Pioneer", guild: "Ember" }])).toEqual([3, 0]);
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://db.example/rest/v1/rpc/guild_member_counts");
+    expect(JSON.parse(init.body as string)).toEqual({ p_ruleset: "forever", p_guilds: [{ realm: "forever pioneer", guild: "Night Watch" }, { realm: "forever pioneer", guild: "Ember" }] });
+    // An answer that does not line up with the question is not used.
+    await expect(call([{ members: 1 }]).store.guildMemberCounts([{ realm: "Aa", guild: "Bb" }, { realm: "Aa", guild: "Cc" }])).rejects.toThrow();
+    const none = call();
+    expect(await none.store.guildMemberCounts([])).toEqual([]);
+    expect(none.send).not.toHaveBeenCalled();
+    const many = call(Array.from({ length: 50 }, () => ({ members: 1 })));
+    await many.store.guildMemberCounts(Array.from({ length: 60 }, (_, i) => ({ realm: "Aa", guild: `G${i}` })));
+    expect(JSON.parse((many.send.mock.calls[0] as unknown as [string, RequestInit])[1].body as string).p_guilds).toHaveLength(50);
+  });
+
   test("a function the migration has not made yet is told apart from an outage", async () => {
     const answer = (status: number, body: unknown) => {
       const send = vi.fn(async () => new Response(JSON.stringify(body), { status }));

@@ -92,6 +92,7 @@ export async function loadStoredGuildLadder(deps: StorageDeps = {}): Promise<Sto
     if (!cloud) return null;
     const set = await stored.get({ cloud, fetch: deps.fetch ?? fetch });
     if (!set) return null;
+    // Authority is read after the file arrives, never alongside it: a revoke during a slow read must still win.
     const current = authorityKey(await sharingStore.loadState());
     return set.authority === current ? set : null;
   } catch { return null; }

@@ -41,14 +41,18 @@ jobs:
           git diff --exit-code -- web/public/downloads
           test -z "$(git status --porcelain -- web/public/downloads)" || { echo "The zip for ${VERSION} is not committed"; exit 1; }
       - name: Checksum
+        # WowUp installs from a GitHub release by the -forever suffix; the copy is the same bytes. CurseForge and
+        # Wago take the unsuffixed zip, and the site links to it.
         run: |
           cp "web/public/downloads/Everloot-${VERSION}.zip" .
-          sha256sum "Everloot-${VERSION}.zip" > SHA256SUMS
+          cp "Everloot-${VERSION}.zip" "Everloot-${VERSION}-forever.zip"
+          sha256sum "Everloot-${VERSION}.zip" "Everloot-${VERSION}-forever.zip" > SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
           name: release
           path: |
             Everloot-${{ env.VERSION }}.zip
+            Everloot-${{ env.VERSION }}-forever.zip
             SHA256SUMS
             release-notes.md
           if-no-files-found: error
@@ -68,6 +72,29 @@ jobs:
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
         run: python scripts/upload-curseforge.py "${GITHUB_REF_NAME#addon-v}"
+  wago:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Upload the tested archive to Wago Addons
+        # Until the token and project id exist, the release skips Wago with a warning instead of failing.
+        env:
+          WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+          WAGO_PROJECT_ID: ${{ vars.WAGO_PROJECT_ID }}
+        run: |
+          if [ -z "${WAGO_API_TOKEN}" ] || [ -z "${WAGO_PROJECT_ID}" ]; then
+            echo "::warning::Wago upload skipped: set the WAGO_API_TOKEN secret and the WAGO_PROJECT_ID variable"
+            exit 0
+          fi
+          python scripts/upload-wago.py "${GITHUB_REF_NAME#addon-v}"
   publish:
     needs: build
     runs-on: ubuntu-latest

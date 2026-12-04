@@ -14,7 +14,7 @@ test("the guild gear board says when a guild was read in the site's one read-tim
     region: "eu", slug: "invented-watch", name: "Invented Watch", faction: "Horde", rulesetId: 1, ruleset: "Normal",
     memberCount: 40, membersRead: 30, averageItemLevel: 52.4, level60: 12, fetchedAt,
   };
-  const html = renderToStaticMarkup(<GuildBoards gear={{ state: "ready", rows: [row] }} raids={null} region={null} />);
+  const html = renderToStaticMarkup(<GuildBoards gear={{ state: "ready", rows: [row] }} />);
   expect(html).not.toContain("GMT");
   expect(html).toContain(`(${readAt(fetchedAt)}).`);
 });
@@ -34,7 +34,7 @@ test("every read time on the rankings boards uses one format, never the ISO form
   const html = [
     renderToStaticMarkup(<BoardValue row={board} metric="item-level" top={61} />),
     renderToStaticMarkup(<ArmoryCredit at={fetchedAt} />),
-    renderToStaticMarkup(<GuildBoards gear={{ state: "ready", rows: [guild] }} raids={null} region={null} />),
+    renderToStaticMarkup(<GuildBoards gear={{ state: "ready", rows: [guild] }} />),
   ];
   for (const h of html) {
     expect(h).toContain("Nov 23, 2026, 03:44 UTC");
@@ -49,10 +49,10 @@ test("the guild gear tooltip says what the average covers and when, in one sente
     region: "eu", slug: "invented-watch", name: "Invented Watch", faction: "Horde", rulesetId: 1, ruleset: "Normal",
     memberCount: 40, membersRead: 30, averageItemLevel: 52.4, level60: 12, fetchedAt: "2026-11-23T03:44:00.000Z",
   };
-  const html = renderToStaticMarkup(<GuildBoards gear={{ state: "ready", rows: [guild] }} raids={null} region={null} />);
+  const html = renderToStaticMarkup(<GuildBoards gear={{ state: "ready", rows: [guild] }} />);
   expect(html).toContain("Average item level 52.4 across the members the armory has read (Nov 23, 2026, 03:44 UTC).");
   expect(html).not.toContain("Average item level: ");
   expect(html).not.toContain("guild members read.");
-  const unread = renderToStaticMarkup(<GuildBoards gear={{ state: "ready", rows: [{ ...guild, fetchedAt: null as unknown as string }] }} raids={null} region={null} />);
+  const unread = renderToStaticMarkup(<GuildBoards gear={{ state: "ready", rows: [{ ...guild, fetchedAt: null as unknown as string }] }} />);
   expect(unread).toContain("Average item level 52.4 across the members the armory has read. Read time unrecorded.");
 });

@@ -1,9 +1,10 @@
 import { permanentRedirect } from "next/navigation";
-import { movedDirectoryHref } from "@/lib/armory-guilds";
+import { guildSearchHref } from "@/lib/armory-guilds";
 
-/** The guild directory moved to /guilds (308), its filters carried over. */
+/** The guild directory moved to the guilds section of /rankings (308); a name search is carried over. */
 export const dynamic = "force-dynamic";
 
 export default async function Page(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<never> {
-  permanentRedirect(movedDirectoryHref(await props.searchParams));
+  const q = (await props.searchParams).q;
+  permanentRedirect(guildSearchHref({ guild: Array.isArray(q) ? q[0] : q }));
 }

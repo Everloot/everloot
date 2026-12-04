@@ -57,7 +57,9 @@ The workflow then:
 1. checks that the tag matches the version in the TOC and that `CHANGELOG.md` has a section for it;
 2. runs the addon tests;
 3. rebuilds the zip with `scripts/package-addon.py` and fails if it differs from the committed one;
-4. creates the GitHub release with the zip and a `SHA256SUMS` file attached. The notes are the
+4. creates the GitHub release with the zip, a byte-identical copy named `Everloot-<version>-forever.zip` and a
+   `SHA256SUMS` file listing both. WowUp's GitHub installs pick the file by its `-forever` suffix; the site,
+   CurseForge and Wago use the unsuffixed zip. The notes are the
    changelog section followed by GitHub's generated list of pull requests since the previous
    `addon-v*` tag.
 5. uploads that same tested archive to CurseForge project `1762765`, for Forever `1.60.1`.
@@ -65,12 +67,24 @@ The workflow then:
    CurseForge app syncs only Release files by default (Beta and Alpha files reach only players who opt in). The exact
    changelog line `Release channel: Alpha` names the file "Everloot <version> Alpha" instead of "Everloot <version>".
    Nightlies stay on GitHub only. CurseForge approval may take time after upload.
+6. uploads the same archive to Wago Addons for Forever `1.60.1`, in the request shape of the BigWigs packager's
+   `upload_wago`. The `WAGO_API_TOKEN` repository secret authenticates it and the `WAGO_PROJECT_ID` repository
+   variable names the project. While either is empty, the job prints a warning and skips the upload; the release and
+   the CurseForge job are unaffected. Stability follows the changelog: `Release channel: Alpha` uploads as `alpha`,
+   `Release channel: Beta` as `beta`, anything else as `stable`. The first upload with the real token is still
+   unchecked against Wago's own developer documentation, so watch that run and the project's Versions page.
+   Once the project id exists, add `## X-Wago-ID: <id>` to `addon/Everloot.toc` in a release pull request (the
+   zip is rebuilt from the TOC, so do not add an empty field to an already packaged version).
+
+WowInterface has no automation yet. Its first listing is made by hand on wowinterface.com; after that, the BigWigs
+packager style of update needs `## X-WoWI-ID: <id>` in the TOC and a `WOWI_API_TOKEN` repository secret, and a
+`wowinterface` job like the Wago one. Until then, upload each tagged zip there by hand.
 
 Only the last job holds `contents: write`; the build and test job is read only. If a run fails,
 fix the cause, delete the tag (`git push --delete origin addon-v<version>` and `git tag -d`), and tag
-again. If only the CurseForge job fails, inspect the project's Files page before retrying:
+again. If only the CurseForge or Wago job fails, inspect that project's files page before retrying:
 an interrupted response can still mean the upload succeeded. Do not recreate an already published
-GitHub release or re-upload an existing CurseForge file. The upload command prints the file ID on success.
+GitHub release or re-upload an existing CurseForge or Wago file. The CurseForge upload prints the file ID on success.
 
 ## Release gates
 

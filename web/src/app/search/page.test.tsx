@@ -176,13 +176,16 @@ test("the tab row lists All, every group with its count opening its list, and Ch
   expect(tabs).toContain('href="/search?q=test%20of%20lore&amp;in=lore"');
   // Spaces never start a character name, so only the Guilds tab joins; a one-word name gets both.
   expect(tabs).not.toContain('href="/players?q=');
-  expect(tabs).toContain('href="/guilds?q=test%20of%20lore"');
+  expect(tabs).toContain('href="/rankings?guild=test%20of%20lore#guilds"');
   const thrall = (await render({ q: "thrall" })).match(/<nav aria-label="Result types"[\s\S]*?<\/nav>/)?.[0] ?? "";
   expect(thrall).toContain('href="/players?q=thrall"');
-  expect(thrall).toContain('href="/guilds?q=thrall"');
+  expect(thrall).toContain('href="/rankings?guild=thrall#guilds"');
+  // A guild name the Rankings search refuses (digits, a hyphen) gets no tab that would open an empty search.
+  const refused = (await render({ q: "ash-2" })).match(/<nav aria-label="Result types"[\s\S]*?<\/nav>/)?.[0] ?? "";
+  expect(refused).not.toContain("/rankings?guild=");
   // Their counts come with the rows the browser asks for, in the tab itself (the Characters tab had none beside "(2)").
   expect(thrall).toMatch(/href="\/players\?q=thrall"[^>]*>Characters<span data-tab-count="characters">/);
-  expect(thrall).toMatch(/href="\/guilds\?q=thrall"[^>]*>Guilds<span data-tab-count="guilds">/);
+  expect(thrall).toMatch(/href="\/rankings\?guild=thrall#guilds"[^>]*>Guilds<span data-tab-count="guilds">/);
   // The tabs take their own row under the field, and the group footer opens the list too.
   expect(html.indexOf('name="q"')).toBeLessThan(html.indexOf('aria-label="Result types"'));
   expect(html).toContain(">See all 6 quests</a>");

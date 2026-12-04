@@ -21,14 +21,18 @@ type NavSwitches = { guilds?: boolean; players?: boolean; profiles?: boolean; sa
 // The catalogue's groups live in data/tools.ts so the home page lists the same tools.
 export { TOOL_GROUPS };
 
-/** The catalogue's Lookup tools that are about money and gear, not people: they sit in Tools, ahead of the planners. */
+/** The catalogue's Lookup tools that are about money and gear, not people: Community leaves them out. Only the Auction
+ *  House sits in the Tools menu; Bag upgrades and Disenchanting are reached from it (and from item pages), and from
+ *  the /tools catalogue. */
 const MARKET_HREFS = ["/tools/auctions", "/tools/bags", "/tools/disenchanting"];
+const MENU_MARKET_HREFS = ["/tools/auctions"];
 
 /**
  * The top bar (docs/design/direction.md): Players and Guilds when their switches are on, then five menus and one link, in
  * order. Community (the people pages: Players and
  * Guilds when their switches are on, Rankings, the census and addons players run), Database (reference from the game
- * files and uploads), Tools (market tools, then planners), Guides (static reference), Chat, and Profile (the player's
+ * files and uploads, with the dungeon and raid list), Tools (the Auction House, then the planners: raid, talents,
+ * professions, Legacy perks), Guides (static reference: the guides, docs, lore and changes), Chat, and Profile (the player's
  * own pages, and the lists kept in this browser). The phone menu shows the same menus as groups. Only existing pages
  * are linked; hidden tools are left out.
  */
@@ -36,17 +40,17 @@ export function navItems({ guilds = false, players = false, savedBuilds = false,
   const groups = toolGroups(guilds);
   const catalogue = (title: ToolGroup) => groups.find((g) => g.title === title)?.links ?? [];
   const lookup = catalogue("Lookup");
-  const people = lookup.filter((link) => !MARKET_HREFS.includes(link.href) && link.href !== "/rankings" && link.href !== "/guilds");
+  const people = lookup.filter((link) => !MARKET_HREFS.includes(link.href) && link.href !== "/rankings" && link.href !== "/rankings#guilds");
   return [
     // Players and Guilds also stand in the bar itself (owner, 11/25): the character and guild pages are what most
     // visitors look for. Community still lists them, so the phone menu keeps them in its Community group.
     ...(players ? [{ label: "Players", href: "/players" }] : []),
-    ...(guilds ? [{ label: "Guilds", href: "/guilds" }] : []),
+    ...(guilds ? [{ label: "Guilds", href: "/rankings#guilds" }] : []),
     {
       label: "Community",
       links: [
         ...(players ? [{ label: "Players", href: "/players" }] : []),
-        ...(guilds ? [{ label: "Guilds", href: "/guilds" }] : []),
+        ...(guilds ? [{ label: "Guilds", href: "/rankings#guilds" }] : []),
         { label: "Rankings", href: "/rankings" },
         ...people,
       ],
@@ -60,17 +64,18 @@ export function navItems({ guilds = false, players = false, savedBuilds = false,
         { label: "Quests", href: "/database/quests" },
         { label: "Zones", href: "/database/zones" },
         { label: "Spells", href: "/database/spells" },
+        // The dungeon and raid list is a database list (boss pages, loot), so it sits here and not in Guides.
+        { label: "Dungeons and raids", href: "/database/instances" },
         { label: "World map", href: "/map" },
       ],
     },
-    { label: "Tools", links: [...lookup.filter((link) => MARKET_HREFS.includes(link.href)), ...catalogue("Tools"), { label: "All tools", href: "/tools" }] },
+    { label: "Tools", links: [...lookup.filter((link) => MENU_MARKET_HREFS.includes(link.href)), ...catalogue("Tools"), { label: "All tools", href: "/tools" }] },
     // Guides lists the guides that exist today. The class guides list joins once a guide is reviewed (lib/guides.ts
     // publishedGuides), so the menu never opens on an empty list.
     {
       label: "Guides",
       links: [
         ...(reviewedGuides ? [{ label: "All guides", href: "/guides" }] : []),
-        { label: "Dungeons and raids", href: "/database/instances" },
         { label: "Addon directory guide", href: "/docs/guides/addon-directory" },
         { label: "Write a wiki page", href: "/docs/guides/wiki" },
         ...catalogue("Guides"),
@@ -95,10 +100,12 @@ const isCurrent = (path: string, href: string) => path === href || path.startsWi
 
 /** Where the page sits in the bar: the longest matching link and its item, so /tools/gold-ledger is Profile's Gold
  *  ledger, not the Tools menu's "All tools". Every switch counts as on, so a page behind one still marks its item.
- *  A /database page is Database's even where another menu also links it (Guides' "Dungeons and raids"). The changes
+ *  A /database page is Database's even where another menu also links it. The changes
  *  (Blizzard's posts) are linked from Guides to be found, but are no guide: no item is marked on them. */
 function currentPlace(path: string): { label: string; href: string } | undefined {
   if (isCurrent(path, "/changes")) return undefined;
+  // The guild pages under /guilds belong to Guilds, whose home is a section of /rankings.
+  if (isCurrent(path, "/guilds")) path = "/rankings#guilds";
   let best: { label: string; href: string } | undefined;
   for (const item of navItems({ guilds: true, players: true, profiles: true, savedBuilds: true, reviewedGuides: true })) {
     if (item.label !== "Database" && isCurrent(path, "/database")) continue;

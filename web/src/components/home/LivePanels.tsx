@@ -54,13 +54,16 @@ export function NewestPanel({ facts, id = "live-newest", title = "Newly confirme
   );
 }
 
+/** The panel's counting rule, which differs from the Rankings board's (docs/PROGRESSION.md). */
+export const LADDER_RULE = "A kill counts when two members' addons report it; the Rankings board counts linked characters instead.";
+
 function LadderPanel({ ladder }: { ladder: HomeLadder | null }) {
   return (
     <Panel
       id="live-ladder"
       title="Guild ladder"
-      note={ladder?.instance ? <>{ladder.instance.name}: bosses killed, then who got there first.</> : "Built from boss kills that two members' addons report."}
-      action={<Link href="/guilds" prefetch={false} className={link}>Full ladder →</Link>}
+      note={<>{ladder?.instance ? `${ladder.instance.name}: bosses killed, then who got there first. ` : ""}{LADDER_RULE}</>}
+      action={<Link href="/rankings#guilds" prefetch={false} className={link}>Guild rankings →</Link>}
     >
       {ladder === null ? <Unread what="The guild ladder" /> : !ladder.instance ? <p className="text-cell text-fg-2">{ladder.raidsOpen ? LADDER_START_LINE : LADDER_LINE}</p> : (
         <>

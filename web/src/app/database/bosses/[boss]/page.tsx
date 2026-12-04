@@ -5,6 +5,8 @@ import { GAME_DATA_CREDIT } from "@everloot/protocol";
 import { npcLootTable } from "@kb/loot-tables";
 import { CLIENT_LABEL } from "@kb/edges";
 import EntityLink from "@/components/EntityLink";
+import EntityComments from "@/components/comments/EntityComments";
+import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
 import { AgreementMeter, Badge, DataTable, Disclosure, Tabs, type Column, type Fact, type TabItem } from "@/components/ui";
 import { bossEntries, bossEntry, bossHref, type BossEntry } from "@/lib/bosses";
 import { trailFor } from "@/lib/breadcrumbs";
@@ -131,6 +133,7 @@ export default async function BossPage(props: Props) {
       : boss.row.reported ? `Not confirmed yet: ${boss.row.reported} of 3 installs reported it.`
       : "No install has reported this boss yet.",
     boss.filesName ? `${CLIENT_LABEL}: the name and order are read from the game files.` : "The name is the one 3 installs agree on.",
+    ...(reported?.tiedBy === "timing" ? ["Creature confirmed by loot timing: it is on this encounter's candidate list, and 3 installs looted it within two minutes of their own kill."] : []),
   ];
 
   type Other = BossEntry;
@@ -152,7 +155,7 @@ export default async function BossPage(props: Props) {
       {next && <Link href={bossHref(next.id, next.row.name)} rel="next" className={LINK}>{next.name} →</Link>}
     </nav>
   );
-  const noCreature = "Not reported yet: no creature is tied to this boss. Its loot shows once 3 installs report which creature they fought in the encounter.";
+  const noCreature = "Not reported yet: no creature is tied to this boss. Its loot shows once 3 installs loot a creature on this encounter's candidate list within two minutes of their kill.";
 
   const lootTab: TabItem = {
       id: "loot", label: "Loot",
@@ -219,12 +222,14 @@ export default async function BossPage(props: Props) {
         <div className="space-y-6">
           <Disclosure as="h2" summary="How this is counted">
             <p>The name, the instance and the order are the game files&apos; encounter list (DungeonEncounter), unconfirmed until 3 installs report the boss. The files of this build carry no encounter journal, so no abilities are listed.</p>
-            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together, and the creature is the one 3 installs tie to the encounter.</p>
+            <p>Kills and the creature: a boss is confirmed once 3 installs report its encounter ending; kills count every install&apos;s kills together. When 3 installs report which creature the encounter lists, that creature is used. Otherwise an install&apos;s kill counts for a creature only when it is on the encounter&apos;s candidate list (kept in the repository, each entry with its source) and is the first creature on that list the install loots inside the instance, with items, within two minutes of its own kill; 3 installs must agree, and no install may have a creature report for the encounter still pending.</p>
             <p>Loot: the loot table of that creature, the same rows its NPC page shows. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
           </Disclosure>
           <Tabs label={`${title}: sections`} tabs={tabs} />
         </div>
       }
+      screenshots={<EntityScreenshots type="boss" id={boss.id} name={title} />}
+      comments={<EntityComments type="boss" id={boss.id} />}
       openData={{ report: { type: "Boss", id: boss.id, path }, text: [`${title} (boss ${boss.id})`, ...summary, `Source: https://everloot.app${path}`].join("\n") }}
       credit={<p className="mt-3 text-meta text-muted">{GAME_DATA_CREDIT}</p>}
     />
