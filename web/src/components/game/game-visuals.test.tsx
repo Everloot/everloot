@@ -327,12 +327,14 @@ test("map: the continent picture and zone pictures; held-back zones only with sp
   expect(kalimdor).not.toMatch(/Map pictures/);
 });
 
-test("lore archive: Scarlet Monastery's loading screen stays uncropped beside the categories", async () => {
+test("lore archive: Scarlet Monastery's loading screen appears in the search hero", async () => {
   vi.stubEnv("KB_SNAPSHOT_PATH", await buildLoreRelease());
   vi.stubEnv("NEXT_PUBLIC_GAME_ASSETS_URL", BASE);
   vi.stubGlobal("fetch", bucket());
   const html = await render(() => LorePage());
-  expect(html).toMatch(/<img[^>]*loading\/9189\.webp[^>]*class="h-auto w-full rounded-card"/);
+  const hero = html.slice(html.indexOf("data-card"), html.indexOf('aria-labelledby="browse-categories"'));
+  expect(hero).toMatch(/<img[^>]*loading\/9189\.webp/);
+  expect(hero).toContain('name="q"');
   expect(html).toMatch(/<h1[^>]*>Lore archive<\/h1>/);
   expect(html).not.toContain("data-page-banner");
   expect(html).toContain('aria-labelledby="browse-categories"');

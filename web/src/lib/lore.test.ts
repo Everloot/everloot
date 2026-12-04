@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { buildLoreRelease } from "@/test/lore-release";
 import { spyOnQueries } from "@/test/release-queries";
-import { firstSentence, isIndexable, loreSlug, parseLoreSlug, renderBody, slugify } from "./lore";
+import { firstSentence, isIndexable, loreSlug, openingSentence, parseLoreSlug, renderBody, slugify } from "./lore";
 
 describe("slugify", () => {
   test("lowercases and joins letter and digit runs with hyphens", () => {
@@ -68,6 +68,13 @@ describe("renderBody", () => {
   test("never emits empty blocks", () => {
     expect(renderBody("\n\n  \n\nOnly.\n\n\n")).toEqual([{ type: "p", text: "Only." }]);
   });
+});
+
+test("openingSentence skips a list and returns the complete first sentence", () => {
+  const sentence = `The road ${"winds through the woods and ".repeat(8)}ends at the shore.`;
+  expect(openingSentence(`* A note.\n\n${sentence} The next sentence starts here.`)).toBe(sentence);
+  expect(openingSentence("Where did it lead? Nobody knows.")).toBe("Where did it lead?");
+  expect(openingSentence("An unfinished opening...")).toBe("");
 });
 
 describe("firstSentence", () => {

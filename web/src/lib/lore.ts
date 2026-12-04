@@ -426,17 +426,22 @@ export async function facetValues(type: LoreType): Promise<Record<FacetKey, stri
  */
 export const START_HERE = ["481380", "360548", "353113", "19317", "397389", "144560", "490354", "201569"] as const;
 
-export interface LoreLink { extId: string; name: string; sentence: string }
+export interface LoreLink { extId: string; name: string }
+
+const sentenceSegmenter = new Intl.Segmenter("en", { granularity: "sentence" });
 
 /** The first sentence of the first paragraph, past hatnotes and quotes set as lists; "" when there is none. */
 export function openingSentence(body: string): string {
   const first = renderBody(body).find((b) => b.type === "p");
-  return first ? firstSentence(first.text) : "";
+  if (!first) return "";
+  const text = first.text.replace(/\s+/g, " ").trim();
+  const sentence = sentenceSegmenter.segment(text)[Symbol.iterator]().next().value?.segment.trim() ?? "";
+  return /(?<![.\u2026])[.!?]["\u201d\u2019')\]]*$/.test(sentence) ? sentence : "";
 }
 
 const START = new WeakMap<object, LoreLink[]>();
 
-/** The "Start here" pages this release has, in list order, each with its own opening sentence. */
+/** The "Start here" pages this release has, in list order. */
 export async function startHere(): Promise<LoreLink[] | Unavailable> {
   const release = await getRelease();
   if (!release) return UNAVAILABLE;
@@ -446,7 +451,7 @@ export async function startHere(): Promise<LoreLink[] | Unavailable> {
   for (const extId of START_HERE) {
     const page = await loreByExtId(extId);
     if (!page || page === UNAVAILABLE || page.body.includes("REDIRECT")) continue;
-    out.push({ extId: page.extId, name: page.name, sentence: openingSentence(page.body) });
+    out.push({ extId: page.extId, name: page.name });
   }
   START.set(release.db, out);
   return out;
