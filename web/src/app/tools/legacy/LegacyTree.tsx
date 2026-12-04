@@ -60,7 +60,7 @@ export default function LegacyTree({ tree, art, planner, purchases, onChange }: 
                 const end = [x * 100 + 50, y * 100 + 50];
                 return <polyline key={`${node.id}-${prereq.nodeId}`} points={[start, middle, end].map((p) => p.join(",")).join(" ")}
                   markerMid={`url(#${arrowId})`} fill="none" vectorEffect="non-scaling-stroke"
-                  strokeDasharray={prereq.rule === "all" ? undefined : "3 3"} className="stroke-muted" />;
+                  strokeDasharray={prereq.rule === null ? "3 3" : undefined} className="stroke-muted" />;
               }))}
             </svg>
             {tiles.map(({ node, x, y, bought, entry, limit }) => {
@@ -120,7 +120,7 @@ function PerkDetails({ id, active, art, tree, purchases, planner, onChange, onCh
         <div className="flex shrink-0 items-center gap-1" role="group" aria-label={`Ranks for ${name}`}>
           <button type="button" className={rankButton} aria-label={`Remove rank from ${name}`} aria-describedby={detailsId} disabled={remaining === null}
             onClick={() => { if (remaining) onChange(remaining); }}>−</button>
-          <span aria-live="polite" className="min-w-8 text-center font-mono text-xs tabular-nums text-fg-2">{bought.length}/{limit ?? "?"}</span>
+          <span className="min-w-8 text-center font-mono text-xs tabular-nums text-fg-2">{bought.length}/{limit ?? "?"}</span>
           <button type="button" className={rankButton} aria-label={`Add rank to ${name}`} aria-describedby={detailsId} disabled={"reason" in next}
             onClick={() => { if ("purchase" in next) onChange([...purchases, next.purchase]); }}>+</button>
         </div>
@@ -137,7 +137,7 @@ function PerkDetails({ id, active, art, tree, purchases, planner, onChange, onCh
           {tips.some((tip) => tip.partial) && <p className="text-xs text-muted">Some values are unresolved.</p>}
           <p className="text-xs text-muted">{tips[0]?.label}</p>
         </div>
-      ) : <p className="text-meta text-muted">Effect text unavailable.</p>}
+      ) : null}
       <div id={detailsId} className="space-y-1 text-xs text-muted">
         {"reason" in next && next.reason !== "Maximum ranks reached." && <p>{next.reason}</p>}
         {bought.length > 0 && remaining === null && <p>Remove dependent ranks first.</p>}

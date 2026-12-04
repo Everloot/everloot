@@ -86,7 +86,7 @@ export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCat
   }
 
   return (
-    <section aria-labelledby="legacy-planner" className="space-y-6">
+    <div className="space-y-6">
       <Card as="section" aria-labelledby="legacy-planner" padding="sm">
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
           <div className="min-w-0 space-y-2">
@@ -149,6 +149,6 @@ export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCat
           ))}
         </div>
       </div>
-    </section>
+    </div>
   );
 }
