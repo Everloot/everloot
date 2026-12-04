@@ -220,6 +220,7 @@ const SHOWS_ART = new Set([
   // The one-time repair of armory rows stored without item levels: the same number, written to a SQL file the owner
   // reviews; no name, icon or tooltip.
   "web/scripts/repair-armory-item-levels.ts",
+  "web/src/app/tools/legacy/perk-art.ts",
 ]);
 
 test("nothing outside the pages that show the art can read the asset URL or the manifest modules", () => {

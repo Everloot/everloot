@@ -37,14 +37,21 @@ const click = (label: string) => act(async () => button(label).click());
 
 test("edits ranks, explains stored blockers, and restores a saved plan after reset", async () => {
   await render();
+  await click("Dedicated Study");
   expect(button("Add rank to Dedicated Study").disabled).toBe(true);
   expect(text()).toContain("Requires Bartering.");
+  await click("Bartering");
   expect(button("Add rank to Bartering").disabled).toBe(false);
   await click("Add rank to Bartering");
   expect(text()).toContain("Estimated gate spend 0/5 before first rank (below gate).");
+  await click("Dedicated Study");
   await click("Add rank to Dedicated Study");
+  await click("Bartering");
   expect(button("Remove rank from Bartering").disabled).toBe(true);
   expect(text()).toContain("2 ranks planned");
+  const budget = container.querySelector('[role="meter"]')!;
+  expect(budget.getAttribute("aria-valuenow")).toBe("2");
+  expect(budget.getAttribute("aria-valuemax")).toBe("16");
   await click("Save on this device");
   await click("Reset plan");
   expect(text()).toContain("0 ranks planned");
@@ -64,8 +71,9 @@ test("opens a share link in purchase order and exposes a manual link when clipbo
   expect(text()).toContain("3 ranks planned");
   expect(text()).toContain("Loaded the linked plan.");
 
-  const copy = container.querySelector<HTMLButtonElement>("button:has([data-copy-labels])")!;
-  await act(async () => copy.click());
+  const copyLabel = container.querySelector<HTMLElement>("button [data-copy-labels] span:not([aria-hidden])")!;
+  expect(copyLabel.textContent).toBe("Copy link");
+  await act(async () => copyLabel.closest("button")!.click());
   const link = container.querySelector<HTMLInputElement>('input[aria-label="Plan link"]')!;
   expect(new URL(link.value).hash).toBe(`#legacy=${code}`);
 
@@ -78,4 +86,20 @@ test("opens a share link in purchase order and exposes a manual link when clipbo
   });
   expect(text()).toContain("This linked Legacy plan is damaged or uses an unsupported format.");
   expect(text()).toContain("0 ranks planned");
+});
+
+test("uses spell art when it is available for the selected perk", async () => {
+  const entry = LEGACY_PERKS.trees[0]!.nodes.find((node) => node.id === 110289)!.entries[0]!;
+  const art = {
+    [entry.id]: {
+      name: entry.name!,
+      text: "Example effect supplied by the spell store.",
+      icon: "https://example.test/icon.webp",
+      partial: false,
+      label: LEGACY_PERKS.label,
+    },
+  };
+  await act(async () => root.render(<LegacyPlanner catalog={LEGACY_PERKS} art={art} />));
+  expect(button(entry.name!).querySelector("img")?.getAttribute("src")).toBe(art[entry.id].icon);
+  expect(text()).toContain(art[entry.id].text);
 });
