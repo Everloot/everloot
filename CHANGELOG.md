@@ -15,11 +15,16 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: a gathering-for-gold cheat sheet at /guides/gathering-for-gold links each gathering page, lists every herb with the selected auction house's current prices, and gives the auction cut. It stays a draft, out of search and unlinked, until it is reviewed.
+- Site: the dungeon and raid list opens with the three raids of December 9, linking Onyxia's Lair and naming the Barrow Deeps and Hyjal Summit until the raid build adds their pages, and the raid buff planner links the raid list.
 
 - Site: Guild profiles put the roster up front, show featured Gear, PvE, and PvP members, and offer roster charts, tables, and banner presets.
 - Site: Armory progression shows illustrated dungeon and raid cards with boss checklists and recorded kill dates.
 - Site: Armory profiles show official character renders, dungeon and raid progress, dated leaderboard movement, and Completionist tracking for quests, reputations, achievements, collections, and Onyxia attunement.
 - Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
+- Docs: `docs/PROCESS.md` describes how work enters the project, the gates that need the owner, and the weekly release slot; `docs/labels.md` maps every label; the feature form asks for the player job, evidence and the smallest usable version; `ROADMAP.md` matches what is live.
+- Site: item pages say which game build first carried an item (for items new since build 71091) and list what later builds changed about it.
+- Site: armory gear cards show Blizzard's item level, armor, stats, Equip lines and set.
 
 - Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
 - Site: recipe shopping plans show the auction break-even price for the chosen route and flag listed prices below it.
@@ -58,6 +63,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a character page opens on the verdict: a facts strip (item level, Gear Score, honorable kills, achievements, quests, read age), rank badges with their region and ruleset, spec cards and profession bars above the gear; an empty dungeons-and-raids section is one line.
 - Site: NPC pages read like a database entry: level, rank badge, type, reaction and zone link under the name; tabs in order Drops, Sells, Starts, Ends, Boss, Map with empty ones left out; drop and goods items in their quality colour, and the drops table sorts by item, count or rate. The NPC list shows ranks as badges and links zones.
 - Site: quest pages show the side in its faction colour, the type (group, dungeon, raid) and category in the header, Start and End NPCs, rewards with icons in their quality colour, and the quest chain as a row of steps with this quest marked.
+- Site: Players shows each character's last login and links its guild's own page, and boss pages take comments and screenshots behind the same switches, once the owner applies `20261126100000_directory_login_boss_pages.sql`; until then Players reads as before.
 - Site: item tooltips show "This Item Begins a Quest", link Use and Equip lines to the spell page on the item page, and sum up players' reported numbers in one line with each number's installs, build and date behind it.
 - Site: Players is a directory to browse characters: class, race, faction, level, region, ruleset and guild filters in the address, sortable headers, 25/50/100 rows, names in class colour, guild links to that guild's members, and before a search the latest reads and the best item level of each class.
 - Site: the database lists work as one system: each row starts with the entity's icon and its name in its colour (item quality, a faction's side, a quest's side, a set's classes), columns run name, numbers, where, status, id, a Rows choice of 25, 50 or 100 sits beside the pager (?per=), more columns sort in the URL, the spell list filters by class, game-file lists lead with the unconfirmed mark, and the dungeon list folds into one line per row on a phone.
@@ -143,6 +149,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Docs: document wiki name fallbacks and labelled partial stat reports.
 - Site: keep local boss-kill history out of public upload batches.
 - Docs: explain how to regenerate Collection instance data and its agreement snapshot.
+- Docs: tagged addon releases also upload to Wago Addons once its token and project id are set, and attach a byte-identical `Everloot-<version>-forever.zip` for WowUp; RELEASING.md adds the manual WowInterface step, and the CurseForge description leads with tooltip prices, the Armory and the profession planner, says how to check Everloot's claims and drops the removed Disenchanting tab.
 - Site: search engines and AI assistants now find more of the site: spell pages that create, cost or teach
   something or sit in a talent tree, each zone's coverage page once players have confirmed something there, the
   class chooser once it is reviewed, and the lore pages about an NPC, item or quest players have named in WoW:
@@ -332,6 +339,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Web profession pages plan an individual recipe, and Desktop Market explains how to verify its price file in WoW.
 - Site: auction and recipe links keep the chosen market. Compare Blackwater prices, value a bag or bank, filter dungeons by level, and save or share a Legacy plan.
 - Site: a news post can be merged ahead of its date. It stays hidden like a draft until 16:30 UTC on its `published` day (9:30 AM in Arizona), then appears on /news, the feed and the sitemap with no deploy.
+- Site: Rankings opens on every character board as a card with its top three, and each board pages its top 100 with rank badges, shared ranks for ties, and class-coloured names.
+- Site: dungeon and raid bosses show their loot. Once 3 installs loot a boss's creature within two minutes of their kill, the boss and instance pages show that creature's loot, and the creature's NPC page links back to the boss.
 
 ### Changed
 
@@ -651,6 +660,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - MCP: Price answers identify their auction house, with an unknown faction when only the realm is recorded.
 - Site: the loot observations table sorts frequency by its 95% Wilson lower bound while still showing the observed share.
 - Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
+- Site: /changes lists a WoW: Forever build once when the beta product serves a version WoW: Forever already had, and "Latest build" stays on the newest version instead of the repeat.
+- Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.

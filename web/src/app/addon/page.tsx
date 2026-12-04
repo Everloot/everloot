@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { trailFor } from "@/lib/breadcrumbs";
 import { pageMetadata } from "@/lib/seo";
-import { ADDON_LIVE_VERIFIED, latestAddonRelease } from "@/lib/addon-release";
+import { ADDON_LIVE_VERIFIED, latestAddonRelease, RELEASE_SUMMARY } from "@/lib/addon-release";
 import { addonReleaseFor, fetchReleases, fileSize, newestDesktopRelease, RELEASES_PAGE, servedFile } from "@/lib/everloot-releases";
 import { showcaseOn } from "@/lib/character-showcase";
 import { guildsOn } from "@/lib/guild-switch";
@@ -139,7 +139,7 @@ export default async function AddonPage() {
                     the count of records saved. The <Link href="#desktop" className={link}>Desktop App</Link> can send observations automatically.
                   </p>
                 </div>
-                <p className="text-sm text-fg-2">This release opens Collection on an overview of every area, charts your gold per day, and adds a Ranks and trainers screen and a crafting cost breakdown. The Disenchanting tab is removed: item tooltips now compare disenchanting with selling.</p>
+                {RELEASE_SUMMARY.version === addon.version && <p className="text-sm text-fg-2">{RELEASE_SUMMARY.text}</p>}
                 {served && (
                   <Disclosure summary="SHA-256 checksum">
                     <ul className="text-sm"><Checksum name={zipName} sha256={served.sha256} /></ul>

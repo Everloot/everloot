@@ -37,3 +37,9 @@ test("the planner's banner is the short one, so the planner starts above the fol
   expect(banner).toContain("data-banner-short");
   expect(banner).not.toContain("min-h-64");
 });
+
+test("the planner links the raid list, where the raids' entrances and bosses are", async () => {
+  const { default: RaidView } = await import("./RaidView");
+  const html = renderToStaticMarkup(await RaidView());
+  expect(html).toContain('href="/database/instances?type=raid"');
+});

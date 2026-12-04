@@ -108,7 +108,7 @@ export function placedEntrances(data: Pick<WorldMapData, "zones" | "entrances">,
   const zones = zoneTable(data);
   const asOf = seen.asOf ?? new Date();
   const confirmed = confirmedEntrances(seen.instances?.entrances ?? [], asOf, RECHECK_SCOPES);
-  const bosses = instanceBosses(seen.instances?.encounters ?? [], asOf, RECHECK_SCOPES, seen.instances?.entrances ?? []);
+  const bosses = instanceBosses(seen.instances?.encounters ?? [], asOf, RECHECK_SCOPES, seen.instances?.entrances ?? [], seen.instances?.timingTies);
   const out: PlacedEntrance[] = [];
   const placed = new Set<number>();
   for (const pin of placeEntrances(data)) {

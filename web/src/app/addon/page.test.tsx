@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import nextConfig from "../../../next.config.js";
-import { latestAddonRelease } from "@/lib/addon-release";
+import { latestAddonRelease, RELEASE_SUMMARY } from "@/lib/addon-release";
 import { servedFile } from "@/lib/everloot-releases";
 
 const release = vi.hoisted(() => ({ liveVerified: undefined as boolean | undefined }));
@@ -91,10 +91,10 @@ test.each([
   },
 );
 
-test("the release paragraph describes this release: the Disenchanting tab is gone and its estimate is in the tooltip", async () => {
+test("the release paragraph is shown only beside the zip it describes", async () => {
   const text = visible(await render(() => Promise.resolve(Response.json(releases))));
-  expect(text).not.toContain("talent and raid plan imports");
-  expect(text).toContain("The Disenchanting tab is removed: item tooltips now compare disenchanting with selling.");
+  expect(text).not.toContain("The Disenchanting tab is removed");
+  expect(text.includes(RELEASE_SUMMARY.text)).toBe(RELEASE_SUMMARY.version === addon.version);
 });
 
 test.each([

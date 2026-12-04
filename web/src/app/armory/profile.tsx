@@ -51,8 +51,9 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
   const slot = (key: string, mirror: boolean) => {
     const item = equipped.get(key);
     const known = item ? tips.get(item.itemId) : undefined;
-    const unknown = item && !known && unknownIds?.has(item.itemId) ? armoryOnlyTip(item, key, unknownIcon) : undefined;
-    const tip = known ?? unknown;
+    // Unknown to the files: no database page to link, even when Blizzard's lines give it a card.
+    const filesUnknown = Boolean(item && unknownIds?.has(item.itemId));
+    const tip = known ?? (item && filesUnknown ? armoryOnlyTip(item, key, unknownIcon) : undefined);
     const src = tip?.icon ?? unknownIcon;
     const icon = item && src
       ? <GameIcon src={src} size={ICON} quality={qualityName(item.quality) ?? qualityName(tip?.quality)} />
@@ -67,13 +68,13 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
             ? <span className="font-mono tabular-nums text-fg-2 underline decoration-dotted underline-offset-4" title="Item level from the game files" aria-label={`Item level ${item.level}, from the game files`}>{item.level}</span>
             : <span className="font-mono tabular-nums text-fg-2" aria-label={`Item level ${item.level}`}>{item.level}</span>)}
         </span>
-        {item ? <span className={`block text-cell [overflow-wrap:anywhere] ${quality(item.quality)} ${unknown ? "" : "underline decoration-edge underline-offset-4 group-hover:decoration-fg"}`}>{item.name}</span>
+        {item ? <span className={`block text-cell [overflow-wrap:anywhere] ${quality(item.quality)} ${filesUnknown ? "" : "underline decoration-edge underline-offset-4 group-hover:decoration-fg"}`}>{item.name}</span>
           : <span className="block text-cell text-muted">Not equipped</span>}
       </span>
     </>;
     return <li key={key} data-equipment-slot={key} className="min-w-0 rounded-control border border-line bg-panel">
       {item
-        ? <ItemTip tip={tip} icon={null} className="block">{unknown
+        ? <ItemTip tip={tip} icon={null} className="block">{filesUnknown
           ? <span tabIndex={0} className={row}>{content}</span>
           : <Link href={`/database/items/${item.itemId}`} className={`group ${row}`}>{content}</Link>}
         </ItemTip>

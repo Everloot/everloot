@@ -38,6 +38,14 @@ test("a build of WoW Forever's own product (wowf) is a WoW: Forever build", () =
   expect(buildTimeline([], [build])).toMatchObject([{ id: "build:wowf:eee", type: "build", game: "forever", title: "WoW: Forever build 1.60.1.70630" }]);
 });
 
+test("a Forever version served again under the beta product stays one build, dated when first seen", () => {
+  const wowf = { key: "wowf:aaa", product: "wowf", buildId: 71091, version: "1.60.1.71091", firstSeen: "2026-11-24T17:29:28.157Z" };
+  const newer = { key: "wowf:bbb", product: "wowf", buildId: 71139, version: "1.60.1.71139", firstSeen: "2026-11-25T20:06:51.120Z" };
+  const beta = { key: "wow_classic_beta:ccc", product: "wow_classic_beta", buildId: 71091, version: "1.60.1.71091", firstSeen: "2026-12-01T03:02:14.479Z" };
+  const builds = buildTimeline([], [beta, wowf, newer]);
+  expect(builds.map((b) => b.id)).toEqual(["build:wowf:bbb", "build:wowf:aaa"]);
+});
+
 test("filters: blue posts, hotfixes, builds, and a game", () => {
   expect(filterTimeline(timeline, "builds").every((e) => e.type === "build")).toBe(true);
   expect(filterTimeline(timeline, "builds")).toHaveLength(3);

@@ -265,7 +265,7 @@ export function instanceRows(
     if (r.raid === null && e.instanceType) r.raid = e.instanceType === "raid";
     r.confirmed.push({ ...at, installs: e.reporters, lastSeen: e.lastSeen });
   }
-  for (const [id, list] of instanceBosses(facts.encounters, asOf, RECHECK_SCOPES, facts.entrances)) row(id).bosses = list;
+  for (const [id, list] of instanceBosses(facts.encounters, asOf, RECHECK_SCOPES, facts.entrances, facts.timingTies)) row(id).bosses = list;
   // A count joins a row the files or 3 installs already give; it never adds an instance of its own.
   for (const [id, counts] of reportedBosses(facts.encounters, RECHECK_SCOPES, facts.entrances)) {
     const r = out.get(id);
@@ -303,7 +303,9 @@ export async function loadInstanceFactsStoredFirst(): Promise<StoredInstanceFact
 
 async function aggregateInstanceFacts(): Promise<StoredInstanceFacts | null> {
   const facts = await loadInstanceFacts().catch(() => null);
-  return facts && !facts.unreachable ? { dataAsOf: facts.dataAsOf, instances: { entrances: facts.entrances, encounters: facts.encounters } } : null;
+  if (!facts || facts.unreachable) return null;
+  const { entrances, encounters, timingTies } = facts;
+  return { dataAsOf: facts.dataAsOf, instances: { entrances, encounters, ...(timingTies ? { timingTies } : {}) } };
 }
 
 /**

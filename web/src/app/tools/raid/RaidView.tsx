@@ -1,4 +1,5 @@
 import AdSlot from "@/components/AdSlot";
+import Link from "@/components/Link";
 import JsonLd from "@/components/JsonLd";
 import { Container, Disclosure, PageHeader, SectionHeading } from "@/components/ui";
 import { BANNER_CAPTION } from "@/components/ui/Banner";
@@ -44,6 +45,7 @@ export default async function RaidView({ initialCode, classContext }: { initialC
         banner={banner && assets ? { image: <BannerArt art={banner} eager />, short: true } : undefined}
       />
       <Container>
+        <p className="mb-4 text-sm text-fg-2">For the raids themselves, entrances and bosses, see <Link prefetch={false} href="/database/instances?type=raid" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">the raid list</Link>.</p>
         <RaidBuilder art={art} initialCode={initialCode} classContext={classContext} />
         <AdSlot slot="belowTool" />
 

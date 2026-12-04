@@ -110,8 +110,8 @@ one is not recorded here.
 | `EVERLOOT_ARMORY` | `web/src/lib/armory.ts` | The armory pages from Blizzard data | Switch |
 | `EVERLOOT_ARMORY_LOOKUP` | `web/src/lib/armory-lookup.ts` | `1` lets /search look up a full name nobody stored in Blizzard's character API (needs `EVERLOOT_ARMORY=1`, the BNET client and `20261117150000_armory_lookup.sql` applied) | Switch, off by default |
 | `EVERLOOT_GUIDE_SUBMISSIONS` | `web/src/lib/guide-submissions.ts` | Guide submissions from signed-in players; needs `EVERLOOT_PROFILES` | Switch |
-| `EVERLOOT_SCREENSHOTS` | `web/src/lib/screenshots.ts` | `1` turns on player screenshots on item, quest, NPC, spell, zone and instance pages and the moderation page `/ops/screenshots`; needs `EVERLOOT_PROFILES`, `20261125140000_entity_screenshots.sql` applied and the Worker's `SCREENSHOTS` (R2) and `IMAGES` (Cloudflare Images) bindings (docs/2026-11-25-screenshots-activation.md) | Switch, off by default |
-| `EVERLOOT_COMMENTS` | `web/src/lib/comments.ts` | `1` turns on comments on item, quest, NPC, spell, zone and instance pages and the moderation page `/ops/comments`; needs `EVERLOOT_PROFILES` and `20261125130000_entity_comments.sql` applied (docs/2026-11-25-comments-activation.md) | Switch, off by default |
+| `EVERLOOT_SCREENSHOTS` | `web/src/lib/screenshots.ts` | `1` turns on player screenshots on item, quest, NPC, spell, zone, instance and boss pages and the moderation page `/ops/screenshots`; needs `EVERLOOT_PROFILES`, `20261125140000_entity_screenshots.sql` and then `20261126100000_directory_login_boss_pages.sql` applied and the Worker's `SCREENSHOTS` (R2) and `IMAGES` (Cloudflare Images) bindings (docs/2026-11-25-screenshots-activation.md) | Switch, off by default |
+| `EVERLOOT_COMMENTS` | `web/src/lib/comments.ts` | `1` turns on comments on item, quest, NPC, spell, zone, instance and boss pages and the moderation page `/ops/comments`; needs `EVERLOOT_PROFILES`, `20261125130000_entity_comments.sql` and then `20261126100000_directory_login_boss_pages.sql` applied (docs/2026-11-25-comments-activation.md) | Switch, off by default |
 | `EVERLOOT_PLAYER_PAGES_INDEX` | `web/src/lib/player-pages.ts` | Character pages drop `noindex` | Switch |
 | `EVERLOOT_GUILDS_INDEX` | `web/src/lib/guild-switch.ts` | Guild pages drop `noindex` | Switch |
 | `EVERLOOT_SHOWCASE_BUILDS` | `web/src/lib/character-showcase.ts` | A showcase label links a saved build; needs the showcase and saved builds | Switch |
@@ -164,6 +164,7 @@ the Worker. The browser bundle keeps the `NEXT_PUBLIC_*` values.
 | `BUILD_WATCH_TOKEN` | `build-watch.yml`, `changes.yml`, `ecosystem.yml`, `spot-check.yml` | Opens data pull requests with a token whose pushes start checks; falls back to the workflow's own token | No |
 | `ANSWER_EVAL_KEY` | `.github/workflows/build-watch.yml` | The answer evaluation's model provider key | With `ANSWER_EVAL_MODEL` |
 | `CF_API_KEY` | `.github/workflows/release.yml`, `scripts/upload-curseforge.py` | Uploads the tested addon archive to CurseForge | For releases |
+| `WAGO_API_TOKEN` | `.github/workflows/release.yml`, `scripts/upload-wago.py` | Uploads the tested addon archive to Wago Addons; the Wago job is skipped with a warning while it or `WAGO_PROJECT_ID` is empty | No |
 | `DISCORD_BOT_TOKEN` | `.github/workflows/discord-bridge.yml`, `scripts/discord_bridge.py` | The Discord bridge | For the bridge |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | `.github/workflows/stored-views.yml` | The cron Worker's read-write uploads bucket key, for the stored-views job | For that job |
 | `VIEWS_SUPABASE_URL`, `VIEWS_SUPABASE_SERVICE_ROLE_KEY` | `.github/workflows/stored-views.yml` | The cron Worker's Supabase project, under their own names so the job's publication pass reads the same opt-outs whatever `SUPABASE_*` hold | For that job |
@@ -179,6 +180,7 @@ the Worker. The browser bundle keeps the `NEXT_PUBLIC_*` values.
 | `ANSWER_EVAL_MODEL` | `.github/workflows/build-watch.yml` | The model the answer evaluation runs against; the job is skipped while empty | No |
 | `ANSWER_EVAL_BASE_URL` | `.github/workflows/build-watch.yml` | That provider's endpoint; has a default | No |
 | `BLIZZARD_AUCTIONS` | `.github/workflows/blizzard-auctions.yml` | The hourly Blizzard auction house pull runs only while this is `on` (and the Battle.net and Supabase secrets exist). GitHub starts scheduled runs late or drops them under load (every 4 to 7 hours in November 2026), so the maintainer also starts it each hour with `workflow_dispatch` from a machine of their own; a second pass in the hour writes nothing for an unchanged house | No |
+| `WAGO_PROJECT_ID` | `.github/workflows/release.yml`, `scripts/upload-wago.py` | The Wago Addons project the release uploads to | With `WAGO_API_TOKEN` |
 | `STORED_VIEWS_JOB` | `.github/workflows/stored-views.yml` | The stored-views job runs only while this is `on` ([OPERATIONS.md](OPERATIONS.md), "The stored-views job") | No |
 | `NEXT_PUBLIC_*` | `.github/workflows/deploy-worker.yml` | The eleven build-time names above, passed to the build | See above |
 
