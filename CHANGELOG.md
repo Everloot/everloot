@@ -343,6 +343,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: dungeon and raid bosses show their loot. Once 3 installs loot a boss's creature within two minutes of their kill, the boss and instance pages show that creature's loot, and the creature's NPC page links back to the boss.
 
 ### Changed
+- Site: Changes groups posts by day, gives game builds compact rows, and puts the latest build, weekly hotfix count, and feed links in a sidebar.
 
 - Site: item detail pages share one CDN copy across the query parameters the page never reads, so a scraper's cache-buster no longer forces a fresh render; the public corpus feed sorts and dedupes `kinds`, canonicalises `offset`/`limit`, and lets equivalent anonymous requests share one 300 s copy.
 - Docs: `docs/ops/waf-cookieless-proposal.md` proposes, but does not apply, a Free-plan rate-limit rule and skip rule for cookieless scrapers, keeping verified bots and OAI-SearchBot exempt.
