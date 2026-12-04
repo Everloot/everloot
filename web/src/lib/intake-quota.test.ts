@@ -171,6 +171,24 @@ test("market prices keep the MCP scope until the market scope migration is appli
   await expect(flagged.market(request("spoofed"))).rejects.toThrow();
 });
 
+test("the guild directory keeps the request scope until its migration is applied and flagged, then uses its own", async () => {
+  const fetch = vi.fn().mockImplementation(async () => new Response(JSON.stringify([{ allowed: true, retry_after: 0 }])));
+  await createIntakeQuota({ env, fetch }).guildDirectory(request());
+  await createIntakeQuota({ env: { ...env, EVERLOOT_GUILD_DIRECTORY_QUOTA_SCOPE: "guild-directory" }, fetch }).guildDirectory(request());
+  const [before, after] = fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
+  expect(before.p_scope).toBe("request");
+  expect(after).toEqual({ p_scope: "guild-directory", p_key: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  expect(fetch.mock.calls[1][1].body).not.toContain("203.0.113.5");
+});
+
+test("in development the guild directory scope allows 200 an hour per IP and leaves the upload allowance untouched", async () => {
+  const quota = createIntakeQuota({ env: { NODE_ENV: "test", EVERLOOT_GUILD_DIRECTORY_QUOTA_SCOPE: "guild-directory" }, now: () => 0 });
+  const local = new Request("http://localhost/api/progression/guilds");
+  for (let i = 0; i < 200; i++) expect((await quota.guildDirectory(local)).allowed).toBe(true);
+  expect((await quota.guildDirectory(local)).allowed).toBe(false);
+  expect((await quota.request(local)).allowed).toBe(true);
+});
+
 test("in development the market scope allows 200 an hour per IP and leaves the MCP and upload allowances untouched", async () => {
   const quota = createIntakeQuota({ env: { NODE_ENV: "test", EVERLOOT_MCP_QUOTA_SCOPE: "mcp", EVERLOOT_MARKET_QUOTA_SCOPE: "market" }, now: () => 0 });
   const local = new Request("http://localhost/api/market/prices");

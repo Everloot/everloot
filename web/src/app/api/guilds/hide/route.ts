@@ -3,6 +3,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { validGuildName, validRealm } from "@everloot/protocol";
 import { intakeQuota } from "@/lib/intake-quota";
 import { GUILD_SEARCH_TAG, GUILDS_PATH, guildPath, guildsOn, HIDE_GUILD_PATH, realmPath } from "@/lib/guilds";
+import { forgetInGameGuilds } from "@/lib/in-game-guilds-memo";
 import { playerStore } from "@/lib/player-store";
 
 /**
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     return back(req, new URLSearchParams({ error: "storage", guild, realm }).toString());
   }
   revalidateTag(GUILD_SEARCH_TAG);
+  forgetInGameGuilds();
   revalidatePath(GUILDS_PATH);
   revalidatePath(guildPath(realm, guild));
   revalidatePath(realmPath(realm));

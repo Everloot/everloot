@@ -115,7 +115,13 @@ test("a multi-rank talent gets its text at every rank from its curves, and only 
     ]),
   };
   const outDir = mkdtempSync(join(tmpdir(), "everloot-assets-"));
-  const { manifest, dir } = await buildAssetsFromTables({ get: (n) => ranked[n], build, outDir, source: source([]), convert: fakeConvert });
+  const { manifest, dir, legacyEffects } = await buildAssetsFromTables({
+    get: (n) => ranked[n], build, outDir, source: source([]), convert: fakeConvert,
+    legacyEntries: [
+      { definitionId: 101, spellId: 1001, maxRanks: 2 },
+      { definitionId: 103, spellId: 1003, maxRanks: 1 },
+    ],
+  });
   expect(AssetManifest.parse(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")))).toEqual(manifest);
   // The stored text stays as it was; the ranks are beside it.
   expect(manifest.spells["101"].description).toEqual({ text: "Deals 25 damage for 10 sec.", unresolved: [] });
@@ -126,6 +132,10 @@ test("a multi-rank talent gets its text at every rank from its curves, and only 
   expect(manifest.spells["102"].ranks).toBeUndefined();
   expect(manifest.spells["103"].ranks).toBeUndefined();
   expect(manifest.counts).toMatchObject({ talentRanks: 1, talentRanksUnknown: 1 });
+  expect(legacyEffects?.spells).toEqual({
+    101: { spellId: 1001, description: manifest.spells["101"].description, ranks: manifest.spells["101"].ranks },
+  });
+  expect(manifest.spellTips).toEqual({});
 
   // A snapshot read before Curve and CurvePoint were extracted gives no ranks, and says none were found.
   const { manifest: older } = await buildAssetsFromTables({ get: (n) => (n === "Curve" || n === "CurvePoint" ? undefined : ranked[n]), build, outDir, source: source([]), convert: fakeConvert });

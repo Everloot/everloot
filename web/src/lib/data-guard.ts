@@ -18,6 +18,8 @@ export const ANON_PAGE = 500;
 export const KEY_PER_HOUR = 2000;
 export const KEY_PAGE = 5000;
 export const KEY_URL = `${SITE}/docs/api/keys`;
+/** The in-game guild directory's own per-address bucket (intake-quota.ts guildDirectory). */
+export const GUILD_DIRECTORY_PER_HOUR = 200;
 
 export type Surface = KeySurface;
 export interface Admitted { tier: "open" | "anonymous" | "key"; pageMax: number | null; keyId?: string }
@@ -57,16 +59,17 @@ const KEY_HOWTO = `get a free key at ${KEY_URL} and send it as "Authorization: B
  * Admit one request to a machine-readable endpoint, or answer it with 401, 429 or 503. A quota outage
  * fails closed, as the existing endpoints do. `anonymousAs` counts a keyless caller as another surface
  * while the guard is on (/api/tools answers the MCP's questions, so it spends the MCP's quota); a key is
- * still counted under `surface`.
+ * still counted under `surface`. `anonymousAs: "guild-directory"` counts a keyless caller in that endpoint's own bucket
+ * whether or not the guard is on.
  */
 export async function admit(
   req: Request, surface: Surface,
-  deps: { env?: Record<string, string | undefined>; fetch?: typeof fetch; quota?: Pick<typeof intakeQuota, "api" | "mcp" | "market">; anonymousAs?: "mcp" } = {},
+  deps: { env?: Record<string, string | undefined>; fetch?: typeof fetch; quota?: Pick<typeof intakeQuota, "api" | "mcp" | "market" | "guildDirectory">; anonymousAs?: "mcp" | "guild-directory" } = {},
 ): Promise<Admitted | Response> {
   const env = deps.env ?? process.env;
   const quota = deps.quota ?? intakeQuota;
   const on = guardOn(env);
-  const anonymous = on && deps.anonymousAs ? deps.anonymousAs : surface;
+  const anonymous = deps.anonymousAs === "guild-directory" ? deps.anonymousAs : on && deps.anonymousAs ? deps.anonymousAs : surface;
   try {
     const token = on ? presentedKey(req) : null;
     if (token) {
@@ -79,6 +82,13 @@ export async function admit(
         return limited(result.retryAfter, `This account's keys have used their ${KEY_PER_HOUR} requests for this hour. Try again in ${result.retryAfter} seconds, or write to hello@everloot.app if you need more.`, on);
       }
       return { tier: "key", pageMax: KEY_PAGE, keyId: result.keyId };
+    }
+    if (anonymous === "guild-directory") {
+      const result = await quota.guildDirectory(req);
+      if (!result.allowed) {
+        return limited(result.retryAfter, `The guild directory answers ${GUILD_DIRECTORY_PER_HOUR} requests per hour per address. Try again in ${result.retryAfter} seconds.`, on);
+      }
+      return { tier: on ? "anonymous" : "open", pageMax: null };
     }
     if (anonymous === "mcp" || anonymous === "market") {
       const result = anonymous === "mcp" ? await quota.mcp(req) : await quota.market(req);

@@ -343,9 +343,12 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: dungeon and raid bosses show their loot. Once 3 installs loot a boss's creature within two minutes of their kill, the boss and instance pages show that creature's loot, and the creature's NPC page links back to the boss.
 
 ### Changed
+- Site: The Legacy perk planner shows each perk's effect text and updates amounts as you plan ranks.
 - Site: Changes groups posts by day, gives game builds compact rows, and puts the latest build, weekly hotfix count, and feed links in a sidebar.
 - Site: Plan Legacy perks in three connected trees and track the estimated point budget as you add ranks.
+- Site: the lore archive opens with search beside loading-screen art, five category tiles, and three stories. Starter pages have short descriptions, and the zone count links to the full index.
 - Site: the header's Tools menu holds the Auction House and the planners (raid, talents, professions, Legacy perks); Bag upgrades and Disenchanting are linked from the Auction House page and the Enchanting reference instead, and the dungeon and raid list moved from Guides to Database.
+- Site: the header's Guides menu opens on the guides hub, which lists every written guide; the build-time reviewed-guides switch is gone.
 
 - Site: item detail pages share one CDN copy across the query parameters the page never reads, so a scraper's cache-buster no longer forces a fresh render; the public corpus feed sorts and dedupes `kinds`, canonicalises `offset`/`limit`, and lets equivalent anonymous requests share one 300 s copy.
 - Docs: `docs/ops/waf-cookieless-proposal.md` proposes, but does not apply, a Free-plan rate-limit rule and skip rule for cookieless scrapers, keeping verified bots and OAI-SearchBot exempt.
@@ -376,6 +379,9 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the WoW: Forever fishing guide has refreshed cover art and charts for catch rates and fishing zones.
 - Site: “Find a guild” on /guilds answers sooner: a search reads the guild data once, the ladder counts members seen for its page in one read, the directory and the ladder load side by side, and a search by name counts only the matching guilds’ characters once 20261203150000_guilds_find_fast.sql is applied.
 - Site: guilds have one home, the guilds section of Rankings, with one guild page each. One search finds a guild by the whole start of its name (2 to 24 letters) across Blizzard's API and the Everloot addon, with a realm filter that pages through every guild the addon saw on a realm; /guilds, its realm pages and /armory/guilds redirect there. A guild the addon saw joins Blizzard's guild of the same name in its realm's region and ruleset, unless addon guilds on two realms match it, and a hide on either spelling hides both; a guild only the addon knows keeps its page, marked "Not read from Blizzard yet", at an address that keeps accents. The public linked-character ranking is the only guild ladder: the Raid progress board and the two-install ladder on /guilds are gone, and a guild page says "Seen by the addon: N kills reported by members" after Blizzard's sections.
+- Site: the in-game guild directory feed adds what the Armory has read of each guild (members read, level-60 count, average item level, the newest read, and the day Blizzard's guild roster was read), with a source on each figure and Blizzard's credit on the Armory ones, and a `generatedAt` stamp. Concurrent requests for a realm share one build, kept a minute. A guild or Armory hide or unhide, including one made by hand in the database, reaches every server copy within seconds. It has its own per-address limit of 200 requests an hour instead of sharing the bulk endpoints' 30, and, once its scope is switched on, its own 20,000-an-hour site-wide limit instead of sharing the uploads' 10,000.
+- Desktop App: the guild directory refreshes on its own 30-minute timer, apart from dungeon progress, and writes its file every time: a realm whose list fails keeps its last list. A short Retry-After is waited out; a longer 429, or a retry that fails, stops the run, and the next run starts from the first realm it did not ask. Failures are logged under "guild directory". The written list stays readable for a day.
+- Addon: the Guilds tab says how long ago its list was updated instead of hiding it after 30 minutes, warns after a day to /reload once the Desktop App refreshes, shows the Armory's members read and average item level where officers published none, labelled "From Blizzard's API" with the day the guild roster was read, credited to Blizzard and shown for at most a day after the Desktop App fetched them, and says to run the Desktop App and /reload when there is no list.
 
 ### Fixed
 - Site: wide news tables tell readers when to scroll sideways for more columns.
@@ -670,6 +676,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: /changes lists a WoW: Forever build once when the beta product serves a version WoW: Forever already had, and "Latest build" stays on the newest version instead of the repeat.
 - Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
 - Site: a boss tied to its creature by loot timing shows that creature's loot on its Loot tab and NPC page. The drops restart of 2026-11-17 no longer hides the older boss loot windows the tie counted, so Oggleflint no longer reads "Nobody has looted this NPC" beside three installs' kills.
+- Addon: the Characters tab keeps each character's professions after logging out; the logout save read an empty profession book and replaced the list.
+- Addon: the Professions view's tracker button reads "Show tracker" or "Hide tracker" for what a click will do, instead of "Tracker" in both states.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.

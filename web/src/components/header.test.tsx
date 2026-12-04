@@ -59,10 +59,8 @@ test("Tools holds the Auction House, then the planners (raid, talents, professio
   for (const item of navItems()) for (const link of item.links ?? []) expect(["/tools/bags", "/tools/disenchanting"]).not.toContain(link.href);
 });
 
-test("Guides links the docs guides, lore and changes", () => {
-  const today = ["/docs/guides/addon-directory", "/docs/guides/wiki", "/lore", "/changes"];
-  expect(menuHrefs("Guides")).toEqual(today);
-  expect(menuHrefs("Guides", navItems({ reviewedGuides: true }))).toEqual(["/guides", ...today]);
+test("Guides opens on the guides hub, then the docs guides, lore and changes", () => {
+  expect(menuHrefs("Guides")).toEqual(["/guides", "/docs/guides/addon-directory", "/docs/guides/wiki", "/lore", "/changes"]);
 });
 
 test("Profile holds Settings (the account since #1278) and the lists kept on this device; My builds follows its switch", () => {

@@ -44,6 +44,8 @@ local SCREENS = { list = TO_LIST, crafting = TO_CRAFTING }
 local GO = { list = { nil, "crafting" }, crafting = { "list" },
   leveling = { "list", "crafting" }, gather = { "list", "crafting" } }
 local NAV_W, COOLDOWN_NAV_W = 112, 84
+-- The cooldown tracker button names what a click does, so a shown tracker is never hidden by surprise.
+local SHOW_TRACKER, HIDE_TRACKER = "Show tracker", "Hide tracker"
 
 -- The training panel shows one profession at a time.
 local TRAIN_ROWS, TRAIN_HEAD, SECTION_HEAD, ROW_H = 5, 20, 26, 16
@@ -1050,6 +1052,8 @@ function refresh(f)
   local go = GO[p.mode]
   if go[1] then p.nav:SetText(SCREENS[go[1]]); p.nav:Show() else p.nav:Hide() end
   if go[2] then p.toggle:SetText(SCREENS[go[2]]); p.toggle:Show() else p.toggle:Hide() end
+  local tracker = E.Cooldowns and E.Cooldowns.tracker
+  p.cooldownNav:SetText(tracker and tracker.panel:IsShown() and HIDE_TRACKER or SHOW_TRACKER)
   if p.mode ~= "list" then p.trainingName = nil end
   for _, block in ipairs(p.blocks) do block:Hide() end
   p.empty:Hide(); p.others:Hide()
@@ -1535,7 +1539,7 @@ local function build(f, parent)
   p.nav:SetPoint("BOTTOMRIGHT", -(NAV_W + 4), 2)
   p.toggle = button(parent, TO_CRAFTING, NAV_W, function() p.mode = GO[p.mode][2] end)
   p.toggle:SetPoint("BOTTOMRIGHT", 0, 2)
-  p.cooldownNav = button(parent, "Tracker", COOLDOWN_NAV_W, function()
+  p.cooldownNav = button(parent, SHOW_TRACKER, COOLDOWN_NAV_W, function()
     if E.Cooldowns then E.Cooldowns.ToggleTracker() end
   end)
   p.cooldownNav:SetPoint("BOTTOMRIGHT", -2 * (NAV_W + 4), 2)
