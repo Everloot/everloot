@@ -183,6 +183,7 @@ test("current prices, the community report and AH Ledger deals are discoverable 
   expect(blizzard).toBeGreaterThan(html.indexOf("</header>"));
   const tools = html.match(/<nav aria-label="Auction House tools"[\s\S]*?<\/nav>/)?.[0];
   expect(tools).toContain('href="/blizzard-auctions"');
+  expect(tools).toContain('href="/blizzard-auctions/cross-house"');
   expect(tools).toContain('href="/tools/auctions/report"');
   expect(tools).toContain('href="#market-deals"');
   // The two market tools that left the header's Tools menu are one click from here.
