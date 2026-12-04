@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import GameIcon from "@/components/game/GameIcon";
 import { withClassContext, type ClassContext } from "@/lib/class-context";
 import { professionHref, type ProfessionInfo } from "@/lib/professions";
