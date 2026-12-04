@@ -19,6 +19,8 @@ export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCat
   const [message, setMessage] = useState("");
   const [importNotes, setImportNotes] = useState<string[]>([]);
   const [manualLink, setManualLink] = useState(false);
+  // Reset asks once: the first press arms it, the second clears the plan (owner decision, 2026-12-04).
+  const [resetArmed, setResetArmed] = useState(false);
 
   const readPlan = useCallback((code: string, source: "linked" | "saved") => {
     const plan = decodePlan(code);
@@ -126,15 +128,29 @@ export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCat
             }} />
             <button type="button" className={action} onClick={savePlan} disabled={!purchases.length}>Save on this device</button>
             <button type="button" className={action} onClick={loadPlan} disabled={!saved}>Load saved plan</button>
-            <button type="button" className={action} disabled={!purchases.length && !importNotes.length} onClick={() => {
-              setPurchases([]);
-              setImportNotes([]);
-              setManualLink(false);
-              setMessage("Plan reset.");
-              const url = new URL(window.location.href);
-              url.hash = hashParts(url.hash).filter((part) => !part.startsWith(HASH_KEY)).join("&");
-              window.history.replaceState(window.history.state, "", url);
-            }}>Reset plan</button>
+            {resetArmed ? (
+              <>
+                <button type="button" className={action} onClick={() => {
+                  setPurchases([]);
+                  setImportNotes([]);
+                  setManualLink(false);
+                  setResetArmed(false);
+                  setMessage("Plan reset.");
+                  const url = new URL(window.location.href);
+                  url.hash = hashParts(url.hash).filter((part) => !part.startsWith(HASH_KEY)).join("&");
+                  window.history.replaceState(window.history.state, "", url);
+                }}>Confirm reset</button>
+                <button type="button" className={action} onClick={() => {
+                  setResetArmed(false);
+                  setMessage("Plan kept.");
+                }}>Keep plan</button>
+              </>
+            ) : (
+              <button type="button" className={action} disabled={!purchases.length && !importNotes.length} onClick={() => {
+                setResetArmed(true);
+                setMessage("Reset clears every planned rank. Select Confirm reset to go on, or Keep plan.");
+              }}>Reset plan</button>
+            )}
           </div>
         </div>
         {manualLink && <input className="mt-3 w-full rounded-control border border-edge bg-canvas p-2 text-cell text-fg" aria-label="Plan link" value={shareURL()} readOnly onFocus={(event) => event.currentTarget.select()} />}

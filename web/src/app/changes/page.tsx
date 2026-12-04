@@ -132,11 +132,10 @@ export default async function ChangesPage({ searchParams }: Props) {
   const sortOptions: [string, Sort, boolean][] = [["Newest first", "date", true], ["Oldest first", "date", false], ["Type", "type", false], ["Title", "title", false], ["Author", "author", false], ["Where", "source", false]];
 
   const count = (over: Partial<ChangesQuery>) => foldTitleDay(matchingEntries(scope, { ...q, ...over }, now)).length;
-  // An announcement counts once for each person who posted a copy of it.
-  const authors = [...scope.reduce((m, e) => {
-    for (const a of new Set(copiesOf(e).map((c) => c.author))) if (a) m.set(a, (m.get(a) ?? 0) + 1);
-    return m;
-  }, new Map<string, number>())]
+  // Each author's count is the cards the list would show filtered to them, like the Type and Region counts.
+  const authors = [...new Set(scope.flatMap((e) => copiesOf(e).map((c) => c.author)))]
+    .filter((a): a is string => !!a)
+    .map((a): [string, number] => [a, count({ author: a })])
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const controls: FilterControl[] = [
     {

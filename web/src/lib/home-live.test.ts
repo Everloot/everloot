@@ -39,6 +39,10 @@ test("a fact stored under its #id fallback takes the name its own page shows; a 
     "Recipe: Root Tea", "Torn Fin Oracle", "Item #276916", "Quest #7", "Agreed Name", "Encounter #4",
   ]);
   expect(pageNamed(entries, null)).toEqual(entries);
+  // A boss fact takes the files' encounter name when one is given; without one it keeps the fallback (and the home panel leaves it out).
+  expect(pageNamed(entries, null, new Map([[4, "Hogger"]])).map((e) => e.name)).toEqual([
+    "Item #249881", "NPC #2376", "Item #276916", "Quest #7", "Agreed Name", "Hogger",
+  ]);
 });
 
 const instance = (id: number, tier: number, type: InstanceDef["instanceType"]): InstanceDef => ({ instanceMapId: id, name: `Instance ${id}`, instanceType: type, tier, bosses: [] });
