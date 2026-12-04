@@ -143,6 +143,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a visible bug button on every page opens the existing GitHub report form, with Discord and email alternatives and private page URLs omitted.
 - Site: item pages' social cards show the item's game icon (text-only when the art is off or unreadable), and on wide screens entity pages move their summary, facts and map into a right column.
 - Site: show labelled, linked Warcraft Wiki NPC names when one or two installs unanimously report a matching name.
+- Docs: docs/ADDON_FEATURES.md lists every released addon tool, the CurseForge description covers each of them with a command list and two labelled website views, and a CI check fails when a `/everloot` command or settings switch is missing from either.
 - Docs: describe NPC name agreement, the private version 2 catalog and the inert spell wiki path.
 - Site: show labelled Warcraft Wiki names for NPCs and unnamed spells, and anonymous unconfirmed item stat values from one or two players.
 - Docs: document wiki name fallbacks and labelled partial stat reports.

@@ -85,7 +85,7 @@ share their list. A count appears only when three installs report it.
 [everloot.app/docs](https://everloot.app/docs)
 
 **Market prices.** Blizzard has no auction API for Forever, so prices come from full auction scans
-that players start with the addon's **Everloot scan** button. The site shows a realm table and a
+that players start from the addon's Everloot tab at the auction house. The site shows a realm table and a
 60-day chart per item, a day is published once three reporters agree, and the same prices appear in
 item tooltips in game. [everloot.app/tools/auctions](https://everloot.app/tools/auctions)
 
@@ -155,7 +155,7 @@ your item tooltips, and can install and update the addon for you.
 
 In a new install, auction capture and the census are on (`/everloot auctions off` and
 `/everloot census off` turn them off; the census off command also deletes its rows). Nothing scans
-until you click Scan this house at the auction house. The list of your installed addons and the
+until you click Scan prices in the Everloot tab at the auction house. The list of your installed addons and the
 players module are off until you turn them on (`/everloot addons on`, `/everloot players on`). The
 [command-line uploader](companion/README.md) can also write market prices into the game folder
 (`prices --game`).
