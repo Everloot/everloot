@@ -4,16 +4,15 @@ import { notFound } from "next/navigation";
 import AdSlot from "@/components/AdSlot";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import JsonLd from "@/components/JsonLd";
-import { Badge, Card, Container, DataTitle, FilterBar, ResultStrip, type FilterControl, stripBelow } from "@/components/ui";
-import { CHANGE_FILTERS, GAME_LABEL, TYPE_LABEL, filterTimeline, foldTitleDay, forumRegions, loadTimeline, newestFirst, parseFilter, postDay, postPath, timelineDegraded, type ChangeEntry, type ChangeFilter, type TitleDayRow } from "@/lib/changes";
+import { Card, Container, DataTitle, Facts, FilterBar, ResultStrip, SectionHeading, type FilterControl, stripBelow } from "@/components/ui";
+import { CHANGE_FILTERS, TYPE_LABEL, filterTimeline, foldTitleDay, forumRegions, loadTimeline, newestFirst, parseFilter, postDay, timelineDegraded, type ChangeEntry, type ChangeFilter } from "@/lib/changes";
 import { latestBuildLine } from "@/lib/changes-facts";
 import { loadSiteAssets, siteAssetsFailed } from "@/lib/game-assets";
 import { changesJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import { mentionIndex, siteSpellNames } from "@/lib/spell-mentions";
 import { listHref, listQuery, NoMatches, PER_PAGE, sortParam, type ListQuery, type Search } from "../database/list-parts";
-import WithSpells from "./with-spells";
-import { utcDay, utcStamp } from "@/lib/time";
+import ChangeFeed from "./change-feed";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "WoW Forever Patch Notes and Blizzard Posts", description: "New WoW: Forever builds, hotfixes and Blizzard blue posts, newest first. Each post has a page linking the original; builds are dated as Everloot first saw them.", path: "/changes", image: "/changes/opengraph-image" }),
@@ -23,8 +22,7 @@ const TITLE = "Changes";
 const LEAD = "Blue posts, hotfixes and new game builds, newest first.";
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 
-/** UTC to the minute, whatever offset the time was written with. */
-const stamp = (iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+const DAY_MS = 86_400_000;
 
 const SORTS = ["date", "type", "title", "author", "source"] as const;
 type Sort = (typeof SORTS)[number];
@@ -69,7 +67,7 @@ const href = (q: Partial<ChangesQuery>) => listHref("/changes", [
 ]);
 const active = (q: ChangesQuery) => [q.q, q.show !== "all", q.game !== "forever", q.region, q.author, q.days].filter(Boolean).length;
 
-/** Every forum an announcement was posted on: "US forum", or "US · EU forum" for one posted on both. */
+/** The source sort keeps the category of manually curated entries. */
 const SOURCE_LABEL = (e: ChangeEntry) => e.type === "build" ? "" : e.source === "bluesky" ? "Bluesky" : e.source === "news" ? "Blizzard News" : e.source === "manual" ? e.category || "Everloot"
   : `${forumRegions(e).map((r) => r.toUpperCase()).join(" · ")} forum`;
 /** The announcement and its regional copies, for the filters that look inside them. */
@@ -81,7 +79,11 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
   const all = await loadTimeline();
   const scope = filterTimeline(all, "all", q.game === "all" ? undefined : q.game);
   const text = q.q?.toLowerCase();
-  const since = q.days ? new Date(Date.now() - q.days * 86_400_000).toISOString() : undefined;
+  const now = Date.now();
+  const since = q.days ? new Date(now - q.days * DAY_MS).toISOString() : undefined;
+  const weekAgo = new Date(now - 7 * DAY_MS).toISOString();
+  const today = new Date(now).toISOString();
+  const recentHotfixes = filterTimeline(scope, "hotfixes").filter((e) => e.at >= weekAgo && e.at <= today).length;
   const matched = filterTimeline(scope, q.show).filter((e) =>
     (!text || copiesOf(e).some((c) => [c.title, c.excerpt, c.summary, c.author, c.category, c.version].some((s) => s?.toLowerCase().includes(text))))
     && (!q.region || (e.source === "forum" && forumRegions(e).includes(q.region)))
@@ -110,78 +112,6 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
   // The bundled posts or no spell art (a store outage): the edge keeps this render a minute, not its five.
   const degraded = siteAssetsFailed(assets) || await timelineDegraded();
 
-  const typeLabel = (e: ChangeEntry) => e.source === "manual" && e.type === "post" ? "Post" : TYPE_LABEL[e.type];
-  const isBluePost = (e: ChangeEntry) => e.type !== "build" && (e.source === "forum" || e.source === "news" || e.source === "bluesky");
-  // The title is the card's one link: a post's page on Everloot, a news article or an Everloot summary's original,
-  // and a build's diff when there is one.
-  const title = (e: ChangeEntry) => {
-    const target = postPath(e) ?? (e.type === "build" ? e.diffUrl : e.source === "news" || e.source === "manual" ? e.url : null) ?? null;
-    const style = `font-semibold ${isBluePost(e) ? "text-blue-post" : "text-fg"} [overflow-wrap:anywhere]`;
-    if (!target) return <span className={style}>{e.title}</span>;
-    return target.startsWith("/")
-      ? <Link href={target} className={`${style} hover:underline underline-offset-4`}>{e.title}</Link>
-      : <a href={target} className={`${style} hover:underline underline-offset-4`}>{e.title}</a>;
-  };
-  const excerpt = (e: ChangeEntry) => e.type === "build"
-    ? "First seen by Everloot."
-    : e.source === "manual"
-      ? <>Summary by Everloot{e.url ? "; the title links the original source" : ""}.{e.summary && <> {e.summary}</>}</>
-      : (e.summary ?? e.excerpt) && <WithSpells text={(e.summary ?? e.excerpt)!} index={index} />;
-  // A blue post's byline, as on WoW's blue tracker: the poster in blue, a Blizzard badge, the role, and where it was posted.
-  const blueByline = (e: ChangeEntry, where: string) => (
-    <p data-byline className="flex flex-wrap items-center gap-2 text-cell-2">
-      {e.author && <span data-poster className="font-semibold text-blue-post">{e.author}</span>}
-      <Badge tone="blizzard" />
-      {e.role && e.role !== where && <span data-role className="text-fg-2">{e.role}</span>}
-      <span data-source-chip><Badge tone="neutral">{where}</Badge></span>
-    </p>
-  );
-  // Several posts under one title that day: every forum any of them was posted on, their words in thread order, and a link to each.
-  const card = ({ entry: e, posts }: TitleDayRow) => {
-    const blue = isBluePost(e);
-    const thread = [...posts].sort((a, b) => (a.postNumber ?? 0) - (b.postNumber ?? 0) || a.at.localeCompare(b.at));
-    const where = posts.length > 1 ? `${forumRegions({ ...e, copies: posts.flatMap(copiesOf) }).map((r) => r.toUpperCase()).join(" · ")} forum` : SOURCE_LABEL(e);
-    const bodies = (posts.length > 1 ? thread : [e]).map((p) => [p, excerpt(p)] as const).filter(([, body]) => body);
-    const byline = [e.author && (e.role ? `${e.author} (${e.role})` : e.author), where].filter(Boolean).join(" · ");
-    return (
-      <Card as="li" key={e.id} padding="none" className={`p-4${blue ? " border-l-4 border-l-blue-post" : ""}`}>
-        <div data-change-row data-blue-post={blue ? "" : undefined} className="min-w-0 space-y-1.5">
-          <p className="flex flex-wrap items-center gap-2 text-cell-2 text-fg-2">
-            <time
-              dateTime={e.source === "manual" ? e.at.slice(0, 10) : e.at}
-              title={e.source === "manual" ? utcDay(e.at) ?? undefined : e.type === "build" ? `${utcStamp(e.at)}, when Everloot first saw it` : utcStamp(e.at) ?? undefined}
-              className="font-mono tabular-nums"
-            >
-              {utcDay(postDay(e)) ?? postDay(e)}
-            </time>
-            <span data-type><Badge tone="neutral">{typeLabel(e)}</Badge></span>
-            {posts.length > 1 && <span data-posts className="text-muted">{posts.length} posts</span>}
-            {q.game === "all" && <span className="text-muted">{GAME_LABEL[e.game]}</span>}
-          </p>
-          <h2 className="text-base">{title(e)}</h2>
-          {blue ? blueByline(e, where) : byline && <p data-byline className="text-cell-2 text-fg-2">{byline}</p>}
-          {/* A later post's words carry its number and time, so they do not read as a repeat of the first. */}
-          {bodies.map(([p, body], i) => (
-            <p key={p.id} data-excerpt className="text-cell text-fg">
-              {i > 0 && <span data-post-label className="text-fg-2">{p.postNumber ? `Post ${p.postNumber} · ` : ""}{stamp(p.at).slice(11)}: </span>}
-              {body}
-            </p>
-          ))}
-          {posts.length > 1 && (
-            <p data-thread-posts className="text-cell-2 text-fg-2">
-              Read{" "}
-              {thread.map((p, i) => (
-                <span key={p.id}>
-                  {i > 0 && " · "}
-                  <Link href={postPath(p)!} className={LINK}>{p.postNumber ? `post ${p.postNumber}` : stamp(p.at)}</Link>
-                </span>
-              ))}
-            </p>
-          )}
-        </div>
-      </Card>
-    );
-  };
   const sortOptions: [string, Sort, boolean][] = [["Newest first", "date", true], ["Oldest first", "date", false], ["Type", "type", false], ["Title", "title", false], ["Author", "author", false], ["Where", "source", false]];
 
   const count = (f: (e: ChangeEntry) => boolean) => scope.filter(f).length;
@@ -237,9 +167,12 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
     ...(q.region ? [{ label: REGIONS[q.region], href: here({ region: undefined }) }] : []),
     ...(q.days ? [{ label: DAYS[q.days], href: here({ days: undefined }) }] : []),
     ...(q.author ? [{ label: `Author: ${q.author}`, href: here({ author: undefined }) }] : []),
+    ...(q.sort && (sort.key !== DEFAULT_SORT.key || !sort.desc)
+      ? [{ label: `Sort: ${sortOptions.find(([, key, desc]) => key === sort.key && desc === sort.desc)?.[0] ?? `${sort.key} (descending)`}`, href: here({ sort: undefined }) }]
+      : []),
   ];
   const empty = active(q) > 0
-    ? <NoMatches noun="entries" chips={chips} clearHref="/changes" />
+    ? <NoMatches noun="entries" chips={[]} clearHref="/changes" />
     : <p data-empty-state className="py-4 text-cell text-fg-2">Nothing recorded yet. New entries appear after the next check.</p>;
 
   return (
@@ -249,7 +182,7 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
         <JsonLd data={changesJsonLd({ name: TITLE, description: LEAD, path: "/changes", entries: shown.map(({ entry: e }) => e.source === "manual" ? { ...e, at: e.at.slice(0, 10), author: "Everloot" } : e) })} />
         <DataTitle
           title={TITLE}
-          meta={<>{LEAD} {latestBuildLine(all)} <a href="/changes/feed.xml" className={LINK}>RSS</a> · <Link href="/news" className={LINK}>Everloot news</Link> · <Link href="/database/recent" className={LINK}>New public facts</Link></>}
+          meta={LEAD}
           aside={strip}
         />
         <FilterBar
@@ -259,12 +192,42 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
           active={active(q)}
           clearHref="/changes"
         />
-        <div className="mt-2">
-          {shown.length > 0
-            ? <ol data-change-feed aria-label={`Changes, ${GAMES[q.game]}: ${folded.length}`} className="max-w-3xl space-y-3">{shown.map(card)}</ol>
-            : empty}
+        <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+          <aside data-change-rail aria-label="Changes summary" className="order-last min-w-0 lg:order-none lg:col-start-2 lg:row-start-1">
+            <Card padding="sm">
+              <p className="text-cell text-fg">{latestBuildLine(all)}</p>
+              <div className="mt-2 [&>dl]:columns-1">
+                <Facts layout="list" items={[{ label: "Hotfix entries in the last 7 days", value: <span className="font-mono">{recentHotfixes}</span>, numeric: true }]} />
+              </div>
+              <nav aria-label="More updates" className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-meta">
+                <a href="/changes/feed.xml" className={LINK}>RSS</a>
+                <Link href="/news" className={LINK}>Everloot news</Link>
+                <Link href="/database/recent" className={LINK}>New public facts</Link>
+              </nav>
+              {chips.length > 0 && (
+                <div data-active-filters className="mt-3 border-t border-line pt-3">
+                  <SectionHeading size="data">Active filters</SectionHeading>
+                  <ul className="flex flex-wrap gap-2">
+                    {chips.map((chip) => (
+                      <li key={chip.href} className="min-w-0">
+                        <Link href={chip.href} className="inline-flex max-w-full items-center gap-1 rounded-full border border-edge px-2 py-1 text-cell-2 text-fg-2 hover:border-fg-2 hover:text-fg">
+                          <span className="[overflow-wrap:anywhere]">{chip.label}</span>
+                          <span aria-hidden="true">×</span><span className="sr-only">(remove)</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </Card>
+          </aside>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            {shown.length > 0
+              ? <ChangeFeed rows={shown} index={index} label={`Changes, ${GAMES[q.game]}: ${folded.length}`} showGame={q.game === "all"} />
+              : empty}
+            {pages > 1 && <div className="mt-2">{stripBelow(strip)}</div>}
+          </div>
         </div>
-        {pages > 1 && <div className="mt-2">{stripBelow(strip)}</div>}
         <AdSlot slot="inContent" />
       </article>
     </Container>
