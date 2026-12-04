@@ -101,8 +101,13 @@ test("the news hub and its posts are listed only once a post is published, dated
   }
 });
 
+test("the reviewed gathering cheat sheet is listed, dated by its review", () => {
+  const entry = entries.find((e) => new URL(e.url).pathname === "/guides/gathering-for-gold");
+  expect(entry?.lastModified).toEqual(new Date("2026-12-04"));
+});
+
 test("a guide is listed only while its page asks to be indexed, dated by its review, with the guide index; a draft never; the class hubs carry their races' traits, so they are listed without one", async () => {
-  const listed = (all: typeof entries) => all.map((e) => new URL(e.url).pathname).filter((p) => /^\/(?:guides|classes)(?:\/|$)/.test(p));
+  const listed = (all: typeof entries) => all.map((e) => new URL(e.url).pathname).filter((p) => p !== "/guides/gathering-for-gold" && /^\/(?:guides|classes)(?:\/|$)/.test(p));
   const hubs = ["/classes", ...TALENT_CLASSES.map((slug) => `/classes/${slug}`)];
   // The reviewed disenchant-or-sell guide is a page of its own, dated by its review; the hub waits for a class guide.
   expect(listed(entries).sort()).toEqual([...hubs, "/guides/disenchant-or-sell"].sort());
