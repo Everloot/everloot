@@ -108,7 +108,8 @@ export default function GameTree({ catalog, tree, ranks, available, spent, selec
               );
             }
 
-            const info = assetOf(assets, entryAtRank(node, rank));
+            const entry = entryAtRank(node, rank);
+            const info = assetOf(assets, entry);
             const square = info?.passive === true;
             const frame = frames.get(`talents-node-${square ? "square" : "circle"}-${state}`)?.url;
             return (
@@ -135,6 +136,7 @@ export default function GameTree({ catalog, tree, ranks, available, spent, selec
                   style={{ backgroundColor: "#16161c", backgroundImage: info?.icon ? `url(${info.icon})` : undefined, filter: state === "gray" ? "grayscale(1) brightness(0.55)" : undefined }}
                 />
                 <span aria-hidden="true" className="absolute inset-0 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: frame ? `url(${frame})` : undefined }} />
+                {entry.hotfix?.newSpell && !info?.icon && <span aria-hidden="true" className="absolute inset-0 grid place-items-center text-xs font-semibold text-fg-2">{entry.name.slice(0, 2)}</span>}
                 {node.maxRanks > 1 && (
                   <span aria-hidden="true" className="absolute -bottom-1 -right-1 rounded border px-1 font-mono text-caption leading-4 tabular-nums" style={{ color: counter, backgroundColor: "rgba(0,0,0,0.85)", borderColor: "#000" }}>
                     {rank}/{node.maxRanks}

@@ -2,8 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AccountShell, ShellCharacter } from "@/lib/account-shell-types";
-import { signInPath } from "@/lib/auth/return-to";
 import { answer, answerFree, FREE_TOOLS, loadTools, marketReply, searchOnly, signedIn, type ChatProgress, type ToolDef } from "@/lib/chat/agent";
+import { dungeonReply } from "@/lib/chat/dungeons";
+import { auctionConversation } from "@/lib/chat/auction-conversation";
+import { changesReply } from "@/lib/chat/changes";
+import { buildConversation } from "@/lib/chat/build-questions";
+import { attunementReply } from "@/lib/chat/attunement";
+import { cookingReply } from "@/lib/chat/cooking";
+import type { CookingTrainingData } from "@/lib/cooking-training";
 import { ITEM_FOUND, itemQuery, resolveItem, type ItemRef } from "@/lib/chat/items";
 import { handOver, takeHandoff } from "@/lib/chat/handoff";
 import { chatProvider } from "@/lib/chat/providers";
@@ -20,7 +26,7 @@ import { askPrefill, validCharacterId } from "@/lib/profiles";
 import type { AccountBuilds, SavedBuild } from "@/lib/saved-builds";
 import ChatLibrary, { type ConversationPatch } from "./ChatLibrary";
 import { ChatSuggestions, ChatWelcome, WELCOME, type ChatIcons } from "./ChatWelcome";
-import Composer from "./Composer";
+import Composer, { type ChatMode } from "./Composer";
 import ConversationRail from "./ConversationRail";
 import AnswerText from "./AnswerText";
 import { AssistantMessage, UserMessage } from "./Message";
@@ -28,11 +34,11 @@ import ProjectView, { type AttachedNote } from "./ProjectView";
 import SaveToProject, { type SaveRequest } from "./SaveToProject";
 import { useWorkspace } from "./useWorkspace";
 import Container from "@/components/ui/Container";
-import { REPORT_BUG_EVENT } from "@/components/BugReport";
+import { BugReportButton } from "@/components/BugReport";
 import WorkspaceRail, { type LocalChat } from "./WorkspaceRail";
 
 export const SUGGESTIONS = WELCOME.map((s) => s.text);
-export const KEYS_PATH = "/settings#chat-keys";
+const MODE_KEY = "everloot.chat.mode.v1";
 
 interface Characters { characters: ShellCharacter[]; builds: SavedBuild[] }
 
@@ -79,15 +85,16 @@ function viewIn(search: string): View {
 /**
  * The /chat conversation: a full-screen thread, one composer, and the conversation list.
  * `savedBuilds` (EVERLOOT_SAVED_BUILDS) offers my_builds to a signed-in visitor's model; `profiles`
- * (EVERLOOT_PROFILES) offers the account's characters as context. Keys are set up on /settings#chat-keys.
+ * (EVERLOOT_PROFILES) offers the account's characters as context. Own keys can be connected here or in Settings.
  * `workspace` (EVERLOOT_CHAT_WORKSPACE) adds private account projects and chats; without it chats stay in the browser.
  * `freeChat` (EVERLOOT_FREE_CHAT_KEY, EVERLOOT_FREE_CHAT_CF_*) names the providers of Everloot (free), the built-in
  * model a visitor without a key of their own gets by default; empty while it is off. A key the player added always comes first.
  */
-export default function ChatClient({ savedBuilds = false, profiles = false, workspace = false, freeChat = [], icons }: {
+export default function ChatClient({ savedBuilds = false, profiles = false, workspace = false, freeChat = [], icons, cooking }: {
   savedBuilds?: boolean; profiles?: boolean; workspace?: boolean; freeChat?: string[];
   /** The suggestions' game icons, from the asset manifest. */
   icons?: ChatIcons;
+  cooking?: CookingTrainingData;
 }) {
   const freeOn = freeChat.length > 0;
   const [providers, setProviders] = useState<SavedProvider[]>([]);
@@ -114,8 +121,8 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   const [notice, setNotice] = useState("");
   const [drafts, setDrafts] = useState<Unsaved[]>([]);
   const [full, setFull] = useState(false);
-  // Without a key: the free model when it is on, or Everloot search.
-  const [mode, setMode] = useState<"free" | "search">(freeOn ? "free" : "search");
+  // A saved key is the default. Players can explicitly switch back to either free mode.
+  const [mode, setMode] = useState<ChatMode>("provider");
 
   const tools = useRef<ToolDef[] | null>(null);
   const freeTools = useRef<ToolDef[] | null>(null);
@@ -184,7 +191,22 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   // Not in a document that came with a public page's policy: DocumentBoundary reloads it first.
   useEffect(() => {
     if (crossesDocumentBoundary(window.location.pathname)) return;
-    try { setProviders(loadProviders(providerStorage())); }
+    const url = new URL(window.location.href);
+    const requested = url.searchParams.get("mode");
+    try {
+      const saved = loadProviders(providerStorage());
+      setProviders(saved);
+      const explicit = requested === "free" || requested === "search" || requested === "provider";
+      const choice = explicit ? requested : sessionStorage.getItem(MODE_KEY);
+      if (choice === "free" || choice === "search" || (choice === "provider" && saved.length)) {
+        setMode(choice);
+        if (explicit) {
+          url.searchParams.delete("mode");
+          window.history.replaceState(window.history.state, "", url);
+          sessionStorage.setItem(MODE_KEY, choice);
+        }
+      }
+    }
     catch { setError("Chat keys could not move to this tab. Allow browser storage and reload before saving a key."); }
     if (!workspace) {
       const history = loadConversations(localStorage);
@@ -211,7 +233,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     setSigned(ws.account !== null);
     const history = refreshLocal();
     setRailOpen((history.mine.length > 0 || history.unbound.length > 0 || ws.recent.length > 0) && typeof window.matchMedia === "function" && !narrow());
-    if (messagesRef.current.length === 0 && metaRef.current.revision === 0) setMeta(freshMeta(null, "account"));
+    if (messagesRef.current.length === 0 && metaRef.current.revision === 0) setMeta(freshMeta(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initialize for each account, including when its history finishes loading
   }, [workspace, ws.account, ready, ws.loaded]);
 
@@ -300,12 +322,11 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   }
   function accountIdNow() { return ws.opts()?.accountId ?? null; }
 
-  /** Where a new chat goes: a project's chat and, by default, a signed-in player's chat go to the account. */
-  function freshMeta(projectId: string | null, choice: "account" | "browser"): Meta {
+  /** New workspace chats go to the signed-in account. Guests use browser history. */
+  function freshMeta(projectId: string | null): Meta {
     const id = accountIdNow();
     if (!workspace || !id) return shared();
-    const store = projectId || choice === "account" ? "account" : "browser";
-    return { store, accountId: id, projectId, pinned: false, revision: 0, title: "" };
+    return { store: "account", accountId: id, projectId, pinned: false, revision: 0, title: "" };
   }
 
   function commit(id: string, next: ChatMessage[]) {
@@ -480,7 +501,8 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     const q = question.trim().slice(0, 2000);
     if (!q || latest.current.busy || !latest.current.known) return;
     opening.current++;
-    const { providers: saved, own: mine, currentId: id, note: attached } = latest.current;
+    const { providers: saved, own: mine, currentId: id, note: attached, mode: chosenMode } = latest.current;
+    const active = chosenMode === "provider" ? saved[0] : undefined;
     // The same question again, after a turn that failed or was stopped left it unanswered, takes its place: one copy.
     const last = messagesRef.current.at(-1);
     const prior = last?.role === "user" && last.text === q ? messagesRef.current.slice(0, -1) : messagesRef.current;
@@ -505,16 +527,18 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     const ctl = new AbortController();
     stop.current = ctl;
     try {
-      const active = saved[0];
-      // A price question is answered from the recorded market before anything else, with or without a key.
-      const priced = await marketReply(q, { signal: ctl.signal });
+      const patch = await changesReply(q, ctl.signal);
+      const lastSteps = prior.at(-1)?.steps ?? [];
+      const direct = patch ?? attunementReply(q, lastSteps) ?? cookingReply(q, cooking) ?? await buildConversation(q, lastSteps)
+        ?? await auctionConversation(q, lastSteps, { characterRealm: character?.realm, signal: ctl.signal })
+        ?? await dungeonReply(q, ctl.signal) ?? await marketReply(q, { signal: ctl.signal });
       // An item question also finds its item, for the card under the answer; the model is never told of it.
-      const name = priced ? null : itemQuery(q);
+      const name = direct ? null : itemQuery(q);
       let r;
       let item: ItemRef | null = null;
-      if (priced) {
-        r = priced;
-      } else if (!active && !(freeOn && latest.current.mode === "free")) {
+      if (direct) {
+        r = direct;
+      } else if (!active && !(freeOn && chosenMode !== "search")) {
         item = name ? await resolveItem(name, ctl.signal) : null;
         r = item && "id" in item ? { text: ITEM_FOUND, model: null, sources: [], pages: [], steps: [] } : await searchOnly(q);
       } else if (!active) {
@@ -574,7 +598,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     if (latest.current.busy) return;
     if (workspace) {
       opening.current++;
-      setMeta(freshMeta(projectId, "account"));
+      setMeta(freshMeta(projectId));
       setSave({ state: "idle" });
       if (view) setView(null);
     }
@@ -692,7 +716,11 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const keysHref = signed === false ? signInPath(KEYS_PATH) : KEYS_PATH;
+  function chooseMode(choice: ChatMode) {
+    setMode(choice);
+    try { sessionStorage.setItem(MODE_KEY, choice); }
+    catch { /* The selection still works for the open chat. */ }
+  }
   const empty = messages.length === 0 && !busy;
   const unanswered = messages.at(-1)?.role === "user" ? messages.at(-1)!.text : null;
   const inAccount = workspace && Boolean(ws.account);
@@ -723,23 +751,24 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     );
 
   return (
-    <div data-chat-page className="fixed inset-x-0 bottom-0 top-header z-30 flex bg-canvas">
+    <div data-chat-page className="fixed inset-x-0 bottom-[var(--cookie-clearance,0px)] top-header z-30 flex bg-canvas pb-[env(safe-area-inset-bottom,0px)]">
       {railOpen && rail}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2 py-2 pl-3 pr-16 sm:pr-3">
-          <button ref={railToggle} type="button" className="btn min-h-9 px-3 text-sm" aria-expanded={railOpen} aria-controls={railOpen ? "chat-rail" : undefined} onClick={() => {
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-1 sm:px-5">
+          <button ref={railToggle} type="button" className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 text-sm text-fg-2 transition-colors hover:bg-panel hover:text-fg" aria-expanded={railOpen} aria-controls={railOpen ? "chat-rail" : undefined} onClick={() => {
             if (railOpen) closeRail();
             else { focusRail.current = true; setRailOpen(true); }
           }}>
-            Chats
+            <svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2" /><path d="M9 5v14" />
+            </svg>Chats
           </button>
-          {!railOpen && <button type="button" className="btn min-h-9 px-3 text-sm" disabled={busy} aria-keyshortcuts="Control+Shift+O" onClick={() => newChat()}>New chat</button>}
-          {workspace && !view && <SaveLine key={currentId} meta={meta} save={save} empty={messages.length === 0} projectName={projectName} busy={busy}
+          {!railOpen && <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-sm text-fg-2 transition-colors hover:bg-panel hover:text-fg disabled:opacity-60" disabled={busy} aria-keyshortcuts="Control+Shift+O" onClick={() => newChat()}>
+            <svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>New chat
+          </button>}
+          {workspace && !view && !unknown && <SaveLine key={currentId} meta={meta} save={save} empty={messages.length === 0} projectName={projectName} busy={busy}
             onRetry={persist} onNewer={() => void loadNewer()} onCopy={saveCopy} onNew={() => newChat()} />}
-          {/* In place of the floating pill, hidden here; below md the site menu has the same entry. */}
-          <button type="button" aria-haspopup="dialog" className="ml-auto hidden min-h-9 shrink-0 items-center text-xs text-fg-2 underline underline-offset-4 hover:text-accent md:inline-flex"
-            onClick={() => window.dispatchEvent(new Event(REPORT_BUG_EVENT))}>Report a bug</button>
         </div>
 
         {workspace && others.length > 0 && (
@@ -797,10 +826,9 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
           </div>
         ) : (
           <>
-            {providers.length > 0 && <p className="px-4 text-xs text-muted">Keys last only in this tab. Closing it forgets them.</p>}
             <p role="status" className="sr-only">{busy ? (live?.tool ? `Looking up ${live.tool}` : "Answering") : ""}</p>
             {/* Auto margins center the empty chat when there is room and collapse when it needs to scroll. */}
-            <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain ${empty ? "gap-4 py-6" : ""}`}>
+            <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain ${empty ? "gap-4 py-5 sm:gap-5" : ""}`}>
               {empty ? (
                 <Container width="reading" className="mx-auto mt-auto shrink-0 px-4">
                   <ChatWelcome />
@@ -812,7 +840,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                     <div role="log" aria-label="Conversation" aria-relevant="additions" className="space-y-6">
                       {messages.map((m, i) => m.role === "user"
                         ? <UserMessage key={i} m={m} />
-                        : <AssistantMessage key={i} m={m} onChoose={(item) => choose(i, item)}
+                        : <AssistantMessage key={i} m={m} onChoose={(item) => choose(i, item)} onFollowUp={(question) => void ask(question)} followUpsDisabled={busy || unknown}
                             {...(inAccount && !busy ? {
                               onSave: (text: string) => setSaving({ kind: "answer", title: messages[i - 1]?.text ?? "Saved answer", text, sources: m.sources }),
                               onSaveItem: (id: number) => setSaving({ kind: "page", href: `/database/items/${id}`, title: `/database/items/${id}` }),
@@ -860,31 +888,24 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                     : "Checking whether you are signed in…"}
                 </div>
               ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={() => stop.current?.abort()} empty={empty} busy={busy}
-                providers={providers} onPickModel={(kind, model) => { try { setProviders(pickModel(providerStorage(), kind, model)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
-                keysHref={keysHref} signed={signed} free={freeChat} mode={mode} onMode={(m) => { setMode(m); box.current?.focus(); }}
+                providers={providers} onPickModel={(kind, model) => { try { setProviders(pickModel(providerStorage(), kind, model)); chooseMode("provider"); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
+                free={freeChat} mode={mode} onMode={chooseMode} onProvidersChange={setProviders}
                 characters={own.characters} context={context} onContext={(c) => { setContext(c); box.current?.focus(); }}
                 {...(workspace ? { sessionKey: `${currentId}:${meta.projectId ?? ""}`, note, onRemoveNote: () => { setNote(null); box.current?.focus(); } } : {})} />}
 
               {empty && (
                 <Container width="reading" className="mx-auto mb-auto shrink-0 space-y-2 px-4">
                   {chatError}
-                  {inAccount && !meta.projectId && meta.revision === 0 && (
-                    <div role="radiogroup" aria-label="Keep this chat in" className="flex flex-wrap items-center gap-x-3 text-meta text-fg-2">
-                      <span>Keep this chat in</span>
-                      {(["account", "browser"] as const).map((choice) => (
-                        <label key={choice} className="inline-flex min-h-9 items-center gap-1">
-                          <input type="radio" name="chat-store" checked={meta.store === choice} onChange={() => setMeta(freshMeta(null, choice))} />
-                          {choice === "account" ? "Your account" : "This browser"}
-                        </label>
-                      ))}
-                    </div>
-                  )}
                   <ChatSuggestions icons={icons} disabled={unknown} onAsk={(s) => void ask(s)} />
                 </Container>
               )}
             </div>
           </>
         )}
+        <footer className="mx-auto flex w-full max-w-reading shrink-0 items-center justify-end gap-3 px-4">
+          {!view && providers.length > 0 && <p className="mr-auto text-xs text-muted">Keys last only in this tab.</p>}
+          <BugReportButton />
+        </footer>
       </div>
     </div>
   );
@@ -902,7 +923,7 @@ function SaveLine({ meta, save, empty, projectName, busy, onRetry, onNewer, onCo
   const link = "min-h-9 underline underline-offset-4 hover:text-accent";
   const where = meta.store === "account" ? (projectName ? `In ${projectName}` : "In your account") : meta.store === "browser" ? "In this browser only" : "In this browser";
   return (
-    <div role="status" className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-fg-2">
+    <div role="status" className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-fg-2">
       {save.state === "conflict" && replacing ? (
         <>
           <span className="text-danger">Replace this with the newer version? Turns not saved here will be gone.</span>

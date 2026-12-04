@@ -482,7 +482,7 @@ test("the ruleset table names the newest scan day and says its counts are totals
   const words = text(await hub({}));
   expect(words).toMatch(new RegExp(`Realms not mapped yet\\d+\\d+${todayText}`));
   expect(words).not.toContain("Over a week ago");
-  expect(words).toContain("Ruleset counts are totals across every house; the filters below do not change them.");
+  expect(words).toContain("Ruleset counts cover all auction houses in the selected region.");
 });
 
 test("tab counts use thousands separators", () => {

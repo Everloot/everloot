@@ -4,6 +4,7 @@ import { CONTACT_EMAIL, DISCORD_INVITE, OPERATOR, SITE_BLURB } from "@/lib/jsonl
 import { deployedSha, REPO_URL, sourceUrl } from "@/lib/source";
 import { BETA, LAUNCH, longDate } from "@/data/wow-forever";
 import { hasLaunched } from "@/data/wow-forever-launch";
+import { BugReportButton } from "./BugReport";
 import { CookiePreferencesButton } from "./CookieConsent";
 import GameVersionLabel from "./GameVersionLabel";
 import FooterGlint from "./glint/FooterGlint";
@@ -140,6 +141,7 @@ export default function Footer() {
             <ul className="flex flex-wrap items-center gap-x-4">
               {LEGAL.map((item) => <li key={item.href}><FooterLink item={item} className={legalClass} /></li>)}
               <li className="text-xs [&>button]:min-h-11 [&>button]:text-xs [&>button]:text-muted md:[&>button]:min-h-6"><CookiePreferencesButton /></li>
+              <li><BugReportButton /></li>
             </ul>
           </div>
         </nav>

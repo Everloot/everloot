@@ -50,8 +50,8 @@ preparation; they do not establish which encounters or difficulties are availabl
 
 The level, the entrance and the encounters were read from build 1.60.1.70707 on 2026-11-01; the At a glance table
 is regenerated from the current build. These file-derived facts are not confirmed in the game.
-[The database page](/database/instances/389-ragefire-chasm) lists the encounters; which of them
-Forever has, and in what order, is not known.
+[The database page](/database/instances/389-ragefire-chasm) lists encounters from game files and player reports.
+Check the Bosses section for encounters players have reported. The order of encounters is unrecorded.
 
 Player reports confirm the entrance and encounters once separate installs agree. The recorded loot and quest
 sections below fill from public observations, with each fact keeping its own confirmation rule. An empty section
@@ -64,5 +64,5 @@ means the data is unrecorded; it does not establish that the dungeon has no loot
   and the game has not confirmed it.
 - If you play Alliance, the entrance is inside the Horde's capital. Plan how you will get through
   Orgrimmar before you invite anyone.
-- Go through the encounters on [the database page](/database/instances/389-ragefire-chasm) with your group
-  before you go in. Treat the list as what may be there, not a promise.
+- Check the boss reports with your group before you go in. The [database page](/database/instances/389-ragefire-chasm)
+  gives the sources for each encounter.

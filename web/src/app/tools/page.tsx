@@ -23,7 +23,6 @@ const TOOL_ICONS: Record<string, IconPick[]> = {
   "/tools/guild-board": [{ poi: "dungeon" }],
   "/rankings#guilds": [{ poi: "dungeon" }],
   "/tools/auctions": [{ currency: 3402 }], // Merchant's Favor, a gold coin
-  "/tools/bags": [{ profession: "Tailoring" }],
   "/tools/disenchanting": [{ profession: "Enchanting" }],
   "/addons": [{ profession: "Engineering" }],
   "/tools/raid": [{ poi: "raid" }, { class: "paladin" }],

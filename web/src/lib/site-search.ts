@@ -22,6 +22,7 @@ import { WORLD_MAP } from "./world-map";
 import { zoneHref } from "./zones";
 import { isDevelopmentItemName } from "@kb/dev-item-names";
 import { spellRank } from "./spell-card";
+import { searchGuide } from "./search-guides";
 
 export { byTypo, editDistance } from "./name-match";
 
@@ -30,7 +31,7 @@ export { byTypo, editDistance } from "./name-match";
  * Database rows carry their id; item rows the game files' quality (0 poor to 5 legendary) and type, when
  * the item is in the build.
  */
-export interface SearchResult { label: string; href: string; note?: string; exact: boolean; id?: number; quality?: number | null; meta?: string }
+export interface SearchResult { label: string; href: string; note?: string; exact: boolean; recommended?: true; id?: number; quality?: number | null; meta?: string }
 export type SearchType = "class" | "item" | "npc" | "vendor" | "quest" | "object" | "spell" | "achievement" | "faction" | "title" | "chain" | "item-set" | "mount" | "pet" | "currency" | "holiday" | "family" | "zone" | "instance" | "boss" | "guide" | "lore" | "tool" | "doc";
 /**
  * `total` counts every match; `results` holds the first `limit` of them. `respelled` is how the typo fallback read the
@@ -60,6 +61,15 @@ export const PAGED_SCOPES = ["vendor", "spell", "achievement", "faction", "title
 export type ResultScope = Scope | (typeof PAGED_SCOPES)[number];
 export const isPagedScope = (v: unknown): v is (typeof PAGED_SCOPES)[number] => (PAGED_SCOPES as readonly unknown[]).includes(v);
 export const isResultScope = (v: unknown): v is ResultScope => isScope(v) || isPagedScope(v);
+
+/** Curly apostrophes typed by phones and copied from articles also match the game's straight spellings. */
+function siteWords(q: string): Match {
+  const typed = byWords(q);
+  const straight = q.replace(/’/g, "'");
+  if (straight === q) return typed;
+  const alias = byWords(straight);
+  return (name) => typed(name) ?? alias(name);
+}
 
 /** Every match of `entries`, best first (exact name, then prefix, then contains, then alphabetical). */
 function byName<T extends { name: string }>(entries: Iterable<T>, match: Match): { entry: T; exact: boolean; r: number }[] {
@@ -287,6 +297,7 @@ export async function siteSearch(raw: string, { only, limit = GROUP_LIMIT, page 
   const q = text.toLowerCase();
   if (!q) return [];
   const id = exactId(q);
+  const guidance = only ? undefined : searchGuide(q);
   const found = new Map<SearchType, { results: SearchResult[]; total: number; heading?: string }>();
   const want = (t: SearchType) => !only || only === t;
 
@@ -331,9 +342,9 @@ export async function siteSearch(raw: string, { only, limit = GROUP_LIMIT, page 
     }
     return hits;
   };
-  let hits = await game(byWords(q));
+  let hits = await game(siteWords(q));
   let respelled: string | undefined;
-  const typo = id === null && [...hits.values()].every((h) => h.length === 0) ? byTypo(q) : null;
+  const typo = id === null && !guidance && [...hits.values()].every((h) => h.length === 0) ? byTypo(q) : null;
   if (typo) {
     const near = await game(typo);
     const best = [...near.values()].flat().sort((a, b) => a.r - b.r)[0];
@@ -375,19 +386,22 @@ export async function siteSearch(raw: string, { only, limit = GROUP_LIMIT, page 
 
     // Everloot's own wiki pages (dungeons, raids, races), published pages only: by title, with or without a leading
     // "The", then by summary. They are the Forever record, so they sit with the database groups, above the archive.
-    const guides = publishedPages(loadWiki()).flatMap((p) => {
+    const guides: SearchResult[] = publishedPages(loadWiki()).flatMap((p) => {
       const t = p.title.toLowerCase();
       const best = Math.min(rank(t, q) ?? 9, rank(t.replace(/^the /, ""), q) ?? 9);
       const r = best < 9 ? best : p.summary.toLowerCase().includes(q) ? 3 : null;
       return r === null ? [] : [{ label: p.title, href: wikiHref(p.slug), note: p.summary, exact: r === 0, r }];
     }).sort((a, b) => a.r - b.r).map(({ r: _r, ...hit }) => hit);
-    found.set("guide", { results: guides, total: guides.length });
+    if (guidance && ![...found.values()].some((group) => group.results.some((result) => result.exact))) {
+      guides.unshift({ ...guidance, exact: false, recommended: true });
+    }
+    found.set("guide", { results: guides, total: guides.length, ...(guides[0]?.recommended ? { heading: "Guides" } : {}) });
 
     const lore = await loreRead;
     if (lore) {
       // When the words also name something in WoW: Forever, the lore pages about later expansions (their wiki
       // categories name only expansions after the original game: Mechagon, the Argent Tournament) are left out.
-      const forever = [...GAME].some((t) => (found.get(t)?.total ?? 0) > 0);
+      const forever = guides[0]?.recommended || [...GAME].some((t) => (found.get(t)?.total ?? 0) > 0);
       const later = forever ? await laterExpansionPages([...lore.hits, ...(lore.some ?? [])].map((h) => h.id)) : new Set<number>();
       const kept = (hits: SearchHit[]) => hits.filter((h) => !later.has(h.id));
       const loreHit = (h: SearchHit) => ({ label: h.name, href: `/lore/${loreSlug(h)}`, note: loreSnippet(h.snippet) || undefined, exact: h.name.toLowerCase() === q });
@@ -442,6 +456,7 @@ const DATABASE: ReadonlySet<SearchType> = new Set([...GAME, "class", "boss", "ve
 function tier(g: SearchGroup, q: string): number {
   const exact = g.results.some((r) => r.exact);
   if (g.type === "lore") return 6;
+  if (g.results[0]?.recommended) return 0.5;
   if (exact) return GAME.has(g.type) ? 0 : 1;
   if (PLACES.has(g.type) && g.results.some((r) => r.label.toLowerCase().replace(/^the /, "").startsWith(q.replace(/^the /, "")))) return 1.5;
   return GAME.has(g.type) ? 2 : DATABASE.has(g.type) ? 3 : 5;
@@ -456,9 +471,10 @@ function strip(result: SearchResult & { r?: number }): SearchResult {
 
 /**
  * One instant suggestion under a search box: an item, NPC, quest or object page, or (unscoped only) a zone page, a
- * dungeon or raid page whose `note` says which and its level ("Dungeon, level 16"), or a spell or vendor page.
+ * dungeon or raid page whose `note` says which and its level ("Dungeon, level 16"), or a spell, vendor, or guide page.
  */
-export interface Suggestion { type: Scope | "zone" | "instance" | "spell" | "vendor"; id: number; label: string; href: string; quality?: number | null; note?: string }
+export type Suggestion = ({ type: Scope | "zone" | "instance" | "spell" | "vendor"; id: number } | { type: "guide"; id?: never })
+  & { label: string; href: string; quality?: number | null; note?: string };
 export const SUGGEST_LIMIT = 8;
 
 /**
@@ -508,12 +524,17 @@ export async function suggest(raw: string, scope?: Scope, names?: Names, { toler
         if (ranked.filter((y) => y.s.type === "spell").length >= SUGGEST_LIMIT) break;
       }
     }
+    // The website alone suggests guides for a known intent. Exact names and ids still take precedence.
+    const guidance = tolerant && !scope ? searchGuide(q) : undefined;
+    if (guidance && !ranked.some((row) => row.r <= 0)) {
+      ranked.push({ s: { type: "guide", label: guidance.label, href: guidance.href }, r: 0, t: order.length });
+    }
     // Only an exact or prefix name: a typed id (rank -1) keeps the type order, item first.
     const place = (x: { r: number; p?: number }) => (x.r === 0 || x.r === 1 ? x.p ?? 1 : 1);
     return ranked.sort((a, b) => a.r - b.r || place(a) - place(b) || a.t - b.t).slice(0, SUGGEST_LIMIT).map((x) => x.s);
   };
   if (!tolerant) return rows(byPhrase(q));
-  const found = await rows(byWords(q));
+  const found = await rows(siteWords(q));
   const typo = found.length === 0 && id === null ? byTypo(q) : null;
   return typo ? rows(typo) : found;
 }

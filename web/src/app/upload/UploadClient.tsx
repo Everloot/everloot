@@ -1,5 +1,7 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
+import Link from "@/components/Link";
+import DocsIcon from "@/components/docs/DocsIcon";
 import { track } from "@/lib/analytics/track";
 import { parseEverlootLua, parsePolestarTable } from "@/lib/sv-parse";
 import { convertRecorder, type RecorderPayload } from "@/lib/polestar-recorder";
@@ -9,6 +11,7 @@ import { contributionFiles } from "@/lib/ops/attribution-input";
 import type { SharingCategory } from "@kb/publication";
 import { parseSettledList, settledSkip, type SettledList } from "@kb/settled-list";
 import Card from "@/components/ui/Card";
+import Disclosure from "@/components/ui/Disclosure";
 import SectionHeading from "@/components/ui/SectionHeading";
 
 const categories: { key: SharingCategory; label: string }[] = [
@@ -17,9 +20,15 @@ const categories: { key: SharingCategory; label: string }[] = [
   { key: "gold", label: "My character's gold and money events" },
   { key: "collection", label: "My collection ownership and completion progress" },
 ];
-const button = "btn btn-primary disabled:opacity-50";
+const button = "btn btn-primary";
 const outlineButton = "btn";
 const input = "w-full rounded-control border border-edge bg-canvas p-3 text-base text-fg";
+const coverageKinds = new Set(["npc_sighting", "quest", "vendor", "loot", "encounter", "instance_entrance"]);
+const steps = [
+  { label: "Choose file", icon: "file" },
+  { label: "Review", icon: "list" },
+  { label: "Receipt", icon: "database" },
+] as const;
 
 /** The settled list for the file's build, or null (nothing skipped) without a build or when the site does not answer. */
 async function loadSettled(build: unknown): Promise<SettledList | null> {
@@ -37,6 +46,8 @@ async function loadSettled(build: unknown): Promise<SettledList | null> {
  */
 export default function UploadClient({ playerPages = false, pullSummaries = false }: { playerPages?: boolean; pullSummaries?: boolean } = {}) {
   const [payload, setPayload] = useState<unknown>(null);
+  const [fileName, setFileName] = useState("");
+  const [dragging, setDragging] = useState(false);
   // The sample is made up, to show the format: it fills the preview and is never sent (intake refuses it too).
   const [isSample, setIsSample] = useState(false);
   const [settled, setSettled] = useState<SettledList | null>(null);
@@ -72,7 +83,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
   async function loadFile(file: File) {
     if (busy) return;
     const id = ++loadId.current;
-    resetSession(); setPayload(null); setIsSample(false); setSettled(null); setChoices({}); setTokens(""); setLoading(true);
+    resetSession(); setPayload(null); setFileName(file.name); setIsSample(false); setSettled(null); setChoices({}); setTokens(""); setLoading(true);
     try {
       if (file.size > 20_000_000) throw new Error("This file exceeds 20 MB. Keep the original and split it before uploading.");
       const text = await file.text();
@@ -91,7 +102,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
   }
   function sample() {
     if (busy) return;
-    resetSession(); setSettled(null); setChoices({}); setTokens(""); setIsSample(true);
+    resetSession(); setSettled(null); setChoices({}); setTokens(""); setFileName(""); setIsSample(true);
     const base = { installId: `sample-${crypto.randomUUID()}`, capturedAt: new Date().toISOString() };
     setPayload({ addonVersion: "0.2.0", records: [
       { ...base, eventId: "sample:1", kind: "npc_sighting", npcId: 1234, name: "Forest Spider", mapId: 141, x: 42.5, y: 61, level: 60, reaction: "hostile" },
@@ -145,49 +156,71 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
   }
   const accepted = session?.receipts.reduce((n, receipt) => n + (receipt.accepted?.length ?? 0), 0) ?? 0;
   const rejected = session?.receipts.reduce((n, receipt) => n + (receipt.rejected?.length ?? 0), 0) ?? 0;
+  const savedObservations = session?.receipts.some((receipt) => receipt.accepted?.some((row) => coverageKinds.has(row.kind)));
   const complete = !!session && session.next === session.batches.length;
+  const reviewing = !!prepared.value;
+  const stage = sending || complete ? 2 : reviewing ? 1 : 0;
   const contributionChoices = session ? contributionFiles(session, payload) : [];
   const contributionChoice = contributionChoices[contributionFile];
   const recorder = (payload as Partial<RecorderPayload> | null)?.recorder;
   const skipped = recorder ? Object.entries(recorder.skipped).sort(([a], [b]) => a.localeCompare(b)) : [];
   const capped = recorder ? Object.entries(recorder.capped).sort(([a], [b]) => a.localeCompare(b)) : [];
+  const chooseFile = <label aria-disabled={busy} className={`${reviewing ? "btn btn-sm" : button} cursor-pointer focus-within:ring-2 focus-within:ring-accent ${busy ? "pointer-events-none" : ""}`}>
+    {reviewing ? "Choose another file" : "Choose file"}
+    <input aria-label="Choose Everloot file" aria-describedby={reviewing ? undefined : "upload-formats"} type="file" accept="application/json,.json,.lua" className="sr-only" disabled={busy}
+      onChange={(e) => { const file = e.target.files?.[0]; if (file) void loadFile(file); e.target.value = ""; }} />
+  </label>;
   return (
-    <div className="space-y-6">
-      <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!busy && e.dataTransfer.files[0]) void loadFile(e.dataTransfer.files[0]); }}>
-        <Card className="text-center">
-        <p className="text-fg-2">Drop your Everloot.lua, Polestar_Recorder.lua or payload JSON here.</p>
-        <div className="mt-4 flex flex-wrap justify-center gap-3">
-          <label className={button}>Choose file
-            <input aria-label="Choose Everloot file" type="file" accept="application/json,.json,.lua" className="sr-only" disabled={busy}
-              onChange={(e) => { const file = e.target.files?.[0]; if (file) void loadFile(file); e.target.value = ""; }} />
-          </label>
-          <button className={outlineButton} disabled={busy} onClick={sample}>Load sample</button>
+    <div className="min-w-0 space-y-6">
+      <Card as="section" aria-labelledby="manual-upload" padding="none">
+        <div className="px-4 pt-4 sm:px-6 sm:pt-6">
+          <SectionHeading id="manual-upload">Manual upload</SectionHeading>
         </div>
-        <p className="mt-4 text-sm text-muted">{loading ? "Reading your file…" : "Your original file stays on your computer. Reloading and reselecting it safely retries the same events."}</p>
-        </Card>
-      </div>
-      <Card>
-      <fieldset disabled={busy} className="space-y-3">
-        <legend className="mb-2 text-xl font-semibold tracking-tight text-fg">Named sharing choices</legend>
-        <p className="text-sm text-fg-2">Anonymous sightings are included. Named categories start unchecked. Guild sharing requires verified officer authority; character sharing requires verified ownership.</p>
-        {categories.map(({ key, label }) => <label key={key} className="flex gap-3 items-center text-sm text-fg">
-          <input type="checkbox" checked={choices[key] === true} onChange={(e) => { resetSession(); setChoices({ ...choices, [key]: e.target.checked }); }} />{label}
-        </label>)}
-        <label className="block text-sm text-fg-2">Verification grants (separate multiple grants with spaces)
-          <input type="password" autoComplete="off" className={input + " mt-2"} value={tokens}
-            onChange={(e) => { resetSession(); setTokens(e.target.value); }} />
-        </label>
-        <p className="text-xs text-muted">Everloot issues scoped grants after reviewing officer or owner evidence. An addon claim token is not verification. No account credentials belong here.</p>
-      </fieldset>
+        <ol aria-label="Upload progress" className="grid grid-cols-3 divide-x divide-line border-y border-line bg-canvas/60">
+          {steps.map(({ label, icon }, index) => <li key={label} aria-current={stage === index ? "step" : undefined}
+            className={`flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b-2 px-2 py-2 text-meta sm:px-4 ${stage === index ? "border-accent font-semibold text-fg" : "border-transparent text-fg-2"}`}>
+            <DocsIcon name={icon} className={stage === index ? "text-accent" : undefined} />{label}
+          </li>)}
+        </ol>
+        <div className="p-4 sm:p-6">
+          <div data-drop-zone aria-busy={loading}
+            onDragOver={(e) => { e.preventDefault(); if (!busy && e.dataTransfer.types.includes("Files")) setDragging(true); }}
+            onDragLeave={(e) => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
+            onDrop={(e) => { e.preventDefault(); setDragging(false); if (!busy && e.dataTransfer.files[0]) void loadFile(e.dataTransfer.files[0]); }}
+            className={`rounded-card border bg-canvas px-4 ${dragging ? "border-accent" : "border-dashed border-edge"} ${reviewing ? "py-3" : "py-6 sm:py-10"}`}>
+            {reviewing ? <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <DocsIcon name="file" className="mt-0.5 size-5 text-accent" />
+                <p className="min-w-0 break-all text-cell font-medium text-fg" aria-live="polite">{isSample ? "Sample observations" : fileName}</p>
+              </div>
+              {chooseFile}
+            </div> : <div className="text-center">
+              <span className="mx-auto inline-flex size-12 items-center justify-center rounded-control border border-line bg-panel text-accent">
+                <DocsIcon name="upload" className="size-6" />
+              </span>
+              <p className="mt-3 text-lg font-semibold text-fg [overflow-wrap:anywhere]" aria-live="polite">{loading ? `Reading ${fileName}…` : "Drop your addon file here"}</p>
+              <p id="upload-formats" className="mt-1 text-meta text-fg-2">Everloot.lua, Polestar_Recorder.lua, or JSON · Up to 20 MB</p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {chooseFile}
+                <button type="button" className={outlineButton} disabled={busy} onClick={sample}>Load sample</button>
+              </div>
+            </div>}
+          </div>
+          {!reviewing && <div className="mt-3 flex items-start gap-2 text-meta text-fg-2">
+            <DocsIcon name="shield" className="mt-0.5" />
+            <p>Review your records in this browser before sending. No account needed.</p>
+          </div>}
+          {(error || prepared.error) && <p role="alert" className="mt-3 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error ?? prepared.error}</p>}
+        </div>
       </Card>
-      {(error || prepared.error) && <p role="alert" className="text-sm text-danger">{error ?? prepared.error}</p>}
-      {prepared.value && <Card>
-        <SectionHeading>Preview — selected records to send</SectionHeading>
-        <ul className="grid sm:grid-cols-2 gap-2 text-sm">
-          {Object.entries(prepared.value.counts).map(([kind, count]) => <li key={kind} className="flex justify-between rounded-control bg-canvas/60 px-3 py-2">
-            <span className="text-fg-2">{recordKindLabel(kind)}</span><span className="text-accent font-semibold">{count}</span>
+      {prepared.value && <Card as="section" aria-labelledby="upload-review" className="space-y-3">
+        <SectionHeading id="upload-review">Review selected records</SectionHeading>
+        <ul className="grid gap-px overflow-hidden rounded-control border border-line bg-line text-sm sm:grid-cols-2">
+          {Object.entries(prepared.value.counts).map(([kind, count]) => <li key={kind} className="flex items-center justify-between gap-3 bg-canvas px-3 py-2">
+            <span className="text-fg-2">{recordKindLabel(kind)}</span><span className="font-mono font-semibold tabular-nums text-fg">{count.toLocaleString("en-US")}</span>
           </li>)}
         </ul>
+        {!Object.keys(prepared.value.counts).length && <p className="text-cell text-fg-2">No records selected to send.</p>}
         {recorder && <div className="mt-3 text-sm text-fg-2">
           {recorder.sessions === 0
             ? <p>This <a className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg" href="https://github.com/fitzforge/polestar" rel="noopener">Polestar Recorder</a> file holds nothing Everloot can use yet. The game can leave it empty after a restart: play a session with the Recorder on, log out, and choose it again.</p>
@@ -225,21 +258,43 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
         {prepared.value.held.local > 0 && <p className="mt-1 text-sm text-fg-2">Your professions, talents, character stats, PvP standing, raid lockouts and boss kills never go in an upload. They stay in your file. The Everloot Desktop App can sync your raid lockouts to your account.</p>}
         <p className="mt-2 text-sm text-fg-2">{prepared.value.batches.length} {prepared.value.batches.length === 1 ? "batch" : "batches"}. A storage receipt confirms saved records. A batch whose every record is rejected is processed without saving its records, so later batches can continue. Named choices are checked against the grant on the server.</p>
         {isSample && <p className="mt-3 text-sm text-fg-2">This is a sample, to show what an upload holds. It is never sent. Choose your own file to upload.</p>}
-        <button disabled={busy || isSample || !prepared.value.batches.length || complete} onClick={() => void send()} className={outlineButton + " mt-4"}>
-          {isSample ? "Samples are not sent" : sending ? "Sending…" : complete ? rejected ? "Upload processed" : "Upload complete" : session?.next ? "Resume upload" : "Send upload"}
-        </button>
+        <Disclosure summary="Named sharing choices" wide>
+          <fieldset disabled={busy} aria-label="Named sharing choices" className="space-y-3 pb-3">
+            <p>Anonymous sightings are included. Guild sharing requires verified officer authority. Character sharing requires verified ownership.</p>
+            <div className="divide-y divide-line rounded-control border border-line bg-canvas">
+              {categories.map(({ key, label }) => <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm text-fg">
+                <input type="checkbox" className="accent-accent" checked={choices[key] === true} onChange={(e) => { resetSession(); setChoices({ ...choices, [key]: e.target.checked }); }} />{label}
+              </label>)}
+            </div>
+            <label className="block">Verification grants (separate multiple grants with spaces)
+              <input type="password" autoComplete="off" className={input + " mt-2"} value={tokens}
+                onChange={(e) => { resetSession(); setTokens(e.target.value); }} />
+            </label>
+            <p className="text-meta text-fg-2">Use the scoped grants Everloot issued after verifying your authority. Keep your account credentials out of this field.</p>
+          </fieldset>
+        </Disclosure>
+        <div className="border-t border-line pt-3">
+          <button type="button" disabled={busy || isSample || !prepared.value.batches.length || complete} onClick={() => void send()} className={button}>
+            {isSample ? "Samples are not sent" : sending ? "Sending…" : complete ? rejected ? "Upload processed" : "Upload complete" : session?.next ? "Resume upload" : "Send upload"}
+          </button>
+        </div>
       </Card>}
-      {session && <div role="status"><Card className="text-sm text-fg-2">
-        <p className={complete && !rejected ? "text-q-uncommon font-semibold" : "font-semibold"}>{complete ? rejected ? "Upload processed with rejections — keep your file." : "Upload processed — thank you." : error ? "Upload paused — keep your file." : "Uploading…"}</p>
+      {session && <div role="status"><Card as="section" aria-labelledby="upload-receipt" className="text-sm text-fg-2">
+        <SectionHeading id="upload-receipt">Upload receipt</SectionHeading>
+        <p className="font-semibold text-fg">{complete ? rejected ? "Upload processed with rejections. Keep your file." : "Upload processed." : error ? "Upload paused. Keep your file." : "Uploading…"}</p>
         <p className="mt-2">{session.next} of {session.batches.length} batches processed; {accepted} records saved{rejected ? `, ${rejected} records rejected` : ""}.</p>
-        <progress aria-label="Processed upload batches" value={session.next} max={session.batches.length} className="mt-3 w-full" />
+        <progress aria-label="Processed upload batches" value={session.next} max={session.batches.length} className="mt-3 w-full accent-accent" />
         {error && <p className="mt-2">Retry resumes at the first unresolved batch. Previously processed batches are retained.</p>}
         {!!rejected && <p className="mt-2">Rejected records were not saved. Keep your original file and check the reasons below before uploading them again.</p>}
         {!!rejected && <ul className="mt-2">{session.receipts.flatMap((receipt, batch) => (receipt.rejected ?? []).map((item) =>
           <li key={`${batch}-${item.index}`}>Batch {batch + 1}, record {item.index}: {item.reason}</li>))}</ul>}
+        {complete && savedObservations && <p className="mt-3 border-t border-line pt-3">
+          Public facts are checked separately. <Link href="/database/coverage" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">See where another report can help</Link>.
+        </p>}
       </Card></div>}
-      <Card>
-        <SectionHeading>Contribution identity (optional)</SectionHeading>
+      <div>
+      <Disclosure as="h2" summary="Contribution identity (optional)" wide open={complete}>
+        <div className="pb-4">
         <p className="text-sm text-fg-2">Uploads remain anonymous unless you separately choose a linked public character for the uploaded request. This lets authorized human operators see that character beside these receipts in the private operations dashboard. It does not mean this character authored every record in a mixed-character file, and it never names past uploads automatically.</p>
         {complete && !contributionChoices.some(file => file.completionKeys.length) && <p className="mt-3 text-sm text-fg-2">This file has no matching character key for attribution. Keep these uploads anonymous; observed character names cannot establish a submitter.</p>}
         <button className={outlineButton + " mt-3"} disabled={contributionBusy || busy} onClick={() => void loadContributionOptions()}>Manage contribution identity</button>
@@ -265,10 +320,10 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
           <button className={outlineButton} disabled={contributionBusy} onClick={() => void saveContribution(true)}>Remove all my contribution identity choices</button>
         </div>}
         {contributionStatus && <p role="status" className="mt-3 text-sm text-fg-2">{contributionStatus}</p>}
-      </Card>
-      <Card>
-      <details className="text-sm text-fg-2">
-        <summary className="cursor-pointer font-semibold">Withdraw named sharing</summary>
+        </div>
+      </Disclosure>
+      <Disclosure as="h2" summary="Withdraw named sharing" wide>
+        <div className="pb-3">
         <p className="mt-3">Revoke a grant to withdraw the records it authorized. A verified character owner can also opt out across guild rosters, attendance, loot, gear and gold. An opt-out stays in effect for later uploads.</p>
         <label className="block mt-3">Grant to withdraw
           <input type="password" autoComplete="off" className={input + " mt-2"} value={withdrawToken} onChange={(e) => setWithdrawToken(e.target.value)} disabled={withdrawing} />
@@ -278,8 +333,9 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
           <button className={outlineButton} disabled={withdrawing || !/^[a-f0-9]{64}$/.test(withdrawToken.trim())} onClick={() => void withdraw("opt-out")}>Opt out character</button>
         </div>
         {withdrawStatus && <p role="status" className="mt-3">{withdrawStatus}</p>}
-      </details>
-      </Card>
+        </div>
+      </Disclosure>
+      </div>
     </div>
   );
 }

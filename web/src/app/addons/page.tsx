@@ -3,15 +3,16 @@ import Link from "@/components/Link";
 import { pageMetadata } from "@/lib/seo";
 import { trailFor } from "@/lib/breadcrumbs";
 import { approvedAddon } from "@/data/addon-repos";
-import { loadEcosystem, staleNote, starGainLabel } from "@/lib/ecosystem";
+import { buildBoards, loadEcosystem, staleNote, starGainLabel, type EcosystemView, type ProjectView } from "@/lib/ecosystem";
 import {
-  boardHref, boardQuery, boardRows, changeSince, initials, sortBoard, TAG_LABEL,
+  boardHref, boardQuery, boardRows, changeSince, initials, logoUrl, sortBoard, TAG_LABEL,
   type BoardQuery, type BoardRow, type BoardSort, type Search,
 } from "@/lib/addon-board";
-import { Badge, Card, Container, DataTable, EmptyState, Explainer, FilterBar, LinkTabs, PageHeader, type Column } from "@/components/ui";
+import { Badge, Card, Container, DataTable, EmptyState, Explainer, FilterBar, LinkTabs, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import ComparisonBar from "@/components/ui/ComparisonBar";
 
 export const metadata: Metadata = {
-  ...pageMetadata({ title: "WoW Forever Addons", description: "Addons and tools made for WoW: Forever, ranked by GitHub stars, with weekly change, recent commits, releases and installs, as a leaderboard or as cards.", path: "/addons" }),
+  ...pageMetadata({ title: "WoW Forever Addons", description: "Find WoW: Forever addons and open-source tools. Compare reported installs, rising projects, recent activity and releases, with links to each project.", path: "/addons" }),
 };
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ function sitePage(row: BoardRow): string | null {
   return approved ? `/addons/${encodeURIComponent(approved.name)}` : null;
 }
 
-/** The ranking views, as OpenRouter lists its rankings: each one a sort of the same board. */
+/** Each directory ranking sorts the same set of projects. */
 const RANKINGS: { sort: BoardSort; desc: boolean; label: string }[] = [
   { sort: "stars", desc: true, label: "GitHub stars" },
   { sort: "change", desc: true, label: "Stars gained" },
@@ -47,17 +48,87 @@ const RANKINGS: { sort: BoardSort; desc: boolean; label: string }[] = [
 ];
 
 /** The owner's GitHub picture over an initials tile: with no picture, or one that fails to load, the letters show. */
-function Logo({ row, size }: { row: BoardRow; size: 24 | 40 }) {
+function Logo({ name, logo, size }: { name: string; logo: string | null; size: 24 | 40 }) {
   const box = size === 24 ? "h-6 w-6 text-[10px]" : "h-10 w-10 text-xs";
   return (
     <span aria-hidden="true" data-logo className={`relative inline-flex ${box} shrink-0 items-center justify-center overflow-hidden rounded-control border border-line bg-canvas font-mono font-medium text-fg-2`}>
-      {initials(row.project.name)}
-      {row.logo && (
+      {initials(name)}
+      {logo && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={row.logo} alt="" width={size} height={size} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+        <img src={logo} alt="" width={size} height={size} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
       )}
     </span>
   );
+}
+
+function CommunityLeaderboard({ view, now }: { view: EcosystemView; now: Date }) {
+  const boards = buildBoards(view, now);
+  const highlights = [
+    { id: "active", label: "Default-branch commits in 4 weeks", value: (p: ProjectView) => p.metrics?.commits4w ?? null,
+      empty: "No projects have recent commits on record." },
+    { id: "rising", label: "Recent GitHub star gains", value: (p: ProjectView) => p.starGain7d?.change ?? null,
+      empty: "No projects show a recent gain yet." },
+    { id: "installed", label: "Reported by Everloot installs", value: (p: ProjectView) => p.installs,
+      empty: view.installsAvailable ? "Waiting for at least three installs to report a project." : "Install counts are unavailable right now." },
+  ];
+
+  return (
+    <section aria-labelledby="community-leaderboard" className="mb-8">
+      <SectionHeading
+        id="community-leaderboard"
+        action={<div className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link href="#project-directory" className={link}>Browse projects</Link>
+          <Link href="/addons/ecosystem#boards" className={link}>All five boards</Link>
+        </div>}
+      >Community leaderboard</SectionHeading>
+      <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] sm:grid-rows-[auto_1fr]">
+        {highlights.map(({ id, label, value, empty }) => {
+          const board = boards.find((b) => b.id === id)!;
+          const leaders = board.rows.slice(0, 3);
+          const highest = leaders[0] ? value(leaders[0].project) ?? 0 : 0;
+          const comparable = leaders.length > 1 && (id !== "rising" ||
+            leaders.every(({ project }) => project.starGain7d?.since === leaders[0].project.starGain7d?.since));
+          return (
+            <Card as="section" padding="sm" key={id} aria-labelledby={`leaderboard-${id}`} className={id === "active" ? "sm:row-span-2" : undefined}>
+              <h3 id={`leaderboard-${id}`} className="font-semibold text-fg">
+                <Link href={`/addons/ecosystem#board-${id}`} className={link}>{board.title}</Link>
+              </h3>
+              <p className="mt-1 text-meta text-muted">{label}</p>
+              {leaders.length ? (
+                <ol role="list" className="mt-2 divide-y divide-line">
+                  {leaders.map(({ project, display }, index) => (
+                    <li key={project.id} className="grid grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 py-2">
+                      <span aria-hidden="true" className="text-center font-mono text-xs tabular-nums text-muted">{index + 1}</span>
+                      <Link href={`/addons/ecosystem#project-${project.id}`} className={`flex min-h-8 min-w-0 items-center gap-2 text-cell ${link}`}>
+                        <Logo name={project.name} logo={logoUrl(project.repo)} size={24} />
+                        <span className="[overflow-wrap:anywhere]">{project.name}</span>
+                      </Link>
+                      <div className="col-start-2 space-y-1.5">
+                        <p className="font-mono text-xs tabular-nums text-fg-2">{display}</p>
+                        {comparable && <ComparisonBar value={value(project)} highest={highest} />}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : <p className="mt-4 text-cell text-fg-2">{empty}</p>}
+            </Card>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function selectedMetric(row: BoardRow, sort: BoardSort): string | null {
+  switch (sort) {
+    case "stars": return row.stars === null ? null : plural(row.stars, "star", "stars");
+    case "change": return row.change === null || !row.changeSince ? null : starGainLabel({ change: row.change, since: row.changeSince });
+    case "commits": return row.commits4w === null ? null : `${plural(row.commits4w, "commit", "commits")} in 4 weeks`;
+    case "release": return row.release ? `${row.release.tag} · ${day(row.release.date)}` : null;
+    case "updated": return row.updated ? `updated ${day(row.updated)}` : null;
+    case "installs": return row.installs === null ? null : plural(row.installs, "reported install", "reported installs");
+    case "name": return row.project.kind === "addon" ? "Addon" : "Tool";
+  }
 }
 
 function columns(q: BoardQuery, showChange: boolean, showInstalls: boolean): Column<BoardRow>[] {
@@ -69,10 +140,10 @@ function columns(q: BoardQuery, showChange: boolean, showInstalls: boolean): Col
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-2">
           <span className="w-5 shrink-0 text-right font-mono tabular-nums text-muted">{r.rank}</span>
-          <Logo row={r} size={24} />
+          <Logo name={r.project.name} logo={r.logo} size={24} />
           <span className="min-w-0">
             <Link href={cards(r)} className={`font-medium ${link}`}>{r.project.name}</Link>
-            {r.owner && <span className="ml-2 text-cell-2 text-muted">{r.owner}</span>}
+            {r.owner && <span className="ml-2 hidden text-cell-2 text-muted sm:inline">{r.owner}</span>}
           </span>
         </span>
       ),
@@ -102,7 +173,7 @@ function AddonCard({ row, showChange, showInstalls }: { row: BoardRow; showChang
   return (
     <Card as="li" padding="sm" id={`addon-${p.id}`} className="flex scroll-mt-24 flex-col gap-3">
       <div className="flex min-w-0 items-center gap-3">
-        <Logo row={row} size={40} />
+        <Logo name={p.name} logo={row.logo} size={40} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-cell font-medium text-fg">{p.name}</h2>
           {row.owner && <p className="truncate text-cell-2 text-muted">{row.owner}</p>}
@@ -131,10 +202,11 @@ function AddonCard({ row, showChange, showInstalls }: { row: BoardRow; showChang
 
 export default async function AddonsPage(props: { searchParams?: Promise<Search> }) {
   const q = boardQuery((await props?.searchParams) ?? {});
-  const view = await loadEcosystem();
+  const now = new Date();
+  const view = await loadEcosystem(now);
   const all = boardRows(view);
   const since = changeSince(all);
-  const stale = staleNote(view.refreshedAt);
+  const stale = staleNote(view.refreshedAt, now);
   const showChange = since !== null;
   const showInstalls = view.installsAvailable;
   // A sort on a column this page is not showing falls back to the default ranking.
@@ -151,11 +223,13 @@ export default async function AddonsPage(props: { searchParams?: Promise<Search>
         <PageHeader
           trail={trailFor("/addons")!}
           title="Addons"
-          lede="Addons and tools made for WoW: Forever, ranked by GitHub stars."
+          lede="Find addons and open-source tools built for WoW: Forever. See what players run and what maintainers are working on."
           meta={<span className="font-mono text-xs">{plural(all.length, "project", "projects")}{view.refreshedAt && ` · updated ${day(view.refreshedAt)} ${view.refreshedAt.slice(11, 16)} UTC`}{stale && ` · ${stale}`}</span>}
         />
 
-        <div className="grid gap-4 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-6">
+        {q.view === "leaderboard" && !q.kind && q.sort === "stars" && q.desc && <CommunityLeaderboard view={view} now={now} />}
+
+        <div id="project-directory" className="grid scroll-mt-24 gap-4 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-6">
           <nav aria-label="Rankings" className="min-w-0">
             <h2 className="mb-1 text-th text-muted">Rank by</h2>
             <ul className="flex flex-wrap gap-x-1 lg:flex-col">
@@ -222,9 +296,8 @@ export default async function AddonsPage(props: { searchParams?: Promise<Search>
                   sortHref={(key, dir) => here({ sort: key as BoardSort, desc: dir === "desc" })}
                   meta={(r) => [
                     r.owner,
-                    r.stars !== null ? plural(r.stars, "star", "stars") : null,
-                    showChange && r.change !== null && r.changeSince ? starGainLabel({ change: r.change, since: r.changeSince }) : null,
-                    r.updated ? `updated ${day(r.updated)}` : null,
+                    selectedMetric(r, sort.sort) ?? "No data for this ranking",
+                    sort.sort === "stars" && showChange ? selectedMetric(r, "change") : null,
                   ].filter(Boolean).join(" · ")}
                   empty={<EmptyState framed={false} message="No projects match this filter." />}
                 />
@@ -237,11 +310,13 @@ export default async function AddonsPage(props: { searchParams?: Promise<Search>
               {" · "}
               <Link href="/addons/ecosystem" className={link}>Addon tracker</Link>
               {" · "}
+              <Link href="/addons/ecosystem#add" className={link}>Suggest a project</Link>
+              {" · "}
               <Link href="/addons/polestar/packs" className={link}>Polestar guide packs</Link>
             </p>
 
             <Explainer summary="How the ranking works">
-              <p>Projects rank by GitHub stars, with ties broken by recent commits and then name.</p>
+              <p>The directory opens in GitHub star order. The community boards use their own rules for installs, activity, star gains, releases and maintenance.</p>
               <p>A profile page, its title and download links appear only for a project checked by hand and added to the owner-approved list.</p>
               <p><Link href="/docs/guides/addon-directory" className={link}>How to get listed and how the ranking works</Link>, including the full counting and privacy rules.</p>
             </Explainer>

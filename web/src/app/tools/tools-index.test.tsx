@@ -29,7 +29,8 @@ test("/tools lists every tool the header offers, under the header's group names,
   const headings = [...html.matchAll(/<h2 [^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
   expect(headings).toEqual(["Lookup", "Tools", "Profile"]);
   expect(hrefs(html)).toEqual(TOOL_GROUPS.flatMap((g) => g.links.map((l) => l.href)));
-  for (const href of ["/tools/auctions", "/tools/bags", "/tools/disenchanting", "/tools/guild-board", "/tools/raid", "/tools/talents", "/tools/professions", "/tools/legacy", "/tools/gold-ledger", "/tools/builds", "/tools/alts"]) {
+  expect(hrefs(html)).not.toContain("/tools/bags");
+  for (const href of ["/tools/auctions", "/tools/disenchanting", "/tools/guild-board", "/tools/raid", "/tools/talents", "/tools/professions", "/tools/legacy", "/tools/gold-ledger", "/tools/builds", "/tools/alts"]) {
     expect(hrefs(html), href).toContain(href);
   }
   // Each card under its own group's heading, with its one line.

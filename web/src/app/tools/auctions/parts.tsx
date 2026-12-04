@@ -126,7 +126,12 @@ export function Contribute() {
     <ContributeCard
       id="ah-contribute"
       title={<>Add your realm&apos;s prices</>}
-      note="Open the auction house in game and press Everloot scan. The Desktop App uploads the scan when you log out and puts these prices in your item tooltips."
+      note={<>At the Auction House, open the Everloot tab and choose <strong>Scan this house</strong>. Use <strong>Share now</strong> or log out to write the scan. The Desktop App sends it and updates your in-game price file.</>}
+      actions={<>
+        <Link href="/docs/guides/addon#auction-house" className="btn">Scan and share guide</Link>
+        <Link href="/addon#desktop" className="btn">Get the Desktop App</Link>
+        <Link href="/upload" className="btn">Upload a saved scan</Link>
+      </>}
     />
   );
 }

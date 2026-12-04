@@ -4,12 +4,12 @@ import Link from "@/components/Link";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { notFound, redirect } from "next/navigation";
 import { QUALITIES } from "@kb/item-taxonomy";
-import { MARKET_RULE } from "@kb/market";
+import { MARKET_RULE, reportersText } from "@kb/market";
 import { uploadStore } from "@/lib/upload-store";
 import { loadMarketBoards } from "@/lib/market-boards";
 import {
-  Card, Container, DataTable, DataTitle, Disclosure, EmptyState, FilterBar, LinkTabs, QUALITY_TEXT, ResultStrip, qualityOf as qualityToken,
-  stripBelow, type Column, type FilterControl,
+  Card, Container, DataTable, DataTitle, Disclosure, EmptyState, filledColumns, FilterBar, LinkTabs, QUALITY_TEXT, ResultStrip, qualityOf as qualityToken,
+  stripBelow, type SparseColumn, type FilterControl,
 } from "@/components/ui";
 import type { Crumb } from "@/lib/jsonld";
 import { trailFor } from "@/lib/breadcrumbs";
@@ -28,15 +28,13 @@ import { RealmHousePicker } from "./RealmHousePicker";
 import { realmDisplayName } from "./RealmName";
 import TimeAgo from "./TimeAgo";
 import Icon from "@/components/ui/Icon";
+import { AUCTION_ACTIVITY } from "@/lib/auction-activity-link";
 
 type Search = Record<string, string | string[] | undefined>;
 
 /** The required level menu's brackets; any other range still works typed into the URL. */
 const LEVEL_BRACKETS = [[1, 10], [11, 20], [21, 30], [31, 40], [41, 50], [51, 60]].map(([min, max]) => ({ min, max }));
 const bracket = (r: { min: number; max: number }) => (r.min === r.max ? String(r.min) : `${r.min}–${r.max}`);
-
-/** The sorts that read the tooltip facts or names of every row, not just the page's. */
-const WIDE_SORTS: AhSort[] = ["name", "ilvl", "req"];
 
 /** Only the plain view is indexed; a filter, a house, a ruleset, a sort or a later page points its canonical at it. */
 export const isPlainView = (q: AhQuery) => activeFilters(q) === 0 && !q.house && !q.region && !q.ruleset && !q.sort && q.page === 1;
@@ -73,9 +71,9 @@ function TreeItem({ node, depth }: { node: TreeNode; depth: number }) {
 export async function browseView({ slug, search }: { slug: string | null; search: Search }) {
   const q = ahQuery(search);
   if (!q) notFound();
-  // Keep numeric searches in the browse view when a region is selected, so it cannot be lost in a redirect.
+  // A cross-realm item page cannot carry these filters. Keep the item in the scoped list instead.
   const typedId = q.q ? itemIdParam(q.q) : null;
-  if (typedId && !q.region) redirect(slug ? itemHref({ slug }, typedId, q.house) : crossRealmHref(typedId));
+  if (typedId && !q.region && (slug || (!q.house && !q.ruleset))) redirect(slug ? itemHref({ slug }, typedId, q.house) : crossRealmHref(typedId));
 
   const path = slug ? realmHref({ slug }) : AH_PATH;
   const now = new Date();
@@ -94,8 +92,8 @@ export async function browseView({ slug, search }: { slug: string | null; search
   const rows = mine.flatMap((b) => b.rows);
   const allIds = [...new Set(rows.map((r) => r.value.itemId))];
 
-  // Names and levels for every row only when a filter or sort reads them; otherwise just the page's.
-  const wide = Boolean(q.q || q.lvl) || WIDE_SORTS.includes(q.sort?.key as AhSort);
+  const needsLevels = Boolean(q.lvl) || q.sort?.key === "ilvl" || q.sort?.key === "req";
+  const wide = needsLevels || Boolean(q.q && !typedId) || q.sort?.key === "name";
 
   // The ruleset tabs and their summary, counted across every house so they do not change with the house tab.
   const summaries = stored && !slug ? rulesetSummaries(stored.boards, now, null, q.region) : [];
@@ -104,28 +102,32 @@ export async function browseView({ slug, search }: { slug: string | null; search
   // The summary's movers are named in the same read as the results, so the page reads the corpus once.
   const moveIds = summaryRows.flatMap((r) => r.moves.map((m) => m.row.value.itemId));
   const withMoves = (ids: number[]) => [...new Set([...ids, ...moveIds])];
+  const lookupIds = wide ? withMoves(allIds) : [];
+  // A complete names snapshot can resolve name searches without loading art for the whole market.
+  const indexedNames = wide && !needsLevels && lookupIds.every((id) => stored?.names?.has(id));
 
   let tips = new Map<number, ItemTip>();
   let icons = new Map<number, string>();
   let names = new Map<number, string>();
   if (wide) {
-    const ids = withMoves(allIds);
-    ({ tips, icons } = await itemArt(ids));
-    names = await auctionNames(ids, tips, stored?.names);
+    if (!indexedNames) ({ tips, icons } = await itemArt(lookupIds));
+    names = await auctionNames(lookupIds, tips, stored?.names);
   }
   const results = browseRows(rows, q, { now, name: (id) => names.get(id), levels: (id) => tips.get(id) });
   const pages = Math.max(1, Math.ceil(results.length / AH_PER_PAGE));
   if (q.page > pages) notFound();
   const shown = results.slice((q.page - 1) * AH_PER_PAGE, q.page * AH_PER_PAGE);
-  if (!wide) {
+  if (!wide || indexedNames) {
     const ids = withMoves(shown.map((b) => b.row.value.itemId));
     ({ tips, icons } = await itemArt(ids));
-    names = await auctionNames(ids, tips, stored?.names);
+    if (!wide) names = await auctionNames(ids, tips, stored?.names);
   }
 
   const here = (over: Partial<AhQuery>) => ahHref(path, { ...q, page: 1, ...over });
   const pageHref = (page: number) => ahHref(path, { ...q, page });
-  const strip = <ResultStrip total={results.length} noun={results.length === 1 ? "item" : "items"} page={q.page} perPage={AH_PER_PAGE} href={pageHref} label="Result pages" />;
+  const resultNoun = slug && q.house ? "item" : "price";
+  const resultLabel = count(results.length, resultNoun);
+  const strip = <ResultStrip total={results.length} noun={results.length === 1 ? resultNoun : `${resultNoun}s`} page={q.page} perPage={AH_PER_PAGE} href={pageHref} label="Result pages" />;
   const board = slug ? findBoard(realmWide, slug) : null;
   // A realm with prices, filtered to a region it is not in: the header and the body say so, not that it has none.
   const otherRegion = slug && q.region && stored && !board && findBoard(stored.boards(null), slug) ? q.region : null;
@@ -163,6 +165,17 @@ export async function browseView({ slug, search }: { slug: string | null; search
     const x = categoryRow(r.value.itemId)?.[4];
     if (x !== undefined && x !== null) qualityCount.set(x, (qualityCount.get(x) ?? 0) + 1);
   }
+  // No explicit sort means most units, or the week's change when that filter is on.
+  const fallback = q.moved ? { key: "change" as AhSort, desc: true } : DEFAULT_SORT;
+  const sort = q.sort ?? fallback;
+  const sortHref = (key: AhSort, desc: boolean) => here({ sort: key === fallback.key && desc === fallback.desc ? undefined : { key, desc } });
+  const orders = [
+    { key: "units", desc: true, label: "Most units" },
+    { key: "min", desc: false, label: "Lowest buyout" },
+    { key: "market", desc: false, label: "Lowest market value" },
+    { key: "change", desc: true, label: "Biggest 7-day move" },
+    { key: "name", desc: false, label: "Name A–Z" },
+  ] as const;
   const controls: FilterControl[] = [
     {
       type: "menu", key: "region", label: "Region",
@@ -191,34 +204,37 @@ export async function browseView({ slug, search }: { slug: string | null; search
       }))],
     },
     { type: "toggle", key: "moved", label: "Changed most", href: here({ moved: q.moved ? undefined : true }), on: Boolean(q.moved) },
+    { type: "menu", key: "sort", label: "Sort", options: orders.map(({ key, desc, label }) => ({
+      label, href: sortHref(key, desc), on: sort.key === key && sort.desc === desc,
+    })) },
   ];
   // The search box keeps every other filter (not the page) as hidden fields.
   const keep = Object.fromEntries(new URLSearchParams(ahHref("", { ...q, q: undefined, page: 1 }).split("?")[1] ?? ""));
   const clearHref = ahHref(path, { house: q.house, region: q.region, ruleset: q.ruleset });
 
   const listings = shown.some((b) => b.row.listings !== null);
-  const columns: Column<BrowseRow>[] = [
+  const columns: SparseColumn<BrowseRow>[] = [
     {
       key: "name", header: "Item", sortable: true,
       cell: ({ row }) => <ItemLink id={row.value.itemId} href={itemHref(row.realm, row.value.itemId, row.house)} tip={tips.get(row.value.itemId)} icon={icons.get(row.value.itemId)} names={names} />,
     },
-    ...(showRealm ? [{ key: "realm", header: "Realm", nowrap: true, cell: ({ row }: BrowseRow) => <Link prefetch={false} href={ahHref(realmHref(row.realm), { house: q.house, region: q.region })} className="text-fg-2 hover:text-fg hover:underline underline-offset-4"><RealmName name={row.realm.name} /></Link> }] : []),
-    ...(showRealm ? [{ key: "region", header: "Region", nowrap: true, cell: ({ row }: BrowseRow) => REGION_LABEL[realmRegion(row.realm.name) ?? "unknown"] }] : []),
+    ...(showRealm ? [{ key: "realm", header: "Realm", nowrap: true, cell: ({ row }: BrowseRow) => <Link prefetch={false} href={ahHref(realmHref(row.realm), { house: q.house, region: q.region })} className="text-fg-2 hover:text-fg hover:underline underline-offset-4"><RealmName name={row.realm.name} /><span className="sr-only"> · {REGION_LABEL[realmRegion(row.realm.name) ?? "unknown"]}</span></Link> }] : []),
     // Every row is one house's price; with every house shown, the row says which.
     ...(!q.house ? [{ key: "house", header: "House", nowrap: true, cell: ({ row }: BrowseRow) => row.house }] : []),
-    { key: "ilvl", header: "iLvl", numeric: true, sortable: true, cell: ({ row }) => tips.get(row.value.itemId)?.level || <span className="text-muted">—</span> },
-    { key: "req", header: "Req.", numeric: true, sortable: true, cell: ({ row }) => tips.get(row.value.itemId)?.required || <span className="text-muted">—</span> },
     // ClientCoins: the page's flight data carries each price as a number, not a copy of the coins' markup.
-    { key: "market", header: "Market value", numeric: true, sortable: true, cell: ({ row }) => <span className={row.value.market === null ? "text-muted" : undefined}><ClientCoins copper={row.value.market} /></span> },
     { key: "min", header: "Min buyout", numeric: true, sortable: true, cell: ({ row }) => <ClientCoins copper={row.value.min} /> },
+    { key: "market", header: "Market value", numeric: true, sortable: true, cell: ({ row }) => <span className={row.value.market === null ? "text-muted" : undefined}><ClientCoins copper={row.value.market} /></span> },
     { key: "units", header: "Units", numeric: true, sortable: true, cell: ({ row }) => `${row.value.quantity.toLocaleString("en-US")}${row.value.thin ? " (thin)" : ""}` },
     ...(listings ? [{ key: "listings", header: "Listings", numeric: true, sortable: true, cell: ({ row }: BrowseRow) => row.listings?.toLocaleString("en-US") ?? <span className="text-muted">—</span> }] : []),
+    { key: "scan", header: "Price scan", cell: ({ row }) => <>
+      <time className="whitespace-nowrap" dateTime={row.value.day}>{scanDayText(row.value.day)}</time>
+      <span className="block text-meta text-muted">{reportersText(row.value.reporters)}</span>
+    </> },
     { key: "change", header: "7 days", numeric: true, sortable: true, cell: ({ row, move }) => (move ? <span className={move.change > 0 ? "text-accent" : "text-fg"}>{percent(move.change)}</span> : <NoMove reason={noWeekMoveReason(row, now)} />) },
     { key: "trend", header: <span className="sr-only">Trend</span>, cell: ({ row }) => <Sparkline points={row.points} now={now} /> },
+    { key: "ilvl", header: "iLvl", numeric: true, sortable: true, cell: ({ row }) => tips.get(row.value.itemId)?.level || <span className="text-muted">—</span>, blank: ({ row }) => sort.key !== "ilvl" && !tips.get(row.value.itemId)?.level },
+    { key: "req", header: "Req.", numeric: true, sortable: true, cell: ({ row }) => tips.get(row.value.itemId)?.required || <span className="text-muted">—</span>, blank: ({ row }) => sort.key !== "req" && !tips.get(row.value.itemId)?.required },
   ];
-  // What the URL means with no sort: the week's movers lead by change, everything else by units.
-  const fallback = q.moved ? { key: "change" as AhSort, desc: true } : DEFAULT_SORT;
-  const sort = q.sort ?? fallback;
 
   const tree = categoryTree(rows, q, path);
   const categoryLabel = [q.cls?.label, q.sub ? q.sub.name ?? `Subclass ${q.sub.id}` : null, q.slot ? tree.flatMap((n) => n.children ?? []).flatMap((n) => n.children ?? []).find((n) => n.on)?.label : null]
@@ -274,13 +290,17 @@ export async function browseView({ slug, search }: { slug: string | null; search
     body = (
       <DataTable
         dense
-        caption={`${title}, ${q.house ? `${q.house} auction house` : "each auction house apart"}: ${count(results.length, q.house ? "item" : "price")}`}
-        columns={columns}
+        caption={`${title}, ${q.house ? `${q.house} auction house` : "each auction house apart"}: ${resultLabel}`}
+        columns={filledColumns(columns, shown)}
         rows={shown}
         rowKey={({ row }) => `${row.realm.key}:${row.house}:${row.value.itemId}`}
         sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
-        sortHref={(key, dir) => here({ sort: key === fallback.key && (dir === "desc") === fallback.desc ? undefined : { key: key as AhSort, desc: dir === "desc" } })}
-        meta={({ row, move }) => [showRealm ? <RealmName key="realm" name={row.realm.name} /> : null, row.house, <ClientCoins key="price" copper={row.value.market} />, `${row.value.quantity.toLocaleString("en-US")} units`, move ? percent(move.change) : null].filter(Boolean).map((part, i) => <span key={i}>{i > 0 && " · "}{part}</span>)}
+        sortHref={(key, dir) => sortHref(key as AhSort, dir === "desc")}
+        meta={({ row, move }) => <>
+          <span>{showRealm ? <RealmName name={row.realm.name} /> : row.house}{showRealm && ` · ${row.house}`}</span>
+          <span className="block">Buyout <ClientCoins copper={row.value.min} />{row.value.market !== null && <> · Market <ClientCoins copper={row.value.market} /></>}{move && ` · ${percent(move.change)}`}</span>
+          <span className="block">{row.value.quantity.toLocaleString("en-US")} units · <time dateTime={row.value.day}>{scanDayText(row.value.day)}</time> · {reportersText(row.value.reporters)}</span>
+        </>}
         empty={empty}
       />
     );
@@ -305,37 +325,26 @@ export async function browseView({ slug, search }: { slug: string | null; search
               ...(!slug && realmsHere.length ? [count(realmsHere.length, "realm")] : []),
             ]} />
           )}
-          aside={strip}
+          aside={results.length > 0 && <div className="hidden sm:block">{strip}</div>}
         />
-        {/* Nothing above the title: the all-realms page's links sit in this row under it. */}
         {!slug && (
-          <nav aria-label="Auction House tools" className="mb-4 flex flex-wrap gap-2">
-            <a href="/blizzard-auctions" className="btn">Browse current Blizzard prices</a>
-            <a href="/blizzard-auctions/cross-house" className="btn">Compare Blackwater prices</a>
-            <Link href="/tools/auctions/report" className="btn">Community market report</Link>
-            <a href="#market-deals" className="btn">AH Ledger deals</a>
-            <a href="/tools/auctions/activity" className="btn">Auction House activity</a>
-            <Link href="/tools/bags" className="btn">Bag upgrades</Link>
-            <Link href="/tools/disenchanting" className="btn">Disenchanting</Link>
+          <nav aria-label="Auction House tools" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line text-control">
+            <span aria-current="page" className="inline-flex min-h-9 items-center border-b-2 border-accent font-medium text-fg">Addon prices</span>
+            <Link href="/blizzard-auctions" className="inline-flex min-h-9 items-center text-fg-2 hover:text-fg">Blizzard prices</Link>
+            <Link href={AUCTION_ACTIVITY} className="inline-flex min-h-9 items-center text-fg-2 hover:text-fg">My auction sales</Link>
+            <Link href="#ah-contribute" className="inline-flex min-h-9 items-center text-fg-2 hover:text-fg">Share a scan</Link>
           </nav>
         )}
         <ScansPaused state={state} now={now} className="mb-3" />
-        {slug && stored && <p className="mb-3 text-sm"><Link href={changesHref({ slug }, q.house)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Market changes this week: risers, fallers and what has no comparison yet</Link></p>}
-        {!slug && state && (
-          <>
-            <LinkTabs
-              label="Ruleset"
-              tabs={[{ href: here({ ruleset: undefined }), label: <>All<span className="sr-only"> rulesets</span></>, current: !ruleset }, ...rulesetTabs]}
-              aside={laterRulesets.length ? <span>{laterRulesets.map((r) => RULESET_LABEL[r]).join(", ")}: after launch</span> : undefined}
-            />
-            <p className="mt-2 text-meta text-fg-2">Ruleset counts are totals across every house; the filters below do not change them.</p>
-            {summaryRows.length > 0 && (
-              <div className="mt-3 mb-4">
-                <RulesetSummaryTable rows={summaryRows} names={names} href={(r) => here({ ruleset: r })} />
-              </div>
-            )}
-          </>
-        )}
+        <form action={path} method="get" role="search" aria-label="Auction item lookup" className="mb-3 flex max-w-reading items-center gap-2">
+          {Object.entries(keep).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          <label htmlFor="ah-q" className="sr-only">Search auction items by name or ID</label>
+          <input
+            id="ah-q" name="q" type="search" defaultValue={q.q ?? ""} maxLength={60} placeholder="Item name or ID"
+            className={`ctl w-full min-w-0 border bg-panel px-3 text-fg placeholder:text-muted focus:border-accent focus:outline-none ${q.q ? "border-accent" : "border-edge"}`}
+          />
+          <button type="submit" className="btn btn-primary btn-sm shrink-0">Search</button>
+        </form>
         <RealmHousePicker
           realms={realmsHere.map((b) => ({ slug: b.realm.slug, name: b.realm.name, count: b.items }))}
           realm={slug}
@@ -347,17 +356,24 @@ export async function browseView({ slug, search }: { slug: string | null; search
           remember="link"
           linkBase={AH_PATH}
         />
-        <div className="mt-3 grid gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
-          <aside aria-label="Browse" className="min-w-0 space-y-3">
-            <form action={path} method="get" role="search" className="flex">
-              {Object.entries(keep).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-              <label htmlFor="ah-q" className="sr-only">Search items by name or id</label>
-              <input
-                id="ah-q" name="q" type="search" defaultValue={q.q ?? ""} maxLength={60} placeholder="Name or id"
-                className={`ctl w-full min-w-0 border bg-panel px-3 text-fg placeholder:text-muted focus:border-accent focus:outline-none ${q.q ? "border-accent" : "border-edge"}`}
+        {slug && stored && <p className="mt-2 text-sm"><Link href={changesHref({ slug }, q.house)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Market changes this week</Link></p>}
+        {!slug && state && (
+          <div className="mt-2">
+            <Disclosure as="h2" summary="Rulesets and scan coverage" wide>
+              <LinkTabs
+                label="Ruleset"
+                tabs={[{ href: here({ ruleset: undefined }), label: <>All<span className="sr-only"> rulesets</span></>, current: !ruleset }, ...rulesetTabs]}
+                aside={laterRulesets.length ? <span>{laterRulesets.map((r) => RULESET_LABEL[r]).join(", ")}: after launch</span> : undefined}
               />
-              <button type="submit" className="sr-only">Search</button>
-            </form>
+              <p className="text-meta text-fg-2">Ruleset counts cover all auction houses in the selected region.</p>
+              {summaryRows.length > 0 && (
+                <RulesetSummaryTable rows={summaryRows} names={names} href={(r) => here({ ruleset: r })} />
+              )}
+            </Disclosure>
+          </div>
+        )}
+        <div className="mt-3 grid gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
+          <aside aria-label="Browse" className="min-w-0">
             {/* A phone gets the tree as one closed control that names the current category; a wide screen keeps it as the left rail. */}
             <details data-category-control className="lg:hidden">
               <summary className={`ctl flex cursor-pointer list-none items-center gap-1.5 border px-3 [&::-webkit-details-marker]:hidden ${q.cls ? "border-accent text-fg" : "border-edge text-fg-2"}`}>
@@ -370,20 +386,29 @@ export async function browseView({ slug, search }: { slug: string | null; search
           </aside>
           <div className="min-w-0">
             <FilterBar label="Auction filters" controls={controls} active={activeFilters(q)} clearHref={clearHref} />
+            {results.length > 0 && <p className="mt-2 text-meta text-muted sm:hidden">{resultLabel}</p>}
             <div className="mt-2">{body}</div>
             {pending.length > 0 && <PendingRealms realms={pending} href={(realm) => ahHref(realmHref(realm), { region: q.region })} />}
             {pages > 1 && <div className="mt-2">{stripBelow(strip)}</div>}
           </div>
         </div>
         <div className="mt-8 space-y-4">
+          {!slug && (
+            <nav aria-label="Market reports and tools" className="flex flex-wrap gap-x-4 gap-y-2 text-cell text-fg-2 [&_a]:underline [&_a]:decoration-edge [&_a]:underline-offset-4 [&_a:hover]:text-fg">
+              <a href="/blizzard-auctions/cross-house">Compare Blackwater prices</a>
+              <Link href="/tools/auctions/report">Community market report</Link>
+              <a href="#market-deals">AH Ledger deals</a>
+              <Link href="/tools/disenchanting">Disenchanting</Link>
+            </nav>
+          )}
           {!otherRegion && <Contribute />}
           <div>
             <Disclosure summary="How are market values made?">
               <p>{MARKET_RULE}</p>
-              <p><Link href="/methodology#auctions" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">How auction prices are made</Link>, step by step.</p>
+              <p><Link href="/methodology#auctions" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">How auction prices are made</Link></p>
             </Disclosure>
             <Disclosure summary="Why is my realm or house missing?">
-              <p>A realm or house shows up once 3 players have scanned the same item there. Players are counted by upload address, so several installs in one home count once. A scan carries prices and quantities only, never seller names.</p>
+              <p>A realm or house shows up once 3 reporters scan the same item there, or Everloot publishes its own scan. Reporters sharing an upload address count once. A scan carries prices and quantities.</p>
             </Disclosure>
             <Disclosure summary="Do different realm labels share an auction house?">
               <p>Forever uses regional ruleset communities. Everloot keeps each recorded realm label and auction house separate until their shared market is verified. Matching regions or PvP labels alone do not prove that prices come from the same market. Region filters use the region recorded in the realm name or the verified realm map; other records stay under Unknown region.</p>

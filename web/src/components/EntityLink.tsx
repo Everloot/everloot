@@ -30,7 +30,7 @@ export default function EntityLink({ kind, id, name, icon, quality, unconfirmed,
   }
   return (
     <span className="inline-flex items-center gap-2" data-no-hover-card={noCard || undefined}>
-      {icon ? <GameIcon src={icon} size={18} /> : null}
+      {icon ? <GameIcon src={icon} size={18} quality={quality} /> : null}
       <Link href={href} {...attrs} className={linkClass}>{label}</Link>
       {unconfirmed && <Badge tone="files" />}
     </span>

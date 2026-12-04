@@ -8,7 +8,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 let container: HTMLDivElement;
 let root: Root;
-const fetch = vi.fn(async () => Response.json({ status: null }));
+const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+  const { emoji, text, clearsAt } = JSON.parse(String(init.body));
+  return Response.json({ status: emoji || text ? { emoji: emoji || null, text: text || "", clearsAt } : null });
+});
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -27,7 +30,7 @@ afterEach(async () => {
 const submit = async () => {
   const form = container.querySelector("form")!;
   await act(async () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-  return JSON.parse((fetch.mock.calls.at(-1) as unknown as [string, RequestInit])[1].body as string);
+  return JSON.parse(String(fetch.mock.calls.at(-1)?.[1].body));
 };
 
 test("editing a status keeps its clear-after time unless another is picked", async () => {
@@ -47,5 +50,31 @@ test("editing a status keeps its clear-after time unless another is picked", asy
 test("a status that never clears starts at Never, with no Keep current", async () => {
   await act(async () => root.render(<StatusForm status={{ emoji: null, text: "Hi", clearsAt: null }} />));
   expect(container.querySelector<HTMLSelectElement>('select[name="clearAfter"]')!.value).toBe("never");
+  expect(container.querySelector('option[value="keep"]')).toBeNull();
+});
+
+test("the preview updates before saving and clearing resets the editor and expiry", async () => {
+  const clearsAt = new Date(Date.now() + 60 * 60_000).toISOString();
+  await act(async () => root.render(<StatusForm status={{ emoji: "🔥", text: "Raiding", clearsAt }} />));
+  const preview = container.querySelector('[aria-label="Status preview"]')!;
+  const input = container.querySelector<HTMLInputElement>('input[name="text"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Raiding tonight");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(preview.textContent).toContain("Raiding tonight");
+  expect(fetch).not.toHaveBeenCalled();
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setValue.call(input, "Running dungeons");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(preview.textContent).toContain("Running dungeons");
+  expect(fetch).not.toHaveBeenCalled();
+  const clear = container.querySelector<HTMLButtonElement>('button[type="button"]')!;
+  await act(async () => clear.click());
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1].body))).toEqual({ emoji: null, text: null, clearsAt: null });
+  expect(preview.textContent).toContain("No status set");
+  expect(input.value).toBe("");
   expect(container.querySelector('option[value="keep"]')).toBeNull();
 });

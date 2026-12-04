@@ -175,6 +175,8 @@ const SHOWS_ART = new Set([
   "web/src/app/methodology/page.tsx",
   // The chat's suggestion cards: the warrior and Tailoring icons, as the home page shows the class and profession icons.
   "web/src/app/chat/page.tsx",
+  // Chat's dungeon answer links only to released loading art and the existing interior maps tab.
+  "web/src/lib/chat/dungeon-answer.ts",
   // The item names shown from the game files and the Warcraft Wiki: read for the item pages, and by the sitemap
   // only to know whether a category has enough names to list.
   "web/src/lib/shown-item-names.ts", "web/src/lib/site-sitemap.ts", "web/scripts/upload-item-names.mjs",

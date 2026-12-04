@@ -1,7 +1,8 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ShellCharacter } from "@/lib/account-shell-types";
 import type { SavedProvider } from "@/lib/chat/store";
-import { modelOptions } from "./ChatKeys";
+import { crossesDocumentBoundary } from "@/lib/document-boundary";
+import ChatKeys, { modelOptions } from "./ChatKeys";
 import DictationButton from "./Dictation";
 
 const MAX_HEIGHT = 240;
@@ -9,12 +10,11 @@ const chip = "inline-flex min-h-8 items-center gap-1 rounded-full border border-
 const menu = "min-h-8 max-w-[14rem] rounded-full border border-line bg-panel px-2 text-xs text-fg-2 hover:border-edge focus:border-accent";
 
 const className = (slug: string) => slug.charAt(0).toUpperCase() + slug.slice(1);
+export type ChatMode = "provider" | "free" | "search";
 
 /**
  * The question box grows with the text, Enter sends and Shift+Enter
- * starts a new line, and Stop replaces Send while an answer streams. The model menu, the character attached
- * as context and whose limits the lookups use sit inside it. Without a key it says search is ready and that an AI model is optional;
- * with the free model on, the menu offers it first and the box says what it is and which provider sees the question.
+ * starts a new line, and Stop replaces Send while an answer streams.
  */
 export default function Composer(p: {
   box: RefObject<HTMLTextAreaElement | null>;
@@ -26,13 +26,11 @@ export default function Composer(p: {
   busy: boolean;
   providers: SavedProvider[];
   onPickModel: (kind: SavedProvider["kind"], model: string) => void;
-  /** Where to set keys up: /settings#chat-keys, through sign-in when signed out. */
-  keysHref: string;
-  signed: boolean | null;
-  /** The free model's providers, in the order they are tried; empty while it is off. `mode` is what Send uses without a key. */
+  onProvidersChange: (providers: SavedProvider[]) => void;
+  /** The free model's providers, in the order they are tried; empty while it is off. */
   free?: string[];
-  mode?: "free" | "search";
-  onMode?: (mode: "free" | "search") => void;
+  mode: ChatMode;
+  onMode: (mode: ChatMode) => void;
   characters: ShellCharacter[];
   context: ShellCharacter | null;
   onContext: (c: ShellCharacter | null) => void;
@@ -42,14 +40,15 @@ export default function Composer(p: {
   note?: { title: string } | null;
   onRemoveNote?: () => void;
 }) {
-  const ready = p.providers.length > 0;
-  const active = p.providers[0] ?? null;
-  const names = !ready ? p.free ?? [] : [];
-  const free = names.length > 0 ? names.join(" or ") : null;
-  const mode = free ? p.mode ?? "free" : "search";
-  const setup = (
-    <><a href={p.keysHref} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Assistant setup</a>{p.signed === false ? " (sign in first)" : ""}</>
-  );
+  const active = p.mode === "provider" ? p.providers[0] : undefined;
+  const names = p.free ?? [];
+  const free = names.length > 0;
+  const mode = free && p.mode === "search" ? "search" : "free";
+  const models = modelOptions(p.providers);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const heading = useId();
+  const modeHelp = useId();
 
   // Grow with the text up to MAX_HEIGHT, then scroll inside.
   useLayoutEffect(() => {
@@ -59,69 +58,42 @@ export default function Composer(p: {
     t.style.height = `${Math.min(t.scrollHeight, MAX_HEIGHT)}px`;
   }, [p.empty, p.value, p.box]);
 
-  return (
-    <form className={`mx-auto w-full max-w-reading shrink-0 px-4 ${p.empty ? "" : "pb-3"}`} aria-label="Ask Everloot"
+  return (<>
+    <form className={`mx-auto w-full max-w-reading shrink-0 px-4 ${p.empty ? "" : "pt-2"}`} aria-label="Ask Everloot"
       onSubmit={(e) => { e.preventDefault(); p.onSend(); }}>
       <div className="rounded-card border border-edge bg-panel focus-within:border-accent">
         <textarea ref={p.box} rows={1} value={p.value} aria-label="Your question" aria-keyshortcuts="Enter Shift+Enter"
-          placeholder={p.empty ? "Type your question" : "Ask a follow-up"} maxLength={2000}
-          className={`block max-h-60 w-full resize-none border-0 bg-transparent px-4 pt-3 text-base text-fg placeholder:text-muted focus:outline-none ${p.empty ? "min-h-[4.5rem]" : ""}`}
+          placeholder={p.empty ? "Ask a question…" : "Ask a follow-up…"} maxLength={2000}
+          className={`block max-h-[min(15rem,35dvh)] w-full resize-none border-0 bg-transparent px-4 pt-4 text-base text-fg placeholder:text-muted focus:outline-none sm:px-5 ${p.empty ? "min-h-16" : "min-h-11"}`}
           onChange={(e) => p.onValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!p.busy) p.onSend(); }
             if (e.key === "Escape" && p.busy) { e.preventDefault(); p.onStop(); }
           }} />
-        <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-1">
-          <details className="group min-w-0 max-w-full">
-            <summary className={`${chip} max-w-full cursor-pointer hover:border-edge focus-visible:outline-accent`}>
-              <span className="truncate">{active?.model ?? (mode === "free" ? "Everloot (free)" : "Everloot search")}</span>
-              <svg aria-hidden="true" className="size-3 shrink-0 group-open:rotate-180" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m3 4.5 3 3 3-3" />
-              </svg>
-            </summary>
-            <div className="mt-2 space-y-2 rounded-control border border-line p-3">
-              {!ready && (mode === "free" ? (
-                <p className="text-sm text-fg-2">
-                  Everloot (free) answers with a free AI model on {free}, from Everloot&apos;s data, a limited number a day. Your question and this chat go to {names.length > 1 ? `whichever of ${free} answers` : free}, and each answer names it; no key, and no account details unless you attach a character or note. At the limit, Send shows Everloot search. {setup} adds your own model.
-                </p>
-              ) : (
-                <p className="text-sm text-fg-2">
-                  Everloot search is ready. {setup} adds an optional AI model on your own provider account.
-                </p>
-              ))}
-              {ready && (
-                <select aria-label="Model" className={menu} disabled={p.busy} value={`${active!.kind}|${active!.model}`}
-                  onChange={(e) => {
-                    if (e.target.value === "manage") { window.location.assign(p.keysHref); return; }
-                    const [kind, ...rest] = e.target.value.split("|");
-                    p.onPickModel(kind as SavedProvider["kind"], rest.join("|"));
-                  }}>
-                  {modelOptions(p.providers).map((g) => (
-                    <optgroup key={g.kind} label={g.label}>
-                      {g.models.map((m) => <option key={m.id} value={`${g.kind}|${m.id}`}>{m.label}</option>)}
-                    </optgroup>
-                  ))}
-                  <option value="manage">Assistant setup…</option>
-                </select>
-              )}
-              {/* With the workspace or the free model on, the model menu shows without a key too: the free model when it is
-                  on, Everloot search, and a model of your own after setup. */}
-              {!ready && (free || p.sessionKey !== undefined) && (
-                <select aria-label="Model" className={menu} disabled={p.busy} value={mode}
-                  onChange={(e) => {
-                    if (e.target.value === "setup") window.location.assign(p.keysHref);
-                    else p.onMode?.(e.target.value as "free" | "search");
-                  }}>
-                  {free && <option value="free">Everloot (free)</option>}
-                  <option value="search">Everloot search</option>
-                  <option value="setup">Assistant setup…</option>
-                </select>
-              )}
-              {p.signed !== null && (
-                <span className="text-xs text-muted">{p.signed ? "Game data through your Everloot account" : "Signed out: lookups use the public limits"}</span>
-              )}
-            </div>
-          </details>
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-2">
+          {free || models.length > 0 ? (
+            <select aria-label="Model" aria-describedby={modeHelp} className={`${menu} min-h-11 min-w-0 max-w-[min(12rem,50vw)]`} disabled={p.busy}
+              value={active ? `${active.kind}|${active.model}` : mode} onChange={(e) => {
+                const value = e.target.value;
+                if (value === "free" || value === "search") p.onMode(value);
+                else {
+                  const [kind, model] = value.split("|");
+                  p.onPickModel(kind as SavedProvider["kind"], model);
+                }
+              }}>
+              <option value="free">Everloot Free</option>
+              {free && <option value="search">Search only</option>}
+              {models.map((g) => <optgroup key={g.kind} label={g.label}>
+                {g.models.map((m) => <option key={m.id} value={`${g.kind}|${m.id}`}>{m.label}</option>)}
+              </optgroup>)}
+            </select>
+          ) : <span className={`${chip} border-accent/40 text-fg`}>Everloot Free</span>}
+          <button type="button" aria-haspopup="dialog" disabled={p.busy} className="ctl min-h-11 px-2 text-xs text-fg-2 hover:text-fg"
+            onClick={() => {
+              if (crossesDocumentBoundary(window.location.pathname)) return;
+              dialog.current?.showModal();
+              setSetupOpen(true);
+            }}>{models.length ? "Manage AI" : "Connect AI"}</button>
           {p.note && (
             <span className={chip}>
               Note: {p.note.title}
@@ -141,14 +113,38 @@ export default function Composer(p: {
             </select>
           )}
           {p.sessionKey !== undefined && <DictationButton value={p.value} onChange={p.onValue} disabled={p.busy} sessionKey={p.sessionKey} />}
-          {p.busy
-            ? <button type="button" className="btn ml-auto min-h-9 px-4 text-sm" aria-keyshortcuts="Escape" onClick={p.onStop}>Stop</button>
-            : <button type="submit" className="btn btn-primary ml-auto min-h-9 px-4 text-sm" disabled={!p.value.trim()}>Send</button>}
+          {p.busy ? (
+            <button type="button" aria-label="Stop" title="Stop" className="btn ml-auto size-11 shrink-0 px-0" aria-keyshortcuts="Escape" onClick={p.onStop}>
+              <svg aria-hidden="true" className="size-4" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="10" height="10" rx="1.5" /></svg>
+            </button>
+          ) : (
+            <button type="submit" aria-label="Send" title="Send" className="btn btn-primary ml-auto size-11 shrink-0 px-0" disabled={!p.value.trim()}>
+              <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+            </button>
+          )}
         </div>
       </div>
-      <p className="mt-2 hidden px-1 text-xs text-muted sm:block">
-        Enter sends · Shift+Enter adds a line · Esc stops · Ctrl+Shift+O starts a new chat
+      <p id={modeHelp} className="mt-1.5 px-1 text-xs text-muted">
+        {active ? "Your provider receives the question, chat history and attached context. Its pricing applies."
+          : free && mode === "free" ? `Free AI can send your chat and attached context to ${names.join(" or ")}. Everloot search takes over when AI is unavailable.`
+            : "Sourced game data · No AI provider"}
       </p>
     </form>
-  );
+    <dialog ref={dialog} aria-labelledby={heading} onClose={() => setSetupOpen(false)}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-card border border-edge bg-panel p-4 text-fg backdrop:bg-canvas/80 sm:p-6">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 id={heading} className="text-lg font-semibold">Bring your key</h2>
+        <button type="button" className="ctl min-h-11 px-3 text-sm text-fg-2" onClick={() => dialog.current?.close()}>Close</button>
+      </div>
+      {setupOpen && <ChatKeys onProvidersChange={p.onProvidersChange} onUse={(providers) => {
+        p.onProvidersChange(providers);
+        p.onMode("provider");
+        dialog.current?.close();
+        p.box.current?.focus();
+      }} />}
+      <a href="/docs/mcp/clients" target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg">
+        Use Everloot in another AI app<span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    </dialog>
+  </>);
 }

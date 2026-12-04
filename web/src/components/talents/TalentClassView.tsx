@@ -9,10 +9,12 @@ import { loadSiteAssets } from "@/lib/game-assets";
 import { savedBuildsOn } from "@/lib/saved-builds";
 import { loadCatalog, type TalentClassSlug } from "@/lib/talents/catalogs";
 import { HOW_IT_WORKS_ID, classAnswers, classFacts, classLede } from "@/lib/talents/facts";
+import { HOTFIX_BUILD } from "@/lib/talents/hotfixes";
 import ClassPicker from "./ClassPicker";
 import { classChoices } from "./class-choices";
 import FreshnessNote from "./FreshnessNote";
 import TalentCalculator from "./TalentCalculator";
+import { TalentClassHotfixes, TalentPatchStamp } from "./TalentPatchStatus";
 import { CLASS_TEXT } from "./TalentTreeView";
 
 // One class's calculator page body: the header, the class strip, the calculator, then the questions,
@@ -36,6 +38,9 @@ export default async function TalentClassView({ slug, initialCodes, saved }: {
   const treeIcons = catalog.trees.map((t, i) => art?.trees.find((a) => a.name === t.name)?.icon ?? art?.trees[i]?.icon ?? null);
   const classes = classChoices(assets);
   const classIcon = classes.find((c) => c.slug === slug)?.icon ?? null;
+  const reusedNode = catalog.build === HOTFIX_BUILD && slug === "druid" ? (
+    <p className="my-2 text-meta text-muted">For plans from before Nov 25, review points in the former Moonfury slot. The game now uses that slot for Dreamstate.</p>
+  ) : null;
 
   if (saved) {
     return (
@@ -44,6 +49,7 @@ export default async function TalentClassView({ slug, initialCodes, saved }: {
         {saved.notes && <p className="-mt-2 mb-4 max-w-lede whitespace-pre-line text-cell text-fg-2 [overflow-wrap:anywhere]">{saved.notes}</p>}
         <TalentCalculator catalog={catalog} treeIcons={treeIcons} classIcon={classIcon} initialCodes={initialCodes} readOnly />
         <FreshnessNote catalog={catalog} codes={initialCodes} followsAddress={false} className="mt-4" />
+        {reusedNode}
         <AdSlot slot="belowTool" />
       </Container>
     );
@@ -53,13 +59,15 @@ export default async function TalentClassView({ slug, initialCodes, saved }: {
     <Container>
       <JsonLd data={webApplicationJsonLd({ name: pageTitle(catalog.className), path, description: classLede(facts), hubPath: "/tools/talents" })} />
       {/* On a phone the lede gives its lines to the calculator, which shows the same points, level and trees. */}
-      <PageHeader trail={trailFor(path)!} title={<span className={CLASS_TEXT[slug]}>{pageTitle(catalog.className)}</span>} lede={<span className="hidden sm:inline">{classLede(facts)}</span>} />
+      <PageHeader trail={trailFor(path)!} title={<span className={CLASS_TEXT[slug]}>{pageTitle(catalog.className)}</span>} lede={<span className="hidden sm:inline">{classLede(facts)}</span>} meta={<TalentPatchStamp builds={[catalog.build]} />} />
       <ClassNavigation slug={slug} current="talents" />
 
       <div className="space-y-3 sm:space-y-4">
         <ClassPicker variant="strip" classes={classes} current={slug} />
+        {reusedNode}
         <TalentCalculator catalog={catalog} treeIcons={treeIcons} classIcon={classIcon} initialCodes={initialCodes} savedBuilds={savedBuildsOn()} />
         <FreshnessNote catalog={catalog} codes={initialCodes} />
+        <TalentClassHotfixes build={catalog.build} slug={slug} />
       </div>
       <AdSlot slot="belowTool" />
 

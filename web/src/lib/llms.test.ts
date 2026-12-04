@@ -9,9 +9,9 @@ import { DATABASE_HUBS } from "./database-hubs";
 
 const registered = liveToolNames();
 
-test("both maps lead readers to the original wiki and class guides", async () => {
+test("both maps lead readers to the consolidated guides hub and classes", async () => {
   for (const text of [llmsTxt(), await llmsFullTxt()]) {
-    expect(text).toContain("https://everloot.app/wiki)");
+    expect(text).toContain("https://everloot.app/guides)");
     expect(text).toContain("https://everloot.app/classes)");
     expect(text).toContain("reviewed");
   }

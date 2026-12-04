@@ -49,6 +49,16 @@ test("the type-ahead suggests a dungeon's page by its name, with or without the 
   expect(await get("?q=deadm&in=npc")).toEqual([]);
 });
 
+test("site suggestions lead to training and raid preparation without changing the public API", async () => {
+  expect((await get("?q=Master%20Cooking%20training%20Horde"))[0]).toMatchObject({ type: "guide", href: "/tools/professions/cooking#training-horde" });
+  expect((await get("?q=Hyjal%20Summit"))[0]).toMatchObject({ type: "guide", href: "/news/wow-forever-raids-dec-9-onyxia-attunement" });
+  expect((await get("?q=Onyxia%20attuntment%20Alliance"))[0]).toMatchObject({ type: "guide", href: "/database/instances/249-onyxia-s-lair#attunement-alliance" });
+  expect((await get("?q=Onyxia%27s%20Lair"))[0]).toMatchObject({ type: "instance", href: "/database/instances/249-onyxia-s-lair" });
+  expect(await get("?q=Master%20Cooking%20training%20Horde&in=quest")).toEqual([]);
+  const api = await (await apiGET(new Request("https://everloot.app/api/suggest?q=Master%20Cooking%20training%20Horde"))).json();
+  expect(api.results).toEqual([]);
+});
+
 test("an item row carries its game icon where its page shows one; NPCs and quests have none", async () => {
   expect((await get("?q=thunderfury"))[0]).toMatchObject({ icon: "https://assets.everloot.app/b/icons/1.webp" });
   expect((await get("?q=destiny"))[0]).not.toHaveProperty("icon");

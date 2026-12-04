@@ -234,13 +234,13 @@ export default function PrivacyPage() {
                 November 2026 and deleted; the armory rankings replace them.
               </li>}
               <li id="chat-projects">
-                <strong>Chat projects (optional):</strong> while signed in, Chat can keep your
-                conversations, projects, notes and saved entries in your account so they follow
-                you to other devices. Only you can see them. A saved build or page is kept as a link
+                <strong>Chat workspace:</strong> when the workspace is available, new chats you start
+                while signed in are saved to your account. Your conversations, projects, notes and saved
+                entries follow you to other devices. Only you can see them. A saved build or page is kept as a link
                 to it and the label you type, not a copy of the build or the page. Notes are sent to
-                your model only when you attach one to a question. You can choose to keep a chat in
-                this browser instead, and older browser chats are copied to your account only when
-                you choose Import. Chat keys, unsent drafts and audio are never stored in your
+                your model only when you attach one to a question. Guest chats and existing browser
+                chats stay in that browser. To copy eligible browser chats to your account, choose Import.
+                Chat keys, unsent drafts and audio are never stored in your
                 account. In Chat&apos;s All chats view you can download all of it or delete all of
                 it; deleting your account deletes it too.
               </li>
@@ -249,8 +249,8 @@ export default function PrivacyPage() {
                 it, your question, the earlier turns of that chat and what Everloot&apos;s lookups found go through
                 our server to Groq, or to Cloudflare Workers AI when Groq is busy or at its limit, which writes the
                 answer. Each answer names the provider that wrote it. A character or note goes only if you attach it.
-                Nothing else of yours goes: no account details, no key, no cookie and not your address. We don&apos;t
-                keep the questions or the answers. To enforce the daily limit our server keeps a keyed one-way hash of
+                Nothing else of yours goes: no account details, no key, no cookie and not your address. The proxy
+                forwards the questions and answers without storing them. To enforce the daily limit our server keeps a keyed one-way hash of
                 your address for a day. Groq&apos;s terms say it does not train models on them and keeps them at most 30
                 days, for reliability and abuse checks. Cloudflare says it does not use Workers AI content to train
                 models and does not keep it once the request is answered. Everloot search, and a model you set up with

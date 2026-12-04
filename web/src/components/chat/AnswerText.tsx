@@ -9,6 +9,7 @@ const own = (url: string) => /^https:\/\/(?:www\.)?everloot\.app(?:\/|$)/.test(u
 const KINDS: [RegExp, string][] = [
   [/^\/database\/items?\//, "Item"], [/^\/database\/npcs?\//, "NPC"], [/^\/database\/quests?\//, "Quest"],
   [/^\/database\/objects?\//, "Object"], [/^\/database\/spells?\//, "Spell"], [/^\/database\/zones?\//, "Zone"],
+  [/^\/database\/instances\//, "Dungeon or raid"],
   [/^\/lore\//, "Lore"], [/^\/changes(?:\/|$)/, "Change"], [/^\/tools\//, "Tool"],
 ];
 /** What an Everloot page is, from its path: Item, NPC, Quest… */

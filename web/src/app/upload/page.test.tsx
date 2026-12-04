@@ -1,9 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
-vi.mock("./UploadClient", () => ({ default: () => null }));
+vi.mock("./UploadClient", () => ({ default: () => <section aria-label="File uploader" /> }));
 
 import UploadPage from "./page";
+
+test("the uploader comes before setup instructions and links to automatic uploads", () => {
+  const html = renderToStaticMarkup(<UploadPage />);
+  expect(html.indexOf('aria-label="File uploader"')).toBeLessThan(html.indexOf("Find your SavedVariables file"));
+  expect(html).toContain('href="/addon#desktop"');
+});
 
 test("the upload page says how uploaded observations are licensed", () => {
   expect(renderToStaticMarkup(<UploadPage />)).toContain(

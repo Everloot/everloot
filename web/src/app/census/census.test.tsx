@@ -59,10 +59,10 @@ test("at launch, with nothing reported, the page is collecting: no table, no num
   expect(page).toContain('href="/upload"');
 });
 
-test("the top sentence says how many characters, from how many installs, in which window, and links how we count", async () => {
+test("the overview puts the observed population, window and reporting sample together", async () => {
   store.loadCensus.mockResolvedValue(corpus(RECORDS));
   const page = text(await html());
-  expect(page).toContain("About 110 characters were seen in the last 7 days (Nov 10, 2026 to Nov 16, 2026, UTC), counted from 3 installs");
+  expect(page).toContain("Characters observed 110 Nov 10, 2026 to Nov 16, 2026, UTC Rounded counts from 3 reporting installs");
   expect(page).toContain("Coverage reflects where participating players play.");
   expect(page).toContain("How we count");
 });
@@ -110,7 +110,7 @@ test("since launch is a second window, linked from the first and marked as the c
   expect(week).toMatch(/<a href="\/census" [^>]*aria-current="page"/);
   const launch = await html("launch");
   expect(launch).toMatch(/<a href="\/census\?window=launch" [^>]*aria-current="page"/);
-  expect(text(launch)).toContain("About 140 characters were seen since launch (Nov 4, 2026 to Nov 16, 2026, UTC)");
+  expect(text(launch)).toContain("Characters observed 140 Nov 4, 2026 to Nov 16, 2026, UTC");
 });
 
 test("the 7-day trend lists each day, and the bias line says how many were seen and how many are uploaders' own", async () => {
@@ -158,8 +158,7 @@ test("with player pages on, the census offers the player lookup: a link to /play
   expect(page).not.toMatch(/<form [^>]*action="\/players"/);
   expect(page).toContain('href="/players/opt-out"');
   expect(text(page)).toContain("Race, class, level, guild and the day the addon last saw them. Nothing else.");
-  // The lookup comes before the window tabs.
-  expect(page.indexOf("Look up a player")).toBeLessThan(page.indexOf('aria-label="Census window"'));
+  expect(page.indexOf('aria-label="Census overview"')).toBeLessThan(page.indexOf("Look up a player"));
 });
 
 test("with player pages off, the census says nothing about looking up players", async () => {
@@ -256,15 +255,17 @@ test("the rollup's race and class table and launch time are the ones /wow-foreve
   expect(fromRollup).toEqual(fromPage);
 });
 
-test("visual census keeps tiles, labelled charts and all of the tables without credentials", async () => {
+test("the visual census starts with the overview, faction split and daily trend and keeps its count tables", async () => {
   vi.stubEnv("BNET_CLIENT_ID", "");
   vi.stubEnv("BNET_CLIENT_SECRET", "");
   store.loadCensus.mockResolvedValue(corpus(RECORDS));
   const page = await html();
-  expect(page).toContain('aria-label="Census headlines"');
-  expect(text(page)).toContain("Characters in the window 110");
-  expect(text(page)).toContain("Top class shown 65 · Hunter");
-  expect(text(page)).toContain("Top race shown 70 · Human (Alliance)");
+  expect(page).toContain('aria-label="Census overview"');
+  expect(text(page)).toContain("Characters observed 110");
+  expect(text(page)).toContain("Top class shown Hunter 65");
+  expect(text(page)).toContain("Top race shown Human (Alliance) 70");
+  expect(page.indexOf('id="trend"')).toBeLessThan(page.indexOf('id="classes"'));
+  expect(page).toContain("View class counts");
   expect(page).toContain('aria-label="Faction legend"');
   expect(page).toContain('aria-label="Classes bar chart"');
   expect(page).toContain('data-bar="Hunter"');
@@ -284,7 +285,7 @@ test("visual census keeps tiles, labelled charts and all of the tables without c
   expect(page).toContain('title="Alliance: 90');
   const races = page.slice(page.indexOf('aria-label="Races bar chart"'), page.indexOf('aria-labelledby="grid"'));
   expect(text(races)).toContain("Human (Alliance) 70");
-  const levels = page.slice(page.indexOf('aria-label="Level bands bar chart"'), page.indexOf('aria-labelledby="trend"'));
+  const levels = page.slice(page.indexOf('aria-label="Level bands bar chart"'), page.indexOf('aria-labelledby="grid"'));
   expect(text(levels)).toContain("20–29 85");
   expect(levels).not.toContain('data-bar="At 60"');
 });
@@ -359,10 +360,11 @@ test("QA round 7: the page marks today's day as so far in the chart and the tabl
   expect(page).not.toMatch(/2026-11-15<\/span><span[^>]*> \(so far\)/);
 });
 
-test("QA round 7: under a filter the headline tiles say they count all characters", async () => {
+test("under a filter the page leads with that slice and leaves the overall overview out", async () => {
   store.loadCensus.mockResolvedValue(corpus(RECORDS));
   const page = await filtered({ class: "mage", window: "launch" });
-  expect(page).toMatch(/<dt[^>]*>Top class, all characters<\/dt>/);
+  expect(page).toContain('aria-labelledby="filtered"');
+  expect(page).not.toContain('aria-label="Census overview"');
   expect(page).not.toMatch(/<dt[^>]*>Top class shown<\/dt>/);
   expect(await html("launch")).toMatch(/<dt[^>]*>Top class shown<\/dt>/);
 });

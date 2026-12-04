@@ -18,7 +18,8 @@ export const BOARD_PREVIEW = 10;
 export const BOARD_TOP = 3;
 
 /** One character board's top three, US and EU ranked together (or the region chosen): null rows when the armory could not be read. */
-export interface BoardTop { metric: ArmoryMetric; rows: ArmoryBoardRow[] | null }
+type BoardPreviewRow = ArmoryBoardRow & { portrait: string | null };
+export interface BoardTop { metric: ArmoryMetric; rows: BoardPreviewRow[] | null }
 /**
  * The guild gear board keeps guilds with at least this many members read (owner decision D6, the benchmark's
  * recommended default, awaiting the owner): one member's gear is not a guild's. The guild search still finds them all.
@@ -55,13 +56,23 @@ async function hiddenGuilds(): Promise<Set<string> | null> {
 /** The boards' reads are kept five minutes (the metric pages keep theirs thirty); a hide clears them through its tags. */
 const BOARDS_KEPT_SECONDS = 300;
 
-/** Every board's top three, one read of three rows each; a board the store could not answer is null, the others still come. */
+/** Every board's top three and their saved Armory portraits. Each character's portrait is read once across the cards. */
 const boardTops = unstable_cache(async (region: ArmoryRegion | null): Promise<BoardTop[]> => {
   const store = armoryStore();
-  return Promise.all(ARMORY_METRICS.map(async (metric) => ({
-    metric,
-    rows: await store.boardFiltered(ARMORY_BOARDS[metric].key, region, null, null, null, BOARD_TOP).catch(() => null),
-  })));
+  const portraits = new Map<string, Promise<string | null>>();
+  const withPortrait = async (row: ArmoryBoardRow): Promise<BoardPreviewRow> => {
+    const key = `${row.region}/${row.slug}`;
+    let portrait = portraits.get(key);
+    if (!portrait) {
+      portrait = store.character(row.region, row.slug).then((character) => character?.details?.avatar?.url ?? null).catch(() => null);
+      portraits.set(key, portrait);
+    }
+    return { ...row, portrait: await portrait };
+  };
+  return Promise.all(ARMORY_METRICS.map(async (metric) => {
+    const rows = await store.boardFiltered(ARMORY_BOARDS[metric].key, region, null, null, null, BOARD_TOP).catch(() => null);
+    return { metric, rows: rows && await Promise.all(rows.map(withPortrait)) };
+  }));
 }, ["rankings-board-tops"], { revalidate: BOARDS_KEPT_SECONDS, tags: [PLAYER_SEARCH_TAG] });
 
 const bestOfClass = unstable_cache(async (region: ArmoryRegion | null) =>

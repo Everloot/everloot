@@ -220,16 +220,22 @@ export function NoObservations({ children }: { children: string }) {
   );
 }
 
+type FilterChip = { label: string; href: string };
+
+export function FilterChips({ chips }: { chips: readonly FilterChip[] }) {
+  return chips.map((c) => (
+    <Link key={c.href} href={c.href} className="inline-flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-full border border-edge px-2 text-cell-2 text-fg-2 [overflow-wrap:anywhere] hover:border-fg-2 hover:text-fg">
+      {c.label}<span aria-hidden="true">×</span><span className="sr-only"> (remove)</span>
+    </Link>
+  ));
+}
+
 /** A filtered list with no rows: one line, the filters as removable chips, and a way back. */
-export function NoMatches({ noun, chips, clearHref }: { noun: string; chips: { label: string; href: string }[]; clearHref: string }) {
+export function NoMatches({ noun, chips, clearHref }: { noun: string; chips: FilterChip[]; clearHref: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2 py-4 text-cell text-fg-2">
       <span>No {noun} match these filters.</span>
-      {chips.map((c) => (
-        <Link key={c.href} href={c.href} className="inline-flex h-6 items-center gap-1 rounded-full border border-edge px-2 text-cell-2 text-fg-2 hover:border-fg-2 hover:text-fg">
-          {c.label}<span aria-hidden="true">×</span><span className="sr-only">(remove)</span>
-        </Link>
-      ))}
+      <FilterChips chips={chips} />
       <Link href={clearHref} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Clear filters</Link>
     </div>
   );

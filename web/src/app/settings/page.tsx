@@ -20,6 +20,7 @@ import { configuredSocialProviders, type SocialProvider } from "@/lib/auth/socia
 import { isPlaceholderEmail } from "@/lib/auth/battlenet";
 import { signInPath } from "@/lib/auth/return-to";
 import { characterLinksOn } from "@/lib/character-links";
+import { freeChatNames } from "@/lib/chat/free-chat";
 import { guardOn } from "@/lib/data-guard";
 import { playerPagesOn } from "@/lib/player-pages";
 import { profilesOn } from "@/lib/profiles";
@@ -196,9 +197,10 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
               {loaded.profile.publicProfile && loaded.profile.handle && (
                 <p className="text-sm text-fg-2">Your public profile: <Link href={`/u/${loaded.profile.handle}`} className={link}>/u/{loaded.profile.handle}</Link></p>
               )}
-              <div className={group}>
-                <h3 id="status" className={`${subheading} scroll-mt-20`}>Status</h3>
-                <StatusForm status={loaded.profile.status} />
+              <div id="status" role="region" aria-labelledby="status-heading" className="scroll-mt-20 space-y-4 rounded-card border border-line bg-panel p-4 sm:p-5">
+                <h3 id="status-heading" className="text-h2 text-fg">Profile status</h3>
+                <StatusForm key={user.id} status={loaded.profile.status}
+                  publicStatus={Boolean(loaded.profile.handle && loaded.profile.publicProfile && loaded.profile.showStatus)} />
               </div>
             </>
           )}
@@ -268,8 +270,8 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
 
         <section id="chat-keys" aria-labelledby="chat-keys-heading" className={section} tabIndex={-1}>
           {!keysOn && <p id="keys" className={legacyTarget}>API key management is turned off. Assistant setup is still available.</p>}
-          <h2 id="chat-keys-heading" className={heading}>Assistant setup <span className="text-meta font-normal text-muted">· this tab only</span></h2>
-          <ChatKeys />
+          <h2 id="chat-keys-heading" className={heading}>Assistant setup</h2>
+          <ChatKeys free={freeChatNames().length > 0} />
         </section>
 
         {keysOn && (

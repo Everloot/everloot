@@ -81,6 +81,7 @@ export const tools: Tool[] = [
   {
     slug: "bags",
     group: "Lookup",
+    hidden: true,
     line: "The cheapest bag of each size on your auction house, and what each added slot costs. Slot counts from the game files, prices from player scans.",
     href: "/tools/bags",
     title: "Bag upgrades",
@@ -219,12 +220,12 @@ export const tools: Tool[] = [
   {
     slug: "gold-ledger",
     group: "Profile",
-    line: "Your gold, income and spending across characters, read from your own addon file in your browser.",
+    line: "Lifetime gold across linked characters, with a local view of balances, income and spending.",
     href: "/tools/gold-ledger",
     title: "Gold ledger",
     shortTitle: "Gold ledger",
-    tagline: "Your gold, income and spending across characters, read from your own addon file in your browser.",
-    description: "Your gold, income and spending across characters, read from your own addon file in your browser.",
+    tagline: "Lifetime gold across linked characters, with a local view of balances, income and spending.",
+    description: "Lifetime gold across linked characters, with a local view of balances, income and spending.",
     status: "live",
     keywords: [],
   },

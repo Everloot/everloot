@@ -171,6 +171,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-27T12:00:00Z"));
   stubGuides([]);
+  const wiki = mkdtempSync(join(tmpdir(), "guide-pages-wiki-"));
+  writeFileSync(join(wiki, "categories.yaml"), "{}\n");
+  vi.stubEnv("WIKI_DIR", wiki);
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
@@ -522,42 +525,33 @@ describe("the guide index", () => {
     expect(dom(html).querySelectorAll('[data-guide="darkmoon-faire"]')).toHaveLength(0);
   });
 
-  // QA round 13: the community checklist sat above "No guide is reviewed yet.", which read as a contradiction.
-  test("with no reviewed guide, the empty line comes first and the community checklist follows under its own heading", async () => {
+  test("with no reviewed class guide, community reference is visible and class guide submission is collapsed", async () => {
     const html = await index();
-    const empty = html.indexOf("No guide is reviewed yet.");
     const community = html.indexOf('href="/guides/darkmoon-faire"');
-    expect(empty).toBeGreaterThan(-1);
-    expect(community).toBeGreaterThan(empty);
+    expect(community).toBeGreaterThan(-1);
+    expect(dom(html).querySelector('a[href*="guide-submission.yml"]')?.closest("details")?.open).toBe(false);
+    expect(html).not.toContain("No guide is reviewed yet.");
     const section = dom(html).querySelector('a[href="/guides/darkmoon-faire"]')!.closest("section")!;
     expect(section.querySelector("h2")?.textContent).toBe("Community reference");
   });
 
-  test("with no reviewed guide, nothing promises a list of them: no 'guides below', no 'Everloot's reviewed guides' lede", async () => {
-    const empty = visible(await index());
-    expect(empty).not.toMatch(/\bbelow\b/);
-    expect(empty).not.toContain("Everloot's reviewed guides, each");
-    expect(empty).toContain("No guide is reviewed yet.");
-    // QA round 12: "Each is reviewed before it is listed here" beside "No guide is reviewed yet." implied a list.
-    expect(empty).not.toContain("Each is reviewed before it is listed here");
-    expect(empty).toContain("Guides appear here once reviewed.");
+  test("the hub links current planning tools regardless of how many builds have been reviewed", async () => {
+    const empty = await index();
+    expect(empty).toContain('href="/tools/professions"');
+    expect(empty).toContain('href="/tools/talents"');
     stubGuides(SOME);
-    const listed = visible(await index());
-    expect(listed).toContain("Everloot's reviewed guides, each a talent plan for one class");
-    expect(listed).not.toMatch(/\bbelow\b/);
+    expect(visible(await index())).toContain("Class guides");
   });
   const listed = (html: string) => [...dom(html).querySelectorAll("[data-guide]")].map((li) => li.getAttribute("data-guide"));
 
   test("lists the published guides by class with the state of any that is not current, never a draft; an empty index says so and stays out of search", async () => {
-    // The shared empty state (guides-empty.test.tsx holds its words), with the class pages linked from here.
     const empty = await index();
-    expect(dom(empty).querySelector("[data-guides-empty]")?.textContent).toContain("No guide is reviewed yet.");
-    expect(dom(empty).querySelector('[data-guides-empty] a[href="/classes"]')).not.toBeNull();
+    expect(dom(empty).querySelector("#class-guides")).toBeNull();
     expect((await indexMetadata()).robots).toEqual({ index: false, follow: true });
 
     stubGuides(SOME);
     const html = await index();
-    expect(dom(html).querySelector("[data-guides-empty]")).toBeNull();
+    expect(dom(html).querySelector("#class-guides")).not.toBeNull();
     expect(listed(html)).toEqual(["warrior-tanking", "frost-leveling", "arcane-dungeons"]);
     for (const hidden of HIDDEN) expect(html, hidden).not.toContain(hidden);
     expect(html).toContain('href="/guides/frost-leveling"');

@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { BugReportButton } from "@/components/BugReport";
 import Link from "@/components/Link";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge, Card, CopyButton, LinkTabs, Segmented } from "@/components/ui";
@@ -477,6 +478,7 @@ export default function WorldMapView(props: WorldMapViewProps) {
         <button type="button" aria-label="Categories" title="Categories" onClick={() => openFromRail("categories")} className={railButton}><Icon name="categories" /></button>
         <button type="button" aria-label="Search the map" title="Search the map" onClick={() => openFromRail("search")} className={railButton}><Icon name="search" /></button>
         <button type="button" aria-label="List" title="List" onClick={() => openFromRail("list")} className={railButton}><Icon name="list" /></button>
+        <BugReportButton iconOnly className="mt-auto self-center" />
       </nav>
 
       <aside
@@ -648,6 +650,9 @@ export default function WorldMapView(props: WorldMapViewProps) {
             </div>
           )}
         </div>
+        <div className="hidden shrink-0 border-t border-line px-3 md:block">
+          <BugReportButton />
+        </div>
       </aside>
 
       <div className="relative isolate min-h-0 min-w-0 flex-1 bg-panel">
@@ -730,6 +735,7 @@ export default function WorldMapView(props: WorldMapViewProps) {
             {SHEET_LABEL[s]}
           </button>
         ))}
+        <BugReportButton iconOnly className="mx-1 self-center" />
       </nav>
     </div>
   );

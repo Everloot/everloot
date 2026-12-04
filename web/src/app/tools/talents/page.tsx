@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import JsonLd from "@/components/JsonLd";
 import Link from "@/components/Link";
 import ClassPicker from "@/components/talents/ClassPicker";
+import { TalentPatchStamp } from "@/components/talents/TalentPatchStatus";
 import { classChoices } from "@/components/talents/class-choices";
 import { Container, Disclosure, PageHeader, SectionHeading } from "@/components/ui";
 import { getTool } from "@/data/tools";
@@ -34,6 +35,7 @@ export default async function TalentsIndexPage() {
         trail={trailFor("/tools/talents")!}
         title={TITLE}
         lede={lede}
+        meta={<TalentPatchStamp builds={[...new Set(catalogs.map((catalog) => catalog.build))]} />}
         actions={<Link href="/classes" className="btn min-h-11">Browse classes</Link>}
       />
 

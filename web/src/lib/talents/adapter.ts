@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { applyTalentHotfixes } from "./hotfixes";
 import type { TalentCatalog, TalentNode } from "./types";
 
 // Turns one class file of our talent catalog (schema everloot.talent-catalog/2, written by
@@ -98,7 +99,7 @@ export function normalizeCatalog(input: unknown): TalentCatalog {
   const scopes = new Set(nodes.map((n) => n.unlock?.scope).filter(Boolean));
   const gateScope = scopes.has("unconfirmed") ? "unconfirmed" : scopes.has("class") ? "class" : "tree";
   const pointLevels = [...raw.pointLevels].sort((a, b) => a - b);
-  return {
+  return applyTalentHotfixes({
     classId: raw.classId,
     classSlug: raw.className.toLowerCase(),
     className: raw.className,
@@ -116,5 +117,5 @@ export function normalizeCatalog(input: unknown): TalentCatalog {
     },
     trees: trees.map((t) => ({ id: t.id, name: t.name ?? `Tree ${t.order + 1}` })),
     nodes,
-  };
+  });
 }

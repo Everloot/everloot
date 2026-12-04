@@ -75,8 +75,11 @@ export default function Page() {
           <strong> Not tracked</strong>; you disconnect them in Claude or ChatGPT.
         </li>
         <li>
-          <strong>API keys.</strong> Your keys, described below, and <strong>Assistant setup</strong>: optional AI, one card per
-          provider Chat supports, with its key, its model and a Test button. Those keys stay in that tab until it closes and never reach Everloot.
+          <strong>API keys.</strong> Manage keys for the Everloot API and MCP server.
+        </li>
+        <li>
+          <strong>Assistant setup.</strong> Use Everloot free, connect a separate AI app, or choose a provider under Bring your key.
+          Provider keys go directly to the provider and stay in the browser tab until it closes.
         </li>
         <li><strong>Danger zone.</strong> Where to revoke keys, delete saved builds or unlink characters, and how to delete your account.</li>
       </List>

@@ -55,7 +55,7 @@ test("Database holds the reference pages, the dungeon and raid list and the map"
 
 test("Tools holds the Auction House, then the planners (raid, talents, professions, Legacy), then the card page", () => {
   expect(menuHrefs("Tools")).toEqual(["/tools/auctions", "/tools/raid", "/tools/talents", "/tools/professions", "/tools/legacy", "/tools"]);
-  // Bag upgrades and Disenchanting left the menu: the Auction House page and item pages link them, and /tools lists them.
+  // Bag upgrades and Disenchanting have no entries in the header menus.
   for (const item of navItems()) for (const link of item.links ?? []) expect(["/tools/bags", "/tools/disenchanting"]).not.toContain(link.href);
 });
 

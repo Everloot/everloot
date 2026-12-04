@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { track } from "@/lib/analytics/track";
 import AccountControls from "./AccountControls";
-import { REPORT_BUG_EVENT } from "./BugReport";
 import GameVersionLabel from "./GameVersionLabel";
 import { SuggestField } from "./ui/SearchBar";
 import Icon from "./ui/Icon";
@@ -21,9 +20,7 @@ type NavSwitches = { guilds?: boolean; players?: boolean; profiles?: boolean; sa
 // The catalogue's groups live in data/tools.ts so the home page lists the same tools.
 export { TOOL_GROUPS };
 
-/** The catalogue's Lookup tools that are about money and gear, not people: Community leaves them out. Only the Auction
- *  House sits in the Tools menu; Bag upgrades and Disenchanting are reached from it (and from item pages), and from
- *  the /tools catalogue. */
+/** The catalogue's Lookup tools about money and gear stay out of the Community menu. */
 const MARKET_HREFS = ["/tools/auctions", "/tools/bags", "/tools/disenchanting"];
 const MENU_MARKET_HREFS = ["/tools/auctions"];
 
@@ -447,15 +444,6 @@ export default function Header({ savedBuilds = false, profiles = false, accountS
                     {rest.length > 0 && !expanded && (
                       <li className="md:hidden">
                         <button type="button" aria-expanded={false} aria-controls={`${menuId(group.label)}-phone`} className={`${menuLink} w-full text-left`} onClick={() => { moreFocus.current = group.label; setMoreOpen([...moreOpen, group.label]); }}>More…</button>
-                      </li>
-                    )}
-                    {group.label === "More" && (
-                      <li>
-                        <button type="button" aria-haspopup="dialog" className={`${menuLink} w-full text-left`} onClick={() => {
-                          closeAll();
-                          toggle.current?.focus();
-                          window.dispatchEvent(new Event(REPORT_BUG_EVENT));
-                        }}>Report a bug</button>
                       </li>
                     )}
                   </ul>

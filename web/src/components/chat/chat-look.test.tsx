@@ -12,11 +12,12 @@ test("the empty chat welcomes with a heading, a decorative Glint and four named 
   expect(html).toMatch(/<svg[^>]*data-glint[^>]*aria-hidden="true"/);
   const suggestions = [...html.matchAll(/<button type="button"[^>]*>([\s\S]*?)<\/button>/g)];
   expect(suggestions).toHaveLength(WELCOME.length);
-  // Each suggestion's name is its question alone: the icon is hidden from screen readers.
+  // The concise action label names the suggestion. The title shows the full question on hover.
   for (const [i, c] of suggestions.entries()) {
     let name = c[1];
     for (let prev = ""; prev !== name;) { prev = name; name = name.replace(/<[^>]*>/g, ""); }
-    expect(name).toBe(WELCOME[i].text);
+    expect(name).toBe(WELCOME[i].label);
+    expect(c[0]).toContain(`title="${WELCOME[i].text}"`);
   }
 });
 

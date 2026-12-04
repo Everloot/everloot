@@ -112,7 +112,8 @@ test("Profile: the overview, the profile form and the status, with the handle in
   expect(profile.indexOf('name="handle"')).toBeLessThan(profile.indexOf('id="overview"'));
   expect(profile).toMatch(/name="publicProfile"[^>]*checked/);
   expect(profile).toContain('href="/u/thrall"');
-  expect(profile).toMatch(/<h3 id="status"[^>]*>Status<\/h3>/);
+  expect(profile).toMatch(/<div id="status"[^>]*aria-labelledby="status-heading"[^>]*><h3 id="status-heading"[^>]*>Profile status<\/h3>/);
+  expect(profile).toContain("Shown on public profile");
   expect(profile).toMatch(/name="emoji"[^>]*value="🔥"/);
   expect(profile).toContain("Only you see your account name.");
   expect(await render()).toContain("@thrall");
@@ -123,6 +124,7 @@ test("before a profile is saved: the defaults, private and with no handle", asyn
   const html = await render();
   expect(html).toContain("No handle yet");
   expect(html).not.toMatch(/name="publicProfile"[^>]*checked/);
+  expect(html).toContain("Account menu only");
   expect(html).toMatch(/name="showCharacters"[^>]*checked/);
   expect(html).toContain('<option value="never" selected="">Never</option>');
   expect(html).not.toContain('href="/u/');
@@ -199,7 +201,7 @@ test("with keys disabled the legacy target still exists and Assistant setup rema
   expect(html).toContain('id="keys"');
   expect(html).toContain("API key management is turned off.");
   expect(html).not.toContain("<div>api keys</div>");
-  expect(section(html, "chat-keys")).toContain('aria-label="Chat providers"');
+  expect(section(html, "chat-keys")).toContain('aria-label="Assistant options"');
 });
 
 test("Privacy: what is kept, the key's last use among it, that it shows only to its owner, and the policy", async () => {
@@ -232,10 +234,11 @@ test("account API keys and tab-only Assistant setup have separate destinations",
   const html = await render();
   const keys = section(html, "keys");
   expect(keys).toContain("api keys");
-  expect(keys).not.toContain('aria-label="Chat providers"');
+  expect(keys).not.toContain('aria-label="Assistant options"');
   const assistant = section(html, "chat-keys");
-  expect(assistant).toMatch(/<h2 id="chat-keys-heading"[^>]*>Assistant setup <span[^>]*>· this tab only<\/span><\/h2>/);
-  expect(assistant).toContain("Everloot&#x27;s servers never receive them");
+  expect(assistant).toMatch(/<h2 id="chat-keys-heading"[^>]*>Assistant setup<\/h2>/);
+  expect(assistant).toContain('href="/docs/mcp/clients"');
+  expect(assistant).toContain("Bring your key");
 });
 
 test("Danger zone: deletion is by email, as the privacy policy says; there is no self-serve delete or export", async () => {

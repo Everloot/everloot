@@ -67,7 +67,7 @@ test("a published page is in sitemap.xml, dated by its review; adapted pages and
   const { default: sitemap } = await import("@/lib/site-sitemap");
   const entries = new Map((await sitemap())!.map((e) => [new URL(e.url).pathname, e]));
   expect(entries.get("/wiki/test-dungeon")?.lastModified).toEqual(new Date("2026-10-27"));
-  expect(entries.has("/wiki")).toBe(true);
+  expect(entries.has("/wiki")).toBe(false);
   expect(entries.has("/wiki/test-zone")).toBe(false);
   expect(entries.has("/wiki/test-draft")).toBe(false);
 });
@@ -165,6 +165,13 @@ test("a dungeon known only from a Blizzard post, with no entrance bound, renders
 
 test("a published dungeon page shows the game files' level and entrance marked unconfirmed, prints one level as one number and links the instance in the database", async () => {
   const html = await render("test-dungeon");
+  expect(html).toMatch(/href="\/map\?zone=1436&amp;x=38.2&amp;y=77.5"[^>]*>Entrance map<\/a>/);
+  const navigation = html.match(/<nav aria-label="On this page"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
+  for (const id of ["getting-there", "before-you-go", "bosses", "recorded-loot", "recorded-quests"]) {
+    expect(navigation).toContain(`href="#${id}"`);
+    expect(html).toContain(`id="${id}"`);
+  }
+  expect(html.indexOf(navigation)).toBeLessThan(html.indexOf('id="overview"'));
   const glance = section(html, "at-a-glance");
   // The committed build gives the Deadmines one level; it is printed as given, never widened into a range.
   expect(glance).toMatch(/<dt[^>]*>Level<\/dt><dd[^>]*>16 <span data-badge="files"/);

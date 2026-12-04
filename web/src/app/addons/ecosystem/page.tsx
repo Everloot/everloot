@@ -71,6 +71,7 @@ function Project({ project }: { project: ProjectView }) {
   const badges = project.badges.filter((b) => b !== "forever-ready").map((b) => BADGE_LABEL[b]);
   return (
     <Entry
+      id={`project-${project.id}`}
       as="h3"
       title={project.name}
       meta={[project.kind === "addon" ? "Addon" : "Tool", ready, ...badges].join(" · ")}
@@ -114,7 +115,7 @@ export default async function EcosystemPage() {
                     <ol className="space-y-2">
                       {board.rows.map((row, i) => (
                         <li key={row.project.id} className="flex items-baseline justify-between gap-3 text-sm">
-                          <span><span className="mr-2 font-mono tabular-nums text-fg-2">{i + 1}</span><span className="text-fg">{row.project.name}</span></span>
+                          <span><span className="mr-2 font-mono tabular-nums text-fg-2">{i + 1}</span><Link href={`#project-${row.project.id}`} className={link}>{row.project.name}</Link></span>
                           <span className="text-right font-mono text-xs tabular-nums text-muted">{row.display}</span>
                         </li>
                       ))}

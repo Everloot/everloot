@@ -15,6 +15,7 @@ export function EntryList({ ordered = false, label, children }: { ordered?: bool
 }
 
 export interface EntryProps {
+  id?: string;
   /** The entry's name. A link when `href` is set. */
   title: ReactNode;
   href?: string;
@@ -28,9 +29,9 @@ export interface EntryProps {
 }
 
 /** One entry: a meta line, the title, a few lines of text, then its actions. */
-export function Entry({ title, href, as: Tag = "h2", meta, actions, children }: EntryProps) {
+export function Entry({ id, title, href, as: Tag = "h2", meta, actions, children }: EntryProps) {
   return (
-    <li data-entry className="min-w-0 space-y-2 p-4 sm:p-6">
+    <li id={id} data-entry className="min-w-0 scroll-mt-24 space-y-2 p-4 sm:p-6">
       {meta && <p className="text-xs tabular-nums text-muted">{meta}</p>}
       <Tag className="text-lg font-semibold leading-snug text-fg [overflow-wrap:anywhere]">
         {href ? <Link href={href} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{title}</Link> : title}

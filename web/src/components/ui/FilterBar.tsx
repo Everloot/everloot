@@ -23,7 +23,7 @@ export interface FilterBarProps {
   /** What the bar filters, for screen readers: "Item filters". */
   label: string;
   /** A name box: a GET form that keeps the other filters as hidden fields. */
-  search?: { action: string; value?: string; placeholder: string; label: string; keep: Record<string, string> };
+  search?: { action: string; value?: string; placeholder: string; label: string; keep: Record<string, string>; visibleOnMobile?: boolean; submitLabel?: string };
   controls: FilterControl[];
   /** How many filters are on; above 0 the bar offers `clearHref`. */
   active: number;
@@ -76,27 +76,30 @@ function Menu({ c: given, rel }: { c: Extract<FilterControl, { type: "menu" }>; 
   );
 }
 
+function FilterSearch({ search }: { search: NonNullable<FilterBarProps["search"]> }) {
+  return (
+    <form action={search.action} method="get" role="search" aria-label={search.label} className={`flex min-w-0 ${search.visibleOnMobile ? "max-sm:flex-1" : "max-sm:w-full"}`}>
+      {Object.entries(search.keep).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      <label htmlFor="filter-q" className="sr-only">{search.label}</label>
+      <input
+        id="filter-q"
+        name="q"
+        type="search"
+        defaultValue={search.value ?? ""}
+        maxLength={60}
+        placeholder={search.placeholder}
+        className={`ctl w-full min-w-0 border bg-panel px-3 text-fg placeholder:text-muted focus:border-accent focus:outline-none sm:w-44 ${search.value ? "border-accent" : "border-edge"}`}
+      />
+      <button type="submit" className={`${control} ${idle} ml-1 shrink-0 bg-panel focus-visible:border-accent`}>{search.submitLabel ?? "Filter"}</button>
+    </form>
+  );
+}
+
 function Controls({ search, controls, active, clearHref, nofollow }: FilterBarProps) {
   const rel = nofollow ? "nofollow" : undefined;
   return (
     <>
-      {search && (
-        <form action={search.action} method="get" role="search" aria-label={search.label} className="flex max-sm:w-full">
-          {Object.entries(search.keep).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-          <label htmlFor="filter-q" className="sr-only">{search.label}</label>
-          <input
-            id="filter-q"
-            name="q"
-            type="search"
-            defaultValue={search.value ?? ""}
-            maxLength={60}
-            placeholder={search.placeholder}
-            className={`ctl w-full min-w-0 border bg-panel px-3 text-fg placeholder:text-muted focus:border-accent focus:outline-none sm:w-44 ${search.value ? "border-accent" : "border-edge"}`}
-          />
-          {/* Enter in the field submits; the button beside it does the same for a mouse, and Tab reaches it. */}
-          <button type="submit" className={`${control} ${idle} ml-1 shrink-0 bg-panel focus-visible:border-accent`}>Filter</button>
-        </form>
-      )}
+      {search && !search.visibleOnMobile && <FilterSearch search={search} />}
       {controls.map((c) => c.type === "menu"
         // Keyed on its choices, so after a client-side navigation the menu comes back closed.
         ? <Menu key={`${c.key}-${c.options.map((o) => Number(o.on)).join("")}`} c={c} rel={rel} />
@@ -120,20 +123,22 @@ export function FilterMenu({ label, control }: { label: string; control: Extract
 /**
  * The filter row above a database list: one wrapping row of 32 px dropdown buttons and toggles, every choice a
  * link (the filters live in the URL, so a view can be shared and works without JavaScript). Below 640 px the
- * controls fold into one "Filters (n)" button that opens them as a sheet; the aside stays in view.
+ * controls fold into one "Filters (n)" button that opens them as a sheet; the aside and a pinned search stay in view.
  *
  * The controls are drawn once for both widths. The phone sheet is a checkbox and its label (a closed <details>
  * cannot be shown by CSS in every browser we support): checked, or from 640 px, the same row shows. Without
  * JavaScript it all still works.
  */
 export default function FilterBar(props: FilterBarProps) {
-  const { label, active, aside } = props;
+  const { label, active, aside, search } = props;
+  const sheetActive = active - Number(Boolean(search?.visibleOnMobile && search.value));
   const sheet = `filter-sheet-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <FilterMenus label={label} className="flex flex-wrap items-center gap-2">
+      {search?.visibleOnMobile && <FilterSearch search={search} />}
       <input type="checkbox" id={sheet} data-filter-sheet aria-controls={`${sheet}-panel`} className="peer sr-only sm:hidden" />
-      <label htmlFor={sheet} className={`${control} cursor-pointer select-none peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent sm:hidden ${active ? lit : idle}`}>
-        Filters{active > 0 && <span className="tabular-nums"> ({active})</span>}<Icon name="chevron" className="text-muted [:checked+label>&]:rotate-180" />
+      <label htmlFor={sheet} className={`${control} cursor-pointer select-none peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent sm:hidden ${sheetActive ? lit : idle}`}>
+        Filters{sheetActive > 0 && <span className="tabular-nums"> ({sheetActive})</span>}<Icon name="chevron" className="text-muted [:checked+label>&]:rotate-180" />
       </label>
       <div id={`${sheet}-panel`} data-filter-sheet-panel className="pop hidden w-full flex-wrap gap-2 rounded-control border border-line bg-panel p-2 peer-checked:flex sm:contents">
         <Controls {...props} />

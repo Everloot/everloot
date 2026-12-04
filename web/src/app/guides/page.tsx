@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { trailFor } from "@/lib/breadcrumbs";
 import { CLASS_TEXT } from "@/components/talents/TalentTreeView";
-import { Container, FilterBar, PageHeader, SectionHeading, type FilterControl } from "@/components/ui";
+import { Container, Disclosure, FilterBar, PageHeader, SectionHeading, type FilterControl } from "@/components/ui";
 import { MAX_LEVEL, ROLES, classLabel } from "@/lib/class-context";
 import { GUIDE_STATE_LABEL, guideFreshness, guideIndexable, type GuideFreshness } from "@/lib/guide-freshness";
 import { ACTIVITY_LABEL, ROLE_LABEL, guideHref, guidesFor, loadGuides, publishedGuides, type Guide } from "@/lib/guides";
@@ -10,7 +10,10 @@ import { pageMetadata } from "@/lib/seo";
 import { TALENT_CLASSES, isTalentClass, loadCatalog, type TalentClassSlug } from "@/lib/talents/catalogs";
 import { PUBLISHED_CHANGES, classTalentChanges } from "@/lib/talents/freshness-records";
 import { GUIDE_ACTIVITIES, type GuideActivity, type GuideRole } from "@kb/guides/guide";
-import GuidesEmpty from "./GuidesEmpty";
+import { PAGE_TYPES } from "@kb/wiki/page";
+import { hubIndexable, loadWiki, publishedPages, TYPE_LABEL } from "@/lib/wiki";
+import WikiIndex from "../wiki/WikiIndex";
+import { GUIDE_CONTRACT_URL, GUIDE_SUBMISSION_URL } from "./GuidesEmpty";
 import { GATHERING_GOLD_HREF, GATHERING_GOLD_REVIEW } from "./gathering-for-gold/review";
 
 // The published guides by class, each marked when it is not current. A link's class, activity, role and level narrow
@@ -21,15 +24,10 @@ type Search = Record<string, string | string[] | undefined>;
 type Props = { searchParams: Promise<Search> };
 
 const TITLE = "WoW Forever Guides";
-const LEDE = "Everloot's reviewed guides, each a talent plan for one class: who it is for, why it fits, how to play it and what we do not know yet.";
-/** While no guide is reviewed, the lede promises no list (the empty state under it says why). */
-const LEDE_EMPTY = "Talent plans for one class each, from Everloot: who it is for, why it fits, how to play it and what we do not know yet. Guides appear here once reviewed.";
+const LEDE = "Prepare for a dungeon, level a profession, or plan talents for your class.";
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 
-/** 120 to 160 characters, and honest about the guides (guides.test.tsx). */
-const description = (guides: number) => guides
-  ? `${guides} reviewed WoW: Forever ${guides === 1 ? "guide" : "guides"} from Everloot, each a talent plan for one class: who it is for, why it fits and how to play it.`
-  : "Everloot's reviewed WoW: Forever guides, each a talent plan for one class: who it is for, why it fits and how to play it. No guide is reviewed yet.";
+const DESCRIPTION = "Find WoW: Forever dungeon guides, with entrances, quests and loot from Everloot, plus profession leveling tools and reviewed builds where available.";
 
 interface Filter { classSlug?: TalentClassSlug; activity?: GuideActivity; role?: GuideRole; level?: number }
 const KEYS = ["class", "activity", "role", "level"] as const;
@@ -97,16 +95,21 @@ async function withFreshness(guides: Guide[]): Promise<{ guide: Guide; freshness
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { given } = readFilter(await searchParams);
   const guides = publishedGuides(loadGuides());
-  // Indexed once it lists a guide that is itself indexed, and only as the plain list.
-  const indexable = !given && (await withFreshness(guides)).some(({ guide, freshness }) => guideIndexable(guide, freshness));
-  return { ...pageMetadata({ title: TITLE, description: description(guides.length), path: "/guides" }), robots: { index: indexable, follow: true } };
+  const indexable = !given && (hubIndexable(loadWiki()) || (await withFreshness(guides)).some(({ guide, freshness }) => guideIndexable(guide, freshness)));
+  return { ...pageMetadata({ title: TITLE, description: DESCRIPTION, path: "/guides" }), robots: { index: indexable, follow: true } };
 }
 
 export default async function GuidesIndex({ searchParams }: Props) {
-  const { filter, error } = readFilter(await searchParams);
+  const { filter, error, given } = readFilter(await searchParams);
   const guides = loadGuides();
   const any = publishedGuides(guides).length > 0;
   const shown = await withFreshness(listed(guides, filter));
+  const articles = given ? [] : publishedPages(loadWiki());
+  const groups = PAGE_TYPES.map(type => ({
+    type, label: TYPE_LABEL[type].plural,
+    pages: articles.filter(page => page.type === type).sort((a, b) => a.title.localeCompare(b.title))
+      .map(({ slug, title, summary }) => ({ slug, title, summary })),
+  })).filter(group => group.pages.length > 0);
 
   const menu = <K extends "classSlug" | "activity" | "role">(key: K, label: string, every: string, choices: readonly NonNullable<Filter[K]>[], name: (c: NonNullable<Filter[K]>) => string, className?: (c: NonNullable<Filter[K]>) => string): FilterControl => ({
     type: "menu", key, label,
@@ -129,47 +132,62 @@ export default async function GuidesIndex({ searchParams }: Props) {
 
   return (
     <Container>
-      <PageHeader trail={trailFor("/guides")!} title="Guides" lede={any ? LEDE : LEDE_EMPTY} />
-      {any && <FilterBar label="Guide filters" controls={controls} active={active} clearHref="/guides" />}
-      {error && <p className="mt-4 text-sm text-muted">{error} This page shows every guide instead.</p>}
-      <div className="mt-8 space-y-10">
-        {!any ? (
-          <GuidesEmpty classes />
-        ) : shown.length === 0 ? (
-          <p className="text-sm text-muted">No reviewed guide matches these filters. <Link href="/guides" className={LINK}>Show every guide</Link></p>
-        ) : byClass.map(({ c, rows }) => (
-          <section key={c} aria-labelledby={`class-${c}`}>
-            <SectionHeading id={`class-${c}`}><span className={CLASS_TEXT[c]}>{classLabel(c)}</span></SectionHeading>
-            <ul className="space-y-4">
-              {rows.map(({ guide: g, freshness }) => (
-                <li key={g.slug} data-guide={g.slug}>
-                  <Link href={guideHref(g.slug)} className={`font-semibold ${LINK}`}>{g.title}</Link>
-                  {freshness.state !== "current" && (
-                    <span data-guide-state={freshness.state} className="ml-2 text-meta font-semibold text-warning">{GUIDE_STATE_LABEL[freshness.state]}</span>
-                  )}
-                  <p className="mt-1 text-sm text-fg-2">{g.summary}</p>
-                  <p className="mt-1 text-meta text-muted">
-                    {`${ACTIVITY_LABEL[g.activity]} · Levels ${g.levels.from}–${g.levels.to} · ${g.roles.map((r) => ROLE_LABEL[r]).join(", ")}${g.reviewed ? ` · Reviewed ${g.reviewed.on}` : ""}`}
-                  </p>
-                </li>
-              ))}
-            </ul>
+      <PageHeader trail={trailFor("/guides")!} title="Guides" lede={given ? "Browse reviewed talent plans by class, role and activity." : LEDE}
+        actions={given ? <Link href="/guides" className="btn btn-sm">All guides</Link> : <>
+          <Link href="/tools/professions" className="btn btn-sm">Profession leveling</Link>
+          <Link href="/tools/talents" className="btn btn-sm">Talent calculator</Link>
+        </>} />
+      <div className="mt-6 space-y-8">
+        {groups.length > 0 && <WikiIndex groups={groups} />}
+        {(any || given) && <section aria-labelledby="class-guides" className="space-y-4">
+          <SectionHeading id="class-guides">Class guides</SectionHeading>
+          {any && <FilterBar label="Guide filters" controls={controls} active={active} clearHref="/guides" />}
+          {error && <p className="text-sm text-muted">{error} This page shows every guide instead.</p>}
+          {shown.length === 0 ? (
+            <p className="text-sm text-muted">No reviewed guide matches these filters. <Link href="/guides" className={LINK}>Show every guide</Link></p>
+          ) : byClass.map(({ c, rows }) => (
+            <section key={c} aria-labelledby={`class-${c}`}>
+              <SectionHeading as="h3" id={`class-${c}`}><span className={CLASS_TEXT[c]}>{classLabel(c)}</span></SectionHeading>
+              <ul className="space-y-4">
+                {rows.map(({ guide: g, freshness }) => (
+                  <li key={g.slug} data-guide={g.slug}>
+                    <Link href={guideHref(g.slug)} className={`font-semibold ${LINK}`}>{g.title}</Link>
+                    {freshness.state !== "current" && (
+                      <span data-guide-state={freshness.state} className="ml-2 text-meta font-semibold text-warning">{GUIDE_STATE_LABEL[freshness.state]}</span>
+                    )}
+                    <p className="mt-1 text-sm text-fg-2">{g.summary}</p>
+                    <p className="mt-1 text-meta text-muted">
+                      {`${ACTIVITY_LABEL[g.activity]} · Levels ${g.levels.from}–${g.levels.to} · ${g.roles.map((r) => ROLE_LABEL[r]).join(", ")}${g.reviewed ? ` · Reviewed ${g.reviewed.on}` : ""}`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </section>}
+        {!given && GATHERING_GOLD_REVIEW && (
+          <section aria-labelledby="everloot-reference">
+            <SectionHeading id="everloot-reference">Everloot reference</SectionHeading>
+            <Link href={GATHERING_GOLD_HREF} className={LINK}>Gathering for gold</Link>
+            <p className="mt-1 text-sm text-muted">Gathering zones, current herb prices on your auction house and the auction cut, from Everloot&apos;s data.</p>
           </section>
-        ))}
+        )}
+        {!given && <section aria-labelledby="community-reference">
+          <SectionHeading id="community-reference">Community reference</SectionHeading>
+          <Link href="/guides/darkmoon-faire" className={LINK}>Darkmoon Faire: storage box and ticket items</Link>
+          <p className="mt-1 text-sm text-muted">Community-sourced checklist, unverified in Forever.</p>
+        </section>}
+        {!given && <div className="space-y-4">
+          <p className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-fg-2">
+            <Link className={LINK} href="/lore">Warcraft lore archive, 2023</Link>
+            <Link className={LINK} href="/docs/guides/wiki">Write a page</Link>
+          </p>
+          <Disclosure as="h2" summary="Propose a class guide">
+            <p className="text-sm text-fg-2">Read the <a href={GUIDE_CONTRACT_URL} className={LINK}>class guide requirements</a> and{" "}
+              <a href={GUIDE_SUBMISSION_URL} className={LINK}>submit a sourced draft for review</a>.</p>
+          </Disclosure>
+        </div>}
       </div>
-      {GATHERING_GOLD_REVIEW && (
-        <section className="mt-10" aria-labelledby="everloot-reference">
-          <SectionHeading id="everloot-reference">Everloot reference</SectionHeading>
-          <Link href={GATHERING_GOLD_HREF} className={LINK}>Gathering for gold</Link>
-          <p className="mt-1 text-sm text-muted">Gathering zones, current herb prices on your auction house and the auction cut, from Everloot&apos;s data.</p>
-        </section>
-      )}
-      {/* After the reviewed guides (or the line saying there are none yet), so the checklist never reads as one of them. */}
-      <section className="mt-10" aria-labelledby="community-reference">
-        <SectionHeading id="community-reference">Community reference</SectionHeading>
-        <Link href="/guides/darkmoon-faire" className={LINK}>Darkmoon Faire: storage box and ticket items</Link>
-        <p className="mt-1 text-sm text-muted">Community-sourced checklist, unverified in Forever. Not one of Everloot&apos;s reviewed class guides.</p>
-      </section>
     </Container>
   );
 }

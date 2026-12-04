@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { buildConversation } from "@/lib/chat/build-questions";
 import type { ChatMessage } from "@/lib/chat/store";
 import type { WorkspaceConversation, WorkspaceEntry, WorkspaceProject } from "@/lib/chat/workspace-types";
 import ChatClient from "./ChatClient";
@@ -147,6 +148,11 @@ function server() {
 let container: HTMLDivElement;
 let root: Root;
 
+beforeAll(async () => {
+  // Warm the lazy talent modules before the workspace tests start settling React updates.
+  await buildConversation("Plan a level 40 Fury warrior", []);
+});
+
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   // A desktop window.
@@ -239,9 +245,21 @@ test("flag off: Chat stays in the browser and never calls the private workspace"
   expect(JSON.parse(localStorage.getItem("everloot.chat.conversations.v1")!)).toHaveLength(1);
 });
 
-test("a signed-in player's new chat goes to their account by default, each completed turn saved with its revision", async () => {
+test("Fury leveling uses the talent calculator in free search and follows the weapon choice in chat", async () => {
+  await render({});
+  await ask("Plan a level 40 Fury warrior");
+  expect(text()).toContain("Level 40 Fury Warrior · Dual-wield");
+  expect(text()).toContain("Bloodthirst");
+  expect(container.querySelector('a[href^="/tools/talents/warrior#plan="]')?.getAttribute("href")).toContain("&order=");
+  await click("Two-handed route");
+  expect(text()).toContain("Level 40 Fury Warrior · Two-handed");
+  expect(calls.some((call) => call.url.startsWith("/api/tools/"))).toBe(false);
+});
+
+test("a signed-in player's new chat goes to their account, each completed turn saved with its revision", async () => {
   await render();
-  expect(container.querySelector<HTMLInputElement>('input[name="chat-store"]:checked')?.parentElement?.textContent).toBe("Your account");
+  expect(text()).toContain("In your account");
+  expect(container.querySelector('[aria-label="Keep this chat in"]')).toBeNull();
   await ask("Plan a level 40 Fury warrior");
   const saves = posts("/api/me/chat/conversations");
   expect(saves.map((b) => b.expectedRevision)).toEqual([0, 1]);
@@ -252,14 +270,17 @@ test("a signed-in player's new chat goes to their account by default, each compl
   expect(localStorage.getItem("everloot.chat.conversations.v1")).toBeNull();
 });
 
-test("This browser keeps a signed-in chat under that account's own browser list, and the account never sees it", async () => {
+test("an existing browser chat can still be opened and continued locally by its owner", async () => {
+  const key = `everloot.chat.conversations.v1@${ME}`;
+  localStorage.setItem(key, JSON.stringify([{ id: "saved-chat", title: "Saved question", updatedAt: now(), messages: [msg("user", "Saved question")] }]));
   await render();
-  const radio = Array.from(container.querySelectorAll<HTMLInputElement>('input[name="chat-store"]')).find((r) => r.parentElement?.textContent === "This browser")!;
-  await act(async () => radio.click());
+  await click("Saved question");
+  expect(text()).toContain("In this browser only");
   await ask("Plan a level 40 Fury warrior");
   expect(posts("/api/me/chat/conversations")).toEqual([]);
-  expect(JSON.parse(localStorage.getItem(`everloot.chat.conversations.v1@${ME}`)!)).toHaveLength(1);
-  expect(field("This browser").textContent).toContain("Plan a level 40 Fury warrior");
+  const [saved] = JSON.parse(localStorage.getItem(key)!);
+  expect(saved.id).toBe("saved-chat");
+  expect(saved.messages.some((message: ChatMessage) => message.text === "Plan a level 40 Fury warrior")).toBe(true);
 });
 
 test("signed out: chats stay in the browser and projects ask for a sign-in", async () => {
@@ -498,11 +519,12 @@ test("an account switch hides the departing account's chats and drops its late r
   expect(text()).not.toContain("Jaina#1234");
 });
 
-test("signed in without a key, the model menu shows Everloot search and the way to set a model up; dictation sits in the composer", async () => {
+test("signed in without a key, the composer offers Everloot Free, AI setup and dictation", async () => {
   await render();
-  const menu = field("Model") as HTMLSelectElement;
-  expect(Array.from(menu.options).map((o) => o.textContent)).toEqual(["Everloot search", "Assistant setup…"]);
-  expect(container.querySelector('form[aria-label="Ask Everloot"]')?.textContent).toMatch(/Dictat|Speak|microphone/i);
+  const composer = container.querySelector('form[aria-label="Ask Everloot"]')!;
+  expect(composer.textContent).toContain("Everloot Free");
+  expect(composer.querySelector('button[aria-haspopup="dialog"]')?.textContent).toBe("Connect AI");
+  expect(composer.textContent).toMatch(/Dictat|Speak|microphone/i);
 });
 
 test("export and clear live inside the workspace and clear only Chat's records", async () => {

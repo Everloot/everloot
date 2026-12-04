@@ -8,11 +8,11 @@ export interface ChatIcons { warrior?: string }
 type Glyph = "place" | "class" | "changes" | "market";
 
 /** The four starting questions, each with the game icon (when the page has one) or a drawn glyph. */
-export const WELCOME: { text: string; glyph: Glyph; icon?: keyof ChatIcons }[] = [
-  { text: "Where is the Deadmines entrance?", glyph: "place" },
-  { text: "Plan a level 40 Fury warrior", glyph: "class", icon: "warrior" },
-  { text: "What changed in the last build?", glyph: "changes" },
-  { text: "What sells best on my realm?", glyph: "market" },
+export const WELCOME: { label: string; text: string; glyph: Glyph; icon?: keyof ChatIcons }[] = [
+  { label: "Deadmines entrance", text: "Where is the Deadmines entrance?", glyph: "place" },
+  { label: "Level 40 Fury build", text: "Plan a level 40 Fury warrior", glyph: "class", icon: "warrior" },
+  { label: "Latest patch changes", text: "What changed in the last build?", glyph: "changes" },
+  { label: "Realm auction activity", text: "What sells best on my realm?", glyph: "market" },
 ];
 
 const PATHS: Record<Glyph, ReactNode> = {
@@ -31,12 +31,10 @@ function Icon({ glyph, src }: { glyph: Glyph; src?: string }) {
 
 export function ChatWelcome() {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="space-y-1">
-        <h2 className="text-title-sm text-fg sm:text-title">Ask about WoW: Forever</h2>
-        <p className="text-meta text-fg-2">Items, quests, builds, realm prices and patch changes, with links to sources.</p>
-      </div>
-      <Glint size={48} still className="shrink-0" />
+    <div className="flex flex-col items-center gap-2 text-center sm:gap-3">
+      <Glint size={56} still className="shrink-0" />
+      <h2 className="text-2xl font-semibold tracking-tight text-fg sm:text-4xl">Ask about WoW: Forever</h2>
+      <p className="max-w-96 text-sm text-fg-2 sm:text-base">Find items, quests, builds, realm prices and patch changes with links to sources.</p>
     </div>
   );
 }
@@ -48,13 +46,13 @@ export function ChatSuggestions({ icons = {}, disabled, onAsk }: {
   onAsk: (question: string) => void;
 }) {
   return (
-    <ul aria-label="Suggestions" className="grid max-w-lg grid-cols-2 gap-x-2">
+    <ul aria-label="Suggestions" className="mx-auto grid max-w-sm grid-cols-2 gap-1 sm:flex sm:max-w-none sm:flex-wrap sm:justify-center sm:gap-x-2">
       {WELCOME.map((s) => (
         <li key={s.text}>
-          <button type="button" disabled={disabled} onClick={() => onAsk(s.text)}
-            className="flex min-h-11 items-center gap-2 rounded-full px-2 py-1 text-left text-meta text-fg-2 hover:bg-panel hover:text-fg disabled:opacity-60 sm:min-h-8 sm:px-3">
+          <button type="button" title={s.text} disabled={disabled} onClick={() => onAsk(s.text)}
+            className="flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left text-meta text-fg-2 transition-colors hover:bg-panel hover:text-fg disabled:opacity-60 sm:px-3">
             <Icon glyph={s.glyph} src={s.icon ? icons[s.icon] : undefined} />
-            <span>{s.text}</span>
+            <span>{s.label}</span>
           </button>
         </li>
       ))}

@@ -23,7 +23,7 @@ export const ORIGINAL_CACHE_CONTROL = "x-everloot-browser-cache-control";
  * header a handler sets can put one of them in the shared cache. `/cart` and `/api/cart` have no route today; they
  * are listed so a later one is private from its first deploy.
  */
-const SESSION_PATHS: readonly string[] = ["/api/auth", "/api/me", "/me", "/sign-in", "/sign-up", "/reset-password", "/cart", "/api/cart"];
+const SESSION_PATHS: readonly string[] = ["/api/auth", "/api/me", "/me", "/tools/gold-ledger", "/sign-in", "/sign-up", "/reset-password", "/cart", "/api/cart"];
 
 /**
  * The pages that hold a session or the account, and the ad-free pages (data/ad-free-paths.json): the Blizzard

@@ -35,26 +35,27 @@ const placeKey = (p: InstancePlace) => `${p.mapId}-${p.x}-${p.y}`;
 export function DungeonGlance({ facts }: { facts: DungeonFacts }) {
   const { row, level, unreachable } = facts;
   if (level === null && !row.files.length && !row.confirmed.length && !row.difficulties.length) return null;
+  const difficulties = new Set(row.difficulties.map((id) => {
+    const difficulty = WORLD_MAP.difficulties?.[id];
+    const name = difficulty?.name ?? `Difficulty ${id}`;
+    return difficulty?.maxPlayers && difficulty.maxPlayers > 0 ? `${name}, up to ${difficulty.maxPlayers} players` : name;
+  }));
   return (
-    <Card as="section" aria-labelledby="at-a-glance" className="mb-8">
-      <h2 id="at-a-glance" className="text-sm font-semibold text-fg">At a glance</h2>
-      <p className="mt-1 text-sm text-muted">What the game files give is marked unconfirmed. A confirmed entrance is the place 3 installs zoned in from.</p>
+    <Card as="section" aria-labelledby="at-a-glance">
+      <h2 id="at-a-glance" className="text-xl font-semibold tracking-tight text-fg">At a glance</h2>
       {unreachable && <p className="mt-2 text-meta text-warning">{STORAGE_UNREACHABLE} Players&apos; reports cannot be shown until it is back; what is here is from the game files.</p>}
-      <dl data-wiki-facts className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+      <dl data-wiki-facts className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         {level !== null && (
           <>
             <dt className="text-muted">Level</dt>
             <dd className="text-fg">{level} <Badge tone="files" /></dd>
           </>
         )}
-        {row.difficulties.length > 0 && (
+        {difficulties.size > 0 && (
           <>
             <dt className="text-muted">Difficulties in the files</dt>
             <dd className="space-y-1">
-              {row.difficulties.map((id) => {
-                const difficulty = WORLD_MAP.difficulties?.[id];
-                return <div key={id}>{difficulty?.name ?? `Difficulty ${id}`}{difficulty?.maxPlayers && difficulty.maxPlayers > 0 ? `, up to ${difficulty.maxPlayers} players` : ""} <Badge tone="files" /></div>;
-              })}
+              {[...difficulties].map((label) => <div key={label}>{label} <Badge tone="files" /></div>)}
             </dd>
           </>
         )}
@@ -77,6 +78,7 @@ export function DungeonGlance({ facts }: { facts: DungeonFacts }) {
           </>
         )}
       </dl>
+      <p className="mt-4 border-t border-line pt-3 text-meta text-muted">Unconfirmed facts come from game files. An entrance is confirmed once 3 installs report zoning in there.</p>
       <p className="mt-3 text-sm"><Link href={facts.href} className={link}>{instanceTitle(row)} in the database</Link></p>
     </Card>
   );
@@ -93,9 +95,9 @@ export function DungeonBosses({ facts }: { facts: DungeonFacts }) {
       <SectionHeading id="bosses" note="Encounters from the game files are unconfirmed. Player reports appear once 3 installs report an encounter ending here. Kills count every install's kills together; wipes are not kills.">
         Bosses
       </SectionHeading>
-      <ul className="space-y-1 text-sm text-fg-2">
+      <ul className="divide-y divide-line rounded-card border border-line bg-panel text-sm text-fg-2">
         {bosses.map((b) => (
-          <li key={b.encounterId}>
+          <li key={b.encounterId} className="px-4 py-3">
             {b.boss ? bossLine({ ...b.boss, name: b.name }) : b.name ?? `Encounter ${b.encounterId}`}
             {!b.boss && b.reported > 0 && ` · ${b.reported} of 3 installs reported`} {b.filesName && <Badge tone="files" />}
           </li>
@@ -123,7 +125,7 @@ export function DungeonRecordedFacts({ records }: { records: DungeonRecords }) {
         <SectionHeading id="recorded-quests" note="Player reports agree on this dungeon's quest category and dungeon tag. Each displayed fact keeps its own confirmation rule.">Recorded dungeon quests</SectionHeading>
         {records.quests.length ? <ul className="space-y-2 text-sm text-fg-2">{records.quests.map((quest) => (
           <li key={quest.questId}>
-            <Link href={`/database/quests/${quest.questId}`} className={link}>{quest.title ?? `Quest ${quest.questId}`}</Link>
+            <Link href={`/database/quests/${quest.questId}`} className={quest.title ? "text-tip-yellow underline decoration-edge underline-offset-4 hover:decoration-fg" : link}>{quest.title ?? `Quest ${quest.questId}`}</Link>
             {quest.side && ` · ${quest.side}`}
             {quest.giverNpcId !== null && <> · given by <Link href={`/database/npcs/${quest.giverNpcId}`} className={link}>NPC {quest.giverNpcId}</Link></>}
             {quest.rewards.length > 0 && <> · rewards: {quest.rewards.map((id, index) => <span key={id}>{index > 0 && ", "}<Link href={`/database/items/${id}`} className={link}>Item {id}</Link></span>)}</>}
@@ -138,10 +140,10 @@ export function DungeonRecordedFacts({ records }: { records: DungeonRecords }) {
 export function DungeonLoadingArt({ art }: { art: LoadingArt | null }) {
   if (!art) return null;
   return (
-    <figure className="my-6">
+    <figure className="min-w-0">
       {/* Approved loading-screen art; never an interior map or evidence of an encounter. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={art.small?.url ?? art.url} width={art.small?.width ?? art.width} height={Math.round((art.small?.width ?? art.width) * 9 / 16)} alt="" loading="lazy" className="aspect-video w-full rounded-card object-cover" />
+      <img src={art.small?.url ?? art.url} width={art.small?.width ?? art.width} height={Math.round((art.small?.width ?? art.width) * 9 / 16)} alt="" className="aspect-video h-auto w-full rounded-card object-cover" />
       <figcaption className="mt-2 text-meta text-muted">Loading-screen artwork from the game files. <Link href="/methodology#credits" className={link}>Blizzard artwork credits</Link>. This is not an interior map.</figcaption>
     </figure>
   );

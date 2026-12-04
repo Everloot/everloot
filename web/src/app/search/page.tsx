@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import LoreSearchForm from "@/components/LoreSearchForm";
 import GameIcon from "@/components/game/GameIcon";
-import { Container, DataTable, DataTitle, Entry, EntryList, filledColumns, LinkTabs, Pager, QUALITY_LABEL, QUALITY_TEXT, SearchBar, qualityOf, type SparseColumn } from "@/components/ui";
+import { Card, Container, DataTable, DataTitle, Entry, EntryList, filledColumns, LinkTabs, Pager, QUALITY_LABEL, QUALITY_TEXT, SearchBar, SectionHeading, qualityOf, type SparseColumn } from "@/components/ui";
 import { CLASS_TEXT, classNameOf } from "@/components/ui/class-colour";
 import { CC_BY_SA } from "@/lib/jsonld";
 import { BROWSE_HEADINGS, BROWSE_TYPES, hasTypes, loreSlug, loreSnippet, MAX_QUERY, searchLore, UNAVAILABLE, UNAVAILABLE_COPY, type BrowseSlug, type LoreType } from "@/lib/lore";
@@ -78,8 +78,8 @@ const KINDS: { type: SearchType; href: string }[] = [
   ...(Object.keys(LIST_OF) as ResultScope[]).map((type) => ({ type, href: LIST_OF[type] })),
   { type: "class", href: "/classes" }, { type: "guide", href: "/wiki" }, { type: "lore", href: "/lore" }, { type: "tool", href: "/tools" }, { type: "doc", href: "/docs" },
 ];
-/** Four queries to try, each finding a page from the game files alone; the field's placeholder from the second. */
-const EXAMPLES = SEARCH_EXAMPLES;
+/** Examples that exercise name, id and guide searches. */
+const EXAMPLES = ["Master Cooking training", ...SEARCH_EXAMPLES];
 
 /** The empty page's hint: the kinds a search finds and four queries to try. */
 function SearchStart({ heading = "What you can search" }: { heading?: string }) {
@@ -90,7 +90,7 @@ function SearchStart({ heading = "What you can search" }: { heading?: string }) 
         {KINDS.map((k) => <li key={k.type}><Link href={k.href} className={link}>{HEADINGS[k.type]}</Link></li>)}
       </ul>
       <p className="text-fg-2">
-        A name or an id, and an exact match comes first. Try{" "}
+        Search by name, game ID, or task. Try{" "}
         {EXAMPLES.map((q, i) => (
           <span key={q}>
             {i > 0 && (i === EXAMPLES.length - 1 ? " or " : ", ")}
@@ -166,6 +166,11 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
   const people = characters || guilds;
   // One tab per type with results, each opening that type's list (or the lore list, or its section here), then a
   // Characters or Guilds tab where the text could start such a name: their counts arrive in the browser with the rows.
+  const currentGroups = groups?.filter((g) => g.type !== "lore") ?? [];
+  const lore = groups?.find((g) => g.type === "lore");
+  // Keep an exact tool or doc where search ranked it. Trailing reference results follow people results.
+  let split = currentGroups.length;
+  while (split > 0 && (currentGroups[split - 1].type === "tool" || currentGroups[split - 1].type === "doc")) split--;
   const tabs = groups && groups.length > 0 ? [
     { label: "All", href: base, current: true },
     ...groups.map((g) => ({
@@ -178,42 +183,43 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
     // The tab opens the guild search on Rankings, so it shows only for text that search runs (guildNamePrefix).
     ...(guilds && guildNamePrefix(q) ? [{ label: <>Guilds<PeopleTabCount q={q} kind="guilds" /></>, href: `/rankings?guild=${encodeURIComponent(q)}#guilds`, current: false }] : []),
   ] : null;
-  const archive = (g: SearchGroup) => g.type === "lore" || g.type === "tool" || g.type === "doc";
-  let split = groups?.length ?? 0;
-  while (split > 0 && archive(groups![split - 1])) split--;
   // No match: the query said back, then the lists a search covers and queries that find something.
   const nothing = (
     <div className="py-4">
-      <p className="text-h2-sm font-semibold text-fg sm:text-h2">No results for “{q}”</p>
-      <p className="mt-1 text-cell text-fg-2">Check the spelling, try fewer words, or type an id: an id always opens its page.</p>
+      <p className="break-words text-h2-sm font-semibold text-fg sm:text-h2">No results for “{q}”</p>
+      <p className="mt-1 text-cell text-fg-2">Check the spelling, try a shorter name, or search by game ID.</p>
       <SearchStart heading="Browse instead" />
     </div>
   );
-  const best = groups ? bestMatch(groups) : undefined;
+  const best = bestMatch(currentGroups);
+  // A lone recommended guide is itself the guide section. Its result tab points here, so it needs no duplicate row.
+  const guide = currentGroups.find((g) => g.type === "guide");
+  const featuredGuide = best?.type === "guide" && best.hit.recommended && guide?.total === 1;
   const table = (group: SearchGroup) => <ResultTable key={group.type} group={group} q={q} icons={icons} unknown={unknown} facts={facts} />;
   return (
     <Container width="data">
       <article>
-        {/* The title, then the query in the page's large field; the result tabs take the next row. */}
-        <div className="[&>header]:mb-3"><DataTitle title="Search" /></div>
-        <div className="mb-4 max-w-3xl">
-          <SearchBar action="/search" id="search-page" label="Search Everloot" placeholder={`A name or an id: ${EXAMPLES.slice(1).join(", ")}`} defaultValue={q} surface="search-page" />
+        <DataTitle title="Search" />
+        <div className="mb-4 max-w-reading">
+          <SearchBar action="/search" id="search-page" label="Search Everloot" placeholder="Search by name, game ID, or task" defaultValue={q} surface="search-page" />
         </div>
         <PendingResults q={q}>
-        {tabs && <div className="mb-4"><LinkTabs label="Result types" tabs={tabs} /></div>}
-
-        {groups === null ? <SearchStart /> : groups.length === 0 ? (
-          people ? <PeopleResults q={q} empty={nothing} /> : nothing
-        ) : (
-          // Characters and guilds sit after the database groups, above the lore archive, tools and docs.
-          <>
-            {groups[0]?.respelled && <p className="mb-2 text-cell text-fg-2">Showing results for {groups[0].respelled}</p>}
-            {best && <BestMatch hit={best.hit} type={best.type} icons={icons} unknown={unknown} facts={facts} />}
-            {groups.slice(0, split).map(table)}
-            {people && <PeopleResults q={q} />}
-            {groups.slice(split).map(table)}
-          </>
-        )}
+          {groups === null ? <SearchStart /> : groups.length === 0 ? (
+            people ? <PeopleResults q={q} empty={nothing} /> : nothing
+          ) : (
+            <>
+              {groups[0]?.respelled && <p className="mb-2 text-cell text-fg-2">Showing results for {groups[0].respelled}</p>}
+              {best && <BestMatch hit={best.hit} type={best.type} icons={icons} unknown={unknown} facts={facts} id={featuredGuide ? "results-guide" : undefined} />}
+              {tabs && <div className="mb-4"><LinkTabs label="Result types" tabs={tabs} /></div>}
+              {currentGroups.slice(0, split).filter((g) => !featuredGuide || g !== guide).map(table)}
+              {people && <PeopleResults q={q} />}
+              {currentGroups.slice(split).map(table)}
+              {lore && !currentGroups.length && !people && (
+                <p className="mb-4 text-cell text-fg-2">No matching WoW: Forever results.</p>
+              )}
+              {lore && table(lore)}
+            </>
+          )}
         </PendingResults>
       </article>
     </Container>
@@ -227,10 +233,10 @@ const ONE: Record<SearchType, string> = {
   zone: "Zone", instance: "Dungeon or raid", boss: "Boss", guide: "Wiki page", lore: "Lore page", tool: "Tool", doc: "Docs page",
 };
 
-/** The hit that leads the page: the first exact name or id in the first group, unless that group is the lore archive. */
+/** The recommended guide or first exact name or id in the highest-ranked non-lore group. */
 function bestMatch(groups: SearchGroup[]): { hit: SearchResult; type: SearchType } | undefined {
   const g = groups[0];
-  const hit = g && g.type !== "lore" ? g.results.find((r) => r.exact) : undefined;
+  const hit = g?.results.find((r) => r.recommended) ?? g?.results.find((r) => r.exact);
   return hit && { hit, type: g.type };
 }
 
@@ -257,7 +263,7 @@ function Side({ side }: { side: NonNullable<QuestRow["side"]> }) {
  * The best match, above the groups: the hit's icon (items), its type, its name as the link (which the hover card on
  * every database link answers), and the facts its row already carries. Nothing is read for it.
  */
-function BestMatch({ hit, type, icons, unknown, facts }: { hit: SearchResult; type: SearchType; icons: Map<number, string>; unknown: string | null; facts: OverviewFacts }) {
+function BestMatch({ hit, type, icons, unknown, facts, id }: { hit: SearchResult; type: SearchType; icons: Map<number, string>; unknown: string | null; facts: OverviewFacts; id?: string }) {
   const quality = type === "item" ? itemQuality(hit) : undefined;
   const icon = type === "item" && unknown ? (hit.id === undefined ? undefined : icons.get(hit.id)) || unknown : undefined;
   const quest = type === "quest" && hit.id !== undefined ? facts.quests.get(hit.id) : undefined;
@@ -270,20 +276,22 @@ function BestMatch({ hit, type, icons, unknown, facts }: { hit: SearchResult; ty
     hit.id !== undefined && <>ID <span className="font-mono tabular-nums">{hit.id}</span></>,
   ].filter(Boolean);
   return (
-    <section data-best-match aria-labelledby="best-match" className="mb-6 flex min-w-0 items-start gap-4 rounded-card border border-line bg-panel p-4">
-      {icon && <GameIcon src={icon} size={48} quality={quality} />}
-      <div className="min-w-0">
-        <h2 id="best-match" className="text-meta text-muted">Best match · <span>{ONE[type]}</span></h2>
-        <p className="mt-1 text-h2-sm font-semibold sm:text-h2">
-          <Link href={hit.href} className={`${nameColour(type, hit) ?? "text-fg"} underline decoration-edge underline-offset-4 hover:decoration-fg`}>{hit.label}</Link>
-        </p>
-        {items.length > 0 && (
-          <p className="mt-1 text-cell text-fg-2">
-            {items.map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}
+    <Card as="section" id={id} data-best-match aria-labelledby="best-match" padding="sm" className={`mb-4 scroll-mt-24 ${hit.recommended ? "border-l-2 border-l-accent" : ""}`}>
+      <div className="flex min-w-0 items-start gap-4">
+        {icon && <GameIcon src={icon} size={48} quality={quality} />}
+        <div className="min-w-0">
+          <h2 id="best-match" className="text-meta text-muted">Best match · <span>{hit.recommended && type === "guide" ? "Guide" : ONE[type]}</span></h2>
+          <p className="mt-1 break-words text-h2-sm font-semibold sm:text-h2">
+            <Link href={hit.href} className={`${nameColour(type, hit) ?? "text-fg"} underline decoration-edge underline-offset-4 hover:decoration-fg`}>{hit.label}</Link>
           </p>
-        )}
+          {items.length > 0 && (
+            <p className="mt-1 break-words text-cell text-fg-2">
+              {items.map((x, i) => <span key={i}>{i > 0 && " · "}{x}</span>)}
+            </p>
+          )}
+        </div>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -339,11 +347,15 @@ function ResultTable({ group, q, icons, unknown, facts }: { group: SearchGroup; 
     return (group.type === "item" ? [r.meta, id] : [noteOf(r), id]).filter(Boolean).join(" · ");
   };
   return (
-    <section id={`results-${group.type}`} aria-labelledby={`results-${group.type}-heading`} className="mb-6 scroll-mt-20">
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4">
-        <h2 id={`results-${group.type}-heading`} className="text-h2-sm font-semibold text-fg sm:text-h2">{group.heading} <span className="font-normal text-muted tabular-nums">({group.total})</span></h2>
-        {more && all && <Link href={all} className={`${link} text-meta`}>See all {group.total} {group.type === "lore" ? "lore results" : group.heading.toLowerCase()}</Link>}
-      </div>
+    <section id={`results-${group.type}`} aria-labelledby={`results-${group.type}-heading`} className={`mb-6 min-w-0 scroll-mt-24 ${group.type === "lore" ? "border-t border-line pt-4" : ""}`}>
+      <SectionHeading
+        id={`results-${group.type}-heading`}
+        size="data"
+        action={more && all && <Link href={all} className={link}>See all {group.total} {group.type === "lore" ? "lore results" : group.heading.toLowerCase()}</Link>}
+        note={group.type === "lore" ? "Historical Warcraft Wiki entries for story and background." : undefined}
+      >
+        {group.heading} <span className="font-normal text-muted tabular-nums">({group.total})</span>
+      </SectionHeading>
       <DataTable
         dense
         caption={`${group.heading} matching ${q}`}
@@ -375,7 +387,7 @@ async function LoreResults({ q, params }: { q: string; params: Params }) {
   return (
     <Container width="data">
       <article className="max-w-reading">
-        <DataTitle title="Search the lore archive" />
+        <DataTitle title="Search the lore archive" meta="Historical Warcraft Wiki entries" />
         <LoreSearchForm query={q} />
 
         {result !== null && (

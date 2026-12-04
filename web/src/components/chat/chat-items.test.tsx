@@ -28,6 +28,10 @@ function api() {
     const url = String(input);
     calls.push({ url, init });
     if (url === "/api/auth/me") return Response.json({ user: null });
+    if (url === "/api/chat/changes?topic=build") return Response.json({
+      text: "**WoW: Forever · Live snapshot**", model: null, sources: [], pages: ["https://everloot.app/changes?show=builds"],
+      steps: [{ tool: "change_timeline", input: "build", chars: 34 }],
+    });
     if (url.startsWith("/schema/mcp/")) return Response.json({ title: "T", inputSchema: { type: "object", properties: {} } });
     if (url.startsWith("/search/suggest?")) {
       const q = new URL(url, "http://x").searchParams.get("q")!.toLowerCase();
@@ -134,11 +138,13 @@ test("a partial name offers choices in Chat; the chosen item is kept by id and o
   expect(stored()).toContain("\"item\":{\"id\":2589}");
 });
 
-test("ordinary questions do not look an item up", async () => {
+test("the latest-build starter goes straight to the WoW: Forever timeline", async () => {
   await render(<ChatClient />);
-  await click(button("What changed in the last build?"));
+  await click(button("Latest patch changes"));
+  expect(text()).toContain("Live snapshot");
+  expect(button("Latest hotfixes")).toBeTruthy();
   expect(calls.some((c) => c.url.startsWith("/search/suggest"))).toBe(false);
-  expect(calls.some((c) => c.url.startsWith("/api/tools/answer_sources"))).toBe(true);
+  expect(calls.some((c) => c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
 });
 
 test("an older conversation without item references still opens", async () => {

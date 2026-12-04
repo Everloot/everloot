@@ -12,6 +12,7 @@ This directory is the canonical home for dated Everloot research produced by app
 
 ## Current research
 
+- [2026-12-04 Forever community research](2026-12-04-forever-community-opportunities.md) — Reddit demand, live Everloot checks, competing products and a delivery plan for raid week, contributions and professions.
 - [2026-11-29 Forever addon and asset audit](2026-11-29-forever-addon-and-asset-audit.md) — Cashbringer and auction workflows, GoldScout and farming, player records, tooltip examples, and a comparison with Everloot's public and QA builds.
 - [2026-11-27 Forever profession add-on comparison](2026-11-27-forever-profession-addon-comparison.md) — published logic, all 17 gallery screenshots, Everloot overlap and priorities for cooldowns and in-game leveling.
 - [`2026-10-18-source-maximization-deep-research.md`](2026-10-18-source-maximization-deep-research.md) — broad source landscape, WoWDBDefs table candidates, ecosystem/community projects, and expansion backlog.

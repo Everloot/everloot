@@ -7,6 +7,7 @@ import { GAME_DATA_CREDIT, MCP_TOOLS, TALENT_CLASSES } from "@everloot/protocol"
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 import { encodeBuild, encodeOrder } from "../../web/src/lib/talents/share";
+import { HOTFIX_BUILD } from "../../web/src/lib/talents/hotfixes";
 import { openDb, type DB } from "../src/db.js";
 import { importCurated } from "../src/importers/curated.js";
 import { createKnowledgeServer } from "../src/mcp-server.js";
@@ -66,6 +67,13 @@ test("talent_tree narrows to one tree by name, case-insensitively, and names the
   const none = await handleTalentTree({ class: "mage", tree: "Nothing" });
   expect(none.text).toContain(`No tree named Nothing for Mage. Trees: ${mage.trees.map((t) => t.name).join(", ")}.`);
   expect(treeOut.parse(none.structured).nodes).toEqual([]);
+});
+
+test.skipIf(siteCatalog("druid").build !== HOTFIX_BUILD)("talent_tree uses the same Balance hotfix as the calculator", async () => {
+  const { structured } = await handleTalentTree({ class: "druid", tree: "Balance" });
+  const out = treeOut.parse(structured);
+  expect(out.nodes.find((node) => node.id === 104933)?.maxRanks).toBe(2);
+  expect(out.nodes.find((node) => node.id === 104936)?.talents[0]).toMatchObject({ name: "Dreamstate", spellId: 408258 });
 });
 
 test("talent_plan reads a legal code: talents, points per tree, the lowest level, the link, no problems", () => {
