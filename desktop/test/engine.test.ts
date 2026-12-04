@@ -82,6 +82,30 @@ test("dungeon downloads run without market or upload jobs and an old folder cann
   engine.stop();
 });
 
+test("the guild directory runs on its own 30-minute timer, behind the 15-minute cooldown, and logs its own failures", async () => {
+  const { deps, settings, flush } = harness();
+  const progress = vi.fn(async () => {});
+  const guilds = vi.fn(async () => { throw new Error("realm one: HTTP 429"); });
+  const engine = createEngine({ ...deps, progress, guilds }, { pricesEveryMs: 60 * 60_000 });
+  engine.start(mergeSettings(settings, { upload: false, prices: false }));
+  await flush();
+  expect(guilds).toHaveBeenCalledTimes(1);
+  expect(progress).toHaveBeenCalledTimes(1);
+  const lines = engine.snapshot().log.map((l) => l.text);
+  expect(lines).toContain("guild directory: realm one: HTTP 429");
+  expect(lines.some((l) => l.startsWith("dungeon progress"))).toBe(false);
+  await vi.advanceTimersByTimeAsync(30 * 60_000);
+  expect(guilds).toHaveBeenCalledTimes(2);
+  expect(progress).toHaveBeenCalledTimes(1);
+  // An upload inside the cooldown does not ask again.
+  await engine.runNow("upload");
+  await flush();
+  expect(guilds).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(30 * 60_000);
+  expect(guilds).toHaveBeenCalledTimes(3);
+  engine.stop();
+});
+
 test("a failing upload is recorded and the other jobs keep going", async () => {
   const { deps, settings, engine, flush } = harness();
   deps.upload.mockRejectedValueOnce(new Error("intake answered 429"));

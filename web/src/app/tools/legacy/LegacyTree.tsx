@@ -105,12 +105,10 @@ function PerkDetails({ id, active, art, tree, purchases, planner, onChange, onCh
   const remaining = bought.length ? planner.remove(purchases, node.id) : null;
   const firstRankIndex = purchases.findIndex(([nodeId]) => nodeId === node.id);
   const beforeFirstRank = firstRankIndex === -1 ? purchases : purchases.slice(0, firstRankIndex);
-  const entries = node.kind === "choice" ? (entry ? [entry] : []) : node.entries;
-  const tips = entries.flatMap((item) => {
-    const tip = art?.[item.id];
-    return tip?.text ? [{ ...tip, text: tip.text }] : [];
-  });
-  const effects = [...new Set(tips.map((tip) => tip.text))];
+  const effectEntryId = bought.at(-1)?.[1] ?? entry?.id;
+  const tip = effectEntryId === undefined ? undefined : art?.[effectEntryId];
+  const rank = Math.max(1, bought.filter(([, entryId]) => entryId === effectEntryId).length);
+  const effect = tip?.ranks?.[rank - 1] ?? tip;
   const detailsId = `${id}-requirements`;
 
   return (
@@ -131,13 +129,13 @@ function PerkDetails({ id, active, art, tree, purchases, planner, onChange, onCh
           {node.entries.map((item) => <option key={item.id} value={item.id}>{item.name ?? "Unnamed perk"}</option>)}
         </select>
       )}
-      {effects.length ? (
+      {effect?.text && (
         <div className="space-y-1 text-cell text-fg-2">
-          <TooltipLines lines={effects.flatMap((effect) => effect.split("\n").filter(Boolean))} />
-          {tips.some((tip) => tip.partial) && <p className="text-xs text-muted">Some values are unresolved.</p>}
-          <p className="text-xs text-muted">{tips[0]?.label}</p>
+          <TooltipLines lines={effect.text.split("\n").filter(Boolean)} />
+          {effect.partial && <p className="text-xs text-muted">Some values are unresolved.</p>}
+          <p className="text-xs text-muted">{tip?.label}</p>
         </div>
-      ) : null}
+      )}
       <div id={detailsId} className="space-y-1 text-xs text-muted">
         {"reason" in next && next.reason !== "Maximum ranks reached." && <p>{next.reason}</p>}
         {bought.length > 0 && remaining === null && <p>Remove dependent ranks first.</p>}

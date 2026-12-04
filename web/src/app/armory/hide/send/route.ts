@@ -1,6 +1,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { ARMORY_HIDE_PATH, armoryOn } from "@/lib/armory";
 import { armoryStore } from "@/lib/armory-store";
+import { forgetInGameGuilds } from "@/lib/in-game-guilds-memo";
 import { intakeQuota } from "@/lib/intake-quota";
 import { back, notAForm, notFoundAnswer, readCharacterForm } from "../../form";
 
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
     return back(req, ARMORY_HIDE_PATH, { error: "storage", ...kept });
   }
   revalidateTag("players");
+  forgetInGameGuilds();
   revalidatePath("/armory", "layout");
   return back(req, ARMORY_HIDE_PATH, { done: "1" });
 }

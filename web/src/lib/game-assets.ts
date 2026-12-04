@@ -12,6 +12,8 @@ import { worldToMap } from "@kb/world-coords";
 import { mayShowName } from "@kb/item-name-rule";
 import { mayShowQuestTitle, mayShowSetName, mayShowSpellName } from "@kb/game-name-rule";
 import type { EdgeKind } from "@kb/edges";
+import type { LegacyPerkCatalog } from "@kb/legacy-perks/catalog";
+import { LEGACY_EFFECTS_FILE, LegacyEffectsFile, legacyEffectsFolder } from "@kb/legacy-perks/effects-file";
 
 // Blizzard's icons, item tooltip facts and map pictures across the site (docs/DATA_POLICY.md,
 // "Blizzard's icons, tooltip text and window frame"; docs/ASSETS.md). Server-side only: pages call it
@@ -651,6 +653,17 @@ export const loadItemSetNames = (version: string, base: string | null = assetsBa
   loadNamesFile("item-set-names.json", version, base, store, fileNames(SetNamesSchema, mayShowSetName));
 export const loadSpellNames = (version: string, base: string | null = assetsBaseUrl(), store: PrivateStore | null = privateStoreFromEnv()) =>
   loadNamesFile("spell-names.json", version, base, store, fileNames(SpellNamesSchema, mayShowSpellName));
+
+/** Legacy's committed catalog can be older than the configured icon manifest. Read its exact private build. */
+export async function loadLegacyEffects(build: LegacyPerkCatalog["build"], store: PrivateStore | null = privateStoreFromEnv()): Promise<LegacyEffectsFile["spells"]> {
+  if (!store) return {};
+  const file = await readParsed(store, `${legacyEffectsFolder(build)}/${LEGACY_EFFECTS_FILE}`, (raw) => {
+    const parsed = LegacyEffectsFile.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  });
+  return file && file !== PRIVATE_UNREACHABLE && file.build.version === build.version && file.build.buildConfig === build.buildConfig
+    ? file.spells : {};
+}
 
 /** Item set names, distinguishing failed reads and malformed files from an absent or wrong-build catalog. */
 export const readItemSetNames = (version: string, base: string | null = assetsBaseUrl(), store: PrivateStore | null = privateStoreFromEnv()) =>

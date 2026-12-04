@@ -123,6 +123,7 @@ test("the hub is the browse view across realms: names, realms, house switch, cat
   const html = await hub({});
   const words = text(html);
   expect(html).toContain("Auction House");
+  expect(html).toContain('href="/methodology#auctions"');
   // The time is when the file was rebuilt; the scan day is the newest public day, read like every other AH page.
   expect(words).toContain(`Rebuilt 4 min ago · newest scan ${todayText}`);
   expect(words).not.toContain("Updated");
@@ -267,6 +268,7 @@ test("an item page shows its value, a 60-day chart, each house, the other realms
   const html = renderToStaticMarkup(await RealmItemPage(item("forever", "2589")));
   const words = text(html);
   expect(words).toContain("Market value1s 98c");
+  expect(html).toContain('href="/methodology#auctions"');
   expect(words).toContain(`Newest scan ${todayText}`);
   expect(words).toMatch(new RegExp(`Newest scan[\\s\\S]*Horde1s 98c2s[\\d,]+${todayText}`));
   expect(html).toContain("<svg");

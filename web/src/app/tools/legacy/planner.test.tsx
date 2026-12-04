@@ -6,6 +6,8 @@ import legacyPerks from "@/data/game-data/legacy-perks.json";
 import type { LegacyPerkCatalog } from "@kb/legacy-perks/catalog";
 import LegacyPlanner from "./LegacyPlanner";
 import { encodePlan, type Purchase } from "./plan";
+import { loadPerkArt } from "./perk-art";
+import { memoryStore } from "@/lib/game-assets.fixture";
 
 // Same serializable catalog passed into the client component by the server; page.test validates the actual JSON.
 const LEGACY_PERKS = legacyPerks as LegacyPerkCatalog;
@@ -102,4 +104,39 @@ test("uses spell art when it is available for the selected perk", async () => {
   await act(async () => root.render(<LegacyPlanner catalog={LEGACY_PERKS} art={art} />));
   expect(button(entry.name!).querySelector("img")?.getAttribute("src")).toBe(art[entry.id].icon);
   expect(text()).toContain(art[entry.id].text);
+});
+
+test("reads effects by definition and spell from the private store and omits missing text", async () => {
+  const node = LEGACY_PERKS.trees[0]!.nodes.find((node) => node.entries[0]?.maxRanks === 2)!;
+  const entry = node.entries[0]!;
+  const build = LEGACY_PERKS.build;
+  const prefix = `${build.product}-${build.buildId}-${build.buildConfig.slice(0, 8)}`;
+  const store = memoryStore({
+    [`${prefix}/legacy-perk-effects.json`]: {
+      schema: "everloot.legacy-perk-effects/1",
+      build,
+      spells: {
+        [entry.definitionId]: {
+          spellId: entry.spellId,
+          description: { text: "Example stored effect.", unresolved: [] },
+          ranks: [
+            { text: "Example rank one effect.", unresolved: [] },
+            { text: "Example rank two effect.", unresolved: [] },
+          ],
+        },
+      },
+    },
+  });
+  const { catalog, art } = await loadPerkArt(LEGACY_PERKS, store);
+  expect(art[entry.id]?.text).toBe("Example stored effect.");
+  await act(async () => root.render(<LegacyPlanner catalog={catalog} art={art} />));
+  expect(text()).not.toContain("Example rank");
+  await click(entry.name!);
+  expect(text()).toContain("Example rank one effect.");
+  await click(`Add rank to ${entry.name}`);
+  await click(`Add rank to ${entry.name}`);
+  expect(text()).toContain("Example rank two effect.");
+  await click("Master Chef");
+  expect(text()).not.toContain("Example rank");
+  expect(text()).not.toContain("Some values are unresolved.");
 });

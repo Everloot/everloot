@@ -62,6 +62,10 @@ test("the item page, which carries ads, reads no Blizzard data and only links to
   expect(link.textContent).toBe("Blizzard auction house data for this item");
   // A plain link: next/link would prefetch the Blizzard page's data into this document.
   expect(link.hasAttribute("data-next-link")).toBe(false);
+  // The Blackwater comparison, filtered to this item, the same plain way.
+  const compare = new JSDOM(html).window.document.querySelector('a[href="/blizzard-auctions/cross-house?q=2589"]')!;
+  expect(compare.textContent).toBe("Compare with Blackwater after the cut");
+  expect(compare.hasAttribute("data-next-link")).toBe(false);
 });
 
 test("the item page's source names neither the loader nor the store", () => {

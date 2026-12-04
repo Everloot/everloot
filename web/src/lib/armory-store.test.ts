@@ -98,6 +98,15 @@ describe("the Supabase store", () => {
     expect(older).toHaveBeenCalledTimes(2);
   });
 
+  test("the guild roster read dates come by slug in one call, and are null while the database lacks the function", async () => {
+    const { query, store } = fake([{ slug: "reed-few", fetched_at: "2026-11-29T21:00:00Z" }]);
+    expect(await store.guildRosterReads("eu", ["reed-few", "not-stored"])).toEqual(new Map([["reed-few", "2026-11-29T21:00:00Z"]]));
+    expect(call(query).body).toEqual({ p_region: "eu", p_slugs: ["reed-few", "not-stored"] });
+    const missing = vi.fn(async () => { throw new StorageError(404, "PGRST202", "Could not find the function"); });
+    expect(await createCloudArmoryStore(missing as never).guildRosterReads("eu", ["reed-few"])).toBeNull();
+    expect(await createCloudArmoryStore(missing as never).guildRosterReads("eu", [])).toEqual(new Map());
+  });
+
   test("a rank for a board the site does not know is left out, not fatal", async () => {
     const { store } = fake([{ metric: "gear_score", rank: 3, of: 9 }, { metric: "future_board", rank: 1, of: 9 }]);
     expect(await store.rank("eu", "velkara-duskmantle")).toEqual([{ metric: "gear_score", rank: 3, of: 9 }]);

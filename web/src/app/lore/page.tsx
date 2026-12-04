@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { unstable_noStore as noStore } from "next/cache";
 import LoreSearchForm from "@/components/LoreSearchForm";
-import { BROWSE_HEADINGS, BROWSE_TYPES, hasTypes, loreByExtId, loreSlug, openingSentence, startHere, UNAVAILABLE, UNAVAILABLE_COPY, zonePages, type BrowseSlug } from "@/lib/lore";
+import { browseCount, BROWSE_HEADINGS, BROWSE_TYPES, hasTypes, loreByExtId, loreSlug, openingSentence, startHere, UNAVAILABLE, UNAVAILABLE_COPY, zonePages, type BrowseSlug } from "@/lib/lore";
 import JsonLd from "@/components/JsonLd";
 import LoreSource from "@/components/LoreSource";
 import { BANNER_MAP, loadingArt, loadSiteAssets } from "@/lib/game-assets";
@@ -12,7 +12,7 @@ import { loreCollectionJsonLd } from "@/lib/jsonld";
 import { getRelease } from "@/lib/release";
 import { pageMetadata } from "@/lib/seo";
 
-// Cached for a day: it only reads the manifest. Without a release the page calls noStore(), so an
+// Cached for a day. Without a release the page calls noStore(), so an
 // "unavailable" answer is rendered per request and never baked into a build or kept in the cache.
 export const revalidate = 86400;
 
@@ -57,6 +57,7 @@ export default async function LoreLanding() {
   const typed = release ? (await hasTypes()) === true : false;
   const start = release ? await startHere() : [];
   const zones = typed ? await zonePages() : [];
+  const zoneTotal = zones !== UNAVAILABLE && zones.length > 0 ? await browseCount(BROWSE_TYPES.zones) : UNAVAILABLE;
   const stories = release ? (await Promise.all(FEATURED_STORIES.map(async (slug) => {
     const page = await loreByExtId(slug.split("-")[0]!);
     return page && page !== UNAVAILABLE && !page.body.includes("REDIRECT") ? page : null;
@@ -95,7 +96,7 @@ export default async function LoreLanding() {
             </Card>
             <nav aria-labelledby="browse-categories">
               <SectionHeading id="browse-categories">Browse by category</SectionHeading>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 {CATEGORIES.filter((category) => typed || (category.art !== "places" && category.art !== "characters")).map((category) => (
                   <li key={category.name}>
                     <Card href={category.href} padding="sm" className="h-full text-control font-medium text-fg">
@@ -163,8 +164,11 @@ export default async function LoreLanding() {
             )}
             {zones !== UNAVAILABLE && zones.length > 0 && (
               <p id="zones" className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-line pt-4 text-cell text-fg-2">
-                <span><span className="font-mono">{formatter.format(zones.length)}</span> {zones.length === 1 ? "zone page" : "zone pages"}</span>
-                <Link href="/lore/zones" className={link}>All zones and locations</Link>
+                <span><span className="font-mono">{formatter.format(zones.length)}</span> {zones.length === 1 ? "zone" : "zones"}</span>
+                <span aria-hidden="true">&middot;</span>
+                <Link href="/lore/zones" className={link}>
+                  All {zoneTotal !== UNAVAILABLE && <><span className="font-mono">{formatter.format(zoneTotal)}</span>{" "}</>}zones and locations
+                </Link>
               </p>
             )}
             <p className="text-sm text-muted">

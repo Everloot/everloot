@@ -11,6 +11,8 @@ export interface EngineDeps {
   upload(file: string): Promise<string>;
   prices(files: string[]): Promise<string>;
   progress?(files: string[], current: () => boolean): Promise<void>;
+  /** Writes the in-game guild directory; on its own timer, apart from dungeon progress. */
+  guilds?(files: string[], current: () => boolean): Promise<void>;
   ask(file: string): Promise<string>;
   /** Starts watching a file and returns the function that stops it. */
   watch(file: string, onChange: () => void): () => void;
@@ -22,6 +24,8 @@ export interface EngineOptions {
   uploadSettleMs?: number;
   askSettleMs?: number;
   pricesEveryMs?: number;
+  /** How often the guild directory is fetched again; the shared 15-minute cooldown still applies. */
+  guildsEveryMs?: number;
   /** How often the game folder is searched again for account files that appeared after start. */
   rescanMs?: number;
   /** The waits before each retry of a failed upload or /ask run; after the last, the next write tries again. */
@@ -66,6 +70,8 @@ export function createEngine(deps: EngineDeps, options: EngineOptions = {}): Eng
   const settle: Record<Job, number> = { upload: options.uploadSettleMs ?? 5000, ask: options.askSettleMs ?? 2000, prices: 0 };
   const pricesEvery = options.pricesEveryMs ?? 60 * 60 * 1000;
   const progressCooldown = Math.min(pricesEvery, 15 * 60 * 1000);
+  const guildsEvery = options.guildsEveryMs ?? 30 * 60 * 1000;
+  const guildsCooldown = Math.min(guildsEvery, 15 * 60 * 1000);
   const rescanEvery = options.rescanMs ?? 30_000;
   const retryAfter = options.retryMs ?? [60_000, 5 * 60_000, 15 * 60_000];
   const maxLog = options.logLines ?? 200;
@@ -80,9 +86,8 @@ export function createEngine(deps: EngineDeps, options: EngineOptions = {}): Eng
   let unwatchers: (() => void)[] = [];
   const timers = new Map<Job, ReturnType<typeof setTimeout>>();
   let pricesTimer: ReturnType<typeof setInterval> | null = null;
+  let guildsTimer: ReturnType<typeof setInterval> | null = null;
   let rescanTimer: ReturnType<typeof setInterval> | null = null;
-  let progressRunning = false;
-  let progressAt = -Infinity;
   /** Retries already spent per job since its last success. */
   const retries = new Map<Job, number>();
   const running = new Set<Job>();
@@ -107,20 +112,32 @@ export function createEngine(deps: EngineDeps, options: EngineOptions = {}): Eng
   };
   const set = (job: Job, patch: Partial<JobStatus>) => { state.jobs[job] = { ...state.jobs[job], ...patch }; };
 
-  async function refreshProgress() {
-    if (!deps.progress || !settings || state.paused || !state.files.length || progressRunning || clock() - progressAt < progressCooldown) return;
-    const started = session;
-    const current = () => session === started && !state.paused;
-    progressRunning = true;
-    progressAt = clock();
-    try { await deps.progress([...state.files], current); }
-    catch (err) {
-      if (current()) { log("error", `dungeon progress: ${err instanceof Error ? err.message : String(err)}`); emit(); }
-    } finally {
-      progressRunning = false;
-      if (session !== started) void refreshProgress();
-    }
-  }
+  /**
+   * A download that runs beside the jobs, at most once per `cooldown`, logged under `label`. A run that a restart
+   * overtook starts again for the new session; its own result is dropped by `current`.
+   */
+  const background = (label: string, work: EngineDeps["progress"], cooldown: number) => {
+    let busy = false;
+    let at = -Infinity;
+    const refresh = async (): Promise<void> => {
+      if (!work || !settings || state.paused || !state.files.length || busy || clock() - at < cooldown) return;
+      const started = session;
+      const current = () => session === started && !state.paused;
+      busy = true;
+      at = clock();
+      try { await work([...state.files], current); }
+      catch (err) {
+        if (current()) { log("error", `${label}: ${err instanceof Error ? err.message : String(err)}`); emit(); }
+      } finally {
+        busy = false;
+        if (session !== started) void refresh();
+      }
+    };
+    return { refresh, reset: () => { at = -Infinity; } };
+  };
+  const progress = background("dungeon progress", deps.progress, progressCooldown);
+  const guilds = background("guild directory", deps.guilds, guildsCooldown);
+  const refreshProgress = () => { void progress.refresh(); void guilds.refresh(); };
 
   /** `fresh` starts the job's retries over, as a run the user asked for does. */
   async function run(job: Job, fresh = false): Promise<void> {
@@ -210,12 +227,14 @@ export function createEngine(deps: EngineDeps, options: EngineOptions = {}): Eng
 
   function stop(): void {
     session++;
-    progressAt = -Infinity;
+    progress.reset();
+    guilds.reset();
     for (const u of unwatchers) u();
     unwatchers = [];
     for (const t of timers.values()) clearTimeout(t);
     timers.clear();
     if (pricesTimer) { clearInterval(pricesTimer); pricesTimer = null; }
+    if (guildsTimer) { clearInterval(guildsTimer); guildsTimer = null; }
     if (rescanTimer) { clearInterval(rescanTimer); rescanTimer = null; }
     retries.clear();
     again.clear();
@@ -248,8 +267,9 @@ export function createEngine(deps: EngineDeps, options: EngineOptions = {}): Eng
     }
     if (s.prices || deps.progress) pricesTimer = setInterval(() => {
       if (s.prices) void run("prices");
-      void refreshProgress();
+      void progress.refresh();
     }, pricesEvery);
+    if (deps.guilds) guildsTimer = setInterval(() => { void guilds.refresh(); }, guildsEvery);
     emit();
     if (s.upload) void run("upload"); else if (s.prices) void run("prices");
     void refreshProgress();
