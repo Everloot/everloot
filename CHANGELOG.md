@@ -347,6 +347,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Addon: item tooltips compare what you paid for an item at the auction house (from your gold ledger) with the lowest buyout now and its source, under the new switch "Paid against lowest now"; the Gold Ledger's receipts show the same for each purchase.
 - Addon: a Deals page in the Everloot auction tab lists items in your latest scan at least 40% under this house's Everloot market value and saving 10s or more each after the cut, deepest discount first, by Market category, with Open in Buy; `/everloot deals` opens it and the switch "Deals" (`/everloot deals on|off`) hides it.
 - Site: the auction hub and market pages say "Alliance and Neutral houses have no scans yet; every public price comes from a Horde house" while the rollup holds no Alliance or Neutral scan and a Horde house has a public price.
+- Addon: loot windows opened inside a dungeon or raid carry the instance's map id and the encounter being fought or killed in the two minutes before, and boss encounter rows name the bosses' creatures the game shows at the pull.
+- Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
 
 ### Changed
 - Site: The Legacy perk planner shows each perk's effect text and updates amounts as you plan ranks.

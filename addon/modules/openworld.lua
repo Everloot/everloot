@@ -533,6 +533,14 @@ local function emptyWindowCapture(cast, isFromItem)
   if E:Store("loot", row, nil, CREATURES) then EverlootDB.lootSources[guid .. ":kill"] = true end
 end
 
+-- Instance context on loot windows. `fight`: the encounter that started and has not ended (ENCOUNTER_START), with
+-- the boss creatures read from boss1..boss5. `lastKill`: the encounter last killed, kept for the two minutes its
+-- corpse is usually looted in, because a boss is looted after ENCOUNTER_END. Memory only: after a /reload a window
+-- carries the instance's map id alone. Set by the encounter handlers below.
+local fight, lastKill
+local KILL_LOOT_SECONDS = 120
+local instanceContext
+
 local function lootCapture(_, isFromItem)
   -- Source pairs are GUID, quantity, GUID, quantity. Never infer loot from the target, except for a window with
   -- nothing in it, which has no source to read (emptyWindowCapture).
@@ -580,6 +588,8 @@ local function lootCapture(_, isFromItem)
     end
   end
   local where
+  local okContext, inMapId, inEncounterId = pcall(instanceContext)
+  if not okContext then inMapId, inEncounterId = nil, nil end
   for guid, group in pairs(groups) do
     local lootType = lootTypeOf(group, cast)
     -- Windows from before the type existed were keyed by the GUID alone, and were kill or gathering windows.
@@ -604,6 +614,8 @@ local function lootCapture(_, isFromItem)
       if group.sourceObjectId and cast then group.gatherKind, group.sourceObjectName = cast.gatherKind, cast.name end
       -- A herb, ore or skinning window carries the player's rank in that skill.
       if lootType == "gather" or lootType == "skinning" then group.gatherSkill = gatherSkill(cast) end
+      -- Inside a dungeon or raid: the instance's map id, and the encounter in progress or just killed.
+      group.instanceMapId, group.encounterId = inMapId, inEncounterId
       group.installId = EverlootDB.installId
       group.capturedAt = date("!%Y-%m-%dT%H:%M:%SZ")
       group.sourceEvidence = "loot-api"
@@ -630,6 +642,20 @@ local function instanceInfo()
   if not ok then return nil end
   return { name = name, instanceType = instanceType, difficulty = difficulty, instanceMapId = instanceMapId,
     lfgDungeonId = lfgDungeonId }
+end
+
+--- Inside a dungeon or raid: its map id and the encounter a loot window belongs to (in progress, else the kill of the
+--- last two minutes), or nil. Outside one: nil.
+instanceContext = function()
+  local info = instanceInfo()
+  if not info or (info.instanceType ~= "party" and info.instanceType ~= "raid") then return nil end
+  local mapId = whole(info.instanceMapId, 1, MAX_ID)
+  if not mapId then return nil end
+  if fight and fight.instanceMapId == mapId then return mapId, fight.encounterId end
+  if lastKill and lastKill.instanceMapId == mapId and time() - lastKill.at <= KILL_LOOT_SECONDS then
+    return mapId, lastKill.encounterId
+  end
+  return mapId, nil
 end
 
 -- Vignettes: a rare or a treasure the minimap shows, at its own position as the game's vignette API gives it, not
@@ -727,8 +753,9 @@ end
 --     to a vendor does not end it. A run with no boss pull writes nothing; one with pulls writes one instance_run row.
 --     A run still open when you stop playing is written at the next loading screen after the 30 minutes. The 30
 --     minutes count only from leaving: time spent inside, however long, never ends the run.
---   * All of this, and the pulls module, waits on E.RUN_RECORDS (core.lua): off, this file listens to neither
---     ENCOUNTER_START nor CHAT_MSG_SYSTEM and writes encounter rows exactly as before.
+--   * All of this, and the pulls module, waits on E.RUN_RECORDS (core.lua): off, this file does not listen to
+--     CHAT_MSG_SYSTEM and writes encounter rows without timing. ENCOUNTER_START is read on every build, for the
+--     instance context on loot windows and the bosses' creature ids only.
 local RUN_GAP = 1800
 local MAX_PULL_SECONDS = 86400
 
@@ -814,15 +841,30 @@ function E.CurrentRunId()
   return type(run) == "table" and not run.leftAt and run.id or nil
 end
 
--- ENCOUNTER_START: encounterID, encounterName, difficultyID, groupSize. Only the start time is kept.
+--- The creature ids of the boss1..boss5 units, added to `into` once each (at most 40). A GUID the client keeps
+--- secret, a missing unit or a player reads as nothing.
+local function bossNpcIds(into, seen)
+  if type(UnitGUID) ~= "function" then return end
+  for i = 1, 5 do
+    local ok, guid = pcall(UnitGUID, "boss" .. i)
+    local npcId = ok and npcIdFromGuid(E.Readable(guid))
+    npcId = whole(npcId, 1, MAX_ID)
+    if npcId and not seen[npcId] and #into < 40 then seen[npcId] = true; into[#into + 1] = npcId end
+  end
+end
+
+-- ENCOUNTER_START: encounterID, encounterName, difficultyID, groupSize. The fight in progress (for loot windows and
+-- the bosses' creature ids, on every build) and, with E.RUN_RECORDS, the start time.
 local function encounterStart(encounterId)
-  if not E.RUN_RECORDS then return end
   encounterId = whole(encounterId, 1, MAX_ID)
   if not encounterId then return end
   local info = instanceInfo()
   if not info or (info.instanceType ~= "party" and info.instanceType ~= "raid") then return end
   local instanceMapId = whole(info.instanceMapId, 1, MAX_ID)
   if not instanceMapId then return end
+  fight = { encounterId = encounterId, instanceMapId = instanceMapId, npcIds = {}, seen = {} }
+  pcall(bossNpcIds, fight.npcIds, fight.seen)
+  if not E.RUN_RECORDS then return end
   local now = time()
   EverlootDB.pullStart = { encounterId = encounterId, at = now }
   local run = runFor(instanceMapId, encounterId)
@@ -846,6 +888,16 @@ local function encounterEnd(encounterId, name, difficulty, size, success, units)
       if npcId and not seen[npcId] and #npcIds < 40 then seen[npcId] = true; npcIds[#npcIds + 1] = npcId end
     end
   end
+  -- The boss units read at ENCOUNTER_START (and again now, for a boss that joined later) when this is that fight.
+  local started = fight
+  fight = nil
+  if started and started.encounterId == encounterId and started.instanceMapId == instanceMapId then
+    for _, npcId in ipairs(started.npcIds) do
+      if not seen[npcId] and #npcIds < 40 then seen[npcId] = true; npcIds[#npcIds + 1] = npcId end
+    end
+    pcall(bossNpcIds, npcIds, seen)
+  end
+  if success then lastKill = { encounterId = encounterId, instanceMapId = instanceMapId, at = time() } end
   local now = time()
   size = whole(size, 1, 40)
   local startedAt, run
@@ -1019,11 +1071,11 @@ E:RegisterModule("openworld", function()
   if EverlootDB.paused then EverlootDB.paused.npc_sighting, EverlootDB.paused.loot = nil, nil end
   for event in pairs(WINDOW_ROLES) do pcall(function() f:RegisterEvent(event) end) end
   for _, event in ipairs({ "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "LOOT_CLOSED", "VIGNETTE_MINIMAP_UPDATED", "VIGNETTES_UPDATED", "PLAYER_LEAVING_WORLD",
-    "PLAYER_ENTERING_WORLD", "ENCOUNTER_END" }) do
+    "PLAYER_ENTERING_WORLD", "ENCOUNTER_START", "ENCOUNTER_END" }) do
     pcall(function() f:RegisterEvent(event) end)
   end
   if E.RUN_RECORDS then
-    for _, event in ipairs({ "ENCOUNTER_START", "CHAT_MSG_SYSTEM" }) do pcall(function() f:RegisterEvent(event) end) end
+    pcall(function() f:RegisterEvent("CHAT_MSG_SYSTEM") end)
   end
   local function onEvent(_, event, arg1, arg2, arg3, arg4, arg5, arg6)
     if event == "PLAYER_TARGET_CHANGED" then guarded("targetSighting", targetSighting, "target")
