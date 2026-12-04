@@ -193,7 +193,7 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
           clearHref="/changes"
         />
         <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <aside data-change-rail aria-label="Changes summary" className="min-w-0 lg:col-start-2 lg:row-start-1">
+          <aside data-change-rail aria-label="Changes summary" className="order-last min-w-0 lg:order-none lg:col-start-2 lg:row-start-1">
             <Card padding="sm">
               <p className="text-cell text-fg">{latestBuildLine(all)}</p>
               <div className="mt-2 [&>dl]:columns-1">
