@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: a reviewed guide at /guides/disenchant-or-sell, Should I sell this green or disenchant it?, compares selling a green with selling its disenchanting materials on the chosen auction house after the house's cut, lists each green band's recorded yields with averages, and is linked from the Guides hub and the sitemap.
 - Site: a gathering-for-gold cheat sheet at /guides/gathering-for-gold links each gathering page, lists every herb with the selected auction house's current prices, and gives the auction cut. It stays a draft, out of search and unlinked, until it is reviewed.
 - Site: the dungeon and raid list opens with the three raids of December 9, linking Onyxia's Lair and naming the Barrow Deeps and Hyjal Summit until the raid build adds their pages, and the raid buff planner links the raid list.
 
@@ -345,6 +346,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the auction hub's tool row and each item page's price links now lead to the Blackwater price comparison (/blizzard-auctions/cross-house), which shows faction-to-Blackwater spreads after the sale cut; the item page opens it filtered to that item.
 - Addon: item tooltips compare what you paid for an item at the auction house (from your gold ledger) with the lowest buyout now and its source, under the new switch "Paid against lowest now"; the Gold Ledger's receipts show the same for each purchase.
 - Addon: a Deals page in the Everloot auction tab lists items in your latest scan at least 40% under this house's Everloot market value and saving 10s or more each after the cut, deepest discount first, by Market category, with Open in Buy; `/everloot deals` opens it and the switch "Deals" (`/everloot deals on|off`) hides it.
+- Site: the auction hub and market pages say "Alliance and Neutral houses have no scans yet; every public price comes from a Horde house" while the rollup holds no Alliance or Neutral scan and a Horde house has a public price.
 
 ### Changed
 - Site: The Legacy perk planner shows each perk's effect text and updates amounts as you plan ranks.
@@ -386,6 +388,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the in-game guild directory feed adds what the Armory has read of each guild (members read, level-60 count, average item level, the newest read, and the day Blizzard's guild roster was read), with a source on each figure and Blizzard's credit on the Armory ones, and a `generatedAt` stamp. Concurrent requests for a realm share one build, kept a minute. A guild or Armory hide or unhide, including one made by hand in the database, reaches every server copy within seconds. It has its own per-address limit of 200 requests an hour instead of sharing the bulk endpoints' 30, and, once its scope is switched on, its own 20,000-an-hour site-wide limit instead of sharing the uploads' 10,000.
 - Desktop App: the guild directory refreshes on its own 30-minute timer, apart from dungeon progress, and writes its file every time: a realm whose list fails keeps its last list. A short Retry-After is waited out; a longer 429, or a retry that fails, stops the run, and the next run starts from the first realm it did not ask. Failures are logged under "guild directory". The written list stays readable for a day.
 - Addon: the Guilds tab says how long ago its list was updated instead of hiding it after 30 minutes, warns after a day to /reload once the Desktop App refreshes, shows the Armory's members read and average item level where officers published none, labelled "From Blizzard's API" with the day the guild roster was read, credited to Blizzard and shown for at most a day after the Desktop App fetched them, and says to run the Desktop App and /reload when there is no list.
+- Site: the gathering-for-gold cheat sheet is reviewed: it says Skinning zones come from kills of skinned creatures and that Fishing reports carry no skill, gives the 14-day rule for a missing market value, and is now indexed, in the sitemap and linked from /guides.
 
 ### Fixed
 - Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.

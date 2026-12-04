@@ -101,10 +101,17 @@ test("the news hub and its posts are listed only once a post is published, dated
   }
 });
 
+test("the reviewed gathering cheat sheet is listed, dated by its review", () => {
+  const entry = entries.find((e) => new URL(e.url).pathname === "/guides/gathering-for-gold");
+  expect(entry?.lastModified).toEqual(new Date("2026-12-04"));
+});
+
 test("a guide is listed only while its page asks to be indexed, dated by its review, with the guide index; a draft never; the class hubs carry their races' traits, so they are listed without one", async () => {
-  const listed = (all: typeof entries) => all.map((e) => new URL(e.url).pathname).filter((p) => /^\/(?:guides|classes)(?:\/|$)/.test(p));
+  const listed = (all: typeof entries) => all.map((e) => new URL(e.url).pathname).filter((p) => p !== "/guides/gathering-for-gold" && /^\/(?:guides|classes)(?:\/|$)/.test(p));
   const hubs = ["/classes", ...TALENT_CLASSES.map((slug) => `/classes/${slug}`)];
-  expect(listed(entries).sort()).toEqual([...hubs].sort());
+  // The reviewed disenchant-or-sell guide is a page of its own, dated by its review; the hub waits for a class guide.
+  expect(listed(entries).sort()).toEqual([...hubs, "/guides/disenchant-or-sell"].sort());
+  expect(entries.find((e) => e.url.endsWith("/guides/disenchant-or-sell"))?.lastModified).toEqual(new Date("2026-12-04"));
   // One point on the Mage tree the site ships, made and reviewed on its build: a plan that fits.
   const mage = await loadCatalog("mage");
   const node = mage.nodes.find((n) => n.row === 1 && n.kind === "single" && !n.unlock && n.prereqs.length === 0 && !n.anyOf?.length);
@@ -130,7 +137,7 @@ test("a guide is listed only while its page asks to be indexed, dated by its rev
   vi.stubEnv("GUIDES_DIR", dir);
   try {
     const withGuides = (await sitemap())!;
-    expect(listed(withGuides).sort()).toEqual([...hubs, "/guides", "/guides/frost-leveling"].sort());
+    expect(listed(withGuides).sort()).toEqual([...hubs, "/guides", "/guides/frost-leveling", "/guides/disenchant-or-sell"].sort());
     expect(withGuides.find((e) => e.url.endsWith("/guides/frost-leveling"))?.lastModified).toEqual(new Date("2026-10-20"));
     expect(withGuides.find((e) => e.url.endsWith("/guides"))?.lastModified).toBeUndefined();
   } finally {

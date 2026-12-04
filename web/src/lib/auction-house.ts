@@ -436,6 +436,14 @@ export function scansPaused(state: MarketState | null, now: Date): boolean {
   return newest !== null && todayNumber(now) - dayNumber(newest) >= SCANS_PAUSED_DAYS;
 }
 
+/**
+ * Whether only Horde houses have ever sent a scan (no Alliance or Neutral house in the rollup, open or closed days) and a
+ * Horde house has a public price: then every house price the pages show is a Horde one. False without a rollup.
+ */
+export function hordeOnlyScans(state: MarketState | null, hordePrices: boolean): boolean {
+  return Boolean(state && hordePrices && HOUSES.every((h) => h === "Horde" || houseRealmKeys(state, h).length === 0));
+}
+
 /** A public day as the pages write it: "Nov 20, 2026", the site's day form. */
 export function scanDayText(day: string): string {
   return utcDay(day) ?? day;

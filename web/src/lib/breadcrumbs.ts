@@ -1,5 +1,6 @@
 import type { Crumb } from "./jsonld";
 import { CLASSES } from "@/design/tokens";
+import { DISENCHANT_OR_SELL_HREF, DISENCHANT_OR_SELL_TITLE } from "@/app/guides/disenchant-or-sell/review";
 
 /**
  * Where a page sits, for the visible breadcrumb and its BreadcrumbList. /tools is the index of the menu, but a
@@ -10,6 +11,7 @@ const NAMES: Record<string, string> = {
   "/database/objects": "Objects",
   "/database/items": "Items",
   "/guides": "Guides",
+  [DISENCHANT_OR_SELL_HREF]: DISENCHANT_OR_SELL_TITLE,
   "/guilds": "Guilds",
   "/classes": "Classes",
   "/classes/choose": "Class chooser",
@@ -101,6 +103,7 @@ const NAMES: Record<string, string> = {
 
 /** The parent of a page, when it is not Home. */
 const PARENT: Record<string, string> = {
+  "/guides/disenchant-or-sell": "/guides",
   // The lists kept in this browser are part of Profile, beside the account pages.
   "/tools/builds": "/settings",
   "/tools/alts": "/settings",
