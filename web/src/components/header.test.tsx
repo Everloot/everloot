@@ -40,25 +40,27 @@ test("Players and Guilds stand in the bar when their routes are enabled; Communi
   const enabled = renderToStaticMarkup(<Header players guilds />);
   const nav = enabled.match(/<nav aria-label="Primary"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
   expect(topItems(nav)).toEqual(["Players", "Guilds", "Community", "Database", "Tools", "Guides", "Chat", "Profile"]);
-  expect(menuHrefs("Community", navItems({ players: true, guilds: true }))).toEqual(["/players", "/guilds", "/rankings", "/census", "/addons"]);
+  expect(menuHrefs("Community", navItems({ players: true, guilds: true }))).toEqual(["/players", "/rankings#guilds", "/rankings", "/census", "/addons"]);
   // Players and Guilds: the bar's link and Community's; Rankings only in Community.
-  for (const href of ["/players", "/guilds"]) expect(nav.split(`href="${href}"`)).toHaveLength(3);
+  for (const href of ["/players", "/rankings#guilds"]) expect(nav.split(`href="${href}"`)).toHaveLength(3);
   expect(nav.split(`href="/rankings"`)).toHaveLength(2);
   // Without the guild routes the Guild board stands in for Guilds.
   expect(menuHrefs("Community")).toEqual(["/rankings", "/census", "/tools/guild-board", "/addons"]);
   expect(primary).not.toMatch(/href="\/(?:players|guilds)"/);
 });
 
-test("Database holds the reference pages and the map", () => {
-  expect(menuHrefs("Database")).toEqual(["/database", "/database/items", "/database/npcs", "/database/quests", "/database/zones", "/database/spells", "/map"]);
+test("Database holds the reference pages, the dungeon and raid list and the map", () => {
+  expect(menuHrefs("Database")).toEqual(["/database", "/database/items", "/database/npcs", "/database/quests", "/database/zones", "/database/spells", "/database/instances", "/map"]);
 });
 
-test("Tools holds the market tools, then the planners, then the card page", () => {
-  expect(menuHrefs("Tools")).toEqual(["/tools/auctions", "/tools/bags", "/tools/disenchanting", "/tools/raid", "/tools/talents", "/tools"]);
+test("Tools holds the Auction House, then the planners (raid, talents, professions, Legacy), then the card page", () => {
+  expect(menuHrefs("Tools")).toEqual(["/tools/auctions", "/tools/raid", "/tools/talents", "/tools/professions", "/tools/legacy", "/tools"]);
+  // Bag upgrades and Disenchanting left the menu: the Auction House page and item pages link them, and /tools lists them.
+  for (const item of navItems()) for (const link of item.links ?? []) expect(["/tools/bags", "/tools/disenchanting"]).not.toContain(link.href);
 });
 
-test("Guides links dungeons, profession guides, docs, Legacy perks, lore and changes", () => {
-  const today = ["/database/instances", "/docs/guides/addon-directory", "/docs/guides/wiki", "/tools/professions", "/tools/legacy", "/lore", "/changes"];
+test("Guides links the docs guides, lore and changes", () => {
+  const today = ["/docs/guides/addon-directory", "/docs/guides/wiki", "/lore", "/changes"];
   expect(menuHrefs("Guides")).toEqual(today);
   expect(menuHrefs("Guides", navItems({ reviewedGuides: true }))).toEqual(["/guides", ...today]);
 });
@@ -90,7 +92,7 @@ test("the phone menu lists the bar's menus in order and keeps Chat, Docs and Abo
 test("the item holding the page is marked, by its longest matching link", () => {
   expect(currentItem("/database/items/2589")).toBe("Database");
   expect(currentItem("/map/kalimdor")).toBe("Database");
-  // Guides also links the dungeon list, but a dungeon page is a database page, as its boss pages are.
+  // The dungeon list is Database's, as its boss pages are.
   expect(currentItem("/database/instances")).toBe("Database");
   expect(currentItem("/database/instances/36-deadmines")).toBe("Database");
   expect(currentItem("/database/bosses/2747-edwin-vancleef")).toBe("Database");
@@ -176,11 +178,16 @@ test("Plans and Alts on this device are in Profile, not Tools, and private in th
   for (const href of ["/tools/builds", "/tools/alts"]) expect(tools.find((t) => toolHref(t) === href)).toMatchObject({ private: true });
 });
 
+// Catalogue tools kept out of the header on purpose (owner, 2026-12-03): the Auction House page, the Enchanting
+// reference and item pages link them, and /tools lists them.
+const OFF_MENU = ["/tools/bags", "/tools/disenchanting"];
+
 test("every shown catalogue tool with a group is in exactly one top bar menu, and Database and Chat are top bar items", () => {
   const menus = navItems().filter((i) => i.links);
   for (const tool of tools.filter((t) => t.group && !t.hidden)) {
-    expect(menus.filter((m) => m.links!.some((l) => l.href === toolHref(tool))), tool.slug).toHaveLength(1);
-    expect(html, tool.slug).toContain(`href="${toolHref(tool)}"`);
+    const inMenus = menus.filter((m) => m.links!.some((l) => l.href === toolHref(tool)));
+    expect(inMenus, tool.slug).toHaveLength(OFF_MENU.includes(toolHref(tool)) ? 0 : 1);
+    if (!OFF_MENU.includes(toolHref(tool))) expect(html, tool.slug).toContain(`href="${toolHref(tool)}"`);
   }
   expect(tools.filter((t) => !t.group).map((t) => t.slug)).toEqual(["database", "chat"]);
   const all = navItems().flatMap((i) => (i.links ? i.links.map((l) => l.href) : [i.href]));
@@ -193,8 +200,9 @@ test("every destination the old header linked is still one click from the header
     ...phoneGroups(navItems()).flatMap((g) => g.links.map((l) => l.href)),
     ...[...footer.matchAll(/href="([^"]+)"/g)].map((m) => m[1]),
   ]);
-  // Less the tools hidden until polished, which keep their routes but lose their links.
-  const old = ["/database", "/lore", "/map", "/changes", "/addons", "/docs", "/census", "/about", ...tools.map(toolHref)].filter((href) => !hidden.includes(href));
+  // Less the tools hidden until polished, which keep their routes but lose their links, and the two market tools
+  // that are one click from the Auction House page instead (browse-view.test.tsx checks that).
+  const old = ["/database", "/lore", "/map", "/changes", "/addons", "/docs", "/census", "/about", ...tools.map(toolHref)].filter((href) => !hidden.includes(href) && !OFF_MENU.includes(href));
   for (const href of old) expect(reachable.has(href), href).toBe(true);
 });
 

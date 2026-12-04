@@ -1,5 +1,7 @@
 # Guilds: the guild board as a ladder
 
+> Superseded on 2026-12-03 by [2026-12-03-guilds-one-home.md](2026-12-03-guilds-one-home.md): one guild home on /rankings, one identity, one progression rule.
+
 Date: 2026-10-24. Status: design, with the first slice built behind `EVERLOOT_GUILDS` (off). Owner brief (Carlos,
 2026-10-24): the Guild Board should work like WoWProgress, with a direct logic for guild data, guilds connected to
 their characters and their kills so people can explore them, and the same data reachable through MCP and agents.

@@ -81,9 +81,12 @@ Players and Guilds stand in the bar itself (owner, 2026-11-25): the character an
 look for. Without their switches the bar is the six others.
 
 - Community: Players, Guilds (when on; the Guild board before that), Rankings, Census, Addons. The people pages.
-- Database: unchanged (overview, items, NPCs, quests, zones, spells, world map).
-- Tools: Auction House, Bag upgrades, Disenchanting, then Raid builder, Talent calculator, Professions, All tools.
-- Guides, Chat, Profile: unchanged.
+- Database: overview, items, NPCs, quests, zones, spells, dungeons and raids, world map. The dungeon and raid list
+  moved here from Guides (owner, 2026-12-03): it is a database list with boss pages, not a guide.
+- Tools: Auction House, then the planners: Raid builder, Talent calculator, Professions, Legacy perks, All tools.
+  Bag upgrades and Disenchanting left the menu the same day; the Auction House page, the Enchanting reference and
+  item pages link them, and /tools still lists them.
+- Guides: All guides (once a guide is reviewed), the docs guides, Lore archive, Changes. Chat, Profile: unchanged.
 
 From 1280 px the bar shows every item, and Menu is gone (it used to repeat the bar up to 1535 px). The build chip
 joins at 1536 px in a compact form so the search field stays usable. The footer shows both builds at every width.

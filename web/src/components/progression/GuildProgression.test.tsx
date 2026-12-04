@@ -26,14 +26,15 @@ test("section renders score tile, privacy, threshold, availability and every gui
   expect(html).toContain("Group size unknown, so no boss counts here yet");
 });
 
-test("hub hook adds a public score board alongside the raid board only for positive readable scores", () => {
+test("the hub's guild boards show the public progression board, the only guild ladder, for positive readable scores", () => {
   expect(renderToStaticMarkup(<GuildProgressionBoard rows={[]} />)).toBe("");
-  const html = renderToStaticMarkup(<GuildBoards gear={null} raids={{ rows: [], instance: null, open: false, unreachable: false }} region={null} progression={[{ region: "eu", slug: "invented-watch", name: "Invented Watch", score: 5 }]} />);
+  expect(renderToStaticMarkup(<GuildBoards gear={null} progression={[]} />)).toBe("");
+  const html = renderToStaticMarkup(<GuildBoards gear={null} progression={[{ region: "eu", slug: "invented-watch", name: "Invented Watch", score: 5 }]} />);
   expect(html).toContain("Guild progression");
   expect(html).toContain("synced kills");
   expect(html).toContain("Public guild progression");
   expect(html).toContain('href="/armory/eu/guilds/invented-watch"');
-  expect(html).toContain('aria-labelledby="board-raids"');
+  expect(html).not.toContain("board-raids");
 });
 
 test("only instances with a kill are listed; the rest fold behind one closed disclosure, and the notes print once", async () => {

@@ -35,8 +35,9 @@ That writes `web/public/downloads/Everloot-<version>.zip`. Extract `Everloot/` i
 client's `Interface/AddOns/`, `/reload`, then run `/everloot status`. Login and `/reload` print one line (the
 version, how many modules are on and off, any that could not start and any paused collection); `/everloot status`
 lists every module and row count. Auction capture is on in a new
-install (`/everloot auctions off` turns it off). At the auction house, open the **Everloot** tab after
-Blizzard's tabs and click **Scan prices** (or type `/everloot scan`) for a full scan: at most one every 15 minutes, read in chunks, summarised per item,
+install (`/everloot auctions off` turns it off). At the auction house, open the **Everloot** tab and click
+**Scan prices** (or type `/everloot scan`) for a full scan. If the tab row is full, look for **Everloot** on the
+next row. Full scans run at most once every 15 minutes, read in chunks, summarised per item,
 and the last three scans per realm kept. Nothing scans without that click. The tab shows the cooldown,
 whether the last scan is saved, a **Save scan** button that reloads the UI, and a price lookup with the tooltip's lines.
 When the game gives no realm name, the scan is saved for that character and stays out of uploads. If the tab cannot be
@@ -134,10 +135,10 @@ price is unpriced, never zero, and so is any total or profit that needs it. An u
 - **Profession window.** Under the selected recipe: material cost and estimated profit. Hover **Details** for
   current price context and your paid AH receipts for the finished item over the last 24 hours. Receipts from your
   characters on this realm count when you collect the mail. Click for the reagent and price breakdown.
-  Recipe rows get a short signed tag (**Tags: gold**, **margin** or **both**). The **Everloot profit list**
-  docks where there is room or opens with **Profit list** in the window header. Drag its title to move it, or
-  right-click the header button to reset the position. It sorts by profit or name and filters to profitable recipes;
-  clicking a recipe opens it in the game's own list, which keeps Blizzard's order, categories and filters.
+  Recipe rows get a short signed profit tag. Open **Profit** in the window header for the compact list, with sorting,
+  filters, prices and tag formats under **Options**. The list remembers whether it was open and moves to a free side
+  when the Auction House opens. If neither side fits, it folds away and comes back when there is room. Drag its title
+  to move it or right-click **Profit** to reset the position. Clicking a recipe opens it in the game's own list.
 - **Sell: AH / Sell: vendor.** One choice for every view. AH subtracts this house's cut (5%, 15% at the Neutral
   house). Vendor uses the game's sell price for the finished item; a vendor's purchase price is never used as a sell
   price, and without a sell price vendor profit is unavailable.
@@ -392,6 +393,11 @@ more when every price is known and current. Each material follows with its icon,
 observed chance, units range and price. Missing prices make the value "at least"; missing, stale or thin prices
 prevent a comparison. Compact tooltips keep the first line alone. Estimates leave out the deposit and do not
 promise a sale, profit, eligibility of an individual bound copy, or the character's enchanting skill.
+
+Type `/everloot disenchant` to open **Disenchant Review** for your current bags. It ranks gear with complete,
+current estimates by gain per item and shows expected materials when you select a row. Bound items compare with
+vendor value. Rows with uncertain prices or binding are listed without a ranked gain. This review reads the bags
+without saving inventory or using items.
 
 When a character on this install has disenchanted the item before, a last line says what those disenchants gave.
 Disenchant with Everloot's open-world collection on to start. The last 500 entries per character stay only in

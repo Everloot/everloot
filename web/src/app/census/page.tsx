@@ -123,7 +123,7 @@ function TakePart() {
 
 /**
  * The way into the player pages and the guild pages, each shown only while the owner's switch has it on. Links, not
- * forms: /players and /guilds hold the one search box each.
+ * forms: /players and the guilds section of /rankings hold the one search box each.
  */
 function LookUpPlayer({ players, guilds }: { players: boolean; guilds: boolean }) {
   return (
@@ -132,7 +132,7 @@ function LookUpPlayer({ players, guilds }: { players: boolean; guilds: boolean }
       <p className="text-sm">
         {players && <Link href="/players" className={link}>Find a player</Link>}
         {players && guilds && " · "}
-        {guilds && <Link href="/guilds" className={link}>Find a guild</Link>}
+        {guilds && <Link href="/rankings#guilds" className={link}>Find a guild</Link>}
       </p>
       {players && <p className="text-sm text-fg-2">{PLAYER_PAGE_SHOWS}</p>}
       <p className="text-sm">

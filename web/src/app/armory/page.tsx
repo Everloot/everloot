@@ -7,7 +7,7 @@ import {
   ARMORY_BOARDS, ARMORY_HIDE_PATH, ARMORY_KEPT_DAYS, ARMORY_METRICS, ARMORY_PATH, ARMORY_SUBMIT_PATH, armoryBoardPath, armoryOn, regionLabel,
 } from "@/lib/armory";
 import { armoryStore, type ArmoryCount } from "@/lib/armory-store";
-import { GUILD_DIRECTORY_PATH } from "@/lib/armory-guilds";
+import { GUILD_HOME, guildSearchHref } from "@/lib/armory-guilds";
 import { ArmoryCredit, armoryMetadata, first, link, newest, NOT_FOUND_METADATA, Unreachable } from "./parts";
 
 // Dynamic, not revalidated: an old search address (?q=, ?guild=) is redirected on every request, and a page that 404s
@@ -35,11 +35,11 @@ const countColumns: Column<ArmoryCount>[] = [
 export default async function ArmoryPage(props: { searchParams: Promise<{ q?: string | string[]; guild?: string | string[] }> }) {
   if (!armoryOn()) notFound();
   const params = await props.searchParams;
-  // The searches moved: characters to /players, which lists the armory's and the addon's in one list, guilds to /guilds.
+  // The searches moved: characters to /players, which lists the armory's and the addon's in one list, guilds to the guilds section of /rankings.
   const q = (first(params.q) ?? "").trim();
   const g = (first(params.guild) ?? "").trim();
   if (q) permanentRedirect(`/players?q=${encodeURIComponent(q)}`);
-  if (g) permanentRedirect(`${GUILD_DIRECTORY_PATH}?q=${encodeURIComponent(g)}`);
+  if (g) permanentRedirect(guildSearchHref({ guild: g }));
   const counts = await armoryStore().counts().catch(() => null);
 
   return (
@@ -56,7 +56,7 @@ export default async function ArmoryPage(props: { searchParams: Promise<{ q?: st
           <SectionHeading id="armory-find">Find a character or a guild</SectionHeading>
           <p className="text-sm text-fg-2">
             Search characters on <Link href="/players" className={link}>Players</Link>, with the ones the Everloot addon has seen, and guilds
-            on <Link href={GUILD_DIRECTORY_PATH} className={link}>Guilds</Link>.
+            on <Link href={GUILD_HOME} className={link}>Rankings</Link>.
           </p>
         </section>
 
@@ -64,7 +64,7 @@ export default async function ArmoryPage(props: { searchParams: Promise<{ q?: st
           <SectionHeading id="armory-boards">Rankings</SectionHeading>
           <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             {ARMORY_METRICS.map((m) => <li key={m}><Link href={armoryBoardPath(m)} className={link}>{ARMORY_BOARDS[m].title}</Link></li>)}
-            <li><Link href={GUILD_DIRECTORY_PATH} className={link}>Guilds</Link></li>
+            <li><Link href={GUILD_HOME} className={link}>Guilds</Link></li>
           </ul>
         </section>
 

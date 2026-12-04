@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
+import { FAMILIES } from "@/data/families";
 import { toolHref, tools } from "@/data/tools";
 import { LAUNCH } from "@/data/wow-forever";
 import { MAP_DATA_EXTRACTED_AT, TALENT_DATA_EXTRACTED_AT } from "@/lib/build-stamp";
@@ -209,6 +210,11 @@ test("the sitemap answers 503, uncached, while the world facts, the census, the 
 test("/chat is listed; the guild, player and ranking searches are not", () => {
   expect(byPath.has("/chat")).toBe(true);
   for (const path of ["/guilds", "/players", "/characters", "/rankings"]) expect(byPath.has(path), path).toBe(false);
+});
+
+test("of the guild addresses only the family pages are listed: /guilds redirects to /rankings#guilds, and guild and realm pages stay out", () => {
+  const guildPaths = [...byPath.keys()].filter((p) => p === "/guilds" || p.startsWith("/guilds/") || /^\/armory\/[^/]+\/guilds\//.test(p));
+  expect(guildPaths).toEqual(FAMILIES.map((f) => `/guilds/${f.slug}`));
 });
 
 test("each owner-approved addon has its profile listed at its spelled name; Polestar's is its guide page", () => {

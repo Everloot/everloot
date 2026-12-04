@@ -14,7 +14,7 @@ const paths = [
   ["/database/objects", "/database"], ["/database/items", "/database"],
   ["/guides"], ["/guilds"], ["/classes"], ["/classes/choose", "/classes"],
   ["/classes/group", "/classes"], ["/players"], ["/players/opt-out", "/players"],
-  ["/guilds/hide", "/guilds"], ["/chat"], ["/addon"], ["/methodology"],
+  ["/guilds/hide", "/rankings"], ["/chat"], ["/addon"], ["/methodology"],
   ["/account"], ["/settings"], ["/me"],
   ["/tools/builds", "/settings"], ["/tools/alts", "/settings"],
 ];

@@ -35,8 +35,39 @@ export const GUILD_SEARCH_TAG = "guilds";
 export const GUILDS_PATH = "/guilds";
 export const HIDE_GUILD_PATH = "/guilds/hide";
 
+/**
+ * A realm or guild name as one address segment, without losing anything the guild key keeps: the key's cleaned form
+ * (NFC, trimmed, lower case, single spaces) with each hyphen doubled and each space written as a hyphen. "Ember Watch"
+ * is "ember-watch", "Ember-Watch" "ember--watch", "Élan" "élan" and "Rève" "rève", so two guilds the key tells apart
+ * never share an address. The older guildSlug addresses (accents and apostrophes dropped) still resolve where they
+ * name one guild (loadGuildPage).
+ */
+export function guildSegment(value: string): string {
+  return value.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ").replace(/-/g, "--").replace(/ /g, "-");
+}
+
+/**
+ * Whether a hide covers this guild on its realm: its own key, or a hidden spelling with the same slug as the armory
+ * makes it ("Ember-Watch" hidden covers "Ember Watch" on that realm: one identity, kb/src/guild-identity.ts).
+ */
+export function hiddenOnRealm(hidden: ReadonlySet<string>, realm: string, guildName: string): boolean {
+  const own = guildHideKey(realm, guildName);
+  if (hidden.has(own)) return true;
+  const slug = (name: string) => name.normalize("NFC").trim().toLowerCase().replace(/\s+/g, "-");
+  const [realmKey] = own.split("\u0000");
+  const wanted = slug(guildName);
+  for (const entry of hidden) {
+    const [r, g] = entry.split("\u0000");
+    if (r === realmKey && g !== undefined && slug(g) === wanted) return true;
+  }
+  return false;
+}
+
+/** The name text a segment was made from, for a prefix search: hyphens back to spaces, doubled ones to one hyphen. */
+const segmentText = (segment: string): string => segment.split("--").map((part) => part.replace(/-/g, " ")).join("-");
+
 export function guildPath(realm: string, guild: string): string {
-  return `${GUILDS_PATH}/${encodeURIComponent(guildSlug(realm))}/${encodeURIComponent(guildSlug(guild))}`;
+  return `${GUILDS_PATH}/${encodeURIComponent(guildSegment(realm))}/${encodeURIComponent(guildSegment(guild))}`;
 }
 
 /** A realm's guild list, at the slug of the realm's key, so every spelling of the realm links to the one page. */
@@ -174,6 +205,7 @@ export async function loadGuildData(): Promise<GuildData> {
     rolled = memo;
   }
   const asOf = dataAsOf ? new Date(dataAsOf) : new Date();
+  // Read after the rollup is chosen, so a hide made while it loaded still applies.
   const [hidden, hiddenPlayers] = await Promise.all([hiddenGuildsForIntake(), hiddenPlayersOrNull()]);
   if (hidden === null) return UNREAD;
   const members = agreedKills(rolled.rows, asOf, rolled.instances).filter((k) => !hidden.has(hiddenKey(k)));
@@ -197,10 +229,11 @@ const seenFromHits = (hits: readonly GuildHit[]): Seen =>
 /**
  * Guilds whose name starts with `prefix`: the directory built from kills and officer boards, merged with the
  * players table's search (which knows guilds only members were seen in). Hidden guilds are already out of both.
- * `partial` says the players table could not be read, so the answer lacks its guilds and members-seen counts.
+ * `partial` says the players table could not be read, so the answer lacks its guilds and members-seen counts. A caller
+ * that already holds this request's GuildData passes it as `loaded`, so the ladder and hide lists are read once.
  */
-export async function loadGuildSearch(prefix: string): Promise<{ results: GuildSummary[]; unreachable: boolean; partial: boolean; dataAsOf: string | null }> {
-  const data = await loadGuildData();
+export async function loadGuildSearch(prefix: string, loaded?: GuildData): Promise<{ results: GuildSummary[]; unreachable: boolean; partial: boolean; dataAsOf: string | null }> {
+  const data = loaded ?? await loadGuildData();
   // Without a readable hide list nothing is listed, not even the players table's guilds.
   if (data.unreachable) return { results: [], unreachable: true, partial: false, dataAsOf: null };
   let hits: GuildHit[] = [];
@@ -372,9 +405,18 @@ export function ladderHref(q: LadderQuery): string {
   return s ? `${GUILDS_PATH}?${s}` : GUILDS_PATH;
 }
 
-/** How many characters were seen in each of these guilds, from the players table; null without the pages. */
+/**
+ * How many characters were seen in each of these guilds, from the players table; empty without the pages. One read
+ * for the page's rows; before 20261203150000_guilds_find_fast.sql is applied, one read per guild as before.
+ */
 async function membersSeen(guilds: readonly { realm: string; guildName: string }[]): Promise<Map<string, number>> {
-  if (!playerPagesOn()) return new Map();
+  if (!playerPagesOn() || !guilds.length) return new Map();
+  try {
+    const counts = await playerStore().guildMemberCounts(guilds.map((g) => ({ realm: g.realm, guild: g.guildName })));
+    return new Map(guilds.map((g, i) => [guildKey(g.realm, g.guildName), counts[i]!] as const).filter(([, n]) => Number.isFinite(n)));
+  } catch (err) {
+    if (!missingFunction(err)) return new Map();
+  }
   const counts = await Promise.all(guilds.map(async (g) => {
     try { return [guildKey(g.realm, g.guildName), (await playerStore().guildMembers(g.realm, g.guildName)).length] as const; } catch { return null; }
   }));
@@ -502,39 +544,59 @@ export interface GuildPageData {
   dataAsOf: string | null;
 }
 
-/** The guild a realm and guild slug name, among the guilds the corpus knows. */
-function fromCorpus(data: GuildData, realm: string, guild: string): { guildName: string; realm: string } | null {
-  const match = (g: { guildName: string; realm: string }) => guildSlug(g.realm) === realm && guildSlug(g.guildName) === guild;
-  return data.kills.find(match) ?? [...data.boards.values()].find(match) ?? null;
+type Named = { guildName: string; realm: string };
+/** Whether a guild is the one an address names: by its lossless segments, or by the older guildSlug address. */
+const byAddress = (realm: string, guild: string) => (g: Named) => guildSegment(g.realm) === realm && guildSegment(g.guildName) === guild;
+const byLegacySlug = (realm: string, guild: string) => (g: Named) => guildSlug(g.realm) === realm && guildSlug(g.guildName) === guild;
+
+/** Guilds members were seen in whose name starts with one of these texts; null when the players table cannot answer. */
+async function storeCandidates(texts: readonly string[]): Promise<Named[] | null> {
+  if (!playerPagesOn()) return [];
+  const out: Named[] = [];
+  for (const text of new Set(texts)) {
+    if (text.trim().length < 2) continue;
+    try { out.push(...(await playerStore().searchGuilds(text)).map((h) => ({ guildName: h.guild, realm: h.realm }))); } catch { return null; }
+  }
+  return out;
 }
 
-/** The guild a slug names among the guilds members were seen in: the store searches by prefix, so the slug's words are tried as one. */
-async function fromStore(realm: string, guild: string): Promise<GuildHit | null> {
-  if (!playerPagesOn()) return null;
-  const match = (h: GuildHit) => guildSlug(h.realm) === realm && guildSlug(h.guild) === guild;
-  for (const prefix of [guild.replace(/-/g, " "), guild.split("-")[0] ?? ""]) {
-    if (prefix.length < 2) continue;
-    let hits: GuildHit[];
-    try { hits = await playerStore().searchGuilds(prefix); } catch { return null; }
-    const hit = hits.find(match);
-    if (hit) return hit;
-  }
-  return null;
+/** The one guild among these, by guild key; null for none or for two different guilds. */
+function onlyOne(found: readonly Named[]): Named | null {
+  const keys = new Map(found.map((g) => [guildKey(g.realm, g.guildName), g] as const));
+  return keys.size === 1 ? [...keys.values()][0]! : null;
 }
 
 /**
- * Everything a guild page shows, by the realm and guild slugs in its address: null when no source knows the guild
- * (or it is hidden), "unreachable" when the corpus could not be read.
+ * The guild an address names. Its lossless segments (guildSegment) first, among the guilds the corpus knows, then the
+ * guilds members were seen in. Then the older guildSlug address, kept as an alias only while it names one guild:
+ * "r-ve" for both "Réve" and "Rève" names neither.
  */
-export async function loadGuildPage(realmSlug: string, guildSlug_: string, loaded?: GuildData): Promise<GuildPageData | null | "unreachable"> {
-  const realm = realmSlug.toLowerCase();
-  const guild = guildSlug_.toLowerCase();
+async function guildAt(data: GuildData, realm: string, guild: string): Promise<Named | null> {
+  const corpus: Named[] = [...data.kills, ...data.boards.values()];
+  const exact = corpus.find(byAddress(realm, guild));
+  if (exact) return exact;
+  const text = segmentText(guild);
+  const seen = await storeCandidates([text]);
+  if (seen === null) return null;
+  const stored = seen.find(byAddress(realm, guild));
+  if (stored) return stored;
+  // The older address: the slug's words as one prefix, then its first word, as the store searches by prefix.
+  const legacy = await storeCandidates([guild.replace(/-/g, " "), guild.split("-")[0] ?? ""].filter((t) => t !== text)) ?? [];
+  return onlyOne([...corpus, ...seen, ...legacy].filter(byLegacySlug(realm, guild)));
+}
+
+/**
+ * Everything a guild page shows, by the realm and guild segments in its address (guildSegment, or an older guildSlug
+ * address that names one guild): null when no source knows the guild (or it is hidden), "unreachable" when the
+ * corpus could not be read.
+ */
+export async function loadGuildPage(realmSegment: string, guildSegment_: string, loaded?: GuildData): Promise<GuildPageData | null | "unreachable"> {
+  const realm = realmSegment.normalize("NFC").toLowerCase();
+  const guild = guildSegment_.normalize("NFC").toLowerCase();
   const data = loaded ?? (await loadGuildData());
   if (data.unreachable) return "unreachable";
-  const known = fromCorpus(data, realm, guild);
-  const hit = known ? null : await fromStore(realm, guild);
-  const identity = known ?? (hit ? { guildName: hit.guild, realm: hit.realm } : null);
-  if (!identity) return null;
+  const identity = await guildAt(data, realm, guild);
+  if (!identity || hiddenOnRealm(data.hidden, identity.realm, identity.guildName)) return null;
   const key = guildKey(identity.realm, identity.guildName);
   let seenRoster: Player[] = [];
   if (playerPagesOn()) {
@@ -576,7 +638,7 @@ export const guildReader: GuildReader = {
     const data = await loadGuildData();
     if (data.unreachable) return null;
     if (data.hidden.has(guildHideKey(realm, guildName))) return { page: null, hidden: true, dataAsOf: data.dataAsOf };
-    const loaded = await loadGuildPage(guildSlug(realm), guildSlug(guildName), data);
+    const loaded = await loadGuildPage(guildSegment(realm), guildSegment(guildName), data);
     if (loaded === "unreachable") return null;
     return { page: loaded?.page ?? null, hidden: false, dataAsOf: loaded?.dataAsOf ?? data.dataAsOf };
   },

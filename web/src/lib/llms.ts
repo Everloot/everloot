@@ -75,7 +75,7 @@ function database(): string[] {
   return [
     "## Database",
     ...DATABASE_HUBS.filter((h) => !h.unlisted).map((h) => bullet(h.label, h.href, HUB_SOURCE[h.source])),
-    ...(guildsOn() ? [bullet("Guilds", "/guilds", "WoW: Forever guilds by progression: a ladder per raid from the kills two members' uploads agree on.")] : []),
+    ...(guildsOn() ? [bullet("Guilds", "/rankings#guilds", "Find a WoW: Forever guild by name, then guilds ranked by gear and by progression from members' linked characters.")] : []),
     ...(playerPagesOn() ? [bullet("Find a player", "/players", "A character by the start of its name: the race, class, level and guild the Everloot addon last saw.")] : []),
     "",
   ];

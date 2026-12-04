@@ -2,12 +2,9 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("@/components/guild-profile", () => ({ default: () => <section aria-label="Guild profile">Claim or edit this guild</section> }));
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { BLIZZARD_CREDIT } from "@/lib/armory";
 import { armoryCharacter, armoryGuild } from "@/lib/armory.fixture";
 import { createCloudArmoryStore, createMemoryArmoryStore, type ArmoryStore, type MemoryArmoryStore } from "@/lib/armory-store";
 import { playerStore } from "@/lib/player-store";
-import { StorageError } from "@/lib/supabase/server";
-import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 
 vi.mock("@/components/progression/GuildProgression", () => ({ default: () => <section data-guild-progression-hook /> }));
 
@@ -64,100 +61,38 @@ const roster = (out: string) => out.slice(out.indexOf('aria-labelledby="armory-r
 /** The roster table alone, without the addon's table below it. */
 const rosterTable = (out: string) => { const r = roster(out); return r.slice(0, r.indexOf("</table>")); };
 
-describe("the guild directory", () => {
-  test("is a 404 on /guilds with the armory and guild switches off", async () => {
+/** A directory read: every guild by members read, page 1, unless `over` says otherwise. */
+const dq = (over: Partial<import("@/lib/armory-guilds").GuildDirectoryQuery> = {}) =>
+  ({ prefix: null, region: null, ruleset: null, sort: "members" as const, page: 1, ...over });
+
+describe("the guild directory's old addresses", () => {
+  test("/guilds redirects to the guilds section of /rankings, and is a 404 with the armory and guild switches off", async () => {
+    await expect(pages.directory()).rejects.toThrow("NEXT_REDIRECT 308 /rankings#guilds");
+    await expect(pages.directory({ q: "ash", region: "us", sort: "level-60" })).rejects.toThrow("NEXT_REDIRECT 308 /rankings?guild=ash#guilds");
     vi.stubEnv("EVERLOOT_ARMORY", "");
     await expect(pages.directory()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  test("its old address redirects to /guilds for good, the filters carried over under their new names", async () => {
-    await expect(pages.moved()).rejects.toThrow("NEXT_REDIRECT 308 /guilds");
-    await expect(pages.moved({ q: "ash", region: "us", ruleset: "roleplay-pvp", sort: "level-60", page: "2" }))
-      .rejects.toThrow("NEXT_REDIRECT 308 /guilds?q=ash&region=us&rules=roleplay-pvp&sort=level-60&p=2");
+  test("/armory/guilds redirects to the guild search for good, carrying the name over", async () => {
+    await expect(pages.moved()).rejects.toThrow("NEXT_REDIRECT 308 /rankings#guilds");
+    await expect(pages.moved({ q: "ash", region: "us", ruleset: "roleplay-pvp", sort: "level-60", page: "2" })).rejects.toThrow("NEXT_REDIRECT 308 /rankings?guild=ash#guilds");
     // The switch does not matter: the address moved either way.
     vi.stubEnv("EVERLOOT_ARMORY", "");
-    await expect(pages.moved({ q: "émber" })).rejects.toThrow("NEXT_REDIRECT 308 /guilds?q=%C3%A9mber");
+    await expect(pages.moved({ q: "émber" })).rejects.toThrow("NEXT_REDIRECT 308 /rankings?guild=%C3%A9mber#guilds");
   });
 
-  test("lists guilds by members read with region chips, counts, the credit and sort and filter links in the address", async () => {
-    const out = await html(pages.directory());
-    expect(out.indexOf("Ember Wardens")).toBeLessThan(out.indexOf("Ash Pact"));
-    expect(out).toContain('href="/armory/eu/guilds/ember-wardens"');
-    expect(out).toContain('data-region="us"');
-    expect(out).toContain("text-region-eu");
-    expect(out).toContain(">53.7<");
-    expect(out).toContain(BLIZZARD_CREDIT);
-    expect(out).toContain('href="/guilds?sort=item-level"');
-    expect(out).toContain('href="/guilds?sort=level-60"');
-    expect(out).toContain('href="/guilds?region=us"');
-    expect(out).toContain('href="/guilds?rules=roleplay-pvp"');
-  });
-
-  test("leaves out a disbanded guild (Blizzard's DELETED record) from the rows and the counts, and says so", async () => {
+  test("leaves out a disbanded guild (Blizzard's DELETED record) from the reads and the counts", async () => {
     mem.putGuild(armoryGuild({ region: "us", slug: "old-oath", guildId: 78, name: "DELETED", memberCount: 0 }), []);
-    const out = await html(pages.directory());
-    expect(out).not.toContain(">DELETED<");
-    expect(out).not.toContain("old-oath");
-    expect(out).toContain("Ash Pact");
-    expect(out).toContain("Disbanded guilds are left out of this list and its counts.");
     expect((await mem.guildDirectory({ prefix: null, region: null, rulesetId: null, sort: "members", limit: 50, offset: 0 }))!.total).toBe(2);
     expect((await mem.counts()).reduce((n, c) => n + c.guilds, 0)).toBe(2);
-    // A cloud answer that still carries the row (the migration not yet applied) is filtered on the page too.
-    const { loadGuildDirectory, guildDirectoryQuery, isDisbandedGuild } = await import("@/lib/armory-guilds");
+    // A cloud answer that still carries the row (the migration not yet applied) is filtered by the loader too.
+    const { loadGuildDirectory, isDisbandedGuild } = await import("@/lib/armory-guilds");
     expect(isDisbandedGuild("DELETED")).toBe(true);
     expect(isDisbandedGuild("Deleted Dreams")).toBe(false);
     const row = { region: "us", slug: "old-oath", name: "DELETED", faction: "Alliance", ruleset_id: 1, ruleset: "PvP", member_count: 0, members_read: 0, average_item_level: null, level_60: 0, fetched_at: "2026-11-09T09:00:00.000Z", total: 1 };
     holder.store = createCloudArmoryStore((async () => [row]) as never);
-    const dir = await loadGuildDirectory(guildDirectoryQuery({}), new Set());
+    const dir = await loadGuildDirectory(dq(), new Set());
     expect(dir.state === "ready" && dir.rows).toEqual([]);
-  });
-
-  test("searches by name prefix, keeps filters in the form, and says when nothing matches", async () => {
-    const found = await html(pages.directory({ q: "ash", region: "us" }));
-    expect(found).toContain("Ash Pact");
-    expect(found).not.toContain("Ember Wardens");
-    expect(found).toContain('name="region" value="us"');
-    expect(await html(pages.directory({ q: "zz" }))).toContain("No guild read yet starts with “zz”.");
-    expect(await html(pages.directory({ q: "zz" }))).toContain('href="/armory/guilds/submit"');
-    expect(await html(pages.directory({ q: "a1" }))).toContain("Type 2 to 24 letters");
-  });
-
-  test("pages through the list with page in the address", async () => {
-    for (let i = 0; i < 55; i++) mem.putGuild(armoryGuild({ slug: `hall-${i}`, name: `Hall ${String(i).padStart(2, "0")}` }), []);
-    const first = await html(pages.directory());
-    expect(first).toContain('href="/guilds?p=2"');
-    const second = await html(pages.directory({ p: "2" }));
-    expect(second).toContain("Hall 54");
-    expect(second).not.toContain("Ember Wardens");
-  });
-
-  test("a guild hidden through /guilds/hide is left out, as is a hidden character's count", async () => {
-    await playerStore().suppressGuild("CAMWOW US1 Realm 4 PvP", "Ash Pact");
-    await mem.hide("eu", "torvin-ashbrook");
-    const out = await html(pages.directory());
-    expect(out).not.toContain("Ash Pact");
-    expect(out).toContain(">57.4<");
-  });
-
-  test("before the migration it says the directory is not ready, and a search still finds guilds by name", async () => {
-    const guild = { region: "eu", slug: "ember-wardens", name: "Ember Wardens", faction: "Horde", ruleset: "Normal", member_count: 3 };
-    holder.store = createCloudArmoryStore((async (path: string) => {
-      if (path === "rpc/armory_guild_directory") throw new StorageError(404, "PGRST202", "missing");
-      return path === "rpc/armory_search_guilds" ? [guild] : [];
-    }) as never);
-    const bare = await html(pages.directory());
-    expect(bare).toContain("Counts and sorting start once the directory&#x27;s database update is applied.");
-    expect(bare).not.toContain(STORAGE_UNREACHABLE);
-    const found = await html(pages.directory({ q: "emb" }));
-    expect(found).toContain('href="/armory/eu/guilds/ember-wardens"');
-    expect(found).not.toContain("Members read</th>");
-  });
-
-  test("storage out of reach says so", async () => {
-    holder.store = createCloudArmoryStore((async () => { throw new StorageError(500, null, "down"); }) as never);
-    const out = await html(pages.directory());
-    expect(out).toContain(STORAGE_UNREACHABLE);
-    expect(out).toContain(BLIZZARD_CREDIT);
   });
 });
 
@@ -218,7 +153,7 @@ describe("the guild page summary", () => {
     expect(out).toContain("1 (33.3%)");
     expect(out).toContain('53.7 <span class="whitespace-nowrap">(2 read)</span>');
     expect(out).toContain("2026-11-09");
-    expect(out).toContain('"name":"Guilds","item":"https://everloot.app/guilds"'); // the trail runs Home › Guilds › the guild
+    expect(out).toContain('"name":"Rankings","item":"https://everloot.app/rankings"'); // the trail runs Home › Rankings › the guild
     expect(out).toContain('href="/armory/eu/torvin-ashbrook"');
   });
 
@@ -454,7 +389,7 @@ describe("the guild home", () => {
     const head = (out: string) => roster(out).slice(0, roster(out).indexOf("</thead>"));
     expect(head(await html(pages.guild("eu", "ember-wardens")))).toContain("Guild rank (names not public)");
     const member = (name: string, rank: string | null) => ({ name, realm: "EU1 Realm 2 Normal", class: "HUNTER", level: 60, rank, lastSeen: null, path: null, alts: [] });
-    addon.data = { page: { progression: [], summary: { realm: "EU1 Realm 2 Normal" } }, board: null, namesWithheld: false, dataAsOf: null, members: [member("Velkara", "Raider")] };
+    addon.data = { page: { progression: [], activity: [], summary: { realm: "EU1 Realm 2 Normal" } }, board: null, namesWithheld: false, dataAsOf: null, members: [member("Velkara", "Raider")] };
     const named = head(await html(pages.guild("eu", "ember-wardens")));
     expect(named).not.toContain("names not public");
     expect(named).toMatch(/>Rank</);
@@ -463,7 +398,7 @@ describe("the guild home", () => {
   test("rank names come from the officers' roster where it agrees, else Guild Master or Rank n", async () => {
     const member = (name: string, rank: string | null) => ({ name, realm: "EU1 Realm 2 Normal", class: "HUNTER", level: 60, rank, lastSeen: null, path: null, alts: [] });
     addon.data = {
-      page: { progression: [], summary: { realm: "EU1 Realm 2 Normal" } }, board: null, namesWithheld: false, dataAsOf: null,
+      page: { progression: [], activity: [], summary: { realm: "EU1 Realm 2 Normal" } }, board: null, namesWithheld: false, dataAsOf: null,
       members: [member("Velkara", "Raider"), member("Brannoc", "Chieftain")],
     };
     const out = rosterTable(await html(pages.guild("eu", "ember-wardens")));
@@ -480,7 +415,7 @@ describe("the guild home", () => {
       { characterSlug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", level: 44, classId: 1, raceId: 2, rank: 1 },
     ]);
     const member = (name: string, rank: string) => ({ name, realm: "EU1 Realm 2 Normal", class: "HUNTER", level: 60, rank, lastSeen: null, path: null, alts: [] });
-    addon.data = { page: { progression: [], summary: { realm: "x" } }, board: null, namesWithheld: false, dataAsOf: null, members: [member("Velkara", "Raider"), member("Torvin", "Officer")] };
+    addon.data = { page: { progression: [], activity: [], summary: { realm: "x" } }, board: null, namesWithheld: false, dataAsOf: null, members: [member("Velkara", "Raider"), member("Torvin", "Officer")] };
     const out = rosterTable(await html(pages.guild("eu", "ember-wardens")));
     expect(out).not.toContain(">Raider<");
     expect(out).toContain(">Rank 1<");
@@ -535,7 +470,11 @@ describe("the guild home", () => {
       { name: "Usmir", realm: "CAMWOW US1 Realm 2 PvE", race: "Orc", class: "MAGE", level: 33, guild: "Ember Wardens", seen: "2026-11-06" },
     ]);
     const out = await html(pages.guild("eu", "ember-wardens"));
-    expect(out).toContain('aria-labelledby="addon-members"');
+    expect(out).toContain('id="addon-members"');
+    // The addon's sections come after Blizzard's, under their own source caption.
+    expect(out.indexOf("data-addon-sections")).toBeGreaterThan(out.indexOf('aria-labelledby="armory-summary"'));
+    expect(out).toContain("From Everloot addon uploads on CAMWOW EU1 Realm 2 PvE, not from Blizzard.");
+    expect(out).toContain("No kill reported by members yet.");
     expect(out).toContain("Ashka");
     expect(out).not.toContain("Usmir");
     // A roster member the armory has not read shows the day the addon saw them ("seen" in the sans face).
@@ -563,62 +502,13 @@ describe("QA round 1: rosters and the directory", () => {
     expect(out).toMatch(/class="dt-meta">Level 41 · Unknown Hunter · Guild Master</);
   });
 
-  test("each Level 60 count says what it counts: characters read on /guilds, the Blizzard roster on the guild page", async () => {
-    const dir = await html(pages.directory());
-    expect(dir).toContain("Level 60 read");
-    // Said in the visible note, not only on hover: phones never hover.
-    expect(dir).toContain("Level 60 read: characters we read at level 60. It can be higher than the guild page&#x27;s count, because each character is counted as of its own read.");
+  test("the guild page's Level 60 count says it is the Blizzard roster's", async () => {
     const guild = await html(pages.guild("eu", "ember-wardens"));
     expect(guild).toMatch(/Level 60 when the roster was read<\/dt><dd[^>]*>1<\/dd>/);
-  });
-
-  test("QA round 15: the directory's date is the newest read of the roster or a member, and says so beside the guild page's Roster read", async () => {
-    const dir = await html(pages.directory());
-    expect(dir).not.toContain("Last read");
-    expect(dir).toMatch(/<th[^>]*>(?:<[^>]*>)*Newest read(?:<[^>]*>)*<\/th>/);
-    const fold = /<details[^>]*data-disclosure[^>]*>([\s\S]*?)<\/details>/.exec(dir.slice(dir.indexOf('id="directory"')))?.[1] ?? "";
-    expect(fold).toContain("Newest read is the latest day the armory read the guild&#x27;s roster or any of its members; the guild page&#x27;s Roster read is the roster&#x27;s own day, so it can be older.");
-    const guild = await html(pages.guild("eu", "ember-wardens"));
-    expect(guild).toMatch(/Roster read<\/dt>/);
-  });
-
-  test("QA round 11: the directory note is one line; how each count works sits behind a closed disclosure", async () => {
-    const dir = await html(pages.directory());
-    const heading = /^[^>]*>[^<]*<\/h2>(?:<\/div>)?<p[^>]*>([^<]*)<\/p>/.exec(dir.slice(dir.indexOf('id="directory"')));
-    expect(heading?.[1]).toBe("Counts come from the characters the armory has read; a hidden character is not counted.");
-    const fold = /<details[^>]*data-disclosure[^>]*>([\s\S]*?)<\/details>/.exec(dir.slice(dir.indexOf('id="directory"')))?.[1] ?? "";
-    expect(fold).toContain("How this is counted");
-    expect(fold).toContain("Members read counts the characters the armory has read whose guild this is");
-    expect(fold).toContain("Level 60 read: characters we read at level 60.");
-  });
-
-  test("the average item level order ranks guilds with at least 10 members read, and says so", async () => {
-    const spy = vi.spyOn(mem, "guildDirectory");
-    const out = await html(pages.directory({ sort: "item-level" }));
-    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ sort: "item_level", minRead: 10 }));
-    expect(out).toContain("Ranked by average item level: guilds with at least 10 members read.");
-    spy.mockClear();
-    await html(pages.directory());
-    expect(spy).toHaveBeenCalledWith(expect.not.objectContaining({ minRead: expect.anything() }));
   });
 });
 
 describe("QA round 2: guild counts and the item level order", () => {
-  test("without the database's minimum the item level order says the plain rule, with no promise of an update", async () => {
-    const real = mem.guildDirectory.bind(mem);
-    vi.spyOn(mem, "guildDirectory").mockImplementation(async (f) => {
-      const page = await real({ ...f, minRead: undefined });
-      return page && { rows: page.rows, total: page.total };
-    });
-    const out = await html(pages.directory({ sort: "item-level" }));
-    expect(out).not.toContain("until the database update is applied");
-    expect(out).not.toContain("next database update");
-    // The fixture's guilds have 1 and 0 members read: neither ranks, and no count of every guild is shown.
-    expect(out).not.toContain(">Ember Wardens<");
-    expect(out).toContain("No guild has 10 members read or more yet.");
-    expect(out).not.toContain("data-result-strip");
-  });
-
   test("the guild page labels its read count as roster members read and shows the level 60 average", async () => {
     mem.putCharacter(armoryCharacter({ slug: "brannoc-tide", name: "Brannoc", surname: "Tide", level: 41, itemLevel: 30, fetchedAt: "2026-11-09T11:30:00.000Z" }));
     const out = await html(pages.guild("eu", "ember-wardens"));
@@ -626,10 +516,6 @@ describe("QA round 2: guild counts and the item level order", () => {
     expect(out).not.toMatch(/>Members read<\/dt>/);
     // Velkara (60, 57.41) is the one member at 60 with an item level read.
     expect(out).toMatch(/Average item level at 60<\/dt><dd[^>]*>57\.4 <span class="whitespace-nowrap">\(1 read\)<\/span><\/dd>/);
-    const dir = await html(pages.directory());
-    expect(dir).toMatch(/It can be higher than the guild page&#x27;s count, because each character is counted as of its own read/);
-    // QA round 10: 928 here, 931 on the guild page: the two count members differently, and the note says how.
-    expect(dir).toMatch(/the guild page counts the members of its last roster read instead, so the two can differ by a few/);
   });
 });
 
@@ -646,42 +532,56 @@ describe("QA round 4: the item level order without the database's minimum", () =
 
   test("reads further pages of the order until a full page qualifies, and counts what qualifies", async () => {
     const spy = unfiltered(240, 4);
-    const out = await html(pages.directory({ sort: "item-level" }));
-    // 60 of the 240 qualify; every one of them is found, so the strip counts 60, not 240.
-    expect(out).toMatch(/data-result-strip[^>]*><span[^>]*><span[^>]*>60<\/span> guilds<\/span>/);
-    expect(out).toContain(">Guild 3<");
-    expect(out).toContain(">Guild 199<");
-    expect(out).not.toContain(">Guild 0<");
-    expect((out.match(/class="dir-name"/g) ?? []).length).toBe(50);
-    expect(out).toContain("Ranked by average item level: guilds with at least 10 members read.");
-    expect(out).not.toContain("Counted among");
+    const { loadGuildDirectory } = await import("@/lib/armory-guilds");
+    const dir = await loadGuildDirectory(dq({ sort: "item-level" }), new Set(), 10, true);
+    if (dir.state !== "ready") throw new Error(dir.state);
+    // 60 of the 240 qualify; every one of them is found, so the total is 60, not 240.
+    expect(dir.total).toBe(60);
+    expect(dir.rows).toHaveLength(50);
+    expect(dir.rows[0]?.name).toBe("Guild 3");
+    expect(dir.scanned?.complete).toBe(true);
     expect(spy.mock.calls.length).toBeLessThanOrEqual(6);
-    // Page 2 holds the last 10.
-    const two = await html(pages.directory({ sort: "item-level", p: "2" }));
-    expect((two.match(/class="dir-name"/g) ?? []).length).toBe(10);
-    expect(two).toContain(">Guild 239<");
+    const two = await loadGuildDirectory(dq({ sort: "item-level", page: 2 }), new Set(), 10, true);
+    expect(two.state === "ready" && two.rows.map((r) => r.name).at(-1)).toBe("Guild 239");
   });
 
   test("stops after five reads and says how far it looked", async () => {
     const spy = unfiltered(5000, 20);
-    const out = await html(pages.directory({ sort: "item-level" }));
+    const { loadGuildDirectory } = await import("@/lib/armory-guilds");
+    const dir = await loadGuildDirectory(dq({ sort: "item-level" }), new Set(), 10, true);
     // 500 rows read hold 25 that qualify.
     expect(spy.mock.calls.length).toBe(6);
-    expect((out.match(/class="dir-name"/g) ?? []).length).toBe(25);
-    expect(out).toContain("guilds found");
-    expect(out).not.toMatch(/5,000<\/span> guilds/);
-    expect(out).toContain("Counted among the 500 guilds with the highest average item level.");
+    expect(dir.state === "ready" && [dir.rows.length, dir.scanned]).toEqual([25, { rows: 500, complete: false }]);
   });
 
-  test("a guild with no read time shows a dash, and the read time names what it is the newest of", async () => {
-    const spy = vi.spyOn(mem, "guildDirectory").mockResolvedValue({ rows: [{
-      region: "eu", slug: "spite", name: "spite", faction: "Alliance", rulesetId: 2, ruleset: "Normal", memberCount: 48,
-      membersRead: 41, averageItemLevel: 41.8, level60: 18, fetchedAt: "",
-    }], total: 1 });
-    const out = await html(pages.directory());
-    expect(out).toMatch(/<td[^>]*><span class="text-muted">—<\/span><\/td>/);
-    spy.mockRestore();
-    const listed = await html(pages.directory());
-    expect(listed).toMatch(/Newest read among the guilds listed: Nov 9, 2026,/);
+  test("reads the first batch alone, and the rest together when it is not enough: two round trips at most", async () => {
+    const { loadGuildDirectory } = await import("@/lib/armory-guilds");
+    const scan = () => loadGuildDirectory(dq({ sort: "item-level" }), new Set(), 10, true);
+    // 240 guilds, every fourth qualifying: the directory's own read and three batches, none past the end of the list.
+    const short = unfiltered(240, 4);
+    await scan();
+    expect(short.mock.calls.length).toBe(4);
+    expect(short.mock.calls.slice(1).map(([f]) => f.offset)).toEqual([0, 100, 200]);
+    short.mockRestore();
+    const enough = unfiltered(240, 1);
+    await scan();
+    // The directory's own read and one batch: every guild in the first 100 qualifies.
+    expect(enough.mock.calls.length).toBe(2);
+    enough.mockRestore();
+    const all = Array.from({ length: 5000 }, (_, i) => ({
+      region: "eu", slug: `g-${i}`, name: `Guild ${i}`, faction: "Horde", rulesetId: 2, ruleset: "Normal", memberCount: 20,
+      membersRead: i % 20 === 19 ? 12 : 3, averageItemLevel: 60 - i / 1000, level60: 1, fetchedAt: "2026-11-09T09:00:00.000Z",
+    }));
+    let inFlight = 0;
+    let most = 0;
+    vi.spyOn(mem, "guildDirectory").mockImplementation(async (f) => {
+      most = Math.max(most, ++inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight -= 1;
+      return { rows: all.slice(f.offset, f.offset + Math.min(f.limit, 100)), total: all.length };
+    });
+    const dir = await scan();
+    expect(most).toBe(4);
+    expect(dir.state === "ready" && dir.scanned).toEqual({ rows: 500, complete: false });
   });
 });

@@ -3,7 +3,10 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { slugify } from "@kb/lore-slug";
 import ArtThumb from "@/components/game/ArtThumb";
-import { Badge, Container, DataTable, DataTitle, FilterBar, ResultStrip, type Column, type FilterControl, stripBelow } from "@/components/ui";
+import { Badge, Container, DataTable, DataTitle, FilterBar, ResultStrip, SectionHeading, type Column, type FilterControl, stripBelow } from "@/components/ui";
+import { longDate } from "@/data/wow-forever";
+import { DATES, POSTS } from "@/data/wow-forever-launch";
+import { postPath } from "@kb/blue-pages";
 import { trailFor } from "@/lib/breadcrumbs";
 import { bossRows, instanceHref, instanceRows, instanceTitle, levelLabel, loadInstanceSightings, type InstanceRow } from "@/lib/instances";
 import { loadingArt, loadSiteAssets } from "@/lib/game-assets";
@@ -90,6 +93,12 @@ function listingZones({ record, announcement }: Listing): Zone[] {
   return id === undefined ? [riverglades] : [{ key: zoneSlug(id, announcement.zone.name), ...zones.get(id), name: announcement.zone.name }];
 }
 
+// The three raids Blizzard's raid overview opens on one day (POSTS.raids). Only Onyxia's Lair is in the game files
+// so far (map 249); the other two get pages from the build that adds them, so they are named without a link.
+const RAID_DAY = longDate(DATES.raids).replace(/, \d{4}$/, "");
+const ONYXIA = 249;
+const UNBUILT_RAIDS = ["The Barrow Deeps", "Hyjal Summit"];
+
 const overlaps = (a: Level, b: Level | null) => b !== null && a.min <= b.max && b.min <= a.max;
 
 /** One row per instance: the entrance's zone, its confirmation, and the bosses players report. */
@@ -98,6 +107,7 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
   if (!q) notFound();
   const seen = await loadInstanceSightings();
   const all = [...instanceRows(seen.unreachable ? {} : seen).values()];
+  const onyxia = all.find((r) => r.instanceMapId === ONYXIA);
   const listings: Listing[] = q.newOnly ? announcedRows(all) : all.map((record) => ({ record }));
   const zoneOptions = new Map(listings.flatMap(listingZones).map((zone) => [zone.key, zone]));
   const zoneLabel = q.zone && (zoneOptions.get(q.zone)?.name ?? [...zones.values()].find((z) => z.key === q.zone)?.name ?? riverglades.name);
@@ -268,6 +278,14 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
           <Link prefetch={false} href={here({ newOnly: undefined })} aria-current={!q.newOnly ? "page" : undefined} className={`ctl inline-flex items-center border px-3 ${q.newOnly ? "border-edge text-fg-2" : "border-accent text-fg"}`}>Database records</Link>
           <Link prefetch={false} href={here({ newOnly: true })} aria-current={q.newOnly ? "page" : undefined} className={`ctl inline-flex items-center border px-3 ${q.newOnly ? "border-accent text-fg" : "border-edge text-fg-2"}`}>New in Forever</Link>
         </nav>
+        <section aria-labelledby="raids-opening" data-raids-opening className="mb-3">
+          <SectionHeading id="raids-opening">{new Date().toISOString().slice(0, 10) < DATES.raids ? `Raids opening ${RAID_DAY}` : `Raids that opened ${RAID_DAY}`}</SectionHeading>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <li>{onyxia ? <Link prefetch={false} href={instanceHref(onyxia.instanceMapId, onyxia.name)} className={link}>{instanceTitle(onyxia)}</Link> : "Onyxia's Lair"}</li>
+            {UNBUILT_RAIDS.map((name) => <li key={name}>{name} <span className="text-meta text-muted">pages arrive with the raid build</span></li>)}
+          </ul>
+          {postPath(POSTS.raids) && <p className="mt-1 text-meta text-muted"><Link prefetch={false} href={postPath(POSTS.raids)!} className={link}>Blizzard post: {POSTS.raids.title}</Link></p>}
+        </section>
         <FilterBar
           label="Instance filters"
           search={{ action: META.path, value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}

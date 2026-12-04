@@ -142,12 +142,12 @@ describe("player directory", () => {
     expect(table).toContain('class="dt-meta"');
   });
 
-  test("a full page of 50 profiles stays light: under 820 bytes of markup a row (1,059 before; 780 before the Class column)", async () => {
+  test("a full page of 50 profiles stays light: under 900 bytes of markup a row (820 before the Last login column; 1,059 before; 780 before the Class column)", async () => {
     for (let i = 0; i < 50; i++) armory.putCharacter(armoryCharacter({ slug: `quill-${i}`, name: "Quill", surname: `Venn${i}`, gearScore: i }));
     const html = await page({ sort: "level" });
     const body = html.slice(html.indexOf("<tbody>"), html.indexOf("</tbody>"));
     expect(body.match(/<tr /g)).toHaveLength(50);
-    expect(body.length / 50).toBeLessThan(820);
+    expect(body.length / 50).toBeLessThan(900);
   });
 
   test("QA round 2: Region and Class columns, a dash for an empty item level and gear score, and a note on Gear Score", async () => {
@@ -191,6 +191,32 @@ describe("player directory", () => {
     expect(chosen).toMatch(/>Sort(?:<!-- -->)?: (?:<!-- -->)?<span class="text-fg">Level<\/span>/);
     expect(chosen).not.toContain("Level: ");
     expect(menu(await page())).toMatch(/>Sort: Gear score/);
+  });
+
+  test("before 20261126100000 the guild lists its members here and there is no last login, as today", async () => {
+    const { lastLogin: _login, guildSlug: _guild, ...before } = armoryCharacter();
+    vi.spyOn(armory, "directory").mockResolvedValue({ rows: [before], total: 1 });
+    const html = await page();
+    const table = html.slice(html.indexOf('id="player-results"'));
+    expect(table).toContain('href="/players?guild=Ember+Wardens"');
+    expect(table).not.toContain("/armory/eu/guilds/");
+    expect(html).not.toContain("Last login");
+  });
+
+  test("once it is applied the guild links its own page and each row shows its last login", async () => {
+    vi.spyOn(armory, "directory").mockResolvedValue({ total: 2, rows: [
+      { ...armoryCharacter(), guildSlug: "ember-wardens" },
+      // A guild the armory has not read (or one hidden or disbanded) has no page: the name lists its members, as before.
+      armoryCharacter({ slug: "arla-quill", name: "Arla", surname: "Quill", guildSlug: null, guildName: "Quill Watch", lastLogin: null }),
+    ] });
+    const html = await page();
+    const table = html.slice(html.indexOf('id="player-results"'));
+    expect(table).toContain('href="/armory/eu/guilds/ember-wardens"');
+    expect(table).not.toContain('href="/players?guild=Ember+Wardens"');
+    expect(table).toContain('href="/players?guild=Quill+Watch"');
+    expect(table).toContain("Last login");
+    expect(table).toContain("2026-11-08");
+    expect(table).toContain("Not given");
   });
 
   test("parses filters for the store and keeps all of them in paging and menu links", async () => {

@@ -15,7 +15,7 @@ export async function changeGuild(region: string, slug: string, form: FormData) 
   const user = await getUser();
   if (!user) throw new Error("Sign in to edit this guild");
   const guild = await armoryStore().guild(region, slug);
-  if (!guild || armoryGuildHidden(await playerStore().hiddenGuilds(), region, guild.name)) throw new Error("Guild unavailable");
+  if (!guild || armoryGuildHidden(await playerStore().hiddenGuilds(), region, guild.name, guild.slug)) throw new Error("Guild unavailable");
   const store = guildProfileStore();
   let result = "unavailable";
   try {

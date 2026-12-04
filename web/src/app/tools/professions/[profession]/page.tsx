@@ -99,7 +99,7 @@ const REFERENCE_PARAMS = [
   "market", "sort", "skill_min", "skill_max", "min_sales", "priced", "craft_size", "craft_page",
 ] as const;
 const REFERENCE_ANCHORS = [
-  "#prof-recipes", "#recipe-shopping", "#profit-ranking", "#ahledger-margins", "#gather", "#prof-ranges", "#prof-help", "#prof-contribute",
+  "#prof-recipes", "#recipe-shopping", "#profit-ranking", "#ahledger-margins", "#gather", "#prof-ranges", "#prof-disenchant", "#prof-help", "#prof-contribute",
 ] as const;
 
 function queryString(search: Search): string {
@@ -514,6 +514,21 @@ export default async function ProfessionPage(props: Props) {
               {(["Alliance", "Horde", "Neutral"] as const).map((h) => <Link key={h} href={realmHouseHref(path, searchParams, board.realm.slug, h, "#profit-ranking")} prefetch={false} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{h}</Link>)}
             </p>}
             {!share.realm && share.house && <p className="text-meta text-fg-2">Pick a realm to rank every {p.name} recipe: choose one in a recipe&apos;s plan with Load auction prices.</p>}
+          </section>
+        )}
+
+        {p.slug === "enchanting" && (
+          <section id="prof-disenchant" aria-labelledby="prof-disenchant-heading" className="scroll-mt-24 space-y-2">
+            <SectionHeading id="prof-disenchant-heading" as="h2">Disenchanting</SectionHeading>
+            <p className="text-meta text-fg-2">
+              Enchanters turn unwanted armor and weapons into dust, essences and shards. What an item gives depends on its
+              kind and level band, not on the item itself, and each band is recorded from players&apos; disenchants.
+            </p>
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-2">
+              <Link href="/tools/disenchanting" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">What each band gives, and what that is worth on your auction house</Link>
+              <span aria-hidden="true">·</span>
+              <span>An item&apos;s own page has a Disenchant tab with its band.</span>
+            </p>
           </section>
         )}
 

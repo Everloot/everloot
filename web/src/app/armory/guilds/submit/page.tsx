@@ -3,11 +3,10 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Container, Input, PageHeader } from "@/components/ui";
 import { ARMORY_RECHECK_DAYS, armoryOn } from "@/lib/armory";
-import { GUILD_DIRECTORY_PATH, GUILD_SUBMIT_PATH } from "@/lib/armory-guilds";
+import { GUILD_HOME, GUILD_SUBMIT_PATH } from "@/lib/armory-guilds";
 import { armoryStore } from "@/lib/armory-store";
 import { trailFor } from "@/lib/breadcrumbs";
 import { ArmoryCredit, armoryMetadata, first, FormUnreachable, link, newest, NOT_FOUND_METADATA } from "../../parts";
-import GuildSearch from "../guild-search";
 
 export const dynamic = "force-dynamic";
 export function generateMetadata(): Metadata {
@@ -30,9 +29,8 @@ export default async function GuildSubmitPage(props: { searchParams: Promise<Sea
   return (
     <Container width="reading">
       <article className="max-w-xl space-y-6">
-        <GuildSearch />
         <PageHeader
-          trail={[...trailFor(GUILD_DIRECTORY_PATH)!, { name: "Add a guild", path: GUILD_SUBMIT_PATH }]}
+          trail={[...trailFor("/rankings")!, { name: "Add a guild", path: GUILD_SUBMIT_PATH }]}
           title="Add a guild"
           lede="Enter your guild's region and name to request its roster. The guild page updates once Everloot reads it from Blizzard. If Blizzard does not know the guild, nothing is added. Individual character profiles may update later."
         />
@@ -53,7 +51,7 @@ export default async function GuildSubmitPage(props: { searchParams: Promise<Sea
           </div>
           <button type="submit" className="btn btn-primary min-h-11">Ask for a guild read</button>
         </form>
-        <p className="text-sm text-muted"><Link href={GUILD_DIRECTORY_PATH} className={link}>Back to guilds</Link></p>
+        <p className="text-sm text-muted"><Link href={GUILD_HOME} className={link}>Back to guilds</Link></p>
         <ArmoryCredit at={counts ? newest(counts.map((c) => c.newest)) : null} />
       </article>
     </Container>
