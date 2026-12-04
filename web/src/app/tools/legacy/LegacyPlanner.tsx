@@ -1,17 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Card, CopyButton, SectionHeading } from "@/components/ui";
-import type { LegacyPerkCatalog, Node } from "@kb/legacy-perks/catalog";
-import { createPlanner, decodePlan, encodePlan, isPlannable, orderedPerks, perkName, treeName, type Purchase } from "./plan";
+import { Card, CopyButton, SectionHeading, Tooltip } from "@/components/ui";
+import type { LegacyPerkCatalog } from "@kb/legacy-perks/catalog";
+import LegacyTree from "./LegacyTree";
+import type { PerkArt } from "./perk-art";
+import { createPlanner, decodePlan, encodePlan, type Purchase } from "./plan";
 
 const STORAGE_KEY = "everloot.legacy-plan";
 const HASH_KEY = "legacy=";
 const hashParts = (hash: string) => hash.slice(1).split("&").filter(Boolean);
-const action = "btn text-sm disabled:cursor-not-allowed disabled:opacity-50";
-const rankButton = "btn min-h-9 min-w-9 px-0 text-base disabled:cursor-not-allowed disabled:opacity-40";
+const action = "btn btn-sm disabled:cursor-not-allowed disabled:border-line disabled:bg-canvas disabled:text-muted";
 
-export default function LegacyPlanner({ catalog }: { catalog: LegacyPerkCatalog }) {
+export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCatalog; art?: PerkArt }) {
   const planner = useMemo(() => createPlanner(catalog), [catalog]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [saved, setSaved] = useState(false);
@@ -85,113 +86,69 @@ export default function LegacyPlanner({ catalog }: { catalog: LegacyPerkCatalog 
   }
 
   return (
-    <section aria-labelledby="legacy-planner" className="space-y-4">
-      <SectionHeading id="legacy-planner">Plan your Legacy perks</SectionHeading>
-      <Card className="space-y-3">
-        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2" aria-live="polite">
-          <strong className="tabular-nums text-fg">{purchases.length} {purchases.length === 1 ? "rank" : "ranks"} planned</strong>
-          {planner.totals(purchases).map(({ currencyId, spent, cap }) => (
-            <div key={currencyId} className="text-sm tabular-nums text-fg-2">
-              {catalog.currencies.length > 1 && <span>{`Currency ${currencyId}. `}</span>}
-              {spent === null ? "Estimated points spent unknown" : `${spent} estimated points spent`}<span aria-hidden="true"> · </span>
-              {cap === null ? "Estimated shared cap unknown" : `Estimated shared cap ${cap}`}
-              {spent !== null && cap !== null && spent > cap && <span className="font-medium text-fg">{` (${spent - cap} over estimate)`}</span>}
+    <div className="space-y-6">
+      <Card as="section" aria-labelledby="legacy-planner" padding="sm">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <h2 id="legacy-planner" className="text-h2 font-semibold text-fg">Point budget</h2>
+              <span className="text-meta text-muted"><Tooltip label="Point costs, the shared cap and where spend gates count are unconfirmed game-file estimates. Rank limits and known prerequisites govern this plan.">Unconfirmed</Tooltip></span>
             </div>
+            <div className="space-y-2 text-meta" aria-live="polite">
+              <p className="text-fg"><span className="font-mono tabular-nums">{purchases.length}</span> {purchases.length === 1 ? "rank" : "ranks"} planned</p>
+              {planner.totals(purchases).map(({ currencyId, spent, cap }) => (
+                <div key={currencyId} className="space-y-1">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-fg-2">
+                    <span>
+                      {catalog.currencies.length > 1 && <>Currency <span className="font-mono">{currencyId}</span> · </>}
+                      {spent === null ? "Estimated points spent unknown" : <><span className="font-mono">{spent}</span> estimated points spent</>}
+                    </span>
+                    <span>Estimated shared cap {cap === null ? "unknown" : <span className="font-mono">{cap}</span>}</span>
+                  </p>
+                  {spent !== null && cap !== null && (
+                    <>
+                      <div role="meter" aria-label="Estimated points spent (unconfirmed)" aria-valuemin={0} aria-valuemax={cap}
+                        aria-valuenow={Math.min(spent, cap)} aria-valuetext={`${spent} of ${cap} estimated points spent`}
+                        className="h-2 overflow-hidden rounded-full border border-line bg-canvas">
+                        <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(spent / cap, 1) * 100}%` }} />
+                      </div>
+                      {spent > cap && <p className="text-fg"><span className="font-mono">{spent - cap}</span> over estimate</p>}
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyButton className={`${action} btn-primary`} text={shareURL} label="Copy link" disabled={!purchases.length} onResult={(ok) => {
+              setManualLink(!ok);
+              setMessage(ok ? "Plan link copied." : "Clipboard unavailable. Select the plan link below to copy it.");
+            }} />
+            <button type="button" className={action} onClick={savePlan} disabled={!purchases.length}>Save on this device</button>
+            <button type="button" className={action} onClick={loadPlan} disabled={!saved}>Load saved plan</button>
+            <button type="button" className={action} disabled={!purchases.length && !importNotes.length} onClick={() => {
+              setPurchases([]);
+              setImportNotes([]);
+              setManualLink(false);
+              setMessage("Plan reset.");
+              const url = new URL(window.location.href);
+              url.hash = hashParts(url.hash).filter((part) => !part.startsWith(HASH_KEY)).join("&");
+              window.history.replaceState(window.history.state, "", url);
+            }}>Reset plan</button>
+          </div>
+        </div>
+        {manualLink && <input className="mt-3 w-full rounded-control border border-edge bg-canvas p-2 text-cell text-fg" aria-label="Plan link" value={shareURL()} readOnly onFocus={(event) => event.currentTarget.select()} />}
+        <p className="mt-2 text-meta text-fg-2 empty:hidden" role="status">{message}</p>
+        {importNotes.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-meta text-fg-2">{importNotes.map((note) => <li key={note}>{note}</li>)}</ul>}
+      </Card>
+      <div>
+        <SectionHeading id="legacy-trees" note="Select a perk to see its details. Lines connect prerequisites. Use arrow keys to move between perks, and + or - to change ranks.">Legacy trees</SectionHeading>
+        <div className="grid items-start gap-4 lg:grid-cols-3">
+          {catalog.trees.map((tree) => (
+            <LegacyTree key={tree.id} tree={tree} art={art} planner={planner} purchases={purchases} onChange={setPurchases} />
           ))}
         </div>
-        <p className="text-sm text-muted">
-          Point costs, the shared cap and where spend gates count are unconfirmed game-file estimates. Rank limits and known prerequisites govern this plan.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <CopyButton className={`${action} btn-primary`} text={shareURL} label="Copy plan link" disabled={!purchases.length} onResult={(ok) => {
-            setManualLink(!ok);
-            setMessage(ok ? "Plan link copied." : "Clipboard unavailable. Select the plan link below to copy it.");
-          }} />
-          <button type="button" className={action} onClick={savePlan} disabled={!purchases.length}>Save on this device</button>
-          <button type="button" className={action} onClick={loadPlan} disabled={!saved}>Load saved plan</button>
-          <button type="button" className={action} disabled={!purchases.length && !importNotes.length} onClick={() => {
-            setPurchases([]);
-            setImportNotes([]);
-            setManualLink(false);
-            setMessage("Plan reset.");
-            const url = new URL(window.location.href);
-            url.hash = hashParts(url.hash).filter((part) => !part.startsWith(HASH_KEY)).join("&");
-            window.history.replaceState(window.history.state, "", url);
-          }}>Reset plan</button>
-        </div>
-        {manualLink && <input className="w-full rounded-control border border-line bg-canvas p-2 text-sm text-fg" aria-label="Plan link" value={shareURL()} readOnly onFocus={(event) => event.currentTarget.select()} />}
-        <p className="text-sm text-fg-2 empty:hidden" role="status">{message}</p>
-        {importNotes.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-fg-2">{importNotes.map((note) => <li key={note}>{note}</li>)}</ul>}
-      </Card>
-      <div className="grid gap-4 lg:grid-cols-3">
-        {catalog.trees.map((tree) => {
-          const name = treeName(tree);
-          const titleId = `legacy-plan-tree-${tree.id}`;
-          return (
-            <Card key={tree.id} as="section" aria-labelledby={titleId} className="min-w-0">
-              <h3 id={titleId} className="border-b border-line pb-2 font-semibold text-fg">{name ? `${name} tree` : `Legacy tree ${tree.id}`}</h3>
-              <ul className="divide-y divide-line">
-                {orderedPerks(tree.nodes).filter(isPlannable).map((node) => (
-                  <PerkRanks key={node.id} node={node} planner={planner} purchases={purchases} onChange={setPurchases}
-                    gates={tree.gates.filter((gate) => gate.guards.includes(node.id))} />
-                ))}
-              </ul>
-            </Card>
-          );
-        })}
       </div>
-    </section>
-  );
-}
-
-function PerkRanks({ node, planner, purchases, onChange, gates }: {
-  node: Node;
-  planner: ReturnType<typeof createPlanner>;
-  purchases: Purchase[];
-  onChange: (purchases: Purchase[]) => void;
-  gates: LegacyPerkCatalog["trees"][number]["gates"];
-}) {
-  const [choice, setChoice] = useState(node.entries[0]?.id);
-  const name = perkName(node);
-  const bought = purchases.filter(([id]) => id === node.id);
-  const chosen = bought[0]?.[1] ?? choice;
-  const next = planner.next(purchases, node, chosen);
-  const remaining = bought.length ? planner.remove(purchases, node.id) : null;
-  const rankLimit = node.kind === "choice" ? node.entries.find((entry) => entry.id === chosen)?.maxRanks : node.ranks.value;
-  const firstRankIndex = purchases.findIndex(([id]) => id === node.id);
-  const beforeFirstRank = firstRankIndex === -1 ? purchases : purchases.slice(0, firstRankIndex);
-  const detailsId = `legacy-perk-details-${node.id}`;
-
-  return (
-    <li className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 py-2.5">
-      <div className="min-w-0 flex-1 text-sm">
-        <p className="font-medium text-fg">{name}</p>
-        {node.kind === "choice" && (
-          <select className="my-1 max-w-full rounded-control border border-line bg-canvas p-1 text-fg" aria-label={`Choice for ${name}`}
-            value={chosen} disabled={bought.length > 0} onChange={(event) => setChoice(Number(event.currentTarget.value))}>
-            {node.entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name ?? `Entry ${entry.id}`}</option>)}
-          </select>
-        )}
-        <div id={detailsId} className="mt-0.5 space-y-0.5 text-xs text-muted">
-          {"reason" in next && next.reason !== "Maximum ranks reached." && <p>{next.reason}</p>}
-          {bought.length > 0 && remaining === null && <p>Remove dependent ranks first.</p>}
-          {node.prereqs.some((prereq) => prereq.rule === null) && <p>A prerequisite rule is unknown.</p>}
-          {gates.map((gate) => {
-            const points = planner.gatePoints(gate, beforeFirstRank);
-            const before = firstRankIndex !== -1 ? " before first rank" : "";
-            return <p key={gate.condId}>{points === null
-              ? `${gate.amount}-point gate. Spend estimate unavailable.`
-              : `Estimated gate spend ${points}/${gate.amount}${before}${points < gate.amount ? " (below gate)" : ""}.`}</p>;
-          })}
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <button type="button" className={rankButton} aria-label={`Remove rank from ${name}`} aria-describedby={detailsId} disabled={remaining === null}
-          onClick={() => { if (remaining) onChange(remaining); }}>−</button>
-        <span className="min-w-9 text-center text-xs tabular-nums text-fg-2" aria-label={`${name}: ${bought.length} of ${rankLimit ?? "unknown"} ranks`}>{`${bought.length}/${rankLimit ?? "?"}`}</span>
-        <button type="button" className={rankButton} aria-label={`Add rank to ${name}`} aria-describedby={detailsId} disabled={"reason" in next}
-          onClick={() => { if ("purchase" in next) onChange([...purchases, next.purchase]); }}>+</button>
-      </div>
-    </li>
+    </div>
   );
 }

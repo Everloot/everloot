@@ -16,6 +16,10 @@ import { PageHeader, ReadingLayout, SectionHeading, type TocItem } from "@/compo
 import { GearSection } from "./gear";
 import { ScoreSection } from "./score";
 import { TRUSTED_SOURCE_LABEL } from "@kb/trusted-source";
+import { auctionCut } from "@kb/auction-fees";
+import { AUCTION_AGREEMENT } from "@kb/auction-history";
+import { INDEPENDENT_INSTALLS } from "@kb/drop-rollup";
+import { HISTORY_DAYS, MARKET_WINDOW_DAYS, OPEN_DAYS, THIN_UNITS, TRIM_FACTOR, TRIM_MIN_DAYS } from "@kb/market";
 
 const description =
   "How Everloot turns addon uploads into WoW Forever facts: three installs must agree, addresses are never published, and names only on the player pages.";
@@ -27,6 +31,7 @@ const link = "text-fg underline decoration-edge underline-offset-4 hover:decorat
 const SECTIONS: TocItem[] = [
   { id: "three", label: "Three installs have to agree" },
   { id: "zero", label: "Unrecorded is not zero" },
+  { id: "auctions", label: "How auction prices are made" },
   { id: "never", label: "What we never publish" },
   { id: "files", label: "Game files and play are kept apart" },
   { id: "population", label: "Population numbers" },
@@ -92,6 +97,83 @@ export default async function MethodologyPage() {
               A drop rate is the share of recorded loot windows on a creature or object that held the item. A kill nobody looted
               isn&apos;t counted, because the addon never saw it. The API calls that count <code className="font-mono text-fg">kills</code>,
               but it counts loot windows.
+            </p>
+          </div>
+        </section>
+
+        {/* Sources: kb/src/market.ts (MARKET_RULE, OPEN_DAYS, THIN_UNITS, TRIM_FACTOR, MARKET_LIMITS), kb/src/auction-fees.ts,
+            kb/src/drop-rollup.ts (dropTier), kb/src/trusted-source.ts, addon/modules/auctions.lua (E.ScanSummary),
+            addon/modules/auctionmarket.lua (BuySummary), addon/core.lua (E.ForeverAuctionMarket), docs/DATA_POLICY.md.
+            The Horde-only line was read from /api/market/prices on 2026-12-04; update or drop it when that changes. */}
+        <section aria-labelledby="auctions">
+          <SectionHeading id="auctions">How auction prices are made</SectionHeading>
+          <div className="space-y-4">
+            <p className="text-fg-2">
+              A scan is the addon reading the auction house you have open: the price and quantity of every listing, never a seller
+              or a buyer. It records which house it read, Alliance, Horde or the neutral house, and each house is its own market.
+              A listing is an asking price. A scan can&apos;t see whether it sold, so every auction figure here is built from asking
+              prices, not sales.
+            </p>
+            <p className="text-fg-2">
+              For each item, a scan keeps the lowest unit buyout and a scan value: the average unit price of the cheapest quarter
+              of the units listed, always covering at least the whole cheapest listing.
+            </p>
+            <ul className="list-disc pl-6 space-y-1 text-fg-2">
+              <li><span className="text-fg">Reporter.</span> One upload address. Several installs behind one address count once.</li>
+              <li><span className="text-fg">Public day.</span> An item&apos;s day in one house is public once {AUCTION_AGREEMENT} reporters scanned it
+                with a full scan. Its figures are the median of the reporters&apos; values, each the median of that reporter&apos;s
+                installs&apos; last scans that day.</li>
+              <li><span className="text-fg">Market value.</span> A weighted mean of the public days up to {MARKET_WINDOW_DAYS} days old, newer days
+                weighing more. Thin days ({THIN_UNITS} units listed or fewer) are shown but left out. With no solid day in those {MARKET_WINDOW_DAYS} days the
+                value is unrecorded, not zero. In the game the same figure is called the market estimate.</li>
+              <li><span className="text-fg">Minimum.</span> The lowest unit buyout on the newest public day.</li>
+              <li><span className="text-fg">Historical.</span> The median of the public days in the last {HISTORY_DAYS} days.</li>
+              <li><span className="text-fg">Reporters.</span> The number beside a price is how many reporters stand behind its
+                newest public day.</li>
+            </ul>
+            <p className="text-fg-2">
+              In the game, the price card in the Buy tab shows the lowest buyout and says where it came from: <em>AH low (live)</em>{" "}
+              for the listings in front of you, <em>AH low (scan)</em> or <em>(sample)</em> for your own last scan, and{" "}
+              <em>AH low (shared)</em> for the public minimum.
+            </p>
+            <p className="text-fg-2">
+              All of this is kept in one market rollup. Today and the {OPEN_DAYS - 1} days before are open: one scan per install, so an
+              upload that arrives up to a week late still counts. An older day is closed, keeps only its public figures, and is
+              dropped if it never reached {AUCTION_AGREEMENT} reporters. The open scans have a size limit in total and for each reporter. When it
+              is full, a newer scan isn&apos;t refused: the oldest open day closes early, keeping its public figures and dropping
+              its unpublished scans, and a reporter past its share gives up its own oldest day first. If the rollup still grows
+              too large, the oldest closed days go first, so history shortens before prices stop.
+            </p>
+            <p className="text-fg-2">What one player can&apos;t do:</p>
+            <ul className="list-disc pl-6 space-y-1 text-fg-2">
+              <li>Count more than once. Every install behind one address is one reporter, and a day needs {AUCTION_AGREEMENT}.</li>
+              <li>Set the price alone. A day&apos;s figure is the median of its reporters, so one very low or very high reporter
+                doesn&apos;t decide it.</li>
+              <li>Move the price with one extreme day. Once an item has {TRIM_MIN_DAYS} or more solid days, a day more than {TRIM_FACTOR} times above or below the
+                historical value is trimmed from the market value, minimum and quantity.</li>
+              <li>Crowd others out. Each reporter holds only its share of the open scans.</li>
+            </ul>
+            <p className="text-fg-2">
+              The exception is Everloot&apos;s own installs: while few players upload, a day they scanned is public with fewer
+              reporters, and its price says &ldquo;{TRUSTED_SOURCE_LABEL}&rdquo;.
+            </p>
+            <p className="text-fg-2">
+              Drop rates show from one player, labelled <em>reported</em> by 1, <em>verified</em> by 2 and <em>confirmed</em> by {INDEPENDENT_INSTALLS} or
+              more. Prices have no such steps: a day is a market value at {AUCTION_AGREEMENT} reporters, or with Everloot&apos;s own scans, and not before.
+            </p>
+            <p className="text-fg-2">
+              A market is named after the realm the game reports. Since addon 0.3.35, when the game gives no realm name, the addon
+              names the market after its region and ruleset, such as Forever US PvP. Older scans carry the client&apos;s realm name,
+              so one house can appear under two labels. Everloot keeps them apart until it is shown they are the same market.
+            </p>
+            <p className="text-fg-2">
+              When you sell, the house takes a cut of the sale: {Math.round(auctionCut("Horde") * 100)}% on the Alliance and Horde houses and {Math.round(auctionCut("Neutral") * 100)}% on the neutral house.
+              Everloot&apos;s after-cut figures use those rates.
+            </p>
+            <p className="text-fg-2">
+              Not known yet: as of 4 December 2026 every public price comes from a Horde house. No Alliance or neutral house has
+              public prices, and none is waiting for more reporters. The{" "}
+              <a href="/api/market/prices" className={link}>market prices API</a> lists the houses that have prices now.
             </p>
           </div>
         </section>

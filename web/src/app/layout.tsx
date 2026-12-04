@@ -82,7 +82,7 @@ export default function RootLayout({
         <CoinSprite />
         <a href="#main-content"className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-canvas focus:px-4 focus:py-3">Skip to content</a>
         <NavPendingBar />
-        <Header savedBuilds={savedBuildsOn()} profiles={profilesOn()} accountSwitching={authV2Enabled()} guilds={guildsOn() || armoryOn()} players={playerPagesOn() || armoryOn()} reviewedGuides={process.env.EVERLOOT_REVIEWED_GUIDES === "1"} />
+        <Header savedBuilds={savedBuildsOn()} profiles={profilesOn()} accountSwitching={authV2Enabled()} guilds={guildsOn() || armoryOn()} players={playerPagesOn() || armoryOn()} />
         <main id="main-content" className="flex-1 min-w-0 mx-auto w-full max-w-wide px-4 py-8">
           <Breadcrumbs />
           <DocumentBoundary>{children}</DocumentBoundary>

@@ -101,6 +101,17 @@ end
 event('SKILL_LINES_CHANGED')
 assert(R.Rows()[1].professions[1].rank == 100, 'profession rank updated')
 
+-- Logout writes the rest of the row but keeps the profession list: the profession book reads empty while the
+-- game tears the character down, and that read would replace the list the character really has.
+level = 44
+local readsAtLogout = GetProfessions
+GetProfessions = function() return nil, nil, nil, nil, nil end
+event('PLAYER_LOGOUT')
+r = R.Rows()[1]
+assert(r.level == 44, 'logout still writes the row')
+assert(#r.professions == 2 and r.professions[1].rank == 100, 'an empty book at logout keeps the stored professions')
+GetProfessions = readsAtLogout
+
 -- Rows sort by realm, then name; Forget removes one.
 EverlootDB.roster['aaaaaaaa'] = { name = 'Zed', realm = 'Alpha', class = 'MAGE', level = 10 }
 EverlootDB.roster['bbbbbbbb'] = { name = 'Amy', realm = 'Test Realm', class = 'MAGE', level = 10 }
@@ -322,12 +333,16 @@ GetNumGuildMembers = function() return 86, 6 end
 EverlootGuildDirectoryDB = { schema = 1, realms = {
   forever = { expiresAt = now + 100, asOf = '2026-10-30T10:00:00Z', guilds = {
     { name = 'Mining Club', gear = { average = 42.6, measured = 3, roster = 14 },
+      armory = { read = 30, level60 = 2, itemLevel = 50.5, readAt = '2026-11-29' },
       dungeons = { cleared = 0, total = 5 }, roster = { { label = 'Warlock', count = 3 } }, instances = {
         { name = 'Shadowfang Keep', kind = 'dungeon', killed = 4, total = 8 },
       } },
     { name = 'Fishing Club', faction = 'horde', membersSeen = 22, instances = {
       { name = 'Molten Core', kind = 'raid', killed = 1, total = 10 },
-    } },
+    }, armory = { read = 18, level60 = 7, itemLevel = 52.4, readAt = '2026-11-30', rosterReadAt = '2026-11-29' } },
+    { name = 'Quiet Club', membersSeen = 5, instances = {} },
+    { name = 'Officer Club', membersPublished = 40, membersSeen = 12, instances = {},
+      armory = { read = 18, level60 = 7, itemLevel = 52.4, readAt = '2026-11-30' } },
   } },
   nightfall = { expiresAt = now + 100, guilds = { { name = 'Other realm', instances = {} } } },
 } }
@@ -338,8 +353,10 @@ c.detail.guild.directory.scripts.OnClick()
 local v = U.frame.guilds
 assert(U.view == 'guilds' and v.detail.name.text == 'Mining Club' and v.detail.context.text == 'Officer', tostring(U.view) .. ' ' .. tostring(v.detail.name.text) .. ' ' .. tostring(v.detail.context.text) .. ' ' .. tostring(U.failed))
 assert(v.detail.members.value.text == '86' and v.detail.members.basis.text == '6 online when read', tostring(v.detail.members.value.text) .. ' ' .. tostring(v.detail.members.basis.text))
-assert(v.detail.gear.value.text == '42.6' and v.detail.gear.basis.text == '3/14 measured')
+assert(v.detail.gear.value.text == '42.6' and v.detail.gear.basis.text == '3/14 measured', 'officer figures stay ahead of the armory')
 assert(v.detail.dungeons.value.text == '0 / 5')
+-- A file from Desktop 0.1.25 has no generatedAt: its expiresAt was 30 minutes after it.
+assert(v.realm.text:find('Updated 28 min ago', 1, true), tostring(v.realm.text))
 assert(v.detail.rows[1].name.text == 'Molten Core' and v.detail.rows[1].value.text == 'Resets 11-03', tostring(v.detail.rows[1].name.text) .. ' ' .. tostring(v.detail.rows[1].value.text))
 v.detail.sections.dungeon.scripts.OnClick()
 assert(v.detail.rows[1].name.text == 'Shadowfang Keep' and v.detail.rows[1].value.text == '4 / 8')
@@ -348,13 +365,58 @@ assert(v.detail.rows[1].name.text == 'Warlock' and v.detail.rows[1].value.text =
 v.search:SetText('fishing')
 v.search.scripts.OnTextChanged(v.search, true)
 assert(v.rows[1].text == 'Fishing Club' and not v.rows[2].shown)
-assert(v.detail.name.text == 'Fishing Club' and v.detail.members.value.text == '22')
-assert(v.detail.members.basis.text == 'Members seen' and v.detail.gear.value.text == '—')
+-- With no officer figures, the armory's members read and item level show with their source.
+assert(v.detail.name.text == 'Fishing Club' and v.detail.members.value.text == '18', tostring(v.detail.members.value.text))
+assert(v.detail.members.basis.text == 'Blizzard API · 7 at 60', tostring(v.detail.members.basis.text))
+assert(v.detail.gear.value.text == '52.4' and v.detail.gear.basis.text == 'Blizzard API', tostring(v.detail.gear.basis.text))
+-- Armory figures carry Blizzard's label with the day its guild roster was read (not a newer member read), and its credit.
+assert(v.detail.asOf.text == "From Blizzard's API, 11-29\\nData from Blizzard Entertainment", tostring(v.detail.asOf.text))
 v.detail.sections.raid.scripts.OnClick()
 assert(v.detail.rows[1].name.text == 'Molten Core' and v.detail.rows[1].value.text == '1 / 10')
-now = now + 100
-U.frame.views.guilds.scripts.OnUpdate(nil, 1)
-assert(v.status.text == 'Guild directory has expired' and not v.rows[1].shown)
+assert(v.detail.asOf.text == "From Blizzard's API, 11-29\\nData from Blizzard Entertainment")
+-- An officer-published member count wins over the armory's; the armory item level still fills the empty gear box.
+v.search:SetText('officer')
+v.search.scripts.OnTextChanged(v.search, true)
+assert(v.detail.members.value.text == '40' and v.detail.members.basis.text == 'Officer roster', tostring(v.detail.members.value.text))
+assert(v.detail.gear.value.text == '52.4' and v.detail.gear.basis.text == 'Blizzard API')
+-- A file from a Desktop App that predates the roster date shows the label and credit with no date.
+assert(v.detail.asOf.text == "From Blizzard's API\\nData from Blizzard Entertainment", tostring(v.detail.asOf.text))
+v.search:SetText('quiet')
+v.search.scripts.OnTextChanged(v.search, true)
+assert(v.detail.members.value.text == '5' and v.detail.members.basis.text == 'Members seen' and v.detail.gear.value.text == '—')
+assert(v.detail.asOf.text == 'Everloot website · 2026-10-30', tostring(v.detail.asOf.text))
+assert(v.hint.text == '', tostring(v.hint.text))
+-- A list is never hidden for its age; the age is redrawn while the tab is open.
+EverlootGuildDirectoryDB.realms.forever.generatedAt = now - 300
+U.frame.views.guilds.scripts.OnUpdate(nil, 60)
+assert(v.realm.text:find('Updated 5 min ago', 1, true), tostring(v.realm.text))
+now = now + 7200
+U.frame.views.guilds.scripts.OnUpdate(nil, 60)
+assert(v.realm.text:find('Updated 2 h ago', 1, true), tostring(v.realm.text))
+now = now + 86400
+U.frame.views.guilds.scripts.OnUpdate(nil, 60)
+assert(v.realm.text == 'Directory is a day old: /reload after the Desktop App refreshes', tostring(v.realm.text))
+assert(v.rows[1].shown and v.detail.name.text == 'Quiet Club')
+-- Past a day the armory figures in the file are not shown: dashes, and the line below says why.
+assert(v.hint.text == 'Armory figures are a day old', tostring(v.hint.text))
+v.search:SetText('fishing')
+v.search.scripts.OnTextChanged(v.search, true)
+assert(v.detail.members.value.text == '—' and v.detail.members.basis.text == 'Over a day old', tostring(v.detail.members.value.text))
+assert(v.detail.gear.value.text == '—' and v.detail.gear.basis.text == 'Over a day old', tostring(v.detail.gear.value.text))
+assert(not v.detail.asOf.text:find('Blizzard', 1, true), tostring(v.detail.asOf.text))
+-- The file has no block for this realm: the realm line says so and the Desktop hint has its own line.
+EverlootGuildDirectoryDB.realms.forever = nil
+v.search:SetText('')
+v.search.scripts.OnTextChanged(v.search, true)
+assert(v.status.text == 'No directory for this realm' and not v.rows[1].shown, tostring(v.status.text))
+assert(v.hint.text == 'Run the Everloot Desktop App, then /reload', tostring(v.hint.text))
+assert(not v.realm.text:find('/reload', 1, true), tostring(v.realm.text))
+-- No file at all: one line on what to do.
+EverlootGuildDirectoryDB = nil
+v.search:SetText('')
+v.search.scripts.OnTextChanged(v.search, true)
+assert(v.status.text == 'No guild directory' and not v.rows[1].shown)
+assert(v.hint.text == 'Run the Everloot Desktop App, then /reload', tostring(v.hint.text))
 v.mine.scripts.OnClick()
 assert(v.detail.name.text == 'Mining Club' and v.detail.members.value.text == '86')
 assert(v.detail.gear.value.text == '—' and not U.failed)

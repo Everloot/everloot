@@ -35,6 +35,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | First-visit auction introduction | `/everloot scanprompt on`, `off`; switch "First-visit auction introduction" | `auctiontab.lua` | 0.3.4 | no | Auction house |
 | Market treemap | Everloot tab, Market | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | My Auctions | Everloot tab, My Auctions | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
+| Deals | Everloot tab, Deals; `/everloot deals`, `/everloot deals on`, `off`; switch "Deals" | `auctiontab.lua`, `auctionmarket.lua` | unreleased (0.3.37 train) | for community data | Auction house |
 | Sniper | Everloot tab, Sniper | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Lowest buyout | Price card beside the selected item in Blizzard's Buy tab | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Price lookup | Everloot tab, Price lookup; `/everloot price <item>` | `auctiontab.lua`, `prices.lua` | 0.3.4 (chat), 0.3.25 (tab) | for community data | Auction house |
@@ -49,7 +50,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Leveling route | Window tab Professions, Leveling | `view_profession_leveling.lua`, `profession_leveling.lua`, `profession_leveling_data.lua` | 0.3.35 | no | Professions & leveling |
 | Gathering spots | Window tab Professions, Gathering | `view_professions.lua` | 0.3.35 | no | Professions & leveling |
 | Cooldown tracker | Below the minimap; Tracker button on the window's Professions tab | `cooldowns.lua`, `recipe_cooldown_data.lua` | 0.3.34 | no | Professions & leveling |
-| Item tooltips | Hover an item; switches "Prices", "Your sale and purchase history", "Item sources", "Detail" | `prices.lua`, `drops.lua`, `ledger.lua` | 0.3.0 | for community data | Item tooltips & disenchanting |
+| Item tooltips | Hover an item; switches "Prices", "Your sale and purchase history", "Paid against lowest now", "Item sources", "Detail" | `prices.lua`, `drops.lua`, `ledger.lua` | 0.3.0 | for community data | Item tooltips & disenchanting |
 | Disenchant estimate | Item tooltip; switch "Disenchant estimate" | `disenchant.lua`, `disenchant_data.lua` | 0.3.25 | for community data | Item tooltips & disenchanting |
 | /everloot where | `/everloot where <item link, item id or NPC name>` | `core.lua` | 0.3.23 | no | Item tooltips & disenchanting |
 | Bag check | `/everloot bagcheck` or `/everloot bagcheck bank`; needs switch "Local inventory snapshots" | `inventory.lua` | 0.3.34 | no | See what you've collected |

@@ -33,18 +33,7 @@ test("a /database link renders with prefetch off; other links keep Next's defaul
   expect(renderToStaticMarkup(<Link href="/tools/raid">Raid</Link>)).toContain('data-prefetch="undefined"');
 });
 
-// Every link goes through ./Link, so a new link to /database cannot prefetch by accident. The profession tool pages are
-// another lane's files and still import next/link; this list may only shrink.
-const NOT_YET = new Set([
-  "app/tools/professions/page.tsx",
-  "app/tools/professions/picker.tsx",
-  "app/tools/professions/recipe-shopping.tsx",
-  "app/tools/professions/recipe-table.tsx",
-  "app/tools/professions/shopping-list.tsx",
-  "app/tools/professions/[profession]/gathering/page.tsx",
-  "app/tools/professions/[profession]/page.tsx",
-]);
-
+// Every link goes through ./Link, so a new link to /database cannot prefetch by accident.
 test("no source file imports next/link except components/Link.tsx", () => {
   const src = fileURLToPath(new URL("..", import.meta.url));
   const offenders: string[] = [];
@@ -54,7 +43,7 @@ test("no source file imports next/link except components/Link.tsx", () => {
       if (entry.isDirectory()) walk(path);
       else if (/\.(tsx?|jsx?|mjs)$/.test(entry.name) && !/\.test\.[tj]sx?$/.test(entry.name)) {
         const file = relative(src, path).split(sep).join("/");
-        if (file !== "components/Link.tsx" && !NOT_YET.has(file) && /["']next\/link["']/.test(readFileSync(path, "utf8"))) offenders.push(file);
+        if (file !== "components/Link.tsx" && /["']next\/link["']/.test(readFileSync(path, "utf8"))) offenders.push(file);
       }
     }
   };

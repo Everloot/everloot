@@ -446,14 +446,14 @@ local function layout(panel, width)
   panel.results:SetWidth(column)
   if panel.workspace then
     local wrap = column < 400
-    local count = wrap and 2 or 4
+    local count = wrap and 3 or #panel.workspace
     local w = math.min(115, math.floor((column - (count - 1) * 4) / count))
     for i, button in ipairs(panel.workspace) do
       button:ClearAllPoints()
       button:SetPoint("TOPLEFT", panel.lookup, "BOTTOMLEFT", -6 + ((i - 1) % count) * (w + 4), -7 - math.floor((i - 1) / count) * 24)
       button:SetWidth(w)
     end
-    panel.results:SetPoint("TOPLEFT", panel.lookup, "BOTTOMLEFT", -6, wrap and -58 or -34)
+    panel.results:SetPoint("TOPLEFT", panel.lookup, "BOTTOMLEFT", -6, -34 - (math.ceil(#panel.workspace / count) - 1) * 24)
   end
   panel.footer:SetWidth(math.max(1, width - 48 - panel.shareButton:GetWidth()))
   layoutResults(panel)
@@ -1282,6 +1282,72 @@ local function showSniper()
   showWorkspace({ item = "Sniper · watched prices", lines = lines })
 end
 
+-- Deals: the scan's items well under this house's market value, the deepest discount first, with the Market
+-- treemap's categories to narrow them. At most DEALS_SHOWN rows; each offers the same Buy handoff as Sniper.
+local DEALS_SHOWN = 30
+
+local function showDeals()
+  local panel, M, S = T.panel, E.AuctionMarket, E.Shopping
+  local filter = panel.dealsCategory
+  local rows, own, cut, categories = M.Deals(filter)
+  if rows and filter and #rows == 0 then
+    panel.dealsCategory, filter = nil, nil
+    rows, own, cut, categories = M.Deals()
+  end
+  if not own then
+    return showWorkspace({ item = "Deals", lines = { { text = "Scan this auction house first. Deals compares the buyouts in your latest scan with Everloot's market value for this house." } } })
+  end
+  local guide = string.format("%d%% or more under market value · %s or more saved after the %d%% cut · %s %s",
+    math.floor(M.DEALS_UNDER * 100 + 0.5), E.Coins(M.DEALS_FLOOR), math.floor(cut * 100 + 0.5),
+    own.partial and "partial sample, not a full scan," or "your scan", date("%H:%M", own.at))
+  local lines = {}
+  if filter then
+    lines[#lines + 1] = action("All categories", function() panel.dealsCategory = nil; showDeals() end)
+  elseif #categories > 1 then
+    for _, category in ipairs(categories) do
+      lines[#lines + 1] = action(category.name:gsub("|", "||") .. " · " .. category.count, function()
+        panel.dealsCategory = category.name
+        showDeals()
+      end)
+    end
+  end
+  if #rows == 0 then
+    lines[#lines + 1] = { text = "No deals in this scan. Only items with a current Everloot market value for this house are compared." }
+  end
+  for i = 1, math.min(#rows, DEALS_SHOWN) do
+    local row = rows[i]
+    local name = S.Shown(row.name)
+    lines[#lines + 1] = { text = string.format("%s · %d%% under · %s each, market %s · you save %s each after the cut · %d %s, %s",
+      name, math.floor(row.discount * 100), E.Coins(row.min), E.Coins(row.market), E.Coins(row.save),
+      row.reporters, row.reporters == 1 and "reporter" or "reporters", E.ShortDay(row.day) or row.day) }
+    lines[#lines + 1] = action("Open " .. name .. " in Buy", function()
+      if not openInBuy({ itemId = row.id, name = row.name, want = 1 }) then
+        panel.workspaceNotice = S.message or "Buy is unavailable."
+        T.Refresh()
+      end
+    end)
+  end
+  if #rows > DEALS_SHOWN then
+    lines[#lines + 1] = { text = string.format("Showing the first %d of %d deals.", DEALS_SHOWN, #rows) }
+  end
+  lines[#lines + 1] = { text = "Buyouts are asking prices from your scan; they may be gone. Nothing is bought for you." }
+  local title = "Deals · " .. (filter and filter:gsub("|", "||") or (E:MarketHouse() or "Auction House"))
+  showWorkspace({ item = title, guide = guide, lines = lines })
+end
+
+--- Opens the Deals page, for /everloot deals: only at an open auction house with the Deals switch on.
+function T.OpenDeals()
+  if EverlootDB.deals == false then
+    return print("Everloot: Deals is off. /everloot deals on, then /reload, turns it on.")
+  end
+  if not (E.auctionHouseOpen and T.panel and T.panel.workspace) then
+    return print("Everloot: open the auction house, then choose Deals in the Everloot tab.")
+  end
+  if T.panel.mode == "shop" then T.SetMode("lookup") end
+  T.Show()
+  T.ShowWorkspace("deals")
+end
+
 local function showLedger()
   local L, key = E.Ledger, E.CharacterKey()
   local now = time()
@@ -1319,6 +1385,7 @@ function T.ShowWorkspace(view, refresh)
     if refresh then panel.ownedNote = E.AuctionMarket.RefreshOwned() end
     showOwned()
   elseif view == "sniper" then showSniper()
+  elseif view == "deals" then showDeals()
   elseif view == "ledger" then showLedger() end
 end
 
@@ -1542,7 +1609,10 @@ local function buildPanel(house)
     panel.marketBack.caption:SetText("All categories")
     panel.marketBack:SetScript("OnClick", function() T.ShowWorkspace("market") end)
     panel.marketBack:Hide()
-    for _, view in ipairs({ { "market", "Market" }, { "owned", "My Auctions" }, { "sniper", "Sniper" }, { "ledger", "Ledger" } }) do
+    local views = { { "market", "Market" }, { "owned", "My Auctions" }, { "sniper", "Sniper" } }
+    if EverlootDB.deals ~= false then views[#views + 1] = { "deals", "Deals" } end
+    views[#views + 1] = { "ledger", "Ledger" }
+    for _, view in ipairs(views) do
       local button = workspaceButton(panel)
       button.view = view[1]
       button:SetSize(MODE_WIDTH, 20)

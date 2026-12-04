@@ -256,20 +256,32 @@ function titledDay(title: string, at: string): string | null {
   return new Date(named).toISOString().slice(0, 10);
 }
 
+type DatedEntry = Pick<ChangeEntry, "at" | "title" | "type" | "source" | "startedThread" | "excerpt"> & { game?: ChangeEntry["game"] };
+
+/** A rolling Forever hotfix opener can be rewritten. Its new day must agree in the title and the opening date in the
+ *  body. Classic threads keep their posting day: their openers were retitled months later and would move. */
+function rewrittenHotfixDay(e: DatedEntry): string | null {
+  if (e.source !== "forum" || e.type !== "hotfix" || !e.startedThread || e.game !== "forever") return null;
+  const lead = LEADING_DATE.exec(e.excerpt ?? "");
+  if (!lead) return null;
+  const day = `${lead[3]}-${String(MONTH_NUMBER.get(lead[1].toLowerCase())).padStart(2, "0")}-${lead[2].padStart(2, "0")}`;
+  return day > e.at.slice(0, 10) && titledDay(e.title, day) === day ? day : null;
+}
+
 /**
- * The day a list shows for an entry: the day its title names when that is within a day of when it was posted
- * ("Hotfixes - November 11" posted at 00:48 UTC on the 12th is November 11, as Blizzard dated it), else the UTC
- * day it was posted. Builds and titles without a day use the UTC day.
+ * The day used to group, display, filter and sort cards. A rewritten hotfix opener uses its new update day.
+ * Otherwise use a title date within one UTC day of posting (Blizzard can post after midnight UTC), or the UTC
+ * posting day when the title has no nearby date. Builds use their first-seen UTC day. `at` keeps its original time.
  */
-export function postDay(e: Pick<ChangeEntry, "type" | "title" | "at">): string {
-  return (e.type !== "build" && titledDay(e.title, e.at)) || e.at.slice(0, 10);
+export function postDay(e: DatedEntry): string {
+  return rewrittenHotfixDay(e) || (e.type !== "build" && titledDay(e.title, e.at)) || e.at.slice(0, 10);
 }
 
 /**
  * The timeline's order: the newest day a list shows (postDay) first, then the newest posting time, then by id. Sorting
  * by posting time alone put "Hotfixes - November 11", posted after midnight UTC, above the 12th's posts.
  */
-export function newestFirst(a: Pick<ChangeEntry, "type" | "title" | "at" | "id">, b: Pick<ChangeEntry, "type" | "title" | "at" | "id">): number {
+export function newestFirst(a: DatedEntry & { id: string }, b: DatedEntry & { id: string }): number {
   return postDay(b).localeCompare(postDay(a)) || b.at.localeCompare(a.at) || a.id.localeCompare(b.id);
 }
 
@@ -371,7 +383,14 @@ export function foldTitleDay(entries: readonly ChangeEntry[]): TitleDayRow[] {
     if (row) row.posts.push(entry);
     else rows.set(key, { entry, posts: [entry] });
   }
-  return [...rows.values()];
+  return [...rows.values()].map((row) => {
+    if (row.posts.length === 1) return row;
+    // The edited opening post can repeat the latest reply verbatim. Keep the reply as the feed's source.
+    const posts = row.posts.filter((e) => !rewrittenHotfixDay(e) || !row.posts.some((reply) =>
+      reply.startedThread === false && threadOf(reply) === threadOf(e)
+      && sameAnnouncement(reply.excerpt ?? "", e.excerpt ?? "")));
+    return { entry: posts[0], posts };
+  });
 }
 
 const FILTER_TYPES: Record<Exclude<ChangeFilter, "all">, ChangeType[]> = {

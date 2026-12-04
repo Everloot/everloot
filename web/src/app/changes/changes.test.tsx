@@ -16,7 +16,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
 
-import ChangesPage from "./page";
+import ChangesPage, { generateMetadata } from "./page";
 import ChangeList from "./change-list";
 import { GET } from "./feed.xml/route";
 
@@ -52,6 +52,7 @@ test("manual retail rows link the original from the title, say Everloot wrote th
   const html = await page({ game: "retail" });
   const original = /<a href="([^"]+)"[^>]*>Retail source fixture<\/a>/.exec(html);
   expect(original?.[1]).toBe(manualRow.url);
+  expect(html).toMatch(/data-source-chip[^>]*><span data-badge="neutral"[^>]*>Everloot<\/span>/);
   expect(html).toContain("Summary by Everloot; the title links the original source. Everloot summary fixture.");
   expect(html).toContain('dateTime="2026-10-23"');
   expect(html).toContain('"datePublished":"2026-10-23"');
@@ -72,11 +73,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("one compact title row: the name Changes, one intro line, the latest build and a small RSS link; no breadcrumb, banner or provenance", async () => {
+test("a compact title and a sidebar with the latest build, recent hotfix count and news links", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-20T00:00:00.000Z"));
+  timeline.entries = [
+    ...entries,
+    { ...entries[2], id: "forum:old", title: "Older hotfix", at: "2026-10-12T23:59:00.000Z" },
+    { ...entries[2], id: "forum:classic", title: "Classic hotfix", game: "classic" },
+  ];
   const html = await page();
   expect(html).toMatch(/<h1[^>]*>Changes<\/h1>/);
   expect(html).toContain("Blue posts, hotfixes and new game builds, newest first.");
   expect(html).toContain("Latest build: WoW: Forever 1.60.1.70460, first seen by Everloot on Oct 17, 2026.");
+  expect(html).toMatch(/<aside data-change-rail[\s\S]*?Hotfix entries in the last 7 days<\/dt><dd[^>]*><span[^>]*>1<\/span><\/dd>/);
+  expect(html.indexOf("data-change-rail")).toBeLessThan(html.indexOf("data-change-feed"));
+  expect(html.match(/Latest build: WoW: Forever/g)).toHaveLength(1);
+  expect(await page({ show: "hotfixes" })).toMatch(/data-filter-sheet-panel[^>]*>[\s\S]*?<div class="w-full lg:hidden"><div data-active-filters/);
+  expect(await page({ show: "posts" })).toMatch(/Hotfix entries in the last 7 days<\/dt><dd[^>]*><span[^>]*>1<\/span><\/dd>/);
+  expect(html).toMatch(/<a href="\/database\/recent"[^>]*>New public facts<\/a>/);
   expect(html).toMatch(/<a href="\/changes\/feed.xml"[^>]*>RSS<\/a>/);
   // Everloot's own write-ups are one click away.
   expect(html).toMatch(/<a href="\/news"[^>]*>Everloot news<\/a>/);
@@ -89,13 +103,13 @@ test("one compact title row: the name Changes, one intro line, the latest build 
 
 const cards = (html: string) => [...html.matchAll(/<li [^>]*data-card[^>]*>[\s\S]*?<\/li>/g)].map((m) => m[0]);
 
-test("one column of cards: date, type chip, title linked to the post's page on Everloot, author · where and the excerpt, newest first", async () => {
+test("day groups contain title-first cards with a byline, source and excerpt, newest first", async () => {
   const html = await page();
   expect(html).toContain("data-change-feed");
   expect(html).not.toContain("<table");
   expect(rows(html)).toBe(4);
-  expect(html.indexOf("1.60.1.70460")).toBeLessThan(html.indexOf("Synthetic beta notice"));
-  expect(html).toMatch(/<time dateTime="2026-10-16T22:00:00.000Z"[^>]*>Oct 16, 2026<\/time>/);
+  expect(html.indexOf("data-build-row")).toBeLessThan(html.indexOf(">Synthetic beta notice"));
+  expect(html).toMatch(/<time dateTime="2026-10-16"[^>]*>Oct 16, 2026<\/time>/);
   expect(html).toMatch(/<span data-type="true"><span data-badge="neutral"[^>]*>Blue post<\/span><\/span>/);
   expect(html).toMatch(/<span data-type="true"><span data-badge="neutral"[^>]*>Hotfix<\/span><\/span>/);
   expect(html).toMatch(/<a href="\/changes\/us-1-synthetic-beta-notice-b"[^>]*>Synthetic beta notice &lt;b&gt;<\/a>/);
@@ -109,21 +123,37 @@ test("one column of cards: date, type chip, title linked to the post's page on E
   // The title is each card's only link.
   for (const card of cards(html)) expect(card.match(/<a /g)?.length ?? 0).toBeLessThanOrEqual(1);
 });
-test("every card carries its own date, whatever the sort", async () => {
-  for (const sort of [undefined, "date", "type", "-type", "title", "-title", "author", "source"]) {
+test("adjacent entries on the same day share one date heading", async () => {
+  for (const sort of [undefined, "date"]) {
     const html = await page(sort ? { sort } : {});
-    expect(html.match(/<time dateTime="[^"]+"[^>]*>[A-Z][a-z]{2} \d{1,2}, \d{4}<\/time>/g), sort).toHaveLength(4);
+    expect(html.match(/data-change-day=/g)).toHaveLength(3);
+    expect(html.match(/dateTime="2026-10-16"/g)).toHaveLength(1);
   }
+  const posts = await page({ show: "posts" });
+  expect(posts).toContain("Blue posts</span>");
+  expect(posts).not.toContain("data-type");
+});
+test("sorting by title keeps the requested order when a day recurs", async () => {
+  timeline.entries = [
+    { ...entries[1], title: "Alpha" },
+    { ...entries[2], title: "Charlie" },
+    { ...entries[3], title: "Bravo" },
+  ];
+  const html = await page({ game: "all", sort: "title" });
+  expect([...html.matchAll(/data-change-day="([^"]+)"/g)].map((m) => m[1])).toEqual([
+    "2026-10-16", "2026-10-15", "2026-10-16",
+  ]);
+  expect(cards(html).map((card) => /<h3[^>]*><a [^>]*>([^<]+)/.exec(card)?.[1])).toEqual(["Alpha", "Bravo", "Charlie"]);
 });
 test("pages keep the sort: newest first by default, oldest first on request", async () => {
-  const firstTitle = (html: string) => /<h2[^>]*><a href="\/changes\/[^"]+"[^>]*>([^<]+)<\/a>/.exec(html)![1];
+  const firstTitle = (html: string) => /<h3[^>]*><a href="\/changes\/[^"]+"[^>]*>([^<]+)<\/a>/.exec(html)![1];
   timeline.entries = Array.from({ length: 120 }, (_, i) => ({ ...entries[1], id: `forum:${5000 + i}`, title: `Post ${i}`, at: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString() }));
   for (const [params, first] of [[{}, "Post 119"], [{ page: "2" }, "Post 69"], [{ sort: "-date", page: "2" }, "Post 69"], [{ sort: "date" }, "Post 0"], [{ sort: "date", page: "2" }, "Post 50"]] as const) {
     expect(firstTitle(await page(params))).toBe(first);
   }
 });
 test("cards are in the order of the day they show: a reply after midnight UTC sits with the day its title names", async () => {
-  const titles = (html: string) => [...html.matchAll(/<h2[^>]*><a href="\/changes\/[^"]+"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
+  const titles = (html: string) => [...html.matchAll(/<h3[^>]*><a href="\/changes\/[^"]+"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
   const post = (id: number, at: string, title: string): ChangeEntry => ({ ...entries[1], id: `forum:${id}`, at, title, url: `https://us.forums.blizzard.com/en/wow/t/x/${id}` });
   timeline.entries = [
     post(30863849, "2026-11-12T00:48:47.076Z", "WoW: Forever Hotfixes - November 11, 2026"),
@@ -146,9 +176,9 @@ test("markup in a title is escaped, not rendered", async () => {
 test("builds say they were first seen by Everloot, link the diff from the title when there is one, and print no empty field when there is not", async () => {
   const html = await page({ show: "builds" });
   expect(rows(html)).toBe(2);
-  expect(html).toContain("First seen by Everloot.");
+  expect(html).toMatch(/First seen by Everloot <time dateTime="2026-10-17T06:00:00.000Z"[^>]*>06:00 UTC<\/time>/);
   expect(html).not.toContain("not published yet");
-  expect(html).toMatch(/<a href="https:\/\/everloot.app\/changes\/diff\/70450"[^>]*>WoW: Forever build 1.60.1.70450<\/a>/);
+  expect(html).toMatch(/<a href="https:\/\/everloot.app\/changes\/diff\/70450"[^>]*>WoW: Forever build <span class="font-mono tabular-nums">1.60.1.70450<\/span>[\s\S]*?View diff<\/span><\/a>/);
   expect(html).not.toContain("Synthetic beta notice");
   expect(html).not.toContain("data-byline");
 });
@@ -157,6 +187,7 @@ test("the type filter narrows the list, is lit, and unknown values fall back to 
   expect(rows(hotfixes)).toBe(1);
   expect(hotfixes).toContain("WoW: Forever Hotfixes");
   expect(hotfixes).toContain("Type: <span");
+  expect(hotfixes).toMatch(/data-active-filters[\s\S]*?href="\/changes"[^>]*><span[^>]*>Hotfixes/);
   expect(hotfixes).toContain('href="/changes"');
   const posts = await page({ show: "posts" });
   expect(posts).toContain("Synthetic beta notice");
@@ -207,12 +238,16 @@ test("sorting is a menu of links above the feed, and a malformed sort or page is
   expect(plain).toContain('href="/changes?sort=date"');
   const html = await page({ sort: "title" });
   expect(html).toContain("Sort: <span");
-  expect(html.indexOf("Synthetic beta notice")).toBeLessThan(html.indexOf("WoW: Forever build 1.60.1.70460"));
+  expect(html.indexOf(">Synthetic beta notice")).toBeLessThan(html.indexOf("data-build-row"));
   // Newest first is the reset choice: the plain address.
   expect(html).toContain('href="/changes"');
   await expect(page({ sort: "nope" })).rejects.toThrow("NEXT_NOT_FOUND");
   await expect(page({ page: "0" })).rejects.toThrow("NEXT_NOT_FOUND");
   await expect(page({ page: "2" })).rejects.toThrow("NEXT_NOT_FOUND");
+  for (const params of [{ sort: "bogus" }, { page: "0" }, { page: "2" }]) {
+    expect(await generateMetadata({ searchParams: Promise.resolve(params) })).toMatchObject({ title: "Page not found" });
+  }
+  expect(await generateMetadata({ searchParams: Promise.resolve({}) })).toMatchObject({ title: "WoW Forever Patch Notes and Blizzard Posts" });
 });
 test("more than a page of entries pages at 50 with a numbered pager", async () => {
   timeline.entries = Array.from({ length: 120 }, (_, i) => ({ ...entries[1], id: `forum:p${i}`, title: `Post ${i}`, at: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString() }));
@@ -248,23 +283,19 @@ test("the RSS feed is Forever only, is RSS, and links each post's page on Everlo
   expect((xml.match(/<item>/g) ?? []).length).toBe(4);
 });
 
-test("posts and hotfixes have a blue title and edge; builds keep the plain style", async () => {
+test("posts and hotfixes lead with a neutral title, and blue text marks the Blizzard byline", async () => {
   const html = await page();
   const card = (text: string) => cards(html).find((c) => c.includes(text))!;
   for (const text of ["Synthetic beta notice", "WoW: Forever Hotfixes"]) {
     expect(card(text)).toContain('data-blue-post=""');
-    expect(card(text)).toContain("border-l-blue-post");
-    expect(card(text)).toMatch(/<a href="\/changes\/[^"]+" class="[^"]*text-blue-post[^"]*">/);
-  }
-  for (const text of ["1.60.1.70460", "1.60.1.70450"]) {
-    expect(card(text)).not.toContain("data-blue-post");
-    expect(card(text)).not.toContain("text-blue-post");
+    expect(card(text)).not.toContain("border-l-blue-post");
+    expect(card(text)).toMatch(/<h3[^>]*><a href="\/changes\/[^"]+" class="[^"]*text-fg[^"]*">/);
   }
 });
 test("a build has no page of its own: without a diff its title is plain text", async () => {
   const html = await page({ show: "builds" });
   expect(html).not.toMatch(/href="\/changes\/build/);
-  expect(html).toMatch(/<span class="font-semibold text-fg[^"]*">WoW: Forever build 1.60.1.70460<\/span>/);
+  expect(html).toMatch(/<h3[^>]*>WoW: Forever build <span class="font-mono tabular-nums">1.60.1.70460<\/span><\/h3>/);
 });
 // One announcement on both forums, and twice on the US forum (two threads), as on 2026-10-20.
 const raid = "World of Warcraft: Forever Raid Overview—Locations, Raid Sizes, and Attunement";
@@ -356,7 +387,7 @@ test("news announcements link to Blizzard from the title and name the news sourc
   expect(html).not.toContain("data-excerpt");
   expect(await page({ region: "us" })).not.toContain("Synthetic Forever hotfix announcement");
 });
-test("a blue post reads like Blizzard's blue tracker: blue poster and words, a Blizzard badge, the role, a source chip and a quote edge", async () => {
+test("Blizzard posts have a blue poster, one Blizzard badge, a plain role and one source chip", async () => {
   const bluesky: ChangeEntry = { id: "bluesky:abc", source: "bluesky", type: "post", game: "forever", at: "2026-10-16T20:00:00.000Z",
     title: "Synthetic Bluesky post", url: "https://bsky.app/profile/worldofwarcraft.blizzard.com/post/abc", author: "World of Warcraft", role: "Official account", excerpt: "See you there." };
   timeline.entries = [...entries, bluesky];
@@ -368,9 +399,10 @@ test("a blue post reads like Blizzard's blue tracker: blue poster and words, a B
     ["Synthetic Bluesky post", "World of Warcraft", "Official account", "Bluesky"],
   ]) {
     const c = card(text);
-    expect(c).toContain("border-l-4 border-l-blue-post");
     expect(c).toMatch(new RegExp(`<span data-poster="true" class="[^"]*text-blue-post[^"]*">${author}</span>`));
     expect(c).toMatch(/<span data-badge="blizzard" class="[^"]*border-blue-post text-blue-post[^"]*">Blizzard<\/span>/);
+    expect(c.match(/data-badge="blizzard"/g)).toHaveLength(1);
+    expect(c.match(/data-source-chip/g)).toHaveLength(1);
     expect(c).toContain(`<span data-role="true" class="text-fg-2">${role}</span>`);
     expect(c).toMatch(new RegExp(`<span data-source-chip="true"><span data-badge="neutral"[^>]*>${where}</span></span>`));
     // The words are body text: only the title reads as a link.
@@ -385,10 +417,6 @@ test("a blue post reads like Blizzard's blue tracker: blue poster and words, a B
   const news = await page();
   expect(news).not.toContain("data-role");
   expect(news.match(/>Blizzard News</g)).toHaveLength(1);
-  // Builds stay a compact row: no badge, poster or chip.
-  for (const text of ["1.60.1.70460", "1.60.1.70450"]) {
-    for (const mark of ["data-badge=\"blizzard\"", "data-poster", "data-source-chip"]) expect(card(text)).not.toContain(mark);
-  }
 });
 test("November 11 and 12: twins on both forums are one card, and two posts under one title that day are one card saying 2 posts", async () => {
   const { buildTimeline } = await import("@/lib/changes");
@@ -421,14 +449,52 @@ test("November 11 and 12: twins on both forums are one card, and two posts under
   expect(nov11).toContain("Auction House changes");
   expect(nov11).toContain('href="/changes/us-30863849-wow-forever-hotfixes-november-11-2026"');
   expect(nov11).toContain('href="/changes/us-30863846-wow-forever-hotfixes-november-11-2026"');
-  expect(nov11).toMatch(/<p data-thread-posts="true"[^>]*>Read <span><a [^>]*>post 7<\/a><\/span><span> · <a [^>]*>post 8<\/a><\/span><\/p>/);
+  expect(nov11).toMatch(/<p data-thread-posts="true"[^>]*>Read <span><a [^>]*>post 7<\/a><\/span><span> · <a [^>]*>post 8<\/a><\/span>/);
   // The later post's words are labelled with its number and time, so they do not read as a repeat; the first post's are not.
-  expect(nov11).toMatch(/<p data-excerpt="true"[^>]*><span data-post-label="true"[^>]*>Post 8 · 00:48 UTC: <\/span>November 11, 2026/);
+  expect(nov11).toMatch(/<p data-excerpt="true"[^>]*><span data-post-label="true"[^>]*>Post 8 · <time[^>]*>00:48 UTC<\/time><\/span>November 11, 2026/);
   expect(nov11.match(/data-post-label/g)).toHaveLength(1);
   // Posted at 00:48 UTC on the 12th, the card is dated the day its title names.
-  expect(nov11).toMatch(/<time dateTime="2026-11-12T00:48:47.076Z"[^>]*>Nov 11, 2026<\/time>/);
-  expect(nov12).toMatch(/<time [^>]*>Nov 12, 2026<\/time>/);
+  expect(html).toMatch(/data-change-day="2026-11-11"[\s\S]*?<time dateTime="2026-11-11"[^>]*>Nov 11, 2026<\/time>[\s\S]*?Auction House changes/);
+  expect(html).toMatch(/<time dateTime="2026-11-12"[^>]*>Nov 12, 2026<\/time>/);
   expect(html.match(/data-change-row/g)).toHaveLength(2);
+  for (const [label, params] of [["Hotfixes", { show: "hotfixes" }], ["EU forum", { region: "eu" }]] as const) {
+    expect(html).toMatch(new RegExp(`>${label}</span><span[^>]*>2</span>`));
+    expect(rows(await page(params))).toBe(2);
+  }
+});
+
+test("the rewritten hotfix opener and its same-day reply show once, on the day of the update", async () => {
+  const { buildTimeline } = await import("@/lib/changes");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-04T01:00:00Z"));
+  const title = "WoW: Forever Hotfixes - December 3, 2026";
+  const excerpt = "December 3, 2026: Fixed a bug that let a temporary buff persist after death.";
+  const topic = { title, source: "forum", region: "us", topicId: 2403040, game: "forever", kind: "hotfix", author: "Kaivax" };
+  timeline.entries = buildTimeline([
+    { ...topic, id: "forum:30774771", postNumber: 1, postedAt: "2026-11-06T02:34:10.279Z", editedAt: "2026-12-04T00:06:00Z", excerpt },
+    { ...topic, id: "forum:31171534", postNumber: 18, postedAt: "2026-12-04T00:06:30.650Z", excerpt },
+    { ...topic, id: "forum:older", postNumber: 4, postedAt: "2026-11-06T20:12:28Z", excerpt: "November 6, 2026: Fixed something else." },
+    { ...topic, id: "forum:midnight", postNumber: 2, postedAt: "2026-11-04T02:00:00Z", excerpt: "November 3, 2026: An older update." },
+  ], []);
+  const days = (html: string) => [...html.matchAll(/data-change-day="([^"]+)"/g)].map((match) => match[1]);
+  for (const sort of ["date", "-date"]) {
+    const html = await page({ show: "hotfixes", sort });
+    const expectedDays = ["2026-11-03", "2026-11-06", "2026-12-03"];
+    expect(days(html)).toEqual(sort === "date" ? expectedDays : expectedDays.reverse());
+    expect(cards(html).filter((card) => card.includes(title))).toHaveLength(1);
+    expect(html.match(/a temporary buff persist after death/g)).toHaveLength(1);
+    expect(html).toMatch(/data-change-day="2026-12-03"[\s\S]*?<time dateTime="2026-12-03"[^>]*>Dec 3, 2026<\/time>[\s\S]*?us-31171534/);
+  }
+  expect(days(await page({ show: "hotfixes", days: "30" }))).toEqual(["2026-12-03", "2026-11-06"]);
+  // The feed folds the same way: the rewritten opener is not fed beside the reply carrying the same update.
+  const xml = await (await GET()).text();
+  expect(xml.match(/a temporary buff persist after death/g)).toHaveLength(1);
+  // A Classic opener of the same shape keeps its posting day.
+  const { postDay } = await import("@/lib/changes");
+  const classic = buildTimeline([{ ...topic, id: "forum:classic", game: "classic", postNumber: 1, postedAt: "2026-11-06T02:34:10.279Z", excerpt }], []);
+  expect(postDay(classic[0]!)).toBe("2026-11-06");
+  timeline.entries = timeline.entries.filter(({ id }) => id === "forum:30774771");
+  expect(days(await page({ show: "hotfixes", days: "7" }))).toEqual(["2026-12-03"]);
 });
 
 test("November 10: the PvP update titled 'November 10' in the US and '11 November' in the EU is one card", async () => {
@@ -449,16 +515,17 @@ test("November 10: the PvP update titled 'November 10' in the US and '11 Novembe
   const [card] = cards(html);
   expect(card).toContain("US · EU forum");
   expect(card).toMatch(/<span data-posts="true"[^>]*>2 posts<\/span>/);
-  expect(card).toMatch(/<time [^>]*>Nov 10, 2026<\/time>/);
+  expect(html).toMatch(/<time dateTime="2026-11-10"[^>]*>Nov 10, 2026<\/time>/);
 });
 
-test("builds are plain cards without the blue edge", async () => {
+test("builds are compact rows without bylines or badges", async () => {
   timeline.entries = [entries[0]];
   const html = await page();
   expect(rows(html)).toBe(1);
-  expect(html).toContain("First seen by Everloot.");
-  expect(html).not.toContain("border-l-blue-post");
-  expect(html).not.toContain("data-blue-post");
+  expect(html).toContain("data-build-row");
+  expect(html).toContain("First seen by Everloot");
+  expect(cards(html)).toHaveLength(0);
+  for (const mark of ["data-blue-post", "data-badge=\"blizzard\"", "data-poster", "data-source-chip"]) expect(html).not.toContain(mark);
 });
 
 test("the rolling hotfix thread: each reply titled for its own day, one card per day, the Blizzard News twin folded in", async () => {

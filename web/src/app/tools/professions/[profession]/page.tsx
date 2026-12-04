@@ -6,7 +6,7 @@ import { readAhledgerPage } from "@/lib/ahledger-proxy";
 import { busiestHouse, findBoard, realmBoards, realmSlug } from "@/lib/auction-house";
 import { realmRegion, realmRuleset } from "@/lib/realms";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
 import AdSlot from "@/components/AdSlot";
 import EmailCapture from "@/components/EmailCapture";

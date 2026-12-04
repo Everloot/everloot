@@ -499,3 +499,51 @@ assert(g.chartBase == 110 and g.scaleTop.text == '' and g.scaleBottom.text == U.
 assert(not U.failed, U.failed)
 """)
 print("Lua 5.1 Gold view: chart grid, scale, axis, empty days, tooltip and the zero rule")
+
+# Ledger receipts: an auction purchase naming its item and count says the lowest buyout now in place of its category,
+# and its hover compares the price paid each with it, under the tooltip's "Paid against lowest now" switch.
+PAID = f"""{{ installId = 'abcd-1234', toggles = {{}},
+  records = {{ auction_snapshot = {{ {{ scanId = 's1', items = {{ {{ 2589, 3, 30, 120, 130 }} }} }} }} }},
+  lastScans = {{ Forever = {{ scanId = 's1', at = {NOW - 3600} }} }},
+  roster = {{ ['{ME}'] = {{ name = 'Samplechar', realm = 'Forever', class = 'SHAMAN', level = 24, copper = 1000 }} }},
+  ledger = {{ events = {{
+    {{ at = {TODAY + 9 * 3600}, key = '{ME}', category = 'auction_spend', copper = 400, itemName = 'Linen Cloth', count = 4 }},
+    {{ at = {TODAY + 10 * 3600}, key = '{ME}', category = 'auction_spend', copper = 900, itemName = 'Silk Cloth', count = 3 }},
+    {{ at = {TODAY + 11 * 3600}, key = '{ME}', category = 'auction_spend', copper = 77 }},
+  }}, sales = {{}}, daily = {{}} }},
+}}"""
+lua = fresh(PAID, API + """
+GetRealmName = function() return 'Forever' end
+C_Item = C_Item or {}
+local NAMES = { ['Linen Cloth'] = 2589, ['Silk Cloth'] = 4306 }
+C_Item.GetItemInfo = function(q)
+  local id = NAMES[q] or (type(q) == 'number' and q)
+  if not id then return nil end
+  local name = id == 2589 and 'Linen Cloth' or 'Silk Cloth'
+  return name, '|cffffffff|Hitem:' .. id .. '::::|h[' .. name .. ']|h|r'
+end
+""")
+lua.execute("""
+local U, E = Everloot.Window, Everloot
+assert(U.Open() == true)
+local f = EverlootWindow
+f.nav.gold.scripts.OnClick(f.nav.gold)
+local g = f.gold
+local function click(b) b.scripts.OnClick(b) end
+click(g.tabs.ledger)
+click(g.days[1])
+-- Newest first: the purchase with no item, Silk Cloth (no price now), Linen Cloth (your scan says 1s 20c).
+assert(g.receipts[1].label.text == 'Auction purchases', g.receipts[1].label.text)
+assert(g.receipts[2].label.text == 'Silk Cloth × 3  |cffc9c3b0Auction purchases|r', 'no current price keeps the category: ' .. g.receipts[2].label.text)
+assert(g.receipts[3].label.text == 'Linen Cloth × 4  |cffc9c3b0now ' .. U.MoneyShort(120) .. ' each|r', g.receipts[3].label.text)
+local tip = g.receipts[3].tip
+assert(tip[3][1] == 'You paid each' and tip[3][2] == U.Money(100), 'paid each')
+assert(tip[4][1] == 'Lowest now (scan)' and tip[4][2] == U.Money(120), 'lowest now and its source')
+assert(tip[5][1] == 'Time (UTC)')
+-- The switch is the tooltip's: off, the receipt reads as before.
+EverlootDB.tooltipPaidNow = false
+click(g.days[1])
+assert(g.receipts[3].label.text == 'Linen Cloth × 4  |cffc9c3b0Auction purchases|r' and #g.receipts[3].tip == 3, g.receipts[3].label.text)
+assert(not U.failed, U.failed)
+""")
+print("Lua 5.1 Gold view: purchases against the lowest buyout now")
