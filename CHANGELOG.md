@@ -343,8 +343,9 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: dungeon and raid bosses show their loot. Once 3 installs loot a boss's creature within two minutes of their kill, the boss and instance pages show that creature's loot, and the creature's NPC page links back to the boss.
 
 ### Changed
-- Site: the header's Guides menu opens on the guides hub, which lists every written guide; the build-time reviewed-guides switch is gone.
+- Site: Plan Legacy perks in three connected trees and track the estimated point budget as you add ranks.
 - Site: the header's Tools menu holds the Auction House and the planners (raid, talents, professions, Legacy perks); Bag upgrades and Disenchanting are linked from the Auction House page and the Enchanting reference instead, and the dungeon and raid list moved from Guides to Database.
+- Site: the header's Guides menu opens on the guides hub, which lists every written guide; the build-time reviewed-guides switch is gone.
 
 - Site: item detail pages share one CDN copy across the query parameters the page never reads, so a scraper's cache-buster no longer forces a fresh render; the public corpus feed sorts and dedupes `kinds`, canonicalises `offset`/`limit`, and lets equivalent anonymous requests share one 300 s copy.
 - Docs: `docs/ops/waf-cookieless-proposal.md` proposes, but does not apply, a Free-plan rate-limit rule and skip rule for cookieless scrapers, keeping verified bots and OAI-SearchBot exempt.
