@@ -11,6 +11,7 @@ import { TALENT_CLASSES, isTalentClass, loadCatalog, type TalentClassSlug } from
 import { PUBLISHED_CHANGES, classTalentChanges } from "@/lib/talents/freshness-records";
 import { GUIDE_ACTIVITIES, type GuideActivity, type GuideRole } from "@kb/guides/guide";
 import GuidesEmpty from "./GuidesEmpty";
+import { GATHERING_GOLD_HREF, GATHERING_GOLD_REVIEW } from "./gathering-for-gold/review";
 
 // The published guides by class, each marked when it is not current. A link's class, activity, role and level narrow
 // the list through the guide reader (guidesFor); a narrowed list stays out of search, canonical to the plain one. The
@@ -156,6 +157,13 @@ export default async function GuidesIndex({ searchParams }: Props) {
           </section>
         ))}
       </div>
+      {GATHERING_GOLD_REVIEW && (
+        <section className="mt-10" aria-labelledby="everloot-reference">
+          <SectionHeading id="everloot-reference">Everloot reference</SectionHeading>
+          <Link href={GATHERING_GOLD_HREF} className={LINK}>Gathering for gold</Link>
+          <p className="mt-1 text-sm text-muted">Gathering zones, current herb prices on your auction house and the auction cut, from Everloot&apos;s data.</p>
+        </section>
+      )}
       {/* After the reviewed guides (or the line saying there are none yet), so the checklist never reads as one of them. */}
       <section className="mt-10" aria-labelledby="community-reference">
         <SectionHeading id="community-reference">Community reference</SectionHeading>

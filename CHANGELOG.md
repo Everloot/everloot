@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: a gathering-for-gold cheat sheet at /guides/gathering-for-gold links each gathering page, lists every herb with the selected auction house's current prices, and gives the auction cut. It stays a draft, out of search and unlinked, until it is reviewed.
 
 - Site: Guild profiles put the roster up front, show featured Gear, PvE, and PvP members, and offer roster charts, tables, and banner presets.
 - Site: Armory progression shows illustrated dungeon and raid cards with boss checklists and recorded kill dates.
