@@ -2,14 +2,14 @@ import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { hashKey, KEYS_MADE_PER_DAY, KEYS_PER_ACCOUNT, newKey, presentedKey, REVOKED_KEPT_DAYS, USAGE_KEPT_DAYS } from "./api-keys";
 import {
-  admit, ANON_PAGE, ANON_PER_HOUR, attribution, attributionHeaders, KEY_PAGE, KEY_PER_HOUR, KEY_URL, pageOf, pageRequest,
+  admit, ANON_PAGE, ANON_PER_HOUR, attribution, attributionHeaders, GUILD_DIRECTORY_PER_HOUR, KEY_PAGE, KEY_PER_HOUR, KEY_URL, pageOf, pageRequest,
 } from "./data-guard";
 import { createIntakeQuota } from "./intake-quota";
 
 const ON = { EVERLOOT_DATA_GUARD: "1", SUPABASE_URL: "https://db.example", SUPABASE_SERVICE_ROLE_KEY: "service" };
 const OFF = { SUPABASE_URL: "https://db.example", SUPABASE_SERVICE_ROLE_KEY: "service" };
 const ok = { allowed: true, retryAfter: 0 };
-const quotaMock = () => ({ api: vi.fn().mockResolvedValue(ok), mcp: vi.fn().mockResolvedValue(ok), market: vi.fn().mockResolvedValue(ok) });
+const quotaMock = () => ({ api: vi.fn().mockResolvedValue(ok), mcp: vi.fn().mockResolvedValue(ok), market: vi.fn().mockResolvedValue(ok), guildDirectory: vi.fn().mockResolvedValue(ok) });
 const req = (url = "https://everloot.app/api/corpus/public", key?: string) =>
   new Request(url, key ? { headers: { authorization: `Bearer ${key}` } } : {});
 const keyRow = (row: object) => vi.fn().mockImplementation(async () => Response.json([row]));
@@ -95,6 +95,27 @@ test("anonymousAs: a keyless caller spends the MCP's quota and page, a key is st
   // Guard off: the surface answers as it did, with no quota.
   expect(await admit(req(), "drops", { env: OFF, quota, anonymousAs: "mcp" })).toEqual({ tier: "open", pageMax: null });
   expect(quota.mcp).toHaveBeenCalledTimes(2);
+});
+
+test("the guild directory counts keyless callers in its own bucket, with the guard on or off", async () => {
+  const quota = quotaMock();
+  for (const env of [ON, OFF]) {
+    expect(await admit(req(), "corpus", { env, quota, anonymousAs: "guild-directory" })).toEqual({ tier: env === ON ? "anonymous" : "open", pageMax: null });
+  }
+  expect(quota.guildDirectory).toHaveBeenCalledTimes(2);
+  expect(quota.api).not.toHaveBeenCalled();
+  quota.guildDirectory.mockResolvedValueOnce({ allowed: false, retryAfter: 90 });
+  const limited = await admit(req(), "corpus", { env: ON, quota, anonymousAs: "guild-directory" }) as Response;
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("retry-after")).toBe("90");
+  expect((await limited.json()).error).toContain(`${GUILD_DIRECTORY_PER_HOUR} requests per hour`);
+  // One Desktop run asks once per realm, at most six; several runs an hour fit the bucket.
+  expect(GUILD_DIRECTORY_PER_HOUR).toBeGreaterThanOrEqual(6 * 4);
+  // The bucket is the request scope's per-address one (200), under its own prefix.
+  const local = createIntakeQuota({ env: {} });
+  for (let i = 0; i < GUILD_DIRECTORY_PER_HOUR; i++) expect((await local.guildDirectory(req())).allowed).toBe(true);
+  expect((await local.guildDirectory(req())).allowed).toBe(false);
+  expect((await local.api(req())).allowed).toBe(true);
 });
 
 test("a revoked or unknown key is a 401; a malformed one never reaches the database", async () => {

@@ -37,7 +37,7 @@ export function createIntakeQuota(opts: {
   const secret = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   const production = env.NODE_ENV === "production";
 
-  async function consume(scope: "request" | "install" | "mcp" | "api" | "form" | "market" | "lookup", value: string): Promise<QuotaResult> {
+  async function consume(scope: "request" | "install" | "mcp" | "api" | "form" | "market" | "lookup" | "guild-directory", value: string): Promise<QuotaResult> {
     if (url && secret) {
       const key = createHmac("sha256", secret).update(`${scope}:${value}`).digest("hex");
       const response = await doFetch(`${url.replace(/\/$/, "")}/rest/v1/rpc/consume_intake_quota`, {
@@ -62,6 +62,7 @@ export function createIntakeQuota(opts: {
       : scope === "form" ? [["form_global", 2000], [`form:${value}`, 30]]
       : scope === "market" ? [["market_global", 5000], [`market:${value}`, 200]]
       : scope === "lookup" ? [["lookup_global", 300], [`lookup:${value}`, 20]]
+      : scope === "guild-directory" ? [["guild_directory_global", 20000], [`guild-directory:${value}`, 200]]
       : [[`install:${value}`, 20]];
     const retryAfter = Math.max(0, ...limits.map(([key, limit]) => {
       const bucket = local.get(key);
@@ -155,6 +156,17 @@ export function createIntakeQuota(opts: {
      */
     async lookup(req: Request) {
       return consume("lookup", clientIp(req));
+    },
+    /**
+     * The in-game guild directory Desktop fetches (/api/progression/guilds): 200 an hour per address, so a Desktop run
+     * (one request per realm, at most six) never spends the bulk endpoints' allowance. With
+     * EVERLOOT_GUILD_DIRECTORY_QUOTA_SCOPE=guild-directory (set only after 20261203160000_guild_directory_revision.sql
+     * is applied) it also has its own hourly global bucket of 20,000; before that the `guild-directory:` prefix makes
+     * its per-address bucket inside the request scope, whose global 10,000 uploads share.
+     */
+    async guildDirectory(req: Request) {
+      if (env.EVERLOOT_GUILD_DIRECTORY_QUOTA_SCOPE === "guild-directory") return consume("guild-directory", clientIp(req));
+      return consume("request", `guild-directory:${clientIp(req)}`);
     },
     install(installId: string) { return consume("install", installId); },
     /**

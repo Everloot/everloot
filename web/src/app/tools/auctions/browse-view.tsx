@@ -380,6 +380,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
           <div>
             <Disclosure summary="How are market values made?">
               <p>{MARKET_RULE}</p>
+              <p><Link href="/methodology#auctions" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">How auction prices are made</Link>, step by step.</p>
             </Disclosure>
             <Disclosure summary="Why is my realm or house missing?">
               <p>A realm or house shows up once 3 players have scanned the same item there. Players are counted by upload address, so several installs in one home count once. A scan carries prices and quantities only, never seller names.</p>

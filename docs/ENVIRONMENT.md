@@ -30,6 +30,7 @@ so `web/scripts/cf-deploy.mjs` passes every var except the `*_DIR` paths to the 
 | `EVERLOOT_MCP_QUOTA_SCOPE` | `web/src/lib/intake-quota.ts` | The public MCP counts against its own hourly bucket | Switch |
 | `EVERLOOT_FORM_QUOTA_SCOPE` | `web/src/lib/intake-quota.ts` | Forms count against their own hourly bucket | Switch |
 | `EVERLOOT_MARKET_QUOTA_SCOPE` | `web/src/lib/intake-quota.ts` | Market price polls count against their own hourly bucket | Switch |
+| `EVERLOOT_GUILD_DIRECTORY_QUOTA_SCOPE` | `web/src/lib/intake-quota.ts` | The in-game guild directory counts against its own hourly bucket; set to `guild-directory` only after `20261203160000_guild_directory_revision.sql` is applied | Switch |
 | `EVERLOOT_MCP_PUBLIC` | `web/src/app/mcp/public/route.ts` | The public MCP endpoint answers | Switch |
 | `EVERLOOT_PLAYER_PAGES` | `web/src/lib/player-pages.ts` | Character pages | Switch |
 | `EVERLOOT_SAVED_BUILDS` | `web/src/lib/saved-builds.ts` | Saved talent builds | Switch |

@@ -79,6 +79,13 @@ export function companionJobs(dataFolder: string, current: () => Settings): { de
   const keep = (file: string, scope: string, status: CharacterLinkStatus) => {
     if (scopeOf(current().endpoint) === scope) links.set(file, { scope, status });
   };
+  /** Where a download writes, and whether its result still belongs there when it lands. */
+  const downloadOptions = async (files: string[], isCurrent: () => boolean) => {
+    const s = current();
+    const dir = addonsDir();
+    await readyFacts(files);
+    return { endpoint: s.endpoint, addonsDir: dir, current: () => isCurrent() && current().endpoint === s.endpoint && addonsDir() === dir };
+  };
   const deps: EngineDeps = {
     findFiles: findEverlootFiles,
     async upload(file) {
@@ -148,22 +155,19 @@ export function companionJobs(dataFolder: string, current: () => Settings): { de
       return `${r.items} items in ${r.realms.length} auction house(s) on ${realms} realm(s) and ${r.drops} drop sources written; /reload in game to see them`;
     },
     async progress(files, isCurrent) {
-      const s = current();
-      const dir = addonsDir();
-      await readyFacts(files);
-      const options = {
-        endpoint: s.endpoint,
-        addonsDir: dir,
-        current: () => isCurrent() && current().endpoint === s.endpoint && addonsDir() === dir,
-      };
+      const options = await downloadOptions(files, isCurrent);
       const realms = characterRealms(files).slice(0, 6);
       const results = await Promise.allSettled([
         refreshDungeonProgress({ ...options, realms }),
-        refreshGuildDirectory({ ...options, realms }),
         refreshQuestCatalog(options),
       ]);
       const failure = results.find((result) => result.status === "rejected");
       if (failure?.status === "rejected") throw failure.reason;
+    },
+    // Its own timer (engine.ts): a guild directory that failed keeps each realm's last list in the file.
+    async guilds(files, isCurrent) {
+      const options = await downloadOptions(files, isCurrent);
+      await refreshGuildDirectory({ ...options, realms: characterRealms(files).slice(0, 6) });
     },
     async ask(file) {
       const s = current();
