@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { crossesDocumentBoundary, reloadDocument } from "@/lib/document-boundary";
+import { rememberRouteScroll, revealRouteStart } from "@/lib/route-scroll";
 
 /**
  * Wraps the root layout's page. A client-side move between a public page and a protected one (chat, account,
@@ -14,6 +15,15 @@ import { crossesDocumentBoundary, reloadDocument } from "@/lib/document-boundary
 export default function DocumentBoundary({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const crossed = pathname !== null && crossesDocumentBoundary(pathname);
+  useLayoutEffect(() => {
+    const clear = () => rememberRouteScroll();
+    window.addEventListener("popstate", clear);
+    return () => window.removeEventListener("popstate", clear);
+  }, []);
+  useLayoutEffect(() => {
+    if (crossed) rememberRouteScroll();
+    else revealRouteStart(pathname);
+  }, [crossed, pathname]);
   useEffect(() => { if (crossed) reloadDocument(); }, [crossed]);
   return crossed ? null : children;
 }

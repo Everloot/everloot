@@ -106,6 +106,12 @@ body:has([data-banner]) {
 #main-content {
   max-width: 1440px;
 }
+
+/* Anchors with their own scroll margin keep it. The default clears the header's row and border. */
+:where(#main-content, #main-content [id]) {
+  scroll-margin-top: calc(theme('inset.header') + 1px);
+}
+
 @media (min-width: 1024px) {
   #main-content {
     padding-inline: 1.5rem;

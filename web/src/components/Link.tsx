@@ -1,5 +1,8 @@
+"use client";
+
 import NextLink from "next/link";
 import type { ComponentProps } from "react";
+import { rememberRouteScroll } from "@/lib/route-scroll";
 
 type Props = ComponentProps<typeof NextLink>;
 
@@ -15,7 +18,16 @@ export function prefetchFor(href: Props["href"], requested: Props["prefetch"]): 
   return DATABASE.test(path) ? false : requested;
 }
 
-/** next/link, except a link into /database never prefetches. Every link on the site goes through this one. */
-export default function Link({ href, prefetch, ...rest }: Props) {
-  return <NextLink href={href} prefetch={prefetchFor(href, prefetch)} {...rest} />;
+/** Shared link behavior for prefetching and clearing the sticky header on new pages. */
+export default function Link({ href, as, prefetch, scroll, onNavigate, ...rest }: Props) {
+  return <NextLink href={href} as={as} prefetch={prefetchFor(href, prefetch)} scroll={scroll} {...rest} onNavigate={(event) => {
+    let cancelled = false;
+    onNavigate?.({ preventDefault() { cancelled = true; event.preventDefault(); } });
+
+    const target = as ?? href;
+    const url = new URL(typeof target === "string" ? target : target.pathname ?? "", window.location.href);
+    const hasFragment = url.hash || (typeof target !== "string" && target.hash);
+    rememberRouteScroll(!cancelled && scroll !== false && !hasFragment && url.pathname !== window.location.pathname
+      ? url.pathname : undefined);
+  }} />;
 }
