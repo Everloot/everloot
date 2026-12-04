@@ -10,6 +10,7 @@ const NAMES: Record<string, string> = {
   "/database/objects": "Objects",
   "/database/items": "Items",
   "/guides": "Guides",
+  "/guides/disenchant-or-sell": "Should I sell this green or disenchant it?",
   "/guilds": "Guilds",
   "/classes": "Classes",
   "/classes/choose": "Class chooser",
@@ -101,6 +102,7 @@ const NAMES: Record<string, string> = {
 
 /** The parent of a page, when it is not Home. */
 const PARENT: Record<string, string> = {
+  "/guides/disenchant-or-sell": "/guides",
   // The lists kept in this browser are part of Profile, beside the account pages.
   "/tools/builds": "/settings",
   "/tools/alts": "/settings",
