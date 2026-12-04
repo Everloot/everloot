@@ -640,6 +640,12 @@ SlashCmdList["EVERLOOT"] = function(msg)
     EverlootDB.scanPrompt = (msg == "scanprompt on")
     print("Everloot: the first-visit auction introduction is " .. (EverlootDB.scanPrompt and "on" or "off")
       .. ". The Everloot scan button and /everloot scan still work.")
+  elseif msg == "deals on" or msg == "deals off" then
+    EverlootDB.deals = (msg == "deals on")
+    print("Everloot: the Deals page in the Everloot auction tab is " .. (EverlootDB.deals and "on" or "off") .. ". /reload to apply.")
+  elseif msg == "deals" then
+    if E.AuctionTab and E.AuctionTab.OpenDeals then E.AuctionTab.OpenDeals()
+    else print("Everloot: the auction tab is not available in this client.") end
   elseif msg == "vendor on" or msg == "vendor off" then
     EverlootDB.autoVendor = (msg == "vendor on")
     print("Everloot: at a merchant, " .. (EverlootDB.autoVendor and "sell grey items and repair with your own gold is on. Guild-bank repair is never used." or "selling grey items and repairing is off."))
@@ -660,6 +666,6 @@ SlashCmdList["EVERLOOT"] = function(msg)
       print("Everloot: installed addon list off; all recorded addon rows were deleted from this file. /reload to apply.")
     end
   else
-    print("Everloot commands: /everloot window, /everloot options, /everloot setup, /everloot planner [talents|raid], /everloot buttons on|off, /everloot status, /everloot version, /everloot auctions on|off, /everloot flight on|off, /everloot scan, /everloot scanprompt on|off, /everloot vendor on|off, /everloot mail on|off, /everloot price [item], /everloot bagcheck [bags|bank], /everloot where [item link|item id|NPC name], /everloot gph [start|pause|stop|reset|show|hide|cut on|off|history], /everloot addons on|off, /everloot completion [on|off], /everloot census [on|off], /everloot players [on|off], " .. (E.Pulls and "/everloot pulls [on|off], " or "") .. "/everloot link [code|clear], /everloot selftest, /everloot talents, /everloot plan [share code|number|hide|clear], /everloot raid [code], /ask <question>")
+    print("Everloot commands: /everloot window, /everloot options, /everloot setup, /everloot planner [talents|raid], /everloot buttons on|off, /everloot status, /everloot version, /everloot auctions on|off, /everloot flight on|off, /everloot scan, /everloot scanprompt on|off, /everloot deals [on|off], /everloot vendor on|off, /everloot mail on|off, /everloot price [item], /everloot bagcheck [bags|bank], /everloot where [item link|item id|NPC name], /everloot gph [start|pause|stop|reset|show|hide|cut on|off|history], /everloot addons on|off, /everloot completion [on|off], /everloot census [on|off], /everloot players [on|off], " .. (E.Pulls and "/everloot pulls [on|off], " or "") .. "/everloot link [code|clear], /everloot selftest, /everloot talents, /everloot plan [share code|number|hide|clear], /everloot raid [code], /ask <question>")
   end
 end

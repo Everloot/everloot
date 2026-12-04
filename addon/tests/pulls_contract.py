@@ -193,20 +193,23 @@ for case in main:
             assert actual.count("inventoryCapture") == 1
             # The disenchant display switch is independent of pull recording too.
             assert actual.count("tooltipDisenchant") == 1
+            # And the Deals page in the auction tab.
+            assert actual.count("deals") == 1
             # So is the vendor check in the auction house's Sell tab.
             assert actual.count("sellCheck") == 1
             # Flight timing is independent of pull recording.
             assert actual.count("flight") == 1
             # So is the per-character profit display in the profession window.
             assert actual.count("nativeCrafting") == 1
-            actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "tooltipDisenchant", "sellCheck", "flight",
+            actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "tooltipDisenchant", "deals", "sellCheck", "flight",
                                                            "nativeCrafting"}]
         if part == "printed":
             # The feature chooser adds /everloot setup to the command list for every install, independently of pull
             # recording. Keep the historical fixture and compare every other word.
             assert sum("/everloot setup, " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
             assert sum("/everloot flight on|off, " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
-            actual = [line.replace("/everloot setup, ", "").replace("/everloot flight on|off, ", "") for line in actual]
+            assert sum("/everloot deals [on|off], " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
+            actual = [line.replace("/everloot setup, ", "").replace("/everloot flight on|off, ", "").replace("/everloot deals [on|off], ", "") for line in actual]
             # The same change turns player names on in a new install, which says so once at the first load; an
             # upgraded install keeps them off and is not told. Compare every other line.
             notices = [line for line in actual if line.startswith("Everloot: player names on.")]

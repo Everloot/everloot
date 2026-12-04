@@ -885,7 +885,7 @@ openHouse()
 showPanel()
 local E, T, S = Everloot, Everloot.AuctionTab, Everloot.Shopping
 local p = T.panel
-assert(not T.failed and #p.workspace == 4, 'the workspace opens inside the Auction House')
+assert(not T.failed and #p.workspace == 5 and p.workspace[4].view == 'deals', 'the workspace opens inside the Auction House')
 assert(p.workspaceView == 'market', 'the Auction House tools open on Market')
 p.workspace[3].scripts.OnClick()
 assert(p.rows[1].action.text == 'Add a price target', 'an empty Sniper has an obvious next action')
@@ -1105,10 +1105,10 @@ T.Refresh()
 assert(not p.rows[p.used].action.text:find('in Buy', 1, true), 'an old quote is not presented as a deal')
 assert(not E.AuctionMarket.Depth(2589), 'the price book also expires')
 
-p.workspace[4].scripts.OnClick()
+p.workspace[5].scripts.OnClick()
 assert(p.item.text:find('last 24 hours', 1, true) and p.used == 1, 'ledger describes the character and its confirmed-sales window')
 assert(E.Ledger.RecordSale(E.CharacterKey(), { itemName = 'Linen Cloth', count = 40, total = 800 }))
-p.workspace[4].scripts.OnClick()
+p.workspace[5].scripts.OnClick()
 assert(p.rows[1].note.text:find('40 units in 1 confirmed', 1, true), 'only paid local receipts count as sales')
 lookup('2589')
 local ownSales
@@ -1135,6 +1135,69 @@ local tiles = E.AuctionMarket.Top()
 local herbs = E.AuctionMarket.Top('Herbs')
 assert(#tiles == 2 and tiles[2].category == 'Herbs' and #herbs == 2,
   'categories remain available even when one category has many more items')
+
+-- Deals: the latest scan's items at least 40% under this house's market value and 10s saved after the 5% cut, deepest
+-- first, by the Market treemap's category, each with the Buy handoff. Thin, stale and missing values are skipped.
+local market = E.CurrentAuctionMarket()
+local dealRows = table.concat({
+  '3001,10000,9000,10000,50,2026-10-20,3',   -- scan 5000: 50% under, saves 4500 after the cut
+  '3002,10000,9000,10000,50,2026-10-20,1',   -- scan 6500: 35% under, not a deal
+  '3003,2000,1500,2000,50,2026-10-20,3',     -- scan 1000: 50% under, but saves 900, under the 10s floor
+  '3004,10000,9000,10000,3,2026-10-20,3',    -- scan 2000: thin market value
+  '3005,10000,9000,10000,50,2026-10-10,3',   -- scan 2000: stale market value
+  '4001,20000,9000,20000,50,2026-10-20,1',   -- scan 8000: 60% under, Herbs
+}, ';')
+EverlootPricesDB.realms['forever|horde'] = { data = dealRows, sum = checksum(dealRows), dataAsOf = '2026-10-20T11:00:00Z' }
+E:ResetPrices(); drain()
+local localScan = E.LocalAuctionScan
+E.LocalAuctionScan = nil
+EverlootDB.records.auction_snapshot = { { scanId = 'deals', part = 1, parts = 1, realm = market, house = 'Horde',
+  capturedAt = '2026-10-20T10:00:00Z', items = {
+    { 3001, 1, 5, 5000, 5000 }, { 3002, 1, 5, 6500, 6500 }, { 3003, 1, 5, 1000, 1000 }, { 3004, 1, 5, 2000, 2000 },
+    { 3005, 1, 5, 2000, 2000 }, { 4001, 1, 5, 8000, 8000 }, { 4002, 1, 5, 100, 100 } } } }
+EverlootDB.houseScans = { [market] = { Horde = { scanId = 'deals', at = time() } } }
+local rows, own, cut, categories = E.AuctionMarket.Deals()
+assert(own and cut == 0.05 and #rows == 2, 'two deals pass the 40% and 10s thresholds; got ' .. #rows)
+assert(rows[1].id == 4001 and rows[2].id == 3001 and rows[1].discount > rows[2].discount, 'deepest discount first')
+assert(rows[2].save == 4500 and rows[2].min == 5000 and rows[2].market == 10000 and rows[2].category == 'Ammo')
+assert(#categories == 2 and categories[1].name == 'Ammo' and categories[2].name == 'Herbs' and categories[2].count == 1)
+local herbs = E.AuctionMarket.Deals('Herbs')
+assert(#herbs == 1 and herbs[1].id == 4001, 'a category narrows the list')
+
+showPanel()
+p.workspace[4].scripts.OnClick()
+assert(p.workspaceView == 'deals' and p.item.text == 'Deals · Horde', p.item.text)
+assert(p.marketGuide.shown and p.marketGuide.text:find('40%% or more under market value') and p.marketGuide.text:find('after the 5%% cut'),
+  'the caption says the thresholds: ' .. p.marketGuide.text)
+local ammo, open
+for i = 1, p.used do
+  local row = p.rows[i]
+  if row.clickable and row.action.text == 'Ammo · 1' then ammo = row.action end
+  if row.clickable and row.action.text:find('in Buy', 1, true) and not open then open = row.action end
+end
+assert(ammo and open and open.text:find('4001', 1, true), 'categories to pick and the deepest deal offers Buy first')
+ammo.scripts.OnClick()
+assert(p.item.text == 'Deals · Ammo' and p.rows[1].action.text == 'All categories', 'a picked category, with the way back')
+local said
+for i = 1, p.used do if p.rows[i].note.shown and p.rows[i].note.text:find('50%% under') then said = p.rows[i].note.text end end
+assert(said and said:find('you save', 1, true), 'a deal row says the discount and the saving')
+
+-- No scan of this house: the page says to scan first.
+EverlootDB.houseScans = nil
+E.ownScanCache = nil
+assert(E.AuctionMarket.Deals() == nil)
+p.workspace[4].scripts.OnClick()
+assert(p.rows[1].note.text:find('Scan this auction house first', 1, true), 'no scan says what to do')
+E.LocalAuctionScan = localScan
+
+-- The command: /everloot deals opens the page at the house; off says how to turn it back on.
+p.workspace[1].scripts.OnClick()
+SlashCmdList.EVERLOOT('deals')
+assert(p.shown and p.workspaceView == 'deals', '/everloot deals opens Deals')
+SlashCmdList.EVERLOOT('deals off')
+assert(EverlootDB.deals == false)
+SlashCmdList.EVERLOOT('deals on')
+assert(EverlootDB.deals == true)
 """)
 
 print("Lua 5.1 auction tab: scan and save, native tabs, price lookup, and the market, item detail, current auctions, Sniper and ledger workflows passed")
