@@ -52,8 +52,9 @@ const search = (s: Record<string, string> = {}) => ({ searchParams: Promise.reso
 /** The names linked in the table body, in order. */
 const rows = (page: string, kind: string) => [...(page.split("<tbody>")[1] ?? "").matchAll(new RegExp(`href="/database/${kind}/(\\d+)"`, "g"))].map((m) => Number(m[1]));
 
-/** The zones or instances linked in the table body, in order, by the id their page segment starts with. */
-const places = (page: string, kind: string) => [...(page.split("<tbody>")[1] ?? "").matchAll(new RegExp(`href="/database/${kind}/(\\d+)[-"]`, "g"))].map((m) => Number(m[1]));
+/** Canonical zone or instance links in the table body, excluding links to a section of the same page. */
+const places = (page: string, kind: string) => [...(page.split("<tbody>")[1]?.split("</tbody>")[0] ?? "")
+  .matchAll(new RegExp(`href="/database/${kind}/(\\d+)(?:-[^"#?]+)?"`, "g"))].map((m) => Number(m[1]));
 
 beforeEach(() => wiki.titles = null);
 beforeEach(() => files.spells = null);

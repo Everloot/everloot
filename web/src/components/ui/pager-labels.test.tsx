@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
 import { expect, test, vi } from "vitest";
 
 vi.mock("next/link", () => ({
@@ -35,6 +36,18 @@ test("no list page draws the same strip twice under one name", () => {
     }
   };
   walk(join(__dirname, "../../app"));
-  const offenders = files.filter((f) => (readFileSync(f, "utf8").match(/\{strip\}/g)?.length ?? 0) > 1);
+  const offenders = files.filter((f) => {
+    const source = ts.createSourceFile(f, readFileSync(f, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const uses = new Map<ts.Node, number>();
+    const visit = (node: ts.Node, scope: ts.Node) => {
+      const currentScope = ts.isFunctionLike(node) ? node : scope;
+      if (ts.isJsxExpression(node) && node.expression && ts.isIdentifier(node.expression) && node.expression.text === "strip") {
+        uses.set(currentScope, (uses.get(currentScope) ?? 0) + 1);
+      }
+      ts.forEachChild(node, (child) => visit(child, currentScope));
+    };
+    visit(source, source);
+    return [...uses.values()].some((count) => count > 1);
+  });
   expect(offenders).toEqual([]);
 });
