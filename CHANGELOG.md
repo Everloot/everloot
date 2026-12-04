@@ -388,6 +388,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 ### Fixed
 - Site: wide news tables tell readers when to scroll sideways for more columns.
 - Site: news byline separators stay with the preceding text when the byline wraps.
+- Site: the Legacy perk planner marks starting perks, shows longer prerequisite arrows, explains unconfirmed point requirements in plain language, and lets you move between perks and change ranks with the keyboard.
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
 - Site: realm item price pages load again instead of erroring (they read `?house=` while built as kept pages); a test stops any page from doing both (#1693).
 - Site: the lore landing shows the full zones and locations count and stacks its category tiles on phones.

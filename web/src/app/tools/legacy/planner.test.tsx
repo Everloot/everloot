@@ -36,6 +36,10 @@ const text = () => container.textContent ?? "";
 const button = (label: string) => [...container.querySelectorAll("button")].find((element) =>
   (element.getAttribute("aria-label") ?? element.textContent?.trim()) === label)!;
 const click = (label: string) => act(async () => button(label).click());
+const focus = (label: string) => act(async () => button(label).focus());
+const press = (key: string) => act(async () => {
+  document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+});
 
 test("edits ranks, explains stored blockers, and restores a saved plan after reset", async () => {
   await render();
@@ -44,8 +48,9 @@ test("edits ranks, explains stored blockers, and restores a saved plan after res
   expect(text()).toContain("Requires Bartering.");
   await click("Bartering");
   expect(button("Add rank to Bartering").disabled).toBe(false);
+  expect(text()).toContain("May need 5 points in this tree first (unconfirmed). You have 0.");
   await click("Add rank to Bartering");
-  expect(text()).toContain("Estimated gate spend 0/5 before first rank (below gate).");
+  expect(text()).toContain("May need 5 points in this tree first (unconfirmed). You had 0 before the first rank.");
   await click("Dedicated Study");
   await click("Add rank to Dedicated Study");
   await click("Bartering");
@@ -60,6 +65,55 @@ test("edits ranks, explains stored blockers, and restores a saved plan after res
   await click("Load saved plan");
   expect(text()).toContain("2 ranks planned");
   expect(text()).toContain("Loaded the saved plan.");
+});
+
+test("arrow keys move the single tile tab stop within each tree", async () => {
+  await render();
+  const grids = [...container.querySelectorAll("[data-legacy-grid]")];
+  const tabStops = () => grids.map((grid) => grid.querySelectorAll("button[tabindex='0']").length);
+  expect(tabStops()).toEqual([1, 1, 1]);
+  await focus("Master Chef");
+  await press("ArrowDown");
+  expect(document.activeElement).toBe(button("Bartering"));
+  expect(button("Bartering").getAttribute("aria-pressed")).toBe("true");
+  await press("ArrowRight");
+  expect(document.activeElement).toBe(button("Dedicated Study"));
+  await press("ArrowLeft");
+  await press("ArrowUp");
+  expect(document.activeElement).toBe(button("Master Chef"));
+  await press("ArrowUp");
+  expect(document.activeElement).toBe(button("Master Chef"));
+  expect(tabStops()).toEqual([1, 1, 1]);
+  const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  document.activeElement!.dispatchEvent(tab);
+  expect(tab.defaultPrevented).toBe(false);
+});
+
+test("tile rank shortcuts obey prerequisites and announce singular and plural rank limits", async () => {
+  await render();
+  const description = (name: string) => button(name).getAttribute("aria-describedby")!
+    .split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
+  expect(description("Dedicated Study")).toBe("0 of 1 rank");
+  expect(description("Master Chef")).toBe("0 of 5 ranks");
+  await focus("Dedicated Study");
+  await press("+");
+  expect(text()).toContain("0 ranks planned");
+  await press("ArrowLeft");
+  await press("=");
+  await press("ArrowRight");
+  await press("+");
+  await press("+");
+  expect(description("Dedicated Study")).toBe("1 of 1 rank");
+  expect(text()).toContain("2 ranks planned");
+  await press("ArrowLeft");
+  await press("-");
+  expect(text()).toContain("Remove dependent ranks first.");
+  expect(text()).toContain("2 ranks planned");
+  await press("ArrowRight");
+  await press("-");
+  await press("ArrowLeft");
+  await press("-");
+  expect(text()).toContain("0 ranks planned");
 });
 
 test("opens a share link in purchase order and exposes a manual link when clipboard access fails", async () => {

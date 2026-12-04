@@ -142,7 +142,7 @@ export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCat
         {importNotes.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-meta text-fg-2">{importNotes.map((note) => <li key={note}>{note}</li>)}</ul>}
       </Card>
       <div>
-        <SectionHeading id="legacy-trees" note="Select a perk to inspect it and plan ranks. Lines connect prerequisites.">Legacy trees</SectionHeading>
+        <SectionHeading id="legacy-trees" note="Select a perk to see its details. Lines connect prerequisites. Use arrow keys to move between perks, and + or - to change ranks.">Legacy trees</SectionHeading>
         <div className="grid items-start gap-4 lg:grid-cols-3">
           {catalog.trees.map((tree) => (
             <LegacyTree key={tree.id} tree={tree} art={art} planner={planner} purchases={purchases} onChange={setPurchases} />
