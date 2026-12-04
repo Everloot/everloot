@@ -14,6 +14,7 @@ import { PAGE_TYPES } from "@kb/wiki/page";
 import { hubIndexable, loadWiki, publishedPages, TYPE_LABEL } from "@/lib/wiki";
 import WikiIndex from "../wiki/WikiIndex";
 import { GUIDE_CONTRACT_URL, GUIDE_SUBMISSION_URL } from "./GuidesEmpty";
+import { DISENCHANT_OR_SELL_HREF, DISENCHANT_OR_SELL_REVIEW, DISENCHANT_OR_SELL_TITLE } from "./disenchant-or-sell/review";
 import { GATHERING_GOLD_HREF, GATHERING_GOLD_REVIEW } from "./gathering-for-gold/review";
 
 // The published guides by class, each marked when it is not current. A link's class, activity, role and level narrow
@@ -165,11 +166,19 @@ export default async function GuidesIndex({ searchParams }: Props) {
             </section>
           ))}
         </section>}
-        {!given && GATHERING_GOLD_REVIEW && (
+        {!given && (GATHERING_GOLD_REVIEW || DISENCHANT_OR_SELL_REVIEW) && (
           <section aria-labelledby="everloot-reference">
             <SectionHeading id="everloot-reference">Everloot reference</SectionHeading>
-            <Link href={GATHERING_GOLD_HREF} className={LINK}>Gathering for gold</Link>
-            <p className="mt-1 text-sm text-muted">Gathering zones, current herb prices on your auction house and the auction cut, from Everloot&apos;s data.</p>
+            <ul className="space-y-4">
+              {GATHERING_GOLD_REVIEW && <li>
+                <Link href={GATHERING_GOLD_HREF} className={LINK}>Gathering for gold</Link>
+                <p className="mt-1 text-sm text-muted">Gathering zones, current herb prices on your auction house and the auction cut, from Everloot&apos;s data.</p>
+              </li>}
+              {DISENCHANT_OR_SELL_REVIEW && <li>
+                <Link href={DISENCHANT_OR_SELL_HREF} className={LINK}>{DISENCHANT_OR_SELL_TITLE}</Link>
+                <p className="mt-1 text-sm text-muted">What green gear gives and whether its materials are worth more on your auction house.</p>
+              </li>}
+            </ul>
           </section>
         )}
         {!given && <section aria-labelledby="community-reference">

@@ -10,6 +10,7 @@ import { chooserIndexable, loadChooser } from "@/lib/class-chooser-file";
 import { zoneCoverageHref } from "@/lib/coverage-view";
 import { guideFreshness, guideIndexable } from "@/lib/guide-freshness";
 import { guideHref, loadGuides, publishedGuides } from "@/lib/guides";
+import { DISENCHANT_OR_SELL_HREF, DISENCHANT_OR_SELL_REVIEW } from "@/app/guides/disenchant-or-sell/review";
 import { GATHERING_GOLD_HREF, GATHERING_GOLD_REVIEW } from "@/app/guides/gathering-for-gold/review";
 import { TALENT_CLASSES, loadCatalog as loadTalentCatalog } from "@/lib/talents/catalogs";
 import { PUBLISHED_CHANGES, classTalentChanges } from "@/lib/talents/freshness-records";
@@ -97,6 +98,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap | null> {
     ...(indexedGuides.length || indexedWiki.length ? [{ path: "/guides" }] : []),
     ...indexedGuides.map((g) => ({ path: guideHref(g.slug), lastModified: g.reviewed ? new Date(g.reviewed.on) : undefined })),
   ];
+  if (DISENCHANT_OR_SELL_REVIEW) guideRoutes.push({ path: DISENCHANT_OR_SELL_HREF, lastModified: new Date(DISENCHANT_OR_SELL_REVIEW.on) });
   const classRoutes = classesIndexable(guides) ? ["/classes", ...TALENT_CLASSES.filter((slug) => classHubIndexable(slug, guides)).map((slug) => `/classes/${slug}`)] : [];
   // The class chooser once both its files are reviewed, as its robots say. The group planner says noindex as built.
   const chooserRoutes = chooserIndexable(loadChooser()) ? ["/classes/choose"] : [];

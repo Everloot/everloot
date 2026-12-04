@@ -108,8 +108,9 @@ test("the reviewed gathering cheat sheet is listed, dated by its review", () => 
 
 test("indexable guides carry their review date, and existing wiki and class hubs stay listed", async () => {
   const listed = (all: typeof entries) => all.map((e) => new URL(e.url).pathname).filter((p) => p !== "/guides/gathering-for-gold" && /^\/(?:guides|classes)(?:\/|$)/.test(p));
-  const hubs = ["/guides", "/classes", ...TALENT_CLASSES.map((slug) => `/classes/${slug}`)];
+  const hubs = ["/guides", "/guides/disenchant-or-sell", "/classes", ...TALENT_CLASSES.map((slug) => `/classes/${slug}`)];
   expect(listed(entries).sort()).toEqual([...hubs].sort());
+  expect(entries.find((e) => e.url.endsWith("/guides/disenchant-or-sell"))?.lastModified).toEqual(new Date("2026-12-04"));
   // One point on the Mage tree the site ships, made and reviewed on its build: a plan that fits.
   const mage = await loadCatalog("mage");
   const node = mage.nodes.find((n) => n.row === 1 && n.kind === "single" && !n.unlock && n.prereqs.length === 0 && !n.anyOf?.length);

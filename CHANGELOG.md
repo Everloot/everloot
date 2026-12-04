@@ -18,6 +18,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the rankings hub puts its character and guild boards up front. Comparison bars show each displayed value against its board's leader and keep ranks, ties and exact values visible.
 - Site: the census leads with the observed sample, faction balance and daily activity. Class and race charts link to their filters and keep the rounded counts available in tables.
 - Site: search and its suggestions answer Artisan Cooking and December raid prep queries. Cooking shows the shared quest, materials and faction routes. The raid list links preparation for all three raids, and observation uploads link back to database coverage.
+- Site: a reviewed guide at /guides/disenchant-or-sell, Should I sell this green or disenchant it?, compares selling a green with selling its disenchanting materials on the chosen auction house after the house's cut, lists each green band's recorded yields with averages, and is linked from the Guides hub and the sitemap.
 - Site: a gathering-for-gold cheat sheet at /guides/gathering-for-gold links each gathering page, lists every herb with the selected auction house's current prices, and gives the auction cut. It stays a draft, out of search and unlinked, until it is reviewed.
 - Site: the dungeon and raid list opens with the three raids of December 9, linking Onyxia's Lair and naming the Barrow Deeps and Hyjal Summit until the raid build adds their pages, and the raid buff planner links the raid list.
 
@@ -350,6 +351,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Addon: item tooltips compare what you paid for an item at the auction house (from your gold ledger) with the lowest buyout now and its source, under the new switch "Paid against lowest now"; the Gold Ledger's receipts show the same for each purchase.
 - Addon: a Deals page in the Everloot auction tab lists items in your latest scan at least 40% under this house's Everloot market value and saving 10s or more each after the cut, deepest discount first, by Market category, with Open in Buy; `/everloot deals` opens it and the switch "Deals" (`/everloot deals on|off`) hides it.
 - Site: the auction hub and market pages say "Alliance and Neutral houses have no scans yet; every public price comes from a Horde house" while the rollup holds no Alliance or Neutral scan and a Horde house has a public price.
+- Addon: loot windows opened inside a dungeon or raid carry the instance's map id and the encounter being fought or killed in the two minutes before, and boss encounter rows name the bosses' creatures the game shows at the pull.
+- Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
 
 ### Changed
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.

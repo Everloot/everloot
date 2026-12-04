@@ -146,8 +146,10 @@ const visible = (html: string) => {
 };
 const dom = (html: string) => new DOMParser().parseFromString(html, "text/html");
 
-test("the guide index links the reviewed gathering cheat sheet", async () => {
-  expect(dom(await index()).querySelector('a[href="/guides/gathering-for-gold"]')?.textContent).toBe("Gathering for gold");
+test("the guide index links both reviewed references once", async () => {
+  const page = dom(await index());
+  expect(page.querySelectorAll('a[href="/guides/gathering-for-gold"]')).toHaveLength(1);
+  expect(page.querySelectorAll('a[href="/guides/disenchant-or-sell"]')).toHaveLength(1);
 });
 /** Every JSON-LD block in the markup, parsed. */
 const jsonLd = (html: string) => [...dom(html).querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent ?? "") as Record<string, any>);

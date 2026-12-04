@@ -151,7 +151,9 @@ end
 lua = fresh(files=("core.lua", "modules/openworld.lua", "modules/pulls.lua", "modules/options.lua"), released=False)
 lua.execute("""
 assert(Everloot.RUN_RECORDS == false and Everloot.Pulls == nil, 'no pulls module before the release')
-assert(not registered.ENCOUNTER_START and not registered.CHAT_MSG_SYSTEM and not registered.PLAYER_REGEN_ENABLED, 'no new events')
+assert(not registered.CHAT_MSG_SYSTEM and not registered.PLAYER_REGEN_ENABLED, 'no new events')
+-- ENCOUNTER_START is read on every build for loot windows' instance context and the bosses' creature ids, not for timing.
+assert(registered.ENCOUNTER_START, 'the fight in progress is read on every build')
 assert(registered.ENCOUNTER_END, 'encounter rows as before')
 units.party1 = { guid = 'Player-4242-00000002', name = 'Tankie', class = 'WARRIOR', role = 'TANK' }
 sessions[0] = { durationSeconds = 60, combatSources = { source('Player-4242-00000002', 'Tankie', 20000) } }
@@ -221,6 +223,10 @@ for case in main:
             completion_notices = [line for line in actual if line.startswith("Everloot: completion tracker on.")]
             assert len(completion_notices) == (1 if case == "new" else 0), completion_notices
             actual = [line for line in actual if line not in completion_notices]
+        if part == "registered":
+            # Loot windows' instance context reads ENCOUNTER_START on every build, independently of pull recording.
+            assert actual.get("ENCOUNTER_START") == 1, actual
+            actual = {k: v for k, v in actual.items() if k != "ENCOUNTER_START"}
         if part == "saved":
             # The same change, in the saved file: no gear or talents switch, and in a new install player names on and
             # their notice given. Compare every other value.

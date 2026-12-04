@@ -181,7 +181,7 @@ kept in the repository with a source for each entry) and the first loot window w
 the instance (no map or position), opens within two minutes of that install's own kill. Three installs voting for the
 same creature tie it, and the boss's loot shows. Nothing is tied while any install's rows list a creature for the
 encounter (that report is pending its three installs), when the creature is agreed for another boss, or when the
-window's closest kill is shared by two encounters. The list is a mapping used to check reports, not published data. Instance,
+window's closest kill is shared by two encounters. From addon 0.3.37 a loot window opened inside a dungeon or raid also carries the instance's map id and the encounter in progress or killed there in the two minutes before (`instanceMapId`, `encounterId` on `loot`), instance facts the encounter rows already publish at the 3-install bar; such a window votes only for that encounter's kill, and the boss units the client names at the pull fill the encounter row's creature ids. The list is a mapping used to check reports, not published data. Instance,
 encounter and object names arrive in the player's client language, so each is shown only when three
 installs report the same one; an object's spawn point needs three installs within one cluster (positions closer than 1 on the
 0 to 100 map scale), and a place seen by one or two installs is only counted, never drawn. An object's

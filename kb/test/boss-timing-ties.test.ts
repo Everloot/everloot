@@ -195,6 +195,50 @@ describe("bossTimingTies: kills and windows", () => {
   });
 });
 
+describe("bossTimingTies: windows that name their encounter", () => {
+  const ghamoo = { classic: { encounterId: 2761, name: "Ghamoo-ra", instanceMapId: 48 }, forever: { encounterId: 2916, name: "Ghamoo-ra", instanceMapId: 48 } };
+
+  test("one fight under two encounter ids: a window naming one of them votes for it instead of abstaining", () => {
+    const named = three.flatMap((id) => [encounter(id, ghamoo.classic), encounter(id, ghamoo.forever),
+      loot(id, 4887, 10, { instanceMapId: 48, encounterId: 2916 })]);
+    expect(tiesOf(named)).toEqual([{ instanceMapId: 48, encounterId: 2916, npcId: 4887, installs: 3 }]);
+  });
+
+  test("the closer kill by time loses to the kill the window names", () => {
+    // Oggleflint (2732) at 0, Taragaman (2733) at +80; both list 11517 here, and each window names Oggleflint.
+    const candidates = new Map([["389|2732", [11517]], ["389|2733", [11517, 11520]]]);
+    const rows = three.flatMap((installId) => [
+      { installId, encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true, npcIds: [], capturedAt: after(0) },
+      { installId, encounterId: 2733, name: "Taragaman", instanceMapId: 389, success: true, npcIds: [], capturedAt: after(80) },
+    ]);
+    const t = Date.parse(after(90));
+    const byTime = three.map((installId) => ({ installId, npcId: 11517, t }));
+    expect(bossTimingTies(rows, byTime, { candidates })).toEqual([{ instanceMapId: 389, encounterId: 2733, npcId: 11517, installs: 3 }]);
+    const named = three.map((installId) => ({ installId, npcId: 11517, t, instanceMapId: 389, encounterId: 2732 }));
+    expect(bossTimingTies(rows, named, { candidates })).toEqual([{ instanceMapId: 389, encounterId: 2732, npcId: 11517, installs: 3 }]);
+  });
+
+  test("a named window replaces a first vote by time alone, and later windows by time do not displace it", () => {
+    const sneed = { encounterId: 2742, name: "Sneed", instanceMapId: 36 };
+    const records = three.flatMap((id) => [encounter(id, sneed), loot(id, 642, 10), loot(id, 643, 20, { instanceMapId: 36, encounterId: 2742 }), loot(id, 642, 30)]);
+    expect(tiesOf(records)).toEqual([{ instanceMapId: 36, encounterId: 2742, npcId: 643, installs: 3 }]);
+  });
+
+  test("a window naming another encounter, another instance, or no kill in the last two minutes votes for nothing", () => {
+    expect(tiesOf(three.flatMap((id) => [encounter(id), loot(id, BOSS, 10, { instanceMapId: 389, encounterId: 2733 })]))).toEqual([]);
+    expect(tiesOf(three.flatMap((id) => [encounter(id), loot(id, BOSS, 10, { instanceMapId: 36, encounterId: 2732 })]))).toEqual([]);
+    expect(tiesOf(three.flatMap((id) => [encounter(id), loot(id, BOSS, BOSS_LOOT_WINDOW_SECONDS + 1, { instanceMapId: 389, encounterId: 2732 })]))).toEqual([]);
+    // Naming the kill it follows, it counts as any window would.
+    expect(tiesOf(three.flatMap((id) => [encounter(id), loot(id, BOSS, 10, { instanceMapId: 389, encounterId: 2732 })]))).toEqual(tie(3));
+  });
+
+  test("older rows without the ids keep the timing path, alongside named ones", () => {
+    const mixed = [...kill(["install-a", "install-b"], NIGHT_1, () => [BOSS]),
+      encounter("install-c"), loot("install-c", BOSS, 10, { instanceMapId: 389, encounterId: 2732 })];
+    expect(tiesOf(mixed)).toEqual(tie(3));
+  });
+});
+
 describe("instanceBosses with timing ties", () => {
   const asOf = new Date("2026-12-03T00:00:00Z");
 

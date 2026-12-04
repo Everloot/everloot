@@ -109,11 +109,17 @@ export const BOSS_CANDIDATES: ReadonlyMap<string, readonly number[]> = new Map(
 
 const LISTED_NPCS = new Set([...BOSS_CANDIDATES.values()].flat());
 
-/** One install's kill loot window on a creature, at a time in ms, with items in it. */
-export interface TimedLoot { installId: string; npcId: number; t: number }
+/**
+ * One install's kill loot window on a creature, at a time in ms, with items in it. `encounterId` (with
+ * `instanceMapId`): the encounter the addon says the window belongs to, from addons that send it.
+ */
+export interface TimedLoot { installId: string; npcId: number; t: number; instanceMapId?: number; encounterId?: number }
 
-/** One install's kill of an encounter and the listed creature its first candidate window was on; null for none or a split. */
-interface KillVote { installId: string; key: string; t: number; npcId: number | null; firstAt: number | null }
+/**
+ * One install's kill of an encounter and the listed creature its first candidate window was on; null for none or a
+ * split. `named`: that window named this kill's encounter.
+ */
+interface KillVote { installId: string; key: string; t: number; npcId: number | null; firstAt: number | null; named?: boolean }
 
 /**
  * Creature ids 3 installs agree an encounter's rows list, each id's voters cut at `s` (`recheckRows`): the creatures
@@ -136,10 +142,13 @@ function listedNpcIds(all: readonly EncounterRow[], s: string | null): number[] 
  * - Only windows on a creature listed for the encounter vote: trash and windows on any other creature are dropped
  *   before anything is counted, and `instanceFactsFromRecords` drops every window carrying a map or position (the
  *   addon sends those outdoors only), even on a listed creature.
- * - A window goes to its install's closest kill at or before it, at most `BOSS_LOOT_WINDOW_SECONDS` earlier, among the
- *   kills of encounters that list its creature. When two such kills share that closest time (one fight under two
- *   encounter ids), the window abstains. Each kill votes once, for the creature of its first such window; when two
- *   listed creatures share that first second, the kill abstains.
+ * - A window that names its encounter (`encounterId`, addon 0.3.37 and later) goes to its install's closest kill of
+ *   that encounter at or before it, at most `BOSS_LOOT_WINDOW_SECONDS` earlier, and to no other kill; it names no
+ *   kill, so it votes for nothing, when there is none. A window without the id (older addons, or a /reload since the
+ *   kill) goes to the closest kill by time alone, among the kills of encounters that list its creature. When two such
+ *   kills share that closest time (one fight under two encounter ids), it abstains. Each kill votes once, for the
+ *   creature of its first such window, a window naming the kill before any by time alone; when two listed creatures
+ *   share that first second, the kill abstains.
  * - Recheck scopes (`kb/curated/recheck.json`) covering the encounter or any of its listed creatures drop every kill
  *   at or before the latest such date before anything is counted.
  * - Every listed creature at least 3 installs vote for is tied, so a group fight ties each of its bosses that reach 3.
@@ -178,7 +187,15 @@ export function bossTimingTies(encounters: readonly EncounterRow[], loot: readon
     let lo = 0, hi = kills.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (kills[mid]!.t <= w.t) lo = mid + 1; else hi = mid; }
     let kill: KillVote | null = null, shared = false;
+    const named = w.encounterId !== undefined;
     for (let i = lo - 1; i >= 0 && w.t - kills[i]!.t <= windowMs; i -= 1) {
+      if (named) {
+        // The window names its encounter: only that encounter's kill takes it, however close another one is.
+        const [mapId, encounterId] = kills[i]!.key.split("|").map(Number);
+        if (encounterId !== w.encounterId || (w.instanceMapId !== undefined && mapId !== w.instanceMapId)) continue;
+        if (candidates.get(kills[i]!.key)!.includes(w.npcId)) kill = kills[i]!;
+        break;
+      }
       if (kill && kills[i]!.t !== kill.t) break;
       if (!candidates.get(kills[i]!.key)!.includes(w.npcId)) continue;
       // Two eligible kills at the same closest time: input order cannot tell which fight it was, so the window abstains.
@@ -186,7 +203,9 @@ export function bossTimingTies(encounters: readonly EncounterRow[], loot: readon
       kill = kills[i]!;
     }
     if (!kill || shared) continue;
-    if (kill.firstAt === null) { kill.firstAt = w.t; kill.npcId = w.npcId; }
+    // A window naming the kill replaces a first vote made by time alone.
+    if (kill.firstAt === null || (named && !kill.named)) { kill.firstAt = w.t; kill.npcId = w.npcId; kill.named = named; }
+    else if (!named && kill.named) continue;
     // Two listed creatures in the kill's first second: the order cannot tell which was the boss, so it abstains.
     else if (Math.floor(kill.firstAt / 1000) === Math.floor(w.t / 1000) && kill.npcId !== w.npcId) kill.npcId = null;
   }
@@ -251,7 +270,10 @@ export function instanceFactsFromRecords(records: unknown[], recheck: readonly R
       && r.mapId === undefined && r.x === undefined && r.y === undefined
       && typeof r.capturedAt === "string" && r.sourceEvidence === "loot-api" && Array.isArray(r.items) && r.items.length > 0) {
       const t = Date.parse(r.capturedAt);
-      if (Number.isFinite(t)) loot.push({ installId: r.installId.trim(), npcId: r.sourceNpcId, t });
+      if (Number.isFinite(t)) {
+        loot.push({ installId: r.installId.trim(), npcId: r.sourceNpcId, t,
+          ...(valid(r.instanceMapId) ? { instanceMapId: r.instanceMapId } : {}), ...(valid(r.encounterId) ? { encounterId: r.encounterId } : {}) });
+      }
     }
   }
   const ties = loot.length ? bossTimingTies(facts.encounters, loot, { recheck, entrances: facts.entrances }) : [];

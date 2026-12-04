@@ -130,6 +130,8 @@ export declare const lootWindow: z.ZodObject<{
     }>>;
     sourceObjectName: z.ZodOptional<z.ZodString>;
     gatherSkill: z.ZodOptional<z.ZodNumber>;
+    instanceMapId: z.ZodOptional<z.ZodNumber>;
+    encounterId: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strip>;
 export declare const questEvent: z.ZodObject<{
     installId: z.ZodString;
@@ -1079,6 +1081,8 @@ export declare const recordSchemas: {
         }>>;
         sourceObjectName: z.ZodOptional<z.ZodString>;
         gatherSkill: z.ZodOptional<z.ZodNumber>;
+        instanceMapId: z.ZodOptional<z.ZodNumber>;
+        encounterId: z.ZodOptional<z.ZodNumber>;
     }, z.core.$strip>;
     readonly quest: z.ZodObject<{
         installId: z.ZodString;
@@ -1817,6 +1821,8 @@ export declare const anyRecord: z.ZodDiscriminatedUnion<[z.ZodObject<{
     }>>;
     sourceObjectName: z.ZodOptional<z.ZodString>;
     gatherSkill: z.ZodOptional<z.ZodNumber>;
+    instanceMapId: z.ZodOptional<z.ZodNumber>;
+    encounterId: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strip>, z.ZodObject<{
     installId: z.ZodString;
     eventId: z.ZodOptional<z.ZodString>;

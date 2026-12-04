@@ -94,6 +94,8 @@ export const lootWindow = base.extend({
   gatherKind: z.enum(GATHER_KINDS).optional().describe("How the object was opened, from the spell cast on it (`GATHER_KINDS`); `other` when the spell is not one the addon knows."),
   sourceObjectName: z.string().min(1).max(120).optional().describe("The object's name as the game showed it. Public only when 3 installs agree on it."),
   gatherSkill: z.number().int().min(1).max(500).optional().describe("With a gather or skinning window: the player's own rank in the skill the cast used (Herbalism, Mining or Skinning), with the bonus from race and gear added, the value a node's requirement is checked against. Absent when the client could not read it, for other windows and from older addons."),
+  instanceMapId: z.number().int().positive().optional().describe("Inside a dungeon or raid: the instance's map id, as the encounter rows give it. Absent outside one and from older addons. A creature with a copy on another map can then be told apart by where its window opened."),
+  encounterId: z.number().int().positive().optional().describe("With instanceMapId: the encounter in progress when the window opened, or the one killed in that instance within the two minutes before it, as the encounter rows give it, which ties a boss's loot to its kill. Absent when there was none, after a /reload and from older addons."),
 }).refine((r) => r.sourceNpcId !== undefined || r.sourceObjectId !== undefined || r.sourceItemId !== undefined, {
   message: RULES.loot[0],
 }).refine((r) => (r.mapId === undefined) === (r.x === undefined) && (r.x === undefined) === (r.y === undefined), {
