@@ -671,6 +671,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
 - Site: /changes lists a WoW: Forever build once when the beta product serves a version WoW: Forever already had, and "Latest build" stays on the newest version instead of the repeat.
 - Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
+- Addon: the Characters tab keeps each character's professions after logging out; the logout save read an empty profession book and replaced the list.
+- Addon: the Professions view's tracker button reads "Show tracker" or "Hide tracker" for what a click will do, instead of "Tracker" in both states.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.

@@ -144,7 +144,8 @@ local function updateGuild(row)
 end
 
 --- This character's own facts into EverlootDB.roster[key]; a value that cannot be read leaves that field as it was.
-function R.Update(includeDetails)
+--- keepProfessions skips the profession read: at logout the book reads empty and would wipe the stored list.
+function R.Update(includeDetails, keepProfessions)
   if not E:IsEnabled("roster") then return end
   local key, class, level = E.CharacterKey()
   if not key then return end
@@ -192,8 +193,10 @@ function R.Update(includeDetails)
   else
     row.copper, row.peakCopper = nil, nil
   end
-  local professions = readProfessions()
-  if professions then
+  local professions = not keepProfessions and readProfessions()
+  if keepProfessions then
+    row.professions = row.professions or {}
+  elseif professions then
     row.professions = professions
     E:SetNote("roster", "ready")
   else
@@ -260,7 +263,7 @@ E:RegisterModule("roster", function()
       if row then updateGuild(row) end
       return
     end
-    R.Update(detailEvents[event] == true)
+    R.Update(detailEvents[event] == true, event == "PLAYER_LOGOUT")
   end)
   return "ready"
 end)
