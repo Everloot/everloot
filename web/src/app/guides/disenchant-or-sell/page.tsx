@@ -97,7 +97,7 @@ export default async function DisenchantOrSell({ searchParams }: { searchParams:
         <Card>
           {example && exampleBand && gearPrice !== null && gearAfterCut !== null && board ? (
             <div className="space-y-2 text-cell">
-              <p>{house} auction house on {realmDisplayName(board.realm.name)}. Open the Disenchant tab for <Link href={`/database/items/${example.value.itemId}#disenchant`} className={LINK}>{name(example.value.itemId)}</Link> to check its band.</p>
+              <p>{house} auction house on {realmDisplayName(board.realm.name)}. Open the Disenchant tab for <Link href={`/database/items/${example.value.itemId}#disenchant`} className={LINK}>{name(example.value.itemId)}</Link> for its recorded yields.</p>
               <p>{bandLabel(exampleBand.yield.band)}.</p>
               <p>Sell the green for <CoinText text={formatCopper(gearPrice)} /> and keep <CoinText text={formatCopper(gearAfterCut)} /> after the {percent(cut)} cut.</p>
               <p>The band&apos;s materials average <CoinText text={formatCopper(exampleBand.value)} /> per disenchant, or <CoinText text={formatCopper(exampleBand.afterCut)} /> after the same cut.</p>
@@ -116,7 +116,7 @@ export default async function DisenchantOrSell({ searchParams }: { searchParams:
 
       <section className="mt-8 space-y-3" aria-labelledby="yields">
         <SectionHeading id="yields">What green gear gives</SectionHeading>
-        <p className="max-w-prose text-cell">Disenchanting destroys the gear and can give dust, essence or a shard. The game groups greens by armor or weapon and item level. Players&apos; recorded disenchants tell us what comes out of each band.</p>
+        <p className="max-w-prose text-cell">Disenchanting destroys the gear. The game groups greens by armor or weapon and item level, and the table lists what players got from each band.</p>
         {bands.length > 0 && <BandPrices bands={bands} priced={!!board} />}
         {view.unreachable ? <p className="text-cell text-muted">Recorded yields are unavailable right now.</p>
           : rated.length < green.length && <p className="text-cell text-muted">There are not enough recorded disenchants yet to show results for {rated.length ? "the other green bands" : "any green band"}.</p>}
