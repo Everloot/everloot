@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { guildLadder } from "@kb/guilds";
 import { QUALITIES } from "@/design/tokens";
+import { bossEntries } from "./bosses";
 import { loadDatabaseActivity } from "./database-activity-store";
 import type { PublicFact } from "./database-activity";
 import { loadItemNames, loadQuestNames, loadSiteAssets, PRIVATE_UNREACHABLE, readItemTips } from "./game-assets";
@@ -52,19 +53,23 @@ export function newestFacts(entries: readonly PublicFact[], tips: ReadonlyMap<nu
     });
 }
 
-const FALLBACK = { item: "Item", npc: "NPC", quest: "Quest", object: "Object" } as const;
+const FALLBACK = { item: "Item", npc: "NPC", quest: "Quest", object: "Object", boss: "Encounter" } as const;
 const PAGE_NAMES = { item: "items", npc: "npcs", quest: "quests", object: "objects" } as const;
 const isFallback = (e: PublicFact): e is PublicFact & { kind: keyof typeof FALLBACK } => e.kind in FALLBACK && e.name === `${FALLBACK[e.kind as keyof typeof FALLBACK]} #${e.id}`;
+
+/** The files' boss names by encounter id, as the boss pages show them (bosses.ts); an encounter the files do not name is left out. */
+const bossNames = (): ReadonlyMap<number, string> => new Map(bossEntries().filter((b) => b.name !== `Encounter ${b.id}`).map((b) => [b.id, b.name]));
 
 /**
  * The activity file names a fact only by the 3-install agreed name, else "Item #id". A fact under that fallback takes
  * the name its own page shows (shown-item-names.ts: the game files and Warcraft Wiki names); one whose page has no
  * name either keeps the fallback. Agreed names already are the pages' first choice, so they stay.
  */
-export function pageNamed<T extends PublicFact>(entries: readonly T[], names: Names | null): T[] {
-  if (!names) return [...entries];
+export function pageNamed<T extends PublicFact>(entries: readonly T[], names: Names | null, bosses: ReadonlyMap<number, string> = new Map()): T[] {
   return entries.map((e) => {
-    const shown = isFallback(e) ? names[PAGE_NAMES[e.kind]].get(e.id) : undefined;
+    if (!isFallback(e)) return e;
+    // A boss fact ("Encounter #id") takes the files' name its instance page shows; the name files hold no bosses.
+    const shown = e.kind === "boss" ? bosses.get(e.id) : names?.[PAGE_NAMES[e.kind]].get(e.id);
     return shown ? { ...e, name: shown } : e;
   });
 }
@@ -138,7 +143,7 @@ const cachedNewest = unstable_cache(async (): Promise<HomeFact[]> => {
   const sorted = [...file.entries].sort((a, b) => b.publicAt.localeCompare(a.publicAt));
   // Page names are an extra too: without the name files a fact keeps the name the activity file gave it. A fact
   // still under its "NPC #id" fallback is left out of this showcase; it stays on /database/recent and its own page.
-  const named = sorted.some(isFallback) ? pageNamed(sorted, await orNull(loadPageNames)) : sorted;
+  const named = sorted.some(isFallback) ? pageNamed(sorted, await orNull(loadPageNames), bossNames()) : sorted;
   const entries = named.filter((e) => !isFallback(e)).slice(0, HOME_NEWEST);
   const items = entries.filter((e) => e.kind === "item").map((e) => e.id);
   // Icons and quality are extras: without the asset files the names still show.
@@ -169,7 +174,7 @@ export const loadHomeNewest = () => orNull(cachedNewest);
  * them a fact keeps that fallback.
  */
 export async function withPageNames<T extends PublicFact>(entries: readonly T[]): Promise<T[]> {
-  return entries.some(isFallback) ? pageNamed(entries, await orNull(loadPageNames)) : [...entries];
+  return entries.some(isFallback) ? pageNamed(entries, await orNull(loadPageNames), bossNames()) : [...entries];
 }
 /** Undefined while the guild pages are off: there is no ladder to show or link to. */
 export const loadHomeLadder = async (): Promise<HomeLadder | null | undefined> => (guildsOn() ? orNull(cachedLadder) : undefined);

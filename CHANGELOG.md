@@ -393,6 +393,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the gathering-for-gold cheat sheet is reviewed: it says Skinning zones come from kills of skinned creatures and that Fishing reports carry no skill, gives the 14-day rule for a missing market value, and is now indexed, in the sitemap and linked from /guides.
 
 ### Fixed
+- Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.
 - Site: The Changes feed shows rewritten hotfixes once on their update day, counts cards in its filters, and puts the build and hotfix count above the feed on phones.
 - Site: wide news tables tell readers when to scroll sideways for more columns.
 - Site: news byline separators stay with the preceding text when the byline wraps.
