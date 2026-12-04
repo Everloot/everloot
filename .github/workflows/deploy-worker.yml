@@ -89,6 +89,13 @@ jobs:
           NEXT_PUBLIC_POSTHOG_KEY: ${{ vars.NEXT_PUBLIC_POSTHOG_KEY }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          # The private game-data bucket, with the site's read-only key: a page prerendered at build (the Legacy
+          # planner, revalidated hourly) then carries the names and effect text it reads from the bucket. Without it
+          # every deploy ships that page empty until its first revalidation at runtime, which the next deploy resets.
+          GAME_DATA_S3_ENDPOINT: ${{ secrets.GAME_DATA_S3_ENDPOINT }}
+          GAME_DATA_BUCKET: ${{ secrets.GAME_DATA_BUCKET }}
+          GAME_DATA_ACCESS_KEY_ID: ${{ secrets.GAME_DATA_ACCESS_KEY_ID }}
+          GAME_DATA_SECRET_ACCESS_KEY: ${{ secrets.GAME_DATA_SECRET_ACCESS_KEY }}
         run: npm run cf:deploy
       # The cron Worker (web/wrangler.cron.jsonc, everloot-cron): the same .open-next build, deployed a second time with only
       # the scheduled jobs, so they never share an isolate with page traffic (#1354). Runs only while the repository
