@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import AuctionHousePage from "./page";
+import RealmPage from "./[realm]/page";
 import { ahQuery } from "./browse";
 
 const today = new Date();
@@ -216,4 +217,18 @@ test("a CAMWOW realm page names the realm as its heading does in the table capti
   const meta = await generateMetadata(props);
   expect(meta.title).toBe("WoW Forever US1 · Realm 4 PvP Auction House Prices");
   expect(String(meta.description)).toContain("prices on US1 · Realm 4 PvP in WoW: Forever");
+});
+
+const HOUSES_NOTE = "Alliance and Neutral houses have no scans yet; every public price comes from a Horde house.";
+
+test("the hub and a market page say every public price is a Horde house's while no other house has a scan", async () => {
+  expect(await hub({})).toContain(HOUSES_NOTE);
+  const realm = renderToStaticMarkup(await RealmPage({ params: Promise.resolve({ realm: "forever" }), searchParams: Promise.resolve({}) }));
+  expect(realm).toContain(HOUSES_NOTE);
+});
+
+test("one Alliance scan, even below the 3-install gate, takes the line away", async () => {
+  const alliance = { ...scans(dayAgo(0), [[2589, 210, 215]])[0]!, faction: "Alliance", installId: "install-d", eventId: "install-d:a", scanId: "install-d-a" };
+  store.loadMarket.mockResolvedValue({ state: foldMarket(market, [alliance], today), dataAsOf: today.toISOString() });
+  expect(await hub({})).not.toContain(HOUSES_NOTE);
 });

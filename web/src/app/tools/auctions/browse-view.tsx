@@ -14,7 +14,7 @@ import {
 import type { Crumb } from "@/lib/jsonld";
 import { trailFor } from "@/lib/breadcrumbs";
 import {
-  AH_PATH, changesHref, crossRealmHref, findBoard, houseCounts, itemHref, itemIdParam, newestScanDay, noWeekMoveReason, onRuleset, percent,
+  AH_PATH, changesHref, crossRealmHref, findBoard, hordeOnlyScans, houseCounts, itemHref, itemIdParam, newestScanDay, noWeekMoveReason, onRuleset, percent,
   realmHref, rulesetSummaries, scanDayText, slugWords,
 } from "@/lib/auction-house";
 import { AFTER_LAUNCH, REGION_LABEL, RULESET_LABEL, inRegion, isRulesetSlug, mappedRulesets, realmRegion, realmRuleset, type RegionFilter } from "@/lib/realms";
@@ -142,6 +142,8 @@ export async function browseView({ slug, search }: { slug: string | null; search
   const showRealm = !slug;
 
   const counts = stored ? houseCounts(stored.boards, now, slug ?? undefined, ruleset, q.region) : new Map<AuctionHouse | null, number>();
+  // Read across every realm, not this page's filters: the line is about the whole market.
+  const hordeOnly = hordeOnlyScans(state, Boolean(stored?.boards("Horde").length));
   // The realm and house picker's links: another realm keeps the filters (not the ruleset, which is the all-realms page's).
   const pickHref = (realm: string | null, house: AuctionHouse | null) => (realm === slug
     ? here({ house })
@@ -336,6 +338,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
           </nav>
         )}
         <ScansPaused state={state} now={now} className="mb-3" />
+        {hordeOnly && <p data-houses-note className="mb-3 text-sm text-fg-2">Alliance and Neutral houses have no scans yet; every public price comes from a Horde house.</p>}
         <form action={path} method="get" role="search" aria-label="Auction item lookup" className="mb-3 flex max-w-reading items-center gap-2">
           {Object.entries(keep).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <label htmlFor="ah-q" className="sr-only">Search auction items by name or ID</label>

@@ -145,6 +145,10 @@ const visible = (html: string) => {
   return ` ${parts.join(" ")} `.replace(/\s+/g, " ");
 };
 const dom = (html: string) => new DOMParser().parseFromString(html, "text/html");
+
+test("the guide index links the reviewed gathering cheat sheet", async () => {
+  expect(dom(await index()).querySelector('a[href="/guides/gathering-for-gold"]')?.textContent).toBe("Gathering for gold");
+});
 /** Every JSON-LD block in the markup, parsed. */
 const jsonLd = (html: string) => [...dom(html).querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent ?? "") as Record<string, any>);
 /** The labels of the page's copy buttons. */
