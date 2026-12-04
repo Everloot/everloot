@@ -311,6 +311,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
         {!slug && (
           <nav aria-label="Auction House tools" className="mb-4 flex flex-wrap gap-2">
             <a href="/blizzard-auctions" className="btn">Browse current Blizzard prices</a>
+            <a href="/blizzard-auctions/cross-house" className="btn">Compare Blackwater prices</a>
             <Link href="/tools/auctions/report" className="btn">Community market report</Link>
             <a href="#market-deals" className="btn">AH Ledger deals</a>
             <a href="/tools/auctions/activity" className="btn">Auction House activity</a>

@@ -440,6 +440,7 @@ export default async function ItemPage(props: Props) {
             page's data into this document, and the move must load a fresh document without AdSense. */}
         <p className="mt-2 mb-6 text-meta">
           <a href={`/blizzard-auctions/${itemId}`} className={LINK}>Blizzard auction house data for this item</a>
+          {" · "}<a href={`/blizzard-auctions/cross-house?q=${itemId}`} className={LINK}>Compare with Blackwater after the cut</a>
         </p>
         {iconRows.length > 0 && (
           <section aria-labelledby="same-icon" className="mb-6">
