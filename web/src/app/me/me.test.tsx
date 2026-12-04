@@ -58,7 +58,7 @@ test("signed out, both pages send the visitor to sign in and back", async () => 
 
 test("/me shows each character's card, then the builds filed under none", async () => {
   const html = renderToStaticMarkup(await MyBuildsPage());
-  expect(html).toContain("My builds");
+  expect(html).toContain("Characters and builds");
   expect(html).toContain("3 builds · 1 character");
   expect(html).toContain(`href="/me/characters/${JAINA}"`);
   expect(html).toContain("Mage · Pioneer · 2 builds");
@@ -77,6 +77,13 @@ test("an account with nothing saved is pointed at the calculator", async () => {
   const html = renderToStaticMarkup(await MyBuildsPage());
   expect(html).toContain("No saved builds yet");
   expect(html).toContain('href="/tools/talents"');
+});
+
+test("the account workspace offers character linking when enabled", async () => {
+  vi.stubEnv("EVERLOOT_CHARACTER_LINKS", "1");
+  const html = renderToStaticMarkup(await MyBuildsPage());
+  expect(html).toContain('id="linked-characters-heading"');
+  expect(html).toContain("Linked characters");
 });
 
 test("a character's page lists its builds, the active mark and the quiet older-build marker, and edits the label", async () => {

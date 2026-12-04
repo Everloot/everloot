@@ -9,15 +9,19 @@ import { CLASS_TEXT } from "@/components/talents/TalentTreeView";
 import { Container, EmptyState } from "@/components/ui";
 import YourEverlootHeader from "@/components/YourEverloot";
 import { signInPath } from "@/lib/auth/return-to";
+import { characterLinksOn } from "@/lib/character-links";
 import { savedBuildsOn, type AccountBuilds } from "@/lib/saved-builds";
 import { listOwn } from "@/lib/saved-builds-store";
 import { pageMetadata } from "@/lib/seo";
 import { getUser } from "@/lib/supabase/server";
+import LinkedCharacters from "../settings/LinkedCharacters";
 
 export const dynamic = "force-dynamic";
 
+const TITLE = "Characters and builds";
+
 export const metadata: Metadata = {
-  ...pageMetadata({ title: "My builds", description: "Your saved talent builds and characters.", path: "/me" }),
+  ...pageMetadata({ title: TITLE, description: "Your linked characters and saved talent builds.", path: "/me" }),
   robots: { index: false, follow: false },
 };
 
@@ -33,7 +37,7 @@ export default async function MyBuildsPage() {
   } catch {
     return (
       <Container>
-        <YourEverlootHeader current="/me" title="My builds" />
+        <YourEverlootHeader current="/me" title={TITLE} />
         <p role="alert" className="text-fg-2">Your builds are unavailable right now. Try again in a minute.</p>
       </Container>
     );
@@ -47,10 +51,17 @@ export default async function MyBuildsPage() {
     <Container>
       <YourEverlootHeader
         current="/me"
-        title="My builds"
+        title={TITLE}
         meta={`${plural(builds.length, "build", "builds")} · ${plural(characters.length, "character", "characters")}`}
         actions={<Link href="/tools/talents" className="text-meta text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Open the talent calculator</Link>}
       />
+
+      {characterLinksOn() && (
+        <section aria-labelledby="linked-characters-heading" className="mb-6 space-y-3">
+          <h2 id="linked-characters-heading" className="text-lg font-semibold text-fg">Linked characters</h2>
+          <LinkedCharacters />
+        </section>
+      )}
 
       {builds.length === 0 && characters.length === 0 ? (
         <EmptyState message="No saved builds yet. Make one in the talent calculator and press Save." action={{ href: "/tools/talents", label: "Open the calculator" }} />

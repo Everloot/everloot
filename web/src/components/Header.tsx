@@ -86,7 +86,7 @@ export function navItems({ guilds = false, players = false, savedBuilds = false 
       links: [
         // One Settings page holds the account, profile, integrations and keys (#1278); /account sends there.
         { label: "Settings", href: "/settings" },
-        ...(savedBuilds ? [{ label: "My builds", href: "/me" }] : []),
+        ...(savedBuilds ? [{ label: "Characters and builds", href: "/me" }] : []),
         ...catalogue("Profile"),
       ],
     },
