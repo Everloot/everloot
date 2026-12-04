@@ -189,13 +189,15 @@ export default async function GuildsPage(props: { searchParams: Promise<Search> 
   const open = raidsOpen();
   // The directory matches one word from the start of the name, so a name of several words searches it by the first.
   const d = guildDirectoryQuery({ ...params, q: q.split(/\s+/)[0] });
+  // The directory needs only the hide list, so it starts while the ladder loads.
+  const directory = armory ? hiddenGuilds().then((hidden) => loadGuildDirectory(d, hidden, d.sort === "item-level" ? GUILD_ITEM_LEVEL_MIN_READ : undefined, true)) : null;
   const data = progression ? await loadGuildData() : null;
   const [ladder, found, realms, dir] = await Promise.all([
     !data || data.unreachable ? null : loadLadder(data, query),
-    prefix ? loadGuildSearch(prefix) : null,
+    prefix ? loadGuildSearch(prefix, data ?? undefined) : null,
     // Without a readable hide list no guild is counted, as no guild is listed.
     !data || data.unreachable ? null : loadGuildRealms(),
-    armory ? hiddenGuilds().then((hidden) => loadGuildDirectory(d, hidden, d.sort === "item-level" ? GUILD_ITEM_LEVEL_MIN_READ : undefined, true)) : null,
+    directory,
   ]);
   const dirRows = !dir || dir.state === "unreachable" ? [] : dir.rows;
   // Until the database applies the item level order's minimum, the loader applies it over the top of the order.

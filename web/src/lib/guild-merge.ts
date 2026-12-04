@@ -2,7 +2,7 @@ import type { RulesetSlug } from "../data/realms";
 import { armoryOn, isArmoryRegion, type ArmoryRegion } from "./armory";
 import { armoryGuildHidden, guildSlugOf } from "./armory-guilds";
 import { armoryStore, type ArmoryGuild } from "./armory-store";
-import { guildSearchPrefix, guildsOn, loadGuildPage, loadGuildSearch, type GuildPageData } from "./guilds";
+import { guildSearchPrefix, guildsOn, loadGuildData, loadGuildPage, loadGuildSearch, type GuildPageData } from "./guilds";
 import { guildSlug } from "@kb/guilds";
 import { playerStore } from "./player-store";
 import { realmInfo, realmParts } from "./realms";
@@ -75,10 +75,12 @@ export async function addonGuildOf(guild: ArmoryGuild): Promise<GuildPageData | 
   const prefix = guildSearchPrefix(guild.name);
   if (!prefix) return null;
   try {
-    const found = await loadGuildSearch(prefix.toLowerCase());
+    // One read of the ladder and hide lists for both steps.
+    const data = await loadGuildData();
+    const found = await loadGuildSearch(prefix.toLowerCase(), data);
     const match = found.results.find((g) => sameGuild(g, guild));
     if (!match) return null;
-    const loaded = await loadGuildPage(guildSlug(match.realm), guildSlug(match.guildName));
+    const loaded = await loadGuildPage(guildSlug(match.realm), guildSlug(match.guildName), data);
     return loaded === "unreachable" ? null : loaded;
   } catch {
     return null;

@@ -238,6 +238,37 @@ test("the hub's search finds guilds by the start of the name", async () => {
   expect(await hub({ q: "x" })).toContain("Type 2 to 24 letters");
 });
 
+test("a search reads the guild data once per request, with the ladder", async () => {
+  on();
+  const hidden = vi.spyOn(holder.store!, "hiddenGuilds");
+  const html = await hub({ q: "nig" });
+  expect(html).toContain("1 guild starting with");
+  expect(holder.reads).toBe(1);
+  expect(hidden).toHaveBeenCalledOnce();
+});
+
+test("the ladder counts members seen for its page in one read, and one read per guild before the migration", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  const counts = vi.spyOn(holder.store!, "guildMemberCounts");
+  const members = vi.spyOn(holder.store!, "guildMembers");
+  const html = await hub();
+  expect(counts).toHaveBeenCalledOnce();
+  expect(members).not.toHaveBeenCalled();
+  // Night Watch has two characters seen.
+  expect(html).toMatch(/>Night Watch<\/a>[\s\S]*?<td[^>]*>2<\/td><\/tr>/);
+  const { PlayerStoreError } = await import("@/lib/player-store");
+  counts.mockClear().mockRejectedValue(new PlayerStoreError(404, "PGRST202"));
+  const fallback = await hub();
+  expect(members).toHaveBeenCalled();
+  expect(fallback).toMatch(/>Night Watch<\/a>[\s\S]*?<td[^>]*>2<\/td><\/tr>/);
+  // Any other failure leaves the counts out, as a failed read did before.
+  members.mockClear();
+  counts.mockRejectedValue(new PlayerStoreError(500, null));
+  expect(await hub()).toContain("Not counted");
+  expect(members).not.toHaveBeenCalled();
+});
+
 test("with the armory on, the hub holds the guild directory under the same search box, and nothing links the old address", async () => {
   on();
   expect(await hub()).not.toContain("Read from Blizzard");

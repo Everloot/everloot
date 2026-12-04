@@ -673,6 +673,35 @@ describe("QA round 4: the item level order without the database's minimum", () =
     expect(out).toContain("Counted among the 500 guilds with the highest average item level.");
   });
 
+  test("reads the first batch alone, and the rest together when it is not enough: two round trips at most", async () => {
+    // 240 guilds, every fourth qualifying: the page's own read and three batches, none past the end of the list.
+    const short = unfiltered(240, 4);
+    await html(pages.directory({ sort: "item-level" }));
+    expect(short.mock.calls.length).toBe(4);
+    expect(short.mock.calls.slice(1).map(([f]) => f.offset)).toEqual([0, 100, 200]);
+    short.mockRestore();
+    const enough = unfiltered(240, 1);
+    await html(pages.directory({ sort: "item-level" }));
+    // The page's own read and one batch: every guild in the first 100 qualifies.
+    expect(enough.mock.calls.length).toBe(2);
+    enough.mockRestore();
+    const all = Array.from({ length: 5000 }, (_, i) => ({
+      region: "eu", slug: `g-${i}`, name: `Guild ${i}`, faction: "Horde", rulesetId: 2, ruleset: "Normal", memberCount: 20,
+      membersRead: i % 20 === 19 ? 12 : 3, averageItemLevel: 60 - i / 1000, level60: 1, fetchedAt: "2026-11-09T09:00:00.000Z",
+    }));
+    let inFlight = 0;
+    let most = 0;
+    vi.spyOn(mem, "guildDirectory").mockImplementation(async (f) => {
+      most = Math.max(most, ++inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight -= 1;
+      return { rows: all.slice(f.offset, f.offset + Math.min(f.limit, 100)), total: all.length };
+    });
+    const out = await html(pages.directory({ sort: "item-level" }));
+    expect(most).toBe(4);
+    expect(out).toContain("Counted among the 500 guilds with the highest average item level.");
+  });
+
   test("a guild with no read time shows a dash, and the read time names what it is the newest of", async () => {
     const spy = vi.spyOn(mem, "guildDirectory").mockResolvedValue({ rows: [{
       region: "eu", slug: "spite", name: "spite", faction: "Alliance", rulesetId: 2, ruleset: "Normal", memberCount: 48,

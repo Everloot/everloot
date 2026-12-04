@@ -27,6 +27,11 @@ export interface PlayerStore {
   prune(): Promise<void>;
   /** The characters seen in a guild on a realm, newest last seen first, at most 500. Empty for a hidden guild. */
   guildMembers(realm: string, guild: string): Promise<Player[]>;
+  /**
+   * How many characters `guildMembers` would list for each guild (at most 500 each), in one read, in the order asked;
+   * at most 50 guilds. Throws `missingFunction` until 20261203150000_guilds_find_fast.sql is applied.
+   */
+  guildMemberCounts(guilds: readonly { realm: string; guild: string }[]): Promise<number[]>;
   /** Guilds whose name starts with `prefix` (2 or more letters), one per realm and guild, at most 25, in name order. */
   searchGuilds(prefix: string): Promise<GuildHit[]>;
   /** Every realm with a visible guild, with its guild and character counts, most guilds first, at most 200. */
@@ -139,6 +144,13 @@ export function createCloudPlayerStore(url: string, key: string, doFetch: typeof
       const rows = await rpc<Stored[]>("guild_members", { p_ruleset: DEFAULT_RULESET, p_realm_key: linkRealmKey(realm), p_guild_key: guild });
       return Array.isArray(rows) ? rows.map((row) => toPlayer(row, DEFAULT_RULESET)) : [];
     },
+    async guildMemberCounts(guilds) {
+      const asked = guilds.slice(0, 50).map((g) => ({ realm: linkRealmKey(g.realm), guild: g.guild }));
+      if (!asked.length) return [];
+      const rows = await rpc<{ members: number | string }[]>("guild_member_counts", { p_ruleset: DEFAULT_RULESET, p_guilds: asked });
+      if (!Array.isArray(rows) || rows.length !== asked.length) throw new PlayerStoreError(502, null);
+      return rows.map((row) => Number(row.members));
+    },
     async searchGuilds(prefix) {
       const rows = await rpc<StoredGuild[]>("search_guilds", { p_prefix: prefix, p_limit: SEARCH_LIMIT });
       return Array.isArray(rows) ? rows.map(toGuild) : [];
@@ -183,6 +195,12 @@ export function createMemoryPlayerStore(now: () => Date = () => new Date()): Pla
     }
     return groups;
   };
+  const membersOf = (realm: string, guild: string): Player[] => {
+    const wanted = guildHideKey(realm, guild);
+    if (hiddenGuilds.has(wanted)) return [];
+    return [...rows.values()].filter((p) => visible(p) && p.guild !== null && guildHideKey(p.realm, p.guild) === wanted)
+      .sort((a, b) => b.lastSeen.localeCompare(a.lastSeen) || a.name.toLowerCase().localeCompare(b.name.toLowerCase())).slice(0, ROSTER_LIMIT);
+  };
   return {
     async upsert(batch) {
       for (const r of batch) {
@@ -206,10 +224,10 @@ export function createMemoryPlayerStore(now: () => Date = () => new Date()): Pla
       for (const [k, p] of rows) if (p.lastSeen < cutoff) rows.delete(k);
     },
     async guildMembers(realm, guild) {
-      const wanted = guildHideKey(realm, guild);
-      if (hiddenGuilds.has(wanted)) return [];
-      return [...rows.values()].filter((p) => visible(p) && p.guild !== null && guildHideKey(p.realm, p.guild) === wanted)
-        .sort((a, b) => b.lastSeen.localeCompare(a.lastSeen) || a.name.toLowerCase().localeCompare(b.name.toLowerCase())).slice(0, ROSTER_LIMIT);
+      return membersOf(realm, guild);
+    },
+    async guildMemberCounts(guilds) {
+      return guilds.slice(0, 50).map((g) => membersOf(g.realm, g.guild).length);
     },
     async searchGuilds(prefix) {
       const p = prefix.trim().toLowerCase();
