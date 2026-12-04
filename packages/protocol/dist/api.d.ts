@@ -624,6 +624,8 @@ export declare const intakeRequest: z.ZodObject<{
         }>>;
         sourceObjectName: z.ZodOptional<z.ZodString>;
         gatherSkill: z.ZodOptional<z.ZodNumber>;
+        instanceMapId: z.ZodOptional<z.ZodNumber>;
+        encounterId: z.ZodOptional<z.ZodNumber>;
     }, z.core.$strip>, z.ZodObject<{
         installId: z.ZodString;
         eventId: z.ZodOptional<z.ZodString>;
@@ -2085,6 +2087,8 @@ export declare const API_SCHEMAS: {
             }>>;
             sourceObjectName: z.ZodOptional<z.ZodString>;
             gatherSkill: z.ZodOptional<z.ZodNumber>;
+            instanceMapId: z.ZodOptional<z.ZodNumber>;
+            encounterId: z.ZodOptional<z.ZodNumber>;
         }, z.core.$strip>, z.ZodObject<{
             installId: z.ZodString;
             eventId: z.ZodOptional<z.ZodString>;

@@ -7,6 +7,8 @@ required, or tightening a limit is a major release.
 ## [Unreleased]
 
 ### Added
+- Pending next minor package release: `loot` gains optional `instanceMapId` and `encounterId`, the instance and the
+  encounter in progress or just killed when the window opened inside a dungeon or raid (addon 0.3.37). Nothing is tightened.
 - Pending next minor package release: `loot`'s `mapId`, `x` and `y` now also come on kill windows (`lootType` `kill`):
   the map and position the player looted the corpse from, which the site uses to place a mob's zone. The descriptions
   say so; no field is new and nothing is tightened. Record protocol unchanged.
