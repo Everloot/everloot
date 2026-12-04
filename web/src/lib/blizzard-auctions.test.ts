@@ -93,6 +93,8 @@ test("no rows when nothing is stored for the item, or the migration is not appli
 // say it is not.
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const ALLOWED = [
+  // The scheduled 30-day purge only: calls blizzard_auctions_purge and reads no price row.
+  "web/src/lib/storage-purge.ts",
   "web/src/lib/blizzard-auctions.ts",
   "web/src/app/blizzard-auctions/[id]/blizzard-auctions.tsx",
   "web/src/app/blizzard-auctions/[id]/page.tsx",

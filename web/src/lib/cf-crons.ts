@@ -12,7 +12,9 @@
  */
 export const CF_CRONS: Readonly<Record<string, readonly string[]>> = {
   "*/10 * * * *": ["/api/cron/snapshot", "/api/cron/blue"],
-  "23 * * * *": ["/api/cron/indexnow", "/api/cron/ops"],
+  // Hourly, off the 10-minute marks: indexnow, the ops summary, and the storage retention (Blizzard auction data
+  // past 30 days, armory windows) that must not wait for a refresh or crawl to finish.
+  "23 * * * *": ["/api/cron/indexnow", "/api/cron/ops", "/api/cron/purge"],
   // Every 30 minutes, off the 10-minute marks so it never starts with the snapshot run (profile pipeline).
   "7,37 * * * *": ["/api/cron/profiles"],
 };
