@@ -54,6 +54,15 @@ test("five distinct roster members count a dungeon boss, duplicates and missing 
   state.query.mockResolvedValue(rows.slice(1)); // RPC excludes hidden, suppressed and frozen characters.
   expect((await loadGuildProgression(members)).score).toBe(0);
 });
+test("featured PvE counts each eligible boss once and excludes unconfirmed, unknown and missing kills", async () => {
+  state.query.mockResolvedValue([{ ...rows[0], kills: [
+    { ...kills[0], killCount: 5 }, { ...kills[0], difficulty: 2 }, { ...kills[0], encounterId: 999999 },
+  ] }]);
+  const result = await loadGuildProgression(members);
+  expect(result.memberKills.get(slugs[0])).toBe(1);
+  expect(result.memberKills.get(slugs[1])).toBe(0);
+  expect(state.query).toHaveBeenCalledTimes(1);
+});
 test("ranking groups the regional armory roster, never reads guilds per character and returns top 100", async () => {
   const regional: PublicGuildHistory[] = Array.from({ length: 105 }, (_, i) => rows.map((r) => ({ ...r, guild_slug: `invented-${i.toString().padStart(3, "0")}`, guild_name: `Invented Guild ${i}` }))).flat();
   state.query.mockResolvedValue([...regional, regional[0]]);

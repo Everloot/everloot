@@ -16,7 +16,7 @@ const chipLabel = (tags: string[]): string | null => {
   return tag ? tagLabel(tag) : null;
 };
 
-/** The publishers a post cites, named as the post's byline names them. */
+/** The publishers a post cites. */
 function Sources({ post, className = "" }: { post: CardPost; className?: string }) {
   const names = sourceNames(post);
   return names.length > 0 ? <p data-news-sources className={`text-meta text-muted${className ? ` ${className}` : ""}`}>Source: {names.join(", ")}</p> : null;
@@ -36,7 +36,7 @@ export function NewsThumb({ post, eager = false, sizes }: { post: CardPost; eage
   const [w, h] = post.hero?.thumb ? [800, 450] : [1600, 900];
   return (
     // eslint-disable-next-line @next/next/no-img-element -- pre-sized static WebP; no optimizer round trip needed.
-    <img data-news-thumb src={src} alt="" width={w} height={h} sizes={sizes} loading={eager ? "eager" : "lazy"} decoding="async" {...(eager ? { fetchPriority: "high" as const } : {})} className="aspect-video w-full object-cover" />
+    <img data-news-thumb src={src} alt={post.hero?.alt ?? ""} width={w} height={h} sizes={sizes} loading={eager ? "eager" : "lazy"} decoding="async" {...(eager ? { fetchPriority: "high" as const } : {})} className="aspect-video w-full object-cover" />
   );
 }
 

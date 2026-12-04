@@ -827,6 +827,17 @@ stays out, because we never decrypt. Description and tooltip text is not part of
 The spell and zone pages show their own lines from these entries (decided 2026-11-26): the same
 values, labelled the same way, and only from live builds and items not marked as spoilers.
 
+*Items in the build changes.* *Proposed 2026-11-27 in the pull request that adds them (the maintainer review).*
+The build watch also records, per build, the ids of the items added to or removed from the `Item` and `ItemSparse`
+tables and, for each changed item, the names of the parts of its site record that changed (name, quality, item level,
+required level, binding, class or slot, stat kinds, weapon, sell price, other tooltip lines, icon). Its comparison
+baseline, `web/src/data/game-data/item-digests.json`, holds a 4-hex-digit hash per part of each item, never a value or
+text. The entries carry ids and part names only, so the item values stay in private storage as the client layer rule
+says. An item page shows "Added in build" and its changes only when it may show the item's tooltip (3 installs or the
+item name rule), only from live builds and sections not marked as spoilers, and never "Added in" for an item already
+present in the first build compared, since the files do not say when it arrived. When the item tables skip a different
+number of encrypted blocks than the build before, nothing is listed for that build: an old item could read as new.
+
 **Blizzard's own posts.** The "what changed" page at `/changes` lists posts by Blizzard staff on
 the WoW forum and by the official World of Warcraft account on Bluesky, and the game builds
 Blizzard's version service reports.
@@ -1076,7 +1087,7 @@ data, not game data and not an observation.
 ## Comments
 
 *Decided 2026-11-25 by Carlos.* Where the site offers them (off until `EVERLOOT_COMMENTS=1`), a signed-in player
-can comment at the bottom of an item, quest, NPC, spell, zone or instance page. A comment is the player's own words,
+can comment at the bottom of an item, quest, NPC, spell, zone, instance or boss page. A comment is the player's own words,
 not game data and not an observation.
 
 - **Who can post.** Any signed-in Everloot account with a profile handle. A comment names its author by the handle
@@ -1104,7 +1115,7 @@ not game data and not an observation.
 ## Screenshots
 
 *Decided 2026-11-25 by Carlos.* Where the site offers them (off until `EVERLOOT_SCREENSHOTS=1`), a signed-in player can
-upload screenshots for an item, quest, NPC, spell, zone or instance page, in a gallery above the comments. A screenshot
+upload screenshots for an item, quest, NPC, spell, zone, instance or boss page, in a gallery above the comments. A screenshot
 is the player's own picture of the game, not game data and not an observation.
 
 - **Who can upload.** Any signed-in Everloot account with a profile handle. The gallery credits the handle the

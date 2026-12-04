@@ -69,7 +69,11 @@ export async function loadRosterProgression(members: readonly ProgressionMember[
 
 export async function loadGuildProgression(members: readonly ProgressionMember[]) {
   const [{ catalogue, links }, roster] = await Promise.all([catalogueData(), rosterHistories(members)]);
-  return { instances: guildProgression(catalogue, roster), score: guildProgressionScore(catalogue, roster), links };
+  const eligible = new Set(catalogue.filter((row) => row.typeKnown && !row.unconfirmed && row.availability === "open" && row.group !== "World bosses")
+    .flatMap((row) => row.bosses.map((boss) => `${row.id}/${boss.id}`)));
+  const memberKills = new Map(roster.map(({ member, kills }) => [member.characterSlug, new Set((kills ?? [])
+    .map((kill) => `${kill.instanceMapId}/${kill.encounterId}`).filter((kill) => eligible.has(kill))).size]));
+  return { instances: guildProgression(catalogue, roster), score: guildProgressionScore(catalogue, roster), links, memberKills };
 }
 
 export interface GuildProgressionRank { region: string; slug: string; name: string; score: number }

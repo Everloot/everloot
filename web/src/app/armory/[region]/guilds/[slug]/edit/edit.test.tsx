@@ -23,16 +23,20 @@ test("edit page is noindex and explains signed-out and unlinked states", async (
   expect(renderToStaticMarkup(await Page(props))).toContain("Sign in to claim or edit");
   holder.user = "outsider";
   const html = renderToStaticMarkup(await Page(props));
-  expect(html).toContain("Only a linked Guild Master"); expect(html).toContain("Banners come from");
+  expect(html).toContain("Only a linked Guild Master"); expect(html).not.toContain("Save banner");
 });
 test("owner form appears after claim; rank change pauses editing", async () => {
   const { default: Page } = await import("./page");
   expect(renderToStaticMarkup(await Page(props))).toContain("Claim this guild");
   await holder.store!.write("claim", "owner", "us", "star-watch");
-  expect(renderToStaticMarkup(await Page(props))).toContain("Save guild");
+  const claimed = renderToStaticMarkup(await Page(props));
+  expect(claimed).toContain("Save guild");
+  expect(claimed).toContain("Save banner");
+  expect(claimed).toContain('<option value="guild-colors" selected="">Guild colors</option>');
   holder.rank = 1;
   expect(renderToStaticMarkup(await Page(props))).toContain("no longer linked at rank 0");
   expect(renderToStaticMarkup(await Page(props))).not.toContain("Save guild");
+  expect(renderToStaticMarkup(await Page(props))).not.toContain("Save banner");
 });
 test("server action derives the user from the session, validates, saves and rejects a stale owner", async () => {
   const { changeGuild } = await import("./actions");
@@ -42,6 +46,9 @@ test("server action derives the user from the session, validates, saves and reje
   for (const [k, v] of Object.entries({ action: "save", user_id: "outsider", bio: "Our guild", raidDays: "Tuesday", discord: "https://discord.gg/example", website: "https://example.org", lookingFor: "Healers", recruiting: "on", classes: "PRIEST" })) form.set(k, v);
   await expect(changeGuild("us", "star-watch", form)).rejects.toThrow("result=saved");
   expect((await holder.store!.profile("us", "star-watch"))?.updated_by).toBe("owner");
+  const banner = new FormData(); banner.set("action", "banner"); banner.set("banner", "scarlet-monastery");
+  await expect(changeGuild("us", "star-watch", banner)).rejects.toThrow("result=saved");
+  expect((await holder.store!.profile("us", "star-watch"))?.banner_preset).toBe("scarlet-monastery");
   form.set("website", "javascript:alert(1)");
   await expect(changeGuild("us", "star-watch", form)).rejects.toThrow("result=invalid");
   form.set("website", "https://example.org"); holder.rank = 2;

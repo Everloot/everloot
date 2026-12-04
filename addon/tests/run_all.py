@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 TESTS = [
-    "disenchant_contract.py",
+    "disenchant_contract.py", "disenchant_review_contract.py",
     "event_identity.py", "collection_contract.py", "map_positions_contract.py", "loot_types_contract.py",
     "item_facts_contract.py", "auction_contract.py", "auction_fallback_contract.py", "gold_contract.py",
     "ask_contract.py", "recipes_contract.py", "crafting_plan_contract.py", "addons_contract.py", "mapbounds_contract.py", "market_contract.py",
@@ -22,7 +22,7 @@ TESTS = [
     "inventory_contract.py", "roster_contract.py", "ledger_contract.py", "view_gold_contract.py", "view_collection_contract.py", "collection_tree_contract.py",
     "view_professions_contract.py", "profession_leveling_contract.py", "cooldowns_contract.py", "native_crafting_contract.py", "crafting_contract.py", "crafting_history_contract.py", "crafting_sources_contract.py", "crafting_integration_contract.py", "event_isolation_contract.py", "repeat_events_contract.py",
     "instances_contract.py", "commands_contract.py", "retired_kinds_contract.py", "where_contract.py", "tooltip_history_contract.py", "shopping_contract.py",
-    "sellcheck_contract.py", "flight_contract.py", "wealth_contract.py",
+    "sellcheck_contract.py", "flight_contract.py", "wealth_contract.py", "target_range_contract.py",
 ]
 # Run by the workflows' own step; scripts/test_alpha_release.py checks that step names them.
 PLANNER = ["raid_plan_contract.py", "planner_contract.py"]

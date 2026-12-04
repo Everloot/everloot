@@ -41,7 +41,7 @@ priceStatus = 'ready'
 priceDate = '2026-10-30'
 C_Item = { GetItemNameByID = function(id) return ({ 'Raw Brilliant Smallfish', 'Thorium Bar', 'Arcane Crystal' })[id] end }
 GameTooltip = { lines = {} }
-function GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
+function GameTooltip:SetOwner(owner, anchor) self.owner, self.anchor, self.lines = owner, anchor, {} end
 function GameTooltip:IsOwned(owner) return self.owner == owner end
 function GameTooltip:AddLine(text) table.insert(self.lines, text) end
 function GameTooltip:Show() self.shown = true end
@@ -316,7 +316,18 @@ drain()
 assert(#box.inits == 1 and #box.releases == 1, 'one set of ScrollBox callbacks')
 assert(#frames() == 2, 'one docked list and one notice, however often the window opens: ' .. #frames())
 local p, notice = N.Frames()
+local listButton
+for _, f in ipairs(created) do
+  if f.parent == ProfessionsFrame and rawget(f, 'text') == 'Profit' then listButton = f end
+end
+assert(listButton and listButton.shown and not p.shown, 'the drawer starts closed with a visible Profit button')
+function p:SetHeight(value) self.height = value end
+listButton.scripts.OnClick(listButton, 'LeftButton')
 assert(p.shown and not notice.shown and p.title.text:find('Everloot', 1, true), 'the docked list says it is Everloot')
+assert(EverlootDB.nativeProfitListOpen and p.height < 200 and not p.sort.shown, 'a short list fits its rows with options folded')
+p.options.scripts.OnClick()
+assert(p.sort.shown and p.height < 240, 'options can be opened inline')
+p.options.scripts.OnClick()
 
 -- Profit order; the favourite copy once; a recipe in a collapsed category still listed; unknown profit last.
 assert(listed(p) == '7751,7752,17187,9001', listed(p))
@@ -489,6 +500,38 @@ ProfessionsFrame.rightProfessionTabs = { {
 } }
 Everloot.RefreshNativeCrafting()
 assert(p.shown and p.point[1] == 'TOPLEFT' and p.point[4] >= 52, 'right dock starts beyond the native tabs')
+local rightBlocked = true
+AuctionHouseFrame = {
+  IsVisible = function() return rightBlocked end,
+  GetLeft = function() return 950 end, GetRight = function() return 1260 end,
+  GetTop = function() return 880 end, GetBottom = function() return 320 end,
+}
+local visibleRow = rowOf(p, 7751)
+visibleRow.GetRight = function() return 1850 end
+visibleRow.scripts.OnEnter(visibleRow)
+assert(GameTooltip.anchor == 'ANCHOR_LEFT', 'right-edge recipe tooltips open inward')
+fireNative('AUCTION_HOUSE_SHOW')
+drain()
+assert(p.shown and p.point[1] == 'TOPRIGHT', 'opening the auction house moves the drawer to a free dock')
+ProfessionsFrame.GetLeft = function() return 140 end
+Everloot.RefreshNativeCrafting()
+assert(not p.shown and EverlootDB.nativeProfitListOpen and N.TagOf(r1).shown,
+  'a crowded auction layout temporarily collapses the drawer without changing its preference')
+rightBlocked = false
+fireNative('AUCTION_HOUSE_CLOSED')
+drain()
+assert(p.shown and p.point[1] == 'TOPLEFT', 'closing the auction house restores the preferred dock')
+ProfessionsFrame.GetLeft = function() return 320 end
+EverlootDB.nativeProfitListPosition = { x = 1000, y = -210 }
+rightBlocked = true
+fireNative('AUCTION_HOUSE_SHOW')
+drain()
+assert(p.point[2] == ProfessionsFrame and p.point[1] == 'TOPRIGHT', 'a custom position yields to the auction house')
+rightBlocked = false
+fireNative('AUCTION_HOUSE_CLOSED')
+drain()
+assert(p.point[2] == UIParent and p.point[4] == 1000, 'the custom position returns after auctions close')
+EverlootDB.nativeProfitListPosition = nil
 ObjectiveTrackerFrame = {
   IsVisible = function() return true end,
   GetLeft = function() return 950 end, GetRight = function() return 1250 end,
@@ -499,10 +542,6 @@ assert(p.shown and p.point[1] == 'TOPRIGHT', 'the list avoids the quest tracker'
 ProfessionsFrame.GetLeft = function() return 140 end
 Everloot.RefreshNativeCrafting()
 assert(not p.shown and N.TagOf(r1).shown, 'tight layout keeps tags and hides the list')
-local listButton
-for _, f in ipairs(created) do
-  if f.parent == ProfessionsFrame and rawget(f, 'text') == 'Profit list' then listButton = f end
-end
 assert(listButton and listButton.shown, 'the list remains available on demand')
 listButton.scripts.OnClick(listButton, 'LeftButton')
 assert(p.shown and p.point[1] == 'CENTER' and p.point[2] == UIParent)
