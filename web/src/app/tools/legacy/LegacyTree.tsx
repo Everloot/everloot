@@ -45,7 +45,7 @@ export default function LegacyTree({ tree, art, planner, purchases, onChange }: 
   const positions = new Map(tiles.map((tile) => [tile.node.id, tile]));
   const active = positions.get(selected ?? -1) ?? tiles[0];
   const name = treeName(tree);
-  const firstColumn = axis(tree.nodes, "x")[0];
+  const firstColumn = columns[0];
   const tileId = (nodeId: number) => `${titleId}-perk-${nodeId}`;
   const next = active && planner.next(purchases, active.node, active.entry?.id);
   const remaining = active?.bought.length ? planner.remove(purchases, active.node.id) : null;
@@ -104,7 +104,7 @@ export default function LegacyTree({ tree, art, planner, purchases, onChange }: 
                 !tree.gates.some((gate) => gate.guards.includes(node.id));
               const isActive = active.node.id === node.id;
               return (
-                <div key={node.id} className="relative flex min-h-28 px-2 py-3" style={{ gridColumn: x + 1, gridRow: y + 1 }}>
+                <div key={node.id} className="relative flex min-h-28 px-3 py-3" style={{ gridColumn: x + 1, gridRow: y + 1 }}>
                   <button type="button" id={tileId(node.id)} aria-label={perk} aria-describedby={startsTree ? `${rankId} ${startId}` : rankId}
                     aria-controls={detailId} aria-pressed={isActive} tabIndex={isActive ? 0 : -1}
                     onFocus={() => select(node.id)} onClick={() => select(node.id)} onKeyDown={(event) => handleTileKey(event, tile)}
