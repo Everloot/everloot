@@ -193,6 +193,8 @@ for case in main:
             assert actual.count("inventoryCapture") == 1
             # The disenchant display switch is independent of pull recording too.
             assert actual.count("tooltipDisenchant") == 1
+            # And the paid-against-lowest-now tooltip line.
+            assert actual.count("tooltipPaidNow") == 1
             # And the Deals page in the auction tab.
             assert actual.count("deals") == 1
             # So is the vendor check in the auction house's Sell tab.
@@ -201,7 +203,7 @@ for case in main:
             assert actual.count("flight") == 1
             # So is the per-character profit display in the profession window.
             assert actual.count("nativeCrafting") == 1
-            actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "tooltipDisenchant", "deals", "sellCheck", "flight",
+            actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
                                                            "nativeCrafting"}]
         if part == "printed":
             # The feature chooser adds /everloot setup to the command list for every install, independently of pull

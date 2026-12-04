@@ -27,6 +27,8 @@ import {
 } from "./assets/banners.js";
 import { buildItemSet, shardRecords, ITEM_SHARD_SIZE } from "./assets/items.js";
 import { mayShowSpellName } from "./game-name-rule.js";
+import type { Entry } from "./legacy-perks/catalog.js";
+import { LEGACY_EFFECTS_SCHEMA, LegacyEffectsFile } from "./legacy-perks/effects-file.js";
 import { overlayProblem, planMapArt, stitchPlan } from "./assets/map-art.js";
 import { rankBasePoints, rankFacts, type CurvePointRow, type EffectPointsRow } from "./assets/talent-ranks.js";
 import { resolveTooltip, type EffectFacts, type SpellFacts } from "./assets/tooltip.js";
@@ -283,6 +285,8 @@ export interface AssetRun {
   manifest: AssetManifest;
   checksums: AssetChecksums;
   items: ItemIndex | null;
+  /** Legacy tooltip text for separate staging to the private bucket. */
+  legacyEffects: LegacyEffectsFile | null;
   /** Plain-language lines for the console. */
   notes: string[];
 }
@@ -293,7 +297,12 @@ interface Fetched { status: "ok" | "encrypted" | "absent" | "failed"; buffer?: B
  * What to extract beyond the talent catalog: the raid buff list's spell ids and the spells the client layer's
  * relations point at (for their icons), and an item allowlist (all items when absent).
  */
-export interface AssetScope { buffSpells?: number[]; relationSpells?: number[]; items?: ReadonlySet<number> }
+export interface AssetScope {
+  buffSpells?: number[];
+  relationSpells?: number[];
+  items?: ReadonlySet<number>;
+  legacyEntries?: readonly Pick<Entry, "definitionId" | "spellId" | "maxRanks">[];
+}
 
 /** Reads the tables from a snapshot file, then builds the assets. */
 export async function buildClientAssets(opts: { snapshotPath: string; outDir: string; source: TableSource; convert?: Converter } & AssetScope): Promise<AssetRun> {
@@ -307,7 +316,7 @@ export async function buildClientAssets(opts: { snapshotPath: string; outDir: st
     return cache.get(table);
   });
   const build: BuildStamp = { product: meta.product, buildId: meta.buildId, version: meta.version, buildConfig: meta.buildConfig, definitions: meta.definitions, extractedAt: meta.extractedAt };
-  return buildAssetsFromTables({ get, build, outDir: opts.outDir, source: opts.source, convert: opts.convert, buffSpells: opts.buffSpells, relationSpells: opts.relationSpells, items: opts.items });
+  return buildAssetsFromTables({ ...opts, get, build });
 }
 
 export async function buildAssetsFromTables(opts: { get: TableReader; build: BuildStamp; outDir: string; source: TableSource; convert?: Converter } & AssetScope): Promise<AssetRun> {
@@ -402,6 +411,17 @@ export async function buildAssetsFromTables(opts: { get: TableReader; build: Bui
     const id = num(r.CurveID);
     curvePoints.set(id, [...(curvePoints.get(id) ?? []), { CurveID: id, OrderIndex: num(r.OrderIndex), Pos: [pos[0], pos[1]] }]);
   }
+  // Curves apply to the definition's actual spell and only at recorded ranks.
+  const rankDescriptions = (definitionId: number, shown: number, count: number, raw: string, self: SpellFacts) => {
+    const points = effectPoints.get(definitionId);
+    if (!points?.length || shown !== num(definitions.get(definitionId)?.SpellID) || !count) return undefined;
+    const ranks = Array.from({ length: count }, (_, i) => rankBasePoints(points, curvePoints, i + 1));
+    if (ranks.some((p) => p === null)) return undefined;
+    return ranks.map((p) => {
+      const at = rankFacts(self, p!);
+      return resolveTooltip(raw, at, (id) => id === shown ? at : factsFor(id));
+    });
+  };
   // The most ranks any node gives a definition.
   const maxRanksOf = new Map<number, number>();
   for (const c of catalogs) for (const tree of c.trees) for (const node of tree.nodes) for (const entry of node.entries) {
@@ -430,17 +450,10 @@ export async function buildAssetsFromTables(opts: { get: TableReader; build: Bui
           const attrs = misc.get(shown)?.Attributes;
           const word = Array.isArray(attrs) ? num(attrs[0]) : null;
           spells[key] = { spellId: entry.spellId, name: entry.name, icon: null, passive: word === null ? null : (word & ATTR_PASSIVE) !== 0, description };
-          // The text at each rank, where every rank's amounts are on the curves. The curves set the effects of the
-          // definition's spell; a shown spell that is another one keeps its stored text.
-          const points = effectPoints.get(entry.definitionId);
-          if (points?.length && raw) {
-            const spellId = num(def?.SpellID);
-            const perRank = Array.from({ length: maxRanksOf.get(entry.definitionId) ?? 0 }, (_, i) => rankBasePoints(points, curvePoints, i + 1));
-            if (shown === spellId && perRank.length && perRank.every((p) => p !== null)) {
-              spells[key].ranks = perRank.map((p) => {
-                const at = rankFacts(self, p!);
-                return resolveTooltip(raw, at, (id) => (id === spellId ? at : factsFor(id)));
-              });
+          if (raw && effectPoints.has(entry.definitionId)) {
+            const ranks = rankDescriptions(entry.definitionId, shown, maxRanksOf.get(entry.definitionId) ?? 0, raw, self);
+            if (ranks) {
+              spells[key].ranks = ranks;
               talentRanks += 1;
             } else talentRanksUnknown += 1;
           }
@@ -449,6 +462,22 @@ export async function buildAssetsFromTables(opts: { get: TableReader; build: Bui
       }
     }
   }
+
+  const legacySpells: LegacyEffectsFile["spells"] = {};
+  for (const { definitionId, spellId, maxRanks } of opts.legacyEntries ?? []) {
+    const def = definitions.get(definitionId);
+    const shown = num(def?.VisibleSpellID) || spellId;
+    const raw = text(spellRows.get(shown)?.Description_lang);
+    if (!raw?.trim()) continue;
+    const self = factsFor(shown) ?? { effects: [], durationMs: null };
+    const description = resolveTooltip(raw, self, factsFor);
+    if (!description.text.trim()) continue;
+    const ranks = rankDescriptions(definitionId, shown, maxRanks ?? 0, raw, self);
+    legacySpells[definitionId] = { spellId, description, ranks };
+  }
+  const legacyEffects = opts.legacyEntries
+    ? LegacyEffectsFile.parse({ schema: LEGACY_EFFECTS_SCHEMA, build, spells: legacySpells })
+    : null;
 
   const failures = new Set<string>();
   const stats = { iconsExtracted: 0, iconsEncrypted: 0, iconsAbsent: 0, iconsFailed: 0, framesExtracted: 0, framesEncrypted: 0, framesAbsent: 0, framesFailed: 0 };
@@ -852,5 +881,5 @@ export async function buildAssetsFromTables(opts: { get: TableReader; build: Bui
     `map legend icons: ${c.poiExtracted} of ${Object.keys(POI_ELEMENTS).length} categories (${Object.entries(poi).map(([k, p]) => `${k}: ${p.element}`).join(", ") || "none"})`,
     logo ? `logo: ${logo.element}, atlas file ${logo.fileDataId}, ${logo.width} x ${logo.height}` : "logo: none in this build's files (no stand-in is used)",
   ];
-  return { dir, privateDir: items ? privateDir : null, manifest, checksums: sums, items, notes };
+  return { dir, privateDir: items ? privateDir : null, manifest, checksums: sums, items, legacyEffects, notes };
 }

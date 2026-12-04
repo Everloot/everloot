@@ -71,8 +71,7 @@ test("search precedes the five category tiles and story cards", async () => {
   expect(html).toContain('href="/lore/519874-lordaeron"');
   expect(html).not.toContain("Another sentence.");
   expect(html.indexOf('name="q"')).toBeLessThan(html.indexOf('id="browse-categories"'));
-  expect(html).toContain("lg:grid-cols-5");
-  expect(html).toContain("sm:grid-cols-3");
+  expect(html).toMatch(/aria-labelledby="browse-categories"[^]*?<ul class="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5"/);
   for (const [name, href] of [
     ["Factions", "/lore/254870-faction"], ["Races", "/lore/394728-race"],
     ["Places", "/lore/zones"], ["Characters", "/lore/npcs"], ["Events", "/lore/10897-timeline"],
@@ -117,9 +116,9 @@ test("the landing offers a start-here path with short descriptions and a link to
   expect(html).toContain('id="zones"');
   expect(html).toContain('href="/lore/zones"');
   const zones = html.slice(html.indexOf('id="zones"'), html.indexOf("</p>", html.indexOf('id="zones"')));
-  expect(zones).toContain(">3</span> zone pages");
+  expect(zones).toContain(">3</span> zones");
   expect(zones).toContain('href="/lore/zones"');
-  expect(html).not.toContain("All zone pages");
+  expect(zones).toContain('All <span class="font-mono">28</span> zones and locations');
   expect(html).not.toMatch(/href="\/lore\/(?:20[0-4]|100)-/);
 });
 

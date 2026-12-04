@@ -352,6 +352,26 @@ export async function typeCounts(): Promise<Record<string, number> | null | Unav
 }
 
 const LORE_SQL = `kind = 'lore_page' AND source_id IN (${SOURCE_MARKS})`;
+const BROWSE_TYPE_SQL = `${LORE_SQL} AND json_extract(data, '$.type') = ?`;
+const BROWSE_COUNTS = new WeakMap<object, Map<LoreType, number>>();
+
+/** Total for an unfiltered browse list, cached for the opened release. */
+export async function browseCount(type: LoreType): Promise<number | Unavailable> {
+  const release = await getRelease();
+  if (!release) return UNAVAILABLE;
+  let counts = BROWSE_COUNTS.get(release.db);
+  if (!counts) {
+    counts = new Map();
+    BROWSE_COUNTS.set(release.db, counts);
+  }
+  const known = counts.get(type);
+  if (known !== undefined) return known;
+  const row = (await release.db.get<{ n: number }>(
+    `SELECT count(*) AS n FROM entities WHERE ${BROWSE_TYPE_SQL}`, ...PUBLISHABLE, type,
+  ))!;
+  counts.set(type, row.n);
+  return row.n;
+}
 
 /** Deepest browse page served (50 rows each); beyond it the answer is "no more results", never a 64-bit OFFSET. */
 export const BROWSE_MAX_PAGE = 200;
@@ -381,7 +401,7 @@ export async function browse(
   if (!release) return UNAVAILABLE;
   const p = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1;
   if (p > BROWSE_MAX_PAGE) return { rows: [], hasNext: false };
-  const conds = [LORE_SQL, "json_extract(data, '$.type') = ?"];
+  const conds = [BROWSE_TYPE_SQL];
   const params: unknown[] = [...PUBLISHABLE, type];
   const l = letterClause(letter);
   conds.push(l.sql);
