@@ -343,6 +343,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: dungeon and raid bosses show their loot. Once 3 installs loot a boss's creature within two minutes of their kill, the boss and instance pages show that creature's loot, and the creature's NPC page links back to the boss.
 
 ### Changed
+- Site: The Legacy perk planner shows each perk's effect text and updates amounts as you plan ranks.
 - Site: Changes groups posts by day, gives game builds compact rows, and puts the latest build, weekly hotfix count, and feed links in a sidebar.
 - Site: Plan Legacy perks in three connected trees and track the estimated point budget as you add ranks.
 - Site: the lore archive opens with search beside loading-screen art, five category tiles, and three stories. Starter pages have short descriptions, and the zone count links to the full index.
