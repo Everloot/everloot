@@ -238,16 +238,32 @@ test("ranking rows carry the region chip, and each side-by-side column its regio
   expect(await html(pages.board("item-level"))).toMatch(/id="board-us"[^>]*><span data-region="us"[^>]*>US<\/span>Item level/);
 });
 
-test("the summary strip and class bar come first, then the top five, the roster, progression and the full charts", async () => {
+test("the compact summary and featured players lead into the roster, with dated charts and tables below", async () => {
   const result = await html(pages.guild("eu", "ember-wardens"));
   const at = (s: string) => { expect(result).toContain(s); return result.indexOf(s); };
   expect(at("data-guild-header")).toBeLessThan(at("data-guild-summary"));
-  expect(at("data-guild-summary")).toBeLessThan(at("data-class-bar"));
-  expect(at("data-class-bar")).toBeLessThan(at('aria-labelledby="guild-top"'));
+  expect(at("data-guild-summary")).toBeLessThan(at('aria-labelledby="guild-top"'));
   expect(at('aria-labelledby="guild-top"')).toBeLessThan(at('aria-labelledby="armory-roster"'));
   expect(at('aria-labelledby="armory-roster"')).toBeLessThan(at("data-guild-progression-hook"));
   expect(at("data-guild-progression-hook")).toBeLessThan(at('aria-labelledby="armory-summary"'));
   expect(at('aria-labelledby="armory-summary"')).toBeLessThan(at('data-population="classes"'));
+  expect(result).toContain("View as table");
+  expect(result).toContain("Roster read Nov 9, 2026");
+});
+
+test("a 991-member roster paginates and keeps the full roster in its stats", async () => {
+  const rosterRows = Array.from({ length: 991 }, (_, i) => ({
+    characterSlug: `roster-member-${i}`, name: `Roster ${String(i).padStart(3, "0")}`, surname: "Member",
+    level: i < 17 ? 60 : 25, classId: i === 990 ? null : 3, raceId: 1, rank: 3,
+  }));
+  mem.putGuild(armoryGuild({ memberCount: rosterRows.length }), rosterRows);
+  const out = await html(pages.guild("eu", "ember-wardens"));
+  expect(rosterTable(out)).toContain("Roster 000 Member");
+  expect(rosterTable(out)).not.toContain("Roster 990 Member");
+  expect(out).toContain("991 roster characters");
+  expect(out).toMatch(/Level 60 when the roster was read<\/dt><dd[^>]*>17<\/dd>/);
+  expect(out).toContain("1 (0.1%)");
+  expect(out).not.toContain('aria-labelledby="guild-top"');
 });
 
 test("the summary strip drops the region the header already gives; the class bar names each class with its count", async () => {
@@ -256,17 +272,20 @@ test("the summary strip drops the region the header already gives; the class bar
   expect(strip).not.toContain(">Region<");
   expect(strip).toMatch(/On the roster<\/dt><dd[^>]*>3<\/dd>/);
   expect(strip).toContain('53.7 <span class="whitespace-nowrap">(2 read)</span>');
-  const bar = strip.slice(strip.indexOf("data-class-bar"));
+  expect(strip).not.toContain("data-class-bar");
+  const bar = out.slice(out.indexOf("data-class-bar"));
   expect(bar).toContain('aria-label="Class mix: Hunter 2, Warrior 1"');
   expect(bar).toContain("bg-class-hunter");
   expect(bar).toMatch(/width:66\.7%/);
 });
 
-test("the top five by item level link to the members, highest first, and leave out members not read", async () => {
+test("featured gear links to the three highest members and leaves out hidden members", async () => {
   mem.putCharacter(armoryCharacter({ slug: "brannoc-tide", name: "Brannoc", surname: "Tide", class: "Hunter", classId: 3, level: 41, itemLevel: 61, fetchedAt: "2026-11-09T11:30:00.000Z" }));
   const out = await html(pages.guild("eu", "ember-wardens"));
   const top = out.slice(out.indexOf('aria-labelledby="guild-top"'), out.indexOf('aria-labelledby="armory-roster"'));
-  expect(top).toContain("Top item levels");
+  expect(top).toContain("Featured members");
+  expect(top).toContain("Lifetime honorable kills");
+  expect(top).toContain("#1 tied");
   const order = ["/armory/eu/brannoc-tide", "/armory/eu/velkara-duskmantle", "/armory/eu/torvin-ashbrook"].map((h) => top.indexOf(`href="${h}"`));
   expect(order.every((i) => i >= 0)).toBe(true);
   expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -277,7 +296,7 @@ test("the top five by item level link to the members, highest first, and leave o
 
 test("each class in the class bar links to the roster filtered to that class", async () => {
   const out = await html(pages.guild("eu", "ember-wardens"));
-  const bar = out.slice(out.indexOf("data-class-bar"), out.indexOf('aria-labelledby="guild-top"'));
+  const bar = out.slice(out.indexOf("data-class-bar"));
   // QA round 16: the link lands on the roster, so the filtered rows are in view.
   expect(bar).toMatch(/<a href="\/armory\/eu\/guilds\/ember-wardens\?class=hunter#armory-roster"[^>]*>(?:<[^>]*>)*Hunter(?:<[^>]*>)*\s*(?:<!-- -->)?(?:<[^>]*>)*2</);
   expect(bar).toContain('href="/armory/eu/guilds/ember-wardens?class=warrior#armory-roster"');
@@ -291,10 +310,10 @@ test("each class in the class bar links to the roster filtered to that class", a
 test("the top item levels say the spread of the item levels read, lowest to highest", async () => {
   const out = await html(pages.guild("eu", "ember-wardens"));
   const top = out.slice(out.indexOf('aria-labelledby="guild-top"'), out.indexOf('aria-labelledby="armory-roster"'));
-  expect(top).toMatch(/data-item-level-spread[^>]*>Spread among the 2 read: (?:<!-- -->)?<span[^>]*>50<\/span>(?:<!-- -->)? to (?:<!-- -->)?<span[^>]*>57\.41<\/span>/);
+  expect(top).toMatch(/data-item-level-spread[^>]*>\s*Spread among the 2 read: (?:<!-- -->)?<span[^>]*>50<\/span>(?:<!-- -->)? to (?:<!-- -->)?<span[^>]*>57\.41<\/span>/);
 });
 
-test("no top five when no member has an item level read", async () => {
+test("featured members stays hidden when no member has an eligible score", async () => {
   mem.putGuild(armoryGuild({ slug: "wardens", name: "Wardens" }), [{ characterSlug: "nobody-read", name: "Nobody", surname: "Read", level: 20, classId: 1, raceId: 1, rank: 0 }]);
   const out = await html(pages.guild("eu", "wardens"));
   expect(out).not.toContain('aria-labelledby="guild-top"');
@@ -312,7 +331,7 @@ test("the roster names rank 0 Guild Master and the others Rank n", async () => {
 describe("the guild activity strip", () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-12T11:00:00Z") }); });
   afterEach(() => { vi.useRealTimers(); });
-  const strip = (out: string) => out.slice(out.indexOf("data-guild-activity"), out.indexOf('aria-labelledby="guild-top"'));
+  const strip = (out: string) => out.slice(out.indexOf("data-guild-activity"));
 
   test("counts members by last login (7 days, 30 days, longer, unknown), each count a link to the filtered roster", async () => {
     mem.putCharacter(armoryCharacter({ slug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", class: "Warrior", classId: 1, level: 44, itemLevel: 50, lastLogin: "2026-10-25T10:00:00.000Z" }));
@@ -493,11 +512,11 @@ describe("the guild home", () => {
     for (const sort of ["level", "item-level", "last-login"]) expect(out).toContain(`href="/armory/eu/guilds/ember-wardens?class=hunter&amp;sort=${sort}&amp;dir=desc"`);
   });
 
-  test("a level spread strip sits above the roster, each band linking to the roster filtered to it", async () => {
+  test("a level spread strip sits in stats below the roster, each band linking to the roster filtered to it", async () => {
     const out = await html(pages.guild("eu", "ember-wardens"));
-    const strip = out.slice(out.indexOf("data-guild-levels"), out.indexOf('aria-labelledby="armory-roster"'));
+    const strip = out.slice(out.indexOf("data-guild-levels"), out.indexOf('data-tab-panel="guild-class-mix"'));
     expect(out.indexOf("data-guild-levels")).toBeGreaterThan(out.indexOf("data-guild-summary"));
-    expect(out.indexOf("data-guild-levels")).toBeLessThan(out.indexOf('aria-labelledby="armory-roster"'));
+    expect(out.indexOf("data-guild-levels")).toBeGreaterThan(out.indexOf('aria-labelledby="armory-roster"'));
     expect(strip).toContain('aria-label="Level spread: at 60 1, 40–49 2"');
     expect(strip).toMatch(/href="\/armory\/eu\/guilds\/ember-wardens\?level=60"[^>]*>(?:\s*<[^>]*>)*\s*1(?:\s*<[^>]*>)*\s*At 60/);
     expect(strip).toMatch(/href="\/armory\/eu\/guilds\/ember-wardens\?level=40-49"[^>]*>(?:\s*<[^>]*>)*\s*2(?:\s*<[^>]*>)*\s*40–49/);

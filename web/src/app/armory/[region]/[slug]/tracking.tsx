@@ -1,11 +1,11 @@
 import Link from "@/components/Link";
-import { Card, Disclosure } from "@/components/ui";
+import { Card, Disclosure, Tabs } from "@/components/ui";
 import { trackedDungeons, type CharacterProgress } from "@kb/progression";
 import type { ArmoryCharacter } from "@/lib/armory-store";
-import type { DungeonsAndRaidsData } from "@/lib/dungeon-clears";
+import type { DungeonsAndRaidsData, InstanceClear } from "@/lib/dungeon-clears";
 import { link } from "../../parts";
 
-const dungeonTotal = trackedDungeons().length;
+const dungeons = trackedDungeons();
 // Blizzard's Forever raid overview gives these first-tier names, sizes and boss totals.
 const OPENING_DAY = "2026-12-09";
 const OPENING_RAIDS = [
@@ -42,45 +42,103 @@ function OnyxiaAttunement({ character }: { character: ArmoryCharacter }) {
   </Disclosure>;
 }
 
-export function ProgressionSummary({ data, instances, now }: {
+function InstanceCard({ name, meta, thumbnail, bosses = [], row, history, href, unavailable }: {
+  name: string;
+  meta: string;
+  thumbnail?: string;
+  bosses?: CharacterProgress["bosses"];
+  row?: CharacterProgress;
+  history?: InstanceClear;
+  href?: string;
+  unavailable?: string;
+}) {
+  const killed = row?.killed ?? null;
+  return <li className="min-w-0 overflow-hidden rounded-control border border-line" data-armory-instance={name}>
+    <div className="bg-canvas">
+      {thumbnail && <div className="h-16 overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={thumbnail} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+      </div>}
+      <div className="px-2.5 py-2 text-fg">
+        <h3 className="text-sm font-semibold leading-tight [overflow-wrap:anywhere]">{name}</h3>
+        <p className="mt-1 text-meta text-fg-2">{meta}</p>
+      </div>
+    </div>
+    {(killed !== null || unavailable || bosses.length > 0) && <div className="space-y-1.5 px-2.5 py-1.5">
+      {unavailable && <p className="text-meta text-fg-2">{unavailable}</p>}
+      {row && killed !== null && row.total > 0 && <>
+        <p className="text-meta text-fg">
+          <span className="font-mono tabular-nums">{killed} / {row.total}</span> bosses defeated
+        </p>
+        <progress className="block h-1 w-full accent-accent" value={killed} max={row.total} aria-label={`${name} bosses defeated`} />
+      </>}
+      {bosses.length > 0 && <details>
+        <summary className="min-h-11 cursor-pointer py-3 text-meta text-fg">Boss checklist</summary>
+        <ul className="space-y-2 pb-2 text-meta text-fg-2">
+          {bosses.map((boss) => {
+            const clear = history?.bosses.find((b) => b.id === boss.id);
+            return <li key={boss.id}>
+              <span className="font-medium text-fg">{boss.name}</span>
+              {row && killed !== null && <span className="block">{row.defeated.includes(boss.id) ? "Defeated" : "No kill recorded"}</span>}
+              {clear?.kills != null && <span className="block">{clear.kills} {clear.kills === 1 ? "kill" : "kills"}</span>}
+              {clear?.firstKillDay && <span className="block">First <time dateTime={clear.firstKillDay}>{clear.firstKillDay}</time></span>}
+              {clear?.lastKillDay && clear.lastKillDay !== clear.firstKillDay && <span className="block">Latest <time dateTime={clear.lastKillDay}>{clear.lastKillDay}</time></span>}
+            </li>;
+          })}
+        </ul>
+        {href && <Link href={href} className={`inline-flex min-h-11 items-center text-meta ${link}`}>Instance details</Link>}
+      </details>}
+    </div>}
+  </li>;
+}
+
+export function ProgressionSummary({ data, instances, now, thumbnailFor, links = {} }: {
   data: DungeonsAndRaidsData;
   instances: readonly CharacterProgress[];
   now: Date;
+  thumbnailFor?: (mapId: number) => string | undefined;
+  links?: Readonly<Record<number, string>>;
 }) {
   const upcoming = now.toISOString().slice(0, 10) < OPENING_DAY;
   const raidRows = OPENING_RAIDS.map((raid) => {
     const row = instances.find((r) => r.group === "Raids" && ("id" in raid ? r.id === raid.id : r.name.replace(/^The /, "") === raid.name));
-    return { ...raid, row, counted: row?.total === raid.bosses };
+    const mapId = "id" in raid ? raid.id : row?.id;
+    return { ...raid, row, counted: row?.total === raid.bosses, thumbnail: mapId === undefined ? undefined : thumbnailFor?.(mapId) };
   });
   const completeCatalog = raidRows.every((raid) => raid.counted);
   const raidClears = !upcoming && data.synced && completeCatalog ? raidRows.filter((raid) => raid.row?.state === "cleared").length : null;
-  const counters = [
-    { label: "Dungeons cleared", cleared: data.summary?.cleared ?? null, total: data.summary?.total ?? dungeonTotal,
-      note: data.synced ? (data.summary ? "Tracked dungeons" : "Dungeon checklist unavailable") : "No public kill history" },
-    { label: "Current-tier raids cleared", cleared: raidClears, total: OPENING_RAIDS.length,
-      note: upcoming ? "Opens Dec 9" : !data.synced ? "No public kill history" : !completeCatalog ? "Some boss lists are unverified" : "Lifetime clears" },
-  ];
+  const dungeonRows = dungeons.map((dungeon) => ({
+    ...dungeon, row: instances.find((r) => r.id === dungeon.id), thumbnail: thumbnailFor?.(dungeon.id),
+  }));
+  const count = (cleared: number | null, total: number) => <span className="ml-1 font-mono tabular-nums">{cleared ?? "—"} / {total || "—"}</span>;
+  const history = (id: number) => data.instances.find((entry) => entry.id === id);
+  const dungeonNote = !data.synced ? "No public kill history" : data.summary ? "Tracked dungeons · Lifetime clears" : "Dungeon checklist unavailable";
+  const raidNote = upcoming ? "Opening tier · Opens Dec 9" : !data.synced ? "No public kill history" : !completeCatalog ? "Some boss lists are unverified" : "Opening tier · Lifetime clears";
   return <Card as="section" padding="custom" className="space-y-2 px-3 py-2.5 sm:px-4" aria-labelledby="armory-tracking" data-armory-progression-summary>
     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
       <h2 id="armory-tracking" className="text-base font-semibold text-fg">Progression</h2>
       <a href="#progress" className={`inline-flex min-h-11 items-center text-sm ${link}`}>Dungeon &amp; boss history</a>
     </div>
-    <dl className="grid grid-cols-2 gap-2">
-      {counters.map(({ label, cleared, total, note }) => <div key={label} className="min-w-0 rounded-control border border-line px-2 py-1.5">
-        <dt className="text-meta text-muted">{label}</dt>
-        <dd className="font-mono text-lg tabular-nums text-fg">
-          {cleared ?? "—"} / {total || "—"}
-          {cleared !== null && total > 0 && <progress aria-hidden="true" className="mb-1 block h-1 w-full accent-accent" value={cleared} max={total} />}
-          <span className="block font-sans text-meta text-fg-2">{note}</span>
-        </dd>
-      </div>)}
-    </dl>
-    <ul aria-label="Current raid tier" className="divide-y divide-line border-t border-line">
-      {raidRows.map(({ name, players, bosses, counted, row }) => <li key={name} className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 py-1 text-sm">
-        <span className="font-medium text-fg">{name} <span className="font-normal text-muted">· {players} players</span></span>
-        <span className="font-mono text-meta tabular-nums text-fg-2">{upcoming ? `${bosses} ${bosses === 1 ? "boss" : "bosses"}` : !counted ? "Boss list unverified" : row?.killed == null ? "No public kill history" : `${row.killed} / ${bosses} bosses`}</span>
-      </li>)}
-    </ul>
+    <Tabs label="Progression type" wrap tabs={[
+      { id: "progress-dungeons", label: <>Dungeons cleared {count(data.summary?.cleared ?? null, data.summary?.total ?? dungeons.length)}</>, panel: <div className="space-y-2">
+        <p className="text-meta text-fg-2">{dungeonNote}</p>
+        <ul aria-label="Tracked dungeons" className="grid grid-cols-2 items-start gap-2 md:grid-cols-3 xl:grid-cols-5">
+          {dungeonRows.map(({ id, name, bosses, thumbnail, row }) => <InstanceCard key={id} name={name} meta={`${bosses.length} tracked bosses`}
+            thumbnail={thumbnail} bosses={bosses} row={row} history={history(id)} href={links[id]} />)}
+        </ul>
+      </div> },
+      { id: "progress-raids", label: <>Current-tier raids cleared {count(raidClears, OPENING_RAIDS.length)}</>, panel: <div className="space-y-2">
+        <p className="text-meta text-fg-2">{raidNote}</p>
+        <ul aria-label="Current raid tier" className="grid grid-cols-2 items-start gap-2 sm:grid-cols-3">
+          {raidRows.map(({ name, players, bosses, counted, row, thumbnail }) => <InstanceCard key={name} name={name}
+            meta={`${players} players · ${bosses} ${bosses === 1 ? "boss" : "bosses"}`} thumbnail={thumbnail}
+            unavailable={!upcoming && !counted ? "Boss list unverified" : undefined}
+            row={!upcoming && counted ? row : undefined} bosses={!upcoming && counted ? row?.bosses : undefined}
+            history={row ? history(row.id) : undefined} href={row ? links[row.id] : undefined} />)}
+        </ul>
+      </div> },
+    ]} />
+    {[...dungeonRows, ...raidRows].some((r) => r.thumbnail) && <p className="text-meta text-muted">Loading art © Blizzard Entertainment</p>}
   </Card>;
 }
 
