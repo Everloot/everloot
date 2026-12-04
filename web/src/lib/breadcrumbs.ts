@@ -111,7 +111,7 @@ const PARENT: Record<string, string> = {
   "/classes/choose": "/classes",
   "/classes/group": "/classes",
   "/players/opt-out": "/players",
-  "/guilds/hide": "/guilds",
+  "/guilds/hide": "/rankings",
   "/armory/hide": "/armory",
   "/armory/submit": "/armory",
   "/lore/coverage": "/lore",

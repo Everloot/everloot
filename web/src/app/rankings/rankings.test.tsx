@@ -62,7 +62,7 @@ test("before the first full week: the start line, no table, no chart, not indexe
     expect(page).not.toContain("data-stacked-chart");
     expect(page).not.toContain("data-leaderboard");
   }
-  expect(await hubMetadata()).toMatchObject({ robots: { index: false } });
+  expect(await hubMetadata({})).toMatchObject({ robots: { index: false } });
   expect(await meta("classes")).toMatchObject({ robots: { index: false } });
 });
 
@@ -222,7 +222,7 @@ test("an unfiltered ranking with 10 ranked rows is indexable and carries an Item
   expect(m.robots).toBeUndefined();
   expect(m.alternates?.canonical).toBe("/rankings/races");
   expect(await ranking("races")).toContain('"@type":"ItemList"');
-  expect((await hubMetadata()).robots).toBeUndefined();
+  expect((await hubMetadata({})).robots).toBeUndefined();
 });
 
 test("an unknown ranking is a 404", async () => {

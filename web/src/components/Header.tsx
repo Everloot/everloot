@@ -36,17 +36,17 @@ export function navItems({ guilds = false, players = false, savedBuilds = false,
   const groups = toolGroups(guilds);
   const catalogue = (title: ToolGroup) => groups.find((g) => g.title === title)?.links ?? [];
   const lookup = catalogue("Lookup");
-  const people = lookup.filter((link) => !MARKET_HREFS.includes(link.href) && link.href !== "/rankings" && link.href !== "/guilds");
+  const people = lookup.filter((link) => !MARKET_HREFS.includes(link.href) && link.href !== "/rankings" && link.href !== "/rankings#guilds");
   return [
     // Players and Guilds also stand in the bar itself (owner, 11/25): the character and guild pages are what most
     // visitors look for. Community still lists them, so the phone menu keeps them in its Community group.
     ...(players ? [{ label: "Players", href: "/players" }] : []),
-    ...(guilds ? [{ label: "Guilds", href: "/guilds" }] : []),
+    ...(guilds ? [{ label: "Guilds", href: "/rankings#guilds" }] : []),
     {
       label: "Community",
       links: [
         ...(players ? [{ label: "Players", href: "/players" }] : []),
-        ...(guilds ? [{ label: "Guilds", href: "/guilds" }] : []),
+        ...(guilds ? [{ label: "Guilds", href: "/rankings#guilds" }] : []),
         { label: "Rankings", href: "/rankings" },
         ...people,
       ],
@@ -99,6 +99,8 @@ const isCurrent = (path: string, href: string) => path === href || path.startsWi
  *  (Blizzard's posts) are linked from Guides to be found, but are no guide: no item is marked on them. */
 function currentPlace(path: string): { label: string; href: string } | undefined {
   if (isCurrent(path, "/changes")) return undefined;
+  // The guild pages under /guilds belong to Guilds, whose home is a section of /rankings.
+  if (isCurrent(path, "/guilds")) path = "/rankings#guilds";
   let best: { label: string; href: string } | undefined;
   for (const item of navItems({ guilds: true, players: true, profiles: true, savedBuilds: true, reviewedGuides: true })) {
     if (item.label !== "Database" && isCurrent(path, "/database")) continue;

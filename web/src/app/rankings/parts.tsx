@@ -31,7 +31,7 @@ export const RANK_NOUN: Record<RankingSlug, RankNoun> = { classes: "Class", race
 export function RankingRail({ current, row = false }: { current?: string; row?: boolean }) {
   const col = row ? "" : "lg:block";
   const withGuilds = guildsOn()
-    ? RAIL_GROUPS.map((g, i) => (i === 0 ? { ...g, links: [...g.links, { label: "Guilds by progression", href: "/guilds" }] } : g))
+    ? RAIL_GROUPS.map((g, i) => (i === 0 ? { ...g, links: [...g.links, { label: "Guilds by progression", href: "/rankings#guilds" }] } : g))
     : RAIL_GROUPS;
   // With the armory on, its boards come first: characters ranked from Blizzard's API.
   const groups = armoryOn()

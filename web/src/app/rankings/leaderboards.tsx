@@ -3,14 +3,11 @@ import type { GuildProgressionRank } from "@/lib/progression";
 import Link from "@/components/Link";
 import { Card, DataTable, LinkTabs, SectionHeading, Tooltip, type Column } from "@/components/ui";
 import { ARMORY_BOARDS, ARMORY_REGIONS, armoryBoardHref, armoryGuildPath, boardRanks, GEAR_SCORE_HINT, metricValue, rankable, readAt, readLine, regionLabel, type ArmoryRegion, type BoardRank } from "@/lib/armory";
-import { guildDirectoryHref } from "@/lib/armory-guilds";
 import type { ArmoryBoardRow, ArmoryGuildRow } from "@/lib/armory-store";
-import { guildPath, LADDER_LINE, START_LINE, type RankedRow } from "@/lib/guilds";
-import { BOARD_TOP, type BoardTop, type GuildGear, type RaidProgress } from "@/lib/leaderboards";
+import { BOARD_TOP, type BoardTop, type GuildGear } from "@/lib/leaderboards";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { ArmoryCredit, newest, RegionChip, RegionRuleset } from "../armory/parts";
 import { BoardClass, BoardGuild, BoardMetric, BoardName, BoardValue, emptyBoardText, RankMark } from "../armory/board-parts";
-import { day, Progress } from "../guilds/parts";
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const number = (n: number) => n.toLocaleString("en-US");
@@ -113,24 +110,21 @@ const gearColumns = (ranks: Map<ArmoryGuildRow, BoardRank>): Column<ArmoryGuildR
   { key: "il", header: <Tooltip label="The average item level of the gear worn by the guild members the armory has read.">Avg item level</Tooltip>, numeric: true, cell: (g) => <GuildItemLevel guild={g} /> },
 ];
 
-const raidColumns = (ranks: Map<RankedRow, BoardRank>): Column<RankedRow>[] => [
-  { key: "guild", header: "Guild", cell: (r) => <span className="flex min-w-0 items-center gap-x-2"><RankMark rank={ranks.get(r)!} /><Link href={guildPath(r.realm, r.guildName)} className={`${link} font-medium`}>{r.guildName}</Link></span> },
-  { key: "realm", header: "Realm", cell: (r) => r.realm },
-  { key: "progress", header: "Progress", numeric: true, cell: (r) => <Progress killed={r.killed} bosses={r.bosses} className="justify-end" /> },
-  { key: "latest", header: "Latest kill", numeric: true, cell: (r) => (r.latestKillAt ? day(r.latestKillAt) : muted("Officers, no date")) },
-];
-
-/** Guilds by gear (the armory) and by raid progress (members' uploads), side by side; either may be off. */
-export function GuildBoards({ gear, raids, region, progression }: { gear: GuildGear | null; raids: RaidProgress | null; region: ArmoryRegion | null; progression?: GuildProgressionRank[] }) {
-  const note = [
-    gear && (gear.state === "ready" && gear.minRead !== undefined
-      ? `Gear is the average item level of the members the armory has read, for guilds with at least ${gear.minRead} members read.`
-      : "Gear is the average item level of the members the armory has read."),
-    raids && "Raid progress counts the bosses two members' installs report killed, in the newest raid; the ladder is by realm, so every region is in it.",
-  ].filter(Boolean).join(" ");
+/**
+ * The guild boards: gear (the armory) and progression (the linked-character rule, the only guild ladder); either may be
+ * off. The guilds section on the hub (guild-section.tsx) holds them under its heading and search.
+ */
+export function GuildBoards({ gear, progression }: { gear: GuildGear | null; progression?: GuildProgressionRank[] }) {
+  if (!gear && !progression?.length) return null;
   return (
-    <section aria-labelledby="guilds" className="space-y-3">
-      <SectionHeading id="guilds" note={note}>Guilds</SectionHeading>
+    <div className="space-y-2">
+      {gear && (
+        <p className="text-meta text-muted">
+          {gear.state === "ready" && gear.minRead !== undefined
+            ? `Gear is the average item level of the members the armory has read, for guilds with at least ${gear.minRead} members read.`
+            : "Gear is the average item level of the members the armory has read."}
+        </p>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         {gear && (
           <Card as="section" aria-labelledby="board-guild-gear" padding="none">
@@ -147,33 +141,13 @@ export function GuildBoards({ gear, raids, region, progression }: { gear: GuildG
                   meta={(g) => <span className="flex flex-wrap items-center gap-2"><span>{regionLabel(g.region)} · {number(g.membersRead)} read</span><GuildItemLevel guild={g} /></span>}
                   empty={<p className="px-4 py-3 text-cell text-fg-2">{gear.minRead === undefined ? "No guild with a member read here yet." : `No guild with ${gear.minRead} members read here yet.`}</p>}
                   toolbar={<h4 aria-hidden="true" className="px-4 pt-3 text-h2-sm text-fg">Gear</h4>}
-                  footer={<Link href={guildDirectoryHref({ region, sort: "item-level" })} className={link}>Every guild by average item level</Link>}
                 />
               )}
           </Card>
         )}
         <GuildProgressionBoard rows={progression} />
-        {raids && (
-          <Card as="section" aria-labelledby="board-raids" padding="none">
-            <h3 id="board-raids" className="sr-only">Guilds by raid progress</h3>
-            {raids.unreachable ? <div className="px-4">{unreachable}</div>
-              : raids.rows.length === 0 ? <p className="px-4 py-3 text-cell text-fg-2">{raids.open ? START_LINE : LADDER_LINE}</p>
-              : (
-                <DataTable
-                  dense
-                  caption={`${raids.instance ?? "Raid"} progress, top ${raids.rows.length}`}
-                  columns={raidColumns(ranksBy(raids.rows, (r) => r.ranks.world, (r) => r.ranks.world))}
-                  rows={raids.rows}
-                  rowKey={(r) => r.key}
-                  meta={(r) => [r.realm, `${r.killed}/${r.bosses}`, r.latestKillAt && day(r.latestKillAt)].filter(Boolean).join(" · ")}
-                  toolbar={<h4 aria-hidden="true" className="px-4 pt-3 text-h2-sm text-fg">Raid progress{raids.instance ? `: ${raids.instance}` : ""}</h4>}
-                  footer={<Link href="/guilds" className={link}>The whole ladder, every raid</Link>}
-                />
-              )}
-          </Card>
-        )}
       </div>
-    </section>
+    </div>
   );
 }
 

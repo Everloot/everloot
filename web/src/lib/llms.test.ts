@@ -138,12 +138,12 @@ test("both files name every database kind the hub lists, from the same list, and
 });
 
 test("the guild and player lookups are named only while their switches are on", () => {
-  expect(llmsTxt()).not.toContain("https://everloot.app/guilds)");
+  expect(llmsTxt()).not.toContain("https://everloot.app/rankings#guilds)");
   expect(llmsTxt()).not.toContain("https://everloot.app/players)");
   vi.stubEnv("EVERLOOT_GUILDS", "1");
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   try {
-    expect(llmsTxt()).toContain("- [Guilds](https://everloot.app/guilds): ");
+    expect(llmsTxt()).toContain("- [Guilds](https://everloot.app/rankings#guilds): ");
     expect(llmsTxt()).toContain("- [Find a player](https://everloot.app/players): ");
   } finally { vi.unstubAllEnvs(); }
 });

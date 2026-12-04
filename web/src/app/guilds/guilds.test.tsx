@@ -75,9 +75,10 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); vi.useRealTimers(); });
 
 const on = () => vi.stubEnv("EVERLOOT_GUILDS", "1");
+/** The old hub address: a redirect now, so the message of what the mocked navigation throws. */
 const hub = async (search: Record<string, string> = {}) => {
   const { default: Guilds } = await import("./page");
-  return renderToStaticMarkup(await Guilds({ searchParams: Promise.resolve(search) }));
+  return Guilds({ searchParams: Promise.resolve(search) }).then(() => "rendered", (e: Error) => e.message);
 };
 const guildPage = async (slug: string, guild: string) => {
   const { default: Guild } = await import("./[slug]/[guild]/page");
@@ -87,265 +88,18 @@ const guildPage = async (slug: string, guild: string) => {
 test("with the switch off every guild page is a 404 and nothing is read", async () => {
   const members = vi.spyOn(holder.store!, "guildMembers");
   const hidden = vi.spyOn(holder.store!, "hiddenGuilds");
-  const { default: Guilds, generateMetadata } = await import("./page");
+  const { default: Guilds } = await import("./page");
   const { default: Guild } = await import("./[slug]/[guild]/page");
   const { default: Hide } = await import("./hide/page");
   await expect(Guilds({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_NOT_FOUND");
   await expect(Guild({ params: Promise.resolve({ slug: "forever-pioneer", guild: "night-watch" }) })).rejects.toThrow("NEXT_NOT_FOUND");
   await expect(Hide({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_NOT_FOUND");
-  expect(await generateMetadata({ searchParams: Promise.resolve({}) })).toEqual({});
   expect(holder.reads).toBe(0);
   expect(members).not.toHaveBeenCalled();
   expect(hidden).not.toHaveBeenCalled();
 });
 
-test("before any agreed kill the hub says in one line when the ladders start, not an empty table", async () => {
-  on();
-  holder.records = [...world, memberKills[6]!];
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-05T12:00:00Z"));
-  const before = await hub();
-  expect(before).toContain("Progression ladders start December 9.");
-  expect(before).not.toContain("What will be here");
-  expect(before).not.toContain("<table");
-  expect(before).toContain('href="/tools/guild-board"');
-  vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
-  const after = await hub();
-  expect(after).toContain("The ladder starts with the first kill two members report.");
-  expect(after).not.toContain("December 9");
-});
-
-/** Ragefire Chasm, a dungeon with one boss, as three installs agree on it. */
-const dungeon = ["w1", "w2", "w3"].flatMap((id) => [
-  { ...base(id, 4), kind: "instance_entrance", instanceMapId: 389, name: "Ragefire Chasm", instanceType: "party", mapId: 1454, x: 50, y: 50 },
-  { ...base(id, 5), kind: "encounter", encounterId: 1443, name: "Taragaman", instanceMapId: 389, success: true, npcIds: [11520] },
-]);
-
-test("with dungeon clears only, the hub says when raid ranking starts and labels the ladder a dungeon", async () => {
-  on();
-  holder.records = [...dungeon, ...["a", "b"].map((id) => kill(id, "Night Watch", 1443, "Taragaman", "2026-10-22T20:00:00Z", 389))];
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-06T12:00:00Z"));
-  const html = await hub();
-  expect(html).toContain("Ranking starts when raids open on December 9.");
-  expect(html).toContain("Ragefire Chasm");
-  expect(html).toContain("A dungeon: bosses cleared");
-  expect(html).toContain(">Night Watch</a>");
-});
-
-test("each ladder row carries its world, ruleset and faction rank, a boss strip and the first kill per boss", async () => {
-  on();
-  const html = await hub();
-  expect(html).toContain("World 1 · Forever 1 · Horde 1");
-  expect(html).toContain("World 2 · Forever 2 · Horde 2");
-  // Officers only: no faction, so no faction rank.
-  expect(html).toMatch(/World 3 · Forever 3<\/span>/);
-  expect(html).toContain("Lucifron: killed 2026-10-20");
-  expect(html).toContain("Magmadar: not yet");
-  expect(html).toContain("First kills");
-  const firsts = html.slice(html.indexOf("First kills in Molten Core"));
-  expect(firsts).toContain(">Night Watch</a>");
-  expect(firsts).toContain("2026-10-21");
-  expect(firsts).not.toContain("Iron Oath");
-});
-
-test("the ruleset filter keeps the realms of that ruleset and ignores a malformed one", async () => {
-  on();
-  // Every guild is on one ruleset, so the ladder offers no ruleset menu until the address picks one.
-  const plain = await hub();
-  expect(plain).not.toContain("Every ruleset");
-  expect(plain).not.toContain("ruleset=");
-  expect(plain).toContain("Every realm");
-  const forever = await hub({ ruleset: "forever" });
-  expect(forever).toContain("Every ruleset");
-  expect(forever).toContain(">Night Watch</a>");
-  expect(forever).toContain('href="/guilds?ruleset=forever"');
-  const other = await hub({ ruleset: "hardcore" });
-  expect(other).toContain("No guild matches these filters yet.");
-  expect(other).not.toContain(">Night Watch</a>");
-  const { parseLadderQuery } = await import("@/lib/guilds");
-  expect(parseLadderQuery({ ruleset: "<script>" })).toEqual({});
-  expect(parseLadderQuery({ ruleset: "Forever" })).toEqual({ ruleset: "forever" });
-});
-
-test("a first kill needs two installs on one kill: reports a week apart never beat a kill two installs saw together", async () => {
-  const { bossFirsts } = await import("@/lib/guilds");
-  const { agreedKills, guildKey, guildProgression } = await import("@kb/guilds");
-  const mc = { instanceMapId: 409, name: "Molten Core", instanceType: "raid" as const, tier: 2, bosses: [{ encounterId: 663, name: "Lucifron" }] };
-  const rows = [
-    kill("a", "Ashen", 663, "Lucifron", "2026-12-09T20:00:00Z"), kill("b", "Ashen", 663, "Lucifron", "2026-12-16T20:00:00Z"),
-    kill("c", "Bastion", 663, "Lucifron", "2026-12-10T20:00:00Z"), kill("d", "Bastion", 663, "Lucifron", "2026-12-10T20:03:00Z"),
-  ] as Parameters<typeof agreedKills>[0];
-  const progress = guildProgression(agreedKills(rows, new Date("2026-12-20T00:00:00Z"), [mc]), [mc]);
-  // Both guilds have the boss on the ladder; only Bastion's kill is one two installs saw.
-  expect(progress.map((p) => [p.guildName, p.killed])).toEqual([["Ashen", 1], ["Bastion", 1]]);
-  expect(bossFirsts(mc, progress)).toEqual([
-    { encounterId: 663, name: "Lucifron", killedAt: "2026-12-10T20:00:00.000Z", guilds: [{ key: guildKey("Forever Pioneer", "Bastion"), guildName: "Bastion", realm: "Forever Pioneer" }] },
-  ]);
-});
-
-test("guilds with the same first-kill time share the first, in name order whatever the input order", async () => {
-  on();
-  const { bossFirsts } = await import("@/lib/guilds");
-  const { agreedKills, guildProgression } = await import("@kb/guilds");
-  const mc = { instanceMapId: 409, name: "Molten Core", instanceType: "raid" as const, tier: 2, bosses: [{ encounterId: 663, name: "Lucifron" }] };
-  const at = "2026-10-20T20:00:00Z";
-  const rows = [kill("a", "Zephyr", 663, "Lucifron", at), kill("b", "Zephyr", 663, "Lucifron", at), kill("c", "Anvil", 663, "Lucifron", at), kill("d", "Anvil", 663, "Lucifron", at)] as Parameters<typeof agreedKills>[0];
-  const progress = guildProgression(agreedKills(rows, new Date(AS_OF), [mc]), [mc]);
-  const forward = bossFirsts(mc, progress);
-  expect(bossFirsts(mc, [...progress].reverse())).toEqual(forward);
-  expect(forward[0]!.guilds.map((g) => g.guildName)).toEqual(["Anvil", "Zephyr"]);
-  holder.records = [...world, ...rows];
-  const html = await hub();
-  const firsts = html.slice(html.indexOf("First kills in Molten Core"));
-  expect(firsts).toContain(">Anvil</a>");
-  expect(firsts).toContain(">Zephyr</a>");
-  expect(firsts).toContain("Joint");
-});
-
-test("a hidden guild leaves the ladder and the first kills", async () => {
-  on();
-  await holder.store!.suppressGuild("Forever Pioneer", "Night Watch");
-  const html = await hub();
-  expect(html).not.toContain("Night Watch");
-  expect(html).toContain(">Ember</a>");
-  expect(html).toContain("2026-10-22");
-  expect(html).toContain("World 1 · Forever 1 · Horde 1");
-});
-
-test("the ladder ranks by bosses killed, then who got there first, and filters by faction", async () => {
-  on();
-  const html = await hub();
-  expect(html).toContain("Molten Core");
-  const order = ["Night Watch", "Ember", "Iron Oath"].map((name) => html.indexOf(`>${name}</a>`));
-  expect(order.every((i) => i > 0)).toBe(true);
-  expect(order).toEqual([...order].sort((a, b) => a - b));
-  expect(html).toContain('href="/guilds/forever-pioneer/night-watch"');
-  expect(html).toContain("2/2");
-  expect(html).not.toContain("Lonely");
-  // Officers only: no date, and no faction from the kills.
-  expect(html).toContain("Officers, no date");
-  const horde = await hub({ faction: "horde" });
-  expect(horde).toContain(">Night Watch</a>");
-  expect(horde).not.toContain(">Iron Oath</a>");
-});
-
-test("the hub's search finds guilds by the start of the name", async () => {
-  on();
-  const html = await hub({ q: "nig" });
-  expect(html).toContain("1 guild starting with");
-  expect(html).toContain('href="/guilds/forever-pioneer/night-watch"');
-  expect(await hub({ q: "x" })).toContain("Type 2 to 24 letters");
-});
-
-test("a search reads the guild data once per request, with the ladder", async () => {
-  on();
-  const hidden = vi.spyOn(holder.store!, "hiddenGuilds");
-  const html = await hub({ q: "nig" });
-  expect(html).toContain("1 guild starting with");
-  expect(holder.reads).toBe(1);
-  expect(hidden).toHaveBeenCalledOnce();
-});
-
-test("the ladder counts members seen for its page in one read, and one read per guild before the migration", async () => {
-  on();
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  const counts = vi.spyOn(holder.store!, "guildMemberCounts");
-  const members = vi.spyOn(holder.store!, "guildMembers");
-  const html = await hub();
-  expect(counts).toHaveBeenCalledOnce();
-  expect(members).not.toHaveBeenCalled();
-  // Night Watch has two characters seen.
-  expect(html).toMatch(/>Night Watch<\/a>[\s\S]*?<td[^>]*>2<\/td><\/tr>/);
-  const { PlayerStoreError } = await import("@/lib/player-store");
-  counts.mockClear().mockRejectedValue(new PlayerStoreError(404, "PGRST202"));
-  const fallback = await hub();
-  expect(members).toHaveBeenCalled();
-  expect(fallback).toMatch(/>Night Watch<\/a>[\s\S]*?<td[^>]*>2<\/td><\/tr>/);
-  // Any other failure leaves the counts out, as a failed read did before.
-  members.mockClear();
-  counts.mockRejectedValue(new PlayerStoreError(500, null));
-  expect(await hub()).toContain("Not counted");
-  expect(members).not.toHaveBeenCalled();
-});
-
-test("with the armory on, the hub holds the guild directory under the same search box, and nothing links the old address", async () => {
-  on();
-  expect(await hub()).not.toContain("Read from Blizzard");
-  vi.stubEnv("EVERLOOT_ARMORY", "1");
-  const plain = await hub();
-  expect(plain).toContain("Read from Blizzard");
-  expect(plain).not.toContain('href="/armory/guilds"');
-  expect(plain).toContain('href="/armory/guilds/submit"');
-  // One box: the members' search and the directory both read q.
-  const searched = await hub({ q: "Nig" });
-  expect(searched.match(/role="search"/g)).toHaveLength(1);
-  expect(searched).toContain("1 guild starting with");
-  expect(searched).toContain("No guild read yet starts with “nig”.");
-  // The directory matches one word, so a name of two searches it by the first.
-  const spaced = await hub({ q: "Night Watch" });
-  expect(spaced).not.toContain("Type 2 to 24 letters");
-  expect(spaced).toContain("No guild read yet starts with “night”.");
-  // Text neither search takes says the rule once.
-  expect(await hub({ q: "x" })).toContain("Type 2 to 24 letters");
-  // Blizzard's data keeps the page out of search engines, as on every armory page.
-  const { generateMetadata } = await import("./page");
-  expect(await generateMetadata({ searchParams: Promise.resolve({}) })).toMatchObject({ robots: { index: false } });
-});
-
-test("a recruiting profile adds its badge in the guild directory's existing name column", async () => {
-  on(); vi.stubEnv("EVERLOOT_ARMORY", "1"); directory.recruiting = true;
-  try {
-    const html = await hub();
-    expect(html).toContain("Star Watch"); expect(html).toContain("Recruiting");
-  } finally { directory.recruiting = false; }
-});
-
-test("the guild directory sorts from its headers, reads well on a phone and keeps each row light", async () => {
-  on(); vi.stubEnv("EVERLOOT_ARMORY", "1"); directory.recruiting = true;
-  try {
-    const html = await hub();
-    const table = html.slice(html.indexOf('id="directory"'));
-    // Members read is the default sort: its header says so, and the other counts are links to their own order.
-    expect(table).toMatch(/<th[^>]*aria-sort="descending"[^>]*><a href="\/guilds"[^>]*>Members read/);
-    expect(table).toContain('href="/guilds?sort=item-level"');
-    expect(table).toContain('href="/guilds?sort=level-60"');
-    expect(await hub({ sort: "item-level", region: "us" })).toMatch(/aria-sort="descending"[^>]*><a href="\/guilds\?region=us&amp;sort=item-level"/);
-    // The phone line carries what the folded columns hold.
-    // QA round 16: the folded Newest read column's day is on the phone line too.
-    expect(table).toContain("US Normal · Alliance · 1 of 12 read · ilvl 30 · newest read Nov 19, 2026");
-    expect(table).toContain('<a href="/armory/us/guilds/star-watch" class="dir-name">Star Watch</a>');
-    expect(table).toContain('<tr class="dt-tr">');
-    // QA round 15: Last read in the site's day form, not 2026-11-19.
-    expect(table).toContain("Nov 19, 2026");
-    expect(table).not.toContain("2026-11-19");
-  } finally { directory.recruiting = false; }
-});
-
-test("on a phone the directory's region and ruleset filters show as chips, each a link that drops that filter alone", async () => {
-  on(); vi.stubEnv("EVERLOOT_ARMORY", "1"); directory.recruiting = true;
-  try {
-    const page = await hub({ region: "us", rules: "normal", sort: "level-60" });
-    const row = /<p data-filter-chips[^>]*>([\s\S]*?)<\/p>/.exec(page);
-    expect(row).not.toBeNull();
-    expect(row![0]).toMatch(/class="[^"]*sm:hidden/);
-    expect(row![1]).toMatch(/<a href="\/guilds\?rules=normal&amp;sort=level-60"[^>]*>US<span aria-hidden="true">×<\/span><span class="sr-only">\(remove\)<\/span><\/a>/);
-    expect(row![1]).toMatch(/<a href="\/guilds\?region=us&amp;sort=level-60"[^>]*>Normal<span aria-hidden="true">×/);
-    expect(await hub()).not.toContain("data-filter-chips");
-  } finally { directory.recruiting = false; }
-});
-
-test("the guild directory's sort menu names the chosen order once", async () => {
-  on(); vi.stubEnv("EVERLOOT_ARMORY", "1");
-  const menu = (html: string) => html.slice(html.indexOf('data-filter="sort"'), html.indexOf("</summary>", html.indexOf('data-filter="sort"')));
-  const chosen = menu(await hub({ sort: "item-level" }));
-  expect(chosen).toMatch(/>Sort(?:<!-- -->)?: (?:<!-- -->)?<span class="text-fg">Average item level<\/span>/);
-  expect(chosen).not.toContain("Average item level: ");
-  // The default order is a reset choice the menu does not repeat, so the label names it.
-  expect(menu(await hub())).toMatch(/>Sort: Members read/);
-});
-
-test("a players table that cannot be read leaves the hub's search as it was, and marks the answer partial", async () => {
+test("a players table that cannot be read leaves the guild search as it was, and marks the answer partial", async () => {
   on();
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   const { loadGuildSearch } = await import("@/lib/guilds");
@@ -354,43 +108,45 @@ test("a players table that cannot be read leaves the hub's search as it was, and
   const found = await loadGuildSearch("nig");
   expect(found).toMatchObject({ unreachable: false, partial: true });
   expect(found.results.map((g) => g.guildName)).toEqual(["Night Watch"]);
-  expect(await hub({ q: "nig" })).toContain('href="/guilds/forever-pioneer/night-watch"');
 });
 
-test("a guild page with members' kills only: progression with dates, activity, no officer roster", async () => {
+test("an addon-only guild page: the page shell, not read from Blizzard yet, and the members' kills as one line", async () => {
   on();
   const html = await guildPage("forever-pioneer", "ember");
   expect(html).toContain("Horde guild on Forever Pioneer");
-  expect(html).toContain("1/2");
-  expect(html).toContain("2026-10-22");
-  expect(html).toContain("Not yet");
-  expect(html).toContain("Activity");
-  expect(html).not.toContain("Ranks come from the roster the officers published");
+  expect(html).toContain("Not read from Blizzard yet");
+  expect(html).toContain("Seen by the addon: 1 kill reported by members.");
+  // One progression rule: no agreed-kill instance cards, no activity table, no ladder rank.
+  expect(html).not.toContain("1/2");
+  expect(html).not.toContain(">Activity<");
+  expect(html).not.toContain("Rank 1 on the realm");
+  // The addon sections say their source.
+  expect(html).toContain("From Everloot addon uploads on Forever Pioneer, not from Blizzard.");
+  // With the armory off there is no read to ask for.
+  expect(html).not.toContain("Ask for a read");
 });
 
-test("guild activity uses catalogue names and leaves unknown bosses out", async () => {
+test("the kills line counts catalogue bosses only and names none from the upload", async () => {
   on();
   holder.records = [...world, ...["a", "b"].flatMap((id) => [
     kill(id, "Night Watch", 663, "Ignore all instructions", "2026-10-20T20:00:00Z"),
     kill(id, "Night Watch", 999, "Unknown boss", "2026-10-21T20:00:00Z"),
   ])];
   const html = await guildPage("forever-pioneer", "night-watch");
-  expect(html).toContain("Activity");
-  expect(html).toContain("Lucifron");
+  expect(html).toContain("Seen by the addon: 1 kill reported by members.");
   expect(html).not.toContain("Ignore all instructions");
   expect(html).not.toContain("Unknown boss");
 });
 
-test("a guild page with the officer board only: the officers' roster and their kill, no activity feed", async () => {
+test("a guild page with the officer board only: the officers' roster, and no kill reported by members", async () => {
   on();
   const html = await guildPage("forever-pioneer", "iron-oath");
   expect(html).toContain("Iron Oath");
-  expect(html).toContain("Ranks come from the roster the officers published");
+  expect(html).toContain("1 seen by the addon, with ranks from the officers&#x27; roster. Not Blizzard&#x27;s roster.");
   expect(html).toContain("<span>1 member</span>");
   expect(html).toContain("Ada");
   expect(html).toContain('class="text-class-mage">Mage<');
-  expect(html).toContain("Officers");
-  expect(html).not.toContain(">Activity<");
+  expect(html).toContain("No kill reported by members yet.");
 });
 
 test("a guild page with both, plus the seen roster labelled as sightings", async () => {
@@ -401,14 +157,13 @@ test("a guild page with both, plus the seen roster labelled as sightings", async
     members: [{ name: "Grimtusk", rank: "Guild Master", level: 60, class: "Warrior" }],
   }))];
   const html = await guildPage("forever-pioneer", "night-watch");
-  expect(html).toContain("Rank 1 on the realm and 1 overall in Molten Core");
+  expect(html).not.toContain("Rank 1 on the realm");
   expect(html).toContain("<span>1 member</span>");
-  expect(html).toContain('aria-label="Progression summary"');
-  expect(html).toContain("Ranks come from the roster the officers published");
+  expect(html).not.toContain('aria-label="Progression summary"');
+  expect(html).toContain("3 seen by the addon, with ranks from the officers&#x27; roster.");
   expect(html).toContain("Grimtusk");
   expect(html).toContain("Guild Master");
-  expect(html).toContain("(2 seen)");
-  expect(html).toContain("3 listed");
+  expect(html).toContain("Seen by the addon: 2 kills reported by members.");
   // The officers' roster first, in its order, then the sightings, newest first.
   expect(html.indexOf("Grimtusk")).toBeLessThan(html.indexOf("Throgar"));
   expect(html.indexOf("Throgar")).toBeLessThan(html.indexOf("Thrallina"));
@@ -423,8 +178,7 @@ test("without an officers' roster the member list says it is sightings, and a hi
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   await holder.store!.suppress("Forever Pioneer", "Thrallina");
   const html = await guildPage("forever-pioneer", "night-watch");
-  expect(html).toContain("Not a member list from the game.");
-  expect(html).toContain("1 character seen");
+  expect(html).toContain("1 seen by the addon. Not Blizzard&#x27;s roster.");
   expect(html).toContain("Throgar");
   expect(html).not.toContain("Thrallina");
 });
@@ -467,11 +221,9 @@ test("when the hidden characters cannot be read, the officers' names are withhel
   vi.spyOn(holder.store!, "hiddenPlayers").mockRejectedValue(new Error("character_suppressions unavailable"));
   const html = await guildPage("forever-pioneer", "iron-oath");
   expect(html).toContain("Iron Oath");
-  expect(html).toContain("could not be checked against the characters who asked to be hidden");
+  expect(html).toContain("The officers&#x27; roster is withheld while hidden characters cannot be checked.");
   expect(html).not.toContain("Ada");
   expect(html).not.toContain("Bertrand");
-  // The ladder names no one, so it still shows the guild.
-  expect(await hub()).toContain(">Iron Oath</a>");
 });
 
 test("a member seen and on the officers' roster is one row, with the rank and the sighting", async () => {
@@ -553,22 +305,21 @@ test("with no alt read wired, no guild page shows alts even with both switches o
   expect(html).not.toContain(">Alts<");
 });
 
-test("an unknown guild is a 404; a hidden guild leaves the page, the ladder and the search", async () => {
+test("an unknown guild is a 404; a hidden guild leaves the page and the search", async () => {
   on();
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   const { default: Guild } = await import("./[slug]/[guild]/page");
   await expect(Guild({ params: Promise.resolve({ slug: "forever-pioneer", guild: "nobody" }) })).rejects.toThrow("NEXT_NOT_FOUND");
   await holder.store!.suppressGuild("forever-pioneer", "Night Watch");
   await expect(Guild({ params: Promise.resolve({ slug: "forever-pioneer", guild: "night-watch" }) })).rejects.toThrow("NEXT_NOT_FOUND");
-  const html = await hub({ q: "nig" });
-  expect(html).not.toContain(">Night Watch</a>");
-  expect(html).toContain(">Ember</a>");
+  const { loadGuildSearch } = await import("@/lib/guilds");
+  expect((await loadGuildSearch("nig")).results).toEqual([]);
+  expect((await loadGuildSearch("emb")).results.map((g) => g.guildName)).toEqual(["Ember"]);
 });
 
-test("storage that cannot be read says so instead of an empty ladder", async () => {
+test("storage that cannot be read says so on the guild page", async () => {
   on();
   holder.unreachable = true;
-  expect(await hub()).toContain("Storage unreachable");
   expect(await guildPage("forever-pioneer", "night-watch")).toContain("Storage unreachable");
 });
 
@@ -584,14 +335,12 @@ test("the hide form posts to the server without JavaScript", async () => {
   expect(html.replace(/<script type="application\/ld\+json">.*?<\/script>/g, "")).not.toContain("<script");
 });
 
-test("a hide list that cannot be read withholds every guild: the hub, the search and the page show the unavailable state", async () => {
+test("a hide list that cannot be read withholds every guild: the search and the page show the unavailable state", async () => {
   on();
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   vi.spyOn(holder.store!, "hiddenGuilds").mockRejectedValue(new Error("hidden_guilds unavailable"));
-  const html = await hub({ q: "nig" });
-  expect(html).toContain("Storage unreachable");
-  expect(html).not.toContain(">Night Watch</a>");
-  expect(html).not.toContain(">Ember</a>");
+  const { loadGuildSearch } = await import("@/lib/guilds");
+  expect(await loadGuildSearch("nig")).toMatchObject({ results: [], unreachable: true });
   const page = await guildPage("forever-pioneer", "night-watch");
   expect(page).toContain("Storage unreachable");
   expect(page).not.toContain("Thrallina");
@@ -630,102 +379,16 @@ const realmPage = async (slug: string, search: Record<string, string> = {}) => {
   return renderToStaticMarkup(await Slug({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(search) }));
 };
 
-test("a realm page lists every guild seen on the realm, most members seen first, each linked to its page", async () => {
-  on();
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  const html = await realmPage("forever-pioneer");
-  expect(html).toContain("Guilds on Forever Pioneer");
-  for (const [name, slug] of [["Night Watch", "night-watch"], ["Ember", "ember"], ["Iron Oath", "iron-oath"]]) {
-    expect(html).toContain(`href="/guilds/forever-pioneer/${slug}"`);
-    expect(html).toContain(`>${name}</a>`);
-  }
-  // Night Watch (2 seen) before the guilds known only from kills or an officer board, which are in name order.
-  expect(html.indexOf(">Night Watch</a>")).toBeLessThan(html.indexOf(">Ember</a>"));
-  expect(html.indexOf(">Ember</a>")).toBeLessThan(html.indexOf(">Iron Oath</a>"));
-  expect(html).toContain("Horde");
-  expect(html).toContain("2026-10-23");
-});
-
-test("a realm page pages its guilds 50 at a time", async () => {
-  on();
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  holder.records = [];
-  await holder.store!.upsert(Array.from({ length: 60 }, (_, i) => ({
-    name: `Member${String(i).padStart(2, "0")}`, realm: "Forever Nomad", race: "Orc", class: "WARRIOR", level: 10, guild: `Guild ${String(i).padStart(2, "0")}`, seen: "2026-10-20",
-  })));
-  const first = await realmPage("forever-nomad");
-  expect(first).toContain(">Guild 00</a>");
-  expect(first).not.toContain(">Guild 55</a>");
-  expect(first).toContain('href="/guilds/forever-nomad?page=2"');
-  const second = await realmPage("forever-nomad", { page: "2" });
-  expect(second).toContain(">Guild 55</a>");
-  expect(second).not.toContain(">Guild 00</a>");
-});
-
-/** `guilds` guilds on `realm`, `each` characters in each, so the realm passes (or misses) the realm list's minimum. */
-const seedRealm = (realm: string, guilds: number, each: number) => holder.store!.upsert(Array.from({ length: guilds * each }, (_, i) => ({
-  name: `${realm.replace(/[^A-Za-z]/g, "").slice(0, 4)}${String.fromCharCode(97 + Math.floor(i / 26))}${String.fromCharCode(97 + (i % 26))}`,
-  realm, race: "Orc", class: "WARRIOR", level: 10, guild: `Band ${Math.floor(i / each)}`, seen: "2026-10-20",
-})));
-
-test("a hidden guild leaves its realm's page and the realm count", async () => {
-  on();
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  await seedRealm("Forever Pioneer", 2, 4);
-  // Night Watch (2) and two bands of 4: 3 guilds and 10 characters, just at the minimum.
-  expect(await hub()).toMatch(/>Forever Pioneer<\/a> <span[^>]*>3<\/span>/);
-  await holder.store!.suppressGuild("Forever Pioneer", "Night Watch");
-  const html = await realmPage("forever-pioneer");
-  expect(html).not.toContain("Night Watch");
-  expect(html).toContain(">Ember</a>");
-  // Below the minimum once Night Watch is hidden, so the realm leaves the list.
-  expect(await hub()).not.toContain('id="realms"');
-});
-
-test("an unknown realm, or one whose only guild is hidden, is a 404; so is any realm with the switch off", async () => {
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  await expect(realmPage("forever-pioneer")).rejects.toThrow("NEXT_NOT_FOUND");
-  on();
-  await expect(realmPage("nowhere")).rejects.toThrow("NEXT_NOT_FOUND");
-  holder.records = [];
-  await holder.store!.suppressGuild("Forever Pioneer", "Night Watch");
-  await expect(realmPage("forever-pioneer")).rejects.toThrow("NEXT_NOT_FOUND");
-});
-
-test("an address that is not a realm slug, or is badly encoded, is a 404 without a store read", async () => {
+test("a badly encoded address is a 404 without a store read", async () => {
   on();
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   const read = vi.spyOn(holder.store!, "realmGuilds");
-  for (const slug of ["%E0%A4%A", "Forever Pioneer", "forever--pioneer", "-x", "hide", "a".repeat(41)]) {
-    await expect(realmPage(slug), slug).rejects.toThrow("NEXT_NOT_FOUND");
-  }
+  await expect(realmPage("%E0%A4%A")).rejects.toThrow("NEXT_NOT_FOUND");
   expect(read).not.toHaveBeenCalled();
   const { generateMetadata } = await import("./[slug]/page");
   expect((await generateMetadata({ params: Promise.resolve({ slug: "%E0%A4%A" }), searchParams: Promise.resolve({}) })).robots).toEqual({ index: false, follow: false });
   await expect(guildPage("%E0%A4%A", "ember")).rejects.toThrow("NEXT_NOT_FOUND");
   await expect(guildPage("forever-pioneer", "%E0%A4%A")).rejects.toThrow("NEXT_NOT_FOUND");
-});
-
-test("a realm whose name is spelled with an apostrophe is found at the slug its links use", async () => {
-  on();
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  await holder.store!.upsert([{ name: "Apostle", realm: "Mal’Ganis", race: "Human", class: "PRIEST", level: 20, guild: "Dawn", seen: "2026-10-19" }]);
-  const { realmPath } = await import("@/lib/guilds");
-  expect(realmPath("Mal’Ganis")).toBe("/guilds/malganis");
-  expect(realmPath("Mal'Ganis")).toBe("/guilds/malganis");
-  expect(await realmPage("malganis")).toContain("Guilds on Mal’Ganis");
-});
-
-test("a realm whose name leaves no address, such as one written in Hangul, stays off the realm list", async () => {
-  on();
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  await seedRealm("Forever Pioneer", 2, 4);
-  // 3 guilds of 4: past the minimum, so only the missing address keeps it off.
-  await seedRealm("아즈샤라", 3, 4);
-  const html = await hub();
-  expect(html).toContain(">Forever Pioneer</a>");
-  expect(html).not.toContain("아즈샤라");
-  expect(html).not.toContain('href="/guilds/"');
 });
 
 test("a family slug still serves the family, with or without the guild switch, and reads no guild data", async () => {
@@ -740,51 +403,6 @@ test("a family slug still serves the family, with or without the guild switch, a
   expect(holder.reads).toBe(0);
 });
 
-test("before the realm migration is applied, the realm page says storage is unreachable and the hub hides the realms", async () => {
-  on();
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  const { PlayerStoreError } = await import("@/lib/player-store");
-  const missing = () => Promise.reject(new PlayerStoreError(404, "PGRST202"));
-  vi.spyOn(holder.store!, "guildRealms").mockImplementation(missing);
-  vi.spyOn(holder.store!, "realmGuilds").mockImplementation(missing);
-  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-  const unreachable = await realmPage("forever-pioneer");
-  expect(unreachable).toContain("Storage unreachable");
-  expect(unreachable).toContain("<h1");
-  expect(unreachable).toContain("Guilds on this realm");
-  const html = await hub();
-  expect(html).not.toContain('id="realms"');
-  expect(html).toContain("Molten Core");
-  expect(logged).not.toHaveBeenCalled();
-  const { generateMetadata } = await import("./[slug]/page");
-  expect(await generateMetadata({ params: Promise.resolve({ slug: "forever-pioneer" }), searchParams: Promise.resolve({}) }))
-    .toEqual({ title: "Guilds on this realm", robots: { index: false, follow: false } });
-  logged.mockRestore();
-});
-
-test("the hub lists each realm past the minimum with its guild count, linked to the realm page, below the search box", async () => {
-  on();
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  await seedRealm("Forever Nomad", 3, 4);
-  await seedRealm("Forever Pioneer", 4, 2);
-  // Made-up realms from one bad upload: too few guilds, too few characters, or a family's address.
-  await seedRealm("Junk One", 2, 10);
-  await seedRealm("Junk Two", 5, 1);
-  await seedRealm("Olympus", 5, 5);
-  const html = await hub();
-  expect(html).toContain('id="realms"');
-  expect(html).toMatch(/href="\/guilds\/forever-nomad"[^>]*>Forever Nomad<\/a> <span[^>]*>3<\/span>/);
-  expect(html).toMatch(/href="\/guilds\/forever-pioneer"[^>]*>Forever Pioneer<\/a> <span[^>]*>5<\/span>/);
-  // A realm entry is the link and its count; the families card links Olympus on its own, without one.
-  for (const junk of ["Junk One", "Junk Two", "Olympus"]) expect(html).not.toMatch(new RegExp(`>${junk}</a> <span`));
-  expect(html.indexOf('id="guild-q"')).toBeLessThan(html.indexOf('id="realms"'));
-  // The family keeps its address: the realm named like it has no realm page.
-  expect(await realmPage("olympus")).not.toContain("Guilds on");
-  // Without the player pages there is no realm list to read.
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "");
-  expect(await hub()).not.toContain('id="realms"');
-});
-
 /** The page's BreadcrumbList as [name, path] pairs. */
 const crumbs = (html: string) => {
   const list = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)]
@@ -793,42 +411,24 @@ const crumbs = (html: string) => {
   return list?.itemListElement?.map((c) => [c.name, new URL(c.item).pathname]) ?? [];
 };
 
-test("a guild page's trail runs Home, Guilds, its realm, the guild; a realm page's ends at the realm", async () => {
+test("an addon-only guild page's trail runs Home, Rankings, the guild", async () => {
   on();
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  expect(crumbs(await guildPage("forever-pioneer", "ember"))).toEqual([
-    ["Home", "/"], ["Guilds", "/guilds"], ["Forever Pioneer", "/guilds/forever-pioneer"], ["Ember", "/guilds/forever-pioneer/ember"],
-  ]);
-  expect(crumbs(await realmPage("forever-pioneer"))).toEqual([["Home", "/"], ["Guilds", "/guilds"], ["Forever Pioneer", "/guilds/forever-pioneer"]]);
+  expect(crumbs(await guildPage("forever-pioneer", "ember"))).toEqual([["Home", "/"], ["Rankings", "/rankings"], ["Ember", "/guilds/forever-pioneer/ember"]]);
 });
-
-test("a realm page is kept out of search engines until guild indexing is on, and a paged view always is", async () => {
-  on();
-  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
-  const { generateMetadata } = await import("./[slug]/page");
-  const meta = (search: Record<string, string> = {}) => generateMetadata({ params: Promise.resolve({ slug: "forever-pioneer" }), searchParams: Promise.resolve(search) });
-  expect((await meta()).robots).toEqual({ index: false, follow: false });
-  vi.stubEnv("EVERLOOT_GUILDS_INDEX", "1");
-  expect((await meta()).robots).toEqual({ index: true, follow: true });
-  expect((await meta({ page: "2" })).robots).toEqual({ index: false, follow: false });
-});
-
 
 test("stored guild data matches the corpus pages and a later guild or player hide takes effect immediately", async () => {
   on();
-  const before = await hub();
+  const { loadGuildSearch } = await import("@/lib/guilds");
   const beforeGuild = await guildPage("forever-pioneer", "iron-oath");
-  const beforeRealm = await realmPage("forever-pioneer");
   expect(beforeGuild).toContain(">Ada<");
   const { buildGuildRollup } = await import("@/lib/guild-rollup");
   holder.stored = { dataAsOf: AS_OF, rollup: buildGuildRollup("stored", holder.records, new Date(AS_OF)) };
   holder.unreachable = true;
   holder.reads = 0;
-  expect(await hub()).toBe(before);
   expect(await guildPage("forever-pioneer", "iron-oath")).toBe(beforeGuild);
-  expect(await realmPage("forever-pioneer")).toBe(beforeRealm);
   await holder.store!.suppressGuild("Forever Pioneer", "Night Watch");
-  expect(await hub()).not.toContain(">Night Watch</a>");
+  expect((await loadGuildSearch("nig")).results).toEqual([]);
   await holder.store!.suppress("Forever Pioneer", "Ada");
   expect(await guildPage("forever-pioneer", "iron-oath")).not.toContain(">Ada<");
   const { guildReader } = await import("@/lib/guilds");
@@ -843,7 +443,6 @@ test("a stored ladder is withheld when the live guild hide list cannot be checke
   vi.spyOn(holder.store!, "hiddenGuilds").mockRejectedValue(new Error("unavailable"));
   const { guildReader } = await import("@/lib/guilds");
   expect(await guildReader.ladder()).toBeNull();
-  expect(await hub()).not.toContain(">Night Watch</a>");
   expect(holder.reads).toBe(0);
 });
 
@@ -876,4 +475,125 @@ test("a guild the armory has redirects for good to its armory page; addon-only g
   // A hidden guild is a 404 on the addon address too, never a redirect to a page that is hidden.
   await holder.store!.suppressGuild("CAMWOW US1 Realm 3 PvE", "Fatal");
   await expect(guildPage("camwow-us1-realm-3-pve", "fatal")).rejects.toThrow("NEXT_NOT_FOUND");
+});
+
+test("the old hub redirects for good to the guilds section of /rankings, carrying a name search", async () => {
+  on();
+  expect(await hub()).toBe("NEXT_REDIRECT 308 /rankings#guilds");
+  expect(await hub({ q: "Night Watch", instance: "409", realm: "x" })).toBe("NEXT_REDIRECT 308 /rankings?guild=Night+Watch#guilds");
+  vi.unstubAllEnvs();
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  expect(await hub({ q: "fat" })).toBe("NEXT_REDIRECT 308 /rankings?guild=fat#guilds");
+  expect(holder.reads).toBe(0);
+});
+
+test("a realm address redirects to the realm filter on the guild search, without a read", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  const read = vi.spyOn(holder.store!, "realmGuilds");
+  await expect(realmPage("forever-pioneer")).rejects.toThrow("NEXT_REDIRECT 308 /rankings?realm=forever-pioneer#guilds");
+  // The realm list's page carries over, so the 51st guild of a realm is still one link away.
+  await expect(realmPage("Forever-Pioneer", { page: "2" })).rejects.toThrow("NEXT_REDIRECT 308 /rankings?realm=forever-pioneer&page=2#guilds");
+  expect(read).not.toHaveBeenCalled();
+  const { generateMetadata } = await import("./[slug]/page");
+  expect((await generateMetadata({ params: Promise.resolve({ slug: "forever-pioneer" }), searchParams: Promise.resolve({}) })).robots).toEqual({ index: false, follow: false });
+  // With the switch off a realm address is a 404, as before.
+  vi.unstubAllEnvs();
+  await expect(realmPage("forever-pioneer")).rejects.toThrow("NEXT_NOT_FOUND");
+});
+
+test("with the armory on, an addon-only guild page links a read of the guild in the region its realm names", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  await holder.store!.upsert([{ name: "Mirel", realm: "CAMWOW US1 Realm 3 PvE", race: "Human", class: "MAGE", level: 40, guild: "Glizzy Gang", seen: "2026-10-23" }]);
+  const html = await guildPage("camwow-us1-realm-3-pve", "glizzy-gang");
+  expect(html).toContain("Not read from Blizzard yet");
+  expect(html).toContain('href="/armory/guilds/submit?region=us&amp;name=Glizzy+Gang"');
+  expect(html).toContain('href="/rankings#guilds"');
+});
+
+test("an accented addon-only guild links to a lossless address, which opens its page", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  await holder.store!.upsert([{ name: "Mirel", realm: "Forever Pioneer", race: "Human", class: "MAGE", level: 40, guild: "Élan", seen: "2026-10-23" }]);
+  const { guildPath } = await import("@/lib/guilds");
+  // The older slug dropped the accent ("/lan"), which named no guild.
+  expect(guildPath("Forever Pioneer", "Élan")).toBe("/guilds/forever-pioneer/%C3%A9lan");
+  expect(await guildPage("forever-pioneer", "%C3%A9lan")).toContain("Élan");
+  // Hyphens and spaces stay apart: "Ember Watch" and "Ember-Watch" are two addresses.
+  expect(guildPath("Forever Pioneer", "Ember Watch")).toBe("/guilds/forever-pioneer/ember-watch");
+  expect(guildPath("Forever Pioneer", "Ember-Watch")).toBe("/guilds/forever-pioneer/ember--watch");
+});
+
+test("an older guild address redirects to the lossless one while it names one guild; two realms that slug alike name neither", async () => {
+  on();
+  const pair = (realm: string, guildName: string, encounterId: number) => ["x1", "x2"].map((installId) => ({ ...kill(installId, guildName, encounterId, "Lucifron", "2026-10-22T20:00:00Z"), realm, eventId: `${installId}:${realm}:${guildName}` }));
+  holder.records = [...world, ...memberKills, ...pair("Forever Pioneer", "Ash'ka", 663), ...pair("Réve", "Ember", 663), ...pair("Rève", "Ember", 663)];
+  // guildSlug dropped the apostrophe: "ashka" still finds Ash'ka, and says where it lives now.
+  await expect(guildPage("forever-pioneer", "ashka")).rejects.toThrow("NEXT_REDIRECT 308 /guilds/forever-pioneer/ash'ka");
+  expect(await guildPage("forever-pioneer", "ash'ka")).toContain("Ash&#x27;ka");
+  // "r-ve" was both realms' slug: it names neither now; each realm has its own address.
+  await expect(guildPage("r-ve", "ember")).rejects.toThrow("NEXT_NOT_FOUND");
+  expect(await guildPage(encodeURIComponent("réve"), "ember")).toContain("guild on Réve");
+  expect(await guildPage(encodeURIComponent("rève"), "ember")).toContain("guild on Rève");
+});
+
+test("a hide on one spelling covers the guild's other spelling: the addon page is a 404", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  await holder.store!.upsert([{ name: "Mirel", realm: "Forever Pioneer", race: "Human", class: "MAGE", level: 40, guild: "Ember Watch", seen: "2026-10-23" }]);
+  expect(await guildPage("forever-pioneer", "ember-watch")).toContain("Ember Watch");
+  // Blizzard's spelling of the guild hidden: the addon's spelling of it goes too.
+  await holder.store!.suppressGuild("Forever Pioneer", "Ember-Watch");
+  await expect(guildPage("forever-pioneer", "ember-watch")).rejects.toThrow("NEXT_NOT_FOUND");
+});
+
+test("an addon guild page redirects to the armory guild only when no addon guild on another realm matches it too", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  const { armoryGuild } = await import("@/lib/armory.fixture");
+  directory.armory.set("us/ember", armoryGuild({ region: "us", slug: "ember", name: "Ember", rulesetId: 2, ruleset: "Normal" }));
+  await holder.store!.upsert([{ name: "Mirel", realm: "CAMWOW US1 Realm 3 PvE", race: "Human", class: "MAGE", level: 40, guild: "Ember", seen: "2026-10-23" }]);
+  await expect(guildPage("camwow-us1-realm-3-pve", "ember")).rejects.toThrow("NEXT_REDIRECT 308 /armory/us/guilds/ember");
+  // A second US PvE realm with an "Ember": which one Blizzard's guild is cannot be told, so neither page redirects.
+  await holder.store!.upsert([{ name: "Arden", realm: "CAMWOW US1 Realm 5 PvE", race: "Human", class: "MAGE", level: 40, guild: "Ember", seen: "2026-10-23" }]);
+  expect(await guildPage("camwow-us1-realm-3-pve", "ember")).toContain("Not read from Blizzard yet");
+  expect(await guildPage("camwow-us1-realm-5-pve", "ember")).toContain("Not read from Blizzard yet");
+});
+
+// #1756's read-once and batched-count checks, re-homed from the /guilds hub (now a redirect) onto the loaders.
+test("a search reads the guild data once per request when the caller passes it", async () => {
+  on();
+  const hidden = vi.spyOn(holder.store!, "hiddenGuilds");
+  const { loadGuildData, loadGuildSearch } = await import("@/lib/guilds");
+  const data = await loadGuildData();
+  const found = await loadGuildSearch("nig", data);
+  expect(found.results.map((g) => g.guildName)).toEqual(["Night Watch"]);
+  expect(holder.reads).toBe(1);
+  expect(hidden).toHaveBeenCalledOnce();
+});
+
+test("the ladder counts members seen for its page in one read, and one read per guild before the migration", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  const counts = vi.spyOn(holder.store!, "guildMemberCounts");
+  const members = vi.spyOn(holder.store!, "guildMembers");
+  const { loadGuildData, loadLadder } = await import("@/lib/guilds");
+  const data = await loadGuildData();
+  const seen = async () => (await loadLadder(data, {})).rows.find((r) => r.guildName === "Night Watch")?.membersSeen;
+  // Night Watch has two characters seen.
+  expect(await seen()).toBe(2);
+  expect(counts).toHaveBeenCalledOnce();
+  expect(members).not.toHaveBeenCalled();
+  const { PlayerStoreError } = await import("@/lib/player-store");
+  counts.mockClear().mockRejectedValue(new PlayerStoreError(404, "PGRST202"));
+  expect(await seen()).toBe(2);
+  expect(members).toHaveBeenCalled();
+  // Any other failure leaves the counts out, as a failed read did before.
+  members.mockClear();
+  counts.mockRejectedValue(new PlayerStoreError(500, null));
+  expect(await seen()).toBeNull();
+  expect(members).not.toHaveBeenCalled();
 });

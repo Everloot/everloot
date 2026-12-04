@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PublicGuildHistory, PublicHistory } from "./progression-store";
-const state = vi.hoisted(() => ({ query: vi.fn(), facts: vi.fn(), stored: vi.fn(), caches: [] as unknown[][] }));
+const state = vi.hoisted(() => ({ query: vi.fn(), facts: vi.fn(), stored: vi.fn(), caches: [] as unknown[][], hidden: null as Set<string> | null }));
+vi.mock("./player-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./player-store")>()),
+  playerStore: () => ({ hiddenGuilds: async () => { if (state.hidden === null) throw new Error("down"); return state.hidden; } }),
+}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown, ...args: unknown[]) => { state.caches.push(args); return fn; } }));
 vi.mock("./supabase/server", () => ({ authQuery: state.query, getUser: () => { throw new Error("Public progression must not read sessions"); } }));
 vi.mock("./rollup-compute", () => ({ loadInstanceFacts: state.facts }));
@@ -14,6 +18,7 @@ const rows: PublicHistory[] = slugs.map((slug) => ({ region: "us", slug, kills }
 const members = slugs.map((characterSlug) => ({ region: "us", characterSlug, name: "Invented", surname: "Member", level: 60, classId: 3, raceId: 8, rank: 1, itemLevel: 50, gearScore: 50, stored: true }));
 beforeEach(() => {
   vi.clearAllMocks();
+  state.hidden = new Set();
   vi.stubEnv("SUPABASE_URL", "https://example.invalid");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-only");
   state.facts.mockResolvedValue({ entrances: [{ installId: "invented-observer", instanceMapId: 33, name: "Invented Dungeon", instanceType: "party", mapId: 1, x: 20, y: 30 }], encounters: [], unreachable: false });
@@ -71,6 +76,19 @@ test("ranking groups the regional armory roster, never reads guilds per characte
   expect(result[0]).toEqual({ region: "us", slug: "invented-000", name: "Invented Guild 0", score: 5 });
   expect(state.query).toHaveBeenCalledTimes(1);
   expect(JSON.parse(state.query.mock.calls[0][1].body)).toEqual({ p_region: "us" });
+});
+test("a guild hide applies to the guild's identity on the board, and an unreadable hide list lists no guild", async () => {
+  const { guildHideKey } = await import("./player-store");
+  // The addon's spelling, on a US realm, hides Blizzard's "Star-Watch" (slug star-watch) and "Star Watch" alike.
+  state.query.mockImplementation(async (path: string) => path === "rpc/public_boss_kills" ? rows : [
+    ...rows.map((r) => ({ ...r, guild_slug: "star-watch", guild_name: "Star-Watch" })),
+    ...rows.map((r) => ({ ...r, slug: `${r.slug}-2`, guild_slug: "moon-watch", guild_name: "Moon Watch" })),
+  ]);
+  expect((await loadGuildProgressionRanking("us")).map((g) => g.slug)).toEqual(["moon-watch", "star-watch"]);
+  state.hidden = new Set([guildHideKey("CAMWOW US1 Realm 3 PvE", "Star Watch")]);
+  expect((await loadGuildProgressionRanking("us")).map((g) => g.slug)).toEqual(["moon-watch"]);
+  state.hidden = null;
+  expect(await loadGuildProgressionRanking("us")).toEqual([]);
 });
 test("only observed-open instances score", async () => {
   state.facts.mockResolvedValue({ entrances: [], encounters: [], unreachable: false });

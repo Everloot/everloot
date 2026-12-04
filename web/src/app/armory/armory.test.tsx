@@ -716,16 +716,16 @@ describe("the hub", () => {
     expect(out).toContain('href="/armory/hide"');
     expect(out).toContain('href="/armory/submit"');
     expect(out).toContain('href="/players"');
-    expect(out).toContain('href="/guilds"');
+    expect(out).toContain('href="/rankings#guilds"');
     expect(out).not.toContain('role="search"');
     expect(out).toContain("Read Nov 9, 2026, 11:30 UTC");
     holder.store = broken();
     expect(await html(pages.hub())).toContain(STORAGE_UNREACHABLE);
   });
 
-  test("an old search address redirects to the one search box: characters to /players, guilds to /guilds", async () => {
+  test("an old search address redirects to the one search box: characters to /players, guilds to the guilds section of /rankings", async () => {
     await expect(pages.hub({ q: " Velkara Dusk " })).rejects.toThrow("NEXT_REDIRECT 308 /players?q=Velkara%20Dusk");
-    await expect(pages.hub({ guild: "emb" })).rejects.toThrow("NEXT_REDIRECT 308 /guilds?q=emb");
+    await expect(pages.hub({ guild: "emb" })).rejects.toThrow("NEXT_REDIRECT 308 /rankings?guild=emb#guilds");
     await expect(pages.hub({ q: "Élo" })).rejects.toThrow("NEXT_REDIRECT 308 /players?q=%C3%89lo");
   });
 });
