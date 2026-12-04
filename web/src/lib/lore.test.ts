@@ -77,6 +77,14 @@ test("openingSentence skips a list and returns the complete first sentence", () 
   expect(openingSentence("An unfinished opening...")).toBe("");
 });
 
+test("openingSentence keeps abbreviations whole and rejects a sentence with an ellipsis inside", () => {
+  expect(openingSentence("Dr. Kalecgos is a dragon. More.")).toBe("Dr. Kalecgos is a dragon.");
+  expect(openingSentence("St. Anne is a chapel. More.")).toBe("St. Anne is a chapel.");
+  expect(openingSentence("Mount Hyjal (c. 10,000 B.C.) is sacred. More.")).toBe("Mount Hyjal (c. 10,000 B.C.) is sacred.");
+  expect(openingSentence("Dalaran is a city… It floats.")).toBe("");
+  expect(openingSentence("Dalaran is a city... It floats.")).toBe("");
+});
+
 describe("firstSentence", () => {
   test("stops at the first sentence end", () => {
     expect(firstSentence("One. Two.")).toBe("One.");

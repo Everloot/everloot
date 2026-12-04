@@ -430,13 +430,23 @@ export interface LoreLink { extId: string; name: string }
 
 const sentenceSegmenter = new Intl.Segmenter("en", { granularity: "sentence" });
 
-/** The first sentence of the first paragraph, past hatnotes and quotes set as lists; "" when there is none. */
+/** A segment the segmenter ended on an abbreviation ("Dr.", "St.", "c.", "B.C.)"), not at a sentence end. */
+const ABBREVIATION_END = /\b(?:Dr|St|Mt|Lt|Mr|Mrs|Ms|Sgt|Capt|Gen|Col|Jr|Sr|c|ca|vs|etc|[A-Z])\.["\u201d\u2019')\]]*$/;
+
+/** The first sentence of the first paragraph, past hatnotes and quotes set as lists; "" when there is none or it is
+ *  cut short (an ellipsis anywhere in it). A segment ending on an abbreviation is joined with the next. */
 export function openingSentence(body: string): string {
   const first = renderBody(body).find((b) => b.type === "p");
   if (!first) return "";
   const text = first.text.replace(/\s+/g, " ").trim();
-  const sentence = sentenceSegmenter.segment(text)[Symbol.iterator]().next().value?.segment.trim() ?? "";
-  return /(?<![.\u2026])[.!?]["\u201d\u2019')\]]*$/.test(sentence) ? sentence : "";
+  let sentence = "";
+  for (const { segment } of sentenceSegmenter.segment(text)) {
+    sentence += segment;
+    if (!ABBREVIATION_END.test(sentence.trim())) break;
+  }
+  sentence = sentence.trim();
+  if (/\.{3}|\u2026/.test(sentence)) return "";
+  return /[.!?]["\u201d\u2019')\]]*$/.test(sentence) ? sentence : "";
 }
 
 const START = new WeakMap<object, LoreLink[]>();

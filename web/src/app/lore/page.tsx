@@ -5,7 +5,7 @@ import LoreSearchForm from "@/components/LoreSearchForm";
 import { BROWSE_HEADINGS, BROWSE_TYPES, hasTypes, loreByExtId, loreSlug, openingSentence, startHere, UNAVAILABLE, UNAVAILABLE_COPY, zonePages, type BrowseSlug } from "@/lib/lore";
 import JsonLd from "@/components/JsonLd";
 import LoreSource from "@/components/LoreSource";
-import { BANNER_MAP, emblems, loadingArt, loadSiteAssets } from "@/lib/game-assets";
+import { BANNER_MAP, loadingArt, loadSiteAssets } from "@/lib/game-assets";
 import { Card, Container, Explainer, PageHeader, SectionHeading } from "@/components/ui";
 import { trailFor } from "@/lib/breadcrumbs";
 import { loreCollectionJsonLd } from "@/lib/jsonld";
@@ -64,14 +64,6 @@ export default async function LoreLanding() {
 
   const assets = release ? await loadSiteAssets() : null;
   const banner = loadingArt(assets, BANNER_MAP.lore);
-  const icons = emblems(assets);
-  const categoryArt = {
-    factions: icons.factions.get("Alliance"),
-    races: icons.races.get("Orc"),
-    places: undefined,
-    characters: icons.races.get("Human"),
-    events: undefined,
-  };
   const header = (
     <PageHeader
       trail={trailFor("/lore")!}
@@ -97,7 +89,7 @@ export default async function LoreLanding() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={banner.url} srcSet={banner.small ? `${banner.small.url} ${banner.small.width}w, ${banner.url} ${banner.width}w` : undefined}
                     sizes="(min-width: 1200px) 460px, (min-width: 1024px) 40vw, 100vw"
-                    alt="" loading="eager" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" />
+                    alt="" aria-hidden="true" loading="eager" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" />
                 </div>
               )}
             </Card>
@@ -108,11 +100,9 @@ export default async function LoreLanding() {
                   <li key={category.name}>
                     <Card href={category.href} padding="sm" className="h-full text-control font-medium text-fg">
                       <span className="flex items-center gap-3">
+                        {/* One mark for every tile: the initial. The emblem set has no art for Places or Events. */}
                         <span aria-hidden="true" className="grid size-8 shrink-0 sm:size-12 place-items-center rounded-control bg-canvas text-xl text-fg-2">
-                          {categoryArt[category.art] ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={categoryArt[category.art]} alt="" loading="lazy" className="size-6 object-contain sm:size-8" />
-                          ) : category.name[0]}
+                          {category.name[0]}
                         </span>
                         <span>{category.name}</span>
                       </span>
@@ -145,9 +135,9 @@ export default async function LoreLanding() {
               <section aria-labelledby="start-here">
                 <SectionHeading id="start-here">Start here</SectionHeading>
                 <Card padding="none">
-                  <ul className="grid grid-cols-2 gap-x-4 px-4">
+                  <ul className="grid grid-cols-1 gap-x-4 px-4 sm:grid-cols-2">
                     {start.map((page) => (
-                      <li key={page.extId} className="min-w-0 border-b border-line py-3 [&:nth-last-child(2):nth-child(odd)]:border-0 last:border-0">
+                      <li key={page.extId} className="min-w-0 border-b border-line py-3 sm:[&:nth-last-child(2):nth-child(odd)]:border-0 last:border-0">
                         <Link href={`/lore/${loreSlug(page)}`} className={`text-cell font-medium ${link}`}>{page.name}</Link>
                         <p className="mt-1 text-meta text-fg-2">{START_DESCRIPTIONS[page.extId]}</p>
                       </li>
