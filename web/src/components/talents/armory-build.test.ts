@@ -23,17 +23,29 @@ describe("an armory build on the calculator's trees", () => {
     expect(imported.ok && imported.ranks).toEqual(build.ranks);
   });
 
-  test("every armory character of every class loads in the calculator with nothing left out", () => {
+  test("compatible armory builds load and snapshots from before a hotfix keep their original list", () => {
     for (const [slug, characters] of Object.entries(armory.byClass as Record<string, Tree[][]>)) {
       const catalog = armoryCatalog(slug)!;
       for (const trees of characters) {
         const build = armoryBuild(catalog, trees);
+        if (slug === "druid" && trees.some((tree) => tree.talents.some((talent) => talent.name === "Improved Wrath"))) {
+          expect(build).toEqual({ ok: false, reason: "Balance: Blizzard's snapshot still shows Improved Wrath at rank 5 from before the talent hotfix." });
+          continue;
+        }
         expect(build.ok, `${slug}: ${build.ok ? "" : build.reason}`).toBe(true);
         if (!build.ok) continue;
         const imported = importCode(catalog, codeOf(build.href));
         expect(imported.ok && imported.report.problems, slug).toEqual([]);
       }
     }
+  });
+
+  test("current Balance names import while ranks above the new cap preserve the original snapshot", () => {
+    const druid = armoryCatalog("druid")!;
+    expect(armoryBuild(druid, [{ name: "Balance", points: 5, talents: [{ name: "Starlight Wrath", rank: 5 }] }]).ok).toBe(true);
+    expect(armoryBuild(druid, [{ name: "Balance", points: 5, talents: [{ name: "Improved Starfire", rank: 5 }] }])).toEqual({
+      ok: false, reason: "Balance: Blizzard's snapshot still shows Improved Starfire at rank 5 from before the talent hotfix.",
+    });
   });
 
   test("a talent name the calculator does not know keeps the list, and names it", () => {

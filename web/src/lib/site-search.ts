@@ -65,7 +65,7 @@ export const isResultScope = (v: unknown): v is ResultScope => isScope(v) || isP
 /** Curly apostrophes typed by phones and copied from articles also match the game's straight spellings. */
 function siteWords(q: string): Match {
   const typed = byWords(q);
-  const straight = q.replace(/’/g, "'");
+  const straight = q.replace(/\u2019/g, "'");
   if (straight === q) return typed;
   const alias = byWords(straight);
   return (name) => typed(name) ?? alias(name);

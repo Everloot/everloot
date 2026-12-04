@@ -101,7 +101,7 @@ const RAID_PREP = "/news/wow-forever-raids-dec-9-onyxia-attunement";
 const RAID_OPENING = [
   { name: "The Barrow Deeps", catalogName: /^(the )?barrow deeps$/i, players: 10 },
   { name: "Hyjal Summit", catalogName: /^hyjal summit$/i, players: 20 },
-  { name: "Onyxia's Lair", catalogName: /^onyxia['’]s lair$/i, players: ONYXIA_RAID_SIZE },
+  { name: "Onyxia's Lair", catalogName: /^onyxia['\u2019]s lair$/i, players: ONYXIA_RAID_SIZE },
 ];
 
 const overlaps = (a: Level, b: Level | null) => b !== null && a.min <= b.max && b.min <= a.max;

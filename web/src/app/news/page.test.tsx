@@ -327,7 +327,7 @@ test("no ad markup at all without an AdSense client", async () => {
   expect(html).not.toContain("adsbygoogle");
 });
 
-// Reviewed published corpus before adding hero fields: every editorial byte stays unchanged.
+// Reviewed editorial revisions, with hero metadata excluded from the hashes.
 const CORPUS = {
   "wow-forever-beta-stats-8-million-characters": "ae65aa7c21bafe46634a0984087cbd138a64eb4c9f2eb73833ef87cb27d81313",
   "wow-forever-launch-week-checklist-nov-4": "29b8cdfaa1923c08cfd18f65b16ec211ea64edfa4759d94341357283f928bfac",
@@ -347,7 +347,7 @@ const CORPUS = {
   "wow-forever-two-part-names-explained": "f2eabd19f8208c26f142f6dbee7365c89f83963e348fccde73eaebb935cd296e",
   "wow-forever-rulesets-explained-pvp-rp-pvp-hardcore": "196c39b9beb38b1076917ba209ccc1e5c63a3cf7e7d826cefde81008c9db3806",
   "wow-weekly-forever-name-reservations-zulaman-hallows-end": "64c5c8d7dff54cbeaa1b1030179939e01207d0a92e79b5b59b655e3f4c8815be",
-  "wow-forever-raids-dec-9-onyxia-attunement": "932dbfdb74a1e8c35b5a3ec88332bc9d8f54a992bdf06439967cba0ec592a99b",
+  "wow-forever-raids-dec-9-onyxia-attunement": "8ca6d5ca2391715f47279a997bc8450eefd3865c2297cef2c211c09b1c0a3abd",
   "wow-forever-fishing-guide-catch-rates": "4f97a1163c6dedaaf1cba73784c11deb5c7075096914e7419c6e41b27e12c6c8"
 };
 

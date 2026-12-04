@@ -9,7 +9,7 @@ const RAID_GUIDE = "/news/wow-forever-raids-dec-9-onyxia-attunement";
 // Narrow aliases for published answers. Match the whole intent so a recipe, item, or raid loot lookup does not
 // redirect to a guide that cannot answer it. Use governed public page links, never the data in a hidden catalog.
 export function searchGuide(query: string): GuideLink | undefined {
-  const q = query.replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const q = query.replace(/[\u2019']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   const training = cookingTrainingQuestion(query);
   if (training) {
     const { artisan, faction, href } = training;

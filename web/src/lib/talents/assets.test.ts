@@ -139,6 +139,10 @@ const SHOWS_ART = new Set([
   "web/src/app/database/instances/page.tsx", "web/src/app/database/zones/page.tsx",
   // A dungeon or raid page's boss loot: the item names and icons of the drop rows, as the NPC page shows them.
   "web/src/app/database/instances/[instance]/page.tsx",
+  // Dungeon floor art and its loading-screen fallback, plus the signed-in home's raid artwork.
+  "web/src/app/database/instances/[instance]/instance-maps.tsx",
+  "web/src/app/home/page.tsx",
+  "web/src/components/home/RaidBrief.tsx",
   // A boss page: its creature's loot (item names and icons), as the instance page shows it, and its model picture.
   "web/src/app/database/bosses/[boss]/page.tsx",
   // The terrain page: the item names and icons of the gear bound to each terrain type, as the zone pages show them.

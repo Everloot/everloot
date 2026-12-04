@@ -382,7 +382,7 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
         {(playerPagesOn() || guildsOn()) && <div className="mt-6"><LookUpPlayer players={playerPagesOn()} guilds={guildsOn()} /></div>}
         <Explainer summary="How the census counts">
           <p>
-            The census uses the reporter’s own characters and characters they target, mouse over, group with or see a nameplate for.
+            The census includes the characters of players who share data and characters they target, mouse over, group with or see a nameplate for.
             Only race, class, level and faction are kept. Names are never read for anyone else, and no character id is stored
             or published.
           </p>

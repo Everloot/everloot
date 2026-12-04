@@ -15,9 +15,10 @@ export const dynamic = "force-dynamic";
 
 const HEADING = "Gold ledger";
 const lede = "See lifetime gold across your linked WoW: Forever characters and open your local ledger for daily activity.";
+const description = "Review lifetime gold from your linked WoW: Forever characters and use your local addon ledger to track balances, daily activity, and auction sales.";
 
 export const metadata: Metadata = {
-  ...pageMetadata({ title: "WoW Forever Gold Ledger", description: lede, path: "/tools/gold-ledger" }),
+  ...pageMetadata({ title: "WoW Forever Gold Ledger", description, path: "/tools/gold-ledger" }),
 };
 
 function one(value: string | string[] | undefined): string {

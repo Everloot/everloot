@@ -52,7 +52,7 @@ export function onyxiaAttunementHref(faction?: OnyxiaFaction) {
 }
 
 export function onyxiaAttunementQuestion(question: string): { faction?: OnyxiaFaction } | null {
-  const q = question.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const q = question.toLowerCase().replace(/['\u2019]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   if (/\b(?:classic era|retail|hardcore|anniversary)\b/.test(q)) return null;
   const raid = /\b(?:ony|onys|onyxia|onyxias)\b/.test(q);
   const attune = /\b(?:attu(?:n(?:e|t)?|t)ments?|attun(?:e|ed|ing))\b/.test(q);

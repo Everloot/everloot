@@ -14,7 +14,7 @@ export const COOKING_INGREDIENTS: Readonly<Record<number, string | undefined>> =
 const TRAINING = /^(?:(?:where|how) (?:do i |can i |to )?(?:(?:find|learn|train) )?)?(?:(?:horde|alliance) )?(?:(?:learn|train|find) )?(?:(?:master|artisan) )?cooking(?: (?:trainers?|training|rank|skill|past|cap|from|to|at|225|300))*(?: (?:as |for |on )?(?:horde|alliance))?$/;
 
 export function cookingTrainingQuestion(input: string) {
-  const q = input.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+  const q = input.toLowerCase().replace(/[\u2019']/g, "").replace(/[^a-z0-9]+/g, " ").trim()
     .replace(/^wehere\b/, "where")
     .replace(/\s+(?:im|i am|currently) (?:at )?\d{1,3} cooking$/, "")
     .replace(/\s+in (?:wow|world of warcraft) forever\b/, "");

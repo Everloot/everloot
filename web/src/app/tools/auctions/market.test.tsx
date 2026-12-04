@@ -145,7 +145,7 @@ test("the hub is the browse view across realms: names, realms, house switch, cat
   expect(html).toContain('href="/tools/auctions?class=trade-goods"');
   expect(words).toContain("+22%");
   expect(html).toContain("data-sparkline");
-  expect(html).toContain('href="/addon"');
+  expect(html).toContain('href="/docs/guides/addon#auction-house"');
   expect(html).toContain('href="/addon#desktop"');
 });
 

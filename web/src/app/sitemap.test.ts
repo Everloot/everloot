@@ -101,9 +101,9 @@ test("the news hub and its posts are listed only once a post is published, dated
   }
 });
 
-test("a guide is listed only while its page asks to be indexed, dated by its review, with the guide index; a draft never; the class hubs carry their races' traits, so they are listed without one", async () => {
+test("indexable guides carry their review date, and existing wiki and class hubs stay listed", async () => {
   const listed = (all: typeof entries) => all.map((e) => new URL(e.url).pathname).filter((p) => /^\/(?:guides|classes)(?:\/|$)/.test(p));
-  const hubs = ["/classes", ...TALENT_CLASSES.map((slug) => `/classes/${slug}`)];
+  const hubs = ["/guides", "/classes", ...TALENT_CLASSES.map((slug) => `/classes/${slug}`)];
   expect(listed(entries).sort()).toEqual([...hubs].sort());
   // One point on the Mage tree the site ships, made and reviewed on its build: a plan that fits.
   const mage = await loadCatalog("mage");
@@ -130,7 +130,7 @@ test("a guide is listed only while its page asks to be indexed, dated by its rev
   vi.stubEnv("GUIDES_DIR", dir);
   try {
     const withGuides = (await sitemap())!;
-    expect(listed(withGuides).sort()).toEqual([...hubs, "/guides", "/guides/frost-leveling"].sort());
+    expect(listed(withGuides).sort()).toEqual([...hubs, "/guides/frost-leveling"].sort());
     expect(withGuides.find((e) => e.url.endsWith("/guides/frost-leveling"))?.lastModified).toEqual(new Date("2026-10-20"));
     expect(withGuides.find((e) => e.url.endsWith("/guides"))?.lastModified).toBeUndefined();
   } finally {

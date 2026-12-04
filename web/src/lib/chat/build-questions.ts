@@ -28,9 +28,9 @@ function furyQuestion(question: string, steps: ChatStep[]): FuryQuestion | null 
   }
   const previous = previousPlan(steps);
   if (!previous) return null;
-  const shortLevel = /^(?:(?:i['’]m|what about) )?(?:(?:level|lvl)\s*)?(\d{1,3})$/i.exec(q)?.[1];
+  const shortLevel = /^(?:(?:i['\u2019]m|what about) )?(?:(?:level|lvl)\s*)?(\d{1,3})$/i.exec(q)?.[1];
   if (shortLevel) return { ...previous, level: Number(shortLevel) };
-  if (weapon && /^(?:(?:i use|i['’]m using|show me|with) )?(?:a )?(?:2h|two[ -]hand(?:ed|er)(?: weapon)?|dw|dual[ -]wield(?:ing)?)$/i.test(q)) return { ...previous, weapon, popular: false };
+  if (weapon && /^(?:(?:i use|i['\u2019]m using|show me|with) )?(?:a )?(?:2h|two[ -]hand(?:ed|er)(?: weapon)?|dw|dual[ -]wield(?:ing)?)$/i.test(q)) return { ...previous, weapon, popular: false };
   return null;
 }
 

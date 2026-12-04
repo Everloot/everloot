@@ -35,6 +35,6 @@ test("no list page draws the same strip twice under one name", () => {
     }
   };
   walk(join(__dirname, "../../app"));
-  const offenders = files.filter((f) => /\{strip\}<\/div>/.test(readFileSync(f, "utf8")));
+  const offenders = files.filter((f) => (readFileSync(f, "utf8").match(/\{strip\}/g)?.length ?? 0) > 1);
   expect(offenders).toEqual([]);
 });

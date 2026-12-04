@@ -68,7 +68,7 @@ export default function StatusForm({ status, publicStatus = false }: { status: A
         <legend className="sr-only">Edit status</legend>
         <label className="block space-y-1 text-sm">
           <span className="block text-fg-2">Emoji</span>
-          <Input name="emoji" value={emoji} onChange={(event) => setEmoji(event.target.value)} maxLength={PROFILE_LIMITS.emojiBytes} autoComplete="off" placeholder="⚔️" className="text-center" />
+          <Input name="emoji" value={emoji} onChange={(event) => setEmoji(event.target.value)} maxLength={PROFILE_LIMITS.emojiBytes} autoComplete="off" className="text-center" />
         </label>
         <label className="block min-w-0 space-y-1 text-sm">
           <span className="flex flex-wrap justify-between gap-x-2 text-fg-2">Status message <span className="font-mono text-xs text-muted" aria-hidden="true">{text.length}/{PROFILE_LIMITS.statusText}</span></span>

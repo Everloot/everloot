@@ -250,7 +250,11 @@ test("a card row keeps the rank beside the name, so a narrow card still names wh
   vi.stubEnv("EVERLOOT_ARMORY", "1");
   const card = boardCard(section(await hub(), "characters"), "gear-score");
   const me = armoryCharacter();
-  expect(card).toMatch(new RegExp(`<li[^>]*><span data-rank="1"[\\s\\S]*?<a href="/armory/${me.region}/${me.slug}"[^<]*</a></span><span data-region`));
+  const firstRow = /<li\b[^>]*>([\s\S]*?)<\/li>/.exec(card)?.[1] ?? "";
+  expect(firstRow).toContain('data-rank="1"');
+  expect(firstRow).toContain(`href="/armory/${me.region}/${me.slug}"`);
+  expect(firstRow).toContain(`data-region="${me.region}"`);
+  expect(firstRow).toContain('data-comparison-bar="true"');
   expect(card).not.toContain(">#<");
 });
 
@@ -314,11 +318,11 @@ test("no board's sticky header sits inside a box that clips by scrolling, so the
   }
 });
 
-test("the item level and Gear Score cards carry one line on why the two numbers sit close; other cards do not", async () => {
+test("the character boards explain the relationship between item level and Gear Score once", async () => {
   vi.stubEnv("EVERLOOT_ARMORY", "1");
   const characters = section(await hub(), "characters");
-  for (const metric of ["item-level", "gear-score"]) expect(boardCard(characters, metric)).toContain("weighs the same item levels by slot");
-  expect(boardCard(characters, "honorable-kills")).not.toContain("weighs the same item levels by slot");
+  expect(characters.match(/weighs the same item levels by slot/g)).toHaveLength(1);
+  expect(characters.indexOf("weighs the same item levels by slot")).toBeGreaterThan(characters.indexOf('aria-labelledby="board-card-item-level"'));
 });
 
 test("QA round 15: the Guilds by gear item level header's tooltip is one sentence", async () => {

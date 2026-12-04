@@ -38,9 +38,13 @@ export function armoryBuild(catalog: TalentCatalog, trees: readonly ArmoryTree[]
   for (const tree of trees) {
     const t = catalog.trees.find((x) => x.name === tree.name);
     if (!t) return { ok: false, reason: `The calculator has no ${tree.name} tree for this class.` };
+    const treeNodes = catalog.nodes.filter((node) => node.treeId === t.id);
     let sum = 0;
     for (const talent of tree.talents) {
-      const nodes = catalog.nodes.filter((n) => n.treeId === t.id && n.entries.some((e) => e.name === talent.name));
+      const nodes = treeNodes.filter((n) => n.entries.some((e) => e.name === talent.name));
+      const previous = treeNodes.some((n) => n.entries.some((e) => e.hotfix?.previous?.name === talent.name
+        && (e.name !== talent.name || (talent.rank > n.maxRanks && talent.rank <= e.hotfix.previous.maxRanks))));
+      if (previous) return { ok: false, reason: `${tree.name}: Blizzard's snapshot still shows ${talent.name} at rank ${talent.rank} from before the talent hotfix.` };
       if (nodes.length !== 1) return { ok: false, reason: `${tree.name}: ${talent.name} is not in the calculator's tree.` };
       const node = nodes[0];
       if (talent.rank > node.maxRanks) return { ok: false, reason: `${tree.name}: ${talent.name} rank ${talent.rank} is above its most, ${node.maxRanks}.` };

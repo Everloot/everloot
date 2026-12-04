@@ -76,11 +76,13 @@ export function applyTalentHotfixes(catalog: TalentCatalog): TalentCatalog {
     const update = classUpdates[node.id];
     const entry = node.entries[0];
     if (!update || node.kind !== "single" || !entry || (entry.spellId !== update.oldSpellId && entry.spellId !== update.spellId)) return node;
+    const previous = (update.name && entry.name !== update.name) || (update.maxRanks && node.maxRanks !== update.maxRanks)
+      ? { name: entry.name, maxRanks: node.maxRanks } : entry.hotfix?.previous;
     return {
       ...node, maxRanks: update.maxRanks ?? node.maxRanks,
       entries: [{
         ...entry, name: update.name ?? entry.name, spellId: update.spellId ?? entry.spellId,
-        maxRanks: update.maxRanks ?? entry.maxRanks, hotfix: update.hotfix,
+        maxRanks: update.maxRanks ?? entry.maxRanks, hotfix: { ...update.hotfix, previous },
       }],
     };
   }) };

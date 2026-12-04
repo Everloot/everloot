@@ -10,7 +10,7 @@ import { absoluteUrl, pageMetadata } from "@/lib/seo";
 import { ARTISAN_COOKING } from "@kb/cooking-training-file";
 
 const TITLE = "Ask Everloot";
-const description = "Ask about WoW: Forever for free with sources from Everloot. Connect your own AI provider in Chat if you prefer. No key is needed to get started.";
+const description = "Ask about WoW: Forever for free with sources from Everloot. Connecting your own AI is optional. Your key lasts only in this tab.";
 
 export const metadata: Metadata = pageMetadata({ title: TITLE, description, path: "/chat" });
 
