@@ -669,6 +669,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
 - Site: /changes lists a WoW: Forever build once when the beta product serves a version WoW: Forever already had, and "Latest build" stays on the newest version instead of the repeat.
 - Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
+- Site: a boss tied to its creature by loot timing shows that creature's loot on its Loot tab and NPC page. The drops restart of 2026-11-17 no longer hides the older boss loot windows the tie counted, so Oggleflint no longer reads "Nobody has looted this NPC" beside three installs' kills.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.

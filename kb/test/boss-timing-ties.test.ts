@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
+import recheckFile from "../curated/recheck.json";
+import { RecheckFile } from "../src/coverage.js";
+import { recheckLootRecords } from "../src/drop-rollup.js";
 import { BOSS_LOOT_WINDOW_SECONDS, bossTimingTies, instanceBosses, instanceFactsFromRecords } from "../src/instances.js";
+import { lootTablesFromRecords, npcLootTable } from "../src/loot-tables.js";
 
 // SYNTHETIC records: install ids and times are made up. Encounter and creature ids are the candidate list's
 // (kb/curated/boss-creatures.json): Oggleflint (389/2732) is creature 11517. Like Forever's, the encounter rows list no creature.
@@ -215,5 +219,31 @@ describe("instanceBosses with timing ties", () => {
     const [boss] = instanceBosses(facts.encounters, asOf, [], [], facts.timingTies).get(389)!;
     expect(boss).toMatchObject({ npcIds: [99] });
     expect(boss!.tiedBy).toBeUndefined();
+  });
+});
+
+describe("a tied boss's loot table", () => {
+  // The drops restart in kb/curated/recheck.json (2026-11-17) is global: it names no source.
+  const scopes = RecheckFile.parse(recheckFile).scopes;
+  const tableOf = (records: unknown[], npcId: number) => npcLootTable(lootTablesFromRecords(recheckLootRecords(records, scopes)), npcId);
+
+  test("holds the windows that tied it, kills from before the drops restart included", () => {
+    const before = "2026-11-10T20:00:00Z";
+    const records = kill(three, before, () => [BOSS]);
+    expect(tiesOf(records, scopes)).toEqual(tie(3));
+    const table = tableOf(records, BOSS);
+    expect(table).toMatchObject({ state: "rated", span: { windows: 3, installs: 3 } });
+    expect(table.rows).toMatchObject([{ sourceNpcId: BOSS, itemId: 14149, withItem: 3, windows: 3, installs: 3 }]);
+  });
+
+  test("a creature no encounter lists still restarts at the drops restart", () => {
+    const records = kill(three, "2026-11-10T20:00:00Z", () => [TRASH]);
+    expect(tableOf(records, TRASH).state).toBe("none");
+  });
+
+  test("a drops scope naming the boss still cuts its windows", () => {
+    const named = [{ since: "2026-11-20T00:00:00Z", source: "test", type: "drops" as const, ids: [BOSS] }];
+    const records = kill(three, "2026-11-10T20:00:00Z", () => [BOSS]);
+    expect(npcLootTable(lootTablesFromRecords(recheckLootRecords(records, named)), BOSS).state).toBe("none");
   });
 });

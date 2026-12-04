@@ -6,6 +6,7 @@
  *
  * A source under a recheck scope counts only the windows captured after the scope's date (`recheckLootRecords`).
  */
+import bossCreaturesFile from "../curated/boss-creatures.json";
 import type { RecheckScope } from "./coverage.js";
 import { objectSightingRowsFromRecords, objectSpawnRowsFromRecords, type ObjectSpawnRow } from "./object-spawns.js";
 import { pendingLootFromRecords, type PendingLoot } from "./pending-loot.js";
@@ -231,6 +232,9 @@ export function lootWindowsFromRecords(records: unknown[]): LootRow[] {
   return windows;
 }
 
+/** Every creature some encounter's candidate list names (`kb/curated/boss-creatures.json`). */
+const BOSS_NPCS = new Set(bossCreaturesFile.encounters.flatMap((e) => e.npcIds));
+
 const lootSource = (row: Record<string, unknown>): { key: string; id: number } | null => {
   if (row.kind !== "loot" || !isCountedLootEvidence(row)) return null;
   const id = typeof row.sourceNpcId === "number" ? row.sourceNpcId : typeof row.sourceObjectId === "number" ? row.sourceObjectId : null;
@@ -242,10 +246,15 @@ const lootSource = (row: Record<string, unknown>): { key: string; id: number } |
  * holding an item over the source's windows, so the cut-off is per source, never per item: a scope that names an item
  * covers every source that dropped it. A source is placed where the coverage score places it: an NPC on the map most
  * installs pinned it on, an object on the map most installs saw it on.
+ *
+ * A boss creature (`kb/curated/boss-creatures.json`) is covered only by a scope naming an id or a zone: a scope naming
+ * neither, like the 2026-11-17 drops restart, leaves its windows whole. Its loot timing tie (`bossTimingTies`) counts
+ * those windows at any date, so its loot table shows the windows that tied it.
  */
 export function lootRecheckSince(records: readonly unknown[], recheck: readonly RecheckScope[]): Map<string, string> {
   const out = new Map<string, string>();
   if (!recheck.length) return out;
+  const named = recheck.filter((s) => s.ids?.length || s.zones?.length);
   const items = new Map<string, { id: number; npc: boolean; items: Set<number> }>();
   const npcRows: { npcId: number; mapId: number; installId: string; pin: boolean }[] = [];
   for (const raw of records) {
@@ -270,7 +279,8 @@ export function lootRecheckSince(records: readonly unknown[], recheck: readonly 
   }
   for (const [key, source] of items) {
     const zone = source.npc ? npcZone.get(source.id) ?? null : busiestMap(objectMaps.get(source.id) ?? new Map());
-    const since = scopeSince(recheck, { types: ["drops"], zones: [zone], ids: [source.id, ...source.items] });
+    const scopes = source.npc && BOSS_NPCS.has(source.id) ? named : recheck;
+    const since = scopeSince(scopes, { types: ["drops"], zones: [zone], ids: [source.id, ...source.items] });
     if (since !== null) out.set(key, since);
   }
   return out;
