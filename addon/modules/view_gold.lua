@@ -397,15 +397,29 @@ local function drawLedger(g, keys)
   end, NO_EVENTS)
 
   -- The item first and its category after it in muted text, so a long name cuts the category; hover for all of it.
+  -- An auction purchase that names its item and count, while the tooltip's "Paid against lowest now" is on, says the
+  -- lowest buyout the prices show now in place of the category, and the hover compares it with the price paid each.
   g.receipts.head:SetText(g.day and ("Receipts  " .. ledgerDate(g.day)) or "Receipts")
+  local paidNow = E.LowestNow and E.TooltipShows("tooltipPaidNow")
+  local market = paidNow and E.CurrentAuctionMarket()
   show(g.receipts, g.day and sum.receipts(g.day) or {}, function(row, r)
     local what = label(r.category)
     local item = r.itemName and (r.itemName .. (r.count and (" × " .. r.count) or ""))
+    local low, word
+    if paidNow and r.category == "auction_spend" and r.itemName and r.count and not r.ownAlt then
+      local id = E.ItemIdFrom(r.itemName)
+      if id then low, word = E.LowestNow(market, id) end
+    end
     row.when:SetText(date("!%H:%M", r.at))
-    row.label:SetText(item and (item .. "  " .. MUTED .. what .. "|r") or what)
+    local note = low and ("now " .. U.MoneyShort(low) .. " each") or what
+    row.label:SetText(item and (item .. "  " .. MUTED .. note .. "|r") or what)
     row.amount:SetText(signed(r.copper, r.direction))
-    row.tip = { { item or what }, { what, U.Money(r.direction == "out" and -r.copper or r.copper) },
-      { "Time (UTC)", date("!%Y-%m-%d %H:%M", r.at) } }
+    row.tip = { { item or what }, { what, U.Money(r.direction == "out" and -r.copper or r.copper) } }
+    if low then
+      row.tip[#row.tip + 1] = { "You paid each", U.Money(math.floor(r.copper / r.count)) }
+      row.tip[#row.tip + 1] = { "Lowest now (" .. word .. ")", U.Money(low) }
+    end
+    row.tip[#row.tip + 1] = { "Time (UTC)", date("!%Y-%m-%d %H:%M", r.at) }
   end, NO_EVENTS)
   g.unrecorded:SetText("Gold change not recorded: " .. U.Money(sum.unrecorded))
   -- The account's totals leave out gold moved between its own characters; this line says how much that was.
