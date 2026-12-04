@@ -12,15 +12,16 @@ import { GATHERING_GOLD_REVIEW } from "./review";
 
 const visible = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
-test("the draft says so first and stays out of search", () => {
-  expect(GATHERING_GOLD_REVIEW).toBeNull();
-  expect(generateMetadata().robots).toEqual({ index: false, follow: true });
+test("the reviewed page names its reviewer and asks to be indexed", () => {
+  expect(GATHERING_GOLD_REVIEW).toEqual({ by: "Everloot", on: "2026-12-04" });
+  expect(generateMetadata().robots).toEqual({ index: true, follow: true });
 });
 
 test("the page links each gathering page and lists every herb, with no price of its own", async () => {
   const html = renderToStaticMarkup(await GatheringForGold());
   const text = visible(html);
-  expect(text).toContain("Draft: not reviewed yet.");
+  expect(text).toContain("Reviewed by Everloot on 2026-12-04.");
+  expect(text).toContain("Fishing reports carry no skill.");
   for (const slug of ["herbalism", "mining", "skinning", "fishing"]) expect(html).toContain(`href="/tools/professions/${slug}/gathering"`);
   for (const id of HERB_IDS) expect(html).toContain(`data-herb="${id}"`);
   // Prices load in the browser for the chosen house; the server render names none.
