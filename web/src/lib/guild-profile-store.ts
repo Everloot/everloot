@@ -1,5 +1,5 @@
 import { authQuery } from "./supabase/server";
-import { EMPTY_GUILD_FIELDS, GuildFields, type GuildAccess, type GuildProfile } from "./guild-profile";
+import { EMPTY_GUILD_FIELDS, GuildBannerPreset, GuildFields, type GuildAccess, type GuildProfile } from "./guild-profile";
 
 type Write = "claim" | "release" | "appoint" | "remove";
 type SaveResult = "saved" | "invalid" | "forbidden" | "limited";
@@ -10,6 +10,7 @@ export interface GuildProfileStore {
   access(user: string, region: string, slug: string): Promise<GuildAccess>;
   write(action: Write, user: string, region: string, slug: string, editor?: string): Promise<boolean>;
   save(user: string, region: string, slug: string, fields: GuildFields): Promise<SaveResult>;
+  saveBanner(user: string, region: string, slug: string, preset: GuildBannerPreset): Promise<SaveResult>;
 }
 const key = (region: string, slug: string) => `${region}/${slug}`;
 export function createCloudGuildProfileStore(query: Query = authQuery): GuildProfileStore {
@@ -40,6 +41,10 @@ export function createCloudGuildProfileStore(query: Query = authQuery): GuildPro
       if (!parsed.success) return "invalid";
       return rpc("save_guild_profile", { p_user_id: user, p_region: region, p_slug: slug, p_bio: parsed.data.bio, p_details: parsed.data.details, p_recruiting: parsed.data.recruiting });
     },
+    async saveBanner(user, region, slug, preset) {
+      if (!GuildBannerPreset.safeParse(preset).success) return "invalid";
+      return rpc("save_guild_banner", { p_user_id: user, p_region: region, p_slug: slug, p_preset: preset });
+    },
   };
 }
 
@@ -47,6 +52,12 @@ export function createMemoryGuildProfileStore(members: (region: string, slug: st
   const profiles = new Map<string, GuildProfile>();
   const editors = new Map<string, Set<string>>();
   const saves = new Map<string, { count: number; reset: number }>();
+  function canSave(user: string) {
+    const bucket = saves.get(user);
+    const next = !bucket || bucket.reset <= now() ? { count: 1, reset: now() + 3600000 } : { ...bucket, count: bucket.count + 1 };
+    saves.set(user, next);
+    return next.count <= 30;
+  }
   const access = async (user: string, region: string, slug: string): Promise<GuildAccess> => {
     const p = profiles.get(key(region, slug));
     const roster = members(region, slug);
@@ -66,7 +77,7 @@ export function createMemoryGuildProfileStore(members: (region: string, slug: st
       if (action === "claim") {
         if (!a.eligible || (p?.owner_user_id && !a.stale && !a.owner)) return false;
         if (a.owner) return true;
-        p = { ...structuredClone(EMPTY_GUILD_FIELDS), ...p, region, slug, owner_user_id: user,
+        p = { ...structuredClone(EMPTY_GUILD_FIELDS), banner_preset: "guild-colors", ...p, region, slug, owner_user_id: user,
           owner_character_slug: members(region, slug).find((m) => m.user_id === user && m.rank === 0)!.character_slug,
           updated_at: new Date(now()).toISOString(), updated_by: user };
         profiles.set(k, p); editors.delete(k);
@@ -86,11 +97,16 @@ export function createMemoryGuildProfileStore(members: (region: string, slug: st
       if (!a.owner && !a.editor) return "forbidden";
       const parsed = GuildFields.safeParse(fields);
       if (!parsed.success) return "invalid";
-      const bucket = saves.get(user);
-      const next = !bucket || bucket.reset <= now() ? { count: 1, reset: now() + 3600000 } : { ...bucket, count: bucket.count + 1 };
-      saves.set(user, next);
-      if (next.count > 30) return "limited";
+      if (!canSave(user)) return "limited";
       Object.assign(profiles.get(key(region, slug))!, parsed.data, { updated_at: new Date(now()).toISOString(), updated_by: user });
+      return "saved";
+    },
+    async saveBanner(user, region, slug, preset) {
+      const a = await access(user, region, slug);
+      if (!a.owner && !a.editor) return "forbidden";
+      if (!GuildBannerPreset.safeParse(preset).success) return "invalid";
+      if (!canSave(user)) return "limited";
+      Object.assign(profiles.get(key(region, slug))!, { banner_preset: preset, updated_at: new Date(now()).toISOString(), updated_by: user });
       return "saved";
     },
   };

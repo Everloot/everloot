@@ -239,7 +239,7 @@ export default async function ArmoryComparePage(props: { searchParams: Promise<S
   const ranksOf = (c: ArmoryCharacter | null) => (c ? armoryStore().rank(c.region, c.slug).then((r) => rankBadges(c, r)).catch(() => []) : Promise.resolve([]));
   const [ra, rb] = await Promise.all([ranksOf(a), ranksOf(b)]);
   const assets = await loadSiteAssets().catch(() => null);
-  const { tips, levels } = await loadEquippedItems(assets, [...(a?.equipment ?? []), ...(b?.equipment ?? [])]);
+  const { tips, levels } = await loadEquippedItems(assets, [...(a?.equipment ?? []), ...(b?.equipment ?? [])], undefined, true);
   // Items stored with no level show the game files' level; a missing item level or Gear Score is computed from them.
   const va = a && withFileLevels(a, (id) => levels.get(id)), vb = b && withFileLevels(b, (id) => levels.get(id));
   const none = new Set<string>();

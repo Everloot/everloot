@@ -10,7 +10,10 @@ test("claims, stale owners, appointed members and audit in the fallback", async 
   expect(await store.write("appoint", "editor", "us", "star-watch", "editor")).toBe(false);
   expect(await store.write("appoint", "owner", "us", "star-watch", "stranger")).toBe(false);
   expect(await store.write("appoint", "owner", "us", "star-watch", "editor")).toBe(true);
+  expect(await store.saveBanner("stranger", "us", "star-watch", "molten-core")).toBe("forbidden");
+  expect(await store.saveBanner("editor", "us", "star-watch", "molten-core")).toBe("saved");
   expect(await store.save("editor", "us", "star-watch", { ...EMPTY_GUILD_FIELDS, bio: "<b>Plain text</b>" })).toBe("saved");
+  expect((await store.profile("us", "star-watch"))?.banner_preset).toBe("molten-core");
   expect((await store.profile("us", "star-watch"))?.updated_by).toBe("editor");
   members[0].rank = 4;
   expect((await store.access("owner", "us", "star-watch")).stale).toBe(true);

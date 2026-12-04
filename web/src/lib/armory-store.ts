@@ -3,7 +3,7 @@ import { GuildCrest as CrestSchema } from "@kb/armory/crest";
 import { ARMORY_BOARDS, ARMORY_METRICS, ARMORY_RECHECK_DAYS, armoryNameQuery, namesFromSlug, SEARCH_RULE, type ArmoryMetricKey } from "./armory";
 import { authQuery, StorageError } from "./supabase/server";
 import { ArmoryDetails, type PlayHistoryRankedKey, type ProfileDetails } from "@kb/armory/details";
-import type { CharacterRow } from "@kb/armory/parse";
+import type { CharacterRow, ItemTipLines } from "@kb/armory/parse";
 
 /**
  * Where the armory rows live: Supabase in production (the functions of 20261109120000_armory.sql, called with the
@@ -13,7 +13,8 @@ import type { CharacterRow } from "@kb/armory/parse";
  * contract gives; one that does not match is an error, as storage out of reach is, never a page of "undefined".
  */
 
-export interface ArmoryItem { slot: string; itemId: number; name: string; level: number | null; quality: string | null; inventoryType: string | null }
+/** `tip`: the tooltip lines Blizzard sent with the item (kb/src/armory/parse.ts), on rows read after they were kept. */
+export interface ArmoryItem { slot: string; itemId: number; name: string; level: number | null; quality: string | null; inventoryType: string | null; tip?: ItemTipLines }
 
 export interface ArmoryCharacter {
   region: string; slug: string; characterId: number; name: string; surname: string; level: number;
@@ -37,10 +38,17 @@ export interface ArmoryMember {
   rank: number | null; itemLevel: number | null; gearScore: number | null; stored: boolean;
   /** The character's last login as Blizzard gives it, once read; null before 20261125110000_armory_roster_last_login.sql. */
   lastLogin?: string | null;
+  honorableKills?: number | null;
 }
 
 export interface ArmoryHit { region: string; slug: string; name: string; surname: string; level: number; class: string; race: string; ruleset: string; guildName: string | null }
-export interface ArmoryDirectoryRow extends ArmoryHit { faction: string; rulesetId: number; itemLevel: number | null; gearScore: number | null; fetchedAt: string }
+export interface ArmoryDirectoryRow extends ArmoryHit {
+  faction: string; rulesetId: number; itemLevel: number | null; gearScore: number | null; fetchedAt: string;
+  /** From 20261126100000_directory_login_boss_pages.sql; absent before it is applied. The character's last login. */
+  lastLogin?: string | null;
+  /** The same migration: the guild's armory page, null unless the armory has read the guild and it is neither hidden nor disbanded. */
+  guildSlug?: string | null;
+}
 export interface ArmoryDirectoryFilter {
   prefix: string | null; class: string | null; race: string | null; faction: string | null; region: string | null;
   rulesetId: number | null; minLevel: number | null; maxLevel: number | null; guildPrefix: string | null;
@@ -131,10 +139,25 @@ const num = z.union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/).transform(N
 const numOrNull = num.nullable();
 const textOrNull = z.string().nullable();
 
+// An item's tooltip lines; one that does not match is dropped, never failing the character's row.
+const strings = z.array(z.string()).optional();
+const TipLines = z.object({
+  binding: z.string().optional(), slot: z.string().optional(), kind: z.string().optional(), armor: z.number().optional(),
+  damage: z.string().optional(), speed: z.string().optional(), dps: z.string().optional(),
+  stats: strings, bonus_stats: strings, effects: strings,
+  set: z.object({
+    name: z.string(),
+    pieces: z.array(z.object({ name: z.string(), equipped: z.boolean() })),
+    bonuses: z.array(z.object({ text: z.string(), count: z.number(), active: z.boolean() })),
+  }).optional(),
+}).optional().catch(undefined);
+
 const ItemRow = z.object({
   slot: z.string(), item_id: num, name: textOrNull.optional(), level: numOrNull.optional(), quality: textOrNull.optional(), inventory_type: textOrNull.optional(),
+  tip: TipLines,
 }).transform((e): ArmoryItem => ({
   slot: e.slot, itemId: e.item_id, name: e.name ?? `Item ${e.item_id}`, level: e.level ?? null, quality: e.quality ?? null, inventoryType: e.inventory_type ?? null,
+  ...(e.tip ? { tip: e.tip } : {}),
 }));
 
 const CharacterRow = z.object({
@@ -170,12 +193,13 @@ const GuildRow = z.object({
 const MemberRow = z.object({
   character_slug: z.string(), name: textOrNull, surname: textOrNull, level: numOrNull, class_id: numOrNull, race_id: numOrNull,
   rank: numOrNull, item_level: numOrNull, gear_score: numOrNull, stored: z.boolean(), last_login: textOrNull.optional(),
+  honorable_kills: numOrNull.optional(),
 }).transform((r): ArmoryMember => {
   const fallback = namesFromSlug(r.character_slug);
   return {
     characterSlug: r.character_slug, name: r.name ?? fallback.name, surname: r.surname ?? fallback.surname, level: r.level,
     classId: r.class_id, raceId: r.race_id, rank: r.rank, itemLevel: r.item_level, gearScore: r.gear_score, stored: r.stored,
-    lastLogin: r.last_login ?? null,
+    lastLogin: r.last_login ?? null, honorableKills: r.honorable_kills,
   };
 });
 
@@ -207,9 +231,11 @@ const SitePeopleRows = z.array(z.union([
 const PlayerDirectoryRow = z.object({
   region: z.string(), slug: z.string(), name: z.string(), surname: z.string(), level: num, class: z.string(), race: z.string(),
   faction: z.string(), ruleset_id: num, ruleset: z.string(), guild_name: textOrNull, item_level: numOrNull, gear_score: numOrNull, fetched_at: z.string(), total: num,
+  last_login: textOrNull.optional(), guild_slug: textOrNull.optional(),
 }).transform((r) => ({
   region: r.region, slug: r.slug, name: r.name, surname: r.surname, level: r.level, class: r.class, race: r.race,
   faction: r.faction, rulesetId: r.ruleset_id, ruleset: r.ruleset, guildName: r.guild_name, itemLevel: r.item_level, gearScore: r.gear_score, fetchedAt: r.fetched_at, total: r.total,
+  ...(r.last_login !== undefined && { lastLogin: r.last_login }), ...(r.guild_slug !== undefined && { guildSlug: r.guild_slug }),
 }));
 
 const DirectoryRow = z.object({
@@ -394,7 +420,8 @@ export function createMemoryArmoryStore(now: () => Date = () => new Date()): Mem
     async roster(region, slug) {
       return (members.get(key(region, slug)) ?? []).filter((m) => !hides.has(key(region, m.characterSlug))).map((m) => {
         const c = characters.get(key(region, m.characterSlug));
-        return { ...m, itemLevel: c?.itemLevel ?? null, gearScore: c?.gearScore ?? null, stored: Boolean(c), lastLogin: c?.lastLogin ?? null };
+        return { ...m, itemLevel: c?.itemLevel ?? null, gearScore: c?.gearScore ?? null, stored: Boolean(c), lastLogin: c?.lastLogin ?? null,
+          honorableKills: c?.guildSlug === slug ? c.honorableKills : null };
       });
     },
     async search(prefix, limit) {
@@ -427,7 +454,14 @@ export function createMemoryArmoryStore(now: () => Date = () => new Date()): Mem
       rows.sort((a, b) => (f.sort === "name" ? 0 : (value(b) ?? -Infinity) - (value(a) ?? -Infinity)) ||
         a.name.localeCompare(b.name) || a.surname.localeCompare(b.surname) || a.region.localeCompare(b.region) || a.slug.localeCompare(b.slug));
       const offset = Math.max(f.offset, 0);
-      return { rows: rows.slice(offset, offset + Math.min(Math.max(f.limit, 0), 100)), total: rows.length };
+      // The function's columns; a guild page only for a guild read and not disbanded (no /guilds/hide list here).
+      const page = rows.slice(offset, offset + Math.min(Math.max(f.limit, 0), 100)).map((c): ArmoryDirectoryRow => {
+        const guild = c.guildSlug ? guilds.get(key(c.region, c.guildSlug)) : undefined;
+        return { region: c.region, slug: c.slug, name: c.name, surname: c.surname, level: c.level, class: c.class, race: c.race, ruleset: c.ruleset,
+          guildName: c.guildName, faction: c.faction, rulesetId: c.rulesetId, itemLevel: c.itemLevel, gearScore: c.gearScore, fetchedAt: c.fetchedAt,
+          lastLogin: c.lastLogin, guildSlug: guild && guild.name !== DISBANDED ? guild.slug : null };
+      });
+      return { rows: page, total: rows.length };
     },
     async guildDirectory(f) {
       const p = f.prefix === null ? null : prefixOf(f.prefix);
@@ -522,7 +556,7 @@ export function createMemoryArmoryStore(now: () => Date = () => new Date()): Mem
         faction: row.faction, gender: row.gender, guildSlug: row.guild_slug, guildName: row.guild_name, lastLogin: row.last_login,
         equippedItemLevel: row.equipped_item_level, averageItemLevel: row.average_item_level, itemLevel: row.item_level, gearScore: row.gear_score,
         honorableKills: row.honorable_kills, pvpRank: row.pvp_rank,
-        equipment: row.equipment.map((e) => ({ slot: e.slot, itemId: e.item_id, name: e.name, level: e.level, quality: e.quality, inventoryType: e.inventory_type })),
+        equipment: row.equipment.map((e) => ({ slot: e.slot, itemId: e.item_id, name: e.name, level: e.level, quality: e.quality, inventoryType: e.inventory_type, ...(e.tip ? { tip: e.tip } : {}) })),
         fetchedAt: at, checkedAt: at,
       });
       // armory_upsert_characters puts the character's guild in the crawler's queue; so does this.

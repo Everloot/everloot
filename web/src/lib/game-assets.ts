@@ -792,7 +792,7 @@ export function poiIcons(assets: SiteAssets | null): PoiIcons {
 export const BANNER_MAP = { home: 249, changes: 1, lore: 189, raid: 409 } as const;
 
 /** A map's loading screen, or null: none in the upload, or held back with spoilers off. */
-export function loadingArt(assets: SiteAssets | null, mapId: number, spoilers = false): LoadingArt | null {
+export function loadingArt(assets: Pick<SiteAssets, "loadingScreens"> | null, mapId: number, spoilers = false): LoadingArt | null {
   const art = assets?.loadingScreens.get(mapId);
   return art && (spoilers || !art.heldBack) ? art : null;
 }

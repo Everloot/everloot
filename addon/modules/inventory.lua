@@ -42,7 +42,7 @@ local function add(items, id, count)
   return true
 end
 
-local function containers(bags, bank)
+local function containers(bags, bank, entries)
   local api = C_Container
   local slotsFn = api and api.GetContainerNumSlots or GetContainerNumSlots
   local infoFn = api and api.GetContainerItemInfo
@@ -55,7 +55,12 @@ local function containers(bags, bank)
         local got, info = call(infoFn, bag, slot)
         if not got then return nil end
         if info ~= nil then
-          if type(info) ~= "table" or not add(items, E.Readable(info.itemID), E.Readable(info.stackCount)) then return nil end
+          if type(info) ~= "table" then return nil end
+          local id, count = E.Readable(info.itemID), E.Readable(info.stackCount)
+          if not add(items, id, count) then return nil end
+          if entries then
+            entries[#entries + 1] = { id = id, count = count, bound = E.Readable(info.isBound) }
+          end
         end
       else
         -- Legacy clients expose item count in GetContainerItemInfo and ID separately.
@@ -64,6 +69,7 @@ local function containers(bags, bank)
         if id ~= nil then
           local infoOK, _, count = call(GetContainerItemInfo, bag, slot)
           if not infoOK or not add(items, id, count) then return nil end
+          if entries then entries[#entries + 1] = { id = id, count = count } end
         end
       end
     end
@@ -77,12 +83,18 @@ local function equippedBags()
   return n
 end
 
-local function readBags()
+local function readBags(entries)
   local n = equippedBags()
   if not n then return nil end
   local bags = {}
   for i = 0, n do bags[#bags + 1] = i end
-  return containers(bags)
+  return containers(bags, false, entries)
+end
+
+--- Live bag copies for the disenchant review, outside inventory capture and SavedVariables.
+function I.CurrentBagItems()
+  local entries = {}
+  if readBags(entries) then return entries end
 end
 
 local function readBank()

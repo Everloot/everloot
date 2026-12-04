@@ -1,8 +1,8 @@
 -- Everloot tab at the auction house: the scan action, whether the last scan is in the saved
 -- file yet, a Save scan button (a /reload, which writes the file so the Desktop App can send it) and a
--- price lookup, by link, id or name, with the same lines as the tooltip. The tab sits beside Blizzard's tabs
--- without joining their tab system, so their code is never changed: it shows a panel over the house, and clicking
--- any of their tabs hides it. Nothing here posts, bids or buys, and a scan starts only from the player's click.
+-- price lookup, by link, id or name, with the same lines as the tooltip. The tab fits around the visible tabs
+-- without joining Blizzard's display-mode system. Clicking another tab dismisses the Everloot panel.
+-- Nothing here posts, bids or buys, and a scan starts only from the player's click.
 -- The panel uses the game's fonts, gold headings and standard controls.
 -- A button at its top right swaps the panel for the shopping lists (modules/shopping.lua): the active list with each
 -- item's wanted count, max price and market value. Open in Buy uses Blizzard's exact-name search when supported.
@@ -1406,19 +1406,20 @@ function T.OpenLevelingShopping()
   T.Show()
 end
 
-function T.Hide()
+function T.Hide(leaveOtherTabSelected)
   local shown = T.panel and T.panel:IsShown()
   if T.panel then T.panel:Hide() end
   if T.buyContext then T.buyContext:Hide() end
   for frame, level in pairs(T.lifted or {}) do frame:SetFrameLevel(level) end
   T.lifted = nil
   if shown and PanelTemplates_DeselectTab then pcall(PanelTemplates_DeselectTab, T.tab) end
+  local native = T.returnTab
+  T.returnTab = nil
+  if leaveOtherTabSelected then return end
   local tabs = T.house and T.house.Tabs
   local selected = type(tabs) == "table" and tabs[T.house.selectedTab]
   if shown and selected and not selected.isDisabled and PanelTemplates_SelectTab then pcall(PanelTemplates_SelectTab, selected) end
-  local native = T.returnTab
-  T.returnTab = nil
-  if native and T.house.Tabs[T.house.selectedTab] == native and not native.isDisabled then native:Disable() end
+  if native and selected == native and not native.isDisabled then native:Disable() end
 end
 
 local function buildPanel(house)
@@ -1628,9 +1629,94 @@ local function hookLinks()
   T.linksHooked = true
 end
 
+local function scaleOf(frame)
+  return frame and frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
+end
+
+local function setupTabPlacement(house, tab)
+  local watched = setmetatable({}, { __mode = "k" })
+  local point, relative, x, y
+  local function place(nextPoint, nextRelative, nextX, nextY)
+    if point == nextPoint and relative == nextRelative and x == nextX and y == nextY then return end
+    point, relative, x, y = nextPoint, nextRelative, nextX, nextY
+    tab:ClearAllPoints()
+    tab:SetPoint(point, house, relative, x, y)
+  end
+  local function watch(other, standalone)
+    if watched[other] or not other.HookScript then return end
+    other:HookScript("OnClick", function() T.Hide(standalone) end)
+    watched[other] = true
+  end
+  local function refresh()
+    local tabs = type(house.Tabs) == "table" and house.Tabs or {}
+    local registered = {}
+    local first
+    for _, other in ipairs(tabs) do
+      if other ~= tab then
+        registered[other] = true
+        watch(other, false)
+        if not first and other:IsShown() and other:GetBottom() and other:GetTop() and other:GetLeft() then first = other end
+      end
+    end
+    local houseLeft, houseRight, houseBottom = house:GetLeft(), house:GetRight(), house:GetBottom()
+    if not (first and houseLeft and houseRight and houseBottom) then return end
+
+    local houseScale = scaleOf(house)
+    local firstScale = scaleOf(first) / houseScale
+    local start, bottom = first:GetLeft() * firstScale, first:GetBottom() * firstScale
+    local top = first:GetTop() * firstScale
+    local screenScale = scaleOf(UIParent) / houseScale
+    local screenRight = UIParent and UIParent:GetRight()
+    local limit = screenRight and math.min(houseRight, screenRight * screenScale) or houseRight
+    local occupied, lowest = {}, bottom
+    local function include(other, standalone)
+      if other == tab or not other:IsShown() then return end
+      local left, right, base, ceiling = other:GetLeft(), other:GetRight(), other:GetBottom(), other:GetTop()
+      if not (left and right and base and ceiling) then return end
+      local ratio = scaleOf(other) / houseScale
+      left, right, base = left * ratio, right * ratio, base * ratio
+      if base < top - 4 and ceiling * ratio > bottom + 4 then
+        occupied[#occupied + 1] = { left = left, right = right }
+        if standalone then watch(other, true) end
+      end
+      if left < limit and right > start and base <= bottom then lowest = math.min(lowest, base) end
+    end
+    for _, other in ipairs(tabs) do include(other, false) end
+    for _, child in ipairs({ house:GetChildren() }) do
+      if child ~= tab and not registered[child] and child:GetObjectType() == "Button" and child:GetText() then
+        include(child, true)
+      end
+    end
+    table.sort(occupied, function(a, b) return a.left < b.left end)
+    local nextX, width = start, tab:GetWidth()
+    for _, span in ipairs(occupied) do
+      if nextX + width + TAB_GAP <= span.left then break end
+      if nextX < span.right + TAB_GAP then nextX = span.right + TAB_GAP end
+    end
+    if nextX + width <= limit then
+      place("BOTTOMLEFT", "BOTTOMLEFT", nextX - houseLeft, bottom - houseBottom)
+    else
+      local screenBottom = UIParent and UIParent:GetBottom()
+      if screenBottom and lowest - TAB_GAP - tab:GetHeight() < screenBottom * screenScale then
+        place("BOTTOMLEFT", "TOPLEFT", start - houseLeft, TAB_GAP)
+      else
+        place("TOPLEFT", "BOTTOMLEFT", start - houseLeft, lowest - houseBottom - TAB_GAP)
+      end
+    end
+  end
+  local elapsed = 0
+  tab:SetScript("OnUpdate", function(_, dt)
+    if not E.auctionHouseOpen then return end
+    elapsed = elapsed + dt
+    if elapsed >= 0.25 then elapsed = 0; refresh() end
+  end)
+  refresh()
+  return refresh
+end
+
 --- Adds the tab and its panel to the auction house window, once. Returns false when it cannot.
 function T.Attach(house)
-  if T.tab then return true end
+  if T.tab then T.PlaceTab(); return true end
   if T.failed or not house then return false end
   local tab
   for _, template in ipairs(TEMPLATES) do
@@ -1670,9 +1756,7 @@ function T.Attach(house)
     T.buyContext:SetWordWrap(false)
     T.buyContext:Hide()
     tab:SetScript("OnClick", function() if T.panel:IsShown() then T.Hide() else T.Show() end end)
-    for _, blizzard in ipairs(tabs) do
-      if blizzard.HookScript then blizzard:HookScript("OnClick", T.Hide) end
-    end
+    T.PlaceTab = setupTabPlacement(house, tab)
     hookLinks()
   end)
   if not built then

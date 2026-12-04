@@ -9,7 +9,7 @@ import { playerPagesOn } from "@/lib/player-pages";
 import {
   armoryCharacterPath, armoryGuildPath, armoryHidePath, armoryOn, classTokenOfName, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug,
 } from "@/lib/armory";
-import { loadItemSetNames, loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
+import { loadingArt, loadItemSetNames, loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
 import { itemSetOf } from "@/lib/item-sets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { loadEquippedItems } from "@/lib/equipped-item-tips";
@@ -100,7 +100,8 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
     linkRead,
     linkRead.then((a) => (a?.sharesData ? addonProfile(a.identity).catch(() => null) : null)),
     assetsRead,
-    assetsRead.then((a) => loadEquippedItems(a, c.equipment)),
+    // Armory page: gear cards from the tooltip lines Blizzard sent, where the read brought them.
+    assetsRead.then((a) => loadEquippedItems(a, c.equipment, undefined, true)),
     progressionRead,
     sighting,
     tabParts(c, DEFAULT_TAB),
@@ -182,7 +183,11 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
           </nav>
         </div>
 
-        <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} />
+        <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} links={progression.links}
+          thumbnailFor={(id) => {
+            const art = loadingArt(assets, id);
+            return art?.small?.url ?? art?.url;
+          }} />
 
         <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles} setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} />
 

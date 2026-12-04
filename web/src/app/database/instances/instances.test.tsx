@@ -52,7 +52,7 @@ const panel = (html: string, id: string) => html.split(`data-tab-panel="${id}"`)
 const text = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 /** The cells of the list row that links to `href`, in column order. */
 const cells = (html: string, href: string) => {
-  const row = html.split("<tr").find((r) => r.includes(`href="${href}"`)) ?? "";
+  const row = html.split("<tr").slice(1).find((r) => r.includes(`href="${href}"`)) ?? "";
   return [...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((m) => text(m[1]!).replace(/^\||\|$/g, ""));
 };
 
@@ -64,6 +64,23 @@ test("the finder combines level, zone and type and carries them through sorting 
   expect(html).toMatch(/href="\/database\/instances\?[^" ]*level=16-20[^" ]*zone=1436-westfall[^" ]*type=dungeon[^" ]*sort=name[^" ]*per=25"/);
   for (const [key, value] of [["level", "16-20"], ["zone", "1436-westfall"], ["type", "dungeon"], ["per", "25"]]) {
     expect(html).toContain(`<input type="hidden" name="${key}" value="${value}"/>`);
+  }
+});
+
+test("the raids opening on December 9 sit above the list: Onyxia's Lair linked, the two without pages named", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00Z"));
+  try {
+    const html = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) }));
+    const group = html.split("data-raids-opening")[1]!.split("</section>")[0]!;
+    expect(text(group)).toContain("Raids opening December 9");
+    expect(group).toContain('href="/database/instances/249-onyxia-s-lair"');
+    for (const name of ["The Barrow Deeps", "Hyjal Summit"]) expect(text(group)).toContain(`${name} |pages arrive with the raid build`);
+    expect(group).toMatch(/href="\/changes\/[^"]*30552119[^"]*"/);
+    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+    expect(text(renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) })))).toContain("Raids that opened December 9");
+  } finally {
+    vi.useRealTimers();
   }
 });
 
@@ -83,7 +100,8 @@ test("the list has a Level column and starts with the lowest level; a range the 
   // A sortable header carries the arrow of the order the list is in.
   const headers = [...html.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((m) => text(m[1]!).replace(/[|▲▼]/g, ""));
   expect(headers).toEqual(expect.arrayContaining(["Name", "Type", "Level", "Entered from"]));
-  const rows = [...html.matchAll(/href="\/database\/instances\/(\d+)-[a-z0-9-]*"/g)].map((m) => Number(m[1]));
+  // The table only: the raids group above it links Onyxia's Lair first.
+  const rows = [...html.slice(html.indexOf("<table")).matchAll(/href="\/database\/instances\/(\d+)-[a-z0-9-]*"/g)].map((m) => Number(m[1]));
   expect(rows[0]).toBe(389); // Ragefire Chasm, level 13 in the files
   expect(rows.indexOf(389)).toBeLessThan(rows.indexOf(409)); // Molten Core, level 60
   expect(rows.indexOf(409)).toBeLessThan(rows.indexOf(249)); // Onyxia's Lair: the files give no level, so it is last, with the others like it
