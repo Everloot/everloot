@@ -174,7 +174,14 @@ treasure the minimap showed is at its own position, as the game's vignette API g
 rare, an `object_sighting` for a treasure), so it can make a pin. An NPC pin needs three installs on the same
 map; a treasure's, three installs within one cluster, as below; a dungeon entrance players zoned in from,
 three installs on the same map, and it confirms the entrance the game files place rather than adding a
-second one. A boss is listed for an instance once three installs report its encounter there. Instance,
+second one. A boss is listed for an instance once three installs report its encounter there. A creature three installs' encounter rows
+list for the boss always comes first. When no row lists one (Forever's encounter end names no creature), an install's
+kill votes for a creature only when the creature is on the encounter's candidate list (`kb/curated/boss-creatures.json`,
+kept in the repository with a source for each entry) and the first loot window with items on a listed creature, inside
+the instance (no map or position), opens within two minutes of that install's own kill. Three installs voting for the
+same creature tie it, and the boss's loot shows. Nothing is tied while any install's rows list a creature for the
+encounter (that report is pending its three installs), when the creature is agreed for another boss, or when the
+window's closest kill is shared by two encounters. The list is a mapping used to check reports, not published data. Instance,
 encounter and object names arrive in the player's client language, so each is shown only when three
 installs report the same one; an object's spawn point needs three installs within one cluster (positions closer than 1 on the
 0 to 100 map scale), and a place seen by one or two installs is only counted, never drawn. An object's

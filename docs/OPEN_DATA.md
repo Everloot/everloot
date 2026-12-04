@@ -25,7 +25,9 @@ Observed files: `npcs`, `quests`, `vendor-offers`, `drop-rates`, `drop-measured-
 `continents`, `entrances`, `flight-masters`, `flight-paths`, and one file per committed catalog under
 `web/src/data/game-data`: `achievements`, `factions`, `titles`, `quest-lines`, `mounts`, `encounters`, `recipes`,
 `class-gear`, `class-gear-restrictions`, `class-spells`, `races`, `legacy-perks`, `talent-nodes`, `raid-buffs`
-(ids, the names the files hold and each file's build; no descriptions, criteria text or tooltip text). The
+(ids, the names the files hold and each file's build; no descriptions, criteria text or tooltip text). A boss's
+`npcIds` in `bosses` are only the creatures 3 or more installs' encounter rows list; creatures the site ties to a boss by
+loot timing are not in the bulk export yet. The
 builders and the row schemas are in
 [`kb/src/open-data/build.ts`](../kb/src/open-data/build.ts); the words (licence, method, exclusions) are in
 [`text.ts`](../kb/src/open-data/text.ts), which the README, the licence text and the page all read.
