@@ -341,6 +341,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a news post can be merged ahead of its date. It stays hidden like a draft until 16:30 UTC on its `published` day (9:30 AM in Arizona), then appears on /news, the feed and the sitemap with no deploy.
 - Site: Rankings opens on every character board as a card with its top three, and each board pages its top 100 with rank badges, shared ranks for ties, and class-coloured names.
 - Site: dungeon and raid bosses show their loot. Once 3 installs loot a boss's creature within two minutes of their kill, the boss and instance pages show that creature's loot, and the creature's NPC page links back to the boss.
+- Site: /methodology explains how auction prices are made: what a scan reads, reporters and public days, market value, minimum and historical, the open-scan limit, what one player can't move, the two market labels, the house cut, and which houses have no prices yet. The auction pages' "How are market values made?" fold links to it.
 
 ### Changed
 - Site: The Legacy perk planner shows each perk's effect text and updates amounts as you plan ranks.

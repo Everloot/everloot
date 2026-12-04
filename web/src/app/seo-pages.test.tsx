@@ -260,3 +260,23 @@ test("/methodology states the three-installs rule, unrecorded is not zero, and l
   expect(visible(html)).toContain("the last 7 days");
   expect(html).toContain('href="/census"');
 });
+
+test("/methodology explains auction prices from the market rollup's own rules", async () => {
+  const { default: Page } = await import("./methodology/page");
+  const html = renderToStaticMarkup(await Page());
+  expect(html).toContain('id="auctions"');
+  const text = visible(html);
+  expect(text).toContain("A listing is an asking price.");
+  expect(text).toContain("the cheapest quarter of the units listed");
+  expect(text).toContain("public once 3 reporters scanned it");
+  expect(text).toContain("public days up to 14 days old");
+  expect(text).toContain("Thin days (5 units listed or fewer)");
+  expect(text).toContain("public days in the last 60 days");
+  expect(text).toContain("Today and the 6 days before are open");
+  expect(text).toContain("the oldest open day closes early");
+  expect(text).toContain("a day more than 3 times above or below the historical value is trimmed");
+  expect(text).toContain("reported by 1, verified by 2 and confirmed by 3 or more");
+  expect(text).toContain("names the market after its region and ruleset, such as Forever US PvP");
+  expect(text).toContain("5% on the Alliance and Horde houses and 15% on the neutral house");
+  expect(text).toContain("No Alliance or neutral house has public prices");
+});
