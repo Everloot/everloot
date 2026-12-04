@@ -103,6 +103,9 @@ test("in the phone sheet, Escape closes the dropdown but not the Filters sheet",
   await press(link);
   expect([quality.open, isOpen(sheet())]).toEqual([false, true]);
   expect(document.activeElement).toBe(summaryOf(quality));
+  await press(summaryOf(quality));
+  expect(isOpen(sheet())).toBe(false);
+  expect(document.activeElement).toBe(sheet());
 });
 
 test("Escape that closes a dropdown goes no further, so it does not also close something behind it", async () => {
@@ -116,7 +119,7 @@ test("Escape that closes a dropdown goes no further, so it does not also close s
   expect(seen).not.toHaveBeenCalled();
 });
 
-test("Escape outside a dropdown touches nothing: not the dropdowns, the sheet, or another disclosure", async () => {
+test("Escape outside the filter bar leaves the sheet and disclosures open", async () => {
   open(sheet());
   const quality = menu("quality");
   const phoneClass = menu("class");
@@ -124,15 +127,23 @@ test("Escape outside a dropdown touches nothing: not the dropdowns, the sheet, o
   const seen = vi.fn();
   document.addEventListener("keydown", seen);
   for (const target of [
-    bar().querySelector<HTMLElement>("input[type=search]")!,
-    bar().querySelector("label[for]")!,
     container.querySelector("#elsewhere-field")!,
     container.querySelector("#outside")!,
     document.body,
   ]) await press(target);
   document.removeEventListener("keydown", seen);
   expect([quality.open, phoneClass.open, isOpen(sheet()), container.querySelector<HTMLDetailsElement>("#elsewhere")!.open]).toEqual([true, true, true, true]);
-  expect(seen).toHaveBeenCalledTimes(5);
+  expect(seen).toHaveBeenCalledTimes(3);
+});
+
+test("Escape from the phone search or the toggle closes the sheet and focuses the toggle", async () => {
+  for (const target of [bar().querySelector<HTMLElement>("input[type=search]")!, sheet()]) {
+    open(sheet());
+    target.focus();
+    await press(target);
+    expect(sheet().checked).toBe(false);
+    expect(document.activeElement).toBe(sheet());
+  }
 });
 
 test("other keys inside a dropdown leave it open", async () => {

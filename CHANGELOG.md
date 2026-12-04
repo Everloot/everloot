@@ -384,6 +384,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Addon: the Guilds tab says how long ago its list was updated instead of hiding it after 30 minutes, warns after a day to /reload once the Desktop App refreshes, shows the Armory's members read and average item level where officers published none, labelled "From Blizzard's API" with the day the guild roster was read, credited to Blizzard and shown for at most a day after the Desktop App fetched them, and says to run the Desktop App and /reload when there is no list.
 
 ### Fixed
+- Site: The Changes feed shows rewritten hotfixes once on their update day, counts cards in its filters, and puts the build and hotfix count above the feed on phones.
 - Site: wide news tables tell readers when to scroll sideways for more columns.
 - Site: news byline separators stay with the preceding text when the byline wraps.
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.

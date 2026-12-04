@@ -30,6 +30,8 @@ export interface FilterBarProps {
   clearHref: string;
   /** Right of the filters: the result strip. */
   aside?: ReactNode;
+  /** Additional content inside the collapsible filter panel. */
+  children?: ReactNode;
   /** Every choice and Clear filters carry rel="nofollow": for filters a crawler should not walk. */
   nofollow?: boolean;
 }
@@ -135,6 +137,7 @@ export default function FilterBar(props: FilterBarProps) {
       </label>
       <div id={`${sheet}-panel`} data-filter-sheet-panel className="pop hidden w-full flex-wrap gap-2 rounded-control border border-line bg-panel p-2 peer-checked:flex sm:contents">
         <Controls {...props} />
+        {props.children}
       </div>
       {aside && <div className="ml-auto min-w-0 max-sm:w-full">{aside}</div>}
     </FilterMenus>

@@ -26,7 +26,7 @@ const routes: [string, () => Promise<{ metadata: Metadata }>, boolean][] = [
   ["/addons/ecosystem", () => import("./addons/ecosystem/page"), true],
   ["/addons/popular", () => import("./addons/popular/page"), true],
   ["/census", () => import("./census/page"), true],
-  ["/changes", () => import("./changes/page"), true],
+  ["/changes", async () => ({ metadata: await (await import("./changes/page")).generateMetadata({ searchParams: Promise.resolve({}) }) }), true],
   ["/accessibility", () => import("./accessibility/page"), false],
   ["/contact", () => import("./contact/page"), false],
   ["/database", () => import("./database/(hub)/page"), true],
