@@ -344,6 +344,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: /methodology explains how auction prices are made: what a scan reads, reporters and public days, market value, minimum and historical, the open-scan limit, what one player can't move, the two market labels, the house cut, and which houses have no prices yet. The auction pages' "How are market values made?" fold links to it.
 - Site: the auction hub's tool row and each item page's price links now lead to the Blackwater price comparison (/blizzard-auctions/cross-house), which shows faction-to-Blackwater spreads after the sale cut; the item page opens it filtered to that item.
 - Addon: item tooltips compare what you paid for an item at the auction house (from your gold ledger) with the lowest buyout now and its source, under the new switch "Paid against lowest now"; the Gold Ledger's receipts show the same for each purchase.
+- Addon: a Deals page in the Everloot auction tab lists items in your latest scan at least 40% under this house's Everloot market value and saving 10s or more each after the cut, deepest discount first, by Market category, with Open in Buy; `/everloot deals` opens it and the switch "Deals" (`/everloot deals on|off`) hides it.
 
 ### Changed
 - Site: The Legacy perk planner shows each perk's effect text and updates amounts as you plan ranks.

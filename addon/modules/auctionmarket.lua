@@ -166,24 +166,28 @@ function M.Details(id, days)
     pending = historyStatus == "verifying" or entry.status == "verifying" or (drops == nil and note == nil) }
 end
 
+-- The Market treemap's category for an item: its class, or for trade goods their subclass; "Other" when unread.
+local function categoryOf(id)
+  local itemClass = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+  if type(itemClass) ~= "function" then return "Other" end
+  local ok, _, class, subclass, _, _, classID = pcall(itemClass, id)
+  class, subclass, classID = E.Readable(class), E.Readable(subclass), E.Readable(classID)
+  if ok and type(class) == "string" and class ~= "" then
+    local materials = classID == 7 or class == "Trade Goods"
+    return materials and type(subclass) == "string" and subclass ~= "" and subclass or class
+  end
+  return "Other"
+end
+
 function M.Top(filter)
   local market, house = E.CurrentAuctionMarket(), E:MarketHouse()
   local rows, status, daily = E:CommunityPriceRows(market, house)
   if not rows or status ~= "ready" then return nil, status end
   local tiles, sections = {}, {}
   local age = E.DayNumber(date("!%Y-%m-%d"))
-  local itemClass = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
   for _, row in ipairs(rows) do
     if row.quantity > 0 then
-      local category = "Other"
-      if type(itemClass) == "function" then
-        local ok, _, class, subclass, _, _, classID = pcall(itemClass, row.id)
-        class, subclass, classID = E.Readable(class), E.Readable(subclass), E.Readable(classID)
-        if ok and type(class) == "string" and class ~= "" then
-          local materials = classID == 7 or class == "Trade Goods"
-          category = materials and type(subclass) == "string" and subclass ~= "" and subclass or class
-        end
-      end
+      local category = categoryOf(row.id)
       if not filter or filter == category then
         local day = E.DayNumber(row.day)
         local change
@@ -428,4 +432,50 @@ function M.Sniper()
     return a.target.itemId < b.target.itemId
   end)
   return rows
+end
+
+-- Deals: the thresholds from the 12/03 research (#1285): at least 40% under the house's market value, and at least
+-- 10s saved per unit after the house's cut.
+M.DEALS_UNDER = 0.40
+M.DEALS_FLOOR = 1000
+
+--- Items in the player's latest scan of this house whose cheapest buyout sits at least 40% under the Everloot market
+--- value for the same house and saves at least 10s each after the cut: { id, name, category, min, market, discount,
+--- save, reporters, day }, the deepest discount first. A market value that is missing, thin (5 units or fewer) or
+--- older than two days is skipped. With `filter`, one Market category. Also returns the scan (nil without one), the
+--- house's cut and the categories with deals and their counts. Reads the scan and the price file only.
+function M.Deals(filter)
+  local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
+  local own = realm and house and E:OwnScan(realm, house, true)
+  if not own then return nil end
+  local cut = E.SellCheck and E.SellCheck.Cut(house) or 0.05
+  local today = E.DayNumber(date("!%Y-%m-%d"))
+  local rows, counts = {}, {}
+  for id, item in pairs(own.items) do
+    local min = number(item[4])
+    local price = min and min > 0 and E:CommunityPrice(realm, id, house)
+    local day = price and E.DayNumber(price.day)
+    if price and price.market and price.market > 0 and price.quantity > E.THIN_UNITS
+        and day and today and today >= day and today - day <= E.STALE_DAYS
+        and min <= price.market * (1 - M.DEALS_UNDER) then
+      local save = math.floor(price.market * (1 - cut)) - min
+      if save >= M.DEALS_FLOOR then
+        local category = categoryOf(id)
+        counts[category] = (counts[category] or 0) + 1
+        if not filter or filter == category then
+          rows[#rows + 1] = { id = id, category = category, min = min, market = price.market, save = save,
+            discount = 1 - min / price.market, reporters = price.reporters, day = price.day }
+        end
+      end
+    end
+  end
+  table.sort(rows, function(a, b)
+    if a.discount ~= b.discount then return a.discount > b.discount end
+    return a.id < b.id
+  end)
+  for _, row in ipairs(rows) do row.name = M.Name(row.id) end
+  local categories = {}
+  for name, count in pairs(counts) do categories[#categories + 1] = { name = name, count = count } end
+  table.sort(categories, function(a, b) return a.name < b.name end)
+  return rows, own, cut, categories
 end

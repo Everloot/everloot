@@ -35,6 +35,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | First-visit auction introduction | `/everloot scanprompt on`, `off`; switch "First-visit auction introduction" | `auctiontab.lua` | 0.3.4 | no | Auction house |
 | Market treemap | Everloot tab, Market | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | My Auctions | Everloot tab, My Auctions | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
+| Deals | Everloot tab, Deals; `/everloot deals`, `/everloot deals on`, `off`; switch "Deals" | `auctiontab.lua`, `auctionmarket.lua` | unreleased (0.3.37 train) | for community data | Auction house |
 | Sniper | Everloot tab, Sniper | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Lowest buyout | Price card beside the selected item in Blizzard's Buy tab | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Price lookup | Everloot tab, Price lookup; `/everloot price <item>` | `auctiontab.lua`, `prices.lua` | 0.3.4 (chat), 0.3.25 (tab) | for community data | Auction house |
