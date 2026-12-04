@@ -386,6 +386,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 ### Fixed
 - Site: wide news tables tell readers when to scroll sideways for more columns.
 - Site: news byline separators stay with the preceding text when the byline wraps.
+- Site: the Legacy perk planner marks starting perks, shows longer prerequisite arrows, explains unconfirmed point requirements in plain language, and lets you move between perks and change ranks with the keyboard.
 - Site: profession guides keep restricted vendor patterns out of the default route and compare purchases after reusing materials crafted earlier in the plan.
 - Site: realm item price pages load again instead of erroring (they read `?house=` while built as kept pages); a test stops any page from doing both (#1693).
 - Site: realm price pages name a CAMWOW realm as their heading does; a zone's quest table with no agreed NPC is captioned as reported quests; the talent hint reads "Next row: 5 more points in Balance"; rankings tables name their first column Class, Race or Faction; guild class links land on the roster; /guilds shows the newest read day on a phone; an object's items per loot window says stacks are counted (#1694).

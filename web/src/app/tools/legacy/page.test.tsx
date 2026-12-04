@@ -56,8 +56,20 @@ test("shows the cost, cap and gates as advisory alongside an interactive planner
   expect(html.match(/data-legacy-grid/g)).toHaveLength(3);
   expect(html).toContain("<polyline");
   expect(html).toContain("Add rank to Master Chef");
+  expect(html).toContain("May need 5 points in this tree first (unconfirmed). You have 0.");
   expect(html).not.toContain('aria-label="Unknown"');
   expect(html).toContain('href="/database/achievements/684"');
+});
+
+test("marks only the ungated first-column perks with no prerequisites as starting perks", async () => {
+  const html = await page();
+  const starters = [...html.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*>(.*?)<\/button>/gs)]
+    .filter(([, , contents]) => contents.includes("Start here")).map(([, label]) => label);
+  expect(starters).toEqual([
+    "Working Overtime", "Bountiful Harvest",
+    "Well Rested", "Thrill of Adventure",
+    "Gourmand", "The Quick and the Dead", "Reinforce",
+  ]);
 });
 
 test("each tree is named by its top perk, and the file names sit in a small note from the game files", async () => {
@@ -91,6 +103,7 @@ test("an unknown cost, cap or gate scope shows no number", () => {
   expect(html).not.toMatch(/holds: \d/);
   expect(html).toContain("(where they count is not known)");
   expect(html).toContain("Estimated shared cap unknown");
+  expect(html).toContain("May need 5 points first (unconfirmed). Points counted are unknown.");
   expect(html).not.toContain('role="meter"');
 });
 
