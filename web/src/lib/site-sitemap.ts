@@ -10,6 +10,7 @@ import { chooserIndexable, loadChooser } from "@/lib/class-chooser-file";
 import { zoneCoverageHref } from "@/lib/coverage-view";
 import { guideFreshness, guideIndexable } from "@/lib/guide-freshness";
 import { guideHref, loadGuides, publishedGuides } from "@/lib/guides";
+import { GATHERING_GOLD_HREF, GATHERING_GOLD_REVIEW } from "@/app/guides/gathering-for-gold/review";
 import { TALENT_CLASSES, loadCatalog as loadTalentCatalog } from "@/lib/talents/catalogs";
 import { PUBLISHED_CHANGES, classTalentChanges } from "@/lib/talents/freshness-records";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
@@ -134,5 +135,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap | null> {
     ...newsSitemapPaths(loadNews(), new Date()).map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
     // The guide index and each indexed guide, dated by the review of the version it shows.
     ...guideRoutes.map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
+    // The gathering cheat sheet once reviewed, as its robots say, dated by the review.
+    ...(GATHERING_GOLD_REVIEW ? [{ url: `${baseUrl}${GATHERING_GOLD_HREF}`, lastModified: new Date(GATHERING_GOLD_REVIEW.on) }] : []),
   ];
 }
