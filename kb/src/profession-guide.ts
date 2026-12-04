@@ -47,6 +47,7 @@ type GuideQuery = SkillRange & {
   excludedRecipeIds?: readonly number[];
   minimumModeledChance?: number;
   omitAlternatives?: boolean;
+  rankCaps?: readonly number[];
 };
 
 export type GuidePlan = SkillRange & {
@@ -93,7 +94,7 @@ function choice(action: Action, expectedCrafts: number, evidence = action.window
 
 const EVIDENCE_ORDER: Record<GuideEvidence, number> = { verified: 0, observed: 1, modeled: 2 };
 
-function alternatives(actions: Map<number, Action>[], start: number, end: number, target: number, currentId: number): GuideChoice[] {
+function alternatives(actions: Map<number, Action>[], start: number, end: number, capAt: (skill: number) => number, currentId: number): GuideChoice[] {
   const choices: GuideChoice[] = [];
   for (const first of actions[start]!.values()) {
     if (first.recipe.id === currentId) continue;
@@ -107,7 +108,7 @@ function alternatives(actions: Map<number, Action>[], start: number, end: number
       expectedCrafts += 1 / action.chance;
       probabilistic ||= action.chance < 1;
       if (EVIDENCE_ORDER[action.window.evidence] > EVIDENCE_ORDER[evidence]) evidence = action.window.evidence;
-      nextSkill = Math.min(target, nextSkill + action.window.points);
+      nextSkill = Math.min(capAt(nextSkill), nextSkill + action.window.points);
     }
     if (nextSkill === end) choices.push(choice(first, expectedCrafts, evidence, probabilistic));
   }
@@ -125,6 +126,8 @@ export function planProfessionGuide(recipes: readonly GuideRecipe[], query: Guid
   }
 
   const excluded = new Set(query.excludedRecipeIds);
+  const caps = [...new Set(query.rankCaps)].filter(cap => fromSkill < cap && cap < toSkill).sort((a, b) => a - b);
+  const capAt = (skill: number) => caps.find(cap => cap > skill) ?? toSkill;
   const minimumModeledChance = query.minimumModeledChance ?? (mode === "materials" ? 0 : 0.1);
   const actions = Array.from({ length: toSkill }, () => new Map<number, Action>());
   for (const recipe of [...recipes].sort((a, b) => a.id - b.id)) {
@@ -151,10 +154,11 @@ export function planProfessionGuide(recipes: readonly GuideRecipe[], query: Guid
   const compare = (a: Score, b: Score) => a.gaps - b.gaps || a.unpriced - b.unpriced || a.copper - b.copper
     || a.modeled - b.modeled || a.units - b.units || a.crafts - b.crafts;
   for (let skill = toSkill - 1; skill >= fromSkill; skill--) {
+    const cap = capAt(skill);
     const next = best[skill + 1]!;
     let selected: Score & Edge = { ...next, nextSkill: skill + 1, gaps: next.gaps + 1, action: undefined };
     for (const action of actions[skill]!.values()) {
-      const nextSkill = Math.min(toSkill, skill + action.window.points);
+      const nextSkill = Math.min(cap, skill + action.window.points);
       const rest = best[nextSkill]!;
       // A failed attempt leaves skill unchanged, so reaching the next rank takes 1 / p attempts on average.
       const attempts = 1 / action.chance;
@@ -178,7 +182,7 @@ export function planProfessionGuide(recipes: readonly GuideRecipe[], query: Guid
       const probabilistic = action.chance < 1;
       const expectedCrafts = 1 / action.chance;
       if (last?.toSkill === skill && last.action.recipe.id === action.recipe.id
-          && last.action.window.evidence === action.window.evidence && last.probabilistic === probabilistic) {
+          && last.action.window.evidence === action.window.evidence && last.probabilistic === probabilistic && !caps.includes(skill)) {
         last.toSkill = nextSkill;
         last.expectedCrafts += expectedCrafts;
       } else groups.push({ fromSkill: skill, toSkill: nextSkill, action, expectedCrafts, probabilistic });
@@ -204,7 +208,7 @@ export function planProfessionGuide(recipes: readonly GuideRecipe[], query: Guid
     return {
       ...selected, fromSkill: start, toSkill: end,
       reagents: mergeReagents(action.recipe.reagents.map((r) => ({ ...r, count: r.count * selected.plannedCrafts }))),
-      alternatives: query.omitAlternatives ? [] : alternatives(actions, start, end, toSkill, action.recipe.id),
+      alternatives: query.omitAlternatives ? [] : alternatives(actions, start, end, capAt, action.recipe.id),
       ...(training === undefined ? {} : { trainingCopper: training }),
     };
   });

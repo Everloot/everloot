@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import type { DungeonFacts } from "@/lib/wiki-dungeon";
 import { DungeonBosses, DungeonGlance, DungeonLoadingArt, DungeonRecordedFacts } from "./dungeon-facts";
 
-vi.mock("@/lib/world-map", () => ({ WORLD_MAP: { difficulties: { 1: { name: "Normal", maxPlayers: 5 } } } }));
+vi.mock("@/lib/world-map", () => ({ WORLD_MAP: { difficulties: { 1: { name: "Normal", maxPlayers: 5 }, 201: { name: "Normal", maxPlayers: 5 } } } }));
 
 const facts: DungeonFacts = {
   level: null, href: "/database/instances/36", unreachable: false,
@@ -35,9 +35,9 @@ test("a file-only encounter still appears when player storage is unavailable", (
 });
 
 test("difficulty and group capacity come from the files and stay unconfirmed, even without an entrance", () => {
-  const html = renderToStaticMarkup(<DungeonGlance facts={facts} />);
+  const html = renderToStaticMarkup(<DungeonGlance facts={{ ...facts, row: { ...facts.row, difficulties: [1, 201] } }} />);
   expect(html).toContain("Normal");
-  expect(html).toContain("up to 5 players");
+  expect(html.match(/Normal, up to 5 players/g)).toHaveLength(1);
   expect(html).toContain('data-badge="files"');
   expect(html).not.toContain("Confirmed difficulty");
 });

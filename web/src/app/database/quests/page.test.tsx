@@ -21,7 +21,7 @@ vi.mock("@/lib/game-assets", () => ({
   loadItemTips: async () => new Map(),
 }));
 vi.mock("@/lib/shown-item-names", () => ({ loadShownNames: async () => null }));
-vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
   usePathname: () => "/database/quests",
@@ -47,21 +47,21 @@ test("the list is titled Quests and links each quest, its giver and its rewards"
   expect(meta.alternates?.canonical).toBe("/database/quests");
   const page = await html();
   expect(page).toContain(">Quests<");
-  expect(page).toContain('<a href="/database/quests/301">Quest Alpha</a>');
-  expect(page).toContain('<a href="/database/npcs/101">Npc Giver</a>');
-  expect(page).toContain('<a href="/database/items/501">Item 501</a>');
+  expect(page).toMatch(/<a href="\/database\/quests\/301" class="[^"]*text-tip-yellow[^"]*">Quest Alpha<\/a>/);
+  expect(page).toMatch(/<a href="\/database\/npcs\/101"[^>]*>Npc Giver<\/a>/);
+  expect(page).toMatch(/<a href="\/database\/items\/501"[^>]*>Item 501<\/a>/);
   expect(page).toContain('aria-label="Quest filters"');
 });
 
 test("a quest the game files list but players have not reported is listed with the wiki's title", async () => {
   const page = await html();
-  expect(page).toMatch(/<a href="\/database\/quests\/302">Quest From Wiki<\/a><span class="sr-only">/);
+  expect(page).toMatch(/<a href="\/database\/quests\/302" class="[^"]*text-tip-yellow[^"]*">Quest From Wiki<\/a><span class="sr-only">/);
 });
 
 test("a filter matching no quest says so, and an id search offers that quest's page", async () => {
   const page = await html({ q: "999" });
   expect(page).toContain("No quests match these filters.");
-  expect(page).toContain('<a href="/database/quests/999">Open quest 999</a>');
+  expect(page).toMatch(/<a href="\/database\/quests\/999"[^>]*>Open quest 999<\/a>/);
 });
 
 test("with no quest reported and no wiki titles the page says how one gets listed and links the addon", async () => {
@@ -117,7 +117,17 @@ test("a filter value the list does not know is a 404", async () => {
 
 test("under the title, the list says what its count holds: the quests players confirmed and the ones the files add", async () => {
   const header = (await html()).split("data-page-header")[1]?.split("</header>")[0] ?? "";
-  expect(header).toMatch(/1 confirmed by players · 1 more from the game files, titled by the Warcraft Wiki where it has a title; others show their number/);
+  expect(header).toContain("1 confirmed by players · 1 from game files and the Warcraft Wiki");
+});
+
+test("quest lookup sits outside the filter sheet and keeps the selected facets", async () => {
+  const page = await html({ level: "1-10", q: "Quest Alpha" });
+  const [lookup, sheet] = page.split("data-filter-sheet-panel");
+  expect(lookup).toContain('placeholder="Quest name or ID"');
+  expect(lookup).toContain('name="level" value="1-10"');
+  expect(sheet).not.toContain('placeholder="Quest name or ID"');
+  expect(sheet).toContain('aria-label="Active quest filters"');
+  expect(sheet).toMatch(/<a href="\/database\/quests\?q=Quest\+Alpha"[^>]*>Level 1-10</);
 });
 
 test("each quest menu counts what the list would hold with every other filter on", async () => {

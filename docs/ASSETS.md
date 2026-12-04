@@ -19,6 +19,14 @@ cannot be read in 2.5 seconds, every page shows the text it always had, with no 
 image box and no credit line (the credit is there only when the art is). Without the private bucket
 variables (`GAME_DATA_*`), item links stay plain while the other art still shows.
 
+The instance Maps tab also accepts reviewed interior images in the build's manifest. An optional
+`instanceMaps` entry is keyed by the dungeon or raid's game `MapID`. Its value is an array in floor order,
+with `floorId`, `name`, `file`, `width`, `height` and `heldBack` on each floor. The file is a relative path
+in the same build folder. Keep the usual asset checksums and review the layout and build before publishing
+a floor. The site's outdoor map uses the separate zone pictures and entrance records. The build 71139
+snapshot has no dungeon or raid interiors in its `UiMap` assignments, so the current map art extract
+does not populate this section.
+
 **Model pictures.** Approved on 2026-11-25 (DATA_POLICY, "Fourth extension"). A still picture of a creature or
 of an item's own model (weapon, shield, off-hand, helmet, shoulders, cloak), drawn by our own renderer from
 the model, skin and texture files of the public client. The files are fetched from Blizzard's CDN like the icons, by

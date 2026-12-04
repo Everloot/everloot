@@ -30,6 +30,51 @@ test("an empty query finds nothing", async () => {
   expect(await search("   ")).toEqual([]);
 });
 
+test.each([
+  ["Master Cooking training", "#training", "Artisan Cooking training"],
+  ["where do I train Master Cooking as Horde?", "#training-horde", "Artisan Cooking training · Horde"],
+  ["Where do I train Master Cooking in WoW Forever as Horde? I'm at 225 Cooking.", "#training-horde", "Artisan Cooking training · Horde"],
+  ["Alliance cooking trainer", "#training-alliance", "Cooking training · Alliance"],
+  ["Artisan Cooking 225/300", "#training", "Artisan Cooking training"],
+  ["cooking 225–300", "#training", "Artisan Cooking training"],
+])("training search %s leads to the relevant Cooking section", async (query, anchor, label) => {
+  mocks.names.items = new Map([[101, "Unused Master Cooking Training Notes"]]);
+  const groups = await search(query);
+  expect(groups[0]).toMatchObject({ type: "guide", heading: "Guides" });
+  const answer = groups[0].results[0];
+  expect(answer).toMatchObject({ label, href: `/tools/professions/cooking${anchor}`, recommended: true });
+  if (label.startsWith("Artisan")) expect(answer.note).toMatch(/cap from 225 to 300.*Clamlette Surprise with Dirge Quikcleave in Gadgetzan/);
+});
+
+test("training guidance does not take over exact entities, recipes, or scoped search", async () => {
+  const { siteSearch } = await import("./site-search");
+  mocks.names.items = new Map([[101, "Master Cooking Training"], [102, "Master Cooking Cookbook"]]);
+  const exact = await search("master cooking training");
+  expect(exact[0].results[0]).toMatchObject({ href: "/database/items/101", exact: true });
+  for (const query of ["master cooking cookbook", "horde master cooking recipes", "master riding training"]) {
+    expect((await search(query)).flatMap((g) => g.results).some((r) => r.href.includes("#training")), query).toBe(false);
+  }
+  const scoped = await siteSearch("master cooking training", { only: "item" });
+  expect(scoped.flatMap((g) => g.results).map((r) => r.href)).toEqual(["/database/items/101"]);
+});
+
+test("announced raid preparation leads tangential results but keeps an exact instance first", async () => {
+  mocks.names.items = new Map([[101, "Hyjal Summit Trash Weapon"], [102, "Barrow Deeps Map"]]);
+  for (const [query, label] of [["Hyjal Summit", "Hyjal Summit"], ["The Barrow Deeps", "Barrow Deeps"]]) {
+    const groups = await search(query);
+    expect(groups[0].type).toBe("guide");
+    expect(groups[0].results[0]).toMatchObject({ label: expect.stringContaining(label), href: "/news/wow-forever-raids-dec-9-onyxia-attunement", recommended: true });
+  }
+  expect((await search("What is the onyxia attuntment"))[0].results[0]).toMatchObject({
+    label: "Onyxia attunement", href: "/database/instances/249-onyxia-s-lair#attunement", recommended: true,
+  });
+  expect((await search("Onyxia attunement Horde"))[0].results[0]).toMatchObject({
+    label: "Onyxia attunement · Horde", href: "/database/instances/249-onyxia-s-lair#attunement-horde", recommended: true,
+  });
+  expect((await search("Onyxia’s Lair"))[0].type).toBe("instance");
+  expect((await search("Hyjal Summit Trash Weapon"))[0].results[0]).toMatchObject({ href: "/database/items/101", exact: true });
+});
+
 test("tools use their current names and leave device-only lists and hidden tools out of search", async () => {
   for (const [q, href] of [["Guild board", "/tools/guild-board"], ["Legacy perks", "/tools/legacy"]]) {
     const results = (await search(q)).find((g) => g.type === "tool")!.results;
@@ -532,7 +577,10 @@ test("spell suggestions say a spell's rank where the files give one, and same-na
   const ranked = (await suggest("zzranked", undefined, mocks.names, { tolerant: true, spells })).filter((r) => r.type === "spell");
   // Same name, different ranks: every one stays, each saying which.
   expect(ranked).toHaveLength(Math.min(chain.length, 8));
-  for (const r of ranked) expect(r.note).toBe(`Rank ${chain.indexOf(r.id) + 1} · Spell ${r.id}`);
+  for (const r of ranked) {
+    if (r.id === undefined) throw new Error("A spell suggestion must have a game ID");
+    expect(r.note).toBe(`Rank ${chain.indexOf(r.id) + 1} · Spell ${r.id}`);
+  }
   // /search lists every Fireball (each is its own page) and names the rank beside a ranked one.
   expect((await siteSearch("fireball", { spells })).find((g) => g.type === "spell")!.results).toHaveLength(3);
   expect((await siteSearch("zzranked", { spells })).find((g) => g.type === "spell")!.results[0].note).toMatch(/^Rank \d+ · id \d+$/);

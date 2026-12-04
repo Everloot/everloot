@@ -32,3 +32,9 @@ test("the old form's links go to the profession's page with the same range and c
   // A name the files do not list stays on the hub.
   expect(await render({ profession: "Riding" })).toContain("Professions");
 });
+
+test("the quick planner carries the selected skill and next-rank goal into the guide", async () => {
+  expect(await render()).toContain("Find my next step");
+  await expect(render({ profession: "Cooking", from: "225", to: "next", class: "mage" }))
+    .rejects.toThrow("NEXT_REDIRECT /tools/professions/cooking?from=225&to=next&class=mage");
+});

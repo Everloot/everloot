@@ -197,6 +197,19 @@ local function itemName(id)
   return liveItemName(id) or ("Item " .. id)
 end
 
+local function questName(id)
+  local name = C_QuestLog and read(C_QuestLog.GetTitleForQuestID, id)
+  if type(name) == "string" and name ~= "" then return name end
+  if id == 6610 then return "Clamlette Surprise" end
+  return "quest " .. id
+end
+
+local function questNames(ids)
+  local names = {}
+  for _, id in ipairs(ids) do names[#names + 1] = questName(id) end
+  return table.concat(names, " or ")
+end
+
 local function stepText(step)
   if step.kind == "craft" then
     return step.skill .. "-" .. step.toSkill .. "   Craft " .. step.crafts .. " x " .. spellName(step.id) ..
@@ -208,7 +221,7 @@ local function stepText(step)
     or source.itemId and (", " .. (liveItemName(source.itemId) or "training book"))
     or source.teachingItemIds and source.teachingItemIds[1] and (", " .. (liveItemName(source.teachingItemIds[1]) or "recipe item"))
     or source.npcIds and source.npcIds[1] and ", trainer " .. table.concat(source.npcIds, "/")
-    or source.questIds and source.questIds[1] and ", quest " .. table.concat(source.questIds, "/") or ""
+    or source.questIds and source.questIds[1] and ", " .. questNames(source.questIds) or ""
   if offer then
     for _, row in ipairs(offer.items or {}) do
       local name = E.Shopping and E.Shopping.ItemName(row.itemId) or "item " .. row.itemId
@@ -274,21 +287,32 @@ local DIFFICULTY = {
   [2] = { "Green", 0.57, 0.86, 0.38 }, [3] = { "Grey", 0.72, 0.73, 0.71 },
 }
 
-local function nextAction(plan, active, recipes)
-  local step = plan.steps[1]
+local function nextAction(step, active, recipes, needsQuestPickup)
   if not step then return "", "" end
   if step.kind ~= "craft" then
     local task = step.kind == "trainRank" and "Train " or "Learn "
     local source = step.source or {}
     local pattern = stepItem(step)
+    if source.kind == "quest" and source.questIds and source.questIds[1] then
+      local quest = (needsQuestPickup and "Pick up " or "Complete ") .. questNames(source.questIds)
+      local materials = {}
+      for _, row in ipairs(source.requirements or {}) do
+        local need = active.bags and math.max(0, row.count - (active.bags[row.itemId] or 0)) or row.count
+        if need > 0 then materials[#materials + 1] = need .. " x " .. itemName(row.itemId) end
+      end
+      local detail = #materials > 0 and ((active.bags and "Still need " or "Turn in ") .. table.concat(materials, ", "))
+        or ("Unlocks " .. spellName(step.id))
+      return quest, detail, nil, step.id
+    end
     local where
     if pattern then
       local owned = active.bags and (active.bags[pattern] or 0) > 0
-      local name = liveItemName(pattern) or "the recipe"
+      local name = liveItemName(pattern) or (source.kind == "book" and "the training book" or "the recipe")
       where = (owned and "Use " or "Get ") .. name
+      if source.kind == "book" then return where, "Unlocks " .. spellName(step.id), nil, step.id, pattern end
     else
       where = (source.kind == "trainer" and "Visit a profession trainer") or
-        (source.kind == "quest" and "Complete the recipe quest") or "Open the route step for requirements"
+        "Open the route step for requirements"
     end
     return task .. spellName(step.id), where, nil, step.id, pattern
   end
@@ -428,6 +452,12 @@ function V.Build(parent, refresh)
       view.scroll:SetVerticalScroll(0)
     end, 112)
   end
+  view.nextRank = button("Next rank", 420, function()
+    if not view.nextTarget then return end
+    view.target:SetText(tostring(view.nextTarget))
+    view.selected, view.routeKey, view.kind = nil, nil, "route"
+    view.scroll:SetVerticalScroll(0)
+  end, 78, -167)
   view.shop = button("AH Shopping", 503, function()
     if E.Shopping and V.Current() then
       E.Shopping.SetSource("leveling")
@@ -671,13 +701,22 @@ function V.Refresh(view, fresh)
     view.title:SetText("No supported crafting profession found.")
     view.nextTitle:SetText(""); view.nextMeta:SetText(""); view.icon:Hide()
     view.summary:SetText(""); view.note:SetText("")
+    view.nextTarget = nil
+    view.nextRank:Hide()
   else
     view.id = profession.id
     view.select:SetText(profession.name)
     view.select.professionIcon:SetTexture(profession.icon or UNKNOWN_ICON)
-    local target = tonumber(view.target:GetText()) or profession.cap
-    target = math.min(profession.catalog.maxSkill or 300, math.max(profession.skill, target))
+    local maxSkill = profession.catalog.maxSkill or 300
+    local nextTarget = E.ProfessionLeveling.NextTarget(profession.skill, profession.cap, profession.catalog.rankStops, maxSkill)
+    local target = tonumber(view.target:GetText()) or nextTarget
+    target = math.min(maxSkill, math.max(profession.skill, target))
     if view.target:GetText() ~= tostring(target) then view.target:SetText(tostring(target)) end
+    view.nextTarget = nextTarget > profession.skill and nextTarget or nil
+    if view.nextTarget and target ~= view.nextTarget then
+      view.nextRank:SetText("Plan to " .. view.nextTarget)
+      view.nextRank:Show()
+    else view.nextRank:Hide() end
     local active = V.Current()
     if active and active.target ~= target then view.routeKey = nil end
     local routeKey = view.routeKey or "recommended"
@@ -696,13 +735,29 @@ function V.Refresh(view, fresh)
       if key == view.goal then choice:LockHighlight() else choice:UnlockHighlight() end
     end
     local nextTitle, nextMeta, difficulty, spell, item
-    if plan and active then nextTitle, nextMeta, difficulty, spell, item = nextAction(plan, active, recipes) end
-    view.card.itemId, view.card.spellId = item, item == nil and spell or nil
-    if target <= profession.skill then nextTitle = "Target reached"
+    if plan and active then nextTitle, nextMeta, difficulty, spell, item = nextAction(plan.steps[1], active, recipes) end
+    local issue = plan and plan.firstBlocker
+    if target <= profession.skill then
+      nextTitle = profession.skill == profession.cap and view.nextTarget and "Skill cap reached" or "Target reached"
+      if view.nextTarget then nextMeta = "Choose Plan to " .. view.nextTarget .. " to continue." end
     elseif not nextTitle or nextTitle == "" then
       nextTitle = "No route from this skill"
-      nextMeta = plan and plan.firstBlocker and REASONS[plan.firstBlocker.reason] or "Open your profession book to refresh recipes"
+      nextMeta = issue and REASONS[issue.reason] or "Open your profession book to refresh recipes"
+      for _, stop in ipairs(profession.catalog.rankStops) do
+        local source = stop.source
+        if issue and stop.nextSpellId == issue.id and source then
+          if issue.reason == "level" and source.minimumLevel then
+            nextTitle = "Reach character level " .. source.minimumLevel
+            nextMeta = "Required for " .. spellName(issue.id)
+          elseif issue.reason == "prerequisite" and source.kind == "quest" and active then
+            local step = { kind = "trainRank", id = issue.id, source = source }
+            nextTitle, nextMeta, difficulty, spell, item = nextAction(step, active, recipes, true)
+          end
+          break
+        end
+      end
     end
+    view.card.itemId, view.card.spellId = item, item == nil and spell or nil
     view.nextTitle:SetText(nextTitle)
     view.nextMeta:SetText(nextMeta or "")
     if difficulty then view.nextMeta:SetTextColor(difficulty[2], difficulty[3], difficulty[4])
@@ -720,7 +775,6 @@ function V.Refresh(view, fresh)
         "     After vendor sales   Unknown")
     end
     view.summary:SetText(summary)
-    local issue = plan and plan.firstBlocker
     local note = plan and not plan.inventoryKnown and "Open your bags to check materials." or ""
     if active and active.newerBuild and note == "" then note = "Recipe data from " .. E.ProfessionLevelingData.build end
     if plan and plan.status == "invalid" then note = "Choose a target between your current skill and 300." end

@@ -5,6 +5,17 @@ E.ProfessionLeveling = P
 
 local EPS = 2.220446049250313e-16
 
+function P.NextTarget(skill, trainedCap, rankStops, maxSkill)
+  local cap = math.max(skill, trainedCap)
+  local target = cap
+  if skill == cap then
+    for _, stop in ipairs(rankStops) do
+      if stop.cap == cap then target = stop.nextCap or cap; break end
+    end
+  end
+  return math.max(skill, math.min(maxSkill or 300, target))
+end
+
 local function clone(rows)
   local out = {}
   for key, value in pairs(rows or {}) do out[key] = value end

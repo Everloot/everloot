@@ -89,12 +89,12 @@ describe("header account controls", () => {
   });
 
   // The text links moved into the avatar menu, and My builds is now Your builds there (account shell spec).
-  it("links a signed-in visitor to Your builds only with saved builds on", async () => {
+  it("links a signed-in visitor to Characters and builds only with saved builds on", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ user }));
     await act(async () => root.render(<Header />));
     expect(container.querySelector('a[href="/me"]')).toBeNull();
     await act(async () => root.render(<Header savedBuilds />));
-    expect(container.querySelector('#account-menu a[href="/me"]')?.textContent).toBe("Your builds");
+    expect(container.querySelector('#account-menu a[href="/me"]')?.textContent).toBe("Characters and builds");
   });
 
   it("signs an authenticated visitor out with POST and returns to sign-in", async () => {

@@ -47,6 +47,19 @@ async function click(label: string) {
 const rejected = () => Response.json({ ok: false, accepted: [], rejected: [{ index: 0, reason: "Try again later" }] }, { status: 422 });
 const accepted = () => Response.json({ ok: true, persisted: true, uploadId: "saved", accepted: [{ index: 0, kind: "loot" }], rejected: [] });
 
+test("the upload steps follow file selection, review and receipt", async () => {
+  const current = () => container.querySelector('[aria-current="step"]')?.textContent;
+  expect(current()).toContain("Choose file");
+  expect(container.querySelector("fieldset")).toBeNull();
+  await load(1);
+  expect(current()).toContain("Review");
+  expect(container.textContent).toContain("Everloot.json");
+  expect(container.querySelector("fieldset input[type=checkbox]:checked")).toBeNull();
+  send.mockResolvedValueOnce(accepted());
+  await click("Send upload");
+  expect(current()).toContain("Receipt");
+});
+
 test("contribution attribution is a separate unchecked choice after a durable upload", async () => {
   const text = JSON.stringify({ addonVersion: "0.3.12", records: [
     { kind: "loot", installId: "my-install", eventId: "epoch:1", capturedAt: "2026-11-12T00:00:00Z", sourceNpcId: 1, items: [] },
@@ -79,7 +92,7 @@ test("contribution attribution is a separate unchecked choice after a durable up
 
 test("the sample fills the preview but cannot be sent, and says so", async () => {
   await click("Load sample");
-  expect(container.textContent).toContain("Preview — selected records to send");
+  expect(container.textContent).toContain("Review selected records");
   // QA round 15: each kind by its name, not its record key, and one batch is "1 batch".
   const preview = [...container.querySelectorAll("li")].map((li) => li.textContent);
   expect(preview).toEqual(expect.arrayContaining([expect.stringMatching(/^NPC sightings\d/), expect.stringMatching(/^Loot\d/)]));
@@ -104,6 +117,16 @@ test("a file without its own character key stays anonymous and explains the limi
   expect(container.textContent).toContain("This file has no matching character key for attribution");
   expect(container.textContent).not.toContain("Observed character names establish");
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+test("a saved observation points to coverage without treating a storage receipt as confirmation", async () => {
+  await load(1);
+  expect(container.querySelector('a[href="/database/coverage"]')).toBeNull();
+  send.mockResolvedValueOnce(accepted());
+  await click("Send upload");
+  const receipt = container.querySelector('[role="status"]');
+  expect(receipt?.textContent).toContain("Public facts are checked separately");
+  expect(receipt?.querySelector('a[href="/database/coverage"]')?.textContent).toBe("See where another report can help");
 });
 
 test("a rejected batch and saved batch remain visible while retry sends only the failed later batch", async () => {
@@ -131,6 +154,7 @@ test("an upload with nothing accepted reports rejection and zero saved records",
   expect(container.textContent).toContain("Try again later");
   expect(container.textContent).toContain("Rejected records were not saved. Keep your original file");
   expect(container.textContent).not.toContain("batches confirmed");
+  expect(container.querySelector('a[href="/database/coverage"]')).toBeNull();
 });
 
 test("the preview counts boss pulls, says what they hold and how to stop them, only where the site keeps them", async () => {

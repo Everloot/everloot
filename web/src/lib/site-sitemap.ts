@@ -44,7 +44,7 @@ const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://everloot.app";
  * sitemap the CDN keeps for an hour, as the database sitemap does.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap | null> {
-  const staticRoutes = ["/", "/wow-forever", "/methodology", "/about", "/privacy", "/terms", "/security", "/accessibility", "/contact", "/addon", "/lore", "/lore/coverage", "/changes", "/map", "/map/eastern-kingdoms", "/map/kalimdor", ...DATABASE_HUB_PATHS, "/database/recent", "/tools", "/tools/guild-board", "/tools/auctions", "/tools/bags", "/tools/gold-ledger", "/tools/legacy", "/addons", "/addons/popular", "/census", "/addons/ecosystem", "/addons/polestar", "/addons/polestar/packs", "/addons/polestar/wanted", "/chat"];
+  const staticRoutes = ["/", "/wow-forever", "/methodology", "/about", "/privacy", "/terms", "/security", "/accessibility", "/contact", "/addon", "/lore", "/lore/coverage", "/changes", "/map", "/map/eastern-kingdoms", "/map/kalimdor", ...DATABASE_HUB_PATHS, "/database/recent", "/tools", "/tools/guild-board", "/tools/auctions", "/tools/gold-ledger", "/tools/legacy", "/addons", "/addons/popular", "/census", "/addons/ecosystem", "/addons/polestar", "/addons/polestar/packs", "/addons/polestar/wanted", "/chat"];
   // Each addon profile that exists: the owner-approved names (src/data/addon-repos.ts). An addon the installs report
   // but the owner has not approved has no page, so it is not listed. Polestar's profile is its guide page above.
   const addonRoutes = approvedAddonNames().filter((name) => name.toLowerCase() !== "polestar").map((name) => `/addons/${encodeURIComponent(name)}`);
@@ -93,7 +93,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap | null> {
     const catalog = await loadTalentCatalog(g.classSlug);
     return guideIndexable(g, guideFreshness(g, catalog, classTalentChanges(PUBLISHED_CHANGES, catalog.classId), today)) ? [g] : [];
   }))).flat();
-  const guideRoutes: { path: string; lastModified?: Date }[] = indexedGuides.length ? [{ path: "/guides" }, ...indexedGuides.map((g) => ({ path: guideHref(g.slug), lastModified: g.reviewed ? new Date(g.reviewed.on) : undefined }))] : [];
+  const indexedWiki = wikiSitemapPaths();
+  const guideRoutes: { path: string; lastModified?: Date }[] = [
+    ...(indexedGuides.length || indexedWiki.length ? [{ path: "/guides" }] : []),
+    ...indexedGuides.map((g) => ({ path: guideHref(g.slug), lastModified: g.reviewed ? new Date(g.reviewed.on) : undefined })),
+  ];
   if (DISENCHANT_OR_SELL_REVIEW) guideRoutes.push({ path: DISENCHANT_OR_SELL_HREF, lastModified: new Date(DISENCHANT_OR_SELL_REVIEW.on) });
   const classRoutes = classesIndexable(guides) ? ["/classes", ...TALENT_CLASSES.filter((slug) => classHubIndexable(slug, guides)).map((slug) => `/classes/${slug}`)] : [];
   // The class chooser once both its files are reviewed, as its robots say. The group planner says noindex as built.
@@ -131,8 +135,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap | null> {
     }),
     ...postRoutes,
     ...FAMILIES.map((family) => ({ url: `${baseUrl}/guilds/${family.slug}` })),
-    // The wiki hub and each indexable wiki page, dated by the day a maintainer reviewed it.
-    ...wikiSitemapPaths().map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
+    // Each indexable wiki article, dated by the day a maintainer reviewed it.
+    ...indexedWiki.map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
     // The news hub and each published post, dated by the day the post last changed.
     ...newsSitemapPaths(loadNews(), new Date()).map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
     // The guide index and each indexed guide, dated by the review of the version it shows.

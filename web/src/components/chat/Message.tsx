@@ -2,6 +2,11 @@ import { useRef } from "react";
 import Card from "@/components/ui/Card";
 import CopyButton from "@/components/ui/CopyButton";
 import { answerOrigin, NO_SOURCED_ANSWER, sourceLink } from "@/lib/chat/agent";
+import { dungeonFollowUps } from "@/lib/chat/dungeons";
+import { auctionFollowUps } from "@/lib/chat/auction-conversation";
+import { changeFollowUps } from "@/lib/chat/changes";
+import { buildFollowUps } from "@/lib/chat/build-questions";
+import { attunementFollowUps } from "@/lib/chat/attunement";
 import type { ChatMessage } from "@/lib/chat/store";
 import AnswerText, { pageKind, pagePath } from "./AnswerText";
 import ItemResult from "./ItemResult";
@@ -29,9 +34,11 @@ export function UserMessage({ m }: { m: ChatMessage }) {
  * An answer, its item, its origin (From Everloot with the pages, From the model), the model and a copy button. With
  * the workspace on, `onSave` gets the text selected inside the answer (or all of it) and `onSaveItem` its item.
  */
-export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem }: {
+export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, onFollowUp, followUpsDisabled }: {
   m: ChatMessage; onChoose?: (id: number) => void;
   onSave?: (text: string) => void; onSaveItem?: (id: number) => void;
+  onFollowUp?: (question: string) => void;
+  followUpsDisabled?: boolean;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const picked = useRef("");
@@ -39,6 +46,13 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem }:
   // Without a model an item answer is the database's card alone.
   const everloot = origin.everloot || (!m.model && m.item !== undefined && "id" in m.item);
   const pages = m.pages ?? [];
+  const auctionChoices = auctionFollowUps(m.steps);
+  const changeChoices = changeFollowUps(m.steps);
+  const buildChoices = buildFollowUps(m.steps);
+  const attunementChoices = attunementFollowUps(m.steps);
+  const followUps = [auctionChoices, changeChoices, buildChoices, attunementChoices].find((choices) => choices.length) ?? dungeonFollowUps(m.steps);
+  const followUpLabel = auctionChoices.length ? "Auction options" : changeChoices.length ? "Game update follow-ups"
+    : buildChoices.length ? "Talent plan follow-ups" : attunementChoices.length ? "Attunement routes" : "Dungeon follow-ups";
   const cited = m.sources.flatMap((s) => {
     const l = sourceLink(s);
     return l && !pages.includes(l.href) ? [l] : [];
@@ -51,6 +65,15 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem }:
         <AnswerText text={shownText(m)} summary={Boolean(m.model)} />
       </div>
       {m.item && <ItemResult item={m.item} onChoose={onChoose} onSave={onSaveItem} />}
+      {onFollowUp && followUps.length > 0 && <div className="space-y-1 py-2">
+        {!auctionChoices.length && <p className="text-xs text-muted">What would you like to see next?</p>}
+        <ul aria-label={followUpLabel} className="flex flex-wrap gap-2">
+          {followUps.map(({ label, question }) => <li key={label}>
+            <button type="button" className="inline-flex min-h-11 items-center rounded-full border border-line bg-panel px-3 text-sm text-fg-2 hover:border-edge hover:text-fg disabled:opacity-60"
+              disabled={followUpsDisabled} onClick={() => onFollowUp(question)}>{label}</button>
+          </li>)}
+        </ul>
+      </div>}
       {everloot && (
         <div className="space-y-2 text-xs text-fg-2">
           <span className="inline-block rounded-full border border-accent px-2 text-accent">From Everloot</span>

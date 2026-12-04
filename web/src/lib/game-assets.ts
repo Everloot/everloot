@@ -53,6 +53,10 @@ const site = z.object({
     file: assetPath, small: z.object({ file: assetPath }).nullable().default(null),
     kind: z.enum(["continent", "zone"]), name: z.string(), continentId: z.number().int(), heldBack: z.boolean(), rect: Rect,
   })).default({}),
+  // Reviewed interior floor art, keyed by the instance's game MapID. Images are in the same build folder as zone art.
+  instanceMaps: z.record(z.string(), z.array(Pic.extend({
+    floorId: z.number().int().positive(), name: z.string().min(1), heldBack: z.boolean(),
+  }))).default({}),
   // Talent entries by trait definition id: their names, icons and tooltip text (the talent calculator's).
   spells: z.record(z.string(), z.object({ name: z.string().nullable(), icon: assetPath.nullable(), description: Text.nullable() })).default({}),
   spellTips: z.record(z.string(), z.object({ name: z.string().nullable(), description: Text.nullable() })).default({}),
@@ -94,6 +98,7 @@ export interface SiteAssets {
   /** Achievement id -> icon URL; empty until an asset upload carries them. */
   achievementIcons: IconsById;
   maps: MapArt[];
+  instanceMaps?: Map<number, InstanceFloorArt[]>;
   /** Raid buff spell id -> name and tooltip text. */
   spellTips: Map<number, SpellText>;
   /** Talent trait definition id -> name, icon URL and tooltip text. */
@@ -111,6 +116,8 @@ export interface SiteAssets {
 }
 
 export interface SpellText { name: string | null; text: string | null; partial: boolean }
+
+export interface InstanceFloorArt { floorId: number; name: string; heldBack: boolean; url: string; width: number; height: number }
 
 export interface LoadingArt {
   mapId: number; name: string; kind: "continent" | "dungeon" | "raid"; heldBack: boolean;
@@ -167,6 +174,7 @@ export function parseSiteManifest(json: unknown, base: string): SiteAssets | nul
       uiMapId: Number(id), kind: a.kind, name: a.name, continentId: a.continentId, heldBack: a.heldBack,
       url: assetUrl(base, a.file), smallUrl: a.small ? assetUrl(base, a.small.file) : null, rect: a.rect,
     })),
+    instanceMaps: byId(m.instanceMaps, (floors) => floors.map(({ file, ...floor }) => ({ ...floor, url: assetUrl(base, file) }))),
     spellTips: byId(m.spellTips, tip),
     talents: byId(m.spells, (s) => ({ ...tip(s), icon: icon(s.icon) })),
     loadingScreens: byId(m.loadingScreens, (l, mapId) => ({

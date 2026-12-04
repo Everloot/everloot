@@ -704,6 +704,10 @@ test.each([
   expect(edgeCacheable(withoutCredentials(req))).toBe(false);
 });
 
+test("the gold ledger bypasses the shared cache before looking up a session", () => {
+  expect(edgeCacheable(new Request("https://everloot.app/tools/gold-ledger"))).toBe(false);
+});
+
 test("the edge-check header the deploy warm-up and audits send changes neither whether a page is cached nor its key", () => {
   const plain = new Request("https://everloot.app/database/card/item/2589");
   const checked = new Request("https://everloot.app/database/card/item/2589", { headers: { "x-everloot-check": "s3cret", "user-agent": "everloot-deploy-warm" } });

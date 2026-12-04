@@ -5,7 +5,7 @@ import { savedBuildsOn } from "@/lib/saved-builds";
 export function yourEverlootPages(): { href: string; label: string }[] {
   return [
     { href: "/settings", label: "Settings" },
-    ...(savedBuildsOn() ? [{ href: "/me", label: "My builds" }] : []),
+    ...(savedBuildsOn() ? [{ href: "/me", label: "Characters and builds" }] : []),
     { href: "/tools/builds", label: "Plans on this device" },
     { href: "/tools/alts", label: "Alts on this device" },
     { href: "/upload", label: "Uploads" },

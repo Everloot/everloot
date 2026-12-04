@@ -9,6 +9,7 @@ import { CC_BY_SA, wikiArticleJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import { isBound, linkedFrom, loadWiki, publishedPage, publishedPages, sectionsInOrder, TYPE_LABEL, wikiHref, wikiIndexable, wikiTitle, type PageType, type WikiPage } from "@/lib/wiki";
 import { isDungeonType, loadDungeonFacts } from "@/lib/wiki-dungeon";
+import { mapHref } from "@/lib/map-view";
 import { readTokens } from "@/lib/wiki-names";
 import { keepBrieflyIf } from "@/lib/degraded-render";
 import EdgeDegraded from "@/components/EdgeDegraded";
@@ -90,6 +91,17 @@ export default async function WikiArticle(props: { params: Promise<{ slug: strin
   const dungeon = isDungeonType(page.type);
   const facts = dungeon ? await loadDungeonFacts(page) : null;
   const records = facts ? await loadDungeonRecords(facts.row) : null;
+  const entrances = facts && (facts.row.confirmed.length > 0 ? facts.row.confirmed : facts.row.files);
+  const entrance = entrances && entrances.length === 1 ? entrances[0] : null;
+  const hasBosses = facts && (facts.row.encounters.length > 0 || (!facts.unreachable && facts.row.bosses.length > 0));
+  const jumps = facts ? [
+    ...sections.filter((s) => s.heading === "Getting there" || s.heading === PREP_SECTION)
+      .map((s) => ({ id: anchor(s.heading), label: s.heading })),
+    ...(hasBosses ? [{ id: "bosses", label: "Bosses" }] : []),
+    ...(records && !facts.unreachable && !records.unavailable ? [
+      { id: "recorded-loot", label: "Loot" }, { id: "recorded-quests", label: "Quests" },
+    ] : []),
+  ] : sections.map((s) => ({ id: anchor(s.heading), label: s.heading }));
   // A build-time or transient storage failure must not persist as an hour-long page response.
   if (facts?.unreachable || records?.unavailable) noStore();
   const assets = facts ? await loadSiteAssets() : null;
@@ -98,10 +110,10 @@ export default async function WikiArticle(props: { params: Promise<{ slug: strin
   const degraded = await keepBrieflyIf(read.degraded || Boolean(facts && siteAssetsFailed(assets))) || facts?.unreachable === true || records?.unavailable === true;
   const blocks = bound ? DATA_BLOCKS[page.type] : [];
   const path = wikiHref(page.slug);
-  const trail = [...trailFor("/wiki")!, { name: page.title, path }];
+  const trail = [...trailFor("/guides")!, { name: page.title, path }];
 
   return (
-    <Container width="reading">
+    <Container width={art ? "wide" : "reading"}>
       <EdgeDegraded when={degraded} />
       <JsonLd data={wikiArticleJsonLd({ title: page.title, summary: page.summary, path, reviewedOn: page.reviewed?.on ?? null, about: boundEntity(page) })} />
       <article>
@@ -110,10 +122,26 @@ export default async function WikiArticle(props: { params: Promise<{ slug: strin
           title={page.title}
           lede={page.summary}
           meta={<span>{TYPE_LABEL[page.type].word.replace(/^./, (c) => c.toUpperCase())}</span>}
+          actions={entrance && <Link className="btn btn-primary" href={mapHref(entrance)}>Entrance map</Link>}
         />
 
-        {facts && <DungeonGlance facts={facts} />}
-        <DungeonLoadingArt art={art} />
+        {jumps.length > 1 && (
+          <nav aria-label="On this page" className="mb-6 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-y border-line py-1">
+            <span className="text-meta text-muted">On this page</span>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1">
+              {jumps.map(({ id, label }) => (
+                <li key={id}><Link href={`#${id}`} className="inline-flex min-h-9 items-center text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg">{label}</Link></li>
+              ))}
+            </ul>
+          </nav>
+        )}
+
+        {facts && (
+          <div className={art ? "mb-8 grid items-start gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "mb-8"}>
+            <DungeonLoadingArt art={art} />
+            <DungeonGlance facts={facts} />
+          </div>
+        )}
         {bound && !dungeon && (
           <Card as="section" aria-labelledby="at-a-glance" className="mb-8">
             <div data-wiki-placeholder="infobox">
@@ -123,17 +151,19 @@ export default async function WikiArticle(props: { params: Promise<{ slug: strin
           </Card>
         )}
 
-        <Prose>
-          {sections.map((s) => (
-            <section key={s.heading} aria-labelledby={anchor(s.heading)}>
-              <SectionHeading id={anchor(s.heading)} note={dungeon && s.heading === PREP_SECTION ? ADVICE_NOTE : undefined}>{s.heading}</SectionHeading>
-              {s.blocks.map((b, i) => <WikiBlock key={i} block={b} ctx={ctx} />)}
-            </section>
-          ))}
-        </Prose>
+        <div className="max-w-reading">
+          <Prose>
+            {sections.map((s) => (
+              <section key={s.heading} aria-labelledby={anchor(s.heading)}>
+                <SectionHeading id={anchor(s.heading)} note={dungeon && s.heading === PREP_SECTION ? ADVICE_NOTE : undefined}>{s.heading}</SectionHeading>
+                {s.blocks.map((b, i) => <WikiBlock key={i} block={b} ctx={ctx} />)}
+              </section>
+            ))}
+          </Prose>
 
-        {facts && <DungeonBosses facts={facts} />}
-        {records && <DungeonRecordedFacts records={facts?.unreachable ? { ...records, loot: [], quests: [], unavailable: true } : records} />}
+          {facts && <DungeonBosses facts={facts} />}
+          {records && <DungeonRecordedFacts records={facts?.unreachable ? { ...records, loot: [], quests: [], unavailable: true } : records} />}
+        </div>
 
         {blocks.length > 0 && (
           <section aria-labelledby="database-blocks" data-wiki-placeholder="blocks" className="mt-12">
@@ -162,7 +192,7 @@ export default async function WikiArticle(props: { params: Promise<{ slug: strin
         )}
 
         <p className="mt-12 text-sm text-fg-2">
-          <Link href="/wiki" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">All wiki pages</Link>
+          <Link href="/guides" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">All guides</Link>
         </p>
 
         {page.origin === "adapted" && page.adaptedFrom.length > 0 && (

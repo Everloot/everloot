@@ -129,6 +129,10 @@ test("Browse links the guides, and the guides feed sits beside the other feeds; 
   expect(markup).not.toContain('href="/upload"');
 });
 
+test("the footer offers the illustrated bug report control alongside the site preferences", () => {
+  expect(html()).toMatch(/Cookie preferences[\s\S]*<button[^>]+aria-label="Report a bug"[^>]+aria-haspopup="dialog"[^>]*>\s*<svg[^>]+aria-hidden="true"/i);
+});
+
 test("Glint perches on the footer's edge as a labelled button, his drawing hidden from screen readers", () => {
   const markup = html();
   expect(markup).toMatch(/data-footer-glint[\s\S]*<button[^>]*aria-label="Glint, the Everloot mascot"[^>]*>\s*<svg[^>]*aria-hidden="true"/);

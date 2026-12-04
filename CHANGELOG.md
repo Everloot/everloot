@@ -15,6 +15,9 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: the rankings hub puts its character and guild boards up front. Comparison bars show each displayed value against its board's leader and keep ranks, ties and exact values visible.
+- Site: the census leads with the observed sample, faction balance and daily activity. Class and race charts link to their filters and keep the rounded counts available in tables.
+- Site: search and its suggestions answer Artisan Cooking and December raid prep queries. Cooking shows the shared quest, materials and faction routes. The raid list links preparation for all three raids, and observation uploads link back to database coverage.
 - Site: a reviewed guide at /guides/disenchant-or-sell, Should I sell this green or disenchant it?, compares selling a green with selling its disenchanting materials on the chosen auction house after the house's cut, lists each green band's recorded yields with averages, and is linked from the Guides hub and the sitemap.
 - Site: a gathering-for-gold cheat sheet at /guides/gathering-for-gold links each gathering page, lists every herb with the selected auction house's current prices, and gives the auction cut. It stays a draft, out of search and unlinked, until it is reviewed.
 - Site: the dungeon and raid list opens with the three raids of December 9, linking Onyxia's Lair and naming the Barrow Deeps and Hyjal Summit until the raid build adds their pages, and the raid buff planner links the raid list.
@@ -342,6 +345,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a news post can be merged ahead of its date. It stays hidden like a draft until 16:30 UTC on its `published` day (9:30 AM in Arizona), then appears on /news, the feed and the sitemap with no deploy.
 - Site: Rankings opens on every character board as a card with its top three, and each board pages its top 100 with rank badges, shared ranks for ties, and class-coloured names.
 - Site: dungeon and raid bosses show their loot. Once 3 installs loot a boss's creature within two minutes of their kill, the boss and instance pages show that creature's loot, and the creature's NPC page links back to the boss.
+- Site: the addon directory opens with boards for active, rising and most installed projects, with comparison bars and links to every project's tracker entry.
 - Site: /methodology explains how auction prices are made: what a scan reads, reporters and public days, market value, minimum and historical, the open-scan limit, what one player can't move, the two market labels, the house cut, and which houses have no prices yet. The auction pages' "How are market values made?" fold links to it.
 - Site: the auction hub's tool row and each item page's price links now lead to the Blackwater price comparison (/blizzard-auctions/cross-house), which shows faction-to-Blackwater spreads after the sale cut; the item page opens it filtered to that item.
 - Addon: item tooltips compare what you paid for an item at the auction house (from your gold ledger) with the lowest buyout now and its source, under the new switch "Paid against lowest now"; the Gold Ledger's receipts show the same for each purchase.
@@ -351,6 +355,23 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
 
 ### Changed
+- Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
+- Site: Chat presents Everloot Free as one mode, connects personal AI providers without leaving the conversation, and answers Master Cooking from the professions catalog.
+- Site: Onyxia's Lair leads with its Drakefire Amulet requirement and faction quest routes, with the same guide available in Chat and search.
+- Site: Chat answers Fury Warrior leveling questions with build-validated talent routes, calculator links and weapon or level follow-ups.
+- Site: Chat answers WoW: Forever build, hotfix and upcoming-change questions from Everloot's published build comparisons and Blizzard timeline.
+- Site: Chat asks for the realm and auction house before answering what to sell, then shows recent public listings and asking prices from that house.
+- Site: Chat answers named dungeon entrance questions with coordinates, a map pin and guided follow-ups for bosses, loot and quests.
+- Site: Assistant setup gives players three choices up front. Chat can use Everloot free, switch to a saved model, or link out to connect another AI app.
+- Site: the character-board previews on Rankings show Armory portraits, with class icons or initials when a portrait is unavailable.
+- Site: Settings groups profile status in its own panel with a live preview, visibility, and clearer expiry controls.
+- Site: chat centers the question box, simplifies the composer controls, and keeps Report a bug below the conversation. The site footer and full-screen map use the same bug icon.
+- Site: Guides is the shared reading hub for published articles and reviewed class builds. The old wiki index points there and individual article URLs still work.
+- Site: dungeon and raid pages show an outdoor entrance map and can display reviewed interior floors. Loot opens by boss and shows item rarity in the name, icon border and label where the source gives it.
+- Site: the upload page leads with a file picker, a review of selected records, and a storage receipt. Desktop setup and SavedVariables help sit beside the upload.
+- Site: Gold ledger opens with private lifetime gold from linked characters and shows each capture's date and sync status. The browser file reader and published lookup are available below it.
+- Site: the Professions hub starts a leveling plan from your current skill. The guide shows your next craft or unlock, one active shopping list, and where available data stops.
+- Addon: profession leveling offers the next rank milestone from your live skill and cap. Quest and book unlocks show the action and turn-in materials up front.
 - Site: The Legacy perk planner shows each perk's effect text and updates amounts as you plan ranks.
 - Site: Changes groups posts by day, gives game builds compact rows, and puts the latest build, weekly hotfix count, and feed links in a sidebar.
 - Site: Plan Legacy perks in three connected trees and track the estimated point budget as you add ranks.
@@ -391,6 +412,10 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Desktop App: the guild directory refreshes on its own 30-minute timer, apart from dungeon progress, and writes its file every time: a realm whose list fails keeps its last list. A short Retry-After is waited out; a longer 429, or a retry that fails, stops the run, and the next run starts from the first realm it did not ask. Failures are logged under "guild directory". The written list stays readable for a day.
 - Addon: the Guilds tab says how long ago its list was updated instead of hiding it after 30 minutes, warns after a day to /reload once the Desktop App refreshes, shows the Armory's members read and average item level where officers published none, labelled "From Blizzard's API" with the day the guild roster was read, credited to Blizzard and shown for at most a day after the Desktop App fetched them, and says to run the Desktop App and /reload when there is no list.
 - Site: the gathering-for-gold cheat sheet is reviewed: it says Skinning zones come from kills of skinned creatures and that Fishing reports carry no skill, gives the 14-day rule for a missing market value, and is now indexed, in the sitemap and linked from /guides.
+- Site: the quest list shows names in WoW yellow, brings level beside the name, and keeps name and ID lookup and removable active filters visible on phones.
+- Site: wiki articles have section jumps, and dungeon and raid guides pair loading art with instance facts and an entrance map link when one location is available.
+- Site: new chats in the signed-in workspace save to the account automatically. Existing browser histories remain accessible in Chat.
+- Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
 - Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.
@@ -691,6 +716,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a boss tied to its creature by loot timing shows that creature's loot on its Loot tab and NPC page. The drops restart of 2026-11-17 no longer hides the older boss loot windows the tie counted, so Oggleflint no longer reads "Nobody has looted this NPC" beside three installs' kills.
 - Addon: the Characters tab keeps each character's professions after logging out; the logout save read an empty profession book and replaced the list.
 - Addon: the Professions view's tracker button reads "Show tracker" or "Hide tracker" for what a click will do, instead of "Tracker" in both states.
+- Site and tools: the talent calculator applies the Balance hotfix to the 71139 catalog, shows the reviewed Blizzard hotfix date, and flags the reused Moonfury slot for older plans.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.

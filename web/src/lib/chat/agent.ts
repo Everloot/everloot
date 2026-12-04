@@ -376,7 +376,7 @@ export const FREE_TOOLS = [
 export const FREE_BUDGET: AnswerLimits = { rounds: 3, chars: 4000, turns: 6, maxTokens: 1000 };
 
 /** The line a free answer starts with when the free model could not answer and Everloot search did instead. */
-export const FREE_FALLBACK = "The free model is not available right now (it may be at its limit), so this is Everloot search.";
+export const FREE_FALLBACK = "Everloot used search while free AI was unavailable.";
 
 /**
  * The free model's answer. When it cannot answer at all (its limit, the provider, or the proxy is off), the reply is

@@ -139,6 +139,10 @@ const SHOWS_ART = new Set([
   "web/src/app/database/instances/page.tsx", "web/src/app/database/zones/page.tsx",
   // A dungeon or raid page's boss loot: the item names and icons of the drop rows, as the NPC page shows them.
   "web/src/app/database/instances/[instance]/page.tsx",
+  // Dungeon floor art and its loading-screen fallback, plus the signed-in home's raid artwork.
+  "web/src/app/database/instances/[instance]/instance-maps.tsx",
+  "web/src/app/home/page.tsx",
+  "web/src/components/home/RaidBrief.tsx",
   // A boss page: its creature's loot (item names and icons), as the instance page shows it, and its model picture.
   "web/src/app/database/bosses/[boss]/page.tsx",
   // The terrain page: the item names and icons of the gear bound to each terrain type, as the zone pages show them.
@@ -175,6 +179,8 @@ const SHOWS_ART = new Set([
   "web/src/app/methodology/page.tsx",
   // The chat's suggestion cards: the warrior and Tailoring icons, as the home page shows the class and profession icons.
   "web/src/app/chat/page.tsx",
+  // Chat's dungeon answer links only to released loading art and the existing interior maps tab.
+  "web/src/lib/chat/dungeon-answer.ts",
   // The item names shown from the game files and the Warcraft Wiki: read for the item pages, and by the sitemap
   // only to know whether a category has enough names to list.
   "web/src/lib/shown-item-names.ts", "web/src/lib/site-sitemap.ts", "web/scripts/upload-item-names.mjs",

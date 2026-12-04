@@ -67,17 +67,22 @@ test("the finder combines level, zone and type and carries them through sorting 
   }
 });
 
-test("the raids opening on December 9 sit above the list: Onyxia's Lair linked, the two without pages named", async () => {
+test("raid preparation stays reachable before the global unlock even when a raid has no database page", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-12-03T12:00:00Z"));
+  vi.setSystemTime(new Date("2026-12-09T22:59:59Z"));
   try {
     const html = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) }));
     const group = html.split("data-raids-opening")[1]!.split("</section>")[0]!;
     expect(text(group)).toContain("Raids opening December 9");
     expect(group).toContain('href="/database/instances/249-onyxia-s-lair"');
-    for (const name of ["The Barrow Deeps", "Hyjal Summit"]) expect(text(group)).toContain(`${name} |pages arrive with the raid build`);
+    expect(group).toContain('href="/database/instances/249-onyxia-s-lair#attunement"');
+    for (const name of ["The Barrow Deeps", "Hyjal Summit"]) {
+      expect(group).toMatch(new RegExp(`<a[^>]*href="/news/wow-forever-raids-dec-9-onyxia-attunement"[^>]*>${name}</a>`));
+    }
+    for (const size of [10, 20, 40]) expect(group).toContain(`${size} players`);
+    expect(group).toContain('<time dateTime="2026-12-09T23:00:00Z">3:00 p.m. PST</time>');
     expect(group).toMatch(/href="\/changes\/[^"]*30552119[^"]*"/);
-    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-09T23:00:00Z"));
     expect(text(renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) })))).toContain("Raids that opened December 9");
   } finally {
     vi.useRealTimers();
@@ -104,12 +109,11 @@ test("the list has a Level column and starts with the lowest level; a range the 
   const rows = [...html.slice(html.indexOf("<table")).matchAll(/href="\/database\/instances\/(\d+)-[a-z0-9-]*"/g)].map((m) => Number(m[1]));
   expect(rows[0]).toBe(389); // Ragefire Chasm, level 13 in the files
   expect(rows.indexOf(389)).toBeLessThan(rows.indexOf(409)); // Molten Core, level 60
-  expect(rows.indexOf(409)).toBeLessThan(rows.indexOf(249)); // Onyxia's Lair: the files give no level, so it is last, with the others like it
+  expect(rows.indexOf(409)).toBeLessThan(rows.indexOf(249)); // Both level 60, in alphabetical order.
   const col = headers.indexOf("Level");
   expect(cells(html, "/database/instances/389-ragefire-chasm")[col]).toBe("13");
   expect(cells(html, "/database/instances/409-molten-core")[col]).toBe("60");
-  // The empty mark is the em dash, as on every list.
-  expect(cells(html, "/database/instances/249-onyxia-s-lair")[col]).toBe("—");
+  expect(cells(html, "/database/instances/249-onyxia-s-lair")[col]).toMatch(/60.*announced/);
 });
 
 test("an instance's page title is the database pages' own: the name, then WoW Forever and its kind", async () => {
@@ -118,11 +122,25 @@ test("an instance's page title is the database pages' own: the name, then WoW Fo
   expect(await title("409-molten-core")).toBe("Molten Core – WoW Forever raid");
 });
 
-test("an instance's page lists its level in the facts, or a dash when the files give none", async () => {
+test("an instance's page lists its level from the files or from Blizzard's raid announcement", async () => {
   const facts = async (segment: string) => text(renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: segment }) })));
   expect(await facts("389-ragefire-chasm")).toMatch(/\|Level\|13\|/);
   expect(await facts("409-molten-core")).toMatch(/\|Level\|60\|/);
-  expect(await facts("249-onyxia-s-lair")).toMatch(/\|Level\|–\|/);
+  expect(await facts("249-onyxia-s-lair")).toMatch(/\|Level\|60\|Blizzard\|/);
+});
+
+test("Onyxia's attunement and faction starter pins precede its data tabs even without player reports", async () => {
+  const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "249-onyxia-s-lair" }) }));
+  expect(html.indexOf('id="attunement"')).toBeGreaterThan(html.indexOf("data-entity-header"));
+  expect(html.indexOf('id="attunement"')).toBeLessThan(html.indexOf('data-slot="main"'));
+  expect(html).toContain('href="/database/items/16309"');
+  expect(html).toContain('id="attunement-alliance"');
+  expect(html).toContain('id="attunement-horde"');
+  expect(html).toContain("/map?zone=1428&amp;x=85.8&amp;y=69");
+  expect(html).toContain("/map?zone=1418&amp;x=5.8&amp;y=47.5");
+  expect(html).toContain("General Drakkisath");
+  const other = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+  expect(other).not.toContain('id="attunement"');
 });
 
 test("with storage down, an instance's page lists the bosses the game files give it, each marked unconfirmed; the list shows their count", async () => {
@@ -480,6 +498,24 @@ test("an instance's page counts linked characters' clears and each boss's kills,
 
 const loading = (mapId: number, heldBack = false) => ({ mapId, name: "Ragefire Chasm", kind: "dungeon", heldBack, url: `https://a.test/loading/${mapId}.webp`, width: 1024, small: { url: `https://a.test/loading/${mapId}-small.webp`, width: 256 } });
 
+test("the maps tab separates interior floor images and the outdoor entrance map", async () => {
+  const floor = (floorId: number, heldBack = false) => ({ floorId, name: `Floor ${floorId}`, heldBack, url: `https://a.test/maps/${floorId}.webp`, width: 1002, height: 668 });
+  art.assets = { version: "1.60.1.71139", loadingScreens: new Map(), instanceMaps: new Map([[389, [floor(1), floor(2), floor(3, true)]]]),
+    maps: [{ kind: "zone", uiMapId: 1454, heldBack: false, url: "https://a.test/maps/orgrimmar.webp" }] };
+  try {
+    const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+    const maps = panel(html, "maps");
+    expect(maps).toContain('alt="Ragefire Chasm interior map, Floor 1"');
+    expect(maps).toContain('alt="Ragefire Chasm interior map, Floor 2"');
+    expect(maps).not.toContain("https://a.test/maps/3.webp");
+    expect(maps).toContain("Outdoor entrance map");
+    expect(maps).toContain("https://a.test/maps/orgrimmar.webp");
+    expect(html).toContain('href="#maps"');
+  } finally {
+    art.assets = null;
+  }
+});
+
 test("an instance's header and top band show its loading screen when the upload has one, and no picture at all when not", async () => {
   art.assets = { loadingScreens: new Map([[389, loading(389)], [409, loading(409, true)]]) };
   try {
@@ -509,7 +545,8 @@ test("an instance's sections are tabs like the other entity pages, in the wide-s
     expect(html).toContain('class="entity-layout');
     expect(html.split("data-entity-sidebar")[1]).toContain("In short");
     expect(html).toContain('role="tablist"');
-    for (const id of ["bosses", "loot", "entrance", "quests"]) expect(html).toContain(`data-tab-panel="${id}"`);
+    for (const id of ["bosses", "loot", "maps", "entrance", "quests"]) expect(html).toContain(`data-tab-panel="${id}"`);
+    expect(panel(html, "maps")).toContain("Interior floor map unavailable");
     // No 20 px section headings for the data, and the empty lines are the shared one-line EmptyTab, not framed boxes with a button.
     expect(html).not.toMatch(/<h2[^>]*>(Bosses|Loot|Entrance|Quests)</);
     expect(html).not.toContain("btn shrink-0");
@@ -573,7 +610,7 @@ test("the Bosses tab gives each reported boss its creature's picture, agreed lev
     expect(text(row)).toContain("|16|");
     // The highest chance first: items 20004, 20003, 20002; the other two stay in the Loot tab.
     const drops = [...row.matchAll(/href="\/database\/items\/(\d+)"/g)].map((m) => Number(m[1]));
-    expect(drops).toEqual([20004, 20003, 20002]);
+    expect([...new Set(drops)]).toEqual([20004, 20003, 20002]);
   } finally {
     state.seen = { unreachable: true };
     state.loot = new Map();
@@ -631,6 +668,29 @@ test("the Loot tab is one table of every boss's drops, highest chance first, pag
   } finally {
     state.seen = { unreachable: true };
     state.loot = new Map();
+  }
+});
+
+test("a boss link opens its own shareable loot table with explicit item rarity", async () => {
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: {
+    entrances: [], encounters: [...killed(389, 2732, 11517), ...killed(389, 2735, 11519)],
+  } };
+  state.loot = new Map([...manyItems(11517, 30), ...manyItems(11519, 1)]);
+  listNames.value = { agreed: new Map(), named: { has: () => true }, degraded: false, unreachable: false,
+    matched: { version: "1", wiki: { name: "w", url: "u" }, names: new Map([[20029, { name: "Fixture Drop", quality: 3, wikiPage: null, source: "files" }]]) },
+    showsTip: () => true };
+  try {
+    const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }), searchParams: Promise.resolve({ boss: "2732" }) }));
+    expect(panel(html, "bosses")).toContain('href="/database/instances/389-ragefire-chasm?boss=2732#loot"');
+    const drops = panel(html, "loot");
+    expect(drops).toContain("What Oggleflint drops in Ragefire Chasm");
+    expect(drops).toContain("?boss=2732&amp;drops=2#loot");
+    expect(drops).toMatch(/data-loot-rarity="(poor|common|uncommon|rare|epic|legendary)"/);
+    expect(drops).not.toContain('data-boss-loot="2735"');
+  } finally {
+    state.seen = { unreachable: true };
+    state.loot = new Map();
+    listNames.value = null;
   }
 });
 

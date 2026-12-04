@@ -84,10 +84,11 @@ share their list. A count appears only when three installs report it.
 **Docs.** How to use Everloot in game, and the open data from an AI assistant or your own code.
 [everloot.app/docs](https://everloot.app/docs)
 
-**Market prices.** Blizzard has no auction API for Forever, so prices come from full auction scans
-that players start from the addon's Everloot tab at the auction house. The site shows a realm table and a
-60-day chart per item, a day is published once three reporters agree, and the same prices appear in
-item tooltips in game. [everloot.app/tools/auctions](https://everloot.app/tools/auctions)
+**Market prices.** Players start full scans from the Everloot tab at the auction house. The site shows
+community prices by market and a 60-day chart per item. Published days show their reporter count and
+any Everloot-only evidence label. The addon uses these community prices in its tooltips. Blizzard's
+official asking prices have their own dated, credited view. [Community auctions](https://everloot.app/tools/auctions)
+· [Blizzard auction house data](https://everloot.app/blizzard-auctions)
 
 **MCP server.** Read-only tools (32 as of 2026-11-09; the tool table in
 [`packages/protocol/src/mcp.ts`](packages/protocol/src/mcp.ts) is the source of truth) that let an AI

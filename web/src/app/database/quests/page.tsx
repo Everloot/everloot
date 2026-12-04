@@ -9,11 +9,12 @@ import { loadItemTips, loadQuestNames, loadSiteAssets } from "@/lib/game-assets"
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { shownItemName } from "@/lib/items";
 import { npcNames } from "@/lib/names";
+import { PAGE_SIZES } from "@/lib/page-size";
 import { loadWorldFacts } from "@/lib/rollup-compute";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { bareQuestRow, publicQuests, questTypeLabel, SIDE_LABEL, SIDE_TONE, type QuestRow } from "@/lib/world-lists";
 import { LINK } from "../entity";
-import { byRank, countBy, facetRows, nameMatches, Respelled, unrecordedNote,
+import { byRank, countBy, facetRows, FilterChips, nameMatches, Respelled, unrecordedNote,
   COUNTED_LEVEL_BRACKETS, flag, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, pageParams, range, rangeParam, sortRows, Unreadable,
   type ListQuery, type Search,
 } from "../list-parts";
@@ -96,20 +97,20 @@ export default async function QuestListPage(props: { searchParams?: Promise<Sear
   const npc = (n: number | null) => (n === null ? dash : <Link prefetch={false} href={`/database/npcs/${n}`} className={LINK}>{npcs.get(n) ?? `NPC ${n}`}</Link>);
   const columns: SparseColumn<QuestRow>[] = [
     { key: "name", header: "Name", sortable: true, cell: (x) => {
-      const wiki = !x.title && titleOf(x);
+      const title = titleOf(x);
+      const wiki = !x.title && title;
       // Where a title comes from is in the link's hover card (and words for a screen reader), never a printed label.
       // The screen reader words follow the link, so its text is the title alone.
       return (
-        <NameCell href={`/database/quests/${x.questId}`} after={wiki && <span className="sr-only"> ({GAME_NAME_TITLE.wiki.toLowerCase()})</span>}>
-          {titleOf(x) ?? `Quest ${x.questId}`}
+        <NameCell href={`/database/quests/${x.questId}`} tone={title ? "text-tip-yellow" : undefined} after={wiki && <span className="sr-only"> ({GAME_NAME_TITLE.wiki.toLowerCase()})</span>}>
+          {title ?? `Quest ${x.questId}`}
         </NameCell>
       );
     } },
-    // What kind of quest (side, group), its level, where it is and who gives it, what it pays, its id.
-    { key: "side", header: "Side", sortable: true, cell: (x) => (x.side ? <span className={SIDE_TONE[x.side]}>{SIDE_LABEL[x.side]}</span> : dash), blank: (x) => !x.side },
-    { key: "group", header: "Group", sortable: true, cell: (x) => questTypeLabel(x) || dash, blank: (x) => !questTypeLabel(x) },
     { key: "level", header: "Level", numeric: true, sortable: true, cell: (x) => x.level ?? dash, blank: (x) => x.level === null },
+    { key: "side", header: "Side", sortable: true, cell: (x) => (x.side ? <span className={SIDE_TONE[x.side]}>{SIDE_LABEL[x.side]}</span> : dash), blank: (x) => !x.side },
     { key: "category", header: "Category", sortable: true, cell: (x) => x.category ?? dash, blank: (x) => x.category === null },
+    { key: "group", header: "Group", sortable: true, cell: (x) => questTypeLabel(x) || dash, blank: (x) => !questTypeLabel(x) },
     { key: "giver", header: "Giver", sortable: true, cell: (x) => npc(x.giverNpcId), blank: (x) => x.giverNpcId === null },
     { key: "turnin", header: "Turn-in", sortable: true, cell: (x) => npc(x.turnInNpcId), blank: (x) => x.turnInNpcId === null },
     {
@@ -125,7 +126,7 @@ export default async function QuestListPage(props: { searchParams?: Promise<Sear
         </span>
       ),
     },
-    { key: "id", header: "ID", numeric: true, sortable: true, cell: (x) => x.questId },
+    { key: "id", header: "ID", numeric: true, sortable: true, cell: (x) => <span className="text-muted">{x.questId}</span> },
   ];
 
   const anyRewards = all.some((x) => x.rewards.length > 0);
@@ -158,7 +159,8 @@ export default async function QuestListPage(props: { searchParams?: Promise<Sear
     ...(anyRewards || q.rewards ? [{ type: "toggle" as const, key: "rewards", label: "Has rewards", href: here({ rewards: q.rewards ? undefined : true }), on: Boolean(q.rewards) }] : []),
   ];
   const keep = Object.fromEntries(new URLSearchParams(href({ ...q, q: undefined, page: 1 }).split("?")[1] ?? ""));
-  const strip = <ResultStrip total={rows.length} noun={rows.length === 1 ? "quest" : "quests"} page={q.page} perPage={per} href={(page) => href({ ...q, page })} sizeHref={(n) => href({ ...q, per: n, page: 1 })} label="Quest pages" />;
+  const noun = rows.length === 1 ? "quest" : "quests";
+  const strip = <ResultStrip total={rows.length} noun={noun} page={q.page} perPage={per} href={(page) => href({ ...q, page })} sizeHref={(n) => href({ ...q, per: n, page: 1 })} label="Quest pages" />;
   const chips = [
     ...(q.q ? [{ label: `Name: ${q.q}`, href: here({ q: undefined }) }] : []),
     ...(q.level ? [{ label: `Level ${rangeParam(q.level)}`, href: here({ level: undefined }) }] : []),
@@ -180,16 +182,20 @@ export default async function QuestListPage(props: { searchParams?: Promise<Sear
         {/* What the total holds: the hub counts the confirmed quests, the list adds the ones the files list with a wiki title. */}
         <DataTitle
           title="Quests"
-          meta={facts.unreachable ? undefined : `${reported.length.toLocaleString("en-US")} confirmed by players · ${(all.length - reported.length).toLocaleString("en-US")} more from the game files, titled by the Warcraft Wiki where it has a title; others show their number`}
-          aside={strip}
+          meta={facts.unreachable ? undefined : `${reported.length.toLocaleString("en-US")} confirmed by players · ${(all.length - reported.length).toLocaleString("en-US")} from game files and the Warcraft Wiki`}
+          aside={rows.length > 0 && <div className="hidden sm:block">{strip}</div>}
         />
         <FilterBar
           label="Quest filters"
-          search={{ action: "/database/quests", value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}
+          search={{ action: "/database/quests", value: q.q, placeholder: "Quest name or ID", label: "Filter by name or id", keep, visibleOnMobile: true, submitLabel: "Search" }}
           controls={controls}
           active={filters(q)}
           clearHref="/database/quests"
         />
+        {rows.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
+          <p className="text-meta tabular-nums text-muted">{rows.length.toLocaleString("en-US")} {noun}</p>
+          {chips.length > 0 && <div role="group" aria-label="Active quest filters" className="flex min-w-0 flex-wrap gap-2"><FilterChips chips={chips} /></div>}
+        </div>}
         {/* With nothing to list at all, the one line says so without a row of column headers over it. */}
         {respelled && rows.length > 0 && <Respelled q={respelled} />}
         <div className="mt-2">{all.length === 0 ? empty : (
@@ -206,7 +212,7 @@ export default async function QuestListPage(props: { searchParams?: Promise<Sear
             empty={empty}
           />
         )}</div>
-        {pages > 1 && <div className="mt-2">{stripBelow(strip)}</div>}
+        {rows.length > PAGE_SIZES[0] && <div className={`mt-2 ${pages === 1 ? "sm:hidden" : ""}`}>{stripBelow(strip)}</div>}
       </article>
     </Container>
   );

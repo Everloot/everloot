@@ -3,6 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FREE_FALLBACK, FREE_TOOLS } from "@/lib/chat/agent";
+import { ARTISAN_COOKING } from "@kb/cooking-training-file";
 import ChatClient from "./ChatClient";
 
 const KEY = "sk-or-v1-secretsecretsecretsecret1234";
@@ -80,23 +81,31 @@ async function send(question: string) {
 }
 
 describe("Everloot (free) on /chat", () => {
+  test("Master Cooking goes to Everloot's training data even when free AI is available", async () => {
+    api();
+    await render(<ChatClient freeChat={["Groq"]} cooking={ARTISAN_COOKING ?? undefined} />);
+    await send("Wehere to train Master Cooking.");
+    expect(text()).toContain("Dirge Quikcleave");
+    expect(text()).toContain("character level 35");
+    expect(text()).toContain("12 × Giant Egg");
+    expect(container.querySelector('a[href="/tools/professions/cooking#training"]')).not.toBeNull();
+    expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
+  });
+
   test("without a key it is the default mode, says what it is and who sees the question, and keeps search selectable", async () => {
     api();
     await render(<ChatClient freeChat={["Groq"]} />);
     const menu = modelMenu();
     expect(menu?.value).toBe("free");
-    expect(Array.from(menu!.options).map((o) => o.textContent)).toEqual(["Everloot (free)", "Everloot search", "Assistant setup…"]);
-    expect(text()).toContain("a free AI model");
-    expect(text()).toMatch(/limited number a day/);
-    expect(text()).toContain("Your question and this chat go to Groq");
-    expect(text()).not.toContain("Everloot search is ready");
+    expect(Array.from(menu!.options).map((o) => o.textContent)).toEqual(["Everloot Free", "Search only"]);
+    expect(text()).toContain("Everloot search takes over when AI is unavailable");
+    expect(text()).toContain("send your chat and attached context to Groq");
   });
 
   test("with two free providers the banner names both", async () => {
     api();
     await render(<ChatClient freeChat={["Groq", "Cloudflare"]} />);
-    expect(text()).toContain("a free AI model on Groq or Cloudflare");
-    expect(text()).toContain("Your question and this chat go to whichever of Groq or Cloudflare answers");
+    expect(text()).toContain("send your chat and attached context to Groq or Cloudflare");
   });
 
   test("Send runs the model through the proxy with the free tools only, and shows its answer", async () => {
@@ -125,7 +134,7 @@ describe("Everloot (free) on /chat", () => {
     api();
     await render(<ChatClient freeChat={["Groq"]} />);
     await act(async () => setValue(modelMenu()!, "search"));
-    expect(text()).toContain("Everloot search is ready");
+    expect(text()).toContain("Sourced game data · No AI provider");
     await send("Where does Linen Cloth drop?");
     expect(calls.some((c) => c.url === FREE)).toBe(false);
     expect(calls.some((c) => c.url.startsWith("/api/tools/answer_sources"))).toBe(true);
@@ -137,6 +146,20 @@ describe("Everloot (free) on /chat", () => {
     await render(<ChatClient freeChat={["Groq"]} />);
     await send("Where does Linen Cloth drop?");
     expect(calls.some((c) => c.url === FREE)).toBe(false);
+    expect(text()).toContain("Own key answer.");
+  });
+
+  test("Opening free chat from Settings bypasses a saved key until the player picks their model", async () => {
+    api();
+    window.history.replaceState(null, "", "/chat?mode=free");
+    sessionStorage.setItem(PROVIDERS, JSON.stringify([{ kind: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }]));
+    await render(<ChatClient freeChat={["Groq"]} />);
+    expect(modelMenu()?.value).toBe("free");
+    await send("Where does Linen Cloth drop?");
+    expect(calls.some((c) => c.url === FREE)).toBe(true);
+    expect(calls.some((c) => c.url === "https://openrouter.ai/api/v1/chat/completions")).toBe(false);
+    await act(async () => setValue(modelMenu()!, "openrouter|deepseek/deepseek-v4.1-flash"));
+    await send("What about a second source?");
     expect(text()).toContain("Own key answer.");
   });
 
@@ -191,7 +214,7 @@ describe("Everloot (free) on /chat", () => {
     api();
     await render(<ChatClient />);
     expect(modelMenu()).toBeNull();
-    expect(text()).toContain("Everloot search is ready");
+    expect(text()).toContain("Sourced game data · No AI provider");
     await send("Where does Linen Cloth drop?");
     expect(calls.some((c) => c.url === FREE)).toBe(false);
   });

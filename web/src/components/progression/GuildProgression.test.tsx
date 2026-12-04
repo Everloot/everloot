@@ -29,11 +29,16 @@ test("section renders score tile, privacy, threshold, availability and every gui
 test("the hub's guild boards show the public progression board, the only guild ladder, for positive readable scores", () => {
   expect(renderToStaticMarkup(<GuildProgressionBoard rows={[]} />)).toBe("");
   expect(renderToStaticMarkup(<GuildBoards gear={null} progression={[]} />)).toBe("");
-  const html = renderToStaticMarkup(<GuildBoards gear={null} progression={[{ region: "eu", slug: "invented-watch", name: "Invented Watch", score: 5 }]} />);
+  const html = renderToStaticMarkup(<GuildBoards gear={null} progression={[
+    { region: "eu", slug: "invented-watch", name: "Invented Watch", score: 10 },
+    { region: "us", slug: "invented-guard", name: "Invented Guard", score: 5 },
+  ]} />);
   expect(html).toContain("Guild progression");
   expect(html).toContain("synced kills");
   expect(html).toContain("Public guild progression");
   expect(html).toContain('href="/armory/eu/guilds/invented-watch"');
+  expect(html).toMatch(/data-comparison-bar[^>]*style="width:100%"/);
+  expect(html).toMatch(/data-comparison-bar[^>]*style="width:50%"/);
   expect(html).not.toContain("board-raids");
 });
 

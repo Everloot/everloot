@@ -163,7 +163,7 @@ test("chat's free model: what goes to the provider, what never does, and what we
     "Each answer names the provider that wrote it.",
     "A character or note goes only if you attach it.",
     "Nothing else of yours goes: no account details, no key, no cookie and not your address.",
-    "We don't keep the questions or the answers.",
+    "The proxy forwards the questions and answers without storing them.",
     "Groq's terms say it does not train models on them",
     "Cloudflare says it does not use Workers AI content to train models",
     "Rate-limit hashes: a short time, long enough to enforce the limit (a day for Chat's free model), then discarded.",

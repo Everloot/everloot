@@ -12,6 +12,8 @@ import adFree from "@/data/ad-free-paths.json";
 // The hub reads the census for its week-by-week rankings; here it has no weeks, so only the leaderboards are under test.
 const publicProgression = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/progression", () => ({ loadGuildProgressionRanking: publicProgression }));
+const warriorIcon = "https://render.worldofwarcraft.com/icons/56/classicon_warrior.jpg";
+vi.mock("@/lib/census-media", () => ({ censusIcons: async () => ({ WARRIOR: warriorIcon }) }));
 const census = vi.hoisted(() => ({ loadCensus: vi.fn() }));
 vi.mock("@/lib/upload-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/upload-store")>()),
@@ -84,17 +86,25 @@ afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
 
 test("with the armory on, the hub leads with every board as a card: its top 3, each name in its class colour linking its page, and View all", async () => {
   vi.stubEnv("EVERLOOT_ARMORY", "1");
+  const me = armoryCharacter();
+  const portrait = "https://render.worldofwarcraft.com/forever-eu/character/1/9001-avatar.jpg";
+  (holder.store as ReturnType<typeof createMemoryArmoryStore>).putCharacter(armoryCharacter({ details: { revision: 1, avatar: { asOf: me.fetchedAt, url: portrait } } }));
   // The gear board needs five members read; the fixture guild has one, so four more join it.
   for (const n of ["ash", "bry", "cole", "dena"]) (holder.store as ReturnType<typeof createMemoryArmoryStore>).putCharacter(armoryCharacter({ slug: `${n}-wardens`, name: n, surname: "Wardens", itemLevel: 20, gearScore: null, honorableKills: null }));
   const spy = vi.spyOn(holder.store!, "boardFiltered");
+  const portraitReads = vi.spyOn(holder.store!, "character");
   const html = await hub();
-  const me = armoryCharacter();
   const characters = section(html, "characters");
   for (const title of ["Item level", "Gear Score", "Honorable kills", "Quests completed", "Fish caught", "Deaths"]) expect(characters, title).toContain(title);
   const card = boardCard(characters, "item-level");
+  expect(card).toContain(`<img src="${portrait}" alt="" width="40" height="40" loading="lazy"`);
+  expect(card).toContain(`src="${warriorIcon}"`);
+  expect(boardCard(characters, "gear-score")).toContain(portrait);
+  expect(portraitReads.mock.calls.filter(([region, slug]) => region === me.region && slug === me.slug)).toHaveLength(1);
   expect(card).toMatch(new RegExp(`<a href="/armory/${me.region}/${me.slug}" class="[^"]*text-class-hunter`));
   expect(card).toContain('data-region="eu"');
   expect(card).toMatch(/href="\/armory\/rankings\/item-level"[^>]*>View all/);
+  expect(card).toMatch(/data-comparison-bar="true"[^>]*bg-class-warrior[^>]*style="width:100%"/);
   // Three rows at most, each board read once for both regions together: one read of three rows per board.
   expect(card.match(/<li/g)?.length).toBeLessThanOrEqual(3);
   expect(spy.mock.calls.filter((c) => c[5] === 3).map((c) => [c[0], c[1]])).toEqual([
@@ -104,6 +114,7 @@ test("with the armory on, the hub leads with every board as a card: its top 3, e
   // A board with nobody on it yet says so in its card, and has no full list to link (QA round 8).
   expect(boardCard(characters, "fish-caught")).toContain("No characters with fish caught read yet.");
   expect(boardCard(characters, "fish-caught")).not.toContain("View all");
+  expect(boardCard(characters, "fish-caught")).not.toContain("data-comparison-bar");
   const guilds = section(html, "guilds");
   const guild = armoryGuild();
   expect(guilds).toContain(`href="/armory/${guild.region}/guilds/${guild.slug}"`);
@@ -143,6 +154,7 @@ test("tied characters on a card share their rank and say so; the top three wear 
   const card = boardCard(section(await hub(), "characters"), "item-level");
   expect([...card.matchAll(/data-rank="(\d+)"/g)].map((m) => m[1])).toEqual(["1", "1"]);
   expect(card.match(/sr-only">#1 \(tied\)/g)).toHaveLength(2);
+  expect(card.match(/data-comparison-bar[^>]*style="width:100%"/g)).toHaveLength(2);
   expect(card).toContain("data-rank-top");
 });
 
@@ -238,7 +250,11 @@ test("a card row keeps the rank beside the name, so a narrow card still names wh
   vi.stubEnv("EVERLOOT_ARMORY", "1");
   const card = boardCard(section(await hub(), "characters"), "gear-score");
   const me = armoryCharacter();
-  expect(card).toMatch(new RegExp(`<li[^>]*><span data-rank="1"[\\s\\S]*?<a href="/armory/${me.region}/${me.slug}"[^<]*</a></span><span data-region`));
+  const firstRow = /<li\b[^>]*>([\s\S]*?)<\/li>/.exec(card)?.[1] ?? "";
+  expect(firstRow).toContain('data-rank="1"');
+  expect(firstRow).toContain(`href="/armory/${me.region}/${me.slug}"`);
+  expect(firstRow).toContain(`data-region="${me.region}"`);
+  expect(firstRow).toContain('data-comparison-bar="true"');
   expect(card).not.toContain(">#<");
 });
 
@@ -302,11 +318,11 @@ test("no board's sticky header sits inside a box that clips by scrolling, so the
   }
 });
 
-test("the item level and Gear Score cards carry one line on why the two numbers sit close; other cards do not", async () => {
+test("the character boards explain the relationship between item level and Gear Score once", async () => {
   vi.stubEnv("EVERLOOT_ARMORY", "1");
   const characters = section(await hub(), "characters");
-  for (const metric of ["item-level", "gear-score"]) expect(boardCard(characters, metric)).toContain("weighs the same item levels by slot");
-  expect(boardCard(characters, "honorable-kills")).not.toContain("weighs the same item levels by slot");
+  expect(characters.match(/weighs the same item levels by slot/g)).toHaveLength(1);
+  expect(characters.indexOf("weighs the same item levels by slot")).toBeGreaterThan(characters.indexOf('aria-labelledby="board-card-item-level"'));
 });
 
 test("QA round 15: the Guilds by gear item level header's tooltip is one sentence", async () => {

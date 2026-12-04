@@ -109,14 +109,14 @@ export type InstanceLootRow = LootTableRow & { encounterId: number };
  * The Loot tab of an instance page: every boss creature's rated rows in one table, highest drop chance first, each
  * with its boss, paged like the NPC Drops tab. Nothing when no row is rated; the caller says why per boss.
  */
-export function InstanceLootPanel({ rows, title, item, boss, dataAsOf, pages }: {
+export function InstanceLootPanel({ rows, title, item, boss, bossName, dataAsOf, pages }: {
   rows: InstanceLootRow[]; title: string; item: (itemId: number) => ReactNode; boss: (encounterId: number) => ReactNode;
-  dataAsOf: string | null; pages?: LootPages;
+  bossName?: string; dataAsOf: string | null; pages?: LootPages;
 }) {
   if (rows.length === 0) return null;
   const columns: Column<InstanceLootRow>[] = [
     { key: "item", header: "Item", cell: (r) => item(r.itemId) },
-    { key: "boss", header: "Boss", cell: (r) => boss(r.encounterId) },
+    ...(!bossName ? [{ key: "boss", header: "Boss", cell: (r: InstanceLootRow) => boss(r.encounterId) }] : []),
     { key: "with", header: "Windows with it", numeric: true, cell: (r) => r.withItem },
     { key: "windows", header: "Out of", numeric: true, cell: (r) => r.windows },
     { key: "rate", header: FREQUENCY, numeric: true, cell: (r) => rateWithRange(r.withItem, r.windows, r.installs) },
@@ -124,7 +124,12 @@ export function InstanceLootPanel({ rows, title, item, boss, dataAsOf, pages }: 
   ];
   const { shown, strip } = lootRows([...rows].sort(byChance), ["item", "items"], "Drop pages", pages);
   return <>
-    <DataTable dense caption={`What the bosses of ${title} drop`} columns={columns} rows={shown} rowKey={(r) => `${r.encounterId}-${r.sourceNpcId}-${r.itemId}`} nofollow />
+    <DataTable dense caption={bossName ? `What ${bossName} drops in ${title}` : `What the bosses of ${title} drop`}
+      columns={columns} rows={shown} rowKey={(r) => `${r.encounterId}-${r.sourceNpcId}-${r.itemId}`} nofollow
+      meta={r => <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
+        {!bossName && boss(r.encounterId)}
+        <span>{rateWithRange(r.withItem, r.windows, r.installs)} · {r.withItem}/{r.windows} windows · {dropTierLabel(r.installs)}</span>
+      </span>} />
     {strip}
     <Method dataAsOf={dataAsOf} />
   </>;

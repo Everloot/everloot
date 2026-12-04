@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { trailFor } from "@/lib/breadcrumbs";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { AgreementMeter, Badge, DataTable, Disclosure, filledColumns, reportedLabel, Tabs, type Column, type Fact, type SparseColumn, type TabItem } from "@/components/ui";
+import { AgreementMeter, Badge, DataTable, Disclosure, filledColumns, LinkTabs, reportedLabel, Tabs, type Column, type Fact, type SparseColumn, type TabItem } from "@/components/ui";
 import { observedLine } from "@/lib/evidence";
 import {
   bossRows, difficultyLabel, difficultyList, groupSizeLabel, instanceDescription, instanceHref, instanceQuests, instanceRows, instanceTitle, levelLabel, loadInstanceSightings, parseInstanceSegment,
@@ -22,6 +22,7 @@ import { loadRenders } from "@/lib/game-renders";
 import EntityLink from "@/components/EntityLink";
 import { loadingArt, loadItemSetNames, loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
 import { loadItemLooks, lookHasCard } from "@/lib/item-look";
+import { QUALITY_LABEL } from "@/components/ui/quality";
 import { EntityIcon } from "@/components/game/EntityIcon";
 import GameIcon from "@/components/game/GameIcon";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
@@ -40,6 +41,9 @@ import { loadInstanceClears } from "@/lib/progression";
 import { bossHref } from "@/lib/bosses";
 import type { InstanceClears } from "@/lib/dungeon-clears";
 import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
+import InstanceMaps from "./instance-maps";
+import OnyxiaAttunement from "./onyxia-attunement";
+import { ONYXIA_ATTUNEMENT_SOURCE, ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE } from "@/lib/onyxia-attunement";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +51,7 @@ type Props = { params: Promise<{ instance: string }>; searchParams?: Promise<Rec
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const prepSections = [
+  { id: "maps", label: "Maps" },
   { id: "entrance", label: "Entrance" },
   { id: "quests", label: "Quests" },
   { id: "loot", label: "Loot" },
@@ -73,7 +78,9 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return {
     ...pageMetadata({
       title: entityTitle(title, row.raid === null ? "instance" : row.raid ? "raid" : "dungeon"),
-      description: instanceDescription(row),
+      description: row.instanceMapId === ONYXIA_RAID_ID
+        ? `Onyxia’s Lair is a level ${ONYXIA_RAID_LEVEL} raid for ${ONYXIA_RAID_SIZE} players in WoW: Forever. Find the Alliance and Horde Drakefire Amulet attunement routes, quest starters, maps and loot.`
+        : instanceDescription(row),
       path: instanceHref(row.instanceMapId, row.name),
       image: `${instanceHref(row.instanceMapId, row.name)}/opengraph-image`,
     }),
@@ -91,13 +98,15 @@ const placeCell = (p: InstancePlace) => (
 
 export default async function InstancePage(props: Props) {
   const { instance: segment } = await props.params;
-  const dropPage = lootPage((await props.searchParams)?.drops);
+  const search = await props.searchParams;
+  const dropPage = lootPage(search?.drops);
   const found = await find(segment);
   if (!found) notFound();
   const { row, unreachable, asOf } = found;
   const canonical = instanceHref(row.instanceMapId, row.name);
   if (`/database/instances/${segment}` !== canonical) permanentRedirect(canonical);
   const title = instanceTitle(row);
+  const onyxia = row.instanceMapId === ONYXIA_RAID_ID;
   // An empty list is one muted line, aligned with the table's cells, as on the zone pages.
   const empty = (message: string) => <div className="px-3"><EmptyTab message={message} players={false} action={null} /></div>;
   const assets = await loadSiteAssets();
@@ -126,20 +135,27 @@ export default async function InstancePage(props: Props) {
   const anyReport = anyBossReported || bosses.some((b) => b.reported);
   // On a phone the dense table keeps the boss name and folds the report into one line under it.
   // levelOf is the agreed creature level, defined with the columns below; the meta line is drawn after both.
-  const bossMeta = (b: BossRow) => (b.boss
-    ? `${levelOf(b) !== null ? `Level ${levelOf(b)} · ` : ""}${b.boss.kills.toLocaleString("en-US")} kills · ${b.boss.reporters} ${b.boss.reporters === 1 ? "install" : "installs"} · ${dayLabel(b.boss.lastSeen)}`
-    : b.reported ? reportedLabel(b.reported) : "Not confirmed yet");
+  const bossMeta = (b: BossRow) => <span className="space-y-1">
+    {anyReport && <span className="block">{b.boss
+      ? `${levelOf(b) !== null ? `Level ${levelOf(b)} · ` : ""}${b.boss.kills.toLocaleString("en-US")} kills · ${b.boss.reporters} ${b.boss.reporters === 1 ? "install" : "installs"} · ${dayLabel(b.boss.lastSeen)}`
+      : b.reported ? reportedLabel(b.reported) : "Not confirmed yet"}</span>}
+    {topDrops(b).length > 0 && <span className="flex flex-wrap gap-x-3 gap-y-1">{topDrops(b).map(r => <span key={r.itemId}>{itemLink(r.itemId)}</span>)}</span>}
+  </span>;
 
   // Loot, per boss: every boss above, with the loot table of each creature 3 installs tie to its encounter, the same
   // table its NPC page shows. A boss with no creature tied yet keeps its line, saying so.
   const lootBosses = bosses.map((b) => ({ encounterId: b.encounterId, name: b.name ?? `Encounter ${b.encounterId}`, href: bossHref(b.encounterId, b.name), npcIds: b.boss?.npcIds ?? [] }));
+  const selectedBoss = lootBosses.find(b => String(b.encounterId) === search?.boss);
+  const shownLootBosses = selectedBoss ? [selectedBoss] : lootBosses;
+  const lootHref = (id?: number, page: number | "all" = 1) => `${listHref(canonical, [["boss", id ? String(id) : undefined], ["drops", page === 1 ? undefined : String(page)]])}#loot`;
   const loot = unreachable || !lootBosses.some((b) => b.npcIds.length) ? null : await loadLootTables();
   const lootTables = new Map(loot && !loot.unreachable ? lootBosses.flatMap((b) => b.npcIds).map((id) => [id, npcLootTable(loot.tables, id)]) : []);
   // Each drop row's name, quality and icon as the item's own page and hover card show them (lib/item-look.ts).
   const droppedIds = [...lootTables.values()].flatMap((t) => t.rows.map((r) => r.itemId));
   const lootRows: InstanceLootRow[] = lootBosses.flatMap((b) => b.npcIds.flatMap((id) => (lootTables.get(id)?.rows ?? []).map((r) => ({ ...r, encounterId: b.encounterId }))));
+  const shownLootRows = selectedBoss ? lootRows.filter(r => r.encounterId === selectedBoss.encounterId) : lootRows;
   const look = droppedIds.length ? await loadItemLooks(assets, droppedIds) : null;
-  const auctionItems = look ? [...new Set(droppedIds)].filter((id) => {
+  const auctionItems = look ? [...new Set(shownLootRows.map(r => r.itemId))].filter((id) => {
     const { tip } = look(id);
     return tip && (tip.binding === 0 || tip.binding === 2 || tip.binding === 3);
   }).slice(0, 50) : [];
@@ -174,9 +190,24 @@ export default async function InstancePage(props: Props) {
     }
     return null;
   };
-  const topDrops = (b: BossRow) => npcsOf(b).flatMap((id) => lootTables.get(id)?.rows ?? [])
-    .sort((x, y) => y.rate - x.rate || y.withItem - x.withItem || x.itemId - y.itemId).slice(0, 3);
-  const itemLink = (itemId: number) => { const x = look!(itemId); return <EntityLink kind="item" id={itemId} name={x.name?.name} icon={x.icon} quality={x.quality} unconfirmed={x.name?.source === "files"} noCard={!lookHasCard(x)} />; };
+  const bestDrops = new Map(bosses.map(b => {
+    const sorted = npcsOf(b).flatMap((id) => lootTables.get(id)?.rows ?? [])
+      .sort((x, y) => y.rate - x.rate || y.withItem - x.withItem || x.itemId - y.itemId);
+    const seen = new Set<number>();
+    return [b.encounterId, sorted.filter(row => {
+      if (seen.has(row.itemId)) return false;
+      seen.add(row.itemId);
+      return true;
+    }).slice(0, 3)] as const;
+  }));
+  const topDrops = (b: BossRow) => bestDrops.get(b.encounterId) ?? [];
+  const itemLink = (itemId: number, labelRarity = false) => {
+    const x = look!(itemId);
+    return <>
+      <EntityLink kind="item" id={itemId} name={x.name?.name} icon={x.icon} quality={x.quality} unconfirmed={x.name?.source === "files"} noCard={!lookHasCard(x)} />
+      {labelRarity && x.quality && <span data-loot-rarity={x.quality} className="block text-caption text-fg-2">{QUALITY_LABEL[x.quality]}</span>}
+    </>;
+  };
   // A column no row has a report for is left out (filledColumns), as on the database lists: a files-only list
   // reads as names with their unconfirmed marker, not rows of [?].
   // A row 3 installs have not reported has nothing to show in the report columns: a dash, explained once under the table.
@@ -191,7 +222,10 @@ export default async function InstancePage(props: Props) {
       const name = <Link href={bossHref(b.encounterId, b.name)} className={link}>{b.name ?? `Encounter ${b.encounterId}`}</Link>;
       const shown = b.filesName ? <span className="inline-flex items-baseline gap-1.5"><Badge tone="files" />{name}</span> : name;
       const picture = pictureOf(b);
-      return picture ? <span className="inline-flex items-center gap-2"><GameIcon src={picture.url} size={28} rounded="control" className="object-cover" />{shown}</span> : shown;
+      return <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {picture ? <span className="inline-flex items-center gap-2"><GameIcon src={picture.url} size={28} rounded="control" className="object-cover" />{shown}</span> : shown}
+        <Link href={lootHref(b.encounterId)} aria-label={`View loot for ${b.name ?? `Encounter ${b.encounterId}`}`} className={`${link} text-meta`}>View loot</Link>
+      </span>;
     } },
     { key: "level", header: "Level", numeric: true, blank: (b) => levelOf(b) === null, cell: (b) => levelOf(b) ?? DASH },
     { key: "kills", header: "Kills", numeric: true, blank: (b) => !b.boss, cell: (b) => (b.boss ? b.boss.kills.toLocaleString("en-US") : DASH) },
@@ -239,13 +273,17 @@ export default async function InstancePage(props: Props) {
   // The quick facts, as every database page lists them: label left, value right, the files' own value beside it.
   const filesNote = (text: string) => <span className="ml-2 inline-flex items-baseline gap-1.5 text-meta text-muted"><Badge tone="files" />{text}</span>;
   const players = groupSizeLabel(row.difficulties);
+  const raidSource = onyxia && <a href={ONYXIA_ATTUNEMENT_SOURCE} className={`ml-2 text-meta ${link}`}>Blizzard</a>;
   // The entrance players confirmed, else the files' own: its outdoor zone and the spot on the map.
   const entrance = (unreachable ? undefined : row.confirmed[0]) ?? row.files[0];
+  const places = !unreachable && row.confirmed.length > 0
+    ? row.confirmed.map(p => ({ ...p, agreed: true })) : row.files.map(p => ({ ...p, agreed: false }));
   const facts: Fact[] = [
     ...(row.statisticBoss ? [{ label: "Name", value: <>{row.name}{filesNote("name from the game files; they place no entrance for it")}</> }] : []),
     { label: "Type", value: kindLabel(row.raid) },
-    { label: "Level", value: levelLabel(row.level) ?? <span className="text-muted">–</span> },
-    ...(players ? [{ label: "Players", value: <>{players}{filesNote("in the files, by difficulty")}</>, numeric: true }] : []),
+    { label: "Level", value: onyxia ? <>{ONYXIA_RAID_LEVEL}{raidSource}</> : levelLabel(row.level) ?? <span className="text-muted">–</span> },
+    ...(onyxia ? [{ label: "Players", value: <>{ONYXIA_RAID_SIZE}{raidSource}</>, numeric: true }]
+      : players ? [{ label: "Players", value: <>{players}{filesNote("in the files, by difficulty")}</>, numeric: true }] : []),
     // An entrance is confirmed where 3 installs zoned in from the same outdoor map; installs that zoned in from
     // different places are counted, so the files' entrance says why it is still unconfirmed.
     ...(entrance ? [{ label: "Entrance", value: <>{placeCell(entrance)}{!row.confirmed.length && filesNote(unreachable || !row.reported ? "in the files"
@@ -276,7 +314,7 @@ export default async function InstancePage(props: Props) {
       panel: (
         <DataTable
           dense caption={`Bosses players reported in ${title}, and the ones the game files list`} columns={shownBossColumns} rows={bosses} rowKey={(b) => String(b.encounterId)}
-          meta={anyReport ? bossMeta : undefined}
+          meta={anyReport || lootRows.length > 0 ? bossMeta : undefined}
           footer={withFilesLegend(anyBossReported && bosses.some((b) => !b.boss) ? "Not confirmed yet, or — in a column, means 3 installs have not reported that boss yet."
             : bosses.length > 0 && !anyBossReported ? (unreachable
             ? "Players' reports cannot be shown right now; this list is the game files' own."
@@ -293,28 +331,33 @@ export default async function InstancePage(props: Props) {
         : lootBosses.length === 0 ? <EmptyTab message={EMPTY.bossLoot} players={false} action={null} />
         : (
           <div className="space-y-4">
+            <LinkTabs label="Filter loot by boss" tabs={[
+              { href: lootHref(), label: "All bosses", current: !selectedBoss },
+              ...lootBosses.map(b => ({ href: lootHref(b.encounterId), label: b.name, current: b === selectedBoss })),
+            ]} />
             {auctionItems.length > 0 && <div className="flex flex-wrap items-center gap-2">
               <a className="btn" href={`/blizzard-auctions?${new URLSearchParams({ items: auctionItems.join(",") })}`}>Price tradeable drops</a>
               <span className="text-meta text-fg-2">Choose an auction house to see quotes for observed loot with a tradeable binding in the game files.</span>
             </div>}
             <InstanceLootPanel
-              rows={lootRows}
+              rows={shownLootRows}
               title={title}
+              bossName={selectedBoss?.name}
               dataAsOf={loot?.dataAsOf ?? null}
-              item={itemLink}
+              item={(id) => itemLink(id, true)}
               boss={(id) => { const b = lootBosses.find((x) => x.encounterId === id)!; return <Link href={b.href} className={link}>{b.name}</Link>; }}
-              pages={{ page: dropPage, href: (page) => `${listHref(canonical, [["drops", page === 1 ? undefined : String(page)]])}#loot` }}
+              pages={{ page: dropPage, href: (page) => lootHref(selectedBoss?.encounterId, page) }}
             />
             {/* The bosses with no creature tied yet share one line, rather than the same sentence once per boss. */}
-            {lootBosses.some((b) => b.npcIds.length === 0) && (
+            {shownLootBosses.some((b) => b.npcIds.length === 0) && (
               <p data-boss-loot-pending className="text-meta text-fg-2">
                 {"Not reported yet: "}
-                {lootBosses.filter((b) => b.npcIds.length === 0).map((b, i) => <span key={b.encounterId}>{i > 0 && ", "}<Link href={b.href} className={link}>{b.name}</Link></span>)}
+                {shownLootBosses.filter((b) => b.npcIds.length === 0).map((b, i) => <span key={b.encounterId}>{i > 0 && ", "}<Link href={b.href} className={link}>{b.name}</Link></span>)}
                 {". Boss loot shows once 3 installs report which creature dropped it."}
               </p>
             )}
-            {lootBosses.some((b) => b.npcIds.length > 0) && <ul className="space-y-1 text-meta">
-              {lootBosses.filter((b) => b.npcIds.length > 0).map((b) => (
+            {shownLootBosses.some((b) => b.npcIds.length > 0) && <ul className="space-y-1 text-meta">
+              {shownLootBosses.filter((b) => b.npcIds.length > 0).map((b) => (
                 <li key={b.encounterId} data-boss-loot={b.encounterId}>
                   <Link href={b.href} className={`${link} font-semibold`}>{b.name}</Link>
                   {b.npcIds.map((id) => {
@@ -334,6 +377,10 @@ export default async function InstancePage(props: Props) {
             </ul>}
           </div>
         ),
+    },
+    {
+      id: "maps", label: "Maps",
+      panel: <InstanceMaps assets={assets} instanceId={row.instanceMapId} title={title} places={places} />,
     },
     {
       id: "entrance", label: "Entrance",
@@ -416,7 +463,8 @@ export default async function InstancePage(props: Props) {
         meta: [kindLabel(row.raid), <span key="id" className="tabular-nums">Instance {row.instanceMapId}</span>],
         aside: (
           <nav aria-label="Run preparation" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {prep && <Link prefetch={false} href={wikiHref(prep.slug)} className="btn btn-primary">Prepare for this {prep.type === "raid" ? "raid" : "dungeon"}</Link>}
+            {onyxia ? <a href="#attunement" className="btn btn-primary">Attunement</a>
+              : prep && <Link prefetch={false} href={wikiHref(prep.slug)} className="btn btn-primary">Prepare for this {prep.type === "raid" ? "raid" : "dungeon"}</Link>}
             {prepSections.map(({ id, label }) => <a key={id} href={`#${id}`} className={`ctl inline-flex items-center px-1.5 ${link}`}>{label}</a>)}
           </nav>
         ),
@@ -425,6 +473,7 @@ export default async function InstancePage(props: Props) {
           { name: title, path: canonical },
         ],
       }}
+      lead={onyxia && <OnyxiaAttunement />}
       box={loading && <EntityArt src={loading.url} alt={`Loading screen of ${title}`} width={loading.width} height={Math.round((loading.width * 9) / 16)} />}
       facts={facts}
       notices={unreachable && <p className="mb-3 text-meta text-warning">{STORAGE_UNREACHABLE} Player evidence is unavailable. Any entrance shown comes from the game files.</p>}
@@ -437,10 +486,10 @@ export default async function InstancePage(props: Props) {
             <Tabs label={`${title}: sections`} tabs={tabs} />
           </div>
           <Disclosure as="h2" summary="How this is counted">
-            <p>Facts: the type is from the game files where they place the entrance, else as 3 installs agree. The level is from the game files, which give one level for most instances rather than a range. The difficulty is the id 3 installs agree on; the game files' own list of the instance's difficulties shows beside it when they give one. Players is the group size the game files give those difficulties. The entrance is the one players confirmed, else the game files' own.</p>
+            <p>Facts: the type is from the game files where they place the entrance, else as 3 installs agree. {onyxia ? "Blizzard’s launch guide gives the level and raid size." : "The game files give the level and the group size for each difficulty."} The difficulty is the id 3 installs agree on; the game files' own list of the instance's difficulties shows beside it when they give one. The entrance is the one players confirmed, else the game files' own.</p>
             <p>Entrance: confirmed by the instance id, the last place outside where 3 installs stood before zoning in, at the median of their positions.</p>
             <p>Bosses: a boss is listed once 3 installs report its encounter ending here. Kills count every install's kills together; wipes are not kills. The encounters the game files list for this instance follow, marked unconfirmed until 3 installs report them.</p>
-            <p>Loot: each boss's loot is the loot table of the creature 3 installs tie to its encounter, the same rows its NPC page shows, gathered into one table with the highest chance first; the Bosses tab shows each boss's three most frequent drops, and its creature's level and picture when 3 installs agree on the level and the site has a model picture. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
+            <p>Loot: each boss's table uses the loot windows of the creatures 3 installs tie to that encounter. Both the all-boss and single-boss views put the highest observed frequency first. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
             <p>Quests: a quest is listed once 3 installs file it under this instance's name in the quest log, where the game files a dungeon's quests. This matches the quest log's header, not the quest's giver or turn-in, so a quest filed under another header is not here. Installs counts the installs that agreed on the header.</p>
           </Disclosure>
         </div>

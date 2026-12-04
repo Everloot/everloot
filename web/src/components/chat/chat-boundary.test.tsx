@@ -36,7 +36,10 @@ async function mount(node: React.ReactNode) {
 test("chat reads no stored keys in a document that came with a public page's policy", async () => {
   navigated("/", "/chat");
   await mount(<ChatClient />);
+  const setup = Array.from(document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')).find((button) => button.textContent === "Connect AI");
+  if (setup) await act(async () => setup.click());
   expect(reads).not.toHaveBeenCalled();
+  expect(document.querySelector('input[name="key"]')).toBeNull();
 });
 
 test("the key settings read no stored keys in a document that came with a public page's policy", async () => {

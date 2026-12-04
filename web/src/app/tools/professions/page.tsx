@@ -6,14 +6,15 @@ import JsonLd from "@/components/JsonLd";
 import EmailCapture from "@/components/EmailCapture";
 import GameIcon from "@/components/game/GameIcon";
 import ClassContextChip from "@/components/classes/ClassContextChip";
-import { Badge, Card, Container, Contribute, Disclosure, PageHeader, SectionHeading } from "@/components/ui";
+import { Badge, Card, Container, Contribute, Disclosure, Input, PageHeader, SectionHeading } from "@/components/ui";
 import { webApplicationJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import { loadSiteAssets } from "@/lib/game-assets";
 import { trailFor } from "@/lib/breadcrumbs";
-import { parseClassContext, withClassContext, withoutClassContext } from "@/lib/class-context";
+import { classContextParams, parseClassContext, withClassContext, withoutClassContext } from "@/lib/class-context";
 import { CLIENT_PROFESSIONS, professionByName, professionHref, RECIPES_BUILD } from "@/lib/professions";
 import { GATHERING_GUIDE_SLUGS } from "@/lib/gathering-guide";
+import { STACKED_SELECT_CLASS } from "./controls";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,29 @@ export default async function ProfessionsPage(props: { searchParams: Promise<Sea
       <ClassContextChip read={read} here={withoutClassContext("/tools/professions", searchParams)} className="-mt-2 mb-6" />
 
       <div className="space-y-8">
+        <Card className="space-y-3">
+          <h2 className="text-lg font-semibold text-fg">Plan a skill range</h2>
+          <form method="get" action="/tools/professions" className="grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+            {context && classContextParams(context).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+            <label className="grid gap-1 text-cell text-fg-2">Profession
+              <select name="profession" className={STACKED_SELECT_CLASS} required defaultValue="">
+                <option value="" disabled>Choose a profession</option>
+                {CLIENT_PROFESSIONS.filter(p => !GATHERING_GUIDE_SLUGS.has(p.slug))
+                  .map(p => <option key={p.slug} value={p.name}>{p.name}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-cell text-fg-2">Current skill
+              <Input name="from" type="number" inputMode="numeric" min={1} max={299} required defaultValue={1} />
+            </label>
+            <label className="grid gap-1 text-cell text-fg-2">Goal
+              <select name="to" className={STACKED_SELECT_CLASS} defaultValue="next">
+                <option value="next">Next rank milestone</option>
+                <option value="300">Skill 300</option>
+              </select>
+            </label>
+            <button type="submit" className="btn btn-primary min-h-11">Find my next step</button>
+          </form>
+        </Card>
         <section aria-labelledby="prof-list" className="space-y-4">
           <SectionHeading id="prof-list">Professions</SectionHeading>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-professions>

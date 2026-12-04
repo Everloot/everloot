@@ -27,6 +27,7 @@ import { STORAGE_UNREACHABLE, STORAGE_UNREACHABLE_SHORT, uploadStore } from "@/l
 import { loadProfessions } from "@/lib/profession-store";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { formatCopper } from "@kb/profession-path";
+import { nextProfessionTarget } from "@kb/profession-leveling";
 import type { GuideMode } from "@kb/profession-guide";
 import { handleRecipeThresholds, recipeThresholdsStructured, type Range } from "@kb/recipe-thresholds";
 import { farmingAreas, GATHERING, inLevels } from "@/lib/farming";
@@ -37,6 +38,7 @@ import FarmAreaTable from "../../farming-routes/area-table";
 import ProfessionPicker from "../picker";
 import { buildRecipeCatalog, teachingItemIds } from "@/lib/recipe-catalog";
 import LevelingGuide, { type GuideCharacter } from "../leveling-guide";
+import CookingTraining from "../cooking-training";
 import { buildProfessionGuideData, PROFESSION_TRAINER_LICENSE_URL, PROFESSION_TRAINER_SOURCE_URL } from "@/lib/profession-guide-data";
 import { loadDisenchant } from "@/lib/disenchant";
 import { GATHERING_GUIDE_SLUGS } from "@/lib/gathering-guide";
@@ -125,6 +127,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
       title: gathering ? `WoW Forever ${p.name} Gathering Guide` : `WoW Forever ${p.name} Leveling Guide & Recipes`,
       description: p.slug === "herbalism"
         ? "Where to gather herbs in WoW: Forever from player uploads, followed by Herbalism crafts new in Forever."
+        : p.slug === "cooking" ? "Learn Artisan Cooking in WoW: Forever. Find Dirge Quikcleave, the Clamlette Surprise requirements, and Alliance and Horde Expert Cookbook vendors."
         : gathering ? `Find WoW: Forever ${p.name} zones, materials and trainers from player reports.`
           : `Plan your WoW: Forever ${p.name} leveling route, compare recipes and realm prices, and build a shopping list for your skill range.`,
       path: professionHref(p.slug),
@@ -195,8 +198,8 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
   const characterId = one(search.character);
   const linked = characterId ? await linkedGuideCharacter(characterId, p.name) : undefined;
   const character = linked?.character;
-  const to = Math.max(2, character?.skill ?? 0, skill(one(search.to), 300));
-  const from = character ? Math.min(skill(one(search.from), character.skill), to) : Math.min(skill(one(search.from), 1), to - 1);
+  const start = skill(one(search.from), character?.skill ?? 1);
+  const current = character ? Math.min(start, character.skill) : start;
   const modeParam = one(search.mode);
   const mode = GUIDE_MODES.has(modeParam) ? modeParam as GuideMode : undefined;
   const realm = one(search.realm) || linked?.link.realm || "", house = one(search.house) || linked?.link.faction || "";
@@ -205,6 +208,10 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
     loadProfessions(), loadSiteAssets(), loadListNames(), loadSpellNames(CLIENT_LAYER.build.version),
   ]);
   const guide = buildProfessionGuideData(p, view.facts, id => spellNames?.names.get(id));
+  const cap = character?.cap ?? guide.rankStops.find(stop => stop.cap >= current)?.cap ?? 300;
+  const goal = one(search.to);
+  const to = Math.max(2, character?.skill ?? 0, goal === "next" ? nextProfessionTarget(current, cap, guide.rankStops) : skill(goal, 300));
+  const from = Math.min(current, character ? to : to - 1);
   const guideItemIds = new Set(guide.recipes.flatMap(recipe => [
     ...recipe.reagents.map(reagent => reagent.itemId),
     ...(recipe.toolIds ?? []),
@@ -261,6 +268,7 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
             path: withClassContext(professionHref(profession.slug) + (characterId && !GATHERING_GUIDE_SLUGS.has(profession.slug) ? `?character=${characterId}` : ""), context),
             label: profession.name,
           }))} />
+        {p.slug === "cooking" && <CookingTraining rankStops={guide.rankStops} />}
         {linked && !character && <p role="status" className="text-sm text-fg-2">No {p.name} skill snapshot is available for {linked.link.name}. You can enter the skill below.</p>}
         <LevelingGuide
           key={JSON.stringify([p.slug, from, to, mode, realm, house, modeled, characterId, character?.asOf])}
@@ -272,7 +280,10 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
           vendor={guide.vendorBuyCopper} vendorNpcs={guide.vendorNpcIds} disenchants={disenchants} rankStops={guide.rankStops}
         />
         <Disclosure summary="Guide sources">
-          <p>Selected Forever trainer and vendor facts are adapted from <a href={PROFESSION_TRAINER_SOURCE_URL} className="underline underline-offset-4">Efficient Games</a> under <a href={PROFESSION_TRAINER_LICENSE_URL} className="underline underline-offset-4">CC BY 4.0</a>.</p>
+          <p>Selected Forever trainer, vendor and quest facts are adapted from <a href={PROFESSION_TRAINER_SOURCE_URL} className="underline underline-offset-4">Efficient Games</a> under <a href={PROFESSION_TRAINER_LICENSE_URL} className="underline underline-offset-4">CC BY 4.0</a>.</p>
+          {p.slug === "cooking" && <p>Cooking routes are adapted from Warcraft Wiki contributors’ <a href="https://warcraft.wiki.gg/wiki/Forever_cooking_recipes" className="underline">Forever cooking recipes</a>,{" "}
+            <a href="https://warcraft.wiki.gg/wiki/Expert_Cookbook" className="underline">Expert Cookbook</a> and the linked faction quest entries under <a href="https://creativecommons.org/licenses/by-sa/4.0/" className="underline">CC BY-SA 4.0</a>.
+            {" "}Dirge’s map pin comes from Everloot player observations.</p>}
           <p>Centaur reward standings are adapted from Warcraft Wiki’s <a href="https://warcraft.wiki.gg/wiki/Magram_Clan_Centaur#Forever_rewards" className="underline">Magram</a> and <a href="https://warcraft.wiki.gg/wiki/Gelkis_Clan_Centaur#Forever_rewards" className="underline">Gelkis</a> contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" className="underline">CC BY-SA 4.0</a>.</p>
         </Disclosure>
       </div>

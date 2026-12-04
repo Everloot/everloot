@@ -12,6 +12,8 @@ export interface TalentEntry {
   name: string;
   /** Ranks this entry takes, for a tiered node. */
   maxRanks?: number;
+  /** Everloot's summary of a verified hotfix, either a general line or one per rank. */
+  hotfix?: { ranks: readonly string[]; sourceDate?: string; append?: true; newSpell?: true; previous?: { name: string; maxRanks: number } };
 }
 
 export interface TalentNode {

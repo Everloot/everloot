@@ -15,7 +15,7 @@ describe("armory talent names against the calculator's catalogs", () => {
     expect(Object.keys(byClass).sort()).toEqual([...TALENT_CLASSES].sort());
   });
 
-  test.each(TALENT_CLASSES)("%s: every tree and talent name matches one node", async (slug) => {
+  test.each(TALENT_CLASSES)("%s: snapshotted talents match the current tree or a documented hotfix", async (slug) => {
     const catalog = await loadCatalog(slug);
     let talents = 0;
     const misses: string[] = [];
@@ -25,8 +25,11 @@ describe("armory talent names against the calculator's catalogs", () => {
         if (!t) { misses.push(`tree ${tree.name}`); continue; }
         for (const talent of tree.talents) {
           talents += 1;
-          const nodes = catalog.nodes.filter((n) => n.treeId === t.id && n.entries.some((e) => e.name === talent.name));
-          if (nodes.length !== 1 || talent.rank > nodes[0].maxRanks) misses.push(`${tree.name}: ${talent.name} ${talent.rank}`);
+          const nodes = catalog.nodes.filter((n) => n.treeId === t.id && n.entries.some((e) => (
+            (e.name === talent.name && talent.rank <= n.maxRanks)
+            || (e.hotfix?.previous?.name === talent.name && talent.rank <= e.hotfix.previous.maxRanks)
+          )));
+          if (nodes.length !== 1) misses.push(`${tree.name}: ${talent.name} ${talent.rank}`);
         }
       }
     }

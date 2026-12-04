@@ -35,6 +35,10 @@ vi.mock("@/lib/changes", async (importOriginal) => ({
 const linked = vi.hoisted(() => ({ characters: null as object[] | null, gold: null as Map<string, Record<string, number>> | null, goldFor: [] as string[] }));
 vi.mock("@/lib/character-armory", () => ({ ownArmoryCharacters: async () => linked.characters }));
 vi.mock("@/lib/own-gold", () => ({ ownGold: async (userId: string) => { linked.goldFor.push(userId); return linked.gold; } }));
+const art = vi.hoisted(() => ({ assets: null as object | null }));
+vi.mock("@/lib/game-assets", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/game-assets")>(), loadSiteAssets: async () => art.assets,
+}));
 
 import SignedInHome, { dynamic, metadata } from "./page";
 
@@ -56,6 +60,7 @@ beforeEach(() => {
   linked.characters = null;
   linked.gold = null;
   linked.goldFor = [];
+  art.assets = null;
   profileRow = { handle: "thrall", display_name: "Go'el", status_emoji: "🔥", status_text: "Raiding", status_clears_at: null, public_profile: false,
     show_characters: true, show_builds: true, show_status: true, main_character_id: THRALL, active_character_id: JAINA };
   auth.getUser.mockReset().mockResolvedValue(USER);
@@ -86,9 +91,9 @@ test("no session: /home itself goes back to /, and a stale cookie on / gets the 
   expect(renderToStaticMarkup(await SignedInHome({}))).toBe("<p>The landing page</p>");
 });
 
-test("the three columns: the player, the Ask box and the active character's builds, the latest from Forever", async () => {
+test("the account banner puts Ask and the active character first, with builds and updates below", async () => {
   const html = renderToStaticMarkup(await SignedInHome({})).replace(/&#x27;/g, "'");
-  // Left rail: the card, the switch, the characters with the main marked, the recent builds.
+  // The account banner and roster keep the name, status, switch and main character.
   expect(html).toContain("Go'el");
   expect(html).toContain("@thrall");
   expect(html).toContain("🔥 Raiding");
@@ -98,12 +103,12 @@ test("the three columns: the player, the Ask box and the active character's buil
   expect(html).toMatch(/>Thrall<\/span><span data-badge="neutral"[^>]*>Main</);
   expect(html).toContain('href="/changes"');
   expect(html).toContain("Loose fire");
-  // Centre: the greeting the server can say, quick actions, the active character's builds only.
+  // The greeting, tool links and the active character's builds.
   expect(html).toContain("Hello, Go'el!");
   for (const href of ["/tools/talents", "/database/items", "/tools/auctions", "/upload"]) expect(html).toContain(`href="${href}"`);
   expect(html).toContain("Builds for <span");
   expect(html).toContain('aria-label="Builds for Jaina"');
-  // Right rail: the five newest Forever entries, no Classic.
+  // The newest Forever entries, no Classic.
   expect(html).toContain("Latest from Forever");
   expect(html).toContain("Entry 0");
   expect(html).toMatch(/<a href="\/changes" class="[^"]*">Entry 0</);
@@ -115,6 +120,31 @@ test("the three columns: the player, the Ask box and the active character's buil
   expect(html).not.toContain("Entry 6");
   // Never the BattleTag.
   expect(html).not.toContain("Thrall#1234");
+});
+
+test("account Home uses released art for the banner, roster, raid prep and tool links", async () => {
+  const base = "https://assets.everloot.app/test";
+  const screen = (name: string, mapId: number, kind: string) => ({ mapId, name, kind, heldBack: false,
+    url: `${base}/${name}.webp`, width: 1200, small: { url: `${base}/${name}-small.webp`, width: 600 } });
+  art.assets = {
+    classes: new Map([["mage", { icon: `${base}/mage.webp` }], ["warrior", { icon: `${base}/warrior.webp` }]]),
+    races: new Map([["orc", { male: `${base}/orc.webp` }]]),
+    professions: new Map([["cooking", { icon: `${base}/cooking.webp` }]]), poi: new Map(),
+    loadingScreens: new Map([[1, screen("kalimdor", 1, "continent")], [249, screen("onyxia", 249, "raid")]]),
+  };
+  vi.stubEnv("EVERLOOT_CHARACTER_LINKS", "1");
+  linked.characters = [armory({})];
+  const html = renderToStaticMarkup(await SignedInHome({}));
+  expect(html).toContain('data-account-home="true"');
+  expect(html).toContain(`${base}/kalimdor.webp`);
+  expect(html).toContain(`${base}/onyxia.webp`);
+  expect(html).toContain(`${base}/mage.webp`);
+  expect(html).toContain(`${base}/orc.webp`);
+  expect(html).toContain(`${base}/cooking.webp`);
+  expect(html).toContain('href="/database/instances/249-onyxia-s-lair#attunement"');
+  expect(html).toContain('href="/tools/gold-ledger"');
+  expect(html.indexOf('aria-label="Your account"')).toBeLessThan(html.indexOf('id="your-characters"'));
+  expect(html.indexOf('id="home-raid"')).toBeLessThan(html.indexOf('id="start-here"'));
 });
 
 test("two posts under one title on one day are one line in Latest from Forever and Since you last played", async () => {
@@ -301,7 +331,7 @@ test("linked characters lead: the main's sheet summary as the hero, then the oth
   expect(hero).toContain("Thrall Doomhammer");
   expect(hero).toContain("Level 60 Orc Warrior");
   expect(hero).toContain("Horde · US Normal");
-  expect(hero).toMatch(/Item level <span[^>]*>62</);
+  expect(hero).toMatch(/>Item level<\/dt><dd[^>]*>62</);
   expect(hero).toMatch(/data-badge="neutral"[^>]*>Main</);
   // The alts: the other linked character, and the added character no link covers. Thrall is not repeated.
   const alts = section.slice(section.indexOf('aria-label="Alts"'));

@@ -166,16 +166,7 @@ export function linkedFrom(wiki: Wiki, slug: string): WikiPage[] {
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
-/** Published pages, the most recently reviewed first. */
-export function recentPages(wiki: Wiki, limit = 6): WikiPage[] {
-  return publishedPages(wiki)
-    .sort((a, b) => (b.reviewed?.on ?? "").localeCompare(a.reviewed?.on ?? "") || a.title.localeCompare(b.title))
-    .slice(0, limit);
-}
-
-/** The sitemap's wiki entries: the hub once it is indexed, then each indexable page dated by its review. */
+/** Indexable wiki articles, dated by their reviews. The Guides hub has its own sitemap entry. */
 export function wikiSitemapPaths(wiki: Wiki = loadWiki()): { path: string; lastModified?: Date }[] {
-  const pages = publishedPages(wiki).filter(wikiIndexable);
-  if (!pages.length) return [];
-  return [{ path: "/wiki" }, ...pages.map((p) => ({ path: wikiHref(p.slug), lastModified: new Date(p.reviewed!.on) }))];
+  return publishedPages(wiki).filter(wikiIndexable).map((p) => ({ path: wikiHref(p.slug), lastModified: new Date(p.reviewed!.on) }));
 }

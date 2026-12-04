@@ -52,8 +52,9 @@ const search = (s: Record<string, string> = {}) => ({ searchParams: Promise.reso
 /** The names linked in the table body, in order. */
 const rows = (page: string, kind: string) => [...(page.split("<tbody>")[1] ?? "").matchAll(new RegExp(`href="/database/${kind}/(\\d+)"`, "g"))].map((m) => Number(m[1]));
 
-/** The zones or instances linked in the table body, in order, by the id their page segment starts with. */
-const places = (page: string, kind: string) => [...(page.split("<tbody>")[1] ?? "").matchAll(new RegExp(`href="/database/${kind}/(\\d+)[-"]`, "g"))].map((m) => Number(m[1]));
+/** Canonical zone or instance links in the table body, excluding links to a section of the same page. */
+const places = (page: string, kind: string) => [...(page.split("<tbody>")[1]?.split("</tbody>")[0] ?? "")
+  .matchAll(new RegExp(`href="/database/${kind}/(\\d+)(?:-[^"#?]+)?"`, "g"))].map((m) => Number(m[1]));
 
 beforeEach(() => wiki.titles = null);
 beforeEach(() => files.spells = null);
@@ -246,7 +247,7 @@ test("the zone list filters by name and sorts by name or continent in the URL", 
 });
 
 test("the instance list filters by name or id and sorts by name, type or level in the URL", async () => {
-  // Ragefire Chasm (389) is level 13 in the files, Molten Core (409) a level 60 raid; the files give Onyxia's Lair (249) no level.
+  // Ragefire Chasm is level 13. Blizzard lists Molten Core and Onyxia's Lair for level 60.
   const plain = places(await html(InstanceList(search())), "instances");
   const up = places(await html(InstanceList(search({ sort: "level" }))), "instances");
   const down = places(await html(InstanceList(search({ sort: "-level" }))), "instances");
@@ -254,9 +255,9 @@ test("the instance list filters by name or id and sorts by name, type or level i
   expect(up[0]).toBe(389);
   expect(up).toHaveLength(plain.length);
   expect(down.indexOf(409)).toBeLessThan(down.indexOf(389));
-  // No level is last either way.
   expect(up.indexOf(389)).toBeLessThan(up.indexOf(249));
-  expect(down.indexOf(389)).toBeLessThan(down.indexOf(249));
+  expect(down.indexOf(249)).toBeLessThan(down.indexOf(389));
+  expect(places(await html(InstanceList(search({ q: "249", level: "60" }))), "instances")).toEqual([249]);
   const byName = places(await html(InstanceList(search({ sort: "name" }))), "instances");
   expect(byName.indexOf(409)).toBeLessThan(byName.indexOf(389));
   expect(places(await html(InstanceList(search({ sort: "-name" }))), "instances")).toEqual([...byName].reverse());
@@ -382,7 +383,7 @@ const heads = (page: string) => [...(page.split("<thead>")[1]?.split("</thead>")
 
 test("every list orders its columns the same way: name and kind, key numbers, where, status, id", async () => {
   expect(heads(await html(NpcList(search())))).toEqual(["Name", "Type", "Rank", "Reaction", "Level", "Drops", "Zone", "ID"]);
-  expect(heads(await html(QuestList(search())))).toEqual(["Name", "Side", "Group", "Level", "Category", "Giver", "Rewards", "ID"]);
+  expect(heads(await html(QuestList(search())))).toEqual(["Name", "Level", "Side", "Category", "Group", "Giver", "Rewards", "ID"]);
   expect(heads(await html(VendorList(search())))).toEqual(["Vendor", "Reaction", "Items", "Zone", "ID"]);
   expect(heads(await html(ObjectList(search())))).toEqual(["Object", "Type", "Lowest skill", "Loot windows", "Items seen", "Zone", "Installs"]);
   expect(heads(await html(InstanceList(search())))).toEqual(["Name", "Type", "Level", "Bosses", "Entered from", "Entrance confirmed", "Guide"]);

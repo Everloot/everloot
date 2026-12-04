@@ -93,7 +93,7 @@ test("the focus ring follows each element's own corners", () => {
 
 const PRIMARY = [
   "app/tools/collections/page.tsx",
-  "app/tools/gold-ledger/page.tsx",
+  "app/tools/gold-ledger/SyncedGold.tsx",
   "app/tools/guild-board/page.tsx",
   "app/tools/professions/leveling-guide.tsx",
   "app/upload/UploadClient.tsx",

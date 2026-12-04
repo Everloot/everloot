@@ -3,7 +3,7 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { slugify } from "@kb/lore-slug";
 import ArtThumb from "@/components/game/ArtThumb";
-import { Badge, Container, DataTable, DataTitle, FilterBar, ResultStrip, SectionHeading, type Column, type FilterControl, stripBelow } from "@/components/ui";
+import { Badge, Card, Container, DataTable, DataTitle, FilterBar, ResultStrip, SectionHeading, type Column, type FilterControl, stripBelow } from "@/components/ui";
 import { longDate } from "@/data/wow-forever";
 import { DATES, POSTS } from "@/data/wow-forever-launch";
 import { postPath } from "@kb/blue-pages";
@@ -18,6 +18,7 @@ import { prepPages } from "@/lib/wiki-dungeon";
 import { parseZoneSegment, publicZones, zoneHref, zoneSlug } from "@/lib/zones";
 import { byRank, countBy, facetRows, flag, LEVEL_BRACKETS, nameMatches, Respelled, ListNote, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, pageParams, range, rangeParam, sortRows, type ListQuery, type Search } from "../list-parts";
 import { ANNOUNCED_DUNGEONS, ANNOUNCEMENT } from "./announced-dungeons";
+import { ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE, onyxiaAttunementHref } from "@/lib/onyxia-attunement";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ const META = {
 
 const SORTS = ["name", "type", "level", "bosses", "zone"] as const;
 type Sort = (typeof SORTS)[number];
-// Lowest level first, as the list has always read; an instance the files give no level comes last.
+// Lowest known level first.
 const DEFAULT_SORT = { key: "level" as Sort, desc: false };
 
 const TYPES = { dungeon: "Dungeon", raid: "Raid" } as const;
@@ -83,7 +84,8 @@ function announcedRows(records: InstanceRow[]): Listing[] {
 const listingName = ({ record, announcement }: Listing) => record?.name ?? announcement?.name ?? null;
 const listingId = ({ record }: Listing) => record?.instanceMapId ?? Number.MAX_SAFE_INTEGER;
 const listingType = ({ record, announcement }: Listing) => record?.raid === true ? "raid" : record?.raid === false || announcement ? "dungeon" : null;
-const listingLevel = ({ record, announcement }: Listing) => record?.level ?? announcement?.level ?? null;
+const listingLevel = ({ record, announcement }: Listing) => record?.instanceMapId === ONYXIA_RAID_ID
+  ? { min: ONYXIA_RAID_LEVEL, max: ONYXIA_RAID_LEVEL } : record?.level ?? announcement?.level ?? null;
 
 function listingZones({ record, announcement }: Listing): Zone[] {
   const entrances = [...(record?.files ?? []), ...(record?.confirmed ?? [])];
@@ -93,11 +95,14 @@ function listingZones({ record, announcement }: Listing): Zone[] {
   return id === undefined ? [riverglades] : [{ key: zoneSlug(id, announcement.zone.name), ...zones.get(id), name: announcement.zone.name }];
 }
 
-// The three raids Blizzard's raid overview opens on one day (POSTS.raids). Only Onyxia's Lair is in the game files
-// so far (map 249); the other two get pages from the build that adds them, so they are named without a link.
 const RAID_DAY = longDate(DATES.raids).replace(/, \d{4}$/, "");
-const ONYXIA = 249;
-const UNBUILT_RAIDS = ["The Barrow Deeps", "Hyjal Summit"];
+const RAID_OPENS_AT = "2026-12-09T23:00:00Z";
+const RAID_PREP = "/news/wow-forever-raids-dec-9-onyxia-attunement";
+const RAID_OPENING = [
+  { name: "The Barrow Deeps", catalogName: /^(the )?barrow deeps$/i, players: 10 },
+  { name: "Hyjal Summit", catalogName: /^hyjal summit$/i, players: 20 },
+  { name: "Onyxia's Lair", catalogName: /^onyxia['\u2019]s lair$/i, players: ONYXIA_RAID_SIZE },
+];
 
 const overlaps = (a: Level, b: Level | null) => b !== null && a.min <= b.max && b.min <= a.max;
 
@@ -107,7 +112,7 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
   if (!q) notFound();
   const seen = await loadInstanceSightings();
   const all = [...instanceRows(seen.unreachable ? {} : seen).values()];
-  const onyxia = all.find((r) => r.instanceMapId === ONYXIA);
+  const raidsOpened = Date.now() >= Date.parse(RAID_OPENS_AT);
   const listings: Listing[] = q.newOnly ? announcedRows(all) : all.map((record) => ({ record }));
   const zoneOptions = new Map(listings.flatMap(listingZones).map((zone) => [zone.key, zone]));
   const zoneLabel = q.zone && (zoneOptions.get(q.zone)?.name ?? [...zones.values()].find((z) => z.key === q.zone)?.name ?? riverglades.name);
@@ -191,7 +196,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
     { key: "type", header: "Type", sortable: true, cell: (r) => { const type = listingType(r); return type ? TYPES[type] : PLACEHOLDER; } },
     { key: "level", header: "Level", numeric: true, sortable: true, cell: (r) => {
       const level = levelLabel(listingLevel(r));
-      return !level ? dash : !r.record?.level && r.announcement ? <>{level} <span className="text-meta text-muted">announced</span></> : level;
+      const announced = r.record?.instanceMapId === ONYXIA_RAID_ID || (!r.record?.level && r.announcement);
+      return !level ? dash : announced ? <>{level} <span className="text-meta text-muted">announced</span></> : level;
     } },
     // The page's count: all of them when players confirmed every one, "7 of 8" when some, else the files' count marked
     // unconfirmed, else a dash.
@@ -214,6 +220,7 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
     { key: "guide", header: "Guide", cell: ({ record, announcement }) => {
       const prep = record && guides?.get(record.instanceMapId);
       const links = [
+        ...(record?.instanceMapId === ONYXIA_RAID_ID ? [<Link prefetch={false} key="attunement" href={onyxiaAttunementHref()} className={link}>Attunement</Link>] : []),
         ...(prep ? [<Link prefetch={false} key="prep" href={wikiHref(prep.slug)} className={link}>Prep page</Link>] : []),
         ...(record?.raid ? [<Link prefetch={false} key="raid" href="/tools/raid" className={link}>Raid builder</Link>] : []),
       ];
@@ -278,13 +285,25 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
           <Link prefetch={false} href={here({ newOnly: undefined })} aria-current={!q.newOnly ? "page" : undefined} className={`ctl inline-flex items-center border px-3 ${q.newOnly ? "border-edge text-fg-2" : "border-accent text-fg"}`}>Database records</Link>
           <Link prefetch={false} href={here({ newOnly: true })} aria-current={q.newOnly ? "page" : undefined} className={`ctl inline-flex items-center border px-3 ${q.newOnly ? "border-accent text-fg" : "border-edge text-fg-2"}`}>New in Forever</Link>
         </nav>
-        <section aria-labelledby="raids-opening" data-raids-opening className="mb-3">
-          <SectionHeading id="raids-opening">{new Date().toISOString().slice(0, 10) < DATES.raids ? `Raids opening ${RAID_DAY}` : `Raids that opened ${RAID_DAY}`}</SectionHeading>
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <li>{onyxia ? <Link prefetch={false} href={instanceHref(onyxia.instanceMapId, onyxia.name)} className={link}>{instanceTitle(onyxia)}</Link> : "Onyxia's Lair"}</li>
-            {UNBUILT_RAIDS.map((name) => <li key={name}>{name} <span className="text-meta text-muted">pages arrive with the raid build</span></li>)}
-          </ul>
-          {postPath(POSTS.raids) && <p className="mt-1 text-meta text-muted"><Link prefetch={false} href={postPath(POSTS.raids)!} className={link}>Blizzard post: {POSTS.raids.title}</Link></p>}
+        <section aria-labelledby="raids-opening" data-raids-opening className="mb-4">
+          <Card>
+            <SectionHeading id="raids-opening">{raidsOpened ? `Raids that opened ${RAID_DAY}` : `Raids opening ${RAID_DAY}`}</SectionHeading>
+            <p className="mt-1 text-sm text-fg-2">Level 60 · Global unlock at <time dateTime={RAID_OPENS_AT}>3:00 p.m. PST</time></p>
+            <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+              {RAID_OPENING.map(({ name, catalogName, players }) => {
+                const raid = all.find((row) => row.raid === true && catalogName.test(row.name ?? ""));
+                return <li key={name} className="flex flex-wrap items-baseline gap-x-2">
+                  <Link prefetch={false} href={raid ? instanceHref(raid.instanceMapId, raid.name) : RAID_PREP} className={link}>{name}</Link>
+                  <span className="text-meta text-fg-2">{players} players</span>
+                </li>;
+              })}
+            </ul>
+            <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-meta">
+              <Link prefetch={false} href={onyxiaAttunementHref()} className={link}>Onyxia attunement</Link>
+              <Link prefetch={false} href={RAID_PREP} className={link}>Raid reset times</Link>
+              {postPath(POSTS.raids) && <Link prefetch={false} href={postPath(POSTS.raids)!} className={link}>Blizzard’s raid overview</Link>}
+            </p>
+          </Card>
         </section>
         <FilterBar
           label="Instance filters"

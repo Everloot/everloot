@@ -55,7 +55,7 @@ test("Database holds the reference pages, the dungeon and raid list and the map"
 
 test("Tools holds the Auction House, then the planners (raid, talents, professions, Legacy), then the card page", () => {
   expect(menuHrefs("Tools")).toEqual(["/tools/auctions", "/tools/raid", "/tools/talents", "/tools/professions", "/tools/legacy", "/tools"]);
-  // Bag upgrades and Disenchanting left the menu: the Auction House page and item pages link them, and /tools lists them.
+  // Bag upgrades and Disenchanting have no entries in the header menus.
   for (const item of navItems()) for (const link of item.links ?? []) expect(["/tools/bags", "/tools/disenchanting"]).not.toContain(link.href);
 });
 
@@ -68,8 +68,8 @@ test("Profile holds Settings (the account since #1278) and the lists kept on thi
   expect(menuHrefs("Profile", navItems({ profiles: true, savedBuilds: true }))).toEqual(["/settings", "/me", "/tools/gold-ledger", "/tools/builds", "/tools/alts"]);
 });
 
-test("Farming, Collections and Upload are hidden until polished: no menu, phone menu or footer links them", () => {
-  expect([...hidden].sort()).toEqual(["/tools/collections", "/tools/farming-routes", "/upload"]);
+test("unlisted tools stay out of the menus and footer", () => {
+  expect([...hidden].sort()).toEqual(["/tools/bags", "/tools/collections", "/tools/farming-routes", "/upload"]);
   const footer = renderToStaticMarkup(<Footer />);
   const everything = [true, false].flatMap((on) => phoneGroups(navItems({ guilds: on, players: on, profiles: on, savedBuilds: on })).flatMap((g) => g.links.map((l) => l.href)));
   for (const href of hidden) {

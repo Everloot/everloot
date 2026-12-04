@@ -1,9 +1,10 @@
 import Link from "@/components/Link";
 import type { Metadata } from "next";
 import JsonLd from "@/components/JsonLd";
-import { Card, Container, EmptyState, Field, PageHeader, SectionHeading } from "@/components/ui";
+import { Card, Container, Disclosure, EmptyState, Field, PageHeader, SectionHeading } from "@/components/ui";
 import { armoryOn } from "@/lib/armory";
 import { dataAgeLabel } from "@/lib/data-age";
+import { censusIcons } from "@/lib/census-media";
 import { guildNamePrefix } from "@kb/guild-identity";
 import { findGuilds } from "@/lib/guild-merge";
 import { guildIndexingOn, guildSegment, guildsOn, loadGuildRealms, loadRealmPage, raidsOpen } from "@/lib/guilds";
@@ -22,6 +23,7 @@ export const dynamic = "force-dynamic";
 
 const DESCRIPTION =
   "WoW Forever rankings: characters by item level, Gear Score and honorable kills, guilds by name, gear and progression, and the most played classes, races and factions week by week from the Everloot census.";
+const jump = "inline-flex min-h-11 items-center text-sm text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 
 /** Whether the boards the hub shows may be indexed: never Blizzard's, and the ladder only when the guild pages are. */
 const hubBoardsIndexable = () => !armoryOn() && (!guildsOn() || guildIndexingOn());
@@ -78,8 +80,8 @@ export default async function RankingsHub(props: { searchParams?: Promise<Search
   const search = await props.searchParams;
   const region = leaderboardRegion(first(search?.region));
   const guildsShown = guildsOn() || armoryOn();
-  const [{ weeks, unreachable, dataAsOf }, boards, guildSearch] = await Promise.all([
-    loadRankingWeeks(), loadLeaderboards(region), guildsShown ? loadGuildSearchView(search) : null,
+  const [{ weeks, unreachable, dataAsOf }, boards, guildSearch, classIcons] = await Promise.all([
+    loadRankingWeeks(), loadLeaderboards(region), guildsShown ? loadGuildSearchView(search) : null, armoryOn() ? censusIcons() : {},
   ]);
   const views = RANKINGS.map((def) => rankingView(def, weeks));
   // The hero stacks the class shares: the first ranking, every class with a number in the newest week.
@@ -96,15 +98,20 @@ export default async function RankingsHub(props: { searchParams?: Promise<Search
           meta={!unreachable && <span>{dataAgeLabel(dataAsOf)}</span>}
         />
         <div className="space-y-6">
-          <div className="grid gap-4 md:grid-cols-2">
-            <form action="/players" method="get" role="search" aria-label="Find character" className="flex items-end gap-2">
+          {leaderboards && <nav aria-label="Jump to rankings" className="flex flex-wrap items-center gap-x-5">
+            {boards.characters !== null && <Link href="#characters" className={jump}>Character boards</Link>}
+            {guildSearch && <Link href="#guilds" className={jump}>Guild boards</Link>}
+            <Link href="#who-plays" className={jump}>Population trends</Link>
+          </nav>}
+          <Disclosure summary="Find a character" wide>
+            <form action="/players" method="get" role="search" aria-label="Find character" className="flex max-w-reading flex-wrap items-end gap-2">
               <div className="min-w-0 flex-1"><Field label="Character name" name="q" type="search" maxLength={40} required autoComplete="off" /></div>
               <button type="submit" className="min-h-11 shrink-0 rounded-control border border-edge px-3 text-control text-fg hover:bg-panel">Find character</button>
             </form>
-          </div>
-          <RankingRail row />
+          </Disclosure>
+          {!leaderboards && <RankingRail row />}
           {boards.characters !== null && <RegionTabs region={region} />}
-          {boards.characters !== null && <BoardCards boards={boards.characters} region={region} />}
+          {boards.characters !== null && <BoardCards boards={boards.characters} region={region} classIcons={classIcons} />}
           {boards.characters !== null && <BestOfClass rows={boards.bestOfClass} />}
           {guildSearch && (
             <GuildSection search={guildSearch.view} realms={guildSearch.realms} laddersOpen={raidsOpen()}
@@ -157,6 +164,7 @@ export default async function RankingsHub(props: { searchParams?: Promise<Search
               )}
             </>
           )}
+          {leaderboards && <Disclosure summary="All rankings and related pages" wide><RankingRail row /></Disclosure>}
           <HowItCounts />
         </div>
       </article>

@@ -5,6 +5,8 @@ import { describe, expect, test } from "vitest";
 import { CURRENT_VERSION } from "../game-version";
 import { CatalogError, normalizeCatalog } from "./adapter";
 import { TALENT_CLASSES, isTalentClass, loadCatalog } from "./catalogs";
+import { HOTFIX_BUILD } from "./hotfixes";
+import { textAt } from "@/components/talents/TalentTreeView";
 import { add, isLegal, pointsAtLevel, pointsSpent, remove } from "./rules";
 import { decodeBuild, encodeBuild, resolveBuild } from "./share";
 import type { Ranks } from "./types";
@@ -99,6 +101,28 @@ test("a share code with real mage node ids round trips through the catalog", asy
   // Alone, the node cannot be placed: its row gate (30 points above) is not met. The report says why.
   const resolved = resolveBuild(mage, decoded.build);
   expect(resolved).toMatchObject({ ok: true, build: { unknown: [], ranks: {}, rejected: [{ id: 105798, name: "Arcane Power", rank: 1 }] } });
+});
+
+test.skipIf(BUILD !== HOTFIX_BUILD)("the live Balance hotfix changes the two-rank cap, names and descriptions on the same build", async () => {
+  const catalog = await loadCatalog("druid");
+  const nodes = new Map(catalog.nodes.map((node) => [node.id, node]));
+  expect(nodes.get(104923)?.entries[0].name).toBe("Starlight Wrath");
+  expect(nodes.get(104931)?.entries[0].name).toBe("Moon and Stars");
+  const starfire = nodes.get(104933)!;
+  expect(starfire.maxRanks).toBe(2);
+  expect(starfire.entries[0].maxRanks).toBe(2);
+  expect(textAt(null, starfire.entries[0], 2)?.text).toContain("15% chance to stun");
+  const dreamstate = nodes.get(104936)!;
+  expect(dreamstate.entries[0]).toMatchObject({ name: "Dreamstate", spellId: 408258, definitionId: 134397 });
+  expect(textAt(null, dreamstate.entries[0], 5)?.text).toContain("100% of its benefit");
+
+  const ranks = { [starfire.id]: { rank: 5 } };
+  const decoded = decodeBuild(encodeBuild({ classSlug: catalog.classSlug, specId: catalog.specId, build: catalog.build, ranks }));
+  if (!decoded.ok) throw new Error("decode failed");
+  expect(resolveBuild(catalog, decoded.build)).toMatchObject({ ok: true, build: {
+    buildDiffers: false, clamped: [{ id: starfire.id, what: "rank", asked: 5, got: 2 }],
+  } });
+  expect(decoded.build.ranks[starfire.id].rank).toBe(5);
 });
 
 describe("licence boundary", () => {

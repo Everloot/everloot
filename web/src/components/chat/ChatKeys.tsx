@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Card from "@/components/ui/Card";
+import Icon from "@/components/ui/Icon";
 import { testKey } from "@/lib/chat/agent";
 import { providerStorage } from "@/lib/chat/provider-session";
 import { inkOn, listModels } from "@/lib/chat/catalogue";
@@ -14,8 +15,6 @@ const small = "btn min-h-11 px-3 text-sm";
 const OTHER = "__other__";
 
 const providerName = (kind: ChatProviderKind) => chatProvider(kind)?.name ?? kind;
-/** The cards shown open; the other providers wait under "More providers" until one is saved. */
-const FIRST: ChatProviderKind[] = ["openrouter", "anthropic", "ollama"];
 
 /** The provider's monogram on its own colour, in place of a logo (no third-party logo file is shipped). */
 function ProviderTile({ preset }: { preset: ChatProviderPreset }) {
@@ -96,11 +95,11 @@ function ModelPicker({ preset, models, value, onPick, name }: { preset: ChatProv
   );
 }
 
-function ProviderCard({ preset, saved, isDefault, busy, onSave, onTest, onRemove, onModel }: {
-  preset: ChatProviderPreset; saved: SavedProvider | undefined; isDefault: boolean; busy: boolean;
+function ProviderCard({ preset, saved, isDefault, busy, useOnSave, onSave, onTest, onRemove, onModel }: {
+  preset: ChatProviderPreset; saved: SavedProvider | undefined; isDefault: boolean; busy: boolean; useOnSave: boolean;
   onSave: (form: HTMLFormElement) => boolean; onTest: () => void; onRemove: () => void; onModel: (model: string) => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(!saved);
   const opener = useRef<HTMLButtonElement>(null);
   const id = useId();
   const name = preset.name;
@@ -137,9 +136,12 @@ function ProviderCard({ preset, saved, isDefault, busy, onSave, onTest, onRemove
               <p id={`${id}-hint`} className="text-xs text-muted">{preset.keyHint}</p>
             </div>
           )}
-          {!saved && <ModelPicker key={models.length} preset={preset} models={models} value="" name="model" />}
+          {!saved && <details open={!needsKey}>
+            <summary className="min-h-11 cursor-pointer py-3 text-sm text-fg-2">Choose a model</summary>
+            <ModelPicker key={models.length} preset={preset} models={models} value="" name="model" />
+          </details>}
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="btn btn-primary min-h-11 px-4 text-sm">{needsKey ? "Save key" : "Use Ollama"}</button>
+            <button type="submit" className="btn btn-primary min-h-11 px-4 text-sm">{needsKey ? (useOnSave ? "Save key and use" : "Save key") : "Use Ollama"}</button>
             <button type="button" className={small} onClick={close}>Cancel</button>
           </div>
         </form>
@@ -170,15 +172,20 @@ function ProviderCard({ preset, saved, isDefault, busy, onSave, onTest, onRemove
 }
 
 /**
- * The Chat keys part of /settings: one card per provider Chat supports, each with its key's status, its model and
- * Add, Replace, Test and Remove, and the default provider Chat uses. Everything is read from and written to this
- * tab's sessionStorage (lib/chat/store.ts); nothing here talks to Everloot. Test sends the key to its own
- * provider only.
+ * The three assistant paths. Provider credentials and preferences live in this tab's sessionStorage.
+ * Testing a key sends it only to its own provider.
  */
-export default function ChatKeys() {
+export default function ChatKeys({ free = false, onUse, onProvidersChange }: {
+  free?: boolean;
+  onUse?: (providers: SavedProvider[]) => void;
+  onProvidersChange?: (providers: SavedProvider[]) => void;
+}) {
+  const inChat = !!onUse;
   const [providers, setProviders] = useState<SavedProvider[]>([]);
   const [status, setStatus] = useState("");
   const [testing, setTesting] = useState<ChatProviderKind | null>(null);
+  const [showKeys, setShowKeys] = useState(inChat);
+  const [selected, setSelected] = useState<ChatProviderKind | null>(null);
   const legend = useId();
 
   // localStorage only exists in the browser; read it after the first render. Not in a document that came with
@@ -193,15 +200,21 @@ export default function ChatKeys() {
     try { setStatus(action()); return true; } catch (e) { setStatus(e instanceof Error ? e.message : String(e)); return false; }
   }
 
+  const update = (next: SavedProvider[]) => {
+    setProviders(next);
+    onProvidersChange?.(next);
+  };
+
   function onSave(kind: ChatProviderKind, form: HTMLFormElement): boolean {
     const f = new FormData(form);
     const text = (k: string) => String(f.get(k) ?? "").trim();
     const saved = providers.find((p) => p.kind === kind);
     const model = saved?.model ?? (text("model") === OTHER || !text("model") ? text("modelText") : text("model"));
     return attempt(() => {
-      const next = saveProvider(providerStorage(), { kind, model, key: text("key") }, { asDefault: false });
-      setProviders(next);
-      return `${providerName(kind)} saved in this tab.${next[0].kind === kind ? ` Chat uses ${next[0].model}.` : ""}`;
+      const next = saveProvider(providerStorage(), { kind, model, key: text("key") }, { asDefault: inChat });
+      if (onUse) onUse(next);
+      else update(next);
+      return `${providerName(kind)} saved in this tab.`;
     });
   }
 
@@ -221,61 +234,79 @@ export default function ChatKeys() {
   }
 
   const active = providers[0] ?? null;
-  const open = (p: ChatProviderPreset) => FIRST.includes(p.kind) || providers.some((s) => s.kind === p.kind);
-  const shown = CHAT_PROVIDERS.filter(open);
-  const more = CHAT_PROVIDERS.filter((p) => !open(p));
-
-  const card = (preset: ChatProviderPreset) => {
-    const saved = providers.find((p) => p.kind === preset.kind);
-    return (
-      <li key={preset.kind}>
-        <ProviderCard preset={preset} saved={saved} isDefault={!!saved && active?.kind === preset.kind} busy={testing !== null}
-          onSave={(form) => onSave(preset.kind, form)}
-          onTest={() => void onTest(saved!)}
-          onRemove={() => attempt(() => { setProviders(removeProvider(providerStorage(), preset.kind)); return `${providerName(preset.kind)} removed from this tab.`; })}
-          onModel={(model) => attempt(() => { setProviders(setModel(providerStorage(), preset.kind, model)); return `${providerName(preset.kind)} uses ${model}.`; })} />
-      </li>
-    );
-  };
+  const preset = chatProvider(selected ?? active?.kind ?? "openrouter")!;
+  const saved = providers.find((p) => p.kind === preset.kind);
+  const panel = "grid min-w-0 grid-cols-[1.375rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-card border border-line bg-panel p-4 sm:flex sm:flex-col sm:gap-2";
 
   return (
     <div className="space-y-4 text-sm">
-      <p className="text-fg-2">
-        Everloot search is free and needs no key. Add a model here only if you want AI-written answers: it runs on
-        your own provider account, so that provider&apos;s pricing and limits apply, and some models have a limited
-        free tier. A ChatGPT or Claude subscription is not an API key. Your keys are kept in this tab only and go
-        from here straight to the provider; Everloot&apos;s servers never receive them. Closing the tab forgets them.
-        Another tab, another device or the Desktop App needs its own setup; conversation history stays in this browser.
-      </p>
-
-      {providers.length > 0 && (
-        <fieldset className="space-y-2" aria-describedby={`${legend}-note`}>
-          <legend className="font-semibold text-fg">Default provider for Chat</legend>
-          <p id={`${legend}-note`} className="text-muted">Chat starts with this one. You can switch models in Chat too.</p>
-          <div className="flex flex-wrap gap-x-5 gap-y-1">
-            {providers.map((p) => (
-              <label key={p.kind} className="flex min-h-11 items-center gap-2 text-fg">
-                <input type="radio" name={`${legend}-default`} className="size-5" checked={active?.kind === p.kind}
-                  onChange={() => attempt(() => { setProviders(setDefault(providerStorage(), p.kind)); return `Chat now uses ${providerName(p.kind)}, ${p.model}.`; })} />
-                {providerName(p.kind)} <span className="text-muted">· {p.model}</span>
+      {!inChat && <ul aria-label="Assistant options" className="grid gap-2 sm:grid-cols-3">
+        <li className={panel}>
+          <Icon name="diamond" size={22} className="row-span-2 text-accent" />
+          <h3 className="text-h2-sm text-fg">Use Everloot free</h3>
+          <p className="col-start-2 flex-1 text-fg-2">{free ? "Get sourced answers with free AI and Everloot’s database." : "Search sourced WoW: Forever data. No key needed."}</p>
+          <a href="/chat?mode=free" className="btn btn-primary col-start-2 min-h-11 justify-self-start px-4 text-sm">Open chat</a>
+        </li>
+        <li className={panel}>
+          <svg aria-hidden="true" className="row-span-2 size-[22px] text-fg-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 15l6-6m-7 3 3-3a3.5 3.5 0 0 0-5-5L3 7a3.5 3.5 0 0 0 5 5Zm8 0-3 3a3.5 3.5 0 0 0 5 5l3-3a3.5 3.5 0 0 0-5-5Z" />
+          </svg>
+          <h3 className="text-h2-sm text-fg">Connect your AI</h3>
+          <p className="col-start-2 flex-1 text-fg-2">Use Everloot in ChatGPT, Claude or Grok.</p>
+          <a href="/docs/mcp/clients" className={`${small} col-start-2 justify-self-start`}>Connection guide</a>
+        </li>
+        <li className={panel}>
+          <svg aria-hidden="true" className="row-span-2 size-[22px] text-fg-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M15 3a6 6 0 0 0-5.6 8.1L3 17.5V21h3.5l2.3-2.3v-2.2H11l2-2A6 6 0 1 0 15 3Z" /><circle cx="16.5" cy="7.5" r="1" />
+          </svg>
+          <h3 className="text-h2-sm text-fg">Bring your key</h3>
+          <p className="col-start-2 flex-1 text-fg-2">{active ? `${providerName(active.kind)} is set up in this tab.` : "Use your API key in Everloot chat."}</p>
+          <button type="button" className={`${small} col-start-2 justify-self-start`} aria-expanded={showKeys} aria-controls={`${legend}-keys`} onClick={() => setShowKeys(!showKeys)}>
+            {showKeys ? "Close key setup" : active ? "Manage keys" : "Set up a key"}
+          </button>
+        </li>
+      </ul>}
+      <div id={`${legend}-keys`} hidden={!showKeys}>
+        {showKeys && <div className="space-y-3">
+          <p className="text-fg-2">Keys stay in this tab and go straight to your provider. Provider pricing applies.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-fg-2">
+              <span className="block">Provider</span>
+              <select aria-label="Provider" className={field} value={preset.kind} disabled={testing !== null} onChange={(event) => setSelected(event.target.value as ChatProviderKind)}>
+                {CHAT_PROVIDERS.map((p) => <option key={p.kind} value={p.kind}>{p.name}</option>)}
+              </select>
+            </label>
+            {!inChat && providers.length > 1 && active && (
+              <label className="space-y-1 text-fg-2">
+                <span className="block">Default provider</span>
+                <select aria-label="Default provider" className={field} value={active.kind} onChange={(event) => {
+                  const kind = event.target.value as ChatProviderKind;
+                  attempt(() => { setProviders(setDefault(providerStorage(), kind)); return `${providerName(kind)} is the default key provider.`; });
+                }}>
+                  {providers.map((p) => <option key={p.kind} value={p.kind}>{providerName(p.kind)}</option>)}
+                </select>
               </label>
-            ))}
+            )}
           </div>
-        </fieldset>
-      )}
-
-      <ul aria-label="Chat providers" className="space-y-3">{shown.map(card)}</ul>
-
-      {more.length > 0 && (
-        <details className="group space-y-3">
-          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-fg">
-            More providers <span className="font-normal text-muted">· {more.map((p) => p.name).join(", ")}</span>
-          </summary>
-          <ul aria-label="More chat providers" className="space-y-3">{more.map(card)}</ul>
-        </details>
-      )}
-
-      <p role="status" aria-live="polite" className="min-h-5 text-fg-2">{status}</p>
+          <ProviderCard key={preset.kind} preset={preset} saved={saved} isDefault={!!saved && active?.kind === preset.kind} busy={testing !== null} useOnSave={inChat}
+            onSave={(form) => onSave(preset.kind, form)}
+            onTest={() => { if (saved) void onTest(saved); }}
+            onRemove={() => attempt(() => { update(removeProvider(providerStorage(), preset.kind)); return `${providerName(preset.kind)} removed from this tab.`; })}
+            onModel={(model) => attempt(() => { update(setModel(providerStorage(), preset.kind, model)); return `${providerName(preset.kind)} uses ${model}.`; })} />
+          {saved && (onUse ? (
+            <button type="button" className="btn btn-primary" disabled={testing !== null} onClick={() => attempt(() => {
+              const next = setDefault(providerStorage(), preset.kind);
+              onUse(next);
+              return `${providerName(preset.kind)} selected.`;
+            })}>Use in Chat</button>
+          ) : (
+            <a href="/chat?mode=provider" className="btn btn-primary" onClick={(event) => {
+              if (!attempt(() => { update(setDefault(providerStorage(), preset.kind)); return `${providerName(preset.kind)} selected.`; })) event.preventDefault();
+            }}>Use in Chat</a>
+          ))}
+        </div>}
+      </div>
+      <p role="status" aria-live="polite" className="text-fg-2 empty:absolute">{status}</p>
     </div>
   );
 }

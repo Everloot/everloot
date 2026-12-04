@@ -95,9 +95,9 @@ describe("signed in without a shell (EVERLOOT_PROFILES off)", () => {
     expect(create).toEqual([["Plan a build", "/tools/talents"], ["Upload addon data", "/upload"], ["New character", "/me"]]);
   });
 
-  it("lists what exists today: Your builds, Settings, API keys, Desktop App and addon, Sign out", async () => {
+  it("lists Characters and builds, Settings, API keys, Desktop App and addon, and Sign out", async () => {
     await act(async () => root.render(<Header savedBuilds accountSwitching />));
-    expect(menuLinks()).toEqual([["Thrall#1", "/settings"], ["Your builds", "/me"], ["Settings", "/settings"], ["API keys", "/settings#keys"], ["Desktop App and addon", "/addon"]]);
+    expect(menuLinks()).toEqual([["Thrall#1", "/settings"], ["Characters and builds", "/me"], ["Settings", "/settings"], ["API keys", "/settings#keys"], ["Desktop App and addon", "/addon"]]);
     expect(buttons(accountMenu(), "Sign out")).toHaveLength(1);
     expect(container.querySelector('button[aria-label="Switch account"]')).toBeNull();
     expect(accountMenu().textContent).toContain("Thrall#1");
@@ -153,8 +153,7 @@ describe("signed in with a shell", () => {
       ["Jaina Proudmoore", "/settings"],
       ["🔥Raiding Molten Core", "/settings#status"],
       ["Your profile", "/u/jaina"],
-      ["Your characters", "/me"],
-      ["Your builds", "/me"],
+      ["Characters and builds", "/me"],
       ["Settings", "/settings"],
       ["API keys", "/settings#keys"],
       ["Desktop App and addon", "/addon"],
@@ -203,7 +202,7 @@ describe("signed in with a shell", () => {
     let finish!: (r: Response) => void;
     api({ "/api/me/shell": () => new Promise<Response>((resolve) => { finish = resolve; }) });
     await act(async () => root.render(<Header profiles savedBuilds accountSwitching />));
-    const today = [["Thrall#1", "/settings"], ["Your builds", "/me"], ["Settings", "/settings"], ["API keys", "/settings#keys"], ["Desktop App and addon", "/addon"]];
+    const today = [["Thrall#1", "/settings"], ["Characters and builds", "/me"], ["Settings", "/settings"], ["API keys", "/settings#keys"], ["Desktop App and addon", "/addon"]];
     expect(menuLinks()).toEqual(today);
     await act(async () => finish(Response.json({ error: "Sign in first." }, { status: 401 })));
     expect(menuLinks()).toEqual(today);

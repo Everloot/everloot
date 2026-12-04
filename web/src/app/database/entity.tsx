@@ -264,14 +264,14 @@ export function EntitySidebar({ children }: { children: ReactNode }) {
 export const ENTITY_SLOTS = ["header", "top", "notices", "side", "media", "summary", "map", "main", "related", "changes", "screenshots", "comments", "footer"] as const;
 
 /**
- * The one template every database entity page fills, so they all read alike: the header (icon, name, type line), the
+ * The one template every database entity page fills, so they all read alike: the header (icon, name, type line), the lead when present, the
  * top band (tooltip box or art, and the quick facts), any notices about them, the side column (a model picture or map,
  * then In short), the map of its positions (before the tabs, whose pin tables are its text), the main tabs, related
  * (lore, more sections), changes, screenshots, comments, and last the
  * open-data row with its Report wrong data link and any credit line. Pages pass what they have; they never reorder.
  */
 export function EntityPage({
-  name, degraded, jsonLd, header, box, facts, notices, media, summary, main, related, map, changes, screenshots, comments, community, openData, credit, collapseDetails = false,
+  name, degraded, jsonLd, header, lead, box, facts, notices, media, summary, main, related, map, changes, screenshots, comments, community, openData, credit, collapseDetails = false,
 }: {
   /** The plain name, for the quick facts' label. */
   name: string;
@@ -279,6 +279,7 @@ export function EntityPage({
   degraded?: boolean;
   jsonLd?: Parameters<typeof entityPageJsonLd>[0] | null;
   header: Parameters<typeof EntityHeader>[0];
+  lead?: ReactNode;
   box?: ReactNode;
   facts?: Fact[] | null | false;
   notices?: ReactNode;
@@ -313,6 +314,7 @@ export function EntityPage({
       {jsonLd && <JsonLd data={entityPageJsonLd(jsonLd)} />}
       <EntityLayout singleColumn={collapseDetails}>
         <EntityHeader {...header} />
+        {lead && <div data-slot="lead">{lead}</div>}
         {collapseDetails ? (box || facts || side) && (
           <details className="border-y border-line py-1">
             <summary className="min-h-10 cursor-pointer py-2 text-control font-medium text-fg">Data details</summary>

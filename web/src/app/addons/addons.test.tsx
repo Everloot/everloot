@@ -80,6 +80,32 @@ test("the type filter keeps only addons or tools", async () => {
   expect(page).not.toContain("#addon-polestar");
 });
 
+test("the community leaderboard compares reportable installs and links to the tracker", async () => {
+  popular([{ name: "Polestar", installs: 8 }, { name: "Olympus", installs: 4 }]);
+  const page = await addons();
+  const installedStart = page.indexOf('id="leaderboard-installed"');
+  const installed = page.slice(installedStart, page.indexOf("</section>", installedStart));
+  expect(installed).toMatch(/8 installs.*4 installs/);
+  expect(installed).toContain('style="width:50%"');
+  expect(installed).toContain('href="/addons/ecosystem#board-installed"');
+  expect(installed).toContain('href="/addons/ecosystem#project-polestar"');
+  expect(page).toContain('href="/addons/ecosystem#boards"');
+  expect(page).toContain('href="/addons/ecosystem#add"');
+  expect(await html(EcosystemPage)).toContain('id="project-polestar"');
+
+  popular([{ name: "Polestar", installs: 2 }]);
+  expect(await addons()).toContain("Waiting for at least three installs to report a project.");
+  popular([], true);
+  expect(await addons()).toContain("Install counts are unavailable right now.");
+});
+
+test("the narrow leaderboard shows the metric that determines each project's rank", async () => {
+  popular([{ name: "Polestar", installs: 8 }]);
+  const page = await addons({ sort: "-installs" });
+  expect(page).toContain("fitzforge · 8 reported installs");
+  expect(page).toContain("No data for this ranking");
+});
+
 test("view=cards shows one card per project, with description, tags, links and metrics; the tabs switch views", async () => {
   const page = await addons({ view: "cards", sort: "-commits" });
   for (const id of ["everloot", "polestar", "olympus", "forever-ref"]) expect(page).toContain(`id="addon-${id}"`);

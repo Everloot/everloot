@@ -78,17 +78,29 @@ export interface Props extends TreeHandlers {
 }
 
 /** What a node's entry says in the asset manifest. */
-export const assetOf = (assets: GameAssets | null, entry: TalentEntry) => (entry.definitionId === null ? undefined : assets?.spells.get(entry.definitionId));
+export const assetOf = (assets: GameAssets | null, entry: TalentEntry) => (
+  entry.definitionId === null || entry.hotfix?.newSpell ? undefined : assets?.spells.get(entry.definitionId)
+);
 
 /**
  * An entry's tooltip at a rank (from 1): the text the files give for that rank, else the spell's stored text, which
  * stays the same at every rank (`perRank` false).
  */
-export function textAt(assets: GameAssets | null, entry: TalentEntry, rank: number): { text: string | null; partial: boolean; perRank: boolean } | undefined {
+export function textAt(assets: GameAssets | null, entry: TalentEntry, rank: number): { text: string | null; partial: boolean; perRank: boolean; hotfixed?: true } | undefined {
   const a = assetOf(assets, entry);
-  if (!a) return undefined;
-  const at = a.ranks?.[rank - 1];
-  return at ? { ...at, perRank: true } : { text: a.text, partial: a.partial, perRank: false };
+  const at = a?.ranks?.[rank - 1];
+  const base = at ? { ...at, perRank: true } : a ? { text: a.text, partial: a.partial, perRank: false } : undefined;
+  const hotfix = entry.hotfix;
+  if (!hotfix) return base;
+  const line = hotfix.ranks[rank - 1] ?? hotfix.ranks[0];
+  if (!line) return base;
+  const prior = hotfix.append && (rank === 1 || hotfix.ranks.length === 1 || base?.perRank) ? base : undefined;
+  return {
+    text: prior?.text ? `${prior.text}\n${line}` : line,
+    partial: prior?.partial ?? false,
+    perRank: hotfix.ranks.length > 1 || Boolean(prior?.perRank),
+    hotfixed: true,
+  };
 }
 
 /** The entries a node's tooltip shows for the rank held, each with its text: before the first point, the first rank. */

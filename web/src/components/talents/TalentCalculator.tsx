@@ -10,6 +10,7 @@ import {
   startHistory, undo, levelFor, type History,
 } from "@/lib/talents/rules";
 import { hasNodeFrames, loadGameAssets, type GameAssets } from "@/lib/talents/assets";
+import { BALANCE_HOTFIX_LABEL } from "@/lib/talents/hotfixes";
 import { compareHash } from "@/lib/talents/compare";
 import { HOW_IT_WORKS_ID } from "@/lib/talents/facts";
 import { encodeBuild, encodeOrder } from "@/lib/talents/share";
@@ -456,11 +457,12 @@ export default function TalentCalculator({ catalog, treeIcons, classIcon = null,
   let tipContent: TipContent | null = null;
   let tipAnchor: string | null = null;
   const tipNode = tip ? nodes.get(tip.id) ?? null : null;
-  if (assets && tipNode) {
+  if (tipNode && (assets || tipNode.entries.some((entry) => entry.hotfix))) {
     const rank = shownRanks[tipNode.id]?.rank ?? 0;
     const choice = tipNode.kind === "choice";
     // The rank held (the first one before any point), and the one the next point buys.
     const held = heldTexts(assets, tipNode, rank);
+    const hotfixed = held.find((h) => h.tip?.hotfixed)?.entry.hotfix;
     const next = !choice && rank > 0 && rank < tipNode.maxRanks ? entryRankAt(tipNode, rank + 1) : null;
     const nextTip = next && textAt(assets, next.entry, next.rank);
     // A talent's text at each rank comes from its curves (TraitDefinitionEffectPoints -> Curve). Where the manifest
@@ -478,7 +480,9 @@ export default function TalentCalculator({ catalog, treeIcons, classIcon = null,
       next: next === null ? null : sameEntry && !nextTip?.perRank ? "its amount is not in the game files we read." : nextTip?.text ?? `${next.entry.name}.`,
       note: ranksInEntry > 1 && !held[0].tip?.perRank ? "The amount for each rank is not in the game files we read, so the numbers above stay the same at every rank." : null,
       lock: verdict.ok || verdict.reason === "max-rank" ? null : refusalText(verdict.reason!, tipNode, catalog, shownRanks),
-      label: `${assets.label} · build ${assets.version}`,
+      label: hotfixed
+        ? `Includes Blizzard’s ${hotfixed.sourceDate ?? BALANCE_HOTFIX_LABEL} hotfix · build ${catalog.build}`
+        : `${assets?.label} · build ${assets?.version}`,
     };
   }
   const classText = CLASS_TEXT[catalog.classSlug];
@@ -699,7 +703,7 @@ export default function TalentCalculator({ catalog, treeIcons, classIcon = null,
             })}
           </div>
         </div>
-        {assets && tipContent && tip && <TalentTooltip anchorId={tipAnchor!} id="talent-tooltip" content={tipContent} />}
+        {tipContent && tip && <TalentTooltip anchorId={tipAnchor!} id="talent-tooltip" content={tipContent} />}
 
         {/* Without the game's tooltips this panel is how a talent's row, needs and spell id are read. With them, the tooltip says it. */}
         {!assets && selectedNode && (

@@ -49,17 +49,16 @@ export function currentStatus(status: AccountStatus | null | undefined, now = Da
  * keys as a second entry into it. Without a shell (EVERLOOT_PROFILES off), the links there are today.
  */
 export function accountMenuSections(shell: AccountShell | null | undefined, savedBuilds: boolean): MenuLink[][] {
-  const builds = savedBuilds ? [{ label: "Your builds", href: "/me" }] : [];
+  const workspace = savedBuilds ? [{ label: "Characters and builds", href: "/me" }] : [];
   const account = { label: "Settings", href: "/settings" };
   const apiKeys = { label: "API keys", href: "/settings#keys" };
   const desktop = { label: "Desktop App and addon", href: "/addon" };
-  if (!shell) return [[...builds, account, apiKeys, desktop]];
+  if (!shell) return [[...workspace, account, apiKeys, desktop]];
   return [
     [
       // A private profile's page is a 404 for its owner too, so Settings is where it lives until made public.
       { label: "Your profile", href: shell.handle && shell.publicProfile ? `/u/${encodeURIComponent(shell.handle)}` : "/settings" },
-      ...(savedBuilds ? [{ label: "Your characters", href: "/me" }] : []),
-      ...builds,
+      ...workspace,
     ],
     [account, apiKeys, desktop],
   ];

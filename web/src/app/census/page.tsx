@@ -15,7 +15,7 @@ import { censusIcons, type CensusIcons } from "@/lib/census-media";
 import { CLASS_BG, classColour } from "@/components/ui/class-colour";
 import { Bars, DailyChart, Factions, HeatCell, IconName } from "./charts";
 import {
-  Card, Container, DataTable, EmptyState, Explainer, FilterBar, LinkTabs, PageHeader, SectionHeading, type Column, type FilterControl,
+  Card, Container, DataTable, Disclosure, EmptyState, Explainer, FilterBar, LinkTabs, PageHeader, SectionHeading, type Column, type FilterControl,
 } from "@/components/ui";
 import {
   activeDims, censusHref, filterCensus, parseCensusFilter, type CensusDim, type CensusFilter, type FilteredCensus,
@@ -65,7 +65,7 @@ function CountTable({ id, title, item, rows, total, of, byClass = false, icons =
     },
     { key: "count", header: "Characters", numeric: true, cell: (row) => <Count count={row.count} /> },
   ];
-  if (total !== null) {
+  if (total !== null && total > 0) {
     columns.push({
       key: "share",
       header: of ? `Share of ${of} characters` : "Share",
@@ -75,11 +75,13 @@ function CountTable({ id, title, item, rows, total, of, byClass = false, icons =
     });
   }
   return (
-    <Card as="section" aria-labelledby={id}>
+    <Card as="section" aria-labelledby={id} className="min-w-0">
       <SectionHeading id={id}>{title}</SectionHeading>
       {item === "Faction" ? <Factions rows={rows} total={total} /> : <Bars title={title} rows={rows} byClass={byClass} icons={icons} />}
-      <DataTable caption={`${title}: characters and share of ${of ? `all ${of} characters` : "all characters in the window"}`} columns={columns} rows={rows} rowKey={(row) => row.key} />
-      <CensusRoundingNote />
+      <Disclosure summary={`View ${item.toLowerCase()} counts`} wide>
+        <DataTable caption={`${title}: characters and share of ${of ? `all ${of} characters` : "all characters in the window"}`} columns={columns} rows={rows} rowKey={(row) => row.key} />
+        <CensusRoundingNote />
+      </Disclosure>
     </Card>
   );
 }
@@ -228,8 +230,8 @@ const ruleOf = (view: CensusView) =>
 const trustedRule = (view: CensusView) =>
   ` While few players upload, Everloot's own installs also count on their own, so these numbers can come from one player's game and lean towards the zones they play in. The ${view.rule.minCharacters}-character minimum and the rounding still apply.`;
 
-/** The top of the page's content: an EmptyState until the window has numbers, then one sentence. */
-function Headline({ view, window: w }: { view: CensusView; window: CensusWindow }) {
+/** The observation window and its largest published class and race counts. */
+function Headline({ view, window: w, icons }: { view: CensusView; window: CensusWindow; icons: CensusIcons }) {
   const span = `(${dayText(w.from)} to ${dayText(w.to)}, UTC)`;
   if (!view.launched) {
     return (
@@ -246,30 +248,34 @@ function Headline({ view, window: w }: { view: CensusView; window: CensusWindow 
       />
     );
   }
+  const topClass = [...w.classes].filter((row) => row.count !== null).sort((a, b) => b.count! - a.count!)[0];
+  const topRace = [...w.races].filter((row) => row.count !== null).sort((a, b) => b.count! - a.count!)[0];
   return (
-    <p className="max-w-prose text-lg text-fg-2">
-      About {number(w.characters!)} characters were seen {w.id === "week" ? "in the last 7 days" : "since launch"} {span},
-      counted from {plural(w.installs, "install", "installs")} that turned the census on{view.trusted ? ", including Everloot's own" : ""}.
-    </p>
+    <Card as="section" aria-label="Census overview" className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center">
+      <div>
+        <p className="text-sm text-fg-2">Characters observed</p>
+        <p className="mt-1 break-words font-mono text-4xl font-semibold leading-none tracking-tight text-accent sm:text-5xl">{w.characters === null ? HIDDEN_LABEL : number(w.characters)}</p>
+        <p className="mt-3 text-sm text-fg-2">{dayText(w.from)} to {dayText(w.to)}, UTC</p>
+        <p className="mt-1 max-w-prose text-meta text-fg-2">Rounded counts from {plural(w.installs, "reporting install", "reporting installs")}{view.trusted ? ", including Everloot’s own" : ""}. Coverage reflects where participating players play.</p>
+      </div>
+      <dl className="grid gap-4 border-t border-line pt-4 sm:grid-cols-2 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+        <div>
+          <dt className="text-sm text-fg-2">Top class shown</dt>
+          <dd className="mt-1 font-semibold text-fg">
+            {topClass ? <Link href="#classes" className={link}><IconName label={CLASS_NAME.get(topClass.class)!} url={icons[topClass.class]} /></Link> : HIDDEN_LABEL}
+          </dd>
+          {topClass && <dd className="mt-1 font-mono text-sm text-fg-2"><Count count={topClass.count} /></dd>}
+        </div>
+        <div>
+          <dt className="text-sm text-fg-2">Top race shown</dt>
+          <dd className="mt-1 font-semibold text-fg">
+            {topRace ? <Link href="#races" className={link}><IconName label={`${RACE_NAME.get(topRace.race)} (${topRace.faction})`} url={icons[topRace.race]} /></Link> : HIDDEN_LABEL}
+          </dd>
+          {topRace && <dd className="mt-1 font-mono text-sm text-fg-2"><Count count={topRace.count} /></dd>}
+        </div>
+      </dl>
+    </Card>
   );
-}
-
-/** `filtered`: the tiles stay on all characters in the window, and say so, while the filters narrow what is below. */
-function HeadlineTiles({ window: w, filtered = false }: { window: CensusWindow; filtered?: boolean }) {
-  // Compare published counts only; a hidden contender is never treated as zero.
-  const top = (rows: { label: string; count: CensusCount }[]) => {
-    const first = rows.filter((r) => r.count !== null).sort((a, b) => b.count! - a.count!)[0];
-    return first ? `${number(first.count!)} · ${first.label}` : HIDDEN_LABEL;
-  };
-  const stats = [
-    [filtered ? "All characters in the window" : "Characters in the window", w.characters === null ? HIDDEN_LABEL : number(w.characters)],
-    [filtered ? "Faction split, all characters" : "Faction split", w.factions.map((f) => `${f.faction}: ${f.count === null || !w.characters ? HIDDEN_LABEL : percent(f.count, w.characters)}`).join(" · ")],
-    [filtered ? "Top class, all characters" : "Top class shown", top(w.classes.map((c) => ({ label: CLASS_NAME.get(c.class)!, count: c.count })))],
-    [filtered ? "Top race, all characters" : "Top race shown", top(w.races.map((r) => ({ label: `${RACE_NAME.get(r.race)} (${r.faction})`, count: r.count })))],
-  ];
-  return <dl aria-label="Census headlines" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-    {stats.map(([label, value]) => <Card key={label} padding="sm"><dt className="text-sm text-fg-2">{label}</dt><dd className="mt-2 text-xl font-semibold tabular-nums text-fg">{value}</dd></Card>)}
-  </dl>;
 }
 
 export default async function CensusPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
@@ -289,8 +295,8 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
       <article>
         <PageHeader
           trail={trailFor("/census")!}
-          title="Who plays what on WoW: Forever"
-          lede="Counted from Everloot uploads by players who turned the census on: their own characters and the players near them, the ones they target, mouse over or group with or see a nameplate for."
+          title="WoW: Forever census"
+          lede="Explore factions, classes, races and levels seen by Everloot contributors."
           meta={<>
             <span className="font-mono text-xs">
               {!ready ? STORAGE_UNREACHABLE_SHORT
@@ -302,24 +308,18 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
           </>}
         />
 
-        {(playerPagesOn() || guildsOn()) && <div className="mb-12"><LookUpPlayer players={playerPagesOn()} guilds={guildsOn()} /></div>}
-
         {!ready ? (
           <Card><p className="text-fg-2">{STORAGE_UNREACHABLE}</p></Card>
         ) : (
-          <div className="space-y-12">
-            <div className="space-y-6">
+          <div className="space-y-6">
+            <div className="space-y-4">
               {view.launched && (
                 <LinkTabs
                   label="Census window"
                   tabs={WINDOWS.map((option) => ({ href: censusHref(filter, option.id), label: option.label, current: option.id === chosen }))}
                 />
               )}
-              <div className="space-y-2">
-                <Headline view={view} window={w} />
-                {!w.collecting && <p className="text-sm text-fg-2">Coverage reflects where participating players play.</p>}
-              </div>
-              {!w.collecting && <HeadlineTiles window={w} filtered={filtering} />}
+              {(!filtering || !view.launched || w.collecting) && <Headline view={view} window={w} icons={icons} />}
               {!w.collecting && (
                 <FilterBar
                   label="Census filters"
@@ -328,6 +328,7 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
                   clearHref={censusHref({ ruleset: filter.ruleset }, chosen)}
                 />
               )}
+              {filtering && view.launched && !w.collecting && <p className="text-meta text-fg-2">Observations from {dayText(w.from)} to {dayText(w.to)}, UTC.</p>}
               {filter.ruleset && (
                 <p className="text-cell text-muted">Ruleset: every realm counts as Forever until realms are mapped to rulesets.</p>
               )}
@@ -337,9 +338,32 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
 
             {!w.collecting && !filtering && (
               <>
-                <CountTable id="factions" title="Factions" item="Faction" total={w.characters!} rows={FACTIONS.map((f) => ({ key: f, label: f, count: w.factions.find((x) => x.faction === f)!.count, href: censusHref({ ...filter, faction: f }, chosen) }))} />
-                <CountTable id="classes" title="Classes" item="Class" byClass icons={icons} total={w.characters!} rows={w.classes.map((c) => ({ key: c.class, label: CLASS_NAME.get(c.class)!, icon: c.class, count: c.count, href: censusHref({ ...filter, class: c.class }, chosen) }))} />
-                <CountTable id="races" title="Races" item="Race" icons={icons} total={w.characters!} rows={w.races.map((r) => ({ key: `${r.faction}/${r.race}`, label: `${RACE_NAME.get(r.race)} (${r.faction})`, icon: r.race, faction: r.faction, count: r.count, href: censusHref({ ...filter, race: r.race, faction: r.race === "Skyborne" ? r.faction : undefined }, chosen) }))} />
+                <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                  <CountTable id="factions" title="Factions" item="Faction" total={w.characters} rows={FACTIONS.map((f) => ({ key: f, label: f, count: w.factions.find((x) => x.faction === f)!.count, href: censusHref({ ...filter, faction: f }, chosen) }))} />
+                  {/* The trend always comes from the 7-day window, whichever census window is selected. */}
+                  {!view.windows.week.collecting && (
+                    <Card as="section" aria-labelledby="trend" className="min-w-0">
+                      <SectionHeading id="trend" note="The latest day is still in progress. Dates are UTC.">Daily activity · last 7 days</SectionHeading>
+                      <DailyChart days={view.trend} partial={today} />
+                      <Disclosure summary="View daily counts" wide>
+                        <DataTable
+                          caption="Characters active each day of the last 7 days"
+                          columns={[
+                            { key: "day", header: "Day (UTC)", cell: (d) => <><span className="font-mono tabular-nums">{dayText(d.day)}</span>{d.day === today && <span className="text-muted"> (so far)</span>}</> },
+                            { key: "count", header: "Characters", numeric: true, cell: (d) => <Count count={d.count} /> },
+                          ]}
+                          rows={view.trend}
+                          rowKey={(d) => d.day}
+                        />
+                      </Disclosure>
+                    </Card>
+                  )}
+                </div>
+                <div className="grid items-start gap-4 xl:grid-cols-2">
+                  <CountTable id="classes" title="Classes" item="Class" byClass icons={icons} total={w.characters} rows={w.classes.map((c) => ({ key: c.class, label: CLASS_NAME.get(c.class)!, icon: c.class, count: c.count, href: censusHref({ ...filter, class: c.class }, chosen) }))} />
+                  <CountTable id="races" title="Races" item="Race" icons={icons} total={w.characters} rows={w.races.map((r) => ({ key: `${r.faction}/${r.race}`, label: `${RACE_NAME.get(r.race)} (${r.faction})`, icon: r.race, faction: r.faction, count: r.count, href: censusHref({ ...filter, race: r.race, faction: r.race === "Skyborne" ? r.faction : undefined }, chosen) }))} />
+                </div>
+                <CountTable id="levels" title="Level bands" item="Level band" total={w.characters} rows={LEVEL_BANDS.map((b) => ({ key: b.id, label: b.label, count: w.levels.find((l) => l.band === b.id)!.count, href: censusHref({ ...filter, level: b.id }, chosen) }))} />
                 <Card as="section" aria-labelledby="grid" className="space-y-6">
                   <SectionHeading
                     id="grid"
@@ -350,31 +374,15 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
                   <p className="text-sm text-fg-2">Stronger class colors mean more characters. <span className="xl:hidden">Scroll sideways to see all classes.</span></p>
                   {FACTIONS.slice().reverse().map((f) => <RaceClassGrid key={f} faction={f} window={w} icons={icons} />)}
                 </Card>
-                <CountTable id="levels" title="Level bands" item="Level band" total={w.characters!} rows={LEVEL_BANDS.map((b) => ({ key: b.id, label: b.label, count: w.levels.find((l) => l.band === b.id)!.count, href: censusHref({ ...filter, level: b.id }, chosen) }))} />
               </>
-            )}
-
-            {/* The trend comes from the 7-day window, so it shows once that window has numbers, whichever window is chosen. */}
-            {!view.windows.week.collecting && !filtering && (
-              <Card as="section" aria-labelledby="trend">
-                <SectionHeading id="trend" note="Characters active each UTC day, under the same rule.">The last 7 days, day by day</SectionHeading>
-                <DailyChart days={view.trend} partial={today} />
-                <DataTable
-                  caption="Characters active each day of the last 7 days"
-                  columns={[
-                    { key: "day", header: "Day (UTC)", cell: (d) => <><span className="font-mono tabular-nums">{dayText(d.day)}</span>{d.day === today && <span className="text-muted"> (so far)</span>}</> },
-                    { key: "count", header: "Characters", numeric: true, cell: (d) => <Count count={d.count} /> },
-                  ]}
-                  rows={view.trend}
-                  rowKey={(d) => d.day}
-                />
-              </Card>
             )}
           </div>
         )}
 
+        {(playerPagesOn() || guildsOn()) && <div className="mt-6"><LookUpPlayer players={playerPagesOn()} guilds={guildsOn()} /></div>}
         <Explainer summary="How the census counts">
           <p>
+            The census includes the characters of players who share data and characters they target, mouse over, group with or see a nameplate for.
             Only race, class, level and faction are kept. Names are never read for anyone else, and no character id is stored
             or published.
           </p>

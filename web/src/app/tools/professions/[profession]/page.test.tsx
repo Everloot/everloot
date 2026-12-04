@@ -151,6 +151,36 @@ test("the default planner renders its route and shopping list without reading ei
   expect(Buffer.byteLength(html)).toBeLessThan(Buffer.byteLength(reference));
 });
 
+test("Cooking answers how to train past 225 before the planner, with shareable faction routes", async () => {
+  store.loadCorpus.mockResolvedValue(empty);
+  const html = await render("cooking");
+  expect(html).toMatch(/id="training"[^>]*>Artisan Cooking/);
+  expect(html.indexOf('id="training"')).toBeLessThan(html.indexOf('id="prof-path"'));
+  expect(html).toContain("level 35");
+  expect(html).toContain("225 Cooking");
+  expect(html).toContain("raise your cap to 300");
+  expect(html).toContain("Clamlette Surprise");
+  expect(html).toContain('href="/database/quests/6610"');
+  expect(html).toContain('href="/database/npcs/8125"');
+  expect(html).toContain('href="/map?zone=1446&amp;x=52.6&amp;y=28.1"');
+  expect(html).toContain("12 × Giant Egg");
+  expect(html).toContain("10 × Zesty Clam Meat");
+  expect(html).toContain("20 × Alterac Swiss");
+  expect(html).toMatch(/id="training-alliance"[\s\S]*?Daryl Riknussun[\s\S]*?Shandrina/);
+  expect(html).toMatch(/id="training-horde"[\s\S]*?Zamja[\s\S]*?Wulan/);
+  expect(html).toContain("Efficient Games");
+  expect(html).toContain("1.60.1.71139");
+  expect(await render("tailoring")).not.toContain('id="training"');
+});
+
+test("the next Cooking milestone at 225 begins with the Artisan quest", async () => {
+  store.loadCorpus.mockResolvedValue(empty);
+  const html = await render("cooking", { from: "225", to: "next" });
+  expect(html).toMatch(/name="to"[^>]*value="300"/);
+  expect(html).toMatch(/id="profession-next-step"[^>]*>Next step<\/h3>[\s\S]*?href="#training"[^>]*>Clamlette Surprise/);
+  expect(html).toContain("Quest turn-in");
+});
+
 test("a recipe card shows the exact icon for an output with artwork but no full tooltip", async () => {
   store.loadCorpus.mockResolvedValue(empty);
   const html = await renderReference("alchemy", { recipe: "2329" });

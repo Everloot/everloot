@@ -355,6 +355,21 @@ test("sections follow the ranked rows: a zone the server ranks first heads the l
   expect(texts()[2]).toContain("Rank 2 · Spell 116");
 });
 
+test("a ranked training guide is selectable above less relevant results", async () => {
+  const href = "/tools/professions/cooking#training-horde";
+  await type("cooking trainer horde");
+  await answer("cooking trainer horde", [
+    { type: "guide", label: "Cooking training · Horde", href },
+    suggestion(1, "Cooking Book"),
+  ]);
+  expect(headings()).toEqual(["Guides", "Items"]);
+  expect(texts()[0]).toContain("Cooking training · Horde");
+  const clicks = watchClicks();
+  await press("ArrowDown");
+  await press("Enter");
+  expect(clicks).toEqual([href]);
+});
+
 test("vendors sit with the NPCs and spells in a section of their own, each row saying its type and id", async () => {
   await type("frost");
   await answer("frost", [

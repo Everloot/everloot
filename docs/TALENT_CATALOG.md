@@ -18,6 +18,15 @@ Output goes to `data/catalog/<product>-<build>-<config>/`: `talents/<class>.json
 of the tables. `client-extract --refresh` re-reads a build already marked processed, which is how an
 older snapshot gets the newer tables.
 
+## Same-build hotfixes
+
+The catalog adapter applies reviewed corrections for the exact build in
+`web/src/lib/talents/hotfixes.ts`. Check Blizzard's current hotfix thread separately from build watch,
+which runs when the client build changes. Verify changed node and spell identities against the same-build
+client before editing allocation rules. Keep the original generated JSON and share-code build stamp intact.
+The November 25 Balance changes were checked against US client hotfix push 114344, including the two-rank
+limit and the spell replacing Moonfury's entry. The calculator uses short summaries of gameplay hotfixes.
+
 ## Talent catalog
 
 The shape is in `kb/src/talents/catalog.ts` (zod schemas; `ClassCatalog` is one class file). The

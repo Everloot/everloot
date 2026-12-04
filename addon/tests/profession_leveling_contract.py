@@ -44,6 +44,12 @@ for case in fixtures:
 
 lua.execute("""
 local E = Everloot
+local rankStops = { { cap = 75, nextCap = 150 }, { cap = 225, nextCap = 300 } }
+assert(E.ProfessionLeveling.NextTarget(74, 75, rankStops) == 75)
+assert(E.ProfessionLeveling.NextTarget(75, 75, rankStops) == 150)
+assert(E.ProfessionLeveling.NextTarget(225, 225, rankStops) == 300)
+assert(E.ProfessionLeveling.NextTarget(300, 300, rankStops) == 300)
+assert(E.ProfessionLeveling.NextTarget(150, 150, rankStops) == 150)
 local function checkRankRoute(id, target, expectedRankSpells, knownPattern)
   local catalog
   for _, profession in ipairs(E.ProfessionLevelingData.professions) do if profession.id == id then catalog = profession end end
@@ -174,10 +180,12 @@ assert(list.rows[1].id == 1 and list.rows[1].need == 1 and V.Current().routeKey 
 
 window = fresh("{ installId = 'abcd-1234', toggles = {} }", """
 UnitGUID = function() return "Player-1-0001" end
+UnitLevel = function() return 60 end
+CookingSkill = 150
 GetProfessions = function() return 1, 2, 3 end
 GetProfessionInfo = function(index)
   if index == 2 then return "Tailoring", 201, 231, 300, 0, 0, 197 end
-  if index == 3 then return "Cooking", 202, 150, 225, 0, 0, 185 end
+  if index == 3 then return "Cooking", 202, CookingSkill, 225, 0, 0, 185 end
   return "Alchemy", 200, 124, 150, 0, 0, 171
 end
 """, extra=("modules/profession_leveling_data.lua", "modules/profession_leveling.lua", "modules/view_profession_leveling.lua"))
@@ -203,6 +211,20 @@ p.leveling.professionOptions[2].scripts.OnClick()
 assert(not picker:IsShown(), "choosing a profession closes its menu")
 assert(p.leveling.title:GetText():find("231 / 300", 1, true), "direct profession selection")
 assert(p.leveling.select.professionIcon.path == 201, "selection uses Tailoring icon")
+p.leveling.select.scripts.OnClick()
+p.leveling.professionOptions[3].scripts.OnClick()
+assert(E.ProfessionLevelingView.Current().target == 225, "below cap, the default is the current rank milestone")
+CookingSkill = 225
+E.ProfessionLevelingView.Refresh(p.leveling, true)
+assert(p.leveling.nextTitle:GetText() == "Skill cap reached")
+assert(p.leveling.nextRank:IsShown() and p.leveling.nextRank:GetText() == "Plan to 300")
+p.leveling.nextRank.scripts.OnClick()
+assert(E.ProfessionLevelingView.Current().target == 300)
+assert(p.leveling.nextTitle:GetText() == "Pick up Clamlette Surprise", "the next action names the unaccepted quest")
+C_QuestLog = { IsOnQuest = function(id) return id == 6610 end }
+E.ProfessionLevelingView.Refresh(p.leveling, true)
+assert(p.leveling.nextTitle:GetText() == "Complete Clamlette Surprise", "the accepted quest is the next route step")
+C_QuestLog = nil
 p.leveling.select.scripts.OnClick()
 p.leveling.professionOptions[1].scripts.OnClick()
 p.leveling.target:SetText("250")

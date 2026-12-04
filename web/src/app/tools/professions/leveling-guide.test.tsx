@@ -63,12 +63,33 @@ test("plans a character route with training and a bag-adjusted shopping list", a
     const add = [...host.querySelectorAll("button")].find(button => button.textContent === "Set owned quantity")!;
     await act(async () => add.click());
     const route = host.querySelector('[aria-label="Character leveling route"]')!;
+    expect(route.closest("details")).toBeNull();
+    expect(host.querySelector("#shopping-list")).toBeNull();
     expect(route.textContent).toContain("Train Journeyman");
     expect(route.textContent).toContain("1 × Peacebloom");
     expect(route.textContent).toContain("Estimated purchases 5c");
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a missing rank source stops the shopping list at the cap even when a recipe spans it", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ houses: {} }) })));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={recipes} items={{ 11: { name: "Peacebloom" } }}
+      from={1} to={3} vendor={{ 11: 5 }} rankStops={[{ cap: 2, spellId: 1, nextSpellId: 2, nextRank: "Journeyman", nextCap: 75 }]} />));
+    const shopping = host.querySelector("#shopping-list");
+    expect(shopping?.textContent).toContain("Materials through skill 2");
+    expect(shopping?.textContent).toContain("2 × Peacebloom");
+    expect(shopping?.textContent).not.toContain("4 × Peacebloom");
+    expect(host.querySelector('[aria-labelledby="profession-next-step"]')?.textContent).toContain("to reach skill 2");
+  } finally {
+    await act(async () => root.unmount());
     vi.unstubAllGlobals();
   }
 });

@@ -115,6 +115,17 @@ test("without the movers filter, the units default stays implicit, and a link ba
   expect(headerQuery(byChange, "Units").has("sort")).toBe(false);
 });
 
+test("looking up an item ID keeps the house filter and shows the scan behind the price", async () => {
+  const html = await hub({ house: "horde", q: "2589" });
+  expect(html).toContain('name="house" value="horde"');
+  expect(html).toContain('href="/tools/auctions/forever/2589?house=horde"');
+  expect(html).not.toContain('/tools/auctions/forever/765');
+  expect(html).toContain("Price scan");
+  expect(html).toMatch(new RegExp(`datetime="${dayAgo(0).slice(0, 10)}"`, "i"));
+  expect(html).toContain("3 reporters");
+  expect(html).toMatch(/<a href="\/tools\/auctions\?q=2589&amp;house=horde&amp;sort=min"[^>]*>[\s\S]*?Lowest buyout/);
+});
+
 test("with the movers filter on and an explicit sort, the change default is not applied to the other headers", async () => {
   const html = await hub({ moved: "1", sort: "-units" });
   // The change column is now the one to ask for: change, most first, is the moved default and needs no parameter.
@@ -138,8 +149,8 @@ test("a result row hands its prices to the client as amounts, so the page's flig
     .find((el) => (el.props as { meta?: unknown; columns?: unknown }).columns && typeof (el.props as { meta?: unknown }).meta === "function") as ReactElement<{ columns: { key: string; cell: (row: unknown) => ReactNode }[]; rows: unknown[]; meta: (row: unknown) => ReactNode }>;
   const row = table.props.rows.find((r) => (r as { row: { value: { itemId: number } } }).row.value.itemId === 2589)!;
   const cell = (key: string) => elements(table.props.columns.find((c) => c.key === key)!.cell(row));
-  for (const parts of [cell("market"), cell("min"), elements(table.props.meta(row))]) {
-    expect(parts.filter((el) => el.type === ClientCoins).map((el) => typeof (el.props as { copper: unknown }).copper)).toEqual(["number"]);
+  for (const [parts, prices] of [[cell("market"), 1], [cell("min"), 1], [elements(table.props.meta(row)), 2]] as const) {
+    expect(parts.filter((el) => el.type === ClientCoins).map((el) => typeof (el.props as { copper: unknown }).copper)).toEqual(Array(prices).fill("number"));
     expect(parts.some((el) => el.type === CoinText)).toBe(false);
   }
   // The server HTML is the same coins as before: the spoken price and the sprite's references.
@@ -175,7 +186,7 @@ test("a 7-day cell with no change to show says why on hover, on keyboard focus a
   expect(html).toMatch(/<span tabindex="0" title="(No public scan since [^"]+: a 7-day change needs one from today or yesterday)"><span aria-hidden="true" class="text-muted">—<\/span><span class="sr-only">\1<\/span><\/span>/);
 });
 
-test("current prices, the community report and AH Ledger deals are discoverable together under the title", async () => {
+test("auction lookup and scan workflows lead, with market reports and tools after results", async () => {
   const html = await hub({});
   const title = html.indexOf("<h1");
   const blizzard = html.indexOf('href="/blizzard-auctions"');
@@ -184,12 +195,15 @@ test("current prices, the community report and AH Ledger deals are discoverable 
   expect(blizzard).toBeGreaterThan(html.indexOf("</header>"));
   const tools = html.match(/<nav aria-label="Auction House tools"[\s\S]*?<\/nav>/)?.[0];
   expect(tools).toContain('href="/blizzard-auctions"');
-  expect(tools).toContain('href="/blizzard-auctions/cross-house"');
-  expect(tools).toContain('href="/tools/auctions/report"');
-  expect(tools).toContain('href="#market-deals"');
-  // The two market tools that left the header's Tools menu are one click from here.
-  expect(tools).toContain('href="/tools/bags"');
-  expect(tools).toContain('href="/tools/disenchanting"');
+  expect(tools).toContain('href="/tools/auctions/activity"');
+  expect(tools).toContain('href="#ah-contribute"');
+  expect(html.indexOf('aria-label="Auction item lookup"')).toBeLessThan(html.indexOf("Rulesets and scan coverage"));
+  const reports = html.match(/<nav aria-label="Market reports and tools"[\s\S]*?<\/nav>/)?.[0];
+  expect(reports).toContain('href="/tools/auctions/report"');
+  expect(reports).toContain('href="/blizzard-auctions/cross-house"');
+  expect(reports).toContain('href="#market-deals"');
+  expect(reports).toContain('href="/tools/disenchanting"');
+  expect(html).not.toContain('href="/tools/bags"');
 });
 
 test("a CAMWOW realm page names the realm as its heading does in the table caption, the trail and the metadata", async () => {

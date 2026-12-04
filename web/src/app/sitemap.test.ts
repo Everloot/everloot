@@ -106,11 +106,10 @@ test("the reviewed gathering cheat sheet is listed, dated by its review", () => 
   expect(entry?.lastModified).toEqual(new Date("2026-12-04"));
 });
 
-test("a guide is listed only while its page asks to be indexed, dated by its review, with the guide index; a draft never; the class hubs carry their races' traits, so they are listed without one", async () => {
+test("indexable guides carry their review date, and existing wiki and class hubs stay listed", async () => {
   const listed = (all: typeof entries) => all.map((e) => new URL(e.url).pathname).filter((p) => p !== "/guides/gathering-for-gold" && /^\/(?:guides|classes)(?:\/|$)/.test(p));
-  const hubs = ["/classes", ...TALENT_CLASSES.map((slug) => `/classes/${slug}`)];
-  // The reviewed disenchant-or-sell guide is a page of its own, dated by its review; the hub waits for a class guide.
-  expect(listed(entries).sort()).toEqual([...hubs, "/guides/disenchant-or-sell"].sort());
+  const hubs = ["/guides", "/guides/disenchant-or-sell", "/classes", ...TALENT_CLASSES.map((slug) => `/classes/${slug}`)];
+  expect(listed(entries).sort()).toEqual([...hubs].sort());
   expect(entries.find((e) => e.url.endsWith("/guides/disenchant-or-sell"))?.lastModified).toEqual(new Date("2026-12-04"));
   // One point on the Mage tree the site ships, made and reviewed on its build: a plan that fits.
   const mage = await loadCatalog("mage");
@@ -137,7 +136,7 @@ test("a guide is listed only while its page asks to be indexed, dated by its rev
   vi.stubEnv("GUIDES_DIR", dir);
   try {
     const withGuides = (await sitemap())!;
-    expect(listed(withGuides).sort()).toEqual([...hubs, "/guides", "/guides/frost-leveling", "/guides/disenchant-or-sell"].sort());
+    expect(listed(withGuides).sort()).toEqual([...hubs, "/guides/frost-leveling"].sort());
     expect(withGuides.find((e) => e.url.endsWith("/guides/frost-leveling"))?.lastModified).toEqual(new Date("2026-10-20"));
     expect(withGuides.find((e) => e.url.endsWith("/guides"))?.lastModified).toBeUndefined();
   } finally {

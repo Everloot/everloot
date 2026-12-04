@@ -31,7 +31,7 @@ function Mark({ kind, agreed, className = "" }: { kind: MarkKind; agreed: boolea
  * colour and a legend of the kinds shown. The art loads lazily (it sits under the fold on most pages), and the
  * picture is decoration for the pin tables below, which carry the same positions as text.
  */
-export default function EntityMap({ name, zones }: { name: string; zones: MapZoneView[] }) {
+export default function EntityMap({ name, zones, heading = "Map" }: { name: string; zones: MapZoneView[]; heading?: string }) {
   const [shown, setShown] = useState(zones[0]?.mapId);
   const zone = zones.find((z) => z.mapId === shown) ?? zones[0];
   if (!zone) return null;
@@ -39,7 +39,7 @@ export default function EntityMap({ name, zones }: { name: string; zones: MapZon
   const hollow = zone.marks.some((m) => !m.agreed);
   return (
     <section data-entity-map aria-labelledby="entity-map" className="mb-6">
-      <h2 id="entity-map" className="mb-2 text-h2-sm text-fg sm:text-h2">Map</h2>
+      <h2 id="entity-map" className="mb-2 text-h2-sm text-fg sm:text-h2">{heading}</h2>
       {zones.length > 1 && (
         <div data-zone-switcher className="mb-2 max-w-full overflow-x-auto">
           <Segmented label={`Zones where ${name} is placed`} value={zone.mapId} onChange={setShown} options={zones.map((z) => ({ value: z.mapId, label: z.name }))} />

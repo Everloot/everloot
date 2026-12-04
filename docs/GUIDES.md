@@ -114,7 +114,7 @@ Anything that shows guides reads them through these.
 
 ## Guide pages
 
-`/guides` lists the published guides by class, and `/guides/<slug>` shows one: its review, its plan, its four
+`/guides` is the reading hub for published articles and class guides. It lists reviewed builds by class when available. `/guides/<slug>` shows one: its review, its plan, its four
 sections, its sources and every published version. A draft, or a file that fails the schema, is a 404 there, on the
 guide's social card and in the sitemap. A link in a guide's body to a guide that is not published is drawn as its
 words alone, also through a version's prefix such as `/beta`, so no draft's address shows even if one reached main.

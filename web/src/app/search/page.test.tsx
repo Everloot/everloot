@@ -93,7 +93,8 @@ test("without a query it says what a search finds, with each list and four queri
   // Each one finds an exact page from the game files alone (site-search.test.ts), so none is a dead end like "Thrall".
   for (const q of ["Elwynn Forest", "Deadmines", "Edwin VanCleef", "6948"]) expect(html, q).toContain(`href="/search?q=${encodeURIComponent(q)}"`);
   expect(html).not.toContain("q=Thrall");
-  expect(html).toContain('placeholder="A name or an id: Deadmines, Edwin VanCleef, 6948"');
+  expect(html).toContain('href="/search?q=Master%20Cooking%20training"');
+  expect(html).toContain('placeholder="Search by name, game ID, or task"');
   // The hint never needs a store read: the page asked nothing of the search or the icons.
   expect(icons.asked.at(-1)).toEqual([]);
 
@@ -110,6 +111,38 @@ test("when the search read a typo, one line says what it searched for instead", 
   expect(await render({ q: "lnen clth" })).toContain("Showing results for linen cloth");
   siteSearch.groups = [{ type: "item", heading: "Items", total: 1, results: [{ label: "Linen Cloth", href: "/database/items/2589", exact: true, id: 2589 }] }];
   expect(await render({ q: "linen cloth" })).not.toContain("Showing results for");
+});
+
+test("a recommended training guide leads with its faction link and details, ahead of historical lore", async () => {
+  const route = "/tools/professions/cooking#training-horde";
+  siteSearch.groups = [
+    { type: "guide", heading: "Guides", total: 1, results: [{ label: "Cooking training · Horde", href: route, note: "Find the trainer and follow the Horde quest steps.", exact: false, recommended: true }] },
+    { type: "lore", heading: "Lore archive", total: 1, results: [{ label: "Master Cooking", href: "/lore/1-cooking", exact: true }] },
+  ];
+  const html = await render({ q: "Master Cooking training Horde" });
+  const answer = html.match(/<section[^>]*data-best-match[\s\S]*?<\/section>/)?.[0] ?? "";
+  expect(answer).toContain(`href="${route}"`);
+  expect(answer).toContain("Cooking training · Horde");
+  expect(answer).toContain("Find the trainer and follow the Horde quest steps.");
+  expect(answer).toContain(">Guide</span>");
+  expect(answer).toContain('id="results-guide"');
+  expect(html).toContain('href="/search?q=Master%20Cooking%20training%20Horde#results-guide"');
+  expect(html.match(new RegExp(`href="${route}"`, "g"))).toHaveLength(1);
+  expect(html.indexOf("data-best-match")).toBeLessThan(html.indexOf('aria-label="Result types"'));
+  expect(html.indexOf("data-best-match")).toBeLessThan(html.indexOf('id="results-lore"'));
+  siteSearch.groups = [];
+});
+
+test("lore remains browseable as historical context when Forever returns no results", async () => {
+  siteSearch.groups = [
+    { type: "lore", heading: "Lore archive", total: 1, results: [{ label: "Master Cooking", href: "/lore/1-cooking", exact: true }] },
+  ];
+  const html = await render({ q: "Master Cooking" });
+  expect(html).not.toContain("data-best-match");
+  expect(html).toContain("No matching WoW: Forever results.");
+  expect(html).toContain("Historical Warcraft Wiki entries");
+  expect(html).toContain('href="/search?q=Master%20Cooking&amp;in=lore"');
+  siteSearch.groups = [];
 });
 
 test("a query shows the groups the site search found, each under its heading, and a link to every lore result", async () => {

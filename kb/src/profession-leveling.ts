@@ -36,6 +36,13 @@ export type LevelingRecipe = {
 };
 
 export type LevelingRank = { cap: number; nextCap?: number; nextSpellId: number; source?: Source; trainingCopper?: number | null };
+
+export function nextProfessionTarget(skill: number, trainedCap: number, rankStops: readonly Pick<LevelingRank, "cap" | "nextCap">[], maxSkill = 300): number {
+  const cap = Math.max(skill, trainedCap);
+  const target = skill === cap ? rankStops.find(stop => stop.cap === cap)?.nextCap ?? cap : cap;
+  return Math.max(skill, Math.min(maxSkill, target));
+}
+
 export type LevelingQuote = { vendor?: number; unit?: number; ladder?: readonly (readonly [number, number])[]; truncated?: boolean };
 export type LevelingInput = {
   fromSkill: number;

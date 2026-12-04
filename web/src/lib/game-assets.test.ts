@@ -47,10 +47,18 @@ test("a manifest from before the site-wide art (talent art only, with its icon l
   const a = parseSiteManifest(talentsOnly, BASE)!;
   expect(a.classes.size + a.professions.size + a.spellIcons.size + a.maps.length).toBe(0);
   expect(a.spellTips.size + a.loadingScreens.size + a.races.size + a.factions.size).toBe(0);
+  expect(a.instanceMaps?.size).toBe(0);
   expect(a.logo).toBeNull();
   expect(poiIcons(a)).toEqual({});
   expect(launchArt(a)).toBeNull();
   expect(classAndProfessionIcons(a)).toEqual({ classes: [], professions: [] });
+});
+
+test("reviewed floor images resolve inside the asset folder by instance MapID", () => {
+  const floor = { floorId: 1, name: "Lower", file: "maps/1550-2798fa7e6601.webp", width: 1002, height: 668, heldBack: false };
+  const a = parseSiteManifest({ ...siteManifest, instanceMaps: { "389": [floor] } }, BASE)!;
+  expect(a.instanceMaps?.get(389)).toEqual([{ floorId: 1, name: "Lower", url: `${BASE}/${floor.file}`, width: 1002, height: 668, heldBack: false }]);
+  expect(parseSiteManifest({ ...siteManifest, instanceMaps: { "389": [{ ...floor, file: "https://other.test/floor.webp" }] } }, BASE)).toBeNull();
 });
 
 test.each([

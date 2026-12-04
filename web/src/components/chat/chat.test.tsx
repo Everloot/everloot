@@ -6,6 +6,7 @@ import type { AccountShell } from "@/lib/account-shell-types";
 import { REPORT_BUG_EVENT } from "@/components/BugReport";
 import ChatClient, { SUGGESTIONS } from "./ChatClient";
 import ChatKeys from "./ChatKeys";
+import { WELCOME } from "./ChatWelcome";
 import { AssistantMessage } from "./Message";
 
 const ME = "11111111-2222-4333-8444-555555555555";
@@ -48,6 +49,7 @@ function api({ signed = true }: { signed?: boolean } = {}) {
     calls.push({ url, init });
     if (url === "/api/auth/me") return Response.json({ user: signed ? { id: ME, name: "Jaina#1234" } : null });
     if (url === "/api/me/shell") return signed ? Response.json(shell) : Response.json({ error: "Sign in first." }, { status: 401 });
+    if (url.startsWith("/api/chat/dungeon?")) return new Response(null, { status: 404 });
     if (url.startsWith("/schema/mcp/")) return Response.json({ title: "T", inputSchema: { type: "object", properties: {} } });
     if (url.startsWith("/api/tools/answer_sources")) return Response.json({ text: EVIDENCE });
     if (url.startsWith("/api/tools/")) return Response.json({ text: HIT });
@@ -78,6 +80,8 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   window.history.replaceState(null, "", "/chat");
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event("close")); };
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -103,11 +107,13 @@ function setValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 }
 
 describe("the chat page", () => {
-  test("its toolbar opens the bug report from md up, in place of the floating pill that would cover the composer", async () => {
+  test("its bottom row opens the bug report through the shared illustrated button", async () => {
     api({ signed: false });
     await render(<ChatClient />);
     const report = button("Report a bug")!;
-    expect(report.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "md:inline-flex", "ml-auto"]));
+    expect(report.closest("footer")).not.toBeNull();
+    expect(textarea().compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(report.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(report.getAttribute("aria-haspopup")).toBe("dialog");
     const heard = vi.fn();
     window.addEventListener(REPORT_BUG_EVENT, heard);
@@ -116,44 +122,45 @@ describe("the chat page", () => {
     expect(heard).toHaveBeenCalledTimes(1);
   });
 
-  test("setup and limits are collapsed behind the current mode", async () => {
+  test("a guest can connect a key from Chat without losing the draft or sending the key on save", async () => {
     api({ signed: false });
     await render(<ChatClient profiles />);
-    const details = container.querySelector("details");
-    expect(details).not.toBeNull();
-    expect(details!.open).toBe(false);
-    expect(details!.querySelector("summary")?.textContent).toBe("Everloot search");
-    expect(details!.textContent).toContain("Signed out: lookups use the public limits");
-    await click(details!.querySelector("summary")!);
-    expect(details!.open).toBe(true);
-    expect(details!.textContent).toContain("Everloot search is ready");
-    expect(details!.textContent).toContain("(sign in first)");
-    expect(details!.querySelector("a")?.getAttribute("href")).toBe("/sign-in?returnTo=%2Fsettings%23chat-keys");
+    const dialog = container.querySelector("dialog")!;
+    expect(dialog.open).toBe(false);
+    expect(text()).toContain("Everloot Free");
+    await act(async () => setValue(textarea(), "Where does Linen Cloth drop?"));
+    await click(button("Connect AI"));
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('a[href="/docs/mcp/clients"]')?.getAttribute("target")).toBe("_blank");
+    const key = dialog.querySelector<HTMLInputElement>('input[name="key"]')!;
+    key.value = KEY;
+    await act(async () => key.form!.requestSubmit());
+    await settle();
+    expect(dialog.open).toBe(false);
+    expect(textarea().value).toBe("Where does Linen Cloth drop?");
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="Model"]')?.selectedOptions[0]?.textContent).toBe("DeepSeek V4.1 Flash");
+    expect(localStorage.getItem(PROVIDERS)).toBeNull();
+    expect(sessionStorage.getItem(PROVIDERS)).toContain(KEY);
+    expect(keyOnlyToProvider()).toBe(0);
   });
 
-  test("the mode chip follows the free/search choice and keeps provider disclosure reachable", async () => {
+  test("the mode picker switches to search and updates the disclosure", async () => {
     api({ signed: false });
     await render(<ChatClient freeChat={["Groq"]} />);
-    const details = container.querySelector("details")!;
-    expect(details.open).toBe(false);
-    expect(details.querySelector("summary")?.textContent).toBe("Everloot (free)");
-    await click(details.querySelector("summary")!);
-    expect(details.textContent).toContain("Your question and this chat go to Groq");
-    await act(async () => setValue(details.querySelector("select")!, "search"));
-    expect(details.querySelector("summary")?.textContent).toBe("Everloot search");
-    expect(details.textContent).toContain("Everloot search is ready");
+    const picker = container.querySelector<HTMLSelectElement>('select[aria-label="Model"]')!;
+    expect(picker.selectedOptions[0].textContent).toBe("Everloot Free");
+    expect(text()).toContain("send your chat and attached context to Groq");
+    await act(async () => setValue(picker, "search"));
+    expect(picker.selectedOptions[0].textContent).toBe("Search only");
+    expect(text()).toContain("Sourced game data · No AI provider");
   });
 
   test("a configured model is named by the collapsed chip", async () => {
     api();
     saveKey();
     await render(<ChatClient />);
-    const details = container.querySelector("details")!;
-    expect(details.open).toBe(false);
-    expect(details.querySelector("summary")?.textContent).toBe("deepseek/deepseek-v4.1-flash");
-    await click(details.querySelector("summary")!);
-    expect(details.querySelector('select[aria-label="Model"]')).not.toBeNull();
-    expect(details.textContent).toContain("Assistant setup");
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="Model"]')?.selectedOptions[0]?.textContent).toBe("DeepSeek V4.1 Flash");
+    expect(button("Manage AI")).toBeTruthy();
   });
 
   test.each([false, true])("desktop rail defaults to history presence: %s", async (history) => {
@@ -188,42 +195,20 @@ describe("the chat page", () => {
     await render(<ChatClient />);
     expect(localStorage.getItem(PROVIDERS)).toBeNull();
     expect(sessionStorage.getItem(PROVIDERS)).toContain(KEY);
-    expect(text()).toContain("Keys last only in this tab. Closing it forgets them.");
+    expect(text()).toContain("Keys last only in this tab.");
   });
-  test("no key, signed in: search is ready, optional Assistant setup links to Settings, the account label and four suggestions", async () => {
+  test("no key, signed in: free search, key setup and four suggestions are available", async () => {
     api();
     await render(<ChatClient profiles />);
     expect(container.querySelectorAll("textarea")).toHaveLength(1);
     expect(container.querySelector('input[type="password"]')).toBeNull();
-    const setup = Array.from(container.querySelectorAll("a")).find((a) => a.textContent === "Assistant setup");
-    expect(setup?.getAttribute("href")).toBe("/settings#chat-keys");
-    // Search is presented as working and the model as optional, with its cost the player's own account.
-    expect(text()).toContain("Everloot search is ready");
-    expect(text()).toContain("optional AI model");
-    expect(text()).not.toContain("Finish your key setup");
-    expect(text()).toContain("Game data through your Everloot account");
+    expect(button("Connect AI")?.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(text()).toContain("Sourced game data · No AI provider");
     expect(container.querySelector('select[aria-label="Model"]')).toBeNull();
-    for (const s of SUGGESTIONS) expect(button(s)).toBeTruthy();
+    for (const { label } of WELCOME) expect(button(label)).toBeTruthy();
     expect(SUGGESTIONS).toHaveLength(4);
   });
 
-  test("signed out: setup goes through sign-in, and lookups say they use the public limits", async () => {
-    api({ signed: false });
-    await render(<ChatClient profiles />);
-    const setup = Array.from(container.querySelectorAll("a")).find((a) => a.textContent === "Assistant setup");
-    expect(setup?.getAttribute("href")).toBe("/sign-in?returnTo=%2Fsettings%23chat-keys");
-    expect(text()).toContain("Signed out: lookups use the public limits");
-    expect(text()).not.toContain("Game data through your Everloot account");
-  });
-
-  test("with profiles off, setup still links to Settings, and the page has no key field of its own", async () => {
-    api();
-    await render(<ChatClient />);
-    const setup = Array.from(container.querySelectorAll("a")).find((a) => a.textContent === "Assistant setup");
-    expect(setup?.getAttribute("href")).toBe("/settings#chat-keys");
-    expect(container.querySelector("dialog")).toBeNull();
-    expect(container.querySelector('input[name="key"]')).toBeNull();
-  });
 
   test("?q= without a key waits in the box with the character as a chip, and nothing is sent", async () => {
     api();
@@ -271,7 +256,7 @@ describe("the chat page", () => {
     expect(Array.from(rail().querySelectorAll("li button")).map((b) => b.textContent)).toContain("Where does Linen Cloth drop?");
 
     await click(Array.from(rail().querySelectorAll("button")).find((b) => b.textContent === "New chat"));
-    expect(button("Where is the Deadmines entrance?")).toBeTruthy();
+    expect(button("Deadmines entrance")).toBeTruthy();
     expect(text()).not.toContain("Humanoids drop it.");
 
     await click(Array.from(rail().querySelectorAll("li button")).find((b) => b.textContent === "Where does Linen Cloth drop?"));
@@ -282,10 +267,34 @@ describe("the chat page", () => {
     expect(localStorage.getItem("everloot.chat.conversations.v1")).toBeNull();
   });
 
+  test("a dungeon entrance answer shows its map pin and keeps follow-ups scoped to that dungeon", async () => {
+    api({ signed: false });
+    const fallback = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const href = String(input);
+      if (!href.startsWith("/api/chat/dungeon?")) return fallback(input, init);
+      const params = new URL(href, "https://everloot.app").searchParams;
+      const topic = params.get("topic");
+      return Response.json({
+        text: topic === "visit" ? "**Westfall 38.2, 77.5** · [Open map pin](/map?zone=1436&x=38.2&y=77.5)" : "Recorded Deadmines quests",
+        model: null, sources: [], pages: ["https://everloot.app/database/instances/36-deadmines"],
+        steps: [{ tool: "dungeon_guide", input: `${topic}:Deadmines`, chars: 40 }],
+      });
+    });
+    await render(<ChatClient />);
+    await click(button("Deadmines entrance"));
+    expect(container.querySelector('a[href="/map?zone=1436&x=38.2&y=77.5"]')).not.toBeNull();
+    expect(text()).toContain("From Everloot");
+    await click(button("Dungeon quests"));
+    expect(text()).toContain("Quests in Deadmines");
+    expect(text()).toContain("Recorded Deadmines quests");
+    expect(calls.some((c) => c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
+  });
+
   test("without a key, Send shows Everloot's search results, labelled and without the raw Source lines", async () => {
     api({ signed: false });
     await render(<ChatClient profiles />);
-    await click(button("Where is the Deadmines entrance?"));
+    await click(button("Deadmines entrance"));
     expect(calls.map((c) => c.url)).toContain("/api/tools/answer_sources?question=Where+is+the+Deadmines+entrance%3F&limit=3");
     expect(text()).toContain("Dropped by humanoids.");
     expect(text()).toContain("From Everloot");
@@ -394,7 +403,7 @@ describe("the chat page", () => {
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "O", ctrlKey: true, shiftKey: true })); });
     await settle();
     expect(container.querySelector('[role="log"]')).toBeNull();
-    expect(button("Where is the Deadmines entrance?")).toBeTruthy();
+    expect(button("Deadmines entrance")).toBeTruthy();
   });
 });
 
@@ -403,32 +412,33 @@ describe("the Chat keys section", () => {
   const inCard = (name: string, label: string) =>
     Array.from(card(name).querySelectorAll("button")).find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
   const saved = () => JSON.parse(sessionStorage.getItem(PROVIDERS) ?? "null");
+  const chooseProvider = async (kind: string) => {
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Provider"]')!;
+    await act(async () => setValue(select, kind));
+    await settle();
+  };
 
-  test("one card per provider Chat supports, each with its status, a link to get a key, and no dropdown of providers", async () => {
+  test("starts with three paths and only opens the chosen provider when setting up a key", async () => {
     api();
-    await render(<ChatKeys />);
-    const cards = container.querySelectorAll('ul[aria-label="Chat providers"] > li > section');
-    expect(Array.from(cards).map((c) => c.querySelector("h3")?.textContent)).toEqual(["OpenRouter", "Anthropic", "Ollama"]);
-    expect(card("OpenRouter").textContent).toContain("Not set");
-    expect(card("Ollama").textContent).toContain("Not set up");
-    expect(card("OpenRouter").querySelector("a")?.getAttribute("href")).toBe("https://openrouter.ai/keys");
-    expect(card("Anthropic").querySelector("a")?.getAttribute("href")).toBe("https://console.anthropic.com/settings/keys");
-    expect(card("OpenRouter").querySelector("a")?.getAttribute("rel")).toBe("noopener noreferrer");
-    // The keys stay in the browser, said once.
-    expect(text().match(/Everloot's servers never receive them/g)).toHaveLength(1);
-    expect(text()).not.toContain("Default provider for Chat");
+    await render(<ChatKeys free />);
+    expect(Array.from(container.querySelectorAll('ul[aria-label="Assistant options"] h3'), (h) => h.textContent)).toEqual(["Use Everloot free", "Connect your AI", "Bring your key"]);
+    expect(container.querySelector('a[href="/chat?mode=free"]')?.textContent).toBe("Open chat");
+    expect(container.querySelector('a[href="/docs/mcp/clients"]')?.textContent).toBe("Connection guide");
     expect(container.querySelectorAll("select")).toHaveLength(0);
-    // Optional AI: search is free, the model's cost is the provider account's, and a consumer subscription is no key.
-    expect(text()).toContain("Everloot search is free");
-    expect(text()).toContain("pricing and limits apply");
-    expect(text()).toContain("not an API key");
-    expect(text()).toContain("Desktop App needs its own setup");
+    expect(calls).toHaveLength(0);
+    await click(button("Set up a key"));
+    expect(card("OpenRouter").querySelector("a")?.getAttribute("href")).toBe("https://openrouter.ai/keys");
+    expect(card("OpenRouter").querySelector("a")?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(container.querySelector('input[name="key"]')?.getAttribute("type")).toBe("password");
+    await chooseProvider("anthropic");
+    expect(card("OpenRouter")).toBeUndefined();
+    expect(card("Anthropic").querySelector("a")?.getAttribute("href")).toBe("https://console.anthropic.com/settings/keys");
   });
 
   test("a key is added in its card, kept in this tab only, shown masked, tested with its provider alone and removable", async () => {
     api();
     await render(<ChatKeys />);
-    await click(inCard("OpenRouter", "Add OpenRouter key"));
+    await click(button("Set up a key"));
     const key = card("OpenRouter").querySelector<HTMLInputElement>('input[name="key"]')!;
     expect(key.type).toBe("password");
     expect(document.activeElement).toBe(key);
@@ -460,7 +470,7 @@ describe("the Chat keys section", () => {
     expect(saved()[0].model).toBe("qwen/qwen3.7-flash");
 
     await click(inCard("OpenRouter", "Remove OpenRouter"));
-    expect(localStorage.getItem(PROVIDERS)).toBeNull();
+    expect(saved()).toBeNull();
     expect(card("OpenRouter").textContent).toContain("Not set");
   });
 
@@ -471,6 +481,7 @@ describe("the Chat keys section", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) =>
       String(input) === "https://openrouter.ai/api/v1/key" ? Response.json({ error: { message: "No auth credentials found" } }, { status: 401 }) : ok(input, init)));
     await render(<ChatKeys />);
+    await click(button("Manage keys"));
     await click(inCard("OpenRouter", "Test OpenRouter"));
     expect(card("OpenRouter").textContent).toContain("Invalid last time");
     expect(saved()[0].check.ok).toBe(false);
@@ -488,25 +499,25 @@ describe("the Chat keys section", () => {
     api();
     saveKey();
     await render(<ChatKeys />);
-    await click(inCard("Anthropic", "Add Anthropic key"));
+    await click(button("Manage keys"));
+    await chooseProvider("anthropic");
     const key = card("Anthropic").querySelector<HTMLInputElement>('input[name="key"]')!;
     key.value = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
     await act(async () => key.form!.requestSubmit());
     await settle();
     expect(saved().map((p: { kind: string }) => p.kind)).toEqual(["openrouter", "anthropic"]);
-    const group = Array.from(container.querySelectorAll("fieldset")).find((f) => f.querySelector("legend")?.textContent === "Default provider for Chat")!;
-    const radios = Array.from(group.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
-    expect(radios.map((r) => r.checked)).toEqual([true, false]);
-    await click(radios[1]);
+    const defaultProvider = container.querySelector<HTMLSelectElement>('select[aria-label="Default provider"]')!;
+    expect(defaultProvider.value).toBe("openrouter");
+    await act(async () => setValue(defaultProvider, "anthropic"));
     expect(saved()[0].kind).toBe("anthropic");
     expect(card("Anthropic").textContent).toContain("Default");
-    expect(text()).toContain("Chat now uses Anthropic");
+    expect(text()).toContain("Anthropic is the default key provider");
   });
 
   test("a bad paste is refused and nothing is stored", async () => {
     api();
     await render(<ChatKeys />);
-    await click(inCard("OpenRouter", "Add OpenRouter key"));
+    await click(button("Set up a key"));
     const key = card("OpenRouter").querySelector<HTMLInputElement>('input[name="key"]')!;
     key.value = "hunter2";
     await act(async () => key.form!.requestSubmit());
@@ -518,7 +529,8 @@ describe("the Chat keys section", () => {
   test("Ollama needs no key: Set up offers the small recommended model first", async () => {
     api();
     await render(<ChatKeys />);
-    await click(inCard("Ollama", "Set up Ollama"));
+    await click(button("Set up a key"));
+    await chooseProvider("ollama");
     expect(card("Ollama").querySelector('input[name="key"]')).toBeNull();
     const picker = card("Ollama").querySelector<HTMLSelectElement>('select[name="model"]')!;
     expect(picker.value).toBe("qwen3:4b");
@@ -531,7 +543,8 @@ describe("the Chat keys section", () => {
   test("Ollama: Another model id takes any model the player pulled", async () => {
     api();
     await render(<ChatKeys />);
-    await click(inCard("Ollama", "Set up Ollama"));
+    await click(button("Set up a key"));
+    await chooseProvider("ollama");
     const picker = card("Ollama").querySelector<HTMLSelectElement>('select[name="model"]')!;
     await act(async () => { picker.value = picker.options[picker.options.length - 1].value; picker.dispatchEvent(new Event("change", { bubbles: true })); });
     const model = card("Ollama").querySelector<HTMLInputElement>('input[name="modelText"]')!;
