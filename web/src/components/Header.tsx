@@ -16,7 +16,7 @@ type NavLink = { label: string; href: string };
 export type NavItem = { label: string; href: string; links?: undefined } | { label: string; href?: undefined; links: NavLink[] };
 
 /** The switches the layout passes in; each one adds the pages it turns on. */
-type NavSwitches = { guilds?: boolean; players?: boolean; profiles?: boolean; savedBuilds?: boolean; reviewedGuides?: boolean };
+type NavSwitches = { guilds?: boolean; players?: boolean; profiles?: boolean; savedBuilds?: boolean };
 
 // The catalogue's groups live in data/tools.ts so the home page lists the same tools.
 export { TOOL_GROUPS };
@@ -36,7 +36,7 @@ const MENU_MARKET_HREFS = ["/tools/auctions"];
  * own pages, and the lists kept in this browser). The phone menu shows the same menus as groups. Only existing pages
  * are linked; hidden tools are left out.
  */
-export function navItems({ guilds = false, players = false, savedBuilds = false, reviewedGuides = false }: NavSwitches = {}): NavItem[] {
+export function navItems({ guilds = false, players = false, savedBuilds = false }: NavSwitches = {}): NavItem[] {
   const groups = toolGroups(guilds);
   const catalogue = (title: ToolGroup) => groups.find((g) => g.title === title)?.links ?? [];
   const lookup = catalogue("Lookup");
@@ -70,12 +70,12 @@ export function navItems({ guilds = false, players = false, savedBuilds = false,
       ],
     },
     { label: "Tools", links: [...lookup.filter((link) => MENU_MARKET_HREFS.includes(link.href)), ...catalogue("Tools"), { label: "All tools", href: "/tools" }] },
-    // Guides lists the guides that exist today. The class guides list joins once a guide is reviewed (lib/guides.ts
-    // publishedGuides), so the menu never opens on an empty list.
+    // Guides opens on the guides hub (/guides lists the written guides and the class guides once reviewed), then the
+    // docs guides, the lore archive and the changes.
     {
       label: "Guides",
       links: [
-        ...(reviewedGuides ? [{ label: "All guides", href: "/guides" }] : []),
+        { label: "All guides", href: "/guides" },
         { label: "Addon directory guide", href: "/docs/guides/addon-directory" },
         { label: "Write a wiki page", href: "/docs/guides/wiki" },
         ...catalogue("Guides"),
@@ -107,7 +107,7 @@ function currentPlace(path: string): { label: string; href: string } | undefined
   // The guild pages under /guilds belong to Guilds, whose home is a section of /rankings.
   if (isCurrent(path, "/guilds")) path = "/rankings#guilds";
   let best: { label: string; href: string } | undefined;
-  for (const item of navItems({ guilds: true, players: true, profiles: true, savedBuilds: true, reviewedGuides: true })) {
+  for (const item of navItems({ guilds: true, players: true, profiles: true, savedBuilds: true })) {
     if (item.label !== "Database" && isCurrent(path, "/database")) continue;
     for (const href of item.links ? item.links.map((l) => l.href) : [item.href]) {
       if (isCurrent(path, href) && (!best || href.length > best.href.length)) best = { label: item.label, href };
@@ -179,17 +179,15 @@ function SearchIcon() {
  * never asks for the player's shell. With it, the menu fetches the player from /api/me/shell itself. Profile always lists
  * Settings. `guilds` is EVERLOOT_GUILDS or the armory: Community then links Guilds instead of the guild board.
  * `players` is EVERLOOT_PLAYER_PAGES or the armory: Community then starts with Players, the one character search.
- * `reviewedGuides` is true once kb/guides holds a reviewed guide: Guides then starts with the guides list.
  */
-export default function Header({ savedBuilds = false, profiles = false, accountSwitching = false, guilds = false, players = false, reviewedGuides = false }: {
+export default function Header({ savedBuilds = false, profiles = false, accountSwitching = false, guilds = false, players = false }: {
   savedBuilds?: boolean;
   profiles?: boolean;
   accountSwitching?: boolean;
   guilds?: boolean;
   players?: boolean;
-  reviewedGuides?: boolean;
 }) {
-  const items = navItems({ guilds, players, profiles, savedBuilds, reviewedGuides });
+  const items = navItems({ guilds, players, profiles, savedBuilds });
   const path = usePathname() ?? "/";
   const place = currentPlace(path);
   const current = place?.label;

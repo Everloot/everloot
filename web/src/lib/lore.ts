@@ -426,17 +426,32 @@ export async function facetValues(type: LoreType): Promise<Record<FacetKey, stri
  */
 export const START_HERE = ["481380", "360548", "353113", "19317", "397389", "144560", "490354", "201569"] as const;
 
-export interface LoreLink { extId: string; name: string; sentence: string }
+export interface LoreLink { extId: string; name: string }
 
-/** The first sentence of the first paragraph, past hatnotes and quotes set as lists; "" when there is none. */
+const sentenceSegmenter = new Intl.Segmenter("en", { granularity: "sentence" });
+
+/** A segment the segmenter ended on an abbreviation ("Dr.", "St.", "c.", "B.C.)"), not at a sentence end. */
+const ABBREVIATION_END = /\b(?:Dr|St|Mt|Lt|Mr|Mrs|Ms|Sgt|Capt|Gen|Col|Jr|Sr|c|ca|vs|etc|[A-Z])\.["\u201d\u2019')\]]*$/;
+
+/** The first sentence of the first paragraph, past hatnotes and quotes set as lists; "" when there is none or it is
+ *  cut short (an ellipsis anywhere in it). A segment ending on an abbreviation is joined with the next. */
 export function openingSentence(body: string): string {
   const first = renderBody(body).find((b) => b.type === "p");
-  return first ? firstSentence(first.text) : "";
+  if (!first) return "";
+  const text = first.text.replace(/\s+/g, " ").trim();
+  let sentence = "";
+  for (const { segment } of sentenceSegmenter.segment(text)) {
+    sentence += segment;
+    if (!ABBREVIATION_END.test(sentence.trim())) break;
+  }
+  sentence = sentence.trim();
+  if (/\.{3}|\u2026/.test(sentence)) return "";
+  return /[.!?]["\u201d\u2019')\]]*$/.test(sentence) ? sentence : "";
 }
 
 const START = new WeakMap<object, LoreLink[]>();
 
-/** The "Start here" pages this release has, in list order, each with its own opening sentence. */
+/** The "Start here" pages this release has, in list order. */
 export async function startHere(): Promise<LoreLink[] | Unavailable> {
   const release = await getRelease();
   if (!release) return UNAVAILABLE;
@@ -446,7 +461,7 @@ export async function startHere(): Promise<LoreLink[] | Unavailable> {
   for (const extId of START_HERE) {
     const page = await loreByExtId(extId);
     if (!page || page === UNAVAILABLE || page.body.includes("REDIRECT")) continue;
-    out.push({ extId: page.extId, name: page.name, sentence: openingSentence(page.body) });
+    out.push({ extId: page.extId, name: page.name });
   }
   START.set(release.db, out);
   return out;
