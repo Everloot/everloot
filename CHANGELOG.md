@@ -24,6 +24,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
 - Docs: `docs/PROCESS.md` describes how work enters the project, the gates that need the owner, and the weekly release slot; `docs/labels.md` maps every label; the feature form asks for the player job, evidence and the smallest usable version; `ROADMAP.md` matches what is live.
 - Site: item pages say which game build first carried an item (for items new since build 71091) and list what later builds changed about it.
+- Site: armory gear cards show Blizzard's item level, armor, stats, Equip lines and set.
 
 - Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
 - Site: recipe shopping plans show the auction break-even price for the chosen route and flag listed prices below it.
