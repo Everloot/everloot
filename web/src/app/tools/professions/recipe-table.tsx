@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import Badge, { UNCONFIRMED_TITLE } from "@/components/ui/Badge";
 import { CoinText } from "@/components/ui/Coins";
 import DataTable, { type Column } from "@/components/ui/DataTable";
