@@ -218,6 +218,7 @@ export default async function RealmItemPage(props: Props) {
         <div>
           <Disclosure summary="How are market values made?">
             <p>{MARKET_RULE}</p>
+            <p><Link href="/methodology#auctions" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">How auction prices are made</Link>, step by step.</p>
           </Disclosure>
           {browse && (
             <Disclosure summary="Single listings seen while browsing">
