@@ -25,7 +25,7 @@ export function generateMetadata(): Metadata {
   return {
     ...pageMetadata({
       title: GATHERING_GOLD_TITLE,
-      description: "Where WoW: Forever players gathered herbs, ore, leather and fish, the current auction prices on your realm, and what the auction house keeps from a sale.",
+      description: "Where WoW: Forever players gathered herbs, ore, leather and fish, current herb prices on your auction house, and what the auction house keeps from a sale.",
       path: GATHERING_GOLD_HREF,
     }),
     robots: { index: GATHERING_GOLD_REVIEW !== null, follow: true },
@@ -45,7 +45,7 @@ export default async function GatheringForGold() {
 
       <section className="mt-8 space-y-3" aria-labelledby="where">
         <SectionHeading id="where">Where to gather</SectionHeading>
-        <p>Each gathering page lists the zones where 3 installs reported gathering, the materials from those spots, the lowest skill seen there and the trainers players opened. Enter your skill on the page to see zones where someone at or below it gathered.</p>
+        <p>Each gathering page lists the zones where 3 installs reported gathering, the materials from there, and the trainers whose window 3 installs opened. For Skinning, a zone is where 3 installs killed a creature that players skinned. Herbalism, Mining and Skinning also show the lowest skill seen in a zone: enter your skill on the page to see zones where someone at or below it gathered. Fishing reports carry no skill.</p>
         <ul className="list-disc space-y-1 pl-5">
           {professions.map((p) => <li key={p.slug}><Link href={`${professionHref(p.slug)}/gathering`} className={LINK} prefetch={false}>{p.name} gathering</Link></li>)}
         </ul>
@@ -53,9 +53,9 @@ export default async function GatheringForGold() {
 
       <section className="mt-8 space-y-3" aria-labelledby="prices">
         <SectionHeading id="prices">What herbs sell for on your auction house</SectionHeading>
-        <p>Each auction house of a realm is its own market, so choose the faction you sell on. The prices load from Everloot&apos;s current listing estimates when you choose. A herb with too few listed units shows no market value, only its lowest buyout.</p>
+        <p>Each auction house of a realm is its own market, so choose the faction you sell on. The prices load from Everloot&apos;s current listing estimates when you choose. A herb with no day of more than 5 units listed in the last 14 days shows no market value, only its lowest buyout.</p>
         <HerbPrices herbs={herbs} />
-        <p>For ore, leather and fish, open the material from its gathering page: the item page shows its current price on each house.</p>
+        <p>For ore, leather and fish, open the material from its gathering page: the item page lists its price on each house that has public prices.</p>
       </section>
 
       <section className="mt-8 space-y-3" aria-labelledby="cut">
@@ -67,8 +67,8 @@ export default async function GatheringForGold() {
         <SectionHeading id="unknown">What we do not know yet</SectionHeading>
         <ul className="list-disc space-y-2 pl-5">
           <li>Gold per hour. Everloot does not record how long a farming route takes or how many nodes you pass.</li>
-          <li>Respawn times for herb and ore spots, and the chance of a skill-up at a given skill.</li>
-          <li>How fast an item sells. Units listed is what was up for sale at the last scans, not what sold.</li>
+          <li>Respawn times for herb and ore spots, and the chance of a skill-up at a given skill. Uploads record neither.</li>
+          <li>How fast an item sells. Units listed is what was up for sale on the newest scan day, not what sold.</li>
         </ul>
         <Link href="/guides" className="inline-block underline">Back to Guides</Link>
       </section>
