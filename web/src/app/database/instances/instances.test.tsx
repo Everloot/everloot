@@ -43,6 +43,7 @@ vi.mock("@/lib/item-view", async (importOriginal) => {
   return { ...real, loadListNames: async () => (listNames.value as Awaited<ReturnType<typeof real.loadListNames>> | null) ?? real.loadListNames() };
 });
 
+import { instanceFactsFromRecords } from "@kb/instances";
 import InstancesPage from "./page";
 import InstancePage, { generateMetadata as instanceMetadata } from "./[instance]/page";
 
@@ -51,7 +52,7 @@ const panel = (html: string, id: string) => html.split(`data-tab-panel="${id}"`)
 const text = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 /** The cells of the list row that links to `href`, in column order. */
 const cells = (html: string, href: string) => {
-  const row = html.split("<tr").find((r) => r.includes(`href="${href}"`)) ?? "";
+  const row = html.split("<tr").slice(1).find((r) => r.includes(`href="${href}"`)) ?? "";
   return [...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((m) => text(m[1]!).replace(/^\||\|$/g, ""));
 };
 
@@ -63,6 +64,23 @@ test("the finder combines level, zone and type and carries them through sorting 
   expect(html).toMatch(/href="\/database\/instances\?[^" ]*level=16-20[^" ]*zone=1436-westfall[^" ]*type=dungeon[^" ]*sort=name[^" ]*per=25"/);
   for (const [key, value] of [["level", "16-20"], ["zone", "1436-westfall"], ["type", "dungeon"], ["per", "25"]]) {
     expect(html).toContain(`<input type="hidden" name="${key}" value="${value}"/>`);
+  }
+});
+
+test("the raids opening on December 9 sit above the list: Onyxia's Lair linked, the two without pages named", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00Z"));
+  try {
+    const html = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) }));
+    const group = html.split("data-raids-opening")[1]!.split("</section>")[0]!;
+    expect(text(group)).toContain("Raids opening December 9");
+    expect(group).toContain('href="/database/instances/249-onyxia-s-lair"');
+    for (const name of ["The Barrow Deeps", "Hyjal Summit"]) expect(text(group)).toContain(`${name} |pages arrive with the raid build`);
+    expect(group).toMatch(/href="\/changes\/[^"]*30552119[^"]*"/);
+    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
+    expect(text(renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) })))).toContain("Raids that opened December 9");
+  } finally {
+    vi.useRealTimers();
   }
 });
 
@@ -82,7 +100,8 @@ test("the list has a Level column and starts with the lowest level; a range the 
   // A sortable header carries the arrow of the order the list is in.
   const headers = [...html.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((m) => text(m[1]!).replace(/[|▲▼]/g, ""));
   expect(headers).toEqual(expect.arrayContaining(["Name", "Type", "Level", "Entered from"]));
-  const rows = [...html.matchAll(/href="\/database\/instances\/(\d+)-[a-z0-9-]*"/g)].map((m) => Number(m[1]));
+  // The table only: the raids group above it links Onyxia's Lair first.
+  const rows = [...html.slice(html.indexOf("<table")).matchAll(/href="\/database\/instances\/(\d+)-[a-z0-9-]*"/g)].map((m) => Number(m[1]));
   expect(rows[0]).toBe(389); // Ragefire Chasm, level 13 in the files
   expect(rows.indexOf(389)).toBeLessThan(rows.indexOf(409)); // Molten Core, level 60
   expect(rows.indexOf(409)).toBeLessThan(rows.indexOf(249)); // Onyxia's Lair: the files give no level, so it is last, with the others like it
@@ -241,6 +260,26 @@ test("an instance's page lists each boss's loot: the creature's own loot table, 
     // Six windows, all six holding the item, from 3 installs.
     expect(text(row)).toContain("|6|6|100.0% (61.0%–100.0%) · few windows|confirmed by 3 players|");
     expect(text(loot)).toContain("Data as of 2026-11-05.");
+  } finally {
+    state.seen = { unreachable: true };
+    state.loot = new Map();
+  }
+});
+
+test("a boss tied to its creature by loot timing lists that creature's loot, as one whose rows list it does", async () => {
+  // SYNTHETIC: the encounter rows list no creature; on one night three installs looted 11517, Oggleflint's listed
+  // creature, 30 to 90 s after their kills.
+  const facts = instanceFactsFromRecords(["2026-11-04T20:00:00Z"].flatMap((night) => INSTALLS.flatMap((installId, i) => [
+    { kind: "encounter", installId, capturedAt: night, encounterId: 2732, name: "Oggleflint", instanceMapId: 389, success: true },
+    { kind: "loot", installId, capturedAt: new Date(Date.parse(night) + (30 + i * 30) * 1000).toISOString(), sourceNpcId: 11517, lootType: "kill", sourceEvidence: "loot-api", items: [{ itemId: 14149, count: 1 }] },
+  ])));
+  expect(facts.timingTies).toEqual([{ instanceMapId: 389, encounterId: 2732, npcId: 11517, installs: 3 }]);
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: facts };
+  state.loot = looted(11517, INSTALLS, 2);
+  try {
+    const loot = await lootOf("389-ragefire-chasm");
+    expect(loot).toContain('href="/database/npcs/11517"');
+    expect(loot).toContain('href="/database/items/14149"');
   } finally {
     state.seen = { unreachable: true };
     state.loot = new Map();

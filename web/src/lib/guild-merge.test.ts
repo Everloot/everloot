@@ -4,7 +4,7 @@ import { createMemoryArmoryStore, type ArmoryStore, type MemoryArmoryStore } fro
 import { playerStore } from "./player-store";
 import type { GuildSummary } from "@kb/guilds";
 
-const holder = vi.hoisted(() => ({ store: null as ArmoryStore | null }));
+const holder = vi.hoisted(() => ({ store: null as ArmoryStore | null, corpusReads: 0 }));
 vi.mock("./armory-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("./armory-store")>()), armoryStore: () => holder.store }));
 /** The addon's side of the guild search: what loadGuildSearch and loadRealmPage answer. */
 const addon = vi.hoisted(() => ({ results: [] as GuildSummary[], unreachable: false, realm: null as GuildSummary[] | null }));
@@ -12,6 +12,11 @@ vi.mock("./guilds", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./guilds")>()),
   loadGuildSearch: async (prefix: string) => ({ results: addon.results.filter((g) => g.guildName.toLowerCase().startsWith(prefix.split(" ")[0]!)), unreachable: addon.unreachable, partial: false, dataAsOf: null }),
   loadRealmPage: async () => (addon.realm === null ? null : { realm: "CAMWOW US1 Realm 3 PvE", guilds: addon.realm, capped: false, dataAsOf: null }),
+}));
+vi.mock("./guild-ladder-store", () => ({ loadStoredGuildLadder: async () => null }));
+vi.mock("./upload-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./upload-store")>()),
+  uploadStore: { loadCorpus: async () => { holder.corpusReads += 1; return { uploads: 0, records: [], dataAsOf: "2026-11-10T00:00:00.000Z" }; } },
 }));
 
 const held = globalThis as typeof globalThis & { __everlootPlayers?: unknown };
@@ -77,6 +82,21 @@ describe("the armory guild an addon guild is", () => {
     expect(await armoryGuildOf("CAMWOW US1 Realm 3 PvE", "Fatal")).toBeNull();
     holder.store = { ...mem, guild: async () => { throw new Error("down"); } } as ArmoryStore;
     expect(await armoryGuildOf("CAMWOW US1 Realm 3 PvE", "Frères de Sang")).toBeNull();
+  });
+
+  test("the addon's side of an armory guild reads the guild data once for the search and the page", async () => {
+    vi.stubEnv("EVERLOOT_GUILDS", "1");
+    vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+    await playerStore().upsert([{ name: "Korgash", realm: "CAMWOW US1 Realm 3 PvE", race: "Orc", class: "WARRIOR", level: 60, guild: "Fatal", seen: "2026-11-09" }]);
+    // The search is the addon mock above; the guild data and the page are the real loaders.
+    addon.results = [summary("CAMWOW US1 Realm 3 PvE", "Fatal")];
+    const hidden = vi.spyOn(playerStore(), "hiddenGuilds");
+    holder.corpusReads = 0;
+    const { addonGuildOf } = await import("./guild-merge");
+    const found = await addonGuildOf(armoryGuild({ region: "us", slug: "fatal", name: "Fatal", rulesetId: 2, ruleset: "Normal" }));
+    expect(found?.members.map((m) => m.name)).toEqual(["Korgash"]);
+    expect(holder.corpusReads).toBe(1);
+    expect(hidden).toHaveBeenCalledOnce();
   });
 
   test("an addon guild row is the armory guild when its key matches", async () => {

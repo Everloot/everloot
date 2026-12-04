@@ -205,6 +205,7 @@ export async function loadGuildData(): Promise<GuildData> {
     rolled = memo;
   }
   const asOf = dataAsOf ? new Date(dataAsOf) : new Date();
+  // Read after the rollup is chosen, so a hide made while it loaded still applies.
   const [hidden, hiddenPlayers] = await Promise.all([hiddenGuildsForIntake(), hiddenPlayersOrNull()]);
   if (hidden === null) return UNREAD;
   const members = agreedKills(rolled.rows, asOf, rolled.instances).filter((k) => !hidden.has(hiddenKey(k)));
@@ -228,10 +229,11 @@ const seenFromHits = (hits: readonly GuildHit[]): Seen =>
 /**
  * Guilds whose name starts with `prefix`: the directory built from kills and officer boards, merged with the
  * players table's search (which knows guilds only members were seen in). Hidden guilds are already out of both.
- * `partial` says the players table could not be read, so the answer lacks its guilds and members-seen counts.
+ * `partial` says the players table could not be read, so the answer lacks its guilds and members-seen counts. A caller
+ * that already holds this request's GuildData passes it as `loaded`, so the ladder and hide lists are read once.
  */
-export async function loadGuildSearch(prefix: string): Promise<{ results: GuildSummary[]; unreachable: boolean; partial: boolean; dataAsOf: string | null }> {
-  const data = await loadGuildData();
+export async function loadGuildSearch(prefix: string, loaded?: GuildData): Promise<{ results: GuildSummary[]; unreachable: boolean; partial: boolean; dataAsOf: string | null }> {
+  const data = loaded ?? await loadGuildData();
   // Without a readable hide list nothing is listed, not even the players table's guilds.
   if (data.unreachable) return { results: [], unreachable: true, partial: false, dataAsOf: null };
   let hits: GuildHit[] = [];
@@ -403,9 +405,18 @@ export function ladderHref(q: LadderQuery): string {
   return s ? `${GUILDS_PATH}?${s}` : GUILDS_PATH;
 }
 
-/** How many characters were seen in each of these guilds, from the players table; null without the pages. */
+/**
+ * How many characters were seen in each of these guilds, from the players table; empty without the pages. One read
+ * for the page's rows; before 20261203150000_guilds_find_fast.sql is applied, one read per guild as before.
+ */
 async function membersSeen(guilds: readonly { realm: string; guildName: string }[]): Promise<Map<string, number>> {
-  if (!playerPagesOn()) return new Map();
+  if (!playerPagesOn() || !guilds.length) return new Map();
+  try {
+    const counts = await playerStore().guildMemberCounts(guilds.map((g) => ({ realm: g.realm, guild: g.guildName })));
+    return new Map(guilds.map((g, i) => [guildKey(g.realm, g.guildName), counts[i]!] as const).filter(([, n]) => Number.isFinite(n)));
+  } catch (err) {
+    if (!missingFunction(err)) return new Map();
+  }
   const counts = await Promise.all(guilds.map(async (g) => {
     try { return [guildKey(g.realm, g.guildName), (await playerStore().guildMembers(g.realm, g.guildName)).length] as const; } catch { return null; }
   }));

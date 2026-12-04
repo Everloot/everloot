@@ -129,13 +129,25 @@ export async function loadGuildDirectory(d: GuildDirectoryQuery, hidden: Readonl
       let extra: { minRead?: number; scanned?: { rows: number; complete: boolean } } = page.minRead === undefined ? {} : { minRead: page.minRead };
       if (scan && minRead !== undefined && page.minRead === undefined) {
         // The database cannot apply the minimum yet: read the order from the top in batches and keep the guilds that
-        // qualify, until this page and one guild past it are found or the list ends.
+        // qualify, until this page and one guild past it are found or the list ends. The first batch is read alone
+        // (often enough); when it is not, the batches its total says exist are asked for together, so at most two
+        // round trips, not five in a row, and no read past the end of the list. They are still taken in order.
+        const ask = (call: number) => store.guildDirectory({ ...filter, limit: MIN_READ_SCAN_BATCH, offset: call * MIN_READ_SCAN_BATCH });
+        const batches: ReturnType<typeof ask>[] = [ask(0)];
         const kept: ArmoryGuildRow[] = [];
         let read = 0;
         let complete = false;
+        let firstTotal = 0;
         for (let call = 0; call < MIN_READ_SCAN_CALLS && kept.length <= offset + GUILD_DIRECTORY_PAGE; call++) {
-          const batch = await store.guildDirectory({ ...filter, limit: MIN_READ_SCAN_BATCH, offset: read });
+          if (call === 1) {
+            const calls = Math.min(MIN_READ_SCAN_CALLS, Math.ceil(firstTotal / MIN_READ_SCAN_BATCH));
+            for (let more = 1; more < calls; more++) batches.push(ask(more));
+            // A batch past where the loop stops is never awaited; its failure must not surface as an unhandled rejection.
+            for (const b of batches) b.catch(() => {});
+          }
+          const batch = await batches[call];
           if (!batch) break;
+          if (call === 0) firstTotal = batch.total;
           read += batch.rows.length;
           kept.push(...shown(batch.rows).filter((r) => r.membersRead >= minRead));
           if (batch.rows.length < MIN_READ_SCAN_BATCH || read >= batch.total) { complete = true; break; }

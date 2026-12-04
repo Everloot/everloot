@@ -174,7 +174,14 @@ treasure the minimap showed is at its own position, as the game's vignette API g
 rare, an `object_sighting` for a treasure), so it can make a pin. An NPC pin needs three installs on the same
 map; a treasure's, three installs within one cluster, as below; a dungeon entrance players zoned in from,
 three installs on the same map, and it confirms the entrance the game files place rather than adding a
-second one. A boss is listed for an instance once three installs report its encounter there. Instance,
+second one. A boss is listed for an instance once three installs report its encounter there. A creature three installs' encounter rows
+list for the boss always comes first. When no row lists one (Forever's encounter end names no creature), an install's
+kill votes for a creature only when the creature is on the encounter's candidate list (`kb/curated/boss-creatures.json`,
+kept in the repository with a source for each entry) and the first loot window with items on a listed creature, inside
+the instance (no map or position), opens within two minutes of that install's own kill. Three installs voting for the
+same creature tie it, and the boss's loot shows. Nothing is tied while any install's rows list a creature for the
+encounter (that report is pending its three installs), when the creature is agreed for another boss, or when the
+window's closest kill is shared by two encounters. The list is a mapping used to check reports, not published data. Instance,
 encounter and object names arrive in the player's client language, so each is shown only when three
 installs report the same one; an object's spawn point needs three installs within one cluster (positions closer than 1 on the
 0 to 100 map scale), and a place seen by one or two installs is only counted, never drawn. An object's
@@ -827,6 +834,17 @@ stays out, because we never decrypt. Description and tooltip text is not part of
 The spell and zone pages show their own lines from these entries (decided 2026-11-26): the same
 values, labelled the same way, and only from live builds and items not marked as spoilers.
 
+*Items in the build changes.* *Proposed 2026-11-27 in the pull request that adds them (the maintainer review).*
+The build watch also records, per build, the ids of the items added to or removed from the `Item` and `ItemSparse`
+tables and, for each changed item, the names of the parts of its site record that changed (name, quality, item level,
+required level, binding, class or slot, stat kinds, weapon, sell price, other tooltip lines, icon). Its comparison
+baseline, `web/src/data/game-data/item-digests.json`, holds a 4-hex-digit hash per part of each item, never a value or
+text. The entries carry ids and part names only, so the item values stay in private storage as the client layer rule
+says. An item page shows "Added in build" and its changes only when it may show the item's tooltip (3 installs or the
+item name rule), only from live builds and sections not marked as spoilers, and never "Added in" for an item already
+present in the first build compared, since the files do not say when it arrived. When the item tables skip a different
+number of encrypted blocks than the build before, nothing is listed for that build: an old item could read as new.
+
 **Blizzard's own posts.** The "what changed" page at `/changes` lists posts by Blizzard staff on
 the WoW forum and by the official World of Warcraft account on Bluesky, and the game builds
 Blizzard's version service reports.
@@ -1076,7 +1094,7 @@ data, not game data and not an observation.
 ## Comments
 
 *Decided 2026-11-25 by Carlos.* Where the site offers them (off until `EVERLOOT_COMMENTS=1`), a signed-in player
-can comment at the bottom of an item, quest, NPC, spell, zone or instance page. A comment is the player's own words,
+can comment at the bottom of an item, quest, NPC, spell, zone, instance or boss page. A comment is the player's own words,
 not game data and not an observation.
 
 - **Who can post.** Any signed-in Everloot account with a profile handle. A comment names its author by the handle
@@ -1104,7 +1122,7 @@ not game data and not an observation.
 ## Screenshots
 
 *Decided 2026-11-25 by Carlos.* Where the site offers them (off until `EVERLOOT_SCREENSHOTS=1`), a signed-in player can
-upload screenshots for an item, quest, NPC, spell, zone or instance page, in a gallery above the comments. A screenshot
+upload screenshots for an item, quest, NPC, spell, zone, instance or boss page, in a gallery above the comments. A screenshot
 is the player's own picture of the game, not game data and not an observation.
 
 - **Who can upload.** Any signed-in Everloot account with a profile handle. The gallery credits the handle the
@@ -1319,6 +1337,12 @@ These pages are separate from the addon sightings and the linked-character gear 
   a 404 or a hide). An API or MCP answer carries it in its own field with its own notice. It never enters the
   CC BY-SA dataset, the public corpus, open-data snapshots or bulk exports. Pages that show it carry no ads.
 - **Play history.** Each armory character's lifetime statistics (Blizzard's `achievements/statistics`: quests, kills, deaths, fish, flight paths, dungeons and the like) are read and stored with the rest of its row, under every rule in this section. Six of them rank characters on the armory boards. A linked character's page shows them only while its owner turns on Play history (`show_history`, off by default); the owner's lifetime totals page is visible to that account alone.
+- **Gear tooltips.** Amended 27 November 2026 by the maintainer: Blizzard's equipment answer, read already, also
+  carries each equipped item's tooltip lines (binding, slot and kind, armor, weapon damage and speed, stats, Equip
+  lines, and the item set with its pieces, the pieces worn and its bonuses). These are kept with the item in the
+  character's row, in Blizzard's words, under every rule in this section. Armory pages draw them as the gear's hover
+  card, labelled "From Blizzard's API"; database pages never read them, and no download, export or API answer
+  carries them. A read that brings no tooltip lines keeps the game files' card.
 - **Search.** Amended 23 November 2026 (#1271): the site search and its type-ahead list armory characters and
   guilds by name, with what their own pages already show (level, class, faction, region, ruleset, roster size), and
   link to those credited pages. No new field is read or published; hidden characters and guilds are left out. The

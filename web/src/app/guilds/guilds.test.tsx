@@ -562,3 +562,38 @@ test("an addon guild page redirects to the armory guild only when no addon guild
   expect(await guildPage("camwow-us1-realm-3-pve", "ember")).toContain("Not read from Blizzard yet");
   expect(await guildPage("camwow-us1-realm-5-pve", "ember")).toContain("Not read from Blizzard yet");
 });
+
+// #1756's read-once and batched-count checks, re-homed from the /guilds hub (now a redirect) onto the loaders.
+test("a search reads the guild data once per request when the caller passes it", async () => {
+  on();
+  const hidden = vi.spyOn(holder.store!, "hiddenGuilds");
+  const { loadGuildData, loadGuildSearch } = await import("@/lib/guilds");
+  const data = await loadGuildData();
+  const found = await loadGuildSearch("nig", data);
+  expect(found.results.map((g) => g.guildName)).toEqual(["Night Watch"]);
+  expect(holder.reads).toBe(1);
+  expect(hidden).toHaveBeenCalledOnce();
+});
+
+test("the ladder counts members seen for its page in one read, and one read per guild before the migration", async () => {
+  on();
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  const counts = vi.spyOn(holder.store!, "guildMemberCounts");
+  const members = vi.spyOn(holder.store!, "guildMembers");
+  const { loadGuildData, loadLadder } = await import("@/lib/guilds");
+  const data = await loadGuildData();
+  const seen = async () => (await loadLadder(data, {})).rows.find((r) => r.guildName === "Night Watch")?.membersSeen;
+  // Night Watch has two characters seen.
+  expect(await seen()).toBe(2);
+  expect(counts).toHaveBeenCalledOnce();
+  expect(members).not.toHaveBeenCalled();
+  const { PlayerStoreError } = await import("@/lib/player-store");
+  counts.mockClear().mockRejectedValue(new PlayerStoreError(404, "PGRST202"));
+  expect(await seen()).toBe(2);
+  expect(members).toHaveBeenCalled();
+  // Any other failure leaves the counts out, as a failed read did before.
+  members.mockClear();
+  counts.mockRejectedValue(new PlayerStoreError(500, null));
+  expect(await seen()).toBeNull();
+  expect(members).not.toHaveBeenCalled();
+});

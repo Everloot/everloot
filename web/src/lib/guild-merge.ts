@@ -2,7 +2,7 @@ import type { RulesetSlug } from "../data/realms";
 import { ARMORY_RULESETS, armoryGuildPath, armoryOn, isArmoryRegion, type ArmoryRegion } from "./armory";
 import { armoryGuildHidden, guildSlugOf, isDisbandedGuild } from "./armory-guilds";
 import { armoryStore, type ArmoryGuild, type ArmoryGuildHit } from "./armory-store";
-import { guildPath, guildSearchPrefix, guildSegment, guildsOn, hiddenOnRealm, loadGuildPage, loadGuildSearch, loadRealmPage, type GuildPageData } from "./guilds";
+import { guildPath, guildSearchPrefix, guildSegment, guildsOn, hiddenOnRealm, loadGuildData, loadGuildPage, loadGuildSearch, loadRealmPage, type GuildData, type GuildPageData } from "./guilds";
 import type { GuildSummary } from "@kb/guilds";
 import { armoryMatch, joinGuilds, nameStartsWith, onlyRealm, type JoinedGuild } from "@kb/guild-identity";
 import { linkRealmKey } from "./character-links";
@@ -90,10 +90,10 @@ export function addonGuildHidden(hidden: ReadonlySet<string>, realm: string, gui
 }
 
 /** The addon guilds that match an armory guild, hidden ones already out; null when the addon's data cannot be read. */
-async function addonMatches(guild: Pick<ArmoryGuild, "name" | "region" | "slug" | "rulesetId">): Promise<GuildSummary[] | null> {
+async function addonMatches(guild: Pick<ArmoryGuild, "name" | "region" | "slug" | "rulesetId">, loaded?: GuildData): Promise<GuildSummary[] | null> {
   const prefix = guildSearchPrefix(guild.name);
   if (!prefix) return [];
-  const found = await loadGuildSearch(prefix.toLowerCase());
+  const found = await loadGuildSearch(prefix.toLowerCase(), loaded);
   return found.unreachable ? null : found.results.filter((g) => sameGuild(g, guild));
 }
 
@@ -135,10 +135,12 @@ export async function armoryGuildOf(realm: string, guildName: string): Promise<A
 export async function addonGuildOf(guild: ArmoryGuild): Promise<GuildPageData | null> {
   if (!guildsOn()) return null;
   try {
-    const matches = await addonMatches(guild);
+    // One read of the ladder and hide lists for both steps.
+    const data = await loadGuildData();
+    const matches = await addonMatches(guild, data);
     if (!matches?.length || onlyRealm(matches) === null) return null;
     const match = matches[0]!;
-    const loaded = await loadGuildPage(guildSegment(match.realm), guildSegment(match.guildName));
+    const loaded = await loadGuildPage(guildSegment(match.realm), guildSegment(match.guildName), data);
     return loaded === "unreachable" ? null : loaded;
   } catch {
     return null;

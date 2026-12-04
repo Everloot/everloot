@@ -182,7 +182,8 @@ export function buildTimeline(posts: unknown[], builds: unknown[]): ChangeEntry[
       ...(p.postNumber !== undefined ? { postNumber: p.postNumber, startedThread: p.startedThread } : {}),
     });
   }
-  const fromBuilds: ChangeEntry[] = [];
+  // Two products can serve one game the same version (wow_classic_beta repeated wowf's 71091): one build, the first sighting.
+  const fromBuilds = new Map<string, ChangeEntry>();
   for (const raw of builds) {
     if (!isRecord(raw)) continue;
     const game = typeof raw.product === "string" ? PRODUCT_GAME[raw.product] : undefined;
@@ -190,12 +191,14 @@ export function buildTimeline(posts: unknown[], builds: unknown[]): ChangeEntry[
     const version = clampText(raw.version, 40);
     const key = clampText(raw.key, 200);
     if (!game || !at || !version || !key) continue;
-    fromBuilds.push({
+    const seen = fromBuilds.get(`${game}:${version}`);
+    if (seen && seen.at <= at) continue;
+    fromBuilds.set(`${game}:${version}`, {
       id: `build:${key}`, type: "build", game, at,
       title: `${GAME_LABEL[game]} build ${version}`, url: null, version, diffUrl: safeHttpUrl(raw.diffUrl),
     });
   }
-  return [...fromPosts, ...fromBuilds].sort(newestFirst);
+  return [...fromPosts, ...fromBuilds.values()].sort(newestFirst);
 }
 
 const DAY_MONTH = /\b(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December)\b/g;

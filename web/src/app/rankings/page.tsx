@@ -8,14 +8,14 @@ import { guildNamePrefix } from "@kb/guild-identity";
 import { findGuilds } from "@/lib/guild-merge";
 import { guildIndexingOn, guildSegment, guildsOn, loadGuildRealms, loadRealmPage, raidsOpen } from "@/lib/guilds";
 import { realmSlugOf, type GuildRealm } from "@/lib/player-store";
-import { leaderboardMetric, leaderboardRegion, loadLeaderboards } from "@/lib/leaderboards";
+import { leaderboardRegion, loadLeaderboards } from "@/lib/leaderboards";
 import {
   COLLECTING_LINE, RANKINGS, hubIndexable, hubMetrics, itemListJsonLd, loadRankingWeeks, rankingPath, rankingView, topMovers, weeklyCharacters,
 } from "@/lib/rankings";
 import { pageMetadata } from "@/lib/seo";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import GuildSection, { type GuildSearchView } from "./guild-section";
-import { BestOfClass, CharacterBoards, GuildBoards, RegionTabs } from "./leaderboards";
+import { BestOfClass, BoardCards, GuildBoards, RegionTabs } from "./leaderboards";
 import { HowItCounts, MetricTiles, Movers, ONE_WEEK_LINE, RankCard, RankingRail, StackedWeeks, StartState, WeeklyTotals } from "./parts";
 
 export const dynamic = "force-dynamic";
@@ -77,10 +77,9 @@ async function loadGuildSearchView(search: Search | undefined): Promise<{ view: 
 export default async function RankingsHub(props: { searchParams?: Promise<Search> }) {
   const search = await props.searchParams;
   const region = leaderboardRegion(first(search?.region));
-  const metric = leaderboardMetric(first(search?.metric));
   const guildsShown = guildsOn() || armoryOn();
   const [{ weeks, unreachable, dataAsOf }, boards, guildSearch] = await Promise.all([
-    loadRankingWeeks(), loadLeaderboards(region, metric), guildsShown ? loadGuildSearchView(search) : null,
+    loadRankingWeeks(), loadLeaderboards(region), guildsShown ? loadGuildSearchView(search) : null,
   ]);
   const views = RANKINGS.map((def) => rankingView(def, weeks));
   // The hero stacks the class shares: the first ranking, every class with a number in the newest week.
@@ -104,9 +103,9 @@ export default async function RankingsHub(props: { searchParams?: Promise<Search
             </form>
           </div>
           <RankingRail row />
-          {boards.characters !== null && <RegionTabs region={region} metric={metric} />}
+          {boards.characters !== null && <RegionTabs region={region} />}
+          {boards.characters !== null && <BoardCards boards={boards.characters} region={region} />}
           {boards.characters !== null && <BestOfClass rows={boards.bestOfClass} />}
-          {boards.characters !== null && <CharacterBoards board={boards.characters} region={region} />}
           {guildSearch && (
             <GuildSection search={guildSearch.view} realms={guildSearch.realms} laddersOpen={raidsOpen()}
               boards={<GuildBoards gear={boards.guildGear} progression={boards.progression} />} />
