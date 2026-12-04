@@ -1,6 +1,6 @@
 name: Feature idea
 description: Something Everloot could do.
-labels: ["idea"]
+labels: ["idea", "needs-triage"]
 body:
   - type: textarea
     id: idea
@@ -10,7 +10,49 @@ body:
     validations:
       required: true
   - type: textarea
+    id: job
+    attributes:
+      label: Player job
+      description: One sentence in this shape.
+      placeholder: When I ___, I want to ___ so I can ___.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and acceptance
+      description: Link a report, screenshot or reproduction if you have one. What would show that it works?
+  - type: textarea
     id: data
     attributes:
       label: Where the data would come from
-      description: Optional. Everloot only publishes what players observe, open sources and facts we write ourselves.
+      description: Optional. None, or the source, whether players consent to it, where it is stored and what players will see. Everloot only publishes what players observe, open sources and facts we write ourselves.
+  - type: dropdown
+    id: decision
+    attributes:
+      label: Owner decision needed?
+      description: Does this need a maintainer to choose something first, such as what data to keep or how a feature should behave?
+      options:
+        - "No"
+        - "Yes"
+        - Unsure
+  - type: textarea
+    id: decision-question
+    attributes:
+      label: The question and your proposed default
+      description: If yes or unsure, ask one question and say what you would choose if nobody answers.
+  - type: dropdown
+    id: appetite
+    attributes:
+      label: Appetite
+      description: How much work is it worth? S is half a day or less, M two days or less, L a week or less.
+      options:
+        - S
+        - M
+        - L
+        - Unsure
+  - type: textarea
+    id: smallest
+    attributes:
+      label: Smallest usable version
+      description: The least we could build that a player would still use.
