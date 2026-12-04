@@ -20,6 +20,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: Armory progression shows illustrated dungeon and raid cards with boss checklists and recorded kill dates.
 - Site: Armory profiles show official character renders, dungeon and raid progress, dated leaderboard movement, and Completionist tracking for quests, reputations, achievements, collections, and Onyxia attunement.
 - Site: Chat puts the composer first, Settings offers clearer recovery, character profiles surface shortcuts, and Completionist separates public catalog counts from character progress. Header search and tooltips work better with the keyboard and on narrow screens.
+- Docs: `docs/PROCESS.md` describes how work enters the project, the gates that need the owner, and the weekly release slot; `docs/labels.md` maps every label; the feature form asks for the player job, evidence and the smallest usable version; `ROADMAP.md` matches what is live.
 
 - Site: a linked character’s Professions section opens a leveling route with its Armory skill, trained cap, and reputation. The route uses owned materials and shows the requirements for gated patterns.
 - Site: recipe shopping plans show the auction break-even price for the chosen route and flag listed prices below it.
@@ -650,6 +651,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - MCP: Price answers identify their auction house, with an unknown faction when only the realm is recorded.
 - Site: the loot observations table sorts frequency by its 95% Wilson lower bound while still showing the observed share.
 - Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
+- Site: /changes lists a WoW: Forever build once when the beta product serves a version WoW: Forever already had, and "Latest build" stays on the newest version instead of the repeat.
 - Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
 
 ### Changed
