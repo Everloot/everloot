@@ -339,6 +339,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: Rankings opens on every character board as a card with its top three, and each board pages its top 100 with rank badges, shared ranks for ties, and class-coloured names.
 
 ### Changed
+- Site: the header's Tools menu holds the Auction House and the planners (raid, talents, professions, Legacy perks); Bag upgrades and Disenchanting are linked from the Auction House page and the Enchanting reference instead, and the dungeon and raid list moved from Guides to Database.
 
 - Site: signed-in visitors, and anyone Cloudflare cleared after a challenge, now read the shared CDN copy of the public database, census, map, changes, search and brief tool pages instead of rendering each page again; auction report pages share the same copy, auction URLs drop query parameters no page reads, repeated market-price requests share one key, and `/api/items` answers repeats from the CDN for five minutes.
 - Site: profession plans update as you change skill, remember your Auction House, and put the recipe catalog and market analysis on a separate Reference view.

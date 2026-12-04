@@ -185,6 +185,9 @@ test("current prices, the community report and AH Ledger deals are discoverable 
   expect(tools).toContain('href="/blizzard-auctions"');
   expect(tools).toContain('href="/tools/auctions/report"');
   expect(tools).toContain('href="#market-deals"');
+  // The two market tools that left the header's Tools menu are one click from here.
+  expect(tools).toContain('href="/tools/bags"');
+  expect(tools).toContain('href="/tools/disenchanting"');
 });
 
 test("a CAMWOW realm page names the realm as its heading does in the table caption, the trail and the metadata", async () => {

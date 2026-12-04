@@ -314,6 +314,8 @@ export async function browseView({ slug, search }: { slug: string | null; search
             <Link href="/tools/auctions/report" className="btn">Community market report</Link>
             <a href="#market-deals" className="btn">AH Ledger deals</a>
             <a href="/tools/auctions/activity" className="btn">Auction House activity</a>
+            <Link href="/tools/bags" className="btn">Bag upgrades</Link>
+            <Link href="/tools/disenchanting" className="btn">Disenchanting</Link>
           </nav>
         )}
         <ScansPaused state={state} now={now} className="mb-3" />

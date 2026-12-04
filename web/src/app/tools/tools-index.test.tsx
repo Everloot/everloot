@@ -27,7 +27,7 @@ test("/tools lists every tool the header offers, under the header's group names,
   const { default: ToolsPage } = await import("./page");
   const html = renderToStaticMarkup(await ToolsPage());
   const headings = [...html.matchAll(/<h2 [^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-  expect(headings).toEqual(["Lookup", "Tools", "Guides", "Profile"]);
+  expect(headings).toEqual(["Lookup", "Tools", "Profile"]);
   expect(hrefs(html)).toEqual(TOOL_GROUPS.flatMap((g) => g.links.map((l) => l.href)));
   for (const href of ["/tools/auctions", "/tools/bags", "/tools/disenchanting", "/tools/guild-board", "/tools/raid", "/tools/talents", "/tools/professions", "/tools/legacy", "/tools/gold-ledger", "/tools/builds", "/tools/alts"]) {
     expect(hrefs(html), href).toContain(href);
@@ -40,8 +40,9 @@ test("/tools lists every tool the header offers, under the header's group names,
       expect(section(group.title), link.href).toContain(TOOL_LINES[link.href].replaceAll("'", "&#x27;"));
     }
   }
-  expect(TOOL_GROUPS.find((g) => g.title === "Tools")!.links.map((l) => l.label)).toEqual(["Raid builder", "Talent calculator"]);
-  expect(TOOL_GROUPS.find((g) => g.title === "Guides")!.links.map((l) => l.label)).toContain("Profession guides");
+  expect(TOOL_GROUPS.find((g) => g.title === "Tools")!.links.map((l) => l.label)).toEqual(["Raid builder", "Talent calculator", "Profession guides", "Legacy perks"]);
+  // The catalogue's Guides group is empty today (the guides are pages, not catalogue tools), so /tools shows no Guides heading.
+  expect(TOOL_GROUPS.find((g) => g.title === "Guides")!.links).toEqual([]);
 });
 
 test("/tools leaves out the tools hidden until polished, and the top bar's own items (Database, Chat)", async () => {
