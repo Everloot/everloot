@@ -256,11 +256,12 @@ function titledDay(title: string, at: string): string | null {
   return new Date(named).toISOString().slice(0, 10);
 }
 
-type DatedEntry = Pick<ChangeEntry, "at" | "title" | "type" | "source" | "startedThread" | "excerpt">;
+type DatedEntry = Pick<ChangeEntry, "at" | "title" | "type" | "source" | "startedThread" | "excerpt"> & { game?: ChangeEntry["game"] };
 
-/** A rolling hotfix opener can be rewritten. Its new day must agree in the title and the opening date in the body. */
+/** A rolling Forever hotfix opener can be rewritten. Its new day must agree in the title and the opening date in the
+ *  body. Classic threads keep their posting day: their openers were retitled months later and would move. */
 function rewrittenHotfixDay(e: DatedEntry): string | null {
-  if (e.source !== "forum" || e.type !== "hotfix" || !e.startedThread) return null;
+  if (e.source !== "forum" || e.type !== "hotfix" || !e.startedThread || e.game !== "forever") return null;
   const lead = LEADING_DATE.exec(e.excerpt ?? "");
   if (!lead) return null;
   const day = `${lead[3]}-${String(MONTH_NUMBER.get(lead[1].toLowerCase())).padStart(2, "0")}-${lead[2].padStart(2, "0")}`;

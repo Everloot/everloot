@@ -486,6 +486,13 @@ test("the rewritten hotfix opener and its same-day reply show once, on the day o
     expect(html).toMatch(/data-change-day="2026-12-03"[\s\S]*?<time dateTime="2026-12-03"[^>]*>Dec 3, 2026<\/time>[\s\S]*?us-31171534/);
   }
   expect(days(await page({ show: "hotfixes", days: "30" }))).toEqual(["2026-12-03", "2026-11-06"]);
+  // The feed folds the same way: the rewritten opener is not fed beside the reply carrying the same update.
+  const xml = await (await GET()).text();
+  expect(xml.match(/a temporary buff persist after death/g)).toHaveLength(1);
+  // A Classic opener of the same shape keeps its posting day.
+  const { postDay } = await import("@/lib/changes");
+  const classic = buildTimeline([{ ...topic, id: "forum:classic", game: "classic", postNumber: 1, postedAt: "2026-11-06T02:34:10.279Z", excerpt }], []);
+  expect(postDay(classic[0]!)).toBe("2026-11-06");
   timeline.entries = timeline.entries.filter(({ id }) => id === "forum:30774771");
   expect(days(await page({ show: "hotfixes", days: "7" }))).toEqual(["2026-12-03"]);
 });
