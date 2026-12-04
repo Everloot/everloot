@@ -81,6 +81,7 @@ begin
     where i.indrelid = 'public.blizzard_auction_prices'::regclass
       and i.indexrelid = to_regclass('public.blizzard_auction_prices_house_snapshot')
       and i.indisvalid
+      and i.indisready
       and pg_get_indexdef(i.indexrelid) like '% USING btree (region, house_id, kind, snapshot_at)%'
   ) then raise exception 'house browse index missing'; end if;
   if to_regclass('public.blizzard_auction_prices_snapshot') is not null then
