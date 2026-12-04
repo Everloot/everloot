@@ -16,7 +16,7 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
 
-import ChangesPage from "./page";
+import ChangesPage, { generateMetadata } from "./page";
 import ChangeList from "./change-list";
 import { GET } from "./feed.xml/route";
 
@@ -86,6 +86,9 @@ test("a compact title and a sidebar with the latest build, recent hotfix count a
   expect(html).toContain("Blue posts, hotfixes and new game builds, newest first.");
   expect(html).toContain("Latest build: WoW: Forever 1.60.1.70460, first seen by Everloot on Oct 17, 2026.");
   expect(html).toMatch(/<aside data-change-rail[\s\S]*?Hotfix entries in the last 7 days<\/dt><dd[^>]*><span[^>]*>1<\/span><\/dd>/);
+  expect(html.indexOf("data-change-rail")).toBeLessThan(html.indexOf("data-change-feed"));
+  expect(html.match(/Latest build: WoW: Forever/g)).toHaveLength(1);
+  expect(await page({ show: "hotfixes" })).toMatch(/data-filter-sheet-panel[^>]*>[\s\S]*?<div class="w-full lg:hidden"><div data-active-filters/);
   expect(await page({ show: "posts" })).toMatch(/Hotfix entries in the last 7 days<\/dt><dd[^>]*><span[^>]*>1<\/span><\/dd>/);
   expect(html).toMatch(/<a href="\/database\/recent"[^>]*>New public facts<\/a>/);
   expect(html).toMatch(/<a href="\/changes\/feed.xml"[^>]*>RSS<\/a>/);
@@ -241,6 +244,10 @@ test("sorting is a menu of links above the feed, and a malformed sort or page is
   await expect(page({ sort: "nope" })).rejects.toThrow("NEXT_NOT_FOUND");
   await expect(page({ page: "0" })).rejects.toThrow("NEXT_NOT_FOUND");
   await expect(page({ page: "2" })).rejects.toThrow("NEXT_NOT_FOUND");
+  for (const params of [{ sort: "bogus" }, { page: "0" }, { page: "2" }]) {
+    expect(await generateMetadata({ searchParams: Promise.resolve(params) })).toMatchObject({ title: "Page not found" });
+  }
+  expect(await generateMetadata({ searchParams: Promise.resolve({}) })).toMatchObject({ title: "WoW Forever Patch Notes and Blizzard Posts" });
 });
 test("more than a page of entries pages at 50 with a numbered pager", async () => {
   timeline.entries = Array.from({ length: 120 }, (_, i) => ({ ...entries[1], id: `forum:p${i}`, title: `Post ${i}`, at: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString() }));
@@ -450,6 +457,44 @@ test("November 11 and 12: twins on both forums are one card, and two posts under
   expect(html).toMatch(/data-change-day="2026-11-11"[\s\S]*?<time dateTime="2026-11-11"[^>]*>Nov 11, 2026<\/time>[\s\S]*?Auction House changes/);
   expect(html).toMatch(/<time dateTime="2026-11-12"[^>]*>Nov 12, 2026<\/time>/);
   expect(html.match(/data-change-row/g)).toHaveLength(2);
+  for (const [label, params] of [["Hotfixes", { show: "hotfixes" }], ["EU forum", { region: "eu" }]] as const) {
+    expect(html).toMatch(new RegExp(`>${label}</span><span[^>]*>2</span>`));
+    expect(rows(await page(params))).toBe(2);
+  }
+});
+
+test("the rewritten hotfix opener and its same-day reply show once, on the day of the update", async () => {
+  const { buildTimeline } = await import("@/lib/changes");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-04T01:00:00Z"));
+  const title = "WoW: Forever Hotfixes - December 3, 2026";
+  const excerpt = "December 3, 2026: Fixed a bug that let a temporary buff persist after death.";
+  const topic = { title, source: "forum", region: "us", topicId: 2403040, game: "forever", kind: "hotfix", author: "Kaivax" };
+  timeline.entries = buildTimeline([
+    { ...topic, id: "forum:30774771", postNumber: 1, postedAt: "2026-11-06T02:34:10.279Z", editedAt: "2026-12-04T00:06:00Z", excerpt },
+    { ...topic, id: "forum:31171534", postNumber: 18, postedAt: "2026-12-04T00:06:30.650Z", excerpt },
+    { ...topic, id: "forum:older", postNumber: 4, postedAt: "2026-11-06T20:12:28Z", excerpt: "November 6, 2026: Fixed something else." },
+    { ...topic, id: "forum:midnight", postNumber: 2, postedAt: "2026-11-04T02:00:00Z", excerpt: "November 3, 2026: An older update." },
+  ], []);
+  const days = (html: string) => [...html.matchAll(/data-change-day="([^"]+)"/g)].map((match) => match[1]);
+  for (const sort of ["date", "-date"]) {
+    const html = await page({ show: "hotfixes", sort });
+    const expectedDays = ["2026-11-03", "2026-11-06", "2026-12-03"];
+    expect(days(html)).toEqual(sort === "date" ? expectedDays : expectedDays.reverse());
+    expect(cards(html).filter((card) => card.includes(title))).toHaveLength(1);
+    expect(html.match(/a temporary buff persist after death/g)).toHaveLength(1);
+    expect(html).toMatch(/data-change-day="2026-12-03"[\s\S]*?<time dateTime="2026-12-03"[^>]*>Dec 3, 2026<\/time>[\s\S]*?us-31171534/);
+  }
+  expect(days(await page({ show: "hotfixes", days: "30" }))).toEqual(["2026-12-03", "2026-11-06"]);
+  // The feed folds the same way: the rewritten opener is not fed beside the reply carrying the same update.
+  const xml = await (await GET()).text();
+  expect(xml.match(/a temporary buff persist after death/g)).toHaveLength(1);
+  // A Classic opener of the same shape keeps its posting day.
+  const { postDay } = await import("@/lib/changes");
+  const classic = buildTimeline([{ ...topic, id: "forum:classic", game: "classic", postNumber: 1, postedAt: "2026-11-06T02:34:10.279Z", excerpt }], []);
+  expect(postDay(classic[0]!)).toBe("2026-11-06");
+  timeline.entries = timeline.entries.filter(({ id }) => id === "forum:30774771");
+  expect(days(await page({ show: "hotfixes", days: "7" }))).toEqual(["2026-12-03"]);
 });
 
 test("November 10: the PvP update titled 'November 10' in the US and '11 November' in the EU is one card", async () => {

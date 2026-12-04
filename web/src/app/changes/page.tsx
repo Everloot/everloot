@@ -12,11 +12,16 @@ import { changesJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import { mentionIndex, siteSpellNames } from "@/lib/spell-mentions";
 import { listHref, listQuery, NoMatches, PER_PAGE, sortParam, type ListQuery, type Search } from "../database/list-parts";
+import { metadata as notFoundMetadata } from "../not-found";
 import ChangeFeed from "./change-feed";
 
-export const metadata: Metadata = {
-  ...pageMetadata({ title: "WoW Forever Patch Notes and Blizzard Posts", description: "New WoW: Forever builds, hotfixes and Blizzard blue posts, newest first. Each post has a page linking the original; builds are dated as Everloot first saw them.", path: "/changes", image: "/changes/opengraph-image" }),
-};
+type Props = { searchParams: Promise<Search> };
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const q = changesQuery((await searchParams) ?? {});
+  if (!q || (q.page > 1 && q.page > pageCount(foldTitleDay(matchingEntries(await loadTimeline(), q)).length))) return notFoundMetadata;
+  return pageMetadata({ title: "WoW Forever Patch Notes and Blizzard Posts", description: "New WoW: Forever builds, hotfixes and Blizzard blue posts, newest first. Each post has a page linking the original; builds are dated as Everloot first saw them.", path: "/changes", image: "/changes/opengraph-image" });
+}
 
 const TITLE = "Changes";
 const LEAD = "Blue posts, hotfixes and new game builds, newest first.";
@@ -73,35 +78,47 @@ const SOURCE_LABEL = (e: ChangeEntry) => e.type === "build" ? "" : e.source === 
 /** The announcement and its regional copies, for the filters that look inside them. */
 const copiesOf = (e: ChangeEntry) => [e, ...(e.copies ?? [])];
 
-export default async function ChangesPage({ searchParams }: { searchParams: Promise<Search> }) {
+const pageCount = (count: number) => Math.max(1, Math.ceil(count / PER_PAGE));
+const utcCutoff = (now: number, days: number) => new Date(now - days * DAY_MS).toISOString().slice(0, 10);
+
+function matchingEntries(entries: ChangeEntry[], q: ChangesQuery, now = Date.now()) {
+  const text = q.q?.toLowerCase();
+  const since = q.days ? utcCutoff(now, q.days) : undefined;
+  return filterTimeline(entries, q.show, q.game === "all" ? undefined : q.game).filter((e) =>
+    (!text || copiesOf(e).some((c) => [c.title, c.excerpt, c.summary, c.author, c.category, c.version].some((s) => s?.toLowerCase().includes(text))))
+    && (!q.region || (e.source === "forum" && forumRegions(e).includes(q.region)))
+    && (!q.author || copiesOf(e).some((c) => c.author === q.author))
+    && (!since || postDay(e) >= since));
+}
+
+export default async function ChangesPage({ searchParams }: Props) {
   const q = changesQuery((await searchParams) ?? {});
   if (!q) notFound();
   const all = await loadTimeline();
   const scope = filterTimeline(all, "all", q.game === "all" ? undefined : q.game);
-  const text = q.q?.toLowerCase();
   const now = Date.now();
-  const since = q.days ? new Date(now - q.days * DAY_MS).toISOString() : undefined;
-  const weekAgo = new Date(now - 7 * DAY_MS).toISOString();
-  const today = new Date(now).toISOString();
-  const recentHotfixes = filterTimeline(scope, "hotfixes").filter((e) => e.at >= weekAgo && e.at <= today).length;
-  const matched = filterTimeline(scope, q.show).filter((e) =>
-    (!text || copiesOf(e).some((c) => [c.title, c.excerpt, c.summary, c.author, c.category, c.version].some((s) => s?.toLowerCase().includes(text))))
-    && (!q.region || (e.source === "forum" && forumRegions(e).includes(q.region)))
-    && (!q.author || copiesOf(e).some((c) => c.author === q.author))
-    && (!since || e.at >= since));
+  const weekAgo = utcCutoff(now, 7);
+  const today = utcCutoff(now, 0);
+  const recentHotfixes = foldTitleDay(filterTimeline(scope, "hotfixes").filter((e) => {
+    const day = postDay(e);
+    return day >= weekAgo && day <= today;
+  })).length;
+  const matched = matchingEntries(scope, q, now);
   const sort = q.sort ?? DEFAULT_SORT;
   const key = (e: ChangeEntry) => sort.key === "type" ? TYPE_LABEL[e.type] : sort.key === "title" ? e.title.toLowerCase()
     : sort.key === "author" ? e.author?.toLowerCase() ?? null : sort.key === "source" ? SOURCE_LABEL(e) || null : `${postDay(e)} ${e.at}`;
   const dir = sort.desc ? -1 : 1;
   // Empty keys last either way; ties newest first. Dates go by the day a card shows (postDay), then posting time.
-  const rows = [...matched].sort((a, b) => {
+  const compare = (a: ChangeEntry, b: ChangeEntry) => {
     const ka = key(a), kb = key(b);
     const c = ka === kb ? 0 : ka === null ? 1 : kb === null ? -1 : ka.localeCompare(kb) * dir;
     return c || newestFirst(a, b);
-  });
+  };
   // One card per title and day: the replies Blizzard posts in a thread that day all carry its title.
-  const folded = foldTitleDay(rows);
-  const pages = Math.max(1, Math.ceil(folded.length / PER_PAGE));
+  const folded = foldTitleDay(matched.sort(compare));
+  // A rewritten opener can fold into its reply, which has a different posting time.
+  folded.sort((a, b) => compare(a.entry, b.entry));
+  const pages = pageCount(folded.length);
   if (q.page > pages) notFound();
   const shown = folded.slice((q.page - 1) * PER_PAGE, q.page * PER_PAGE);
   const here = (over: Partial<ChangesQuery>) => href({ ...q, page: 1, ...over });
@@ -114,7 +131,7 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
 
   const sortOptions: [string, Sort, boolean][] = [["Newest first", "date", true], ["Oldest first", "date", false], ["Type", "type", false], ["Title", "title", false], ["Author", "author", false], ["Where", "source", false]];
 
-  const count = (f: (e: ChangeEntry) => boolean) => scope.filter(f).length;
+  const count = (over: Partial<ChangesQuery>) => foldTitleDay(matchingEntries(scope, { ...q, ...over }, now)).length;
   // An announcement counts once for each person who posted a copy of it.
   const authors = [...scope.reduce((m, e) => {
     for (const a of new Set(copiesOf(e).map((c) => c.author))) if (a) m.set(a, (m.get(a) ?? 0) + 1);
@@ -125,7 +142,7 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
     {
       type: "menu", key: "show", label: "Type",
       options: CHANGE_FILTERS.map((f) => ({
-        label: TYPE_FILTER_LABEL[f], href: here({ show: f }), on: q.show === f, ...(f === "all" ? { reset: true } : { count: filterTimeline(scope, f).length }),
+        label: TYPE_FILTER_LABEL[f], href: here({ show: f }), on: q.show === f, ...(f === "all" ? { reset: true } : { count: count({ show: f }) }),
       })),
     },
     {
@@ -135,7 +152,7 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
     {
       type: "menu", key: "region", label: "Region",
       options: [{ label: "Any region", href: here({ region: undefined }), on: !q.region, reset: true }, ...(Object.keys(REGIONS) as Region[]).map((r) => ({
-        label: REGIONS[r], href: here({ region: r }), on: q.region === r, count: count((e) => e.source === "forum" && forumRegions(e).includes(r)),
+        label: REGIONS[r], href: here({ region: r }), on: q.region === r, count: count({ region: r }),
       }))],
     },
     {
@@ -174,6 +191,21 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
   const empty = active(q) > 0
     ? <NoMatches noun="entries" chips={[]} clearHref="/changes" />
     : <p data-empty-state className="py-4 text-cell text-fg-2">Nothing recorded yet. New entries appear after the next check.</p>;
+  const activeFilters = chips.length > 0 && (
+    <div data-active-filters className="border-t border-line pt-2 lg:pt-3">
+      <SectionHeading size="data">Active filters</SectionHeading>
+      <ul className="flex flex-wrap gap-2">
+        {chips.map((chip) => (
+          <li key={chip.href} className="min-w-0">
+            <Link href={chip.href} className="inline-flex max-w-full items-center gap-1 rounded-full border border-edge px-2 py-1 text-cell-2 text-fg-2 hover:border-fg-2 hover:text-fg">
+              <span className="[overflow-wrap:anywhere]">{chip.label}</span>
+              <span aria-hidden="true">×</span><span className="sr-only">(remove)</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 
   return (
     <Container width="data">
@@ -191,34 +223,24 @@ export default async function ChangesPage({ searchParams }: { searchParams: Prom
           controls={controls}
           active={active(q)}
           clearHref="/changes"
-        />
-        <div className="mt-2 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <aside data-change-rail aria-label="Changes summary" className="order-last min-w-0 lg:order-none lg:col-start-2 lg:row-start-1">
-            <Card padding="sm">
-              <p className="text-cell text-fg">{latestBuildLine(all)}</p>
-              <div className="mt-2 [&>dl]:columns-1">
-                <Facts layout="list" items={[{ label: "Hotfix entries in the last 7 days", value: <span className="font-mono">{recentHotfixes}</span>, numeric: true }]} />
+        >
+          {activeFilters && <div className="w-full lg:hidden">{activeFilters}</div>}
+        </FilterBar>
+        <div className="mt-2 grid gap-3 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-6">
+          <aside data-change-rail aria-label="Changes summary" className="min-w-0 lg:col-start-2 lg:row-start-1">
+            <Card padding="none" className="p-2 lg:p-4">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 lg:block">
+                <p className="text-meta text-fg lg:text-cell">{latestBuildLine(all)}</p>
+                <div className="[&>dl]:columns-1 max-lg:[&_dt]:shrink max-lg:[&_dl>div]:border-0 lg:mt-2">
+                  <Facts layout="list" items={[{ label: "Hotfix entries in the last 7 days", value: <span className="font-mono">{recentHotfixes}</span>, numeric: true }]} />
+                </div>
               </div>
-              <nav aria-label="More updates" className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-meta">
+              <nav aria-label="More updates" className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-meta lg:mt-3">
                 <a href="/changes/feed.xml" className={LINK}>RSS</a>
                 <Link href="/news" className={LINK}>Everloot news</Link>
                 <Link href="/database/recent" className={LINK}>New public facts</Link>
               </nav>
-              {chips.length > 0 && (
-                <div data-active-filters className="mt-3 border-t border-line pt-3">
-                  <SectionHeading size="data">Active filters</SectionHeading>
-                  <ul className="flex flex-wrap gap-2">
-                    {chips.map((chip) => (
-                      <li key={chip.href} className="min-w-0">
-                        <Link href={chip.href} className="inline-flex max-w-full items-center gap-1 rounded-full border border-edge px-2 py-1 text-cell-2 text-fg-2 hover:border-fg-2 hover:text-fg">
-                          <span className="[overflow-wrap:anywhere]">{chip.label}</span>
-                          <span aria-hidden="true">×</span><span className="sr-only">(remove)</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              {activeFilters && <div className="mt-3 hidden lg:block">{activeFilters}</div>}
             </Card>
           </aside>
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">

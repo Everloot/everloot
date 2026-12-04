@@ -6,8 +6,8 @@ import { useEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode 
  * The root of a FilterBar. The dropdowns are native <details>, which open and close without JavaScript; this adds
  * what a <details> lacks and the header menus have: Escape closes the dropdown you are in and returns focus to its
  * button, a press outside closes the open ones, and focus leaving a dropdown (Tab past its last choice) closes it,
- * so an open list never covers what focus moved to. The phone's outer "Filters" sheet is not a dropdown
- * (no `data-filter`), so neither touches it.
+ * so an open list never covers what focus moved to. Escape also closes the phone's outer "Filters" sheet
+ * and focuses its checkbox when there is no open dropdown at the focused element.
  */
 export default function FilterMenus({ label, className, children }: { label: string; className: string; children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -28,10 +28,19 @@ export default function FilterMenus({ label, className, children }: { label: str
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
     const menu = (event.target as Element).closest<HTMLDetailsElement>("details[data-filter]");
-    if (!menu?.open) return;
+    if (menu?.open) {
+      event.stopPropagation();
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+      return;
+    }
+    const sheet = bar.current?.querySelector<HTMLInputElement>("input[data-filter-sheet]:checked");
+    if (!sheet || getComputedStyle(sheet).display === "none") return;
+    event.preventDefault();
     event.stopPropagation();
-    menu.open = false;
-    menu.querySelector("summary")?.focus();
+    for (const dropdown of bar.current?.querySelectorAll<HTMLDetailsElement>("details[data-filter][open]") ?? []) dropdown.open = false;
+    sheet.checked = false;
+    sheet.focus();
   };
   return (
     <div ref={bar} role="group" aria-label={label} data-filter-bar className={className} onKeyDown={onKeyDown} onBlur={onBlur}>
