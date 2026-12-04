@@ -579,6 +579,36 @@ end
 
 E.ItemActivityLines = historyLines
 
+--- The lowest buyout among price lines, picked as the compact tooltip picks it (the newest of the shared minimum and
+--- your own scan), and its source word from the label ("scan", "sample", "shared"), or nil.
+local function lowestOf(lines)
+  local low
+  for _, line in ipairs(lines) do
+    if line.buyout and (not low or line.buyout.day >= low.day) then low = line.buyout end
+  end
+  if low then return low.value, low.label:match("%((.-)%)") or "AH" end
+end
+
+--- The lowest buyout the tooltip's price lines show for an item on an auction market, and its source word, or nil.
+function E.LowestNow(realm, itemId)
+  return lowestOf((priceLines(realm, itemId)))
+end
+
+--- One line comparing what the player paid with the lowest buyout now: "You paid X · lowest now Y (scan)". Only for
+--- an item the gold ledger has an auction purchase of (item and count named), on this realm; the paid figure is the
+--- ledger's average per unit over its window. Nil without a purchase or without a current lowest price.
+local function paidVsNowLine(itemId, lines)
+  local L = E.Ledger
+  local name = L and L.ItemHistory and itemName(itemId)
+  local h = name and L.ItemHistory(E.CurrentRealm(), name)
+  if not h or h.purchases == 0 or not h.averagePaid then return nil end
+  local low, word = lowestOf(lines)
+  if not low then return nil end
+  local left = "You paid " .. E.Coins(h.averagePaid) .. " · lowest now (" .. word .. ")"
+  return { text = "You paid " .. E.Coins(h.averagePaid) .. " · lowest now " .. E.Coins(low) .. " (" .. word .. ")",
+    r = OWN[1], g = OWN[2], b = OWN[3], left = left, right = coinIcons(low) }
+end
+
 --- The tooltip: price lines, then the player's own history, then drop lines, then the source lines. Once the Desktop
 --- App's file is in the game and its prices have been checked, what is missing is said in one muted line; without the
 --- file a tooltip carries no Everloot line it has no value for. Each of the three parts can be switched off on the
@@ -616,8 +646,10 @@ local function addLines(tooltip, itemId)
     EverlootDB.priceFileHint = true
     print("Everloot: community prices in item tooltips come from the Everloot Desktop App (everloot.app/addon), which writes them into the game; until then tooltips show only your own auction scans. /everloot price [item] says what Everloot has for an item.")
   end
+  local paidNow = E.TooltipShows("tooltipPaidNow")
   local lines, entry
   if market then lines, entry = priceLines(realm, itemId, atMerchant) else lines, entry = {}, communityFor(realm) end
+  local quoted = market and lines
   if mode == "compact" then
     local compact, low = {}, nil
     for _, line in ipairs(lines) do
@@ -641,7 +673,7 @@ local function addLines(tooltip, itemId)
         lines[#lines + 1] = { text = summary, r = META[1], g = META[2], b = META[3] }
       end
     end
-    history, sources = false, false
+    history, sources, paidNow = false, false, false
   end
   local priced = #lines
   if atMerchant then
@@ -651,6 +683,9 @@ local function addLines(tooltip, itemId)
   end
   if history then
     for _, line in ipairs(historyLines(E.CurrentRealm(), itemId)) do lines[#lines + 1] = line end
+  end
+  if paidNow then
+    lines[#lines + 1] = paidVsNowLine(itemId, quoted or priceLines(realm, itemId))
   end
   if E.Disenchant and E.TooltipShows("tooltipDisenchant") then
     for _, line in ipairs(E.Disenchant.Lines(realm, itemId, mode == "compact")) do lines[#lines + 1] = line end

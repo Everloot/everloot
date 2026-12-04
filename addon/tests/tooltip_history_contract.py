@@ -286,4 +286,54 @@ local main = hover(2589)
 local _, headers = main:gsub('crest:14:14', '')
 assert(headers == 1, 'one Everloot header per hover; got ' .. headers)
 """)
+# Paid against lowest now: one line for an item the ledger shows bought at the auction house, comparing the average
+# paid with the lowest buyout the price lines show (the newest of the shared minimum and your scan) and its source.
+lua.execute("""
+local E, L, O = Everloot, Everloot.Ledger, Everloot.Options
+clock = NOW
+local me = E.CharacterKey()
+local rows = {}
+for _, row in ipairs(O.ROWS) do rows[row.key] = row end
+local row = rows.tooltipPaidNow
+assert(row and row.field and row.live and row.group == 'tooltips' and not row.defaultOff and not row.command, 'a live tooltip switch, on by default')
+assert(O.IsOn(row) and E.TooltipShows('tooltipPaidNow') and row.text:find('Records nothing', 1, true))
+assert(O.SETUP.everything.fields.tooltipPaidNow == true, 'Everything turns it on')
+
+-- No purchase of the item: no line.
+EverlootDB.ledger = { events = {}, sales = { { at = NOW - DAY, key = me, itemName = 'Linen Cloth', count = 2, total = 400, unit = 200, status = 'paid' } }, daily = {} }
+assert(not hover(2589):find('You paid', 1, true), 'a sale alone says nothing about what was paid')
+
+-- Two purchases, 6 units for 600 copper: 1s each. Your scan says 1s 20c now.
+EverlootDB.ledger.events = {
+  { at = NOW - 2 * DAY, key = me, category = 'auction_spend', copper = 400, itemName = 'Linen Cloth', count = 4 },
+  { at = NOW - DAY, key = me, category = 'auction_spend', copper = 200, itemName = 'Linen Cloth', count = 2 },
+}
+L.revision = L.revision + 1
+local text, tip = hover(2589)
+local want = 'You paid ' .. E.Coins(100) .. ' · lowest now (scan)'
+local found
+for _, r in ipairs(tip.rows) do if r[1] == want then found = r[2] end end
+assert(found == E.PriceCoinIcons(120), 'paid against the scan low, in two columns: ' .. text)
+assert(text:find('Your average paid', 1, true) < text:find('You paid', 1, true), 'after the history lines')
+local value, word = E.LowestNow(E.CurrentAuctionMarket(), 2589)
+assert(value == 120 and word == 'scan', 'the same low the tooltip shows')
+
+-- Prices off still compares, history off still compares: the switch is its own.
+O.Set(rows.tooltipMarket, false); O.Set(rows.tooltipHistory, false)
+text = hover(2589)
+assert(text:find('You paid', 1, true) and not text:find('Your scan', 1, true) and not text:find('Your average paid', 1, true), text)
+O.Set(rows.tooltipMarket, true); O.Set(rows.tooltipHistory, true)
+
+-- Its own switch hides it at once.
+O.Set(row, false)
+text = hover(2589)
+assert(not text:find('You paid', 1, true) and text:find('Your average paid', 1, true), 'off hides only this line: ' .. text)
+O.Set(row, true)
+
+-- No current low for the item: no line, never a zero.
+table.insert(EverlootDB.ledger.events, { at = NOW - DAY, key = me, category = 'auction_spend', copper = 900, itemName = 'Silk Cloth', count = 3 })
+L.revision = L.revision + 1
+text = hover(4306)
+assert(text:find('Your average paid', 1, true) and not text:find('You paid', 1, true), 'nothing to compare with says nothing: ' .. text)
+""")
 print("tooltip history contract: PASS")
