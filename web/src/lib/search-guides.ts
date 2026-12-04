@@ -1,5 +1,6 @@
 import { ONYXIA_ROUTES, onyxiaAttunementHref, onyxiaAttunementQuestion } from "./onyxia-attunement";
-import { cookingTrainingQuestion } from "./cooking-training";
+import { cookingTrainingQuestion, DIRGE } from "@kb/cooking-training";
+import { ARTISAN_COOKING } from "@kb/cooking-training-file";
 
 interface GuideLink { label: string; href: string; note: string }
 
@@ -15,7 +16,7 @@ export function searchGuide(query: string): GuideLink | undefined {
     return {
       label: `${artisan ? "Artisan " : ""}Cooking training${faction ? ` · ${faction}` : ""}`,
       href,
-      note: artisan ? "Raise the Cooking cap from 225 to 300. Complete Clamlette Surprise with Dirge Quikcleave in Gadgetzan."
+      note: artisan && ARTISAN_COOKING ? `Raise the Cooking cap from ${ARTISAN_COOKING.cap} to ${ARTISAN_COOKING.nextCap}. Complete ${DIRGE.questName} with ${DIRGE.name} in Gadgetzan.`
         : faction ? `Where to train Cooking and which steps ${faction} players need.` : "Requirements, trainers and quest steps for Alliance and Horde.",
     };
   }

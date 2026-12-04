@@ -7,8 +7,7 @@ import { chatWorkspaceOn } from "@/lib/chat/workspace";
 import { profilesOn } from "@/lib/profiles";
 import { savedBuildsOn } from "@/lib/saved-builds";
 import { absoluteUrl, pageMetadata } from "@/lib/seo";
-import { artisanCooking } from "@/lib/cooking-training";
-import { professionRankStops, PROFESSION_TRAINER_SOURCE_URL } from "@/lib/profession-guide-data";
+import { ARTISAN_COOKING } from "@kb/cooking-training-file";
 
 const TITLE = "Ask Everloot";
 const description = "Ask about WoW: Forever for free with sources from Everloot. Connect your own AI provider in Chat if you prefer. No key is needed to get started.";
@@ -24,13 +23,12 @@ const allowed = (url: string | undefined) => (url && /^https:\/\/assets\.everloo
 export default async function ChatPage() {
   const icons = classAndProfessionIcons(await loadSiteAssets());
   const warrior = allowed(icons.classes.find((c) => c.key === "warrior")?.icon);
-  const cooking = artisanCooking(professionRankStops(185));
   return (
     <>
       <JsonLd data={{ "@context": "https://schema.org", "@type": "WebPage", name: "Ask Everloot", url: absoluteUrl("/chat") }} />
       <h1 className="sr-only">{TITLE}</h1>
       <ChatClient savedBuilds={savedBuildsOn()} profiles={profilesOn()} workspace={chatWorkspaceOn()} freeChat={freeChatNames()} icons={{ warrior }}
-        cooking={cooking ? { ...cooking, source: PROFESSION_TRAINER_SOURCE_URL } : undefined} />
+        cooking={ARTISAN_COOKING ?? undefined} />
     </>
   );
 }

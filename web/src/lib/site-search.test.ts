@@ -33,6 +33,7 @@ test("an empty query finds nothing", async () => {
 test.each([
   ["Master Cooking training", "#training", "Artisan Cooking training"],
   ["where do I train Master Cooking as Horde?", "#training-horde", "Artisan Cooking training · Horde"],
+  ["Where do I train Master Cooking in WoW Forever as Horde? I'm at 225 Cooking.", "#training-horde", "Artisan Cooking training · Horde"],
   ["Alliance cooking trainer", "#training-alliance", "Cooking training · Alliance"],
   ["Artisan Cooking 225/300", "#training", "Artisan Cooking training"],
   ["cooking 225–300", "#training", "Artisan Cooking training"],

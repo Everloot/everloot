@@ -9,7 +9,7 @@ import { changesReply } from "@/lib/chat/changes";
 import { buildConversation } from "@/lib/chat/build-questions";
 import { attunementReply } from "@/lib/chat/attunement";
 import { cookingReply } from "@/lib/chat/cooking";
-import type { CookingTrainingData } from "@/lib/cooking-training";
+import type { CookingTrainingData } from "@kb/cooking-training";
 import { ITEM_FOUND, itemQuery, resolveItem, type ItemRef } from "@/lib/chat/items";
 import { handOver, takeHandoff } from "@/lib/chat/handoff";
 import { chatProvider } from "@/lib/chat/providers";

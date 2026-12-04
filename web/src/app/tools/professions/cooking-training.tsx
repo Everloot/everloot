@@ -1,7 +1,7 @@
 import Link from "@/components/Link";
 import { Card, SectionHeading } from "@/components/ui";
 import { mapHref } from "@/lib/map-view";
-import { artisanCooking, COOKING_INGREDIENTS, DIRGE_POSITION } from "@/lib/cooking-training";
+import { artisanCooking, COOKING_INGREDIENTS, DIRGE } from "@kb/cooking-training";
 import { PROFESSION_TRAINER_SOURCE_URL, type ProfessionRankStop } from "@/lib/profession-guide-data";
 import ProfessionItemLink from "./item-link";
 
@@ -13,7 +13,7 @@ export default function CookingTraining({ rankStops }: { rankStops: readonly Pro
   const book = expert?.source;
   if (!artisan || !expert?.nextCap || book?.kind !== "book" || book.itemId !== 16072) return null;
   const { quest } = artisan;
-  const dirgeMap = mapHref(DIRGE_POSITION);
+  const dirgeMap = mapHref(DIRGE.position);
 
   return (
     <section aria-labelledby="training">
@@ -28,14 +28,14 @@ export default function CookingTraining({ rankStops }: { rankStops: readonly Pro
           <div className="space-y-3 p-4 sm:p-6">
             <p className="max-w-prose text-fg">
               At level {quest.minimumLevel} and {artisan.cap} Cooking, complete{" "}
-              <Link href="/database/quests/6610" className={relation}>Clamlette Surprise</Link> to raise your cap to {artisan.nextCap}.
+              <Link href={`/database/quests/${DIRGE.questId}`} className={relation}>{DIRGE.questName}</Link> to raise your cap to {artisan.nextCap}.
             </p>
             <p className="text-sm text-fg-2">
               Both factions turn in the quest to{" "}
-              <Link href="/database/npcs/8125" className={relation}>Dirge Quikcleave</Link> at the Gadgetzan inn in Tanaris.
+              <Link href={`/database/npcs/${DIRGE.npcId}`} className={relation}>{DIRGE.name}</Link> at {DIRGE.location}.
             </p>
             <Link href={dirgeMap} prefetch={false} className="btn gap-2">
-              Show on map <span className="font-mono text-fg-2">{DIRGE_POSITION.x}, {DIRGE_POSITION.y}</span>
+              Show on map <span className="font-mono text-fg-2">{DIRGE.position.x}, {DIRGE.position.y}</span>
             </Link>
           </div>
           <div className="p-4 sm:p-6">

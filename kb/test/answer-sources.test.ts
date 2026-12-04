@@ -24,6 +24,34 @@ async function seed() {
 const base = { capturedAt: "2026-10-09T00:00:00Z" };
 
 test.each([
+  ["Where do I train Master Cooking in WoW Forever as Horde? I'm at 225 Cooking.", "#training-horde"],
+  ["How can I learn Artisan Cooking as Alliance?", "#training-alliance"],
+  ["Wehere to train Master Cooking.", "#training"],
+])("Cooking training %s gives the published cap unlock without lore fallback", async (question, anchor) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+  expect(result.unavailable).toBeUndefined();
+  expect(result.evidence).toHaveLength(1);
+  const [answer] = result.evidence;
+  expect(answer).toMatchObject({
+    kind: "curated",
+    url: `https://everloot.app/tools/professions/cooking${anchor}`,
+    source: { title: "Efficient Games quest requirements", url: expect.stringContaining("eg-link-output-wowf") },
+    asOf: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+  });
+  expect(answer?.claim).toContain("character level 35 and 225 Cooking");
+  expect(answer?.claim).toContain("Clamlette Surprise (quest 6610) to raise your cap to 300");
+  expect(answer?.claim).toContain("12 × Giant Egg, 10 × Zesty Clam Meat, 20 × Alterac Swiss");
+  expect(answer?.claim).toContain("Dirge Quikcleave");
+});
+
+test.each(["Where do I train Master Cooking in Outland?", "Master Cooking Cookbook"])(
+  "Cooking training leaves the query %s to the regular evidence search", async (question) => {
+    const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+    expect(result.evidence.some((evidence) => evidence.claim.includes("Clamlette Surprise"))).toBe(false);
+  },
+);
+
+test.each([
   ["what level is Synthetic Quest", "level", "quest_page"],
   ["who sells Synthetic Cloth", "vendor", "entity_relations with sold_by"],
   ["which class has Synthetic Talent", "class", "talent_tree"],

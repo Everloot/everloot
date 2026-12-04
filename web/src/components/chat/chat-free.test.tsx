@@ -3,8 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FREE_FALLBACK, FREE_TOOLS } from "@/lib/chat/agent";
-import { artisanCooking } from "@/lib/cooking-training";
-import { professionRankStops, PROFESSION_TRAINER_SOURCE_URL } from "@/lib/profession-guide-data";
+import { ARTISAN_COOKING } from "@kb/cooking-training-file";
 import ChatClient from "./ChatClient";
 
 const KEY = "sk-or-v1-secretsecretsecretsecret1234";
@@ -84,9 +83,7 @@ async function send(question: string) {
 describe("Everloot (free) on /chat", () => {
   test("Master Cooking goes to Everloot's training data even when free AI is available", async () => {
     api();
-    const cooking = artisanCooking(professionRankStops(185));
-    if (!cooking) throw new Error("Artisan Cooking is missing from the published rank stops.");
-    await render(<ChatClient freeChat={["Groq"]} cooking={{ ...cooking, source: PROFESSION_TRAINER_SOURCE_URL }} />);
+    await render(<ChatClient freeChat={["Groq"]} cooking={ARTISAN_COOKING ?? undefined} />);
     await send("Wehere to train Master Cooking.");
     expect(text()).toContain("Dirge Quikcleave");
     expect(text()).toContain("character level 35");

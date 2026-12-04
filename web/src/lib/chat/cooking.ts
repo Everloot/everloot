@@ -1,4 +1,4 @@
-import { COOKING_INGREDIENTS, DIRGE_POSITION, cookingTrainingQuestion, type CookingTrainingData } from "../cooking-training";
+import { COOKING_INGREDIENTS, DIRGE, cookingTrainingQuestion, type CookingTrainingData } from "@kb/cooking-training";
 import { mapHref } from "../map-view";
 import type { ChatReply } from "./agent";
 
@@ -11,8 +11,8 @@ export function cookingReply(question: string, data?: CookingTrainingData): Chat
     const ingredients = quest.requirements.map(({ itemId, count }) =>
       `- ${count} × [${COOKING_INGREDIENTS[itemId] ?? `Item ${itemId}`}](/database/items/${itemId})`);
     text = [
-      `To raise your Cooking cap from **${cap} to ${nextCap}**, take [Clamlette Surprise](/database/quests/6610) from **Dirge Quikcleave** at the Gadgetzan inn in Tanaris. You need **character level ${quest.minimumLevel}** and **${cap} Cooking**. Both factions turn it in to Dirge.`,
-      `[Open the Gadgetzan map pin · ${DIRGE_POSITION.x}, ${DIRGE_POSITION.y}](${mapHref(DIRGE_POSITION)})`,
+      `To raise your Cooking cap from **${cap} to ${nextCap}**, take [${DIRGE.questName}](/database/quests/${DIRGE.questId}) from **${DIRGE.name}** at ${DIRGE.location}. You need **character level ${quest.minimumLevel}** and **${cap} Cooking**. Both factions turn it in to Dirge.`,
+      `[Open the Gadgetzan map pin · ${DIRGE.position.x}, ${DIRGE.position.y}](${mapHref(DIRGE.position)})`,
       "", "**Bring to Dirge**", "", ...ingredients,
       "", `[Open ${route.faction ? `${route.faction} ` : ""}Cooking training](${route.href})`,
     ].join("\n");

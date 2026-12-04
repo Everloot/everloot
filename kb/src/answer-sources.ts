@@ -8,6 +8,8 @@ import { fromSpanish } from "./spanish.js";
 import { agreedNpcNames, npcPage, WORLD_AGREEMENT, worldFactsFromRecords, type WorldFacts } from "./world-pages.js";
 import type { RecheckScope } from "./coverage.js";
 import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNameWords, type FilesIndex } from "./files-evidence.js";
+import { COOKING_INGREDIENTS, cookingTrainingQuestion, DIRGE } from "./cooking-training.js";
+import { ARTISAN_COOKING, COOKING_EVIDENCE_LICENSE } from "./cooking-training-file.js";
 
 /**
  * answer_sources: the evidence behind a question, every piece with its source, licence and date, so
@@ -231,6 +233,20 @@ export async function answerSources(
   db: ReleaseSource, args: { question: string; limit: number }, facts: AnswerSourcesFacts | null, dataAsOf: string | null, files: FilesIndex | null = null,
 ): Promise<AnswerSources> {
   const asked = args.question.trim();
+  const cooking = cookingTrainingQuestion(asked);
+  if (cooking?.artisan && ARTISAN_COOKING) {
+    const { cap, nextCap, quest, source } = ARTISAN_COOKING;
+    const ingredients = quest.requirements.map(({ itemId, count }) => `${count} × ${COOKING_INGREDIENTS[itemId] ?? `item ${itemId}`}`).join(", ");
+    const evidence: Evidence = {
+      kind: "curated",
+      claim: `Artisan Cooking: at character level ${quest.minimumLevel} and ${cap} Cooking, complete ${DIRGE.questName} (quest ${DIRGE.questId}) to raise your cap to ${nextCap}. Bring ${ingredients}. The linked Cooking guide shows where to find ${DIRGE.name}. Quest requirements recorded for build ${quest.build}.`,
+      source: { title: "Efficient Games quest requirements", url: source },
+      licence: COOKING_EVIDENCE_LICENSE,
+      asOf: quest.asOf,
+      url: `${SITE}${cooking.href}`,
+    };
+    return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
+  }
   const { hits: found, some, text: question, respelled, trainers } = await knowledgeHits(db, asked, args.limit, filesNameWords(files));
   // Players' and the files' names are matched in the question as asked and, when it was read another way, as read:
   // a name the 2023 pages lack is spelled right as typed.
