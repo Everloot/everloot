@@ -101,6 +101,17 @@ end
 event('SKILL_LINES_CHANGED')
 assert(R.Rows()[1].professions[1].rank == 100, 'profession rank updated')
 
+-- Logout writes the rest of the row but keeps the profession list: the profession book reads empty while the
+-- game tears the character down, and that read would replace the list the character really has.
+level = 44
+local readsAtLogout = GetProfessions
+GetProfessions = function() return nil, nil, nil, nil, nil end
+event('PLAYER_LOGOUT')
+r = R.Rows()[1]
+assert(r.level == 44, 'logout still writes the row')
+assert(#r.professions == 2 and r.professions[1].rank == 100, 'an empty book at logout keeps the stored professions')
+GetProfessions = readsAtLogout
+
 -- Rows sort by realm, then name; Forget removes one.
 EverlootDB.roster['aaaaaaaa'] = { name = 'Zed', realm = 'Alpha', class = 'MAGE', level = 10 }
 EverlootDB.roster['bbbbbbbb'] = { name = 'Amy', realm = 'Test Realm', class = 'MAGE', level = 10 }

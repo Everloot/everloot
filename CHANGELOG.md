@@ -343,8 +343,11 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: dungeon and raid bosses show their loot. Once 3 installs loot a boss's creature within two minutes of their kill, the boss and instance pages show that creature's loot, and the creature's NPC page links back to the boss.
 
 ### Changed
+- Site: Changes groups posts by day, gives game builds compact rows, and puts the latest build, weekly hotfix count, and feed links in a sidebar.
 - Site: Plan Legacy perks in three connected trees and track the estimated point budget as you add ranks.
+- Site: the lore archive opens with search beside loading-screen art, five category tiles, and three stories. Starter pages have short descriptions, and the zone count links to the full index.
 - Site: the header's Tools menu holds the Auction House and the planners (raid, talents, professions, Legacy perks); Bag upgrades and Disenchanting are linked from the Auction House page and the Enchanting reference instead, and the dungeon and raid list moved from Guides to Database.
+- Site: the header's Guides menu opens on the guides hub, which lists every written guide; the build-time reviewed-guides switch is gone.
 
 - Site: item detail pages share one CDN copy across the query parameters the page never reads, so a scraper's cache-buster no longer forces a fresh render; the public corpus feed sorts and dedupes `kinds`, canonicalises `offset`/`limit`, and lets equivalent anonymous requests share one 300 s copy.
 - Docs: `docs/ops/waf-cookieless-proposal.md` proposes, but does not apply, a Free-plan rate-limit rule and skip rule for cookieless scrapers, keeping verified bots and OAI-SearchBot exempt.
@@ -671,6 +674,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: news articles with item links render with live item data after a deploy, and retry sooner if the icons and quality data could not be read.
 - Site: /changes lists a WoW: Forever build once when the beta product serves a version WoW: Forever already had, and "Latest build" stays on the newest version instead of the repeat.
 - Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
+- Addon: the Characters tab keeps each character's professions after logging out; the logout save read an empty profession book and replaced the list.
+- Addon: the Professions view's tracker button reads "Show tracker" or "Hide tracker" for what a click will do, instead of "Tracker" in both states.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.
