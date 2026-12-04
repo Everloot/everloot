@@ -162,7 +162,7 @@ export const tools: Tool[] = [
   },
   {
     slug: "professions",
-    group: "Guides",
+    group: "Tools",
     line: "Plan crafting levels and your shopping list, or find gathering zones and trainers.",
     title: "WoW Forever Profession Guides",
     shortTitle: "Profession guides",
@@ -195,7 +195,7 @@ export const tools: Tool[] = [
   },
   {
     slug: "legacy",
-    group: "Guides",
+    group: "Tools",
     line: "Plan and share Legacy ranks, and read the prerequisites and spend gates from the game files.",
     href: "/tools/legacy",
     title: "Legacy perks",
