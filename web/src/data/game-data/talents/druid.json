@@ -3,11 +3,11 @@
  "label": "found in game files, unconfirmed",
  "build": {
   "product": "wowf",
-  "buildId": 71139,
-  "version": "1.60.1.71139",
-  "buildConfig": "7a16decda3672d84db0d34d0784fda98",
-  "definitions": "8308f39154b5",
-  "extractedAt": "2026-11-25T21:58:41.560Z"
+  "buildId": 71309,
+  "version": "1.60.1.71309",
+  "buildConfig": "666c7832e5a35439957638c4004bca20",
+  "definitions": "aee9d431f4e5",
+  "extractedAt": "2026-12-05T01:41:41.662Z"
  },
  "classId": 11,
  "className": "Druid",
@@ -69,7 +69,7 @@
  "pointCurrencyId": 3820,
  "trees": [
   {"id":11328,"name":"Balance","order":0,"nodes":[
-   {"id":104923,"x":1620,"y":2130,"row":0,"col":1,"kind":"single","maxRanks":5,"entries":[{"definitionId":134384,"spellId":16814,"name":"Improved Wrath","maxRanks":5}],"prereqs":[],"unlock":{}},
+   {"id":104923,"x":1620,"y":2130,"row":0,"col":1,"kind":"single","maxRanks":5,"entries":[{"definitionId":134384,"spellId":16814,"name":"Starlight Wrath","maxRanks":5}],"prereqs":[],"unlock":{}},
    {"id":104924,"x":2220,"y":2130,"row":0,"col":2,"kind":"single","maxRanks":5,"entries":[{"definitionId":134385,"spellId":1223081,"name":"Genesis","maxRanks":5}],"prereqs":[],"unlock":{}},
    {"id":104925,"x":1020,"y":2730,"row":1,"col":0,"kind":"single","maxRanks":3,"entries":[{"definitionId":134386,"spellId":16845,"name":"Moonglow","maxRanks":3}],"prereqs":[],"unlock":{"spentRequired":{"amount":5,"scope":"tree","gateGroupId":11327,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12701}}},
    {"id":104926,"x":1020,"y":3330,"row":2,"col":0,"kind":"single","maxRanks":3,"entries":[{"definitionId":134387,"spellId":16918,"name":"Improved Entangling Roots","maxRanks":3}],"prereqs":[],"unlock":{"spentRequired":{"amount":10,"scope":"tree","gateGroupId":11329,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12700}}},
@@ -77,12 +77,12 @@
    {"id":104928,"x":2220,"y":3330,"row":2,"col":2,"kind":"single","maxRanks":1,"entries":[{"definitionId":134389,"spellId":1223083,"name":"Nature's Splendor","maxRanks":1}],"prereqs":[{"nodeId":104927,"rule":"all"}],"unlock":{"spentRequired":{"amount":10,"scope":"tree","gateGroupId":11329,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12700}}},
    {"id":104929,"x":2820,"y":2730,"row":1,"col":3,"kind":"single","maxRanks":2,"entries":[{"definitionId":134390,"spellId":16819,"name":"Nature's Reach","maxRanks":2}],"prereqs":[],"unlock":{"spentRequired":{"amount":5,"scope":"tree","gateGroupId":11327,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12701}}},
    {"id":104930,"x":1020,"y":3930,"row":3,"col":0,"kind":"single","maxRanks":1,"entries":[{"definitionId":134391,"spellId":5570,"name":"Insect Swarm","maxRanks":1}],"prereqs":[],"unlock":{"spentRequired":{"amount":15,"scope":"tree","gateGroupId":11333,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12702}}},
-   {"id":104931,"x":1620,"y":2730,"row":1,"col":1,"kind":"single","maxRanks":2,"entries":[{"definitionId":134392,"spellId":16821,"name":"Improved Moonfire","maxRanks":2}],"prereqs":[],"unlock":{"spentRequired":{"amount":5,"scope":"tree","gateGroupId":11327,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12701}}},
+   {"id":104931,"x":1620,"y":2730,"row":1,"col":1,"kind":"single","maxRanks":2,"entries":[{"definitionId":134392,"spellId":16821,"name":"Moon and Stars","maxRanks":2}],"prereqs":[],"unlock":{"spentRequired":{"amount":5,"scope":"tree","gateGroupId":11327,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12701}}},
    {"id":104932,"x":1620,"y":3930,"row":3,"col":1,"kind":"single","maxRanks":5,"entries":[{"definitionId":134393,"spellId":16909,"name":"Vengeance","maxRanks":5}],"prereqs":[{"nodeId":104931,"rule":"any"}],"unlock":{"spentRequired":{"amount":15,"scope":"tree","gateGroupId":11333,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12702}}},
-   {"id":104933,"x":2220,"y":3930,"row":3,"col":2,"kind":"single","maxRanks":5,"entries":[{"definitionId":134394,"spellId":16850,"name":"Improved Starfire","maxRanks":5}],"prereqs":[],"unlock":{"spentRequired":{"amount":15,"scope":"tree","gateGroupId":11333,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12702}}},
+   {"id":104933,"x":2220,"y":3930,"row":3,"col":2,"kind":"single","maxRanks":2,"entries":[{"definitionId":134394,"spellId":16850,"name":"Improved Starfire","maxRanks":2}],"prereqs":[],"unlock":{"spentRequired":{"amount":15,"scope":"tree","gateGroupId":11333,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12702}}},
    {"id":104934,"x":1620,"y":4530,"row":4,"col":1,"kind":"single","maxRanks":1,"entries":[{"definitionId":134395,"spellId":16880,"name":"Nature's Grace","maxRanks":1}],"prereqs":[],"unlock":{"spentRequired":{"amount":20,"scope":"tree","gateGroupId":11332,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12704}}},
    {"id":104935,"x":2220,"y":4530,"row":4,"col":2,"kind":"single","maxRanks":3,"entries":[{"definitionId":134396,"spellId":408248,"name":"Eclipse","maxRanks":3}],"prereqs":[],"unlock":{"spentRequired":{"amount":20,"scope":"tree","gateGroupId":11332,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12704}}},
-   {"id":104936,"x":1620,"y":5130,"row":5,"col":1,"kind":"single","maxRanks":5,"entries":[{"definitionId":134397,"spellId":16896,"name":"Moonfury","maxRanks":5}],"prereqs":[],"unlock":{"spentRequired":{"amount":25,"scope":"tree","gateGroupId":11331,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12703}}},
+   {"id":104936,"x":1620,"y":5130,"row":5,"col":1,"kind":"single","maxRanks":5,"entries":[{"definitionId":134397,"spellId":408258,"name":"Dreamstate","maxRanks":5}],"prereqs":[],"unlock":{"spentRequired":{"amount":25,"scope":"tree","gateGroupId":11331,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12703}}},
    {"id":104937,"x":1620,"y":5730,"row":6,"col":1,"kind":"single","maxRanks":1,"entries":[{"definitionId":134398,"spellId":24858,"name":"Moonkin Form","maxRanks":1}],"prereqs":[],"unlock":{"spentRequired":{"amount":30,"scope":"unconfirmed","gateGroupId":11330,"currencyId":3820,"traitTreeId":1089}}},
    {"id":110844,"x":1020,"y":4530,"row":4,"col":0,"kind":"single","maxRanks":2,"entries":[{"definitionId":142590,"spellId":17245,"name":"Overgrowth","maxRanks":2}],"prereqs":[],"unlock":{"spentRequired":{"amount":20,"scope":"tree","gateGroupId":11332,"currencyId":3820,"traitTreeId":1089,"companionGroupId":12704}}}
   ]},

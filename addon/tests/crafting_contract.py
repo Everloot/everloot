@@ -427,12 +427,12 @@ local function maker(id) return { [id] = { recipeId = id, professionId = 185, le
 local function reason(p, id)
   for _, x in ipairs(p.exclusions) do if x.recipeId == id then return x.reason, x.detail end end
 end
-local build = { '1.60.1', '71139' }
+local build = { '1.60.1', '71309' }
 GetBuildInfo = function() return build[1], build[2], 'Nov 1 2026', 16001 end
 local ev = C.CooldownEvidence()
-assert(ev.status == 'match' and ev.build == '1.60.1.71139' and ev.running == '1.60.1.71139', tostring(ev.status))
+assert(ev.status == 'match' and ev.build == '1.60.1.71309' and ev.running == '1.60.1.71309', tostring(ev.status))
 assert(ev.noCooldown[2963] and not ev.noCooldown[18560] and ev.limited[18560] and ev.limited[17187].category == 310)
-assert(ev.basis == 'No cooldown recorded in client data, build 1.60.1.71139', ev.basis)
+assert(ev.basis == 'No cooldown recorded in client data, build 1.60.1.71309', ev.basis)
 assert(ev.disclosure:find('9 SpellCooldowns and 12 SpellCategories blocks could not be read', 1, true)
   and ev.disclosure:find('server changes', 1, true) and not ev.disclosure:lower():find('unlimited'), ev.disclosure)
 local p = C.Plan(fish, ctx, 2, { strategy = 'cheapest', known = maker(2963) })
@@ -467,7 +467,7 @@ assert(p.cost == 400 and detail == 'client build unknown', tostring(detail))
 -- Missing data.
 local data = E.RECIPE_COOLDOWNS
 E.RECIPE_COOLDOWNS = nil
-GetBuildInfo = function() return '1.60.1', '71139' end
+GetBuildInfo = function() return '1.60.1', '71309' end
 why, detail = reason(C.Plan(fish, ctx, 2, { strategy = 'cheapest', known = maker(2963) }), 2963)
 assert(detail == 'no cooldown data', tostring(detail))
 E.RECIPE_COOLDOWNS = data
@@ -769,7 +769,7 @@ UnitGUID = function(unit) if unit == 'player' then return playerGuid end return 
 UnitClass = function() return 'Mage', 'MAGE' end
 UnitLevel = function() return 60 end
 UnitName = function() return 'Supplier' end
-build = { '1.60.1', '71139' }
+build = { '1.60.1', '71309' }
 GetBuildInfo = function() return build[1], build[2], 'Nov 1 2026', 16001 end
 C_Map = { GetBestMapForUnit = function() return 1429 end, GetPlayerMapPosition = function() return { x = .4, y = .6 } end }
 GetNumLootItems = function() return 0 end
@@ -813,7 +813,7 @@ assert(type(units) == 'table' and units[2320] == nil, 'local unit evidence is ke
 local alice = E.CharacterKey()
 assert(type(alice) == 'string' and type(units[alice]) == 'table', "evidence is kept under this character's key")
 local thread = units[alice][2320]
-assert(thread.copper == 10 and thread.at == 123456 and thread.build == '1.60.1.71139', 'price, observation time and build')
+assert(thread.copper == 10 and thread.at == 123456 and thread.build == '1.60.1.71309', 'price, observation time and build')
 assert(units[alice][159].copper == 25, 'one item for money alone is a unit price')
 for _, id in ipairs({ 2321, 2324, 2325, 2604, 2605, 4291 }) do
   assert(units[alice][id] == nil, 'no unit price without proof of one item and no extra cost: ' .. id)

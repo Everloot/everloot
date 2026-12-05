@@ -4,11 +4,11 @@
   "credit": "Game data © Blizzard Entertainment, Inc., read from the public client; not under Everloot's licence. Column names from WoWDBDefs (https://github.com/wowdev/WoWDBDefs), CC BY-SA 4.0.",
   "build": {
     "product": "wowf",
-    "buildId": 71139,
-    "version": "1.60.1.71139",
-    "buildConfig": "7a16decda3672d84db0d34d0784fda98",
-    "definitions": "8308f39154b5",
-    "extractedAt": "2026-11-26T02:52:56.022Z"
+    "buildId": 71309,
+    "version": "1.60.1.71309",
+    "buildConfig": "666c7832e5a35439957638c4004bca20",
+    "definitions": "7f300e661e8e",
+    "extractedAt": "2026-12-05T15:26:33.724Z"
   },
   "traitSystemId": 45,
   "currencies": [
@@ -885,8 +885,8 @@
   "tables": [
     {
       "table": "SpellName",
-      "rows": 32143,
-      "hash": "313d99bd172f",
+      "rows": 32159,
+      "hash": "fa08cbd3862f",
       "encryptedBlocks": 14
     },
     {
@@ -910,7 +910,7 @@
     {
       "table": "TraitDefinition",
       "rows": 665,
-      "hash": "71ec05f87e42",
+      "hash": "5e6297ba5b7c",
       "encryptedBlocks": 0
     },
     {
@@ -928,7 +928,7 @@
     {
       "table": "TraitNodeEntry",
       "rows": 666,
-      "hash": "a63f04d5bf64",
+      "hash": "b8f853c3f190",
       "encryptedBlocks": 0
     },
     {

@@ -457,7 +457,7 @@ export default function TalentCalculator({ catalog, treeIcons, classIcon = null,
   let tipContent: TipContent | null = null;
   let tipAnchor: string | null = null;
   const tipNode = tip ? nodes.get(tip.id) ?? null : null;
-  if (tipNode && (assets || tipNode.entries.some((entry) => entry.hotfix))) {
+  if (tipNode && (assets || tipNode.entries.some((entry) => entry.hotfix?.ranks.length))) {
     const rank = shownRanks[tipNode.id]?.rank ?? 0;
     const choice = tipNode.kind === "choice";
     // The rank held (the first one before any point), and the one the next point buys.

@@ -1,6 +1,6 @@
 import type { TalentCatalog, TalentEntry } from "./types";
 
-export const HOTFIX_BUILD = "1.60.1.71139";
+export const HOTFIX_BUILD = "1.60.1.71309";
 export const HOTFIX_REVIEW_DATE = "2026-12-03";
 export const HOTFIX_REVIEW_LABEL = "Dec 3, 2026";
 export const BALANCE_HOTFIX_LABEL = "Nov 25";
@@ -44,24 +44,18 @@ export const CLASS_HOTFIX_NOTES: Readonly<Record<string, readonly ClassNote[]>> 
   warrior: [{ date: "2026-11-25", text: "Weaponmaster reapplies after death in battlegrounds." }],
 };
 
-// Blizzard's Nov 25 notes and push 114344 in the 71139 US client cache agree.
-// TraitNodeEntry 129593 caps definition 134394 at two ranks. The same node for
-// definition 134397 now points to Dreamstate (408258). Keep the game's node IDs.
+// Build 71309 carries Blizzard's Nov 25 Balance changes in its own files: the names Starlight Wrath and Moon and
+// Stars, two ranks of Improved Starfire, Dreamstate (408258) in the former Moonfury node, and the Eclipse and Moonkin
+// Form text (checked against the 71309 Spell rows; the 71139 overlay that carried them is in the history). What stays
+// is the name each node had before the hotfix, so an armory snapshot taken before Nov 25 still finds its node.
 const balance: Readonly<Record<number, EntryUpdate>> = {
-  104923: { oldSpellId: 16814, name: "Starlight Wrath", hotfix: { append: true,
-    ranks: [0.1, 0.2, 0.3, 0.4, 0.5].map((seconds) => `Also shortens Starfire's cast by ${seconds} sec.`) } },
-  104931: { oldSpellId: 16821, name: "Moon and Stars", hotfix: { append: true,
-    ranks: [50, 100].map((chance) => `Starfire has a ${chance}% chance to resist pushback from damage.`) } },
-  104933: { oldSpellId: 16850, maxRanks: 2, hotfix: {
-    ranks: [8, 15].map((chance) => `Starfire has a ${chance}% chance to stun its target.`) } },
-  104935: { oldSpellId: 408248, hotfix: { append: true,
-    ranks: [7, 13, 20].map((chance) => `Also increases Wrath's critical strike chance by ${chance} percentage points at all times.`) } },
-  104936: { oldSpellId: 16896, name: "Dreamstate", spellId: 408258, hotfix: { newSpell: true,
-    ranks: [20, 40, 60, 80, 100].map((benefit) => `Casting Innervate on an ally also gives you ${benefit}% of its benefit.`) } },
-  104937: { oldSpellId: 24858, hotfix: { append: true,
-    ranks: ["In Moonkin Form, your Arcane and Nature spells deal 10% more damage."] } },
+  104923: { oldSpellId: 16814, hotfix: { ranks: [], previous: { name: "Improved Wrath", maxRanks: 5 } } },
+  104931: { oldSpellId: 16821, hotfix: { ranks: [], previous: { name: "Improved Moonfire", maxRanks: 2 } } },
+  104933: { oldSpellId: 16850, hotfix: { ranks: [], previous: { name: "Improved Starfire", maxRanks: 5 } } },
+  104936: { oldSpellId: 408258, hotfix: { ranks: [], previous: { name: "Moonfury", maxRanks: 5 } } },
 };
 
+// Not in the 71309 files: Blizzard's Dec 1 note on how Fingers of Frost rolls.
 const frost: Readonly<Record<number, EntryUpdate>> = {
   105764: { oldSpellId: 400647, hotfix: { append: true, sourceDate: "Dec 1", ranks: ["Blizzard rolls for Fingers of Frost once per wave across all targets hit."] } },
 };
@@ -82,7 +76,7 @@ export function applyTalentHotfixes(catalog: TalentCatalog): TalentCatalog {
       ...node, maxRanks: update.maxRanks ?? node.maxRanks,
       entries: [{
         ...entry, name: update.name ?? entry.name, spellId: update.spellId ?? entry.spellId,
-        maxRanks: update.maxRanks ?? entry.maxRanks, hotfix: { ...update.hotfix, previous },
+        maxRanks: update.maxRanks ?? entry.maxRanks, hotfix: { ...update.hotfix, previous: previous ?? update.hotfix.previous },
       }],
     };
   }) };

@@ -1,0 +1,797 @@
+{
+  "schema": "everloot.game-changes/2",
+  "label": "found in game files, unconfirmed",
+  "id": "wowf-71309",
+  "product": "wowf",
+  "live": true,
+  "spoiler": false,
+  "detectedAt": "2026-12-05T01:42:02.530Z",
+  "build": {
+    "version": "1.60.1.71309",
+    "buildId": 71309,
+    "buildConfig": "666c7832e5a35439957638c4004bca20"
+  },
+  "previous": {
+    "version": "1.60.1.71139",
+    "buildId": 71139,
+    "buildConfig": "7a16decda3672d84db0d34d0784fda98"
+  },
+  "initial": false,
+  "encryptedBlocks": {
+    "total": 382,
+    "tables": [
+      {
+        "table": "Achievement",
+        "blocks": 1
+      },
+      {
+        "table": "AnimKit",
+        "blocks": 1
+      },
+      {
+        "table": "AnimKitSegment",
+        "blocks": 1
+      },
+      {
+        "table": "AreaTable",
+        "blocks": 3
+      },
+      {
+        "table": "BattlePetSpecies",
+        "blocks": 5
+      },
+      {
+        "table": "CharacterLoadout",
+        "blocks": 1
+      },
+      {
+        "table": "Creature",
+        "blocks": 6
+      },
+      {
+        "table": "CreatureDifficulty",
+        "blocks": 6
+      },
+      {
+        "table": "CreatureDisplayInfo",
+        "blocks": 10
+      },
+      {
+        "table": "CreatureDisplayInfoExtra",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureDisplayInfoGeosetData",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureDisplayInfoOption",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureMovementInfo",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureSoundData",
+        "blocks": 8
+      },
+      {
+        "table": "CreatureXDisplayInfo",
+        "blocks": 6
+      },
+      {
+        "table": "Criteria",
+        "blocks": 1
+      },
+      {
+        "table": "Curve",
+        "blocks": 1
+      },
+      {
+        "table": "CurvePoint",
+        "blocks": 1
+      },
+      {
+        "table": "DungeonEncounter",
+        "blocks": 3
+      },
+      {
+        "table": "Emotes",
+        "blocks": 1
+      },
+      {
+        "table": "GameObjectDisplayInfo",
+        "blocks": 2
+      },
+      {
+        "table": "GossipNPCOption",
+        "blocks": 1
+      },
+      {
+        "table": "Item",
+        "blocks": 16
+      },
+      {
+        "table": "ItemAppearance",
+        "blocks": 7
+      },
+      {
+        "table": "ItemDisplayInfo",
+        "blocks": 7
+      },
+      {
+        "table": "ItemDisplayInfoMaterialRes",
+        "blocks": 3
+      },
+      {
+        "table": "ItemEffect",
+        "blocks": 12
+      },
+      {
+        "table": "ItemModifiedAppearance",
+        "blocks": 7
+      },
+      {
+        "table": "ItemNameDescription",
+        "blocks": 1
+      },
+      {
+        "table": "ItemSearchName",
+        "blocks": 7
+      },
+      {
+        "table": "ItemSparse",
+        "blocks": 31
+      },
+      {
+        "table": "ItemXItemEffect",
+        "blocks": 12
+      },
+      {
+        "table": "LFGDungeons",
+        "blocks": 1
+      },
+      {
+        "table": "LoadingScreens",
+        "blocks": 2
+      },
+      {
+        "table": "Lock",
+        "blocks": 1
+      },
+      {
+        "table": "Map",
+        "blocks": 3
+      },
+      {
+        "table": "MapDifficulty",
+        "blocks": 1
+      },
+      {
+        "table": "Mount",
+        "blocks": 3
+      },
+      {
+        "table": "MountXDisplay",
+        "blocks": 3
+      },
+      {
+        "table": "ObjectEffect",
+        "blocks": 2
+      },
+      {
+        "table": "ObjectEffectPackageElem",
+        "blocks": 2
+      },
+      {
+        "table": "QuestV2",
+        "blocks": 5
+      },
+      {
+        "table": "SkillLineAbility",
+        "blocks": 8
+      },
+      {
+        "table": "SoundEnvelope",
+        "blocks": 4
+      },
+      {
+        "table": "SoundKit",
+        "blocks": 8
+      },
+      {
+        "table": "SoundKitAdvanced",
+        "blocks": 8
+      },
+      {
+        "table": "SoundKitChild",
+        "blocks": 2
+      },
+      {
+        "table": "SoundKitEntry",
+        "blocks": 8
+      },
+      {
+        "table": "Spell",
+        "blocks": 29
+      },
+      {
+        "table": "SpellAuraOptions",
+        "blocks": 6
+      },
+      {
+        "table": "SpellCastingRequirements",
+        "blocks": 5
+      },
+      {
+        "table": "SpellCategories",
+        "blocks": 12
+      },
+      {
+        "table": "SpellClassOptions",
+        "blocks": 2
+      },
+      {
+        "table": "SpellCooldowns",
+        "blocks": 9
+      },
+      {
+        "table": "SpellEffect",
+        "blocks": 14
+      },
+      {
+        "table": "SpellEquippedItems",
+        "blocks": 3
+      },
+      {
+        "table": "SpellFocusObject",
+        "blocks": 1
+      },
+      {
+        "table": "SpellInterrupts",
+        "blocks": 12
+      },
+      {
+        "table": "SpellItemEnchantment",
+        "blocks": 1
+      },
+      {
+        "table": "SpellLabel",
+        "blocks": 4
+      },
+      {
+        "table": "SpellLevels",
+        "blocks": 7
+      },
+      {
+        "table": "SpellMisc",
+        "blocks": 14
+      },
+      {
+        "table": "SpellName",
+        "blocks": 14
+      },
+      {
+        "table": "SpellPower",
+        "blocks": 2
+      },
+      {
+        "table": "SpellProceduralEffect",
+        "blocks": 1
+      },
+      {
+        "table": "SpellReagents",
+        "blocks": 4
+      },
+      {
+        "table": "SpellShapeshift",
+        "blocks": 1
+      },
+      {
+        "table": "SpellTargetRestrictions",
+        "blocks": 4
+      },
+      {
+        "table": "SpellTotems",
+        "blocks": 1
+      },
+      {
+        "table": "SummonProperties",
+        "blocks": 3
+      },
+      {
+        "table": "TotemCategory",
+        "blocks": 1
+      },
+      {
+        "table": "Toy",
+        "blocks": 1
+      },
+      {
+        "table": "TransmogSet",
+        "blocks": 2
+      },
+      {
+        "table": "TransmogSetItem",
+        "blocks": 2
+      },
+      {
+        "table": "ZoneLight",
+        "blocks": 1
+      }
+    ]
+  },
+  "source": {
+    "definitions": "aee9d431f4e5",
+    "library": "@rhyster/wow-casc-dbc@2.16.21",
+    "extractedAt": "2026-12-05T01:41:41.662Z"
+  },
+  "catalog": {
+    "classes": 9,
+    "nodes": 468
+  },
+  "talents": {
+    "classesAdded": [],
+    "classesRemoved": [],
+    "added": [],
+    "removed": [],
+    "moved": [],
+    "ranks": [
+      {
+        "classId": 11,
+        "className": "Druid",
+        "tree": "Balance",
+        "nodeId": 104933,
+        "name": "Improved Starfire",
+        "spoiler": false,
+        "spellIds": [
+          16850
+        ],
+        "before": 5,
+        "after": 2
+      }
+    ],
+    "gates": [],
+    "prereqs": [],
+    "replaced": [
+      {
+        "classId": 11,
+        "className": "Druid",
+        "tree": "Balance",
+        "nodeId": 104936,
+        "name": "Dreamstate",
+        "spoiler": false,
+        "spellIds": [
+          408258
+        ],
+        "before": [
+          16896
+        ],
+        "after": [
+          408258
+        ]
+      }
+    ],
+    "spellValues": [
+      {
+        "classId": 2,
+        "className": "Paladin",
+        "tree": "Holy",
+        "nodeId": 105330,
+        "name": "Oath of Light",
+        "spoiler": false,
+        "spellIds": [
+          1328548
+        ],
+        "spellId": 1328548,
+        "spellName": "Oath of Light",
+        "changes": [
+          {
+            "field": "durationMs",
+            "before": 300000,
+            "after": 3600000
+          }
+        ]
+      },
+      {
+        "classId": 11,
+        "className": "Druid",
+        "tree": "Balance",
+        "nodeId": 104923,
+        "name": "Starlight Wrath",
+        "spoiler": false,
+        "spellIds": [
+          16814
+        ],
+        "spellId": 16814,
+        "spellName": "Starlight Wrath",
+        "changes": [
+          {
+            "field": "text",
+            "before": "6bb837d99d76",
+            "after": "06fdeb714e1f"
+          }
+        ]
+      },
+      {
+        "classId": 11,
+        "className": "Druid",
+        "tree": "Balance",
+        "nodeId": 104931,
+        "name": "Moon and Stars",
+        "spoiler": false,
+        "spellIds": [
+          16821
+        ],
+        "spellId": 16821,
+        "spellName": "Moon and Stars",
+        "changes": [
+          {
+            "field": "text",
+            "before": "cba7f5070316",
+            "after": "c88b14120736"
+          },
+          {
+            "field": "effect 4 basePoints",
+            "before": null,
+            "after": 100
+          },
+          {
+            "field": "effect 4 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 11,
+        "className": "Druid",
+        "tree": "Balance",
+        "nodeId": 104933,
+        "name": "Improved Starfire",
+        "spoiler": false,
+        "spellIds": [
+          16850
+        ],
+        "spellId": 16850,
+        "spellName": "Improved Starfire",
+        "changes": [
+          {
+            "field": "text",
+            "before": "f95b378ad420",
+            "after": "2c9d6cc03225"
+          }
+        ]
+      },
+      {
+        "classId": 11,
+        "className": "Druid",
+        "tree": "Balance",
+        "nodeId": 104935,
+        "name": "Eclipse",
+        "spoiler": false,
+        "spellIds": [
+          408248
+        ],
+        "spellId": 408248,
+        "spellName": "Eclipse",
+        "changes": [
+          {
+            "field": "text",
+            "before": "27a39f02c919",
+            "after": "bbd71e60c9b4"
+          },
+          {
+            "field": "effect 5 basePoints",
+            "before": null,
+            "after": 20
+          },
+          {
+            "field": "effect 5 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 5 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 5 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 5 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 11,
+        "className": "Druid",
+        "tree": "Balance",
+        "nodeId": 104937,
+        "name": "Moonkin Form",
+        "spoiler": false,
+        "spellIds": [
+          24858
+        ],
+        "spellId": 24858,
+        "spellName": "Moonkin Form",
+        "changes": [
+          {
+            "field": "text",
+            "before": "c85a7f5641b8",
+            "after": "430b79244362"
+          }
+        ]
+      }
+    ],
+    "pointLevels": []
+  },
+  "raidBuffs": {
+    "comparedTo": "1.60.1.71139",
+    "scopeChanges": [],
+    "spellChanges": []
+  },
+  "mapChanges": [],
+  "readSet": {
+    "tables": {
+      "before": 379,
+      "after": 381
+    },
+    "rows": {
+      "before": 1271664,
+      "after": 1335233
+    },
+    "addedTables": [
+      {
+        "table": "Curve",
+        "fileDataID": 892585,
+        "rows": 20333
+      },
+      {
+        "table": "CurvePoint",
+        "fileDataID": 892586,
+        "rows": 43176
+      }
+    ],
+    "removedTables": [],
+    "changedTables": [
+      {
+        "table": "ContentTuning",
+        "rowsBefore": 102,
+        "rowsAfter": 103,
+        "changed": true
+      },
+      {
+        "table": "CreatureModelData",
+        "rowsBefore": 1198,
+        "rowsAfter": 1198,
+        "changed": true
+      },
+      {
+        "table": "Faction",
+        "rowsBefore": 253,
+        "rowsAfter": 253,
+        "changed": true
+      },
+      {
+        "table": "GameObjectDisplayInfo",
+        "rowsBefore": 3266,
+        "rowsAfter": 3267,
+        "changed": true
+      },
+      {
+        "table": "Item",
+        "rowsBefore": 31984,
+        "rowsAfter": 31984,
+        "changed": true
+      },
+      {
+        "table": "ItemLimitCategory",
+        "rowsBefore": 52,
+        "rowsAfter": 53,
+        "changed": true
+      },
+      {
+        "table": "ItemSparse",
+        "rowsBefore": 19377,
+        "rowsAfter": 19377,
+        "changed": true
+      },
+      {
+        "table": "ModifierTree",
+        "rowsBefore": 2883,
+        "rowsAfter": 2883,
+        "changed": true
+      },
+      {
+        "table": "NameGen",
+        "rowsBefore": 2737,
+        "rowsAfter": 2737,
+        "changed": true
+      },
+      {
+        "table": "QuestV2",
+        "rowsBefore": 6614,
+        "rowsAfter": 6615,
+        "changed": true
+      },
+      {
+        "table": "Spell",
+        "rowsBefore": 32143,
+        "rowsAfter": 32159,
+        "changed": true
+      },
+      {
+        "table": "SpellAuraOptions",
+        "rowsBefore": 12758,
+        "rowsAfter": 12722,
+        "changed": true
+      },
+      {
+        "table": "SpellCategories",
+        "rowsBefore": 10710,
+        "rowsAfter": 10713,
+        "changed": true
+      },
+      {
+        "table": "SpellClassOptions",
+        "rowsBefore": 6111,
+        "rowsAfter": 6111,
+        "changed": true
+      },
+      {
+        "table": "SpellDuration",
+        "rowsBefore": 135,
+        "rowsAfter": 136,
+        "changed": true
+      },
+      {
+        "table": "SpellEffect",
+        "rowsBefore": 43075,
+        "rowsAfter": 43104,
+        "changed": true
+      },
+      {
+        "table": "SpellEquippedItems",
+        "rowsBefore": 1892,
+        "rowsAfter": 1892,
+        "changed": true
+      },
+      {
+        "table": "SpellInterrupts",
+        "rowsBefore": 9916,
+        "rowsAfter": 9917,
+        "changed": true
+      },
+      {
+        "table": "SpellLearnSpell",
+        "rowsBefore": 60,
+        "rowsAfter": 66,
+        "changed": true
+      },
+      {
+        "table": "SpellLevels",
+        "rowsBefore": 13009,
+        "rowsAfter": 13012,
+        "changed": true
+      },
+      {
+        "table": "SpellMisc",
+        "rowsBefore": 32122,
+        "rowsAfter": 32138,
+        "changed": true
+      },
+      {
+        "table": "SpellName",
+        "rowsBefore": 32143,
+        "rowsAfter": 32159,
+        "changed": true
+      },
+      {
+        "table": "SpellReagents",
+        "rowsBefore": 3299,
+        "rowsAfter": 3299,
+        "changed": true
+      },
+      {
+        "table": "SpellShapeshift",
+        "rowsBefore": 3461,
+        "rowsAfter": 3457,
+        "changed": true
+      },
+      {
+        "table": "SpellTargetRestrictions",
+        "rowsBefore": 4518,
+        "rowsAfter": 4519,
+        "changed": true
+      },
+      {
+        "table": "SummonProperties",
+        "rowsBefore": 128,
+        "rowsAfter": 128,
+        "changed": true
+      },
+      {
+        "table": "TraitDefinition",
+        "rowsBefore": 665,
+        "rowsAfter": 665,
+        "changed": true
+      },
+      {
+        "table": "TraitDefinitionEffectPoints",
+        "rowsBefore": 664,
+        "rowsAfter": 668,
+        "changed": true
+      },
+      {
+        "table": "TraitNodeEntry",
+        "rowsBefore": 666,
+        "rowsAfter": 666,
+        "changed": true
+      }
+    ],
+    "layoutChanged": true
+  },
+  "items": {
+    "spoiler": false,
+    "comparedTo": 71139,
+    "added": [],
+    "removed": [],
+    "changed": [
+      {
+        "id": 5530,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 12806,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 19325,
+        "fields": [
+          "lines"
+        ]
+      },
+      {
+        "id": 20404,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 21563,
+        "fields": [
+          "lines"
+        ]
+      }
+    ]
+  },
+  "warnings": [
+    "table definitions differ (WoWDBDefs 8308f39154b5 vs aee9d431f4e5): a change may come from the layouts, not the game"
+  ]
+}
