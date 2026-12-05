@@ -1,4 +1,6 @@
 import { AwsClient } from "aws4fetch";
+import { defaultEdgeStore, edgeGeneration, readEdgeFile, writeEdgeFile } from "@/lib/game-data-edge-cache";
+import type { EdgeCacheStore } from "@/lib/cf-edge-cache";
 import { z } from "zod";
 import { CLASSES } from "@/design/tokens";
 import type { BuffTable } from "@/data/game-data/raid";
@@ -266,8 +268,10 @@ async function waitAtMost<T>(read: Promise<T>, ms: number): Promise<T | typeof W
  * The private bucket from GAME_DATA_S3_ENDPOINT, GAME_DATA_BUCKET, GAME_DATA_ACCESS_KEY_ID and
  * GAME_DATA_SECRET_ACCESS_KEY (GAME_DATA_REGION optional). Null when any is unset: item tooltips then do not show.
  */
-export function privateStoreFromEnv(env: Record<string, string | undefined> = process.env, fetcher?: typeof fetch): PrivateStore | null {
-  const endpoint = env.GAME_DATA_S3_ENDPOINT?.trim(), bucket = env.GAME_DATA_BUCKET?.trim();
+export function privateStoreFromEnv(env: Record<string, string | undefined> = process.env, fetcher?: typeof fetch, edge: EdgeCacheStore | null = defaultEdgeStore()): PrivateStore | null {
+  const endpoint = env.GAME_DATA_S3_ENDPOINT?.trim();
+  // "" only when unset, which the check below refuses.
+  const bucket: string = env.GAME_DATA_BUCKET?.trim() ?? "";
   const accessKeyId = env.GAME_DATA_ACCESS_KEY_ID?.trim(), secretAccessKey = env.GAME_DATA_SECRET_ACCESS_KEY?.trim();
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey || !/^https?:\/\//.test(endpoint)) return null;
   const client = new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: env.GAME_DATA_REGION?.trim() || "auto" });
@@ -286,15 +290,33 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
     }
     const read: Promise<unknown | null> = (async () => {
       let value: unknown | null = null;
-      try {
-        const signed = await client.sign(url, { method: "GET", headers: { accept: "application/json" } });
-        // No `cache: "no-store"`: in Next that option turns a prerendered route dynamic the moment it reads the bucket
-        // (the Legacy planner lost its hourly revalidate once the build could read it). The default fetches once at
-        // build and on every request at runtime, and the `kept` map above is the only cache these reads need.
-        const res = await (fetcher ?? fetch)(signed, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-        value = res.ok ? await res.json() : res.status === 404 ? null : PRIVATE_UNREACHABLE;
-      } catch {
-        value = PRIVATE_UNREACHABLE;
+      // The location's shared copy first (game-data-edge-cache.ts): another isolate here may already have read the file.
+      const generation = edgeGeneration();
+      const shared = await readEdgeFile(edge, bucket, path, generation);
+      if (shared !== null) {
+        // Through Response.json, as a bucket answer is read, so both paths give the same kind of object.
+        try { value = await new Response(shared).json(); } catch { value = null; }
+      }
+      if (shared === null || value === null) {
+        value = null;
+        try {
+          const signed = await client.sign(url, { method: "GET", headers: { accept: "application/json" } });
+          // No `cache: "no-store"`: in Next that option turns a prerendered route dynamic the moment it reads the bucket
+          // (the Legacy planner lost its hourly revalidate once the build could read it). The default fetches once at
+          // build and on every request at runtime. The `kept` map above and the location-shared Cache API copy
+          // (game-data-edge-cache.ts) are the caches these reads need.
+          const res = await (fetcher ?? fetch)(signed, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+          if (res.ok) {
+            // The body as stored, so the shared copy is the same bytes; then read as before, with res.json().
+            const text = await res.clone().text();
+            value = await res.json();
+            if (text) await writeEdgeFile(edge, bucket, path, text, generation);
+          } else {
+            value = res.status === 404 ? null : PRIVATE_UNREACHABLE;
+          }
+        } catch {
+          value = PRIVATE_UNREACHABLE;
+        }
       }
       if (parse && value !== null && value !== PRIVATE_UNREACHABLE) value = parse(value);
       kept.set(key, { at: Date.now(), value });
