@@ -348,10 +348,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the addon directory opens with boards for active, rising and most installed projects, with comparison bars and links to every project's tracker entry.
 - Site: /methodology explains how auction prices are made: what a scan reads, reporters and public days, market value, minimum and historical, the open-scan limit, what one player can't move, the two market labels, the house cut, and which houses have no prices yet. The auction pages' "How are market values made?" fold links to it.
 - Site: the auction hub's tool row and each item page's price links now lead to the Blackwater price comparison (/blizzard-auctions/cross-house), which shows faction-to-Blackwater spreads after the sale cut; the item page opens it filtered to that item.
-- Addon: item tooltips compare what you paid for an item at the auction house (from your gold ledger) with the lowest buyout now and its source, under the new switch "Paid against lowest now"; the Gold Ledger's receipts show the same for each purchase.
-- Addon: a Deals page in the Everloot auction tab lists items in your latest scan at least 40% under this house's Everloot market value and saving 10s or more each after the cut, deepest discount first, by Market category, with Open in Buy; `/everloot deals` opens it and the switch "Deals" (`/everloot deals on|off`) hides it.
 - Site: the auction hub and market pages say "Alliance and Neutral houses have no scans yet; every public price comes from a Horde house" while the rollup holds no Alliance or Neutral scan and a Horde house has a public price.
-- Addon: loot windows opened inside a dungeon or raid carry the instance's map id and the encounter being fought or killed in the two minutes before, and boss encounter rows name the bosses' creatures the game shows at the pull.
 - Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
 
 ### Changed
@@ -371,7 +368,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the upload page leads with a file picker, a review of selected records, and a storage receipt. Desktop setup and SavedVariables help sit beside the upload.
 - Site: Gold ledger opens with private lifetime gold from linked characters and shows each capture's date and sync status. The browser file reader and published lookup are available below it.
 - Site: the Professions hub starts a leveling plan from your current skill. The guide shows your next craft or unlock, one active shopping list, and where available data stops.
-- Addon: profession leveling offers the next rank milestone from your live skill and cap. Quest and book unlocks show the action and turn-in materials up front.
 - Site: The Legacy perk planner shows each perk's effect text and updates amounts as you plan ranks.
 - Site: Changes groups posts by day, gives game builds compact rows, and puts the latest build, weekly hotfix count, and feed links in a sidebar.
 - Site: Plan Legacy perks in three connected trees and track the estimated point budget as you add ranks.
@@ -410,7 +406,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: guilds have one home, the guilds section of Rankings, with one guild page each. One search finds a guild by the whole start of its name (2 to 24 letters) across Blizzard's API and the Everloot addon, with a realm filter that pages through every guild the addon saw on a realm; /guilds, its realm pages and /armory/guilds redirect there. A guild the addon saw joins Blizzard's guild of the same name in its realm's region and ruleset, unless addon guilds on two realms match it, and a hide on either spelling hides both; a guild only the addon knows keeps its page, marked "Not read from Blizzard yet", at an address that keeps accents. The public linked-character ranking is the only guild ladder: the Raid progress board and the two-install ladder on /guilds are gone, and a guild page says "Seen by the addon: N kills reported by members" after Blizzard's sections.
 - Site: the in-game guild directory feed adds what the Armory has read of each guild (members read, level-60 count, average item level, the newest read, and the day Blizzard's guild roster was read), with a source on each figure and Blizzard's credit on the Armory ones, and a `generatedAt` stamp. Concurrent requests for a realm share one build, kept a minute. A guild or Armory hide or unhide, including one made by hand in the database, reaches every server copy within seconds. It has its own per-address limit of 200 requests an hour instead of sharing the bulk endpoints' 30, and, once its scope is switched on, its own 20,000-an-hour site-wide limit instead of sharing the uploads' 10,000.
 - Desktop App: the guild directory refreshes on its own 30-minute timer, apart from dungeon progress, and writes its file every time: a realm whose list fails keeps its last list. A short Retry-After is waited out; a longer 429, or a retry that fails, stops the run, and the next run starts from the first realm it did not ask. Failures are logged under "guild directory". The written list stays readable for a day.
-- Addon: the Guilds tab says how long ago its list was updated instead of hiding it after 30 minutes, warns after a day to /reload once the Desktop App refreshes, shows the Armory's members read and average item level where officers published none, labelled "From Blizzard's API" with the day the guild roster was read, credited to Blizzard and shown for at most a day after the Desktop App fetched them, and says to run the Desktop App and /reload when there is no list.
 - Site: the gathering-for-gold cheat sheet is reviewed: it says Skinning zones come from kills of skinned creatures and that Fishing reports carry no skill, gives the 14-day rule for a missing market value, and is now indexed, in the sitemap and linked from /guides.
 - Site: the quest list shows names in WoW yellow, brings level beside the name, and keeps name and ID lookup and removable active filters visible on phones.
 - Site: wiki articles have section jumps, and dungeon and raid guides pair loading art with instance facts and an entrance map link when one location is available.
@@ -716,8 +711,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: /changes lists a WoW: Forever build once when the beta product serves a version WoW: Forever already had, and "Latest build" stays on the newest version instead of the repeat.
 - Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
 - Site: a boss tied to its creature by loot timing shows that creature's loot on its Loot tab and NPC page. The drops restart of 2026-11-17 no longer hides the older boss loot windows the tie counted, so Oggleflint no longer reads "Nobody has looted this NPC" beside three installs' kills.
-- Addon: the Characters tab keeps each character's professions after logging out; the logout save read an empty profession book and replaced the list.
-- Addon: the Professions view's tracker button reads "Show tracker" or "Hide tracker" for what a click will do, instead of "Tracker" in both states.
 - Site and tools: the talent calculator applies the Balance hotfix to the 71139 catalog, shows the reviewed Blizzard hotfix date, and flags the reused Moonfury slot for older plans.
 
 ### Changed
@@ -913,6 +906,20 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [0.3.37] - 2026-12-04
+
+Release channel: Alpha
+
+- **Paid against lowest now**: hovering an item you bought at the auction house shows what you paid (from your gold ledger) beside the lowest buyout now and its source. The Gold Ledger's receipts show the same for each purchase. Turn it off with the "Paid against lowest now" switch in settings.
+- **Deals** is a new page in the Everloot auction tab. It lists items in your latest scan at least 40% under this house's Everloot market value and saving 10s or more each after the cut, deepest discount first, by Market category, with Open in Buy. `/everloot deals` opens it; the "Deals" switch (`/everloot deals on|off`) hides it.
+- **Guilds tab** says how long ago its list was updated instead of hiding it after 30 minutes, and warns after a day to /reload once the Desktop App refreshes. Where officers published nothing, it shows the members read and average item level from Blizzard's API, labelled with the day the roster was read and credited to Blizzard, for at most a day after the Desktop App fetched them. With no list, it says to run the Desktop App and /reload.
+- **Characters** keeps each character's professions after logging out. The logout save had read an empty profession book and replaced the list.
+- **Professions**: the tracker button reads "Show tracker" or "Hide tracker" for what a click will do, instead of "Tracker" in both states.
+- **Dungeons and raids**: loot windows opened inside one carry the instance's map id and the encounter being fought or killed in the two minutes before, and boss encounter rows name the bosses' creatures the game shows at the pull. This lets the site tie a boss's loot to its kill.
+- **Profession leveling** offers the next rank milestone from your live skill and cap. Quest and book unlocks show the action and turn-in materials up front.
+
+Built for WoW: Forever 1.60.1. Live verification of this exact archive is pending: the Guilds tab, roster professions after a relog, the paid-against-now line and the Deals page are not yet checked in the game, and whether Forever fills the boss units at a pull is unchecked.
 
 ## [desktop-v0.1.25] - 2026-12-03
 

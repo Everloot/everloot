@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.36 awaits an in-game check of its exact archive.
+// Release 0.3.37 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.36",
-  text: "This release adds Disenchant Review, which ranks the gear in your bags by what disenchanting gains over selling, Target Range, an estimated yard band to the mob you have selected, and cooldown numbers on action bar icons. The Everloot auction tab finds a free slot beside other add-ons' tabs, and the profession window's Profit list is compact and folds away when the Auction House needs the space.",
+  version: "0.3.37",
+  text: "This release adds a Deals page to the Everloot auction tab, listing items in your latest scan well under this house's market value, and an item tooltip line comparing what you paid at the auction house with the lowest buyout now. The Guilds tab says when its list was updated and shows Blizzard's member counts where officers published none, the Characters tab keeps professions after a logout, and loot from dungeon and raid bosses is tied to the encounter.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;
