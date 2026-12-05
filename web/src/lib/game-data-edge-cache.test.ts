@@ -1,0 +1,120 @@
+import { describe, expect, test, vi } from "vitest";
+import type { EdgeCacheStore } from "./cf-edge-cache";
+import { EDGE_KEY_ORIGIN, EDGE_TTL_SECONDS, edgeFileKey, edgeGeneration, readEdgeFile, writeEdgeFile } from "./game-data-edge-cache";
+import { forgetPrivateReads, privateStoreFromEnv } from "./game-assets";
+
+/** A Cache API fake: keeps responses by URL, as caches.default does at one location. */
+function fakeStore() {
+  const entries = new Map<string, Response>();
+  const store: EdgeCacheStore = {
+    match: async (key) => entries.get(key.url)?.clone(),
+    put: async (key, value) => { entries.set(key.url, value); },
+  };
+  return { store, entries };
+}
+
+const HOUR = EDGE_TTL_SECONDS * 1000;
+const ENV = { GAME_DATA_S3_ENDPOINT: "https://r2.example.test", GAME_DATA_BUCKET: "everloot-game-data", GAME_DATA_ACCESS_KEY_ID: "id", GAME_DATA_SECRET_ACCESS_KEY: "secret" };
+
+describe("game-data edge cache keys", () => {
+  test("bucket and path segments are encoded, so different files never share a key", () => {
+    const keys = [
+      edgeFileKey("b", "wowf-1/items/1.json", 5),
+      edgeFileKey("b", "wowf-1/items/2.json", 5),
+      edgeFileKey("b2", "wowf-1/items/1.json", 5),
+      edgeFileKey("b", "wowf-1/items/1.json", 6),
+      // A segment that itself holds an encoded slash, a `?` or a `#` must not alias another path.
+      edgeFileKey("b", "wowf-1/items%2F1.json", 5),
+      edgeFileKey("b", "wowf-1/items/1.json?v=2", 5),
+      edgeFileKey("b", "wowf-1/items/1.json#parsed", 5),
+      edgeFileKey("b/wowf-1", "items/1.json", 5),
+    ].map((k) => k.url);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const k of keys) expect(k.startsWith(`${EDGE_KEY_ORIGIN}/file/`)).toBe(true);
+  });
+
+  test("the generation changes on the hour and is the same everywhere", () => {
+    const t = Date.UTC(2026, 11, 4, 10, 0, 0);
+    expect(edgeGeneration(t)).toBe(edgeGeneration(t + HOUR - 1));
+    expect(edgeGeneration(t + HOUR)).toBe(edgeGeneration(t) + 1);
+  });
+});
+
+describe("game-data edge cache copies", () => {
+  test("a copy is read back for its generation only", async () => {
+    const { store } = fakeStore();
+    await writeEdgeFile(store, "b", "wowf-1/items/1.json", '{"a":1}', 10);
+    expect(await readEdgeFile(store, "b", "wowf-1/items/1.json", 10)).toBe('{"a":1}');
+    expect(await readEdgeFile(store, "b", "wowf-1/items/1.json", 11)).toBeNull();
+  });
+
+  test("no store (outside a Worker) reads and writes nothing", async () => {
+    expect(await readEdgeFile(null, "b", "p", 1)).toBeNull();
+    await expect(writeEdgeFile(null, "b", "p", "{}", 1)).resolves.toBeUndefined();
+  });
+});
+
+describe("the private store through the shared cache", () => {
+  test("a second isolate at the same location reads the shared copy, not the bucket", async () => {
+    forgetPrivateReads();
+    const { store } = fakeStore();
+    const fetcher = vi.fn(async () => Response.json({ n: 1 }));
+    const first = privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, store)!;
+    expect(await first.read("wowf-1/items/1.json")).toEqual({ n: 1 });
+    // Another isolate: its own per-isolate map is empty.
+    forgetPrivateReads();
+    const second = privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, store)!;
+    expect(await second.read("wowf-1/items/1.json")).toEqual({ n: 1 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  test("regression: a file rewritten in place is read again in the next generation, not served stale", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.UTC(2026, 11, 4, 10, 5, 0));
+      forgetPrivateReads();
+      const { store } = fakeStore();
+      let body = { text: "old" };
+      const fetcher = vi.fn(async () => Response.json(body));
+      expect(await privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, store)!.read("wowf-1/legacy-perk-effects.json")).toEqual({ text: "old" });
+      body = { text: "new" };
+      // Same generation: the shared copy is still the old file, as the per-isolate map would be.
+      vi.setSystemTime(Date.UTC(2026, 11, 4, 10, 50, 0));
+      forgetPrivateReads();
+      expect(await privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, store)!.read("wowf-1/legacy-perk-effects.json")).toEqual({ text: "old" });
+      // Next generation: the bucket is read again and the new file is served.
+      vi.setSystemTime(Date.UTC(2026, 11, 4, 11, 0, 0));
+      forgetPrivateReads();
+      expect(await privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, store)!.read("wowf-1/legacy-perk-effects.json")).toEqual({ text: "new" });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("regression: two builds' folders, and two files, never share a copy", async () => {
+    forgetPrivateReads();
+    const { store } = fakeStore();
+    const fetcher = vi.fn(async (req: Request) => Response.json({ url: req.url }));
+    const read = (p: string) => { forgetPrivateReads(); return privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, store)!.read(p); };
+    const a = await read("wowf-71091-3cd52a7a/items/4.json") as { url: string };
+    const b = await read("wowf-71139-7a16decd/items/4.json") as { url: string };
+    const c = await read("wowf-71139-7a16decd/item-names.json") as { url: string };
+    expect(a.url).toContain("wowf-71091-3cd52a7a/items/4.json");
+    expect(b.url).toContain("wowf-71139-7a16decd/items/4.json");
+    expect(c.url).toContain("wowf-71139-7a16decd/item-names.json");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  test("a missing file or a failed read is not kept in the shared cache", async () => {
+    forgetPrivateReads();
+    const { store, entries } = fakeStore();
+    const missing = vi.fn(async () => new Response("<Error/>", { status: 404 }));
+    expect(await privateStoreFromEnv(ENV, missing as unknown as typeof fetch, store)!.read("wowf-1/none.json")).toBeNull();
+    forgetPrivateReads();
+    const down = vi.fn(async () => new Response("<Error/>", { status: 503 }));
+    await privateStoreFromEnv(ENV, down as unknown as typeof fetch, store)!.read("wowf-1/busy.json");
+    expect(entries.size).toBe(0);
+  });
+});
+
