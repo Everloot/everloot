@@ -686,7 +686,7 @@ data.execute("Everloot = {}")
 data.execute((root / "modules" / "recipe_cooldown_data.lua").read_text(encoding="utf-8"))
 data.execute(r"""
 local D = Everloot.RECIPE_COOLDOWNS
-assert(D.build == '1.60.1.71139' and #D.sha256 == 64 and D.generator == 'scripts/build-recipe-cooldowns.py')
+assert(D.build == '1.60.1.71309' and #D.sha256 == 64 and D.generator == 'scripts/build-recipe-cooldowns.py')
 assert(D.encrypted.SpellCooldowns == 9 and D.encrypted.SpellCategories == 12, 'unreadable blocks are disclosed')
 local covered, last = {}, 0
 for _, id in ipairs(D.covered) do assert(id > last, 'sorted and unique'); last = id; covered[id] = true end

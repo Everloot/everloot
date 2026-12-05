@@ -854,7 +854,7 @@ print('Professions destinations: cross-surface refresh and delayed vendor prices
 # evidence. Recipe 2963 (covered, no cooldown recorded) makes two Wolf Meat from one Small Egg (30c) here.
 lua = fresh(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {CRAFT_RECORDS}, "
             "recipeOutput = { [10] = { itemId = 2840, minimum = 2, maximum = 2 }, " + CRAFT_OUTPUTS + " } }",
-            API + price_file("2026-10-29T06:00:00Z") + "GetBuildInfo = function() return '1.60.1', '71139' end\n",
+            API + price_file("2026-10-29T06:00:00Z") + "GetBuildInfo = function() return '1.60.1', '71309' end\n",
             extra=("modules/sellcheck.lua", "modules/shopping.lua", "modules/recipe_cooldown_data.lua",
                    "modules/crafting_plan.lua"))
 lua.execute("unitEvidence(" + UNITS + ")")
@@ -888,7 +888,7 @@ assert(b.total.text == 'Total: ' .. M(40) .. ' · buying all: ' .. M(60), b.tota
 b.details.scripts.OnClick()
 assert(b.math.text == 'Sale: ' .. Money(45) .. ' - 5% AH cut: ' .. Money(3) .. ' - materials: ' .. Money(40) .. ' = '
   .. Money(2) .. ' profit for 1 craft', b.math.text)
-assert(b.alt.text == 'Left over: 1 × Wolf Meat · Assumes: no cooldown recorded in client data, build 1.60.1.71139', b.alt.text)
+assert(b.alt.text == 'Left over: 1 × Wolf Meat · Assumes: no cooldown recorded in client data, build 1.60.1.71309', b.alt.text)
 b.details.scripts.OnClick()
 -- The route's hover says what the client data can and cannot show; it never says unlimited.
 GameTooltip = { lines = {}, SetOwner = function(self) self.lines = {} end,
@@ -896,7 +896,7 @@ GameTooltip = { lines = {}, SetOwner = function(self) self.lines = {} end,
   Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end }
 b.route.scripts.OnEnter(b.route)
 local said = table.concat(GameTooltip.lines, '|')
-assert(said:find('No cooldown recorded in client data, build 1.60.1.71139', 1, true)
+assert(said:find('No cooldown recorded in client data, build 1.60.1.71309', 1, true)
   and said:find('could not be read', 1, true) and said:find('server changes', 1, true) and not said:lower():find('unlimited'), said)
 b.route.scripts.OnLeave()
 -- Three crafts: two crafts make four Wolf Meat for three. 135c sale, 7c cut, 90c materials.
@@ -918,7 +918,7 @@ GetBuildInfo = function() return '1.60.2', '72000' end
 U.Views.professions.refresh(EverlootWindow)
 assert(b.total.text == 'Total: ' .. M(180), b.total.text)
 assert(b.alt.text == 'Recipes not used: no cooldown evidence (data for another build)', b.alt.text)
-GetBuildInfo = function() return '1.60.1', '71139' end
+GetBuildInfo = function() return '1.60.1', '71309' end
 -- A recorded cooldown (Mooncloth's recipe ID) needs a current read in its own open window: none on this page.
 proven(18560)
 U.Views.professions.refresh(EverlootWindow)

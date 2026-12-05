@@ -54,7 +54,7 @@ OUTPUTS = "{ [2963] = { itemId = 2996, minimum = 1, maximum = 1 }, [3755] = { it
 API = """
 guid = 'Player-1-0000A1FA'
 UnitGUID = function(unit) if unit == 'player' then return guid end end
-GetBuildInfo = function() return '1.60.1', '71139' end
+GetBuildInfo = function() return '1.60.1', '71309' end
 GetProfessions = function() return 1 end
 GetProfessionInfo = function(i)
   if i == 1 then return 'Tailoring', 'Interface\\\\Icons\\\\Trade_Tailoring', 75, 150, 0, 0, 197 end
