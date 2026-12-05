@@ -4,11 +4,11 @@
  "credit": "Game data © Blizzard Entertainment, Inc., read from the public client; not under Everloot's licence. Column names from WoWDBDefs (https://github.com/wowdev/WoWDBDefs), CC BY-SA 4.0.",
  "build": {
   "product": "wowf",
-  "buildId": 71139,
-  "version": "1.60.1.71139",
-  "buildConfig": "7a16decda3672d84db0d34d0784fda98",
-  "definitions": "8308f39154b5",
-  "extractedAt": "2026-11-25T21:58:41.560Z"
+  "buildId": 71309,
+  "version": "1.60.1.71309",
+  "buildConfig": "666c7832e5a35439957638c4004bca20",
+  "definitions": "aee9d431f4e5",
+  "extractedAt": "2026-12-05T01:41:41.662Z"
  },
  "note": "ids, numbers, area names and the terrain words are the game files'; item and spell names follow the site's name rules",
  "areaGroups": {
@@ -52,11 +52,6 @@
   [11122,13587,"equip",null,"mount",3],
   [12930,1318327,"equip",9162,null,null],
   [13505,17625,"equip",null,"run",8],
-  [18161,22586,"equip",null,"run",5],
-  [18162,22587,"equip",null,"run",8],
-  [18163,22588,"equip",null,"run",10],
-  [18164,22589,"equip",null,"run",13],
-  [18165,22590,"equip",null,"run",15],
   [18410,22863,"hit",null,"run",35],
   [18411,24090,"equip",null,"run",8],
   [18469,1318480,"equip",9324,null,null],

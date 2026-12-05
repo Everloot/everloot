@@ -1,4 +1,4 @@
--- Forever flight paths from the game files (build 1.60.1.71139); lengths in yards, found in game files, unconfirmed.
+-- Forever flight paths from the game files (build 1.60.1.71309); lengths in yards, found in game files, unconfirmed.
 -- Regenerated with the game data on every client build (kb/src/flight-lua.ts).
 local E = Everloot
 E.FLIGHT_NODES = {
