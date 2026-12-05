@@ -69,3 +69,19 @@ test("training is disallowed without blocking search and user-requested AI acces
     expect(robots).not.toContain(`User-agent: ${agent}\n`);
   }
 });
+
+test("profession filter, range and recipe URLs are excluded while the plain guide pages stay crawlable", () => {
+  const robots = readFileSync("public/robots.txt", "utf8").replaceAll("\r\n", "\n");
+  const publicRules = robots.split("# AI search")[0];
+  const rules = [...publicRules.matchAll(/^(Allow|Disallow):\s*(.+)$/gm)].map((m) => ({ allow: m[1] === "Allow", path: m[2].trim() }));
+  const blocked = (path: string) => rules.some((rule) => !rule.allow
+    && new RegExp(`^${rule.path.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}`).test(path));
+  for (const path of ["/tools/professions", "/tools/professions/leatherworking", "/tools/professions/mining/gathering", "/tools/professions/171-alchemy"]) {
+    expect(blocked(path), path).toBe(false);
+  }
+  for (const path of [
+    "/tools/professions/leatherworking?view=reference", "/tools/professions/leatherworking?from=1&to=75",
+    "/tools/professions/leatherworking?q=boots&page=2", "/tools/professions/leatherworking?recipe=9070&view=reference",
+    "/tools/professions/mining/gathering?skill=150", "/tools/professions?profession=Alchemy&from=1&to=75",
+  ]) expect(blocked(path), path).toBe(true);
+});

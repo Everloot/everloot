@@ -23,6 +23,7 @@ export default function ProfessionPicker({ professions, icons, current, context 
           <Link
             key={p.slug}
             href={withClassContext(professionHref(p.slug), context)}
+            rel={context ? "nofollow" : undefined}
             aria-current={on ? "page" : undefined}
             className={`inline-flex min-h-11 items-center gap-2 rounded-control border px-3 text-sm ${on ? "border-accent text-fg" : "border-line text-fg-2 hover:border-accent hover:text-fg"}`}
           >

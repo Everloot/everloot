@@ -87,7 +87,7 @@ export default function RecipeTables({ profession, groups, items, iconBase, plan
             <Link prefetch={false} href={`/database/spells/${r.id}`} className="lnk min-w-0">{r.name ?? `Spell ${r.id}`}</Link>
             <Files />
           </span>
-          {r.reagents.length > 0 && <Link prefetch={false} href={planHref.replace("RECIPEID", String(r.id))} className="lnk">Plan this recipe</Link>}
+          {r.reagents.length > 0 && <Link prefetch={false} rel="nofollow" href={planHref.replace("RECIPEID", String(r.id))} className="lnk">Plan this recipe</Link>}
           {r.taught && <span className="pf-rt">Recipe item: {r.taught.map((id) => <ItemLink key={id} items={items} iconBase={iconBase} id={id} size={16} />)}</span>}
         </span>
       ),
