@@ -84,7 +84,7 @@ test("a set page: the name with the unconfirmed marker, its pieces with icons an
   expect(out).not.toContain("+08%");
   expect(out).not.toContain("[?]%");
   // Found in game files, unconfirmed, with the build.
-  expect(out).toContain("Found in game files, unconfirmed: read from build 1.60.1.71139");
+  expect(out).toContain("Found in game files, unconfirmed: read from build 1.60.1.71309");
   expect(out).toContain("Blizzard Entertainment");
 });
 

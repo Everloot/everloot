@@ -103,18 +103,19 @@ test("a share code with real mage node ids round trips through the catalog", asy
   expect(resolved).toMatchObject({ ok: true, build: { unknown: [], ranks: {}, rejected: [{ id: 105798, name: "Arcane Power", rank: 1 }] } });
 });
 
-test.skipIf(BUILD !== HOTFIX_BUILD)("the live Balance hotfix changes the two-rank cap, names and descriptions on the same build", async () => {
+test.skipIf(BUILD !== HOTFIX_BUILD)("the Nov 25 Balance changes come from this build's files, and the entries keep the names from before them", async () => {
   const catalog = await loadCatalog("druid");
   const nodes = new Map(catalog.nodes.map((node) => [node.id, node]));
-  expect(nodes.get(104923)?.entries[0].name).toBe("Starlight Wrath");
-  expect(nodes.get(104931)?.entries[0].name).toBe("Moon and Stars");
+  expect(nodes.get(104923)?.entries[0]).toMatchObject({ name: "Starlight Wrath", hotfix: { ranks: [], previous: { name: "Improved Wrath", maxRanks: 5 } } });
+  expect(nodes.get(104931)?.entries[0]).toMatchObject({ name: "Moon and Stars", hotfix: { previous: { name: "Improved Moonfire", maxRanks: 2 } } });
   const starfire = nodes.get(104933)!;
   expect(starfire.maxRanks).toBe(2);
-  expect(starfire.entries[0].maxRanks).toBe(2);
-  expect(textAt(null, starfire.entries[0], 2)?.text).toContain("15% chance to stun");
+  expect(starfire.entries[0]).toMatchObject({ maxRanks: 2, hotfix: { previous: { name: "Improved Starfire", maxRanks: 5 } } });
+  // The text is the files' own: nothing is appended, so without the manifest there is none.
+  expect(textAt(null, starfire.entries[0], 2)).toBeUndefined();
   const dreamstate = nodes.get(104936)!;
-  expect(dreamstate.entries[0]).toMatchObject({ name: "Dreamstate", spellId: 408258, definitionId: 134397 });
-  expect(textAt(null, dreamstate.entries[0], 5)?.text).toContain("100% of its benefit");
+  expect(dreamstate.entries[0]).toMatchObject({ name: "Dreamstate", spellId: 408258, definitionId: 134397, hotfix: { previous: { name: "Moonfury", maxRanks: 5 } } });
+  expect(textAt(null, dreamstate.entries[0], 5)).toBeUndefined();
 
   const ranks = { [starfire.id]: { rank: 5 } };
   const decoded = decodeBuild(encodeBuild({ classSlug: catalog.classSlug, specId: catalog.specId, build: catalog.build, ranks }));
