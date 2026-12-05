@@ -41,6 +41,8 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Price lookup | Everloot tab, Price lookup; `/everloot price <item>` | `auctiontab.lua`, `prices.lua` | 0.3.4 (chat), 0.3.25 (tab) | for community data | Auction house |
 | Shopping lists | Everloot tab, Shopping list; Open in Buy | `shopping.lua`, `auctiontab.lua` | 0.3.23 | no | Auction house |
 | Vendor check when you sell | Blizzard Sell tab, under Post; switch "Vendor check when you sell" | `sellcheck.lua` | 0.3.25 | for community data | Auction house |
+| Suggested Sell price | Blizzard Sell tab, the price box when the house lists none of the item; switch "Suggested price when nothing is listed" | `sellcheck.lua` | 0.3.38 | for community data | Auction house |
+| Vendor these | Auction house, Everloot tab, Vendor these; a button under the merchant window; switch "Sell low-value items at merchants" | `sellcheck.lua`, `auctiontab.lua` | 0.3.38 | for community data | Auction house |
 | Crafting costs | Window tab Professions, Crafting costs | `view_professions.lua`, `crafting.lua` | 0.3.23 | for community data | Crafting costs |
 | Profit in the profession window | The game's profession window, **Profit** in its header for the compact list; switch "Profit in the profession window" | `native_crafting.lua`, `native_recipes.lua`, `crafting.lua` | 0.3.31 | for community data | Crafting costs |
 | Material goals | Add to shopping list in the profession window; Add materials | `crafting_plan.lua`, `shopping.lua` | 0.3.33 | no | Crafting costs |
