@@ -50,6 +50,7 @@ import ProfessionViewTabs from "../profession-view-tabs";
 import { loadStoredFarmAreas } from "@/lib/farm-areas-store";
 import { marketPrices } from "@kb/market";
 import { trainingCostBySpell } from "@kb/recipe-thresholds";
+import { PROFESSION_REFERENCE_PARAMS, professionSearch } from "@/lib/profession-params";
 import { HOUSE_CUT, catalogTree, parseCraftShare, professionRanking, quotesFromPriceRows, utcToday } from "@/lib/crafting-profit";
 import { catalogProducers, planCardCatalog } from "@/lib/crafting-catalog";
 import GatheringGuide from "./gathering/guide";
@@ -96,10 +97,7 @@ function skill(value: string, fallback: number): number {
 }
 
 const GUIDE_MODES = new Set<string>(["materials", "vendor", "auction", "disenchant"]);
-const REFERENCE_PARAMS = [
-  "recipe", "crafts", "dest", "strategy", "make", "have", "q", "min", "max", "size", "page", "mobs",
-  "market", "sort", "skill_min", "skill_max", "min_sales", "priced", "craft_size", "craft_page",
-] as const;
+const REFERENCE_PARAMS = PROFESSION_REFERENCE_PARAMS;
 const REFERENCE_ANCHORS = [
   "#prof-recipes", "#recipe-shopping", "#profit-ranking", "#ahledger-margins", "#gather", "#prof-ranges", "#prof-disenchant", "#prof-help", "#prof-contribute",
 ] as const;
@@ -299,7 +297,8 @@ export default async function ProfessionPage(props: Props) {
   const segment = (await props.params).profession;
   const p = professionBySegment(segment);
   if (!p) notFound();
-  const requested = (await props.searchParams) ?? {};
+  // Only the parameters the page reads: the edge cache key drops the rest, so none may reach a link (lib/profession-params.ts).
+  const requested = professionSearch(await props.searchParams);
   const path = professionHref(p.slug);
   // The slug is the one canonical segment; the skill line id and `<id>-<slug>` forms land here and move on, keeping
   // the range and class context they came with, as the hub's `?profession=` redirect does.
@@ -444,7 +443,7 @@ export default async function ProfessionPage(props: Props) {
   const shownGroups = recipeGroups(listed.rows);
   const tableGroups = shownGroups.map((g) => ({ key: g.key, label: g.label, rows: g.recipes.map(row) }));
   const listFilters = Number(Boolean(listQuery.q)) + Number(listQuery.min !== null || listQuery.max !== null);
-  const strip = <ResultStrip total={listed.total} noun={listed.total === 1 ? "recipe" : "recipes"} page={listed.page} perPage={listQuery.size} href={(page) => listHere({ page })} label={`${p.name} recipe pages`} />;
+  const strip = <ResultStrip total={listed.total} noun={listed.total === 1 ? "recipe" : "recipes"} page={listed.page} perPage={listQuery.size} href={(page) => listHere({ page })} label={`${p.name} recipe pages`} nofollow />;
   const trail = trailFor(path)!;
   const gatheringSection = gather && mobFarm && (
     <section id="gather" aria-labelledby="prof-gather" className="scroll-mt-24 space-y-3" data-gather={gather.source}>
@@ -522,7 +521,7 @@ export default async function ProfessionPage(props: Props) {
             {share.realm && marketState && !board && <p className="text-meta text-fg-2">No Everloot market data for that realm, so nothing is ranked. Pick a realm in a recipe&apos;s plan or on the Auction House pages.</p>}
             {board && !share.house && <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-2">
               <span>Pick an auction house to rank every {p.name} recipe on {board.realm.name}:</span>
-              {(["Alliance", "Horde", "Neutral"] as const).map((h) => <Link key={h} href={realmHouseHref(path, searchParams, board.realm.slug, h, "#profit-ranking")} prefetch={false} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{h}</Link>)}
+              {(["Alliance", "Horde", "Neutral"] as const).map((h) => <Link key={h} href={realmHouseHref(path, searchParams, board.realm.slug, h, "#profit-ranking")} prefetch={false} rel="nofollow" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{h}</Link>)}
             </p>}
             {!share.realm && share.house && <p className="text-meta text-fg-2">Pick a realm to rank every {p.name} recipe: choose one in a recipe&apos;s plan with Load auction prices.</p>}
           </section>
@@ -556,6 +555,7 @@ export default async function ProfessionPage(props: Props) {
           {groups.length > 0 && (
             <FilterBar
               label={`${p.name} recipe filters`}
+              nofollow
               search={{ action: `${path}#prof-recipes`, value: listQuery.q, placeholder: "Recipe, item or reagent", label: "Filter recipes by recipe, item or reagent", keep: recipeSearchKeep(searchParams, listQuery) }}
               active={listFilters}
               clearHref={listHere({ q: "", min: null, max: null })}

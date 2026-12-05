@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
+import { PROFESSION_PARAMS } from "./profession-params";
 import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
@@ -881,4 +882,37 @@ test("a profession page keeps one copy per recipe page and filter: order and tra
   expect(withCookie.headers.get("x-everloot-edge-cache")).toBe("HIT");
   expect(rendered).toBe(4);
   expect(store.entries.size).toBe(entries);
+});
+
+test("a parameter no profession page reads does not split its key, and every parameter it reads still does", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const guide = "https://everloot.app/tools/professions/leatherworking";
+  // A scraper's random tag, an unknown name, a campaign tag or a cache buster share the key of the page without it.
+  const plain = key(guide);
+  for (const junk of ["zz=1", "x=abc&y=2", "foo[]=1", "utm_source=x", "cachebust=9", "_rsc=abc", "__edge_version=other"]) {
+    expect(key(`${guide}?${junk}`), junk).toBe(plain);
+  }
+  expect(key(`${guide}?view=reference&zz=1&q=boots`)).toBe(key(`${guide}?q=boots&view=reference`));
+  // The hub and the other forms that redirect to a profession page follow the same rule.
+  expect(key("https://everloot.app/tools/professions?profession=Alchemy&from=1&to=75&junk=1")).toBe(key("https://everloot.app/tools/professions?from=1&to=75&profession=Alchemy"));
+  expect(key("https://everloot.app/tools/professions/gathering?x=1")).toBe(key("https://everloot.app/tools/professions/gathering"));
+  // Every name the pages read still gives its own entry, and so does each value.
+  for (const name of PROFESSION_PARAMS) {
+    expect(key(`${guide}?${name}=1`), name).not.toBe(plain);
+    expect(key(`${guide}?${name}=1`), name).not.toBe(key(`${guide}?${name}=2`));
+  }
+  // Order never splits it; the values of one repeated name keep their order (a page reads the first).
+  expect(key(`${guide}?from=1&to=75&class=mage`)).toBe(key(`${guide}?class=mage&to=75&from=1`));
+  expect(key(`${guide}?realm=a&realm=b`)).not.toBe(key(`${guide}?realm=b&realm=a`));
+  // The paths outside the professions tool keep the generic rule.
+  expect(key("https://everloot.app/tools/professionsx?zz=1")).not.toBe(key("https://everloot.app/tools/professionsx"));
+  expect(key("https://everloot.app/census?zz=1")).not.toBe(key("https://everloot.app/census"));
+});
+
+test("a profession page with a linked character or a flight request never uses the shared copy", () => {
+  const guide = "https://everloot.app/tools/professions/leatherworking";
+  expect(edgeCacheable(new Request(`${guide}?character=2b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e22`))).toBe(false);
+  expect(edgeCacheable(new Request(`${guide}?_rsc=x`))).toBe(false);
+  expect(edgeCacheable(new Request(`${guide}?view=reference`, { headers: { rsc: "1" } }))).toBe(false);
+  expect(edgeCacheable(new Request(`${guide}?view=reference&zz=1`))).toBe(true);
 });

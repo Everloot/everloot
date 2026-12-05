@@ -9,6 +9,10 @@ Allow: /database/items/*?page=*$
 Disallow: /database/items?page=*&*
 Disallow: /database/items/*?page=*&*
 
+# Profession pages: the plain guide pages are indexable; each filter, range or recipe URL is a 1 to 5 s render of the same page.
+Disallow: /tools/professions/*?*
+Disallow: /tools/professions?*
+
 # Blizzard API auction data: not for search, and each read costs a storage call.
 Disallow: /blizzard-auctions
 

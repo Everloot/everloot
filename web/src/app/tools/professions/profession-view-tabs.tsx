@@ -36,10 +36,10 @@ export default function ProfessionViewTabs({ path, reference, initialQuery, refe
         onChange={event => router.push(event.target.value)}>
         {professions.map(option => <option key={option.path} value={option.path}>{option.label}</option>)}
       </select>}
-      <Link href={plan.size ? `${path}?${plan}` : path} prefetch={false} aria-current={reference ? undefined : "page"} className={`btn !px-3 sm:!px-5 ${reference ? "" : "btn-primary"}`}>
+      <Link href={plan.size ? `${path}?${plan}` : path} prefetch={false} rel="nofollow" aria-current={reference ? undefined : "page"} className={`btn !px-3 sm:!px-5 ${reference ? "" : "btn-primary"}`}>
         Plan
       </Link>
-      <Link href={`${path}?${referenceQuery}`} prefetch={false} aria-current={reference ? "page" : undefined} className={`btn !px-3 sm:!px-5 ${reference ? "btn-primary" : ""}`}>
+      <Link href={`${path}?${referenceQuery}`} prefetch={false} rel="nofollow" aria-current={reference ? "page" : undefined} className={`btn !px-3 sm:!px-5 ${reference ? "btn-primary" : ""}`}>
         Reference
       </Link>
     </nav>

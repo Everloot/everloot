@@ -14,6 +14,7 @@
  */
 import PROTECTED_PATHS from "../data/protected-paths.json";
 import AD_FREE_PATHS from "../data/ad-free-paths.json";
+import { PROFESSION_PARAMS, PROFESSION_PATH } from "./profession-params";
 
 export const ORIGINAL_CACHE_CONTROL = "x-everloot-browser-cache-control";
 
@@ -263,7 +264,7 @@ const CASELESS_Q: ReadonlySet<string> = new Set(["/api/suggest", "/search", "/se
  * The cache key: the URL plus the route's content version, so a deploy only starts an empty cache for the pages
  * whose content changed. Parameters the page never reads (tracking tags, cache busters bots add, this cache's own
  * markers) are dropped and the rest ordered by name on every route, so they cannot mint an unbounded number of
- * misses; the item lists, item detail pages and the Auction House pages keep only the parameters they read, and the
+ * misses; the item lists, item detail pages, the Auction House pages and the profession pages keep only the parameters they read, and the
  * corpus feed keeps only `kinds`/`offset`/`limit`, canonicalised as its route reads them. Meaningful values stay,
  * and different ones are different keys. The market prices answer does not change with the order of `items` or the
  * case of `house`, so those two are normalised. The values of one repeated name keep the order they came in: a page
@@ -279,7 +280,10 @@ export function edgeCacheKey(req: Request, version: string): Request {
         ? [...url.searchParams].filter(([k]) => ITEM_LIST_PARAMS.has(k))
         : AUCTION_PATH.test(url.pathname)
           ? [...url.searchParams].filter(([k]) => auctionKeyParams(url.pathname).has(k))
-          : [...url.searchParams].filter(([k]) => !isTracking(k));
+          : PROFESSION_PATH.test(url.pathname)
+            // The profession pages (2 to 5 s a render) read only PROFESSION_PARAMS, and render from the same filtered search.
+            ? [...url.searchParams].filter(([k]) => PROFESSION_PARAMS.has(k))
+            : [...url.searchParams].filter(([k]) => !isTracking(k));
   // Array.prototype.sort is stable: equal names stay in request order.
   kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   // Search and the suggest boxes answer `Thunder` and `thunder ` alike (they match in lower case), so they share a key.

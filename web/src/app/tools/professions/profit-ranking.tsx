@@ -74,7 +74,7 @@ export default function ProfitRanking({ profession, realmName, house, cutPercent
               {rows.map((r) => (
                 <tr key={r.id} className="border-b border-line" data-ranked={r.id}>
                   <td className="max-w-[18rem] break-words py-2 pr-3">
-                    <Link href={r.href} prefetch={false} className="underline decoration-edge underline-offset-4 hover:decoration-fg">{r.name}</Link>
+                    <Link href={r.href} prefetch={false} rel="nofollow" className="underline decoration-edge underline-offset-4 hover:decoration-fg">{r.name}</Link>
                     {(r.stale || r.cooldown) && <span className="ml-2 text-meta text-muted">{[r.stale ? "stale price" : "", r.cooldown ? "cooldown" : ""].filter(Boolean).join(" · ")}</span>}
                   </td>
                   <td className="py-2 pr-3 text-right font-mono tabular-nums">{money(r.profit)}</td>

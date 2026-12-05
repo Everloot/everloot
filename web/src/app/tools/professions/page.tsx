@@ -12,6 +12,7 @@ import { pageMetadata } from "@/lib/seo";
 import { loadSiteAssets } from "@/lib/game-assets";
 import { trailFor } from "@/lib/breadcrumbs";
 import { classContextParams, parseClassContext, withClassContext, withoutClassContext } from "@/lib/class-context";
+import { professionSearch } from "@/lib/profession-params";
 import { CLIENT_PROFESSIONS, professionByName, professionHref, RECIPES_BUILD } from "@/lib/professions";
 import { GATHERING_GUIDE_SLUGS } from "@/lib/gathering-guide";
 import { STACKED_SELECT_CLASS } from "./controls";
@@ -34,7 +35,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
  * links (`?profession=Alchemy&from=1&to=75`) go to that page with the same skill range and class context.
  */
 export default async function ProfessionsPage(props: { searchParams: Promise<Search> }) {
-  const searchParams = await props.searchParams;
+  const searchParams = professionSearch(await props.searchParams);
   const read = parseClassContext(searchParams);
   const context = read.ok ? read.context : null;
   const asked = professionByName(one(searchParams.profession));
@@ -93,6 +94,7 @@ export default async function ProfessionsPage(props: { searchParams: Promise<Sea
               <li key={p.slug}>
                 <Card
                   href={withClassContext(professionHref(p.slug), context)}
+                  rel={context ? "nofollow" : undefined}
                   padding="custom"
                   className="flex min-h-16 items-center gap-3 px-4 py-3"
                 >

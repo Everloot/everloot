@@ -414,7 +414,7 @@ export default function RecipeShopping({
           {strategy === "buy" && make.size > 0 && <p className="text-meta text-muted">Buy all ignores make choices; pick Cheapest allowed to compare them.</p>}
         </div>}
 
-        {rankHref && <p className="text-cell"><a href={rankHref} className="underline decoration-edge underline-offset-4 hover:decoration-fg">Rank every {recipe.profession} recipe for {realm}, {house}</a></p>}
+        {rankHref && <p className="text-cell"><a href={rankHref} rel="nofollow" className="underline decoration-edge underline-offset-4 hover:decoration-fg">Rank every {recipe.profession} recipe for {realm}, {house}</a></p>}
         {valid && <div className="flex flex-wrap items-center gap-2">
           <CopyButton text={copy} label="Copy recipe shopping list" />
           {!tooBig ? <CopyButton text={link} label="Copy link" /> : <p role="status">This plan is too large to share as a link.</p>}
