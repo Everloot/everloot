@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "refreshedAt": "2026-12-03T07:49:10.050Z",
+  "refreshedAt": "2026-12-05T08:01:55.439Z",
   "projects": {
     "everloot": {
       "status": "ok",
-      "fetchedAt": "2026-12-03T07:49:10.050Z",
+      "fetchedAt": "2026-12-05T08:01:55.439Z",
       "stars": 3,
       "archived": false,
       "license": "AGPL-3.0",
-      "lastCommit": "2026-12-03T04:19:20Z",
+      "lastCommit": "2026-12-05T01:54:09Z",
       "release": {
-        "tag": "desktop-v0.1.24",
-        "date": "2026-11-25T04:17:06Z",
-        "url": "https://github.com/Everloot/everloot/releases/tag/desktop-v0.1.24"
+        "tag": "desktop-v0.1.25",
+        "date": "2026-12-03T09:20:57Z",
+        "url": "https://github.com/Everloot/everloot/releases/tag/desktop-v0.1.25"
       },
-      "commits4w": 737,
+      "commits4w": 800,
       "contributors": 2,
-      "openIssues": 24,
-      "closedIssues": 191,
+      "openIssues": 23,
+      "closedIssues": 195,
       "medianFirstResponseHours": null,
       "responseSample": 0,
       "interfaces": [
@@ -26,8 +26,8 @@
     },
     "polestar": {
       "status": "ok",
-      "fetchedAt": "2026-12-03T07:49:17.623Z",
-      "stars": 398,
+      "fetchedAt": "2026-12-05T08:02:03.055Z",
+      "stars": 403,
       "archived": false,
       "license": null,
       "lastCommit": "2026-12-02T16:33:41Z",
@@ -36,9 +36,9 @@
         "date": "2026-12-01T13:24:34Z",
         "url": "https://github.com/fitzforge/polestar/releases/tag/v0.4.4.2"
       },
-      "commits4w": 9830,
+      "commits4w": 9675,
       "contributors": 88,
-      "openIssues": 415,
+      "openIssues": 499,
       "closedIssues": 2291,
       "medianFirstResponseHours": null,
       "responseSample": 0,
@@ -48,8 +48,8 @@
     },
     "olympus": {
       "status": "ok",
-      "fetchedAt": "2026-12-03T07:49:27.185Z",
-      "stars": 26,
+      "fetchedAt": "2026-12-05T08:02:11.852Z",
+      "stars": 25,
       "archived": false,
       "license": "MIT",
       "lastCommit": "2026-11-26T18:02:57Z",
@@ -58,12 +58,12 @@
         "date": "2026-11-26T19:49:47Z",
         "url": "https://github.com/dnl-gentile/olympus-addon/releases/tag/v1.6.4.1"
       },
-      "commits4w": 277,
+      "commits4w": 235,
       "contributors": 8,
       "openIssues": 18,
       "closedIssues": 22,
-      "medianFirstResponseHours": 355.2,
-      "responseSample": 11,
+      "medianFirstResponseHours": 386.2,
+      "responseSample": 12,
       "interfaces": [
         11509,
         11510,
@@ -80,7 +80,7 @@
     },
     "forever-ref": {
       "status": "ok",
-      "fetchedAt": "2026-12-03T07:49:37.772Z",
+      "fetchedAt": "2026-12-05T08:02:21.819Z",
       "stars": 0,
       "archived": false,
       "license": null,
@@ -97,14 +97,6 @@
   },
   "history": {
     "everloot": [
-      {
-        "at": "2026-10-29T22:51:20.095Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-10-30T22:29:27.695Z",
-        "stars": 0
-      },
       {
         "at": "2026-10-31T21:44:02.895Z",
         "stars": 0
@@ -240,17 +232,17 @@
       {
         "at": "2026-12-03T07:49:10.050Z",
         "stars": 3
+      },
+      {
+        "at": "2026-12-04T20:59:31.884Z",
+        "stars": 3
+      },
+      {
+        "at": "2026-12-05T08:01:55.439Z",
+        "stars": 3
       }
     ],
     "polestar": [
-      {
-        "at": "2026-10-29T22:51:20.095Z",
-        "stars": 168
-      },
-      {
-        "at": "2026-10-30T22:29:27.695Z",
-        "stars": 172
-      },
       {
         "at": "2026-10-31T21:44:02.895Z",
         "stars": 174
@@ -386,17 +378,17 @@
       {
         "at": "2026-12-03T07:49:10.050Z",
         "stars": 398
+      },
+      {
+        "at": "2026-12-04T20:59:31.884Z",
+        "stars": 403
+      },
+      {
+        "at": "2026-12-05T08:01:55.439Z",
+        "stars": 403
       }
     ],
     "olympus": [
-      {
-        "at": "2026-10-29T22:51:20.095Z",
-        "stars": 21
-      },
-      {
-        "at": "2026-10-30T22:29:27.695Z",
-        "stars": 21
-      },
       {
         "at": "2026-10-31T21:44:02.895Z",
         "stars": 21
@@ -532,17 +524,17 @@
       {
         "at": "2026-12-03T07:49:10.050Z",
         "stars": 26
+      },
+      {
+        "at": "2026-12-04T20:59:31.884Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-05T08:01:55.439Z",
+        "stars": 25
       }
     ],
     "forever-ref": [
-      {
-        "at": "2026-10-29T22:51:20.095Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-10-30T22:29:27.695Z",
-        "stars": 0
-      },
       {
         "at": "2026-10-31T21:44:02.895Z",
         "stars": 0
@@ -677,6 +669,14 @@
       },
       {
         "at": "2026-12-03T07:49:10.050Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-04T20:59:31.884Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-05T08:01:55.439Z",
         "stars": 0
       }
     ]
