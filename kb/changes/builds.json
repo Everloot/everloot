@@ -344,7 +344,41 @@
         "us"
       ],
       "firstSeen": "2026-12-01T03:02:14.479Z",
-      "lastSeen": "2026-12-04T02:20:42.336Z",
+      "lastSeen": "2026-12-05T01:42:06.650Z",
+      "status": "queued"
+    },
+    {
+      "key": "wowf:666c7832e5a35439957638c4004bca20",
+      "product": "wowf",
+      "buildConfig": "666c7832e5a35439957638c4004bca20",
+      "buildId": 71309,
+      "version": "1.60.1.71309",
+      "regions": [
+        "cn",
+        "eu",
+        "kr",
+        "tw",
+        "us"
+      ],
+      "firstSeen": "2026-12-05T01:42:06.650Z",
+      "lastSeen": "2026-12-05T01:42:06.650Z",
+      "status": "queued"
+    },
+    {
+      "key": "wow_classic_era:e9ece7b81caa1e36953fda756d341de7",
+      "product": "wow_classic_era",
+      "buildConfig": "e9ece7b81caa1e36953fda756d341de7",
+      "buildId": 71313,
+      "version": "1.15.9.71313",
+      "regions": [
+        "cn",
+        "eu",
+        "kr",
+        "tw",
+        "us"
+      ],
+      "firstSeen": "2026-12-05T01:42:06.650Z",
+      "lastSeen": "2026-12-05T01:42:06.650Z",
       "status": "queued"
     }
   ]
