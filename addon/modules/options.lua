@@ -70,7 +70,7 @@ O.ROWS = {
 }
 if E.TargetRange then
   O.ROWS[#O.ROWS + 1] = { key = "targetRange", group = "general", command = "range", field = true, defaultOff = true, live = true,
-    label = "Target Range", text = "Shows the estimated distance to your target. Use /everloot range move to position it or /everloot range spell to choose an attack. Records nothing." }
+    label = "Target Range", text = "Shows yards and the tracked attack by your player frame, plus a range dot next to the selected enemy. Shift-drag the yard badge to move it. Use /everloot range reset to restore it or range spell to choose an attack. Records nothing." }
 end
 if cooldownNumbers() ~= nil and type(C_CVar.SetCVar) == "function" then
   O.ROWS[#O.ROWS + 1] = { key = "actionCooldownNumbers", group = "general", live = true,

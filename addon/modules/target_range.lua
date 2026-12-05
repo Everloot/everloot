@@ -1,14 +1,38 @@
--- Live range checks for the selected NPC. Only display preferences are saved.
+-- Live range checks for the selected enemy. Only display preferences are saved.
 local E = Everloot
 local R = {}
 E.TargetRange = R
 
-local frame, label, character, selected
-local spells, ordered = {}, {}
+local frame, marker, plate, plateUnit, character, selected
+local spells, names, ordered = {}, {}, {}
+local defaults, recent, automatic, single = {}, {}, {}, nil
 local unlocked, elapsed = false, 0
-local neutral = { .88, .90, .93 }
-local green = { .50, .95, .68 }
-local red = { 1, .52, .50 }
+local placed, defaultAnchor, defaultSide
+local canvas = { .055, .059, .051, .94 }
+local bronze = { .478, .416, .298, 1 }
+local textColor = { .957, .937, .867, 1 }
+local muted = { .788, .765, .69, 1 }
+local neutral = { .54, .55, .51, 1 }
+local green = { .612, .941, .227 }
+local red = { 1, .46, .42 }
+local colors = { IN = green, OUT = red }
+
+-- Reference spell families, in preference order. Their ranges always come from the client.
+local profiles = {
+  WARRIOR = { 78, 100 },       -- Heroic Strike, Charge
+  PALADIN = { 20271, 879 },    -- Judgement, Exorcism
+  HUNTER = { 75, 3044 },       -- Auto Shot, Arcane Shot
+  ROGUE = { 1752, 2098 },      -- Sinister Strike, Eviscerate
+  PRIEST = { 585, 589 },       -- Smite, Shadow Word: Pain
+  SHAMAN = { 403, 8050 },      -- Lightning Bolt, Flame Shock
+  MAGE = { 116, 133 },         -- Frostbolt, Fireball
+  WARLOCK = { 686, 172, 348 },  -- Shadow Bolt, Corruption, Immolate
+  DRUID = { 5176, 8921 },      -- Wrath, Moonfire
+}
+local catProfile = { 1082, 5221, 1822 } -- Claw, Shred, Rake
+local bearProfile = { 6807, 779 }       -- Maul, Swipe
+local spellEvents = { "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "SPELLS_CHANGED",
+  "ACTIVE_PLAYER_SPECIALIZATION_CHANGED", "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE", "UPDATE_SHAPESHIFT_FORM" }
 
 local function read(fn, ...)
   if type(fn) ~= "function" then return end
@@ -20,22 +44,85 @@ local function number(value)
   return type(value) == "number" and value == value and math.abs(value) < math.huge
 end
 
+local function targetIsAttackable()
+  return read(UnitCanAttack, "player", "target") == true and read(UnitIsDeadOrGhost, "target") == false
+end
+
+local function spellInRange(spell)
+  return read(C_Spell and C_Spell.IsSpellInRange, spell.id, "target")
+end
+
 local function addSpell(slot, bank)
-  local _, _, id = read(C_SpellBook.GetSpellBookItemType, slot, bank)
-  if not number(id) or spells[id] or read(C_Spell.IsSpellHarmful, id) ~= true then return end
+  local _, base, id = read(C_SpellBook.GetSpellBookItemType, slot, bank)
+  if not number(id) or read(C_Spell.IsSpellHarmful, id) ~= true or read(C_Spell.IsSpellPassive, id) == true then return end
+  if spells[id] then
+    if number(base) then spells[base] = spells[id] end
+    return
+  end
   local info = read(C_Spell.GetSpellInfo, id)
   if type(info) ~= "table" then return end
   local name = E.Readable(info.name)
   local low, high = E.Readable(info.minRange), E.Readable(info.maxRange)
-  if type(name) ~= "string" or not (number(low) and number(high) and low >= 0 and high > low) then return end
-  local spell = { id = id, name = name, low = low, high = high }
+  if type(name) ~= "string" or name == "" then return end
+  local hasBounds = number(low) and number(high) and low >= 0 and high > low
+  local spell = { id = id, base = number(base) and base or id, name = name,
+    low = hasBounds and low or 0, high = hasBounds and high or nil }
   spells[id] = spell
+  if number(base) then spells[base] = spell end
+  names[name:lower()] = spell
   ordered[#ordered + 1] = spell
 end
 
+local function defaultsFor(class)
+  local profile = profiles[class]
+  if class == "DRUID" then
+    local form = read(GetShapeshiftFormID)
+    if form and form == CAT_FORM then profile = catProfile end
+    if form and form == BEAR_FORM then profile = bearProfile end
+  end
+  local defaults, seen = {}, {}
+  for _, id in ipairs(profile or {}) do
+    local spell = spells[id]
+    -- Rank IDs can differ from the original spell ID. Use the client's localized name.
+    local name = not spell and read(C_Spell.GetSpellName, id)
+    if type(name) == "string" then spell = names[name:lower()] end
+    if spell and not seen[spell.name] then
+      seen[spell.name] = true
+      defaults[#defaults + 1] = spell
+    end
+  end
+  if #defaults > 0 then return defaults end
+  local fallback
+  for _, spell in ipairs(ordered) do
+    if not fallback or (spell.high or 0) > (fallback.high or 0) then fallback = spell end
+  end
+  return { fallback }
+end
+
+local function updateAutomatic()
+  local counts, practiced = {}, {}
+  for _, id in ipairs(recent) do
+    local spell = spells[id]
+    if spell then
+      spell = names[spell.name:lower()] or spell
+      counts[spell] = (counts[spell] or 0) + 1
+      if counts[spell] == 2 then practiced[#practiced + 1] = spell end
+    end
+  end
+  table.sort(practiced, function(a, b)
+    if counts[a] ~= counts[b] then return counts[a] > counts[b] end
+    return a.id < b.id
+  end)
+  -- A single repeated spell or a one-off cast should not displace the class defaults.
+  local kit = #practiced >= 2 and practiced or defaults
+  automatic, single = {}, #kit == 1 and kit[1] or nil
+  for index = 1, math.min(5, #kit) do automatic[kit[index]] = true end
+end
+
 local function loadSpells()
-  spells, ordered = {}, {}
-  character = E.CharacterKey()
+  spells, names, ordered, defaults, automatic, single = {}, {}, {}, {}, {}, nil
+  local class
+  character, class = E.CharacterKey()
   local saved = EverlootDB.targetRangeSpells
   selected = character and type(saved) == "table" and saved[character] or nil
   local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
@@ -44,113 +131,238 @@ local function loadSpells()
   if not number(lines) then return end
   for line = 1, lines do
     local info = read(C_SpellBook.GetSpellBookSkillLineInfo, line)
-    if type(info) == "table" then
+    if type(info) == "table" and E.Readable(info.isOffSpec) ~= true then
       local offset, count = E.Readable(info.itemIndexOffset), E.Readable(info.numSpellBookItems)
       if number(offset) and number(count) then
         for slot = offset + 1, offset + count do addSpell(slot, bank) end
       end
     end
   end
+  defaults = defaultsFor(class)
+  updateAutomatic()
+  -- Read zero-minimum checks first. They can establish which side of a dead zone a failed check means.
+  table.sort(ordered, function(a, b)
+    if a.low ~= b.low then return a.low < b.low end
+    return a.id < b.id
+  end)
 end
 
 local function sample()
-  local lower, upper, selectedRange = 0, math.huge, nil
+  local override = spells[selected]
+  local reference = override or single
+  local inside, votes = 0, 0
+  local lower, upper = 0, math.huge
   for _, spell in ipairs(ordered) do
-    local inRange = read(C_Spell and C_Spell.IsSpellInRange, spell.id, "target")
-    if spell.id == selected then selectedRange = inRange end
-    if inRange == true then
+    local inRange = spellInRange(spell)
+    if (spell == override or (not override and automatic[spell])) and type(inRange) == "boolean" then
+      votes = votes + 1
+      if inRange then inside = inside + 1 end
+    end
+    if spell.high and inRange == true then
       lower, upper = math.max(lower, spell.low), math.min(upper, spell.high)
-    elseif inRange == false and spell.low == 0 then
-      -- A failed check with a positive minimum could mean the target is too close.
+    elseif spell.high and inRange == false and lower >= spell.low then
       lower = math.max(lower, spell.high)
     end
   end
-  local text = "Range unavailable"
-  if lower < upper then
+  local squared, checked = read(UnitDistanceSquared, "target")
+  local text = "— yd"
+  if checked == true and number(squared) and squared >= 0 then
+    text = string.format("%.0f yd", math.sqrt(squared))
+  elseif lower < upper then
     if upper < math.huge then
-      text = lower > 0 and string.format("%g–%g yd", lower, upper) or string.format("≤%g yd", upper)
+      text = lower > 0 and string.format("~%g–%g yd", lower, upper) or string.format("≤%g yd", upper)
     elseif lower > 0 then
       text = string.format(">%g yd", lower)
     end
   end
-  if not selected then return text, neutral end
-  if selectedRange == true then return text .. "  ·  In range", green end
-  if selectedRange == false then
-    local tooClose = lower < upper and upper < spells[selected].low
-    return text .. (tooClose and "  ·  Too close" or "  ·  Out of range"), red
-  end
-  return text .. "  ·  Spell range unavailable", neutral
+  local detail = reference and reference.name
+  if not detail and votes > 0 then detail = string.format("%d/%d spells", inside, votes) end
+  local status = votes > 0 and (inside * 2 > votes and "IN" or "OUT") or nil
+  return text, status, detail
 end
 
-local function render(text, color)
-  if label:GetText() ~= text then
-    label:SetText(text)
-    label:SetTextColor(unpack(color))
-    frame:SetWidth(math.max(66, (label:GetStringWidth() or 0) + 18))
-  end
+local function circle(parent, layer, size, x)
+  local texture = parent:CreateTexture(nil, layer)
+  texture:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+  texture:SetSize(size, size)
+  texture:SetPoint("CENTER", parent, "LEFT", x, 0)
+  return texture
+end
+
+local function addSignal(parent, x)
+  circle(parent, "BORDER", 13, x):SetVertexColor(unpack(canvas))
+  parent.rangeFill = circle(parent, "ARTWORK", 9, x)
+  parent.rangeCutout = circle(parent, "OVERLAY", 4, x)
+  parent.rangeCutout:SetVertexColor(unpack(canvas))
+end
+
+local function tintSignal(parent, status)
+  parent.rangeFill:SetVertexColor(unpack(colors[status] or neutral))
+  parent.rangeCutout:SetShown(status ~= "IN")
+end
+
+local function render(text, status, reference)
+  local detail = reference or ""
+  if frame.rangeLabel:GetText() ~= text then frame.rangeLabel:SetText(text) end
+  if frame.rangeDetail:GetText() ~= detail then frame.rangeDetail:SetText(detail) end
+  tintSignal(frame, status)
   frame:Show()
+end
+
+local function hideMarker()
+  marker:Hide()
+  plate, plateUnit = nil, nil
+end
+
+local function renderMarker(status)
+  local targetPlate = status and read(C_NamePlate and C_NamePlate.GetNamePlateForUnit, "target")
+  if not targetPlate or read(targetPlate.IsForbidden, targetPlate) == true then
+    hideMarker()
+    return
+  end
+  if plate ~= targetPlate then
+    marker:ClearAllPoints()
+    marker:SetParent(targetPlate)
+    marker:SetPoint("LEFT", targetPlate, "RIGHT", 4, 0)
+    marker:SetFrameLevel(targetPlate:GetFrameLevel() + 10)
+    plate = targetPlate
+  end
+  plateUnit = read(targetPlate.GetUnit, targetPlate)
+  tintSignal(marker, status)
+  marker:Show()
+end
+
+local function updateDefaultPosition()
+  if placed or frame.moving == true then return end
+  local anchor = PetFrame and PetFrame:IsShown() and PetFrame or PlayerFrame or UIParent
+  local bottom = read(anchor.GetBottom, anchor)
+  local scale = read(anchor.GetEffectiveScale, anchor)
+  local frameScale = read(frame.GetEffectiveScale, frame)
+  local useSide = number(bottom) and number(scale) and number(frameScale)
+      and bottom * scale < (frame:GetHeight() + 6) * frameScale
+  if anchor == defaultAnchor and useSide == defaultSide then return end
+  defaultAnchor, defaultSide = anchor, useSide
+  frame:ClearAllPoints()
+  if anchor == UIParent then
+    frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 28, -110)
+  elseif useSide then
+    frame:SetPoint("LEFT", anchor, "RIGHT", 8, 0)
+  else
+    frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 6, -5)
+  end
 end
 
 local function refresh()
   if EverlootDB.targetRange ~= true then return end
+  updateDefaultPosition()
   if unlocked then
-    render("Drag to position", neutral)
-  elseif read(UnitCanAttack, "player", "target") == true
-      and read(UnitIsPlayer, "target") == false and read(UnitIsDeadOrGhost, "target") == false then
-    render(sample())
+    render("Drag to position")
+    hideMarker()
+  elseif targetIsAttackable() then
+    local text, status, reference = sample()
+    render(text, status, reference)
+    renderMarker(status)
   else
     frame:Hide()
+    hideMarker()
   end
 end
 
 local function setPosition(x, y)
+  placed = true
   frame:ClearAllPoints()
   frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
 end
 
+local function restorePosition()
+  local pos = EverlootDB.targetRangePosition
+  if type(pos) == "table" and number(pos.x) and number(pos.y) then
+    setPosition(pos.x, pos.y)
+  else
+    placed, defaultAnchor = false, nil
+    updateDefaultPosition()
+  end
+end
+
+local function canDrag()
+  return unlocked or read(IsShiftKeyDown) == true
+end
+
+local function updateMouse()
+  frame:EnableMouse(frame.moving == true or canDrag())
+end
+
 local function stopMoving(self)
-  if not self.moving then return end
+  if self.moving ~= true then return end
   self.moving = nil
   self:StopMovingOrSizing()
   self:SetUserPlaced(false) -- Everloot restores this anchor from its own preferences.
+  updateMouse()
   local x, y = self:GetCenter()
-  if not (number(x) and number(y)) then return end
+  if not (number(x) and number(y)) then restorePosition(); return end
   x, y = x - UIParent:GetWidth() / 2, y - UIParent:GetHeight() / 2
   setPosition(x, y)
   EverlootDB.targetRangePosition = { x = x, y = y }
 end
 
 local function build()
-  frame = CreateFrame("Frame", "EverlootTargetRange", UIParent)
+  frame = CreateFrame("Frame", "EverlootTargetRange", UIParent, "BackdropTemplate")
   frame:Hide()
-  frame:SetSize(66, 24)
+  frame:SetSize(110, 34)
+  frame:EnableMouse(false)
+  frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = false, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  frame:SetBackdropColor(unpack(canvas))
+  frame:SetBackdropBorderColor(unpack(bronze))
+  addSignal(frame, 14)
+  local label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  label:SetPoint("TOPLEFT", 25, -5)
+  label:SetTextColor(unpack(textColor))
+  local detail = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  detail:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -2)
+  detail:SetWidth(79)
+  detail:SetJustifyH("LEFT")
+  detail:SetWordWrap(false)
+  detail:SetTextColor(unpack(muted))
+  frame.rangeLabel, frame.rangeDetail = label, detail
+
+  marker = CreateFrame("Frame", "EverlootTargetRangeMarker", UIParent)
+  marker:Hide()
+  marker:SetSize(14, 14)
+  marker:EnableMouse(false)
+  addSignal(marker, 7)
+  frame:SetFrameStrata("HIGH")
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
-  frame:EnableMouse(false)
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", function(self)
-    if unlocked then
+    if canDrag() then
       self:StartMoving()
       self.moving = true
     end
   end)
   frame:SetScript("OnDragStop", stopMoving)
   frame:SetScript("OnHide", stopMoving)
-  local pos = EverlootDB.targetRangePosition
-  if type(pos) == "table" and number(pos.x) and number(pos.y) then
-    setPosition(pos.x, pos.y)
-  else
-    setPosition(0, -86)
-  end
-  local bg = frame:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  bg:SetColorTexture(.05, .06, .08, .87)
-  label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  label:SetPoint("CENTER")
-  frame:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_LEAVING_WORLD" then frame:Hide(); return end
-    if event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_EQUIPMENT_CHANGED" then
-      loadSpells()
+  restorePosition()
+  frame:SetScript("OnEvent", function(_, event, unit, _, spellID)
+    if event == "MODIFIER_STATE_CHANGED" then updateMouse(); return end
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+      local spell = unit == "player" and spells[E.Readable(spellID)]
+      if not spell then return end
+      recent[#recent + 1] = spell.base
+      if #recent > 12 then table.remove(recent, 1) end
+      updateAutomatic()
+    end
+    if event == "PLAYER_LEAVING_WORLD" then frame:Hide(); hideMarker(); return end
+    if event == "NAME_PLATE_UNIT_REMOVED" then
+      if plate and (not plateUnit or unit == plateUnit) then hideMarker() end
+      return
+    end
+    if event == "NAME_PLATE_UNIT_ADDED" and read(UnitIsUnit, unit, "target") ~= true then return end
+    if event == "PLAYER_ENTERING_WORLD" and frame.moving ~= true then restorePosition() end
+    if event == "ACTIVE_PLAYER_SPECIALIZATION_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" then recent = {} end
+    for _, spellEvent in ipairs(spellEvents) do
+      if spellEvent == event then loadSpells(); break end
     end
     elapsed = 0
     refresh()
@@ -165,41 +377,75 @@ local function setEnabled(on)
   EverlootDB.targetRange = on
   if on then
     if not frame then build() end
+    updateMouse()
     frame:RegisterEvent("PLAYER_TARGET_CHANGED")
-    frame:RegisterEvent("PLAYER_ENTERING_WORLD")
     frame:RegisterEvent("PLAYER_LEAVING_WORLD")
-    frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-    frame:RegisterEvent("SPELLS_CHANGED")
+    frame:RegisterEvent("MODIFIER_STATE_CHANGED")
+    for _, event in ipairs(spellEvents) do frame:RegisterEvent(event) end
+    frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+    frame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
     frame:RegisterUnitEvent("UNIT_FLAGS", "target")
     frame:RegisterUnitEvent("UNIT_FACTION", "target")
+    frame:RegisterUnitEvent("UNIT_PET", "player")
+    frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     loadSpells()
     elapsed = 0
     refresh()
   elseif frame then
     stopMoving(frame)
     unlocked = false
+    recent = {}
     frame:EnableMouse(false)
     frame:UnregisterAllEvents()
     frame:Hide()
+    hideMarker()
   end
+end
+
+local function findSpell(query)
+  local id = tonumber(query:match("^%d+$") or query:match("|Hspell:(%d+)"))
+  return spells[id] or names[query:lower()]
 end
 
 local function chooseSpell(query)
   loadSpells()
   if not character then print("Everloot: Target Range needs a readable character to save a spell."); return end
-  local id = tonumber(query:match("^%d+$") or query:match("|Hspell:(%d+)"))
-  local spell = spells[id]
+  local spell = findSpell(query)
   if not spell and query:lower() ~= "clear" then
-    for _, candidate in ipairs(ordered) do
-      if candidate.name:lower() == query:lower() then spell = candidate end
-    end
-    if not spell then print("Everloot: choose a learned attack with a yard range from your spellbook."); return end
+    print("Everloot: choose a learned attack from your spellbook.")
+    return
   end
   EverlootDB.targetRangeSpells = type(EverlootDB.targetRangeSpells) == "table" and EverlootDB.targetRangeSpells or {}
-  selected = spell and spell.id
+  selected = spell and spell.base
   EverlootDB.targetRangeSpells[character] = selected
   refresh()
-  print(spell and ("Everloot: Target Range checks " .. spell.name .. ".") or "Everloot: Target Range shows distance only.")
+  print(spell and ("Everloot: Target Range checks " .. spell.name .. ".") or "Everloot: Target Range checks your usual attacks.")
+end
+
+local function reportRanges(query)
+  loadSpells()
+  local list = {}
+  if query then
+    list[1] = findSpell(query)
+  else
+    for _, spell in pairs(names) do list[#list + 1] = spell end
+    table.sort(list, function(a, b) return a.name < b.name end)
+  end
+  if #list == 0 then print("Everloot: no matching learned attack found."); return end
+
+  local target, override = targetIsAttackable(), spells[selected]
+  for _, spell in ipairs(list) do
+    local listed = "no listed yards"
+    if spell.high then
+      listed = spell.low > 0 and string.format("listed %g–%g yd", spell.low, spell.high)
+        or string.format("listed %g yd", spell.high)
+    end
+    local inRange = target and spellInRange(spell)
+    local status = not target and "select a living enemy"
+      or (inRange == true and "in range" or (inRange == false and "out of range" or "live check unavailable"))
+    local tracked = spell == override or (not override and automatic[spell])
+    print(string.format("Everloot: %s%s · %s · %s", spell.name, tracked and " [tracked]" or "", listed, status))
+  end
 end
 
 function R.Command(text)
@@ -210,13 +456,20 @@ function R.Command(text)
   elseif command == "move" and EverlootDB.targetRange == true then
     stopMoving(frame)
     unlocked = not unlocked
-    frame:EnableMouse(unlocked)
+    updateMouse()
     refresh()
     print(unlocked and "Everloot: drag Target Range, then type /everloot range move to lock it." or "Everloot: Target Range locked.")
+  elseif command == "check" or command:match("^check%s+%S") then
+    reportRanges(text:match("^%S+%s+(.+)$"))
   elseif command:match("^spell%s+%S") and EverlootDB.targetRange == true then
     chooseSpell(text:match("^%S+%s+(.+)$"))
+  elseif command == "reset" and EverlootDB.targetRange == true then
+    stopMoving(frame)
+    EverlootDB.targetRangePosition = nil
+    restorePosition()
+    print("Everloot: Target Range returned to its default by the player frame.")
   else
-    print("Everloot: /everloot range on|off, range move, range spell <name, link, ID, or clear>.")
+    print("Everloot: /everloot range on|off, range move, range reset, range check [attack], range spell <name, link, ID, or clear>.")
   end
 end
 

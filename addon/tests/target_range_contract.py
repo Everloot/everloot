@@ -10,34 +10,65 @@ def load(saved="nil"):
     lua.execute(f"EverlootDB = {saved}")
     lua.execute("""
     UnitGUID = function() return 'Player-1-1234' end
+    rangeClass = 'WARLOCK'
+    UnitClass = function() return rangeClass, rangeClass end
     target, distance, calls = 'mob', 25, 0
     UnitCanAttack = function() return target ~= 'friendly' and target ~= nil end
     UnitIsDeadOrGhost = function() return target == 'dead' end
-    UnitIsPlayer = function() return target == 'player' end
-    local book = { 10, 20, 30, 40 }
-    local info = {
+    PlayerFrame = CreateFrame('Frame', 'PlayerFrame', UIParent)
+    PetFrame = CreateFrame('Frame', 'PetFrame', UIParent)
+    PetFrame:Hide()
+    function PetFrame:GetBottom() return petBottom or 100 end
+    function PetFrame:GetEffectiveScale() return 1 end
+    IsShiftKeyDown = function() return shiftDown == true end
+    plate = CreateFrame('Frame', nil, UIParent)
+    function plate:GetFrameLevel() return 1 end
+    function plate:GetUnit() return 'nameplate1' end
+    function plate:IsForbidden() return plateForbidden == true end
+    UnitIsUnit = function(unit, other) return unit == 'nameplate1' and other == 'target' end
+    C_NamePlate = { GetNamePlateForUnit = function(unit)
+      assert(unit == 'target')
+      if not plateUnavailable then return plate end
+    end }
+    UnitDistanceSquared = function(unit)
+      assert(unit == 'target')
+      return exactDistance and exactDistance ^ 2, exactChecked
+    end
+    book = { 10, 20, 30, 40 }
+    spellInfo = {
       [10] = {name = 'Melee', minRange = 0, maxRange = 5},
       [20] = {name = 'Short cast', minRange = 0, maxRange = 20},
-      [30] = {name = 'Long cast', minRange = 0, maxRange = 30},
+      [30] = {name = 'Shadow Bolt', minRange = 0, maxRange = 30},
       [40] = {name = 'Auto Shot', minRange = 8, maxRange = 35},
+      [78] = {name = 'Heroic Strike', minRange = 0, maxRange = 0, actualRange = 7},
+      [172] = {name = 'Corruption', minRange = 0, maxRange = 30},
+      [348] = {name = 'Immolate', minRange = 0, maxRange = 35},
+      [5176] = {name = 'Wrath', minRange = 0, maxRange = 30},
+      [1082] = {name = 'Claw', minRange = 0, maxRange = 0, actualRange = 7},
     }
+    CAT_FORM = 1
+    GetShapeshiftFormID = function() return activeForm end
     Enum.SpellBookSpellBank = { Player = 0 }
     C_SpellBook = {
       GetNumSpellBookSkillLines = function() return 1 end,
       GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #book } end,
-      GetSpellBookItemType = function(slot) return 1, book[slot], book[slot] end,
+      GetSpellBookItemType = function(slot)
+        local id = book[slot]
+        if id == 30 then return 1, 686, boltOverride or id end
+        return 1, id, id
+      end,
     }
     C_Spell = {
-      IsSpellHarmful = function(id) return info[id] ~= nil end,
-      GetSpellInfo = function(id) return info[id] end,
+      IsSpellHarmful = function(id) return spellInfo[id] ~= nil end,
+      GetSpellInfo = function(id) return spellInfo[id] end,
       IsSpellInRange = function(id, unit)
         assert(unit == 'target')
         calls = calls + 1
-        if restricted or (onlyShot and id ~= 40) then return nil end
+        if restricted or (onlyShot and id ~= 40) or id == unavailableSpell then return nil end
         if secretResult then return secretResult end
         if inconsistent then return id == 10 end
-        local spell = info[id]
-        return distance >= spell.minRange and distance <= spell.maxRange
+        local spell = spellInfo[id]
+        return distance >= spell.minRange and distance <= (spell.actualRange or spell.maxRange)
       end,
     }
     function refreshRange(event, ...)
@@ -77,69 +108,213 @@ assert(calls == 0 and not EverlootTargetRange, 'no updates or HUD before opt-in'
 options.Set(row, true)
 local frame = EverlootTargetRange
 function frame:UnregisterAllEvents() self.events = {}; self.unitEvents = {} end
+function frame:EnableMouse(enabled) self.mouseEnabled = enabled end
+function frame:GetEffectiveScale() return 1 end
 assert(frame.shown and options.IsOn(row))
-readout('20–30 yd')
+-- The lower-left portrait layout in the QA screenshot places the pet below it.
+assert(frame.point[2] == PlayerFrame and frame.point[3] == 'BOTTOMLEFT', 'default HUD sits below the player')
+assert(frame.backdrop and frame.backdrop.edgeFile:find('UI%-Tooltip%-Border'), 'HUD uses the game frame trim')
+PetFrame:Show()
+refreshRange('UNIT_PET', 'player')
+assert(frame.point[2] == PetFrame and frame.point[3] == 'BOTTOMLEFT', 'keep the pet frame clear')
+petBottom = 12
+tickRange()
+assert(frame.point[2] == PetFrame and frame.point[3] == 'RIGHT', 'place beside the pet when the bottom is too close')
+petBottom = nil
+PetFrame:Hide()
+tickRange()
+assert(frame.point[2] == PlayerFrame)
+local marker = EverlootTargetRangeMarker
+assert(marker and marker.shown and marker.parentSet == plate, 'only the selected nameplate gets a marker')
+readout('~20–30 yd')
+readout('Shadow Bolt')
+assert(marker.rangeFill.path:find('TempPortraitAlphaMask'), 'nameplate signal uses a round texture')
+assert(not marker.rangeCutout.shown, 'a shorter situational spell does not drive the Warlock range color')
+unavailableSpell = 20
+tickRange()
+readout('~8–30 yd')
+unavailableSpell = nil
+distance = 17
+tickRange()
+readout('~8–20 yd')
+assert(marker.rangeCutout.shown == false, 'the class spell is in range and the diamond is filled')
+exactDistance, exactChecked = 17, true
+tickRange()
+readout('17 yd')
+exactChecked = false
+tickRange()
+readout('~8–20 yd')
+exactDistance = nil
+plateUnavailable = true
+refreshRange('NAME_PLATE_UNIT_REMOVED', 'nameplate1')
+assert(not marker.shown and frame.shown, 'removing a plate leaves the player badge')
+plateUnavailable = false
+refreshRange('NAME_PLATE_UNIT_ADDED', 'nameplate1')
+assert(marker.shown)
+refreshRange('NAME_PLATE_UNIT_REMOVED', 'nameplate2')
+assert(marker.shown, 'another enemy losing its nameplate leaves the selected marker alone')
+local previous = plate
+plate = CreateFrame('Frame', nil, UIParent)
+plate.GetFrameLevel, plate.GetUnit, plate.IsForbidden = previous.GetFrameLevel, previous.GetUnit, previous.IsForbidden
+refreshRange('PLAYER_TARGET_CHANGED')
+assert(marker.shown and marker.parentSet == plate, 'switching targets moves the same marker')
+plateForbidden = true
+tickRange()
+assert(not marker.shown, 'restricted nameplates are skipped')
+plateForbidden = false
+distance = 25
 command('Range spell Auto Shot')
-assert(readout('20–30 yd  ·  In range').color[2] > .7)
+readout('~20–30 yd')
+readout('Auto Shot')
 command('range spell 99999')
-readout('20–30 yd  ·  In range')
+readout('Auto Shot')
 
 distance = 4
 tickRange()
-assert(readout('≤5 yd  ·  Too close').color[1] > .8)
+readout('≤5 yd')
+readout('Auto Shot')
 onlyShot = true
 tickRange()
-readout('Range unavailable  ·  Out of range')
+readout('— yd')
 onlyShot = false
 distance = 42
 tickRange()
-readout('>30 yd  ·  Out of range')
+readout('>35 yd')
+assert(marker.rangeCutout.shown, 'out-of-range diamond is hollow')
 distance = 33
 refreshRange('PLAYER_TARGET_CHANGED')
-readout('30–35 yd  ·  In range')
+readout('~30–35 yd')
 secretResult = {}; SECRET[secretResult] = true
 tickRange()
-readout('Range unavailable  ·  Spell range unavailable')
+readout('— yd')
+assert(not marker.shown, 'unknown range clears the previous marker')
 secretResult = nil
 inconsistent = true
 tickRange()
-readout('Range unavailable  ·  Out of range')
+readout('— yd')
 inconsistent = false
 
-for _, other in ipairs({ 'dead', 'friendly', 'player' }) do
+target, restricted = 'player', true
+refreshRange('PLAYER_TARGET_CHANGED')
+readout('— yd')
+assert(frame.shown and not marker.shown, 'a restricted enemy player gets a neutral badge')
+restricted = false
+
+for _, other in ipairs({ 'dead', 'friendly' }) do
   target = other
   local before = calls
   refreshRange('PLAYER_TARGET_CHANGED')
   tickRange()
-  assert(not frame.shown and calls == before, 'ineligible targets hide and stop sampling')
+  assert(not frame.shown and not marker.shown and calls == before, 'ineligible targets hide and stop sampling')
 end
 target = nil
 refreshRange('PLAYER_TARGET_CHANGED')
 assert(not frame.shown)
 
 function frame:GetCenter() return 1010, 440 end
+target = 'mob'
+refreshRange('PLAYER_TARGET_CHANGED')
+frame.scripts.OnDragStart(frame)
+assert(frame.moving ~= true, 'an ordinary drag does not grab the HUD')
+shiftDown = true
+refreshRange('MODIFIER_STATE_CHANGED', 'LSHIFT', 1)
+assert(frame.mouseEnabled, 'holding Shift enables HUD dragging')
+frame.scripts.OnDragStart(frame)
+assert(frame.moving == true)
+shiftDown = false
+refreshRange('MODIFIER_STATE_CHANGED', 'LSHIFT', 0)
+frame.scripts.OnDragStop(frame)
+assert(not frame.mouseEnabled and EverlootDB.targetRangePosition.x == 50 and EverlootDB.targetRangePosition.y == -100)
+PetFrame:Show()
+refreshRange('UNIT_PET', 'player')
+assert(frame.point[2] == UIParent, 'pet changes respect a manually placed HUD')
+command('range reset')
+assert(frame.point[2] == PetFrame and EverlootDB.targetRangePosition == nil)
+PetFrame:Hide()
+target = nil
+refreshRange('PLAYER_TARGET_CHANGED')
 command('range move')
-assert(frame.shown)
+assert(frame.shown and frame.mouseEnabled and not marker.shown)
 readout('Drag to position')
 frame.scripts.OnDragStart(frame)
 frame.scripts.OnDragStop(frame)
 assert(EverlootDB.targetRangePosition.x == 50 and EverlootDB.targetRangePosition.y == -100)
 command('range move')
-assert(not frame.shown)
+assert(not frame.shown and not frame.mouseEnabled)
 target = 'mob'
 refreshRange('PLAYER_TARGET_CHANGED')
-command('range spell |cff71d5ff|Hspell:30|h[Long cast]|h|r')
-readout('30–35 yd  ·  Out of range')
+command('range spell |cff71d5ff|Hspell:30|h[Shadow Bolt]|h|r')
+readout('Shadow Bolt')
+assert(marker.rangeCutout.shown)
+spellInfo[31] = {name = 'Empowered Shadow Bolt', minRange = 0, maxRange = 36}
+boltOverride = 31
+refreshRange('TRAIT_CONFIG_UPDATED')
+readout('Empowered Shadow Bolt')
+assert(not marker.rangeCutout.shown, 'the active talent override increases the range')
 command('range spell clear')
-readout('30–35 yd')
+readout('Empowered Shadow Bolt')
+assert(next(EverlootDB.targetRangeSpells) == nil)
+
+book = { 20, 30, 172, 348 }
+refreshRange('SPELLS_CHANGED')
+readout('2/3 spells')
+assert(not marker.rangeCutout.shown, 'the Warlock signal covers most of the class attacks')
+printed = {}
+command('range check')
+assert(said('Empowered Shadow Bolt.*listed 36 yd.*in range'), 'report uses the active talent override')
+assert(said('Corruption.*listed 30 yd.*out of range'), 'report checks each spell independently')
+assert(said('Immolate.*listed 35 yd.*in range'))
+assert(not said('Short cast.*tracked'), 'situational attacks do not count toward the class default')
+assert(said('Empowered Shadow Bolt.*tracked'))
+printed = {}
+command('range check |cff71d5ff|Hspell:686|h[Shadow Bolt]|h|r')
+assert(said('Empowered Shadow Bolt.*listed 36 yd'))
+assert(not said('Corruption'), 'specific spell checks do not list the whole spellbook')
+assert(next(EverlootDB.targetRangeSpells) == nil, 'inspecting a spell does not select it')
+refreshRange('UNIT_SPELLCAST_SUCCEEDED', 'player', 'cast1', 20)
+readout('2/3 spells')
+refreshRange('UNIT_SPELLCAST_SUCCEEDED', 'player', 'cast2', 20)
+refreshRange('UNIT_SPELLCAST_SUCCEEDED', 'player', 'cast3', 172)
+refreshRange('UNIT_SPELLCAST_SUCCEEDED', 'player', 'cast4', 172)
+readout('0/2 spells')
+assert(marker.rangeCutout.shown, 'repeated personal casts adapt the typical range')
+refreshRange('ACTIVE_PLAYER_SPECIALIZATION_CHANGED')
+readout('2/3 spells')
+
+rangeClass, book, distance = 'WARRIOR', { 78, 20 }, 6
+refreshRange('SPELLS_CHANGED')
+readout('Heroic Strike')
+assert(not marker.rangeCutout.shown, 'melee uses the live range even without nominal yards')
+distance = 8
+tickRange()
+assert(marker.rangeCutout.shown, 'melee falls out of active reach')
+printed = {}
+command('range check Heroic Strike')
+assert(said('Heroic Strike.*no listed yards.*out of range'), 'melee status remains available without a numeric reach')
+target = nil
+printed = {}
+command('range check Heroic Strike')
+assert(said('Heroic Strike.*no listed yards.*select a living enemy'))
+target = 'mob'
+
+rangeClass, book = 'DRUID', { 5176, 1082 }
+refreshRange('SPELLS_CHANGED')
+readout('Wrath')
+activeForm = CAT_FORM
+refreshRange('UPDATE_SHAPESHIFT_FORM')
+readout('Claw')
+assert(marker.rangeCutout.shown)
+
+command('range reset')
+assert(frame.point[2] == PlayerFrame and EverlootDB.targetRangePosition == nil, 'reset restores the portrait anchor')
 C_SpellBook = nil
 refreshRange('SPELLS_CHANGED')
-readout('Range unavailable')
+readout('— yd')
 local before = calls
 options.Set(row, false)
 refreshRange('PLAYER_TARGET_CHANGED')
 tickRange()
-assert(not frame.shown and next(frame.events) == nil and calls == before and not options.IsOn(row))
+assert(not frame.shown and not marker.shown and next(frame.events) == nil and calls == before and not options.IsOn(row))
 assert(next(EverlootDB.records) == nil, 'range samples stay out of records')
 """)
 
@@ -147,6 +322,6 @@ lua = load("{ targetRange = true, targetRangePosition = { x = 50, y = -100 } }")
 lua.execute("""
 local frame = EverlootTargetRange
 assert(frame.shown and frame.point[2] == UIParent and frame.point[4] == 50 and frame.point[5] == -100)
-readout('20–30 yd')
+readout('~20–30 yd')
 """)
 print("Target Range contract: PASS")

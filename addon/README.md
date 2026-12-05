@@ -18,11 +18,26 @@ Neither adapter is verified on Forever 1.60.1 (interface 16001). Auctionator's d
 ## Run it
 
 **Target Range** is off until you enable it under Esc > Options > AddOns > Everloot > General, or run
-`/everloot range on`. It shows an estimated yard band below screen center for your current living enemy NPC,
-using the range checks your learned attacks provide. You may see a single bound or `Range unavailable`.
-Use `/everloot range spell <name, spell link, or ID>` for green or red range feedback on one attack, and
-`/everloot range spell clear` for distance alone. Use `/everloot range move` to drag the readout, then run it
-again to lock it. It saves only preferences and never uploads range readings.
+`/everloot range on`. The yard badge starts below your player frame.
+It moves below a visible pet frame, or beside it if there is too little room underneath.
+When the game supplies a checked distance, the badge shows rounded yards. Otherwise it shows an estimated
+yard band, a bound, or `— yd` if the game cannot narrow it down. A filled green dot means most of the
+checked attacks are in range. A hollow red dot means half or fewer can reach. The same dot appears beside the
+selected enemy's visible nameplate.
+
+Target Range starts with learned combat spells for your class. Once you have cast at least two different
+attacks more than once in your last 12 casts, it checks the most-used attacks in that window. The badge
+shows how many of the checked spells can reach, or the spell's name when tracking one attack. The client
+checks the active spells, so melee reach and talent changes apply. Cat and bear forms have their own defaults.
+Recent casts stay in memory and reset when you change forms or specs.
+Use `/everloot range check` to list the range the spellbook reports for each learned attack and whether the
+attack reaches your selected enemy. Add an attack name, spell link, or ID to check one. The report marks the
+attacks tracked by the badge. Some attacks can be checked live even when the spellbook lists no yard value.
+Use `/everloot range spell <name, spell link, or ID>` to choose your own attack and
+`/everloot range spell clear` to return to automatic selection. Hold Shift and left-drag the yard badge to
+move it. `/everloot range move` can also unlock it when no enemy is selected. Run that command again to
+lock it. `/everloot range reset` restores the default position. It saves only preferences and never uploads
+range readings.
 
 **Action bar cooldown numbers** is also in Everloot's General settings. It controls the game's
 **Show Numbers for Cooldowns** setting under Action Bars, so both places reflect the same preference.
