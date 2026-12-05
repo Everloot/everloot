@@ -432,7 +432,7 @@ describe("the character page", () => {
       const panel = (id: string) => out.slice(out.indexOf(`data-tab-panel="${id}"`)).split('role="tabpanel"')[0];
       expect(panel("talents")).toContain("Trueshot Aura");
       expect(panel("talents")).not.toContain("data-tab-loading");
-      for (const id of ["stats", "pvp", "achievements", "reputations", "quests", "history", "progress"]) {
+      for (const id of ["stats", "pvp", "achievements", "reputations", "quests", "attunements", "history", "progress"]) {
         expect(panel(id)).toContain(`data-tab-loading="${id}"`);
       }
       expect(out).not.toContain("Darkspear Trolls");
@@ -443,6 +443,7 @@ describe("the character page", () => {
     test("an opened tab holds what the page used to draw in it", async () => {
       expect(await openTab("eu", "velkara-duskmantle", "reputations")).toContain("Darkspear Trolls");
       expect(await openTab("eu", "velkara-duskmantle", "achievements")).toContain('href="/database/achievements/6"');
+      expect(await openTab("eu", "velkara-duskmantle", "attunements")).toContain("Quest progress unavailable");
       expect(await openTab("eu", "velkara-duskmantle", "progress")).toContain("data-progression-instance");
       const pvp = await openTab("eu", "velkara-duskmantle", "pvp");
       expect(pvp).toContain("1,234");

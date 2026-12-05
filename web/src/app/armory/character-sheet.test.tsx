@@ -137,7 +137,29 @@ test("Completionist shows distinct collection counts and a recorded final attune
   expect(out).toMatch(/Mounts listed<\/span><span[^>]*>3</);
   expect(out).toMatch(/Pet species listed<\/span><span[^>]*>6</);
   expect(out).toContain("Final quest recorded");
-  expect(out).toContain("Blood of the Black Dragon Champion");
+  expect(out).toContain('href="#attunements"');
+});
+
+test("the Attunements tab shows faction quest evidence and a separate inventory reminder", () => {
+  const c = armoryCharacter({ faction: "Horde", details: { revision: 1, quests: { asOf: at, completed: [6602] } } });
+  const html = renderToStaticMarkup(<>{characterPanel(c, "attunements", {})}</>);
+  expect(html).toContain("Final quest recorded");
+  expect(html).toContain('href="/database/quests/6602"');
+  expect(html).not.toContain('href="/database/quests/6502"');
+  expect(html).toContain("Bring the");
+  expect(html).toContain("Drakefire Amulet");
+  expect(html).toContain('href="/news/wow-forever-raids-dec-9-onyxia-attunement"');
+  expect(html).toContain("Tracked quest progress");
+  expect(html).toContain("Quest prerequisites unverified.");
+  expect(html).toContain(`dateTime="${at}"`);
+});
+
+test("the Attunements tab keeps announced raids visible with unverified requirements and missing quest evidence", () => {
+  const html = renderToStaticMarkup(<>{characterPanel(armoryCharacter(), "attunements", {})}</>);
+  expect(html).toContain("Barrow Deeps");
+  expect(html).toContain("Hyjal Summit");
+  expect(html).toContain("Entry requirements unverified");
+  expect(html).toContain("Quest progress unavailable");
 });
 
 test("progression cards use the small released map art and keep held-back artwork out", () => {

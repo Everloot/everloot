@@ -1,9 +1,10 @@
 import Link from "@/components/Link";
-import { Card, Disclosure, Tabs } from "@/components/ui";
+import { Card, Tabs } from "@/components/ui";
 import { trackedDungeons, type CharacterProgress } from "@kb/progression";
 import type { ArmoryCharacter } from "@/lib/armory-store";
 import type { DungeonsAndRaidsData, InstanceClear } from "@/lib/dungeon-clears";
 import { link } from "../../parts";
+import { OnyxiaAttunementSummary } from "./attunements-panel";
 
 const dungeons = trackedDungeons();
 // Blizzard's Forever raid overview gives these first-tier names, sizes and boss totals.
@@ -13,34 +14,6 @@ const OPENING_RAIDS = [
   { name: "Hyjal Summit", players: 20, bosses: 13 },
   { name: "Onyxia’s Lair", players: 40, bosses: 1, id: 249 },
 ] as const;
-
-// These milestones and final quests were checked against Blizzard's Forever quest records.
-const ATTUNEMENT = {
-  Alliance: [{ id: 4182, name: "Dragonkin Menace" }, { id: 4322, name: "Jail Break!" }, { id: 6501, name: "The Dragon’s Eye" }, { id: 6502, name: "Drakefire Amulet" }],
-  Horde: [{ id: 4903, name: "Warlord’s Command" }, { id: 6569, name: "Oculus Illusions" }, { id: 6601, name: "Ascension…" }, { id: 6602, name: "Blood of the Black Dragon Champion" }],
-};
-
-function OnyxiaAttunement({ character }: { character: ArmoryCharacter }) {
-  const faction = character.faction;
-  if (faction !== "Horde" && faction !== "Alliance") return null;
-  const steps = ATTUNEMENT[faction];
-  const completed = character.details?.quests?.completed;
-  const done = completed && new Set(completed);
-  const final = done?.has(steps[steps.length - 1]!.id);
-  const next = done && steps.find(({ id }) => !done.has(id));
-  return <Disclosure wide summary={<span className="flex flex-wrap items-baseline gap-x-2">
-    <span className="text-sm">Onyxia attunement</span>
-    <span className="font-mono text-meta font-normal tabular-nums text-fg-2">{final ? "Final quest recorded" : done ? `${steps.filter(({ id }) => done.has(id)).length} / ${steps.length} milestones` : "Not read"}</span>
-  </span>}>
-    <ul className="space-y-1 pb-2 text-sm text-fg-2">
-      {steps.map((step) => <li key={step.id} className="flex justify-between gap-2">
-        <Link href={`/database/quests/${step.id}`} className={link}>{step.name}</Link><span className="text-meta">{done?.has(step.id) ? "Completed" : "Unrecorded"}</span>
-      </li>)}
-    </ul>
-    {next && !final && <p className="pb-2 text-meta text-fg-2">Next tracked milestone: {next.name}.</p>}
-    <Link href="/news/wow-forever-raids-dec-9-onyxia-attunement" className={`inline-flex min-h-11 items-center ${link}`}>Full attunement guide</Link>
-  </Disclosure>;
-}
 
 function InstanceCard({ name, meta, thumbnail, bosses = [], row, history, href, unavailable }: {
   name: string;
@@ -163,6 +136,6 @@ export function CharacterCompletion({ character }: { character: ArmoryCharacter 
         </a>
       </li>)}
     </ul>
-    <OnyxiaAttunement character={character} />
+    <OnyxiaAttunementSummary character={character} />
   </Card>;
 }

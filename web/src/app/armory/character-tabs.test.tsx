@@ -43,9 +43,9 @@ test("a character with every part stored draws every tab, none of them empty", (
   expect(html).toMatch(/>3<\/span> completed quests/);
 });
 
-test("the strip holds Talents to Progress (the gear is the sheet above it) and nothing that waits on the privacy decision", () => {
+test("the strip includes Attunements alongside the stored profile tabs", () => {
   const labels = CHARACTER_TABS.map(([, label]) => label);
-  expect(labels).toEqual(["Talents", "Stats", "PvP", "Achievements", "Reputations", "Quests", "Play history", "Progress"]);
+  expect(labels).toEqual(["Talents", "Stats", "PvP", "Achievements", "Reputations", "Quests", "Attunements", "Play history", "Progress"]);
   for (const out of ["Gold", "Completionist", "Alts", "Legacy perks"]) expect(labels).not.toContain(out);
 });
 
@@ -69,7 +69,7 @@ test("Progress always holds the full catalogue and renders only the permitted hi
 test("a character with partial data keeps every tab, and each empty one says why in one sentence", () => {
   const html = render(partial);
   expect(tabIds(html)).toEqual(CHARACTER_TABS.map(([id]) => id));
-  expect(emptyIds(html)).toEqual(CHARACTER_TABS.filter(([id]) => id !== "progress").map(([id]) => id));
+  expect(emptyIds(html)).toEqual(CHARACTER_TABS.filter(([id]) => id !== "progress" && id !== "attunements").map(([id]) => id));
   for (const sentence of Object.values(EMPTY_TAB)) {
     expect(html).toContain(sentence.replaceAll("'", "&#x27;"));
     // Progress says what is missing and where kills come from, the one line that tab shows.

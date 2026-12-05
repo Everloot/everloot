@@ -8,6 +8,7 @@ import { characterProgression, PROGRESSION_GROUPS, progressionCatalogue } from "
 import { Achievements, blizzardBossKillsLine, NO_ACHIEVEMENTS, PlayHistoryView, QuestCount, ReputationList, StatList, TalentTrees, type HistoryRank } from "./profile";
 import { chainHref } from "@/lib/completion-lists";
 import { zoneHref } from "@/lib/zones";
+import { CharacterAttunements } from "./[region]/[slug]/attunements-panel";
 
 /**
  * The character sheet's tabs: one per part of a Blizzard profile the armory stores, below the gear sheet (which is the
@@ -18,7 +19,7 @@ import { zoneHref } from "@/lib/zones";
  */
 export const CHARACTER_TABS = [
   ["talents", "Talents"], ["stats", "Stats"], ["pvp", "PvP"],
-  ["achievements", "Achievements"], ["reputations", "Reputations"], ["quests", "Quests"],
+  ["achievements", "Achievements"], ["reputations", "Reputations"], ["quests", "Quests"], ["attunements", "Attunements"],
   ["history", "Play history"], ["progress", "Progress"],
 ] as const;
 export type CharacterTabId = typeof CHARACTER_TABS[number][0];
@@ -26,7 +27,7 @@ export type CharacterTabId = typeof CHARACTER_TABS[number][0];
 const notRead = (what: string) => `The last read from Blizzard's API did not include ${what} for this character.`;
 
 /** What an empty tab says, one sentence each. */
-export const EMPTY_TAB: Record<CharacterTabId, string> = {
+export const EMPTY_TAB: Record<Exclude<CharacterTabId, "attunements">, string> = {
   talents: notRead("talents"),
   stats: notRead("stats"),
   pvp: notRead("honorable kills or a PvP rank"),
@@ -40,7 +41,7 @@ export const EMPTY_TAB: Record<CharacterTabId, string> = {
 /** Blizzard's API gives no talents below level 10, where the game gives no talent points. */
 export const NO_TALENT_POINTS = "No talent points before level 10.";
 
-const Empty = ({ id, text = EMPTY_TAB[id] }: { id: CharacterTabId; text?: string }) => <p data-empty-tab={id} className="py-3 text-sm text-fg-2">{text}</p>;
+const Empty = ({ id, text = EMPTY_TAB[id] }: { id: keyof typeof EMPTY_TAB; text?: string }) => <p data-empty-tab={id} className="py-3 text-sm text-fg-2">{text}</p>;
 
 export interface SheetParts {
   /** Achievement categories that players have confirmed, by achievement id. */
@@ -94,6 +95,7 @@ export function characterPanel(c: ArmoryCharacter, id: CharacterTabId, parts: Sh
         </li>)}</ul>
       </Disclosure>}
     </> : <Empty id={id} />;
+    case "attunements": return <CharacterAttunements character={c} />;
     case "history": return d?.playHistory?.groups.length ? <PlayHistoryView history={d.playHistory} ranks={parts.historyRanks} source /> : <Empty id={id} />;
     case "progress": {
       const progression = parts.progression ?? { instances: characterProgression(progressionCatalogue(null), null) };
