@@ -268,6 +268,7 @@ guide at everloot.app/docs/guides/addon; `addon/tests/commands_contract.py` fail
 | `/everloot addons on\|off` | The installed addon list, off until enabled; off deletes every recorded addon row. |
 | `/everloot completion [on\|off]` | The completion tracker, on in a new install; older installs keep their choice; bare reads now, off deletes every row it wrote. |
 | `/everloot tracker [on\|off]` | The profession cooldown tracker panel under the minimap: bare shows or hides it, `on` and `off` set it. The same as **Cooldown tracker** on the window's Professions page. |
+| `/everloot report` | Opens the **Report a problem** window: the addon version, client build, realm, faction, class and level, which parts loaded and the open page, in a box to copy (never a character name). Paste it into the form at everloot.app/report, which needs no account. The same as the **Report a problem** button on the Settings page and on the Home page. |
 | `/everloot census [on\|off]` | The census, on in a new install; bare says whether it is on and how many rows it holds, off deletes them. |
 | `/everloot players [on\|off]` | The players module, on in a new install; bare says whether it is on and how many characters it holds, off deletes them. |
 | `/everloot pulls [on\|off]` | Boss pull summaries, in the builds that carry them; bare says whether it is on, off deletes every pull. |

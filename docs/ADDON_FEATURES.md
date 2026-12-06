@@ -23,6 +23,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Minimap button | Minimap; switch "Minimap button" | `minimap.lua` | 0.3.11 | no | Minimap & travel |
 | /everloot setup | `/everloot setup`; asked once per install | `options.lua` | 0.3.24 | no | Get started |
 | /everloot options | `/everloot options` (also `settings`, `config`), Esc > Options > AddOns > Everloot, minimap right-click, the window's Settings tab | `options.lua` | 0.3.7 | no | Get started |
+| Report a problem | The Report a problem button on the Settings page and on the window's Home page, or `/everloot report` | `report.lua` | 0.3.39 | no | Get started |
 | Home | Window tab Home | `window.lua` | 0.3.22 | no | Characters & guilds |
 | Characters | Window tab Characters | `view_characters.lua` | 0.3.35 | for community data (dungeon progress) | Characters & guilds |
 | Guilds | Window tab Guilds | `view_guilds.lua` | 0.3.35 | for community data (public guild search) | Characters & guilds |
@@ -90,6 +91,7 @@ words.
 | `/everloot selftest` | Checks the talent API on a new client build and writes the result to the saved file, for development. |
 | `/everloot talents` | Prints the talent build the add-on reads, the same read the self-test uses, for debugging plans. |
 | `/everloot settings`, `/everloot config` | Other spellings of `/everloot options`, which the listing names. |
+| `/everloot report` | The command behind the **Report a problem** button, listed as the button in the table above. |
 | `/everloot pulls` | Boss pull summaries load only when `E.RUN_RECORDS` is true in `addon/core.lua`; it is false in released builds. The "Boss pulls" switch is hidden with it. |
 
 ## Not released
