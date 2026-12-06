@@ -7,6 +7,7 @@ local frame, marker, plate, plateUnit, character, selected
 local spells, names, ordered = {}, {}, {}
 local defaults, recent, automatic, single = {}, {}, {}, nil
 local unlocked, elapsed = false, 0
+local lastReport = { inside = {}, outside = {} } -- every learned attack with a live answer, from the last sample
 local placed, defaultAnchor, defaultSide, markerSide
 local canvas = { .055, .059, .051, .94 }
 local bronze = { .478, .416, .298, 1 }
@@ -160,9 +161,17 @@ local function sample()
   local override = spells[selected]
   local reference = override or single
   local inside, votes = 0, 0
+  local reach, answered = 0, 0
+  local report = { inside = {}, outside = {} }
   local lower, upper = 0, math.huge
   for _, spell in ipairs(ordered) do
     local inRange = spellInRange(spell)
+    if type(inRange) == "boolean" then
+      answered = answered + 1
+      if inRange then reach = reach + 1 end
+      local list = inRange and report.inside or report.outside
+      list[#list + 1] = spell
+    end
     if (spell == override or (not override and automatic[spell])) and type(inRange) == "boolean" then
       votes = votes + 1
       if inRange then inside = inside + 1 end
@@ -184,9 +193,12 @@ local function sample()
       text = string.format(">%g yd", lower)
     end
   end
+  -- The colour follows the tracked set (the attacks this character uses most, or the chosen one); the words count
+  -- every learned attack the client answered for, so a Warlock with twelve attacks never reads "3/3".
   local detail = reference and reference.name
-  if not detail and votes > 0 then detail = string.format("%d/%d spells", inside, votes) end
+  if not detail and answered > 0 then detail = string.format("%d of %d attacks reach", reach, answered) end
   local status = votes > 0 and (inside * 2 > votes and "IN" or "OUT") or nil
+  lastReport = report
   return text, status, detail
 end
 
@@ -316,10 +328,31 @@ local function stopMoving(self)
   EverlootDB.targetRangePosition = { x = x, y = y }
 end
 
+local function listedYards(spell)
+  if not spell.high then return "no listed yards" end
+  return spell.low > 0 and string.format("%g–%g yd", spell.low, spell.high) or string.format("%g yd", spell.high)
+end
+
+-- Shown while the badge takes the mouse (Shift held, or /everloot range move): ordinary clicks still pass through.
+local function showReport(self)
+  if not GameTooltip or EverlootDB.targetRange ~= true then return end
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:ClearLines()
+  GameTooltip:AddLine("Target Range")
+  local function section(title, list, color)
+    GameTooltip:AddLine(string.format("%s (%d)", title, #list), color[1], color[2], color[3])
+    for _, spell in ipairs(list) do GameTooltip:AddLine("  " .. spell.name .. " · " .. listedYards(spell), 1, 1, 1) end
+  end
+  section("In range", lastReport.inside, green)
+  section("Out of range", lastReport.outside, red)
+  GameTooltip:AddLine("Hold Shift and drag to move the badge.", muted[1], muted[2], muted[3])
+  GameTooltip:Show()
+end
+
 local function build()
   frame = CreateFrame("Frame", "EverlootTargetRange", UIParent, "BackdropTemplate")
   frame:Hide()
-  frame:SetSize(110, 34)
+  frame:SetSize(150, 34)
   frame:EnableMouse(false)
   frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
     tile = false, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
@@ -331,7 +364,7 @@ local function build()
   label:SetTextColor(unpack(textColor))
   local detail = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   detail:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -2)
-  detail:SetWidth(79)
+  detail:SetWidth(119)
   detail:SetJustifyH("LEFT")
   detail:SetWordWrap(false)
   detail:SetTextColor(unpack(muted))
@@ -354,6 +387,10 @@ local function build()
   end)
   frame:SetScript("OnDragStop", stopMoving)
   frame:SetScript("OnHide", stopMoving)
+  frame:SetScript("OnEnter", showReport)
+  frame:SetScript("OnLeave", function(self)
+    if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+  end)
   restorePosition()
   frame:SetScript("OnEvent", function(_, event, unit, _, spellID)
     if event == "MODIFIER_STATE_CHANGED" then updateMouse(); return end

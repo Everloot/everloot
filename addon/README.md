@@ -29,7 +29,9 @@ Choose Left, Right or Top under "Range dot on the nameplate" in Everloot's Gener
 
 Target Range starts with learned combat spells for your class. Once you have cast at least two different
 attacks more than once in your last 12 casts, it checks the most-used attacks in that window. The badge
-shows how many of the checked spells can reach, or the spell's name when tracking one attack. The client
+shows how many of your learned attacks reach the target, or the attack's name when tracking one; the dot
+still follows the attacks you use most. Hold Shift and hover the badge to list every attack in and out of
+range with its listed yards. The client
 checks the active spells, so melee reach and talent changes apply. Cat and bear forms have their own defaults.
 Recent casts stay in memory and reset when you change forms or specs.
 Use `/everloot range check` to list the range the spellbook reports for each learned attack and whether the

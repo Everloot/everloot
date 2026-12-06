@@ -274,7 +274,7 @@ assert(next(EverlootDB.targetRangeSpells) == nil)
 
 book = { 20, 30, 172, 348 }
 refreshRange('SPELLS_CHANGED')
-readout('2/3 spells')
+readout('2 of 4 attacks reach')
 assert(not marker.rangeCutout.shown, 'the Warlock signal covers most of the class attacks')
 printed = {}
 command('range check')
@@ -289,14 +289,35 @@ assert(said('Empowered Shadow Bolt.*listed 36 yd'))
 assert(not said('Corruption'), 'specific spell checks do not list the whole spellbook')
 assert(next(EverlootDB.targetRangeSpells) == nil, 'inspecting a spell does not select it')
 refreshRange('UNIT_SPELLCAST_SUCCEEDED', 'player', 'cast1', 20)
-readout('2/3 spells')
+readout('2 of 4 attacks reach')
 refreshRange('UNIT_SPELLCAST_SUCCEEDED', 'player', 'cast2', 20)
 refreshRange('UNIT_SPELLCAST_SUCCEEDED', 'player', 'cast3', 172)
 refreshRange('UNIT_SPELLCAST_SUCCEEDED', 'player', 'cast4', 172)
-readout('0/2 spells')
+readout('2 of 4 attacks reach')
 assert(marker.rangeCutout.shown, 'repeated personal casts adapt the typical range')
 refreshRange('ACTIVE_PLAYER_SPECIALIZATION_CHANGED')
-readout('2/3 spells')
+readout('2 of 4 attacks reach')
+
+-- The words count every learned attack the client answers for; the colour still follows the tracked set.
+book = { 10, 20, 30, 40, 172, 348 }
+distance = 25
+refreshRange('SPELLS_CHANGED')
+for i, id in ipairs({ 172, 172, 348, 348 }) do refreshRange('UNIT_SPELLCAST_SUCCEEDED', 'player', 'cast' .. i, id) end
+readout('4 of 6 attacks reach')
+assert(not marker.rangeCutout.shown, 'the two tracked attacks reach, so the dot is green')
+GameTooltip = { lines = {}, SetOwner = function() end, ClearLines = function(self) self.lines = {} end,
+  AddLine = function(self, text) self.lines[#self.lines + 1] = text end, Show = function() end, Hide = function() end,
+  IsOwned = function() return true end }
+frame.scripts.OnEnter(frame)
+local inside, outside, section = 0, 0, nil
+for _, line in ipairs(GameTooltip.lines) do
+  if line:find('^In range') then section = 'in' elseif line:find('^Out of range') then section = 'out'
+  elseif line:find('^  ') then if section == 'in' then inside = inside + 1 else outside = outside + 1 end end
+end
+assert(GameTooltip.lines[2] == 'In range (4)' and inside == 4 and outside == 2, 'the badge lists every attack in and out of range: ' .. inside .. '/' .. outside)
+assert(table.concat(GameTooltip.lines, '|'):find('Auto Shot · 8–35 yd', 1, true), 'each attack carries its listed yards')
+frame.scripts.OnLeave(frame)
+GameTooltip = nil
 
 rangeClass, book, distance = 'WARRIOR', { 78, 20 }, 6
 refreshRange('SPELLS_CHANGED')
