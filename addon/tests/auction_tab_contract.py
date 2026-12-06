@@ -1133,19 +1133,27 @@ local nativeQuote = nativeCapTooltip()
 assert(nativeQuote:find('6 of 6 at or below your cap', 1, true) and nativeQuote:find(E.Coins(190), 1, true),
   'the native commodity Buy details show the estimated cost for the active shopping target')
 assert(S.Set(2589, 20, 40, 'Linen Cloth'))
+assert(S.RecordWatchScan(market, E:MarketHouse(), now, { [2589] = { { 36, 2, 72 } } }) == 1)
+assert(not S.RecordWatchScan(market, E:MarketHouse(), now, { [2589] = { { 10, 1, 10 } } }),
+  'replayed completion data cannot overwrite the established watch')
+assert(not S.RecordWatchScan(market, E:MarketHouse(), now - S.WATCH_AGE - 1, { [2589] = { { 10, 1, 10 } } }),
+  'an obsolete scan is ignored when it arrives')
 local checks = 0
 C_AuctionHouse.SendBrowseQuery = function() checks = checks + 1 end
 C_AuctionHouse.GetBrowseResults = function() return {{ itemKey = { itemID = 2589 }, minPrice = 33, totalQuantity = 200 }} end
 p.workspace[3].scripts.OnClick()
 assert(checks == 0 and p.rows[1].action.text == 'Add a price target', 'opening Sniper never sends a search')
-local depthLine, check
+local depthLine, watchLine, check
 for i = 1, p.used do
   local row = p.rows[i]
   if row.note.shown and row.note.text:find('13 of 20 at or below your cap', 1, true)
       and row.note.text:find(E.Coins(470), 1, true) then depthLine = true end
+  if row.note.shown and row.note.text:find('Your scan', 1, true)
+      and row.note.text:find(E.Coins(36), 1, true) then watchLine = true end
   if row.clickable and row.action.text == 'Check Linen Cloth' then check = row.action end
 end
 assert(depthLine and check, 'the exact quantity at the inclusive cap does not count higher asks')
+assert(watchLine, 'the dated scan match appears separately from the live Buy estimate')
 check.scripts.OnClick()
 assert(checks == 1, 'a target check sends one search')
 S.frame.scripts.OnEvent(S.frame, 'AUCTION_HOUSE_BROWSE_RESULTS_ADDED'); T.Refresh()

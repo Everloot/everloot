@@ -339,7 +339,8 @@ assert(card.copyBox.text:find('Old alt', 1, true) and not card.copyBox.text:find
   and not card.copyBox.text:find('Gold on character', 1, true), 'another character starts from private defaults')
 assert(not card.copyBox.text:find('Alchemy', 1, true) and not card.copyBox.text:find('Dungeons cleared', 1, true),
   'an alt with missing snapshots does not inherit progress or professions')
-click(card.back)
+card.panel.scripts.OnHide()
+assert(not card.panel.shown and v.body.shown and card.copyBox.text == '', 'leaving the character view clears the export')
 d.tabs[4].scripts.OnClick()
 assert(wealth.values['328'].text == U.Money(40000) and wealth.values['919'].text == '—', 'switching to an alt switches all values')
 d.tabs[3].scripts.OnClick()

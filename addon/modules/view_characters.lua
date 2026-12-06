@@ -454,6 +454,7 @@ local function buildCard(parent, f, v)
   local p = { panel = CreateFrame("Frame", nil, parent), rows = {}, options = {} }
   p.panel:SetAllPoints()
   p.panel:Hide()
+  p.panel:SetScript("OnHide", function() if p.fields then closeCard(v) end end)
   label(p.panel, 28, -11, 260, 14, colors.gold):SetText("Character card preview")
   p.back = U.Control(p.panel, "Back to characters", 133, 22, 11)
   p.back:SetPoint("TOPRIGHT", -28, -6)
@@ -656,7 +657,6 @@ local function build(f, parent)
   local v = { sort = 1, tab = 1, offset = 0, rows = {}, sorts = {} }
   f.characters = v
   v.shareCard = buildCard(parent, f, v)
-  parent:HookScript("OnHide", function() if v.shareCard.fields then closeCard(v) end end)
   v.body = CreateFrame("Frame", nil, parent)
   v.body:SetAllPoints()
   parent = v.body
