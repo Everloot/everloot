@@ -200,10 +200,13 @@ assert(not g.receiptDetail.panel.shown, 'a pending notice has no paid receipt to
 click(g.sales[2])
 local receipt = g.receiptDetail
 assert(receipt.panel.shown and not g.salesBox.shown and receipt.title.text == 'Linen Cloth × 20', 'click a paid sale to open its receipt')
-assert(receipt.lines[1].text:find('Sale before cut', 1, true) and receipt.lines[1].text:find(U.Money(4000), 1, true))
+assert(receipt.purpose.text:find('from the auction mail you collected', 1, true), 'the receipt says what it shows')
+assert(receipt.lines[1].text:find('Sold for, before the cut', 1, true) and receipt.lines[1].text:find(U.Money(4000), 1, true))
+assert(receipt.lines[2].text:find('House cut', 1, true) and receipt.lines[3].text:find('Kept after the cut', 1, true), 'plain labels')
 assert(receipt.lines[3].text:find(U.Money(3800), 1, true) and receipt.lines[4].text:find(U.Money(60), 1, true),
   'net proceeds and returned deposit are separate')
-assert(receipt.lines[5].text:find('Unknown', 1, true), 'a historical receipt may lack the observed mail total')
+assert(receipt.lines[5].text:find('Mail credit  Unknown · recorded before Everloot kept mail credits', 1, true),
+  'a historical receipt says why its mail total is unknown: ' .. tostring(receipt.lines[5].text))
 assert(receipt.lines[6].text:find('Profit unknown', 1, true), 'an earlier purchase does not identify the cost of the units sold')
 assert(receipt.lines[8].text:find(U.Money(1000), 1, true), 'the detail includes earlier purchase context')
 click(receipt.back)

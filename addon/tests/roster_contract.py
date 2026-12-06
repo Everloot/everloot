@@ -306,6 +306,8 @@ assert(wealth.values['921'].text == '—', 'missing is unknown')
 assert(wealth.note.text:find('2026-11-29', 1, true))
 wealth.account.scripts.OnClick()
 assert(wealth.values['328'].text == U.Money(140000) .. '  (2/2)')
+assert(wealth.note.text:find('2 of 2 characters recorded', 1, true) and wealth.note.text:find('each total covers', 1, true),
+  'the account view explains the coverage count: ' .. tostring(wealth.note.text))
 assert(wealth.values['921'].text == U.Money(2000) .. '  (1/2)', 'partial coverage remains visible')
 assert(wealth.values['334'].text == '—', 'account peak is not the sum of character peaks')
 wealth.character.scripts.OnClick()
@@ -316,6 +318,9 @@ local function click(control) control.scripts.OnClick(control) end
 click(v.share)
 local card = v.shareCard
 assert(card.panel.shown and not v.body.shown and card.name.text == 'Samplechar Ironhand', 'the preview hides the roster behind one character card')
+assert(card.purpose.text:find('to copy and share', 1, true) and card.purpose.text:find('Pick what it includes', 1, true), 'the card says what it is for')
+assert(card.options.gold.text == 'Include gold: off' and card.options.professions.text == 'Professions: on', 'the gold opt-in is named plainly and starts off')
+assert(card.copy.text == 'Select text to copy', 'the copy button says what it does')
 click(card.copy)
 local share = card.copyBox.text
 assert(share:find('Alchemy', 1, true) and share:find('Dungeons cleared', 1, true), 'visible skills and progress can be copied')

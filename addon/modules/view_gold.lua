@@ -449,24 +449,26 @@ local function drawReceipt(g, sales)
     g.salesBox:Show()
     return
   end
-  local function amount(label, value)
-    return label .. "  " .. (type(value) == "number" and U.Money(value) or "Unknown")
+  local function amount(label, value, why)
+    if type(value) == "number" then return label .. "  " .. U.Money(value) end
+    return label .. "  Unknown" .. (why and (" · " .. why) or "")
   end
   detail.title:SetText(selected.itemName .. " × " .. selected.count)
   local gross = type(selected.cut) == "number" and (selected.total + selected.cut)
   local lines = {
-    amount("Sale before cut", gross), amount("Auction house cut", selected.cut),
-    amount("Net proceeds", selected.total), amount("Deposit returned", selected.deposit),
-    amount("Mail credit collected", selected.collected),
-    "Profit unknown · Purchase costs could not be matched to the units sold.",
+    amount("Sold for, before the cut", gross), amount("House cut", selected.cut),
+    amount("Kept after the cut", selected.total), amount("Deposit returned", selected.deposit),
+    amount("Mail credit", selected.collected, "recorded before Everloot kept mail credits"),
+    "Profit unknown: Everloot cannot tell which purchases these units came from.",
   }
   local purchases = E.Ledger.PurchasesBeforeSale(selected)
-  lines[7] = #purchases > 0 and "Earlier purchases with the same name" or "No earlier named purchases on this character."
+  lines[7] = #purchases > 0 and "Earlier purchases of this item on this character"
+    or "No earlier purchases of this item on this character."
   for _, purchase in ipairs(purchases) do
     lines[#lines + 1] = amount(date("!%b %d %H:%M UTC", purchase.at) .. " × " .. purchase.count, purchase.copper)
   end
   if selected.collected and selected.deposit and selected.collected ~= selected.total + selected.deposit then
-    lines[#lines + 1] = "Mail credit differs from net proceeds plus the returned deposit."
+    lines[#lines + 1] = "The mail credit differs from what you kept plus the returned deposit."
   end
   for i, field in ipairs(detail.lines) do field:SetText(lines[i] or "") end
   g.salesBox:Hide()
@@ -751,9 +753,12 @@ local function build(f, parent)
   if detail.title.SetWordWrap then detail.title:SetWordWrap(false) end
   detail.back = button(detail.panel, "Back to sales", 98, function() g.selectedReceipt = nil end)
   detail.back:SetPoint("TOPRIGHT", -10, -8)
+  detail.purpose = text(detail.panel, 12, nil, COLORS.muted)
+  detail.purpose:SetPoint("TOPLEFT", 12, -32)
+  detail.purpose:SetText("What this sale brought in, from the auction mail you collected.")
   for i = 1, 11 do
     local line = text(detail.panel, 12, nil, i == 6 and COLORS.muted or nil)
-    line:SetPoint("TOPLEFT", 12, -45 - (i - 1) * 18)
+    line:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 18)
     detail.lines[i] = line
   end
   for _, row in ipairs(g.sales) do
@@ -769,15 +774,15 @@ local function build(f, parent)
       if not self.tip then return end
       local sale = self.sale
       if not sale or sale.status ~= "paid" then return tooltip(self, self.tip) end
-      local lines = { { sale.itemName }, { "Collected sale after cut", U.Money(sale.total) } }
+      local lines = { { sale.itemName }, { "Kept after the cut", U.Money(sale.total) } }
       local purchases = E.Ledger.PurchasesBeforeSale(sale)
-      if #purchases == 0 then lines[#lines + 1] = { "No earlier named purchases on this character." }
+      if #purchases == 0 then lines[#lines + 1] = { "No earlier purchases of this item on this character." }
       else
-        lines[#lines + 1] = { "Earlier purchases with the same name" }
+        lines[#lines + 1] = { "Earlier purchases of this item on this character" }
         for _, purchase in ipairs(purchases) do
           lines[#lines + 1] = { date("!%b %d %H:%M UTC", purchase.at) .. " × " .. purchase.count, U.Money(purchase.copper) }
         end
-        lines[#lines + 1] = { "Cost of the units sold is unknown." }
+        lines[#lines + 1] = { "Which purchases these units came from is unknown. Click the sale for its receipt." }
       end
       tooltip(self, lines)
     end)

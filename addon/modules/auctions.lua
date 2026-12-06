@@ -440,8 +440,8 @@ local function finish()
   if s.incomplete == 0 and s.house and E.Shopping and E.Shopping.RecordWatchScan then
     local ok, added = pcall(E.Shopping.RecordWatchScan, s.realm, s.house, s.startedAt, s.byItem)
     if ok and added and added > 0 then
-      say(string.format("Sniper: %d shopping %s at or below your cap. Open Sniper to review.",
-        added, added == 1 and "target is" or "targets are"))
+      say(string.format("Sniper: your %s scan found %d shopping %s at or below your cap. Open Sniper in the Everloot tab to see %s.",
+        tostring(s.house), added, added == 1 and "target" or "targets", added == 1 and "it" or "them"))
     end
   end
   -- The names the rows carried, by realm, so the tab finds an item the client has not loaded by its name. Not a

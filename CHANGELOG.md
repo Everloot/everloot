@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: the Market table, Sniper scan alerts, paid-sale receipts and the character card say what they are for, name their buttons by what they do and explain what they cannot know.
 - Addon: the posting presets window says what it is for, sits beside the Sell form, takes the price as coins, names an unnamed preset from its values, and its button reads Fill the Sell form.
 - Addon: the Everloot tab at the auction house stays with Auction scans off, for the price lookup, the shopping lists, Market, Deals and Vendor these; only scanning is held back, and the tab says how to turn it on.
 - Addon: with no profession selected, the profit list in the profession window shows every profession you know, each recipe named with its profession, from the recipes Everloot recorded.
