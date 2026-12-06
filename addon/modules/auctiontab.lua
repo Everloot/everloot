@@ -1335,11 +1335,16 @@ local function showMarket()
       return showWorkspace({ item = title, lines = { { text = status == "verifying" and "Checking the market price file…"
         or "No shared prices for this auction house. Refresh prices in Everloot Desktop, then reload." } } })
     end
-    local lines = { action(panel.marketOrder == "ask" and "Sort by listed units" or "Sort by lowest ask", function()
-      panel.marketOrder = panel.marketOrder == "ask" and "quantity" or "ask"
-      showMarket()
-    end) }
-    if #tiles == 0 then lines[2] = { text = "No matching items in this auction house's snapshot." } end
+    local lines = { { text = "Every item with listings recorded for this house, sorted by listed units or lowest ask. Click an item for its history." },
+      action(panel.marketOrder == "ask" and "Sort by listed units" or "Sort by lowest ask", function()
+        panel.marketOrder = panel.marketOrder == "ask" and "quantity" or "ask"
+        showMarket()
+      end) }
+    if #tiles == 0 then
+      local query = panel.marketQuery or ""
+      lines[3] = { text = query == "" and "No listings recorded for this house yet."
+        or ("No matching items for \"" .. query:gsub("|", "||") .. "\" in this house's snapshot.") }
+    end
     for _, item in ipairs(tiles) do
       local ask = item.ask and E.PriceCoinIcons(item.ask) or "No ask"
       local change = item.change and string.format("%+.1f%%", item.change) or "unavailable"
@@ -1436,8 +1441,9 @@ local function showSniper()
     local watch = S.ScanAlert(item)
     if watch then
       expires = math.min(expires, watch.at + S.WATCH_AGE)
-      lines[#lines + 1] = { text = "Your scan · " .. date("!%H:%M", watch.at) .. " UTC · " .. E.Coins(watch.price)
-        .. " per unit at or below your cap" }
+      lines[#lines + 1] = { text = "Your " .. (E:MarketHouse() and (E:MarketHouse() .. " ") or "") .. "scan at "
+        .. date("!%H:%M", watch.at) .. " UTC met your cap: lowest " .. E.Coins(watch.price)
+        .. " per unit. Press Check to see if it is still listed. Kept for an hour after the scan." }
     end
     if row.book then
       expires = math.min(expires, row.book.at + 60)
