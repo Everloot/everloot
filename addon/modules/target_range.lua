@@ -7,7 +7,7 @@ local frame, marker, plate, plateUnit, character, selected
 local spells, names, ordered = {}, {}, {}
 local defaults, recent, automatic, single = {}, {}, {}, nil
 local unlocked, elapsed = false, 0
-local placed, defaultAnchor, defaultSide
+local placed, defaultAnchor, defaultSide, markerSide
 local canvas = { .055, .059, .051, .94 }
 local bronze = { .478, .416, .298, 1 }
 local textColor = { .957, .937, .867, 1 }
@@ -16,6 +16,15 @@ local neutral = { .54, .55, .51, 1 }
 local green = { .612, .941, .227 }
 local red = { 1, .46, .42 }
 local colors = { IN = green, OUT = red }
+-- Where the dot sits on the selected enemy's nameplate. Left by default: the game stacks crowd-control and
+-- class icons on the plate's right, where the dot used to be.
+local SIDES = { left = { "RIGHT", "LEFT", -4, 0 }, right = { "LEFT", "RIGHT", 4, 0 }, top = { "BOTTOM", "TOP", 0, 2 } }
+R.SIDES = { "left", "right", "top" }
+
+local function plateSide()
+  local side = EverlootDB.targetRangePlateSide
+  return SIDES[side] and side or "left"
+end
 
 -- Reference spell families, in preference order. Their ranges always come from the client.
 local profiles = {
@@ -220,12 +229,14 @@ local function renderMarker(status)
     hideMarker()
     return
   end
-  if plate ~= targetPlate then
+  local side = plateSide()
+  if plate ~= targetPlate or markerSide ~= side then
+    local anchor = SIDES[side]
     marker:ClearAllPoints()
     marker:SetParent(targetPlate)
-    marker:SetPoint("LEFT", targetPlate, "RIGHT", 4, 0)
+    marker:SetPoint(anchor[1], targetPlate, anchor[2], anchor[3], anchor[4])
     marker:SetFrameLevel(targetPlate:GetFrameLevel() + 10)
-    plate = targetPlate
+    plate, markerSide = targetPlate, side
   end
   plateUnit = read(targetPlate.GetUnit, targetPlate)
   tintSignal(marker, status)
@@ -448,6 +459,14 @@ local function reportRanges(query)
   end
 end
 
+local function chooseSide(query)
+  local side = query:lower():match("^%s*(%a+)")
+  if not SIDES[side] then print("Everloot: /everloot range side left, right or top."); return end
+  EverlootDB.targetRangePlateSide = side
+  refresh()
+  print("Everloot: the range dot sits " .. (side == "top" and "above" or ("to the " .. side .. " of")) .. " the enemy's nameplate.")
+end
+
 function R.Command(text)
   local command = text:lower()
   if command == "on" or command == "off" then
@@ -463,13 +482,15 @@ function R.Command(text)
     reportRanges(text:match("^%S+%s+(.+)$"))
   elseif command:match("^spell%s+%S") and EverlootDB.targetRange == true then
     chooseSpell(text:match("^%S+%s+(.+)$"))
+  elseif command:match("^side%s+%S") then
+    chooseSide(text:match("^%S+%s+(.+)$"))
   elseif command == "reset" and EverlootDB.targetRange == true then
     stopMoving(frame)
     EverlootDB.targetRangePosition = nil
     restorePosition()
     print("Everloot: Target Range returned to its default by the player frame.")
   else
-    print("Everloot: /everloot range on|off, range move, range reset, range check [attack], range spell <name, link, ID, or clear>.")
+    print("Everloot: /everloot range on|off, range move, range reset, range check [attack], range spell <name, link, ID, or clear>, range side left|right|top.")
   end
 end
 

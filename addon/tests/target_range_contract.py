@@ -126,6 +126,23 @@ tickRange()
 assert(frame.point[2] == PlayerFrame)
 local marker = EverlootTargetRangeMarker
 assert(marker and marker.shown and marker.parentSet == plate, 'only the selected nameplate gets a marker')
+-- The dot starts on the plate's left: the game stacks crowd-control icons on the right. The side is a General
+-- choice and a command; a change moves the dot on the next tick without a new target.
+assert(marker.point[1] == 'RIGHT' and marker.point[2] == plate and marker.point[3] == 'LEFT', 'the dot sits left of the nameplate')
+local sideRow
+for _, entry in ipairs(options.RowsOf('general')) do if entry.label == 'Range dot on the nameplate' then sideRow = entry end end
+assert(sideRow and sideRow.choices[1] == 'left' and sideRow.choices[3] == 'top' and options.Choice(sideRow) == 'left', 'a General choice, left by default')
+command('range side top')
+tickRange()
+assert(marker.point[1] == 'BOTTOM' and marker.point[3] == 'TOP' and EverlootDB.targetRangePlateSide == 'top' and options.Choice(sideRow) == 'top', 'top')
+EverlootDB.targetRangePlateSide = 'right'
+tickRange()
+assert(marker.point[1] == 'LEFT' and marker.point[3] == 'RIGHT', 'the settings choice moves the dot too')
+command('range side sideways')
+assert(EverlootDB.targetRangePlateSide == 'right' and said('left, right or top'), 'an unknown side changes nothing')
+command('range side left')
+tickRange()
+assert(marker.point[1] == 'RIGHT' and marker.point[3] == 'LEFT')
 readout('~20–30 yd')
 readout('Shadow Bolt')
 assert(marker.rangeFill.path:find('TempPortraitAlphaMask'), 'nameplate signal uses a round texture')

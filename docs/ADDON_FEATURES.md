@@ -63,7 +63,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | /everloot vendor | `/everloot vendor on`, `off`; switch "Sell greys and repair at merchants" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
 | Collect all | `/everloot mail on`, `off`; switch "Collect all at the mailbox" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
 | Disenchant Review | `/everloot disenchant` | `disenchant_review.lua`, `disenchant.lua` | 0.3.36 | for community data | Planners & everyday helpers |
-| Target Range | `/everloot range on`, `off`, `move`, `reset`, `check [attack]`, `spell <name, link, ID or clear>`; switch "Target Range" | `target_range.lua` | 0.3.36 | no | Planners & everyday helpers |
+| Target Range | `/everloot range on`, `off`, `move`, `reset`, `check [attack]`, `spell <name, link, ID or clear>`, `side left|right|top`; switch "Target Range", choice "Range dot on the nameplate" | `target_range.lua` | 0.3.36 | no | Planners & everyday helpers |
 | Action bar cooldown numbers | Switch "Action bar cooldown numbers" (the game's Show Numbers for Cooldowns setting) | `options.lua` | 0.3.36 | no | Planners & everyday helpers |
 | /ask | `/ask <question>` or `/everloot ask <question>` | `ask.lua` | 0.2.2 | yes | Planners & everyday helpers |
 | Collection | Window tab Collection | `view_collection.lua`, `completion.lua`, `owned.lua`, `instance_data.lua` | 0.3.22 | for community data (quest catalog) | See what you've collected |

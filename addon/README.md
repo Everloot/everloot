@@ -22,8 +22,10 @@ Neither adapter is verified on Forever 1.60.1 (interface 16001). Auctionator's d
 It moves below a visible pet frame, or beside it if there is too little room underneath.
 When the game supplies a checked distance, the badge shows rounded yards. Otherwise it shows an estimated
 yard band, a bound, or `— yd` if the game cannot narrow it down. A filled green dot means most of the
-checked attacks are in range. A hollow red dot means half or fewer can reach. The same dot appears beside the
-selected enemy's visible nameplate.
+checked attacks are in range. A hollow red dot means half or fewer can reach. The same dot appears on the
+left of the selected enemy's visible nameplate, clear of the crowd-control icons the game stacks on its right.
+Choose Left, Right or Top under "Range dot on the nameplate" in Everloot's General settings, or with
+`/everloot range side left|right|top`.
 
 Target Range starts with learned combat spells for your class. Once you have cast at least two different
 attacks more than once in your last 12 casts, it checks the most-used attacks in that window. The badge

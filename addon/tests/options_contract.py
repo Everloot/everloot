@@ -264,7 +264,7 @@ for i, c in ipairs(subs) do
   page:Show()
   for _, box in ipairs(page.boxes) do
     assert(box.points and box.points.TOPLEFT, box.row.key .. ' is laid out on the first visit')
-    assert((box.row.choices and box.text == "Full") or box.checked == O.IsOn(box.row), box.row.key .. ' shows the saved state on the first visit')
+    assert((box.row.choices and box.text == (O.Choice(box.row):gsub('^%l', string.upper))) or box.checked == O.IsOn(box.row), box.row.key .. ' shows the saved state on the first visit')
   end
   checkRows(page)
 end
@@ -307,7 +307,7 @@ SlashCmdList.EVERLOOT('options')
 assert(opened == nil, 'not sent to a list that lacks switches')
 assert(O.whole and O.whole.shown and #O.whole.boxes == #O.ROWS and O.close, 'a window with every switch')
 for _, box in ipairs(O.whole.boxes) do
-  assert(box.points and box.points.TOPLEFT and ((box.row.choices and box.text == "Full") or box.checked == O.IsOn(box.row)), box.row.key .. ' laid out and ticked in the window')
+  assert(box.points and box.points.TOPLEFT and ((box.row.choices and box.text == (O.Choice(box.row):gsub('^%l', string.upper))) or box.checked == O.IsOn(box.row)), box.row.key .. ' laid out and ticked in the window')
 end
 """)
 
@@ -318,7 +318,7 @@ local O = Everloot.Options
 SlashCmdList.EVERLOOT('options')
 assert(O.whole and O.whole.shown and #O.whole.boxes == #O.ROWS, 'the window holds every switch')
 for _, box in ipairs(O.whole.boxes) do
-  assert(box.points and box.points.TOPLEFT and ((box.row.choices and box.text == "Full") or box.checked == O.IsOn(box.row)), box.row.key .. ' laid out and ticked in the window')
+  assert(box.points and box.points.TOPLEFT and ((box.row.choices and box.text == (O.Choice(box.row):gsub('^%l', string.upper))) or box.checked == O.IsOn(box.row)), box.row.key .. ' laid out and ticked in the window')
 end
 """)
 
@@ -330,7 +330,7 @@ SlashCmdList.EVERLOOT('options')
 assert(opened == 42 and not SettingsPanel.shown, 'asked, but the panel stayed closed')
 assert(O.whole and O.whole.shown and #O.whole.boxes == #O.ROWS, 'the window holds every switch')
 for _, box in ipairs(O.whole.boxes) do
-  assert(box.points and box.points.TOPLEFT and ((box.row.choices and box.text == "Full") or box.checked == O.IsOn(box.row)), box.row.key .. ' laid out and ticked in the window')
+  assert(box.points and box.points.TOPLEFT and ((box.row.choices and box.text == (O.Choice(box.row):gsub('^%l', string.upper))) or box.checked == O.IsOn(box.row)), box.row.key .. ' laid out and ticked in the window')
 end
 """)
 
