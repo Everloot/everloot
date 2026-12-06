@@ -244,9 +244,10 @@ function Context:EverlootMarket(itemId)
   local own = self.own
   local listing = own and own.items[itemId]
   local observed = listing and row and E.DayNumber(row.day)
-  -- Community observations are dated to the day. Prefer a recent own scan on that day or later.
+  -- Community observations are dated to the day. Prefer a recent own scan on that day or later; a row seen in a
+  -- search since the scan (auction_seen.lua) is dated by its own time.
   if listing and type(listing[5]) == "number" and listing[5] > 0
-    and (not observed or math.floor(own.at / 86400) >= observed) then
+    and (not observed or math.floor((listing[6] or own.scanAt or own.at) / 86400) >= observed) then
     return listing[5], "scan"
   end
   if row and row.market then return row.market, "community", row.day end

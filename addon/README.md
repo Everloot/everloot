@@ -62,7 +62,10 @@ next row. Full scans run at most once every 15 minutes, read in chunks, summaris
 and the last three scans per realm kept. Nothing scans without that click. The tab shows the cooldown,
 whether the last scan is saved, a **Save scan** button that reloads the UI, and a price lookup with the tooltip's lines.
 When the game gives no realm name, the scan is saved for that character and stays out of uploads. If the tab cannot be
-added, a **Scan prices** button takes its place. The list of your
+added, a **Scan prices** button takes its place. The searches you make in the game's Buy tab also count: each complete
+result refreshes this house's price for that item on this computer (listings, units, lowest ask and value, with the
+time you saw it), so the profession window, the Sell-tab check, Deals and the tooltips move as you search, without
+waiting for the next scan. Those rows stay out of uploads and leave first once a house holds 2,000 of them. The list of your
 installed addons is off until `/everloot addons on`; it is sent only from the upload page, after
 its preview. `/everloot addons off` stops it and deletes every recorded addon row.
 
@@ -162,7 +165,8 @@ status remain in the tab. The tab and settings use native WoW fonts, gold headin
 ### Crafting profit and recipe plans
 
 Everloot's own crafting calculator, shared by every view below: one price policy (a scan of this house under a day
-old, then the price file's market value, then a vendor's price when a vendor you visited sells one unit for less) and
+old, with any item you searched since carrying its search result instead, labelled "seen 12 min ago"; then the price
+file's market value; then a vendor's price when a vendor you visited sells one unit for less) and
 one profit formula. Profit and margin are per craft; margin is profit divided by materials cost. A reagent without a
 price is unpriced, never zero, and so is any total or profit that needs it. An unknown output count gives no sale.
 

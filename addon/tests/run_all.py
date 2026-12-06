@@ -11,7 +11,7 @@ from pathlib import Path
 TESTS = [
     "disenchant_contract.py", "disenchant_review_contract.py",
     "event_identity.py", "collection_contract.py", "map_positions_contract.py", "loot_types_contract.py",
-    "item_facts_contract.py", "auction_contract.py", "auction_fallback_contract.py", "gold_contract.py",
+    "item_facts_contract.py", "auction_contract.py", "auction_fallback_contract.py", "auction_seen_contract.py", "gold_contract.py",
     "ask_contract.py", "recipes_contract.py", "crafting_plan_contract.py", "addons_contract.py", "mapbounds_contract.py", "market_contract.py",
     "drops_contract.py", "scan_prompt_contract.py", "auction_tab_contract.py", "options_contract.py",
     "gph_contract.py", "talents_contract.py", "plan_contract.py", "raid_contract.py", "completion_contract.py",
