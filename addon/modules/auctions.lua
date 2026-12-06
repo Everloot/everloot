@@ -602,6 +602,7 @@ end
 --- One label and readiness for the tab and the fallback button; never starts a scan.
 function E:ScanAction()
   if self:Scanning() then return "Scanning...", false end
+  if not self:IsEnabled("auctions") then return "Scans off", false end
   return "Scan prices", self:ScanReady() and true or false
 end
 
@@ -662,25 +663,39 @@ hint:SetScript("OnEvent", function()
     return
   end
   EverlootDB.auctionHintShown = true
-  say("you can share this auction house's prices with Everloot: /everloot auctions on, then /reload. "
-    .. "A scan only runs when you click it. /everloot scanprompt off hides this introduction.")
+  say("the Everloot tab at the bottom of the auction house looks up prices and keeps your shopping lists; auction scans are off. "
+    .. "/everloot auctions on (or Settings, Auction scans) turns them on, and a scan only runs when you click it. "
+    .. "/everloot scanprompt off hides this introduction.")
+end)
+
+local function fullScanApi()
+  return C_AuctionHouse and (C_AuctionHouse.ReplicateItems or C_AuctionHouse.SendBrowseQuery)
+end
+
+-- The house's events and the Everloot tab are not the Auction scans switch's: with scans off the tab still opens
+-- for the price lookup, the shopping lists, Market, Deals and Vendor these, and only scanning is held back (every
+-- scan path checks the switch itself). This module has no switch of its own, so it always loads.
+E:RegisterModule("auctionhouse", function()
+  local f = E.frame
+  if not fullScanApi() then error("auction house API unavailable", 0) end
+  if not E.fullScanHooked then
+    for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ADDON_LOADED", "REPLICATE_ITEM_LIST_UPDATE",
+      "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED",
+      "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_BROWSE_FAILURE",
+      "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED",
+      "COMMODITY_SEARCH_RESULTS_ADDED" }) do
+      pcall(f.RegisterEvent, f, event)
+    end
+    f:HookScript("OnEvent", function(_, event, arg1) onFullScanEvent(event, arg1) end)
+    E.fullScanHooked = true
+  end
+  addButton()
+  return "ready (the Everloot tab at the auction house)"
 end)
 
 E:RegisterModule("auctions", function()
   local f = E.frame
-  if C_AuctionHouse and (C_AuctionHouse.ReplicateItems or C_AuctionHouse.SendBrowseQuery) then
-    if not E.fullScanHooked then
-      for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ADDON_LOADED", "REPLICATE_ITEM_LIST_UPDATE",
-        "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED",
-        "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_BROWSE_FAILURE",
-        "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED",
-        "COMMODITY_SEARCH_RESULTS_ADDED" }) do
-        pcall(f.RegisterEvent, f, event)
-      end
-      f:HookScript("OnEvent", function(_, event, arg1) onFullScanEvent(event, arg1) end)
-      E.fullScanHooked = true
-    end
-    addButton()
+  if fullScanApi() then
     return "ready (full scan: the Everloot scan button or /everloot scan at the auction house)"
   end
   if not GetNumAuctionItems then error("auction API unavailable", 0) end
