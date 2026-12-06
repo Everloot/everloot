@@ -402,18 +402,74 @@ assert(#AuctionHouseFrame.Tabs == 3 and rawget(first, 'points') == nil, 'do not 
 showPanel()
 first.hooked.OnClick(first)
 assert(not T.panel.shown, 'clicking an unregistered addon tab dismisses the Everloot page')
+assert(Everloot:Status():find('auctionhouse: ready; tab: in the row', 1, true), Everloot:Status())
 narrowHouse()
 T.tab.scripts.OnUpdate(T.tab, .5)
+assert(T.tab.points.BOTTOMLEFT and T.tab.points.BOTTOMLEFT[3] == 495,
+  'a row past the house edge keeps the tab in the row while the screen has room, as other addons tabs do')
+UIParent.GetRight = function() return 640 end
+T.tab.scripts.OnUpdate(T.tab, .5)
 local overflow = T.tab.points.TOPLEFT
-assert(overflow[1] == AuctionHouseFrame and overflow[4] < -32, 'a full row uses clear space below the other tabs')
+assert(overflow[1] == AuctionHouseFrame and overflow[4] < -32, 'past the screen edge the tab uses clear space below the other tabs')
+assert(Everloot:Status():find('tab: second row below the window', 1, true), Everloot:Status())
+UIParent.GetRight = function() return 1200 end
 second:Hide()
 T.tab.scripts.OnUpdate(T.tab, .5)
 assert(T.tab.points.BOTTOMLEFT[3] == 402, 'a slot becomes available again when another tab hides')
 local registered = addAddonTab('Also registered', 502, 580)
 table.insert(AuctionHouseFrame.Tabs, registered)
 T.tab.scripts.OnUpdate(T.tab, .5)
-assert(T.tab.points.TOPLEFT and #AuctionHouseFrame.Tabs == 4, 'a newly registered tab also gets its space')
+assert(T.tab.points.BOTTOMLEFT[3] == 483 and #AuctionHouseFrame.Tabs == 4, 'a newly registered tab also gets its space, in the row while the screen has room')
 assert(#first.hooks == 1 and #registered.hooks == 1, 'repeat layouts do not install duplicate click hooks')
+""")
+
+lua = fresh(STYLED, """
+rejected.PanelTabButtonTemplate = false
+local function bounds(frame, l, r, b, t)
+  frame.GetLeft = function() return l end
+  frame.GetRight = function() return r end
+  frame.GetBottom = function() return b end
+  frame.GetTop = function() return t end
+  frame.GetObjectType = function() return 'Button' end
+end
+UIParent = { GetRight = function() return 1200 end, GetBottom = function() return 0 end }
+setupAuctionHouse = function(house)
+  bounds(house, 100, 800, 300, 800)
+  for i, tab in ipairs(blizzardTabs) do bounds(tab, 120 + 93 * (i - 1), 210 + 93 * (i - 1), 268, 300) end
+  house.GetChildren = function() end
+  house.CloseButton = CreateFrame('Button', nil, house)
+  house.CloseButton:SetFrameLevel(510)
+  table.insert(blizzardTabs, { bookkeeping = true })
+end
+function waylaidTab()
+  local tab = CreateFrame('Button', 'WaylaidHelperAHTab', AuctionHouseFrame, 'PanelTabButtonTemplate')
+  tab:SetText('Waylaid')
+  bounds(tab, 399, 489, 268, 300)
+  return tab
+end
+""")
+lua.execute("""
+openHouse()
+local T = Everloot.AuctionTab
+assert(T.tab and T.panel and not T.failed, 'a plain table in the house Tabs array does not break the attach: ' .. tostring(T.failureReason))
+assert(T.tab.points.BOTTOMLEFT[1] == AuctionHouseFrame and T.tab.points.BOTTOMLEFT[3] == 299,
+  'the tab sits after the last tab-shaped entry, the plain table skipped: ' .. tostring(T.tab.points.BOTTOMLEFT[3]))
+local waylaid = waylaidTab()
+assert(#AuctionHouseFrame.Tabs == 5 and AuctionHouseFrame.Tabs[5] == waylaid, 'Waylaid registers itself after the plain entry')
+T.tab.scripts.OnUpdate(T.tab, .5)
+assert(T.tab.points.BOTTOMLEFT[1] == AuctionHouseFrame and T.tab.points.BOTTOMLEFT[3] == 392,
+  'Everloot moves past the Waylaid tab that took its spot: ' .. tostring(T.tab.points.BOTTOMLEFT[3]))
+assert(Everloot:Status():find('auctionhouse: ready; tab: in the row', 1, true), Everloot:Status())
+-- The header button: beside the close button, one level above it, toggling the same page as the tab.
+local header
+for _, f in ipairs(frames) do if rawget(f, 'name') == 'EverlootAuctionHeaderButton' then header = f end end
+assert(header and header.parent == AuctionHouseFrame and header.text == 'Everloot', 'an Everloot button in the house header')
+assert(header.points.RIGHT[1] == AuctionHouseFrame.CloseButton and header.points.RIGHT[2] == 'LEFT' and header.level == 511,
+  'beside the close button, one level above it: ' .. tostring(header.level))
+header.scripts.OnClick(header)
+assert(T.panel.shown, 'the header button opens the Everloot page')
+header.scripts.OnClick(header)
+assert(not T.panel.shown, 'and closes it')
 """)
 
 lua = fresh(STYLED, """
@@ -803,7 +859,7 @@ lua = fresh(STYLED, """
 local create = CreateFrame
 CreateFrame = function(kind, name, parent, template)
   local frame = create(kind, name, parent, template)
-  if name == 'EverlootAuctionPanel' then
+  if name == 'EverlootAuctionPanel' and not brokenPanel then
     brokenPanel = frame
     local setScript = frame.SetScript
     frame.SetScript = function(self, script, fn)
@@ -822,6 +878,19 @@ assert(not brokenPanel.shown, 'a partial panel never obscures the native AH')
 assert(Everloot.scanButton and Everloot.scanPrompt == nil, 'one fallback action without a popup')
 Everloot.scanButton.scripts.OnClick()
 assert(replicateCalls == 1, 'fallback still scans on click')
+local header
+for _, f in ipairs(frames) do if rawget(f, 'name') == 'EverlootAuctionHeaderButton' then header = f end end
+assert(header and header.shown, 'the header button is there even when the tab could not be built')
+header.scripts.OnClick(header)
+assert(T.notice and T.notice.shown and T.notice.text:find('panel update unavailable', 1, true)
+  and T.notice.text:find('/everloot status', 1, true), 'the button says why and where to look: ' .. tostring(T.notice and T.notice.text))
+assert(Everloot:Status():find('auctionhouse: tab failed: panel update unavailable; header button only', 1, true), Everloot:Status())
+fire('AUCTION_HOUSE_CLOSED')
+assert(not T.notice.shown, 'the notice goes with the house')
+fire('AUCTION_HOUSE_SHOW')
+assert(T.tab and T.panel and not T.failed, 'the next open tries the attach again: ' .. tostring(T.failureReason))
+assert(not Everloot.scanButton.shown, 'and the fallback button retires')
+assert(Everloot:Status():find('auctionhouse: ready', 1, true), Everloot:Status())
 """)
 
 # --- Without the window's file (an older install): the game's dialog look, the same rows ---
