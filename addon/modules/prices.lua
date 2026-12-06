@@ -590,10 +590,10 @@ local function lowestOf(lines)
   for _, line in ipairs(lines) do
     if line.buyout and (not low or line.buyout.day >= low.day) then low = line.buyout end
   end
-  if low then return low.value, low.label:match("%((.-)%)") or "AH" end
+  if low then return low.value, low.label:match("%((.-)%)") or "AH", low.day end
 end
 
---- The lowest buyout the tooltip's price lines show for an item on an auction market, and its source word, or nil.
+--- The lowest buyout the tooltip's price lines show for an item on an auction market, plus its source and UTC day.
 function E.LowestNow(realm, itemId)
   return lowestOf((priceLines(realm, itemId)))
 end

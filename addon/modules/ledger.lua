@@ -414,6 +414,28 @@ function L.SalesByItem(keys, fromTs, toTs)
   return list
 end
 
+--- Recent purchases with the same name by the seller, strictly before the paid receipt.
+--- A name match provides context only. It cannot identify which units were sold.
+function L.PurchasesBeforeSale(sale)
+  local purchases = {}
+  if type(sale) ~= "table" or sale.status ~= "paid" or not validKey(sale.key)
+    or not validName(sale.itemName) or type(sale.at) ~= "number" then return purchases end
+  local start = oldestDay()
+  for _, event in ipairs(store().events) do
+    if type(event) == "table" and event.category == "auction_spend" and event.key == sale.key and event.itemName == sale.itemName
+      and event.ownAlt ~= true and whole(event.count, 1) and whole(event.copper, 1)
+      and type(event.at) == "number" and event.at >= start and event.at < sale.at then
+      local index = #purchases + 1
+      while index > 1 and event.at >= purchases[index - 1].at do index = index - 1 end
+      if index <= 3 then
+        table.insert(purchases, index, { at = event.at, count = event.count, copper = event.copper })
+        purchases[4] = nil
+      end
+    end
+  end
+  return purchases
+end
+
 --- The keys' gold over the last `days` UTC days (30 when not given), oldest first, today last: each key's latest
 --- close from the last 90 days on or before the day, summed. A day before any close has no copper.
 function L.Series(keys, days)

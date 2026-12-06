@@ -10,7 +10,13 @@ local SORTS = {
   { "Rested XP", "rested" },
   { "Level", "level" },
 }
-local TABS = { "Overview", "Stats", "Guild" }
+local TABS = { "Overview", "Stats", "Guild", "Wealth" }
+local WEALTH = {
+  { "328", "Total gold acquired" }, { "333", "Gold looted" }, { "326", "Quest rewards" },
+  { "921", "Vendor sales" }, { "919", "Auction income" }, { "1146", "Spent on travel" },
+  { "334", "Most gold ever owned" },
+}
+local MAX_COPPER = 9007199254740991
 local STAT_GROUPS = {
   { title = "Attributes", fields = {
     { "Strength", "strength" }, { "Agility", "agility" }, { "Stamina", "stamina" },
@@ -166,6 +172,52 @@ local function refreshStats(view, row, playing)
     (playing and "Character stats are unavailable." or "Log in on this character to record its stats."))
 end
 
+local function refreshWealth(view, row, roster)
+  local latest, count, recorded = {}, 0, 0
+  local selected = {}
+  for _, member in ipairs(roster) do
+    if view.all or member.key == row.key then
+      selected[member.key] = true
+      count = count + 1
+    end
+  end
+  local enabled = E:IsEnabled("gold")
+  if enabled then
+    for _, snapshot in ipairs(E:Rows("wealth_owned")) do
+      if type(snapshot) == "table" and type(snapshot.capturedAt) == "string" and type(snapshot.stats) == "table"
+        and selected[snapshot.characterKey] then
+        local previous = latest[snapshot.characterKey]
+        if not previous or snapshot.capturedAt > previous.capturedAt then latest[snapshot.characterKey] = snapshot end
+      end
+    end
+  end
+  for _ in pairs(latest) do recorded = recorded + 1 end
+  for _, metric in ipairs(WEALTH) do
+    local id = metric[1]
+    local sum, measured = 0, 0
+    if not (view.all and id == "334") then
+      for _, snapshot in pairs(latest) do
+        local amount = snapshot.stats[id]
+        if type(amount) == "number" and amount >= 0 and amount <= MAX_COPPER and amount == math.floor(amount) then
+          sum, measured = sum + amount, measured + 1
+        end
+      end
+    end
+    local amount = measured > 0 and sum <= MAX_COPPER and U.Money(sum) or DASH
+    view.values[id]:SetText(view.all and measured > 0 and (amount .. "  (" .. measured .. "/" .. count .. ")") or amount)
+  end
+  if view.all then view.account:LockHighlight(); view.character:UnlockHighlight()
+  else view.character:LockHighlight(); view.account:UnlockHighlight() end
+  local snapshot = latest[row.key]
+  local detail
+  if not enabled then detail = "Turn on Your gold to record lifetime statistics."
+  elseif view.all then detail = "Game Statistics · " .. recorded .. " of " .. count .. " recorded characters"
+  elseif snapshot then detail = "Game Statistics · collected " .. snapshot.capturedAt:sub(1, 10) .. " UTC"
+  else detail = "No statistics recorded for this character yet." end
+  view.note:SetText(detail)
+  view.peakNote:SetShown(view.all)
+end
+
 local function guildBosses(row, guild)
   local bosses, latest = {}, {}
   if not (row.realm and row.faction and E:IsEnabled("players")) then return bosses end
@@ -245,7 +297,7 @@ local function refreshGuild(view, row, playing)
   view.note:SetText(note)
 end
 
-local function showCharacter(v, row, playing)
+local function showCharacter(v, row, playing, roster)
   local d = v.detail
   d.name:SetText(nameOf(row))
   d.name:SetTextColor(U.ClassColor(row.class))
@@ -284,7 +336,8 @@ local function showCharacter(v, row, playing)
   end
   if v.tab == 1 then refreshOverview(d.overview, row)
   elseif v.tab == 2 then refreshStats(d.statistics, row, playing)
-  else refreshGuild(d.guild, row, playing) end
+  elseif v.tab == 3 then refreshGuild(d.guild, row, playing)
+  else refreshWealth(d.wealth, row, roster) end
 end
 
 local function refresh(f)
@@ -323,7 +376,7 @@ local function refresh(f)
   end
   v.detail:SetShown(selected ~= nil)
   v.empty:SetShown(selected == nil)
-  if selected then showCharacter(v, selected, selected.key == current) end
+  if selected then showCharacter(v, selected, selected.key == current, rows) end
 end
 
 local function buildOverview(body)
@@ -412,6 +465,25 @@ local function buildStats(body)
     end
   end
   v.note = label(body, 0, -191, 386, 10, colors.muted)
+  return v
+end
+
+local function buildWealth(body, onScope)
+  local v = { values = {}, all = false }
+  v.character = U.Control(body, "This character", 108, 22, 11)
+  v.character:SetPoint("TOPLEFT", 0, 0)
+  v.character:SetScript("OnClick", function() v.all = false; onScope() end)
+  v.account = U.Control(body, "Account", 80, 22, 11)
+  v.account:SetPoint("TOPLEFT", 114, 0)
+  v.account:SetScript("OnClick", function() v.all = true; onScope() end)
+  for i, metric in ipairs(WEALTH) do
+    local value = rowText(body, 0, -35 - (i - 1) * 19, 386, metric[2], 138)
+    value:SetJustifyH("RIGHT")
+    v.values[metric[1]] = value
+  end
+  v.note = label(body, 0, -173, 386, 10, colors.muted)
+  v.peakNote = label(body, 0, -188, 386, 10, colors.muted)
+  v.peakNote:SetText("Peak gold is shown per character.")
   return v
 end
 
@@ -506,8 +578,8 @@ local function build(f, parent)
   d.xpLabel = label(d, 14, -74, DETAIL_W - 28, 10, colors.muted)
   d.tabs, d.pages = {}, {}
   for i, caption in ipairs(TABS) do
-    local tab = U.Control(d, caption, 124, 21, 11)
-    tab:SetPoint("TOPLEFT", 14 + (i - 1) * 131, -91)
+    local tab = U.Control(d, caption, 91, 21, 11)
+    tab:SetPoint("TOPLEFT", 14 + (i - 1) * 98, -91)
     tab:SetScript("OnClick", function() v.tab = i; refresh(f) end)
     d.tabs[i] = tab
     local page = CreateFrame("Frame", nil, d)
@@ -518,6 +590,7 @@ local function build(f, parent)
   d.overview = buildOverview(d.pages[1])
   d.statistics = buildStats(d.pages[2])
   d.guild = buildGuild(d.pages[3])
+  d.wealth = buildWealth(d.pages[4], function() refresh(f) end)
   d.guild.directory:SetScript("OnClick", function() if U.OpenGuilds then U.OpenGuilds(v.key) end end)
 end
 

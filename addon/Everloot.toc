@@ -55,6 +55,7 @@ modules\sellcheck.lua
 modules\disenchant_review.lua
 modules\shopping.lua
 modules\auctionmarket.lua
+modules\sell_presets.lua
 modules\auctiontab.lua
 modules\gph.lua
 modules\conveniences.lua

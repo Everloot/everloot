@@ -463,6 +463,7 @@ local function drawSales(g, keys)
     local priced = type(s.count) == "number" and type(s.total) == "number"
     row.item:SetText(s.itemName)
     row.tip = { { s.itemName } }
+    row.sale = not g.grouped and s or nil
     row.count:SetText(priced and ("× " .. s.count) or "-")
     row.unit:SetText(priced and U.MoneyShort(s.unit) or "-")
     row.total:SetText(priced and U.MoneyShort(s.total) or "-")
@@ -702,6 +703,24 @@ local function build(f, parent)
     { { "item", 0, 164 }, { "count", 164, 34, false, true }, { "unit", 198, 64, true }, { "total", 262, 68, true },
       { "deposit", 330, 56, true }, { "cut", 386, 56, true }, { "when", 448, 62, false, true }, { "status", 510, 86 } },
     11, SALE_CAPTIONS)
+  for _, row in ipairs(g.sales) do
+    row:SetScript("OnEnter", function(self)
+      if not self.tip then return end
+      local sale = self.sale
+      if not sale or sale.status ~= "paid" then return tooltip(self, self.tip) end
+      local lines = { { sale.itemName }, { "Collected sale after cut", U.Money(sale.total) } }
+      local purchases = E.Ledger.PurchasesBeforeSale(sale)
+      if #purchases == 0 then lines[#lines + 1] = { "No earlier named purchases on this character." }
+      else
+        lines[#lines + 1] = { "Earlier purchases with the same name" }
+        for _, purchase in ipairs(purchases) do
+          lines[#lines + 1] = { date("!%b %d %H:%M UTC", purchase.at) .. " × " .. purchase.count, U.Money(purchase.copper) }
+        end
+        lines[#lines + 1] = { "Cost of the units sold is unknown." }
+      end
+      tooltip(self, lines)
+    end)
+  end
   g.groupButton = button(salesBox, "By item", 90, function() g.grouped = not g.grouped; g.saleFilter = nil; g.sales.offset = 0 end)
   g.groupButton:SetPoint("BOTTOMLEFT", 6, 6)
 

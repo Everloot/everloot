@@ -350,6 +350,9 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the auction hub's tool row and each item page's price links now lead to the Blackwater price comparison (/blizzard-auctions/cross-house), which shows faction-to-Blackwater spreads after the sale cut; the item page opens it filtered to that item.
 - Site: the auction hub and market pages say "Alliance and Neutral houses have no scans yet; every public price comes from a Horde house" while the rollup holds no Alliance or Neutral scan and a Horde house has a public price.
 - Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
+- Addon: save, edit and reuse multiple posting presets per item from Blizzard's Sell tab, with an after-cut and deposit preview.
+- Addon: use a searchable table beside the market heatmap to sort recorded listings by quantity or lowest ask and open item history.
+- Addon: Characters has a private Wealth tab with game-reported lifetime statistics and coverage for account totals. Paid auction sales show earlier same-name purchases when you hover.
 
 ### Changed
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.

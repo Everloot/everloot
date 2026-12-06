@@ -289,9 +289,33 @@ assert(guild.recent[2].name.text == 'Other boss' and guild.recent[3].name.text =
 assert(guild.lockouts[1].name.text == 'Molten Core' and guild.lockouts[1].when.text == '11-03')
 assert(guild.lockouts[2].name.text == '', 'only the latest current lockout for this guild and difficulty')
 
+-- Lifetime wealth uses the selected character's own snapshot. Account totals state their coverage.
+EverlootDB.records.wealth_owned = {
+  { characterKey = E.CharacterKey(), capturedAt = '2026-11-29T00:00:00Z',
+    stats = { ['328'] = 100000, ['334'] = 60000, ['919'] = 0 } },
+  { characterKey = 'old', capturedAt = '2026-11-28T00:00:00Z',
+    stats = { ['328'] = 40000, ['334'] = 25000, ['921'] = 2000 } },
+  { characterKey = E.CharacterKey(), capturedAt = '2026-11-27T00:00:00Z', stats = { ['328'] = 5 } },
+  { characterKey = 'untracked', capturedAt = '2026-11-30T00:00:00Z', stats = { ['328'] = 900000 } },
+}
+d.tabs[4].scripts.OnClick()
+local wealth = d.wealth
+assert(d.pages[4].shown and wealth.values['328'].text == U.Money(100000))
+assert(wealth.values['919'].text == U.Money(0), 'a recorded zero stays visible')
+assert(wealth.values['921'].text == '—', 'missing is unknown')
+assert(wealth.note.text:find('2026-11-29', 1, true))
+wealth.account.scripts.OnClick()
+assert(wealth.values['328'].text == U.Money(140000) .. '  (2/2)')
+assert(wealth.values['921'].text == U.Money(2000) .. '  (1/2)', 'partial coverage remains visible')
+assert(wealth.values['334'].text == '—', 'account peak is not the sum of character peaks')
+wealth.character.scripts.OnClick()
+
 v.sorts[2].scripts.OnClick()
 assert(v.rows[1].name.text == 'Old alt')
 v.rows[1].scripts.OnClick(v.rows[1])
+d.tabs[4].scripts.OnClick()
+assert(wealth.values['328'].text == U.Money(40000) and wealth.values['919'].text == '—', 'switching to an alt switches all values')
+d.tabs[3].scripts.OnClick()
 assert(d.name.text == 'Old alt' and d.guild.name.text == 'Guild not recorded' and not d.guild.details.shown)
 d.tabs[2].scripts.OnClick()
 assert(d.statistics.health.value.text == '—', 'old alts never inherit the active character stats')

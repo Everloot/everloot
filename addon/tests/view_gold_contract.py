@@ -183,6 +183,19 @@ assert(money(g.sales[2].unit.text, {{1, 'Silver'}}, {{90, 'Copper'}}) and money(
 assert(money(g.sales[2].deposit.text, {{60, 'Copper'}}), 'the deposit the letter returned: ' .. g.sales[2].deposit.text)
 assert(money(g.sales[2].cut.text, {{2, 'Silver'}}, {{0, 'Copper'}}), "the auction house's cut from the invoice: " .. g.sales[2].cut.text)
 assert(g.sales[2].when.text == '11-07 11:00' and g.sales[2].status.text == 'paid')
+local events = EverlootDB.ledger.events
+local before = #events
+events[before + 1] = {{ at = {TODAY + 10 * 3600}, key = ME, category = 'auction_spend', copper = 1000, itemName = 'Linen Cloth', count = 5 }}
+events[before + 2] = {{ at = {TODAY + 10 * 3600}, key = 'aaaa0002', category = 'auction_spend', copper = 9000, itemName = 'Linen Cloth', count = 8 }}
+events[before + 3] = {{ at = {TODAY + 11 * 3600}, key = ME, category = 'auction_spend', copper = 5000, itemName = 'Linen Cloth', count = 15 }}
+g.sales[2].scripts.OnEnter(g.sales[2])
+local purchaseContext = false
+for _, line in ipairs(GameTooltip.lines) do
+  assert(line[2] ~= U.Money(9000) and line[2] ~= U.Money(5000), 'another character or a same-time receipt does not count as earlier')
+  if line[2] == U.Money(1000) then purchaseContext = true end
+end
+assert(purchaseContext, 'hovering the collected sale shows this character’s earlier same-name purchase')
+for i = #events, before + 1, -1 do events[i] = nil end
 assert(g.sales[3].item.text == 'Copper Ore' and g.sales[3].status.text == 'unmatched' and g.sales[3].total.text == '-')
 assert(g.sales.head.text == 'Auction sales')
 click(g.scopes.account)
