@@ -33,6 +33,10 @@
           "label": "Characters"
         },
         {
+          "slug": "character-wealth",
+          "label": "Character Wealth"
+        },
+        {
           "slug": "guilds",
           "label": "Guilds"
         },
@@ -73,6 +77,10 @@
           "label": "Market treemap"
         },
         {
+          "slug": "market-table",
+          "label": "Market table"
+        },
+        {
           "slug": "my-auctions",
           "label": "My Auctions"
         },
@@ -99,6 +107,10 @@
         {
           "slug": "vendor-check-when-you-sell",
           "label": "Vendor check when you sell"
+        },
+        {
+          "slug": "posting-presets",
+          "label": "Posting presets"
         },
         {
           "slug": "suggested-sell-price",

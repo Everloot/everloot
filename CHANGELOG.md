@@ -15,6 +15,14 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: Sniper alerts when a completed Auction House scan finds a new match for a price cap on your active shopping list. Previously matched prices stay visible with the scan time for one hour.
+- Addon: Select a paid sale in Gold to see the invoice, mail credit, returned deposit and earlier purchases. The receipt shows when purchase costs are unknown.
+- Addon: Characters can preview one character's card and select its summary to copy. Choose which professions, progress and gold sections appear. Gold starts off each time.
+- Addon: Sniper and the native Buy details show how many of your wanted commodity units are at or below your cap and what those units would cost. The estimate uses the current house's complete Buy results and expires after a minute.
+- Addon: save, edit and reuse multiple posting presets per item from Blizzard's Sell tab, with an after-cut and deposit preview.
+- Addon: use a searchable table beside the market heatmap to sort recorded listings by quantity or lowest ask and open item history.
+- Addon: Characters has a private Wealth tab with game-reported lifetime statistics and coverage for account totals. Paid auction sales show earlier same-name purchases when you hover.
+- Addon: Gold names collected auction mail as the source of paid sales and shows the 90-day history limit. The install guide points to the window's resize grip.
 - Addon: an Everloot button beside the auction house's close button opens the Everloot page even when the tab row is full or the tab could not be built; the tab stays in the row past the window's edge as other addons' tabs do and coexists with Waylaid Auction Helper's tab; `/everloot status` says where the tab sits or why it failed, and a failed attach is tried again on the next open.
 - Addon: the Everloot tab at the auction house stays with Auction scans off, for the price lookup, the shopping lists, Market, Deals and Vendor these; only scanning is held back, and the tab says how to turn it on.
 - Addon: with no profession selected, the profit list in the profession window shows every profession you know, each recipe named with its profession, from the recipes Everloot recorded.

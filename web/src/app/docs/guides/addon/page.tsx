@@ -72,6 +72,7 @@ export default function Page() {
         Left-click the minimap button or type <C>/everloot window</C> to open it. If you close it, use either again to
         reopen it. Hover the minimap button to see what its clicks do; right-click it or type <C>/everloot options</C> for settings.
         Typing <C>/everloot</C> on its own opens the planner workspace instead.
+        Drag the grip at the bottom right of the window to resize it, or right-click the grip to reset its size.
       </P>
       <List>
         <li><strong>Home</strong>: your characters, their gold, level, professions, last seen time and raid lockouts while the completion tracker is on, with realm and account totals, this week&apos;s gold in and out and the gold per hour session.</li>

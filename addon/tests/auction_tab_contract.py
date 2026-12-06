@@ -1024,6 +1024,28 @@ p.workspace[1].scripts.OnClick()
 drain(); T.Refresh()
 assert(p.marketTiles[1].changeText.text == '+5.0%' and p.marketTiles[2].changeText.text == '--',
   'verified daily changes replace the historical comparison, and missing data looks distinct from a flat price')
+p.marketToggle.scripts.OnClick()
+assert(p.tileCount == 0 and p.item.text:find('Horde', 1, true), 'market table opens for this house')
+assert(p.rows[2].action.text == 'Linen Cloth' and p.rows[2].action.detail.text:find('400', 1, true), 'listed quantity orders the table')
+assert(p.rows[3].action.detail.text:find('unavailable', 1, true), 'missing changes are labelled')
+p.rows[1].action.scripts.OnClick()
+assert(p.rows[2].action.text ~= 'Linen Cloth', 'sorting by lowest ask changes the order')
+p.lookup:SetText('2589')
+p.lookup.scripts.OnEnterPressed(p.lookup)
+assert(p.used == 2 and p.rows[2].action.text == 'Linen Cloth', 'searching the table by item ID filters its rows')
+p.lookup:SetText('Linen')
+p.searchButton.scripts.OnClick()
+assert(p.used == 2 and p.rows[2].action.text == 'Linen Cloth', 'search matches part of the item name')
+p.lookup:SetText('no such item')
+p.searchButton.scripts.OnClick()
+assert(p.rows[2].note.text:find('No matching', 1, true), 'empty search results say so')
+p.lookup:SetText('2589')
+p.searchButton.scripts.OnClick()
+p.rows[2].action.scripts.OnClick()
+assert(p.workspaceView == 'details', 'a table row opens existing item history and depth')
+p.workspace[1].scripts.OnClick()
+p.marketToggle.scripts.OnClick()
+assert(p.tileCount == 2, 'switching back restores the category heatmap')
 p.marketTiles[1].scripts.OnClick()
 assert(p.tileCount == 1 and p.marketTiles[1].caption.text == 'Linen Cloth' and p.marketBack.shown,
   'a category filters the map to its own items')
@@ -1135,11 +1157,12 @@ IsShiftKeyDown = nil
 local linenKey = { itemID = 2589, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
 local depthFull = false
 C_AuctionHouse.HasFullCommoditySearchResults = function(id) return id == 2589 and depthFull end
-C_AuctionHouse.GetNumCommoditySearchResults = function() return 3 end
+C_AuctionHouse.GetNumCommoditySearchResults = function() return 4 end
 C_AuctionHouse.GetCommoditySearchResultInfo = function(_, index) return ({
-  { itemID = 2589, quantity = 5, unitPrice = 30, containsAccountItem = false, containsOwnerItem = false },
   { itemID = 2589, quantity = 8, unitPrice = 40, containsAccountItem = false, containsOwnerItem = false },
   { itemID = 2589, quantity = 200, unitPrice = 41, containsAccountItem = false, containsOwnerItem = false },
+  { itemID = 2589, quantity = 5, unitPrice = 30, containsAccountItem = false, containsOwnerItem = false },
+  { itemID = 2589, quantity = 50, unitPrice = 10, containsAccountItem = true, containsOwnerItem = true, totalNumberOfOwners = 1 },
 })[index] end
 results('COMMODITY_SEARCH_RESULTS_UPDATED', 2589)
 assert(not E.AuctionMarket.Depth(2589), 'an incomplete price book is withheld')
@@ -1150,7 +1173,7 @@ local savedPrices, savedScans = EverlootPricesDB, EverlootDB.houseScans
 EverlootPricesDB, EverlootDB.houseScans = nil, nil
 E:ResetPrices()
 assert(summary(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay).caption.text == 'AH low (live)'
-  and commodityCard.price.text == E.PriceCoinIcons(30), 'native Buy can show a live low without either saved price source')
+  and commodityCard.price.text == E.PriceCoinIcons(10), 'native Buy can show a live low without either saved price source')
 E.AuctionMarket.ClearDepth()
 assert(summary(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay).caption.text == 'No AH price yet',
   'an empty Buy summary clearly distinguishes missing data from a zero price')
@@ -1183,18 +1206,53 @@ assert(AuctionHouseFrame.displayMode == 3 and not p.shown, 'owned listing manage
 
 showPanel()
 assert(S.Set(2589, 20, 40, 'Linen Cloth'))
+local partial = E.AuctionMarket.CapQuote(S.Active().items[1])
+assert(partial.under == 13 and partial.quantity == 13 and partial.cost == 470,
+  'only other sellers count, with partial coverage and the inclusive cap priced correctly')
+assert(S.Set(2589, 6, 40, 'Linen Cloth'))
+local fullQuote = E.AuctionMarket.CapQuote(S.Active().items[1])
+assert(fullQuote.under == 13 and fullQuote.quantity == 6 and fullQuote.cost == 190,
+  'a full estimate takes the cheapest units even when results arrive out of order')
+assert(not E.AuctionMarket.CapQuote({ itemId = 765, want = 6, max = 40 }), 'another item cannot borrow the estimate')
+local below = E.AuctionMarket.CapQuote({ itemId = 2589, want = 6, max = 29 })
+assert(below.quantity == 0 and below.cost == 0, 'an offer from the player does not fill a low price cap')
+local function nativeCapTooltip()
+  local lines = {}
+  GameTooltip = { SetOwner = function() end, SetText = function() end,
+    AddLine = function(_, line) lines[#lines + 1] = line end,
+    AddDoubleLine = function() end, Show = function() end }
+  local mode = AuctionHouseFrame:GetDisplayMode()
+  AuctionHouseFrame:SetDisplayMode(5)
+  commodityCard.details.scripts.OnEnter(commodityCard.details)
+  AuctionHouseFrame:SetDisplayMode(mode)
+  GameTooltip = nil
+  return table.concat(lines, '\\n')
+end
+local nativeQuote = nativeCapTooltip()
+assert(nativeQuote:find('6 of 6 at or below your cap', 1, true) and nativeQuote:find(E.Coins(190), 1, true),
+  'the native commodity Buy details show the estimated cost for the active shopping target')
+assert(S.Set(2589, 20, 40, 'Linen Cloth'))
+assert(S.RecordWatchScan(market, E:MarketHouse(), now, { [2589] = { { 36, 2, 72 } } }) == 1)
+assert(not S.RecordWatchScan(market, E:MarketHouse(), now, { [2589] = { { 10, 1, 10 } } }),
+  'replayed completion data cannot overwrite the established watch')
+assert(not S.RecordWatchScan(market, E:MarketHouse(), now - S.WATCH_AGE - 1, { [2589] = { { 10, 1, 10 } } }),
+  'an obsolete scan is ignored when it arrives')
 local checks = 0
 C_AuctionHouse.SendBrowseQuery = function() checks = checks + 1 end
 C_AuctionHouse.GetBrowseResults = function() return {{ itemKey = { itemID = 2589 }, minPrice = 33, totalQuantity = 200 }} end
 p.workspace[3].scripts.OnClick()
 assert(checks == 0 and p.rows[1].action.text == 'Add a price target', 'opening Sniper never sends a search')
-local depthLine, check
+local depthLine, watchLine, check
 for i = 1, p.used do
   local row = p.rows[i]
-  if row.note.shown and row.note.text:find('13 units at or below your cap', 1, true) then depthLine = true end
+  if row.note.shown and row.note.text:find('13 of 20 at or below your cap', 1, true)
+      and row.note.text:find(E.Coins(470), 1, true) then depthLine = true end
+  if row.note.shown and row.note.text:find('Your scan', 1, true)
+      and row.note.text:find(E.Coins(36), 1, true) then watchLine = true end
   if row.clickable and row.action.text == 'Check Linen Cloth' then check = row.action end
 end
 assert(depthLine and check, 'the exact quantity at the inclusive cap does not count higher asks')
+assert(watchLine, 'the dated scan match appears separately from the live Buy estimate')
 check.scripts.OnClick()
 assert(checks == 1, 'a target check sends one search')
 S.frame.scripts.OnEvent(S.frame, 'AUCTION_HOUSE_BROWSE_RESULTS_ADDED'); T.Refresh()
@@ -1203,6 +1261,8 @@ now = now + 61
 T.Refresh()
 assert(not p.rows[p.used].action.text:find('in Buy', 1, true), 'an old quote is not presented as a deal')
 assert(not E.AuctionMarket.Depth(2589), 'the price book also expires')
+assert(not E.AuctionMarket.CapQuote(S.Active().items[1]), 'the cap estimate expires with the Buy results')
+assert(not nativeCapTooltip():find('at or below your cap', 1, true), 'native Buy hides the expired estimate too')
 
 p.workspace[5].scripts.OnClick()
 assert(p.item.text:find('last 24 hours', 1, true) and p.used == 1, 'ledger describes the character and its confirmed-sales window')
