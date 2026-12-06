@@ -564,9 +564,17 @@ function E:ScanProgress()
 end
 
 local function addButton()
-  if E.scanButton then E.scanButton.refresh(); return end
   if not AuctionHouseFrame then return end
-  if E.AuctionTab and E.AuctionTab.Attach(AuctionHouseFrame) then return end
+  if E.AuctionTab and E.AuctionTab.Attach(AuctionHouseFrame) then
+    -- An attach can succeed after a failed one (the failure is cleared once when the house closes): the fallback goes.
+    if E.scanButton and E.scanButton.Hide then E.scanButton:Hide() end
+    return
+  end
+  if E.scanButton then
+    if E.scanButton.Show then E.scanButton:Show() end
+    E.scanButton.refresh()
+    return
+  end
   local button = CreateFrame("Button", "EverlootScanButton", AuctionHouseFrame, "UIPanelButtonTemplate")
   button:SetSize(120, 22)
   -- Keep the fallback below the window, away from the house's Search and Filter controls.
@@ -609,6 +617,7 @@ local function onFullScanEvent(event, arg1)
     addButton()
   elseif event == "AUCTION_HOUSE_CLOSED" then
     if E.AuctionTab then E.AuctionTab.Hide() end
+    if E.AuctionTab and E.AuctionTab.HouseClosed then E.AuctionTab.HouseClosed() end
     E.auctionHouseOpen = false
     E.auctionHouseKind = nil
     if scan then
