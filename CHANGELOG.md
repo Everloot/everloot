@@ -361,6 +361,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Addon: the Characters tab draws a character's two trade professions as cards with a skill bar and its secondaries (First Aid, Cooking, Fishing) as a row of chips with the rank and the name on hover, with no empty slots, instead of a two-column list.
 - Addon: the Target Range badge counts every learned attack the game answers for ("4 of 6 attacks reach") instead of only the few it tracks for the colour, and lists them in and out of range, with their yards, when you hold Shift and hover it.
 - Addon: the Target Range dot sits on the left of the enemy's nameplate, away from the crowd-control icons the game stacks on the right; "Range dot on the nameplate" in the General settings, or `/everloot range side left|right|top`, moves it.
+- Addon: the Everloot profit list beside the profession window never covers the window: a place it was dragged to is kept only while it leaves the whole window, profession tabs included, in view, and a drop over the window snaps it back to a clear side.
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
 - Site: Chat presents Everloot Free as one mode, connects personal AI providers without leaving the conversation, and answers Master Cooking from the professions catalog.
 - Site: Onyxia's Lair leads with its Drakefire Amulet requirement and faction quest routes, with the same guide available in Chat and search.

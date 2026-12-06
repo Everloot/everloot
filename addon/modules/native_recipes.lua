@@ -216,6 +216,17 @@ local function clears(frame, left, right, top, height)
     or top + GAP <= b * ratio or top - height - GAP >= t * ratio
 end
 
+-- The profession window's own rectangle in its coordinates, its profession tab column included; nil edges when the
+-- client does not say. A rectangle beside the window must stay clear of all of it, or the list hides the tabs.
+local function clearsWindow(left, right, top, height)
+  local l = ProfessionsFrame.GetLeft and ProfessionsFrame:GetLeft()
+  local r = rightEdge(ProfessionsFrame.GetRight and ProfessionsFrame:GetRight())
+  local t = ProfessionsFrame.GetTop and ProfessionsFrame:GetTop()
+  local b = ProfessionsFrame.GetBottom and ProfessionsFrame:GetBottom()
+  if not (left and right and top and l and r and t and b) then return true end
+  return right + GAP <= l or left - GAP >= r or top + GAP <= b or top - height - GAP >= t
+end
+
 local function dock(f, explicit, movable)
   if f.dragging == true then return true end
   local auction = AuctionHouseFrame or AuctionFrame
@@ -231,7 +242,9 @@ local function dock(f, explicit, movable)
   local position = movable and EverlootDB and EverlootDB.nativeProfitListPosition
   if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number" then
     local left = math.max(0, math.min(position.x, screenWidth - WIDTH))
-    if not visible(auction) or fits(left, screenHeight + position.y) then
+    -- A saved place is kept only while it leaves the whole window, tabs included, in view.
+    if clearsWindow(left, left + WIDTH, screenHeight + position.y, height)
+      and (not visible(auction) or fits(left, screenHeight + position.y)) then
       f:ClearAllPoints()
       f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", position.x, position.y)
       return true
@@ -513,7 +526,12 @@ local function createPanel()
       local left, top = f:GetLeft(), f:GetTop()
       if left and top and EverlootDB then
         local screenTop = UIParent:GetHeight() * scaleOf(UIParent) / scaleOf(f)
-        EverlootDB.nativeProfitListPosition = { x = left, y = top - screenTop }
+        -- Dropped over the window itself: not kept there; the list snaps back to a clear side instead.
+        if clearsWindow(left, left + WIDTH, top, f:GetHeight()) then
+          EverlootDB.nativeProfitListPosition = { x = left, y = top - screenTop }
+        else
+          EverlootDB.nativeProfitListPosition = nil
+        end
         dock(f, true, true)
       end
     end)

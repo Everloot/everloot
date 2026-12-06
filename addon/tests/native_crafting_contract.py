@@ -537,6 +537,29 @@ rightBlocked = false
 fireNative('AUCTION_HOUSE_CLOSED')
 drain()
 assert(p.point[2] == UIParent and p.point[4] == 1000, 'the custom position returns after auctions close')
+-- A saved place inside the window's own rectangle (its tab column included) is not used: the list docks beside the
+-- tabs instead, so it never covers the profession tabs or the recipe list.
+ProfessionsFrame.GetBottom = function() return 300 end
+EverlootDB.nativeProfitListPosition = { x = 500, y = -300 }
+Everloot.RefreshNativeCrafting()
+assert(p.shown and p.point[2] == ProfessionsFrame and p.point[1] == 'TOPLEFT' and p.point[4] >= 52,
+  'a saved place over the window yields to the dock beside the tabs: ' .. tostring(p.point[2] == ProfessionsFrame) .. ' ' .. tostring(p.point[1]))
+-- Dropped over the window after a drag: not kept there either; it snaps back to the clear side.
+p.GetLeft = function() return 500 end
+p.GetTop = function() return 780 end
+p.help.scripts.OnDragStart()
+p.help.scripts.OnDragStop()
+assert(EverlootDB.nativeProfitListPosition == nil and p.point[2] == ProfessionsFrame and p.point[1] == 'TOPLEFT',
+  'a drop over the window is not saved and the list returns beside the tabs')
+-- Dropped clear of the window: kept.
+p.GetLeft = function() return 1000 end
+p.GetTop = function() return 870 end
+p.help.scripts.OnDragStart()
+p.help.scripts.OnDragStop()
+assert(EverlootDB.nativeProfitListPosition and EverlootDB.nativeProfitListPosition.x == 1000 and p.point[2] == UIParent,
+  'a drop beside the window is kept')
+p.GetLeft, p.GetTop = nil, nil
+ProfessionsFrame.GetBottom = nil
 EverlootDB.nativeProfitListPosition = nil
 ObjectiveTrackerFrame = {
   IsVisible = function() return true end,
