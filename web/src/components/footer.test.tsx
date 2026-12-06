@@ -74,6 +74,10 @@ test("links the full trademark notice and credits instead of repeating them on e
   expect(text()).not.toContain(NON_AFFILIATION);
 });
 
+test("links the report form beside Contact, so a problem can be reported without an account", () => {
+  expect(html()).toMatch(/<a href="\/contact"[^>]*>Contact<\/a><\/li><li><a href="\/report"[^>]*>Report a problem<\/a>/);
+});
+
 test("links How we count and the Discord invite", () => {
   expect(html()).toContain('href="/methodology"');
   expect(html()).toContain('href="https://discord.gg/9CKsbHTRu3"');

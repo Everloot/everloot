@@ -35,7 +35,11 @@ export default function ContactPage() {
               <Link href="/terms#takedown" className={link}>Terms of Use</Link>
               )
             </li>
-            <li>Bug reports</li>
+            <li>
+              Bug reports, or use the{" "}
+              <Link href="/report" className={link}>report form</Link>
+              , which needs no account
+            </li>
             <li>Partnership questions</li>
           </ul>
           <p className="mt-4 text-fg-2">

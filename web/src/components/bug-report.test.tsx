@@ -43,6 +43,19 @@ test("visible bug control opens a named dialog with support alternatives", async
   for (const a of dialog().querySelectorAll('a[target="_blank"]')) expect(a.getAttribute("rel")).toContain("noreferrer");
 });
 
+test("the first action is the site's own report form, prefilled with the public page, and a private page sends none", async () => {
+  await open();
+  const here = container.querySelector<HTMLAnchorElement>('a[href^="/report?"]')!;
+  expect(here.textContent).toBe("Report it here");
+  expect(new URL(here.href, "https://everloot.app").searchParams.get("page")).toBe("https://everloot.app/database/items/19019");
+  expect(here.href).not.toMatch(/secret|private/);
+  path = "/settings";
+  window.history.replaceState(null, "", path);
+  await render();
+  await open();
+  expect(new URL(container.querySelector<HTMLAnchorElement>('a[href^="/report?"]')!.href, "https://everloot.app").searchParams.get("page")).toBe("");
+});
+
 test("prepares the existing bug form with the public page, excluding query and fragment", async () => {
   await open();
   expect(report().searchParams.get("template")).toBe("bug-report.yml");
