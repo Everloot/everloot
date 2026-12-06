@@ -90,7 +90,7 @@ assert(string.find(message, 'Desktop App', 1, true) and string.find(message, 'ev
 """)
 print("Lua 5.1 auctions: a full scan reports both upload routes")
 
-for file in ["modules/prices.lua", "modules/auctiontab.lua"]:
+for file in ["modules/prices.lua", "modules/shopping.lua", "modules/auctiontab.lua"]:
     lua.execute((root / file).read_text(encoding="utf-8"))
 lua.execute("""
 -- Build 71037 gives no realm on both existing and fresh installs.
@@ -159,12 +159,20 @@ assert(E.AuctionTab.Lookup('2589'):find('Everloot market 2s 5c', 1, true), 'a ve
 EverlootPricesDB = nil
 E:ResetPrices()
 EverlootDB.roster = {}
+local S = E.Shopping
+local watched = S.Set(2589, 4, 100, "Linen Cloth")
+local function alerts()
+  local count = 0
+  for _, message in ipairs(printed) do if message:find("Sniper:", 1, true) then count = count + 1 end end
+  return count
+end
 scan()
 assert(#rows == before + 1, 'a blank realm with a known Forever market must queue an upload')
 assert(rows[#rows].realm == 'Forever US PvP' and rows[#rows].house == 'Horde', 'the upload names the open market')
 assert(rows[#rows].capturedAt == '2026-11-15T00:00:00Z', 'the upload carries the actual scan time')
 assert(not E.LiveRealm() and not E.CurrentRealm(), 'an auction market does not become a character realm')
 assert(E.AuctionTab.Lookup('2589'):find('Your scan', 1, true), 'the auction lookup finds the market scan')
+assert(alerts() == 1 and S.ScanAlert(watched).price == 100, 'a complete scan reports a watched ask at the inclusive cap')
 EverlootPricesDB = { realms = { ['forever us pvp|horde'] = { data = data, sum = E.Adler32(data) } } }
 E:ResetPrices()
 assert(E.AuctionTab.Lookup('2589'):find('Everloot market 2s 5c', 1, true), 'the addon reads the matching community price block')
@@ -174,6 +182,34 @@ GetCurrentRegion = function() return 3 end
 UnitFactionGroup = function(unit) if unit == 'player' then return 'Horde' end end
 scan()
 assert(rows[#rows].realm == 'Forever EU RP-PvP' and rows[#rows].house == 'Neutral', 'the open neutral house wins over the player faction')
+assert(alerts() == 2 and S.ScanAlert(watched).price == 100, 'matching alerts are scoped to the open market')
+scan()
+assert(alerts() == 2, 'a repeat full scan with the same qualifying price sends no duplicate alert')
+local buyout, missing = 301, false
+local originalSize, originalInfo = C_AuctionHouse.GetNumReplicateItems, C_AuctionHouse.GetReplicateItemInfo
+C_AuctionHouse.GetNumReplicateItems = function() return 2 end
+C_AuctionHouse.GetReplicateItemInfo = function(i)
+  if i == 2 and missing then
+    return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, false
+  end
+  local price, id = i == 1 and buyout or 2000, i == 1 and 2589 or 765
+  return 'Item', nil, 3, nil, nil, nil, nil, nil, nil, price, nil, nil, nil, nil, nil, nil, id, true
+end
+scan()
+assert(not S.ScanAlert(watched), 'rounding a stack price down cannot put it under the cap')
+local afterAbove = alerts()
+buyout, missing = 297, true
+local originalAfter = C_Timer.After
+C_Timer.After = function(seconds, callback) if seconds == 2 then callback() end end
+scan()
+C_Timer.After = originalAfter
+assert(alerts() == afterAbove and not S.ScanAlert(watched), 'an incomplete full scan never creates a watch match')
+missing = false
+scan()
+assert(alerts() == afterAbove + 1 and S.ScanAlert(watched).price == 99, 'a new move under the cap is announced')
+now = now + 3601
+assert(not S.ScanAlert(watched), 'an old completed scan is not shown as an active match')
+C_AuctionHouse.GetNumReplicateItems, C_AuctionHouse.GetReplicateItemInfo = originalSize, originalInfo
 before = #rows
 UnitExists = function() return false end
 scan()

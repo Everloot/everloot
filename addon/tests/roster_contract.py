@@ -289,9 +289,61 @@ assert(guild.recent[2].name.text == 'Other boss' and guild.recent[3].name.text =
 assert(guild.lockouts[1].name.text == 'Molten Core' and guild.lockouts[1].when.text == '11-03')
 assert(guild.lockouts[2].name.text == '', 'only the latest current lockout for this guild and difficulty')
 
+-- Lifetime wealth uses the selected character's own snapshot. Account totals state their coverage.
+EverlootDB.records.wealth_owned = {
+  { characterKey = E.CharacterKey(), capturedAt = '2026-11-29T00:00:00Z',
+    stats = { ['328'] = 100000, ['334'] = 60000, ['919'] = 0 } },
+  { characterKey = 'old', capturedAt = '2026-11-28T00:00:00Z',
+    stats = { ['328'] = 40000, ['334'] = 25000, ['921'] = 2000 } },
+  { characterKey = E.CharacterKey(), capturedAt = '2026-11-27T00:00:00Z', stats = { ['328'] = 5 } },
+  { characterKey = 'untracked', capturedAt = '2026-11-30T00:00:00Z', stats = { ['328'] = 900000 } },
+}
+d.tabs[4].scripts.OnClick()
+local wealth = d.wealth
+assert(d.pages[4].shown and wealth.values['328'].text == U.Money(100000))
+assert(wealth.values['919'].text == U.Money(0), 'a recorded zero stays visible')
+assert(wealth.values['921'].text == '—', 'missing is unknown')
+assert(wealth.note.text:find('2026-11-29', 1, true))
+wealth.account.scripts.OnClick()
+assert(wealth.values['328'].text == U.Money(140000) .. '  (2/2)')
+assert(wealth.values['921'].text == U.Money(2000) .. '  (1/2)', 'partial coverage remains visible')
+assert(wealth.values['334'].text == '—', 'account peak is not the sum of character peaks')
+wealth.character.scripts.OnClick()
+
+-- A private card previews one selected roster character and exports only the visible fields.
+EverlootDB.roster[E.CharacterKey()].professions = { { name = 'Alchemy', rank = 112, maxRank = 225, primary = true } }
+local function click(control) control.scripts.OnClick(control) end
+click(v.share)
+local card = v.shareCard
+assert(card.panel.shown and not v.body.shown and card.name.text == 'Samplechar Ironhand', 'the preview hides the roster behind one character card')
+click(card.copy)
+local share = card.copyBox.text
+assert(share:find('Alchemy', 1, true) and share:find('Dungeons cleared', 1, true), 'visible skills and progress can be copied')
+assert(not share:find('Old alt', 1, true) and not share:find('Gold', 1, true) and not share:find('Orgrimmar', 1, true),
+  'private gold, alts and location are omitted from the default copy')
+click(card.options.professions)
+assert(not card.copyBox.text:find('Alchemy', 1, true), 'hiding professions immediately removes them from the selectable export')
+click(card.options.progress)
+assert(not card.copyBox.text:find('Dungeons cleared', 1, true), 'hiding progress removes it from the export')
+click(card.options.gold)
+assert(card.copyBox.text:find('Gold on character', 1, true), 'gold appears only after an explicit opt-in')
+click(card.back)
+assert(not card.panel.shown and v.body.shown and card.copyBox.text == '', 'closing clears the copy field')
+
 v.sorts[2].scripts.OnClick()
 assert(v.rows[1].name.text == 'Old alt')
 v.rows[1].scripts.OnClick(v.rows[1])
+click(v.share)
+click(card.copy)
+assert(card.copyBox.text:find('Old alt', 1, true) and not card.copyBox.text:find('Samplechar', 1, true)
+  and not card.copyBox.text:find('Gold on character', 1, true), 'another character starts from private defaults')
+assert(not card.copyBox.text:find('Alchemy', 1, true) and not card.copyBox.text:find('Dungeons cleared', 1, true),
+  'an alt with missing snapshots does not inherit progress or professions')
+card.panel.scripts.OnHide()
+assert(not card.panel.shown and v.body.shown and card.copyBox.text == '', 'leaving the character view clears the export')
+d.tabs[4].scripts.OnClick()
+assert(wealth.values['328'].text == U.Money(40000) and wealth.values['919'].text == '—', 'switching to an alt switches all values')
+d.tabs[3].scripts.OnClick()
 assert(d.name.text == 'Old alt' and d.guild.name.text == 'Guild not recorded' and not d.guild.details.shown)
 d.tabs[2].scripts.OnClick()
 assert(d.statistics.health.value.text == '—', 'old alts never inherit the active character stats')

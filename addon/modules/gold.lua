@@ -125,7 +125,8 @@ local function storeSale(mail)
   storeMoney("auction", mail.sale, { itemName = item.itemName, count = item.count })
   local key = ledgerKey()
   if key then
-    E.Ledger.RecordSale(key, { itemName = item.itemName, count = item.count, total = mail.sale, deposit = item.deposit, cut = item.cut })
+    E.Ledger.RecordSale(key, { itemName = item.itemName, count = item.count, total = mail.sale,
+      deposit = item.deposit, cut = item.cut, collected = mail.letter })
   end
 end
 

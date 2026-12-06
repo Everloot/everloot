@@ -328,6 +328,9 @@ local sale = EverlootDB.ledger.sales[1]
 assert(#EverlootDB.ledger.sales == 1 and sale.key == key, 'one sale under the character key')
 assert(sale.itemName == 'Linen Cloth' and sale.count == 20 and sale.total == 3800 and sale.unit == 190
  and sale.deposit == 100 and sale.cut == 200 and sale.status == 'paid', 'the sale by item')
+assert(sale.collected == 3900, 'the local receipt preserves the actual mailbox credit')
+event('PLAYER_MONEY')
+assert(#EverlootDB.ledger.sales == 1 and #events() == 1, 'a duplicate money notification cannot pay the sale twice')
 local row = EverlootDB.ledger.events[1]
 assert(#EverlootDB.ledger.events == 1 and row.key == key and row.category == 'auction' and row.copper == 3800
  and row.itemName == 'Linen Cloth' and row.count == 20, 'the ledger event names the item')
@@ -386,10 +389,14 @@ assert(#sales == 1, 'the invoice fills the pending row, it does not add one')
 assert(sales[1].itemId == 2589, 'a uniquely matched paid sale retains the sold notice item link')
 local sale = sales[1]
 assert(sale.status == 'paid' and sale.count == 20 and sale.unit == 190 and sale.total == 3800 and sale.deposit == 100 and sale.cut == 200, 'the same row, paid')
--- With nothing pending, a sale still appends as before.
+-- The remaining units may sell in a separate invoice. Both receipts keep their own units and returned deposit.
+GetInboxInvoiceInfo = function() return 'seller', 'Linen Cloth', 'Buyerperson', 1600, 1600, 40, 80, 0, 0, 0, 8, true end
+GetInboxHeaderInfo = function() return 'icon', 'paper', 'Auction House', 'Auction successful', 1560 end
 TakeInboxMoney(1)
-money = money + 3900; event('PLAYER_MONEY')
+money = money + 1560; event('PLAYER_MONEY')
 assert(#sales == 2 and sales[2].status == 'paid', 'a sale without a notice appends')
+assert(sales[1].count == 20 and sales[2].count == 8 and sales[2].collected == 1560
+  and sales[2].deposit == 40 and sales[2].total == 1520, 'a separate partial sale keeps its own credited amount')
 """)
 check_all(pending)
 

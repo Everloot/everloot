@@ -169,6 +169,12 @@ assert(g.period == 'today' and g.unrecorded.text:find('^Gold change not recorded
 -- Sales: one by one for this character, every character's grouped by item.
 click(g.tabs.sales)
 assert(shown(g.sales) == 3, 'paid, pending and unmatched rows are listed')
+local sourceNote
+for _, region in ipairs(created) do
+  local label = region.kind == 'FontString' and region:GetText()
+  if type(label) == 'string' and label:find('collected auction mail', 1, true) then sourceNote = label end
+end
+assert(sourceNote and sourceNote:find('90 days', 1, true), 'the Sales view names the receipt source and history limit')
 -- Newest first: the pending notice, the paid sale, the unmatched notice.
 assert(g.sales[1].item.text == 'Linen Cloth' and g.sales[1].status.text == 'gold pending', g.sales[1].status.text)
 assert(g.sales[1].count.text == '-' and g.sales[1].unit.text == '-' and g.sales[1].total.text == '-' and g.sales[1].deposit.text == '-' and g.sales[1].cut.text == '-', 'a pending row has no price yet')
@@ -177,6 +183,32 @@ assert(money(g.sales[2].unit.text, {{1, 'Silver'}}, {{90, 'Copper'}}) and money(
 assert(money(g.sales[2].deposit.text, {{60, 'Copper'}}), 'the deposit the letter returned: ' .. g.sales[2].deposit.text)
 assert(money(g.sales[2].cut.text, {{2, 'Silver'}}, {{0, 'Copper'}}), "the auction house's cut from the invoice: " .. g.sales[2].cut.text)
 assert(g.sales[2].when.text == '11-07 11:00' and g.sales[2].status.text == 'paid')
+local events = EverlootDB.ledger.events
+local before = #events
+events[before + 1] = {{ at = {TODAY + 10 * 3600}, key = ME, category = 'auction_spend', copper = 1000, itemName = 'Linen Cloth', count = 5 }}
+events[before + 2] = {{ at = {TODAY + 10 * 3600}, key = 'aaaa0002', category = 'auction_spend', copper = 9000, itemName = 'Linen Cloth', count = 8 }}
+events[before + 3] = {{ at = {TODAY + 11 * 3600}, key = ME, category = 'auction_spend', copper = 5000, itemName = 'Linen Cloth', count = 15 }}
+g.sales[2].scripts.OnEnter(g.sales[2])
+local purchaseContext = false
+for _, line in ipairs(GameTooltip.lines) do
+  assert(line[2] ~= U.Money(9000) and line[2] ~= U.Money(5000), 'another character or a same-time receipt does not count as earlier')
+  if line[2] == U.Money(1000) then purchaseContext = true end
+end
+assert(purchaseContext, 'hovering the collected sale shows this character’s earlier same-name purchase')
+click(g.sales[1])
+assert(not g.receiptDetail.panel.shown, 'a pending notice has no paid receipt to open')
+click(g.sales[2])
+local receipt = g.receiptDetail
+assert(receipt.panel.shown and not g.salesBox.shown and receipt.title.text == 'Linen Cloth × 20', 'click a paid sale to open its receipt')
+assert(receipt.lines[1].text:find('Sale before cut', 1, true) and receipt.lines[1].text:find(U.Money(4000), 1, true))
+assert(receipt.lines[3].text:find(U.Money(3800), 1, true) and receipt.lines[4].text:find(U.Money(60), 1, true),
+  'net proceeds and returned deposit are separate')
+assert(receipt.lines[5].text:find('Unknown', 1, true), 'a historical receipt may lack the observed mail total')
+assert(receipt.lines[6].text:find('Profit unknown', 1, true), 'an earlier purchase does not identify the cost of the units sold')
+assert(receipt.lines[8].text:find(U.Money(1000), 1, true), 'the detail includes earlier purchase context')
+click(receipt.back)
+assert(not receipt.panel.shown and g.salesBox.shown, 'back restores the sales table')
+for i = #events, before + 1, -1 do events[i] = nil end
 assert(g.sales[3].item.text == 'Copper Ore' and g.sales[3].status.text == 'unmatched' and g.sales[3].total.text == '-')
 assert(g.sales.head.text == 'Auction sales')
 click(g.scopes.account)

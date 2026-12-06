@@ -26,6 +26,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Report a problem | The Report a problem button on the Settings page and on the window's Home page, or `/everloot report` | `report.lua` | 0.3.39 | no | Get started |
 | Home | Window tab Home | `window.lua` | 0.3.22 | no | Characters & guilds |
 | Characters | Window tab Characters | `view_characters.lua` | 0.3.35 | for community data (dungeon progress) | Characters & guilds |
+| Character Wealth | Window tab Characters, Wealth with “Your gold” on | `view_characters.lua`, `wealth.lua` | Unreleased | no | Characters & guilds |
 | Guilds | Window tab Guilds | `view_guilds.lua` | 0.3.35 | for community data (public guild search) | Characters & guilds |
 | Gold Overview | Window tab Gold, Overview | `view_gold.lua`, `ledger.lua`, `gold.lua`; switch "Your gold" | 0.3.22 | no | Gold & farming |
 | Gold ledger | Window tab Gold, Ledger | `ledger.lua`, `gold.lua` | 0.2.2 | no | Gold & farming |
@@ -36,13 +37,15 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Prices from your searches | Auction house, any complete search in the Buy tab; rides the switch "Auction scans" | `auction_seen.lua`, `prices.lua` | 0.3.39 | no (local only, never uploaded) | Auction house |
 | First-visit auction introduction | `/everloot scanprompt on`, `off`; switch "First-visit auction introduction" | `auctiontab.lua` | 0.3.4 | no | Auction house |
 | Market treemap | Everloot tab, Market | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
+| Market table | Everloot tab, Market, Table | `auctiontab.lua`, `auctionmarket.lua` | Unreleased | for shared prices | Auction house |
 | My Auctions | Everloot tab, My Auctions | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Deals | Everloot tab, Deals; `/everloot deals`, `/everloot deals on`, `off`; switch "Deals" | `auctiontab.lua`, `auctionmarket.lua` | unreleased (0.3.37 train) | for community data | Auction house |
-| Sniper | Everloot tab, Sniper | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
+| Sniper | Everloot tab, Sniper. Open a watched commodity in Buy to see the under-cap quantity and estimated cost in the Everloot price details. | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Lowest buyout | Price card beside the selected item in Blizzard's Buy tab | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Price lookup | Everloot tab, Price lookup; `/everloot price <item>` | `auctiontab.lua`, `prices.lua` | 0.3.4 (chat), 0.3.25 (tab) | for community data | Auction house |
 | Shopping lists | Everloot tab, Shopping list; Open in Buy | `shopping.lua`, `auctiontab.lua` | 0.3.23 | no | Auction house |
 | Vendor check when you sell | Blizzard Sell tab, under Post; switch "Vendor check when you sell" | `sellcheck.lua` | 0.3.25 | for community data | Auction house |
+| Posting presets | Blizzard Sell tab, Presets beside Post | `sell_presets.lua`, `sellcheck.lua` | Unreleased | for shared price comparisons | Auction house |
 | Suggested Sell price | Blizzard Sell tab, the price box when the house lists none of the item; switch "Suggested price when nothing is listed" | `sellcheck.lua` | 0.3.38 | for community data | Auction house |
 | Vendor these | Auction house, Everloot tab, Vendor these; a button under the merchant window; switch "Sell low-value items at merchants" | `sellcheck.lua`, `auctiontab.lua` | 0.3.38 | for community data | Auction house |
 | Crafting costs | Window tab Professions, Crafting costs | `view_professions.lua`, `crafting.lua` | 0.3.23 | for community data | Crafting costs |

@@ -6,6 +6,133 @@ import json
 from window_world import fresh
 
 root = Path(__file__).parents[1]
+
+
+def check_posting_presets():
+    saved = "{ installId = 'preset-contract', toggles = {}, records = {} }"
+    lua = fresh(saved, api, extra=(
+        "modules/auctionmarket.lua", "modules/sellcheck.lua", "modules/sell_presets.lua",
+    ))
+    lua.execute(r"""
+local E, S, P = Everloot, Everloot.SellCheck, Everloot.SellPresets
+local function click(button) button.scripts.OnClick(button) end
+local function entry(panel, name, quantity, price)
+  panel.name:SetText(name)
+  panel.quantity:SetText(tostring(quantity))
+  panel.price:SetText(tostring(price))
+  click(panel.save)
+end
+local frame = sellFrame()
+frame.max = 160
+frame.duration = 2
+frame.GetDuration = function(self) return self.duration end
+frame.GetMaxQuantity = function(self) return self.max end
+frame.QuantityInput = { SetQuantity = function(_, q) frame.quantity = q; frame:UpdatePostState() end }
+frame.Duration = { SetDuration = function(_, d) frame.duration = d; frame:UpdatePostState() end }
+AuctionHouseFrame = { CommoditiesSellFrame = frame }
+C_AuctionHouse = {
+  SupportsCopperValues = function() return false end,
+  CalculateCommodityDeposit = function(id, duration, quantity) return duration * quantity * 10 end,
+  GetItemKeyFromItem = function(location) return { itemID = location.id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end,
+  GetItemKeyInfo = function(key) return { isCommodity = true } end,
+}
+local house = "Horde"
+E.MarketHouse = function() return house end
+assert(S.Attach())
+setSell(frame, 2589, 2500, 20, 400)
+local panel = P.panels[frame]
+assert(panel.button.shown and not panel.editor.shown, "presets are available beside Sell")
+click(panel.button)
+entry(panel, "Small stack", 20, 2500)
+click(panel.new)
+entry(panel, "Bulk stack", 100, 2800)
+assert(panel.name:GetText() == "Bulk stack")
+click(panel.previous)
+assert(panel.name:GetText() == "Small stack" and panel.quantity:GetText() == "20")
+assert(panel.preview.text:find(E.Coins(47500), 1, true) and panel.preview.text:find(E.Coins(400), 1, true), "faction proceeds and deposit")
+click(panel.duration)
+click(panel.apply)
+assert(frame.quantity == 20 and frame.unit == 2500 and frame.duration == 3 and posted == 0, "apply fills the native form without posting")
+assert(not panel.editor.shown, "applying gives the stock Sell form back to the player")
+click(panel.button)
+entry(panel, "Edited", 22, 2600)
+click(panel.next)
+assert(panel.name:GetText() == "Bulk stack", "editing one preset leaves the other in place")
+click(panel.delete)
+click(panel.delete)
+assert(panel.name:GetText() == "Edited" and panel.quantity:GetText() == "22", "deleting one preset keeps the edited one")
+
+-- A reopened Sell frame starts with the saved data. Changing the house closes an old preview.
+click(panel.button); click(panel.button)
+assert(panel.name:GetText() == "Edited" and panel.price:GetText() == "2600")
+house = "Neutral"
+frame:UpdatePostState()
+assert(not panel.editor.shown, "the previous house's preview closes")
+click(panel.button)
+assert(panel.preview.text:find(E.Coins(48620), 1, true), "neutral house uses its own cut")
+frame.max = 10
+click(panel.apply)
+assert(frame.quantity == 20 and frame.unit == 2500 and frame.duration == 3 and posted == 0, "insufficient items leave Sell fields untouched")
+frame.max = 160
+panel.price:SetText("2651")
+click(panel.apply)
+assert(frame.quantity == 20 and frame.unit == 2500, "the house cannot represent a fractional silver price")
+panel.price:SetText("2600")
+local setPrice = frame.PriceInput.SetAmount
+frame.PriceInput.SetAmount = function(self, price)
+  if price == 2600 then return setPrice(self, 2501) end
+  return setPrice(self, price)
+end
+click(panel.apply)
+assert(frame.quantity == 20 and frame.unit == 2500 and frame.duration == 3, "a rejected field restores the earlier Sell values")
+assert(panel.editor.shown, "the failure stays visible")
+frame.PriceInput.SetAmount = setPrice
+setSell(frame, 4306, 1900, 1, 20)
+assert(not panel.editor.shown)
+click(panel.button)
+assert(panel.name:GetText() == "", "another item has its own presets")
+
+-- Blizzard's non-commodity item keys distinguish different suffixes of the same base item.
+local gear = sellFrame()
+AuctionHouseFrame = { ItemSellFrame = gear }
+C_AuctionHouse.GetItemKeyFromItem = function(location)
+  return { itemID = location.id, itemLevel = 30, itemSuffix = location.suffix, battlePetSpeciesID = 0 }
+end
+C_AuctionHouse.GetItemKeyInfo = function() return { isCommodity = false } end
+assert(S.Attach())
+gear.item, gear.unit = { id = 100, suffix = -6 }, 2500
+gear:UpdatePostState()
+local itemPanel = P.panels[gear]
+click(itemPanel.button)
+entry(itemPanel, "Of the Bear", 1, 2500)
+gear.item = { id = 100, suffix = -7 }
+gear:UpdatePostState()
+assert(not itemPanel.editor.shown, "same base item with another suffix invalidates the editor")
+click(itemPanel.button)
+assert(itemPanel.name:GetText() == "", "another suffix cannot pick up the saved price")
+""")
+    row = lua.eval("EverlootDB.sellPresets['2589'][1]")
+    saved = ("{ installId='preset-contract', toggles={}, records={}, sellPresets={['2589']={{"
+             f"name={json.dumps(row['name'])},quantity={row['quantity']},unit={row['unit']},duration={row['duration']}"
+             "}}} }")
+    reloaded = fresh(saved, api, extra=(
+        "modules/auctionmarket.lua", "modules/sellcheck.lua", "modules/sell_presets.lua",
+    ))
+    reloaded.execute(r"""
+local frame = sellFrame()
+AuctionHouseFrame = { CommoditiesSellFrame = frame }
+C_AuctionHouse = {
+  GetItemKeyFromItem = function(location) return { itemID = location.id } end,
+  GetItemKeyInfo = function() return { isCommodity = true } end,
+}
+assert(Everloot.SellCheck.Attach())
+setSell(frame, 2589, 100, 1, 0)
+local panel = Everloot.SellPresets.panels[frame]
+panel.button.scripts.OnClick()
+assert(panel.name:GetText() == "Edited" and panel.price:GetText() == "2600", "saved presets survive an addon reload")
+""")
+
+
 api = """
 now = 1794873600 + 3600
 -- Today is the test's own day, not the machine's, so the price ages below never go stale.
@@ -53,6 +180,7 @@ function setSell(f, id, unit, quantity, deposit)
   f:UpdatePostState()
 end
 """
+check_posting_presets()
 lua = fresh(api=api, extra=("modules/disenchant_data.lua", "modules/disenchant.lua", "modules/sellcheck.lua"))
 
 # The verdict alone, from plain numbers.

@@ -261,7 +261,7 @@ local function layoutResults(panel)
     line(panel.marketGuide)
   end
   if panel.marketBack and panel.marketBack:IsShown() then
-    panel.marketBack:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -PAD)
+    panel.marketBack:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD - (panel.marketToggle:IsShown() and 94 or 0), -PAD)
   end
   if panel.marketTiles and panel.tileCount > 0 then
     local depth = math.max(180, math.min(345, panel.results:GetHeight() - y - 2 * PAD))
@@ -317,6 +317,14 @@ local function render(panel, result)
       button.caption:SetTextColor(unpack(active and GOLD or FALLBACK_COLORS.text))
     end
     if panel.marketBack then panel.marketBack:SetShown(result.filtered == true) end
+    if panel.marketToggle then
+      panel.marketToggle:SetShown(panel.workspaceView == "market")
+      local label = panel.marketList and "Heatmap" or "Table"
+      panel.marketToggle.caption:SetText(label)
+      panel.marketToggle:SetText(label)
+      local searching = panel.workspaceView == "market" and panel.marketList
+      panel.lookupLabel:SetText(searching and "Find an item in this market" or "Look up a price")
+    end
     for i, data in ipairs(result.tiles or {}) do
       local tile = panel.marketTiles[i]
       if not tile then
@@ -499,6 +507,13 @@ end
 
 local function say(text) E.Shopping.message = text end
 
+local function capQuoteText(item, cap)
+  local coverage = cap.quantity .. " of " .. item.want .. " at or below your cap"
+  if cap.under > cap.quantity then coverage = coverage .. " (" .. cap.under .. " available)" end
+  if cap.quantity > 0 then coverage = coverage .. " · est. " .. E.Coins(cap.cost) end
+  return coverage
+end
+
 local function refreshBuySummary(card)
   local id, commodity = E.AuctionMarket.NativeSelection(card.house)
   if not E.auctionHouseOpen or type(id) ~= "number" or id <= 0 or id ~= math.floor(id) or commodity ~= card.commodity then
@@ -577,6 +592,16 @@ local function attachBuySummary(house, host, anchor, commodity)
     end
     if summary.historical then
       GameTooltip:AddDoubleLine("Historical median per unit", summary.historical, 0.9, 0.8, 0.5, 1, 1, 1)
+    end
+    if commodity then
+      local list = E.Shopping.Active()
+      for _, item in ipairs(list and list.items or {}) do
+        if item.itemId == id and item.max then
+          local cap = E.AuctionMarket.CapQuote(item)
+          if cap then GameTooltip:AddLine(capQuoteText(item, cap), 1, 0.82, 0.5, true) end
+          break
+        end
+      end
     end
     local counts = E.AuctionMarket.SourceCounts(id)
     if counts.npc > 0 then GameTooltip:AddLine(counts.npc .. " mob sources", 0.65, 0.85, 0.47) end
@@ -1305,6 +1330,30 @@ end
 local function showMarket()
   local panel = T.panel
   local filter = panel.marketCategory
+  if panel.marketList then
+    local tiles, status, comparison, total = E.AuctionMarket.Top(nil, panel.marketQuery or "", panel.marketOrder)
+    panel.marketVerifying = status == "verifying"
+    local title = "Market table · " .. (E:MarketHouse() or "Auction House")
+    if not tiles then
+      return showWorkspace({ item = title, lines = { { text = status == "verifying" and "Checking the market price file…"
+        or "No shared prices for this auction house. Refresh prices in Everloot Desktop, then reload." } } })
+    end
+    local lines = { action(panel.marketOrder == "ask" and "Sort by listed units" or "Sort by lowest ask", function()
+      panel.marketOrder = panel.marketOrder == "ask" and "quantity" or "ask"
+      showMarket()
+    end) }
+    if #tiles == 0 then lines[2] = { text = "No matching items in this auction house's snapshot." } end
+    for _, item in ipairs(tiles) do
+      local ask = item.ask and E.PriceCoinIcons(item.ask) or "No ask"
+      local change = item.change and string.format("%+.1f%%", item.change) or "unavailable"
+      local date = (E.ShortDay(item.day) or item.day) .. (item.stale and " (old)" or "")
+      local detail = table.concat({ E.ListedCount(item.quantity) .. " listed", ask, change, date }, " · ")
+      lines[#lines + 1] = action(item.name, function() T.ShowDetails(item.id) end, detail)
+    end
+    local guide = "Units listed · Lowest ask each · Change " .. comparison .. " · Snapshot date"
+    if total > #tiles then guide = guide .. " · " .. #tiles .. " of " .. total end
+    return showWorkspace({ item = title, realm = E.CurrentAuctionMarket(), guide = guide, lines = lines })
+  end
   local tiles, status, comparison = E.AuctionMarket.Top(filter)
   if filter and status == "ready" and #tiles == 0 then
     panel.marketCategory, filter = nil, nil
@@ -1319,6 +1368,14 @@ local function showMarket()
   local title = filter and filter:gsub("|", "||") or "Market · " .. (E:MarketHouse() or "Auction House")
   showWorkspace({ item = title, realm = E.CurrentAuctionMarket(), tiles = tiles, filtered = filter ~= nil,
     guide = (filter and "Most listed items" or "Select a category") .. " · Size by listed quantity · Price change " .. comparison })
+end
+
+local function submitLookup(value)
+  local panel = T.panel
+  if panel and panel.workspaceView == "market" and panel.marketList then
+    panel.marketQuery = value
+    showMarket()
+  else T.ShowResult(value) end
 end
 
 local function showOwned()
@@ -1379,10 +1436,16 @@ local function showSniper()
     local quote = found and (found.min and (" · lowest " .. E.Coins(found.min)
       .. (row.match and " (at or under cap)" or " (over cap)")) or " · no buyout found") or " · press Check for a quote"
     lines[#lines + 1] = { text = name .. " · want " .. item.want .. " · max " .. E.Coins(item.max) .. quote }
+    local watch = S.ScanAlert(item)
+    if watch then
+      expires = math.min(expires, watch.at + S.WATCH_AGE)
+      lines[#lines + 1] = { text = "Your scan · " .. date("!%H:%M", watch.at) .. " UTC · " .. E.Coins(watch.price)
+        .. " per unit at or below your cap" }
+    end
     if row.book then
       expires = math.min(expires, row.book.at + 60)
-      lines[#lines + 1] = { text = row.under .. " units at or below your cap · "
-        .. (row.book.commodity and "Buy results" or "selected variant") }
+      lines[#lines + 1] = { text = (row.cap and capQuoteText(item, row.cap)
+        or (row.under .. " units at or below your cap · selected variant")) }
     end
     lines[#lines + 1] = action("Check " .. name, function()
       S.SetSource("manual")
@@ -1392,6 +1455,7 @@ local function showSniper()
     if row.match then lines[#lines + 1] = action("Open " .. name .. " in Buy", function() openInBuy(item) end) end
   end
   T.panel.sniperMessage = S.message
+  T.panel.sniperWatchRevision = S.watchRevision
   T.panel.sniperExpires = expires
   showWorkspace({ item = "Sniper · watched prices", lines = lines })
 end
@@ -1548,7 +1612,8 @@ function T.Refresh()
     if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
     if panel.workspaceView == "details" and panel.detailPending then T.ShowDetails(panel.detailPending) end
     if panel.workspaceView == "owned" and time() > panel.ownedExpires then showOwned() end
-    if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message or time() > panel.sniperExpires) then showSniper() end
+    if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message
+        or panel.sniperWatchRevision ~= E.Shopping.watchRevision or time() > panel.sniperExpires) then showSniper() end
   end
 end
 
@@ -1667,7 +1732,7 @@ local function buildPanel(house)
   box:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 6, -6)
   if box.SetAutoFocus then box:SetAutoFocus(false) end
   box:SetScript("OnEnterPressed", function(self)
-    T.ShowResult(self:GetText())
+    submitLookup(self:GetText())
     self:ClearFocus()
   end)
   box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
@@ -1676,7 +1741,7 @@ local function buildPanel(house)
   search:SetSize(80, 22)
   search:SetPoint("LEFT", box, "RIGHT", 8, 0)
   search:SetText("Search")
-  search:SetScript("OnClick", function() T.ShowResult(box:GetText()); box:ClearFocus() end)
+  search:SetScript("OnClick", function() submitLookup(box:GetText()); box:ClearFocus() end)
   panel.searchButton = search
 
   local footer = words(panel, "GameFontDisable")
@@ -1712,7 +1777,8 @@ local function buildPanel(house)
   panel.unit:SetText("per unit")
   panel.message = words(content, "GameFontHighlight")
   panel.workspace, panel.workspaceView, panel.workspaceNotice, panel.marketTiles, panel.ownedNote = false, false, false, false, false
-  panel.marketBack, panel.marketGuide = false, false
+  panel.marketBack, panel.marketGuide, panel.marketToggle = false, false, false
+  panel.marketList, panel.marketQuery, panel.marketOrder = false, "", "quantity"
   if E.AuctionMarket and E.Shopping then
     panel.workspace = {}
     panel.workspaceView = "market"
@@ -1724,6 +1790,15 @@ local function buildPanel(house)
     panel.marketBack.caption:SetText("All categories")
     panel.marketBack:SetScript("OnClick", function() T.ShowWorkspace("market") end)
     panel.marketBack:Hide()
+    panel.marketToggle = workspaceButton(content)
+    panel.marketToggle:SetSize(86, 20)
+    panel.marketToggle:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -PAD)
+    panel.marketToggle:SetScript("OnClick", function()
+      panel.marketList = not panel.marketList
+      box:SetText(panel.marketList and (panel.marketQuery or "") or "")
+      T.ShowWorkspace("market", panel.marketCategory)
+    end)
+    panel.marketToggle:Hide()
     local views = { { "market", "Market" }, { "owned", "My Auctions" }, { "sniper", "Sniper" } }
     if EverlootDB.deals ~= false then views[#views + 1] = { "deals", "Deals" } end
     views[#views + 1] = { "ledger", "Ledger" }
