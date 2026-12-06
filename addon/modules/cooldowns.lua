@@ -187,7 +187,7 @@ function C.Rows()
             seconds = math.max(0, timer.readyAt - now)
           end
           rows[#rows + 1] = {
-            key = character.key, character = name, realm = character.realm, class = character.class,
+            id = id, key = character.key, character = name, realm = character.realm, class = character.class,
             current = character.key == current, name = timer.name or "Salt Shaker", remaining = seconds,
             state = seconds == 0 and "ready" or (seconds and "cooling" or "unknown"),
           }
@@ -206,9 +206,16 @@ function C.Rows()
   return rows
 end
 
-local WIDTH, ROWS, ROW_HEIGHT, SUMMARY_HEIGHT = 284, 6, 21, 23
+-- The panel: an Everloot surface with the bronze tooltip border the yard badge uses, a title row with the collapse
+-- arrow (drag it to move the panel), then one group per character: the character once, with the portrait or
+-- class icon, and a line per recipe under it with the recipe's own icon, its short name and its state. Collapsed,
+-- one preview line: the current character's next recipe to come ready, or the first ready one.
+local MIN_WIDTH, MAX_WIDTH, LINES, ROW_HEIGHT, TITLE_HEIGHT, PAGER_HEIGHT = 220, 320, 10, 21, 20, 22
+local CHAR_PX = 7  -- what a letter of an 11 px name takes, for the panel's width
 local DEFAULT_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+local BOOK_ICON = "Interface\\Icons\\INV_Misc_Book_09"
 local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
+local BORDER = "Interface\\Tooltips\\UI-Tooltip-Border"
 
 local function status(row)
   if row.state == "ready" then return "Ready" end
@@ -219,24 +226,138 @@ local function status(row)
   return string.format("%dd %dh", math.floor(minutes / 1440), math.floor(minutes / 60) % 24)
 end
 
-local function paintRow(line, row, showRealm)
-  local colors = E.Window.COLORS
-  local name = row.character
-  if showRealm and row.realm then name = name .. " (" .. row.realm .. ")" end
-  line.character:SetText(name:gsub("|", "||"))
-  local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[row.class]
-  if color then line.character:SetTextColor(color.r, color.g, color.b)
-  else line.character:SetTextColor(unpack(colors.text)) end
-  line.name:SetText((row.name:gsub("^Transmute:%s*", "")):gsub("|", "||"))
-  line.tooltip = row.name:gsub("|", "||")
-  line.status:SetText(status(row))
-  line.status:SetTextColor(unpack(row.state == "ready" and colors.accent or colors.muted))
+local function shortName(row)
+  return (row.name:gsub("^Transmute:%s*", ""))
+end
+
+--- The recipe's own icon: its spell texture, else what the profession window reports, else the book.
+local function recipeIcon(row)
+  if row.id == "saltShaker" then
+    local item = read(C_Item and C_Item.GetItemIconByID, SALT_SHAKER)
+    if type(item) == "number" or (type(item) == "string" and item ~= "") then return item end
+    return BOOK_ICON
+  end
+  if type(row.id) ~= "number" then return BOOK_ICON end
+  local texture = read(C_Spell and C_Spell.GetSpellTexture, row.id)
+  if type(texture) == "number" or (type(texture) == "string" and texture ~= "") then return texture end
+  local info = read(C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo, row.id)
+  local icon = type(info) == "table" and E.Readable(info.icon)
+  if type(icon) == "number" or (type(icon) == "string" and icon ~= "") then return icon end
+  return BOOK_ICON
+end
+
+local function characterIcon(line, row)
   local class = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[row.class]
   line.icon:SetTexCoord(0, 1, 0, 1)
   if not (row.current and SetPortraitTexture and pcall(SetPortraitTexture, line.icon, "player")) then
     line.icon:SetTexture(class and CLASS_ICONS or DEFAULT_ICON)
     if class then line.icon:SetTexCoord(unpack(class)) end
   end
+end
+
+local function paintStatus(line, row)
+  local colors = E.Window.COLORS
+  line.status:SetText(status(row))
+  line.status:SetTextColor(unpack(row.state == "ready" and colors.accent or colors.muted))
+  line.status:Show()
+end
+
+-- The preview line: the character, the recipe and its state on one line.
+local function paintPreview(line, row, showRealm)
+  local colors = E.Window.COLORS
+  local name = row.character
+  if showRealm and row.realm then name = name .. " (" .. row.realm .. ")" end
+  line.kind = "preview"
+  line.character:SetText(name:gsub("|", "||"))
+  local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[row.class]
+  if color then line.character:SetTextColor(color.r, color.g, color.b)
+  else line.character:SetTextColor(unpack(colors.text)) end
+  line.character:Show()
+  line.name:SetText((shortName(row):gsub("|", "||")))
+  line.name:SetTextColor(unpack(colors.text))
+  line.name:ClearAllPoints()
+  line.name:SetPoint("LEFT", line.character, "RIGHT", 6, 0)
+  line.tooltip = row.name:gsub("|", "||")
+  line.row = nil
+  characterIcon(line, row)
+  paintStatus(line, row)
+end
+
+-- A group header: the character once.
+local function paintHeader(line, row, showRealm)
+  local colors = E.Window.COLORS
+  local name = row.character
+  if showRealm and row.realm then name = name .. " (" .. row.realm .. ")" end
+  line.kind = "header"
+  line.character:Hide()
+  line.name:SetText(name:gsub("|", "||"))
+  local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[row.class]
+  if color then line.name:SetTextColor(color.r, color.g, color.b)
+  else line.name:SetTextColor(unpack(colors.text)) end
+  line.name:ClearAllPoints()
+  line.name:SetPoint("LEFT", line.icon, "RIGHT", 6, 0)
+  line.tooltip = nil
+  line.row = nil
+  characterIcon(line, row)
+  line.status:SetText("")
+  line.status:Hide()
+end
+
+-- A recipe under its character: the recipe's icon, its short name and its state.
+local function paintRecipe(line, row)
+  local colors = E.Window.COLORS
+  line.kind = "recipe"
+  line.character:Hide()
+  line.name:SetText((shortName(row):gsub("|", "||")))
+  line.name:SetTextColor(unpack(colors.text))
+  line.name:ClearAllPoints()
+  line.name:SetPoint("LEFT", line.icon, "RIGHT", 6, 0)
+  line.tooltip = row.name:gsub("|", "||")
+  line.row = row
+  line.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  line.icon:SetTexture(recipeIcon(row))
+  paintStatus(line, row)
+end
+
+-- The lines to draw: one group per character, the current character first, the others by name; the rows keep
+-- their order (cooling soonest first, then ready, then unknown).
+local function entriesOf(rows)
+  local groups, order = {}, {}
+  for _, row in ipairs(rows) do
+    local group = groups[row.key]
+    if not group then
+      group = { row = row, rows = {} }
+      groups[row.key] = group
+      order[#order + 1] = group
+    end
+    group.rows[#group.rows + 1] = row
+  end
+  table.sort(order, function(a, b)
+    if a.row.current ~= b.row.current then return a.row.current end
+    return a.row.character < b.row.character
+  end)
+  local entries = {}
+  for _, group in ipairs(order) do
+    entries[#entries + 1] = { kind = "header", row = group.row }
+    for _, row in ipairs(group.rows) do entries[#entries + 1] = { kind = "recipe", row = row } end
+  end
+  return entries
+end
+
+local function widthFor(rows)
+  local longest = 0
+  for _, row in ipairs(rows) do longest = math.max(longest, #shortName(row)) end
+  -- icon 16 at 8 in, 6 to the name, the name, 8, the state 56, 8 out
+  return math.max(MIN_WIDTH, math.min(MAX_WIDTH, 8 + 16 + 6 + longest * CHAR_PX + 8 + 56 + 8))
+end
+
+local function setWidth(c, width)
+  if c.width == width then return end
+  c.width = width
+  c.panel:SetWidth(width)
+  c.title:SetWidth(width)
+  c.summary:SetWidth(width)
+  for _, line in ipairs(c.rows) do line:SetWidth(width) end
 end
 
 refreshTracker = function()
@@ -247,6 +368,7 @@ refreshTracker = function()
     c.panel:Hide()
     return
   end
+  setWidth(c, widthFor(rows))
   local currentIndex, coolingIndex
   for i, row in ipairs(rows) do
     if row.current then
@@ -254,48 +376,60 @@ refreshTracker = function()
       if row.state == "cooling" then coolingIndex = i; break end
     end
   end
-  local preview = #rows > 0 and table.remove(rows, coolingIndex or currentIndex or 1)
-  local expanded = EverlootDB.professionTrackerExpanded == true and #rows > 0
-  local lastPage = math.max(0, math.ceil(#rows / ROWS) - 1)
-  c.offset = math.max(0, math.min(c.offset, lastPage))
-  local firstRealm = preview and preview.realm
-  local showRealm
+  local preview = rows[coolingIndex or currentIndex or 1]
+  local firstRealm, showRealm
   for _, row in ipairs(rows) do
     if row.realm then
       firstRealm = firstRealm or row.realm
       if row.realm ~= firstRealm then showRealm = true; break end
     end
   end
-  if preview then
-    paintRow(c.summary, preview, showRealm)
-    c.summary.icon:Show(); c.summary.character:Show(); c.summary.name:Show(); c.summary.status:Show()
-    c.empty:Hide()
-  else
-    c.summary.icon:Hide(); c.summary.character:Hide(); c.summary.name:Hide(); c.summary.status:Hide()
-    c.summary.tooltip = nil
-    c.empty:Show()
-  end
+  local entries = entriesOf(rows)
+  local expanded = EverlootDB.professionTrackerExpanded == true and #rows > 0
+  local lastPage = math.max(0, math.ceil(#entries / LINES) - 1)
+  c.offset = math.max(0, math.min(c.offset, lastPage))
   c.hasMore = #rows > 0
-  if c.hasMore then
-    c.arrow:SetText(expanded and "-" or "+")
-    c.arrow:Show()
-  else
-    c.arrow:Hide()
-  end
+  c.arrow:SetText(expanded and "▾" or "▸")
+  c.arrow:SetShown(c.hasMore)
   local visible = 0
-  for i, line in ipairs(c.rows) do
-    local row = expanded and rows[c.offset * ROWS + i]
-    if row then
-      paintRow(line, row, showRealm)
-      line:Show()
-      visible = visible + 1
-    else
-      line:Hide()
+  if expanded then
+    c.summary:Hide()
+    c.empty:Hide()
+    for i, line in ipairs(c.rows) do
+      local entry = entries[c.offset * LINES + i]
+      if entry then
+        if entry.kind == "header" then paintHeader(line, entry.row, showRealm) else paintRecipe(line, entry.row) end
+        line:Show()
+        visible = visible + 1
+      else
+        line:Hide()
+      end
     end
+  else
+    for _, line in ipairs(c.rows) do line:Hide() end
+    if preview then
+      paintPreview(c.summary, preview, showRealm)
+      c.summary.icon:Show(); c.summary.name:Show()
+      c.empty:Hide()
+    else
+      c.summary.icon:Hide(); c.summary.character:Hide(); c.summary.name:Hide(); c.summary.status:Hide()
+      c.summary.tooltip = nil
+      c.empty:Show()
+    end
+    c.summary:Show()
+    visible = 1
   end
-  if expanded and c.offset > 0 then c.prev:Show() else c.prev:Hide() end
-  if expanded and c.offset < lastPage then c.next:Show() else c.next:Hide() end
-  c.panel:SetHeight(SUMMARY_HEIGHT + visible * ROW_HEIGHT + (expanded and lastPage > 0 and 24 or 0))
+  local paged = expanded and lastPage > 0
+  c.prev:SetShown(paged and c.offset > 0)
+  c.next:SetShown(paged and c.offset < lastPage)
+  if paged then
+    local first = c.offset * LINES + 1
+    c.page:SetText(string.format("%d-%d of %d", first, math.min(#entries, first + LINES - 1), #entries))
+    c.page:Show()
+  else
+    c.page:Hide()
+  end
+  c.panel:SetHeight(TITLE_HEIGHT + visible * ROW_HEIGHT + (paged and PAGER_HEIGHT or 0))
   c.panel:Show()
 end
 
@@ -329,11 +463,23 @@ function C.Command(arg)
     or "Everloot: cooldown tracker hidden; /everloot tracker shows it again.")
 end
 
-local function pager(panel, label, side, move)
-  local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-  b:SetSize(78, 22)
-  b:SetPoint(side, side == "BOTTOMLEFT" and 6 or -6, 4)
-  b:SetText(label)
+local function toggleExpanded()
+  if not C.tracker.hasMore then return end
+  EverlootDB.professionTrackerExpanded = not EverlootDB.professionTrackerExpanded
+  refreshTracker()
+end
+
+-- A recipe line of the current character shows that recipe in the profession window, the client's documented way
+-- to select one (it selects; it never crafts), when the client offers it.
+local function openRecipe(line)
+  local row = line.row
+  if not (row and row.current and type(row.id) == "number") then return end
+  if C_TradeSkillUI and type(C_TradeSkillUI.OpenRecipe) == "function" then pcall(C_TradeSkillUI.OpenRecipe, row.id) end
+end
+
+local function pagerButton(U, panel, label, side, move)
+  local b = U.Control(panel, label, 24, 18, 12)
+  b:SetPoint(side, side == "BOTTOMLEFT" and 8 or -8, 3)
   b:SetScript("OnClick", function()
     C.tracker.offset = C.tracker.offset + move
     refreshTracker()
@@ -341,27 +487,27 @@ local function pager(panel, label, side, move)
   return b
 end
 
-local function addRowContent(U, line)
+local function addLine(U, line)
   line.icon = line:CreateTexture(nil, "ARTWORK")
   line.icon:SetSize(16, 16)
-  line.icon:SetPoint("LEFT", 5, 0)
+  line.icon:SetPoint("LEFT", 8, 0)
   line.character = U.Text(line, 11)
-  line.character:SetPoint("LEFT", 26, 0)
-  line.character:SetWidth(130)
+  line.character:SetPoint("LEFT", line.icon, "RIGHT", 6, 0)
   line.character:SetJustifyH("LEFT")
   if line.character.SetWordWrap then line.character:SetWordWrap(false) end
   line.name = U.Text(line, 11)
-  line.name:SetPoint("LEFT", 159, 0)
-  line.name:SetWidth(64)
+  line.name:SetPoint("LEFT", line.icon, "RIGHT", 6, 0)
   line.name:SetJustifyH("LEFT")
   if line.name.SetWordWrap then line.name:SetWordWrap(false) end
   line.status = U.Text(line, 11, U.NARROW)
-  line.status:SetPoint("RIGHT", -21, 0)
+  line.status:SetPoint("RIGHT", -8, 0)
+  line.status:SetJustifyH("RIGHT")
   line:EnableMouse(true)
   line:SetScript("OnEnter", function(self)
     if not (self.tooltip and GameTooltip) then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText(self.tooltip)
+    if self.row and self.row.current and type(self.row.id) == "number" then GameTooltip:AddLine("Click to open the recipe.", 0.788, 0.765, 0.69) end
     GameTooltip:Show()
   end)
   line:SetScript("OnLeave", function()
@@ -370,13 +516,19 @@ local function addRowContent(U, line)
 end
 
 local function buildTracker(U)
-  local panel = CreateFrame("Frame", nil, UIParent)
-  panel:SetWidth(WIDTH)
+  local colors = U.COLORS
+  local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+  panel:SetWidth(MIN_WIDTH)
   panel:SetClampedToScreen(true)
   panel:SetMovable(true)
   -- The same strata as the Everloot window, so a shown tracker can be raised above it (ToggleTracker).
   panel:SetFrameStrata("HIGH")
-  U.Surface(panel)
+  if panel.SetBackdrop then
+    panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = BORDER,
+      tile = false, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    panel:SetBackdropColor(colors.canvas[1], colors.canvas[2], colors.canvas[3], 0.94)
+    panel:SetBackdropBorderColor(unpack(colors.bronze))
+  end
   local pos = EverlootDB.professionTrackerPosition
   local map = MinimapCluster or Minimap
   if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number" then
@@ -387,18 +539,15 @@ local function buildTracker(U)
     panel:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -24, -170)
   end
 
-  local grip = CreateFrame("Button", nil, panel)
-  grip:SetPoint("TOPLEFT", 0, 0)
-  grip:SetSize(WIDTH, SUMMARY_HEIGHT)
-  grip:EnableMouse(true)
-  grip:SetScript("OnClick", function()
-    if not C.tracker.hasMore then return end
-    EverlootDB.professionTrackerExpanded = not EverlootDB.professionTrackerExpanded
-    refreshTracker()
-  end)
-  grip:RegisterForDrag("LeftButton")
-  grip:SetScript("OnDragStart", function() panel:StartMoving() end)
-  grip:SetScript("OnDragStop", function()
+  -- The title row: the name, the collapse arrow, and the handle that moves the panel.
+  local title = CreateFrame("Button", nil, panel)
+  title:SetPoint("TOPLEFT", 0, 0)
+  title:SetSize(MIN_WIDTH, TITLE_HEIGHT)
+  title:EnableMouse(true)
+  title:SetScript("OnClick", toggleExpanded)
+  title:RegisterForDrag("LeftButton")
+  title:SetScript("OnDragStart", function() panel:StartMoving() end)
+  title:SetScript("OnDragStop", function()
     panel:StopMovingOrSizing()
     local right, top = panel:GetRight(), panel:GetTop()
     if not (right and top) then return end
@@ -407,22 +556,36 @@ local function buildTracker(U)
     panel:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", x, y)
     EverlootDB.professionTrackerPosition = { x = x, y = y }
   end)
-  addRowContent(U, grip)
-  local c = { panel = panel, summary = grip, rows = {}, offset = 0 }
-  c.arrow = U.Text(grip, 12, nil, U.COLORS.gold)
-  c.arrow:SetPoint("RIGHT", -6, 0)
-  c.empty = U.Text(grip, 11, nil, U.COLORS.muted)
+  local c = { panel = panel, title = title, rows = {}, offset = 0, width = MIN_WIDTH }
+  c.titleText = U.Text(title, 13, nil, colors.gold)
+  c.titleText:SetPoint("LEFT", 8, 0)
+  c.titleText:SetText("Cooldowns")
+  c.arrow = U.Text(title, 12, nil, colors.gold)
+  c.arrow:SetPoint("RIGHT", -8, 0)
+  -- The preview line, under the title while the panel is collapsed; a click expands it too.
+  local summary = CreateFrame("Button", nil, panel)
+  summary:SetPoint("TOPLEFT", 0, -TITLE_HEIGHT)
+  summary:SetSize(MIN_WIDTH, ROW_HEIGHT)
+  summary:SetScript("OnClick", toggleExpanded)
+  addLine(U, summary)
+  c.summary = summary
+  c.empty = U.Text(summary, 11, nil, colors.muted)
   c.empty:SetPoint("LEFT", 8, 0)
   c.empty:SetText("No tracked cooldowns seen yet.")
-  for i = 1, ROWS do
-    local line = CreateFrame("Frame", nil, panel)
-    line:SetPoint("TOPLEFT", 0, -SUMMARY_HEIGHT - (i - 1) * ROW_HEIGHT)
-    line:SetSize(WIDTH, ROW_HEIGHT)
-    addRowContent(U, line)
+  for i = 1, LINES do
+    local line = CreateFrame("Button", nil, panel)
+    line:SetPoint("TOPLEFT", 0, -TITLE_HEIGHT - (i - 1) * ROW_HEIGHT)
+    line:SetSize(MIN_WIDTH, ROW_HEIGHT)
+    line:SetScript("OnClick", function(self) openRecipe(self) end)
+    addLine(U, line)
+    line:Hide()
     c.rows[i] = line
   end
-  c.prev = pager(panel, "Previous", "BOTTOMLEFT", -1)
-  c.next = pager(panel, "Next", "BOTTOMRIGHT", 1)
+  c.prev = pagerButton(U, panel, "<", "BOTTOMLEFT", -1)
+  c.next = pagerButton(U, panel, ">", "BOTTOMRIGHT", 1)
+  c.page = U.Text(panel, 11, U.NARROW, colors.muted)
+  c.page:SetPoint("BOTTOM", 0, 6)
+  c.page:SetJustifyH("CENTER")
   local elapsed = 0
   panel:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt

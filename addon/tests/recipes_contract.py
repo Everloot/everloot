@@ -655,9 +655,10 @@ actions = (r"CraftRecipe|CraftEnchant|CraftSalvage|RecraftRecipe|RecraftRecipeFo
            r"OpenTradeSkill|OpenRecipe|CloseTradeSkill|SetRecipeTracked|SetShowLearned|SetShowUnlearned|SetSourceTypeFilter|"
            r"SetProfessionChildSkillLineID|PostItem|PostCommodity|PlaceBid|PlaceAuctionBid|StartCommoditiesPurchase|"
            r"ConfirmCommoditiesPurchase|BuyoutItem|StartAuction|PostAuction|CancelAuction")
-# One exception: the docked profit list beside the profession window selects a recipe the player clicked with
-# C_TradeSkillUI.OpenRecipe, the client's documented way to show a recipe in that window. It selects; it never crafts.
-SELECTS = {"native_recipes.lua": "OpenRecipe"}
+# One exception: the docked profit list beside the profession window, and a recipe line of the cooldown tracker,
+# select a recipe the player clicked with C_TradeSkillUI.OpenRecipe, the client's documented way to show a recipe in
+# that window. It selects; it never crafts.
+SELECTS = {"native_recipes.lua": "OpenRecipe", "cooldowns.lua": "OpenRecipe"}
 for source in sorted(root.rglob("*.lua")):
     if "tests" in source.parts:
         continue
