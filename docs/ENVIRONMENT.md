@@ -94,6 +94,7 @@ one is not recorded here.
 | `EVERLOOT_VIEWS_DISPATCH_TOKEN` | `web/src/lib/stored-views-dispatch.ts` | On the cron Worker only: a fine-grained GitHub token for Everloot/everloot with Actions read and write and nothing else. A snapshot run that folded uploads, and the first run of each hour, start the stored-views workflow with it; nothing is sent without it. Its expiry, as GitHub reports it, shows in `/api/health` under `viewsDispatch` ([OPERATIONS.md](OPERATIONS.md), "The stored-views job") | No |
 | `BNET_CLIENT_ID` | `web/src/lib/auth/battlenet.ts`, `web/src/app/api/auth/bnet/route.ts`, `web/src/lib/armory-lookup.ts` | Battle.net sign-in; the on-demand armory lookup's Profile API client | For sign-in and the lookup |
 | `BNET_CLIENT_SECRET` | `web/src/lib/auth/battlenet.ts`, `web/src/app/api/auth/bnet/route.ts`, `web/src/lib/armory-lookup.ts` | Battle.net sign-in; the on-demand armory lookup's Profile API client | For sign-in and the lookup |
+| `TURNSTILE_SECRET_KEY` | `web/src/lib/player-reports.ts` | Verifies the report form's Turnstile answer with Cloudflare; without it the check passes and the form shows no widget. Needs `challenges.cloudflare.com` in `web/next.config.js`'s script-src when set | Optional |
 | `BNET_REDIRECT_URI` | `web/src/app/api/auth/bnet/route.ts` | The old sign-in's callback address; the new sign-in derives it | No |
 | `EVERLOOT_AUTH_V2` | `web/src/lib/auth/auth.ts`, `web/src/middleware.ts`, `web/src/lib/auth/social.ts` | The Better Auth sign-in instead of the old one | Switch |
 | `BETTER_AUTH_SECRET` | `web/src/lib/auth/auth.ts` | Signs the new sign-in's sessions | With `EVERLOOT_AUTH_V2` |
@@ -148,6 +149,7 @@ the Worker. The browser bundle keeps the `NEXT_PUBLIC_*` values.
 | `NEXT_PUBLIC_METRICOOL_HASH` | `web/src/lib/analytics/config.ts` | Metricool's tracker, after consent | Repository variable | No |
 | `NEXT_PUBLIC_POSTHOG_KEY` | `web/src/lib/analytics/config.ts` | Product analytics, production only | Repository variable | No |
 | `NEXT_PUBLIC_POSTHOG_HOST` | `web/src/lib/analytics/config.ts` | Which analytics region to send to | Repository variable | No |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `web/src/app/report/ReportForm.tsx` | The Turnstile widget on the report form; the form has no widget without it and relies on the honeypot and the forms quota | Repository variable | No |
 | `NEXT_PUBLIC_SUPABASE_URL` | `web/src/app/api/auth/auth.test.ts` only | Passed to the build; read by no page today | Repository variable | No |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `web/src/app/api/auth/auth.test.ts` only | Passed to the build; read by no page today | Repository variable | No |
 | `GITHUB_TOKEN` | `web/src/lib/addon-github.ts`, `web/src/lib/polestar-github.ts`, `web/src/lib/everloot-releases.ts`, `kb/src/cli.ts` | Signed-in release reads from GitHub, past the anonymous rate limit | The workflow's own token | No |

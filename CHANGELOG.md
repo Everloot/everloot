@@ -19,6 +19,13 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Addon: Select a paid sale in Gold to see the invoice, mail credit, returned deposit and earlier purchases. The receipt shows when purchase costs are unknown.
 - Addon: Characters can preview one character's card and select its summary to copy. Choose which professions, progress and gold sections appear. Gold starts off each time.
 - Addon: Sniper and the native Buy details show how many of your wanted commodity units are at or below your cap and what those units would cost. The estimate uses the current house's complete Buy results and expires after a minute.
+- Addon: save, edit and reuse multiple posting presets per item from Blizzard's Sell tab, with an after-cut and deposit preview.
+- Addon: use a searchable table beside the market heatmap to sort recorded listings by quantity or lowest ask and open item history.
+- Addon: Characters has a private Wealth tab with game-reported lifetime statistics and coverage for account totals. Paid auction sales show earlier same-name purchases when you hover.
+- Addon: Gold names collected auction mail as the source of paid sales and shows the 90-day history limit. The install guide points to the window's resize grip.
+- Addon: a Report a problem button on the Settings page and on the Home page (and `/everloot report`) opens a window with the addon version, client build, realm, faction, class and level, which parts loaded and the open page, in a box to copy, and the address everloot.app/report in a second box; nothing is sent from the game and no character name is included.
+- Site: /report takes a problem report without an account: where it happened, which tool (a list generated from the addon feature inventory), what happened, how to repeat it, the addon's report block or the page, and an optional email that stays private; each report becomes a public GitHub issue labelled player-report and tool:<slug> within about ten minutes, which the Discord bridge then mirrors into #help. The footer, the Report a bug dialog, /contact and the wrong-data guide link it.
+- Desktop App: the Report a bug button offers the site's report form first, with the app version filled in, beside the GitHub form and the diagnostics copy.
 - Site: the rankings hub puts its character and guild boards up front. Comparison bars show each displayed value against its board's leader and keep ranks, ties and exact values visible.
 - Site: the census leads with the observed sample, faction balance and daily activity. Class and race charts link to their filters and keep the rounded counts available in tables.
 - Site: search and its suggestions answer Artisan Cooking and December raid prep queries. Cooking shows the shared quest, materials and faction routes. The raid list links preparation for all three raids, and observation uploads link back to database coverage.
@@ -354,9 +361,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the auction hub's tool row and each item page's price links now lead to the Blackwater price comparison (/blizzard-auctions/cross-house), which shows faction-to-Blackwater spreads after the sale cut; the item page opens it filtered to that item.
 - Site: the auction hub and market pages say "Alliance and Neutral houses have no scans yet; every public price comes from a Horde house" while the rollup holds no Alliance or Neutral scan and a Horde house has a public price.
 - Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
-- Addon: save, edit and reuse multiple posting presets per item from Blizzard's Sell tab, with an after-cut and deposit preview.
-- Addon: use a searchable table beside the market heatmap to sort recorded listings by quantity or lowest ask and open item history.
-- Addon: Characters has a private Wealth tab with game-reported lifetime statistics and coverage for account totals. Paid auction sales show earlier same-name purchases when you hover.
 
 ### Changed
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
@@ -418,7 +422,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: wiki articles have section jumps, and dungeon and raid guides pair loading art with instance facts and an entrance map link when one location is available.
 - Site: new chats in the signed-in workspace save to the account automatically. Existing browser histories remain accessible in Chat.
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
-- Addon: Gold names collected auction mail as the source of paid sales and shows the 90-day history limit. The install guide points to the window's resize grip.
 
 ### Fixed
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.

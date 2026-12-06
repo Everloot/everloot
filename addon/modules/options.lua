@@ -455,6 +455,18 @@ local function build(frameName, name, introText, rows, added, branded)
   intro:SetPoint("TOPRIGHT", page, "TOPRIGHT", -32, -46)
   intro:SetText(introText)
   page.intro = intro
+  -- Top right: the same window /everloot report opens, a click away for a player who types no commands.
+  local report = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+  report:SetSize(140, 22)
+  report:SetPoint("TOPRIGHT", page, "TOPRIGHT", -32, -12)
+  report:SetText("Report a problem")
+  report:SetScript("OnClick", function() if E.Report then E.Report.Open() end end)
+  page.report = report
+  local reportNote = pageWords(page, "GameFontDisable", 12, "muted")
+  reportNote:SetPoint("RIGHT", report, "LEFT", -8, 0)
+  reportNote:SetJustifyH("RIGHT")
+  reportNote:SetText("Something broken? Report it, no account needed.")
+  page.reportNote = reportNote
   local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -18)
   scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -32, 54)
