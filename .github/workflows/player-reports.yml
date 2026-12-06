@@ -1,0 +1,38 @@
+name: Player reports
+# Files the reports players send from everloot.app/report as GitHub issues (scripts/file_player_reports.py):
+# every 10 minutes and by hand. Each unfiled row becomes one issue labelled bug, player-report and tool:<slug>,
+# which the Discord bridge then mirrors into #help like any other Bug issue. The reporter's email never leaves
+# the database. Secrets: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, the same two the armory and auction jobs use.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: player-reports
+  cancel-in-progress: false
+jobs:
+  file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: File the unfiled reports
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set; nothing filed"; exit 0
+          fi
+          python scripts/test_file_player_reports.py
+          python scripts/file_player_reports.py

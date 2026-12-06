@@ -60,6 +60,8 @@ jobs:
         run: python scripts/test_check_changes_files.py
       - name: The Discord bridge maps posts, issues and feeds correctly
         run: python scripts/test_discord_bridge.py
+      - name: Player reports file as issues correctly, and the report form's tool list is current
+        run: python scripts/test_file_player_reports.py && python scripts/report-tools.py --check
       - name: CurseForge upload metadata and archive bytes
         run: python scripts/test_upload_curseforge.py
       - name: Wago upload metadata, archive bytes and the release's -forever copy
