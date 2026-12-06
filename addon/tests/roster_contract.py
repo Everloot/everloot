@@ -310,9 +310,36 @@ assert(wealth.values['921'].text == U.Money(2000) .. '  (1/2)', 'partial coverag
 assert(wealth.values['334'].text == '—', 'account peak is not the sum of character peaks')
 wealth.character.scripts.OnClick()
 
+-- A private card previews one selected roster character and exports only the visible fields.
+EverlootDB.roster[E.CharacterKey()].professions = { { name = 'Alchemy', rank = 112, maxRank = 225, primary = true } }
+local function click(control) control.scripts.OnClick(control) end
+click(v.share)
+local card = v.shareCard
+assert(card.panel.shown and not v.body.shown and card.name.text == 'Samplechar Ironhand', 'the preview hides the roster behind one character card')
+click(card.copy)
+local share = card.copyBox.text
+assert(share:find('Alchemy', 1, true) and share:find('Dungeons cleared', 1, true), 'visible skills and progress can be copied')
+assert(not share:find('Old alt', 1, true) and not share:find('Gold', 1, true) and not share:find('Orgrimmar', 1, true),
+  'private gold, alts and location are omitted from the default copy')
+click(card.options.professions)
+assert(not card.copyBox.text:find('Alchemy', 1, true), 'hiding professions immediately removes them from the selectable export')
+click(card.options.progress)
+assert(not card.copyBox.text:find('Dungeons cleared', 1, true), 'hiding progress removes it from the export')
+click(card.options.gold)
+assert(card.copyBox.text:find('Gold on character', 1, true), 'gold appears only after an explicit opt-in')
+click(card.back)
+assert(not card.panel.shown and v.body.shown and card.copyBox.text == '', 'closing clears the copy field')
+
 v.sorts[2].scripts.OnClick()
 assert(v.rows[1].name.text == 'Old alt')
 v.rows[1].scripts.OnClick(v.rows[1])
+click(v.share)
+click(card.copy)
+assert(card.copyBox.text:find('Old alt', 1, true) and not card.copyBox.text:find('Samplechar', 1, true)
+  and not card.copyBox.text:find('Gold on character', 1, true), 'another character starts from private defaults')
+assert(not card.copyBox.text:find('Alchemy', 1, true) and not card.copyBox.text:find('Dungeons cleared', 1, true),
+  'an alt with missing snapshots does not inherit progress or professions')
+click(card.back)
 d.tabs[4].scripts.OnClick()
 assert(wealth.values['328'].text == U.Money(40000) and wealth.values['919'].text == '—', 'switching to an alt switches all values')
 d.tabs[3].scripts.OnClick()

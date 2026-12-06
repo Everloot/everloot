@@ -15,6 +15,9 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: Sniper alerts when a completed Auction House scan finds a new match for a price cap on your active shopping list. Previously matched prices stay visible with the scan time for one hour.
+- Addon: Select a paid sale in Gold to see the invoice, mail credit, returned deposit and earlier purchases. The receipt shows when purchase costs are unknown.
+- Addon: Characters can preview one character's card and select its summary to copy. Choose which professions, progress and gold sections appear. Gold starts off each time.
 - Addon: Sniper and the native Buy details show how many of your wanted commodity units are at or below your cap and what those units would cost. The estimate uses the current house's complete Buy results and expires after a minute.
 - Site: the rankings hub puts its character and guild boards up front. Comparison bars show each displayed value against its board's leader and keep ranks, ties and exact values visible.
 - Site: the census leads with the observed sample, faction balance and daily activity. Class and race charts link to their filters and keep the rounded counts available in tables.

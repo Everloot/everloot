@@ -50,11 +50,11 @@ Files: `addon/modules/gold.lua`, `addon/modules/ledger.lua`, `addon/modules/view
 
 Files: `addon/modules/view_characters.lua`, `addon/modules/wealth.lua`, `addon/tests/roster_contract.py`, `web/src/lib/character-showcase.ts` and its existing showcase contracts.
 
-- [ ] Add a manually opened, screenshot-ready overview for the selected roster character. Test switching between a main and an alt, a character with older or missing captures, and ordinary Inspect behavior.
+- [x] Add a manually opened card for the selected roster character with a copyable text summary. The preview covers the roster. Give the player controls for professions, progression and gold. Verify gold starts off, hidden fields are removed from the summary, and a second character never inherits the first character's data or choices.
 - [x] Add an on-demand Wealth tab to Characters. Use the existing private game-statistics snapshots and display how many recorded characters contributed to each account total. Peak gold stays per character.
 - [ ] Verify native quest, kill and death counters before adding them. Preserve the game's exact scopes for total and PvP deaths. Show which logged-in characters contribute to private account totals and sum only compatible counters.
 - [ ] Extend the existing share-card preview to let the player choose which milestones are shown. Verify rendering for hidden gold, hidden alts, and a withdrawn share. Reuse the current private character and public showcase settings.
-- [ ] Record signed-in and offline in-game acceptance independently. Keep lifetime gold distinct from recorded auction sales and realized profit.
+- [ ] Record signed-in and offline in-game acceptance independently, including ordinary Inspect with the local preview closed. Keep lifetime gold distinct from recorded auction sales and realized profit.
 
 ## 4. Market discovery and capped buying, proposed for 0.3.41+
 

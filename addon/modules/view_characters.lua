@@ -89,7 +89,7 @@ local WEBSITE_PROGRESS = {
 local WEBSITE_BADGE = { identity = "Identity missing", feed = "No website feed", catalog = "Catalog mismatch",
   expired = "Website feed expired", missing = "No website record" }
 
-local function refreshDungeons(tile, row)
+local function dungeonProgress(row)
   local cleared, total, status
   if E.PlayerProgress then cleared, total, status = E.PlayerProgress.Dungeons(row.realm, row.name, row.surname) end
   local source = cleared ~= nil and "Website" or nil
@@ -100,6 +100,11 @@ local function refreshDungeons(tile, row)
       if tracked > 0 then cleared, total, source = done, tracked, "In-game history" end
     end
   end
+  return cleared, total, source, status
+end
+
+local function refreshDungeons(tile, row)
+  local cleared, total, source, status = dungeonProgress(row)
   tile.value:SetText(source and (cleared .. " / " .. total) or DASH)
   tile.source:SetText(source or WEBSITE_BADGE[status] or "No history")
   tile.websiteNote = WEBSITE_PROGRESS[status]
@@ -340,6 +345,67 @@ local function showCharacter(v, row, playing, roster)
   else refreshWealth(d.wealth, row, roster) end
 end
 
+local CARD_OPTIONS = { { "professions", "Professions" }, { "progress", "Progress" }, { "gold", "Gold" } }
+
+local function cardText(value)
+  return (tostring(value):gsub("[%c|]", " "))
+end
+
+local function refreshCard(view, row)
+  local fields, lines = {}, {}
+  local name = cardText(nameOf(row))
+  local identity = cardText("Level " .. (row.level or "?") .. " " .. (row.race or "") .. " "
+    .. (classLabel(row) or "") .. (row.realm and (" · " .. row.realm) or ""))
+  view.name:SetText(name)
+  view.name:SetTextColor(U.ClassColor(row.class))
+  view.identity:SetText(identity)
+  for _, option in ipairs(CARD_OPTIONS) do
+    local key, title = option[1], option[2]
+    view.options[key]:SetText(title .. (view.fields[key] and " on" or " off"))
+  end
+  if view.fields.progress then
+    local itemLevel = number(row.itemLevel, "itemLevel")
+    if itemLevel ~= DASH then
+      fields[#fields + 1] = { row.itemLevelSource == "occupied" and "Avg. worn gear level" or "Equipped item level", itemLevel }
+    end
+    local done, tracked, source = dungeonProgress(row)
+    if source then fields[#fields + 1] = { "Dungeons cleared", done .. " / " .. tracked .. " · " .. source } end
+  end
+  if view.fields.professions then
+    for i = 1, math.min(#row.professions, 5) do
+      local profession = row.professions[i]
+      fields[#fields + 1] = { cardText(profession.name), rankText(profession) }
+    end
+  end
+  if view.fields.gold and type(row.copper) == "number" and row.copper >= 0 and row.copper <= MAX_COPPER then
+    fields[#fields + 1] = { "Gold on character", E.Coins(row.copper) }
+  end
+  view.empty:SetShown(#fields == 0 and not view.copyBox:IsShown())
+  lines[1], lines[2] = name, identity
+  for i, slot in ipairs(view.rows) do
+    local field = fields[i]
+    slot.title:SetText(field and field[1] or "")
+    slot.value:SetText(field and field[2] or "")
+    if field then lines[#lines + 1] = field[1] .. " — " .. field[2] end
+  end
+  view.shareText = table.concat(lines, "\n")
+  if view.copyBox:IsShown() and view.copyBox:GetText() ~= view.shareText then
+    view.copyBox:SetText(view.shareText)
+    view.copyBox:HighlightText()
+  end
+end
+
+local function closeCard(v)
+  v.shareCard.fields = nil
+  v.shareCard.shareText = nil
+  v.shareCard.copyBox:ClearFocus()
+  v.shareCard.copyBox:SetText("")
+  v.shareCard.copyBox:Hide()
+  v.shareCard.copyHint:Hide()
+  v.shareCard.panel:Hide()
+  v.body:Show()
+end
+
 local function refresh(f)
   local v = f.characters
   local rows, current = E.Roster.Rows(), E.Roster.Current()
@@ -357,6 +423,10 @@ local function refresh(f)
     if type(row.copper) == "number" then copper = (copper or 0) + row.copper end
   end
   selected = selected or rows[1]
+  if v.shareCard.fields then
+    if selected and selected.key == v.key then return refreshCard(v.shareCard, selected) end
+    closeCard(v)
+  end
   v.key = selected and selected.key
   v.heading:SetText(#rows .. (#rows == 1 and " character" or " characters"))
   v.balance:SetText(copper and ("Recorded gold  " .. U.MoneyShort(copper)) or "")
@@ -375,8 +445,73 @@ local function refresh(f)
     else line:Hide() end
   end
   v.detail:SetShown(selected ~= nil)
+  v.share:SetShown(selected ~= nil)
   v.empty:SetShown(selected == nil)
   if selected then showCharacter(v, selected, selected.key == current, rows) end
+end
+
+local function buildCard(parent, f, v)
+  local p = { panel = CreateFrame("Frame", nil, parent), rows = {}, options = {} }
+  p.panel:SetAllPoints()
+  p.panel:Hide()
+  label(p.panel, 28, -11, 260, 14, colors.gold):SetText("Character card preview")
+  p.back = U.Control(p.panel, "Back to characters", 133, 22, 11)
+  p.back:SetPoint("TOPRIGHT", -28, -6)
+  p.back:SetScript("OnClick", function() closeCard(v); refresh(f) end)
+  local card = panel(p.panel, 28, -36, 548, 264)
+  local stripe = card:CreateTexture(nil, "ARTWORK")
+  stripe:SetPoint("TOPLEFT")
+  stripe:SetPoint("TOPRIGHT")
+  stripe:SetHeight(2)
+  stripe:SetColorTexture(unpack(colors.gold))
+  p.name = label(card, 20, -18, 507, 24)
+  p.identity = label(card, 20, -53, 507, 12, colors.muted)
+  p.empty = label(card, 20, -89, 507, 12, colors.muted)
+  p.empty:SetText("No selected stats recorded.")
+  for i = 1, 8 do
+    local value, title = rowText(card, 20, -87 - (i - 1) * 20, 507, "", 246)
+    value:SetJustifyH("RIGHT")
+    p.rows[i] = { title = title, value = value }
+  end
+  for i, option in ipairs(CARD_OPTIONS) do
+    local key = option[1]
+    local button = U.Control(p.panel, "", 105, 22, 11)
+    button:SetPoint("TOPLEFT", 28 + (i - 1) * 112, -313)
+    button:SetScript("OnClick", function() p.fields[key] = not p.fields[key]; refresh(f) end)
+    p.options[key] = button
+  end
+  p.copyHint = label(p.panel, 28, -347, 465, 11, colors.muted)
+  p.copyHint:SetText("Press Ctrl+C to copy the selected summary. Press Esc to close it.")
+  p.copyHint:Hide()
+  p.copyBox = CreateFrame("EditBox", nil, card)
+  p.copyBox:SetPoint("TOPLEFT", 20, -87)
+  p.copyBox:SetSize(508, 160)
+  p.copyBox:SetFontObject(GameFontHighlightSmall)
+  p.copyBox:SetMultiLine(true)
+  p.copyBox:SetAutoFocus(false)
+  p.copyBox:Hide()
+  local function showText(show)
+    for _, slot in ipairs(p.rows) do slot.title:SetShown(not show); slot.value:SetShown(not show) end
+    p.copyHint:SetShown(show)
+    if show then
+      p.empty:Hide()
+      p.copyBox:SetText(p.shareText or "")
+      p.copyBox:Show()
+      p.copyBox:SetFocus()
+      p.copyBox:HighlightText()
+    else
+      p.copyBox:ClearFocus()
+      p.copyBox:SetText("")
+      p.copyBox:Hide()
+      refresh(f)
+    end
+    p.copy:SetText(show and "Show card" or "Select share text")
+  end
+  p.copyBox:SetScript("OnEscapePressed", function() showText(false) end)
+  p.copy = U.Control(p.panel, "Select share text", 126, 22, 11)
+  p.copy:SetPoint("TOPRIGHT", -28, -313)
+  p.copy:SetScript("OnClick", function() showText(not p.copyBox:IsShown()) end)
+  return p
 end
 
 local function buildOverview(body)
@@ -520,6 +655,11 @@ end
 local function build(f, parent)
   local v = { sort = 1, tab = 1, offset = 0, rows = {}, sorts = {} }
   f.characters = v
+  v.shareCard = buildCard(parent, f, v)
+  parent:HookScript("OnHide", function() if v.shareCard.fields then closeCard(v) end end)
+  v.body = CreateFrame("Frame", nil, parent)
+  v.body:SetAllPoints()
+  parent = v.body
   v.heading = label(parent, 8, -7, 190, 14, colors.gold)
   v.balance = label(parent, 283, -7, 313, 11, colors.muted)
   v.balance:SetJustifyH("RIGHT")
@@ -554,6 +694,16 @@ local function build(f, parent)
   v.empty:SetText("Log in with a character to start your roster.")
   local d = panel(parent, WIDTH - DETAIL_W - 8, -62, DETAIL_W, 324)
   v.detail = d
+  v.share = U.Control(parent, "Preview card", 109, 22, 11)
+  v.share:SetPoint("TOPLEFT", 278, -31)
+  v.share:SetScript("OnClick", function()
+    v.shareCard.fields = { professions = true, progress = true, gold = false }
+    v.shareCard.copy:SetText("Select share text")
+    for _, slot in ipairs(v.shareCard.rows) do slot.title:Show(); slot.value:Show() end
+    v.body:Hide()
+    v.shareCard.panel:Show()
+    refresh(f)
+  end)
   d.stripe = d:CreateTexture(nil, "ARTWORK")
   d.stripe:SetPoint("TOPLEFT")
   d.stripe:SetPoint("TOPRIGHT")
@@ -597,6 +747,7 @@ end
 function U.OpenCharacter(key)
   if not U.Open("characters") then return end
   local view = U.frame.characters
+  if view.shareCard.fields then closeCard(view) end
   view.key, view.tab = key, 1
   refresh(U.frame)
 end
