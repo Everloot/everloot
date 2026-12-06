@@ -168,10 +168,13 @@ price is unpriced, never zero, and so is any total or profit that needs it. An u
 - **Profession window.** Under the selected recipe: material cost and estimated profit. Hover **Details** for
   current price context and your paid AH receipts for the finished item over the last 24 hours. Receipts from your
   characters on this realm count when you collect the mail. Click for the reagent and price breakdown.
-  Recipe rows get a short signed profit tag. Open **Profit** in the window header for the compact list, with sorting,
-  filters, prices and tag formats under **Options**. The list remembers whether it was open and moves to a free side
-  when the Auction House opens. If neither side fits, it folds away and comes back when there is room. Drag its title
-  to move it or right-click **Profit** to reset the position. Clicking a recipe opens it in the game's own list.
+  Recipe rows get a short signed profit tag. The Everloot tab under the window's own profession tabs (with the crest
+  in it; a **Profit** button in the header on a client whose window has no tab column) opens the compact list beside
+  the window, drawn as one of the window's inset panels, with sorting, filters, prices and tag formats under
+  **Options** and page arrows in its footer. The list remembers whether it was open and moves to a free side when the
+  Auction House opens. If neither side fits, it folds away and comes back when there is room. Drag its title to move
+  it; it never stays over the window itself, and a right-click on the tab resets the position. Clicking a recipe
+  opens it in the game's own list.
 - **Sell: AH / Sell: vendor.** One choice for every view. AH subtracts this house's cut (5%, 15% at the Neutral
   house). Vendor uses the game's sell price for the finished item; a vendor's purchase price is never used as a sell
   price, and without a sell price vendor profit is unavailable.

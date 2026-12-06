@@ -34,7 +34,7 @@ local state = { session = 0, cache = {}, recipes = {}, sort = "profit", profitab
 local tags = setmetatable({}, { __mode = "k" })    -- recipe row frame -> Everloot's tag on it
 local hooked = setmetatable({}, { __mode = "k" })  -- scroll boxes with Everloot's callbacks
 local hookedPages = setmetatable({}, { __mode = "k" })
-local panel, notice, toggle
+local panel, notice, toggle, tab
 
 local function page() return ProfessionsFrame and ProfessionsFrame.CraftingPage end
 local function scrollBox()
@@ -278,13 +278,50 @@ local function drawNotice()
   if dock(notice) then notice:Show() else notice:Hide() end
 end
 
+-- The frame the Everloot tab hangs under: the last profession tab the window shows, else its overview tab. The
+-- second value says whether the window has a tab column at all (an older frame has none, and keeps the header button).
+local function lastTab()
+  local tabs = ProfessionsFrame.rightProfessionTabs
+  if type(tabs) ~= "table" then return nil, false end
+  local last
+  for _, frame in ipairs(tabs) do
+    if type(frame) == "table" and ((frame.IsVisible and frame:IsVisible()) or (not frame.IsVisible and frame.IsShown and frame:IsShown())) then
+      last = frame
+    end
+  end
+  local overview = ProfessionsFrame.ProfessionsOverviewTab
+  return last or (type(overview) == "table" and overview or nil), true
+end
+
+-- Hangs the Everloot tab under the window's last profession tab, at that tab's size and level; false without a column.
+local function placeTab()
+  if not tab then return false end
+  local anchor, column = lastTab()
+  if not (column and anchor) then tab:Hide(); return false end
+  local w, h
+  if type(anchor.GetSize) == "function" then w, h = anchor:GetSize() end
+  if type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then w, h = 40, 42 end
+  tab:SetSize(w, h)
+  tab.icon:SetSize(math.floor(w * 0.7), math.floor(h * 0.7))
+  tab:ClearAllPoints()
+  tab:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+  local level = type(anchor.GetFrameLevel) == "function" and tonumber(anchor:GetFrameLevel())
+  if level then tab:SetFrameLevel(level) end
+  tab:Show()
+  return true
+end
+
 local function drawPanel()
   if not panel then return end
-  if not state.enabled or not windowShown() then panel:Hide(); toggle:Hide(); return end
-  toggle:Show()
+  if not state.enabled or not windowShown() then panel:Hide(); toggle:Hide(); if tab then tab:Hide() end; return end
+  -- The side tab is the way in when the window has a tab column; the header button stands in when it has none.
+  local hasTab = placeTab()
+  toggle:SetShown(not hasTab)
+  if tab then tab.selected:SetShown(EverlootDB and EverlootDB.nativeProfitListOpen == true and panel:IsShown()) end
   if not (EverlootDB and EverlootDB.nativeProfitListOpen == true) then
     toggle:SetText("Profit")
     panel:Hide()
+    if tab then tab.selected:Hide() end
     return
   end
   local infos, ids = listed()
@@ -303,9 +340,11 @@ local function drawPanel()
   if not dock(panel, state.explicitDock, true) then
     toggle:SetText("Profit")
     panel:Hide()
+    if tab then tab.selected:Hide() end
     return
   end
   toggle:SetText("Hide profit")
+  if tab then tab.selected:Show() end
   for _, control in ipairs({ panel.sort, panel.filter, panel.source, panel.tagMode, panel.destination, panel.off }) do
     control:SetShown(state.optionsOpen == true)
   end
@@ -454,7 +493,56 @@ local function closed()
   if panel then panel:Hide() end
   if notice then notice:Hide() end
   if toggle then toggle:Hide() end
+  if tab then tab:Hide() end
   for frame in pairs(tags) do clear(frame) end
+end
+
+-- Left-click opens or closes the list; right-click forgets a dragged place. Shared by the side tab and the header button.
+local function toggleList(mouseButton)
+  if mouseButton == "RightButton" then
+    if EverlootDB then EverlootDB.nativeProfitListPosition = nil end
+    state.explicitDock = nil
+  else
+    if EverlootDB then EverlootDB.nativeProfitListOpen = not panel:IsShown() end
+    state.explicitDock = not panel:IsShown()
+  end
+end
+
+-- An eighth side tab under the window's own profession tabs, in the same tab art (common-sidetab, the atlases
+-- LargeSideTabButtonTemplate uses in Forever's SharedUIPanelTemplates.xml) with the Everloot crest in it.
+local function createTab()
+  local b = CreateFrame("Button", nil, ProfessionsFrame)
+  b.everloot = "tab"
+  b.background = b:CreateTexture(nil, "BACKGROUND")
+  b.background:SetAllPoints()
+  if not pcall(b.background.SetAtlas, b.background, "common-sidetab") then b.background:SetColorTexture(0.08, 0.06, 0.04, 0.9) end
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("CENTER", -1, 0)
+  b.icon:SetTexture(U.CREST)
+  if type(b.CreateMaskTexture) == "function" then
+    local ok, mask = pcall(b.CreateMaskTexture, b)
+    if ok and mask and pcall(mask.SetAtlas, mask, "common-sidetab-mask") then
+      mask:SetAllPoints(b.icon)
+      pcall(b.icon.AddMaskTexture, b.icon, mask)
+    end
+  end
+  b.selected = b:CreateTexture(nil, "OVERLAY")
+  b.selected:SetAllPoints()
+  if not pcall(b.selected.SetAtlas, b.selected, "common-sidetab-selected") then b.selected:SetColorTexture(1, 0.82, 0, 0.25) end
+  b.selected:Hide()
+  pcall(b.SetHighlightAtlas, b, "common-sidetab-hover")
+  if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  b:SetScript("OnClick", function(_, mouseButton) toggleList(mouseButton); drawPanel() end)
+  b:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Everloot profit list")
+    GameTooltip:AddLine("Open or close the list beside the window. Right-click to reset its place.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function(self) if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+  b:Hide()
+  return b
 end
 
 local function button(parent, width, label, onClick)
@@ -711,15 +799,8 @@ local function attach()
   if not panel then
     panel = createPanel()
     notice = createNotice()
-    toggle = button(ProfessionsFrame, 104, "Profit", function(_, mouseButton)
-      if mouseButton == "RightButton" then
-        if EverlootDB then EverlootDB.nativeProfitListPosition = nil end
-        state.explicitDock = nil
-      else
-        if EverlootDB then EverlootDB.nativeProfitListOpen = not panel:IsShown() end
-        state.explicitDock = not panel:IsShown()
-      end
-    end)
+    tab = createTab()
+    toggle = button(ProfessionsFrame, 104, "Profit", function(_, mouseButton) toggleList(mouseButton) end)
     -- Forever draws the frame's title art at fixed high frame levels, so a plain child at the frame's own level
     -- is painted under it and cannot be seen or clicked. Sit beside the close button, one level above it.
     local close = ProfessionsFrame.CloseButton
@@ -754,7 +835,7 @@ end
 
 --- The tag Everloot put on a recipe row frame, and the docked list and its notice, for the contract tests.
 function N.TagOf(frame) return tags[frame] end
-function N.Frames() return panel, notice end
+function N.Frames() return panel, notice, tab end
 
 local listener = CreateFrame("Frame")
 for _, event in ipairs({ "ADDON_LOADED", "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE",

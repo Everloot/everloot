@@ -290,7 +290,8 @@ local short = U.MoneyShort
 local function frames()
   local list = {}
   for _, f in ipairs(created) do
-    if f.parent == ProfessionsFrame and rawget(f, 'everloot') then list[#list + 1] = f end
+    local mark = rawget(f, 'everloot')
+    if f.parent == ProfessionsFrame and (mark == 'list' or mark == 'notice') then list[#list + 1] = f end
   end
   return list
 end
@@ -582,7 +583,8 @@ assert(p.shown and p.point[1] == 'TOPRIGHT', 'the list avoids the quest tracker'
 ProfessionsFrame.GetLeft = function() return 140 end
 Everloot.RefreshNativeCrafting()
 assert(not p.shown and N.TagOf(r1).shown, 'tight layout keeps tags and hides the list')
-assert(listButton and listButton.shown, 'the list remains available on demand')
+local _, _, sideTab = N.Frames()
+assert(sideTab and sideTab.shown and not listButton.shown, 'the list remains available on demand, from the side tab while the window has a tab column')
 listButton.scripts.OnClick(listButton, 'LeftButton')
 assert(p.shown and p.point[1] == 'CENTER' and p.point[2] == UIParent)
 p.GetLeft = function() return 1100 end
@@ -597,6 +599,46 @@ ObjectiveTrackerFrame = nil
 ProfessionsFrame.rightProfessionTabs = nil
 ProfessionsFrame.GetLeft, ProfessionsFrame.GetRight, ProfessionsFrame.GetTop = nil, nil, nil
 Everloot.RefreshNativeCrafting()
+
+-- The way in lives where the window's own tabs live: an Everloot side tab under the last shown profession tab, at
+-- its size and level, with the crest in the tab art. It toggles the list like the header button, which then hides.
+local function sideTabOf(shown)
+  local t = { shownTab = shown }
+  t.IsVisible = function(self) return self.shownTab end
+  t.GetRight = function() return 944 end
+  t.GetSize = function() return 42, 44 end
+  t.GetFrameLevel = function() return 120 end
+  return t
+end
+local tabs = {}
+for i = 1, 6 do tabs[i] = sideTabOf(true) end
+ProfessionsFrame.rightProfessionTabs = tabs
+ProfessionsFrame.ProfessionsOverviewTab = sideTabOf(true)
+EverlootDB.nativeProfitListOpen = nil
+Everloot.RefreshNativeCrafting()
+local _, _, sideTab = N.Frames()
+assert(sideTab and sideTab.shown and not listButton.shown, 'a side tab replaces the header button when the window has a tab column')
+assert(sideTab.point[1] == 'TOPLEFT' and sideTab.point[2] == tabs[6] and sideTab.point[3] == 'BOTTOMLEFT' and sideTab.point[5] == -2,
+  'it hangs under the sixth tab')
+assert(sideTab.width == 42 and sideTab.height == 44 and sideTab.level == 120, 'at the tabs size and level: ' .. tostring(sideTab.width) .. 'x' .. tostring(sideTab.height) .. ' @' .. tostring(sideTab.level))
+assert(sideTab.icon and sideTab.icon.path == Everloot.Window.CREST, 'the crest sits in the tab')
+assert(not sideTab.selected.shown and not p.shown, 'closed: no selected art')
+sideTab.scripts.OnClick(sideTab, 'LeftButton')
+assert(EverlootDB.nativeProfitListOpen == true and p.shown and sideTab.selected.shown, 'a click opens the list and lights the tab')
+sideTab.scripts.OnClick(sideTab, 'LeftButton')
+assert(EverlootDB.nativeProfitListOpen == false and not p.shown and not sideTab.selected.shown, 'a second click closes it')
+tabs[6].shownTab = false
+Everloot.RefreshNativeCrafting()
+assert(sideTab.point[2] == tabs[5], 'it follows the last shown profession tab')
+sideTab.scripts.OnEnter(sideTab)
+assert(GameTooltip.owner == sideTab and table.concat(GameTooltip.lines, '|'):find('Right-click to reset', 1, true), 'the tab says what it does')
+sideTab.scripts.OnLeave(sideTab)
+ProfessionsFrame.rightProfessionTabs = nil
+ProfessionsFrame.ProfessionsOverviewTab = nil
+Everloot.RefreshNativeCrafting()
+assert(not sideTab.shown and listButton.shown, 'without a tab column the header button is back')
+listButton.scripts.OnClick(listButton, 'LeftButton')
+assert(p.shown and EverlootDB.nativeProfitListOpen == true, 'and it opens the list again')
 
 -- Old prices are said in words on the row tag and in the list.
 priceDay = '2026-10-26'
