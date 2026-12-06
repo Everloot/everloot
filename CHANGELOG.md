@@ -15,6 +15,8 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: Target Range shows a yard badge by your player frame and a round dot by the selected enemy's nameplate, green when most of your usual attacks reach and hollow red when they do not; automatic mode follows the attacks you actually cast, `/everloot range spell` picks one, `/everloot range check` lists every learned attack's reach, and Shift-drag moves the badge. Off until switched on; records nothing.
+- Addon: an Attunements page in the Everloot window reads this character's quests and bags and shows each tracked chain's done steps, the next step with its location and what to do, and the entry item (Onyxia's Lair for both factions with every quest, Wailing Caverns for its verified steps; Barrow Deeps and Hyjal Summit with their date). The Armory character page shows the same chains from Blizzard's quest snapshot.
 - Site: the rankings hub puts its character and guild boards up front. Comparison bars show each displayed value against its board's leader and keep ranks, ties and exact values visible.
 - Site: the census leads with the observed sample, faction balance and daily activity. Class and race charts link to their filters and keep the rounded counts available in tables.
 - Site: search and its suggestions answer Artisan Cooking and December raid prep queries. Cooking shows the shared quest, materials and faction routes. The raid list links preparation for all three raids, and observation uploads link back to database coverage.
