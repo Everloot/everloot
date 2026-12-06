@@ -52,6 +52,14 @@ local function rowText(parent, x, y, width, caption, labelWidth)
   return label(parent, x + labelWidth + 4, y, width - labelWidth - 4, 11), title
 end
 
+-- The class as the game names it; a row saved before the name was stored has only the token ("PALADIN").
+local function classLabel(row)
+  if type(row.className) == "string" and row.className ~= "" then return row.className end
+  local token = type(row.class) == "string" and row.class or ""
+  if token == "" then return nil end
+  return token:sub(1, 1):upper() .. token:sub(2):lower()
+end
+
 local function nameOf(row)
   local name = row.name or ""
   if row.surname and row.surname ~= "" then name = name .. " " .. row.surname end
@@ -216,7 +224,7 @@ local function showCharacter(v, row, playing)
     d.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   end
   d.identity:SetText("Level " .. (row.level or "?") .. "  " .. (row.race or "") .. " " ..
-    (row.className or row.class or "") .. (row.realm and ("  ·  " .. row.realm) or ""))
+    (classLabel(row) or "") .. (row.realm and ("  ·  " .. row.realm) or ""))
   d.played:SetText(playing and "Playing now" or (row.lastSeen and ("Last played " .. date("%Y-%m-%d", row.lastSeen)) or "Last played unknown"))
   d.played:SetTextColor(unpack(playing and colors.accent or colors.muted))
   local progress = row.xp and row.xpMax and row.xpMax > 0
@@ -272,7 +280,7 @@ local function refresh(f)
     if row then
       line.name:SetText(nameOf(row))
       line.name:SetTextColor(U.ClassColor(row.class))
-      local detail = row.key == current and "Playing" or row.className or row.class
+      local detail = row.key == current and "Playing" or classLabel(row)
       line.meta:SetText("Lv " .. (row.level or "?") .. (detail and ("  ·  " .. detail) or ""))
       line.active:SetShown(row == selected)
       line:Show()

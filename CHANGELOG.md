@@ -421,6 +421,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Addon: the Characters list and detail name a character's class the way the game does ("Paladin"), also for rows saved by an older addon that kept only the class token ("PALADIN").
 - Addon: the Profit button that opens Everloot's list beside the profession window sits next to the window's close button, above the title art that was hiding it.
 - Addon: the profession cooldown tracker shown with the "Show tracker" button no longer opens behind the Everloot window; it comes up above the window and can be dragged from there.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.

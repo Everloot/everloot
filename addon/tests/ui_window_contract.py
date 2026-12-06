@@ -274,6 +274,14 @@ assert(r.rows[3].name.text == 'Realm not recorded' and r.rows[4].name.text == 'U
 assert(not rawget(r.rows[3], 'characterKey') and r.rows[4].characterKey == 'unknown')
 r.rows[4].scripts.OnClick(r.rows[4])
 assert(U.view == 'characters' and f.characters.detail.name.text == 'Unknown Dawn')
+-- A row saved before the class name was stored shows its token as a name, never upper-case; no class, no separator.
+for _, line in ipairs(f.characters.rows) do
+  if line.shown and line.name.text == 'Alt' then assert(line.meta.text == 'Lv 12  ·  Rogue', 'class token title-cased: ' .. line.meta.text) end
+  if line.shown and line.name.text == 'Unknown Dawn' then assert(line.meta.text == 'Lv 6', 'no class, no separator: ' .. line.meta.text) end
+end
+U.OpenCharacter('aaaa0001')
+local identity = f.characters.detail.identity.text
+assert(identity:find('Rogue', 1, true) and not identity:find('ROGUE', 1, true), 'the detail line uses the same name: ' .. identity)
 assert(U.Open('home'))
 EverlootDB.roster.unknown = nil
 EverlootDB.roster.bbbb0002 = mage
