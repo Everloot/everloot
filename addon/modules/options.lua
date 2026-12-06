@@ -87,6 +87,8 @@ end
 -- What the item tooltip shows (prices.lua reads them through E.TooltipShows on every hover). They record nothing.
 O.ROWS[#O.ROWS + 1] = { key = "tooltipMarket", group = "tooltips", field = true, live = true, label = "Prices",
   text = "Community market value, min buyout and historical price, your own last scan and the vendor price. Records nothing; applies at once." }
+O.ROWS[#O.ROWS + 1] = { key = "tooltipVendor", group = "tooltips", field = true, live = true, label = "Vendor price in tooltips",
+  text = "What a vendor pays for one unit, in every item tooltip. Hold Shift over a stack for what the whole stack is worth at a vendor and at the auction house. Records nothing; applies at once." }
 O.ROWS[#O.ROWS + 1] = { key = "tooltipHistory", group = "tooltips", field = true, live = true, label = "Your sale and purchase history",
   text = "Your last sale, average sale and units sold, and what you paid where your gold ledger knows it, over the ledger's last 90 days, from your characters on this realm. Read from this file. Records nothing; applies at once." }
 O.ROWS[#O.ROWS + 1] = { key = "tooltipPaidNow", group = "tooltips", field = true, live = true, label = "Paid against lowest now",
@@ -379,6 +381,7 @@ local function tooltipExample()
     lines[#lines + 1] = "Market value · 2g 40s · Horde · 1 day old"
     if mode ~= "compact" then lines[#lines + 1] = "Minimum buyout · 2g 15s" end
   end
+  if EverlootDB.tooltipVendor ~= false then lines[#lines + 1] = "Vendor pays · 12s · Shift for the stack" end
   if mode ~= "compact" then
     if EverlootDB.tooltipHistory ~= false then lines[#lines + 1] = "Last sale · 2g 25s" end
     if EverlootDB.tooltipPaidNow ~= false then lines[#lines + 1] = "You paid 1g 90s · lowest now 2g 15s (scan)" end
@@ -805,7 +808,7 @@ O.SETUP = {
   everything = {
     toggles = { openworld = true, professions = true, mapbounds = true, auctions = true, window = true,
       gold = true, roster = true, guild = true },
-    fields = { scanPrompt = true, deals = true, sellCheck = true, sellPrice = true, merchantSell = true, minimapButton = true, tooltip = "full", tooltipMarket = true, tooltipHistory = true, tooltipPaidNow = true, tooltipSources = true, tooltipDisenchant = true },
+    fields = { scanPrompt = true, deals = true, sellCheck = true, sellPrice = true, merchantSell = true, minimapButton = true, tooltip = "full", tooltipMarket = true, tooltipVendor = true, tooltipHistory = true, tooltipPaidNow = true, tooltipSources = true, tooltipDisenchant = true },
   },
   collect = {
     toggles = { openworld = true, professions = true, mapbounds = true, auctions = true, window = false, buttons = false,
