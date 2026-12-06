@@ -290,7 +290,7 @@ local short = U.MoneyShort
 local function frames()
   local list = {}
   for _, f in ipairs(created) do
-    if f.parent == ProfessionsFrame and f.template == 'BackdropTemplate' then list[#list + 1] = f end
+    if f.parent == ProfessionsFrame and rawget(f, 'everloot') then list[#list + 1] = f end
   end
   return list
 end
@@ -334,6 +334,17 @@ assert(EverlootDB.nativeProfitListOpen and p.height < 200 and not p.sort.shown, 
 p.options.scripts.OnClick()
 assert(p.sort.shown and p.height < 240, 'options can be opened inline')
 p.options.scripts.OnClick()
+-- The list is drawn as one of the window's own inset panels, above the close button's level, with gold text
+-- controls, Blizzard's page arrows and a "1-8 of N" footer; a long name gives way to the price, never the reverse.
+assert(p.template == 'InsetFrameTemplate' and notice.template == 'InsetFrameTemplate', 'the list and notice use the window inset art: ' .. tostring(p.template))
+assert(p.level == 511, 'the list sits above the close button level: ' .. tostring(p.level))
+assert(p.width >= 300, 'readable width: ' .. tostring(p.width))
+assert(p.options.label and p.options.label.text == 'Options' and rawget(p.options, 'template') == nil, 'Options is a text control')
+assert(p.up.template == 'UIPanelScrollUpButtonTemplate' and p.down.template == 'UIPanelScrollDownButtonTemplate', 'page arrows')
+assert(p.pageText.text == '1-4 of 4', 'the footer counts the page: ' .. tostring(p.pageText.text))
+local wideRow = rowOf(p, 7751)
+assert(wideRow.name.width + wideRow.tag.width <= wideRow.width and wideRow.name.width >= 150,
+  'the name column fills what the price leaves: ' .. tostring(wideRow.name.width) .. ' + ' .. tostring(wideRow.tag.width))
 
 -- Profit order; the favourite copy once; a recipe in a collapsed category still listed; unknown profit last.
 assert(listed(p) == '7751,7752,17187,9001', listed(p))

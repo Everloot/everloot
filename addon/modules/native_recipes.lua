@@ -16,7 +16,7 @@ if not (C and U) then return end
 local N = {}
 E.NativeRecipes = N
 
-local WIDTH, ROWS, ROW_H = 250, 8, 18
+local WIDTH, ROWS, ROW_H = 300, 8, 18
 local TOP, OPTIONS_HEIGHT, FOOTER = 48, 44, 30
 local GAP = 8
 local TAG_W = 96              -- Blizzard's 304 px row reserves no room for an addon: one short line, right-aligned
@@ -350,6 +350,8 @@ local function drawPanel()
   panel.empty:SetText(#infos == 0 and "No recipes listed in the profession window."
     or "No recipe shows an estimated profit at these prices.")
   if #rows == 0 then panel.empty:Show() else panel.empty:Hide() end
+  local last = math.min(state.offset + ROWS, #rows)
+  panel.pageText:SetText(#rows > 0 and string.format("%d-%d of %d", state.offset + 1, last, #rows) or "")
   if state.offset > 0 then panel.up:Show() else panel.up:Hide() end
   if state.offset + ROWS < #rows then panel.down:Show() else panel.down:Hide() end
   panel:Show()
@@ -470,6 +472,52 @@ local function small(parent, template)
   return s
 end
 
+-- A header control drawn as gold text, the way the window's own headers read, not a raised red button.
+local function textButton(parent, label, onClick)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(56, 16)
+  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  b.label:SetPoint("RIGHT", 0, 0)
+  b.label:SetText(label)
+  b:SetScript("OnClick", function(self, mouseButton) onClick(self, mouseButton); drawPanel() end)
+  b:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 1, 1) end)
+  b:SetScript("OnLeave", function(self) self.label:SetTextColor(1, 0.82, 0) end)
+  return b
+end
+
+-- The page arrows Blizzard's own scroll frames use; a client without the templates gets plain arrows.
+local function arrow(parent, up, onClick)
+  local ok, b = pcall(CreateFrame, "Button", nil, parent, up and "UIPanelScrollUpButtonTemplate" or "UIPanelScrollDownButtonTemplate")
+  if not ok or not b then
+    b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetText(up and "<" or ">")
+  end
+  b:SetSize(18, 18)
+  b:SetScript("OnClick", function(self, mouseButton) onClick(self, mouseButton); drawPanel() end)
+  return b
+end
+
+-- Blizzard's own inset panel, the one the window's recipe list sits in: the marble background and the
+-- InsetFrameTemplate nine-slice border (Forever's SharedUIPanelTemplates.xml). A client without that template
+-- gets a backdrop in the same spirit. Drawn above the window's fixed-level art and pages, like its close button,
+-- so it stays visible wherever it is docked or dragged.
+local function inset(width, height)
+  local ok, f = pcall(CreateFrame, "Frame", nil, ProfessionsFrame, "InsetFrameTemplate")
+  if not ok or type(f) ~= "table" then
+    f = CreateFrame("Frame", nil, ProfessionsFrame, "BackdropTemplate")
+    if f.SetBackdrop then
+      f:SetBackdrop({ bgFile = "Interface\\FrameGeneral\\UI-Background-Marble", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 256, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    end
+  end
+  f:SetSize(width, height)
+  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  local close = ProfessionsFrame.CloseButton
+  local level = type(close) == "table" and close.GetFrameLevel and tonumber(close:GetFrameLevel())
+  if level then f:SetFrameLevel(level + 1) end
+  return f
+end
+
 local function tooltipAnchor(frame)
   local right = frame:GetRight()
   if right and right * scaleOf(frame) + 280 * scaleOf(UIParent) > UIParent:GetWidth() * scaleOf(UIParent) then
@@ -496,11 +544,9 @@ end
 local function hideTip(owner) if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end
 
 local function createPanel()
-  local f = CreateFrame("Frame", nil, ProfessionsFrame, "BackdropTemplate")
-  f:SetSize(WIDTH, TOP + ROWS * ROW_H + FOOTER)
-  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  local f = inset(WIDTH, TOP + ROWS * ROW_H + FOOTER)
+  f.everloot = "list"
   if f.SetMovable then f:SetMovable(true) end
-  if U.Backdrop then U.Backdrop(f) end
   if f.EnableMouseWheel then f:EnableMouseWheel(true) end
   f:SetScript("OnMouseWheel", function(_, delta)
     state.offset = math.max(0, state.offset - delta * ROWS)
@@ -546,8 +592,8 @@ local function createPanel()
     GameTooltip:Show()
   end)
   f.help:SetScript("OnLeave", hideTip)
-  f.options = button(f, 58, "Options", function() state.optionsOpen = not state.optionsOpen end)
-  f.options:SetPoint("TOPRIGHT", -6, -6)
+  f.options = textButton(f, "Options", function() state.optionsOpen = not state.optionsOpen end)
+  f.options:SetPoint("TOPRIGHT", -10, -9)
   f.sort = button(f, 76, "Sort: profit", function()
     state.sort = state.sort == "name" and "profit" or "name"; state.offset = 0; state.message = nil
   end)
@@ -579,21 +625,32 @@ local function createPanel()
     if E.Options and E.Options.SetNativeCrafting then E.Options.SetNativeCrafting(false) end
   end)
   f.off:SetPoint("TOPLEFT", 164, -50)
+  -- The scan line, muted under the title.
   f.prices = small(f)
   f.prices:SetPoint("TOPLEFT", 10, -76)
   f.prices:SetWidth(WIDTH - 20)
+  f.prices:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
   f.rows = {}
   for i = 1, ROWS do
     local line = CreateFrame("Button", nil, f)
     line:SetPoint("TOPLEFT", 6, -TOP - (i - 1) * ROW_H)
     line:SetSize(WIDTH - 12, ROW_H)
+    -- The same selection and hover art as the window's own recipe rows (Blizzard_ProfessionsRecipeList.xml);
+    -- a client without those atlases gets a plain tint.
     line.selection = line:CreateTexture(nil, "BACKGROUND")
     line.selection:SetAllPoints()
-    line.selection:SetColorTexture(1, 0.82, 0, 0.15)
+    if not pcall(line.selection.SetAtlas, line.selection, "Professions_Recipe_Active") then
+      line.selection:SetColorTexture(1, 0.82, 0, 0.15)
+    end
     line.selection:Hide()
+    if not pcall(line.SetHighlightAtlas, line, "Professions_Recipe_Hover") and line.SetHighlightTexture then
+      pcall(line.SetHighlightTexture, line, "Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    end
+    -- The name takes every pixel the price leaves; it is cut with "..." only when it still does not fit.
     line.name = small(line)
     line.name:SetPoint("LEFT", 4, 0)
     line.name:SetWidth(WIDTH - 12 - 100)
+    if line.name.SetMaxLines then line.name:SetMaxLines(1) end
     line.tag = small(line)
     line.tag:SetPoint("RIGHT", -4, 0)
     line.tag:SetWidth(94)
@@ -609,21 +666,25 @@ local function createPanel()
   if f.empty.SetWordWrap then f.empty:SetWordWrap(true) end
   f.status = small(f)
   f.status:SetPoint("BOTTOMLEFT", 10, 10)
-  f.status:SetWidth(WIDTH - 20 - 70)
+  f.status:SetWidth(WIDTH - 20 - 110)
   if f.status.SetWordWrap then f.status:SetWordWrap(true) end
-  f.up = button(f, 32, "Up", function() state.offset = math.max(0, state.offset - ROWS) end)
-  f.up:SetPoint("BOTTOMRIGHT", -42, 6)
-  f.down = button(f, 34, "Dn", function() state.offset = state.offset + ROWS end)
+  -- The footer: "1-8 of N" between two page arrows.
+  f.pageText = small(f)
+  f.pageText:SetPoint("BOTTOMRIGHT", -50, 12)
+  f.pageText:SetWidth(60)
+  f.pageText:SetJustifyH("RIGHT")
+  f.pageText:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+  f.up = arrow(f, true, function() state.offset = math.max(0, state.offset - ROWS) end)
+  f.up:SetPoint("BOTTOMRIGHT", -26, 6)
+  f.down = arrow(f, false, function() state.offset = state.offset + ROWS end)
   f.down:SetPoint("BOTTOMRIGHT", -6, 6)
   f:Hide()
   return f
 end
 
 local function createNotice()
-  local f = CreateFrame("Frame", nil, ProfessionsFrame, "BackdropTemplate")
-  f:SetSize(WIDTH, 66)
-  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
-  if U.Backdrop then U.Backdrop(f) end
+  local f = inset(WIDTH, 66)
+  f.everloot = "notice"
   f.text = small(f)
   f.text:SetPoint("TOPLEFT", 10, -9)
   f.text:SetWidth(WIDTH - 20)
