@@ -61,6 +61,10 @@
           "label": "Everloot tab"
         },
         {
+          "slug": "prices-from-your-searches",
+          "label": "Prices from your searches"
+        },
+        {
           "slug": "first-visit-auction-introduction",
           "label": "First-visit auction introduction"
         },

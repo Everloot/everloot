@@ -247,7 +247,12 @@ local function showDetails(panel)
         GameTooltip:AddLine("AH price: " .. U.Money(row.value) .. " each (" .. source .. ")", 0.8, 0.8, 0.8, true)
       end
     end
-    if listing then
+    if listing and listing[6] then
+      -- Seen in a search since the scan (auction_seen.lua): the newest fact for this item, with its own age.
+      local age = E.AuctionSeen and E.AuctionSeen.Age(listing) or "seen"
+      GameTooltip:AddLine("Your search (" .. age .. "): " .. (listing[3] == 0 and "none listed"
+        or (E.ListedCount(listing[3]) .. " listed · lowest ask " .. U.Money(listing[4]))), 1, 1, 1, true)
+    elseif listing then
       local scanAge = row.scanInfo and row.scanInfo:match(": (.*)$")
       GameTooltip:AddLine("Your scan: " .. E.ListedCount(listing[3]) .. " listed · lowest ask "
         .. U.Money(listing[4]) .. (scanAge and (" (" .. scanAge .. ")") or ""), 1, 1, 1, true)
