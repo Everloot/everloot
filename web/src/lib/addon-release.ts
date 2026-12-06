@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.37 awaits an in-game check of its exact archive.
+// Release 0.3.38 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.37",
-  text: "This release adds a Deals page to the Everloot auction tab, listing items in your latest scan well under this house's market value, and an item tooltip line comparing what you paid at the auction house with the lowest buyout now. The Guilds tab says when its list was updated and shows Blizzard's member counts where officers published none, the Characters tab keeps professions after a logout, and loot from dungeon and raid bosses is tied to the encounter.",
+  version: "0.3.38",
+  text: "This release adds Target Range, a yard badge by your player frame and a green or red dot by the selected enemy that follows the attacks you actually use, and an Attunements page that tracks each character's Onyxia's Lair and Wailing Caverns steps from its quests and bags. The profession window's profit list opens from an Everloot tab beside the profession tabs and docks in the window's own style, the cooldown tracker has a titled panel with recipe icons and a /everloot tracker command, the Characters tab draws professions as cards, and the vendor helpers from 0.3.37's review ship: a suggested Sell price when nothing is listed, a Vendor these page and a merchant sell button.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;

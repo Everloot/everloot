@@ -7,9 +7,10 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.37 Alpha. The Everloot auction tab adds a Deals page, item tooltips compare what you paid
-with the lowest buyout now, and the Guilds tab says when its list was updated. Live WoW: Forever
-verification of the exact release archive is pending.
+**Status:** 0.3.38 Alpha. Target Range shows a yard badge and a green or red dot by the selected enemy, an
+Attunements page tracks Onyxia's Lair and Wailing Caverns, the profession window's profit list docks in the
+window's own style, and the cooldown tracker has a titled panel. Live WoW: Forever verification of the exact
+release archive is pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
