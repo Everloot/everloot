@@ -80,6 +80,9 @@ assert(p.mode == 'list' and p.cooldowns == nil, 'there is no duplicate page')
 p.cooldownNav.scripts.OnClick()
 assert(tracker.panel.shown and EverlootDB.professionTrackerShown == true, 'toggle reopens the tracker')
 assert(p.cooldownNav.text == 'Hide tracker', 'the label follows the tracker back')
+-- The button lives inside the Everloot window (strata HIGH): the panel it shows must not open behind that window.
+assert(tracker.panel.strata == 'HIGH', 'the tracker shares the window strata: ' .. tostring(tracker.panel.strata))
+assert(tracker.panel.level and tracker.panel.level > U.frame:GetFrameLevel(), 'shown from the button, the tracker sits above the window')
 U.frame:Hide()
 assert(tracker.panel.shown, 'closing the main window leaves the tracker visible')
 tracker.panel.GetRight = function() return 1800 end

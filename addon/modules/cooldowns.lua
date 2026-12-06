@@ -301,7 +301,15 @@ end
 
 function C.ToggleTracker()
   if not C.tracker or not E:IsEnabled("roster") then return end
-  EverlootDB.professionTrackerShown = not C.tracker.panel:IsShown()
+  local show = not C.tracker.panel:IsShown()
+  EverlootDB.professionTrackerShown = show
+  if show then
+    -- Shown from the button inside the Everloot window, which shares the HIGH strata: lift the panel above the
+    -- window, or it opens behind the very window the button is in and looks like nothing happened.
+    local window = E.Window and E.Window.frame
+    local level = window and window.GetFrameLevel and tonumber(window:GetFrameLevel())
+    if level then C.tracker.panel:SetFrameLevel(level + 5) else C.tracker.panel:Raise() end
+  end
   refreshTracker()
 end
 
@@ -350,6 +358,8 @@ local function buildTracker(U)
   panel:SetWidth(WIDTH)
   panel:SetClampedToScreen(true)
   panel:SetMovable(true)
+  -- The same strata as the Everloot window, so a shown tracker can be raised above it (ToggleTracker).
+  panel:SetFrameStrata("HIGH")
   U.Surface(panel)
   local pos = EverlootDB.professionTrackerPosition
   local map = MinimapCluster or Minimap

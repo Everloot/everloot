@@ -59,6 +59,11 @@ function Frame.GetStringHeight(self) return 12 * math.max(1, math.ceil(#(rawget(
 function Frame.GetVerticalScroll(self) return rawget(self, 'offset') or 0 end
 function Frame.SetVerticalScroll(self, v) self.offset = v end
 function Frame.SetParent(self, parent) self.parentSet = parent end
+function Frame.SetFrameStrata(self, strata) self.strata = strata end
+function Frame.GetFrameStrata(self) return rawget(self, 'strata') or 'MEDIUM' end
+function Frame.SetFrameLevel(self, level) self.level = level end
+function Frame.GetFrameLevel(self) return rawget(self, 'level') or 1 end
+function Frame.Raise(self) self.raised = true end
 
 function Frame.Show(self) self.shown = true end
 function Frame.Hide(self) self.shown = false end
