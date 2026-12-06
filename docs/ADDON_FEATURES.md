@@ -33,6 +33,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Gold per hour | `/everloot gph start`, `pause`, `stop`, `reset`, `show`, `hide`, `cut on`, `cut off`, `history`; window tab Gold, Session | `gph.lua` | 0.3.4 | for community data (item values) | Gold & farming |
 | Lifetime gold statistics | Recorded with switch "Your gold" | `wealth.lua` | 0.3.30 | yes (private sync is the only way it leaves) | Gold & farming |
 | Everloot tab | Auction house, Everloot tab (on the next row when the tab row is full); `/everloot scan`; `/everloot auctions on`, `off`; switch "Auction scans" | `auctiontab.lua`, `auctions.lua` | 0.3.6 | no | Auction house |
+| Prices from your searches | Auction house, any complete search in the Buy tab; rides the switch "Auction scans" | `auction_seen.lua`, `prices.lua` | 0.3.39 | no (local only, never uploaded) | Auction house |
 | First-visit auction introduction | `/everloot scanprompt on`, `off`; switch "First-visit auction introduction" | `auctiontab.lua` | 0.3.4 | no | Auction house |
 | Market treemap | Everloot tab, Market | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | My Auctions | Everloot tab, My Auctions | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |

@@ -527,15 +527,25 @@ end
 function U.CraftScanInfo(context)
   local own = context.own
   if not own then return nil end
-  local age = time() - own.at
-  return "Your " .. tostring(context.house) .. " scan: " .. (age < 60 and "just now"
-    or (age < 3600 and (math.floor(age / 60) .. " min ago") or (math.floor(age / 3600) .. " h ago")))
+  local function ago(seconds)
+    return seconds < 60 and "just now" or (seconds < 3600 and (math.floor(seconds / 60) .. " min ago")
+      or (math.floor(seconds / 3600) .. " h ago"))
+  end
+  local seen = own.seen
+  -- Search results seen since the scan (auction_seen.lua), or on their own when there is no scan yet.
+  if own.seenOnly then
+    return "Your " .. tostring(context.house) .. " searches: " .. (seen and seen.count or 0) .. " items seen, newest " .. ago(time() - own.at)
+  end
+  local line = "Your " .. tostring(context.house) .. " scan: " .. ago(time() - (own.scanAt or own.at))
+  if seen and seen.since > 0 then line = line .. ", " .. seen.since .. (seen.since == 1 and " item" or " items") .. " seen since" end
+  return line
 end
 
 --- Where a recipe's item value comes from, said with its scope and date: "Item value: 4s each (your Alliance scan)".
 function U.CraftValueLine(row, context)
   if not row.value then return "Item value: no price" .. U.CraftMissingNote(row.priceSource, row.missing) end
-  local source = U.CraftExternalLabel(row.source) or (row.source == "scan" and ("your " .. tostring(context.house) .. " scan"))
+  local seenAge = row.source == "scan" and row.listing and E.AuctionSeen and E.AuctionSeen.Age(row.listing)
+  local source = U.CraftExternalLabel(row.source) or seenAge or (row.source == "scan" and ("your " .. tostring(context.house) .. " scan"))
     or ((row.observed and E.ShortDay(row.observed)) and ("community " .. E.ShortDay(row.observed)) or "community")
   if row.fallback then source = U.CraftFallbackNote(row.priceSource, row.fallback) .. ": " .. source end
   return "Item value: " .. U.Money(row.value) .. " each (" .. source .. ")" .. (row.oldQuote and ", old prices" or "")

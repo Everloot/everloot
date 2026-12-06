@@ -118,9 +118,14 @@ function S.Quote(name, itemId, realm, house)
     local context = C.Context(realm, house, { scan = true, source = "everloot" })
     local unit, source, observed = context:Market(itemId)
     if not unit then return nil, "no price" end
-    if source == "scan" then observed = context.own and context.own.at end
-    return { unit = unit, source = source, observed = observed, scope = { realm = realm, house = house },
-      label = source == "scan" and "your scan" or "community" }
+    local label = source == "scan" and "your scan" or "community"
+    if source == "scan" then
+      local listing = context.own and context.own.items[itemId]
+      -- A row seen in a search since the scan (auction_seen.lua) carries its own time in its sixth slot.
+      observed = listing and listing[6] or (context.own and (context.own.scanAt or context.own.at))
+      if listing and listing[6] and E.AuctionSeen then label = E.AuctionSeen.Age(listing) or label end
+    end
+    return { unit = unit, source = source, observed = observed, scope = { realm = realm, house = house }, label = label }
   end
   local ok, why = S.Available(name)
   if not ok then return nil, why end
