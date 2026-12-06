@@ -42,7 +42,16 @@ assert(S.Attach())
 setSell(frame, 2589, 2500, 20, 400)
 local panel = P.panels[frame]
 assert(panel.button.shown and not panel.editor.shown, "presets are available beside Sell")
+-- The window says what it is for, sits beside the Sell form rather than over the fields it fills, names the button
+-- by what it does, and says that posting stays the player's press.
+assert(panel.purpose.text == "Save how you post this item, then fill the Sell form with one click.", "purpose line: " .. tostring(panel.purpose.text))
+assert(panel.editor.point[1] == "TOPLEFT" and panel.editor.point[2] == frame and panel.editor.point[3] == "TOPRIGHT",
+  "the window docks to the right of the Sell form, clear of the item slot and price fields")
+assert(panel.apply.text == "Fill the Sell form", "the button says what it does: " .. tostring(panel.apply.text))
+assert(panel.hint.text == "You still press Create Auction.", "and the hint says what it does not do")
 click(panel.button)
+assert(panel.status.text:find("No presets for", 1, true) and panel.status.text:find("then Save", 1, true),
+  "an item without presets says so: " .. tostring(panel.status.text))
 entry(panel, "Small stack", 20, 2500)
 click(panel.new)
 entry(panel, "Bulk stack", 100, 2800)
@@ -64,7 +73,7 @@ assert(panel.name:GetText() == "Edited" and panel.quantity:GetText() == "22", "d
 
 -- A reopened Sell frame starts with the saved data. Changing the house closes an old preview.
 click(panel.button); click(panel.button)
-assert(panel.name:GetText() == "Edited" and panel.price:GetText() == "2600")
+assert(panel.name:GetText() == "Edited" and panel.price:GetText() == "26s", "the price shows in coins: " .. tostring(panel.price:GetText()))
 house = "Neutral"
 frame:UpdatePostState()
 assert(not panel.editor.shown, "the previous house's preview closes")
@@ -91,6 +100,25 @@ setSell(frame, 4306, 1900, 1, 20)
 assert(not panel.editor.shown)
 click(panel.button)
 assert(panel.name:GetText() == "", "another item has its own presets")
+-- Coins typed as coins, a name made from the values when none is typed, and the arrows naming the preset.
+panel.quantity:SetText("1")
+panel.price:SetText("14s 65c")
+click(panel.save)
+assert(EverlootDB.sellPresets['4306'][1].unit == 1465, "14s 65c is 1465 copper")
+assert(panel.price:GetText() == "14s 65c", "and shows back as coins: " .. tostring(panel.price:GetText()))
+local expected = "1 at 14s 65c, " .. panel.duration.text:lower()
+assert(panel.name:GetText() == expected, "a default name from the values: " .. tostring(panel.name:GetText()))
+assert(panel.position.text == expected .. " (1 of 1)", "the arrows name the preset: " .. tostring(panel.position.text))
+panel.price:SetText("1g 2s")
+click(panel.save)
+assert(EverlootDB.sellPresets['4306'][1].unit == 10200 and panel.price:GetText() == "1g 2s", "gold and silver parse too")
+panel.price:SetText("1465c")
+click(panel.save)
+assert(EverlootDB.sellPresets['4306'][1].unit == 1465, "a copper suffix parses")
+panel.price:SetText("1465")
+click(panel.save)
+assert(EverlootDB.sellPresets['4306'][1].unit == 1465, "a bare number is still copper")
+click(panel.delete); click(panel.delete)
 
 -- Blizzard's non-commodity item keys distinguish different suffixes of the same base item.
 local gear = sellFrame()
@@ -129,7 +157,7 @@ assert(Everloot.SellCheck.Attach())
 setSell(frame, 2589, 100, 1, 0)
 local panel = Everloot.SellPresets.panels[frame]
 panel.button.scripts.OnClick()
-assert(panel.name:GetText() == "Edited" and panel.price:GetText() == "2600", "saved presets survive an addon reload")
+assert(panel.name:GetText() == "Edited" and panel.price:GetText() == "26s", "saved presets survive an addon reload")
 """)
 
 
