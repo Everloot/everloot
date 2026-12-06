@@ -365,6 +365,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Addon: the Everloot profit list beside the profession window is drawn as one of the window's own inset panels, with the recipe rows' selection and hover art, gold text for Options, the window's page arrows and a 1-8 of N footer; recipe names take the whole width the price leaves before they are cut short.
 - Addon: the profession window gets an Everloot tab under its own profession tabs, in the same tab art with the crest in it, that opens and closes the profit list (right-click resets the list's place); the Profit button in the header stays only on a client whose window has no tab column.
 - Addon: `/everloot tracker` shows or hides the profession cooldown tracker panel (`on` and `off` set it), for players who do not find its control in the window.
+- Addon: the cooldown tracker's control is a labelled Cooldown tracker line above the profession cards on the window's Professions page, with a Show or Hide button, instead of a small button in the crowded row at the bottom.
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
 - Site: Chat presents Everloot Free as one mode, connects personal AI providers without leaving the conversation, and answers Master Cooking from the professions catalog.
 - Site: Onyxia's Lair leads with its Drakefire Amulet requirement and faction quest routes, with the same guide available in Chat and search.

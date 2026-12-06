@@ -51,7 +51,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Profession ranks and trainers | Window tab Professions | `view_professions.lua`, `professions.lua`; switch "Recipes and trainers" | 0.3.22 | no | Professions & leveling |
 | Leveling route | Window tab Professions, Leveling | `view_profession_leveling.lua`, `profession_leveling.lua`, `profession_leveling_data.lua` | 0.3.35 | no | Professions & leveling |
 | Gathering spots | Window tab Professions, Gathering | `view_professions.lua` | 0.3.35 | no | Professions & leveling |
-| Cooldown tracker | Below the minimap; Tracker button on the window's Professions tab | `cooldowns.lua`, `recipe_cooldown_data.lua` | 0.3.34 | no | Professions & leveling |
+| Cooldown tracker | Below the minimap; the Cooldown tracker line at the top of the window's Professions page, or `/everloot tracker` | `cooldowns.lua`, `recipe_cooldown_data.lua` | 0.3.34 | no | Professions & leveling |
 | Item tooltips | Hover an item; switches "Prices", "Your sale and purchase history", "Paid against lowest now", "Item sources", "Detail" | `prices.lua`, `drops.lua`, `ledger.lua` | 0.3.0 | for community data | Item tooltips & disenchanting |
 | Disenchant estimate | Item tooltip; switch "Disenchant estimate" | `disenchant.lua`, `disenchant_data.lua` | 0.3.25 | for community data | Item tooltips & disenchanting |
 | /everloot where | `/everloot where <item link, item id or NPC name>` | `core.lua` | 0.3.23 | no | Item tooltips & disenchanting |

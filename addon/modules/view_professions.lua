@@ -43,9 +43,12 @@ local TO_LIST, TO_CRAFTING = "Professions", "Crafting costs"
 local SCREENS = { list = TO_LIST, crafting = TO_CRAFTING }
 local GO = { list = { nil, "crafting" }, crafting = { "list" },
   leveling = { "list", "crafting" }, gather = { "list", "crafting" } }
-local NAV_W, COOLDOWN_NAV_W = 112, 84
--- The cooldown tracker button names what a click does, so a shown tracker is never hidden by surprise.
-local SHOW_TRACKER, HIDE_TRACKER = "Show tracker", "Hide tracker"
+local NAV_W = 112
+-- The cooldown tracker control sits above the profession cards, labelled, so it is found where cooldowns are looked
+-- for; its button names what a click does, so a shown tracker is never hidden by surprise. Its row is as thin as
+-- the slack under five cards allows, so the other characters' line still fits.
+local TRACKER_H = 12
+local SHOW_TRACKER, HIDE_TRACKER = "Show", "Hide"
 
 -- The training panel shows one profession at a time.
 local TRAIN_ROWS, TRAIN_HEAD, SECTION_HEAD, ROW_H = 5, 20, 26, 16
@@ -1053,7 +1056,8 @@ function refresh(f)
   if go[1] then p.nav:SetText(SCREENS[go[1]]); p.nav:Show() else p.nav:Hide() end
   if go[2] then p.toggle:SetText(SCREENS[go[2]]); p.toggle:Show() else p.toggle:Hide() end
   local tracker = E.Cooldowns and E.Cooldowns.tracker
-  p.cooldownNav:SetText(tracker and tracker.panel:IsShown() and HIDE_TRACKER or SHOW_TRACKER)
+  p.trackerButton:SetText(tracker and tracker.panel:IsShown() and HIDE_TRACKER or SHOW_TRACKER)
+  p.trackerRow:Hide()
   if p.mode ~= "list" then p.trainingName = nil end
   for _, block in ipairs(p.blocks) do block:Hide() end
   p.empty:Hide(); p.others:Hide()
@@ -1083,11 +1087,12 @@ function refresh(f)
     refreshCrafting(p.craft)
     return
   end
+  p.trackerRow:Show()
   local list = U.Professions()
   local empty = list == nil and NO_BOOK or (#list == 0 and NONE_LEARNED) or nil
   if empty then p.empty:SetText(empty); p.empty:Show() end
   local names = trainerNames()
-  local y, focused, cardTop = 0, nil, nil
+  local y, focused, cardTop = TRACKER_H, nil, nil
   for i, block in ipairs(p.blocks) do
     local prof = list and list[i]
     if prof then
@@ -1098,7 +1103,7 @@ function refresh(f)
       block:Show()
     end
   end
-  drawOthers(p, empty and 32 or y + 4)
+  drawOthers(p, empty and (TRACKER_H + 32) or y + 4)
   if focused then showTraining(p.trainers, focused, names, cardTop) end
 end
 
@@ -1472,6 +1477,22 @@ end
 local function build(f, parent)
   local p = { blocks = {} }
   f.professions = p
+  -- The cooldown tracker control: a labelled line above the profession cards, on the list screen only.
+  p.trackerRow = CreateFrame("Frame", nil, parent)
+  p.trackerRow:SetPoint("TOPLEFT", 0, 0)
+  p.trackerRow:SetSize(W, TRACKER_H)
+  p.trackerLabel = text(p.trackerRow, 12, nil, COLORS.gold)
+  p.trackerLabel:SetPoint("LEFT", 8, 0)
+  p.trackerLabel:SetText("Cooldown tracker")
+  p.trackerHint = text(p.trackerRow, 11, nil, COLORS.muted)
+  p.trackerHint:SetPoint("LEFT", p.trackerLabel, "RIGHT", 8, 0)
+  p.trackerHint:SetText("the panel under the minimap; /everloot tracker does the same")
+  p.trackerButton = U.Control(p.trackerRow, SHOW_TRACKER, 48, TRACKER_H, 11)
+  p.trackerButton:SetPoint("RIGHT", -8, 0)
+  p.trackerButton:SetScript("OnClick", function()
+    if E.Cooldowns then E.Cooldowns.ToggleTracker() end
+    redraw()
+  end)
   for i = 1, BLOCKS do
     local b = CreateFrame("Frame", nil, parent)
     b:SetPoint("TOPLEFT", 0, -(i - 1) * (BLOCK_H + GAP))
@@ -1514,7 +1535,7 @@ local function build(f, parent)
     p.blocks[i] = b
   end
   p.empty = text(parent, 12, nil, COLORS.muted)
-  p.empty:SetPoint("TOPLEFT", 8, -12)
+  p.empty:SetPoint("TOPLEFT", 8, -(TRACKER_H + 12))
   p.empty:SetWidth(W - 16)
   p.others = text(parent, 12)
   p.others:SetPoint("TOPLEFT", 8, -8)
@@ -1530,7 +1551,7 @@ local function build(f, parent)
   p.footer = text(parent, 12, nil, COLORS.muted)
   -- At the bottom of the view, under every screen.
   p.footer:SetPoint("BOTTOMLEFT", 8, 8)
-  p.footer:SetWidth(W - 2 * NAV_W - COOLDOWN_NAV_W - 20)
+  p.footer:SetWidth(W - 2 * NAV_W - 20)
   if p.footer.SetWordWrap then p.footer:SetWordWrap(false) end
   p.footer:SetText(FOOTER)
   -- Beside the footer: the other two screens, named on the buttons (GO).
@@ -1539,21 +1560,17 @@ local function build(f, parent)
   p.nav:SetPoint("BOTTOMRIGHT", -(NAV_W + 4), 2)
   p.toggle = button(parent, TO_CRAFTING, NAV_W, function() p.mode = GO[p.mode][2] end)
   p.toggle:SetPoint("BOTTOMRIGHT", 0, 2)
-  p.cooldownNav = button(parent, SHOW_TRACKER, COOLDOWN_NAV_W, function()
-    if E.Cooldowns then E.Cooldowns.ToggleTracker() end
-  end)
-  p.cooldownNav:SetPoint("BOTTOMRIGHT", -2 * (NAV_W + 4), 2)
   p.craft = buildCrafting(parent)
   p.trainers = buildTrainers(parent, function() p.trainingName = nil end)
   p.gather = buildGather(parent)
-  local gatherRight = 2 * (NAV_W + 4) + COOLDOWN_NAV_W + 4
+  local gatherRight = 2 * (NAV_W + 4)
   p.gatherButton = button(parent, "Gathering", 86, function() p.mode = "gather" end)
   p.gatherButton:SetPoint("BOTTOMRIGHT", -gatherRight - (E.ProfessionLevelingView and 90 or 0), 2)
   p.footer:SetWidth(W - gatherRight - 106)
   if E.ProfessionLevelingView then
     p.leveling = E.ProfessionLevelingView.Build(parent, redraw)
     p.levelingButton = button(parent, "Leveling", 86, function() p.mode = "leveling" end)
-    p.levelingButton:SetPoint("BOTTOMRIGHT", -2 * (NAV_W + 4) - COOLDOWN_NAV_W - 4, 2)
+    p.levelingButton:SetPoint("BOTTOMRIGHT", -gatherRight, 2)
     p.footer:SetWidth(W - gatherRight - 196)
   end
 end

@@ -72,14 +72,22 @@ tracker.summary.scripts.OnClick()
 assert(tracker.panel.height == 23 and not tracker.rows[1].shown, 'the line collapses again')
 assert(U.Open('professions'))
 local p = U.frame.professions
-assert(p.cooldownNav.text == 'Hide tracker', 'a shown tracker offers to hide: ' .. tostring(p.cooldownNav.text))
-p.cooldownNav.scripts.OnClick()
+-- The control is a labelled line above the profession cards, not one more button in the footer row.
+assert(p.cooldownNav == nil, 'no tracker button in the footer row')
+assert(p.trackerRow.shown and p.trackerLabel.text == 'Cooldown tracker', 'the control is labelled on the list screen')
+assert(p.trackerRow.point[1] == 'TOPLEFT' and p.trackerRow.point[3] == 0 and p.trackerRow.height == 12, 'it sits above the cards, thin')
+assert(p.trackerButton.text == 'Hide', 'a shown tracker offers to hide: ' .. tostring(p.trackerButton.text))
+p.trackerButton.scripts.OnClick()
 assert(not tracker.panel.shown and EverlootDB.professionTrackerShown == false, 'toggle hides the tracker')
-assert(p.cooldownNav.text == 'Show tracker', 'a hidden tracker offers to show')
+assert(p.trackerButton.text == 'Show', 'a hidden tracker offers to show')
 assert(p.mode == 'list' and p.cooldowns == nil, 'there is no duplicate page')
-p.cooldownNav.scripts.OnClick()
+p.trackerButton.scripts.OnClick()
 assert(tracker.panel.shown and EverlootDB.professionTrackerShown == true, 'toggle reopens the tracker')
-assert(p.cooldownNav.text == 'Hide tracker', 'the label follows the tracker back')
+assert(p.trackerButton.text == 'Hide', 'the label follows the tracker back')
+p.toggle.scripts.OnClick()
+assert(p.mode == 'crafting' and not p.trackerRow.shown, 'the control belongs to the list screen')
+p.nav.scripts.OnClick()
+assert(p.mode == 'list' and p.trackerRow.shown)
 -- `/everloot tracker` is the command path to the same toggle, for players who do not find the button.
 SlashCmdList.EVERLOOT('tracker off')
 assert(not tracker.panel.shown and EverlootDB.professionTrackerShown == false, '/everloot tracker off hides the panel')
@@ -101,7 +109,7 @@ for _, frame in ipairs(created) do
 end
 assert(EverlootDB.professionTrackerPosition.x == -120 and EverlootDB.professionTrackerPosition.y == -280)
 assert(tracker.panel.point[2] == UIParent, 'a manual position overrides the minimap anchor')
-assert(8 + p.footer.width <= 604 + p.cooldownNav.point[2] - p.cooldownNav.width, 'all buttons clear the footer')
+assert(8 + p.footer.width <= 604 + p.gatherButton.point[2] - p.gatherButton.width, 'all buttons clear the footer')
 
 local secret = {}
 SECRET[secret] = true

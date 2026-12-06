@@ -514,6 +514,8 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Professions** shows each profession in the profession book with its rank, the recipes recorded for it by
   difficulty colour (each count in the game's colour) and one trainer line: the first recipe a trainer you visited
   teaches at your rank ("At your rank", since whether you already trained it is not recorded) or the next rank's.
+  The **Cooldown tracker** line above the cards shows or hides the cooldown panel under the minimap (so does
+  `/everloot tracker`); the button says which it will do.
   **Ranks and trainers**, a button at its bottom, lists per profession the recipes trainers you visited teach from
   your rank up, lowest rank first, with the cost and the trainer and zone. **Crafting costs**, the other button, lists the recipes this install recorded under this
   character's profession names (recipe rows carry no character, so an alt's recipes in the same profession show too)
