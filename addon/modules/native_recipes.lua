@@ -641,7 +641,18 @@ local function attach()
         state.explicitDock = not panel:IsShown()
       end
     end)
-    toggle:SetPoint("TOPRIGHT", ProfessionsFrame, "TOPRIGHT", -36, -6)
+    -- Forever draws the frame's title art at fixed high frame levels, so a plain child at the frame's own level
+    -- is painted under it and cannot be seen or clicked. Sit beside the close button, one level above it.
+    local close = ProfessionsFrame.CloseButton
+    local closeLevel = type(close) == "table" and close.GetFrameLevel and tonumber(close:GetFrameLevel())
+    if closeLevel then
+      toggle:SetPoint("RIGHT", close, "LEFT", -4, 0)
+      toggle:SetFrameLevel(closeLevel + 1)
+    else
+      toggle:SetPoint("TOPRIGHT", ProfessionsFrame, "TOPRIGHT", -36, -6)
+      local base = ProfessionsFrame.GetFrameLevel and tonumber(ProfessionsFrame:GetFrameLevel())
+      if base then toggle:SetFrameLevel(base + 10) end
+    end
     if toggle.RegisterForClicks then toggle:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     local form = page().SchematicForm
     -- A new schematic: confirm an open request and move the list's highlight.

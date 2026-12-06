@@ -272,6 +272,9 @@ function release(f) local old = f.node; f.node = nil; for _, c in ipairs(box.rel
 openProfessions()
 ProfessionsFrame = CreateFrame('Frame')
 ProfessionsFrame.CraftingPage = { SchematicForm = form, RecipeList = { ScrollBox = box } }
+-- Forever's frame art sits at fixed high levels; the close button is the one child drawn above it.
+ProfessionsFrame.CloseButton = CreateFrame('Button', nil, ProfessionsFrame)
+ProfessionsFrame.CloseButton:SetFrameLevel(510)
 form.shown = true
 fishNode, fish2Node = node({ recipeInfo = recipesInfo[7751] }), node({ recipeInfo = recipesInfo[7752] })
 arcNode, unknownNode = node({ recipeInfo = recipesInfo[17187] }), node({ recipeInfo = recipesInfo[9001] })
@@ -321,6 +324,9 @@ for _, f in ipairs(created) do
   if f.parent == ProfessionsFrame and rawget(f, 'text') == 'Profit' then listButton = f end
 end
 assert(listButton and listButton.shown and not p.shown, 'the drawer starts closed with a visible Profit button')
+assert(listButton.point[2] == ProfessionsFrame.CloseButton and listButton.point[1] == 'RIGHT' and listButton.point[3] == 'LEFT',
+  'the Profit button sits beside the close button')
+assert(listButton.level == 511, 'and one level above it, clear of the title art that hides a plain child: ' .. tostring(listButton.level))
 function p:SetHeight(value) self.height = value end
 listButton.scripts.OnClick(listButton, 'LeftButton')
 assert(p.shown and not notice.shown and p.title.text:find('Everloot', 1, true), 'the docked list says it is Everloot')
