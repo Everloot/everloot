@@ -88,10 +88,12 @@ export default function BugReport() {
         <p className="mt-1 break-all text-fg-2">{page}</p>
         <p className="mt-2 text-xs text-muted">Query strings, URL fragments and private page addresses are left out. No logs or account details are collected.</p>
       </div>
-      <a href={`https://github.com/Everloot/everloot/issues/new?${query}`} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-5 min-h-11 w-full justify-center px-4 text-sm">Report on GitHub</a>
-      <p className="mt-2 text-xs text-fg-2">Opens in a new tab. Requires a GitHub account. Review your report there before posting; GitHub issues are public.</p>
+      <a href={`/report?${new URLSearchParams({ area: "site", page: page.startsWith("https://") ? page : "" })}`} className="btn btn-primary mt-5 min-h-11 w-full justify-center px-4 text-sm">Report it here</a>
+      <p className="mt-2 text-xs text-fg-2">A short form on this site, no account needed. It becomes a public issue the team works from; your email stays private.</p>
       <div className="mt-5 border-t border-line pt-4 text-sm text-fg-2">
-        <p>No GitHub account?</p>
+        <p>Prefer another way?</p>
+        <a href={`https://github.com/Everloot/everloot/issues/new?${query}`} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Report on GitHub</a>
+        <span className="mx-2">(needs a GitHub account)</span>
         <a href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Report in Discord</a>
         <span className="mx-2">or</span>
         <a href={`mailto:${CONTACT_EMAIL}`} className="inline-flex min-h-11 items-center text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Email us</a>

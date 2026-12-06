@@ -451,6 +451,12 @@ local function buildHome(f)
     if not ok then U.Fail(err) end
   end)
 
+  -- The footer of the character column: the same window /everloot report opens, for a player who types no commands.
+  local report = U.Control(who, "Report a problem", 134, 20)
+  report:SetPoint("BOTTOM", who, "BOTTOM", 0, 6)
+  report:SetScript("OnClick", function() if E.Report then E.Report.Open() end end)
+  f.reportButton = report
+
   -- Gold: on hand, per hour, the peak this install saw; this character's week and the account's; the gph session.
   local gold = box(home, 160, 0, 444, 104)
   f.onHand = stat(gold, 10, "INV_Misc_Coin_02", "On hand")

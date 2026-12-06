@@ -47,6 +47,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     items: [
       { label: "About", href: "/about" },
       { label: "Contact", href: "/contact" },
+      { label: "Report a problem", href: "/report" },
       { label: "Discord", href: DISCORD_INVITE, external: true },
       { label: "GitHub", href: REPO_URL, external: true },
       ...SOCIAL_PROFILES.map((profile) => ({ ...profile, external: true })),
