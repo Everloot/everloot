@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: the Everloot tab at the auction house stays with Auction scans off, for the price lookup, the shopping lists, Market, Deals and Vendor these; only scanning is held back, and the tab says how to turn it on.
 - Addon: with no profession selected, the profit list in the profession window shows every profession you know, each recipe named with its profession, from the recipes Everloot recorded.
 - Addon: the searches you make in the auction house's Buy tab refresh this house's prices for the items you looked at, on this computer only: each complete result is kept as a seen row (listings, units, lowest ask, value and when) that replaces the full scan's row for that item until a newer scan, so the profession window's tags and cost summary, the Crafting costs page, the Sell-tab check, Deals and the tooltips move as you search. Labelled "seen 12 min ago"; the profit list and the Everloot tab say how many items were seen since the scan. Never uploaded; the oldest leave first past 2,000 a house.
 - Addon: a Report a problem button on the Settings page and on the Home page (and `/everloot report`) opens a window with the addon version, client build, realm, faction, class and level, which parts loaded and the open page, in a box to copy, and the address everloot.app/report in a second box; nothing is sent from the game and no character name is included.

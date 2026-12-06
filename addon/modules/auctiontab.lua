@@ -1522,7 +1522,9 @@ end
 function T.Refresh()
   if T.panel and T.panel.status then
     local lines = T.StatusLines()
-    T.panel.status:SetText(lines[1])
+    -- With scans off the tab still works; the line beside the Scan button says so and how to turn them on.
+    T.panel.status:SetText(E:IsEnabled("auctions") and lines[1]
+      or "Auction scans are off. Turn them on in Settings, Auction scans, or with /everloot auctions on.")
     T.panel.footer:SetText(lines[2] or T.panel.workspaceNotice or "Prices from scans appear in your tooltips.")
     local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
     T.panel.shareButton:SetEnabled(E.auctionSamplePending == true or (own ~= nil and own.at >= sessionStart))
