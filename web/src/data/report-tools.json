@@ -21,6 +21,10 @@
           "label": "/everloot options"
         },
         {
+          "slug": "report-a-problem",
+          "label": "Report a problem"
+        },
+        {
           "slug": "home",
           "label": "Home"
         },
