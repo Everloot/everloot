@@ -51,7 +51,8 @@ local function readProfessions()
       local okInfo, name, icon, rank, maxRank = pcall(GetProfessionInfo, index)
       name = okInfo and E.Readable(name)
       if text(name) then
-        list[#list + 1] = { name = name, icon = whole(E.Readable(icon)), rank = whole(E.Readable(rank)), maxRank = whole(E.Readable(maxRank)) }
+        list[#list + 1] = { name = name, icon = whole(E.Readable(icon)), rank = whole(E.Readable(rank)), maxRank = whole(E.Readable(maxRank)),
+          primary = slot <= 3 }
       end
     end
   end

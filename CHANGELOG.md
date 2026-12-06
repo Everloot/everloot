@@ -358,6 +358,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Addon: a Vendor these page in the Everloot auction house tab lists the bag items this house pays less for than a vendor: those whose current market value here, after the house's cut, is no more than the vendor price, or beats it by no more than the shortest auction's deposit, with the totals both ways. Greys, soulbound items and items without a current price here are left out. It sells and posts nothing.
 
 ### Changed
+- Addon: the Characters tab draws a character's two trade professions as cards with a skill bar and its secondaries (First Aid, Cooking, Fishing) as a row of chips with the rank and the name on hover, with no empty slots, instead of a two-column list.
 - Addon: the Target Range badge counts every learned attack the game answers for ("4 of 6 attacks reach") instead of only the few it tracks for the colour, and lists them in and out of range, with their yards, when you hold Shift and hover it.
 - Addon: the Target Range dot sits on the left of the enemy's nameplate, away from the crowd-control icons the game stacks on the right; "Range dot on the nameplate" in the General settings, or `/everloot range side left|right|top`, moves it.
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
