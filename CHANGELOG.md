@@ -411,6 +411,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: wiki articles have section jumps, and dungeon and raid guides pair loading art with instance facts and an entrance map link when one location is available.
 - Site: new chats in the signed-in workspace save to the account automatically. Existing browser histories remain accessible in Chat.
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
+- Addon: Gold names collected auction mail as the source of paid sales and shows the 90-day history limit. The install guide points to the window's resize grip.
 
 ### Fixed
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.

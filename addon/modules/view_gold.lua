@@ -693,10 +693,10 @@ local function build(f, parent)
   g.pendingSales:SetPoint("TOPLEFT", 160, -6)
   g.receiptProfit = text(trading, 12, nil, COLORS.muted)
   g.receiptProfit:SetPoint("TOPLEFT", 315, -9)
-  g.receiptProfit:SetText("Profit unknown")
+  g.receiptProfit:SetText("Profit unknown (purchase costs unmatched)")
   local note = text(trading, 11, nil, COLORS.muted)
   note:SetPoint("BOTTOMLEFT", 10, 4)
-  note:SetText("Paid amounts exclude returned deposits. Purchase costs are not matched to sales yet.")
+  note:SetText("Paid sales use collected auction mail, up to 90 days. Net excludes returned deposits.")
   local salesBox
   g.sales, salesBox = list(salesPage, 0, -51, W, 275, "Auction sales",
     { { "item", 0, 164 }, { "count", 164, 34, false, true }, { "unit", 198, 64, true }, { "total", 262, 68, true },

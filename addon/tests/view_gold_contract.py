@@ -169,6 +169,12 @@ assert(g.period == 'today' and g.unrecorded.text:find('^Gold change not recorded
 -- Sales: one by one for this character, every character's grouped by item.
 click(g.tabs.sales)
 assert(shown(g.sales) == 3, 'paid, pending and unmatched rows are listed')
+local sourceNote
+for _, region in ipairs(created) do
+  local label = region.kind == 'FontString' and region:GetText()
+  if type(label) == 'string' and label:find('collected auction mail', 1, true) then sourceNote = label end
+end
+assert(sourceNote and sourceNote:find('90 days', 1, true), 'the Sales view names the receipt source and history limit')
 -- Newest first: the pending notice, the paid sale, the unmatched notice.
 assert(g.sales[1].item.text == 'Linen Cloth' and g.sales[1].status.text == 'gold pending', g.sales[1].status.text)
 assert(g.sales[1].count.text == '-' and g.sales[1].unit.text == '-' and g.sales[1].total.text == '-' and g.sales[1].deposit.text == '-' and g.sales[1].cut.text == '-', 'a pending row has no price yet')
