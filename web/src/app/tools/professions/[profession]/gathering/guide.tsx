@@ -207,14 +207,14 @@ export default async function GatheringGuide({ profession: p, searchParams = {},
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
             <Link href="#zones" className={LINK}>Browse zones</Link>
             <Link href="#trainers" className={LINK}>Find a trainer</Link>
-            {embedded && <Link href={dedicatedHref} className={LINK} prefetch={false}>Open gathering guide</Link>}
+            {embedded && <Link href={dedicatedHref} className={LINK} prefetch={false} rel={rank === null ? undefined : "nofollow"}>Open gathering guide</Link>}
           </div>
           {!fishing && <form action={`${gatheringPath}#gather-next`} method="get" className="flex flex-wrap items-end gap-3">
             {[...existingQuery].map(([key, value], index) => <input key={`${key}-${index}`} type="hidden" name={key} value={value} />)}
             <Field label="Current effective skill" name="skill" type="number" min={1} max={500} step={1} required mono
               defaultValue={rank ?? ""} aria-invalid={invalid || undefined} aria-describedby="gather-skill-note" />
             <button className="btn btn-primary" type="submit">Find zones</button>
-            {rank !== null && <Link href={`${gatheringPath}${clearQuery ? `?${clearQuery}` : ""}#gather-next`} className="btn">Clear skill</Link>}
+            {rank !== null && <Link href={`${gatheringPath}${clearQuery ? `?${clearQuery}` : ""}#gather-next`} rel={clearQuery ? "nofollow" : undefined} className="btn">Clear skill</Link>}
           </form>}
           {invalid && !fishing && <p role="alert" className="text-cell text-fg-2">Enter a whole skill rank from 1 to 500.</p>}
           <p id="gather-skill-note" className="max-w-prose text-meta text-fg-2">{fishing

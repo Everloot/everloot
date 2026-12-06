@@ -355,6 +355,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
 
 ### Changed
+- Site: a profession page shares one cached copy per skill range, class and recipe view instead of one per query string, so a crawler adding random parameters no longer costs a fresh render each time. The recipe filter, pager and plan links carry `rel="nofollow"`, and `robots.txt` keeps filtered profession URLs out of crawls.
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
 - Site: Chat presents Everloot Free as one mode, connects personal AI providers without leaving the conversation, and answers Master Cooking from the professions catalog.
 - Site: Onyxia's Lair leads with its Drakefire Amulet requirement and faction quest routes, with the same guide available in Chat and search.
