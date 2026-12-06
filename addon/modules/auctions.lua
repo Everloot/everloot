@@ -352,7 +352,7 @@ local function readRow(i)
   if unitPrice < 1 then return "skip" end
   local list = scan.byItem[itemId]
   if not list then list = {}; scan.byItem[itemId] = list end
-  list[#list + 1] = { unitPrice, count }
+  list[#list + 1] = { unitPrice, count, buyout }
   return "ok"
 end
 
@@ -437,6 +437,13 @@ local function finish()
   end
   pruneScans(s.realm)
   recordHistory(s)
+  if s.incomplete == 0 and s.house and E.Shopping and E.Shopping.RecordWatchScan then
+    local ok, added = pcall(E.Shopping.RecordWatchScan, s.realm, s.house, s.startedAt, s.byItem)
+    if ok and added and added > 0 then
+      say(string.format("Sniper: %d shopping %s at or below your cap. Open Sniper to review.",
+        added, added == 1 and "target is" or "targets are"))
+    end
+  end
   -- The names the rows carried, by realm, so the tab finds an item the client has not loaded by its name. Not a
   -- record: nothing uploads them, and a later scan adds to them.
   local names = EverlootDB.scanNames and EverlootDB.scanNames[s.realm] or {}

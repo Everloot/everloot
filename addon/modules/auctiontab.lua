@@ -1433,6 +1433,12 @@ local function showSniper()
     local quote = found and (found.min and (" · lowest " .. E.Coins(found.min)
       .. (row.match and " (at or under cap)" or " (over cap)")) or " · no buyout found") or " · press Check for a quote"
     lines[#lines + 1] = { text = name .. " · want " .. item.want .. " · max " .. E.Coins(item.max) .. quote }
+    local watch = S.ScanAlert(item)
+    if watch then
+      expires = math.min(expires, watch.at + S.WATCH_AGE)
+      lines[#lines + 1] = { text = "Your scan · " .. date("!%H:%M", watch.at) .. " UTC · " .. E.Coins(watch.price)
+        .. " per unit at or below your cap" }
+    end
     if row.book then
       expires = math.min(expires, row.book.at + 60)
       lines[#lines + 1] = { text = (row.cap and capQuoteText(item, row.cap)
@@ -1446,6 +1452,7 @@ local function showSniper()
     if row.match then lines[#lines + 1] = action("Open " .. name .. " in Buy", function() openInBuy(item) end) end
   end
   T.panel.sniperMessage = S.message
+  T.panel.sniperWatchRevision = S.watchRevision
   T.panel.sniperExpires = expires
   showWorkspace({ item = "Sniper · watched prices", lines = lines })
 end
@@ -1602,7 +1609,8 @@ function T.Refresh()
     if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
     if panel.workspaceView == "details" and panel.detailPending then T.ShowDetails(panel.detailPending) end
     if panel.workspaceView == "owned" and time() > panel.ownedExpires then showOwned() end
-    if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message or time() > panel.sniperExpires) then showSniper() end
+    if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message
+        or panel.sniperWatchRevision ~= E.Shopping.watchRevision or time() > panel.sniperExpires) then showSniper() end
   end
 end
 

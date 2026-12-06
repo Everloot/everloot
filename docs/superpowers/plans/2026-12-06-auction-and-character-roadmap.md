@@ -60,7 +60,7 @@ Files: `addon/modules/view_characters.lua`, `addon/modules/wealth.lua`, `addon/t
 Files: `addon/modules/auctionmarket.lua`, `addon/modules/auctiontab.lua`, `addon/modules/crafting_history.lua` and `addon/tests/auction_tab_contract.py`.
 
 - [x] Add a searchable, sortable table next to the Market treemap. Keep the snapshot date and missing change visible. A row opens existing item history and depth.
-- [ ] Extend saved watchlists by evaluating completed scans. Assert a partial scan cannot trigger a fresh alert and repeated completion does not duplicate it.
+- [x] Extend the active shopping list's watches with complete scans of the same house. Show the matching ask with its scan time in Sniper. Notify when a watched price first qualifies or qualifies again after a full scan puts it above the cap. Skip stale scans and incomplete reads. Verify repeated scans do not duplicate an alert.
 - [x] Show the wanted quantity covered under the saved cap and its estimated cost from complete current-house commodity results. Show it both in Sniper and in the native Buy price details. Price the cheapest available units first and exclude the player's own listings.
 - [ ] Verify a full and a partial fill in the live client, including a quote that expires while Buy stays open. Keep Blizzard's purchase confirmation. Evaluate whole-stack estimates separately for non-commodities.
 - [ ] Measure first-session coverage, browse-to-post clicks and whether a player needed another addon to finish a trial. Use the existing Blackwater comparison on the web until both in-game markets have usable timestamps and coverage.
