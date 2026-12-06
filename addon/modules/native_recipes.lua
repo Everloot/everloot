@@ -509,7 +509,8 @@ local function toggleList(mouseButton)
 end
 
 -- An eighth side tab under the window's own profession tabs, in the same tab art (common-sidetab, the atlases
--- LargeSideTabButtonTemplate uses in Forever's SharedUIPanelTemplates.xml) with the Everloot crest in it.
+-- LargeSideTabButtonTemplate uses in Forever's SharedUIPanelTemplates.xml) with a game icon in it.
+local TAB_ICON = "Interface\\Icons\\INV_Misc_Coin_01"
 local function createTab()
   local b = CreateFrame("Button", nil, ProfessionsFrame)
   b.everloot = "tab"
@@ -518,7 +519,10 @@ local function createTab()
   if not pcall(b.background.SetAtlas, b.background, "common-sidetab") then b.background:SetColorTexture(0.08, 0.06, 0.04, 0.9) end
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetPoint("CENTER", -1, 0)
-  b.icon:SetTexture(U.CREST)
+  -- One of the game's own icons, so the tab is as sharp as the profession tabs above it: a purse of coins for
+  -- a profit list. The crest stays on the minimap and the window.
+  b.icon:SetTexture(TAB_ICON)
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   if type(b.CreateMaskTexture) == "function" then
     local ok, mask = pcall(b.CreateMaskTexture, b)
     if ok and mask and pcall(mask.SetAtlas, mask, "common-sidetab-mask") then

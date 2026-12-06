@@ -621,7 +621,7 @@ assert(sideTab and sideTab.shown and not listButton.shown, 'a side tab replaces 
 assert(sideTab.point[1] == 'TOPLEFT' and sideTab.point[2] == tabs[6] and sideTab.point[3] == 'BOTTOMLEFT' and sideTab.point[5] == -2,
   'it hangs under the sixth tab')
 assert(sideTab.width == 42 and sideTab.height == 44 and sideTab.level == 120, 'at the tabs size and level: ' .. tostring(sideTab.width) .. 'x' .. tostring(sideTab.height) .. ' @' .. tostring(sideTab.level))
-assert(sideTab.icon and sideTab.icon.path == Everloot.Window.CREST, 'the crest sits in the tab')
+assert(sideTab.icon and sideTab.icon.path == 'Interface\\\\Icons\\\\INV_Misc_Coin_01', 'a game icon sits in the tab, as sharp as the profession tabs: ' .. tostring(sideTab.icon and sideTab.icon.path))
 assert(not sideTab.selected.shown and not p.shown, 'closed: no selected art')
 sideTab.scripts.OnClick(sideTab, 'LeftButton')
 assert(EverlootDB.nativeProfitListOpen == true and p.shown and sideTab.selected.shown, 'a click opens the list and lights the tab')
