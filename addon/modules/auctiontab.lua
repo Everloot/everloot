@@ -504,6 +504,13 @@ end
 
 local function say(text) E.Shopping.message = text end
 
+local function capQuoteText(item, cap)
+  local coverage = cap.quantity .. " of " .. item.want .. " at or below your cap"
+  if cap.under > cap.quantity then coverage = coverage .. " (" .. cap.under .. " available)" end
+  if cap.quantity > 0 then coverage = coverage .. " · est. " .. E.Coins(cap.cost) end
+  return coverage
+end
+
 local function refreshBuySummary(card)
   local id, commodity = E.AuctionMarket.NativeSelection(card.house)
   if not E.auctionHouseOpen or type(id) ~= "number" or id <= 0 or id ~= math.floor(id) or commodity ~= card.commodity then
@@ -582,6 +589,16 @@ local function attachBuySummary(house, host, anchor, commodity)
     end
     if summary.historical then
       GameTooltip:AddDoubleLine("Historical median per unit", summary.historical, 0.9, 0.8, 0.5, 1, 1, 1)
+    end
+    if commodity then
+      local list = E.Shopping.Active()
+      for _, item in ipairs(list and list.items or {}) do
+        if item.itemId == id and item.max then
+          local cap = E.AuctionMarket.CapQuote(item)
+          if cap then GameTooltip:AddLine(capQuoteText(item, cap), 1, 0.82, 0.5, true) end
+          break
+        end
+      end
     end
     local counts = E.AuctionMarket.SourceCounts(id)
     if counts.npc > 0 then GameTooltip:AddLine(counts.npc .. " mob sources", 0.65, 0.85, 0.47) end
@@ -1418,8 +1435,8 @@ local function showSniper()
     lines[#lines + 1] = { text = name .. " · want " .. item.want .. " · max " .. E.Coins(item.max) .. quote }
     if row.book then
       expires = math.min(expires, row.book.at + 60)
-      lines[#lines + 1] = { text = row.under .. " units at or below your cap · "
-        .. (row.book.commodity and "Buy results" or "selected variant") }
+      lines[#lines + 1] = { text = (row.cap and capQuoteText(item, row.cap)
+        or (row.under .. " units at or below your cap · selected variant")) }
     end
     lines[#lines + 1] = action("Check " .. name, function()
       S.SetSource("manual")

@@ -340,6 +340,31 @@ function M.Depth(id, identity)
       and time() >= book.at and time() - book.at <= DEPTH_TTL then return book end
 end
 
+-- A commodity can fill part of a price tier. Item auctions have fixed stacks and need a separate estimate.
+local function capQuote(target, book)
+  if not book or not book.commodity or not target.max then return end
+  local eligible, under, cost = {}, 0, 0
+  for _, row in ipairs(book.rows) do
+    if row.unit <= target.max then
+      eligible[#eligible + 1] = row
+      under = under + row.quantity
+    end
+  end
+  table.sort(eligible, function(a, b) return a.unit < b.unit end)
+  local quantity = math.min(under, target.want)
+  local remaining = quantity
+  for _, row in ipairs(eligible) do
+    local taken = math.min(remaining, row.quantity)
+    cost, remaining = cost + taken * row.unit, remaining - taken
+    if remaining == 0 then break end
+  end
+  return { under = under, quantity = quantity, cost = cost }
+end
+
+function M.CapQuote(target)
+  return capQuote(target, M.Depth(target.itemId))
+end
+
 function M.BuySummary(id, frame)
   local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
   local public = E:CommunityPrice(realm, id, house)
@@ -439,11 +464,12 @@ function M.Sniper()
       local found = E.Shopping.Found(target.itemId)
       local fresh = found and found.at and time() - found.at >= 0 and time() - found.at <= 60
       local book, under = M.Depth(target.itemId), 0
-      if book then
+      local cap = capQuote(target, book)
+      if book and not cap then
         for _, row in ipairs(book.rows) do if row.unit <= target.max then under = under + row.quantity end end
       end
       rows[#rows + 1] = { target = target, found = fresh and found, match = fresh and found.min ~= nil and found.min <= target.max or false,
-        book = book, under = under }
+        book = book, under = under, cap = cap }
     end
   end
   table.sort(rows, function(a, b)

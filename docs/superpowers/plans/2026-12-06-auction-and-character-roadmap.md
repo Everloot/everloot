@@ -61,7 +61,8 @@ Files: `addon/modules/auctionmarket.lua`, `addon/modules/auctiontab.lua`, `addon
 
 - [x] Add a searchable, sortable table next to the Market treemap. Keep the snapshot date and missing change visible. A row opens existing item history and depth.
 - [ ] Extend saved watchlists by evaluating completed scans. Assert a partial scan cannot trigger a fresh alert and repeated completion does not duplicate it.
-- [ ] Carry the target's quantity and cap into the native Buy flow. A moved price, wrong item, wrong house or incomplete quote requires a fresh review. Keep the existing Blizzard confirmation and verify it on the exact client.
+- [x] Show the wanted quantity covered under the saved cap and its estimated cost from complete current-house commodity results. Show it both in Sniper and in the native Buy price details. Price the cheapest available units first and exclude the player's own listings.
+- [ ] Verify a full and a partial fill in the live client, including a quote that expires while Buy stays open. Keep Blizzard's purchase confirmation. Evaluate whole-stack estimates separately for non-commodities.
 - [ ] Measure first-session coverage, browse-to-post clicks and whether a player needed another addon to finish a trial. Use the existing Blackwater comparison on the web until both in-game markets have usable timestamps and coverage.
 
 ## 5. Accessibility and first-use follow-through
@@ -69,4 +70,4 @@ Files: `addon/modules/auctionmarket.lua`, `addon/modules/auctiontab.lua`, `addon
 - [ ] Reconcile [window accessibility](https://github.com/Everloot/everloot/issues/930) against the shipped resize grip and test only remaining gaps through the existing window contracts.
 - [ ] Reconcile [the bare command](https://github.com/Everloot/everloot/issues/1230) with the existing planner entry. Preserve explicit planner and window commands and verify documented first-run behavior.
 
-The [Forever IRS comments](https://www.curseforge.com/wow/addons/forever-irs/comments) support the receipt, first-use and character acceptance cases. The [Goonberg release history](https://github.com/gusnino123/goonberg/releases) supports the trading comparisons.
+The [Forever IRS comments](https://www.curseforge.com/wow/addons/forever-irs/comments) support the receipt, first-use and character acceptance cases. The [Goonberg release history](https://github.com/gusnino123/goonberg/releases) supports the trading comparisons. [TSM Shopping Operations](https://support.tradeskillmaster.com/en_US/tsm-addon-documentation/tsm-addon-shopping-operations) and [TSM Ledger](https://support.tradeskillmaster.com/en_US/tsm-addon-documentation/tsm-addon-ledger) provide examples of saved price caps and receipt drill-down.

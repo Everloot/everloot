@@ -38,7 +38,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Market table | Everloot tab, Market, Table | `auctiontab.lua`, `auctionmarket.lua` | Unreleased | for shared prices | Auction house |
 | My Auctions | Everloot tab, My Auctions | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Deals | Everloot tab, Deals; `/everloot deals`, `/everloot deals on`, `off`; switch "Deals" | `auctiontab.lua`, `auctionmarket.lua` | unreleased (0.3.37 train) | for community data | Auction house |
-| Sniper | Everloot tab, Sniper | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
+| Sniper | Everloot tab, Sniper. Open a watched commodity in Buy to see the under-cap quantity and estimated cost in the Everloot price details. | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Lowest buyout | Price card beside the selected item in Blizzard's Buy tab | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Price lookup | Everloot tab, Price lookup; `/everloot price <item>` | `auctiontab.lua`, `prices.lua` | 0.3.4 (chat), 0.3.25 (tab) | for community data | Auction house |
 | Shopping lists | Everloot tab, Shopping list; Open in Buy | `shopping.lua`, `auctiontab.lua` | 0.3.23 | no | Auction house |
