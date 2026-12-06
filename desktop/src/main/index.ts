@@ -416,21 +416,27 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
     return true;
   });
-  // The bug report opens GitHub's form with the version and the page's diagnostics filled in, or copies them.
+  // The bug report opens the site's report form (no account) or GitHub's form with the version and the page's
+  // diagnostics filled in, or copies the diagnostics.
   handle("reportBug", async (_e, diag: unknown) => {
     const text = typeof diag === "string" ? reportDiagnostics(diag) : "";
+    const version = `Everloot Desktop App ${app.getVersion()} (${process.platform})`;
     const answer = await messageBox({
       type: "info",
-      buttons: ["Open the report on GitHub", "Copy diagnostics", "Cancel"],
+      buttons: ["Report on everloot.app", "Open the report on GitHub", "Copy diagnostics", "Cancel"],
       defaultId: 0,
-      cancelId: 2,
+      cancelId: 3,
       title: "Report a bug",
       message: "Report a bug in Everloot",
-      detail: "Opens a bug report on GitHub with the app version and these diagnostics filled in: your settings (where the token file is, never the token), the files watched, each job's last state and the last log lines, with your user folder hidden. You read and edit it before sending; it needs a GitHub account. Or copy the diagnostics and post them in the Discord #help forum with the Bug tag.",
+      detail: "Report on everloot.app opens the site's short form with the app version filled in; no account needed, and it becomes a public issue the team works from. Open the report on GitHub opens a bug report with the version and these diagnostics filled in: your settings (where the token file is, never the token), the files watched, each job's last state and the last log lines, with your user folder hidden; you read and edit it before sending, and it needs a GitHub account. Or copy the diagnostics and paste them into either form, or a Discord #help post with the Bug tag.",
     });
-    if (answer.response === 1) { clipboard.writeText(text); return "copied"; }
-    if (answer.response !== 0) return null;
-    const q = new URLSearchParams({ template: "bug-report.yml", labels: "bug,desktop", part: "Desktop App", page: `Everloot Desktop App ${app.getVersion()} (${process.platform})`, diagnostics: text });
+    if (answer.response === 2) { clipboard.writeText(text); return "copied"; }
+    if (answer.response === 0) {
+      void shell.openExternal(`https://everloot.app/report?${new URLSearchParams({ area: "desktop", page: version })}`);
+      return "opened";
+    }
+    if (answer.response !== 1) return null;
+    const q = new URLSearchParams({ template: "bug-report.yml", labels: "bug,desktop", part: "Desktop App", page: version, diagnostics: text });
     void shell.openExternal(`https://github.com/Everloot/everloot/issues/new?${q}`);
     return "opened";
   });
