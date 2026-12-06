@@ -216,9 +216,10 @@ local function refreshWealth(view, row, roster)
   local snapshot = latest[row.key]
   local detail
   if not enabled then detail = "Turn on Your gold to record lifetime statistics."
-  elseif view.all then detail = "Game Statistics · " .. recorded .. " of " .. count .. " recorded characters"
-  elseif snapshot then detail = "Game Statistics · collected " .. snapshot.capturedAt:sub(1, 10) .. " UTC"
-  else detail = "No statistics recorded for this character yet." end
+  elseif view.all then detail = "From the game's Statistics window · " .. recorded .. " of " .. count
+    .. " characters recorded · (n/m) is how many characters each total covers"
+  elseif snapshot then detail = "From the game's Statistics window · collected " .. snapshot.capturedAt:sub(1, 10) .. " UTC"
+  else detail = "No statistics recorded for this character yet. Log in with it while Your gold is on." end
   view.note:SetText(detail)
   view.peakNote:SetShown(view.all)
 end
@@ -345,7 +346,7 @@ local function showCharacter(v, row, playing, roster)
   else refreshWealth(d.wealth, row, roster) end
 end
 
-local CARD_OPTIONS = { { "professions", "Professions" }, { "progress", "Progress" }, { "gold", "Gold" } }
+local CARD_OPTIONS = { { "professions", "Professions" }, { "progress", "Progress" }, { "gold", "Include gold" } }
 
 local function cardText(value)
   return (tostring(value):gsub("[%c|]", " "))
@@ -361,7 +362,7 @@ local function refreshCard(view, row)
   view.identity:SetText(identity)
   for _, option in ipairs(CARD_OPTIONS) do
     local key, title = option[1], option[2]
-    view.options[key]:SetText(title .. (view.fields[key] and " on" or " off"))
+    view.options[key]:SetText(title .. (view.fields[key] and ": on" or ": off"))
   end
   if view.fields.progress then
     local itemLevel = number(row.itemLevel, "itemLevel")
@@ -456,10 +457,12 @@ local function buildCard(parent, f, v)
   p.panel:Hide()
   p.panel:SetScript("OnHide", function() if p.fields then closeCard(v) end end)
   label(p.panel, 28, -11, 260, 14, colors.gold):SetText("Character card preview")
+  p.purpose = label(p.panel, 28, -26, 400, 11, colors.muted)
+  p.purpose:SetText("A summary of this character to copy and share. Pick what it includes.")
   p.back = U.Control(p.panel, "Back to characters", 133, 22, 11)
   p.back:SetPoint("TOPRIGHT", -28, -6)
   p.back:SetScript("OnClick", function() closeCard(v); refresh(f) end)
-  local card = panel(p.panel, 28, -36, 548, 264)
+  local card = panel(p.panel, 28, -40, 548, 264)
   local stripe = card:CreateTexture(nil, "ARTWORK")
   stripe:SetPoint("TOPLEFT")
   stripe:SetPoint("TOPRIGHT")
@@ -468,7 +471,7 @@ local function buildCard(parent, f, v)
   p.name = label(card, 20, -18, 507, 24)
   p.identity = label(card, 20, -53, 507, 12, colors.muted)
   p.empty = label(card, 20, -89, 507, 12, colors.muted)
-  p.empty:SetText("No selected stats recorded.")
+  p.empty:SetText("Nothing to show yet. Turn a section on, or play this character to record its stats.")
   for i = 1, 8 do
     local value, title = rowText(card, 20, -87 - (i - 1) * 20, 507, "", 246)
     value:SetJustifyH("RIGHT")
@@ -476,12 +479,12 @@ local function buildCard(parent, f, v)
   end
   for i, option in ipairs(CARD_OPTIONS) do
     local key = option[1]
-    local button = U.Control(p.panel, "", 105, 22, 11)
-    button:SetPoint("TOPLEFT", 28 + (i - 1) * 112, -313)
+    local button = U.Control(p.panel, "", 118, 22, 11)
+    button:SetPoint("TOPLEFT", 28 + (i - 1) * 124, -317)
     button:SetScript("OnClick", function() p.fields[key] = not p.fields[key]; refresh(f) end)
     p.options[key] = button
   end
-  p.copyHint = label(p.panel, 28, -347, 465, 11, colors.muted)
+  p.copyHint = label(p.panel, 28, -351, 465, 11, colors.muted)
   p.copyHint:SetText("Press Ctrl+C to copy the selected summary. Press Esc to close it.")
   p.copyHint:Hide()
   p.copyBox = CreateFrame("EditBox", nil, card)
@@ -506,11 +509,11 @@ local function buildCard(parent, f, v)
       p.copyBox:Hide()
       refresh(f)
     end
-    p.copy:SetText(show and "Show card" or "Select share text")
+    p.copy:SetText(show and "Show card" or "Select text to copy")
   end
   p.copyBox:SetScript("OnEscapePressed", function() showText(false) end)
-  p.copy = U.Control(p.panel, "Select share text", 126, 22, 11)
-  p.copy:SetPoint("TOPRIGHT", -28, -313)
+  p.copy = U.Control(p.panel, "Select text to copy", 126, 22, 11)
+  p.copy:SetPoint("TOPRIGHT", -28, -317)
   p.copy:SetScript("OnClick", function() showText(not p.copyBox:IsShown()) end)
   return p
 end
@@ -619,7 +622,7 @@ local function buildWealth(body, onScope)
   end
   v.note = label(body, 0, -173, 386, 10, colors.muted)
   v.peakNote = label(body, 0, -188, 386, 10, colors.muted)
-  v.peakNote:SetText("Peak gold is shown per character.")
+  v.peakNote:SetText("Peak gold is per character and is never added across the account.")
   return v
 end
 
@@ -698,7 +701,7 @@ local function build(f, parent)
   v.share:SetPoint("TOPLEFT", 278, -31)
   v.share:SetScript("OnClick", function()
     v.shareCard.fields = { professions = true, progress = true, gold = false }
-    v.shareCard.copy:SetText("Select share text")
+    v.shareCard.copy:SetText("Select text to copy")
     for _, slot in ipairs(v.shareCard.rows) do slot.title:Show(); slot.value:Show() end
     v.body:Hide()
     v.shareCard.panel:Show()
