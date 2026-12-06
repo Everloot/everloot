@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import reportTools from "@/data/report-tools.json";
 
 /**
@@ -58,10 +57,16 @@ export function readReport(body: unknown): { ok: true; report: PlayerReport } | 
   return { ok: true, report: { area: b.area, tool, what, steps, statusBlock, page, email: email ? email.toLowerCase() : null } };
 }
 
-/** A one-way hash of the caller's address, keyed by the service secret, so a flood can be grouped without keeping addresses. */
-export function addressHash(req: Request, secret: string): string {
+/**
+ * A one-way hash of the caller's address, keyed by the service secret, so a flood can be grouped without keeping
+ * addresses. Web Crypto, not node:crypto: this module is also imported by the report form's client component, and
+ * the browser bundle cannot carry a Node module.
+ */
+export async function addressHash(req: Request, secret: string): Promise<string> {
   const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
-  return ip ? createHash("sha256").update(`${secret}:${ip}`).digest("hex").slice(0, 32) : "";
+  if (!ip) return "";
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${secret}:${ip}`));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
 }
 
 /**
@@ -96,7 +101,7 @@ export async function storePlayerReport(report: PlayerReport, req: Request, env:
       headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({
         p_area: report.area, p_tool: report.tool, p_what: report.what, p_steps: report.steps, p_status_block: report.statusBlock,
-        p_page: report.page, p_email: report.email, p_ip_hash: addressHash(req, key), p_user_agent: (req.headers.get("user-agent") ?? "").slice(0, 300),
+        p_page: report.page, p_email: report.email, p_ip_hash: await addressHash(req, key), p_user_agent: (req.headers.get("user-agent") ?? "").slice(0, 300),
       }),
     });
     if (response.ok) return "stored";
