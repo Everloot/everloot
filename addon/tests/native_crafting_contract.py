@@ -649,11 +649,35 @@ priceDay = nil
 Everloot.RefreshNativeCrafting()
 drain()
 
--- Decorations belong to the crafting page, not another tab in the profession window.
+-- Decorations belong to the crafting page. With no profession selected (the window's Overview page, the crafting
+-- page hidden), the list stays and shows every profession the character knows, from the recipes Everloot recorded,
+-- each row named with its profession; a profession not in the book is left out, and a click names the one to open.
+EverlootDB.records.recipe_observed = {
+  { kind = 'recipe_observed', profession = 'Cooking', recipe = 'Brilliant Smallfish', recipeId = 7751, productItemId = 4,
+    reagents = { { item = 'Raw Brilliant Smallfish', count = 1 } } },
+  { kind = 'recipe_observed', profession = 'Mining', recipe = 'Smelt Thorium', recipeId = 16153, productItemId = 2,
+    reagents = { { item = 'Thorium Ore', count = 1 } } },
+  { kind = 'recipe_observed', profession = 'Alchemy', recipe = 'Transmute: Arcanite', recipeId = 17187, productItemId = 4,
+    reagents = { { item = 'Thorium Bar', count = 1 }, { item = 'Arcane Crystal', count = 1 } } },
+}
+EverlootDB.records.item_seen = { { kind = 'item_seen', itemId = 1, name = 'Raw Brilliant Smallfish' },
+  { kind = 'item_seen', itemId = 2, name = 'Thorium Bar' }, { kind = 'item_seen', itemId = 3, name = 'Arcane Crystal' } }
 ProfessionsFrame.CraftingPage.IsShown = function() return false end
 N.Refresh()
-assert(not p.shown and not N.TagOf(r1).shown, 'non-crafting pages hide Everloot crafting decorations')
+assert(p.shown and not N.TagOf(r1).shown, 'no profession selected: the list stays, the row tags go')
+local names = {}
+for _, line in ipairs(p.rows) do if line.shown and line.estimate then names[#names + 1] = line.name.text end end
+local shown = table.concat(names, '|')
+assert(shown:find('Brilliant Smallfish', 1, true) and shown:find('Cooking', 1, true) and shown:find('Smelt Thorium', 1, true)
+  and shown:find('Mining', 1, true), 'every profession in the book, each row named with its profession: ' .. shown)
+assert(not shown:find('Arcanite', 1, true), 'a profession the character does not know is left out: ' .. shown)
+assert(p.status.text:find('All your professions', 1, true), 'the list says what it shows: ' .. tostring(p.status.text))
+local smallfish = rowOf(p, 7751)
+smallfish.scripts.OnClick(smallfish)
+assert(p.status.text:find('Open Cooking', 1, true), 'a click names the profession to open: ' .. tostring(p.status.text))
+EverlootDB.records.recipe_observed, EverlootDB.records.item_seen = nil, nil
 ProfessionsFrame.CraftingPage.IsShown = nil
+p.sort.scripts.OnClick(p.sort); p.sort.scripts.OnClick(p.sort)
 N.Refresh()
 assert(p.shown and N.TagOf(r1).shown, 'returning to crafting restores the decorations')
 
