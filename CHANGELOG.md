@@ -15,8 +15,6 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
-- Addon: Target Range shows a yard badge by your player frame and a round dot by the selected enemy's nameplate, green when most of your usual attacks reach and hollow red when they do not; automatic mode follows the attacks you actually cast, `/everloot range spell` picks one, `/everloot range check` lists every learned attack's reach, and Shift-drag moves the badge. Off until switched on; records nothing.
-- Addon: an Attunements page in the Everloot window reads this character's quests and bags and shows each tracked chain's done steps, the next step with its location and what to do, and the entry item (Onyxia's Lair for both factions with every quest, Wailing Caverns for its verified steps; Barrow Deeps and Hyjal Summit with their date). The Armory character page shows the same chains from Blizzard's quest snapshot.
 - Site: the rankings hub puts its character and guild boards up front. Comparison bars show each displayed value against its board's leader and keep ranks, ties and exact values visible.
 - Site: the census leads with the observed sample, faction balance and daily activity. Class and race charts link to their filters and keep the rounded counts available in tables.
 - Site: search and its suggestions answer Artisan Cooking and December raid prep queries. Cooking shows the shared quest, materials and faction routes. The raid list links preparation for all three raids, and observation uploads link back to database coverage.
@@ -116,9 +114,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the scheduled jobs can run in a Worker of their own (`everloot-cron`, same build, no routes), so the snapshot job no longer shares memory with page and MCP traffic; off until the maintainer deploys it and sets `EVERLOOT_CRON_WORKER` on the site (docs/OPERATIONS.md, "The cron Worker").
 - Site: the private operations summary job stays on the site Worker when the cron Worker takes the other jobs, since only the site holds its pseudonym key; the cron Worker no longer needs the character or operations secrets.
 - Site: armory character pages show the header with when the character was last read, and put gear, talents, stats, PvP, achievements, professions, reputations and quests in tabs; a tab with nothing stored says why in one sentence.
-- Addon: two helpers that need no setup, each with its own switch: when the house lists none of the item you put in the Sell tab, Everloot fills in this house's market value instead of Blizzard's multiple of the vendor price, only when that beats a vendor by more than the deposit (a matched listing or a price you typed is left alone, and you still press Post); and a button under the merchant window sells, a press at a time, up to 12 stacks a vendor pays more for than your auction house, keeping items on a shopping list.
-- Addon: item tooltips say when a vendor pays more than your auction house after its cut, by its current market value.
-- Addon: a Vendor these page in the Everloot auction house tab lists the bag items this house pays less for than a vendor: those whose current market value here, after the house's cut, is no more than the vendor price, or beats it by no more than the shortest auction's deposit, with the totals both ways. Greys, soulbound items and items without a current price here are left out. It sells and posts nothing.
 - Site: chat answers read at 16 px with tables and code drawn, the first sentence as a summary line and the links next to each claim as source chips; a still skeleton shows until the first words arrive, a failed answer offers Retry, and an item card that cannot load says so after 10 seconds and links the item page.
 - Site: `/api/market/prices` takes `fields=full`, which appends to every row when the scans behind the price were taken (`updatedAt`), the price's age in days and its one-day change; without it the seven-field rows are answered as before, so installed Desktop Apps keep reading them. `market_value` and the item auction pages say what each value rests on: how many public days in the last 60, with the thin and trimmed ones counted, how many solid days in the last 14, and when only Everloot's own scans made them public. Protocol 2.5.0 (record protocol unchanged).
 - Site: search and the search box suggestions find a name with its words in any order ("cloth linen") and past a small typo ("lnen clth"); when a typo was read, the search page says which words it searched for.
@@ -355,20 +350,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the auction hub's tool row and each item page's price links now lead to the Blackwater price comparison (/blizzard-auctions/cross-house), which shows faction-to-Blackwater spreads after the sale cut; the item page opens it filtered to that item.
 - Site: the auction hub and market pages say "Alliance and Neutral houses have no scans yet; every public price comes from a Horde house" while the rollup holds no Alliance or Neutral scan and a Horde house has a public price.
 - Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
-- Addon: two helpers that need no setup, each with its own switch: when the house lists none of the item you put in the Sell tab, Everloot fills in this house's market value instead of Blizzard's multiple of the vendor price, only when that beats a vendor by more than the deposit (a matched listing or a price you typed is left alone, and you still press Post); and a button under the merchant window sells, a press at a time, up to 12 stacks a vendor pays more for than your auction house, keeping items on a shopping list.
-- Addon: item tooltips say when a vendor pays more than your auction house after its cut, by its current market value.
-- Addon: a Vendor these page in the Everloot auction house tab lists the bag items this house pays less for than a vendor: those whose current market value here, after the house's cut, is no more than the vendor price, or beats it by no more than the shortest auction's deposit, with the totals both ways. Greys, soulbound items and items without a current price here are left out. It sells and posts nothing.
 
 ### Changed
-- Addon: the Characters tab draws a character's two trade professions as cards with a skill bar and its secondaries (First Aid, Cooking, Fishing) as a row of chips with the rank and the name on hover, with no empty slots, instead of a two-column list.
-- Addon: the Target Range badge counts every learned attack the game answers for ("4 of 6 attacks reach") instead of only the few it tracks for the colour, and lists them in and out of range, with their yards, when you hold Shift and hover it.
-- Addon: the Target Range dot sits on the left of the enemy's nameplate, away from the crowd-control icons the game stacks on the right; "Range dot on the nameplate" in the General settings, or `/everloot range side left|right|top`, moves it.
-- Addon: the Everloot profit list beside the profession window never covers the window: a place it was dragged to is kept only while it leaves the whole window, profession tabs included, in view, and a drop over the window snaps it back to a clear side.
-- Addon: the Everloot profit list beside the profession window is drawn as one of the window's own inset panels, with the recipe rows' selection and hover art, gold text for Options, the window's page arrows and a 1-8 of N footer; recipe names take the whole width the price leaves before they are cut short.
-- Addon: the profession window gets an Everloot tab under its own profession tabs, in the same tab art with one of the game's coin icons in it, that opens and closes the profit list (right-click resets the list's place); the Profit button in the header stays only on a client whose window has no tab column.
-- Addon: `/everloot tracker` shows or hides the profession cooldown tracker panel (`on` and `off` set it), for players who do not find its control in the window.
-- Addon: the cooldown tracker's control is a labelled Cooldown tracker line above the profession cards on the window's Professions page, with a Show or Hide button, instead of a small button in the crowded row at the bottom.
-- Addon: the cooldown tracker panel is redrawn: the Everloot surface with the bronze border of the yard badge, a Cooldowns title with the collapse arrow (drag it to move the panel), one header per character with the portrait or class icon, and under it one line per recipe with the recipe's own icon, its short name in full and its state, Ready in green; a recipe of the current character opens its profession window on click.
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
 - Site: Chat presents Everloot Free as one mode, connects personal AI providers without leaving the conversation, and answers Master Cooking from the professions catalog.
 - Site: Onyxia's Lair leads with its Drakefire Amulet requirement and faction quest routes, with the same guide available in Chat and search.
@@ -430,10 +413,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
-- Addon: the Characters list and detail name a character's class the way the game does ("Paladin"), also for rows saved by an older addon that kept only the class token ("PALADIN").
-- Addon: the Profit button that opens Everloot's list beside the profession window sits next to the window's close button, above the title art that was hiding it.
-- Addon: the profession cooldown tracker shown with the "Show tracker" button no longer opens behind the Everloot window; it comes up above the window and can be dragged from there.
-- Addon: the merchant chore's chat line counts the grey items sold, not the stacks: a stack of 20 is 20 sold, as the gold earned already was.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.
 - Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.
@@ -927,6 +906,20 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [0.3.38] - 2026-12-06
+
+Release channel: Alpha
+
+- **Target Range**: a yard badge by your player frame and a round dot by the selected enemy's nameplate, green when most of your usual attacks reach and hollow red when they do not. Automatic mode follows the attacks you actually cast; `/everloot range spell` picks one, `/everloot range check` lists every learned attack's reach, `/everloot range side left|right|top` places the dot (left by default, clear of the crowd-control icons), Shift-drag moves the badge and its detail reads "N of M attacks reach" with a Shift-hover list. Off until switched on; records nothing.
+- **Attunements**: a page in the Everloot window reads this character's quests and bags and shows each tracked chain's done steps, the next step with its location and what to do, and the entry item: Onyxia's Lair for both factions with every quest, Wailing Caverns for its verified steps, Barrow Deeps and Hyjal Summit with their date. The Armory character page shows the same chains.
+- **Profession window**: the Everloot profit list opens from an Everloot tab under the profession tabs, docks beside them in the window's own inset style with the recipe list's highlights, and never covers the window; the Profit button in the header stays only on a client whose window has no tab column.
+- **Cooldown tracker**: a titled panel with a bronze border, one header per character, recipe icons, full names and Ready in green; it opens on top of the Everloot window; `/everloot tracker` and a Cooldown tracker line on the Professions page show or hide it.
+- **Characters**: professions drawn as two cards with a skill bar plus chips for First Aid, Cooking and Fishing; class names read as the game shows them.
+- **Vendor helpers** from the 0.3.37 review: a suggested Sell price when the house lists none of the item, a Vendor these page in the Everloot auction tab and a merchant sell button, each with its own switch; item tooltips say when a vendor pays more than your auction house after its cut.
+- **Merchant chore**: its chat line counts the grey items sold, not the stacks.
+
+Built for WoW: Forever 1.60.1. Checked in the live client on a QA copy of this code on 2026-12-05: the range dot, the profit list and tab, the tracker, the Characters cards and the recipe profit tags. Not yet checked on this exact archive: the Attunements ticks for a Horde Onyxia chain, roster professions after a relog, and the auction-house helpers (Sell-tab fill, Deals, Vendor these).
 
 ## [0.3.37] - 2026-12-04
 
