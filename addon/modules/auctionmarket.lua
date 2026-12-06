@@ -340,9 +340,9 @@ function M.BuySummary(id, frame)
   local lowest, label, observed
   if live and live.listingMinimum then
     lowest, label = math.ceil(live.listingMinimum), "AH low (live)"
-  elseif scanLow and scanLow > 0 and (not public or public.min == 0 or date("!%Y-%m-%d", own.at) >= public.day) then
-    local minutes = math.max(0, math.floor((time() - own.at) / 60))
-    lowest, label = scanLow, own.partial and "AH low (sample)" or "AH low (scan)"
+  elseif scanLow and scanLow > 0 and (not public or public.min == 0 or date("!%Y-%m-%d", item[6] or own.scanAt or own.at) >= public.day) then
+    local minutes = math.max(0, math.floor((time() - (item[6] or own.scanAt or own.at)) / 60))
+    lowest, label = scanLow, item[6] and "AH low (seen)" or own.partial and "AH low (sample)" or "AH low (scan)"
     observed = minutes < 60 and minutes .. "m ago" or math.floor(minutes / 60) .. "h ago"
   elseif public and public.min > 0 then
     lowest, label, observed = public.min, "AH low (shared)", E.ShortDay(public.day) or public.day

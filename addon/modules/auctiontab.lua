@@ -71,10 +71,13 @@ function T.StatusLines()
   end
   local items = 0
   for _ in pairs(own.items) do items = items + 1 end
-  local minutes = math.floor((time() - own.at) / 60)
-  local label = own.partial and "Last partial sample" or (own.names and "Last local scan" or "Last scan on this realm")
-  lines[1] = E.lastAuctionScanIssue or string.format("%s: %d items, %s.", label, items,
-    minutes < 1 and "just now" or minutes < 60 and (minutes .. " min ago") or (math.floor(minutes / 60) .. " h ago"))
+  local minutes = math.floor((time() - (own.scanAt or own.at)) / 60)
+  local label = own.seenOnly and "Your searches" or own.partial and "Last partial sample"
+    or (own.names and "Last local scan" or "Last scan on this realm")
+  local since = own.seen and not own.seenOnly and own.seen.since > 0
+    and string.format(" %d %s seen since.", own.seen.since, own.seen.since == 1 and "item" or "items") or ""
+  lines[1] = E.lastAuctionScanIssue or string.format("%s: %d items, %s.%s", label, items,
+    minutes < 1 and "just now" or minutes < 60 and (minutes .. " min ago") or (math.floor(minutes / 60) .. " h ago"), since)
   lines[2] = sampleFooter or own.at < sessionStart and (own.names and "Saved for this character." or "Saved in your file.")
     or "Not saved yet. Save scan reloads the UI."
   return lines
