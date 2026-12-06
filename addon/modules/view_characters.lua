@@ -52,6 +52,14 @@ local function rowText(parent, x, y, width, caption, labelWidth)
   return label(parent, x + labelWidth + 4, y, width - labelWidth - 4, 11), title
 end
 
+-- The class as the game names it; a row saved before the name was stored has only the token ("PALADIN").
+local function classLabel(row)
+  if type(row.className) == "string" and row.className ~= "" then return row.className end
+  local token = type(row.class) == "string" and row.class or ""
+  if token == "" then return nil end
+  return token:sub(1, 1):upper() .. token:sub(2):lower()
+end
+
 local function nameOf(row)
   local name = row.name or ""
   if row.surname and row.surname ~= "" then name = name .. " " .. row.surname end
@@ -91,6 +99,25 @@ local function refreshDungeons(tile, row)
   tile.websiteNote = WEBSITE_PROGRESS[status]
 end
 
+-- Rows saved before the roster kept the slot are told apart by the game's English names of the secondaries.
+local SECONDARY = { ["First Aid"] = true, Cooking = true, Fishing = true }
+local BOOK = "Interface\\Icons\\INV_Misc_Book_09"
+
+local function splitProfessions(list)
+  local primary, secondary = {}, {}
+  for _, p in ipairs(list) do
+    local isPrimary = p.primary
+    if isPrimary == nil then isPrimary = not SECONDARY[p.name] end
+    if isPrimary and #primary < 2 then primary[#primary + 1] = p
+    elseif #secondary < 3 then secondary[#secondary + 1] = p end
+  end
+  return primary, secondary
+end
+
+local function rankText(p)
+  return (p.rank or "?") .. (p.maxRank and (" / " .. p.maxRank) or "")
+end
+
 local function refreshOverview(view, row)
   view.gear.caption:SetText(row.itemLevelSource == "occupied" and "Avg. worn gear iLvl" or "Equipped item level")
   view.gear.value:SetText(number(row.itemLevel, "itemLevel"))
@@ -100,11 +127,27 @@ local function refreshOverview(view, row)
   view.bind:SetText(row.bind or DASH)
   local guild = type(row.guild) == "table" and row.guild
   view.guild:SetText(guild and (guild.name or (guild.member == false and "No guild")) or DASH)
-  for i, line in ipairs(view.professions) do
-    local p = row.professions[i]
-    line.name:SetText(p and (p.name .. "  " .. (p.rank or "?") .. (p.maxRank and (" / " .. p.maxRank) or "")) or "")
-    if p then line.icon:SetTexture(p.icon or "Interface\\Icons\\INV_Misc_Book_09"); line.icon:Show()
-    else line.icon:Hide() end
+  local primary, secondary = splitProfessions(row.professions)
+  for i, card in ipairs(view.primary) do
+    local p = primary[i]
+    if p then
+      card.icon:SetTexture(p.icon or BOOK)
+      card.name:SetText(p.name)
+      card.rank:SetText(rankText(p))
+      local max = type(p.maxRank) == "number" and p.maxRank > 0 and p.maxRank or 1
+      card.bar:SetMinMaxValues(0, max)
+      card.bar:SetValue(math.min(type(p.rank) == "number" and p.rank or 0, max))
+      card:Show()
+    else card:Hide() end
+  end
+  for i, chip in ipairs(view.secondary) do
+    local p = secondary[i]
+    if p then
+      chip.icon:SetTexture(p.icon or BOOK)
+      chip.rank:SetText(tostring(p.rank or "?"))
+      chip.tooltip = p.name .. "  " .. rankText(p)
+      chip:Show()
+    else chip:Hide() end
   end
   view.noProfessions:SetShown(#row.professions == 0)
 end
@@ -216,7 +259,7 @@ local function showCharacter(v, row, playing)
     d.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   end
   d.identity:SetText("Level " .. (row.level or "?") .. "  " .. (row.race or "") .. " " ..
-    (row.className or row.class or "") .. (row.realm and ("  ·  " .. row.realm) or ""))
+    (classLabel(row) or "") .. (row.realm and ("  ·  " .. row.realm) or ""))
   d.played:SetText(playing and "Playing now" or (row.lastSeen and ("Last played " .. date("%Y-%m-%d", row.lastSeen)) or "Last played unknown"))
   d.played:SetTextColor(unpack(playing and colors.accent or colors.muted))
   local progress = row.xp and row.xpMax and row.xpMax > 0
@@ -272,7 +315,7 @@ local function refresh(f)
     if row then
       line.name:SetText(nameOf(row))
       line.name:SetTextColor(U.ClassColor(row.class))
-      local detail = row.key == current and "Playing" or row.className or row.class
+      local detail = row.key == current and "Playing" or classLabel(row)
       line.meta:SetText("Lv " .. (row.level or "?") .. (detail and ("  ·  " .. detail) or ""))
       line.active:SetShown(row == selected)
       line:Show()
@@ -306,16 +349,51 @@ local function buildOverview(body)
   v.bind = rowText(body, 0, -79, 386, "Hearthstone", 75)
   v.guild = rowText(body, 0, -97, 386, "Guild", 75)
   label(body, 0, -124, 386, 12, colors.gold):SetText("Professions")
-  v.noProfessions = label(body, 0, -147, 386, 11, colors.muted)
+  v.noProfessions = label(body, 0, -142, 386, 11, colors.muted)
   v.noProfessions:SetText("No professions recorded.")
-  v.professions = {}
-  for i = 1, 6 do
-    local x, y = ((i - 1) % 2) * 195, -146 - math.floor((i - 1) / 2) * 19
-    local icon = body:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", x, y)
-    icon:SetSize(14, 14)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    v.professions[i] = { icon = icon, name = label(body, x + 20, y - 1, 163, 11) }
+  -- The two trade professions as cards in the stat cards' style, each with a skill bar; the secondaries as one
+  -- strip of chips under them, icon and rank, the name on hover. No empty slot is drawn at any count.
+  v.primary, v.secondary = {}, {}
+  for i = 1, 2 do
+    local card = panel(body, (i - 1) * 197, -138, 189, 34)
+    card.icon = card:CreateTexture(nil, "ARTWORK")
+    card.icon:SetPoint("TOPLEFT", 6, -6)
+    card.icon:SetSize(22, 22)
+    card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    card.name = label(card, 34, -5, 90, 11)
+    card.rank = label(card, 124, -6, 57, 10, colors.muted)
+    card.rank:SetJustifyH("RIGHT")
+    card.bar = CreateFrame("StatusBar", nil, card)
+    card.bar:SetPoint("TOPLEFT", 34, -21)
+    card.bar:SetSize(147, 5)
+    card.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    card.bar:SetStatusBarColor(unpack(colors.gold))
+    local track = card.bar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetColorTexture(unpack(colors.line))
+    card:Hide()
+    v.primary[i] = card
+  end
+  for i = 1, 3 do
+    local chip = panel(body, (i - 1) * 64, -177, 58, 20)
+    chip.icon = chip:CreateTexture(nil, "ARTWORK")
+    chip.icon:SetPoint("TOPLEFT", 3, -2)
+    chip.icon:SetSize(16, 16)
+    chip.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    chip.rank = label(chip, 23, -5, 32, 10)
+    chip.rank:SetJustifyH("RIGHT")
+    chip:EnableMouse(true)
+    chip:SetScript("OnEnter", function(self)
+      if not (self.tooltip and GameTooltip) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(self.tooltip)
+      GameTooltip:Show()
+    end)
+    chip:SetScript("OnLeave", function()
+      if GameTooltip then GameTooltip:Hide() end
+    end)
+    chip:Hide()
+    v.secondary[i] = chip
   end
   return v
 end

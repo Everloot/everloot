@@ -106,8 +106,10 @@ local function sellGreys()
       local quality, count, link, noValue = slotItem(bag, slot)
       local price = quality == 0 and not noValue and link and sellPrice(link)
       if price and pcall(use, bag, slot) then
-        sold = sold + 1
-        earned = earned + price * (type(count) == "number" and count or 1)
+        -- Items, not stacks: a stack of 20 Dusty Rags counts as 20 sold, as other sellers report it.
+        local units = type(count) == "number" and count > 0 and count or 1
+        sold = sold + units
+        earned = earned + price * units
       end
     end
   end

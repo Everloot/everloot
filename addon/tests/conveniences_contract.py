@@ -217,7 +217,7 @@ for modern in (True, False):
     for _, row in ipairs(vendor) do total = total + row.copper end
     assert(total == 35, 'vendor sales recorded in full, got ' .. total)
     assert(#events() == #vendor, 'the repair is not recorded as anything')
-    assert(said('sold 2 grey items for 35c') and said('repaired for 4s 0c'), 'one summary line: ' .. table.concat(printed, ' | '))
+    assert(said('sold 4 grey items for 35c') and said('repaired for 4s 0c'), 'one summary line: ' .. table.concat(printed, ' | '))
     fire('MERCHANT_CLOSED')
 
     -- Nothing to sell: the repair runs at once. A repair the purse cannot pay is not attempted.
@@ -257,7 +257,7 @@ for modern in (True, False):
     SlashCmdList.EVERLOOT('vendor off')
     flush(); runTimers(); flush()
     assert(#repairCalls == 2, 'off before the delayed repair: no gold spent')
-    assert(said('sold 2 grey items for 35c') and not said('repaired'), 'the sales are still summarised: ' .. table.concat(printed, ' | '))
+    assert(said('sold 4 grey items for 35c') and not said('repaired'), 'the sales are still summarised: ' .. table.concat(printed, ' | '))
     fire('MERCHANT_CLOSED')
     """)
 

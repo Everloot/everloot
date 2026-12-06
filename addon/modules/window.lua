@@ -39,6 +39,7 @@ U.NAV = {
   { key = "guilds", label = "Guilds", icon = "INV_Misc_TabardPVP_01" },
   { key = "gold", label = "Gold", icon = "INV_Misc_Coin_02" },
   { key = "collection", label = "Collection", icon = "INV_Misc_Bag_10" },
+  { key = "attunements", label = "Attunements", icon = "INV_Scroll_03" },
   { key = "professions", label = "Professions", icon = "Trade_BlackSmithing" },
   { key = "settings", label = "Settings", icon = "Trade_Engineering", bottom = true },
 }
@@ -693,9 +694,9 @@ local function build()
     wait = wait + (dt or 0)
     if wait < 1 then return end
     wait = 0
-    if U.view == "home" or U.view == "characters" then
-      local live = U.view == "characters" and U.Views.characters and U.Views.characters.refresh or U.RefreshLive
-      local okLive, err = pcall(live, f)
+    local live = (U.view == "characters" or U.view == "attunements") and U.Views[U.view] and U.Views[U.view].refresh
+    if U.view == "home" or U.view == "characters" or live then
+      local okLive, err = pcall(live or U.RefreshLive, f)
       if not okLive then U.Fail(err) end
     end
   end)

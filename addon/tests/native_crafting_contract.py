@@ -272,6 +272,9 @@ function release(f) local old = f.node; f.node = nil; for _, c in ipairs(box.rel
 openProfessions()
 ProfessionsFrame = CreateFrame('Frame')
 ProfessionsFrame.CraftingPage = { SchematicForm = form, RecipeList = { ScrollBox = box } }
+-- Forever's frame art sits at fixed high levels; the close button is the one child drawn above it.
+ProfessionsFrame.CloseButton = CreateFrame('Button', nil, ProfessionsFrame)
+ProfessionsFrame.CloseButton:SetFrameLevel(510)
 form.shown = true
 fishNode, fish2Node = node({ recipeInfo = recipesInfo[7751] }), node({ recipeInfo = recipesInfo[7752] })
 arcNode, unknownNode = node({ recipeInfo = recipesInfo[17187] }), node({ recipeInfo = recipesInfo[9001] })
@@ -287,7 +290,8 @@ local short = U.MoneyShort
 local function frames()
   local list = {}
   for _, f in ipairs(created) do
-    if f.parent == ProfessionsFrame and f.template == 'BackdropTemplate' then list[#list + 1] = f end
+    local mark = rawget(f, 'everloot')
+    if f.parent == ProfessionsFrame and (mark == 'list' or mark == 'notice') then list[#list + 1] = f end
   end
   return list
 end
@@ -321,6 +325,9 @@ for _, f in ipairs(created) do
   if f.parent == ProfessionsFrame and rawget(f, 'text') == 'Profit' then listButton = f end
 end
 assert(listButton and listButton.shown and not p.shown, 'the drawer starts closed with a visible Profit button')
+assert(listButton.point[2] == ProfessionsFrame.CloseButton and listButton.point[1] == 'RIGHT' and listButton.point[3] == 'LEFT',
+  'the Profit button sits beside the close button')
+assert(listButton.level == 511, 'and one level above it, clear of the title art that hides a plain child: ' .. tostring(listButton.level))
 function p:SetHeight(value) self.height = value end
 listButton.scripts.OnClick(listButton, 'LeftButton')
 assert(p.shown and not notice.shown and p.title.text:find('Everloot', 1, true), 'the docked list says it is Everloot')
@@ -328,6 +335,17 @@ assert(EverlootDB.nativeProfitListOpen and p.height < 200 and not p.sort.shown, 
 p.options.scripts.OnClick()
 assert(p.sort.shown and p.height < 240, 'options can be opened inline')
 p.options.scripts.OnClick()
+-- The list is drawn as one of the window's own inset panels, above the close button's level, with gold text
+-- controls, Blizzard's page arrows and a "1-8 of N" footer; a long name gives way to the price, never the reverse.
+assert(p.template == 'InsetFrameTemplate' and notice.template == 'InsetFrameTemplate', 'the list and notice use the window inset art: ' .. tostring(p.template))
+assert(p.level == 511, 'the list sits above the close button level: ' .. tostring(p.level))
+assert(p.width >= 300, 'readable width: ' .. tostring(p.width))
+assert(p.options.label and p.options.label.text == 'Options' and rawget(p.options, 'template') == nil, 'Options is a text control')
+assert(p.up.template == 'UIPanelScrollUpButtonTemplate' and p.down.template == 'UIPanelScrollDownButtonTemplate', 'page arrows')
+assert(p.pageText.text == '1-4 of 4', 'the footer counts the page: ' .. tostring(p.pageText.text))
+local wideRow = rowOf(p, 7751)
+assert(wideRow.name.width + wideRow.tag.width <= wideRow.width and wideRow.name.width >= 150,
+  'the name column fills what the price leaves: ' .. tostring(wideRow.name.width) .. ' + ' .. tostring(wideRow.tag.width))
 
 -- Profit order; the favourite copy once; a recipe in a collapsed category still listed; unknown profit last.
 assert(listed(p) == '7751,7752,17187,9001', listed(p))
@@ -531,6 +549,29 @@ rightBlocked = false
 fireNative('AUCTION_HOUSE_CLOSED')
 drain()
 assert(p.point[2] == UIParent and p.point[4] == 1000, 'the custom position returns after auctions close')
+-- A saved place inside the window's own rectangle (its tab column included) is not used: the list docks beside the
+-- tabs instead, so it never covers the profession tabs or the recipe list.
+ProfessionsFrame.GetBottom = function() return 300 end
+EverlootDB.nativeProfitListPosition = { x = 500, y = -300 }
+Everloot.RefreshNativeCrafting()
+assert(p.shown and p.point[2] == ProfessionsFrame and p.point[1] == 'TOPLEFT' and p.point[4] >= 52,
+  'a saved place over the window yields to the dock beside the tabs: ' .. tostring(p.point[2] == ProfessionsFrame) .. ' ' .. tostring(p.point[1]))
+-- Dropped over the window after a drag: not kept there either; it snaps back to the clear side.
+p.GetLeft = function() return 500 end
+p.GetTop = function() return 780 end
+p.help.scripts.OnDragStart()
+p.help.scripts.OnDragStop()
+assert(EverlootDB.nativeProfitListPosition == nil and p.point[2] == ProfessionsFrame and p.point[1] == 'TOPLEFT',
+  'a drop over the window is not saved and the list returns beside the tabs')
+-- Dropped clear of the window: kept.
+p.GetLeft = function() return 1000 end
+p.GetTop = function() return 870 end
+p.help.scripts.OnDragStart()
+p.help.scripts.OnDragStop()
+assert(EverlootDB.nativeProfitListPosition and EverlootDB.nativeProfitListPosition.x == 1000 and p.point[2] == UIParent,
+  'a drop beside the window is kept')
+p.GetLeft, p.GetTop = nil, nil
+ProfessionsFrame.GetBottom = nil
 EverlootDB.nativeProfitListPosition = nil
 ObjectiveTrackerFrame = {
   IsVisible = function() return true end,
@@ -542,7 +583,8 @@ assert(p.shown and p.point[1] == 'TOPRIGHT', 'the list avoids the quest tracker'
 ProfessionsFrame.GetLeft = function() return 140 end
 Everloot.RefreshNativeCrafting()
 assert(not p.shown and N.TagOf(r1).shown, 'tight layout keeps tags and hides the list')
-assert(listButton and listButton.shown, 'the list remains available on demand')
+local _, _, sideTab = N.Frames()
+assert(sideTab and sideTab.shown and not listButton.shown, 'the list remains available on demand, from the side tab while the window has a tab column')
 listButton.scripts.OnClick(listButton, 'LeftButton')
 assert(p.shown and p.point[1] == 'CENTER' and p.point[2] == UIParent)
 p.GetLeft = function() return 1100 end
@@ -557,6 +599,46 @@ ObjectiveTrackerFrame = nil
 ProfessionsFrame.rightProfessionTabs = nil
 ProfessionsFrame.GetLeft, ProfessionsFrame.GetRight, ProfessionsFrame.GetTop = nil, nil, nil
 Everloot.RefreshNativeCrafting()
+
+-- The way in lives where the window's own tabs live: an Everloot side tab under the last shown profession tab, at
+-- its size and level, with the crest in the tab art. It toggles the list like the header button, which then hides.
+local function sideTabOf(shown)
+  local t = { shownTab = shown }
+  t.IsVisible = function(self) return self.shownTab end
+  t.GetRight = function() return 944 end
+  t.GetSize = function() return 42, 44 end
+  t.GetFrameLevel = function() return 120 end
+  return t
+end
+local tabs = {}
+for i = 1, 6 do tabs[i] = sideTabOf(true) end
+ProfessionsFrame.rightProfessionTabs = tabs
+ProfessionsFrame.ProfessionsOverviewTab = sideTabOf(true)
+EverlootDB.nativeProfitListOpen = nil
+Everloot.RefreshNativeCrafting()
+local _, _, sideTab = N.Frames()
+assert(sideTab and sideTab.shown and not listButton.shown, 'a side tab replaces the header button when the window has a tab column')
+assert(sideTab.point[1] == 'TOPLEFT' and sideTab.point[2] == tabs[6] and sideTab.point[3] == 'BOTTOMLEFT' and sideTab.point[5] == -2,
+  'it hangs under the sixth tab')
+assert(sideTab.width == 42 and sideTab.height == 44 and sideTab.level == 120, 'at the tabs size and level: ' .. tostring(sideTab.width) .. 'x' .. tostring(sideTab.height) .. ' @' .. tostring(sideTab.level))
+assert(sideTab.icon and sideTab.icon.path == 'Interface\\\\Icons\\\\INV_Misc_Coin_01', 'a game icon sits in the tab, as sharp as the profession tabs: ' .. tostring(sideTab.icon and sideTab.icon.path))
+assert(not sideTab.selected.shown and not p.shown, 'closed: no selected art')
+sideTab.scripts.OnClick(sideTab, 'LeftButton')
+assert(EverlootDB.nativeProfitListOpen == true and p.shown and sideTab.selected.shown, 'a click opens the list and lights the tab')
+sideTab.scripts.OnClick(sideTab, 'LeftButton')
+assert(EverlootDB.nativeProfitListOpen == false and not p.shown and not sideTab.selected.shown, 'a second click closes it')
+tabs[6].shownTab = false
+Everloot.RefreshNativeCrafting()
+assert(sideTab.point[2] == tabs[5], 'it follows the last shown profession tab')
+sideTab.scripts.OnEnter(sideTab)
+assert(GameTooltip.owner == sideTab and table.concat(GameTooltip.lines, '|'):find('Right-click to reset', 1, true), 'the tab says what it does')
+sideTab.scripts.OnLeave(sideTab)
+ProfessionsFrame.rightProfessionTabs = nil
+ProfessionsFrame.ProfessionsOverviewTab = nil
+Everloot.RefreshNativeCrafting()
+assert(not sideTab.shown and listButton.shown, 'without a tab column the header button is back')
+listButton.scripts.OnClick(listButton, 'LeftButton')
+assert(p.shown and EverlootDB.nativeProfitListOpen == true, 'and it opens the list again')
 
 -- Old prices are said in words on the row tag and in the list.
 priceDay = '2026-10-26'

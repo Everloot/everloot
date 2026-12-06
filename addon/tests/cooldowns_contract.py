@@ -61,25 +61,61 @@ end
 local U = E.Window
 assert(tracker and tracker.panel.shown and tracker.panel.parent == UIParent, 'tracker lives outside Everloot')
 assert(tracker.panel.point[2] == MinimapCluster, 'tracker starts below the minimap')
-assert(tracker.panel.height == 23 and not tracker.rows[1].shown, 'the tracker starts as one line')
+assert(tracker.panel.height == 20 + 21 and not tracker.rows[1].shown and tracker.summary.shown, 'the tracker starts as a title and one line')
 assert(tracker.summary.character.text == 'Balbic Morning Star', 'use the full character name')
 assert(tracker.summary.name.text == 'Arcanite' and tracker.summary.status.text == '10m')
 assert(tracker.summary.character.color[2] == RAID_CLASS_COLORS.SHAMAN.g)
 assert(tracker.summary.icon.portraitUnit == 'player')
+-- The panel: Everloot's surface with the bronze tooltip border, a title row with the collapse arrow.
+assert(tracker.titleText.text == 'Cooldowns' and tracker.arrow.text == '▸', 'a titled panel with a collapse arrow')
+assert(tracker.panel.template == 'BackdropTemplate' and tracker.panel.backdrop.edgeFile:find('UI-Tooltip-Border', 1, true), 'the bronze tooltip border the yard badge uses')
+assert(tracker.panel.border[1] == U.COLORS.bronze[1] and tracker.panel.border[2] == U.COLORS.bronze[2], 'the border is tinted bronze')
+assert(tracker.panel.width == 220, 'short names keep the panel at its narrowest: ' .. tostring(tracker.panel.width))
 tracker.summary.scripts.OnClick()
-assert(tracker.rows[1].shown and tracker.rows[1].name.text == 'Fire to Earth', 'the line expands to reveal more timers')
-tracker.summary.scripts.OnClick()
-assert(tracker.panel.height == 23 and not tracker.rows[1].shown, 'the line collapses again')
+assert(not tracker.summary.shown and tracker.arrow.text == '▾', 'expanded: the preview line gives way to the groups')
+assert(tracker.rows[1].shown and tracker.rows[1].kind == 'header' and tracker.rows[1].name.text == 'Balbic Morning Star', 'one header per character, the character once')
+assert(tracker.rows[1].icon.portraitUnit == 'player' and not tracker.rows[1].status.shown, 'the header carries the portrait and no state')
+assert(tracker.rows[2].kind == 'recipe' and tracker.rows[2].name.text == 'Arcanite' and tracker.rows[2].status.text == '10m', 'recipes under it, soonest first, short names')
+assert(tracker.rows[2].status.color[2] == U.COLORS.muted[2], 'a countdown is muted')
+assert(tracker.rows[2].icon.path:find('INV_Misc_Book_09', 1, true), 'no spell texture in this world: the book icon')
+assert(tracker.rows[3].name.text == 'Fire to Earth' and tracker.rows[4].name.text == 'Salt Shaker' and tracker.rows[4].status.text == 'Ready')
+assert(tracker.rows[4].status.color[2] == U.COLORS.accent[2], 'Ready is lit')
+assert(not tracker.rows[5].shown and tracker.panel.height == 20 + 4 * 21 and not tracker.page.shown, 'four lines, no pager')
+local headers = 0
+for _, line in ipairs(tracker.rows) do if line.shown and line.kind == 'header' then headers = headers + 1 end end
+assert(headers == 1, 'one character, one header')
+tracker.title.scripts.OnClick()
+assert(tracker.panel.height == 20 + 21 and not tracker.rows[1].shown and tracker.summary.shown, 'the panel collapses again')
 assert(U.Open('professions'))
 local p = U.frame.professions
-assert(p.cooldownNav.text == 'Hide tracker', 'a shown tracker offers to hide: ' .. tostring(p.cooldownNav.text))
-p.cooldownNav.scripts.OnClick()
+-- The control is a labelled line above the profession cards, not one more button in the footer row.
+assert(p.cooldownNav == nil, 'no tracker button in the footer row')
+assert(p.trackerRow.shown and p.trackerLabel.text == 'Cooldown tracker', 'the control is labelled on the list screen')
+assert(p.trackerRow.point[1] == 'TOPLEFT' and p.trackerRow.point[3] == 0 and p.trackerRow.height == 12, 'it sits above the cards, thin')
+assert(p.trackerButton.text == 'Hide', 'a shown tracker offers to hide: ' .. tostring(p.trackerButton.text))
+p.trackerButton.scripts.OnClick()
 assert(not tracker.panel.shown and EverlootDB.professionTrackerShown == false, 'toggle hides the tracker')
-assert(p.cooldownNav.text == 'Show tracker', 'a hidden tracker offers to show')
+assert(p.trackerButton.text == 'Show', 'a hidden tracker offers to show')
 assert(p.mode == 'list' and p.cooldowns == nil, 'there is no duplicate page')
-p.cooldownNav.scripts.OnClick()
+p.trackerButton.scripts.OnClick()
 assert(tracker.panel.shown and EverlootDB.professionTrackerShown == true, 'toggle reopens the tracker')
-assert(p.cooldownNav.text == 'Hide tracker', 'the label follows the tracker back')
+assert(p.trackerButton.text == 'Hide', 'the label follows the tracker back')
+p.toggle.scripts.OnClick()
+assert(p.mode == 'crafting' and not p.trackerRow.shown, 'the control belongs to the list screen')
+p.nav.scripts.OnClick()
+assert(p.mode == 'list' and p.trackerRow.shown)
+-- `/everloot tracker` is the command path to the same toggle, for players who do not find the button.
+SlashCmdList.EVERLOOT('tracker off')
+assert(not tracker.panel.shown and EverlootDB.professionTrackerShown == false, '/everloot tracker off hides the panel')
+assert(said('hidden'), 'the command says what it did')
+SlashCmdList.EVERLOOT('tracker')
+assert(tracker.panel.shown and EverlootDB.professionTrackerShown == true, 'a bare /everloot tracker toggles it back')
+assert(said('under the minimap'), 'the command says where the panel is')
+SlashCmdList.EVERLOOT('tracker on')
+assert(tracker.panel.shown and said('already shown'), 'on while shown changes nothing and says so')
+-- The button lives inside the Everloot window (strata HIGH): the panel it shows must not open behind that window.
+assert(tracker.panel.strata == 'HIGH', 'the tracker shares the window strata: ' .. tostring(tracker.panel.strata))
+assert(tracker.panel.level and tracker.panel.level > U.frame:GetFrameLevel(), 'shown from the button, the tracker sits above the window')
 U.frame:Hide()
 assert(tracker.panel.shown, 'closing the main window leaves the tracker visible')
 tracker.panel.GetRight = function() return 1800 end
@@ -89,7 +125,7 @@ for _, frame in ipairs(created) do
 end
 assert(EverlootDB.professionTrackerPosition.x == -120 and EverlootDB.professionTrackerPosition.y == -280)
 assert(tracker.panel.point[2] == UIParent, 'a manual position overrides the minimap anchor')
-assert(8 + p.footer.width <= 604 + p.cooldownNav.point[2] - p.cooldownNav.width, 'all buttons clear the footer')
+assert(8 + p.footer.width <= 604 + p.gatherButton.point[2] - p.gatherButton.width, 'all buttons clear the footer')
 
 local secret = {}
 SECRET[secret] = true
@@ -158,10 +194,20 @@ sample('PLAYER_ENTERING_WORLD')
 assert(entry('Mooncloth', E.CharacterKey()).state == 'ready', 'same name, different character')
 assert(entry('Transmute: Fire to Earth').remaining == 2000, 'the alt never replaces the other character timer')
 assert(tracker.summary.name.text == 'Mooncloth', 'collapsed view prioritizes the current character')
+assert(tracker.panel.width > 220 and tracker.panel.width <= 320, 'a long recipe name widens the panel, up to a limit: ' .. tostring(tracker.panel.width))
 tracker.summary.scripts.OnClick()
-assert(tracker.rows[1].icon.path:find('CharacterCreate%-Classes'), 'offline alts use class icons')
+local headers, alt = 0, nil
+for _, line in ipairs(tracker.rows) do
+  if line.shown and line.kind == 'header' then
+    headers = headers + 1
+    if headers == 2 then alt = line end
+  end
+end
+assert(headers == 2, 'two characters, two headers: ' .. headers)
+assert(tracker.rows[1].kind == 'header' and tracker.rows[2].name.text == 'Mooncloth', 'the current character comes first')
+assert(alt and alt.icon.path:find('CharacterCreate%-Classes'), 'offline alts use class icons')
 assert(entry('Another learned craft').remaining == 3000, 'the third recipe is visible from another character')
-tracker.summary.scripts.OnClick()
+tracker.title.scripts.OnClick()
 now = now + 2001
 assert(entry('Transmute: Fire to Earth').state == 'ready', 'the server timestamp elapses while the character is offline')
 E.Roster.Forget(me)

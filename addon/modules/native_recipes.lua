@@ -16,7 +16,7 @@ if not (C and U) then return end
 local N = {}
 E.NativeRecipes = N
 
-local WIDTH, ROWS, ROW_H = 250, 8, 18
+local WIDTH, ROWS, ROW_H = 300, 8, 18
 local TOP, OPTIONS_HEIGHT, FOOTER = 48, 44, 30
 local GAP = 8
 local TAG_W = 96              -- Blizzard's 304 px row reserves no room for an addon: one short line, right-aligned
@@ -34,7 +34,7 @@ local state = { session = 0, cache = {}, recipes = {}, sort = "profit", profitab
 local tags = setmetatable({}, { __mode = "k" })    -- recipe row frame -> Everloot's tag on it
 local hooked = setmetatable({}, { __mode = "k" })  -- scroll boxes with Everloot's callbacks
 local hookedPages = setmetatable({}, { __mode = "k" })
-local panel, notice, toggle
+local panel, notice, toggle, tab
 
 local function page() return ProfessionsFrame and ProfessionsFrame.CraftingPage end
 local function scrollBox()
@@ -216,6 +216,17 @@ local function clears(frame, left, right, top, height)
     or top + GAP <= b * ratio or top - height - GAP >= t * ratio
 end
 
+-- The profession window's own rectangle in its coordinates, its profession tab column included; nil edges when the
+-- client does not say. A rectangle beside the window must stay clear of all of it, or the list hides the tabs.
+local function clearsWindow(left, right, top, height)
+  local l = ProfessionsFrame.GetLeft and ProfessionsFrame:GetLeft()
+  local r = rightEdge(ProfessionsFrame.GetRight and ProfessionsFrame:GetRight())
+  local t = ProfessionsFrame.GetTop and ProfessionsFrame:GetTop()
+  local b = ProfessionsFrame.GetBottom and ProfessionsFrame:GetBottom()
+  if not (left and right and top and l and r and t and b) then return true end
+  return right + GAP <= l or left - GAP >= r or top + GAP <= b or top - height - GAP >= t
+end
+
 local function dock(f, explicit, movable)
   if f.dragging == true then return true end
   local auction = AuctionHouseFrame or AuctionFrame
@@ -231,7 +242,9 @@ local function dock(f, explicit, movable)
   local position = movable and EverlootDB and EverlootDB.nativeProfitListPosition
   if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number" then
     local left = math.max(0, math.min(position.x, screenWidth - WIDTH))
-    if not visible(auction) or fits(left, screenHeight + position.y) then
+    -- A saved place is kept only while it leaves the whole window, tabs included, in view.
+    if clearsWindow(left, left + WIDTH, screenHeight + position.y, height)
+      and (not visible(auction) or fits(left, screenHeight + position.y)) then
       f:ClearAllPoints()
       f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", position.x, position.y)
       return true
@@ -265,13 +278,50 @@ local function drawNotice()
   if dock(notice) then notice:Show() else notice:Hide() end
 end
 
+-- The frame the Everloot tab hangs under: the last profession tab the window shows, else its overview tab. The
+-- second value says whether the window has a tab column at all (an older frame has none, and keeps the header button).
+local function lastTab()
+  local tabs = ProfessionsFrame.rightProfessionTabs
+  if type(tabs) ~= "table" then return nil, false end
+  local last
+  for _, frame in ipairs(tabs) do
+    if type(frame) == "table" and ((frame.IsVisible and frame:IsVisible()) or (not frame.IsVisible and frame.IsShown and frame:IsShown())) then
+      last = frame
+    end
+  end
+  local overview = ProfessionsFrame.ProfessionsOverviewTab
+  return last or (type(overview) == "table" and overview or nil), true
+end
+
+-- Hangs the Everloot tab under the window's last profession tab, at that tab's size and level; false without a column.
+local function placeTab()
+  if not tab then return false end
+  local anchor, column = lastTab()
+  if not (column and anchor) then tab:Hide(); return false end
+  local w, h
+  if type(anchor.GetSize) == "function" then w, h = anchor:GetSize() end
+  if type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then w, h = 40, 42 end
+  tab:SetSize(w, h)
+  tab.icon:SetSize(math.floor(w * 0.7), math.floor(h * 0.7))
+  tab:ClearAllPoints()
+  tab:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+  local level = type(anchor.GetFrameLevel) == "function" and tonumber(anchor:GetFrameLevel())
+  if level then tab:SetFrameLevel(level) end
+  tab:Show()
+  return true
+end
+
 local function drawPanel()
   if not panel then return end
-  if not state.enabled or not windowShown() then panel:Hide(); toggle:Hide(); return end
-  toggle:Show()
+  if not state.enabled or not windowShown() then panel:Hide(); toggle:Hide(); if tab then tab:Hide() end; return end
+  -- The side tab is the way in when the window has a tab column; the header button stands in when it has none.
+  local hasTab = placeTab()
+  toggle:SetShown(not hasTab)
+  if tab then tab.selected:SetShown(EverlootDB and EverlootDB.nativeProfitListOpen == true and panel:IsShown()) end
   if not (EverlootDB and EverlootDB.nativeProfitListOpen == true) then
     toggle:SetText("Profit")
     panel:Hide()
+    if tab then tab.selected:Hide() end
     return
   end
   local infos, ids = listed()
@@ -290,9 +340,11 @@ local function drawPanel()
   if not dock(panel, state.explicitDock, true) then
     toggle:SetText("Profit")
     panel:Hide()
+    if tab then tab.selected:Hide() end
     return
   end
   toggle:SetText("Hide profit")
+  if tab then tab.selected:Show() end
   for _, control in ipairs({ panel.sort, panel.filter, panel.source, panel.tagMode, panel.destination, panel.off }) do
     control:SetShown(state.optionsOpen == true)
   end
@@ -337,6 +389,8 @@ local function drawPanel()
   panel.empty:SetText(#infos == 0 and "No recipes listed in the profession window."
     or "No recipe shows an estimated profit at these prices.")
   if #rows == 0 then panel.empty:Show() else panel.empty:Hide() end
+  local last = math.min(state.offset + ROWS, #rows)
+  panel.pageText:SetText(#rows > 0 and string.format("%d-%d of %d", state.offset + 1, last, #rows) or "")
   if state.offset > 0 then panel.up:Show() else panel.up:Hide() end
   if state.offset + ROWS < #rows then panel.down:Show() else panel.down:Hide() end
   panel:Show()
@@ -439,7 +493,60 @@ local function closed()
   if panel then panel:Hide() end
   if notice then notice:Hide() end
   if toggle then toggle:Hide() end
+  if tab then tab:Hide() end
   for frame in pairs(tags) do clear(frame) end
+end
+
+-- Left-click opens or closes the list; right-click forgets a dragged place. Shared by the side tab and the header button.
+local function toggleList(mouseButton)
+  if mouseButton == "RightButton" then
+    if EverlootDB then EverlootDB.nativeProfitListPosition = nil end
+    state.explicitDock = nil
+  else
+    if EverlootDB then EverlootDB.nativeProfitListOpen = not panel:IsShown() end
+    state.explicitDock = not panel:IsShown()
+  end
+end
+
+-- An eighth side tab under the window's own profession tabs, in the same tab art (common-sidetab, the atlases
+-- LargeSideTabButtonTemplate uses in Forever's SharedUIPanelTemplates.xml) with a game icon in it.
+local TAB_ICON = "Interface\\Icons\\INV_Misc_Coin_01"
+local function createTab()
+  local b = CreateFrame("Button", nil, ProfessionsFrame)
+  b.everloot = "tab"
+  b.background = b:CreateTexture(nil, "BACKGROUND")
+  b.background:SetAllPoints()
+  if not pcall(b.background.SetAtlas, b.background, "common-sidetab") then b.background:SetColorTexture(0.08, 0.06, 0.04, 0.9) end
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("CENTER", -1, 0)
+  -- One of the game's own icons, so the tab is as sharp as the profession tabs above it: a purse of coins for
+  -- a profit list. The crest stays on the minimap and the window.
+  b.icon:SetTexture(TAB_ICON)
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  if type(b.CreateMaskTexture) == "function" then
+    local ok, mask = pcall(b.CreateMaskTexture, b)
+    if ok and mask and pcall(mask.SetAtlas, mask, "common-sidetab-mask") then
+      mask:SetAllPoints(b.icon)
+      pcall(b.icon.AddMaskTexture, b.icon, mask)
+    end
+  end
+  b.selected = b:CreateTexture(nil, "OVERLAY")
+  b.selected:SetAllPoints()
+  if not pcall(b.selected.SetAtlas, b.selected, "common-sidetab-selected") then b.selected:SetColorTexture(1, 0.82, 0, 0.25) end
+  b.selected:Hide()
+  pcall(b.SetHighlightAtlas, b, "common-sidetab-hover")
+  if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  b:SetScript("OnClick", function(_, mouseButton) toggleList(mouseButton); drawPanel() end)
+  b:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Everloot profit list")
+    GameTooltip:AddLine("Open or close the list beside the window. Right-click to reset its place.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function(self) if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+  b:Hide()
+  return b
 end
 
 local function button(parent, width, label, onClick)
@@ -455,6 +562,52 @@ local function small(parent, template)
   s:SetJustifyH("LEFT")
   if s.SetWordWrap then s:SetWordWrap(false) end
   return s
+end
+
+-- A header control drawn as gold text, the way the window's own headers read, not a raised red button.
+local function textButton(parent, label, onClick)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(56, 16)
+  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  b.label:SetPoint("RIGHT", 0, 0)
+  b.label:SetText(label)
+  b:SetScript("OnClick", function(self, mouseButton) onClick(self, mouseButton); drawPanel() end)
+  b:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 1, 1) end)
+  b:SetScript("OnLeave", function(self) self.label:SetTextColor(1, 0.82, 0) end)
+  return b
+end
+
+-- The page arrows Blizzard's own scroll frames use; a client without the templates gets plain arrows.
+local function arrow(parent, up, onClick)
+  local ok, b = pcall(CreateFrame, "Button", nil, parent, up and "UIPanelScrollUpButtonTemplate" or "UIPanelScrollDownButtonTemplate")
+  if not ok or not b then
+    b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetText(up and "<" or ">")
+  end
+  b:SetSize(18, 18)
+  b:SetScript("OnClick", function(self, mouseButton) onClick(self, mouseButton); drawPanel() end)
+  return b
+end
+
+-- Blizzard's own inset panel, the one the window's recipe list sits in: the marble background and the
+-- InsetFrameTemplate nine-slice border (Forever's SharedUIPanelTemplates.xml). A client without that template
+-- gets a backdrop in the same spirit. Drawn above the window's fixed-level art and pages, like its close button,
+-- so it stays visible wherever it is docked or dragged.
+local function inset(width, height)
+  local ok, f = pcall(CreateFrame, "Frame", nil, ProfessionsFrame, "InsetFrameTemplate")
+  if not ok or type(f) ~= "table" then
+    f = CreateFrame("Frame", nil, ProfessionsFrame, "BackdropTemplate")
+    if f.SetBackdrop then
+      f:SetBackdrop({ bgFile = "Interface\\FrameGeneral\\UI-Background-Marble", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 256, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    end
+  end
+  f:SetSize(width, height)
+  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  local close = ProfessionsFrame.CloseButton
+  local level = type(close) == "table" and close.GetFrameLevel and tonumber(close:GetFrameLevel())
+  if level then f:SetFrameLevel(level + 1) end
+  return f
 end
 
 local function tooltipAnchor(frame)
@@ -483,11 +636,9 @@ end
 local function hideTip(owner) if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end
 
 local function createPanel()
-  local f = CreateFrame("Frame", nil, ProfessionsFrame, "BackdropTemplate")
-  f:SetSize(WIDTH, TOP + ROWS * ROW_H + FOOTER)
-  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
+  local f = inset(WIDTH, TOP + ROWS * ROW_H + FOOTER)
+  f.everloot = "list"
   if f.SetMovable then f:SetMovable(true) end
-  if U.Backdrop then U.Backdrop(f) end
   if f.EnableMouseWheel then f:EnableMouseWheel(true) end
   f:SetScript("OnMouseWheel", function(_, delta)
     state.offset = math.max(0, state.offset - delta * ROWS)
@@ -513,7 +664,12 @@ local function createPanel()
       local left, top = f:GetLeft(), f:GetTop()
       if left and top and EverlootDB then
         local screenTop = UIParent:GetHeight() * scaleOf(UIParent) / scaleOf(f)
-        EverlootDB.nativeProfitListPosition = { x = left, y = top - screenTop }
+        -- Dropped over the window itself: not kept there; the list snaps back to a clear side instead.
+        if clearsWindow(left, left + WIDTH, top, f:GetHeight()) then
+          EverlootDB.nativeProfitListPosition = { x = left, y = top - screenTop }
+        else
+          EverlootDB.nativeProfitListPosition = nil
+        end
         dock(f, true, true)
       end
     end)
@@ -528,8 +684,8 @@ local function createPanel()
     GameTooltip:Show()
   end)
   f.help:SetScript("OnLeave", hideTip)
-  f.options = button(f, 58, "Options", function() state.optionsOpen = not state.optionsOpen end)
-  f.options:SetPoint("TOPRIGHT", -6, -6)
+  f.options = textButton(f, "Options", function() state.optionsOpen = not state.optionsOpen end)
+  f.options:SetPoint("TOPRIGHT", -10, -9)
   f.sort = button(f, 76, "Sort: profit", function()
     state.sort = state.sort == "name" and "profit" or "name"; state.offset = 0; state.message = nil
   end)
@@ -561,21 +717,32 @@ local function createPanel()
     if E.Options and E.Options.SetNativeCrafting then E.Options.SetNativeCrafting(false) end
   end)
   f.off:SetPoint("TOPLEFT", 164, -50)
+  -- The scan line, muted under the title.
   f.prices = small(f)
   f.prices:SetPoint("TOPLEFT", 10, -76)
   f.prices:SetWidth(WIDTH - 20)
+  f.prices:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
   f.rows = {}
   for i = 1, ROWS do
     local line = CreateFrame("Button", nil, f)
     line:SetPoint("TOPLEFT", 6, -TOP - (i - 1) * ROW_H)
     line:SetSize(WIDTH - 12, ROW_H)
+    -- The same selection and hover art as the window's own recipe rows (Blizzard_ProfessionsRecipeList.xml);
+    -- a client without those atlases gets a plain tint.
     line.selection = line:CreateTexture(nil, "BACKGROUND")
     line.selection:SetAllPoints()
-    line.selection:SetColorTexture(1, 0.82, 0, 0.15)
+    if not pcall(line.selection.SetAtlas, line.selection, "Professions_Recipe_Active") then
+      line.selection:SetColorTexture(1, 0.82, 0, 0.15)
+    end
     line.selection:Hide()
+    if not pcall(line.SetHighlightAtlas, line, "Professions_Recipe_Hover") and line.SetHighlightTexture then
+      pcall(line.SetHighlightTexture, line, "Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    end
+    -- The name takes every pixel the price leaves; it is cut with "..." only when it still does not fit.
     line.name = small(line)
     line.name:SetPoint("LEFT", 4, 0)
     line.name:SetWidth(WIDTH - 12 - 100)
+    if line.name.SetMaxLines then line.name:SetMaxLines(1) end
     line.tag = small(line)
     line.tag:SetPoint("RIGHT", -4, 0)
     line.tag:SetWidth(94)
@@ -591,21 +758,25 @@ local function createPanel()
   if f.empty.SetWordWrap then f.empty:SetWordWrap(true) end
   f.status = small(f)
   f.status:SetPoint("BOTTOMLEFT", 10, 10)
-  f.status:SetWidth(WIDTH - 20 - 70)
+  f.status:SetWidth(WIDTH - 20 - 110)
   if f.status.SetWordWrap then f.status:SetWordWrap(true) end
-  f.up = button(f, 32, "Up", function() state.offset = math.max(0, state.offset - ROWS) end)
-  f.up:SetPoint("BOTTOMRIGHT", -42, 6)
-  f.down = button(f, 34, "Dn", function() state.offset = state.offset + ROWS end)
+  -- The footer: "1-8 of N" between two page arrows.
+  f.pageText = small(f)
+  f.pageText:SetPoint("BOTTOMRIGHT", -50, 12)
+  f.pageText:SetWidth(60)
+  f.pageText:SetJustifyH("RIGHT")
+  f.pageText:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+  f.up = arrow(f, true, function() state.offset = math.max(0, state.offset - ROWS) end)
+  f.up:SetPoint("BOTTOMRIGHT", -26, 6)
+  f.down = arrow(f, false, function() state.offset = state.offset + ROWS end)
   f.down:SetPoint("BOTTOMRIGHT", -6, 6)
   f:Hide()
   return f
 end
 
 local function createNotice()
-  local f = CreateFrame("Frame", nil, ProfessionsFrame, "BackdropTemplate")
-  f:SetSize(WIDTH, 66)
-  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
-  if U.Backdrop then U.Backdrop(f) end
+  local f = inset(WIDTH, 66)
+  f.everloot = "notice"
   f.text = small(f)
   f.text:SetPoint("TOPLEFT", 10, -9)
   f.text:SetWidth(WIDTH - 20)
@@ -632,16 +803,20 @@ local function attach()
   if not panel then
     panel = createPanel()
     notice = createNotice()
-    toggle = button(ProfessionsFrame, 104, "Profit", function(_, mouseButton)
-      if mouseButton == "RightButton" then
-        if EverlootDB then EverlootDB.nativeProfitListPosition = nil end
-        state.explicitDock = nil
-      else
-        if EverlootDB then EverlootDB.nativeProfitListOpen = not panel:IsShown() end
-        state.explicitDock = not panel:IsShown()
-      end
-    end)
-    toggle:SetPoint("TOPRIGHT", ProfessionsFrame, "TOPRIGHT", -36, -6)
+    tab = createTab()
+    toggle = button(ProfessionsFrame, 104, "Profit", function(_, mouseButton) toggleList(mouseButton) end)
+    -- Forever draws the frame's title art at fixed high frame levels, so a plain child at the frame's own level
+    -- is painted under it and cannot be seen or clicked. Sit beside the close button, one level above it.
+    local close = ProfessionsFrame.CloseButton
+    local closeLevel = type(close) == "table" and close.GetFrameLevel and tonumber(close:GetFrameLevel())
+    if closeLevel then
+      toggle:SetPoint("RIGHT", close, "LEFT", -4, 0)
+      toggle:SetFrameLevel(closeLevel + 1)
+    else
+      toggle:SetPoint("TOPRIGHT", ProfessionsFrame, "TOPRIGHT", -36, -6)
+      local base = ProfessionsFrame.GetFrameLevel and tonumber(ProfessionsFrame:GetFrameLevel())
+      if base then toggle:SetFrameLevel(base + 10) end
+    end
     if toggle.RegisterForClicks then toggle:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     local form = page().SchematicForm
     -- A new schematic: confirm an open request and move the list's highlight.
@@ -664,7 +839,7 @@ end
 
 --- The tag Everloot put on a recipe row frame, and the docked list and its notice, for the contract tests.
 function N.TagOf(frame) return tags[frame] end
-function N.Frames() return panel, notice end
+function N.Frames() return panel, notice, tab end
 
 local listener = CreateFrame("Frame")
 for _, event in ipairs({ "ADDON_LOADED", "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE",

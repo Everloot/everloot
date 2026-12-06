@@ -56,7 +56,7 @@ O.ROWS = {
   { key = "gold", group = "data", label = "Your gold",
     text = "Your own gold in and out, for gold per hour. Sent only if you share it on the upload page. Also your character's lifetime gold statistics, which never go in an upload; only the Desktop App's private sync sends them, for a character you linked. Off deletes the lifetime statistics." },
   { key = "roster", group = "data", label = "Your characters",
-    text = "Character details, experience, location, gold, professions and cooldowns on this computer. The roster stays in this file." },
+    text = "Character details, experience, location, gold, professions and cooldowns on this computer. The roster stays in this file. The cooldown tracker panel: Professions page, Cooldown tracker, or /everloot tracker." },
   { key = "inventoryCapture", group = "data", field = true, defaultOff = true, live = true, label = "Local inventory snapshots",
     text = "Counts of items in your bags, opened bank and opened mail, with a separate observation time for each. Stays in this file; never uploaded or synced. Off deletes these snapshots." },
   { key = "guild", group = "data", label = "Guild",
@@ -70,7 +70,10 @@ O.ROWS = {
 }
 if E.TargetRange then
   O.ROWS[#O.ROWS + 1] = { key = "targetRange", group = "general", command = "range", field = true, defaultOff = true, live = true,
-    label = "Target Range", text = "Shows the estimated distance to your target. Use /everloot range move to position it or /everloot range spell to choose an attack. Records nothing." }
+    label = "Target Range", text = "Shows yards and the tracked attack by your player frame, plus a range dot next to the selected enemy. Shift-drag the yard badge to move it. Use /everloot range reset to restore it or range spell to choose an attack. Records nothing." }
+  O.ROWS[#O.ROWS + 1] = { key = "targetRangePlateSide", group = "general", field = true, live = true, choices = E.TargetRange.SIDES,
+    label = "Range dot on the nameplate",
+    text = "Click to choose Left, Right or Top: where the range dot sits on the selected enemy's nameplate. Left keeps it clear of the crowd-control icons the game stacks on the right. Records nothing; applies at once." }
 end
 if cooldownNumbers() ~= nil and type(C_CVar.SetCVar) == "function" then
   O.ROWS[#O.ROWS + 1] = { key = "actionCooldownNumbers", group = "general", live = true,

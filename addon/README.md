@@ -18,11 +18,30 @@ Neither adapter is verified on Forever 1.60.1 (interface 16001). Auctionator's d
 ## Run it
 
 **Target Range** is off until you enable it under Esc > Options > AddOns > Everloot > General, or run
-`/everloot range on`. It shows an estimated yard band below screen center for your current living enemy NPC,
-using the range checks your learned attacks provide. You may see a single bound or `Range unavailable`.
-Use `/everloot range spell <name, spell link, or ID>` for green or red range feedback on one attack, and
-`/everloot range spell clear` for distance alone. Use `/everloot range move` to drag the readout, then run it
-again to lock it. It saves only preferences and never uploads range readings.
+`/everloot range on`. The yard badge starts below your player frame.
+It moves below a visible pet frame, or beside it if there is too little room underneath.
+When the game supplies a checked distance, the badge shows rounded yards. Otherwise it shows an estimated
+yard band, a bound, or `— yd` if the game cannot narrow it down. A filled green dot means most of the
+checked attacks are in range. A hollow red dot means half or fewer can reach. The same dot appears on the
+left of the selected enemy's visible nameplate, clear of the crowd-control icons the game stacks on its right.
+Choose Left, Right or Top under "Range dot on the nameplate" in Everloot's General settings, or with
+`/everloot range side left|right|top`.
+
+Target Range starts with learned combat spells for your class. Once you have cast at least two different
+attacks more than once in your last 12 casts, it checks the most-used attacks in that window. The badge
+shows how many of your learned attacks reach the target, or the attack's name when tracking one; the dot
+still follows the attacks you use most. Hold Shift and hover the badge to list every attack in and out of
+range with its listed yards. The client
+checks the active spells, so melee reach and talent changes apply. Cat and bear forms have their own defaults.
+Recent casts stay in memory and reset when you change forms or specs.
+Use `/everloot range check` to list the range the spellbook reports for each learned attack and whether the
+attack reaches your selected enemy. Add an attack name, spell link, or ID to check one. The report marks the
+attacks tracked by the badge. Some attacks can be checked live even when the spellbook lists no yard value.
+Use `/everloot range spell <name, spell link, or ID>` to choose your own attack and
+`/everloot range spell clear` to return to automatic selection. Hold Shift and left-drag the yard badge to
+move it. `/everloot range move` can also unlock it when no enemy is selected. Run that command again to
+lock it. `/everloot range reset` restores the default position. It saves only preferences and never uploads
+range readings.
 
 **Action bar cooldown numbers** is also in Everloot's General settings. It controls the game's
 **Show Numbers for Cooldowns** setting under Action Bars, so both places reflect the same preference.
@@ -149,10 +168,13 @@ price is unpriced, never zero, and so is any total or profit that needs it. An u
 - **Profession window.** Under the selected recipe: material cost and estimated profit. Hover **Details** for
   current price context and your paid AH receipts for the finished item over the last 24 hours. Receipts from your
   characters on this realm count when you collect the mail. Click for the reagent and price breakdown.
-  Recipe rows get a short signed profit tag. Open **Profit** in the window header for the compact list, with sorting,
-  filters, prices and tag formats under **Options**. The list remembers whether it was open and moves to a free side
-  when the Auction House opens. If neither side fits, it folds away and comes back when there is room. Drag its title
-  to move it or right-click **Profit** to reset the position. Clicking a recipe opens it in the game's own list.
+  Recipe rows get a short signed profit tag. The Everloot tab under the window's own profession tabs (with the crest
+  in it; a **Profit** button in the header on a client whose window has no tab column) opens the compact list beside
+  the window, drawn as one of the window's inset panels, with sorting, filters, prices and tag formats under
+  **Options** and page arrows in its footer. The list remembers whether it was open and moves to a free side when the
+  Auction House opens. If neither side fits, it folds away and comes back when there is room. Drag its title to move
+  it; it never stays over the window itself, and a right-click on the tab resets the position. Clicking a recipe
+  opens it in the game's own list.
 - **Sell: AH / Sell: vendor.** One choice for every view. AH subtracts this house's cut (5%, 15% at the Neutral
   house). Vendor uses the game's sell price for the finished item; a vendor's purchase price is never used as a sell
   price, and without a sell price vendor profit is unavailable.
@@ -244,6 +266,7 @@ guide at everloot.app/docs/guides/addon; `addon/tests/commands_contract.py` fail
 | `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. |
 | `/everloot addons on\|off` | The installed addon list, off until enabled; off deletes every recorded addon row. |
 | `/everloot completion [on\|off]` | The completion tracker, on in a new install; older installs keep their choice; bare reads now, off deletes every row it wrote. |
+| `/everloot tracker [on\|off]` | The profession cooldown tracker panel under the minimap: bare shows or hides it, `on` and `off` set it. The same as **Cooldown tracker** on the window's Professions page. |
 | `/everloot census [on\|off]` | The census, on in a new install; bare says whether it is on and how many rows it holds, off deletes them. |
 | `/everloot players [on\|off]` | The players module, on in a new install; bare says whether it is on and how many characters it holds, off deletes them. |
 | `/everloot pulls [on\|off]` | Boss pull summaries, in the builds that carry them; bare says whether it is on, off deletes every pull. |
@@ -440,8 +463,8 @@ and everloot.app/players/opt-out to hide a character.
 
 ## The Everloot window
 
-Left-click the minimap button, or `/everloot window`, for the Everloot window. Its sidebar has Home, Characters, Gold, Collection,
-Professions and Settings. Drag the grip in its bottom-right corner, which sits in its own strip under the pages, to make the whole window bigger or smaller (from three quarters to one and a half times,
+Left-click the minimap button, or `/everloot window`, for the Everloot window. Its sidebar has Home, Characters, Guilds,
+Gold, Collection, Attunements, Professions and Settings. Drag the grip in its bottom-right corner, which sits in its own strip under the pages, to make the whole window bigger or smaller (from three quarters to one and a half times,
 never larger than the screen); right-click the grip for the normal size. The size is kept for the next session.
 
 - **Home** lists every character this install has seen: level, gold to the copper ("-" for none), professions, raid
@@ -459,6 +482,10 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
   zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
   Everloot Desktop has a current public summary for that exact character and realm.
+- **Attunements** reads this character's quests as you play. Choose Onyxia's Lair for your faction's route and check
+  whether the Drakefire Amulet is in your bags or equipped. Wailing Caverns groups its tracked quests before, inside,
+  and after the run. Hover a step for directions, prerequisites, and confirmed minimum levels. Announced raids show
+  the opening date and any gaps in requirement coverage. This tab uses live reads with no upload or saved progress.
 - **Collection** opens on an overview: one row per area (achievements, reputation, titles, quests, dungeons and raids,
   mounts, pets, toys and flight paths) with how much of it is done and a bar, and the overall count at the top; click a
   row to open that area. Achievements, reputation, titles, raid lockouts and quest chains come from the rows the
@@ -487,6 +514,8 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Professions** shows each profession in the profession book with its rank, the recipes recorded for it by
   difficulty colour (each count in the game's colour) and one trainer line: the first recipe a trainer you visited
   teaches at your rank ("At your rank", since whether you already trained it is not recorded) or the next rank's.
+  The **Cooldown tracker** line above the cards shows or hides the cooldown panel under the minimap (so does
+  `/everloot tracker`); the button says which it will do.
   **Ranks and trainers**, a button at its bottom, lists per profession the recipes trainers you visited teach from
   your rank up, lowest rank first, with the cost and the trainer and zone. **Crafting costs**, the other button, lists the recipes this install recorded under this
   character's profession names (recipe rows carry no character, so an alt's recipes in the same profession show too)

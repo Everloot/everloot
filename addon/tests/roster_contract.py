@@ -161,7 +161,7 @@ assert(EverlootDB.roster == nil, 'no roster table when off')
 local rowsByKey, order = {}, {}
 for i, row in ipairs(Everloot.Options.ROWS) do rowsByKey[row.key] = row; order[row.key] = i end
 assert(rowsByKey.roster and rowsByKey.roster.label == 'Your characters' and order.roster == order.gold + 1, 'options row after Your gold')
-assert(rowsByKey.roster.text == "Character details, experience, location, gold, professions and cooldowns on this computer. The roster stays in this file.", 'options text')
+assert(rowsByKey.roster.text == "Character details, experience, location, gold, professions and cooldowns on this computer. The roster stays in this file. The cooldown tracker panel: Professions page, Cooldown tracker, or /everloot tracker.", 'options text')
 """)
 print("roster contract: PASS")
 

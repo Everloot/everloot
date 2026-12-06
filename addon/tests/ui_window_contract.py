@@ -274,6 +274,40 @@ assert(r.rows[3].name.text == 'Realm not recorded' and r.rows[4].name.text == 'U
 assert(not rawget(r.rows[3], 'characterKey') and r.rows[4].characterKey == 'unknown')
 r.rows[4].scripts.OnClick(r.rows[4])
 assert(U.view == 'characters' and f.characters.detail.name.text == 'Unknown Dawn')
+-- A row saved before the class name was stored shows its token as a name, never upper-case; no class, no separator.
+for _, line in ipairs(f.characters.rows) do
+  if line.shown and line.name.text == 'Alt' then assert(line.meta.text == 'Lv 12  ·  Rogue', 'class token title-cased: ' .. line.meta.text) end
+  if line.shown and line.name.text == 'Unknown Dawn' then assert(line.meta.text == 'Lv 6', 'no class, no separator: ' .. line.meta.text) end
+end
+U.OpenCharacter('aaaa0001')
+local identity = f.characters.detail.identity.text
+assert(identity:find('Rogue', 1, true) and not identity:find('ROGUE', 1, true), 'the detail line uses the same name: ' .. identity)
+-- Five professions: the two trade professions as cards with a skill bar, the three secondaries as chips under
+-- them, nothing overlapping and nothing below the page; fewer draw fewer, none says so.
+EverlootDB.roster.aaaa0001.professions = { { name = 'Alchemy', rank = 286, maxRank = 300 }, { name = 'Tailoring', rank = 232, maxRank = 300 },
+  { name = 'First Aid', rank = 300, maxRank = 300 }, { name = 'Fishing', rank = 183, maxRank = 225 }, { name = 'Cooking', rank = 300, maxRank = 300 } }
+U.OpenCharacter('aaaa0001')
+local o = f.characters.detail.overview
+assert(o.primary[1].shown and o.primary[1].name.text == 'Alchemy' and o.primary[1].rank.text == '286 / 300', 'first trade profession card')
+assert(o.primary[1].bar.value == 286 and o.primary[1].bar.hi == 300, 'the card carries a skill bar')
+assert(o.primary[2].shown and o.primary[2].name.text == 'Tailoring', 'second trade profession card')
+assert(o.primary[2].point[2] >= o.primary[1].point[2] + o.primary[1].width, 'the cards sit side by side')
+assert(o.secondary[1].shown and o.secondary[1].rank.text == '300' and o.secondary[1].tooltip == 'First Aid  300 / 300', 'secondaries are chips: ' .. tostring(o.secondary[1].tooltip))
+assert(o.secondary[2].rank.text == '183' and o.secondary[3].shown and o.secondary[3].tooltip:find('Cooking', 1, true), 'all three secondaries')
+for _, chip in ipairs(o.secondary) do
+  assert(chip.point[3] <= o.primary[1].point[3] - o.primary[1].height, 'chips sit under the cards')
+  assert(chip.point[3] - chip.height >= -202, 'chips stay inside the page')
+end
+assert(o.secondary[2].point[2] >= o.secondary[1].point[2] + o.secondary[1].width, 'chips do not overlap')
+assert(not o.noProfessions.shown)
+EverlootDB.roster.aaaa0001.professions = { { name = 'Mining', rank = 75, maxRank = 150, primary = true }, { name = 'Cooking', rank = 30, maxRank = 75, primary = false } }
+U.OpenCharacter('aaaa0001')
+assert(o.primary[1].shown and o.primary[1].name.text == 'Mining' and not o.primary[2].shown, 'one trade profession, one card')
+assert(o.secondary[1].shown and not o.secondary[2].shown and not o.secondary[3].shown, 'one secondary, one chip')
+EverlootDB.roster.aaaa0001.professions = {}
+U.OpenCharacter('aaaa0001')
+assert(o.noProfessions.shown and not o.primary[1].shown and not o.secondary[1].shown, 'none recorded says so')
+EverlootDB.roster.aaaa0001.professions = nil
 assert(U.Open('home'))
 EverlootDB.roster.unknown = nil
 EverlootDB.roster.bbbb0002 = mage

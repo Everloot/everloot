@@ -44,14 +44,14 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Suggested Sell price | Blizzard Sell tab, the price box when the house lists none of the item; switch "Suggested price when nothing is listed" | `sellcheck.lua` | 0.3.38 | for community data | Auction house |
 | Vendor these | Auction house, Everloot tab, Vendor these; a button under the merchant window; switch "Sell low-value items at merchants" | `sellcheck.lua`, `auctiontab.lua` | 0.3.38 | for community data | Auction house |
 | Crafting costs | Window tab Professions, Crafting costs | `view_professions.lua`, `crafting.lua` | 0.3.23 | for community data | Crafting costs |
-| Profit in the profession window | The game's profession window, **Profit** in its header for the compact list; switch "Profit in the profession window" | `native_crafting.lua`, `native_recipes.lua`, `crafting.lua` | 0.3.31 | for community data | Crafting costs |
+| Profit in the profession window | The game's profession window, the Everloot tab under its profession tabs (or **Profit** in its header) for the compact list; switch "Profit in the profession window" | `native_crafting.lua`, `native_recipes.lua`, `crafting.lua` | 0.3.31 | for community data | Crafting costs |
 | Material goals | Add to shopping list in the profession window; Add materials | `crafting_plan.lua`, `shopping.lua` | 0.3.33 | no | Crafting costs |
 | Scan price history | Profession window recipe Details | `crafting_history.lua` | 0.3.33 | no | Crafting costs |
 | Other price sources | Prices button on the Crafting costs page and the profession window's Everloot list; Auctionator or TSM when installed | `crafting_sources.lua` | 0.3.33 | no | Crafting costs |
 | Profession ranks and trainers | Window tab Professions | `view_professions.lua`, `professions.lua`; switch "Recipes and trainers" | 0.3.22 | no | Professions & leveling |
 | Leveling route | Window tab Professions, Leveling | `view_profession_leveling.lua`, `profession_leveling.lua`, `profession_leveling_data.lua` | 0.3.35 | no | Professions & leveling |
 | Gathering spots | Window tab Professions, Gathering | `view_professions.lua` | 0.3.35 | no | Professions & leveling |
-| Cooldown tracker | Below the minimap; Tracker button on the window's Professions tab | `cooldowns.lua`, `recipe_cooldown_data.lua` | 0.3.34 | no | Professions & leveling |
+| Cooldown tracker | Below the minimap; the Cooldown tracker line at the top of the window's Professions page, or `/everloot tracker` | `cooldowns.lua`, `recipe_cooldown_data.lua` | 0.3.34 | no | Professions & leveling |
 | Item tooltips | Hover an item; switches "Prices", "Your sale and purchase history", "Paid against lowest now", "Item sources", "Detail" | `prices.lua`, `drops.lua`, `ledger.lua` | 0.3.0 | for community data | Item tooltips & disenchanting |
 | Disenchant estimate | Item tooltip; switch "Disenchant estimate" | `disenchant.lua`, `disenchant_data.lua` | 0.3.25 | for community data | Item tooltips & disenchanting |
 | /everloot where | `/everloot where <item link, item id or NPC name>` | `core.lua` | 0.3.23 | no | Item tooltips & disenchanting |
@@ -63,7 +63,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | /everloot vendor | `/everloot vendor on`, `off`; switch "Sell greys and repair at merchants" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
 | Collect all | `/everloot mail on`, `off`; switch "Collect all at the mailbox" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
 | Disenchant Review | `/everloot disenchant` | `disenchant_review.lua`, `disenchant.lua` | 0.3.36 | for community data | Planners & everyday helpers |
-| Target Range | `/everloot range on`, `off`, `/everloot range move`, `/everloot range spell <name, link, ID or clear>`; switch "Target Range" | `target_range.lua` | 0.3.36 | no | Planners & everyday helpers |
+| Target Range | `/everloot range on`, `off`, `move`, `reset`, `check [attack]`, `spell <name, link, ID or clear>`, `side left|right|top`; switch "Target Range", choice "Range dot on the nameplate" | `target_range.lua` | 0.3.36 | no | Planners & everyday helpers |
 | Action bar cooldown numbers | Switch "Action bar cooldown numbers" (the game's Show Numbers for Cooldowns setting) | `options.lua` | 0.3.36 | no | Planners & everyday helpers |
 | /ask | `/ask <question>` or `/everloot ask <question>` | `ask.lua` | 0.2.2 | yes | Planners & everyday helpers |
 | Collection | Window tab Collection | `view_collection.lua`, `completion.lua`, `owned.lua`, `instance_data.lua` | 0.3.22 | for community data (quest catalog) | See what you've collected |

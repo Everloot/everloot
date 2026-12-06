@@ -77,18 +77,18 @@ assert(m.next.shown and m.next.text == 'At your rank: Copper Bar · ' .. U.Money
 assert(m.next.color[2] == U.COLORS.text[2] and m.next.color[1] == U.COLORS.text[1], 'a recipe at your rank is plain, not lit')
 assert(rawget(m, 'trainer') == nil, 'no wall of trainer lines in the list')
 assert(m.height == 60, m.height)
-assert(m.point[1] == 'TOPLEFT' and m.point[3] == 0)
+assert(m.point[1] == 'TOPLEFT' and m.point[3] == -12, 'the first card sits under the cooldown tracker line')
 local fi = p.blocks[2]
 assert(fi.name.text == 'Fishing' and fi.rank.text == '20 / 75')
 assert(fi.next.text == "Nothing from a trainer yet. Open a trainer's window.", fi.next.text)
 assert(fi.next.color[2] == U.COLORS.muted[2])
-assert(fi.height == 60 and fi.point[3] == -64, 'the next block sits under the previous one: ' .. fi.point[3])
+assert(fi.height == 60 and fi.point[3] == -76, 'the next block sits under the previous one: ' .. fi.point[3])
 local c = p.blocks[3]
 assert(c.name.text == 'Cooking' and c.rank.text == '1 / 75')
 -- Each colour's count in the game's own difficulty colour; colours with no recipe are left out.
 assert(c.recipes.text == '2 recipes: |cffff80401 orange|r · |cffffff001 yellow|r', c.recipes.text)
 assert(c.last.shown and c.last.text == 'Last read: 2026-11-07', c.last.text)
-assert(c.point[3] == -128, c.point[3])
+assert(c.point[3] == -140, c.point[3])
 -- Nothing truncates: every line fits its width (the stub world's 6 px a character).
 for i = 1, 3 do
   local b = p.blocks[i]
@@ -101,7 +101,7 @@ assert(not p.blocks[4].shown, 'only the learned professions show')
 assert(p.empty.shown == false)
 -- Other characters, by realm then name, this character left out, professions with ranks.
 assert(p.others.shown and p.others.text == 'Other characters')
-assert(p.others.point[1] == 'TOPLEFT' and p.others.point[3] == -(3 * 64 + 4), p.others.point[3])
+assert(p.others.point[1] == 'TOPLEFT' and p.others.point[3] == -(12 + 3 * 64 + 4), p.others.point[3])
 assert(p.other[1].shown and p.other[1].text == 'Alt · Forever: Cooking 40, Fishing 5', p.other[1].text)
 assert(p.other[2].shown and p.other[2].text == 'Mage · Nightfall: no professions read yet', p.other[2].text)
 assert(not p.other[3].shown)
@@ -126,8 +126,8 @@ assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
 local last = p.blocks[5]
 assert(last.shown and -last.point[3] + last.height <= 390 - 24, 'the last block ends above the footer')
--- 320 of the view's 366 are blocks; one other-character row fits above the footer, the second is left out.
-assert(p.others.shown and p.others.point[3] == -(5 * 64 + 4), p.others.point[3])
+-- 332 of the view's 366 are the tracker line and blocks; one other-character row fits above the footer, the second is left out.
+assert(p.others.shown and p.others.point[3] == -(12 + 5 * 64 + 4), p.others.point[3])
 assert(p.other[1].shown and p.other[1].text == 'Alt · Forever: Cooking 40, Fishing 5' and not p.other[2].shown, 'only the rows that fit')
 assert(EverlootWindow.shown and not U.failed)
 """)
@@ -145,7 +145,7 @@ p.blocks[1].training.scripts.OnClick()
 local t = p.trainers
 assert(t.page.shown and not p.craft.page.shown and p.blocks[1].shown and p.others.shown and p.other[1].shown)
 assert(not p.nav.shown and p.toggle.text == 'Crafting costs')
-assert(t.page.point[3] == -64, 'training is anchored below its profession card')
+assert(t.page.point[3] == -76, 'training is anchored below its profession card')
 assert(t.head.rank.text == 'Rank' and t.head.recipe.text == 'Recipe' and t.head.cost.text == 'Cost'
   and t.head.where.text == 'Trainer', t.head.where.text)
 -- The columns never run together, and each heading fits its column.
