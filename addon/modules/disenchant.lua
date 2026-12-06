@@ -68,8 +68,11 @@ function D.Price(realm, id)
   local scan = E:OwnScan(realm, house)
   local own = scan and scan.house == house and scan.items[id]
   if own and whole(own[5], 0) then
-    local age = time() - scan.at
-    return own[5], age >= 0 and age <= E.STALE_DAYS * 86400, "your scan " .. date("!%Y-%m-%d", scan.at)
+    -- A row seen in a search since the scan (auction_seen.lua) is dated by its own time.
+    local at = own[6] or scan.scanAt or scan.at
+    local age = time() - at
+    return own[5], age >= 0 and age <= E.STALE_DAYS * 86400,
+      (own[6] and "your search " or "your scan ") .. date("!%Y-%m-%d", at)
   end
   local row = E:CommunityPrice(realm, id, house)
   if not row or not whole(row.market, 0) then return nil, false end

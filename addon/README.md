@@ -62,7 +62,10 @@ next row. Full scans run at most once every 15 minutes, read in chunks, summaris
 and the last three scans per realm kept. Nothing scans without that click. The tab shows the cooldown,
 whether the last scan is saved, a **Save scan** button that reloads the UI, and a price lookup with the tooltip's lines.
 When the game gives no realm name, the scan is saved for that character and stays out of uploads. If the tab cannot be
-added, a **Scan prices** button takes its place. The list of your
+added, a **Scan prices** button takes its place. The searches you make in the game's Buy tab also count: each complete
+result refreshes this house's price for that item on this computer (listings, units, lowest ask and value, with the
+time you saw it), so the profession window, the Sell-tab check, Deals and the tooltips move as you search, without
+waiting for the next scan. Those rows stay out of uploads and leave first once a house holds 2,000 of them. The list of your
 installed addons is off until `/everloot addons on`; it is sent only from the upload page, after
 its preview. `/everloot addons off` stops it and deletes every recorded addon row.
 
@@ -167,7 +170,8 @@ status remain in the tab. The tab and settings use native WoW fonts, gold headin
 ### Crafting profit and recipe plans
 
 Everloot's own crafting calculator, shared by every view below: one price policy (a scan of this house under a day
-old, then the price file's market value, then a vendor's price when a vendor you visited sells one unit for less) and
+old, with any item you searched since carrying its search result instead, labelled "seen 12 min ago"; then the price
+file's market value; then a vendor's price when a vendor you visited sells one unit for less) and
 one profit formula. Profit and margin are per craft; margin is profit divided by materials cost. A reagent without a
 price is unpriced, never zero, and so is any total or profit that needs it. An unknown output count gives no sale.
 
@@ -259,7 +263,7 @@ guide at everloot.app/docs/guides/addon; `addon/tests/commands_contract.py` fail
 | `/everloot buttons on\|off` | Gathers other addons' minimap buttons into the Everloot button, or leaves them on the minimap; `/reload` to apply. |
 | `/everloot status` | Prints the version, each module and how many rows it holds, and any paused collection. |
 | `/everloot version` | Prints the addon version. |
-| `/everloot auctions on\|off` | Auction scans, on in a new install; `/reload` to apply. |
+| `/everloot auctions on\|off` | Auction scans, on in a new install; `/reload` to apply. Off keeps the Everloot tab for lookups and lists; only scanning stops. |
 | `/everloot flight on\|off` | The flight path bar, on by default; off hides it immediately, on after a reload. Confirmed arrivals teach the median of the last three times per route and realm, kept locally. Before a route's first arrival, the time is InFlight's measured time for the whole route (`modules/flight_times.lua`, MIT, 880 routes), else the sum of its hops' lengths in the game files (`modules/flight_data.lua`) at 30 yards a second, the speed those measured times give. On a confirmed landing the crest fills green for a moment; the flight map's destination tooltips show the same time. |
 | `/everloot scan` | At the auction house, starts a full scan, like the **Scan prices** button; at most one every 15 minutes. |
 | `/everloot scanprompt on\|off` | The once-per-install chat introduction at the auction house; the button and `/everloot scan` still work with it off. |

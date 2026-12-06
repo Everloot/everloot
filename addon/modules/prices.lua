@@ -24,8 +24,7 @@ end
 --- (EverlootDB.houseScans). A scan stored before that, or one whose auctioneer could not be read, is found through
 --- the realm's latest scan only when it is this house's or recorded no house; `house` is then nil, so the tooltip says
 --- the house was not recorded. Another house's scan is never returned.
-function E:OwnScan(realm, house, forDisplay)
-  house = house or E:MarketHouse()
+local function ownScanBase(realm, house, forDisplay)
   local localScan = E.LocalAuctionScan and E:LocalAuctionScan(house, forDisplay)
   if localScan and realm and (E.LiveRealm() or realm ~= E.CurrentRealm()) then localScan = nil end
   if not realm then return localScan end
@@ -48,6 +47,16 @@ function E:OwnScan(realm, house, forDisplay)
   end
   if cached.house and cached.house ~= house then return localScan end
   return cached
+end
+
+--- The scan with this house's seen rows laid over it (auction_seen.lua): an item searched since the scan carries its
+--- search result instead, with `seenAt` in its sixth slot; with no scan at all, the seen rows stand alone.
+function E:OwnScan(realm, house, forDisplay)
+  house = house or E:MarketHouse()
+  local own = ownScanBase(realm, house, forDisplay)
+  local seen = E.AuctionSeen
+  if seen and realm and house then return seen.Overlay(realm, house, own) end
+  return own
 end
 
 E.THIN_UNITS = 5          -- as kb/src/market.ts: this many units listed or fewer is a thin market
@@ -370,13 +379,29 @@ local function priceLines(realm, itemId, atMerchant)
   end
   local own = E:OwnScan(realm, nil, true)
   local item = own and own.items[itemId]
-  if item then
-    local hours = math.floor((time() - own.at) / 3600)
+  if item and item[6] then
+    -- A search result seen since the scan (auction_seen.lua): this item's newest fact, with its own age.
+    local age = E.AuctionSeen and E.AuctionSeen.Age(item) or "seen"
+    local label = "Your search, " .. age
+    if item[3] == 0 then
+      add(label .. ": none listed", OWN, label, quiet("none listed"))
+    else
+      add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]))
+      out[#out].compact = true
+      if type(item[4]) == "number" and item[4] > 0 then
+        out[#out].buyout = { label = "AH low (seen)", value = item[4], day = date("!%Y-%m-%d", item[6]) }
+      end
+      add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5]))
+      add(string.format("  %s listed", E.ListedCount(item[3])), META)
+    end
+  elseif item then
+    local scanAt = own.scanAt or own.at
+    local hours = math.floor((time() - scanAt) / 3600)
     local label = own.partial and "Your partial sample" or "Your scan"
     add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]))
     out[#out].compact = true
     if type(item[4]) == "number" and item[4] > 0 then
-      out[#out].buyout = { label = own.partial and "AH low (sample)" or "AH low (scan)", value = item[4], day = date("!%Y-%m-%d", own.at) }
+      out[#out].buyout = { label = own.partial and "AH low (sample)" or "AH low (scan)", value = item[4], day = date("!%Y-%m-%d", scanAt) }
     end
     if not own.partial then add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5])) end
     add(string.format("  %s %s · %s%s", E.ListedCount(item[3]), own.partial and "sampled" or "listed",

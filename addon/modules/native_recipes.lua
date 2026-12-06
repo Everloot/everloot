@@ -46,6 +46,12 @@ local function windowShown()
   return ProfessionsFrame and type(ProfessionsFrame.IsShown) == "function" and ProfessionsFrame:IsShown()
     and crafting and (type(crafting.IsShown) ~= "function" or crafting:IsShown())
 end
+-- The window open with no profession selected: its Overview page, the crafting page hidden under it.
+local function overviewShown()
+  local crafting = page()
+  return ProfessionsFrame and type(ProfessionsFrame.IsShown) == "function" and ProfessionsFrame:IsShown()
+    and crafting and type(crafting.IsShown) == "function" and not crafting:IsShown() or false
+end
 
 local function positive(value)
   value = E.Readable(value)
@@ -91,6 +97,32 @@ local function estimateFor(info)
     state.cache[id] = cached
   end
   return cached or nil
+end
+
+-- With no profession selected, the recipes this install recorded for the character's professions, every profession
+-- at once, each row carrying its profession. Recipe rows name no character, so these are the ones recorded under
+-- those profession names by any character of this install, as the Crafting costs page reads them.
+local function recorded()
+  local book = U.Professions()
+  local mine
+  if book then
+    mine = {}
+    for _, prof in ipairs(book) do mine[prof.name] = true end
+  end
+  local out = {}
+  for _, recipe in pairs(C.Recipes()) do
+    if not mine or mine[recipe.profession] then
+      local key = "recorded|" .. recipe.key
+      local row = state.cache[key]
+      if row == nil then
+        row = C.Evaluate(recipe, context(), 1)
+        row.profession = recipe.profession
+        state.cache[key] = row
+      end
+      out[#out + 1] = row
+    end
+  end
+  return out
 end
 
 local function paint(s, estimate, mode)
@@ -313,7 +345,9 @@ end
 
 local function drawPanel()
   if not panel then return end
-  if not state.enabled or not windowShown() then panel:Hide(); toggle:Hide(); if tab then tab:Hide() end; return end
+  if not state.enabled or not (windowShown() or overviewShown()) then
+    panel:Hide(); toggle:Hide(); if tab then tab:Hide() end; return
+  end
   -- The side tab is the way in when the window has a tab column; the header button stands in when it has none.
   local hasTab = placeTab()
   toggle:SetShown(not hasTab)
@@ -324,13 +358,18 @@ local function drawPanel()
     if tab then tab.selected:Hide() end
     return
   end
-  local infos, ids = listed()
-  state.ids = ids
-  local all = {}
-  for _, info in ipairs(infos) do
-    local estimate = estimateFor(info)
-    if estimate then all[#all + 1] = estimate end
+  local overview = overviewShown()
+  local infos, ids, all = {}, {}, {}
+  if overview then
+    all = recorded()
+  else
+    infos, ids = listed()
+    for _, info in ipairs(infos) do
+      local estimate = estimateFor(info)
+      if estimate then all[#all + 1] = estimate end
+    end
   end
+  state.ids = ids
   local rows = C.Rank(all, { sort = state.sort, profitableOnly = state.profitableOnly })
   local selected = selection()
   state.offset = math.min(state.offset, math.floor(math.max(#rows - 1, 0) / ROWS) * ROWS)
@@ -359,11 +398,11 @@ local function drawPanel()
     if row then
       line:ClearAllPoints()
       line:SetPoint("TOPLEFT", 6, -top - (i - 1) * ROW_H)
-      line.name:SetText(row.name)
+      line.name:SetText(row.profession and (row.name .. " |cff9d9d9d" .. row.profession .. "|r") or row.name)
       line.name:SetWidth(state.tag == "both" and WIDTH - 12 - 146 or WIDTH - 12 - 100)
       line.tag:SetWidth(state.tag == "both" and 140 or 94)
       paint(line.tag, row)
-      if row.id == selected then line.selection:Show(); visible = true else line.selection:Hide() end
+      if selected and row.id == selected then line.selection:Show(); visible = true else line.selection:Hide() end
       line:Show()
     else
       line:Hide()
@@ -385,8 +424,10 @@ local function drawPanel()
     if not inRows and state.profitableOnly then status = "The selected recipe is hidden by Profitable only." end
     if inRows and not visible then status = "The selected recipe is on another page of this list." end
   end
+  if not status and overview then status = "All your professions. Open one to craft." end
   panel.status:SetText(status or "")
-  panel.empty:SetText(#infos == 0 and "No recipes listed in the profession window."
+  panel.empty:SetText((overview and #all == 0 and "No recipes recorded for your professions yet. Open each profession once.")
+    or (not overview and #infos == 0 and "No recipes listed in the profession window.")
     or "No recipe shows an estimated profit at these prices.")
   if #rows == 0 then panel.empty:Show() else panel.empty:Hide() end
   local last = math.min(state.offset + ROWS, #rows)
@@ -401,7 +442,7 @@ local retry
 -- again shortly, then less often, until the window closes.
 function N.Refresh()
   state.enabled, state.reason = C.NativeEnabled()
-  if not windowShown() then
+  if not (windowShown() or overviewShown()) then
     if panel then panel:Hide() end
     if toggle then toggle:Hide() end
     if notice then notice:Hide() end
@@ -462,6 +503,12 @@ local function open(estimate)
   if not estimate then return end
   local id, name = estimate.id, estimate.name
   state.pending, state.asked = nil, nil
+  if overviewShown() then
+    -- No profession is open: the recipe cannot be shown until its profession is.
+    say("Open " .. (estimate.profession or "its profession") .. " in this window to craft " .. name .. ".")
+    drawPanel()
+    return
+  end
   local _, ids = listed()
   if not ids[id] then
     say(name .. HIDDEN)
@@ -629,7 +676,8 @@ local function showRow(line)
   GameTooltip:AddLine(U.CraftValueLine(row, context()), 1, 1, 1, true)
   GameTooltip:AddLine(U.CraftComparison(row, "ah"), 1, 1, 1, true)
   GameTooltip:AddLine(U.CraftComparison(row, "vendor"), 1, 1, 1, true)
-  GameTooltip:AddLine("Click to open it in the profession window.", 0.8, 0.8, 0.8, true)
+  GameTooltip:AddLine(row.profession and ("Open " .. row.profession .. " in this window to craft it.")
+    or "Click to open it in the profession window.", 0.8, 0.8, 0.8, true)
   GameTooltip:Show()
 end
 
@@ -799,6 +847,12 @@ local function attach()
     hookedPages[crafting] = true
     crafting:HookScript("OnShow", function() N.Refresh() end)
     crafting:HookScript("OnHide", function() N.Refresh() end)
+  end
+  -- The window can open on its Overview page, with no profession and no trade skill event: follow the frame too.
+  if type(ProfessionsFrame.HookScript) == "function" and not hookedPages[ProfessionsFrame] then
+    hookedPages[ProfessionsFrame] = true
+    ProfessionsFrame:HookScript("OnShow", function() N.Refresh() end)
+    ProfessionsFrame:HookScript("OnHide", function() N.Refresh() end)
   end
   if not panel then
     panel = createPanel()

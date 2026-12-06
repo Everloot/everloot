@@ -28,7 +28,7 @@ O.ROWS = {
   { key = "buttons", group = "general", command = "buttons", label = "Addon buttons in the Everloot button",
     text = "Other addons' minimap buttons gather into the Everloot minimap button; hover it to use them. Records nothing; off puts them back after a reload." },
   { key = "auctions", group = "auction", command = "auctions", label = "Auction scans",
-    text = "Scan this house from the Everloot tab at the auction house, one click at a time. Item prices and quantities, never sellers." },
+    text = "Scan this house from the Everloot tab at the auction house, one click at a time. Item prices and quantities, never sellers. The searches you make at the house also refresh this house's prices for the items you looked at, on this computer only. Off keeps the tab for lookups and lists; only scanning stops." },
   { key = "scanPrompt", group = "auction", command = "scanprompt", field = true, label = "First-visit auction introduction",
     text = "Explain scanning once in chat when you first visit an auction house. No floating popup. Scanning works either way." },
   { key = "deals", group = "auction", command = "deals", field = true, label = "Deals",

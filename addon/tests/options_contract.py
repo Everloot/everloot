@@ -349,6 +349,9 @@ OWN_SWITCH_OK = {
     "itemfacts",
     # Local capture uses the default-off inventoryCapture field, verified in inventory_contract.py.
     "inventory",
+    # The auction house events and the Everloot tab: a display that records nothing; every scan path checks the
+    # "auctions" switch itself (auction_tab_contract.py: scans off keeps the tab and starts no scan).
+    "auctionhouse",
 }
 sources = sorted((root / "modules").glob("*.lua")) + [root / "core.lua"]
 wanted = {}

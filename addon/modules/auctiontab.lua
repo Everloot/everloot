@@ -71,10 +71,13 @@ function T.StatusLines()
   end
   local items = 0
   for _ in pairs(own.items) do items = items + 1 end
-  local minutes = math.floor((time() - own.at) / 60)
-  local label = own.partial and "Last partial sample" or (own.names and "Last local scan" or "Last scan on this realm")
-  lines[1] = E.lastAuctionScanIssue or string.format("%s: %d items, %s.", label, items,
-    minutes < 1 and "just now" or minutes < 60 and (minutes .. " min ago") or (math.floor(minutes / 60) .. " h ago"))
+  local minutes = math.floor((time() - (own.scanAt or own.at)) / 60)
+  local label = own.seenOnly and "Your searches" or own.partial and "Last partial sample"
+    or (own.names and "Last local scan" or "Last scan on this realm")
+  local since = own.seen and not own.seenOnly and own.seen.since > 0
+    and string.format(" %d %s seen since.", own.seen.since, own.seen.since == 1 and "item" or "items") or ""
+  lines[1] = E.lastAuctionScanIssue or string.format("%s: %d items, %s.%s", label, items,
+    minutes < 1 and "just now" or minutes < 60 and (minutes .. " min ago") or (math.floor(minutes / 60) .. " h ago"), since)
   lines[2] = sampleFooter or own.at < sessionStart and (own.names and "Saved for this character." or "Saved in your file.")
     or "Not saved yet. Save scan reloads the UI."
   return lines
@@ -158,6 +161,24 @@ local function words(parent, template)
 end
 
 local function height(s) return tonumber(s:GetStringHeight()) or 0 end
+
+-- An entry of the house's Tabs array this file can read: another addon may put a plain table or a frame of its own
+-- there (Waylaid Auction Helper registers its tab through PanelTabButtonTemplate's parentArray); anything without
+-- the frame methods used here is skipped rather than erroring the whole attach.
+local function frameLike(f)
+  return type(f) == "table" and type(f.IsShown) == "function" and type(f.GetLeft) == "function"
+    and type(f.GetRight) == "function" and type(f.GetBottom) == "function" and type(f.GetTop) == "function"
+end
+
+-- Where the tab sits, for /everloot status: a player can paste the line instead of describing the window.
+local PLACEMENT = { row = "in the row", below = "second row below the window", above = "above the window" }
+-- An error without the file and line Lua puts in front of it: what a player can read and paste.
+local function reasonOf(err)
+  return (tostring(err or "unknown reason"):gsub("^.-:%d+: ", ""))
+end
+local function note(text)
+  if type(E.SetNote) == "function" then E:SetNote("auctionhouse", text) end
+end
 
 -- A string's width on one line, before a column wraps it.
 local function natural(s)
@@ -1583,7 +1604,9 @@ end
 function T.Refresh()
   if T.panel and T.panel.status then
     local lines = T.StatusLines()
-    T.panel.status:SetText(lines[1])
+    -- With scans off the tab still works; the line beside the Scan button says so and how to turn them on.
+    T.panel.status:SetText(E:IsEnabled("auctions") and lines[1]
+      or "Auction scans are off. Turn them on in Settings, Auction scans, or with /everloot auctions on.")
     T.panel.footer:SetText(lines[2] or T.panel.workspaceNotice or "Prices from scans appear in your tooltips.")
     local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
     T.panel.shareButton:SetEnabled(E.auctionSamplePending == true or (own ~= nil and own.at >= sessionStart))
@@ -1621,6 +1644,7 @@ function T.Show()
   -- changing its selected display mode or enabling a tab disabled for another reason.
   local tabs = T.house and T.house.Tabs
   local native = type(tabs) == "table" and tabs[T.house.selectedTab]
+  if not (frameLike(native) and type(native.IsEnabled) == "function") then native = nil end
   if native and not native.isDisabled and native:IsEnabled() == false then
     T.returnTab = native
     native:Enable()
@@ -1662,6 +1686,7 @@ function T.Hide(leaveOtherTabSelected)
   if leaveOtherTabSelected then return end
   local tabs = T.house and T.house.Tabs
   local selected = type(tabs) == "table" and tabs[T.house.selectedTab]
+  if not frameLike(selected) then selected = nil end
   if shown and selected and not selected.isDisabled and PanelTemplates_SelectTab then pcall(PanelTemplates_SelectTab, selected) end
   if native and selected == native and not native.isDisabled then native:Disable() end
 end
@@ -1918,7 +1943,7 @@ local function setupTabPlacement(house, tab)
     local registered = {}
     local first
     for _, other in ipairs(tabs) do
-      if other ~= tab then
+      if other ~= tab and frameLike(other) then
         registered[other] = true
         watch(other, false)
         if not first and other:IsShown() and other:GetBottom() and other:GetTop() and other:GetLeft() then first = other end
@@ -1933,10 +1958,18 @@ local function setupTabPlacement(house, tab)
     local top = first:GetTop() * firstScale
     local screenScale = scaleOf(UIParent) / houseScale
     local screenRight = UIParent and UIParent:GetRight()
-    local limit = screenRight and math.min(houseRight, screenRight * screenScale) or houseRight
+    -- The row may run past the house's right edge, as the tabs other addons hang there do (Waylaid Auction Helper
+    -- anchors after the last registered tab with no limit): only the screen's edge ends it. A tab past the
+    -- house's edge is still on screen; one on a second row under the window sits behind other addons' panels.
+    local limit = screenRight and screenRight * screenScale or houseRight
     local occupied, lowest = {}, bottom
+    local function placed(kind)
+      if T.placement == kind then return end
+      T.placement = kind
+      note("ready; tab: " .. PLACEMENT[kind])
+    end
     local function include(other, standalone)
-      if other == tab or not other:IsShown() then return end
+      if other == tab or not frameLike(other) or not other:IsShown() then return end
       local left, right, base, ceiling = other:GetLeft(), other:GetRight(), other:GetBottom(), other:GetTop()
       if not (left and right and base and ceiling) then return end
       local ratio = scaleOf(other) / houseScale
@@ -1961,12 +1994,15 @@ local function setupTabPlacement(house, tab)
     end
     if nextX + width <= limit then
       place("BOTTOMLEFT", "BOTTOMLEFT", nextX - houseLeft, bottom - houseBottom)
+      placed("row")
     else
       local screenBottom = UIParent and UIParent:GetBottom()
       if screenBottom and lowest - TAB_GAP - tab:GetHeight() < screenBottom * screenScale then
         place("BOTTOMLEFT", "TOPLEFT", start - houseLeft, TAB_GAP)
+        placed("above")
       else
         place("TOPLEFT", "BOTTOMLEFT", start - houseLeft, lowest - houseBottom - TAB_GAP)
+        placed("below")
       end
     end
   end
@@ -1980,10 +2016,69 @@ local function setupTabPlacement(house, tab)
   return refresh
 end
 
+-- A way in that does not depend on the tab row: an Everloot button beside the house's close button, one level
+-- above it (Forever draws the title art at fixed high levels, so a plain child at the house's level is painted
+-- under it). It toggles the page like the tab; when the page could not be built it says why instead.
+local function ensureHeader(house)
+  if T.header then
+    if T.header.Show then T.header:Show() end
+    return T.header
+  end
+  local ok, button = pcall(CreateFrame, "Button", "EverlootAuctionHeaderButton", house, "UIPanelButtonTemplate")
+  if not ok or type(button) ~= "table" then return nil end
+  button:SetSize(80, 22)
+  button:SetText("Everloot")
+  local close = house.CloseButton
+  -- A mock or another addon's close button may answer GetFrameLevel with nothing: one value, never zero.
+  local closeLevel = type(close) == "table" and type(close.GetFrameLevel) == "function" and tonumber((close:GetFrameLevel()))
+  if closeLevel then
+    button:SetPoint("RIGHT", close, "LEFT", -4, 0)
+    button:SetFrameLevel(closeLevel + 1)
+  else
+    button:SetPoint("TOPRIGHT", house, "TOPRIGHT", -36, -6)
+    local base = type(house.GetFrameLevel) == "function" and tonumber((house:GetFrameLevel()))
+    if base then button:SetFrameLevel(base + 510) end
+  end
+  local notice = words(house, "GameFontHighlightSmall")
+  notice:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -4)
+  notice:SetWidth(420)
+  notice:SetJustifyH("RIGHT")
+  notice:Hide()
+  button:SetScript("OnClick", function()
+    if T.panel and not T.failed then
+      notice:Hide()
+      if T.panel:IsShown() then T.Hide() else T.Show() end
+      return
+    end
+    notice:SetText("Everloot could not build its auction house page: " .. reasonOf(T.failureReason)
+      .. ". /everloot status has the details.")
+    notice:Show()
+  end)
+  button:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Everloot")
+    GameTooltip:AddLine("Price lookup, shopping lists, Market, Deals and Vendor these, the same page the Everloot tab opens.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  T.header, T.notice = button, notice
+  return button
+end
+
+--- The house closed: the notice goes, and a failed attach gets one more try next time (a frame another addon had
+--- not built yet when the house first opened is the usual cause).
+function T.HouseClosed()
+  if T.notice then T.notice:Hide() end
+  if T.failed and not T.retried then T.failed, T.retried = nil, true end
+end
+
 --- Adds the tab and its panel to the auction house window, once. Returns false when it cannot.
 function T.Attach(house)
+  if not house then return false end
+  ensureHeader(house)
   if T.tab then T.PlaceTab(); return true end
-  if T.failed or not house then return false end
+  if T.failed then return false end
   local tab
   for _, template in ipairs(TEMPLATES) do
     local ok, frame = pcall(CreateFrame, "Button", "EverlootAuctionTab", house, template)
@@ -1999,12 +2094,15 @@ function T.Attach(house)
   end
   local built, why = pcall(function()
     local tabs = type(house.Tabs) == "table" and house.Tabs or {}
-    local last = tabs[#tabs]
+    local last
+    for i = #tabs, 1, -1 do
+      if frameLike(tabs[i]) then last = tabs[i]; break end
+    end
     if last then tab:SetPoint("BOTTOMLEFT", last, "BOTTOMRIGHT", TAB_GAP, 0)
     else tab:SetPoint("TOPLEFT", house, "BOTTOMLEFT", 20, 2) end
     local width = tab.GetWidth and tab:GetWidth()
     if type(width) ~= "number" or width < 60 then tab:SetSize(100, 24) end
-    local height = last and last:GetHeight()
+    local height = last and type(last.GetHeight) == "function" and last:GetHeight()
     if type(height) == "number" and height > 0 then tab:SetHeight(height) end
     tab:SetText("Everloot")
     local function size()
@@ -2029,9 +2127,11 @@ function T.Attach(house)
     tab:Hide()
     T.failed, T.failureReason = true, tostring(why)
     if T.panel then T.panel:Hide() end
+    note("tab failed: " .. reasonOf(why) .. "; header button only")
     return false
   end
   T.tab, T.house = tab, house
+  if not T.placement then note("ready; tab: attached") end
   if E.AuctionMarket then
     local commodity = house.CommoditiesBuyFrame
     local display = type(commodity) == "table" and commodity.BuyDisplay

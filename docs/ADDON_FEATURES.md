@@ -33,7 +33,8 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Sales | Window tab Gold, Sales | `ledger.lua`, `view_gold.lua` | 0.3.22 | no | Gold & farming |
 | Gold per hour | `/everloot gph start`, `pause`, `stop`, `reset`, `show`, `hide`, `cut on`, `cut off`, `history`; window tab Gold, Session | `gph.lua` | 0.3.4 | for community data (item values) | Gold & farming |
 | Lifetime gold statistics | Recorded with switch "Your gold" | `wealth.lua` | 0.3.30 | yes (private sync is the only way it leaves) | Gold & farming |
-| Everloot tab | Auction house, Everloot tab (on the next row when the tab row is full); `/everloot scan`; `/everloot auctions on`, `off`; switch "Auction scans" | `auctiontab.lua`, `auctions.lua` | 0.3.6 | no | Auction house |
+| Everloot tab | Auction house, Everloot tab (after the other addons' tabs, on the next row only past the screen's edge) or the **Everloot** button beside the window's close button, with or without scans; `/everloot scan`; `/everloot auctions on`, `off`; switch "Auction scans" holds back scanning only, the tab stays | `auctiontab.lua`, `auctions.lua` | 0.3.6 | no | Auction house |
+| Prices from your searches | Auction house, any complete search in the Buy tab; rides the switch "Auction scans" | `auction_seen.lua`, `prices.lua` | 0.3.39 | no (local only, never uploaded) | Auction house |
 | First-visit auction introduction | `/everloot scanprompt on`, `off`; switch "First-visit auction introduction" | `auctiontab.lua` | 0.3.4 | no | Auction house |
 | Market treemap | Everloot tab, Market | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Market table | Everloot tab, Market, Table | `auctiontab.lua`, `auctionmarket.lua` | Unreleased | for shared prices | Auction house |
@@ -48,7 +49,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Suggested Sell price | Blizzard Sell tab, the price box when the house lists none of the item; switch "Suggested price when nothing is listed" | `sellcheck.lua` | 0.3.38 | for community data | Auction house |
 | Vendor these | Auction house, Everloot tab, Vendor these; a button under the merchant window; switch "Sell low-value items at merchants" | `sellcheck.lua`, `auctiontab.lua` | 0.3.38 | for community data | Auction house |
 | Crafting costs | Window tab Professions, Crafting costs | `view_professions.lua`, `crafting.lua` | 0.3.23 | for community data | Crafting costs |
-| Profit in the profession window | The game's profession window, the Everloot tab under its profession tabs (or **Profit** in its header) for the compact list; switch "Profit in the profession window" | `native_crafting.lua`, `native_recipes.lua`, `crafting.lua` | 0.3.31 | for community data | Crafting costs |
+| Profit in the profession window | The game's profession window, the Everloot tab under its profession tabs (or **Profit** in its header) for the compact list; with no profession selected it covers every profession the character knows, from the recipes recorded on this install; switch "Profit in the profession window" | `native_crafting.lua`, `native_recipes.lua`, `crafting.lua` | 0.3.31 | for community data | Crafting costs |
 | Material goals | Add to shopping list in the profession window; Add materials | `crafting_plan.lua`, `shopping.lua` | 0.3.33 | no | Crafting costs |
 | Scan price history | Profession window recipe Details | `crafting_history.lua` | 0.3.33 | no | Crafting costs |
 | Other price sources | Prices button on the Crafting costs page and the profession window's Everloot list; Auctionator or TSM when installed | `crafting_sources.lua` | 0.3.33 | no | Crafting costs |
