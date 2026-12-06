@@ -713,6 +713,36 @@ T.Refresh()
 assert(not T.panel.scanButton.enabled, 'disabled recording cannot be started from the tab')
 """)
 
+# Scans off before the addon loads: the tab is still on the house for the price lookup, the shopping lists and the
+# rest; only scanning is held back, and the panel says how to turn it on. Nothing starts a scan.
+lua = fresh(STYLED)
+lua.execute("""
+EverlootDB = { toggles = { auctions = false } }
+openHouse()
+local T = Everloot.AuctionTab
+assert(EverlootDB.toggles.auctions == false, 'loading keeps the switch off')
+assert(T.tab and T.tab.text == 'Everloot' and T.tab.parent == AuctionHouseFrame, 'with scans off the Everloot tab is still on the house')
+printed = {}
+Everloot.auctionHintFrame.onEvent(nil, 'AUCTION_HOUSE_SHOW')
+assert(said('Everloot tab') and said('/everloot auctions on'), 'the first visit names the tab and how to turn scans on: ' .. table.concat(printed, ' | '))
+showPanel()
+T.Refresh()
+assert(not T.panel.scanButton.enabled and T.panel.scanButton.text == 'Scans off',
+  'the Scan button is off and says so: ' .. tostring(T.panel.scanButton.text))
+assert(T.panel.status.text:find('Auction scans are off', 1, true) and T.panel.status.text:find('/everloot auctions on', 1, true),
+  'the status says how to turn scans on: ' .. tostring(T.panel.status.text))
+local calls = replicateCalls
+T.panel.scanButton.scripts.OnClick()
+SlashCmdList.EVERLOOT('scan')
+assert(replicateCalls == calls, 'no scan starts with scans off')
+assert(said('auction scans are off'), table.concat(printed, ' | '))
+local status = Everloot:Status()
+assert(status:find('auctions: off by toggle', 1, true) and status:find('auctionhouse: ready', 1, true), status)
+EverlootDB.toggles.auctions = true
+T.Refresh()
+assert(T.panel.scanButton.enabled and T.panel.scanButton.text == 'Scan prices', 'turning scans on readies the button without a reload')
+""")
+
 # Blizzard disables its selected tab. The overlay must still let a real click return directly to it,
 # while restoring Blizzard's selection state when closed or a different native tab is selected.
 lua = fresh(STYLED)
