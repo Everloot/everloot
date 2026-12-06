@@ -15,6 +15,9 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: a Report a problem button on the Settings page and on the Home page (and `/everloot report`) opens a window with the addon version, client build, realm, faction, class and level, which parts loaded and the open page, in a box to copy, and the address everloot.app/report in a second box; nothing is sent from the game and no character name is included.
+- Site: /report takes a problem report without an account: where it happened, which tool (a list generated from the addon feature inventory), what happened, how to repeat it, the addon's report block or the page, and an optional email that stays private; each report becomes a public GitHub issue labelled player-report and tool:<slug> within about ten minutes, which the Discord bridge then mirrors into #help. The footer, the Report a bug dialog, /contact and the wrong-data guide link it.
+- Desktop App: the Report a bug button offers the site's report form first, with the app version filled in, beside the GitHub form and the diagnostics copy.
 - Site: the rankings hub puts its character and guild boards up front. Comparison bars show each displayed value against its board's leader and keep ranks, ties and exact values visible.
 - Site: the census leads with the observed sample, faction balance and daily activity. Class and race charts link to their filters and keep the rounded counts available in tables.
 - Site: search and its suggestions answer Artisan Cooking and December raid prep queries. Cooking shows the shared quest, materials and faction routes. The raid list links preparation for all three raids, and observation uploads link back to database coverage.
