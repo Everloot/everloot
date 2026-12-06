@@ -266,6 +266,7 @@ guide at everloot.app/docs/guides/addon; `addon/tests/commands_contract.py` fail
 | `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. |
 | `/everloot addons on\|off` | The installed addon list, off until enabled; off deletes every recorded addon row. |
 | `/everloot completion [on\|off]` | The completion tracker, on in a new install; older installs keep their choice; bare reads now, off deletes every row it wrote. |
+| `/everloot tracker [on\|off]` | The profession cooldown tracker panel under the minimap: bare shows or hides it, `on` and `off` set it. The same as **Cooldown tracker** on the window's Professions page. |
 | `/everloot census [on\|off]` | The census, on in a new install; bare says whether it is on and how many rows it holds, off deletes them. |
 | `/everloot players [on\|off]` | The players module, on in a new install; bare says whether it is on and how many characters it holds, off deletes them. |
 | `/everloot pulls [on\|off]` | Boss pull summaries, in the builds that carry them; bare says whether it is on, off deletes every pull. |

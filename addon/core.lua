@@ -550,6 +550,8 @@ SlashCmdList["EVERLOOT"] = function(msg)
   local inventory = msg:match("^bagcheck%f[%s%z]%s*(.-)%s*$")
   if inventory and E.Inventory then return E.Inventory.OpenBagCheck(inventory == "" and "bags" or inventory) end
   if msg == "disenchant" and E.DisenchantReview then return E.DisenchantReview.Open() end
+  local tracker = msg:match("^tracker%f[%s%z]%s*(.-)%s*$")
+  if tracker and E.Cooldowns and E.Cooldowns.Command then return E.Cooldowns.Command(tracker) end
   local link = msg:match("^link%f[%s%z]%s*(.-)%s*$")
   if link and E.Link then return E.Link.Command(link) end
   if msg == "" and E.Planner then
@@ -666,6 +668,6 @@ SlashCmdList["EVERLOOT"] = function(msg)
       print("Everloot: installed addon list off; all recorded addon rows were deleted from this file. /reload to apply.")
     end
   else
-    print("Everloot commands: /everloot window, /everloot options, /everloot setup, /everloot planner [talents|raid], /everloot buttons on|off, /everloot status, /everloot version, /everloot auctions on|off, /everloot flight on|off, /everloot scan, /everloot scanprompt on|off, /everloot deals [on|off], /everloot vendor on|off, /everloot mail on|off, /everloot price [item], /everloot bagcheck [bags|bank], /everloot where [item link|item id|NPC name], /everloot gph [start|pause|stop|reset|show|hide|cut on|off|history], /everloot addons on|off, /everloot completion [on|off], /everloot census [on|off], /everloot players [on|off], " .. (E.Pulls and "/everloot pulls [on|off], " or "") .. "/everloot link [code|clear], /everloot selftest, /everloot talents, /everloot plan [share code|number|hide|clear], /everloot raid [code], /ask <question>")
+    print("Everloot commands: /everloot window, /everloot options, /everloot setup, /everloot planner [talents|raid], /everloot buttons on|off, /everloot status, /everloot version, /everloot auctions on|off, /everloot flight on|off, /everloot scan, /everloot scanprompt on|off, /everloot deals [on|off], /everloot vendor on|off, /everloot mail on|off, /everloot price [item], /everloot bagcheck [bags|bank], /everloot where [item link|item id|NPC name], /everloot gph [start|pause|stop|reset|show|hide|cut on|off|history], /everloot addons on|off, /everloot completion [on|off], /everloot tracker [on|off], /everloot census [on|off], /everloot players [on|off], " .. (E.Pulls and "/everloot pulls [on|off], " or "") .. "/everloot link [code|clear], /everloot selftest, /everloot talents, /everloot plan [share code|number|hide|clear], /everloot raid [code], /ask <question>")
   end
 end

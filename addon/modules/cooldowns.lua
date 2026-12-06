@@ -313,6 +313,22 @@ function C.ToggleTracker()
   refreshTracker()
 end
 
+--- `/everloot tracker` shows or hides the cooldown tracker panel; `on` and `off` set it.
+function C.Command(arg)
+  if not C.tracker then print("Everloot: the cooldown tracker needs the Everloot window on."); return end
+  if not E:IsEnabled("roster") then print("Everloot: the cooldown tracker needs Your characters on in /everloot options."); return end
+  arg = type(arg) == "string" and arg:lower() or ""
+  local shown = C.tracker.panel:IsShown()
+  if arg == "on" and shown or arg == "off" and not shown then
+    print("Everloot: the cooldown tracker is already " .. (shown and "shown" or "hidden") .. ".")
+    return
+  end
+  if arg ~= "" and arg ~= "on" and arg ~= "off" then print("Everloot: /everloot tracker [on|off]"); return end
+  C.ToggleTracker()
+  print(C.tracker.panel:IsShown() and "Everloot: cooldown tracker shown; it sits under the minimap until you drag it."
+    or "Everloot: cooldown tracker hidden; /everloot tracker shows it again.")
+end
+
 local function pager(panel, label, side, move)
   local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
   b:SetSize(78, 22)
