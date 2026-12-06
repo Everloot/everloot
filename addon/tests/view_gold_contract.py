@@ -195,6 +195,19 @@ for _, line in ipairs(GameTooltip.lines) do
   if line[2] == U.Money(1000) then purchaseContext = true end
 end
 assert(purchaseContext, 'hovering the collected sale shows this character’s earlier same-name purchase')
+click(g.sales[1])
+assert(not g.receiptDetail.panel.shown, 'a pending notice has no paid receipt to open')
+click(g.sales[2])
+local receipt = g.receiptDetail
+assert(receipt.panel.shown and not g.salesBox.shown and receipt.title.text == 'Linen Cloth × 20', 'click a paid sale to open its receipt')
+assert(receipt.lines[1].text:find('Sale before cut', 1, true) and receipt.lines[1].text:find(U.Money(4000), 1, true))
+assert(receipt.lines[3].text:find(U.Money(3800), 1, true) and receipt.lines[4].text:find(U.Money(60), 1, true),
+  'net proceeds and returned deposit are separate')
+assert(receipt.lines[5].text:find('Unknown', 1, true), 'a historical receipt may lack the observed mail total')
+assert(receipt.lines[6].text:find('Profit unknown', 1, true), 'an earlier purchase does not identify the cost of the units sold')
+assert(receipt.lines[8].text:find(U.Money(1000), 1, true), 'the detail includes earlier purchase context')
+click(receipt.back)
+assert(not receipt.panel.shown and g.salesBox.shown, 'back restores the sales table')
 for i = #events, before + 1, -1 do events[i] = nil end
 assert(g.sales[3].item.text == 'Copper Ore' and g.sales[3].status.text == 'unmatched' and g.sales[3].total.text == '-')
 assert(g.sales.head.text == 'Auction sales')

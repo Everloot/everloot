@@ -437,6 +437,42 @@ local ITEM_CAPTIONS = { count = "Qty", unit = "Avg each", total = "Total", depos
 
 -- By item, rates count paid transactions and paid units over the period's days, under their captions; the sales list
 -- is newest first, so the first paid sale of an item is its last.
+local function drawReceipt(g, sales)
+  local selected, detail = g.selectedReceipt, g.receiptDetail
+  if selected then
+    local found
+    for _, sale in ipairs(sales) do if sale == selected then found = true; break end end
+    if not found then selected, g.selectedReceipt = nil, nil end
+  end
+  if not selected then
+    detail.panel:Hide()
+    g.salesBox:Show()
+    return
+  end
+  local function amount(label, value)
+    return label .. "  " .. (type(value) == "number" and U.Money(value) or "Unknown")
+  end
+  detail.title:SetText(selected.itemName .. " × " .. selected.count)
+  local gross = type(selected.cut) == "number" and (selected.total + selected.cut)
+  local lines = {
+    amount("Sale before cut", gross), amount("Auction house cut", selected.cut),
+    amount("Net proceeds", selected.total), amount("Deposit returned", selected.deposit),
+    amount("Mail credit collected", selected.collected),
+    "Profit unknown · Purchase costs could not be matched to the units sold.",
+  }
+  local purchases = E.Ledger.PurchasesBeforeSale(selected)
+  lines[7] = #purchases > 0 and "Earlier purchases with the same name" or "No earlier named purchases on this character."
+  for _, purchase in ipairs(purchases) do
+    lines[#lines + 1] = amount(date("!%b %d %H:%M UTC", purchase.at) .. " × " .. purchase.count, purchase.copper)
+  end
+  if selected.collected and selected.deposit and selected.collected ~= selected.total + selected.deposit then
+    lines[#lines + 1] = "Mail credit differs from net proceeds plus the returned deposit."
+  end
+  for i, field in ipairs(detail.lines) do field:SetText(lines[i] or "") end
+  g.salesBox:Hide()
+  detail.panel:Show()
+end
+
 local function drawSales(g, keys)
   local from, to = E.Ledger.Period(g.period)
   local receipts = E.Ledger.Sales(keys, from, to)
@@ -484,6 +520,7 @@ local function drawSales(g, keys)
     (g.saleFilter == "paid" and "Paid sales" or (g.saleFilter == "pending" and "Awaiting mail" or "Auction sales")))
   for field, caption in pairs(g.grouped and ITEM_CAPTIONS or SALE_CAPTIONS) do g.sales.captions[field]:SetText(caption) end
   g.groupButton:SetText(g.grouped and "Each sale" or "By item")
+  drawReceipt(g, sales)
 end
 
 local function gphSession()
@@ -538,6 +575,7 @@ local function build(f, parent)
     for _, rows in ipairs({ g.rows, g.categories, g.days, g.receipts, g.sales }) do rows.offset = 0 end
     g.day = nil
     g.chosenSlot = nil
+    g.selectedReceipt = nil
   end
 
   -- Tabs at the top, the period and scope under them, the open tab's page from -64 down.
@@ -694,7 +732,7 @@ local function build(f, parent)
   g.pendingSales:SetPoint("TOPLEFT", 160, -6)
   g.receiptProfit = text(trading, 12, nil, COLORS.muted)
   g.receiptProfit:SetPoint("TOPLEFT", 315, -9)
-  g.receiptProfit:SetText("Profit unknown (purchase costs unmatched)")
+  g.receiptProfit:SetText("Select a paid sale to view its receipt")
   local note = text(trading, 11, nil, COLORS.muted)
   note:SetPoint("BOTTOMLEFT", 10, 4)
   note:SetText("Paid sales use collected auction mail, up to 90 days. Net excludes returned deposits.")
@@ -703,7 +741,30 @@ local function build(f, parent)
     { { "item", 0, 164 }, { "count", 164, 34, false, true }, { "unit", 198, 64, true }, { "total", 262, 68, true },
       { "deposit", 330, 56, true }, { "cut", 386, 56, true }, { "when", 448, 62, false, true }, { "status", 510, 86 } },
     11, SALE_CAPTIONS)
+  g.salesBox = salesBox
+  local detail = { panel = box(salesPage, 0, -51, W, 275), lines = {} }
+  g.receiptDetail = detail
+  detail.panel:Hide()
+  detail.title = text(detail.panel, 16)
+  detail.title:SetPoint("TOPLEFT", 12, -12)
+  detail.title:SetWidth(W - 128)
+  if detail.title.SetWordWrap then detail.title:SetWordWrap(false) end
+  detail.back = button(detail.panel, "Back to sales", 98, function() g.selectedReceipt = nil end)
+  detail.back:SetPoint("TOPRIGHT", -10, -8)
+  for i = 1, 11 do
+    local line = text(detail.panel, 12, nil, i == 6 and COLORS.muted or nil)
+    line:SetPoint("TOPLEFT", 12, -45 - (i - 1) * 18)
+    detail.lines[i] = line
+  end
   for _, row in ipairs(g.sales) do
+    row:SetScript("OnClick", function(self)
+      local sale = self:IsShown() and self.sale
+      if sale and sale.status == "paid" then
+        g.selectedReceipt = sale
+        untip()
+        redraw()
+      end
+    end)
     row:SetScript("OnEnter", function(self)
       if not self.tip then return end
       local sale = self.sale

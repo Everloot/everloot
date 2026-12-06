@@ -171,7 +171,7 @@ function L.ExpirePending(now)
   end
 end
 
---- Records one auction sale: item, count, total after the house cut, the deposit returned and the cut. A pending
+--- Records one auction sale: item, count, net proceeds, returned deposit, cut and observed mail credit. A pending
 --- or unmatched sale of the same item (the oldest) is filled in and marked paid; otherwise the sale is appended.
 function L.RecordSale(key, sale)
   if not validKey(key) or type(sale) ~= "table" then return false end
@@ -203,6 +203,7 @@ function L.RecordSale(key, sale)
   end
   row.at, row.key, row.itemName, row.count = time(), key, sale.itemName, sale.count
   row.itemId = itemId
+  row.collected = whole(sale.collected, 1) and sale.collected or nil
   row.unit, row.total, row.deposit, row.cut, row.status = math.floor(sale.total / sale.count), sale.total, sale.deposit, sale.cut, "paid"
   evict(s)
   changed()

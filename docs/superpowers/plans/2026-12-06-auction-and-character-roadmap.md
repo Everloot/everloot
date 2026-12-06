@@ -40,6 +40,7 @@ The [Forever UI source for build 1.60.1](https://github.com/Gethe/wow-ui-source/
 Files: `addon/modules/gold.lua`, `addon/modules/ledger.lua`, `addon/modules/view_gold.lua`, `addon/tests/gold_contract.py`, `addon/tests/ledger_contract.py` and `addon/tests/view_gold_contract.py`.
 
 - [ ] Collect a commodity and a non-commodity invoice in game and compare against the native counters and the resulting net proceeds. Include a separate vendor sale, a partial sale, and both mailbox collection paths when possible.
+- [x] Open a paid sale from Gold and show its own gross, cut, net, returned deposit and observed mail credit. Keep legacy unknowns visible and show earlier purchases as context. Exercise distinct partial sale invoices, returned deposits and duplicate money notifications with fixtures.
 - [ ] Use a verified cancellation or expiry fixture to cover [lost deposits](https://github.com/Everloot/everloot/issues/6). Assert a reload or repeated mail read cannot record a deposit twice. Keep refunded deposits out of costs.
 - [ ] Add a paid-sale drill-down using existing receipt identifiers. Match only known quantities and stable item/character identity. A recorded buy of 20 followed by two paid sales of 10 must consume that quantity once. Leave ambiguous legacy rows visible with unknown costs and no inferred profit.
 - [x] Add same-character purchase context when hovering a paid sale. The prior receipts are filtered by name and time. They provide context while the cost of the sold units remains unknown.
