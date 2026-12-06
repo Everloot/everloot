@@ -1,0 +1,328 @@
+{
+  "groups": [
+    {
+      "area": "addon",
+      "label": "Addon (in game)",
+      "tools": [
+        {
+          "slug": "everloot-window",
+          "label": "Everloot window"
+        },
+        {
+          "slug": "minimap-button",
+          "label": "Minimap button"
+        },
+        {
+          "slug": "everloot-setup",
+          "label": "/everloot setup"
+        },
+        {
+          "slug": "everloot-options",
+          "label": "/everloot options"
+        },
+        {
+          "slug": "report-a-problem",
+          "label": "Report a problem"
+        },
+        {
+          "slug": "home",
+          "label": "Home"
+        },
+        {
+          "slug": "characters",
+          "label": "Characters"
+        },
+        {
+          "slug": "guilds",
+          "label": "Guilds"
+        },
+        {
+          "slug": "gold-overview",
+          "label": "Gold Overview"
+        },
+        {
+          "slug": "gold-ledger",
+          "label": "Gold ledger"
+        },
+        {
+          "slug": "sales",
+          "label": "Sales"
+        },
+        {
+          "slug": "gold-per-hour",
+          "label": "Gold per hour"
+        },
+        {
+          "slug": "lifetime-gold-statistics",
+          "label": "Lifetime gold statistics"
+        },
+        {
+          "slug": "everloot-tab",
+          "label": "Everloot tab"
+        },
+        {
+          "slug": "first-visit-auction-introduction",
+          "label": "First-visit auction introduction"
+        },
+        {
+          "slug": "market-treemap",
+          "label": "Market treemap"
+        },
+        {
+          "slug": "my-auctions",
+          "label": "My Auctions"
+        },
+        {
+          "slug": "deals",
+          "label": "Deals"
+        },
+        {
+          "slug": "sniper",
+          "label": "Sniper"
+        },
+        {
+          "slug": "lowest-buyout",
+          "label": "Lowest buyout"
+        },
+        {
+          "slug": "price-lookup",
+          "label": "Price lookup"
+        },
+        {
+          "slug": "shopping-lists",
+          "label": "Shopping lists"
+        },
+        {
+          "slug": "vendor-check-when-you-sell",
+          "label": "Vendor check when you sell"
+        },
+        {
+          "slug": "suggested-sell-price",
+          "label": "Suggested Sell price"
+        },
+        {
+          "slug": "vendor-these",
+          "label": "Vendor these"
+        },
+        {
+          "slug": "crafting-costs",
+          "label": "Crafting costs"
+        },
+        {
+          "slug": "profit-in-the-profession-window",
+          "label": "Profit in the profession window"
+        },
+        {
+          "slug": "material-goals",
+          "label": "Material goals"
+        },
+        {
+          "slug": "scan-price-history",
+          "label": "Scan price history"
+        },
+        {
+          "slug": "other-price-sources",
+          "label": "Other price sources"
+        },
+        {
+          "slug": "profession-ranks-and-trainers",
+          "label": "Profession ranks and trainers"
+        },
+        {
+          "slug": "leveling-route",
+          "label": "Leveling route"
+        },
+        {
+          "slug": "gathering-spots",
+          "label": "Gathering spots"
+        },
+        {
+          "slug": "cooldown-tracker",
+          "label": "Cooldown tracker"
+        },
+        {
+          "slug": "item-tooltips",
+          "label": "Item tooltips"
+        },
+        {
+          "slug": "disenchant-estimate",
+          "label": "Disenchant estimate"
+        },
+        {
+          "slug": "everloot-where",
+          "label": "/everloot where"
+        },
+        {
+          "slug": "bag-check",
+          "label": "Bag check"
+        },
+        {
+          "slug": "local-inventory-snapshots",
+          "label": "Local inventory snapshots"
+        },
+        {
+          "slug": "minimap-button-drawer",
+          "label": "Minimap button drawer"
+        },
+        {
+          "slug": "flight-path-tracker",
+          "label": "Flight path tracker"
+        },
+        {
+          "slug": "talent-and-raid-planners",
+          "label": "Talent and raid planners"
+        },
+        {
+          "slug": "everloot-vendor",
+          "label": "/everloot vendor"
+        },
+        {
+          "slug": "collect-all",
+          "label": "Collect all"
+        },
+        {
+          "slug": "disenchant-review",
+          "label": "Disenchant Review"
+        },
+        {
+          "slug": "target-range",
+          "label": "Target Range"
+        },
+        {
+          "slug": "action-bar-cooldown-numbers",
+          "label": "Action bar cooldown numbers"
+        },
+        {
+          "slug": "ask",
+          "label": "/ask"
+        },
+        {
+          "slug": "collection",
+          "label": "Collection"
+        },
+        {
+          "slug": "completion-tracker",
+          "label": "Completion tracker"
+        },
+        {
+          "slug": "boss-kills",
+          "label": "Boss kills"
+        },
+        {
+          "slug": "player-tooltips",
+          "label": "Player tooltips"
+        },
+        {
+          "slug": "everloot-link",
+          "label": "/everloot link"
+        },
+        {
+          "slug": "observations",
+          "label": "Observations"
+        },
+        {
+          "slug": "census",
+          "label": "Census"
+        },
+        {
+          "slug": "player-pages",
+          "label": "Player pages"
+        },
+        {
+          "slug": "guild-data",
+          "label": "Guild data"
+        },
+        {
+          "slug": "character-roster",
+          "label": "Character roster"
+        },
+        {
+          "slug": "installed-addon-list",
+          "label": "Installed addon list"
+        },
+        {
+          "slug": "everloot-version",
+          "label": "/everloot version"
+        }
+      ]
+    },
+    {
+      "area": "site",
+      "label": "everloot.app",
+      "tools": [
+        {
+          "slug": "search",
+          "label": "Search"
+        },
+        {
+          "slug": "database-pages",
+          "label": "Database pages"
+        },
+        {
+          "slug": "armory",
+          "label": "Armory"
+        },
+        {
+          "slug": "rankings",
+          "label": "Rankings"
+        },
+        {
+          "slug": "auction-tools",
+          "label": "Auction tools"
+        },
+        {
+          "slug": "chat",
+          "label": "Chat"
+        },
+        {
+          "slug": "guides",
+          "label": "Guides"
+        },
+        {
+          "slug": "account",
+          "label": "Account"
+        },
+        {
+          "slug": "gold-ledger",
+          "label": "Gold ledger"
+        }
+      ]
+    },
+    {
+      "area": "desktop",
+      "label": "Desktop App",
+      "tools": [
+        {
+          "slug": "sync-and-uploads",
+          "label": "Sync and uploads"
+        },
+        {
+          "slug": "prices-file",
+          "label": "Prices file"
+        },
+        {
+          "slug": "guild-directory",
+          "label": "Guild directory"
+        },
+        {
+          "slug": "character-links",
+          "label": "Character links"
+        }
+      ]
+    },
+    {
+      "area": "data",
+      "label": "Data",
+      "tools": [
+        {
+          "slug": "wrong-data-on-a-page",
+          "label": "Wrong data on a page"
+        }
+      ]
+    }
+  ],
+  "other": {
+    "slug": "something-else",
+    "label": "Something else"
+  }
+}

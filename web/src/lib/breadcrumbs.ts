@@ -36,6 +36,7 @@ const NAMES: Record<string, string> = {
   "/security": "Security",
   "/accessibility": "Accessibility",
   "/contact": "Contact",
+  "/report": "Report a problem",
   "/upload": "Upload addon data",
   "/search": "Search",
   "/changes": "Patch notes and Blizzard posts",

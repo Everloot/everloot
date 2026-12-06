@@ -357,7 +357,7 @@ export interface EverlootApi {
   updateDownload(): Promise<void>;
   /** Installs the downloaded update once the window's dialog has asked; false when it cannot (a newer release, a failed check or installer). */
   updateRestart(): Promise<boolean>;
-  /** Offers a GitHub bug report with these diagnostics, or copies them. */
+  /** Offers the site's report form, a GitHub bug report with these diagnostics, or copies them. */
   reportBug(diagnostics: string): Promise<"opened" | "copied" | null>;
   /** Checks an everloot.app API key with the site and keeps it; throws with the reason when it is refused. */
   accountSignIn(key: string): Promise<AppState>;
