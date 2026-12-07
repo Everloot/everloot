@@ -358,6 +358,7 @@ end
 
 --- Reads the sell frame and shows or hides its note. Called after each of Blizzard's own updates.
 function S.Update(frame)
+  if E.SellPresets then pcall(E.SellPresets.Refresh, frame) end
   local note = frame and S.notes[frame]
   if not note then return end
   local verdict
@@ -418,9 +419,13 @@ function S.Attach()
           if type(frame.UpdatePriceSelection) == "function" then
             hooksecurefunc(frame, "UpdatePriceSelection", function(self) pcall(S.Suggest, self) end)
           end
-          frame:HookScript("OnHide", function(self) if S.notes[self] then S.notes[self]:Hide() end end)
+          frame:HookScript("OnHide", function(self)
+            if S.notes[self] then S.notes[self]:Hide() end
+            if E.SellPresets then E.SellPresets.Close(self) end
+          end)
         end)
       end
+      if E.SellPresets and S.hooked[frame] then pcall(E.SellPresets.Attach, frame) end
       any = any or S.hooked[frame]
     end
   end

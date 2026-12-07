@@ -28,6 +28,7 @@ S.MAX_COPPER = 99999999999 -- 9,999,999g 99s 99c: the largest max price
 S.WAIT = 10             -- seconds a search waits for its results before the player may press again
 S.DEFAULT_NAME = "Shopping"
 S.CAPS = "Up to 10 lists of 50 items each, kept in this install's saved file only."
+S.WATCH_AGE = 3600
 
 local found = {}   -- [itemId] = { min, quantity, at, realm, house } or { none = true, ... }: this session's, never saved
 local pending      -- { itemId, name, at, token, stale?, closed? } while a search waits for its results
@@ -143,6 +144,43 @@ end
 
 local function find(list, itemId)
   for i, it in ipairs(list.items) do if it.itemId == itemId then return it, i end end
+end
+
+-- Watches use the active list and the latest completed local scan of each identified house.
+function S.RecordWatchScan(realm, house, at, listings)
+  local list = S.Active()
+  if not list or #list.items == 0 or not realm or not house or time() - at > S.WATCH_AGE or time() < at then return end
+  local key = realm .. "|" .. house
+  local saved = EverlootDB.shoppingWatches or {}
+  local previous = saved[key]
+  if previous and at <= previous.at then return end
+  local matches, added = {}, 0
+  for _, item in ipairs(list.items) do
+    if item.max then
+      local price
+      for _, listing in ipairs(listings[item.itemId] or {}) do
+        local unit = math.ceil(listing[3] / listing[2])
+        price = math.min(price or unit, unit)
+      end
+      if price and price <= item.max then
+        local old = previous and previous.matches[item.itemId]
+        matches[item.itemId] = { price = price, cap = item.max, at = at }
+        if not old or old.cap ~= item.max then added = added + 1 end
+      end
+    end
+  end
+  saved[key] = { at = at, matches = matches }
+  EverlootDB.shoppingWatches = saved
+  S.watchRevision = (S.watchRevision or 0) + 1
+  return added
+end
+
+function S.ScanAlert(item)
+  local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
+  local saved = realm and house and EverlootDB.shoppingWatches
+  local scan = saved and saved[realm .. "|" .. house]
+  local match = scan and scan.matches[item.itemId]
+  if match and match.cap == item.max and time() >= match.at and time() - match.at <= S.WATCH_AGE then return match end
 end
 
 -- The active list, made when there is none, so the first item added always has somewhere to go.

@@ -402,18 +402,74 @@ assert(#AuctionHouseFrame.Tabs == 3 and rawget(first, 'points') == nil, 'do not 
 showPanel()
 first.hooked.OnClick(first)
 assert(not T.panel.shown, 'clicking an unregistered addon tab dismisses the Everloot page')
+assert(Everloot:Status():find('auctionhouse: ready; tab: in the row', 1, true), Everloot:Status())
 narrowHouse()
 T.tab.scripts.OnUpdate(T.tab, .5)
+assert(T.tab.points.BOTTOMLEFT and T.tab.points.BOTTOMLEFT[3] == 495,
+  'a row past the house edge keeps the tab in the row while the screen has room, as other addons tabs do')
+UIParent.GetRight = function() return 640 end
+T.tab.scripts.OnUpdate(T.tab, .5)
 local overflow = T.tab.points.TOPLEFT
-assert(overflow[1] == AuctionHouseFrame and overflow[4] < -32, 'a full row uses clear space below the other tabs')
+assert(overflow[1] == AuctionHouseFrame and overflow[4] < -32, 'past the screen edge the tab uses clear space below the other tabs')
+assert(Everloot:Status():find('tab: second row below the window', 1, true), Everloot:Status())
+UIParent.GetRight = function() return 1200 end
 second:Hide()
 T.tab.scripts.OnUpdate(T.tab, .5)
 assert(T.tab.points.BOTTOMLEFT[3] == 402, 'a slot becomes available again when another tab hides')
 local registered = addAddonTab('Also registered', 502, 580)
 table.insert(AuctionHouseFrame.Tabs, registered)
 T.tab.scripts.OnUpdate(T.tab, .5)
-assert(T.tab.points.TOPLEFT and #AuctionHouseFrame.Tabs == 4, 'a newly registered tab also gets its space')
+assert(T.tab.points.BOTTOMLEFT[3] == 483 and #AuctionHouseFrame.Tabs == 4, 'a newly registered tab also gets its space, in the row while the screen has room')
 assert(#first.hooks == 1 and #registered.hooks == 1, 'repeat layouts do not install duplicate click hooks')
+""")
+
+lua = fresh(STYLED, """
+rejected.PanelTabButtonTemplate = false
+local function bounds(frame, l, r, b, t)
+  frame.GetLeft = function() return l end
+  frame.GetRight = function() return r end
+  frame.GetBottom = function() return b end
+  frame.GetTop = function() return t end
+  frame.GetObjectType = function() return 'Button' end
+end
+UIParent = { GetRight = function() return 1200 end, GetBottom = function() return 0 end }
+setupAuctionHouse = function(house)
+  bounds(house, 100, 800, 300, 800)
+  for i, tab in ipairs(blizzardTabs) do bounds(tab, 120 + 93 * (i - 1), 210 + 93 * (i - 1), 268, 300) end
+  house.GetChildren = function() end
+  house.CloseButton = CreateFrame('Button', nil, house)
+  house.CloseButton:SetFrameLevel(510)
+  table.insert(blizzardTabs, { bookkeeping = true })
+end
+function waylaidTab()
+  local tab = CreateFrame('Button', 'WaylaidHelperAHTab', AuctionHouseFrame, 'PanelTabButtonTemplate')
+  tab:SetText('Waylaid')
+  bounds(tab, 399, 489, 268, 300)
+  return tab
+end
+""")
+lua.execute("""
+openHouse()
+local T = Everloot.AuctionTab
+assert(T.tab and T.panel and not T.failed, 'a plain table in the house Tabs array does not break the attach: ' .. tostring(T.failureReason))
+assert(T.tab.points.BOTTOMLEFT[1] == AuctionHouseFrame and T.tab.points.BOTTOMLEFT[3] == 299,
+  'the tab sits after the last tab-shaped entry, the plain table skipped: ' .. tostring(T.tab.points.BOTTOMLEFT[3]))
+local waylaid = waylaidTab()
+assert(#AuctionHouseFrame.Tabs == 5 and AuctionHouseFrame.Tabs[5] == waylaid, 'Waylaid registers itself after the plain entry')
+T.tab.scripts.OnUpdate(T.tab, .5)
+assert(T.tab.points.BOTTOMLEFT[1] == AuctionHouseFrame and T.tab.points.BOTTOMLEFT[3] == 392,
+  'Everloot moves past the Waylaid tab that took its spot: ' .. tostring(T.tab.points.BOTTOMLEFT[3]))
+assert(Everloot:Status():find('auctionhouse: ready; tab: in the row', 1, true), Everloot:Status())
+-- The header button: beside the close button, one level above it, toggling the same page as the tab.
+local header
+for _, f in ipairs(frames) do if rawget(f, 'name') == 'EverlootAuctionHeaderButton' then header = f end end
+assert(header and header.parent == AuctionHouseFrame and header.text == 'Everloot', 'an Everloot button in the house header')
+assert(header.points.RIGHT[1] == AuctionHouseFrame.CloseButton and header.points.RIGHT[2] == 'LEFT' and header.level == 511,
+  'beside the close button, one level above it: ' .. tostring(header.level))
+header.scripts.OnClick(header)
+assert(T.panel.shown, 'the header button opens the Everloot page')
+header.scripts.OnClick(header)
+assert(not T.panel.shown, 'and closes it')
 """)
 
 lua = fresh(STYLED, """
@@ -713,6 +769,36 @@ T.Refresh()
 assert(not T.panel.scanButton.enabled, 'disabled recording cannot be started from the tab')
 """)
 
+# Scans off before the addon loads: the tab is still on the house for the price lookup, the shopping lists and the
+# rest; only scanning is held back, and the panel says how to turn it on. Nothing starts a scan.
+lua = fresh(STYLED)
+lua.execute("""
+EverlootDB = { toggles = { auctions = false } }
+openHouse()
+local T = Everloot.AuctionTab
+assert(EverlootDB.toggles.auctions == false, 'loading keeps the switch off')
+assert(T.tab and T.tab.text == 'Everloot' and T.tab.parent == AuctionHouseFrame, 'with scans off the Everloot tab is still on the house')
+printed = {}
+Everloot.auctionHintFrame.onEvent(nil, 'AUCTION_HOUSE_SHOW')
+assert(said('Everloot tab') and said('/everloot auctions on'), 'the first visit names the tab and how to turn scans on: ' .. table.concat(printed, ' | '))
+showPanel()
+T.Refresh()
+assert(not T.panel.scanButton.enabled and T.panel.scanButton.text == 'Scans off',
+  'the Scan button is off and says so: ' .. tostring(T.panel.scanButton.text))
+assert(T.panel.status.text:find('Auction scans are off', 1, true) and T.panel.status.text:find('/everloot auctions on', 1, true),
+  'the status says how to turn scans on: ' .. tostring(T.panel.status.text))
+local calls = replicateCalls
+T.panel.scanButton.scripts.OnClick()
+SlashCmdList.EVERLOOT('scan')
+assert(replicateCalls == calls, 'no scan starts with scans off')
+assert(said('auction scans are off'), table.concat(printed, ' | '))
+local status = Everloot:Status()
+assert(status:find('auctions: off by toggle', 1, true) and status:find('auctionhouse: ready', 1, true), status)
+EverlootDB.toggles.auctions = true
+T.Refresh()
+assert(T.panel.scanButton.enabled and T.panel.scanButton.text == 'Scan prices', 'turning scans on readies the button without a reload')
+""")
+
 # Blizzard disables its selected tab. The overlay must still let a real click return directly to it,
 # while restoring Blizzard's selection state when closed or a different native tab is selected.
 lua = fresh(STYLED)
@@ -773,7 +859,7 @@ lua = fresh(STYLED, """
 local create = CreateFrame
 CreateFrame = function(kind, name, parent, template)
   local frame = create(kind, name, parent, template)
-  if name == 'EverlootAuctionPanel' then
+  if name == 'EverlootAuctionPanel' and not brokenPanel then
     brokenPanel = frame
     local setScript = frame.SetScript
     frame.SetScript = function(self, script, fn)
@@ -792,6 +878,19 @@ assert(not brokenPanel.shown, 'a partial panel never obscures the native AH')
 assert(Everloot.scanButton and Everloot.scanPrompt == nil, 'one fallback action without a popup')
 Everloot.scanButton.scripts.OnClick()
 assert(replicateCalls == 1, 'fallback still scans on click')
+local header
+for _, f in ipairs(frames) do if rawget(f, 'name') == 'EverlootAuctionHeaderButton' then header = f end end
+assert(header and header.shown, 'the header button is there even when the tab could not be built')
+header.scripts.OnClick(header)
+assert(T.notice and T.notice.shown and T.notice.text:find('panel update unavailable', 1, true)
+  and T.notice.text:find('/everloot status', 1, true), 'the button says why and where to look: ' .. tostring(T.notice and T.notice.text))
+assert(Everloot:Status():find('auctionhouse: tab failed: panel update unavailable; header button only', 1, true), Everloot:Status())
+fire('AUCTION_HOUSE_CLOSED')
+assert(not T.notice.shown, 'the notice goes with the house')
+fire('AUCTION_HOUSE_SHOW')
+assert(T.tab and T.panel and not T.failed, 'the next open tries the attach again: ' .. tostring(T.failureReason))
+assert(not Everloot.scanButton.shown, 'and the fallback button retires')
+assert(Everloot:Status():find('auctionhouse: ready', 1, true), Everloot:Status())
 """)
 
 # --- Without the window's file (an older install): the game's dialog look, the same rows ---
@@ -925,6 +1024,30 @@ p.workspace[1].scripts.OnClick()
 drain(); T.Refresh()
 assert(p.marketTiles[1].changeText.text == '+5.0%' and p.marketTiles[2].changeText.text == '--',
   'verified daily changes replace the historical comparison, and missing data looks distinct from a flat price')
+p.marketToggle.scripts.OnClick()
+assert(p.tileCount == 0 and p.item.text:find('Horde', 1, true), 'market table opens for this house')
+assert(p.rows[1].note.shown and p.rows[1].note.text:find('Click an item for its history', 1, true),
+  'the table says what it lists and what a click does: ' .. tostring(p.rows[1].note.text))
+assert(p.rows[3].action.text == 'Linen Cloth' and p.rows[3].action.detail.text:find('400', 1, true), 'listed quantity orders the table')
+assert(p.rows[4].action.detail.text:find('unavailable', 1, true), 'missing changes are labelled')
+p.rows[2].action.scripts.OnClick()
+assert(p.rows[3].action.text ~= 'Linen Cloth', 'sorting by lowest ask changes the order')
+p.lookup:SetText('2589')
+p.lookup.scripts.OnEnterPressed(p.lookup)
+assert(p.used == 3 and p.rows[3].action.text == 'Linen Cloth', 'searching the table by item ID filters its rows')
+p.lookup:SetText('Linen')
+p.searchButton.scripts.OnClick()
+assert(p.used == 3 and p.rows[3].action.text == 'Linen Cloth', 'search matches part of the item name')
+p.lookup:SetText('no such item')
+p.searchButton.scripts.OnClick()
+assert(p.rows[3].note.text:find('No matching items for "no such item"', 1, true), 'empty search results name the search: ' .. tostring(p.rows[3].note.text))
+p.lookup:SetText('2589')
+p.searchButton.scripts.OnClick()
+p.rows[3].action.scripts.OnClick()
+assert(p.workspaceView == 'details', 'a table row opens existing item history and depth')
+p.workspace[1].scripts.OnClick()
+p.marketToggle.scripts.OnClick()
+assert(p.tileCount == 2, 'switching back restores the category heatmap')
 p.marketTiles[1].scripts.OnClick()
 assert(p.tileCount == 1 and p.marketTiles[1].caption.text == 'Linen Cloth' and p.marketBack.shown,
   'a category filters the map to its own items')
@@ -1036,11 +1159,12 @@ IsShiftKeyDown = nil
 local linenKey = { itemID = 2589, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
 local depthFull = false
 C_AuctionHouse.HasFullCommoditySearchResults = function(id) return id == 2589 and depthFull end
-C_AuctionHouse.GetNumCommoditySearchResults = function() return 3 end
+C_AuctionHouse.GetNumCommoditySearchResults = function() return 4 end
 C_AuctionHouse.GetCommoditySearchResultInfo = function(_, index) return ({
-  { itemID = 2589, quantity = 5, unitPrice = 30, containsAccountItem = false, containsOwnerItem = false },
   { itemID = 2589, quantity = 8, unitPrice = 40, containsAccountItem = false, containsOwnerItem = false },
   { itemID = 2589, quantity = 200, unitPrice = 41, containsAccountItem = false, containsOwnerItem = false },
+  { itemID = 2589, quantity = 5, unitPrice = 30, containsAccountItem = false, containsOwnerItem = false },
+  { itemID = 2589, quantity = 50, unitPrice = 10, containsAccountItem = true, containsOwnerItem = true, totalNumberOfOwners = 1 },
 })[index] end
 results('COMMODITY_SEARCH_RESULTS_UPDATED', 2589)
 assert(not E.AuctionMarket.Depth(2589), 'an incomplete price book is withheld')
@@ -1051,7 +1175,7 @@ local savedPrices, savedScans = EverlootPricesDB, EverlootDB.houseScans
 EverlootPricesDB, EverlootDB.houseScans = nil, nil
 E:ResetPrices()
 assert(summary(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay).caption.text == 'AH low (live)'
-  and commodityCard.price.text == E.PriceCoinIcons(30), 'native Buy can show a live low without either saved price source')
+  and commodityCard.price.text == E.PriceCoinIcons(10), 'native Buy can show a live low without either saved price source')
 E.AuctionMarket.ClearDepth()
 assert(summary(AuctionHouseFrame.CommoditiesBuyFrame.BuyDisplay).caption.text == 'No AH price yet',
   'an empty Buy summary clearly distinguishes missing data from a zero price')
@@ -1084,18 +1208,54 @@ assert(AuctionHouseFrame.displayMode == 3 and not p.shown, 'owned listing manage
 
 showPanel()
 assert(S.Set(2589, 20, 40, 'Linen Cloth'))
+local partial = E.AuctionMarket.CapQuote(S.Active().items[1])
+assert(partial.under == 13 and partial.quantity == 13 and partial.cost == 470,
+  'only other sellers count, with partial coverage and the inclusive cap priced correctly')
+assert(S.Set(2589, 6, 40, 'Linen Cloth'))
+local fullQuote = E.AuctionMarket.CapQuote(S.Active().items[1])
+assert(fullQuote.under == 13 and fullQuote.quantity == 6 and fullQuote.cost == 190,
+  'a full estimate takes the cheapest units even when results arrive out of order')
+assert(not E.AuctionMarket.CapQuote({ itemId = 765, want = 6, max = 40 }), 'another item cannot borrow the estimate')
+local below = E.AuctionMarket.CapQuote({ itemId = 2589, want = 6, max = 29 })
+assert(below.quantity == 0 and below.cost == 0, 'an offer from the player does not fill a low price cap')
+local function nativeCapTooltip()
+  local lines = {}
+  GameTooltip = { SetOwner = function() end, SetText = function() end,
+    AddLine = function(_, line) lines[#lines + 1] = line end,
+    AddDoubleLine = function() end, Show = function() end }
+  local mode = AuctionHouseFrame:GetDisplayMode()
+  AuctionHouseFrame:SetDisplayMode(5)
+  commodityCard.details.scripts.OnEnter(commodityCard.details)
+  AuctionHouseFrame:SetDisplayMode(mode)
+  GameTooltip = nil
+  return table.concat(lines, '\\n')
+end
+local nativeQuote = nativeCapTooltip()
+assert(nativeQuote:find('6 of 6 at or below your cap', 1, true) and nativeQuote:find(E.Coins(190), 1, true),
+  'the native commodity Buy details show the estimated cost for the active shopping target')
+assert(S.Set(2589, 20, 40, 'Linen Cloth'))
+assert(S.RecordWatchScan(market, E:MarketHouse(), now, { [2589] = { { 36, 2, 72 } } }) == 1)
+assert(not S.RecordWatchScan(market, E:MarketHouse(), now, { [2589] = { { 10, 1, 10 } } }),
+  'replayed completion data cannot overwrite the established watch')
+assert(not S.RecordWatchScan(market, E:MarketHouse(), now - S.WATCH_AGE - 1, { [2589] = { { 10, 1, 10 } } }),
+  'an obsolete scan is ignored when it arrives')
 local checks = 0
 C_AuctionHouse.SendBrowseQuery = function() checks = checks + 1 end
 C_AuctionHouse.GetBrowseResults = function() return {{ itemKey = { itemID = 2589 }, minPrice = 33, totalQuantity = 200 }} end
 p.workspace[3].scripts.OnClick()
 assert(checks == 0 and p.rows[1].action.text == 'Add a price target', 'opening Sniper never sends a search')
-local depthLine, check
+local depthLine, watchLine, check
 for i = 1, p.used do
   local row = p.rows[i]
-  if row.note.shown and row.note.text:find('13 units at or below your cap', 1, true) then depthLine = true end
+  if row.note.shown and row.note.text:find('13 of 20 at or below your cap', 1, true)
+      and row.note.text:find(E.Coins(470), 1, true) then depthLine = true end
+  if row.note.shown and row.note.text:find('scan at', 1, true) and row.note.text:find('met your cap', 1, true)
+      and row.note.text:find('Press Check', 1, true) and row.note.text:find('Kept for an hour', 1, true)
+      and row.note.text:find(E.Coins(36), 1, true) then watchLine = true end
   if row.clickable and row.action.text == 'Check Linen Cloth' then check = row.action end
 end
 assert(depthLine and check, 'the exact quantity at the inclusive cap does not count higher asks')
+assert(watchLine, 'the dated scan match appears separately from the live Buy estimate')
 check.scripts.OnClick()
 assert(checks == 1, 'a target check sends one search')
 S.frame.scripts.OnEvent(S.frame, 'AUCTION_HOUSE_BROWSE_RESULTS_ADDED'); T.Refresh()
@@ -1104,6 +1264,8 @@ now = now + 61
 T.Refresh()
 assert(not p.rows[p.used].action.text:find('in Buy', 1, true), 'an old quote is not presented as a deal')
 assert(not E.AuctionMarket.Depth(2589), 'the price book also expires')
+assert(not E.AuctionMarket.CapQuote(S.Active().items[1]), 'the cap estimate expires with the Buy results')
+assert(not nativeCapTooltip():find('at or below your cap', 1, true), 'native Buy hides the expired estimate too')
 
 p.workspace[5].scripts.OnClick()
 assert(p.item.text:find('last 24 hours', 1, true) and p.used == 1, 'ledger describes the character and its confirmed-sales window')

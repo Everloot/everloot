@@ -99,6 +99,12 @@ turns it off.
 The Everloot tab's **Vendor these** button lists the bag items this house pays less for than a vendor, by its current
 market values after the cut, or for so little more that the shortest auction's deposit cancels the gain; items are
 grouped across stacks, with what vendoring and posting them would bring. It is a list only: nothing is sold or posted.
+In Blizzard's **Sell** tab, select an item and open **Presets** beside Post. The window sits beside the form and says
+what it is for. Save more than one quantity, price each (typed as coins, like 14s 65c) and duration for the same item;
+a preset left unnamed is named from its values. Use the arrows to select one, **Update** to edit it, or **Delete**
+to remove it. **Fill the Sell form** writes the preset into the game's form for you to review; you still press Create
+Auction. The preview shows proceeds after the current house's cut, the deposit at risk, and a same-house asking price
+when one is available. Presets stay on this computer.
 Two helpers are on in a new install, each with its own switch. In the Sell tab, once the house's search has answered
 with none of the item listed, and only while the game's own setting to fill in auction prices is on and no starting bid
 was typed, Everloot replaces Blizzard's default (a multiple of the vendor price) with this house's current market value, rounded
@@ -258,7 +264,7 @@ guide at everloot.app/docs/guides/addon; `addon/tests/commands_contract.py` fail
 | `/everloot buttons on\|off` | Gathers other addons' minimap buttons into the Everloot button, or leaves them on the minimap; `/reload` to apply. |
 | `/everloot status` | Prints the version, each module and how many rows it holds, and any paused collection. |
 | `/everloot version` | Prints the addon version. |
-| `/everloot auctions on\|off` | Auction scans, on in a new install; `/reload` to apply. |
+| `/everloot auctions on\|off` | Auction scans, on in a new install; `/reload` to apply. Off keeps the Everloot tab for lookups and lists; only scanning stops. |
 | `/everloot flight on\|off` | The flight path bar, on by default; off hides it immediately, on after a reload. Confirmed arrivals teach the median of the last three times per route and realm, kept locally. Before a route's first arrival, the time is InFlight's measured time for the whole route (`modules/flight_times.lua`, MIT, 880 routes), else the sum of its hops' lengths in the game files (`modules/flight_data.lua`) at 30 yards a second, the speed those measured times give. On a confirmed landing the crest fills green for a moment; the flight map's destination tooltips show the same time. |
 | `/everloot scan` | At the auction house, starts a full scan, like the **Scan prices** button; at most one every 15 minutes. |
 | `/everloot scanprompt on\|off` | The once-per-install chat introduction at the auction house; the button and `/everloot scan` still work with it off. |
@@ -485,6 +491,7 @@ never larger than the screen); right-click the grip for the normal size. The siz
   and a chart of gold earned (up) and spent (down) for each day of the period, or each UTC hour for Today; hover a
   day for its earned, spent, net and the gold held at its close. **Ledger** lists the money events by category, by
   day or by receipt. **Sales** lists auction sales one by one or by item. **Session** is the gold per hour session.
+  Hover a paid sale to see earlier purchases of items with that name by the same character.
   Overview, Ledger and Sales can be set to today, 7 days, 30 days or all, and to this character or the account;
   Session has neither.
 - **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,

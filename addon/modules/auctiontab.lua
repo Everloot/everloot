@@ -162,6 +162,24 @@ end
 
 local function height(s) return tonumber(s:GetStringHeight()) or 0 end
 
+-- An entry of the house's Tabs array this file can read: another addon may put a plain table or a frame of its own
+-- there (Waylaid Auction Helper registers its tab through PanelTabButtonTemplate's parentArray); anything without
+-- the frame methods used here is skipped rather than erroring the whole attach.
+local function frameLike(f)
+  return type(f) == "table" and type(f.IsShown) == "function" and type(f.GetLeft) == "function"
+    and type(f.GetRight) == "function" and type(f.GetBottom) == "function" and type(f.GetTop) == "function"
+end
+
+-- Where the tab sits, for /everloot status: a player can paste the line instead of describing the window.
+local PLACEMENT = { row = "in the row", below = "second row below the window", above = "above the window" }
+-- An error without the file and line Lua puts in front of it: what a player can read and paste.
+local function reasonOf(err)
+  return (tostring(err or "unknown reason"):gsub("^.-:%d+: ", ""))
+end
+local function note(text)
+  if type(E.SetNote) == "function" then E:SetNote("auctionhouse", text) end
+end
+
 -- A string's width on one line, before a column wraps it.
 local function natural(s)
   local w = s.GetUnboundedStringWidth and s:GetUnboundedStringWidth()
@@ -261,7 +279,7 @@ local function layoutResults(panel)
     line(panel.marketGuide)
   end
   if panel.marketBack and panel.marketBack:IsShown() then
-    panel.marketBack:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -PAD)
+    panel.marketBack:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD - (panel.marketToggle:IsShown() and 94 or 0), -PAD)
   end
   if panel.marketTiles and panel.tileCount > 0 then
     local depth = math.max(180, math.min(345, panel.results:GetHeight() - y - 2 * PAD))
@@ -317,6 +335,14 @@ local function render(panel, result)
       button.caption:SetTextColor(unpack(active and GOLD or FALLBACK_COLORS.text))
     end
     if panel.marketBack then panel.marketBack:SetShown(result.filtered == true) end
+    if panel.marketToggle then
+      panel.marketToggle:SetShown(panel.workspaceView == "market")
+      local label = panel.marketList and "Heatmap" or "Table"
+      panel.marketToggle.caption:SetText(label)
+      panel.marketToggle:SetText(label)
+      local searching = panel.workspaceView == "market" and panel.marketList
+      panel.lookupLabel:SetText(searching and "Find an item in this market" or "Look up a price")
+    end
     for i, data in ipairs(result.tiles or {}) do
       local tile = panel.marketTiles[i]
       if not tile then
@@ -499,6 +525,13 @@ end
 
 local function say(text) E.Shopping.message = text end
 
+local function capQuoteText(item, cap)
+  local coverage = cap.quantity .. " of " .. item.want .. " at or below your cap"
+  if cap.under > cap.quantity then coverage = coverage .. " (" .. cap.under .. " available)" end
+  if cap.quantity > 0 then coverage = coverage .. " · est. " .. E.Coins(cap.cost) end
+  return coverage
+end
+
 local function refreshBuySummary(card)
   local id, commodity = E.AuctionMarket.NativeSelection(card.house)
   if not E.auctionHouseOpen or type(id) ~= "number" or id <= 0 or id ~= math.floor(id) or commodity ~= card.commodity then
@@ -577,6 +610,16 @@ local function attachBuySummary(house, host, anchor, commodity)
     end
     if summary.historical then
       GameTooltip:AddDoubleLine("Historical median per unit", summary.historical, 0.9, 0.8, 0.5, 1, 1, 1)
+    end
+    if commodity then
+      local list = E.Shopping.Active()
+      for _, item in ipairs(list and list.items or {}) do
+        if item.itemId == id and item.max then
+          local cap = E.AuctionMarket.CapQuote(item)
+          if cap then GameTooltip:AddLine(capQuoteText(item, cap), 1, 0.82, 0.5, true) end
+          break
+        end
+      end
     end
     local counts = E.AuctionMarket.SourceCounts(id)
     if counts.npc > 0 then GameTooltip:AddLine(counts.npc .. " mob sources", 0.65, 0.85, 0.47) end
@@ -1305,6 +1348,35 @@ end
 local function showMarket()
   local panel = T.panel
   local filter = panel.marketCategory
+  if panel.marketList then
+    local tiles, status, comparison, total = E.AuctionMarket.Top(nil, panel.marketQuery or "", panel.marketOrder)
+    panel.marketVerifying = status == "verifying"
+    local title = "Market table · " .. (E:MarketHouse() or "Auction House")
+    if not tiles then
+      return showWorkspace({ item = title, lines = { { text = status == "verifying" and "Checking the market price file…"
+        or "No shared prices for this auction house. Refresh prices in Everloot Desktop, then reload." } } })
+    end
+    local lines = { { text = "Every item with listings recorded for this house, sorted by listed units or lowest ask. Click an item for its history." },
+      action(panel.marketOrder == "ask" and "Sort by listed units" or "Sort by lowest ask", function()
+        panel.marketOrder = panel.marketOrder == "ask" and "quantity" or "ask"
+        showMarket()
+      end) }
+    if #tiles == 0 then
+      local query = panel.marketQuery or ""
+      lines[3] = { text = query == "" and "No listings recorded for this house yet."
+        or ("No matching items for \"" .. query:gsub("|", "||") .. "\" in this house's snapshot.") }
+    end
+    for _, item in ipairs(tiles) do
+      local ask = item.ask and E.PriceCoinIcons(item.ask) or "No ask"
+      local change = item.change and string.format("%+.1f%%", item.change) or "unavailable"
+      local date = (E.ShortDay(item.day) or item.day) .. (item.stale and " (old)" or "")
+      local detail = table.concat({ E.ListedCount(item.quantity) .. " listed", ask, change, date }, " · ")
+      lines[#lines + 1] = action(item.name, function() T.ShowDetails(item.id) end, detail)
+    end
+    local guide = "Units listed · Lowest ask each · Change " .. comparison .. " · Snapshot date"
+    if total > #tiles then guide = guide .. " · " .. #tiles .. " of " .. total end
+    return showWorkspace({ item = title, realm = E.CurrentAuctionMarket(), guide = guide, lines = lines })
+  end
   local tiles, status, comparison = E.AuctionMarket.Top(filter)
   if filter and status == "ready" and #tiles == 0 then
     panel.marketCategory, filter = nil, nil
@@ -1319,6 +1391,14 @@ local function showMarket()
   local title = filter and filter:gsub("|", "||") or "Market · " .. (E:MarketHouse() or "Auction House")
   showWorkspace({ item = title, realm = E.CurrentAuctionMarket(), tiles = tiles, filtered = filter ~= nil,
     guide = (filter and "Most listed items" or "Select a category") .. " · Size by listed quantity · Price change " .. comparison })
+end
+
+local function submitLookup(value)
+  local panel = T.panel
+  if panel and panel.workspaceView == "market" and panel.marketList then
+    panel.marketQuery = value
+    showMarket()
+  else T.ShowResult(value) end
 end
 
 local function showOwned()
@@ -1379,10 +1459,17 @@ local function showSniper()
     local quote = found and (found.min and (" · lowest " .. E.Coins(found.min)
       .. (row.match and " (at or under cap)" or " (over cap)")) or " · no buyout found") or " · press Check for a quote"
     lines[#lines + 1] = { text = name .. " · want " .. item.want .. " · max " .. E.Coins(item.max) .. quote }
+    local watch = S.ScanAlert(item)
+    if watch then
+      expires = math.min(expires, watch.at + S.WATCH_AGE)
+      lines[#lines + 1] = { text = "Your " .. (E:MarketHouse() and (E:MarketHouse() .. " ") or "") .. "scan at "
+        .. date("!%H:%M", watch.at) .. " UTC met your cap: lowest " .. E.Coins(watch.price)
+        .. " per unit. Press Check to see if it is still listed. Kept for an hour after the scan." }
+    end
     if row.book then
       expires = math.min(expires, row.book.at + 60)
-      lines[#lines + 1] = { text = row.under .. " units at or below your cap · "
-        .. (row.book.commodity and "Buy results" or "selected variant") }
+      lines[#lines + 1] = { text = (row.cap and capQuoteText(item, row.cap)
+        or (row.under .. " units at or below your cap · selected variant")) }
     end
     lines[#lines + 1] = action("Check " .. name, function()
       S.SetSource("manual")
@@ -1392,6 +1479,7 @@ local function showSniper()
     if row.match then lines[#lines + 1] = action("Open " .. name .. " in Buy", function() openInBuy(item) end) end
   end
   T.panel.sniperMessage = S.message
+  T.panel.sniperWatchRevision = S.watchRevision
   T.panel.sniperExpires = expires
   showWorkspace({ item = "Sniper · watched prices", lines = lines })
 end
@@ -1522,7 +1610,9 @@ end
 function T.Refresh()
   if T.panel and T.panel.status then
     local lines = T.StatusLines()
-    T.panel.status:SetText(lines[1])
+    -- With scans off the tab still works; the line beside the Scan button says so and how to turn them on.
+    T.panel.status:SetText(E:IsEnabled("auctions") and lines[1]
+      or "Auction scans are off. Turn them on in Settings, Auction scans, or with /everloot auctions on.")
     T.panel.footer:SetText(lines[2] or T.panel.workspaceNotice or "Prices from scans appear in your tooltips.")
     local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
     T.panel.shareButton:SetEnabled(E.auctionSamplePending == true or (own ~= nil and own.at >= sessionStart))
@@ -1548,7 +1638,8 @@ function T.Refresh()
     if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
     if panel.workspaceView == "details" and panel.detailPending then T.ShowDetails(panel.detailPending) end
     if panel.workspaceView == "owned" and time() > panel.ownedExpires then showOwned() end
-    if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message or time() > panel.sniperExpires) then showSniper() end
+    if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message
+        or panel.sniperWatchRevision ~= E.Shopping.watchRevision or time() > panel.sniperExpires) then showSniper() end
   end
 end
 
@@ -1559,6 +1650,7 @@ function T.Show()
   -- changing its selected display mode or enabling a tab disabled for another reason.
   local tabs = T.house and T.house.Tabs
   local native = type(tabs) == "table" and tabs[T.house.selectedTab]
+  if not (frameLike(native) and type(native.IsEnabled) == "function") then native = nil end
   if native and not native.isDisabled and native:IsEnabled() == false then
     T.returnTab = native
     native:Enable()
@@ -1600,6 +1692,7 @@ function T.Hide(leaveOtherTabSelected)
   if leaveOtherTabSelected then return end
   local tabs = T.house and T.house.Tabs
   local selected = type(tabs) == "table" and tabs[T.house.selectedTab]
+  if not frameLike(selected) then selected = nil end
   if shown and selected and not selected.isDisabled and PanelTemplates_SelectTab then pcall(PanelTemplates_SelectTab, selected) end
   if native and selected == native and not native.isDisabled then native:Disable() end
 end
@@ -1667,7 +1760,7 @@ local function buildPanel(house)
   box:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 6, -6)
   if box.SetAutoFocus then box:SetAutoFocus(false) end
   box:SetScript("OnEnterPressed", function(self)
-    T.ShowResult(self:GetText())
+    submitLookup(self:GetText())
     self:ClearFocus()
   end)
   box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
@@ -1676,7 +1769,7 @@ local function buildPanel(house)
   search:SetSize(80, 22)
   search:SetPoint("LEFT", box, "RIGHT", 8, 0)
   search:SetText("Search")
-  search:SetScript("OnClick", function() T.ShowResult(box:GetText()); box:ClearFocus() end)
+  search:SetScript("OnClick", function() submitLookup(box:GetText()); box:ClearFocus() end)
   panel.searchButton = search
 
   local footer = words(panel, "GameFontDisable")
@@ -1712,7 +1805,8 @@ local function buildPanel(house)
   panel.unit:SetText("per unit")
   panel.message = words(content, "GameFontHighlight")
   panel.workspace, panel.workspaceView, panel.workspaceNotice, panel.marketTiles, panel.ownedNote = false, false, false, false, false
-  panel.marketBack, panel.marketGuide = false, false
+  panel.marketBack, panel.marketGuide, panel.marketToggle = false, false, false
+  panel.marketList, panel.marketQuery, panel.marketOrder = false, "", "quantity"
   if E.AuctionMarket and E.Shopping then
     panel.workspace = {}
     panel.workspaceView = "market"
@@ -1724,6 +1818,15 @@ local function buildPanel(house)
     panel.marketBack.caption:SetText("All categories")
     panel.marketBack:SetScript("OnClick", function() T.ShowWorkspace("market") end)
     panel.marketBack:Hide()
+    panel.marketToggle = workspaceButton(content)
+    panel.marketToggle:SetSize(86, 20)
+    panel.marketToggle:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -PAD)
+    panel.marketToggle:SetScript("OnClick", function()
+      panel.marketList = not panel.marketList
+      box:SetText(panel.marketList and (panel.marketQuery or "") or "")
+      T.ShowWorkspace("market", panel.marketCategory)
+    end)
+    panel.marketToggle:Hide()
     local views = { { "market", "Market" }, { "owned", "My Auctions" }, { "sniper", "Sniper" } }
     if EverlootDB.deals ~= false then views[#views + 1] = { "deals", "Deals" } end
     views[#views + 1] = { "ledger", "Ledger" }
@@ -1846,7 +1949,7 @@ local function setupTabPlacement(house, tab)
     local registered = {}
     local first
     for _, other in ipairs(tabs) do
-      if other ~= tab then
+      if other ~= tab and frameLike(other) then
         registered[other] = true
         watch(other, false)
         if not first and other:IsShown() and other:GetBottom() and other:GetTop() and other:GetLeft() then first = other end
@@ -1861,10 +1964,18 @@ local function setupTabPlacement(house, tab)
     local top = first:GetTop() * firstScale
     local screenScale = scaleOf(UIParent) / houseScale
     local screenRight = UIParent and UIParent:GetRight()
-    local limit = screenRight and math.min(houseRight, screenRight * screenScale) or houseRight
+    -- The row may run past the house's right edge, as the tabs other addons hang there do (Waylaid Auction Helper
+    -- anchors after the last registered tab with no limit): only the screen's edge ends it. A tab past the
+    -- house's edge is still on screen; one on a second row under the window sits behind other addons' panels.
+    local limit = screenRight and screenRight * screenScale or houseRight
     local occupied, lowest = {}, bottom
+    local function placed(kind)
+      if T.placement == kind then return end
+      T.placement = kind
+      note("ready; tab: " .. PLACEMENT[kind])
+    end
     local function include(other, standalone)
-      if other == tab or not other:IsShown() then return end
+      if other == tab or not frameLike(other) or not other:IsShown() then return end
       local left, right, base, ceiling = other:GetLeft(), other:GetRight(), other:GetBottom(), other:GetTop()
       if not (left and right and base and ceiling) then return end
       local ratio = scaleOf(other) / houseScale
@@ -1889,12 +2000,15 @@ local function setupTabPlacement(house, tab)
     end
     if nextX + width <= limit then
       place("BOTTOMLEFT", "BOTTOMLEFT", nextX - houseLeft, bottom - houseBottom)
+      placed("row")
     else
       local screenBottom = UIParent and UIParent:GetBottom()
       if screenBottom and lowest - TAB_GAP - tab:GetHeight() < screenBottom * screenScale then
         place("BOTTOMLEFT", "TOPLEFT", start - houseLeft, TAB_GAP)
+        placed("above")
       else
         place("TOPLEFT", "BOTTOMLEFT", start - houseLeft, lowest - houseBottom - TAB_GAP)
+        placed("below")
       end
     end
   end
@@ -1908,10 +2022,69 @@ local function setupTabPlacement(house, tab)
   return refresh
 end
 
+-- A way in that does not depend on the tab row: an Everloot button beside the house's close button, one level
+-- above it (Forever draws the title art at fixed high levels, so a plain child at the house's level is painted
+-- under it). It toggles the page like the tab; when the page could not be built it says why instead.
+local function ensureHeader(house)
+  if T.header then
+    if T.header.Show then T.header:Show() end
+    return T.header
+  end
+  local ok, button = pcall(CreateFrame, "Button", "EverlootAuctionHeaderButton", house, "UIPanelButtonTemplate")
+  if not ok or type(button) ~= "table" then return nil end
+  button:SetSize(80, 22)
+  button:SetText("Everloot")
+  local close = house.CloseButton
+  -- A mock or another addon's close button may answer GetFrameLevel with nothing: one value, never zero.
+  local closeLevel = type(close) == "table" and type(close.GetFrameLevel) == "function" and tonumber((close:GetFrameLevel()))
+  if closeLevel then
+    button:SetPoint("RIGHT", close, "LEFT", -4, 0)
+    button:SetFrameLevel(closeLevel + 1)
+  else
+    button:SetPoint("TOPRIGHT", house, "TOPRIGHT", -36, -6)
+    local base = type(house.GetFrameLevel) == "function" and tonumber((house:GetFrameLevel()))
+    if base then button:SetFrameLevel(base + 510) end
+  end
+  local notice = words(house, "GameFontHighlightSmall")
+  notice:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", 0, -4)
+  notice:SetWidth(420)
+  notice:SetJustifyH("RIGHT")
+  notice:Hide()
+  button:SetScript("OnClick", function()
+    if T.panel and not T.failed then
+      notice:Hide()
+      if T.panel:IsShown() then T.Hide() else T.Show() end
+      return
+    end
+    notice:SetText("Everloot could not build its auction house page: " .. reasonOf(T.failureReason)
+      .. ". /everloot status has the details.")
+    notice:Show()
+  end)
+  button:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Everloot")
+    GameTooltip:AddLine("Price lookup, shopping lists, Market, Deals and Vendor these, the same page the Everloot tab opens.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  T.header, T.notice = button, notice
+  return button
+end
+
+--- The house closed: the notice goes, and a failed attach gets one more try next time (a frame another addon had
+--- not built yet when the house first opened is the usual cause).
+function T.HouseClosed()
+  if T.notice then T.notice:Hide() end
+  if T.failed and not T.retried then T.failed, T.retried = nil, true end
+end
+
 --- Adds the tab and its panel to the auction house window, once. Returns false when it cannot.
 function T.Attach(house)
+  if not house then return false end
+  ensureHeader(house)
   if T.tab then T.PlaceTab(); return true end
-  if T.failed or not house then return false end
+  if T.failed then return false end
   local tab
   for _, template in ipairs(TEMPLATES) do
     local ok, frame = pcall(CreateFrame, "Button", "EverlootAuctionTab", house, template)
@@ -1927,12 +2100,15 @@ function T.Attach(house)
   end
   local built, why = pcall(function()
     local tabs = type(house.Tabs) == "table" and house.Tabs or {}
-    local last = tabs[#tabs]
+    local last
+    for i = #tabs, 1, -1 do
+      if frameLike(tabs[i]) then last = tabs[i]; break end
+    end
     if last then tab:SetPoint("BOTTOMLEFT", last, "BOTTOMRIGHT", TAB_GAP, 0)
     else tab:SetPoint("TOPLEFT", house, "BOTTOMLEFT", 20, 2) end
     local width = tab.GetWidth and tab:GetWidth()
     if type(width) ~= "number" or width < 60 then tab:SetSize(100, 24) end
-    local height = last and last:GetHeight()
+    local height = last and type(last.GetHeight) == "function" and last:GetHeight()
     if type(height) == "number" and height > 0 then tab:SetHeight(height) end
     tab:SetText("Everloot")
     local function size()
@@ -1957,9 +2133,11 @@ function T.Attach(house)
     tab:Hide()
     T.failed, T.failureReason = true, tostring(why)
     if T.panel then T.panel:Hide() end
+    note("tab failed: " .. reasonOf(why) .. "; header button only")
     return false
   end
   T.tab, T.house = tab, house
+  if not T.placement then note("ready; tab: attached") end
   if E.AuctionMarket then
     local commodity = house.CommoditiesBuyFrame
     local display = type(commodity) == "table" and commodity.BuyDisplay

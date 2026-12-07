@@ -179,25 +179,31 @@ local function categoryOf(id)
   return "Other"
 end
 
-function M.Top(filter)
+function M.Top(filter, query, order)
   local market, house = E.CurrentAuctionMarket(), E:MarketHouse()
   local rows, status, daily = E:CommunityPriceRows(market, house)
   if not rows or status ~= "ready" then return nil, status end
+  local tableView = query ~= nil
+  local queryId = tableView and tonumber(query)
+  query = tableView and query:lower():match("^%s*(.-)%s*$")
   local tiles, sections = {}, {}
   local age = E.DayNumber(date("!%Y-%m-%d"))
   for _, row in ipairs(rows) do
     if row.quantity > 0 then
-      local category = categoryOf(row.id)
-      if not filter or filter == category then
+      local category = (not tableView or filter) and categoryOf(row.id)
+      local name = tableView and M.Name(row.id)
+      local matches = not tableView or query == "" or row.id == queryId or (not queryId and name:lower():find(query, 1, true))
+      if matches and (not filter or filter == category) then
         local day = E.DayNumber(row.day)
         local change
         if row.market and age and day and age >= day and age - day <= E.STALE_DAYS and row.quantity > E.THIN_UNITS then
           if daily then change = daily[row.id]
           elseif row.historical > 0 then change = (row.market - row.historical) / row.historical * 100 end
         end
-        if filter then
+        if filter or tableView then
           tiles[#tiles + 1] = { id = row.id, category = category, quantity = row.quantity, day = row.day,
-            change = change, price = row.market or row.min }
+            change = change, price = row.market or row.min, name = name and safe(name),
+            ask = row.min > 0 and row.min or nil, stale = age and day and age - day > E.STALE_DAYS }
         else
           local section = sections[category]
           if not section then
@@ -215,11 +221,17 @@ function M.Top(filter)
     end
   end
   table.sort(tiles, function(a, b)
+    if tableView and order == "ask" and a.ask ~= b.ask then
+      return (a.ask or math.huge) < (b.ask or math.huge)
+    end
     if a.quantity ~= b.quantity then return a.quantity > b.quantity end
-    if not filter then return a.category < b.category end
+    if not filter and not tableView then return a.category < b.category end
     return a.id < b.id
   end)
-  if filter then
+  local total = #tiles
+  if tableView then
+    for i = #tiles, 51, -1 do tiles[i] = nil end
+  elseif filter then
     for i = #tiles, 19, -1 do tiles[i] = nil end
     for _, tile in ipairs(tiles) do tile.name = safe(M.Name(tile.id)) end
   else
@@ -227,7 +239,7 @@ function M.Top(filter)
       if tile.comparable > 0 then tile.change = tile.movement / tile.comparable end
     end
   end
-  return tiles, status, daily and "day over day" or "versus the 60-day median"
+  return tiles, status, daily and "day over day" or "versus the 60-day median", total
 end
 
 local depth, selected = {}, {}
@@ -328,6 +340,31 @@ function M.Depth(id, identity)
       and time() >= book.at and time() - book.at <= DEPTH_TTL then return book end
 end
 
+-- A commodity can fill part of a price tier. Item auctions have fixed stacks and need a separate estimate.
+local function capQuote(target, book)
+  if not book or not book.commodity or not target.max then return end
+  local eligible, under, cost = {}, 0, 0
+  for _, row in ipairs(book.rows) do
+    if row.unit <= target.max then
+      eligible[#eligible + 1] = row
+      under = under + row.quantity
+    end
+  end
+  table.sort(eligible, function(a, b) return a.unit < b.unit end)
+  local quantity = math.min(under, target.want)
+  local remaining = quantity
+  for _, row in ipairs(eligible) do
+    local taken = math.min(remaining, row.quantity)
+    cost, remaining = cost + taken * row.unit, remaining - taken
+    if remaining == 0 then break end
+  end
+  return { under = under, quantity = quantity, cost = cost }
+end
+
+function M.CapQuote(target)
+  return capQuote(target, M.Depth(target.itemId))
+end
+
 function M.BuySummary(id, frame)
   local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
   local public = E:CommunityPrice(realm, id, house)
@@ -355,14 +392,24 @@ function M.BuySummary(id, frame)
   }
 end
 
-local function depthForKey(key)
+local function identityForKey(key)
   if not C_AuctionHouse or type(key) ~= "table" then return end
   local id = number(key.itemID)
   if not id or id == 0 then return end
   local info = read(C_AuctionHouse.GetItemKeyInfo, key)
   local commodity = type(info) == "table" and E.Readable(info.isCommodity)
-  local identity = commodity == true and tostring(id) or (type(info) == "table" and commodity == false and variant(key))
+  if commodity == true then return id, tostring(id), true end
+  if commodity == false then return id, variant(key), false end
+end
+
+local function depthForKey(key)
+  local id, identity = identityForKey(key)
   if identity then return M.Depth(id, identity) end
+end
+
+function M.PostingIdentity(location)
+  if not C_AuctionHouse then return end
+  return identityForKey(read(C_AuctionHouse.GetItemKeyFromItem, location))
 end
 
 function M.PostingDepth(location)
@@ -417,11 +464,12 @@ function M.Sniper()
       local found = E.Shopping.Found(target.itemId)
       local fresh = found and found.at and time() - found.at >= 0 and time() - found.at <= 60
       local book, under = M.Depth(target.itemId), 0
-      if book then
+      local cap = capQuote(target, book)
+      if book and not cap then
         for _, row in ipairs(book.rows) do if row.unit <= target.max then under = under + row.quantity end end
       end
       rows[#rows + 1] = { target = target, found = fresh and found, match = fresh and found.min ~= nil and found.min <= target.max or false,
-        book = book, under = under }
+        book = book, under = under, cap = cap }
     end
   end
   table.sort(rows, function(a, b)
