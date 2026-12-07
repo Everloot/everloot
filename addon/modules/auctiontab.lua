@@ -10,6 +10,9 @@
 -- needs after this character's bags, its full need, and Search needed, one needed item per press. Another
 -- character's plan is shown in full and is never searched. The button beside them shows the bag items this house
 -- pays less for than a vendor (modules/sellcheck.lua S.BagCandidates); it lists them and sells nothing.
+-- A fourth page, reached from the profession window's Search auction house button (modules/native_crafting.lua),
+-- shows a recipe's crafted item and reagents with each lowest ask as the searches answer (modules/shopping.lua
+-- S.Recipe): what the materials cost, what the craft sells for and the profit after the house's cut.
 
 local E = Everloot
 local T = {}
@@ -1215,6 +1218,7 @@ local function buildShop(panel)
   panel.shop = shop
   S.OnChange = function()
     if panel.mode == "shop" then T.RefreshShop()
+    elseif panel.mode == "recipe" then T.RefreshRecipe()
     elseif panel.workspaceView == "sniper" then T.Refresh() end
   end
   -- A plan or source change clears a plan's Buy context: its need may no longer be right.
@@ -1318,13 +1322,183 @@ local function buildVendor(panel)
   panel.vendor = vendor
 end
 
---- Shows the price lookup ("lookup"), the shopping lists ("shop") or the bag items to vendor ("vendor"); each hides
---- what the others show.
+-- The recipe search page --------------------------------------------------------------------------------------
+-- What the profession window's Search auction house button found (shopping.lua S.Recipe): one row per reagent, the
+-- crafted item last, each with its lowest ask, its total for the count and how many are listed, and a Buy button
+-- that opens the item in the house's own Buy search. The footer says how far the search is, then the materials,
+-- the sale and the profit after the house's cut, or why there is no profit to show. Nothing here buys.
+local RECIPE_ROWS = 12
+local RECIPE_COLUMNS = { { "name", 0, 296 }, { "need", 300, 70 }, { "each", 376, 104 }, { "total", 486, 104 }, { "listed", 596, 46 } }
+local RECIPE_PURPOSE = "What this craft costs and sells for at this house right now."
+local RECIPE_EMPTY = "Open a recipe in your profession window and press Search auction house."
+local RECIPE_STATUS = { waiting = "waiting", searching = "searching...", none = "none listed", failed = "not searched" }
+
+local function plural(n, word) return n .. " " .. word .. (n == 1 and "" or "s") end
+
+-- The footer: how far the search is while it runs; then the totals, or why there are none.
+local function recipeFooter(r)
+  if not r.done then return "Searching " .. math.min(r.total, r.answered + 1) .. " of " .. r.total .. "..." end
+  if not r.anyFound then return "Nothing listed for this recipe right now." end
+  if r.profit then
+    local profit = money(r.profit)
+    if r.profit > 0 then profit = "|cff80e080+" .. profit .. "|r" elseif r.profit < 0 then profit = "|cffff8080" .. profit .. "|r" end
+    return "Materials " .. money(r.cost) .. "  ·  Sells for " .. money(r.revenue) .. "  ·  Profit " .. profit
+  end
+  local why, again = {}, r.notSearched > 0
+  if r.productStatus == "none" then why[#why + 1] = "the crafted item is not listed"
+  elseif r.productStatus == "failed" then why[#why + 1] = "the crafted item was not searched"; again = true
+  elseif r.productStatus == "done" and not r.revenue then why[#why + 1] = "how many the craft makes is unknown"
+  elseif not r.productStatus then why[#why + 1] = "the crafted item is unknown" end
+  if r.notListed > 0 then why[#why + 1] = plural(r.notListed, "reagent") .. " not listed" end
+  if r.notSearched > 0 then why[#why + 1] = plural(r.notSearched, "reagent") .. " not searched" end
+  return "Profit unknown: " .. table.concat(why, ", ") .. "." .. (again and " Press Search again." or "")
+end
+
+-- One row: the item, what the count needs (or what the craft makes), the lowest ask, its total and how many listed.
+local function drawRecipeRow(line, row, r)
+  local S = E.Shopping
+  line.item = row
+  line.name:SetText(S.Shown(row.name))
+  if row.product then
+    local makes = r.recipe.minimum and (r.recipe.minimum == r.recipe.maximum and tostring(r.recipe.minimum * r.recipe.crafts)
+      or (r.recipe.minimum * r.recipe.crafts .. "-" .. r.recipe.maximum * r.recipe.crafts)) or "?"
+    line.need:SetText("makes " .. makes)
+  else
+    line.need:SetText(tostring(row.count))
+  end
+  local f = row.status == "done" and row.found or nil
+  if f then
+    line.each:SetText(money(f.min))
+    line.total:SetText(row.product and (r.revenue and money(r.revenue) or "-") or money(f.min * row.count))
+    line.listed:SetText(tostring(f.quantity))
+  else
+    line.each:SetText(RECIPE_STATUS[row.status] or "-")
+    line.total:SetText("-")
+    line.listed:SetText("-")
+  end
+  for _, cell in ipairs({ line.each, line.total, line.listed }) do cell:SetTextColor(unpack(tone(f and "text" or "muted"))) end
+end
+
+--- Draws the recipe search page from S.Recipe(): the title, the rows as they fill in, the footer and the last
+--- thing a search said.
+function T.RefreshRecipe()
+  local page = T.panel and T.panel.recipe
+  local S = E.Shopping
+  if type(page) ~= "table" or not (S and S.Recipe) then return end
+  local r = S.Recipe()
+  for _, line in ipairs(page.rows) do line.item = nil; line:Hide() end
+  page.message:SetText(r and S.message or "")
+  if not r then
+    page.title:SetText("Recipe search")
+    page.footer:SetText("")
+    page.empty:Show(); page.again:Hide()
+    return
+  end
+  page.empty:Hide(); page.again:Show()
+  page.title:SetText(S.Shown(r.recipe.name or "Recipe") .. " × " .. plural(r.recipe.crafts, "craft"))
+  -- Reagents first and the crafted item last, whatever order the search used.
+  local shown = {}
+  for _, row in ipairs(r.rows) do if not row.product then shown[#shown + 1] = row end end
+  for _, row in ipairs(r.rows) do if row.product then shown[#shown + 1] = row end end
+  for i, line in ipairs(page.rows) do
+    local row = shown[i]
+    if row then drawRecipeRow(line, row, r); line:Show() end
+  end
+  page.footer:SetText(recipeFooter(r))
+end
+
+-- The recipe search page: the recipe and what the page is for, the column heads, the rows, the footer, the last
+-- message, then what it never does. Search again runs the same recipe over.
+local function buildRecipe(panel)
+  local recipe = { rows = {} }
+  local page = CreateFrame("Frame", nil, panel)
+  page:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -46)
+  page:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -16, 30)
+  page:Hide()
+  recipe.page = page
+  recipe.title = words(page, "GameFontNormal")
+  recipe.title:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+  recipe.title:SetWidth(560)
+  if recipe.title.SetWordWrap then recipe.title:SetWordWrap(false) end
+  recipe.purpose = words(page, "GameFontDisable")
+  recipe.purpose:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -18)
+  recipe.purpose:SetWidth(686)
+  recipe.purpose:SetText(RECIPE_PURPOSE)
+  recipe.head = {}
+  local heads = { name = "Item", need = "Need", each = "Each", total = "Total", listed = "Listed" }
+  for _, col in ipairs(RECIPE_COLUMNS) do
+    local s = words(page, "GameFontDisable")
+    s:SetPoint("TOPLEFT", page, "TOPLEFT", col[2], -40)
+    s:SetWidth(col[3])
+    if col[1] ~= "name" then s:SetJustifyH("RIGHT") end
+    s:SetText(heads[col[1]])
+    recipe.head[col[1]] = s
+  end
+  local function pageButton(parent, label, w, onClick)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(w, 20)
+    b:SetText(label)
+    b:SetScript("OnClick", function() onClick(); T.RefreshRecipe() end)
+    return b
+  end
+  for i = 1, RECIPE_ROWS do
+    local line = CreateFrame("Frame", nil, page)
+    line:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -56 - (i - 1) * SHOP_ROW_H)
+    line:SetSize(686, SHOP_ROW_H)
+    for _, col in ipairs(RECIPE_COLUMNS) do
+      local s = words(line, "GameFontHighlight")
+      s:SetPoint("LEFT", line, "LEFT", col[2], 0)
+      s:SetWidth(col[3])
+      if s.SetWordWrap then s:SetWordWrap(false) end
+      if col[1] ~= "name" then s:SetJustifyH("RIGHT") end
+      line[col[1]] = s
+    end
+    -- Buy opens the item in the house's own Buy search, as the shopping rows do; no shopping list is touched. The
+    -- button is the row's child, so it hides with it.
+    line.buy = pageButton(line, "Buy", 44, function()
+      if line.item then T.OpenMaterialInBuy(line.item.itemId, line.item.name) end
+    end)
+    line.buy:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+    line:Hide()
+    recipe.rows[i] = line
+  end
+  recipe.empty = words(page, "GameFontHighlight")
+  recipe.empty:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -58)
+  recipe.empty:SetWidth(560)
+  recipe.empty:SetText(RECIPE_EMPTY)
+  recipe.footer = words(page, "GameFontHighlight")
+  recipe.footer:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -64 - RECIPE_ROWS * SHOP_ROW_H)
+  recipe.footer:SetWidth(686)
+  recipe.message = words(page, "GameFontDisable")
+  recipe.message:SetPoint("TOPLEFT", recipe.footer, "BOTTOMLEFT", 0, -4)
+  recipe.message:SetWidth(686)
+  recipe.caps = words(page, "GameFontDisable")
+  recipe.caps:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 0, 0)
+  recipe.caps:SetText("Lowest asks from the first page of this house's results. Nothing is bought or posted for you.")
+  recipe.again = pageButton(page, "Search again", 110, function()
+    local S = E.Shopping
+    if S.SearchRecipeAgain then S.SearchRecipeAgain() end
+  end)
+  recipe.again:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 12)
+  panel.recipe = recipe
+end
+
+--- Opens the Everloot tab on the recipe search's results, from the profession window's button.
+function T.ShowRecipeSearch()
+  if not (T.panel and T.panel.recipe) then return false end
+  T.SetMode("recipe")
+  T.Show()
+  return true
+end
+
+--- Shows the price lookup ("lookup"), the shopping lists ("shop"), the bag items to vendor ("vendor") or the
+--- recipe search's results ("recipe"); each hides what the others show.
 function T.SetMode(mode, forSniper)
   local panel = T.panel
   if not (panel and panel.shop) then return end
   local vendor = type(panel.vendor) == "table" and panel.vendor or nil
-  if mode ~= "shop" and not (mode == "vendor" and vendor) then mode = "lookup" end
+  local recipe = type(panel.recipe) == "table" and panel.recipe or nil
+  if mode ~= "shop" and not (mode == "vendor" and vendor) and not (mode == "recipe" and recipe) then mode = "lookup" end
   local shopping = mode == "shop"
   panel.shop.forSniper = shopping and forSniper == true
   panel.lookupModeButton:SetText(panel.shop.forSniper and "Back to Sniper" or "Price lookup")
@@ -1343,6 +1517,9 @@ function T.SetMode(mode, forSniper)
     else
       vendor.page:Hide()
     end
+  end
+  if recipe then
+    if mode == "recipe" then recipe.page:Show(); T.RefreshRecipe() else recipe.page:Hide() end
   end
   if shopping then
     panel.shop.page:Show()
@@ -1682,6 +1859,7 @@ function T.Refresh()
   if E.Shopping then E.Shopping.Tick() end
   if T.panel and T.panel.mode == "shop" then T.RefreshShop() end
   if T.panel and T.panel.mode == "vendor" then T.RefreshVendor() end
+  if T.panel and T.panel.mode == "recipe" then T.RefreshRecipe() end
   if T.panel and T.panel.mode == "lookup" and T.panel:IsShown() then
     local panel = T.panel
     if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
@@ -1908,6 +2086,7 @@ local function buildPanel(house)
   -- Both modes keep their names and positions while a scan or lookup is running.
   if E.Shopping then
     buildShop(panel)
+    if E.Shopping.Recipe then buildRecipe(panel) end
     panel.mode = "lookup"
     panel.modeButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     panel.modeButton:SetSize(MODE_WIDTH, 22)
