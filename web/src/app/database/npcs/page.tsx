@@ -6,24 +6,26 @@ import { NPC_CREATURE_TYPES, NPC_RANKS, type NpcRank, type NpcReaction } from "@
 import { Badge, Container, DataTable, DataTitle, filledColumns, FilterBar, ResultStrip, type FilterControl, type SparseColumn, stripBelow } from "@/components/ui";
 import { computeRollups, loadWorldFacts } from "@/lib/rollup-compute";
 import { bareNpcRow, npcRows, publicQuests, publicVendors, type NpcRow } from "@/lib/world-lists";
-import { parseZoneSegment, publicZones, zoneHref, zoneSlug } from "@/lib/zones";
+import { parseZoneSegment, publicZones, zoneHref } from "@/lib/zones";
 import { loadWikiEntityNames } from "@/lib/wiki-entity-names";
 import { wikiNpcNames } from "@/lib/wiki-npc-names";
 import { NAME_FROM } from "@/lib/items";
 import { LINK } from "../entity";
 import { npcTypeParam } from "./relations";
 import { byRank, countBy, facetRows, nameMatches, Respelled, unrecordedNote,
-  COUNTED_LEVEL_BRACKETS, flag, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, pageParams, plural, range, rangeParam, sortRows, Unreadable,
+  COUNTED_LEVEL_BRACKETS, flag, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, plural, range, rangeParam, sortRows, Unreadable,
   type ListQuery, type Search,
 } from "../list-parts";
+import { NPC_REACTION_KEYS, NPC_SORT_KEYS } from "@/lib/database-filters";
+import { npcListHref as href } from "../list-hrefs";
 
 const META = { title: "WoW Forever NPC Lookup", description: "Look up a WoW: Forever NPC by id. A name or a map pin becomes public only after three installs agree, and single reports stay queued.", path: "/database/npcs" };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["name", "level", "type", "rank", "react", "zone", "drops", "id"] as const;
+const SORTS = NPC_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 const DEFAULT_SORT = { key: "id" as Sort, desc: false };
-const REACTIONS: Record<string, NpcReaction> = { f: "friendly", n: "neutral", h: "hostile" };
+const REACTIONS = { f: "friendly", n: "neutral", h: "hostile" } satisfies Record<(typeof NPC_REACTION_KEYS)[number], NpcReaction> as Record<string, NpcReaction>;
 const REACTION_LABEL: Record<NpcReaction, string> = { friendly: "Friendly", neutral: "Neutral", hostile: "Hostile" };
 const RANK_LABEL: Record<NpcRank, string> = { normal: "Normal", elite: "Elite", rare: "Rare", rare_elite: "Rare elite", boss: "Boss" };
 const TYPES = new Map(NPC_CREATURE_TYPES.map((t) => [npcTypeParam(t), t]));
@@ -49,10 +51,6 @@ function npcQuery(search: Search): NpcQuery | null {
   return { ...base, ...(zone ? { zone } : {}), ...(drops ? { drops } : {}), ...(named ? { named } : {}), ...(level ? { level } : {}), ...(react ? { react } : {}), ...(type ? { type } : {}), ...(rank ? { rank } : {}) };
 }
 
-const zoneParam = (id?: number) => { const z = id === undefined ? undefined : publicZones().find((x) => x.mapId === id); return z ? zoneSlug(z.mapId, z.name) : undefined; };
-const href = (q: Partial<NpcQuery>) => listHref("/database/npcs", [
-  ["q", q.q], ["zone", zoneParam(q.zone)], ["level", rangeParam(q.level)], ["react", q.react], ["type", q.type], ["rank", q.rank], ["drops", q.drops ? "1" : undefined], ["named", q.named ? "1" : undefined], ...pageParams(q),
-]);
 const filters = (q: NpcQuery) => Number(Boolean(q.q)) + Number(Boolean(q.zone)) + Number(Boolean(q.drops)) + Number(Boolean(q.named)) + Number(Boolean(q.level)) + Number(Boolean(q.react)) + Number(Boolean(q.type)) + Number(Boolean(q.rank));
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {

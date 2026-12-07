@@ -9,8 +9,14 @@ import { npcTypeParam } from "../app/database/npcs/relations";
 import { COVERAGE_SORTS } from "./coverage-view";
 import {
   ITEM_BINDING_SLUGS, ITEM_PROFESSION_SLUGS, ITEM_QUALITY_SLUGS, ITEM_SLOT_SLUGS, ITEM_SORT_KEYS, ITEM_SOURCE_SLUGS,
-  COVERAGE_SORT_KEYS, NPC_RANK_SLUGS, NPC_TYPE_SLUGS,
+  COVERAGE_SORT_KEYS, NPC_RANK_SLUGS, NPC_TYPE_SLUGS, databaseKeyQuery,
 } from "./database-cache-key";
+import { CURRENCY_EXTRA_SORT_KEYS, MOUNT_EXTRA_SORT_KEYS } from "./database-filters";
+import {
+  achievementListHref, bossListHref, collectibleListHref, coverageListHref, dropListHref, factionListHref,
+  instanceListHref, itemSetListHref, npcListHref, objectListHref, questChainListHref, questListHref,
+  spellListHref, titleListHref, vendorListHref, zoneListHref,
+} from "../app/database/list-hrefs";
 
 test("character-linked profession guides always bypass the public cache", () => {
   const guide = "https://everloot.app/tools/professions/leatherworking";
@@ -289,12 +295,75 @@ test("#1721: an item detail page still keys on drops, and other /database pages 
   expect(key("https://everloot.app/database/items/2589?drops=all")).not.toBe(item);
   expect(key("https://everloot.app/database/items/2589?drops=3&x=1")).toBe(key("https://everloot.app/database/items/2589?drops=3"));
   expect(key("https://everloot.app/database/npcs/123?sort=-rate&junk=1")).toBe(key("https://everloot.app/database/npcs/123?sort=-rate"));
-  expect(key("https://everloot.app/database/npcs/123?sort=nope")).toBe(key("https://everloot.app/database/npcs/123"));
+  expect(key("https://everloot.app/database/npcs/123?sort=nope")).toBe(key("https://everloot.app/database/npcs/123?drops=1"));
   expect(key("https://everloot.app/database/bosses/onyxia?drops=2&x=1")).toBe(key("https://everloot.app/database/bosses/onyxia?drops=2"));
   expect(key("https://everloot.app/database/instances/ragefire-chasm?boss=1&drops=2&x=1")).toBe(key("https://everloot.app/database/instances/ragefire-chasm?boss=1&drops=2"));
   expect(key("https://everloot.app/database/zones/elwynn?page=2&x=1")).toBe(key("https://everloot.app/database/zones/elwynn?page=2"));
   expect(key("https://everloot.app/database?x=1")).toBe(key("https://everloot.app/database"));
 });
+
+test("an NPC detail URL that would open the Drops tab still does after the rewrite", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const url = (req: Request) => new URL(req.url);
+  const page = "https://everloot.app/database/npcs/123";
+  const dropsTab = key(`${page}?drops=1`);
+  expect(dropsTab).not.toBe(key(page));
+  expect(edgeCacheable(new Request(`${page}?drops=1`))).toBe(true);
+  // Unknown sorts, malformed drops, and drops=1 itself all keep the Drops tab open via canonical drops=1.
+  for (const q of ["?drops=1", "?sort=nope", "?drops=first", "?drops=02", "?drops=0", "?sort=nope&x=1", "?drops=1&drops=2"]) {
+    expect(key(`${page}${q}`), q).toBe(dropsTab);
+    expect(url(canonicalDatabaseRequest(new Request(`${page}${q}`))).searchParams.get("drops"), q).toBe("1");
+    expect(url(canonicalDatabaseRequest(new Request(`${page}${q}`))).searchParams.has("sort"), q).toBe(false);
+  }
+  // A recognised loot sort, or a real drops page, already opens the tab and stays distinct.
+  expect(key(`${page}?sort=-rate`)).not.toBe(dropsTab);
+  expect(key(`${page}?drops=all`)).not.toBe(dropsTab);
+  expect(key(`${page}?drops=2`)).not.toBe(dropsTab);
+  // Empty ?sort= / ?drops= are falsy on the page, so they still fold to the default tab.
+  expect(key(`${page}?sort=`)).toBe(key(page));
+  expect(key(`${page}?drops=`)).toBe(key(page));
+  // Item pages still fold drops=1 to the clean page (#1721); they have no tab to preserve.
+  expect(key("https://everloot.app/database/items/2589?drops=1")).toBe(key("https://everloot.app/database/items/2589"));
+});
+
+test("each /database list's own href builder only emits params the cache key keeps", () => {
+  const kept = (href: string) => {
+    const url = new URL(href, "https://everloot.app");
+    const db = databaseKeyQuery(url.pathname, url.searchParams);
+    expect(db, href).not.toBeNull();
+    expect(db, href).not.toBe("invalid");
+    const names = new Set((db as [string, string][]).map(([k]) => k));
+    for (const [k, v] of url.searchParams) {
+      if (v !== "") expect(names.has(k), `${href} dropped ${k}`).toBe(true);
+    }
+  };
+
+  kept(itemsHref("armor", "cloth", {
+    slot: ["head"], quality: ["epic"], src: ["vendor"] as never, skill: "tailoring", crafted: true, reagent: true, set: true, seen: true,
+    ilvl: { min: 10, max: 20 }, req: { min: 5, max: 5 }, bind: "pickup", dev: true, unnamed: true, sort: { key: "ilvl", desc: true }, page: 3, per: 25,
+  } as never) + "&class=mage&level=60&role=damage");
+  kept(npcListHref({ q: "guard", zone: 1429, level: { min: 10, max: 20 }, react: "f", type: "humanoid", rank: "elite", drops: true, named: true, sort: { key: "level", desc: true }, page: 2, per: 25 }));
+  kept(questListHref({ q: "westfall", level: { min: 10, max: 20 }, rewards: true, category: "Elwynn Forest", side: "alliance", sort: { key: "level", desc: false }, page: 2, per: 25 }));
+  kept(spellListHref({ q: "frost", dev: true, sort: { key: "name", desc: false }, page: 2, per: 25 }, { classSlug: "mage", level: 60, role: "damage" }));
+  kept(objectListHref({ q: "chest", sort: { key: "zone", desc: true }, page: 2, per: 25 }));
+  kept(zoneListHref({ q: "elwynn", sort: { key: "continent", desc: false }, page: 2, per: 100 }));
+  kept(instanceListHref({ q: "ragefire", level: { min: 13, max: 18 }, zone: "riverglades", type: "dungeon", newOnly: true, sort: { key: "level", desc: false }, page: 2, per: 25 }));
+  kept(achievementListHref({ q: "quest", category: "Quests", sort: { key: "points", desc: true }, page: 2, per: 25 }));
+  kept(factionListHref({ q: "stormwind", header: "Alliance", sort: { key: "header", desc: false }, page: 2, per: 25 }));
+  kept(titleListHref({ q: "the", sort: { key: "name", desc: false }, page: 2, per: 25 }));
+  kept(bossListHref({ q: "onyxia", sort: { key: "kills", desc: true }, page: 2 }));
+  kept(dropListHref({ sort: { key: "rate", desc: true }, page: 2 }));
+  kept(vendorListHref({ q: "merchant", sort: { key: "zone", desc: false }, page: 2, per: 25 }));
+  kept(itemSetListHref({ q: "defias", sort: { key: "pieces", desc: true }, page: 2, per: 25 }));
+  kept(questChainListHref({ q: "westfall", sort: { key: "quests", desc: true }, page: 2, per: 25 }));
+  kept(coverageListHref({ q: "elwynn", sort: { key: "npcs", desc: true } }));
+  kept(collectibleListHref("/database/pets")({ q: "cat", sort: { key: "name", desc: false }, page: 2, per: 25 }));
+  kept(collectibleListHref("/database/toys")({ q: "ball", sort: { key: "id", desc: true }, page: 2, per: 100 }));
+  kept(collectibleListHref("/database/mounts")({ q: "horse", sort: { key: MOUNT_EXTRA_SORT_KEYS[0], desc: true }, page: 2, per: 25 }));
+  kept(collectibleListHref("/database/currencies")({ q: "honor", sort: { key: CURRENCY_EXTRA_SORT_KEYS[0], desc: false }, page: 2, per: 25 }));
+  kept(collectibleListHref("/database/currencies")({ sort: { key: CURRENCY_EXTRA_SORT_KEYS[1], desc: true }, page: 2 }));
+});
+
 
 test("/api, /mcp and the corpus feed are unchanged by the database key, and RSC / _rsc still bypass it", () => {
   const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;

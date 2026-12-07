@@ -8,7 +8,9 @@ import { loadObjectFacts, OBJECT_KIND_LABELS, objectTraits, type ObjectTraits } 
 import { objectNames } from "@/lib/names";
 import { MAX_QUERY } from "@/lib/lore";
 import { LINK } from "../entity";
-import { byRank, nameMatches, Respelled, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, plural, pageParams, sortRows, twinDetails, TwinDetail, Unreadable, type ListQuery, type Search } from "../list-parts";
+import { byRank, nameMatches, Respelled, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, plural, sortRows, twinDetails, TwinDetail, Unreadable, type ListQuery, type Search } from "../list-parts";
+import { OBJECT_SORT_KEYS } from "@/lib/database-filters";
+import { objectListHref as href } from "../list-hrefs";
 
 const META = {
   title: "WoW Forever objects: chests, herbs and ore",
@@ -18,13 +20,12 @@ const META = {
 export const dynamic = "force-dynamic";
 
 // "id" has no column of its own: it is kept so a link to the list sorted by id still opens.
-const SORTS = ["name", "id", "type", "zone", "skill", "windows", "items", "installs"] as const;
+const SORTS = OBJECT_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 // A to Z by the name players agree on; an object with no agreed name yet comes after the named ones.
 const DEFAULT_SORT = { key: "name" as Sort, desc: false };
 const NO_NAME = "No agreed name yet. A name needs 3 installs reporting the same one.";
 
-const href = (q: Partial<ListQuery<Sort>>) => listHref("/database/objects", [["q", q.q], ...pageParams(q)]);
 
 /** Keep the full search query when following an all-matches link; shared sort/page validation still applies. */
 function objectQuery(search: Search) {

@@ -9,6 +9,19 @@
  * their sources by cf-edge-cache.test.ts.
  */
 import { classContextParams, parseClassContext } from "./class-context";
+import {
+  ACHIEVEMENT_SORT_KEYS, BOSS_SORT_KEYS, COLLECTIBLE_BASE_SORT_KEYS, COVERAGE_SORT_KEYS, CURRENCY_SORT_KEYS,
+  DROP_SORT_KEYS, FACTION_SORT_KEYS, INSTANCE_SORT_KEYS, ITEM_SET_SORT_KEYS, MOUNT_SORT_KEYS, NPC_LOOT_SORTS,
+  NPC_REACTION_KEYS, NPC_SORT_KEYS, OBJECT_SORT_KEYS, QUEST_CHAIN_SORT_KEYS, QUEST_SIDE_KEYS, QUEST_SORT_KEYS,
+  SPELL_SORT_KEYS, TITLE_SORT_KEYS, VENDOR_SORT_KEYS, ZONE_SORT_KEYS,
+} from "./database-filters";
+
+export {
+  ACHIEVEMENT_SORT_KEYS, BOSS_SORT_KEYS, COLLECTIBLE_BASE_SORT_KEYS, COVERAGE_SORT_KEYS, CURRENCY_SORT_KEYS,
+  DROP_SORT_KEYS, FACTION_SORT_KEYS, INSTANCE_SORT_KEYS, ITEM_SET_SORT_KEYS, MOUNT_SORT_KEYS, NPC_LOOT_SORTS,
+  NPC_REACTION_KEYS, NPC_SORT_KEYS, OBJECT_SORT_KEYS, QUEST_CHAIN_SORT_KEYS, QUEST_SIDE_KEYS, QUEST_SORT_KEYS,
+  SPELL_SORT_KEYS, TITLE_SORT_KEYS, VENDOR_SORT_KEYS, ZONE_SORT_KEYS,
+};
 
 type Pairs = [string, string][];
 
@@ -54,51 +67,6 @@ export const NPC_TYPE_SLUGS: readonly string[] = [
 ];
 /** NPC_RANKS through the list's underscores-to-hyphens rule. */
 export const NPC_RANK_SLUGS: readonly string[] = ["normal", "elite", "rare", "rare-elite", "boss"];
-/** The NPC list's reaction letters (REACTIONS in app/database/npcs/page.tsx). */
-export const NPC_REACTION_KEYS: readonly string[] = ["f", "n", "h"];
-/** NPC_LOOT_SORTS in app/database/loot-tables.tsx. */
-export const NPC_LOOT_SORT_KEYS: readonly string[] = ["item", "with", "rate"];
-
-/** SORTS in app/database/quests/page.tsx. */
-export const QUEST_SORT_KEYS: readonly string[] = ["name", "level", "category", "side", "group", "giver", "turnin", "rewards", "id"];
-/** The quest list's sides (SIDES). */
-export const QUEST_SIDE_KEYS: readonly string[] = ["alliance", "horde", "both"];
-/** SORTS in app/database/spells/page.tsx. */
-export const SPELL_SORT_KEYS: readonly string[] = ["name", "id"];
-
-/** SORTS in app/database/objects/page.tsx (MAX_QUERY is 200 there). */
-export const OBJECT_SORT_KEYS: readonly string[] = ["name", "id", "type", "zone", "skill", "windows", "items", "installs"];
-/** SORTS in app/database/zones/page.tsx. */
-export const ZONE_SORT_KEYS: readonly string[] = ["name", "continent", "npcs", "vendors", "quests", "instances"];
-/** SORTS in app/database/instances/page.tsx. */
-export const INSTANCE_SORT_KEYS: readonly string[] = ["name", "type", "level", "bosses", "zone"];
-/** SORTS in app/database/achievements/page.tsx. */
-export const ACHIEVEMENT_SORT_KEYS: readonly string[] = ["name", "category", "points", "criteria", "id"];
-/** SORTS in app/database/factions/page.tsx. */
-export const FACTION_SORT_KEYS: readonly string[] = ["name", "header", "id"];
-/** SORTS in app/database/titles/page.tsx. */
-export const TITLE_SORT_KEYS: readonly string[] = ["name", "id"];
-/** SORTS in app/database/bosses/page.tsx. */
-export const BOSS_SORT_KEYS: readonly string[] = ["name", "instance", "kills", "id"];
-/** SORTS in app/database/drops/page.tsx. */
-export const DROP_SORT_KEYS: readonly string[] = ["item", "source", "windows", "drops", "rate", "installs"];
-/** SORTS in app/database/vendors/page.tsx. */
-export const VENDOR_SORT_KEYS: readonly string[] = ["name", "zone", "reaction", "items", "id"];
-/** SORTS in app/database/item-sets/page.tsx. */
-export const ITEM_SET_SORT_KEYS: readonly string[] = ["name", "pieces", "bonuses", "id"];
-/** SORTS in app/database/quest-chains/page.tsx. */
-export const QUEST_CHAIN_SORT_KEYS: readonly string[] = ["name", "quests", "id"];
-/** The collectible lists' base SORTS (collectible-list.tsx), before their own sortable columns. */
-export const COLLECTIBLE_BASE_SORT_KEYS: readonly string[] = ["name", "id"];
-/** Mounts add the riding column (mounts/page.tsx). */
-export const MOUNT_SORT_KEYS: readonly string[] = [...COLLECTIBLE_BASE_SORT_KEYS, "riding"];
-/** Currencies add category and cap (currencies/page.tsx). */
-export const CURRENCY_SORT_KEYS: readonly string[] = [...COLLECTIBLE_BASE_SORT_KEYS, "category", "max"];
-/** COVERAGE_SORTS in src/lib/coverage-view.ts. */
-export const COVERAGE_SORT_KEYS: readonly string[] = [
-  "quests", "npcs", "pins", "vendors", "drops", "rares", "entrances", "bosses", "treasures", "zone",
-];
-
 /* ---------- Reading a URL the way the pages do ---------- */
 
 /** A parameter's value when given once; an array (a repeated name) is read as none, as Next's searchParams is. */
@@ -268,15 +236,32 @@ function dropsPairs(params: URLSearchParams): Pairs {
 /** One item page reads only `drops`. */
 const itemDetail = dropsPairs;
 
-/** An NPC page's drops table sorts by NPC_LOOT_SORTS; any other sort is the default (not a 404). */
+/**
+ * A non-empty query value, or a repeated name. Next's searchParams is then a string or an array, and
+ * `search?.sort || search?.drops` on the NPC page is truthy in either case, which opens the Drops tab.
+ */
+function present(params: URLSearchParams, key: string): boolean {
+  const all = params.getAll(key);
+  return all.length > 1 || (all.length === 1 && all[0] !== "");
+}
+
+/**
+ * An NPC page's drops table sorts by NPC_LOOT_SORTS; any other sort is the default (not a 404). The page opens the
+ * Drops tab when `sort` or `drops` is present (npcs/[id]/page.tsx). A URL that would have opened that tab keeps a
+ * canonical signal: a recognised loot sort, a real `drops` page (`all` or a page above 1), or `drops=1` for loot
+ * page 1 (including `drops=1` itself, an unknown sort, or a malformed `drops` value).
+ */
 function npcDetail(params: URLSearchParams): Pairs {
   const pairs: Pairs = [];
   const raw = one(params, "sort");
   if (raw !== undefined) {
     const m = /^(-?)([a-z]+)$/.exec(raw);
-    if (m && NPC_LOOT_SORT_KEYS.includes(m[2])) pairs.push(["sort", `${m[1]}${m[2]}`]);
+    if (m && (NPC_LOOT_SORTS as readonly string[]).includes(m[2])) pairs.push(["sort", `${m[1]}${m[2]}`]);
   }
   pairs.push(...dropsPairs(params));
+  if (present(params, "sort") || present(params, "drops")) {
+    if (!pairs.some(([k]) => k === "sort" || k === "drops")) pairs.push(["drops", "1"]);
+  }
   return pairs;
 }
 
@@ -299,7 +284,7 @@ function zoneDetail(params: URLSearchParams): Pairs | "invalid" {
 /* ---------- The list routes ---------- */
 
 function npcList(params: URLSearchParams): Pairs | "invalid" {
-  const base = baseList(params, ["name", "level", "type", "rank", "react", "zone", "drops", "id"]);
+  const base = baseList(params, NPC_SORT_KEYS);
   if (base === "invalid") return "invalid";
   const pairs = [...base];
 
@@ -321,7 +306,7 @@ function npcList(params: URLSearchParams): Pairs | "invalid" {
   const react = one(params, "react");
   const reactOk = react !== undefined;
   if (reactOk) {
-    if (!NPC_REACTION_KEYS.includes(react)) return "invalid";
+    if (!(NPC_REACTION_KEYS as readonly string[]).includes(react)) return "invalid";
     pairs.push(["react", react]);
   }
   const type = one(params, "type");
@@ -352,7 +337,7 @@ function questList(params: URLSearchParams): Pairs | "invalid" {
   if (category) pairs.push(category);
   const side = one(params, "side");
   if (side !== undefined) {
-    if (!QUEST_SIDE_KEYS.includes(side)) return "invalid";
+    if (!(QUEST_SIDE_KEYS as readonly string[]).includes(side)) return "invalid";
     pairs.push(["side", side]);
   }
   return pairs;
@@ -427,7 +412,7 @@ function simpleList(params: URLSearchParams, sorts: readonly string[], extra?: s
 
 /* ---------- Dispatch ---------- */
 
-const GENERIC_LISTS: ReadonlyMap<string, readonly string[]> = new Map([
+const GENERIC_LISTS: ReadonlyMap<string, readonly string[]> = new Map<string, readonly string[]>([
   ["/database/titles", TITLE_SORT_KEYS],
   ["/database/bosses", BOSS_SORT_KEYS],
   ["/database/drops", DROP_SORT_KEYS],
