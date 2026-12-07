@@ -30,10 +30,10 @@ E.AttunementData = {
   { id = 'raid', name = 'Example raid', kind = 'raid', opensAt = 200, entryItem = { id = 900, name = 'Example key' }, routes = {
     { faction = 'Alliance', finish = { 5 }, steps = {
       { id = 1, name = 'First quest', phase = 'before' },
-      { id = 2, name = 'Way A', phase = 'before', allOf = { 1 }, location = 'First town' },
+      { id = 2, name = 'Way A', phase = 'before', allOf = { 1 }, location = 'First town', instruction = 'Talk to the mayor.', action = 'talk', coords = { 41.5, 62 }, questLevel = 52 },
       { id = 3, name = 'Way B', phase = 'before', allOf = { 1 }, minLevel = 55 },
       { id = 4, name = 'Detour', phase = 'inside', allOf = { 2, 3 } },
-      { id = 5, name = 'Final quest', phase = 'after', allOf = { 1 }, anyOf = { 2, 3 } },
+      { id = 5, name = 'Final quest', phase = 'after', allOf = { 1 }, anyOf = { 2, 3 }, location = 'Stormwind', coords = { 50, 50 } },
     } },
     { faction = 'Horde', steps = { { id = 6, name = 'A different quest', phase = 'inside' } } },
   } },
@@ -85,36 +85,145 @@ assert(dungeon.steps[1].status == 'next' and dungeon.steps[2].status == 'next', 
 assert(dungeon.steps[3].status == 'unknown', 'an unverified dependency cannot make a quest next')
 active = { [9] = true }
 assert(E.Attunements.Read(E.AttunementData[2]).steps[3].status == 'active', 'the quest log can confirm an unverified pickup is active')
+
+-- The graph: a step's row is the longest run of prerequisites before it, siblings share a row, edges follow the
+-- prerequisites; a long row of independent steps continues below three to a row.
+faction, completed = 'Alliance', { 1 }
+local graph = E.Attunements.Graph(read())
+assert(#graph.rows == 3 and #graph.rows[1] == 1 and #graph.rows[2] == 2 and #graph.rows[3] == 2, 'three rows: the opener, the two ways, the join and the finish')
+assert(graph.rows[3][1] == 4 and graph.rows[3][2] == 5, 'the join and the finish share the last row')
+assert(#graph.edges == 7, 'one edge per prerequisite: ' .. #graph.edges)
+local anyEdges = 0
+for _, e in ipairs(graph.edges) do if e.any then anyEdges = anyEdges + 1 end end
+assert(anyEdges == 2, 'the any-of prerequisites are marked')
+local wide = E.Attunements.Graph({ steps = { { quest = { id = 11 } }, { quest = { id = 12 } }, { quest = { id = 13 } }, { quest = { id = 14 } } } })
+assert(#wide.rows == 2 and #wide.rows[1] == 3 and #wide.rows[2] == 1, 'four independent steps take two rows')
+
+-- Start conditions in words: level, class, faction, a quest that comes first, progress, completion.
+UnitClass = function() return 'Shaman', 'SHAMAN' end
+raid.unlocks, raid.routes[1].start = 'Example lair', { minLevel = 50 }
+E.AttunementData[2].start, E.AttunementData[2].unlocks = { class = 'WARLOCK' }, 'Example dungeon quests'
+E.AttunementData[4] = { id = 'ally', name = 'Alliance only', kind = 'raid', routes = {
+  { faction = 'Alliance', steps = { { id = 20, name = 'Q', phase = 'before' }, { id = 21, name = 'R', phase = 'before', allOf = { 20 } } } } } }
+E.AttunementData[5] = { id = 'gated', name = 'Gated chain', kind = 'raid', start = { requires = { 21 } }, routes = {
+  { faction = 'Both', steps = { { id = 22, name = 'S', phase = 'before' } } } } }
+local function startOf(i) local k, t = E.Attunements.StartState(E.AttunementData[i]); return k .. ': ' .. t end
+assert(startOf(1) == 'progress: In progress', startOf(1))
+completed = {}
+assert(startOf(1) == 'ready: You can start now, from level 50', startOf(1))
+level = 42
+assert(startOf(1) == 'level: Starts at level 50, you are 42', startOf(1))
+level = 60
+assert(startOf(2) == 'class: Requires: Warlock', startOf(2))
+assert(startOf(3) == 'unverified: Requirements unverified', startOf(3))
+assert(startOf(5) == 'quest: Requires a quest first: R', startOf(5))
+completed = { 21 }
+assert(startOf(5) == 'ready: You can start now', startOf(5))
+faction = 'Horde'
+assert(startOf(4) == 'faction: Not for Horde', startOf(4))
+faction, completed = 'Alliance', { 1, 3, 5 }
+assert(startOf(1) == 'complete: Chain complete', startOf(1))
+completed = { 1 }
 local steps = raid.routes[1].steps
 for id = 10, 18 do steps[#steps + 1] = { id = id, name = 'Follow-up ' .. id, phase = 'after', allOf = { 5 } } end
 
+-- The window: the tab lands on a chooser that says what it is for; a card names the chain, what it unlocks, the
+-- progress and whether this character can start it; a click opens the chain as a graph with a pane for the chosen step.
 local U = E.Window
 faction, completed, bags, equipped, now = 'Alliance', { 1 }, {}, nil, 100
 assert(U.frame == nil and U.Open('attunements'), 'the normal sidebar opens the tab')
 local f = U.frame
 local tab = f.attunements
 assert(f.nav.attunements.on.shown and f.subtitle.text == 'Attunements')
-assert(tab.title.text == 'Example raid' and tab.summary.text:find('Opens', 1, true))
+assert(tab.page == 'chooser' and tab.chooser.shown and not tab.chainPage.shown, 'the tab lands on the chooser')
+assert(tab.purpose.text == 'Pick a chain to see every step, where it is and what to do.', 'the chooser says what it is for')
+local cards = tab.cards
+assert(cards[1].shown and cards[1].name.text == 'Example raid' and cards[1].unlocks.text == 'Example lair', 'a card names the chain and what it unlocks')
+assert(cards[1].progress.text:find('Opens', 1, true) and cards[1].progress.text:find('1 of 14 steps', 1, true), cards[1].progress.text)
+assert(cards[1].start.text == 'In progress', cards[1].start.text)
+assert(cards[2].name.text == 'Example dungeon' and cards[2].start.text == 'Requires: Warlock', cards[2].start.text)
+assert(cards[3].name.text == 'Upcoming raid' and cards[3].progress.text:find('Opens', 1, true) and cards[3].start.text == 'Requirements unverified', cards[3].start.text)
+assert(cards[5].name.text == 'Gated chain' and cards[5].start.text == 'Requires a quest first: R', cards[5].start.text)
+assert(not cards[6].shown and not tab.cardUp.shown and not tab.cardDown.shown, 'five chains fit the chooser')
+completed, level = {}, 42
+f.scripts.OnUpdate(f, 1)
+assert(cards[1].start.text == 'Starts at level 50, you are 42', 'the card says when this character can start')
+level, completed = 60, { 1 }
+f.scripts.OnUpdate(f, 1)
+
+cards[1].scripts.OnClick(cards[1])
+assert(tab.page == 'chain' and tab.chainPage.shown and not tab.chooser.shown, 'a card opens its chain')
+assert(tab.title.text == 'Example raid' and tab.summary.text:find('Opens', 1, true) and tab.summary.text:find('1 of 14 steps', 1, true), tab.summary.text)
 assert(tab.entry.text == 'Example key: not in bags')
 assert(tab.nextAction.text:find('Next: Way A', 1, true) and tab.nextAction.text:find('+1 more', 1, true), tab.nextAction.text)
-assert(tab.rows[1].title.text == 'Before the run' and tab.rows[2].status.text == 'Complete')
-assert(tab.rows[3].status.text == 'Next' and tab.rows[3].detail.text == 'First town')
-for _ = 1, 6 do
-  if not tab.down.shown then break end
-  tab.down.scripts.OnClick(tab.down)
+local function boxOf(id)
+  for _, b in ipairs(tab.boxes) do if b.shown and b.item and b.item.quest.id == id then return b end end
 end
-assert(tab.up.shown and tab.rows[10].title.text == 'Follow-up 18', 'scrolling reaches the end of the route')
+local shownBoxes = 0
+for _, b in ipairs(tab.boxes) do if b.shown then shownBoxes = shownBoxes + 1 end end
+assert(shownBoxes == 14, 'every step of the route has a box: ' .. shownBoxes)
+assert(boxOf(1).item.status == 'complete' and boxOf(1).label.text:find('ReadyCheck', 1, true), 'a done step carries the tick')
+assert(boxOf(2).item.status == 'next' and boxOf(4).item.status == 'blocked', 'the states follow the quest log')
+assert(boxOf(1).point[4] == 14 and boxOf(1).width == 302, 'a lone step spans its row')
+assert(boxOf(2).point[4] == 14 and boxOf(3).point[4] == 169 and boxOf(2).point[5] == boxOf(3).point[5], 'two ways sit side by side')
+assert(boxOf(4).point[5] < boxOf(2).point[5], 'the join sits under the ways')
+local shownLines = 0
+for _, l in ipairs(tab.lines) do if l.shown then shownLines = shownLines + 1 end end
+assert(shownLines >= 7, 'every prerequisite draws a line: ' .. shownLines)
+assert(not tab.down.shown and not tab.up.shown, 'six rows fit the graph')
+assert(tab.pane.empty.shown and not tab.pane.name.shown, 'the pane asks for a click first')
+
+boxOf(2).scripts.OnClick(boxOf(2))
+assert(tab.selected == 2 and boxOf(2).sel.shown and not boxOf(1).sel.shown, 'the clicked step is marked')
+local pane = tab.pane
+assert(pane.name.text == 'Way A' and pane.status.text == 'Next', pane.status.text)
+assert(pane.where.text == 'First town  41.5, 62.0', pane.where.text)
+assert(pane.level.text == 'Quest level 52', pane.level.text)
+assert(pane.todoLabel.text == 'What to do  ·  Talk to' and pane.todo.text == 'Talk to the mayor.', pane.todoLabel.text)
+assert(pane.needs.text == 'After: First quest', pane.needs.text)
+assert(not pane.waypoint.shown and not pane.map.shown, 'no map API, no map buttons')
+
+-- The waypoint: the step's zone is found by name under the Azeroth map, the client sets and tracks the point.
+local waypoint, tracked, opened
+C_Map = {
+  GetMapChildrenInfo = function(id, kind, all) return { { name = 'First town', mapID = 1430 }, { name = 'Stormwind City', mapID = 1453 } } end,
+  CanSetUserWaypointOnMap = function(id) return id == 1430 end,
+  SetUserWaypoint = function(point) waypoint = point end,
+}
+UiMapPoint = { CreateFromCoordinates = function(mapId, x, y) return { map = mapId, x = x, y = y } end }
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) tracked = on end }
+OpenWorldMap = function(id) opened = id end
+f.scripts.OnUpdate(f, 1)
+assert(pane.waypoint.shown and pane.map.shown, 'a zone the client maps gets both buttons')
+pane.waypoint.scripts.OnClick(pane.waypoint)
+assert(waypoint and waypoint.map == 1430 and waypoint.x == 0.415 and waypoint.y == 0.62 and tracked == true, 'the waypoint is set and tracked')
+assert(pane.note.text == 'Waypoint set on the map.', pane.note.text)
+pane.map.scripts.OnClick(pane.map)
+assert(opened == 1430, 'Open map goes to the zone')
+boxOf(5).scripts.OnClick(boxOf(5))
+assert(pane.name.text == 'Final quest' and pane.map.shown and not pane.waypoint.shown, 'Stormwind finds Stormwind City; a map that refuses waypoints keeps only Open map')
+assert(pane.needs.text == 'After: First quest  ·  After any of: Way A, Way B', pane.needs.text)
+C_Map.CanSetUserWaypointOnMap = function() return true end
+f.scripts.OnUpdate(f, 1)
+pane.waypoint.scripts.OnClick(pane.waypoint)
+assert(waypoint.map == 1453, 'the waypoint lands on the zone found by its name')
+C_Map, UiMapPoint, C_SuperTrack, OpenWorldMap = nil, nil, nil, nil
+
+tab.back.scripts.OnClick(tab.back)
+assert(tab.page == 'chooser' and tab.chooser.shown and not tab.chainPage.shown and tab.selected == nil, 'Back returns to the chooser')
 completed, bags = { 1, 3, 5 }, { { id = 900 } }
 f.scripts.OnUpdate(f, 1)
+assert(cards[1].start.text == 'Chain complete' and cards[1].progress.text:find('Chain complete', 1, true), cards[1].start.text)
+cards[1].scripts.OnClick(cards[1])
 assert(tab.summary.text:find('Chain complete', 1, true) and tab.entry.text == 'Example key: in bags')
 assert(not tab.nextAction.shown, 'finished chains have no next action')
-tab.nextChain.scripts.OnClick(tab.nextChain)
-assert(tab.title.text == 'Example dungeon' and tab.rows[2].title.text == 'Independent pickup')
-assert(tab.rows[2].status.text == 'Next' and tab.rows[3].status.text == 'Next')
-assert(not tab.entry.shown, 'the dungeon has no entry item')
-tab.nextChain.scripts.OnClick(tab.nextChain)
+tab.back.scripts.OnClick(tab.back)
+cards[3].scripts.OnClick(cards[3])
 assert(tab.title.text == 'Upcoming raid' and tab.summary.text:find('Requirements unverified', 1, true))
-assert(not tab.rows[1].shown and not tab.nextChain.shown, 'the announced raid has no implied requirements')
+assert(tab.graphEmpty.shown and shownBoxes > 0, 'the announced raid shows no steps')
+local anyBox = false
+for _, b in ipairs(tab.boxes) do if b.shown then anyBox = true end end
+assert(not anyBox, 'no step boxes without a route')
 assert(next(EverlootDB.records) == nil, 'opening and refreshing the view leaves local capture untouched')
 """)
 
@@ -124,20 +233,37 @@ lua.execute((addon / "modules/view_attunements.lua").read_text(encoding="utf-8")
 lua.execute("""
 local E = Everloot
 assert(E.Window.Open('attunements'))
-assert(E.Window.frame.attunements.title.text:find('Onyxia', 1, true))
-assert(E.Window.frame.attunements.rows[2].title.text == 'Dragonkin Menace')
-faction = 'Horde'
-E.Window.frame.scripts.OnUpdate(E.Window.frame, 1)
-assert(E.Window.frame.attunements.rows[2].title.text == 'Blood and Thunder')
 local f = E.Window.frame
+local tab = f.attunements
+assert(tab.cards[1].name.text:find('Onyxia', 1, true) and tab.cards[1].unlocks.text:find('40-player raid', 1, true), tab.cards[1].unlocks.text)
+assert(tab.cards[1].start.text == 'You can start now, from level 48', tab.cards[1].start.text)
+assert(tab.cards[2].name.text == 'Wailing Caverns' and tab.cards[2].start.text == 'You can start now, from level 13', tab.cards[2].start.text)
+tab.cards[1].scripts.OnClick(tab.cards[1])
+assert(tab.title.text:find('Onyxia', 1, true))
+local function boxOf(id)
+  for _, b in ipairs(tab.boxes) do if b.shown and b.item and b.item.quest.id == id then return b end end
+end
+assert(boxOf(4182) and boxOf(4182).item.row == 1, 'the Alliance opener heads the graph')
+boxOf(4182).scripts.OnClick(boxOf(4182))
+assert(tab.pane.todoLabel.text == 'What to do  ·  Talk to' and tab.pane.todo.text:find('Helendis', 1, true), tab.pane.todo.text)
+faction = 'Horde'
+f.scripts.OnUpdate(f, 1)
+assert(boxOf(98325) and not boxOf(4182), 'the Horde route replaces the Alliance one')
+assert(tab.down.shown and not tab.up.shown, 'fifteen Horde steps scroll')
 completed = { 98325, 4903, 4941, 4974, 6566, 6567, 6568, 6569, 6570 }
 active = { [6583] = true }
 f.scripts.OnUpdate(f, 1)
-assert(f.attunements.nextAction.text:find('In progress: The Test of Skulls, Somnus', 1, true))
-assert(f.attunements.nextAction.text:find('+2 more', 1, true), 'parallel skull targets remain visible in the count')
+assert(tab.nextAction.text:find('In progress: The Test of Skulls, Somnus', 1, true))
+assert(tab.nextAction.text:find('+2 more', 1, true), 'parallel skull targets remain visible in the count')
+assert(not boxOf(6582), 'the skulls sit below the rows in view until the page scrolls')
+tab.back.scripts.OnClick(tab.back)
+tab.cards[1].scripts.OnClick(tab.cards[1])
+assert(boxOf(6582) and tab.up.shown and not boxOf(98325), 'a chain opens scrolled to its first step to do')
+assert(boxOf(6582).item.row == boxOf(6583).item.row and boxOf(6583).item.row == boxOf(6584).item.row, 'the three skulls share a row')
+assert(boxOf(6585).item.row == boxOf(6582).item.row + 1, 'Axtroz follows the three skulls')
 completed = { 98325, 4903, 4941, 4974, 6566, 6567, 6568, 6569, 6570, 6582, 6583, 6584 }
 active = {}
 f.scripts.OnUpdate(f, 1)
-assert(f.attunements.nextAction.text:find('Next: The Test of Skulls, Axtroz', 1, true), 'Axtroz appears before scrolling when all three skulls are done')
+assert(tab.nextAction.text:find('Next: The Test of Skulls, Axtroz', 1, true), 'Axtroz is next when all three skulls are done')
 """)
-print("Attunements: faction routes, prerequisites, live quest and bag states, and the normal sidebar passed")
+print("Attunements: faction routes, prerequisites, the graph, start conditions, the chooser and the chain page passed")
