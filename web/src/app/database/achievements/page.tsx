@@ -6,15 +6,16 @@ import { Card, Container, DataTable, DataTitle, FilterBar, ResultStrip, filledCo
 import { achievementHref, achievementRows, loadCatalog, type Listed } from "@/lib/completion-lists";
 import { loadSiteAssets } from "@/lib/game-assets";
 import { byRank, facetRows, nameMatches, Respelled,
-  ConfirmedCell, ConfirmationsUnread, listCaption, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged,
-  pageParams, sortRows, Unreadable, type ListQuery, type Search,
+  ConfirmedCell, ConfirmationsUnread, listCaption, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged, sortRows, Unreadable, type ListQuery, type Search,
 } from "../list-parts";
 import { categoryGroups, categoryHref, inCategory, type CategoryTotal } from "./categories";
+import { ACHIEVEMENT_SORT_KEYS } from "@/lib/database-filters";
+import { achievementListHref as href } from "../list-hrefs";
 
 const META = { title: "WoW Forever Achievement List", description: "Achievements in WoW: Forever by category, points and criteria. From the game files; confirmed once three installs report each the same way.", path: "/database/achievements" };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["name", "category", "points", "criteria", "id"] as const;
+const SORTS = ACHIEVEMENT_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 const DEFAULT_SORT = { key: "id" as Sort, desc: false };
 
@@ -28,9 +29,6 @@ function achievementQuery(search: Search): AchievementQuery | null {
   return { ...base, ...(category ? { category } : {}) };
 }
 
-const href = (q: Partial<AchievementQuery>) => listHref("/database/achievements", [
-  ["q", q.q], ["category", q.category], ...pageParams(q),
-]);
 const filters = (q: AchievementQuery) => Number(Boolean(q.q)) + Number(Boolean(q.category));
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {

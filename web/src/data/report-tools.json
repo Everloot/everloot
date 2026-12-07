@@ -41,6 +41,10 @@
           "label": "Guilds"
         },
         {
+          "slug": "attunements",
+          "label": "Attunements"
+        },
+        {
           "slug": "gold-overview",
           "label": "Gold Overview"
         },

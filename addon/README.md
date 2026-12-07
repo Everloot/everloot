@@ -7,10 +7,11 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.38 Alpha. Target Range shows a yard badge and a green or red dot by the selected enemy, an
-Attunements page tracks Onyxia's Lair and Wailing Caverns, the profession window's profit list docks in the
-window's own style, and the cooldown tracker has a titled panel. Live WoW: Forever verification of the exact
-release archive is pending.
+**Status:** 0.3.39 Alpha. The auction house tab stays with scans off and an Everloot button sits beside the
+window's close button, your searches refresh this house's prices, the Sell tab has posting presets, the Everloot
+tab a Market table and scan alerts, Gold shows paid-sale receipts, Characters a Wealth tab and a card preview, and
+a Report a problem button sends us what we need. Live WoW: Forever verification of the exact release archive is
+pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
@@ -259,11 +260,14 @@ the two sources are searched separately and never merged.
 Every command the addon answers. This table is the source for the in-game help line (`core.lua`) and the
 guide at everloot.app/docs/guides/addon; `addon/tests/commands_contract.py` fails when the three drift.
 `/everloot` on its own opens the planner workspace.
+Every command has a button too: the Settings' Actions page holds the buttons for the commands that had none
+(setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks), and its Commands
+page lists each command beside the control that does the same. `scripts/check_controls.py` fails when a command has none.
 
 | Command | What it does |
 |---|---|
 | `/everloot window` | Opens or closes the Everloot window (left-click on the minimap button does the same). |
-| `/everloot options` | Opens the settings (right-click on the minimap button does the same): an Everloot overview with five pages under it in the game's AddOns list: General, Tooltips, Auction House, Helpers and Data Sharing, one switch per module. |
+| `/everloot options` | Opens the settings (right-click on the minimap button does the same): an Everloot overview with seven pages under it in the game's AddOns list: General, Tooltips, Auction House, Helpers and Data Sharing, one switch per module, then Actions and Commands. |
 | `/everloot setup` | Asks again which features to use: Everything, Collect data only or Choose myself (see Choosing features). |
 | `/everloot planner [talents\|raid]` | Opens the planner workspace on the named tab, where a website plan is pasted and imported. |
 | `/everloot buttons on\|off` | Gathers other addons' minimap buttons into the Everloot button, or leaves them on the minimap; `/reload` to apply. |
@@ -433,9 +437,11 @@ records and where it goes. A switch that has a `/everloot` command runs that com
 always agree. Changes apply after a reload; the page has a **Reload now** button. A client without the
 game's options API shows the page as a window instead.
 
-Four switches on the Tooltips page choose what item tooltips show: **prices** (community market, your scan,
-vendor), **your history** (your sales and purchases from the gold ledger), **sources** (drops, vendors,
-reagents, zones) and **disenchant estimate** (observed yields and their estimated value). All four are on for a new
+Five switches on the Tooltips page choose what item tooltips show: **prices** (community market, your scan,
+vendor), **vendor price** (what a vendor pays for one unit, in every item tooltip; hold Shift over a stack and
+every price in the tooltip reads for the whole stack, the vendor and the auction prices alike, with the header saying
+"for N"), **your history** (your sales and purchases from the gold ledger), **sources** (drops, vendors,
+reagents, zones) and **disenchant estimate** (observed yields and their estimated value). All five are on for a new
 install, are saved in your SavedVariables, record nothing and apply at once, without a reload.
 
 The disenchant row applies to eligible armor and weapons in Forever's game-file bands, excluding items the files
@@ -500,10 +506,14 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
   zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
   Everloot Desktop has a current public summary for that exact character and realm.
-- **Attunements** reads this character's quests as you play. Choose Onyxia's Lair for your faction's route and check
-  whether the Drakefire Amulet is in your bags or equipped. Wailing Caverns groups its tracked quests before, inside,
-  and after the run. Hover a step for directions, prerequisites, and confirmed minimum levels. Announced raids show
-  the opening date and any gaps in requirement coverage. This tab uses live reads with no upload or saved progress.
+- **Attunements** opens on a chooser: one card per tracked chain with what it unlocks, your progress and whether this
+  character can start it now (level, class, faction or a quest that comes first). Click a card to see the chain as a
+  graph of its steps, done ones ticked and the next one lit; click a step for where it is, what to do, its level and
+  what comes before it, with Set waypoint and Open map when the client maps the zone. Onyxia's Lair for your faction's
+  route with the Drakefire Amulet's bag state, Wailing Caverns before, inside and after the run, and the class chains
+  (Felsteed, Dreadsteed, Charger, Rhok'delar, Benediction, Mage's Wand) with every step's giver, zone and
+  coordinates from the Classic quest data; announced raids show the opening date and any gaps in requirement
+  coverage. Live reads only, no upload or saved progress.
 - **Collection** opens on an overview: one row per area (achievements, reputation, titles, quests, dungeons and raids,
   mounts, pets, toys and flight paths) with how much of it is done and a bar, and the overall count at the top; click a
   row to open that area. Achievements, reputation, titles, raid lockouts and quest chains come from the rows the

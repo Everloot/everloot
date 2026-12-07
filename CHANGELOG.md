@@ -16,21 +16,11 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Added
 - Addon: likely sales from your own scans: units that left between two full scans of a house within 48 hours count as sold at the earlier lowest ask; the Market table's item history draws them as a seven-day heat map with the last likely sale and the week's totals, Shift at the auction house shows them in the tooltip under a new switch, and a paid sale in Gold compares with the market low your scans saw that day. An estimate, kept on this computer.
-- Addon: the Market table, Sniper scan alerts, paid-sale receipts and the character card say what they are for, name their buttons by what they do and explain what they cannot know.
-- Addon: the posting presets window says what it is for, sits beside the Sell form, takes the price as coins, names an unnamed preset from its values, and its button reads Fill the Sell form.
-- Addon: Sniper alerts when a completed Auction House scan finds a new match for a price cap on your active shopping list. Previously matched prices stay visible with the scan time for one hour.
-- Addon: Select a paid sale in Gold to see the invoice, mail credit, returned deposit and earlier purchases. The receipt shows when purchase costs are unknown.
-- Addon: Characters can preview one character's card and select its summary to copy. Choose which professions, progress and gold sections appear. Gold starts off each time.
-- Addon: Sniper and the native Buy details show how many of your wanted commodity units are at or below your cap and what those units would cost. The estimate uses the current house's complete Buy results and expires after a minute.
-- Addon: save, edit and reuse multiple posting presets per item from Blizzard's Sell tab, with an after-cut and deposit preview.
-- Addon: use a searchable table beside the market heatmap to sort recorded listings by quantity or lowest ask and open item history.
-- Addon: Characters has a private Wealth tab with game-reported lifetime statistics and coverage for account totals. Paid auction sales show earlier same-name purchases when you hover.
-- Addon: Gold names collected auction mail as the source of paid sales and shows the 90-day history limit. The install guide points to the window's resize grip.
-- Addon: an Everloot button beside the auction house's close button opens the Everloot page even when the tab row is full or the tab could not be built; the tab stays in the row past the window's edge as other addons' tabs do and coexists with Waylaid Auction Helper's tab; `/everloot status` says where the tab sits or why it failed, and a failed attach is tried again on the next open.
-- Addon: the Everloot tab at the auction house stays with Auction scans off, for the price lookup, the shopping lists, Market, Deals and Vendor these; only scanning is held back, and the tab says how to turn it on.
-- Addon: with no profession selected, the profit list in the profession window shows every profession you know, each recipe named with its profession, from the recipes Everloot recorded.
-- Addon: the searches you make in the auction house's Buy tab refresh this house's prices for the items you looked at, on this computer only: each complete result is kept as a seen row (listings, units, lowest ask, value and when) that replaces the full scan's row for that item until a newer scan, so the profession window's tags and cost summary, the Crafting costs page, the Sell-tab check, Deals and the tooltips move as you search. Labelled "seen 12 min ago"; the profit list and the Everloot tab say how many items were seen since the scan. Never uploaded; the oldest leave first past 2,000 a house.
-- Addon: a Report a problem button on the Settings page and on the Home page (and `/everloot report`) opens a window with the addon version, client build, realm, faction, class and level, which parts loaded and the open page, in a box to copy, and the address everloot.app/report in a second box; nothing is sent from the game and no character name is included.
+- Addon: the attunement catalog carries every step's minimum and quest level, its giver, zone, coordinates and map from the Classic quest data, and six class chains join it: Felsteed, Dreadsteed, Charger, Rhok’delar, Benediction and the Mage’s Wand.
+- Addon: the Attunements tab opens on a chooser of chains, each saying what it unlocks, your progress and whether this character can start it now, then shows a chain as a clickable graph with where each step is, what to do and a Set waypoint button.
+- Addon: every command has a button: the Settings' Actions page holds buttons for setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks, and its Commands page lists each command beside the control that does the same; a check fails when a new command has none.
+- Addon: item tooltips show what a vendor pays, under a switch of their own; hold Shift over a stack and every price in the tooltip reads for the whole stack, vendor and auction house alike, with the header saying so, the Auctionator habit.
+- Site: the addon download page links to the in-game screenshot gallery and identifies the official CurseForge listing in its structured data and AI reference files.
 - Site: /report takes a problem report without an account: where it happened, which tool (a list generated from the addon feature inventory), what happened, how to repeat it, the addon's report block or the page, and an optional email that stays private; each report becomes a public GitHub issue labelled player-report and tool:<slug> within about ten minutes, which the Discord bridge then mirrors into #help. The footer, the Report a bug dialog, /contact and the wrong-data guide link it.
 - Desktop App: the Report a bug button offers the site's report form first, with the app version filled in, beside the GitHub form and the diagnostics copy.
 - Site: the rankings hub puts its character and guild boards up front. Comparison bars show each displayed value against its board's leader and keep ranks, ties and exact values visible.
@@ -370,6 +360,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
 
 ### Changed
+- Site: the /database pages key the edge cache on the filter values they actually read: a scraper's unique query string, a tracking tag or an unknown filter value now folds onto the page it renders instead of minting an entry and re-rendering it, and a query the page answers 404 for is never cached. An unknown filter value or an invalid class context no longer shows its error note on the /database lists, because those queries now fold onto the clean page.
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
 - Site: Chat presents Everloot Free as one mode, connects personal AI providers without leaving the conversation, and answers Master Cooking from the professions catalog.
 - Site: Onyxia's Lair leads with its Drakefire Amulet requirement and faction quest routes, with the same guide available in Chat and search.
@@ -924,6 +915,23 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [0.3.39] - 2026-12-06
+
+Release channel: Alpha
+
+- **Auction house tab**: the Everloot tab stays when Auction scans are off, for the price lookup, the shopping lists, Market, Deals and Vendor these; only scanning is held back and the Scan button says how to turn it on. An Everloot button beside the window's close button opens the page even when the tab row is full or the tab could not be built, the tab keeps its row past the window's edge beside other addons' tabs (Waylaid Auction Helper, Disenchantry), `/everloot status` says where the tab sits or why it failed, and a failed attach is tried again on the next open.
+- **Prices from your searches**: each complete search in the Buy tab is kept as a seen row (listings, units, lowest ask, value and when) that replaces the full scan's row for that item until a newer scan, so the profession window's tags and cost summary, the Crafting costs page, the Sell-tab check, Deals and the tooltips move as you search. Labelled "seen 12 min ago"; never uploaded; the oldest leave first past 2,000 a house.
+- **Posting presets**: save, edit and reuse named quantity, price and duration presets per item from Blizzard's Sell tab, with an after-cut and deposit preview; the window says what it is for, sits beside the Sell form, takes the price as coins, names an unnamed preset from its values, and Fill the Sell form fills the game form for you to post.
+- **Market table**: a searchable table beside the market heatmap sorts recorded listings by quantity or lowest ask and opens item history.
+- **Buy quote**: Sniper and the native Buy details show how many of your wanted commodity units are at or below your cap and what those units would cost, from the current house's complete Buy results, for a minute.
+- **Sniper alerts**: a completed scan that finds a new match for a price cap on your active shopping list says so; matched prices stay visible with the scan time for one hour.
+- **Gold**: select a paid sale to see its receipt with the invoice, mail credit, returned deposit and earlier purchases, with Unknown explained when the purchase costs are not recorded; collected auction mail is named as the source of paid sales and the 90-day history limit is shown.
+- **Characters**: a private Wealth tab with the game's lifetime statistics and how much of the account they cover, and a card preview of one character to copy, with the professions, progress and gold sections chosen each time (gold starts off). The Market table, Sniper alerts, receipts and the card say what they are for and name their buttons by what they do.
+- **Profession window**: with no profession selected, the Everloot profit list shows every profession you know, each recipe named with its profession, from the recipes Everloot recorded.
+- **Report a problem**: a button on the Settings page and on the Home page, and `/everloot report`, open a window with the addon version, client build, realm, faction, class and level, which parts loaded and the open page, in a box to copy, and the address everloot.app/report in a second box; nothing is sent from the game and no character name is included.
+
+Built for WoW: Forever 1.60.1. Checked in the live client on QA copies of this code on 2026-12-06 (0.3.39-qa.7): posting presets across a reload, prices from searches in the profession tooltip, the tab with scans off, the Market table and a paid-sale receipt, the profit list with no profession selected, the character card and the Wealth tab. Not yet checked on this exact archive: the Everloot button beside the close button and the tab beside Waylaid's (merged after that pass), the Attunements ticks for a Horde Onyxia chain, and roster professions after a relog.
 
 ## [0.3.38] - 2026-12-06
 

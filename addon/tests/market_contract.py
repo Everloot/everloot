@@ -575,12 +575,18 @@ GetItemInfo = function() error('the old reader is not used beside C_Item') end
 assert(coinsOf(labelled(nativeTooltipFor(2589), 'Vendor').right) == '25c', 'C_Item.GetItemInfo is read')
 C_Item = nil
 
--- A vendor price never makes a section by itself: an item with no auction price says only what is missing.
+-- A vendor price never makes a price section by itself; it stands on its own "Vendor pays" row under its own switch
+-- (tooltip_stack_contract.py). With that switch off, an item with no auction price says only what is missing.
 GetItemInfo = function(id) return 'Thing', '|Hitem:' .. id .. '|h[Thing]|h', 1, 5, 0, 'Misc', 'Junk', 1, '', 1, 13 end
 rows = nativeTooltipFor(424242)
-assert(#Everloot.PriceLines('Forever', 424242) == 0 and not labelled(rows, 'Vendor'), 'no vendor-only section')
+assert(#Everloot.PriceLines('Forever', 424242) == 0 and not labelled(rows, 'Vendor'), 'no vendor-only price section')
+local pays = labelled(rows, 'Vendor pays')
+assert(pays and coinsOf(pays.right) == '13c', 'the vendor price has its own row: ' .. tostring(pays and pays.right))
+EverlootDB.tooltipVendor = false
+rows = nativeTooltipFor(424242)
 assert(#rows == 2 and rows[1].text and rows[1].text:find('|t Everloot$') and rows[2].text:find('No price on Forever yet', 1, true), 'header and the missing note only')
 assert(rows[2].wrap == true, 'the long missing note wraps instead of widening the tooltip')
+EverlootDB.tooltipVendor = nil
 
 -- An unrecorded market value is a word in the value column, never an amount; a stale day is flagged right under the
 -- community evidence and wraps.

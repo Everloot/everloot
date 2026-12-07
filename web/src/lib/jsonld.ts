@@ -118,7 +118,7 @@ export function webApplicationJsonLd(app: { name: string; path: string; descript
  * them, the systems the page names, and free, as the page says. AGPL-3.0 is Everloot's own code, so its
  * licence may be stated; no rating.
  */
-export function softwareApplicationJsonLd(app: { name: string; description: string; version: string; downloadPath: string; licenceUrl: string; path: string; operatingSystem?: string }): JsonLd {
+export function softwareApplicationJsonLd(app: { name: string; description: string; version: string; downloadPath: string; licenceUrl: string; path: string; operatingSystem?: string; sameAs?: string }): JsonLd {
   return {
     "@context": CONTEXT,
     "@type": "SoftwareApplication",
@@ -127,6 +127,7 @@ export function softwareApplicationJsonLd(app: { name: string; description: stri
     description: app.description,
     applicationCategory: "GameApplication",
     ...(app.operatingSystem ? { operatingSystem: app.operatingSystem } : {}),
+    ...(app.sameAs ? { sameAs: app.sameAs } : {}),
     softwareVersion: app.version,
     downloadUrl: absoluteUrl(app.downloadPath),
     license: app.licenceUrl,

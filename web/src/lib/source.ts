@@ -2,6 +2,7 @@ import { deployedCommit } from "./platform";
 
 /** Everloot's public repository. The AGPL asks the site to offer the source it runs. */
 export const REPO_URL = "https://github.com/Everloot/everloot";
+export const CURSEFORGE_ADDON_URL = "https://www.curseforge.com/wow/addons/everloot";
 
 const SHA = /^[0-9a-f]{7,40}$/i;
 

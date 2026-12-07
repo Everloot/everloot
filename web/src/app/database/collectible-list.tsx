@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type Column, stripBelow } from "@/components/ui";
 import { CLIENT_LABEL } from "@kb/edges";
 import { byRank, ListNote, listHref, listMetadata, listQuery, NameCell, nameMatches, nextSort, NoMatches, paged, pageParams, Respelled, sortRows, Unreadable, type ListQuery, type Search } from "./list-parts";
+import { COLLECTIBLE_BASE_SORT_KEYS } from "@/lib/database-filters";
 
 // The lists of mounts, companion pets, currencies and toys: the game files' entries, named and linked, filtered by
 // name or id and paged like the other database lists. Each row links its own page (a toy, its item page).
@@ -12,7 +13,7 @@ export interface CollectibleRow { id: number; name: string; href: string; icon?:
 /** A column between the name and the id; with `sortBy` its header sorts the list (?sort=<key>). */
 export type CollectibleColumn<R> = Column<R> & { sortBy?: (row: R) => string | number | null };
 
-const SORTS = ["name", "id"] as const;
+const SORTS = COLLECTIBLE_BASE_SORT_KEYS;
 type Sort = string;
 const DEFAULT_SORT = { key: "id" as Sort, desc: false };
 
@@ -27,7 +28,7 @@ export interface CollectibleListProps<R extends CollectibleRow> {
   search: Search;
 }
 
-const hrefOf = (path: string) => (q: Partial<ListQuery<Sort>>) => listHref(path, [["q", q.q], ...pageParams(q)]);
+export const hrefOf = (path: string) => (q: Partial<ListQuery<Sort>>) => listHref(path, [["q", q.q], ...pageParams(q)]);
 
 /** The list's robots and canonical: indexed only unfiltered, unsorted, at its own page size, each page under its own URL. */
 export function collectibleListMetadata(meta: { title: string; description: string; path: string }, search: Search): Metadata {

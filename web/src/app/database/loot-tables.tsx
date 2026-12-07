@@ -5,6 +5,7 @@ import { DataTable, ResultStrip, type Column, type SortDirection } from "@/compo
 import { datedPhrase, METHOD_LINE, missingLine, shortLine, spanPhrase, type ItemDropSources, type LootTableRow, type NpcLootTable } from "@kb/loot-tables";
 import { DROP_SETTLE_MIN_WINDOWS, measureDropRate } from "@kb/drop-rate-settling";
 import { EMPTY, EmptyTab, FREQUENCY, LINK, percent } from "./entity";
+export { NPC_LOOT_SORTS } from "@/lib/database-filters";
 
 /**
  * The NPC loot table and the item-source table (docs/design/specs/2026-10-21-loot-tables-design.md, section 9):
@@ -66,7 +67,6 @@ function lootRows<T>(rows: T[], noun: [one: string, many: string], label: string
 }
 
 /** The sortable columns of the NPC loot table, for a page that sorts its rows (`sort`, `sortHref`). */
-export const NPC_LOOT_SORTS = ["item", "with", "rate"] as const;
 
 /** The Drops tab of an NPC page; with `sortHref` the item, count and rate headers sort the rows the caller sorted. */
 export function NpcLootPanel({ table, title, item, dataAsOf, sort, sortHref, pages }: {

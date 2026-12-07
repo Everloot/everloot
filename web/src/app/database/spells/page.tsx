@@ -9,7 +9,7 @@ import { CLIENT_SPELLS } from "@/data/game-data/client-spells";
 import Link from "@/components/Link";
 import { isDevelopmentSpellName } from "@kb/dev-item-names";
 import { CLASSES } from "@/design/tokens";
-import { classLabel, hasClassContext, parseClassContext, switchClassContext, withClassContext, withoutClassContext, type ClassContext, type ClassSlug } from "@/lib/class-context";
+import { classLabel, hasClassContext, parseClassContext, switchClassContext, withClassContext, withoutClassContext, type ClassSlug } from "@/lib/class-context";
 import { loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { loadCatalog } from "@/lib/talents/catalogs";
@@ -17,9 +17,11 @@ import { loadSpellTalents } from "@/lib/talents/spell-talents";
 import { classSpellRanks, spellRank } from "@/lib/spell-card";
 import { CLIENT_LABEL } from "@kb/edges";
 import {
-  ListNote, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, pageParams, sortRows, Unreadable,
+  ListNote, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, sortRows, Unreadable,
   type ListQuery, type Search,
 } from "../list-parts";
+import { SPELL_SORT_KEYS } from "@/lib/database-filters";
+import { spellListHref as href } from "../list-hrefs";
 
 /**
  * The spell list. Spells are the game's own data: the list is the spellbook of one build, with the
@@ -28,14 +30,11 @@ import {
 const META = { title: "WoW Forever Spell List", description: "Spells in WoW: Forever, read from the client files of one build: what each one creates, what it costs and which talent teaches it.", path: "/database/spells" };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["name", "id"] as const;
+const SORTS = SPELL_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 const DEFAULT_SORT = { key: "id" as Sort, desc: false };
 
 type SpellQuery = ListQuery<Sort> & { dev?: boolean };
-const href = (q: Partial<SpellQuery>, context: ClassContext | null = null) => withClassContext(listHref("/database/spells", [
-  ["q", q.q], ["dev", q.dev ? "1" : undefined], ...pageParams(q),
-]), context);
 /** The development leftovers view (?dev=1): the files' test and retired spells, which the plain list leaves out. */
 const devView = (search: Search) => search.dev === "1";
 

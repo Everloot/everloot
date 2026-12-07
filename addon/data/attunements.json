@@ -5,54 +5,392 @@
     "kind": "raid",
     "instanceId": 249,
     "opensAt": 1796857200,
-    "entryItem": { "id": 16309, "name": "Drakefire Amulet" },
+    "entryItem": {"id": 16309, "name": "Drakefire Amulet"},
+    "unlocks": "Onyxia’s Lair, the 40-player raid, with the Drakefire Amulet",
     "sources": [
       "https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9",
       "https://news.blizzard.com/en-us/article/24315281/wow-forever-hotfixes-december-3-2026",
-      "https://www.wowhead.com/forever/guide/raids/onyxias-lair-attunement-guide"
+      "https://www.wowhead.com/forever/guide/raids/onyxias-lair-attunement-guide",
+      "https://github.com/shagu/pfQuest (1.12 database: quest levels, givers, spawns)"
     ],
     "routes": [
       {
         "faction": "Alliance",
+        "start": {"minLevel": 48},
         "finish": [6502],
         "steps": [
-          { "id": 4182, "name": "Dragonkin Menace", "phase": "before", "location": "Burning Steppes", "instruction": "Speak to Helendis Riverhorn at Morgan’s Vigil." },
-          { "id": 4183, "name": "The True Masters", "phase": "before", "location": "Burning Steppes", "instruction": "Take Helendis’s message to Magistrate Solomon in Lakeshire.", "allOf": [4182] },
-          { "id": 4184, "name": "The True Masters", "phase": "before", "location": "Redridge Mountains", "instruction": "Carry Solomon’s report to Highlord Bolvar Fordragon in Stormwind.", "allOf": [4183] },
-          { "id": 4185, "name": "The True Masters", "phase": "before", "location": "Stormwind", "instruction": "Speak with Lady Katrana Prestor and report to Bolvar.", "allOf": [4184] },
-          { "id": 4186, "name": "The True Masters", "phase": "before", "location": "Stormwind", "instruction": "Bring Bolvar’s decree back to Magistrate Solomon.", "allOf": [4185] },
-          { "id": 4223, "name": "The True Masters", "phase": "before", "location": "Redridge Mountains", "instruction": "Return to Marshal Maxwell at Morgan’s Vigil.", "allOf": [4186] },
-          { "id": 4224, "name": "The True Masters", "phase": "before", "location": "Burning Steppes", "instruction": "Find Ragged John at Flame Crest and report to Maxwell.", "allOf": [4223] },
-          { "id": 4241, "name": "Marshal Windsor", "phase": "before", "location": "Blackrock Depths", "instruction": "Find Windsor in the Detention Block.", "allOf": [4224] },
-          { "id": 4242, "name": "Abandoned Hope", "phase": "before", "location": "Burning Steppes", "instruction": "Bring Windsor’s report back to Marshal Maxwell.", "allOf": [4241] },
-          { "id": 4264, "name": "A Crumpled Up Note", "phase": "before", "location": "Blackrock Depths", "instruction": "Loot the note from an enemy and bring it to Windsor in his cell.", "allOf": [4242] },
-          { "id": 4282, "name": "A Shred of Hope", "phase": "before", "location": "Blackrock Depths", "instruction": "Recover Windsor’s information from Golem Lord Argelmach and General Angerforge.", "allOf": [4264] },
-          { "id": 4322, "name": "Jail Break!", "phase": "before", "location": "Blackrock Depths", "instruction": "Escort Windsor out, then report to Marshal Maxwell.", "allOf": [4282] },
-          { "id": 6402, "name": "Stormwind Rendezvous", "phase": "before", "location": "Stormwind", "instruction": "Speak with Squire Rowe at the gates to summon Windsor.", "allOf": [4322] },
-          { "id": 6403, "name": "The Great Masquerade", "phase": "before", "location": "Stormwind", "instruction": "Follow Windsor into Stormwind Keep.", "allOf": [6402] },
-          { "id": 6501, "name": "The Dragon’s Eye", "phase": "before", "location": "Winterspring", "instruction": "Bring the broken amulet to Haleh in Mazthoril.", "allOf": [6403] },
-          { "id": 6502, "name": "Drakefire Amulet", "phase": "before", "location": "Upper Blackrock Spire", "instruction": "Bring General Drakkisath’s blood to Haleh to receive the amulet.", "allOf": [6501] }
+          {
+            "id": 4182,
+            "name": "Dragonkin Menace",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 48,
+            "questLevel": 54,
+            "location": "Burning Steppes",
+            "coords": [85.8, 68.9],
+            "mapId": 1428,
+            "npc": "Helendis Riverhorn",
+            "instruction": "Speak to Helendis Riverhorn at Morgan’s Vigil. Kill: Black Dragonspawn, Black Wyrmkin, Black Drake, Black Broodling."
+          },
+          {
+            "id": 4183,
+            "name": "The True Masters",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 48,
+            "questLevel": 54,
+            "location": "Burning Steppes",
+            "coords": [85.8, 68.9],
+            "mapId": 1428,
+            "npc": "Helendis Riverhorn",
+            "instruction": "Take Helendis’s message to Magistrate Solomon in Lakeshire.",
+            "allOf": [4182]
+          },
+          {
+            "id": 4184,
+            "name": "The True Masters",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 48,
+            "questLevel": 54,
+            "location": "Redridge Mountains",
+            "coords": [30.0, 44.5],
+            "mapId": 1433,
+            "npc": "Magistrate Solomon",
+            "instruction": "Carry Solomon’s report to Highlord Bolvar Fordragon in Stormwind.",
+            "allOf": [4183]
+          },
+          {
+            "id": 4185,
+            "name": "The True Masters",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 48,
+            "questLevel": 54,
+            "location": "Stormwind",
+            "coords": [78.2, 18.0],
+            "mapId": 1453,
+            "npc": "Highlord Bolvar Fordragon",
+            "instruction": "Speak with Lady Katrana Prestor and report to Bolvar.",
+            "allOf": [4184]
+          },
+          {
+            "id": 4186,
+            "name": "The True Masters",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 48,
+            "questLevel": 54,
+            "location": "Stormwind",
+            "coords": [78.2, 18.0],
+            "mapId": 1453,
+            "npc": "Highlord Bolvar Fordragon",
+            "instruction": "Bring Bolvar’s decree back to Magistrate Solomon.",
+            "allOf": [4185]
+          },
+          {
+            "id": 4223,
+            "name": "The True Masters",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 48,
+            "questLevel": 54,
+            "location": "Redridge Mountains",
+            "coords": [30.0, 44.5],
+            "mapId": 1433,
+            "npc": "Magistrate Solomon",
+            "instruction": "Return to Marshal Maxwell at Morgan’s Vigil.",
+            "allOf": [4186]
+          },
+          {
+            "id": 4224,
+            "name": "The True Masters",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 48,
+            "questLevel": 54,
+            "location": "Burning Steppes",
+            "coords": [84.7, 69.0],
+            "mapId": 1428,
+            "npc": "Marshal Maxwell",
+            "instruction": "Find Ragged John at Flame Crest and report to Maxwell.",
+            "allOf": [4223]
+          },
+          {
+            "id": 4241,
+            "name": "Marshal Windsor",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 48,
+            "questLevel": 54,
+            "location": "Blackrock Depths",
+            "npc": "Marshal Maxwell",
+            "instruction": "Find Windsor in the Detention Block.",
+            "allOf": [4224]
+          },
+          {
+            "id": 4242,
+            "name": "Abandoned Hope",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 48,
+            "questLevel": 54,
+            "location": "Burning Steppes",
+            "npc": "Marshal Windsor",
+            "instruction": "Bring Windsor’s report back to Marshal Maxwell.",
+            "allOf": [4241]
+          },
+          {
+            "id": 4264,
+            "name": "A Crumpled Up Note",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 50,
+            "questLevel": 58,
+            "location": "Blackrock Depths",
+            "npc": "Marshal Windsor",
+            "instruction": "Loot the note from an enemy and bring it to Windsor in his cell.",
+            "allOf": [4242]
+          },
+          {
+            "id": 4282,
+            "name": "A Shred of Hope",
+            "phase": "before",
+            "action": "kill",
+            "minLevel": 50,
+            "questLevel": 58,
+            "location": "Blackrock Depths",
+            "npc": "Marshal Windsor",
+            "instruction": "Recover Windsor’s information from Golem Lord Argelmach and General Angerforge. Collect: Marshal Windsor’s Lost Information, Marshal Windsor’s Lost Information (Golem Lord Argelmach).",
+            "allOf": [4264]
+          },
+          {
+            "id": 4322,
+            "name": "Jail Break!",
+            "phase": "before",
+            "action": "escort",
+            "minLevel": 50,
+            "questLevel": 58,
+            "location": "Blackrock Depths",
+            "npc": "Marshal Windsor",
+            "instruction": "Escort Windsor out, then report to Marshal Maxwell.",
+            "allOf": [4282]
+          },
+          {
+            "id": 6402,
+            "name": "Stormwind Rendezvous",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 50,
+            "questLevel": 60,
+            "location": "Stormwind",
+            "npc": "Marshal Maxwell",
+            "instruction": "Speak with Squire Rowe at the gates to summon Windsor.",
+            "allOf": [4322]
+          },
+          {
+            "id": 6403,
+            "name": "The Great Masquerade",
+            "phase": "before",
+            "action": "escort",
+            "minLevel": 50,
+            "questLevel": 60,
+            "location": "Stormwind",
+            "npc": "Reginald Windsor",
+            "instruction": "Follow Windsor into Stormwind Keep.",
+            "allOf": [6402]
+          },
+          {
+            "id": 6501,
+            "name": "The Dragon’s Eye",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 50,
+            "questLevel": 60,
+            "location": "Winterspring",
+            "npc": "Highlord Bolvar Fordragon",
+            "instruction": "Bring the broken amulet to Haleh in Mazthoril.",
+            "allOf": [6403]
+          },
+          {
+            "id": 6502,
+            "name": "Drakefire Amulet",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 50,
+            "questLevel": 60,
+            "location": "Upper Blackrock Spire",
+            "npc": "Haleh",
+            "instruction": "Bring General Drakkisath’s blood to Haleh to receive the amulet. Collect: Blood of the Black Dragon Champion.",
+            "allOf": [6501]
+          }
         ]
       },
       {
         "faction": "Horde",
+        "start": {"minLevel": 55},
         "finish": [6602],
         "steps": [
-          { "id": 98325, "name": "Blood and Thunder", "phase": "before", "location": "Badlands", "instruction": "Talk to Warlord Goretooth in Kargath." },
-          { "id": 4903, "name": "Warlord’s Command", "phase": "before", "location": "Lower Blackrock Spire", "instruction": "Follow Goretooth’s orders, defeat the three commanders, and retrieve the Blackrock Documents.", "allOf": [98325] },
-          { "id": 4941, "name": "Eitrigg’s Wisdom", "phase": "before", "location": "Orgrimmar", "instruction": "Report to Eitrigg and seek an audience with Thrall.", "allOf": [4903] },
-          { "id": 4974, "name": "For The Horde!", "phase": "before", "location": "Blackrock Spire", "instruction": "Bring Warchief Rend Blackhand’s head to Thrall.", "allOf": [4941] },
-          { "id": 6566, "name": "What the Wind Carries", "phase": "before", "location": "Orgrimmar", "instruction": "Speak with Thrall.", "allOf": [4974] },
-          { "id": 6567, "name": "The Champion of the Horde", "phase": "before", "location": "Desolace", "instruction": "Find Rexxar along the road.", "allOf": [6566] },
-          { "id": 6568, "name": "The Testament of Rexxar", "phase": "before", "location": "Western Plaguelands", "instruction": "Bring Rexxar’s testament to Myranda the Hag.", "allOf": [6567] },
-          { "id": 6569, "name": "Oculus Illusions", "phase": "before", "location": "Upper Blackrock Spire", "instruction": "Collect Black Dragonspawn Eyes for Myranda.", "allOf": [6568] },
-          { "id": 6570, "name": "Emberstrife", "phase": "before", "location": "Dustwallow Marsh", "instruction": "Use the Amulet of Draconic Subversion to speak with Emberstrife.", "allOf": [6569] },
-          { "id": 6582, "name": "The Test of Skulls, Scryer", "phase": "before", "location": "Winterspring", "instruction": "Defeat Scryer and bring the skull to Emberstrife.", "allOf": [6570] },
-          { "id": 6583, "name": "The Test of Skulls, Somnus", "phase": "before", "location": "Swamp of Sorrows", "instruction": "Defeat Somnus and bring the skull to Emberstrife.", "allOf": [6570] },
-          { "id": 6584, "name": "The Test of Skulls, Chronalis", "phase": "before", "location": "Tanaris", "instruction": "Defeat Chronalis and bring the skull to Emberstrife.", "allOf": [6570] },
-          { "id": 6585, "name": "The Test of Skulls, Axtroz", "phase": "before", "location": "Wetlands", "instruction": "Defeat Axtroz after the other three tests.", "allOf": [6582, 6583, 6584] },
-          { "id": 6601, "name": "Ascension…", "phase": "before", "location": "Desolace", "instruction": "Bring the dull amulet from Emberstrife to Rexxar.", "allOf": [6585] },
-          { "id": 6602, "name": "Blood of the Black Dragon Champion", "phase": "before", "location": "Upper Blackrock Spire", "instruction": "Bring General Drakkisath’s blood to Rexxar to receive the amulet.", "allOf": [6601] }
+          {"id": 98325, "name": "Blood and Thunder", "phase": "before", "action": "talk", "location": "Badlands", "instruction": "Talk to Warlord Goretooth in Kargath."},
+          {
+            "id": 4903,
+            "name": "Warlord’s Command",
+            "phase": "before",
+            "action": "escort",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Lower Blackrock Spire",
+            "npc": "Warlord Goretooth",
+            "instruction": "Follow Goretooth’s orders, defeat the three commanders, and retrieve the Blackrock Documents. Kill: Highlord Omokk, War Master Voone, Overlord Wyrmthalak. Collect: Important Blackrock Documents.",
+            "allOf": [98325]
+          },
+          {
+            "id": 4941,
+            "name": "Eitrigg’s Wisdom",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Orgrimmar",
+            "npc": "Warlord Goretooth",
+            "instruction": "Report to Eitrigg and seek an audience with Thrall.",
+            "allOf": [4903]
+          },
+          {
+            "id": 4974,
+            "name": "For The Horde!",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Blackrock Spire",
+            "npc": "Thrall",
+            "instruction": "Bring Warchief Rend Blackhand’s head to Thrall. Collect: Head of Rend Blackhand.",
+            "allOf": [4941]
+          },
+          {
+            "id": 6566,
+            "name": "What the Wind Carries",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Orgrimmar",
+            "coords": [31.7, 37.8],
+            "mapId": 1454,
+            "npc": "Thrall",
+            "instruction": "Speak with Thrall.",
+            "allOf": [4974]
+          },
+          {"id": 6567, "name": "The Champion of the Horde", "phase": "before", "action": "talk", "minLevel": 55, "questLevel": 60, "location": "Desolace", "npc": "Thrall", "instruction": "Find Rexxar along the road.", "allOf": [6566]},
+          {
+            "id": 6568,
+            "name": "The Testament of Rexxar",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Western Plaguelands",
+            "npc": "Rexxar",
+            "instruction": "Bring Rexxar’s testament to Myranda the Hag.",
+            "allOf": [6567]
+          },
+          {
+            "id": 6569,
+            "name": "Oculus Illusions",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Upper Blackrock Spire",
+            "npc": "Myranda the Hag",
+            "instruction": "Collect Black Dragonspawn Eyes for Myranda.",
+            "allOf": [6568]
+          },
+          {
+            "id": 6570,
+            "name": "Emberstrife",
+            "phase": "before",
+            "action": "use",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Dustwallow Marsh",
+            "npc": "Myranda the Hag",
+            "instruction": "Use the Amulet of Draconic Subversion to speak with Emberstrife.",
+            "allOf": [6569]
+          },
+          {
+            "id": 6582,
+            "name": "The Test of Skulls, Scryer",
+            "phase": "before",
+            "action": "kill",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Winterspring",
+            "npc": "Emberstrife",
+            "instruction": "Defeat Scryer and bring the skull to Emberstrife. Collect: The Skull of Scryer (Scryer).",
+            "allOf": [6570]
+          },
+          {
+            "id": 6583,
+            "name": "The Test of Skulls, Somnus",
+            "phase": "before",
+            "action": "kill",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Swamp of Sorrows",
+            "npc": "Emberstrife",
+            "instruction": "Defeat Somnus and bring the skull to Emberstrife. Collect: The Skull of Somnus (Somnus).",
+            "allOf": [6570]
+          },
+          {
+            "id": 6584,
+            "name": "The Test of Skulls, Chronalis",
+            "phase": "before",
+            "action": "kill",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Tanaris",
+            "npc": "Emberstrife",
+            "instruction": "Defeat Chronalis and bring the skull to Emberstrife. Collect: The Skull of Chronalis (Chronalis).",
+            "allOf": [6570]
+          },
+          {
+            "id": 6585,
+            "name": "The Test of Skulls, Axtroz",
+            "phase": "before",
+            "action": "kill",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Wetlands",
+            "npc": "Emberstrife",
+            "instruction": "Defeat Axtroz after the other three tests. Collect: The Skull of Axtroz (Axtroz).",
+            "allOf": [6582, 6583, 6584]
+          },
+          {
+            "id": 6601,
+            "name": "Ascension…",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Desolace",
+            "npc": "Emberstrife",
+            "instruction": "Bring the dull amulet from Emberstrife to Rexxar.",
+            "allOf": [6585]
+          },
+          {
+            "id": 6602,
+            "name": "Blood of the Black Dragon Champion",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 55,
+            "questLevel": 60,
+            "location": "Upper Blackrock Spire",
+            "npc": "Rexxar",
+            "instruction": "Bring General Drakkisath’s blood to Rexxar to receive the amulet. Collect: Blood of the Black Dragon Champion.",
+            "allOf": [6601]
+          }
         ]
       }
     ]
@@ -62,6 +400,7 @@
     "name": "Wailing Caverns",
     "kind": "dungeon",
     "instanceId": 43,
+    "unlocks": "The dungeon is open to all; these are its quests before, inside and after the run",
     "sources": [
       "https://everloot.app/database/instances/43-wailing-caverns",
       "https://everloot.app/database/quests/959",
@@ -72,28 +411,156 @@
       "https://efficient.games/wowf/quests/id1486",
       "https://efficient.games/wowf/quests/id1487",
       "https://efficient.games/wowf/quests/id6981",
-      "https://www.wowhead.com/forever/quest=914/leaders-of-the-fang"
+      "https://www.wowhead.com/forever/quest=914/leaders-of-the-fang",
+      "https://github.com/shagu/pfQuest (1.12 database: quest levels, givers, spawns)"
     ],
     "routes": [
       {
         "faction": "Both",
+        "start": {"minLevel": 13},
         "steps": [
-          { "id": 959, "name": "Trouble at the Docks", "phase": "before", "minLevel": 14, "location": "The Barrens", "instruction": "Pick up in Ratchet from Crane Operator Bigglefuzz. Find Mad Magglish in the cave before the instance portal." },
-          { "id": 1486, "name": "Deviate Hides", "phase": "inside", "minLevel": 13, "location": "Wailing Caverns", "instruction": "Pick up from Nalpak near the entrance. Collect hides on the run and return to Nalpak." },
-          { "id": 1487, "name": "Deviate Eradication", "phase": "inside", "minLevel": 15, "location": "Wailing Caverns", "instruction": "Pick up from Ebru near the entrance. Defeat the required creatures on the run and return to Ebru." },
-          { "id": 6981, "name": "The Glowing Shard", "phase": "after", "minLevel": 15, "location": "The Barrens", "instruction": "After Mutanus, take the shard to Sputtervalve in Ratchet, then find Falla Sagewind above the cave.", "prerequisitesUnverified": true }
+          {
+            "id": 959,
+            "name": "Trouble at the Docks",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 14,
+            "questLevel": 18,
+            "location": "The Barrens",
+            "coords": [63.1, 37.6],
+            "mapId": 1413,
+            "npc": "Crane Operator Bigglefuzz",
+            "instruction": "Pick up in Ratchet from Crane Operator Bigglefuzz. Find Mad Magglish in the cave before the instance portal. Collect: 99-Year-Old Port."
+          },
+          {
+            "id": 1486,
+            "name": "Deviate Hides",
+            "phase": "inside",
+            "action": "talk",
+            "minLevel": 13,
+            "questLevel": 17,
+            "location": "Wailing Caverns",
+            "npc": "Nalpak",
+            "instruction": "Pick up from Nalpak near the entrance. Collect hides on the run and return to Nalpak. Collect: Deviate Hide (Deviate Coiler, Deviate Stinglash, Deviate Creeper, Deviate Slayer)."
+          },
+          {
+            "id": 1487,
+            "name": "Deviate Eradication",
+            "phase": "inside",
+            "action": "talk",
+            "minLevel": 15,
+            "questLevel": 21,
+            "location": "Wailing Caverns",
+            "npc": "Ebru",
+            "instruction": "Pick up from Ebru near the entrance. Defeat the required creatures on the run and return to Ebru. Kill: Deviate Ravager, Deviate Dreadfang, Deviate Viper, Deviate Shambler."
+          },
+          {
+            "id": 6981,
+            "name": "The Glowing Shard",
+            "phase": "after",
+            "action": "deliver",
+            "minLevel": 15,
+            "questLevel": 26,
+            "location": "The Barrens",
+            "coords": [48.2, 32.8],
+            "mapId": 1413,
+            "npc": "Falla Sagewind",
+            "instruction": "After Mutanus, take the shard to Sputtervalve in Ratchet, then find Falla Sagewind above the cave.",
+            "prerequisitesUnverified": true
+          }
         ]
       },
       {
         "faction": "Horde",
+        "start": {"minLevel": 10},
         "steps": [
-          { "id": 959, "name": "Trouble at the Docks", "phase": "before", "minLevel": 14, "location": "The Barrens", "instruction": "Pick up in Ratchet from Crane Operator Bigglefuzz. Find Mad Magglish in the cave before the instance portal." },
-          { "id": 1489, "name": "Hamuul Runetotem", "phase": "before", "location": "The Barrens", "instruction": "Follow Tonga Runetotem’s lead from the Crossroads to Hamuul in Thunder Bluff.", "prerequisitesUnverified": true },
-          { "id": 1490, "name": "Nara Wildmane", "phase": "before", "location": "Thunder Bluff", "instruction": "Hamuul directs you to Nara on the Elder Rise.", "allOf": [1489] },
-          { "id": 1486, "name": "Deviate Hides", "phase": "inside", "minLevel": 13, "location": "Wailing Caverns", "instruction": "Pick up from Nalpak near the entrance. Collect hides on the run and return to Nalpak." },
-          { "id": 1487, "name": "Deviate Eradication", "phase": "inside", "minLevel": 15, "location": "Wailing Caverns", "instruction": "Pick up from Ebru near the entrance. Defeat the required creatures on the run and return to Ebru." },
-          { "id": 914, "name": "Leaders of the Fang", "phase": "inside", "location": "Wailing Caverns", "instruction": "Pick up from Nara. Bring her the four Fang leaders’ gems after the run.", "allOf": [1490] },
-          { "id": 6981, "name": "The Glowing Shard", "phase": "after", "minLevel": 15, "location": "The Barrens", "instruction": "After Mutanus, take the shard to Sputtervalve in Ratchet, then find Falla Sagewind above the cave.", "prerequisitesUnverified": true }
+          {
+            "id": 959,
+            "name": "Trouble at the Docks",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 14,
+            "questLevel": 18,
+            "location": "The Barrens",
+            "coords": [63.1, 37.6],
+            "mapId": 1413,
+            "npc": "Crane Operator Bigglefuzz",
+            "instruction": "Pick up in Ratchet from Crane Operator Bigglefuzz. Find Mad Magglish in the cave before the instance portal. Collect: 99-Year-Old Port."
+          },
+          {
+            "id": 1489,
+            "name": "Hamuul Runetotem",
+            "phase": "before",
+            "action": "escort",
+            "minLevel": 10,
+            "questLevel": 16,
+            "location": "The Barrens",
+            "coords": [52.3, 31.9],
+            "mapId": 1413,
+            "npc": "Tonga Runetotem",
+            "instruction": "Follow Tonga Runetotem’s lead from the Crossroads to Hamuul in Thunder Bluff.",
+            "prerequisitesUnverified": true
+          },
+          {
+            "id": 1490,
+            "name": "Nara Wildmane",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 10,
+            "questLevel": 16,
+            "location": "Thunder Bluff",
+            "npc": "Arch Druid Hamuul Runetotem",
+            "instruction": "Hamuul directs you to Nara on the Elder Rise.",
+            "allOf": [1489]
+          },
+          {
+            "id": 1486,
+            "name": "Deviate Hides",
+            "phase": "inside",
+            "action": "talk",
+            "minLevel": 13,
+            "questLevel": 17,
+            "location": "Wailing Caverns",
+            "npc": "Nalpak",
+            "instruction": "Pick up from Nalpak near the entrance. Collect hides on the run and return to Nalpak. Collect: Deviate Hide (Deviate Coiler, Deviate Stinglash, Deviate Creeper, Deviate Slayer)."
+          },
+          {
+            "id": 1487,
+            "name": "Deviate Eradication",
+            "phase": "inside",
+            "action": "talk",
+            "minLevel": 15,
+            "questLevel": 21,
+            "location": "Wailing Caverns",
+            "npc": "Ebru",
+            "instruction": "Pick up from Ebru near the entrance. Defeat the required creatures on the run and return to Ebru. Kill: Deviate Ravager, Deviate Dreadfang, Deviate Viper, Deviate Shambler."
+          },
+          {
+            "id": 914,
+            "name": "Leaders of the Fang",
+            "phase": "inside",
+            "action": "talk",
+            "minLevel": 10,
+            "questLevel": 22,
+            "location": "Wailing Caverns",
+            "npc": "Nara Wildmane",
+            "instruction": "Pick up from Nara. Bring her the four Fang leaders’ gems after the run. Collect: Gem of Cobrahn (Lord Cobrahn), Gem of Anacondra (Lady Anacondra), Gem of Pythas (Lord Pythas), Gem of Serpentis (Lord Serpentis).",
+            "allOf": [1490]
+          },
+          {
+            "id": 6981,
+            "name": "The Glowing Shard",
+            "phase": "after",
+            "action": "deliver",
+            "minLevel": 15,
+            "questLevel": 26,
+            "location": "The Barrens",
+            "coords": [48.2, 32.8],
+            "mapId": 1413,
+            "npc": "Falla Sagewind",
+            "instruction": "After Mutanus, take the shard to Sputtervalve in Ratchet, then find Falla Sagewind above the cave.",
+            "prerequisitesUnverified": true
+          }
         ]
       }
     ]
@@ -103,7 +570,10 @@
     "name": "The Barrow Deeps",
     "kind": "raid",
     "opensAt": 1796857200,
-    "sources": ["https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9"],
+    "unlocks": "The Barrow Deeps raid, opening December 9",
+    "sources": [
+      "https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9"
+    ],
     "routes": []
   },
   {
@@ -111,7 +581,747 @@
     "name": "Hyjal Summit",
     "kind": "raid",
     "opensAt": 1796857200,
-    "sources": ["https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9"],
+    "unlocks": "Hyjal Summit raid, opening December 9",
+    "sources": [
+      "https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9"
+    ],
     "routes": []
+  },
+  {
+    "id": "warlock-felsteed",
+    "name": "Felsteed (Warlock)",
+    "kind": "class",
+    "unlocks": "The Felsteed mount, from Strahad Farsan in Ratchet",
+    "start": {"class": "WARLOCK", "minLevel": 40},
+    "sources": [
+      "https://github.com/shagu/pfQuest (1.12 database: quest levels, givers, spawns)",
+      "https://everloot.app/database/quests/3631",
+      "https://everloot.app/database/quests/4487",
+      "https://everloot.app/database/quests/4488",
+      "https://everloot.app/database/quests/4489",
+      "https://everloot.app/database/quests/4490"
+    ],
+    "routes": [
+      {
+        "faction": "Both",
+        "finish": [4490],
+        "steps": [
+          {
+            "id": 3631,
+            "name": "Summon Felsteed",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 40,
+            "questLevel": 40,
+            "location": "Orgrimmar",
+            "coords": [48.5, 45.4],
+            "mapId": 1454,
+            "npc": "Zevrost",
+            "instruction": "Pick up from Zevrost in Orgrimmar; turn in to Strahad Farsan in The Barrens."
+          },
+          {
+            "id": 4487,
+            "name": "Summon Felsteed",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 40,
+            "questLevel": 40,
+            "location": "Ironforge",
+            "coords": [50.3, 5.7],
+            "mapId": 1455,
+            "npc": "Briarthorn",
+            "instruction": "Pick up from Briarthorn in Ironforge; turn in to Strahad Farsan in The Barrens."
+          },
+          {
+            "id": 4488,
+            "name": "Summon Felsteed",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 40,
+            "questLevel": 40,
+            "location": "Stormwind City",
+            "coords": [25.3, 78.2],
+            "mapId": 1453,
+            "npc": "Demisette Cloyce",
+            "instruction": "Pick up from Demisette Cloyce in Stormwind City; turn in to Strahad Farsan in The Barrens."
+          },
+          {
+            "id": 4489,
+            "name": "Summon Felsteed",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 40,
+            "questLevel": 40,
+            "location": "Tirisfal Glades",
+            "coords": [66.1, 68.4],
+            "mapId": 1420,
+            "npc": "Kaal Soulreaper",
+            "instruction": "Pick up from Kaal Soulreaper in Tirisfal Glades; turn in to Strahad Farsan in The Barrens."
+          },
+          {
+            "id": 4490,
+            "name": "Summon Felsteed",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 40,
+            "questLevel": 40,
+            "location": "The Barrens",
+            "coords": [62.6, 35.5],
+            "mapId": 1413,
+            "npc": "Strahad Farsan",
+            "instruction": "Pick up and turn in with Strahad Farsan in The Barrens.",
+            "allOf": [3631, 4487, 4488, 4489],
+            "anyOf": [3631, 4487, 4488, 4489]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "warlock-dreadsteed",
+    "name": "Dreadsteed (Warlock)",
+    "kind": "class",
+    "unlocks": "The Dreadsteed mount, summoned in Dire Maul",
+    "start": {"class": "WARLOCK", "minLevel": 60},
+    "sources": [
+      "https://github.com/shagu/pfQuest (1.12 database: quest levels, givers, spawns)",
+      "https://everloot.app/database/quests/7562",
+      "https://everloot.app/database/quests/7563",
+      "https://everloot.app/database/quests/7564",
+      "https://everloot.app/database/quests/7626",
+      "https://everloot.app/database/quests/7627",
+      "https://everloot.app/database/quests/7628",
+      "https://everloot.app/database/quests/7630",
+      "https://everloot.app/database/quests/7623",
+      "https://everloot.app/database/quests/7624",
+      "https://everloot.app/database/quests/7625",
+      "https://everloot.app/database/quests/7629",
+      "https://everloot.app/database/quests/7631"
+    ],
+    "routes": [
+      {
+        "faction": "Both",
+        "finish": [7631],
+        "steps": [
+          {
+            "id": 7562,
+            "name": "Mor’zul Bloodbringer",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 58,
+            "location": "Stormwind City",
+            "coords": [25.7, 77.6],
+            "mapId": 1453,
+            "npc": "Spackle Thornberry",
+            "instruction": "Pick up from Spackle Thornberry in Stormwind City; turn in to Mor’zul Bloodbringer in Burning Steppes."
+          },
+          {
+            "id": 7563,
+            "name": "Rage of Blood",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 58,
+            "location": "Burning Steppes",
+            "coords": [12.7, 31.6],
+            "mapId": 1428,
+            "npc": "Mor’zul Bloodbringer",
+            "instruction": "Pick up and turn in with Mor’zul Bloodbringer in Burning Steppes. Collect: Raging Beast’s Blood.",
+            "allOf": [7562]
+          },
+          {
+            "id": 7564,
+            "name": "Wildeyes",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 58,
+            "location": "Burning Steppes",
+            "coords": [12.7, 31.6],
+            "mapId": 1428,
+            "npc": "Mor’zul Bloodbringer",
+            "instruction": "Pick up from Mor’zul Bloodbringer in Burning Steppes; turn in to Gorzeeki Wildeyes in Burning Steppes.",
+            "allOf": [7563]
+          },
+          {
+            "id": 7626,
+            "name": "Bell of Dethmoora",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Burning Steppes",
+            "coords": [12.7, 31.6],
+            "mapId": 1428,
+            "npc": "Mor’zul Bloodbringer",
+            "instruction": "Pick up from Mor’zul Bloodbringer in Burning Steppes; turn in to Gorzeeki Wildeyes in Burning Steppes. Collect: Elixir of Shadow Power.",
+            "allOf": [7564]
+          },
+          {
+            "id": 7627,
+            "name": "Wheel of the Black March",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Burning Steppes",
+            "coords": [12.7, 31.6],
+            "mapId": 1428,
+            "npc": "Mor’zul Bloodbringer",
+            "instruction": "Pick up from Mor’zul Bloodbringer in Burning Steppes; turn in to Gorzeeki Wildeyes in Burning Steppes. Collect: Dark Iron Ore, Large Brilliant Shard.",
+            "allOf": [7564]
+          },
+          {
+            "id": 7628,
+            "name": "Doomsday Candle",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Burning Steppes",
+            "coords": [12.7, 31.6],
+            "mapId": 1428,
+            "npc": "Mor’zul Bloodbringer",
+            "instruction": "Pick up from Mor’zul Bloodbringer in Burning Steppes; turn in to Gorzeeki Wildeyes in Burning Steppes. Collect: Black Dragonscale.",
+            "allOf": [7564]
+          },
+          {
+            "id": 7630,
+            "name": "Arcanite",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Burning Steppes",
+            "coords": [12.4, 31.6],
+            "mapId": 1428,
+            "npc": "Gorzeeki Wildeyes",
+            "instruction": "Pick up and turn in with Gorzeeki Wildeyes in Burning Steppes. Collect: Arcanite Bar.",
+            "allOf": [7626, 7627, 7628]
+          },
+          {
+            "id": 7623,
+            "name": "Lord Banehollow",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 58,
+            "location": "Burning Steppes",
+            "coords": [12.4, 31.6],
+            "mapId": 1428,
+            "npc": "Gorzeeki Wildeyes",
+            "instruction": "Pick up from Gorzeeki Wildeyes in Burning Steppes; turn in to Lord Banehollow in Darkshore.",
+            "allOf": [7564]
+          },
+          {
+            "id": 7624,
+            "name": "Ulathek the Traitor",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 58,
+            "location": "Darkshore",
+            "coords": [51.4, 66.5],
+            "mapId": 1439,
+            "npc": "Lord Banehollow",
+            "instruction": "Pick up and turn in with Lord Banehollow in Darkshore. Collect: The Traitor’s Heart (Ulathek).",
+            "allOf": [7623]
+          },
+          {
+            "id": 7625,
+            "name": "Xorothian Stardust",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Darkshore",
+            "coords": [51.4, 66.5],
+            "mapId": 1439,
+            "npc": "Lord Banehollow",
+            "instruction": "Pick up from Lord Banehollow in Darkshore; turn in to Gorzeeki Wildeyes in Burning Steppes. Collect: Xorothian Stardust.",
+            "allOf": [7624]
+          },
+          {
+            "id": 7629,
+            "name": "Imp Delivery",
+            "phase": "before",
+            "action": "kill",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Burning Steppes",
+            "coords": [12.4, 31.6],
+            "mapId": 1428,
+            "npc": "Gorzeeki Wildeyes",
+            "instruction": "Pick up and turn in with Gorzeeki Wildeyes in Burning Steppes. Kill: J’eevee.",
+            "allOf": [7625, 7630]
+          },
+          {
+            "id": 7631,
+            "name": "Dreadsteed of Xoroth",
+            "phase": "inside",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Burning Steppes",
+            "coords": [12.7, 31.6],
+            "mapId": 1428,
+            "npc": "Mor’zul Bloodbringer",
+            "instruction": "Pick up from Mor’zul Bloodbringer in Burning Steppes; turn in to Dreadsteed Spirit.",
+            "allOf": [7629]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "paladin-charger",
+    "name": "Charger (Paladin)",
+    "kind": "class",
+    "unlocks": "The Charger mount, from Scholomance",
+    "start": {"class": "PALADIN", "minLevel": 60},
+    "sources": [
+      "https://github.com/shagu/pfQuest (1.12 database: quest levels, givers, spawns)",
+      "https://everloot.app/database/quests/7638",
+      "https://everloot.app/database/quests/7670",
+      "https://everloot.app/database/quests/7637",
+      "https://everloot.app/database/quests/7639",
+      "https://everloot.app/database/quests/7640",
+      "https://everloot.app/database/quests/7641",
+      "https://everloot.app/database/quests/7642",
+      "https://everloot.app/database/quests/7648",
+      "https://everloot.app/database/quests/7643",
+      "https://everloot.app/database/quests/7644",
+      "https://everloot.app/database/quests/7645",
+      "https://everloot.app/database/quests/7646",
+      "https://everloot.app/database/quests/7647",
+      "https://everloot.app/database/quests/7666"
+    ],
+    "routes": [
+      {
+        "faction": "Alliance",
+        "finish": [7666],
+        "steps": [
+          {
+            "id": 7638,
+            "name": "Lord Grayson Shadowbreaker",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [39.8, 29.8],
+            "mapId": 1453,
+            "npc": "Duthorian Rall",
+            "instruction": "Pick up from Duthorian Rall in Stormwind City; turn in to Lord Grayson Shadowbreaker in Stormwind City."
+          },
+          {
+            "id": 7670,
+            "name": "Lord Grayson Shadowbreaker",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Ironforge",
+            "coords": [23.1, 6.1],
+            "mapId": 1455,
+            "npc": "Brandur Ironhammer",
+            "instruction": "Pick up from Brandur Ironhammer in Ironforge; turn in to Lord Grayson Shadowbreaker in Stormwind City."
+          },
+          {
+            "id": 7637,
+            "name": "Emphasis on Sacrifice",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [37.2, 33.3],
+            "mapId": 1453,
+            "npc": "Lord Grayson Shadowbreaker",
+            "instruction": "Pick up from Lord Grayson Shadowbreaker in Stormwind City; turn in to High Priest Rohan in Ironforge.",
+            "anyOf": [7638, 7670],
+            "prerequisitesUnverified": true
+          },
+          {
+            "id": 7639,
+            "name": "To Show Due Judgment",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Ironforge",
+            "coords": [24.7, 8.2],
+            "mapId": 1455,
+            "npc": "High Priest Rohan",
+            "instruction": "Pick up from High Priest Rohan in Ironforge; turn in to Lord Grayson Shadowbreaker in Stormwind City.",
+            "allOf": [7637]
+          },
+          {
+            "id": 7640,
+            "name": "Exorcising Terrordale",
+            "phase": "before",
+            "action": "kill",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [37.2, 33.3],
+            "mapId": 1453,
+            "npc": "Lord Grayson Shadowbreaker",
+            "instruction": "Pick up and turn in with Lord Grayson Shadowbreaker in Stormwind City. Kill: Terrordale Spirit.",
+            "allOf": [7639]
+          },
+          {
+            "id": 7641,
+            "name": "The Work of Grimand Elmore",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [37.2, 33.3],
+            "mapId": 1453,
+            "npc": "Lord Grayson Shadowbreaker",
+            "instruction": "Pick up from Lord Grayson Shadowbreaker in Stormwind City; turn in to Grimand Elmore in Stormwind City.",
+            "anyOf": [7638, 7670],
+            "prerequisitesUnverified": true
+          },
+          {
+            "id": 7642,
+            "name": "Collection of Goods",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [51.8, 12.1],
+            "mapId": 1453,
+            "npc": "Grimand Elmore",
+            "instruction": "Pick up and turn in with Grimand Elmore in Stormwind City. Collect: Arthas’ Tears, Arcanite Bar, Stratholme Holy Water, Runecloth.",
+            "allOf": [7641]
+          },
+          {
+            "id": 7648,
+            "name": "Grimand’s Finest Work",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [51.8, 12.1],
+            "mapId": 1453,
+            "npc": "Grimand Elmore",
+            "instruction": "Pick up from Grimand Elmore in Stormwind City; turn in to Lord Grayson Shadowbreaker in Stormwind City.",
+            "allOf": [7642]
+          },
+          {
+            "id": 7643,
+            "name": "Ancient Equine Spirit",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [37.2, 33.3],
+            "mapId": 1453,
+            "npc": "Lord Grayson Shadowbreaker",
+            "instruction": "Pick up from Lord Grayson Shadowbreaker in Stormwind City; turn in to Ancient Equine Spirit. Collect: Manna-Enriched Horse Feed.",
+            "anyOf": [7638, 7670],
+            "prerequisitesUnverified": true
+          },
+          {
+            "id": 7644,
+            "name": "Blessed Arcanite Barding",
+            "phase": "inside",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [37.2, 33.3],
+            "mapId": 1453,
+            "npc": "Ancient Equine Spirit",
+            "instruction": "Pick up from Ancient Equine Spirit; turn in to Lord Grayson Shadowbreaker in Stormwind City.",
+            "allOf": [7643]
+          },
+          {
+            "id": 7645,
+            "name": "Manna-Enriched Horse Feed",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Hillsbrad Foothills",
+            "coords": [52.2, 55.5],
+            "mapId": 1424,
+            "npc": "Merideth Carlson",
+            "instruction": "Pick up and turn in with Merideth Carlson in Hillsbrad Foothills. Collect: Enriched Manna Biscuit.",
+            "allOf": [7643]
+          },
+          {
+            "id": 7646,
+            "name": "The Divination Scryer",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [37.2, 33.3],
+            "mapId": 1453,
+            "npc": "Lord Grayson Shadowbreaker",
+            "instruction": "Pick up and turn in with Lord Grayson Shadowbreaker in Stormwind City. Collect: Azerothian Diamond (Cliff Breaker, Anubisath Guardian), Pristine Black Diamond (Skeletal Warlord, Flesh Golem, Scarlet Magus, Scarlet Cavalier).",
+            "allOf": [7644]
+          },
+          {
+            "id": 7647,
+            "name": "Judgment and Redemption",
+            "phase": "inside",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [37.2, 33.3],
+            "mapId": 1453,
+            "npc": "Lord Grayson Shadowbreaker",
+            "instruction": "Pick up from Lord Grayson Shadowbreaker in Stormwind City; turn in to Darkreaver’s Fallen Charger. Collect: Divination Scryer (Risen Construct, Petrified Treant), Charger’s Lost Soul, Blessed Arcanite Barding (Risen Construct, Petrified Treant), Charger’s Redeemed Soul.",
+            "allOf": [7646]
+          },
+          {
+            "id": 7666,
+            "name": "Again Into the Great Ossuary",
+            "phase": "inside",
+            "action": "talk",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Stormwind City",
+            "coords": [37.2, 33.3],
+            "mapId": 1453,
+            "npc": "Lord Grayson Shadowbreaker",
+            "instruction": "Pick up and turn in with Lord Grayson Shadowbreaker in Stormwind City.",
+            "allOf": [7647]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hunter-rhokdelar",
+    "name": "Rhok’delar (Hunter)",
+    "kind": "class",
+    "unlocks": "Rhok’delar and Lok’delar, from the Ancients of Felwood",
+    "start": {"class": "HUNTER", "minLevel": 60},
+    "sources": [
+      "https://github.com/shagu/pfQuest (1.12 database: quest levels, givers, spawns)",
+      "https://everloot.app/database/quests/7632",
+      "https://everloot.app/database/quests/7633",
+      "https://everloot.app/database/quests/7634",
+      "https://everloot.app/database/quests/7635",
+      "https://everloot.app/database/quests/7636"
+    ],
+    "routes": [
+      {
+        "faction": "Both",
+        "finish": [7634, 7635, 7636],
+        "steps": [
+          {
+            "id": 7632,
+            "name": "The Ancient Leaf",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 60,
+            "questLevel": 60,
+            "npc": "Vartrus the Ancient",
+            "instruction": "Starts from the item Ancient Petrified Leaf. Turn in to Vartrus the Ancient."
+          },
+          {"id": 7633, "name": "An Introduction", "phase": "before", "action": "talk", "minLevel": 60, "questLevel": 60, "npc": "Vartrus the Ancient", "instruction": "Pick up and turn in with Vartrus the Ancient.", "allOf": [7632]},
+          {
+            "id": 7634,
+            "name": "Ancient Sinew Wrapped Lamina",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "npc": "Hastat the Ancient",
+            "instruction": "Pick up and turn in with Hastat the Ancient. Collect: Mature Blue Dragon Sinew (Azuregos, Cobalt Wyrmkin, Cobalt Scalebane, Cobalt Mageweaver).",
+            "allOf": [7633]
+          },
+          {
+            "id": 7635,
+            "name": "A Proper String",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 60,
+            "questLevel": 60,
+            "npc": "Stoma the Ancient",
+            "instruction": "Pick up and turn in with Stoma the Ancient. Collect: Mature Black Dragon Sinew (Onyxia).",
+            "allOf": [7633]
+          },
+          {
+            "id": 7636,
+            "name": "Stave of the Ancients",
+            "phase": "before",
+            "action": "kill",
+            "minLevel": 60,
+            "questLevel": 60,
+            "npc": "Vartrus the Ancient",
+            "instruction": "Pick up and turn in with Vartrus the Ancient. Kill: Solenor the Slayer, Simone the Seductress, Klinfran the Crazed, Artorius the Doombringer.",
+            "allOf": [7633]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "priest-benediction",
+    "name": "Benediction (Priest)",
+    "kind": "class",
+    "unlocks": "Benediction and Anathema, from Eris Havenfire",
+    "start": {"class": "PRIEST", "minLevel": 60},
+    "sources": [
+      "https://github.com/shagu/pfQuest (1.12 database: quest levels, givers, spawns)",
+      "https://everloot.app/database/quests/7621",
+      "https://everloot.app/database/quests/7622"
+    ],
+    "routes": [
+      {
+        "faction": "Both",
+        "finish": [7622],
+        "steps": [
+          {
+            "id": 7621,
+            "name": "A Warning",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Eastern Plaguelands",
+            "coords": [20.9, 18.4],
+            "mapId": 1423,
+            "npc": "Eris Havenfire",
+            "instruction": "Pick up and turn in with Eris Havenfire in Eastern Plaguelands."
+          },
+          {
+            "id": 7622,
+            "name": "The Balance of Light and Shadow",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 60,
+            "questLevel": 60,
+            "location": "Eastern Plaguelands",
+            "coords": [20.9, 18.4],
+            "mapId": 1423,
+            "npc": "Eris Havenfire",
+            "instruction": "Pick up and turn in with Eris Havenfire in Eastern Plaguelands.",
+            "allOf": [7621]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "mage-wand",
+    "name": "Mage’s Wand (Mage)",
+    "kind": "class",
+    "unlocks": "Tabetha’s wand, from her farm in Dustwallow Marsh",
+    "start": {"class": "MAGE", "minLevel": 30},
+    "sources": [
+      "https://github.com/shagu/pfQuest (1.12 database: quest levels, givers, spawns)",
+      "https://everloot.app/database/quests/1947",
+      "https://everloot.app/database/quests/1948",
+      "https://everloot.app/database/quests/1949",
+      "https://everloot.app/database/quests/1950",
+      "https://everloot.app/database/quests/1951",
+      "https://everloot.app/database/quests/1952"
+    ],
+    "routes": [
+      {
+        "faction": "Both",
+        "finish": [1952],
+        "steps": [
+          {
+            "id": 1947,
+            "name": "Journey to the Marsh",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 30,
+            "questLevel": 38,
+            "location": "Mulgore",
+            "coords": [35.0, 19.7],
+            "mapId": 1412,
+            "npc": "Ursyn Ghull",
+            "instruction": "Pick up from Ursyn Ghull in Mulgore; turn in to Tabetha in Dustwallow Marsh."
+          },
+          {
+            "id": 1948,
+            "name": "Items of Power",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 30,
+            "questLevel": 40,
+            "location": "Dustwallow Marsh",
+            "coords": [46.1, 57.1],
+            "mapId": 1445,
+            "npc": "Tabetha",
+            "instruction": "Pick up and turn in with Tabetha in Dustwallow Marsh. Collect: Jade (Flesh Eater, Rock Elemental, Harvest Reaper, Defias Highwayman), Bolt Charged Bramble, Witherbark Totem Stick (Witherbark Troll, Witherbark Shadowcaster, Witherbark Axe Thrower, Witherbark Witch Doctor).",
+            "allOf": [1947]
+          },
+          {
+            "id": 1949,
+            "name": "Hidden Secrets",
+            "phase": "before",
+            "action": "deliver",
+            "minLevel": 30,
+            "questLevel": 38,
+            "location": "Dustwallow Marsh",
+            "coords": [46.1, 57.1],
+            "mapId": 1445,
+            "npc": "Tabetha",
+            "instruction": "Pick up from Tabetha in Dustwallow Marsh; turn in to Magus Tirth in Thousand Needles.",
+            "allOf": [1947]
+          },
+          {
+            "id": 1950,
+            "name": "Get the Scoop",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 30,
+            "questLevel": 30,
+            "location": "Thousand Needles",
+            "coords": [78.3, 75.7],
+            "mapId": 1441,
+            "npc": "Magus Tirth",
+            "instruction": "Pick up and turn in with Magus Tirth in Thousand Needles.",
+            "allOf": [1949]
+          },
+          {
+            "id": 1951,
+            "name": "Rituals of Power",
+            "phase": "before",
+            "action": "collect",
+            "minLevel": 30,
+            "questLevel": 40,
+            "location": "Thousand Needles",
+            "coords": [78.3, 75.7],
+            "mapId": 1441,
+            "npc": "Magus Tirth",
+            "instruction": "Pick up from Magus Tirth in Thousand Needles; turn in to Tabetha in Dustwallow Marsh. Collect: Rituals of Power.",
+            "allOf": [1950]
+          },
+          {
+            "id": 1952,
+            "name": "Mage’s Wand",
+            "phase": "before",
+            "action": "talk",
+            "minLevel": 30,
+            "questLevel": 40,
+            "location": "Dustwallow Marsh",
+            "coords": [46.1, 57.1],
+            "mapId": 1445,
+            "npc": "Tabetha",
+            "instruction": "Pick up and turn in with Tabetha in Dustwallow Marsh.",
+            "allOf": [1948, 1951]
+          }
+        ]
+      }
+    ]
   }
 ]

@@ -11,6 +11,8 @@ def lua(value, indent=0):
         return "true" if value else "false"
     if isinstance(value, int):
         return str(value)
+    if isinstance(value, float):
+        return repr(value)
     if isinstance(value, list):
         entries = [lua(entry, indent + 1) for entry in value]
     elif isinstance(value, dict):
