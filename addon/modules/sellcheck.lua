@@ -10,8 +10,11 @@
 -- Two helpers need no setup and are on in a new install, each with its own switch:
 -- * Suggested price: when the house lists none of the item, Blizzard fills the price with a multiple of the vendor price.
 --   Everloot puts this house's current market value there instead, only when that beats a vendor by more than the
---   deposit. A matched listing and anything the player typed are left alone. The player still presses Post. Should the
---   game ever block an action and blame Everloot while such a price is in the box, the fill switches itself off.
+--   deposit. "None listed" is the house's own answer to the sell window's search, or a search the player made here in
+--   the last ten minutes that found none (auction_seen.lua keeps it as a row with zero units); when the house then
+--   answers with a listing, Blizzard's own match takes the box back. A matched listing and anything the player typed
+--   are left alone. The player still presses Post. Should the game ever block an action and blame Everloot while such
+--   a price is in the box, the fill switches itself off.
 -- * At a merchant, a button under the window sells, one press at a time, up to 12 stacks a vendor pays more for than
 --   this house (what the buyback tab can undo). Greys are Blizzard's own Sell All Junk button's. Items on a shopping
 --   list are kept.
@@ -282,21 +285,68 @@ local function readCall(fn, ...)
   return ok and E.Readable(value) or nil
 end
 
---- True only once Blizzard's search for this item has fully answered and found nothing listed. Blizzard also runs its
---- price selection the moment an item is placed, before the search answers: that is not an empty market.
-local function nothingListed(frame, location, itemId)
-  if type(C_AuctionHouse) ~= "table" then return false end
+--- What Blizzard's search for this item has answered: "none" once it has fully answered and found nothing listed,
+--- "listed" once it has fully answered with listings, nil before it answers. Blizzard also runs its price selection
+--- the moment an item is placed, before the search answers: that is not an empty market.
+local function searchState(frame, location, itemId)
+  if type(C_AuctionHouse) ~= "table" then return nil end
   local full, count
   if S.kind[frame] == "commodity" then
     full = readCall(C_AuctionHouse.HasFullCommoditySearchResults, itemId)
     count = readCall(C_AuctionHouse.GetNumCommoditySearchResults, itemId)
   else
     local key = readCall(C_AuctionHouse.GetItemKeyFromItem, location)
-    if type(key) ~= "table" then return false end
+    if type(key) ~= "table" then return nil end
     full = readCall(C_AuctionHouse.HasFullItemSearchResults, key)
     count = readCall(C_AuctionHouse.GetNumItemSearchResults, key)
   end
-  return full == true and count == 0
+  if full ~= true or not whole(count) then return nil end
+  return count == 0 and "none" or "listed"
+end
+
+-- How long a search of this house that found none of the item stands in for the house's own answer.
+S.SEEN_NONE_SECONDS = 600
+
+--- A search the player made at this house that found none of the item (auction_seen.lua keeps it as a row with zero
+--- units, EverlootDB.seenAuctions[realm][house][itemId] = { id, auctions, quantity, min, value, seenAt }), seen within
+--- the last ten minutes: its age in words ("just now", "2 min ago"), or nil. Read only; nothing here is a record.
+local function noneSeen(itemId)
+  local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
+  local realms = type(EverlootDB) == "table" and EverlootDB.seenAuctions
+  if type(realms) ~= "table" or type(realm) ~= "string" or type(house) ~= "string" then return nil end
+  local houses = realms[realm]
+  local items = type(houses) == "table" and houses[house]
+  local row = type(items) == "table" and items[itemId]
+  if type(row) ~= "table" or row[3] ~= 0 or type(row[6]) ~= "number" then return nil end
+  local age = time() - row[6]
+  if age < 0 or age > S.SEEN_NONE_SECONDS then return nil end
+  if age < 60 then return "just now" end
+  return math.floor(age / 60) .. " min ago"
+end
+
+-- The one write to Blizzard's price box: the suggested price, or its default when the box is handed back.
+local function putPrice(frame, unit)
+  return pcall(frame.PriceInput.SetAmount, frame.PriceInput, unit)
+end
+
+-- True while Everloot hands the box back to Blizzard's own selection (never from inside itself).
+local reselecting = false
+
+--- Blizzard's search has answered with listings while a price Everloot filled from the player's own search is still
+--- in the box: the box goes back to Blizzard's default and its selection runs once more, so its match takes over.
+local function handBack(frame, default)
+  local priced = S.priced[frame]
+  if not (priced and priced.seen) or reselecting then return end
+  local unit = call(frame.PriceInput, "GetAmount")
+  S.priced[frame] = nil
+  if unit ~= priced.unit or not whole(default) then return end
+  if not putPrice(frame, default) then return end
+  if type(frame.UpdatePriceSelection) == "function" then
+    reselecting = true
+    pcall(frame.UpdatePriceSelection, frame)
+    reselecting = false
+  end
+  if type(frame.UpdatePostState) == "function" then pcall(frame.UpdatePostState, frame) end
 end
 
 --- After Blizzard's search for the item has answered with nothing listed, and only when Blizzard fills prices itself
@@ -304,10 +354,15 @@ end
 --- current market value there, if posting at it beats a vendor by more than the deposit. Returns the unit price it
 --- set, or nil.
 function S.Suggest(frame)
-  if not (S.PriceOn() and frame and frame.PriceInput) then return nil end
+  if reselecting or not (S.PriceOn() and frame and frame.PriceInput) then return nil end
   if type(C_AuctionHouse) ~= "table" or readCall(C_AuctionHouse.ShouldAutoPopulatePrice) ~= true then return nil end
-  if call(frame, "GetSearchResultPrice") ~= nil then return nil end
+  if call(frame, "GetSearchResultPrice") ~= nil then S.priced[frame] = nil; return nil end
   local price, default = call(frame.PriceInput, "GetAmount"), call(frame, "GetDefaultPrice")
+  if S.priced[frame] and S.priced[frame].seen and whole(price) and price ~= default then
+    local listing = S.Read(frame)
+    if listing and searchState(frame, call(frame, "GetItem"), listing.itemId) == "listed" then handBack(frame, default) end
+    return nil
+  end
   if not (whole(price) and price >= 1 and price == default) then return nil end
   -- A starting bid the player typed belongs with the buyout they left: neither is changed.
   local bid = frame.SecondaryPriceInput
@@ -317,7 +372,12 @@ function S.Suggest(frame)
   end
   local listing = S.Read(frame)
   if not listing or not whole(listing.quantity) or listing.quantity < 1 then return nil end
-  if not nothingListed(frame, call(frame, "GetItem"), listing.itemId) then return nil end
+  local state, seen = searchState(frame, call(frame, "GetItem"), listing.itemId), nil
+  if state == "listed" then return nil end
+  if state ~= "none" then
+    seen = noneSeen(listing.itemId)
+    if not seen then return nil end
+  end
   local market, source = marketUnit(E.CurrentAuctionMarket(), listing.itemId)
   if not market then return nil end
   local unit = market
@@ -329,8 +389,9 @@ function S.Suggest(frame)
   local verdict = S.Verdict({ quantity = listing.quantity, total = unit * listing.quantity, deposit = listing.deposit,
     house = E:MarketHouse(), vendorUnit = vendorUnit(listing.itemId) })
   if verdict.level == "vendor" or verdict.level == "thin" then return nil end
-  if not pcall(frame.PriceInput.SetAmount, frame.PriceInput, unit) then return nil end
-  S.priced[frame] = { itemId = listing.itemId, unit = unit, source = source }
+  if not putPrice(frame, unit) then return nil end
+  S.priced[frame] = { itemId = listing.itemId, unit = unit, source = source, seen = seen,
+    why = seen and ("None listed, from your search " .. seen .. ".") or "Nothing here is listed now." }
   if type(frame.UpdatePostState) == "function" then pcall(frame.UpdatePostState, frame) end
   return unit
 end
@@ -384,7 +445,7 @@ function S.Update(frame)
       local unit = frame.PriceInput and call(frame.PriceInput, "GetAmount")
       if priced and priced.itemId == listing.itemId and unit == priced.unit then
         verdict.lines[#verdict.lines + 1] = { text = "Everloot set this price from this house's market value ("
-          .. (priced.source or "market value") .. "). Nothing here is listed now.", color = MUTED }
+          .. (priced.source or "market value") .. "). " .. (priced.why or "Nothing here is listed now."), color = MUTED }
       elseif priced and priced.itemId ~= listing.itemId then
         S.priced[frame] = nil
       end
