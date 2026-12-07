@@ -1190,6 +1190,43 @@ test("a longer link built by the list's own menus is still rendered; the same li
   }
 });
 
+test("the 429 is a tiny noindex HTML page whose Show this list link is this URL, and a request with that list as Referer is rendered", async () => {
+  const href = "https://everloot.app/database/items/armor/plate?slot=head&quality=rare&src=drop&ilvl=41-50";
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const handler = vi.fn(async () => cachedPage("<html>page</html>"));
+  const res = await cachedResponse(new Request(href), VERSIONS, handler, store, ctx);
+  expect(res.status).toBe(429);
+  expect(res.headers.get("content-type")).toMatch(/^text\/html\b/);
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  expect(res.headers.get("x-robots-tag")).toBe("noindex");
+  expect(res.headers.get("x-everloot-edge-cache")).toBe("FACET-LIMIT");
+  const html = await res.text();
+  expect(html).toContain('name="robots" content="noindex"');
+  expect(html).toContain('href="/database/items/armor/plate?slot=head&amp;quality=rare&amp;src=drop&amp;ilvl=41-50"');
+  expect(html).toContain("Show this list");
+  expect(html).not.toContain("slot=head&quality");
+  expect(handler).not.toHaveBeenCalled();
+  const passed = await cachedResponse(new Request(href, { headers: { referer: href } }), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(passed.status).toBe(200);
+  expect(handler).toHaveBeenCalledTimes(1);
+});
+
+test("an RSC navigation to a 4-filter list with a list Referer reaches the handler", async () => {
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const handler = vi.fn(async () => new Response("rsc", { headers: { "content-type": "text/x-component" } }));
+  const url = "https://everloot.app/database/items/armor/plate?slot=head&quality=rare&src=drop&ilvl=41-50";
+  const res = await cachedResponse(new Request(url, { headers: { rsc: "1", referer: "https://everloot.app/database/items/armor/plate" } }), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(res.status).toBe(200);
+  expect(await res.text()).toBe("rsc");
+  // RSC payloads bypass the shared cache, so nothing is stored under the HTML key.
+  expect(store.entries.size).toBe(0);
+});
+
 test("one filter more than the limit is refused; other pages and routes are never touched", () => {
   const four = "slot=head&quality=rare&src=drop&ilvl=41-50";
   expect(facetLimit(new Request(`https://everloot.app/database/items/armor/plate?${four}`))?.status).toBe(429);

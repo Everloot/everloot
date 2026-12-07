@@ -44,9 +44,10 @@ export const ITEM_FACET_PARAMS: ReadonlySet<string> = new Set([
   "slot", "quality", "src", "skill", "crafted", "reagent", "set", "seen", "ilvl", "req", "bind", "dev", "unnamed",
 ]);
 /**
- * The most narrowing parameters a link that did not come from an item list is rendered for. The list's own menus build
- * longer URLs one click at a time (the request then names that list as its referrer), so a visitor never needs a
- * longer one typed or pasted; a scraper that walks random combinations from another page does.
+ * The most narrowing parameters a link that did not come from an item list is rendered for. The list's own menus
+ * (and their RSC fetches) name an item list as the referrer. A reload, bookmark or shared link does not, and is
+ * answered with a short page whose "Show this list" link does; a scraper walking random combinations from another
+ * page never clicks it.
  */
 export const MAX_ITEM_FACETS = 3;
 

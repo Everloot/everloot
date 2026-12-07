@@ -364,21 +364,35 @@ function cameFromItemList(req: Request): boolean {
   }
 }
 
+/** An href or text value safe to put in a double-quoted HTML attribute. */
+function escapeAttribute(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
 /**
  * The answer for an item list that sets more narrowing parameters than MAX_ITEM_FACETS and was not reached from an
  * item list, without rendering it; null for any other request. Such a URL is a different page for every combination
  * (so no cache entry is ever read twice) and each render costs a pass over the whole item table, which a scraper
  * walking random combinations from the home page turned into a fifth of the Worker's CPU (2026-12-07). It is never
- * stored, whoever asks.
+ * stored, whoever asks. The body is a static HTML page with a "Show this list" link to the same URL: a reload,
+ * bookmark or shared link has no list referrer (Next client navigation does not update document.referrer), and a
+ * click on that link does, so a person recovers without a render on the first request.
  */
 export function facetLimit(req: Request): Response | null {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
   const url = new URL(req.url);
   if (itemFacetCount(url.pathname, url.searchParams) <= MAX_ITEM_FACETS || cameFromItemList(req)) return null;
-  const body = `Too many filters in one link: pick them from the list at ${url.origin}/database/items instead.\n`;
+  const href = escapeAttribute(`${url.pathname}${url.search}`);
+  const body = `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Too many filters</title><p>This link sets more filters than a single request can show.</p><p><a href="${href}">Show this list</a></p></html>`;
   return new Response(req.method === "HEAD" ? null : body, {
     status: 429,
-    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "retry-after": "3600", "x-everloot-edge-cache": "FACET-LIMIT" },
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "retry-after": "3600",
+      "x-robots-tag": "noindex",
+      "x-everloot-edge-cache": "FACET-LIMIT",
+    },
   });
 }
 
