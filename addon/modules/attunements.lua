@@ -1,7 +1,14 @@
--- Read the current character's quest history, active quests and entry item from the client.
+-- Read the current character's quest history, active quests and entry item from the client, say whether a chain
+-- can be started now, and lay a route out as a graph for the window.
 local E = Everloot
 local A = {}
 E.Attunements = A
+
+local CLASS_NAMES = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
+  SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" }
+A.CLASS_NAMES = CLASS_NAMES
+-- A graph row holds at most this many steps side by side; a longer row of independent steps continues below.
+local COLUMNS = 3
 
 local function read(fn, ...)
   if type(fn) ~= "function" then return nil end
@@ -52,6 +59,30 @@ local function entryItem(item)
   return "missing"
 end
 
+--- The player's class token ("WARLOCK"), or nil when the client cannot say.
+function A.Class()
+  if type(UnitClass) ~= "function" then return nil end
+  local ok, _, token = pcall(UnitClass, "player")
+  token = ok and E.Readable(token) or nil
+  return type(token) == "string" and CLASS_NAMES[token] and token or nil
+end
+
+--- The route this character follows in a chain, by faction; nil when the chain has none for it.
+function A.Route(chain)
+  return factionRoute(chain.routes or {}, read(UnitFactionGroup, "player"))
+end
+
+--- A tracked quest's name from any chain in the catalog, or nil.
+function A.QuestName(id)
+  for _, chain in ipairs(E.AttunementData or {}) do
+    for _, route in ipairs(chain.routes or {}) do
+      for _, step in ipairs(route.steps) do
+        if step.id == id then return step.name end
+      end
+    end
+  end
+end
+
 function A.Read(chain)
   local state = { steps = {}, done = 0 }
   if chain.opensAt then
@@ -92,4 +123,109 @@ function A.Read(chain)
     end
   end
   return state
+end
+
+-- The level a route can be started at: the route's own, else the chain's, else the lowest minimum among the steps
+-- nothing comes before.
+local function startLevel(chain, route)
+  if route.start and route.start.minLevel then return route.start.minLevel end
+  if chain.start and chain.start.minLevel then return chain.start.minLevel end
+  local lowest
+  for _, step in ipairs(route.steps) do
+    if step.minLevel and not step.allOf and not step.anyOf then
+      lowest = math.min(lowest or step.minLevel, step.minLevel)
+    end
+  end
+  return lowest
+end
+
+--- Whether this character can begin a chain now, in words, from what the client says. `state` is A.Read(chain).
+--- Returns a key and the line the chooser shows: "complete", "progress" (steps done), "ready", "level" (too low),
+--- "class" (another class's chain), "faction" (no route for this faction), "quest" (a quest comes first),
+--- "unverified" (nothing published) or "unknown" (the client could not say).
+function A.StartState(chain, state)
+  state = state or A.Read(chain)
+  local start = chain.start or {}
+  local classToken = A.Class()
+  if start.class and classToken and start.class ~= classToken then
+    return "class", "Requires: " .. (CLASS_NAMES[start.class] or start.class)
+  end
+  if #(chain.routes or {}) == 0 then return "unverified", "Requirements unverified" end
+  local faction = read(UnitFactionGroup, "player")
+  local route = factionRoute(chain.routes, faction)
+  if not route then
+    return "faction", type(faction) == "string" and ("Not for " .. faction) or "Faction route unavailable"
+  end
+  if state.complete then return "complete", "Chain complete" end
+  if state.done > 0 then return "progress", "In progress" end
+  local minLevel = startLevel(chain, route)
+  local level = read(UnitLevel, "player")
+  if minLevel and type(level) == "number" and level > 0 and level < minLevel then
+    return "level", "Starts at level " .. minLevel .. ", you are " .. level
+  end
+  local requires = (route.start and route.start.requires) or start.requires
+  if requires and #requires > 0 then
+    local completed = history()
+    if not completed then return "unknown", "Quest history unavailable" end
+    for _, id in ipairs(requires) do
+      if not completed[id] then
+        return "quest", "Requires a quest first: " .. (A.QuestName(id) or ("quest " .. id))
+      end
+    end
+  end
+  if start.class and not classToken then return "unknown", "Class unavailable" end
+  return "ready", minLevel and ("You can start now, from level " .. minLevel) or "You can start now"
+end
+
+--- The route's steps as a graph for the window: each step's row is the longest run of prerequisites before it
+--- among the route's own steps, steps of one depth sit side by side in route order (at most COLUMNS to a row, the
+--- rest continue below), and an edge runs from each prerequisite to the step that needs it. Marks each item with
+--- its row and column; returns { rows = { { stepIndex, ... }, ... }, edges = { { from = i, to = j, any = bool } } }.
+function A.Graph(state)
+  local steps = state.steps
+  local index, depth = {}, {}
+  for i, item in ipairs(steps) do index[item.quest.id] = i end
+  local function depthOf(i)
+    if depth[i] then return depth[i] end
+    depth[i] = 0
+    local quest, d = steps[i].quest, 0
+    for _, list in ipairs({ quest.allOf or {}, quest.anyOf or {} }) do
+      for _, id in ipairs(list) do
+        local j = index[id]
+        if j and j ~= i then d = math.max(d, depthOf(j) + 1) end
+      end
+    end
+    depth[i] = d
+    return d
+  end
+  local byDepth = {}
+  for i in ipairs(steps) do
+    local d = depthOf(i) + 1
+    byDepth[d] = byDepth[d] or {}
+    table.insert(byDepth[d], i)
+  end
+  local rows = {}
+  for d = 1, #steps do
+    local list = byDepth[d]
+    if not list then break end
+    for first = 1, #list, COLUMNS do
+      local row = {}
+      for k = first, math.min(first + COLUMNS - 1, #list) do row[#row + 1] = list[k] end
+      rows[#rows + 1] = row
+    end
+  end
+  for r, row in ipairs(rows) do
+    for c, i in ipairs(row) do steps[i].row, steps[i].column = r, c end
+  end
+  local edges = {}
+  for i, item in ipairs(steps) do
+    local quest = item.quest
+    for _, list in ipairs({ quest.allOf or {}, quest.anyOf or {} }) do
+      for _, id in ipairs(list) do
+        local j = index[id]
+        if j and j ~= i then edges[#edges + 1] = { from = j, to = i, any = list == quest.anyOf } end
+      end
+    end
+  end
+  return { rows = rows, edges = edges }
 end
