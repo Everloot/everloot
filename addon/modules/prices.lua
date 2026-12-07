@@ -638,6 +638,117 @@ local function paidVsNowLine(itemId, lines)
     r = OWN[1], g = OWN[2], b = OWN[3], left = left, right = coinIcons(low) }
 end
 
+--- The count of the stack a tooltip is for, read two ways. While the game builds an item tooltip its data mixin keeps
+--- the getter it used and its arguments (processingInfo: GetBagItem with bag and slot, GetMerchantItem with the index,
+--- and so on), and the count comes from the matching game reader. Outside that window the count the setter hooks
+--- below stored for this item is used, and only for the same item, so a count never leaks to another tooltip.
+local COUNT_OF = {
+  GetBagItem = function(bag, slot)
+    if type(C_Container) == "table" and C_Container.GetContainerItemInfo then
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      return type(info) == "table" and info.stackCount or nil
+    end
+    local _, count = GetContainerItemInfo(bag, slot)
+    return count
+  end,
+  GetInventoryItem = function(unit, slot) return GetInventoryItemCount(unit, slot) end,
+  GetMerchantItem = function(index) local _, _, _, quantity = GetMerchantItemInfo(index); return quantity end,
+  GetBuybackItem = function(index) local _, _, _, quantity = GetBuybackItemInfo(index); return quantity end,
+  GetGuildBankItem = function(tab, slot) local _, count = GetGuildBankItemInfo(tab, slot); return count end,
+  GetInboxItem = function(index, attachment) local _, _, _, count = GetInboxItem(index, attachment); return count end,
+  GetTradePlayerItem = function(index) local _, _, quantity = GetTradePlayerItemInfo(index); return quantity end,
+  GetTradeTargetItem = function(index) local _, _, quantity = GetTradeTargetItemInfo(index); return quantity end,
+  GetLootItem = function(slot) local _, _, quantity = GetLootSlotInfo(slot); return quantity end,
+}
+local SETTERS = { SetBagItem = "GetBagItem", SetInventoryItem = "GetInventoryItem", SetMerchantItem = "GetMerchantItem",
+  SetBuybackItem = "GetBuybackItem", SetGuildBankItem = "GetGuildBankItem", SetInboxItem = "GetInboxItem",
+  SetTradePlayerItem = "GetTradePlayerItem", SetTradeTargetItem = "GetTradeTargetItem", SetLootItem = "GetLootItem" }
+
+local function countFrom(getter, args)
+  local read = COUNT_OF[getter]
+  if not read or type(args) ~= "table" then return nil end
+  local ok, n = pcall(read, unpack(args))
+  n = ok and E.Readable(n)
+  if type(n) == "number" and n >= 1 and n % 1 == 0 then return n end
+end
+
+local function stackCount(tooltip, itemId)
+  local info = tooltip.processingInfo
+  if type(info) == "table" and type(info.getterName) == "string" then
+    local n = countFrom(info.getterName, info.getterArgs)
+    if n then return n end
+  end
+  if tooltip.everlootCountFor == itemId then return tooltip.everlootCount end
+end
+
+--- The item a tooltip shows now, by id, from its link; nil when the client cannot say.
+local function itemOf(tooltip)
+  if type(tooltip.GetItem) ~= "function" then return nil end
+  local ok, _, link = pcall(tooltip.GetItem, tooltip)
+  link = ok and E.Readable(link)
+  return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+end
+
+-- Runs the hovered frame's own OnEnter again so the tooltip is rebuilt with Shift's state (what Auctionator and
+-- TSM do); never from inside itself.
+local rerunning = false
+local function rerun(tooltip)
+  if rerunning then return end
+  local owner = type(tooltip.GetOwner) == "function" and tooltip:GetOwner()
+  local enter = type(owner) == "table" and type(owner.GetScript) == "function" and owner:GetScript("OnEnter")
+  if type(enter) ~= "function" then return end
+  rerunning = true
+  pcall(enter, owner)
+  rerunning = false
+end
+
+--- Stores the stack count behind each tooltip setter that has one. The hook runs after the tooltip was built, so when
+--- Shift is down and the block was drawn with another count (none on a first hover, or the last stack's for the same
+--- item), the tooltip is rebuilt once, before the frame is painted. A hidden tooltip forgets its count.
+local function hookCounts(tooltip)
+  if type(hooksecurefunc) ~= "function" or type(tooltip) ~= "table" or tooltip.everlootCounted then return end
+  tooltip.everlootCounted = true
+  for setter, getter in pairs(SETTERS) do
+    if type(tooltip[setter]) == "function" then
+      hooksecurefunc(tooltip, setter, function(self, ...)
+        local count = countFrom(getter, { ... })
+        local id = itemOf(self)
+        self.everlootCount, self.everlootCountFor = count, id or false
+        local drawn = self.everlootDrawn
+        if count and id and drawn and drawn.id == id and drawn.count ~= count and IsShiftKeyDown and IsShiftKeyDown() then
+          rerun(self)
+        end
+      end)
+    end
+  end
+  if type(tooltip.HookScript) == "function" then
+    tooltip:HookScript("OnHide", function(self) self.everlootCount, self.everlootCountFor, self.everlootDrawn = nil, nil, nil end)
+  end
+end
+
+--- One line for the whole stack: what a vendor pays for it, the lowest buyout the price lines show times the count,
+--- and that after this house's cut. A part without a value is left out; no value at all means no line.
+local function stackLine(itemId, count, lines)
+  local parts, texts = {}, {}
+  local function part(label, copper)
+    parts[#parts + 1] = label .. " " .. coinIcons(copper)
+    texts[#texts + 1] = label .. " " .. E.Coins(copper)
+  end
+  local sell = vendorPrice(itemId)
+  if sell and sell > 0 then part("vendor", sell * count) end
+  local low = lowestOf(lines)
+  if low then
+    part("AH low", low * count)
+    local house = E:MarketHouse()
+    local cut = house and E.SellCheck and E.SellCheck.Cut and E.SellCheck.Cut(house)
+    if type(cut) == "number" then part("after cut", math.floor(low * count * (1 - cut))) end
+  end
+  if #parts == 0 then return nil end
+  local label = "Stack of " .. count
+  return { text = label .. ": " .. table.concat(texts, " · "), left = label, right = table.concat(parts, " · "),
+    r = LABEL[1], g = LABEL[2], b = LABEL[3] }
+end
+
 --- The tooltip: price lines, then the player's own history, then drop lines, then the source lines. Once the Desktop
 --- App's file is in the game and its prices have been checked, what is missing is said in one muted line; without the
 --- file a tooltip carries no Everloot line it has no value for. Each of the three parts can be switched off on the
@@ -710,6 +821,25 @@ local function addLines(tooltip, itemId)
     table.insert(lines, 1, ah)
     table.insert(lines, 1, vendor)
   end
+  -- What a vendor pays, in every item tooltip (its own switch), unless the price lines or the merchant rows carry it;
+  -- the auction house's compact tooltip stays as short as it is.
+  if not atMerchant and not compactAH and E.TooltipShows("tooltipVendor") then
+    local carried = false
+    for _, line in ipairs(lines) do if line.left == "Vendor" then carried = true end end
+    local sell = not carried and vendorPrice(itemId)
+    if sell and sell > 0 then
+      lines[#lines + 1] = { text = "Vendor pays " .. E.Coins(sell) .. " · per unit", left = "Vendor pays", right = coinIcons(sell),
+        r = LABEL[1], g = LABEL[2], b = LABEL[3] }
+    end
+  end
+  -- Shift over a stack: what the whole stack is worth at a vendor and at this house, the Auctionator habit.
+  local count = stackCount(tooltip, itemId)
+  tooltip.everlootDrawn = { id = itemId, count = count or 0 }
+  local stacked = count and count > 1
+  if stacked and IsShiftKeyDown and IsShiftKeyDown() then
+    local line = stackLine(itemId, count, quoted or priceLines(realm, itemId))
+    if line then lines[#lines + 1] = line end
+  end
   if history then
     for _, line in ipairs(historyLines(E.CurrentRealm(), itemId)) do lines[#lines + 1] = line end
   end
@@ -761,7 +891,8 @@ local function addLines(tooltip, itemId)
   -- One header, only when there is something to show: the crest inline and "Everloot" in fel green, with the realm
   -- the prices are from and the unit of every amount below said once beside it.
   if columns and amounts then
-    tooltip:AddDoubleLine(TOOLTIP_HEADER, headerRight(realm), HEAD[1], HEAD[2], HEAD[3], META[1], META[2], META[3])
+    local unit = headerRight(realm) .. (stacked and quiet(" · Shift for the stack") or "")
+    tooltip:AddDoubleLine(TOOLTIP_HEADER, unit, HEAD[1], HEAD[2], HEAD[3], META[1], META[2], META[3])
   else
     tooltip:AddLine(TOOLTIP_HEADER, HEAD[1], HEAD[2], HEAD[3])
   end
@@ -898,6 +1029,19 @@ E:RegisterModule("prices", function()
       end
     end)
     E.pricesHooked = true
+  end
+  hookCounts(GameTooltip)
+  if not E.TooltipKeysFrame then
+    -- Shift pressed or released over an item tooltip: rebuild it so the stack line comes and goes live.
+    local keys = CreateFrame("Frame")
+    E.TooltipKeysFrame = keys
+    pcall(keys.RegisterEvent, keys, "MODIFIER_STATE_CHANGED")
+    keys:SetScript("OnEvent", function(_, event, key)
+      if event ~= "MODIFIER_STATE_CHANGED" or (key ~= "LSHIFT" and key ~= "RSHIFT") then return end
+      local tip = GameTooltip
+      if type(tip) ~= "table" or not tip.everlootDrawn or not (tip.IsShown and tip:IsShown()) then return end
+      rerun(tip)
+    end)
   end
   return "ready (prices in item tooltips; community prices after the Everloot Desktop App writes them and /reload)"
 end)
