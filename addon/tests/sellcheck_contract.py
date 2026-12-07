@@ -547,6 +547,31 @@ place(goods, 302, 5, 25)
 SEARCH[302] = { full = false }
 goods:UpdatePriceSelection()
 assert(goods.unit == 150)
+-- A search the player made at this house in the last ten minutes that found none of the item (auction_seen.lua keeps
+-- it as a row with zero units) stands in for the house's answer: the market value goes in as soon as the item is
+-- placed, and the note names the search.
+local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
+EverlootDB.seenAuctions = { [realm] = { [house] = { [302] = { 302, 0, 0, 0, 0, now - 120 } } } }
+SEARCH = {}
+place(goods, 302, 5, 25)
+assert(goods.unit == 300, 'a two-minute-old search that found none fills the price: ' .. tostring(goods.unit))
+assert(note.text:find('from your search 2 min ago', 1, true), note.text)
+-- The house then answers with a listing: Blizzard's own match takes the box back.
+answer(goods, 302, { 1000 })
+assert(goods.unit == 1000 and goods.searchPrice == 1000, 'a listing the house answers with replaces the search-based fill: ' .. tostring(goods.unit))
+assert(next(S.priced) == nil, 'and Everloot no longer claims the price')
+-- Too old, or a search that saw units: nothing until the house answers.
+EverlootDB.seenAuctions[realm][house][302] = { 302, 0, 0, 0, 0, now - 900 }
+SEARCH = {}
+place(goods, 302, 5, 25)
+assert(goods.unit == 150, 'a fifteen-minute-old search is not an empty market now: ' .. tostring(goods.unit))
+EverlootDB.seenAuctions[realm][house][302] = { 302, 2, 7, 900, 950, now - 60 }
+SEARCH = {}
+place(goods, 302, 5, 25)
+assert(goods.unit == 150, 'a search that saw units changes nothing: ' .. tostring(goods.unit))
+answer(goods, 302, {})
+assert(goods.unit == 300 and note.text:find('Nothing here is listed now', 1, true), 'the house answer still fills: ' .. tostring(note.text))
+EverlootDB.seenAuctions = nil
 -- Blizzard's own "fill prices" setting off: its default is 0, and Everloot fills nothing either.
 AUTOPOP = false
 SEARCH = {}
