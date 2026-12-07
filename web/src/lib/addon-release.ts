@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.38 awaits an in-game check of its exact archive.
+// Release 0.3.39 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.38",
-  text: "This release adds Target Range, a yard badge by your player frame and a green or red dot by the selected enemy that follows the attacks you actually use, and an Attunements page that tracks each character's Onyxia's Lair and Wailing Caverns steps from its quests and bags. The profession window's profit list opens from an Everloot tab beside the profession tabs and docks in the window's own style, the cooldown tracker has a titled panel with recipe icons and a /everloot tracker command, the Characters tab draws professions as cards, and the vendor helpers from 0.3.37's review ship: a suggested Sell price when nothing is listed, a Vendor these page and a merchant sell button.",
+  version: "0.3.39",
+  text: "This release keeps the Everloot tab at the auction house when Auction scans are off and adds an Everloot button beside the window's close button, so the page opens beside other addons' tabs such as Waylaid; the searches you make in the Buy tab refresh this house's prices for the items you looked at, on this computer only. Blizzard's Sell tab gains posting presets with Fill the Sell form, the Everloot tab a Market table, a capped commodity Buy quote and Sniper alerts from completed scans, Gold shows paid-sale receipts with the mail credit, Characters a private Wealth tab and a card preview to copy, and the profession window's profit list covers every profession you know when none is selected. A Report a problem button on Settings and Home, and /everloot report, open a window with the details to paste at everloot.app/report.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;
