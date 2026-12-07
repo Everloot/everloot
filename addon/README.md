@@ -429,9 +429,11 @@ records and where it goes. A switch that has a `/everloot` command runs that com
 always agree. Changes apply after a reload; the page has a **Reload now** button. A client without the
 game's options API shows the page as a window instead.
 
-Four switches on the Tooltips page choose what item tooltips show: **prices** (community market, your scan,
-vendor), **your history** (your sales and purchases from the gold ledger), **sources** (drops, vendors,
-reagents, zones) and **disenchant estimate** (observed yields and their estimated value). All four are on for a new
+Five switches on the Tooltips page choose what item tooltips show: **prices** (community market, your scan,
+vendor), **vendor price** (what a vendor pays for one unit, in every item tooltip; hold Shift over a stack and
+every price in the tooltip reads for the whole stack, the vendor and the auction prices alike, with the header saying
+"for N"), **your history** (your sales and purchases from the gold ledger), **sources** (drops, vendors,
+reagents, zones) and **disenchant estimate** (observed yields and their estimated value). All five are on for a new
 install, are saved in your SavedVariables, record nothing and apply at once, without a reload.
 
 The disenchant row applies to eligible armor and weapons in Forever's game-file bands, excluding items the files
