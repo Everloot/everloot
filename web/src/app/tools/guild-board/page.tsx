@@ -33,13 +33,25 @@ export default async function GuildBoardPage(
   const searchParams = await props.searchParams;
   const guild = one(searchParams.guild);
   const realm = one(searchParams.realm);
-  const corpus = await uploadStore.loadCorpus();
-  const facts = corpus.unreachable ? null : guildFactsFromRecords(corpus.records);
-  // A guild hidden through the guild hide form keeps its board off this page too (the hide is authoritative).
-  const state = guild.trim() && realm.trim() ? await officerBoardState(guild, realm) : "shown";
-  const answer = state === "hidden" ? HIDDEN_BOARD : state === "unreachable" || !facts ? STORAGE_UNREACHABLE : handleGuildBoard({ guildName: guild, realm }, facts);
-  // No officer upload of any kind yet: every board would read "no agreed" line by line.
-  const pending = facts !== null && Object.values(facts).every((rows) => rows.length === 0);
+  let answer: string;
+  let meta: string;
+  let pending: boolean;
+  if (guild.trim() && realm.trim()) {
+    const corpus = await uploadStore.loadCorpus();
+    const facts = corpus.unreachable ? null : guildFactsFromRecords(corpus.records);
+    // A guild hidden through the guild hide form keeps its board off this page too (the hide is authoritative).
+    const state = await officerBoardState(guild, realm);
+    answer = state === "hidden" ? HIDDEN_BOARD : state === "unreachable" || !facts ? STORAGE_UNREACHABLE : handleGuildBoard({ guildName: guild, realm }, facts);
+    // No officer upload of any kind yet: every board would read "no agreed" line by line.
+    pending = facts !== null && Object.values(facts).every((rows) => rows.length === 0);
+    meta = corpus.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(corpus.dataAsOf);
+  } else {
+    // Without both names the board only needs the snapshot's time: no corpus, no guild facts are read.
+    const mark = await uploadStore.loadCorpusMark();
+    answer = handleGuildBoard({ guildName: guild, realm });
+    pending = false;
+    meta = mark.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(mark.dataAsOf);
+  }
 
   return (
     <Container>
@@ -48,7 +60,7 @@ export default async function GuildBoardPage(
         trail={trailFor("/tools/guild-board")!}
         title={HEADING}
         lede={lede}
-        meta={<span>{corpus.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(corpus.dataAsOf)}</span>}
+        meta={<span>{meta}</span>}
         actions={<Link href="/guilds/olympus" className="btn">Olympus family record</Link>}
       />
 

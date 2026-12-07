@@ -113,6 +113,27 @@ test("idle probe is one strict watermark query with limit one and no corpus rewr
   expect(calls.every(c => c.method === "GET")).toBe(true);
 });
 
+test("the corpus mark reads the snapshot's time from its header alone: no part and no upload is read", async () => {
+  const { fn, calls } = fakeFetch([
+    [`${R2}snapshots/corpus.json`, "GET", () => Response.json({ parts: ["snapshots/corpus/1.json"], generatedAt: "2026-10-04T11:10:00.000Z", lastReceivedAt: capturedAt })],
+    [`${R2}snapshots/corpus/`, "GET", () => Response.json([])],
+  ]);
+  expect(await createUploadStore({ cloud, localDir: "unused", fetch: fn, now }).loadCorpusMark()).toEqual({
+    dataAsOf: "2026-10-04T11:10:00.000Z", unreachable: false,
+  });
+  expect(calls).toHaveLength(1);
+  expect(new URL(calls[0].url).pathname).toBe("/everloot-uploads/snapshots/corpus.json");
+});
+
+test("the corpus mark has no age before the first snapshot, and says unreachable when the read fails", async () => {
+  const missing = fakeFetch([[`${R2}snapshots/corpus.json`, "GET", () => new Response(null, { status: 404 })]]);
+  expect(await createUploadStore({ cloud, localDir: "unused", fetch: missing.fn, now }).loadCorpusMark()).toEqual({ dataAsOf: null, unreachable: false });
+  const invalid = fakeFetch([[`${R2}snapshots/corpus.json`, "GET", () => Response.json({ generatedAt: "not a time" })]]);
+  expect(await createUploadStore({ cloud, localDir: "unused", fetch: invalid.fn, now }).loadCorpusMark()).toEqual({ dataAsOf: null, unreachable: false });
+  const down = createUploadStore({ cloud, localDir: "unused", fetch: (async () => { throw new Error("network down"); }) as typeof fetch, now });
+  expect(await down.loadCorpusMark()).toEqual({ dataAsOf: null, unreachable: true });
+});
+
 test.each([
   ["a rejected fetch", () => { throw new Error("network down"); }],
   ["malformed JSON", () => new Response("{not json", { status: 200 })],
