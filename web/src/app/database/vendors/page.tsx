@@ -5,16 +5,17 @@ import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type Column, s
 import { loadWorldFacts } from "@/lib/rollup-compute";
 import { npcRows, publicVendors } from "@/lib/world-lists";
 import { LINK } from "../entity";
-import { ListNote, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, pageParams, sortRows, Unreadable, type ListQuery, type Search } from "../list-parts";
+import { ListNote, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, sortRows, Unreadable, type ListQuery, type Search } from "../list-parts";
+import { VENDOR_SORT_KEYS } from "@/lib/database-filters";
+import { vendorListHref as href } from "../list-hrefs";
 
 const META = { title: "WoW Forever Vendor Lookup", description: "Look up a WoW: Forever vendor by id. A price is shown only after three installs agree on the item and the price in copper.", path: "/database/vendors" };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["name", "zone", "reaction", "items", "id"] as const;
+const SORTS = VENDOR_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 const DEFAULT_SORT = { key: "id" as Sort, desc: false };
 
-const href = (q: Partial<ListQuery<Sort>>) => listHref("/database/vendors", [["q", q.q], ...pageParams(q)]);
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
   const q = listQuery((await props.searchParams) ?? {}, SORTS);

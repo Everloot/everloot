@@ -5,14 +5,15 @@ import { Container, DataTable, DataTitle, FilterBar, filledColumns, ResultStrip,
 import Link from "@/components/Link";
 import { factionChildren, factionHref, factionInFiles, loadCatalog, type Listed } from "@/lib/completion-lists";
 import { byRank, countBy, facetRows, nameMatches, Respelled,
-  ConfirmedCell, ConfirmationsUnread, listCaption, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged,
-  pageParams, sortRows, Unreadable, type ListQuery, type Search,
+  ConfirmedCell, ConfirmationsUnread, listCaption, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged, sortRows, Unreadable, type ListQuery, type Search,
 } from "../list-parts";
+import { FACTION_SORT_KEYS } from "@/lib/database-filters";
+import { factionListHref as href } from "../list-hrefs";
 
 const META = { title: "WoW Forever Faction List", description: "Reputation factions in WoW: Forever by name, header and ID. From the game files; confirmed once three installs report each the same way.", path: "/database/factions" };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["name", "header", "id"] as const;
+const SORTS = FACTION_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 const DEFAULT_SORT = { key: "id" as Sort, desc: false };
 
@@ -35,9 +36,6 @@ function factionQuery(search: Search): FactionQuery | null {
   return { ...base, ...(header ? { header } : {}) };
 }
 
-const href = (q: Partial<FactionQuery>) => listHref("/database/factions", [
-  ["q", q.q], ["header", q.header], ...pageParams(q),
-]);
 const filters = (q: FactionQuery) => Number(Boolean(q.q)) + Number(Boolean(q.header));
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {

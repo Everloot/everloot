@@ -8,18 +8,17 @@ import { loadItemSetNames } from "@/lib/game-assets";
 import { itemSetClasses, itemSetHref, ITEM_SETS, ITEM_SETS_BUILD, ITEM_SETS_PATH } from "@/lib/item-sets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { CLIENT_LABEL } from "@kb/edges";
-import { byRank, ListNote, listHref, listMetadata, listQuery, NameCell, nameMatches, nextSort, NoMatches, paged, pageParams, Respelled, sortRows, type ListQuery, type Search } from "../list-parts";
+import { byRank, ListNote, listMetadata, listQuery, NameCell, nameMatches, nextSort, NoMatches, paged, Respelled, sortRows, type ListQuery, type Search } from "../list-parts";
+import { ITEM_SET_SORT_KEYS } from "@/lib/database-filters";
+import { itemSetListHref as href } from "../list-hrefs";
 
 const META = { title: "WoW Forever Item Set List", description: "Item sets in WoW: Forever by name and ID, with their pieces and set bonuses. From the game files: found in game files, unconfirmed.", path: ITEM_SETS_PATH };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["name", "pieces", "bonuses", "id"] as const;
+const SORTS = ITEM_SET_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 const DEFAULT_SORT = { key: "id" as Sort, desc: false };
 
-const href = (q: Partial<ListQuery<Sort>>) => listHref(ITEM_SETS_PATH, [
-  ["q", q.q], ...pageParams(q),
-]);
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
   const q = listQuery((await props.searchParams) ?? {}, SORTS);

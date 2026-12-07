@@ -8,7 +8,9 @@ import { compareInstances, instanceHref, instanceRows, instanceTitle, loadInstan
 import { PLACEHOLDER } from "@/lib/item-names";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { LINK } from "../entity";
-import { byRank, listHref, listMetadata, listQuery, nameMatches, nextSort, NoMatches, PER_PAGE, Respelled, sortParam, sortRows, type ListQuery, type Search } from "../list-parts";
+import { byRank, listMetadata, listQuery, nameMatches, nextSort, NoMatches, PER_PAGE, Respelled, sortRows, type ListQuery, type Search } from "../list-parts";
+import { BOSS_SORT_KEYS } from "@/lib/database-filters";
+import { bossListHref as href } from "../list-hrefs";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +20,9 @@ const META = {
   path: BOSSES_PATH,
 };
 
-const SORTS = ["name", "instance", "kills", "id"] as const;
+const SORTS = BOSS_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 
-const href = (q: Partial<ListQuery<Sort>>) => listHref(BOSSES_PATH, [["q", q.q], ["sort", sortParam(q.sort)], ["page", q.page && q.page > 1 ? String(q.page) : undefined]]);
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
   const q = listQuery((await props.searchParams) ?? {}, SORTS);

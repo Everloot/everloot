@@ -24,6 +24,7 @@ TESTS = [
     "view_professions_contract.py", "profession_leveling_contract.py", "cooldowns_contract.py", "native_crafting_contract.py", "crafting_contract.py", "crafting_history_contract.py", "crafting_sources_contract.py", "crafting_integration_contract.py", "event_isolation_contract.py", "repeat_events_contract.py",
     "instances_contract.py", "instance_loot_contract.py", "commands_contract.py", "retired_kinds_contract.py", "where_contract.py", "tooltip_history_contract.py", "shopping_contract.py",
     "sellcheck_contract.py", "flight_contract.py", "wealth_contract.py", "target_range_contract.py", "report_contract.py",
+    "tooltip_stack_contract.py",
     "controls_contract.py",
 ]
 # Run by the workflows' own step; scripts/test_alpha_release.py checks that step names them.

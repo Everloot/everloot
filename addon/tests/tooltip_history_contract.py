@@ -70,6 +70,8 @@ local E, L = Everloot, Everloot.Ledger
 assert(E.Ledger and E.Ledger.ItemHistory and E.Ledger.WINDOW_DAYS == 90)
 E:InitModules()
 assert(#tooltipCalls == 1, 'the tooltip is hooked once')
+-- The vendor line in every tooltip has its own contract (tooltip_stack_contract.py); this one reads the history alone.
+EverlootDB.tooltipVendor = false
 local me = E.CharacterKey()
 assert(me, 'this character has a key')
 

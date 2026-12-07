@@ -8,7 +8,9 @@ import { loadWorldFacts } from "@/lib/rollup-compute";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { hasConfirmed, publicZones, zoneContents, zoneHref, type ZoneContents, type ZoneSummary } from "@/lib/zones";
-import { byRank, nameMatches, Respelled, ListNote, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, pageParams, plural, sortRows, type ListQuery, type Search } from "../list-parts";
+import { byRank, nameMatches, Respelled, ListNote, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, plural, sortRows, type ListQuery, type Search } from "../list-parts";
+import { ZONE_SORT_KEYS } from "@/lib/database-filters";
+import { zoneListHref as href } from "../list-hrefs";
 
 export const dynamic = "force-dynamic";
 
@@ -18,12 +20,11 @@ const META = {
   path: "/database/zones",
 };
 
-const SORTS = ["name", "continent", "npcs", "vendors", "quests", "instances"] as const;
+const SORTS = ZONE_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 // By continent, each one's zones A to Z, as the list has always read.
 const DEFAULT_SORT = { key: "continent" as Sort, desc: false };
 
-const href = (q: Partial<ListQuery<Sort>>) => listHref(META.path, [["q", q.q], ...pageParams(q)]);
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
   const q = listQuery((await props.searchParams) ?? {}, SORTS);

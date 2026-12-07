@@ -7,10 +7,11 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.38 Alpha. Target Range shows a yard badge and a green or red dot by the selected enemy, an
-Attunements page tracks Onyxia's Lair and Wailing Caverns, the profession window's profit list docks in the
-window's own style, and the cooldown tracker has a titled panel. Live WoW: Forever verification of the exact
-release archive is pending.
+**Status:** 0.3.39 Alpha. The auction house tab stays with scans off and an Everloot button sits beside the
+window's close button, your searches refresh this house's prices, the Sell tab has posting presets, the Everloot
+tab a Market table and scan alerts, Gold shows paid-sale receipts, Characters a Wealth tab and a card preview, and
+a Report a problem button sends us what we need. Live WoW: Forever verification of the exact release archive is
+pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
@@ -431,9 +432,11 @@ records and where it goes. A switch that has a `/everloot` command runs that com
 always agree. Changes apply after a reload; the page has a **Reload now** button. A client without the
 game's options API shows the page as a window instead.
 
-Four switches on the Tooltips page choose what item tooltips show: **prices** (community market, your scan,
-vendor), **your history** (your sales and purchases from the gold ledger), **sources** (drops, vendors,
-reagents, zones) and **disenchant estimate** (observed yields and their estimated value). All four are on for a new
+Five switches on the Tooltips page choose what item tooltips show: **prices** (community market, your scan,
+vendor), **vendor price** (what a vendor pays for one unit, in every item tooltip; hold Shift over a stack and
+every price in the tooltip reads for the whole stack, the vendor and the auction prices alike, with the header saying
+"for N"), **your history** (your sales and purchases from the gold ledger), **sources** (drops, vendors,
+reagents, zones) and **disenchant estimate** (observed yields and their estimated value). All five are on for a new
 install, are saved in your SavedVariables, record nothing and apply at once, without a reload.
 
 The disenchant row applies to eligible armor and weapons in Forever's game-file bands, excluding items the files

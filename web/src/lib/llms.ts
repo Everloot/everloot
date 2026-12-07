@@ -9,6 +9,7 @@ import { NON_AFFILIATION, OPERATOR_LINE } from "@/lib/jsonld";
 import { ANON_PAGE, ANON_PER_HOUR, guardOn } from "@/lib/data-guard";
 import { CREDIT_LINE } from "@everloot/protocol";
 import { SITE_URL } from "@/lib/seo";
+import { CURSEFORGE_ADDON_URL } from "@/lib/source";
 import { TALENT_CLASSES } from "@/lib/talents/catalogs";
 import { RANKINGS, rankingPath } from "@/lib/rankings";
 import { DATABASE_HUBS, type DatabaseHub } from "@/lib/database-hubs";
@@ -36,7 +37,8 @@ const PAGES: { title: string; path: string; text: string }[] = [
   { title: "World map", path: "/map", text: "Zones, dungeon and raid entrances, flight masters and flight paths read from the game files (found in game files, unconfirmed), and NPCs players saw." },
   { title: "Addons", path: "/addons", text: "Addons and tools made for WoW: Forever, ranked by GitHub stars, as a leaderboard or cards." },
   { title: "Upload addon data", path: "/upload", text: "Download the Everloot addon (AGPL-3.0) and upload what it collected, with a preview and explicit sharing choices." },
-  { title: "Addon and Desktop App downloads", path: "/addon", text: "The Everloot addon and the optional Desktop App for Windows, macOS and Linux, with versions, file sizes and SHA-256 checksums." },
+  { title: "Addon and Desktop App downloads", path: "/addon", text: `The free Everloot addon tracks gold across characters and shows auction prices in WoW: Forever. This page lists downloads and checksums for the addon and optional Desktop App. See the [official CurseForge listing](${CURSEFORGE_ADDON_URL}) for the addon.` },
+  { title: "Install the Everloot addon", path: "/docs/guides/addon", text: "Install Everloot in WoW: Forever, check the installed version and find the addon commands." },
   { title: "Lore archive", path: "/lore", text: "Warcraft Wiki pages as of 13 November 2023, CC BY-SA 4.0. Lore and history, not WoW: Forever data." },
   { title: "Docs", path: "/docs", text: "Guides for players, and the API reference, MCP server, tooltips and cookbook for developers." },
   { title: "How we count", path: "/methodology", text: "How addon uploads become facts: three installs must agree, unrecorded is not zero, and what is never published." },

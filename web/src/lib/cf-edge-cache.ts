@@ -14,6 +14,8 @@
  */
 import PROTECTED_PATHS from "../data/protected-paths.json";
 import AD_FREE_PATHS from "../data/ad-free-paths.json";
+import { ITEM_LIST_PATH, databaseKeyQuery } from "./database-cache-key";
+export { ITEM_DETAIL_PARAMS, ITEM_LIST_PARAMS } from "./database-cache-key";
 
 export const ORIGINAL_CACHE_CONTROL = "x-everloot-browser-cache-control";
 
@@ -124,41 +126,9 @@ export function edgeCacheable(req: Request): boolean {
   if (url.pathname.startsWith("/tools/professions/") && url.searchParams.has("character")) return false;
   // A name search on an item list is one-off text: caching it only fills the cache with keys nobody repeats.
   if (ITEM_LIST_PATH.test(url.pathname) && url.searchParams.getAll("q").some((v) => v.trim() !== "")) return false;
+  // A query the page would answer 404 must not share a key with the 200 page it is not, and is never stored.
+  if (databaseKeyQuery(url.pathname, url.searchParams) === "invalid") return false;
   return true;
-}
-
-/**
- * The query parameters the item lists read: categoryQuery in src/lib/items.ts and the class context
- * (class, level, role) in src/lib/class-context.ts. cf-edge-cache.test.ts checks every parameter the pages' own
- * links write survives the key. (`q` is listed for completeness; a non-empty q is never cached.)
- */
-export const ITEM_LIST_PARAMS: ReadonlySet<string> = new Set([
-  "q", "slot", "quality", "src", "skill", "crafted", "reagent", "set", "seen", "ilvl", "req", "bind", "dev", "unnamed", "sort", "page",
-  "class", "level", "role",
-]);
-const ITEM_LIST_PATH = /^\/database\/items(?:\/[a-z][a-z0-9-]*(?:\/[^/]+)?)?\/?$/;
-
-/**
- * One item's own page (app/database/items/[id]): the numeric detail route, not a class or subclass list. It reads only
- * `drops`, the loot-table page (lootPage in app/database/loot-tables.tsx); every other parameter is ignored. A scraper
- * appending a unique tag (`?x=…`, `?cachebust=…`) to thousands of item URLs therefore gets the key it would have
- * without it instead of minting a fresh miss and a fresh 320–470 ms render.
- */
-export const ITEM_DETAIL_PARAMS: ReadonlySet<string> = new Set(["drops"]);
-const ITEM_DETAIL_PATH = /^\/database\/items\/[1-9]\d*\/?$/;
-
-/**
- * The detail key's one parameter. `lootPage` reads a single `drops` value of `all` or a page number, and an array
- * (a repeated name) or any other spelling shows page 1, exactly like no `drops` at all. Page 1's own link carries no
- * `drops`, so `drops=1` is dropped too. Those spellings share page 1's key instead of minting entries for URLs that
- * render the same HTML.
- */
-function itemDetailKeyParams(params: URLSearchParams): [string, string][] {
-  const drops = params.getAll("drops");
-  if (drops.length !== 1) return [];
-  const raw = drops[0];
-  if (raw === "all") return [["drops", "all"]];
-  return /^[1-9]\d{0,3}$/.test(raw) && Number(raw) > 1 ? [["drops", String(Number(raw))]] : [];
 }
 
 /**
@@ -263,7 +233,8 @@ const CASELESS_Q: ReadonlySet<string> = new Set(["/api/suggest", "/search", "/se
  * The cache key: the URL plus the route's content version, so a deploy only starts an empty cache for the pages
  * whose content changed. Parameters the page never reads (tracking tags, cache busters bots add, this cache's own
  * markers) are dropped and the rest ordered by name on every route, so they cannot mint an unbounded number of
- * misses; the item lists, item detail pages and the Auction House pages keep only the parameters they read, and the
+ * misses; the /database pages keep only the parameters and values they read (a query the page would answer 404 is
+ * never stored), the Auction House pages keep only the parameters they read, and the
  * corpus feed keeps only `kinds`/`offset`/`limit`, canonicalised as its route reads them. Meaningful values stay,
  * and different ones are different keys. The market prices answer does not change with the order of `items` or the
  * case of `house`, so those two are normalised. The values of one repeated name keep the order they came in: a page
@@ -271,15 +242,15 @@ const CASELESS_Q: ReadonlySet<string> = new Set(["/api/suggest", "/search", "/se
  */
 export function edgeCacheKey(req: Request, version: string): Request {
   const url = new URL(req.url);
+  const db = databaseKeyQuery(url.pathname, url.searchParams);
   const kept = url.pathname === CORPUS_PATH
     ? corpusKeyParams(url.searchParams)
-    : ITEM_DETAIL_PATH.test(url.pathname)
-      ? itemDetailKeyParams(url.searchParams)
-      : ITEM_LIST_PATH.test(url.pathname)
-        ? [...url.searchParams].filter(([k]) => ITEM_LIST_PARAMS.has(k))
-        : AUCTION_PATH.test(url.pathname)
-          ? [...url.searchParams].filter(([k]) => auctionKeyParams(url.pathname).has(k))
-          : [...url.searchParams].filter(([k]) => !isTracking(k));
+    : db !== null
+      // An invalid query is not stored; the uncacheable raw key is only used if a caller asked for one.
+      ? (db === "invalid" ? [...url.searchParams].filter(([k]) => !isTracking(k)) : db)
+      : AUCTION_PATH.test(url.pathname)
+        ? [...url.searchParams].filter(([k]) => auctionKeyParams(url.pathname).has(k))
+        : [...url.searchParams].filter(([k]) => !isTracking(k));
   // Array.prototype.sort is stable: equal names stay in request order.
   kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   // Search and the suggest boxes answer `Thunder` and `thunder ` alike (they match in lower case), so they share a key.
@@ -366,6 +337,21 @@ export interface EdgeCacheContext {
   waitUntil(promise: Promise<unknown>): void;
 }
 
+
+/**
+ * The request a /database page should render: the original URL with its query rewritten to the canonical pairs,
+ * so a scraper's junk parameter or an unknown filter value is never written into the cached HTML (a "No such
+ * quality" note, a link echoing the junk). A path outside /database, or a query the page would answer 404, is left
+ * as it is (those are not stored).
+ */
+export function canonicalDatabaseRequest(req: Request): Request {
+  const url = new URL(req.url);
+  const db = databaseKeyQuery(url.pathname, url.searchParams);
+  if (db === null || db === "invalid") return req;
+  url.search = new URLSearchParams(db).toString();
+  return url.href === req.url ? req : new Request(url, req);
+}
+
 /**
  * Answer a request from the shared cache, or render and store it. This is the whole lookup path, kept here so a
  * test runs the same entry logic against a deterministic store: the request is refused before any lookup when it
@@ -387,6 +373,8 @@ export async function cachedResponse(
   // credentials even on hover-card routes: withoutCredentials only opts GET into that exception.
   if (!edgeCacheable(get) || !versionsComplete(versions)) return handler(request);
   request = get;
+  // Rewrite a /database URL to the query the page actually reads, so stored HTML never echoes a scraper's junk.
+  request = canonicalDatabaseRequest(request);
   const key = edgeCacheKey(request, cacheVersionFor(new URL(request.url).pathname, versions));
   const hit = await store.match(key);
   if (hit) {
