@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: every command has a button: the Settings' Actions page holds buttons for setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks, and its Commands page lists each command beside the control that does the same; a check fails when a new command has none.
 - Addon: the Market table, Sniper scan alerts, paid-sale receipts and the character card say what they are for, name their buttons by what they do and explain what they cannot know.
 - Addon: the posting presets window says what it is for, sits beside the Sell form, takes the price as coins, names an unnamed preset from its values, and its button reads Fill the Sell form.
 - Addon: Sniper alerts when a completed Auction House scan finds a new match for a price cap on your active shopping list. Previously matched prices stay visible with the scan time for one hour.
