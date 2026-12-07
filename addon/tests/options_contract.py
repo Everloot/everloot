@@ -2,8 +2,8 @@
 
 The settings page: registered with the Settings API when the client has it, else the older interface
 options, else shown as a window by /everloot options. With sub-pages, Everloot is an overview and the switches
-sit on five pages under it (General, Tooltips, Auction House, Helpers, Data Sharing), each switch
-on exactly one; a sub-page the game refuses sends /everloot options to the one page with every switch. The
+sit on seven pages under it (General, Tooltips, Auction House, Helpers, Data Sharing, then Actions with a button for
+each command that has no switch and Commands listing every command beside its control), each switch on exactly one; a sub-page the game refuses sends /everloot options to the one page with every switch. The
 Ask box is not on the settings page (/ask still works). One switch per module and the first-visit introduction; a switch
 with a /everloot command runs it (so off deletes rows exactly as in chat), the others set the toggle; the
 boxes show the saved state; Reload now reloads. Every switch stays reachable in a scrolling list above the
@@ -213,7 +213,7 @@ cooldowns.scripts.OnClick(cooldowns)
 assert(not cooldowns.checked and not nativeCooldowns, 'a rejected write restores the real value')
 """)
 
-# --- With sub-pages: an overview, and five pages that hold every switch once ---
+# --- With sub-pages: an overview, five pages that hold every switch once, then Actions and Commands ---
 SPLIT = SETTINGS + """
 subs = {}
 refuse = nil
@@ -229,13 +229,13 @@ for window in (False, True):
     lua.execute("""
 local O = Everloot.Options
 assert(O.how == 'settings' and #registered == 1 and registered[1].frame == O.page, 'Everloot is still the AddOns category')
-assert(#subs == 5, 'five pages under it')
+assert(#subs == 7, 'seven pages under it')
 local names = {}
 for i, c in ipairs(subs) do
   names[i] = c.name
   assert(c.parent == registered[1], 'each page sits under Everloot')
 end
-assert(table.concat(names, '|') == 'General|Tooltips|Auction House|Helpers|Data Sharing', table.concat(names, '|'))
+assert(table.concat(names, '|') == 'General|Tooltips|Auction House|Helpers|Data Sharing|Actions|Commands', table.concat(names, '|'))
 -- The overview: no switches, what the file holds, where the switches went, Reload now.
 assert(#O.page.boxes == 0 and #O.page.added == #O.AddedRows(), 'the overview holds no switches, only what you have added')
 assert(string.find(O.page.intro.text, 'General, Tooltips, Auction House, Helpers and Data Sharing', 1, true), 'the overview says where the switches are')
@@ -251,7 +251,13 @@ for i, c in ipairs(subs) do
   assert(page == O.groupPages[O.GROUPS[i].key] and page.name == O.GROUPS[i].name)
   assert(page.intro.text == O.GROUPS[i].intro and page.title.text ~= nil)
   assert(rawget(page, 'added') == false, 'what you have added stays on the overview')
-  assert(#page.boxes >= 2 and #page.boxes <= 12, O.GROUPS[i].name .. ' has ' .. #page.boxes .. ' switches')
+  if O.GROUPS[i].key == 'actions' then
+    assert(#page.boxes == 0 and #page.actions == #O.ACTIONS, 'Actions holds the command buttons and no switches')
+  elseif O.GROUPS[i].key == 'commands' then
+    assert(#page.boxes == 0 and #page.commandLines == #O.CONTROLS, 'Commands lists every command beside its control')
+  else
+    assert(#page.boxes >= 2 and #page.boxes <= 12, O.GROUPS[i].name .. ' has ' .. #page.boxes .. ' switches')
+  end
   local last = 0
   for _, box in ipairs(page.boxes) do
     assert(box.row.group == O.GROUPS[i].key, box.row.key .. ' is on its own page')
@@ -302,7 +308,7 @@ assert(opened == 42, '/everloot options opens Everloot, the overview')
 lua = fresh(SPLIT.replace("refuse = nil", "refuse = 'Auction House'"))
 lua.execute("""
 local O = Everloot.Options
-assert(O.splitFailed and #subs == 4 and O.groupPages.auction == nil, 'the refused page is not listed')
+assert(O.splitFailed and #subs == 6 and O.groupPages.auction == nil, 'the refused page is not listed')
 SlashCmdList.EVERLOOT('options')
 assert(opened == nil, 'not sent to a list that lacks switches')
 assert(O.whole and O.whole.shown and #O.whole.boxes == #O.ROWS and O.close, 'a window with every switch')
@@ -387,7 +393,7 @@ local O = Everloot.Options
 assert(O.how == 'interface' and added[1] == O.page and O.page.name == 'Everloot')
 SlashCmdList.EVERLOOT('options')
 assert(openCalls == 2, 'the older frame is asked twice, as it needs on a first open')
-assert(#added == 6 and #O.page.boxes == 0, 'older Options has an overview and five child pages')
+assert(#added == 8 and #O.page.boxes == 0, 'older Options has an overview and seven child pages')
 local seen = {}
 for i, group in ipairs(O.GROUPS) do
   local page = added[i + 1]

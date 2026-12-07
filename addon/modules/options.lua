@@ -115,9 +115,102 @@ O.GROUPS = {
     intro = "Optional helpers at merchants and the mailbox." },
   { key = "data", name = "Data Sharing",
     intro = "Recording and sharing controls. Each setting explains what is recorded, what stays local and how it can be sent." },
+  { key = "actions", name = "Actions",
+    intro = "Buttons for the commands that had none: each runs exactly what its /everloot command runs." },
+  { key = "commands", name = "Commands",
+    intro = "Every command has a button. This list says where it is." },
 }
 O.INTRO = "What the addon records. Everything stays in your saved file until the Everloot Desktop App or the upload page sends it, as each line says."
-O.OVERVIEW = "The switches are on the pages under Everloot in this list: General, Tooltips, Auction House, Helpers and Data Sharing."
+O.OVERVIEW = "The switches are on the pages under Everloot in this list: General, Tooltips, Auction House, Helpers and Data Sharing. "
+  .. "Actions holds a button for each command that has no switch, and Commands lists every command beside the control that does the same."
+
+-- Buttons for the commands that had no visible control. Each runs exactly what its command runs; a row with `input`
+-- hands the box's text to the command as its argument. `action` is the command word, for Everloot.Controls below.
+O.ACTIONS = {
+  { action = "setup", button = "Run setup again", label = "Setup questions",
+    text = "Asks again which features to use: Everything, Collect data only or Choose myself. The same as /everloot setup.",
+    run = function() O.AskSetup(true) end },
+  { action = "status", button = "Print status", label = "Status in chat",
+    text = "Prints the version, each module and how many rows the saved file holds. The same as /everloot status.",
+    run = function() print(E:Status()) end },
+  { action = "version", button = "Print version", label = "Version in chat",
+    text = "Prints the addon version to quote in a report. The same as /everloot version.",
+    run = function() print("Everloot " .. E.VERSION) end },
+  { action = "where", button = "Where is it", label = "Where an item or NPC was seen", input = "Item link, item id or NPC name",
+    text = "Lists drops, vendors and NPC locations from your own saved sightings. The same as /everloot where.",
+    run = function(value) E.WhereCommand(value or "") end },
+  { action = "bagcheck", button = "Check bags", label = "Bag check",
+    text = "Copies item ids and quantities for everloot.app/tools/bags/value; needs Local inventory snapshots. The same as /everloot bagcheck.",
+    run = function() if E.Inventory then E.Inventory.OpenBagCheck("bags") else print("Everloot: bag check is not available in this client.") end end },
+  { action = "bagcheck", button = "Check bank", label = "Bank check",
+    text = "The same for the bank, with the bank open. The same as /everloot bagcheck bank.",
+    run = function() if E.Inventory then E.Inventory.OpenBagCheck("bank") else print("Everloot: bag check is not available in this client.") end end },
+  { action = "disenchant", button = "Open review", label = "Disenchant Review",
+    text = "Opens the Disenchant Review window for the items in your bags. The same as /everloot disenchant.",
+    run = function() if E.DisenchantReview then E.DisenchantReview.Open() else print("Everloot: Disenchant Review is not available in this client.") end end },
+  { action = "link", button = "Link", label = "Link this character to your everloot.app account", input = "Code from the site, or clear",
+    text = "Enter the code the site shows; empty counts the links, clear removes them. The same as /everloot link.",
+    run = function(value) if E.Link then E.Link.Command(value or "") else print("Everloot: linking is not available in this client.") end end },
+  { action = "ask", button = "Ask", label = "Ask Everloot", input = "Your question",
+    text = "Leaves a question for the Everloot Desktop App to answer. The same as /ask.",
+    run = function(value) if E.Ask then E:Ask(value or "") else print("Everloot: /ask is not available in this client.") end end },
+  { action = "selftest", button = "Run self-test", label = "Talent self-test",
+    text = "Checks the talent calls the addon relies on and prints PASS, FAIL, SKIP and INFO lines. The same as /everloot selftest.",
+    run = function() if E.SelfTest then E.SelfTest() else print("Everloot: the self-test is not available in this client.") end end },
+  { action = "talents", button = "Print talents", label = "Talent build in chat",
+    text = "Prints your talent build per spec group, with a share code. The same as /everloot talents.",
+    run = function() if E.PrintTalents then E.PrintTalents() else print("Everloot: the talent read is not available in this client.") end end },
+}
+
+-- Every /everloot command and the visible control that does the same thing: the page it is on and the control's
+-- name. `switch` means a settings row above with that command; `action` a button in O.ACTIONS; `module` and
+-- `match` the file and the text of a control built elsewhere, which scripts/check_controls.py reads to prove it
+-- exists. The Commands page prints this list. A command without a line here fails that check.
+O.CONTROLS = {
+  { command = "window", page = "Minimap", control = "the Everloot button, left-click", module = "minimap.lua", match = "E.Window.Toggle" },
+  { command = "options", page = "Minimap", control = "the Everloot button, right-click; also the window's Settings tab", module = "minimap.lua", match = "E.Options.Open" },
+  { command = "settings", page = "Minimap", control = "the Everloot button, right-click (another spelling of /everloot options)", module = "minimap.lua", match = "E.Options.Open" },
+  { command = "config", page = "Minimap", control = "the Everloot button, right-click (another spelling of /everloot options)", module = "minimap.lua", match = "E.Options.Open" },
+  { command = "setup", page = "Settings, Actions", control = "Run setup again", action = true },
+  { command = "status", page = "Settings, Actions", control = "Print status", action = true },
+  { command = "version", page = "Settings, Actions", control = "Print version", action = true },
+  { command = "where", page = "Settings, Actions", control = "the Where is it box", action = true },
+  { command = "bagcheck", page = "Settings, Actions", control = "Check bags and Check bank", action = true },
+  { command = "disenchant", page = "Settings, Actions", control = "Open review", action = true },
+  { command = "link", page = "Settings, Actions", control = "the Link box", action = true },
+  { command = "ask", page = "Settings, Actions", control = "the Ask box", action = true },
+  { command = "selftest", page = "Settings, Actions", control = "Run self-test", action = true },
+  { command = "talents", page = "Settings, Actions", control = "Print talents", action = true },
+  { command = "report", page = "Settings and the window's Home tab", control = "the Report a problem button", module = "options.lua", match = "Report a problem" },
+  { command = "scan", page = "Auction house, Everloot tab", control = "the Scan prices button", module = "auctiontab.lua", match = "Scan prices" },
+  { command = "price", page = "Auction house, Everloot tab", control = "the Look up a price box and Search", module = "auctiontab.lua", match = "Look up a price" },
+  { command = "deals", page = "Auction house, Everloot tab", control = "the Deals page (the switch Deals shows or hides it)", module = "auctiontab.lua", match = "OpenDeals" },
+  { command = "gph", page = "Window, Home tab and Gold, Session", control = "the Start, Pause, Resume and Stop buttons", module = "window.lua", match = "gphButton" },
+  { command = "tracker", page = "Window, Professions tab", control = "the Cooldown tracker line's Show tracker button", module = "view_professions.lua", match = "trackerButton" },
+  { command = "planner", page = "Planner window (the minimap button while the window is off)", control = "the Talents and Raid tabs", module = "planner.lua", match = "Talents" },
+  { command = "plan", page = "Planner window, Talents tab", control = "the Website code or link box, Import and Clear plan", module = "planner.lua", match = "WEBSITE CODE OR LINK" },
+  { command = "raid", page = "Planner window, Raid tab", control = "the Website code or link box, Import and Copy plan link", module = "planner.lua", match = "Copy plan link" },
+  { command = "auctions", page = "Settings, Auction House", control = "the switch Auction scans", switch = true },
+  { command = "scanprompt", page = "Settings, Auction House", control = "the switch First-visit auction introduction", switch = true },
+  { command = "flight", page = "Settings, General", control = "the switch Flight path bar", switch = true },
+  { command = "buttons", page = "Settings, General", control = "the switch Addon buttons in the Everloot button", switch = true },
+  { command = "range", page = "Settings, General", control = "the switch Target Range and the choice Range dot on the nameplate", switch = true },
+  { command = "vendor", page = "Settings, Helpers", control = "the switch Sell greys and repair at merchants", switch = true },
+  { command = "mail", page = "Settings, Helpers", control = "the switch Collect all at the mailbox", switch = true },
+  { command = "census", page = "Settings, Data Sharing", control = "the switch Census", switch = true },
+  { command = "completion", page = "Settings, Data Sharing", control = "the switch Completion tracker", switch = true },
+  { command = "addons", page = "Settings, Data Sharing", control = "the switch Installed addon list", switch = true },
+  { command = "players", page = "Settings, Data Sharing", control = "the switch Player pages", switch = true },
+  { command = "pulls", page = "Settings, Data Sharing", control = "the switch Boss pulls (development builds only)", switch = true },
+}
+E.Controls = {}
+for _, c in ipairs(O.CONTROLS) do E.Controls[c.command] = c end
+
+--- One line of the Commands page: the command, where its control is and what it is called.
+function O.CommandLine(c)
+  local spelled = c.command == "ask" and "/ask or /everloot ask" or ("/everloot " .. c.command)
+  return spelled .. "  -  " .. c.page .. ": " .. c.control
+end
 
 --- The rows of one page, in O.ROWS order.
 function O.RowsOf(group)
@@ -436,7 +529,7 @@ local PAD = 8 -- inside the list of switches
 
 --- One settings page: a heading, its introduction, its switches (and, with `added`, what the file holds) in a
 --- scrolling list, and Reload now in the footer.
-local function build(frameName, name, introText, rows, added, branded)
+local function build(frameName, name, introText, rows, added, branded, actions, commands)
   -- A frame that can take a backdrop, for when the page is shown as a window of its own.
   local made, page = pcall(CreateFrame, "Frame", frameName, nil, "BackdropTemplate")
   if not made or not page then page = CreateFrame("Frame", frameName) end
@@ -508,6 +601,51 @@ local function build(frameName, name, introText, rows, added, branded)
       page.tooltipPreview:SetJustifyV("TOP")
     end
   end
+  -- The command buttons (O.ACTIONS): a button, its name and what it does; a row with an input gets a box under it.
+  page.actions = {}
+  for _, row in ipairs(actions or {}) do
+    local b = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    b:SetSize(120, 22)
+    b.row = row
+    b:SetText(row.button)
+    local label = pageWords(b, "GameFontHighlight", 13, "text")
+    label:SetPoint("TOPLEFT", b, "TOPRIGHT", 8, -4)
+    label:SetText(row.label)
+    local text = pageWords(b, "GameFontHighlight", 12, "muted")
+    text:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -2)
+    text:SetText(row.text)
+    b.label, b.description = label, text
+    -- False, not nil: a frame's methods would answer for a missing field.
+    b.input, b.inputHint = false, false
+    if row.input then
+      local made, box = pcall(CreateFrame, "EditBox", nil, content, "InputBoxTemplate")
+      if not made or not box then box = CreateFrame("EditBox", nil, content) end
+      box:SetSize(220, 22)
+      box:SetAutoFocus(false)
+      box:SetMaxLetters(500)
+      box:SetScript("OnEnterPressed", function(self) row.run(self:GetText() or ""); self:ClearFocus() end)
+      box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+      b.input = box
+      b.inputHint = pageWords(content, "GameFontDisable", 12, "muted")
+      b.inputHint:SetText(row.input)
+    end
+    b:SetScript("OnClick", function(self) row.run(self.input and (self.input:GetText() or "") or nil) end)
+    page.actions[#page.actions + 1] = b
+  end
+  -- The Commands list: every command beside the control that does the same thing (O.CONTROLS).
+  page.commandLines = false
+  if commands then
+    page.commandsHeading = pageWords(content, "GameFontNormal", 13, "text")
+    page.commandsHeading:SetText("Commands and their controls")
+    page.commandsIntro = pageWords(content, "GameFontHighlight", 12, "muted")
+    page.commandsIntro:SetText("Every command has a button. Each line says where it is and what it is called.")
+    page.commandLines = {}
+    for _, c in ipairs(O.CONTROLS) do
+      local line = pageWords(content, "GameFontHighlight", 12, "text")
+      line:SetText(O.CommandLine(c))
+      page.commandLines[#page.commandLines + 1] = line
+    end
+  end
   -- False, not nil, on the pages without it: a frame's methods would answer for a missing field.
   page.addedHeading, page.added = false, false
   if added then
@@ -530,6 +668,30 @@ local function build(frameName, name, introText, rows, added, branded)
         preview:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
         preview:SetWidth(math.max(1, width - 2 * PAD))
         y = y + preview:GetStringHeight() + 16
+      end
+    end
+    for _, b in ipairs(page.actions) do
+      b:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+      b.label:SetWidth(math.max(1, width - 2 * PAD - 128))
+      b.description:SetWidth(math.max(1, width - 2 * PAD - 128))
+      y = y + math.max(26, 4 + b.label:GetStringHeight() + 2 + b.description:GetStringHeight()) + 8
+      if b.input then
+        b.input:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + 8, -y)
+        b.inputHint:SetPoint("LEFT", b.input, "RIGHT", 8, 0)
+        b.inputHint:SetWidth(math.max(1, width - 2 * PAD - 236))
+        y = y + 30
+      end
+    end
+    if page.commandLines then
+      page.commandsHeading:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+      y = y + 20
+      page.commandsIntro:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+      page.commandsIntro:SetWidth(math.max(1, width - 2 * PAD))
+      y = y + page.commandsIntro:GetStringHeight() + 8
+      for _, line in ipairs(page.commandLines) do
+        line:SetWidth(math.max(1, width - 2 * PAD))
+        line:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+        y = y + math.max(16, line:GetStringHeight()) + 2
       end
     end
     if page.addedHeading then
@@ -574,13 +736,19 @@ end
 --- (/everloot options then shows it as a window). Returns how it was registered.
 --- The one page with every switch: clients without categories and the standalone fallback.
 local function single()
-  return build("EverlootOptionsPage", "Everloot", O.INTRO, O.ROWS, true)
+  return build("EverlootOptionsPage", "Everloot", O.INTRO, O.ROWS, true, false, O.ACTIONS, true)
+end
+
+--- One group's page: its switches, or, for Actions and Commands, the command buttons and the command list.
+local function groupPage(group)
+  return build("EverlootOptionsPage_" .. group.key, group.name, group.intro, O.RowsOf(group.key), false, false,
+    group.key == "actions" and O.ACTIONS or nil, group.key == "commands")
 end
 
 --- A separate instance uses the same rows and command handlers without moving the game's settings panels.
 function O.BuildWindow(parent)
   O.Register()
-  local page = build(nil, "Everloot", O.INTRO, O.ROWS, true, true)
+  local page = build(nil, "Everloot", O.INTRO, O.ROWS, true, true, O.ACTIONS, true)
   page:SetParent(parent)
   page:SetAllPoints(parent)
   O.pages[#O.pages + 1] = page
@@ -607,7 +775,7 @@ function O.Register()
       if split then
         O.groupPages = {}
         for _, group in ipairs(O.GROUPS) do
-          local sub = build("EverlootOptionsPage_" .. group.key, group.name, group.intro, O.RowsOf(group.key), false)
+          local sub = groupPage(group)
           local made, subcategory = pcall(Settings.RegisterCanvasLayoutSubcategory, category, sub, group.name)
           if made and subcategory then
             O.pages[#O.pages + 1] = sub
@@ -627,7 +795,7 @@ function O.Register()
     if pcall(InterfaceOptions_AddCategory, page) then
       O.page, O.pages, O.groupPages, O.how = page, { page }, {}, "interface"
       for _, group in ipairs(O.GROUPS) do
-        local sub = build("EverlootOptionsPage_" .. group.key, group.name, group.intro, O.RowsOf(group.key), false)
+        local sub = groupPage(group)
         sub.parent = "Everloot"
         if pcall(InterfaceOptions_AddCategory, sub) then
           O.pages[#O.pages + 1] = sub

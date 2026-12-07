@@ -25,6 +25,7 @@ TESTS = [
     "instances_contract.py", "instance_loot_contract.py", "commands_contract.py", "retired_kinds_contract.py", "where_contract.py", "tooltip_history_contract.py", "shopping_contract.py",
     "sellcheck_contract.py", "flight_contract.py", "wealth_contract.py", "target_range_contract.py", "report_contract.py",
     "tooltip_stack_contract.py",
+    "controls_contract.py",
 ]
 # Run by the workflows' own step; scripts/test_alpha_release.py checks that step names them.
 PLANNER = ["raid_plan_contract.py", "planner_contract.py"]
