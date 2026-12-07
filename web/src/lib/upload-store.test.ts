@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { cloudConfig, createUploadStore, type CloudConfig } from "./upload-store.js";
+import { cloudConfig, createUploadStore, SNAPSHOT_LAST_IDS_MAX, type CloudConfig } from "./upload-store.js";
 
 const cloud: CloudConfig = {
   r2AccountId: "acct",
@@ -132,6 +132,19 @@ test("the corpus mark has no age before the first snapshot, and says unreachable
   expect(await createUploadStore({ cloud, localDir: "unused", fetch: invalid.fn, now }).loadCorpusMark()).toEqual({ dataAsOf: null, unreachable: false });
   const down = createUploadStore({ cloud, localDir: "unused", fetch: (async () => { throw new Error("network down"); }) as typeof fetch, now });
   expect(await down.loadCorpusMark()).toEqual({ dataAsOf: null, unreachable: true });
+});
+
+test("the corpus mark still reads only the header when lastIds is past the cap", async () => {
+  const lastIds = Array.from({ length: SNAPSHOT_LAST_IDS_MAX + 1 }, (_, i) => `u${i}`);
+  const { fn, calls } = fakeFetch([
+    [`${R2}snapshots/corpus.json`, "GET", () => Response.json({ parts: ["snapshots/corpus/1.json"], generatedAt: "2026-10-04T11:10:00.000Z", lastReceivedAt: capturedAt, lastIds })],
+    [`${R2}snapshots/corpus/`, "GET", () => Response.json([])],
+  ]);
+  expect(await createUploadStore({ cloud, localDir: "unused", fetch: fn, now }).loadCorpusMark()).toEqual({
+    dataAsOf: "2026-10-04T11:10:00.000Z", unreachable: false,
+  });
+  expect(calls).toHaveLength(1);
+  expect(new URL(calls[0].url).pathname).toBe("/everloot-uploads/snapshots/corpus.json");
 });
 
 test.each([
@@ -472,6 +485,24 @@ describe("corpus snapshot", () => {
     ]);
     const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now });
     expect((await store.loadCorpus()).dataAsOf).toBe("2026-10-04T11:50:00.000Z");
+  });
+
+  test("a snapshot write keeps lastIds at the header cap", async () => {
+    const lastIds = Array.from({ length: SNAPSHOT_LAST_IDS_MAX + 25 }, (_, i) => `u${i}`);
+    const { fn, calls } = fakeFetch([
+      [SNAP, "GET", () => Response.json({
+        generatedAt: "x", uploads: lastIds.length, records: [lootRow()],
+        lastReceivedAt: "2026-10-04T08:00:00+00:00", lastIds,
+      })],
+      [INDEX, "GET", () => Response.json([])],
+      [`${R2}snapshots/corpus/`, "PUT", () => new Response(null, { status: 200 })],
+      [SNAP, "PUT", () => new Response(null, { status: 200 })],
+    ]);
+    await createUploadStore({ cloud, localDir: "unused", fetch: fn, now }).writeSnapshot();
+    const { list } = storedSnapshot(calls);
+    expect(list.lastIds).toHaveLength(SNAPSHOT_LAST_IDS_MAX);
+    expect(list.lastIds[0]).toBe("u25");
+    expect(list.lastIds.at(-1)).toBe(`u${SNAPSHOT_LAST_IDS_MAX + 24}`);
   });
 });
 

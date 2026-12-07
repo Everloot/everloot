@@ -77,6 +77,16 @@ interface Snapshot extends Corpus {
   lastIds: string[];
 }
 
+/** Ids sharing the snapshot's last received_at, kept in the header so ties are not re-read. */
+export const SNAPSHOT_LAST_IDS_MAX = 512;
+
+/** String ids only, capped so the snapshot header stays a light read. A write over the cap keeps the tail. */
+function boundedLastIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value.filter((id): id is string => typeof id === "string");
+  return ids.length > SNAPSHOT_LAST_IDS_MAX ? ids.slice(-SNAPSHOT_LAST_IDS_MAX) : ids;
+}
+
 /** Null state means the read failed: market values are then unrecorded, never zero. */
 export interface Market {
   state: MarketState | null;
@@ -1088,7 +1098,7 @@ export function createUploadStore(opts: {
       uploads: typeof parsed.uploads === "number" ? parsed.uploads : 0,
       records: replayable ? [] : parseRecords(parsed.records ?? []).records,
       lastReceivedAt: parsed.lastReceivedAt ?? null,
-      lastIds: Array.isArray(parsed.lastIds) ? parsed.lastIds : [],
+      lastIds: boundedLastIds(parsed.lastIds),
     };
   }
 
@@ -1234,7 +1244,7 @@ export function createUploadStore(opts: {
     start = undefined;
     if (read.missed) throw new Error("upload object unreadable");
     const lastReceivedAt = rows.length > 0 ? rows[rows.length - 1].received_at : prev?.lastReceivedAt ?? null;
-    const lastIds = rows.length > 0 ? rows.filter((r) => r.received_at === lastReceivedAt).map((r) => r.id) : prev?.lastIds ?? [];
+    const lastIds = boundedLastIds(rows.length > 0 ? rows.filter((r) => r.received_at === lastReceivedAt).map((r) => r.id) : prev?.lastIds ?? []);
     const generatedAt = now().toISOString();
     const uploads = (prev?.uploads ?? 0) + fresh.length;
     // The events go to a new folder of parts first; the part list below is the only object written conditionally,
