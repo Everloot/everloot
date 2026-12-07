@@ -14,7 +14,7 @@
  */
 import PROTECTED_PATHS from "../data/protected-paths.json";
 import AD_FREE_PATHS from "../data/ad-free-paths.json";
-import { ITEM_LIST_PATH, databaseKeyQuery } from "./database-cache-key";
+import { ITEM_LIST_PATH, MAX_ITEM_FACETS, databaseKeyQuery, itemFacetCount } from "./database-cache-key";
 export { ITEM_DETAIL_PARAMS, ITEM_LIST_PARAMS } from "./database-cache-key";
 
 export const ORIGINAL_CACHE_CONTROL = "x-everloot-browser-cache-control";
@@ -352,6 +352,36 @@ export function canonicalDatabaseRequest(req: Request): Request {
   return url.href === req.url ? req : new Request(url, req);
 }
 
+/** Whether the request names an item list of this site as the page it came from (a menu click or a back-and-forth in the list). */
+function cameFromItemList(req: Request): boolean {
+  const referrer = req.headers.get("referer");
+  if (!referrer) return false;
+  try {
+    const from = new URL(referrer);
+    return from.origin === new URL(req.url).origin && ITEM_LIST_PATH.test(from.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The answer for an item list that sets more narrowing parameters than MAX_ITEM_FACETS and was not reached from an
+ * item list, without rendering it; null for any other request. Such a URL is a different page for every combination
+ * (so no cache entry is ever read twice) and each render costs a pass over the whole item table, which a scraper
+ * walking random combinations from the home page turned into a fifth of the Worker's CPU (2026-12-07). It is never
+ * stored, whoever asks.
+ */
+export function facetLimit(req: Request): Response | null {
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  const url = new URL(req.url);
+  if (itemFacetCount(url.pathname, url.searchParams) <= MAX_ITEM_FACETS || cameFromItemList(req)) return null;
+  const body = `Too many filters in one link: pick them from the list at ${url.origin}/database/items instead.\n`;
+  return new Response(req.method === "HEAD" ? null : body, {
+    status: 429,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "retry-after": "3600", "x-everloot-edge-cache": "FACET-LIMIT" },
+  });
+}
+
 /**
  * Answer a request from the shared cache, or render and store it. This is the whole lookup path, kept here so a
  * test runs the same entry logic against a deterministic store: the request is refused before any lookup when it
@@ -366,6 +396,8 @@ export async function cachedResponse(
   store: EdgeCacheStore,
   ctx: EdgeCacheContext,
 ): Promise<Response> {
+  const limited = facetLimit(request);
+  if (limited) return limited;
   request = withoutCredentials(request);
   const head = request.method === "HEAD";
   const get = head ? new Request(request, { method: "GET" }) : request;
