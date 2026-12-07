@@ -33,7 +33,11 @@ function GameTooltip:Show() self.shown = true end
 function GameTooltip:Hide() self.shown = false end
 """
 
-SAVED = f"""{{ installId = 'abcd-1234', toggles = {{}}, records = {{}},
+SAVED = f"""{{ installId = 'abcd-1234', toggles = {{}},
+  records = {{ auction_snapshot = {{
+    {{ scanId = 'morning', part = 1, parts = 1, realm = 'Forever', house = 'Alliance', capturedAt = '2026-11-07T09:00:00Z', items = {{ {{ 2589, 3, 50, 150, 160 }} }} }},
+  }} }},
+  scanNames = {{ Forever = {{ [2589] = 'Linen Cloth' }} }},
   roster = {{
     ['{ME}'] = {{ name = 'Samplechar', realm = 'Forever', class = 'SHAMAN', level = 24, copper = 1312745 }},
     aaaa0002 = {{ name = 'Samplechar', realm = 'Nightfall', class = 'MAGE', level = 30, copper = 250000 }},
@@ -58,7 +62,7 @@ SAVED = f"""{{ installId = 'abcd-1234', toggles = {{}}, records = {{}},
   }},
 }}"""
 
-lua = fresh(SAVED, API)
+lua = fresh(SAVED, API, extra=("modules/sales_history.lua",))
 lua.execute(f"""
 local U, ME = Everloot.Window, '{ME}'
 assert(Everloot.CharacterKey() == ME, 'the seeded key is this character')
@@ -202,13 +206,15 @@ local receipt = g.receiptDetail
 assert(receipt.panel.shown and not g.salesBox.shown and receipt.title.text == 'Linen Cloth × 20', 'click a paid sale to open its receipt')
 assert(receipt.purpose.text:find('from the auction mail you collected', 1, true), 'the receipt says what it shows')
 assert(receipt.lines[1].text:find('Sold for, before the cut', 1, true) and receipt.lines[1].text:find(U.Money(4000), 1, true))
-assert(receipt.lines[2].text:find('House cut', 1, true) and receipt.lines[3].text:find('Kept after the cut', 1, true), 'plain labels')
-assert(receipt.lines[3].text:find(U.Money(3800), 1, true) and receipt.lines[4].text:find(U.Money(60), 1, true),
+assert(receipt.lines[2].text == 'Market low that day  ' .. U.Money(150) .. ' · your scans',
+  'the receipt compares the sale with the lowest ask your scan saw that day: ' .. tostring(receipt.lines[2].text))
+assert(receipt.lines[3].text:find('House cut', 1, true) and receipt.lines[4].text:find('Kept after the cut', 1, true), 'plain labels')
+assert(receipt.lines[4].text:find(U.Money(3800), 1, true) and receipt.lines[5].text:find(U.Money(60), 1, true),
   'net proceeds and returned deposit are separate')
-assert(receipt.lines[5].text:find('Mail credit  Unknown · recorded before Everloot kept mail credits', 1, true),
-  'a historical receipt says why its mail total is unknown: ' .. tostring(receipt.lines[5].text))
-assert(receipt.lines[6].text:find('Profit unknown', 1, true), 'an earlier purchase does not identify the cost of the units sold')
-assert(receipt.lines[8].text:find(U.Money(1000), 1, true), 'the detail includes earlier purchase context')
+assert(receipt.lines[6].text:find('Mail credit  Unknown · recorded before Everloot kept mail credits', 1, true),
+  'a historical receipt says why its mail total is unknown: ' .. tostring(receipt.lines[6].text))
+assert(receipt.lines[7].text:find('Profit unknown', 1, true), 'an earlier purchase does not identify the cost of the units sold')
+assert(receipt.lines[9].text:find(U.Money(1000), 1, true), 'the detail includes earlier purchase context')
 click(receipt.back)
 assert(not receipt.panel.shown and g.salesBox.shown, 'back restores the sales table')
 for i = #events, before + 1, -1 do events[i] = nil end

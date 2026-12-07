@@ -97,6 +97,8 @@ O.ROWS[#O.ROWS + 1] = { key = "tooltipSources", group = "tooltips", field = true
   text = "Who drops it, who sells it, the recipes it is a reagent for and the zones you met its sources in. Records nothing; applies at once." }
 O.ROWS[#O.ROWS + 1] = { key = "tooltipDisenchant", group = "tooltips", field = true, live = true, label = "Disenchant estimate",
   text = "Disenchanting against selling at this character's house prices, observed material yields, and what your own disenchants of the item gave. Records nothing; applies at once." }
+O.ROWS[#O.ROWS + 1] = { key = "tooltipLikelySales", group = "tooltips", field = true, live = true, label = "Likely sales in tooltips",
+  text = "At the auction house, hold Shift over an item for what likely sold near its price this week, inferred from your own scans of this house. An estimate, never the house's records. Records nothing; applies at once." }
 
 -- The settings pages, in the game's list under Everloot. Everloot itself is the overview: what this file holds and
 -- where the switches are. A client without sub-pages keeps every switch on one page, in O.ROWS order.
@@ -481,6 +483,7 @@ local function tooltipExample()
     if EverlootDB.tooltipSources ~= false then lines[#lines + 1] = "Source · Quest reward" end
   end
   if EverlootDB.tooltipDisenchant ~= false then lines[#lines + 1] = "Disenchant estimate · 1g 70s" end
+  if EverlootDB.tooltipLikelySales ~= false and mode ~= "compact" then lines[#lines + 1] = "Likely sold about 12 units around 14s 65c this week (your scans)" end
   return "Sample tooltip · illustrative values\n" .. (#lines > 0 and table.concat(lines, "\n") or "No tooltip sections selected.")
 end
 
@@ -977,6 +980,7 @@ O.SETUP = {
     toggles = { openworld = true, professions = true, mapbounds = true, auctions = true, window = true,
       gold = true, roster = true, guild = true },
     fields = { scanPrompt = true, deals = true, sellCheck = true, sellPrice = true, merchantSell = true, minimapButton = true, tooltip = "full", tooltipMarket = true, tooltipVendor = true, tooltipHistory = true, tooltipPaidNow = true, tooltipSources = true, tooltipDisenchant = true },
+    fields = { scanPrompt = true, deals = true, sellCheck = true, sellPrice = true, merchantSell = true, minimapButton = true, tooltip = "full", tooltipMarket = true, tooltipHistory = true, tooltipPaidNow = true, tooltipSources = true, tooltipDisenchant = true, tooltipLikelySales = true },
   },
   collect = {
     toggles = { openworld = true, professions = true, mapbounds = true, auctions = true, window = false, buttons = false,

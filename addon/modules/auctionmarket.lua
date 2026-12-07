@@ -104,6 +104,10 @@ function M.Details(id, days)
       lines[#lines + 1] = line
     end
   end
+  if E.SalesHistory and realm and house then
+    local okSales, sales = pcall(E.SalesHistory.DetailLines, realm, house, id)
+    if okSales then for _, line in ipairs(sales) do lines[#lines + 1] = line end end
+  end
   local depth = E.CraftingHistory
   local clock = depth and depth.Clock()
   for _, quantity in ipairs({ 20, 100 }) do

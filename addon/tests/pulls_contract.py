@@ -211,6 +211,9 @@ for case in main:
             assert actual.count("tooltipVendor") == 1
             actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
                                                            "nativeCrafting", "sellPrice", "merchantSell", "tooltipVendor"}]
+            # And the likely-sales tooltip line from the player's own scans.
+            assert actual.count("tooltipLikelySales") == 1
+                                                           "nativeCrafting", "sellPrice", "merchantSell", "tooltipLikelySales"}]
         if part == "printed":
             # The feature chooser adds /everloot setup to the command list for every install, independently of pull
             # recording. Keep the historical fixture and compare every other word.

@@ -292,7 +292,21 @@ local function layoutResults(panel)
   for i = 1, panel.used do
     local row, previous = panel.rows[i], panel.rows[i - 1]
     y = y + (i == 1 and 6 or (row.pair and not previous.pair) and 8 or 3)
-    if row.clickable then
+    if (row.cellCount or 0) > 0 then
+      -- The label takes the left third; the cells share the rest with 2 px between them.
+      local labelWidth = math.floor(inner * 0.36)
+      row.label:SetWidth(labelWidth)
+      row.label:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+      local span = inner - labelWidth - GAP
+      local cellWidth = math.max(1, math.floor((span - 2 * (row.cellCount - 1)) / row.cellCount))
+      for c = 1, row.cellCount do
+        local cell = row.cells[c]
+        cell:ClearAllPoints()
+        cell:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + labelWidth + GAP + (c - 1) * (cellWidth + 2), -y)
+        cell:SetSize(cellWidth, 16)
+      end
+      y = y + math.max(16, height(row.label))
+    elseif row.clickable then
       row.action:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
       row.action:SetWidth(row.listRow and inner or math.min(inner, math.max(102, natural(row.action.caption) + 26)))
       local inset = row.action.detail:IsShown() and math.min(inner * 0.54, natural(row.action.detail) + 18) or 8
@@ -393,7 +407,8 @@ local function render(panel, result)
   end
   for _, line in ipairs(result.lines or {}) do
     local pair = type(line.left) == "string" and line.left ~= "" and type(line.right) == "string" and line.right ~= ""
-    if pair or type(line.text) == "string" then
+    local cellsLine = type(line.cells) == "table" and #line.cells > 0
+    if pair or cellsLine or type(line.text) == "string" then
       used = used + 1
       local row = rows[used] or newRow(panel.content)
       rows[used], row.pair = row, pair
@@ -406,7 +421,39 @@ local function render(panel, result)
       row.clickable = type(line.action) == "function"
       row.listRow = line.listRow
       if row.action then row.action:Hide() end
-      if row.clickable then
+      for _, cell in ipairs(row.cells or {}) do cell:Hide() end
+      row.cellCount = cellsLine and #line.cells or 0
+      if cellsLine then
+        -- A heat map row: the label, then one shaded square per day with its own tooltip (sales_history.lua).
+        row.cells = row.cells or {}
+        for i, data in ipairs(line.cells) do
+          local cell = row.cells[i]
+          if not cell then
+            cell = CreateFrame("Button", nil, panel.content)
+            cell.fill = cell:CreateTexture(nil, "BACKGROUND")
+            cell.fill:SetAllPoints()
+            cell.caption = words(cell, "GameFontHighlightSmall")
+            cell.caption:SetPoint("CENTER", cell, "CENTER", 0, 0)
+            cell.caption:SetJustifyH("CENTER")
+            cell:SetScript("OnEnter", function(self)
+              if not (GameTooltip and self.tip) then return end
+              GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+              GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+              GameTooltip:Show()
+            end)
+            cell:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+            row.cells[i] = cell
+          end
+          local fill = tonumber(data.fill) or 0
+          if fill <= 0 then cell.fill:SetColorTexture(0.18, 0.205, 0.24, 1)
+          else cell.fill:SetColorTexture(0.11, 0.26 + 0.5 * fill, 0.20 + 0.14 * fill, 1) end
+          cell.caption:SetText(data.caption or "")
+          cell.tip = data.tip
+          cell:Show()
+        end
+        row.label:SetText(line.left or ""); row.label:SetTextColor(r, g, b)
+        row.label:Show(); row.value:Hide(); row.note:Hide()
+      elseif row.clickable then
         if not row.action then
           row.action = workspaceButton(panel.content, true)
           row.action.detail = words(row.action, "GameFontHighlightSmall")
@@ -438,6 +485,8 @@ local function render(panel, result)
     row.label:Hide(); row.value:Hide(); row.note:Hide()
     if row.action then row.action:Hide() end
     if row.bar then row.bar:Hide() end
+    for _, cell in ipairs(row.cells or {}) do cell:Hide() end
+    row.cellCount = 0
   end
   panel.used, panel.hasItem, panel.perUnit = used, result.message == nil, amounts
   if result.message then

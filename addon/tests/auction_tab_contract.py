@@ -966,7 +966,7 @@ shop.sourceButton.scripts.OnClick()
 assert(S.source == 'manual' and shop.itemBox.shown and shop.manageButton.shown and not shop.deleteButton.shown and not shop.needButton.shown)
 """)
 
-workspace = fresh(BASE + ["modules/drops.lua", "modules/shopping.lua", "modules/auctionmarket.lua", "modules/ledger.lua"], """
+workspace = fresh(BASE + ["modules/drops.lua", "modules/shopping.lua", "modules/auctionmarket.lua", "modules/sales_history.lua", "modules/ledger.lua"], """
 UnitGUID = function(unit) if unit == 'player' then return 'Player-1-0000000A' end end
 UnitClass = function() return 'Mage', 'MAGE' end
 UnitLevel = function() return 30 end
@@ -1064,6 +1064,31 @@ assert(p.workspaceView == 'details' and p.item.text:find('Linen Cloth', 1, true)
 local bars = 0
 for _, r in ipairs(p.rows) do if rawget(r, 'bar') and r.bar.shown then bars = bars + 1 end end
 assert(bars == 1, 'history includes only the complete scan from this auction house')
+-- Two complete scans of this house two hours apart: the units that left are drawn as a likely-sales heat map, a
+-- day header and one price band of seven cells, each cell a square with its own tooltip.
+local scanDay = date('!%Y-%m-%d'):sub(1, 10)
+local priorSnapshots = EverlootDB.records.auction_snapshot
+EverlootDB.records.auction_snapshot = {
+  { scanId = 'h1', part = 1, parts = 1, realm = 'Forever', house = 'Horde', capturedAt = scanDay .. 'T08:00:00Z', items = {{ 2589, 3, 50, 30, 35 }} },
+  { scanId = 'h2', part = 1, parts = 1, realm = 'Forever', house = 'Horde', capturedAt = scanDay .. 'T10:00:00Z', items = {{ 2589, 2, 38, 32, 35 }} },
+}
+EverlootDB.likelySales = nil
+T.ShowDetails(2589)
+local cellRows, headerRow, bandRow = 0, nil, nil
+for _, r in ipairs(p.rows) do
+  if (rawget(r, 'cellCount') or 0) > 0 then cellRows = cellRows + 1; headerRow = headerRow or r; bandRow = r end
+end
+assert(cellRows == 2 and headerRow.cellCount == 7 and headerRow.cells[7].caption.text ~= '' and bandRow.cells[7].shown,
+  'the likely-sales heat map: a day header and one price band of seven cells: ' .. cellRows)
+local hadTooltip = GameTooltip
+GameTooltip = { SetOwner = function() end, SetText = function(self, t) self.text = t end, Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end }
+bandRow.cells[7].scripts.OnEnter(bandRow.cells[7])
+assert(GameTooltip.shown and (GameTooltip.text or ''):find('about 12 units', 1, true), 'a cell says what likely sold that day in that band: ' .. tostring(GameTooltip.text))
+bandRow.cells[7].scripts.OnLeave(bandRow.cells[7])
+assert(not GameTooltip.shown, 'and hides it on leave')
+GameTooltip = hadTooltip
+EverlootDB.likelySales = nil
+EverlootDB.records.auction_snapshot = priorSnapshots
 local series = '2589,2026-10-12,25,3;2589,2026-10-20,40,3'
 EverlootPricesDB.realms['forever|horde'].history = series
 EverlootPricesDB.realms['forever|horde'].historySum = checksum(series)
