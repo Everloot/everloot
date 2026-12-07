@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.39 awaits an in-game check of its exact archive.
+// Release 0.3.40 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.39",
-  text: "This release keeps the Everloot tab at the auction house when Auction scans are off and adds an Everloot button beside the window's close button, so the page opens beside other addons' tabs such as Waylaid; the searches you make in the Buy tab refresh this house's prices for the items you looked at, on this computer only. Blizzard's Sell tab gains posting presets with Fill the Sell form, the Everloot tab a Market table, a capped commodity Buy quote and Sniper alerts from completed scans, Gold shows paid-sale receipts with the mail credit, Characters a private Wealth tab and a card preview to copy, and the profession window's profit list covers every profession you know when none is selected. A Report a problem button on Settings and Home, and /everloot report, open a window with the details to paste at everloot.app/report.",
+  version: "0.3.40",
+  text: "This release makes the item tooltip show what a vendor pays everywhere, under a switch of its own, and holding Shift over a stack turns every price in it into the whole stack's total, vendor and auction house alike, the Auctionator habit. Every command now has a button: the Settings' Actions page holds the ones that had none and a Commands page lists each command beside its control. Attunements opens on a chooser of chains that says what each unlocks and whether this character can start it, then shows the chain as a clickable graph with a Set waypoint button; the catalog carries 86 steps with levels, givers, zones and maps from the quest data and six class chains. Likely sales from your own scans draw a seven-day heat map per item in the Market table, with a Shift line in the auction house tooltip and the day's market low on each paid-sale receipt, and the Sell tab's suggested price also reads the search you just made.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;

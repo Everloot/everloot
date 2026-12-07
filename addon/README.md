@@ -7,11 +7,11 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.39 Alpha. The auction house tab stays with scans off and an Everloot button sits beside the
-window's close button, your searches refresh this house's prices, the Sell tab has posting presets, the Everloot
-tab a Market table and scan alerts, Gold shows paid-sale receipts, Characters a Wealth tab and a card preview, and
-a Report a problem button sends us what we need. Live WoW: Forever verification of the exact release archive is
-pending.
+**Status:** 0.3.40 Alpha. Shift over a stack turns every price in the item tooltip into the whole stack's total
+and a vendor price shows in every tooltip, every command has a button on the Settings' Actions page, Attunements
+opens on a chooser with clickable chain graphs, waypoints and six class chains, likely sales from your scans draw
+a heat map per item, and the Sell tab's suggested price reads your own search. Live WoW: Forever verification of
+the exact release archive is pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
