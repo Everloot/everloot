@@ -10,10 +10,16 @@ export interface AttunementStep {
   anyOf?: readonly number[];
   prerequisitesUnverified?: boolean;
   minLevel?: number;
+  questLevel?: number;
+  action?: string;
+  coords?: readonly number[];
+  mapId?: number;
+  npc?: string;
 }
 
 interface AttunementRoute {
   faction: "Alliance" | "Horde" | "Both";
+  start?: { minLevel?: number; requires?: readonly number[] };
   finish?: readonly number[];
   steps: readonly AttunementStep[];
 }
@@ -21,10 +27,13 @@ interface AttunementRoute {
 export interface AttunementChain {
   id: string;
   name: string;
-  kind: "raid" | "dungeon";
+  /** `class`: a class quest chain (a mount, a weapon); the addon shows it, the Armory leaves it out. */
+  kind: "raid" | "dungeon" | "class";
   instanceId?: number;
   opensAt?: number;
   entryItem?: { id: number; name: string };
+  unlocks?: string;
+  start?: { minLevel?: number; class?: string; faction?: string; requires?: readonly number[] };
   sources?: readonly string[];
   routes: readonly AttunementRoute[];
 }

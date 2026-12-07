@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: the attunement catalog carries every step's minimum and quest level, its giver, zone, coordinates and map from the Classic quest data, and six class chains join it: Felsteed, Dreadsteed, Charger, Rhok’delar, Benediction and the Mage’s Wand.
 - Addon: the Attunements tab opens on a chooser of chains, each saying what it unlocks, your progress and whether this character can start it now, then shows a chain as a clickable graph with where each step is, what to do and a Set waypoint button.
 - Addon: the Market table, Sniper scan alerts, paid-sale receipts and the character card say what they are for, name their buttons by what they do and explain what they cannot know.
 - Addon: the posting presets window says what it is for, sits beside the Sell form, takes the price as coins, names an unnamed preset from its values, and its button reads Fill the Sell form.

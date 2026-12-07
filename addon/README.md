@@ -499,8 +499,10 @@ never larger than the screen); right-click the grip for the normal size. The siz
   character can start it now (level, class, faction or a quest that comes first). Click a card to see the chain as a
   graph of its steps, done ones ticked and the next one lit; click a step for where it is, what to do, its level and
   what comes before it, with Set waypoint and Open map when the client maps the zone. Onyxia's Lair for your faction's
-  route with the Drakefire Amulet's bag state, Wailing Caverns before, inside and after the run; announced raids show
-  the opening date and any gaps in requirement coverage. Live reads only, no upload or saved progress.
+  route with the Drakefire Amulet's bag state, Wailing Caverns before, inside and after the run, and the class chains
+  (Felsteed, Dreadsteed, Charger, Rhok'delar, Benediction, Mage's Wand) with every step's giver, zone and
+  coordinates from the Classic quest data; announced raids show the opening date and any gaps in requirement
+  coverage. Live reads only, no upload or saved progress.
 - **Collection** opens on an overview: one row per area (achievements, reputation, titles, quests, dungeons and raids,
   mounts, pets, toys and flight paths) with how much of it is done and a bar, and the overall count at the top; click a
   row to open that area. Achievements, reputation, titles, raid lockouts and quest chains come from the rows the
