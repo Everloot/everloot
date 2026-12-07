@@ -501,10 +501,12 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
   zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
   Everloot Desktop has a current public summary for that exact character and realm.
-- **Attunements** reads this character's quests as you play. Choose Onyxia's Lair for your faction's route and check
-  whether the Drakefire Amulet is in your bags or equipped. Wailing Caverns groups its tracked quests before, inside,
-  and after the run. Hover a step for directions, prerequisites, and confirmed minimum levels. Announced raids show
-  the opening date and any gaps in requirement coverage. This tab uses live reads with no upload or saved progress.
+- **Attunements** opens on a chooser: one card per tracked chain with what it unlocks, your progress and whether this
+  character can start it now (level, class, faction or a quest that comes first). Click a card to see the chain as a
+  graph of its steps, done ones ticked and the next one lit; click a step for where it is, what to do, its level and
+  what comes before it, with Set waypoint and Open map when the client maps the zone. Onyxia's Lair for your faction's
+  route with the Drakefire Amulet's bag state, Wailing Caverns before, inside and after the run; announced raids show
+  the opening date and any gaps in requirement coverage. Live reads only, no upload or saved progress.
 - **Collection** opens on an overview: one row per area (achievements, reputation, titles, quests, dungeons and raids,
   mounts, pets, toys and flight paths) with how much of it is done and a bar, and the overall count at the top; click a
   row to open that area. Achievements, reputation, titles, raid lockouts and quest chains come from the rows the
