@@ -437,6 +437,14 @@ local ITEM_CAPTIONS = { count = "Qty", unit = "Avg each", total = "Total", depos
 
 -- By item, rates count paid transactions and paid units over the period's days, under their captions; the sales list
 -- is newest first, so the first paid sale of an item is its last.
+-- The lowest ask this character's house showed in your scans on the day of a sale (sales_history.lua), or nil.
+local function marketLow(sale)
+  local S = E.SalesHistory
+  if not (S and type(sale) == "table") then return nil end
+  local ok, low = pcall(S.SaleComparison, E.CurrentRealm(), E:MarketHouse(), sale.itemName, sale.at)
+  return ok and low or nil
+end
+
 local function drawReceipt(g, sales)
   local selected, detail = g.selectedReceipt, g.receiptDetail
   if selected then
@@ -455,14 +463,17 @@ local function drawReceipt(g, sales)
   end
   detail.title:SetText(selected.itemName .. " × " .. selected.count)
   local gross = type(selected.cut) == "number" and (selected.total + selected.cut)
+  local low = marketLow(selected)
   local lines = {
-    amount("Sold for, before the cut", gross), amount("House cut", selected.cut),
+    amount("Sold for, before the cut", gross),
+    low and (amount("Market low that day", low) .. " · your scans") or "Market low that day  Unknown · no scan of this house that day",
+    amount("House cut", selected.cut),
     amount("Kept after the cut", selected.total), amount("Deposit returned", selected.deposit),
     amount("Mail credit", selected.collected, "recorded before Everloot kept mail credits"),
     "Profit unknown: Everloot cannot tell which purchases these units came from.",
   }
   local purchases = E.Ledger.PurchasesBeforeSale(selected)
-  lines[7] = #purchases > 0 and "Earlier purchases of this item on this character"
+  lines[8] = #purchases > 0 and "Earlier purchases of this item on this character"
     or "No earlier purchases of this item on this character."
   for _, purchase in ipairs(purchases) do
     lines[#lines + 1] = amount(date("!%b %d %H:%M UTC", purchase.at) .. " × " .. purchase.count, purchase.copper)
@@ -756,8 +767,8 @@ local function build(f, parent)
   detail.purpose = text(detail.panel, 12, nil, COLORS.muted)
   detail.purpose:SetPoint("TOPLEFT", 12, -32)
   detail.purpose:SetText("What this sale brought in, from the auction mail you collected.")
-  for i = 1, 11 do
-    local line = text(detail.panel, 12, nil, i == 6 and COLORS.muted or nil)
+  for i = 1, 12 do
+    local line = text(detail.panel, 12, nil, i == 7 and COLORS.muted or nil)
     line:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 18)
     detail.lines[i] = line
   end
@@ -775,6 +786,10 @@ local function build(f, parent)
       local sale = self.sale
       if not sale or sale.status ~= "paid" then return tooltip(self, self.tip) end
       local lines = { { sale.itemName }, { "Kept after the cut", U.Money(sale.total) } }
+      local low = marketLow(sale)
+      if low and type(sale.unit) == "number" then
+        lines[#lines + 1] = { "Sold at " .. U.Money(sale.unit) .. " each, market low that day", U.Money(low) }
+      end
       local purchases = E.Ledger.PurchasesBeforeSale(sale)
       if #purchases == 0 then lines[#lines + 1] = { "No earlier purchases of this item on this character." }
       else

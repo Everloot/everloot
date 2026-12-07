@@ -435,6 +435,8 @@ local function finish()
     EverlootDB.houseScans[s.realm] = EverlootDB.houseScans[s.realm] or {}
     EverlootDB.houseScans[s.realm][s.house] = { scanId = scanId, at = s.startedAt }
   end
+  -- Likely sales between this scan and the one before it (sales_history.lua), while both are still in the file.
+  if E.SalesHistory and s.house then pcall(E.SalesHistory.Update, s.realm, s.house) end
   pruneScans(s.realm)
   recordHistory(s)
   if s.incomplete == 0 and s.house and E.Shopping and E.Shopping.RecordWatchScan then

@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: likely sales from your own scans: units that left between two full scans of a house within 48 hours count as sold at the earlier lowest ask; the Market table's item history draws them as a seven-day heat map with the last likely sale and the week's totals, Shift at the auction house shows them in the tooltip under a new switch, and a paid sale in Gold compares with the market low your scans saw that day. An estimate, kept on this computer.
 - Addon: the Market table, Sniper scan alerts, paid-sale receipts and the character card say what they are for, name their buttons by what they do and explain what they cannot know.
 - Addon: the posting presets window says what it is for, sits beside the Sell form, takes the price as coins, names an unnamed preset from its values, and its button reads Fill the Sell form.
 - Addon: Sniper alerts when a completed Auction House scan finds a new match for a price cap on your active shopping list. Previously matched prices stay visible with the scan time for one hour.

@@ -128,6 +128,11 @@ values stay distinct from your own scan; the vendor sell price appears beside th
 The amounts are per unit. The header names your realm with its ruleset (PvP, PvE, RP, RP-PvP, Hardcore) split off
 the name in its own colour, as the realm list shows it; drop rates and their windows share the value column. A source you have met is named as your client showed it ("Drops from Defias Bandit"), read
 from your own sightings and loot in the saved file; one you have not met keeps its id ("NPC 116"). Listed units, reporters and the public day share one muted line; stale-data warnings remain visible.
+At the auction house, hold Shift over an item for what likely sold near its price this week: units that left between
+two of your own full scans of this house within 48 hours, counted at the earlier scan's lowest ask. It is an estimate
+(an expired listing counts as sold, a new listing hides a sale), never the house's records, under the switch
+"Likely sales in tooltips"; the Market table's item history draws the same as a seven-day heat map, and a paid sale
+in Gold compares with the market low your scans saw that day. These rows stay on this computer.
 `/everloot price` prints the same amounts as plain text. Disenchant estimates come only from disenchants players
 recorded (see the disenchant row below); the addon never guesses them from an item's color or type.
 
