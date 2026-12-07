@@ -15,7 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
-- Addon: likely sales from your own scans: units that left between two full scans of a house within 48 hours count as sold at the earlier lowest ask; the Market table's item history draws them as a seven-day heat map with the last likely sale and the week's totals, Shift at the auction house shows them in the tooltip under a new switch, and a paid sale in Gold compares with the market low your scans saw that day. An estimate, kept on this computer.
+- Addon: item tooltips show what a vendor pays, under a switch of their own; hold Shift over a stack and every price in the tooltip reads for the whole stack, vendor and auction house alike, with the header saying so, the Auctionator habit.
 - Site: /report takes a problem report without an account: where it happened, which tool (a list generated from the addon feature inventory), what happened, how to repeat it, the addon's report block or the page, and an optional email that stays private; each report becomes a public GitHub issue labelled player-report and tool:<slug> within about ten minutes, which the Discord bridge then mirrors into #help. The footer, the Report a bug dialog, /contact and the wrong-data guide link it.
 - Desktop App: the Report a bug button offers the site's report form first, with the app version filled in, beside the GitHub form and the diagnostics copy.
 - Site: the rankings hub puts its character and guild boards up front. Comparison bars show each displayed value against its board's leader and keep ranks, ties and exact values visible.

@@ -438,9 +438,9 @@ always agree. Changes apply after a reload; the page has a **Reload now** button
 game's options API shows the page as a window instead.
 
 Five switches on the Tooltips page choose what item tooltips show: **prices** (community market, your scan,
-vendor), **vendor price** (what a vendor pays for one unit, in every item tooltip; hold Shift over a stack for what
-the whole stack is worth at a vendor and at the auction house, the lowest buyout shown and that after the house's
-cut), **your history** (your sales and purchases from the gold ledger), **sources** (drops, vendors,
+vendor), **vendor price** (what a vendor pays for one unit, in every item tooltip; hold Shift over a stack and
+every price in the tooltip reads for the whole stack, the vendor and the auction prices alike, with the header saying
+"for N"), **your history** (your sales and purchases from the gold ledger), **sources** (drops, vendors,
 reagents, zones) and **disenchant estimate** (observed yields and their estimated value). All five are on for a new
 install, are saved in your SavedVariables, record nothing and apply at once, without a reload.
 
