@@ -5,7 +5,8 @@ import { evaluateAttunement, type AttunementChain, type AttunementStep, type Att
 import catalog from "../../../../../../addon/data/attunements.json";
 import { link } from "../../parts";
 
-const chains = catalog as readonly AttunementChain[];
+// The class chains (a mount, a weapon) belong to the addon, where the class is known; the Armory shows raids and dungeons.
+const chains = (catalog as readonly AttunementChain[]).filter((chain) => chain.kind !== "class");
 const phaseLabel: Record<AttunementStep["phase"], string> = { before: "Before the run", inside: "In the instance", after: "After the run" };
 const stateLabel: Record<AttunementStepState, string> = { complete: "Completed", next: "Next", blocked: "Prerequisites pending", unknown: "Unknown" };
 const utcDate = new Intl.DateTimeFormat("en-US", {
