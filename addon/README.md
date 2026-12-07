@@ -255,11 +255,14 @@ the two sources are searched separately and never merged.
 Every command the addon answers. This table is the source for the in-game help line (`core.lua`) and the
 guide at everloot.app/docs/guides/addon; `addon/tests/commands_contract.py` fails when the three drift.
 `/everloot` on its own opens the planner workspace.
+Every command has a button too: the Settings' Actions page holds the buttons for the commands that had none
+(setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks), and its Commands
+page lists each command beside the control that does the same. `scripts/check_controls.py` fails when a command has none.
 
 | Command | What it does |
 |---|---|
 | `/everloot window` | Opens or closes the Everloot window (left-click on the minimap button does the same). |
-| `/everloot options` | Opens the settings (right-click on the minimap button does the same): an Everloot overview with five pages under it in the game's AddOns list: General, Tooltips, Auction House, Helpers and Data Sharing, one switch per module. |
+| `/everloot options` | Opens the settings (right-click on the minimap button does the same): an Everloot overview with seven pages under it in the game's AddOns list: General, Tooltips, Auction House, Helpers and Data Sharing, one switch per module, then Actions and Commands. |
 | `/everloot setup` | Asks again which features to use: Everything, Collect data only or Choose myself (see Choosing features). |
 | `/everloot planner [talents\|raid]` | Opens the planner workspace on the named tab, where a website plan is pasted and imported. |
 | `/everloot buttons on\|off` | Gathers other addons' minimap buttons into the Everloot button, or leaves them on the minimap; `/reload` to apply. |
