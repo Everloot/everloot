@@ -15,12 +15,6 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
-- Addon: the suggested Sell price also fills in when a search you made at this house in the last ten minutes found none of the item, and says so; a listing the house answers with afterwards takes the box back.
-- Addon: likely sales from your own scans: units that left between two full scans of a house within 48 hours count as sold at the earlier lowest ask; the Market table's item history draws them as a seven-day heat map with the last likely sale and the week's totals, Shift at the auction house shows them in the tooltip under a new switch, and a paid sale in Gold compares with the market low your scans saw that day. An estimate, kept on this computer.
-- Addon: the attunement catalog carries every step's minimum and quest level, its giver, zone, coordinates and map from the Classic quest data, and six class chains join it: Felsteed, Dreadsteed, Charger, Rhok’delar, Benediction and the Mage’s Wand.
-- Addon: the Attunements tab opens on a chooser of chains, each saying what it unlocks, your progress and whether this character can start it now, then shows a chain as a clickable graph with where each step is, what to do and a Set waypoint button.
-- Addon: every command has a button: the Settings' Actions page holds buttons for setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks, and its Commands page lists each command beside the control that does the same; a check fails when a new command has none.
-- Addon: item tooltips show what a vendor pays, under a switch of their own; hold Shift over a stack and every price in the tooltip reads for the whole stack, vendor and auction house alike, with the header saying so, the Auctionator habit.
 - Site: the addon download page links to the in-game screenshot gallery and identifies the official CurseForge listing in its structured data and AI reference files.
 - Site: /report takes a problem report without an account: where it happened, which tool (a list generated from the addon feature inventory), what happened, how to repeat it, the addon's report block or the page, and an optional email that stays private; each report becomes a public GitHub issue labelled player-report and tool:<slug> within about ten minutes, which the Discord bridge then mirrors into #help. The footer, the Report a bug dialog, /contact and the wrong-data guide link it.
 - Desktop App: the Report a bug button offers the site's report form first, with the app version filled in, beside the GitHub form and the diagnostics copy.
@@ -916,6 +910,19 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [0.3.40] - 2026-12-07
+
+Release channel: Alpha
+
+- **Item tooltips**: what a vendor pays shows in every item tooltip, under a switch of its own; hold Shift over a stack and every price in the tooltip reads for the whole stack, vendor and auction house alike, with the header saying so, the Auctionator habit. One built block is reused while nothing about the item changed, so hovering a bag stays cheap, and `/everloot status` counts tooltip builds.
+- **Every command has a button**: the Settings' Actions page holds buttons for setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks, and its Commands page lists each command beside the control that does the same; a check fails when a new command has none.
+- **Attunements**: the tab opens on a chooser of chains, each saying what it unlocks, your progress and whether this character can start it now, then shows a chain as a clickable graph with where each step is, what to do and a Set waypoint button.
+- **Attunement catalog**: every step carries its minimum and quest level, its giver, zone, coordinates and map from the Classic quest data (86 steps, up from 42), and six class chains join it: Felsteed, Dreadsteed, Charger, Rhok'delar, Benediction and the Mage's Wand.
+- **Likely sales**: units that left between two full scans of a house within 48 hours count as sold at the earlier lowest ask; the Market table's item history draws them as a seven-day heat map with the last likely sale and the week's totals, Shift at the auction house shows them in the tooltip under a new switch, and a paid sale in Gold compares with the market low your scans saw that day. An estimate, kept on this computer.
+- **Suggested Sell price**: it also fills in when a search you made at this house in the last ten minutes found none of the item, and says so; a listing the house answers with afterwards takes the box back.
+
+Built for WoW: Forever 1.60.1. Checked in the live client on QA copies of this code on 2026-12-06 and 2026-12-07 (0.3.40-qa.1 to qa.4): the Shift stack totals, including the lag the first copy showed while hovering a bag, fixed in qa.2, and the totals that the second copy dropped, fixed in qa.3. Not yet checked on this exact archive: the Actions and Commands pages, the Attunements chooser, a chain's waypoint and a class chain, the likely-sales heat map after two scans, and the suggested price from a search.
 
 ## [0.3.39] - 2026-12-06
 
