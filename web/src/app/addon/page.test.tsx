@@ -76,6 +76,7 @@ test("the addon choices lead with the app, then website, then zip; desktop start
     { href: addon.downloadPath, text: "Download the zip" },
   ]);
   expect(html).toContain('href="#desktop-files"');
+  expect(choices).toContainEqual({ href: "https://www.curseforge.com/wow/addons/everloot/gallery", text: "In-game screenshots on CurseForge" });
   expect(visible(html)).toContain("Choose your download");
 });
 
@@ -234,9 +235,10 @@ test("the addon and the Desktop App each carry a SoftwareApplication with the ve
   const apps = blocks(html).filter((b) => b["@type"] === "SoftwareApplication");
   expect(apps.map((a) => a.name)).toEqual(["Everloot addon", "Everloot Desktop App"]);
   const [addonApp, desktopApp] = apps;
-  expect(addonApp).toMatchObject({ softwareVersion: addon.version, downloadUrl: `https://everloot.app${addon.downloadPath}`, url: "https://everloot.app/addon", offers: { price: "0" } });
+  expect(addonApp).toMatchObject({ softwareVersion: addon.version, downloadUrl: `https://everloot.app${addon.downloadPath}`, url: "https://everloot.app/addon", sameAs: "https://www.curseforge.com/wow/addons/everloot", offers: { price: "0" } });
   expect(addonApp).not.toHaveProperty("operatingSystem");
   expect(desktopApp).toMatchObject({ softwareVersion: "0.1.0", downloadUrl: "https://github.com/Everloot/everloot/releases/tag/desktop-v0.1.0", operatingSystem: "Windows, macOS, Linux" });
+  expect(desktopApp).not.toHaveProperty("sameAs");
   for (const app of apps) {
     expect(visible(html)).toContain(app.description);
     expect(JSON.stringify(app)).not.toMatch(/aggregateRating|ratingValue/);

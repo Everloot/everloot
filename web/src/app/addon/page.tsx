@@ -6,7 +6,7 @@ import { ADDON_LIVE_VERIFIED, latestAddonRelease, RELEASE_SUMMARY } from "@/lib/
 import { addonReleaseFor, fetchReleases, fileSize, newestDesktopRelease, RELEASES_PAGE, servedFile } from "@/lib/everloot-releases";
 import { showcaseOn } from "@/lib/character-showcase";
 import { guildsOn } from "@/lib/guild-switch";
-import { REPO_URL } from "@/lib/source";
+import { CURSEFORGE_ADDON_URL, REPO_URL } from "@/lib/source";
 import JsonLd from "@/components/JsonLd";
 import TrackedDownload from "@/components/TrackedDownload";
 import DesktopDownload from "./DesktopDownload";
@@ -22,8 +22,6 @@ export const revalidate = 3600;
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const EXT = "noopener noreferrer";
-/** The addon's CurseForge project (1762765): each tagged release uploads the same tested zip there (docs/RELEASING.md). */
-const CURSEFORGE_URL = "https://www.curseforge.com/wow/addons/everloot";
 
 /** The Desktop App files the page offers, in this order, matched by the end of the artifact name. */
 const DESKTOP_KINDS = [
@@ -34,7 +32,7 @@ const DESKTOP_KINDS = [
 ];
 
 const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
-const ADDON_TEXT = "The addon records what you see in WoW: Forever and saves it to a file on your computer.";
+const ADDON_TEXT = "Everloot is a free WoW: Forever addon that tracks gold across your characters, shows auction prices on item tooltips, and records the drops you see while playing.";
 const DESKTOP_TEXT = "The Desktop App is optional and uploads that file for you.";
 
 function Checksum({ name, sha256 }: { name: string; sha256: string | null }) {
@@ -75,7 +73,7 @@ export default async function AddonPage() {
   const systems = [...new Set(desktopFiles.map((f) => f.os))].join(", ");
   return (
     <Container>
-      {addon && <JsonLd data={softwareApplicationJsonLd({ name: "Everloot addon", description: ADDON_TEXT, version: addon.version, downloadPath: zipHref, licenceUrl: LICENCE_URL, path: "/addon" })} />}
+      {addon && <JsonLd data={softwareApplicationJsonLd({ name: "Everloot addon", description: ADDON_TEXT, version: addon.version, downloadPath: zipHref, licenceUrl: LICENCE_URL, path: "/addon", sameAs: CURSEFORGE_ADDON_URL })} />}
       {desktop && desktopFiles.length > 0 && <JsonLd data={softwareApplicationJsonLd({ name: "Everloot Desktop App", description: DESKTOP_TEXT, version: desktop.version, downloadPath: desktop.url, licenceUrl: LICENCE_URL, path: "/addon", operatingSystem: systems })} />}
       <PageHeader
         title="Everloot addon and Desktop App"
@@ -98,11 +96,11 @@ export default async function AddonPage() {
             {addon ? (
               <>
                 <div className="flex flex-col items-start gap-3">
-                  <TrackedDownload className="btn btn-primary min-h-11" href={CURSEFORGE_URL} addon="everloot" to="curseforge">
+                  <TrackedDownload className="btn btn-primary min-h-11" href={CURSEFORGE_ADDON_URL} addon="everloot" to="curseforge">
                     Install with the CurseForge app
                   </TrackedDownload>
                   <p className="text-sm text-fg-2">Opens the CurseForge page. Press Install there to add it in the app.</p>
-                  <TrackedDownload className="btn min-h-11" href={CURSEFORGE_URL} addon="everloot" to="curseforge">
+                  <TrackedDownload className="btn min-h-11" href={CURSEFORGE_ADDON_URL} addon="everloot" to="curseforge">
                     CurseForge website
                   </TrackedDownload>
                   <TrackedDownload className="btn min-h-11" href={zipHref} addon="everloot" to="site" download>
@@ -150,6 +148,8 @@ export default async function AddonPage() {
                   <a className={link} href={addonRelease?.url ?? RELEASES_PAGE} rel={EXT}>Release notes</a>
                   {" · "}
                   <a className={link} href={`${REPO_URL}/tree/main/addon`} rel={EXT}>Source code</a>
+                  {" · "}
+                  <a className={link} href={`${CURSEFORGE_ADDON_URL}/gallery`} rel={EXT}>In-game screenshots on CurseForge</a>
                 </p>
               </>
             ) : (
