@@ -35,6 +35,29 @@ export const ITEM_LIST_PARAMS: ReadonlySet<string> = new Set([
   "q", "slot", "quality", "src", "skill", "crafted", "reagent", "set", "seen", "ilvl", "req", "bind", "dev", "unnamed",
   "sort", "page", "per", "class", "level", "role",
 ]);
+/**
+ * The item-list parameters that narrow the rows (not `q`, which is never cached, nor the order, page size and class
+ * context). A list asks the whole item table for its menu counts on every render (itemFacetCounts), so each distinct
+ * combination of them costs about 100 ms of CPU and, unlike a human's few clicks, a scraper walks the space at random.
+ */
+export const ITEM_FACET_PARAMS: ReadonlySet<string> = new Set([
+  "slot", "quality", "src", "skill", "crafted", "reagent", "set", "seen", "ilvl", "req", "bind", "dev", "unnamed",
+]);
+/**
+ * The most narrowing parameters a link that did not come from an item list is rendered for. The list's own menus
+ * (and their RSC fetches) name an item list as the referrer. A reload, bookmark or shared link does not, and is
+ * answered with a short page whose "Show this list" link does; a scraper walking random combinations from another
+ * page never clicks it.
+ */
+export const MAX_ITEM_FACETS = 3;
+
+/** How many different narrowing parameters an item-list URL sets (a name given with no value does not count); 0 off the item lists. */
+export function itemFacetCount(pathname: string, params: URLSearchParams): number {
+  if (!ITEM_LIST_PATH.test(pathname)) return 0;
+  let n = 0;
+  for (const name of ITEM_FACET_PARAMS) if (params.getAll(name).some((v) => v !== "")) n++;
+  return n;
+}
 /** One item page reads only the loot table's pager. */
 export const ITEM_DETAIL_PARAMS: ReadonlySet<string> = new Set(["drops"]);
 

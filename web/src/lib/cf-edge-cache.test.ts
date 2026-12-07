@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
-import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
+import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, facetLimit, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
 import { BINDINGS, ITEM_SORTS, QUALITY_SLUGS, SLOT_SLUGS, SOURCES, UNRECORDED, itemFacets, itemsHref } from "./items";
@@ -9,7 +9,7 @@ import { npcTypeParam } from "../app/database/npcs/relations";
 import { COVERAGE_SORTS } from "./coverage-view";
 import {
   ITEM_BINDING_SLUGS, ITEM_PROFESSION_SLUGS, ITEM_QUALITY_SLUGS, ITEM_SLOT_SLUGS, ITEM_SORT_KEYS, ITEM_SOURCE_SLUGS,
-  COVERAGE_SORT_KEYS, NPC_RANK_SLUGS, NPC_TYPE_SLUGS, databaseKeyQuery,
+  COVERAGE_SORT_KEYS, ITEM_FACET_PARAMS, MAX_ITEM_FACETS, NPC_RANK_SLUGS, NPC_TYPE_SLUGS, databaseKeyQuery, itemFacetCount,
 } from "./database-cache-key";
 import { CURRENCY_EXTRA_SORT_KEYS, MOUNT_EXTRA_SORT_KEYS } from "./database-filters";
 import {
@@ -1120,4 +1120,121 @@ test("a profession page keeps one copy per recipe page and filter: order and tra
   expect(withCookie.headers.get("x-everloot-edge-cache")).toBe("HIT");
   expect(rendered).toBe(4);
   expect(store.entries.size).toBe(entries);
+});
+
+/** Real URLs a scraper sent on 2026-12-07 (Workers Observability): random combinations of the filters the list really reads. */
+const SCRAPER_URLS = [
+  "/database/items/weapons/one-handed-swords?bind=pickup&dev=1&ilvl=11-20&reagent=1&req=41-50&skill=engineering&slot=thrown&src=object",
+  "/database/items/weapons/two-handed-swords?bind=none&ilvl=1-10&reagent=1&req=31-40&set=1&slot=two-hand%2Cone-hand%2Cranged%2Cthrown&src=vendor",
+  "/database/items/weapons/one-handed-swords?bind=use&ilvl=61-70&req=51-60&set=1&slot=tabard%2Cfinger%2Cranged",
+  "/database/items/weapons/two-handed-swords?bind=quest&dev=1&ilvl=51-60&quality=poor%2Ccommon%2Cepic&req=21-30&skill=blacksmithing",
+  "/database/items/weapons/two-handed-swords?bind=use&ilvl=21-30&req=51-60&set=1&skill=engineering&slot=back",
+  "/database/items?bind=quest&req=21-30&set=1&slot=tabard%2Cfinger%2Cneck%2Cheld-in-off-hand%2Cthrown&src=drop",
+  "/database/items/weapons/one-handed-swords?bind=pickup&dev=1&ilvl=71-80&req=11-20&set=1&slot=chest%2Cheld-in-off-hand%2Cthrown&src=drop&unnamed=1",
+];
+
+test("every narrowing parameter an item list reads is counted, and nothing else", () => {
+  for (const name of ITEM_FACET_PARAMS) expect(ITEM_LIST_PARAMS.has(name), name).toBe(true);
+  for (const name of ["q", "sort", "page", "per", "class", "level", "role"]) expect(ITEM_FACET_PARAMS.has(name), name).toBe(false);
+});
+
+test("a scraper's random filter combinations are answered 429 without rendering or storing, even with its clearance cookie", async () => {
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const handler = vi.fn(async () => cachedPage("<html>page</html>"));
+  for (const url of SCRAPER_URLS) {
+    const res = await cachedResponse(new Request(`https://everloot.app${url}`, { headers: { cookie: "cf_clearance=abc", referer: "https://everloot.app/", "sec-fetch-site": "same-origin" } }), VERSIONS, handler, store, ctx);
+    expect(res.status, url).toBe(429);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("retry-after")).toBe("3600");
+    expect(res.headers.get("x-everloot-edge-cache")).toBe("FACET-LIMIT");
+  }
+  await Promise.all(ctx.waits);
+  expect(handler).not.toHaveBeenCalled();
+  expect(store.entries.size).toBe(0);
+  // HEAD gets the same status and no body.
+  const head = await cachedResponse(new Request(`https://everloot.app${SCRAPER_URLS[0]}`, { method: "HEAD" }), VERSIONS, handler, store, ctx);
+  expect(head.status).toBe(429);
+  expect(await head.text()).toBe("");
+});
+
+test("a visitor's own filters are still rendered and cached: up to the limit, whatever the values and order", async () => {
+  expect(MAX_ITEM_FACETS).toBe(3);
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const handler = vi.fn(async () => cachedPage("<html>page</html>"));
+  const three = "/database/items/armor/plate?slot=head%2Cchest&quality=rare%2Cepic&ilvl=41-50";
+  expect((await cachedResponse(new Request(`https://everloot.app${three}`), VERSIONS, handler, store, ctx)).status).toBe(200);
+  await Promise.all(ctx.waits);
+  const again = await cachedResponse(new Request("https://everloot.app/database/items/armor/plate?ilvl=41-50&quality=rare,epic&slot=head,chest&utm_source=x"), VERSIONS, handler, store, ctx);
+  expect(again.headers.get("x-everloot-edge-cache")).toBe("HIT");
+  expect(handler).toHaveBeenCalledTimes(1);
+  // Sort, page, size, a name search and the class context are not narrowing filters.
+  expect(itemFacetCount("/database/items/armor/plate", new URLSearchParams("slot=head&quality=rare&ilvl=41-50&sort=-ilvl&page=2&per=100&q=sword&class=warrior&level=60"))).toBe(3);
+  // A name given with no value narrows nothing.
+  expect(itemFacetCount("/database/items", new URLSearchParams("slot=&quality=&src=&ilvl=&req=&bind=&set=&seen=1"))).toBe(1);
+  // Repeating one name is still one filter.
+  expect(itemFacetCount("/database/items", new URLSearchParams("slot=head&slot=chest"))).toBe(1);
+});
+
+test("a longer link built by the list's own menus is still rendered; the same link from elsewhere is refused", async () => {
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const handler = vi.fn(async () => cachedPage("<html>page</html>"));
+  const six = "/database/items/armor/plate?slot=head&quality=rare&src=drop&ilvl=41-50&req=41-50&bind=pickup";
+  const get = (referer?: string) => cachedResponse(new Request(`https://everloot.app${six}`, { headers: referer ? { referer } : {} }), VERSIONS, handler, store, ctx);
+  expect((await get("https://everloot.app/database/items/armor/plate?slot=head&quality=rare&src=drop&ilvl=41-50&req=41-50")).status).toBe(200);
+  expect((await get("https://everloot.app/database/items")).status).toBe(200);
+  for (const referer of [undefined, "https://everloot.app/", "https://everloot.app/database/npcs", "https://www.google.com/database/items", "https://evil.example/database/items", "not a url"]) {
+    expect((await get(referer)).status, String(referer)).toBe(429);
+  }
+});
+
+test("the 429 is a tiny noindex HTML page whose Show this list link is this URL, and a request with that list as Referer is rendered", async () => {
+  const href = "https://everloot.app/database/items/armor/plate?slot=head&quality=rare&src=drop&ilvl=41-50";
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const handler = vi.fn(async () => cachedPage("<html>page</html>"));
+  const res = await cachedResponse(new Request(href), VERSIONS, handler, store, ctx);
+  expect(res.status).toBe(429);
+  expect(res.headers.get("content-type")).toMatch(/^text\/html\b/);
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  expect(res.headers.get("x-robots-tag")).toBe("noindex");
+  expect(res.headers.get("x-everloot-edge-cache")).toBe("FACET-LIMIT");
+  const html = await res.text();
+  expect(html).toContain('name="robots" content="noindex"');
+  expect(html).toContain('href="/database/items/armor/plate?slot=head&amp;quality=rare&amp;src=drop&amp;ilvl=41-50"');
+  expect(html).toContain("Show this list");
+  expect(html).not.toContain("slot=head&quality");
+  expect(handler).not.toHaveBeenCalled();
+  const passed = await cachedResponse(new Request(href, { headers: { referer: href } }), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(passed.status).toBe(200);
+  expect(handler).toHaveBeenCalledTimes(1);
+});
+
+test("an RSC navigation to a 4-filter list with a list Referer reaches the handler", async () => {
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const handler = vi.fn(async () => new Response("rsc", { headers: { "content-type": "text/x-component" } }));
+  const url = "https://everloot.app/database/items/armor/plate?slot=head&quality=rare&src=drop&ilvl=41-50";
+  const res = await cachedResponse(new Request(url, { headers: { rsc: "1", referer: "https://everloot.app/database/items/armor/plate" } }), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(res.status).toBe(200);
+  expect(await res.text()).toBe("rsc");
+  // RSC payloads bypass the shared cache, so nothing is stored under the HTML key.
+  expect(store.entries.size).toBe(0);
+});
+
+test("one filter more than the limit is refused; other pages and routes are never touched", () => {
+  const four = "slot=head&quality=rare&src=drop&ilvl=41-50";
+  expect(facetLimit(new Request(`https://everloot.app/database/items/armor/plate?${four}`))?.status).toBe(429);
+  expect(facetLimit(new Request(`https://everloot.app/database/items/armor/plate?${four.replace("&ilvl=41-50", "")}`))).toBeNull();
+  // Not an item list: the other lists, one item's page, the API, the MCP server and the corpus feed.
+  for (const path of ["/database/npcs", "/database/items/1234", "/api/items", "/mcp", "/api/corpus/public", "/tools/auctions"]) {
+    expect(facetLimit(new Request(`https://everloot.app${path}?${four}`)), path).toBeNull();
+  }
+  // A POST is not a page view.
+  expect(facetLimit(new Request(`https://everloot.app/database/items?${four}`, { method: "POST" }))).toBeNull();
 });
