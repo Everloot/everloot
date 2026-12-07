@@ -977,6 +977,11 @@ buildLines = function(tooltip, itemId, realm, mode, compactAH, shift, count, sta
   if history then
     for _, line in ipairs(historyLines(E.CurrentRealm(), itemId)) do lines[#lines + 1] = line end
   end
+  -- At the auction house with Shift held: what likely sold near this price this week, from the player's own scans.
+  if market and E.SalesHistory and E.auctionHouseOpen and IsShiftKeyDown and IsShiftKeyDown() and E.TooltipShows("tooltipLikelySales") then
+    local okSales, sold = pcall(E.SalesHistory.TooltipLine, realm, E:MarketHouse(), itemId)
+    if okSales and sold then lines[#lines + 1] = sold end
+  end
   if paidNow then
     lines[#lines + 1] = paidVsNowLine(itemId, fullLines())
   end

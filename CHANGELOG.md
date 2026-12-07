@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: likely sales from your own scans: units that left between two full scans of a house within 48 hours count as sold at the earlier lowest ask; the Market table's item history draws them as a seven-day heat map with the last likely sale and the week's totals, Shift at the auction house shows them in the tooltip under a new switch, and a paid sale in Gold compares with the market low your scans saw that day. An estimate, kept on this computer.
 - Addon: the attunement catalog carries every step's minimum and quest level, its giver, zone, coordinates and map from the Classic quest data, and six class chains join it: Felsteed, Dreadsteed, Charger, Rhok’delar, Benediction and the Mage’s Wand.
 - Addon: the Attunements tab opens on a chooser of chains, each saying what it unlocks, your progress and whether this character can start it now, then shows a chain as a clickable graph with where each step is, what to do and a Set waypoint button.
 - Addon: every command has a button: the Settings' Actions page holds buttons for setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks, and its Commands page lists each command beside the control that does the same; a check fails when a new command has none.

@@ -56,6 +56,7 @@ modules\disenchant_review.lua
 modules\shopping.lua
 modules\auctionmarket.lua
 modules\auction_seen.lua
+modules\sales_history.lua
 modules\sell_presets.lua
 modules\auctiontab.lua
 modules\gph.lua
