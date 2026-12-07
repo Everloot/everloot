@@ -8,20 +8,18 @@ import { npcNames } from "@/lib/names";
 import { loadWorldFacts } from "@/lib/rollup-compute";
 import EntityLink from "@/components/EntityLink";
 import { byRank, nameMatches, Respelled,
-  ConfirmedCell, ConfirmationsUnread, listCaption, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged,
-  pageParams, plural, sortRows, Unreadable, type ListQuery, type Search,
+  ConfirmedCell, ConfirmationsUnread, listCaption, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged, plural, sortRows, Unreadable, type ListQuery, type Search,
 } from "../list-parts";
+import { QUEST_CHAIN_SORT_KEYS } from "@/lib/database-filters";
+import { questChainListHref as href } from "../list-hrefs";
 
 const META = { title: "WoW Forever Quest Chain List", description: "Quest chains in WoW: Forever by quest count and quest line ID. From the game files; confirmed once three installs report each the same way.", path: "/database/quest-chains" };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["name", "quests", "id"] as const;
+const SORTS = QUEST_CHAIN_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 const DEFAULT_SORT = { key: "id" as Sort, desc: false };
 
-const href = (q: Partial<ListQuery<Sort>>) => listHref("/database/quest-chains", [
-  ["q", q.q], ...pageParams(q),
-]);
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
   const q = listQuery((await props.searchParams) ?? {}, SORTS);
