@@ -238,14 +238,40 @@ local tab = f.attunements
 assert(tab.cards[1].name.text:find('Onyxia', 1, true) and tab.cards[1].unlocks.text:find('40-player raid', 1, true), tab.cards[1].unlocks.text)
 assert(tab.cards[1].start.text == 'You can start now, from level 48', tab.cards[1].start.text)
 assert(tab.cards[2].name.text == 'Wailing Caverns' and tab.cards[2].start.text == 'You can start now, from level 13', tab.cards[2].start.text)
-tab.cards[1].scripts.OnClick(tab.cards[1])
-assert(tab.title.text:find('Onyxia', 1, true))
+-- The class chains: a shaman sees whose they are; the chooser scrolls to reach them.
+UnitClass = function() return 'Shaman', 'SHAMAN' end
+assert(tab.cardDown.shown, 'ten chains scroll the chooser')
+tab.cardDown.scripts.OnClick(tab.cardDown)
+local felsteed
+for _, card in ipairs(tab.cards) do if card.shown and card.name.text == 'Felsteed (Warlock)' then felsteed = card end end
+assert(felsteed and felsteed.start.text == 'Requires: Warlock' and felsteed.unlocks.text:find('Strahad', 1, true), 'a class chain says whose it is')
+UnitClass = function() return 'Warlock', 'WARLOCK' end
+f.scripts.OnUpdate(f, 1)
+assert(felsteed.start.text == 'You can start now, from level 40', felsteed.start.text)
+felsteed.scripts.OnClick(felsteed)
 local function boxOf(id)
   for _, b in ipairs(tab.boxes) do if b.shown and b.item and b.item.quest.id == id then return b end end
 end
+assert(boxOf(4490) and boxOf(4490).item.row == 3 and boxOf(3631).item.row == 1 and boxOf(4489).item.row == 2, 'four city givers fork into Strahad')
+tab.back.scripts.OnClick(tab.back)
+tab.cardUp.scripts.OnClick(tab.cardUp)
+tab.cards[1].scripts.OnClick(tab.cards[1])
+assert(tab.title.text:find('Onyxia', 1, true))
 assert(boxOf(4182) and boxOf(4182).item.row == 1, 'the Alliance opener heads the graph')
 boxOf(4182).scripts.OnClick(boxOf(4182))
 assert(tab.pane.todoLabel.text == 'What to do  ·  Talk to' and tab.pane.todo.text:find('Helendis', 1, true), tab.pane.todo.text)
+assert(tab.pane.where.text:find('Burning Steppes  85.8, 68.9  Helendis Riverhorn', 1, true), tab.pane.where.text)
+assert(tab.pane.level.text == 'Quest level 54  ·  from level 48', tab.pane.level.text)
+-- A waypoint straight from the catalog's map id, no zone lookup needed.
+local waypoint
+C_Map = { SetUserWaypoint = function(point) waypoint = point end, CanSetUserWaypointOnMap = function() return true end }
+UiMapPoint = { CreateFromCoordinates = function(mapId, x, y) return { map = mapId, x = x, y = y } end }
+f.scripts.OnUpdate(f, 1)
+assert(tab.pane.waypoint.shown, 'the data gives the step a map')
+tab.pane.waypoint.scripts.OnClick(tab.pane.waypoint)
+local opener = E.AttunementData[1].routes[1].steps[1]
+assert(waypoint and waypoint.map == opener.mapId and opener.mapId > 1400 and waypoint.x == 0.858, 'the waypoint lands on Helendis')
+C_Map, UiMapPoint = nil, nil
 faction = 'Horde'
 f.scripts.OnUpdate(f, 1)
 assert(boxOf(98325) and not boxOf(4182), 'the Horde route replaces the Alliance one')

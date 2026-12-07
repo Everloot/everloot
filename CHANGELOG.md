@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: the attunement catalog carries every step's minimum and quest level, its giver, zone, coordinates and map from the Classic quest data, and six class chains join it: Felsteed, Dreadsteed, Charger, Rhok’delar, Benediction and the Mage’s Wand.
 - Addon: the Attunements tab opens on a chooser of chains, each saying what it unlocks, your progress and whether this character can start it now, then shows a chain as a clickable graph with where each step is, what to do and a Set waypoint button.
 - Addon: every command has a button: the Settings' Actions page holds buttons for setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks, and its Commands page lists each command beside the control that does the same; a check fails when a new command has none.
 - Addon: item tooltips show what a vendor pays, under a switch of their own; hold Shift over a stack and every price in the tooltip reads for the whole stack, vendor and auction house alike, with the header saying so, the Auctionator habit.
