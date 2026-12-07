@@ -1,9 +1,16 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
-import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
+import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
-import { itemsHref } from "./items";
+import { BINDINGS, ITEM_SORTS, QUALITY_SLUGS, SLOT_SLUGS, SOURCES, UNRECORDED, itemFacets, itemsHref } from "./items";
+import { NPC_CREATURE_TYPES, NPC_RANKS } from "@kb/world-pages";
+import { npcTypeParam } from "../app/database/npcs/relations";
+import { COVERAGE_SORTS } from "./coverage-view";
+import {
+  ITEM_BINDING_SLUGS, ITEM_PROFESSION_SLUGS, ITEM_QUALITY_SLUGS, ITEM_SLOT_SLUGS, ITEM_SORT_KEYS, ITEM_SOURCE_SLUGS,
+  COVERAGE_SORT_KEYS, NPC_RANK_SLUGS, NPC_TYPE_SLUGS,
+} from "./database-cache-key";
 
 test("character-linked profession guides always bypass the public cache", () => {
   const guide = "https://everloot.app/tools/professions/leatherworking";
@@ -192,6 +199,168 @@ test("every parameter the item lists' own links write survives the key", () => {
   for (const k of written) expect(ITEM_LIST_PARAMS.has(k), k).toBe(true);
   const kept = new URL(edgeCacheKey(new Request("https://everloot.app/database/items?class=mage&level=60&role=damage&sort=-ilvl"), "b").url).searchParams;
   expect([...kept.keys()].sort()).toEqual(["__edge_version", "class", "level", "role", "sort"]);
+});
+
+test("the database cache-key value sets stay equal to the pages' own", () => {
+  expect(ITEM_SLOT_SLUGS).toEqual(SLOT_SLUGS);
+  expect(ITEM_QUALITY_SLUGS).toEqual([...QUALITY_SLUGS, UNRECORDED]);
+  expect(ITEM_SOURCE_SLUGS).toEqual(SOURCES.map((s) => s.slug));
+  expect(ITEM_BINDING_SLUGS).toEqual(BINDINGS.map((b) => b.slug));
+  expect(ITEM_PROFESSION_SLUGS).toEqual(itemFacets().professions.map((p) => p.slug));
+  expect(ITEM_SORT_KEYS).toEqual([...ITEM_SORTS]);
+  expect(NPC_TYPE_SLUGS).toEqual(NPC_CREATURE_TYPES.map(npcTypeParam));
+  expect(NPC_RANK_SLUGS).toEqual(NPC_RANKS.map((r) => r.replace("_", "-")));
+  expect(COVERAGE_SORT_KEYS).toEqual([...COVERAGE_SORTS]);
+});
+
+test("unknown query names on /database collapse onto the clean key, in any order, while real filters stay distinct", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const items = key("https://everloot.app/database/items/weapons/two-handed-swords");
+  expect(key("https://everloot.app/database/items/weapons/two-handed-swords?x=1")).toBe(items);
+  expect(key("https://everloot.app/database/items/weapons/two-handed-swords?cachebust=abc&ref=bot&foo=1")).toBe(items);
+  expect(key("https://everloot.app/database/items/weapons/two-handed-swords?utm_source=x&cb=123")).toBe(items);
+  // Order of unknown params, and of known ones, never mints a second entry.
+  expect(key("https://everloot.app/database/items?quality=epic&slot=head")).toBe(key("https://everloot.app/database/items?slot=head&quality=epic&z=1"));
+  // Comma lists are kept in the known order, unknown values dropped.
+  expect(key("https://everloot.app/database/items?slot=chest,head")).toBe(key("https://everloot.app/database/items?slot=head,chest"));
+  expect(key("https://everloot.app/database/items?slot=head,not-a-slot")).toBe(key("https://everloot.app/database/items?slot=head"));
+  // Real filters the pages read stay different keys.
+  expect(key("https://everloot.app/database/items?slot=head")).not.toBe(key("https://everloot.app/database/items?slot=chest"));
+  expect(key("https://everloot.app/database/items?quality=epic")).not.toBe(key("https://everloot.app/database/items?quality=rare"));
+  expect(key("https://everloot.app/database/items?page=2")).not.toBe(key("https://everloot.app/database/items"));
+  expect(key("https://everloot.app/database/items?per=25")).not.toBe(key("https://everloot.app/database/items"));
+  expect(key("https://everloot.app/database/items?per=50")).toBe(key("https://everloot.app/database/items"));
+  expect(key("https://everloot.app/database/items?sort=-ilvl")).not.toBe(key("https://everloot.app/database/items?sort=ilvl"));
+  expect(key("https://everloot.app/database/npcs?type=beast")).not.toBe(key("https://everloot.app/database/npcs"));
+  expect(key("https://everloot.app/database/quests?side=alliance")).not.toBe(key("https://everloot.app/database/quests?side=horde"));
+});
+
+test("an unknown value of a known item-list filter folds onto the page it actually renders", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const clean = key("https://everloot.app/database/items");
+  // A unique slot, quality, source or bind the page does not recognise is left out of the filters, so it shares the clean key.
+  expect(key("https://everloot.app/database/items?slot=unique-sword-99")).toBe(clean);
+  expect(key("https://everloot.app/database/items?quality=foo")).toBe(clean);
+  expect(key("https://everloot.app/database/items?src=scraper")).toBe(clean);
+  expect(key("https://everloot.app/database/items?bind=nope")).toBe(clean);
+  expect(key("https://everloot.app/database/items?skill=not-a-profession")).toBe(clean);
+  expect(key("https://everloot.app/database/items?ilvl=nope")).toBe(clean);
+  expect(key("https://everloot.app/database/items?crafted=yes")).toBe(clean);
+  expect(key("https://everloot.app/database/items?seen=true")).toBe(clean);
+  // A known value plus junk still keeps the known value.
+  expect(key("https://everloot.app/database/items?slot=head&x=1")).toBe(key("https://everloot.app/database/items?slot=head"));
+  // A class context that cannot be read is ignored whole (`?level=60` alone has no class).
+  expect(key("https://everloot.app/database/items?level=60")).toBe(clean);
+  expect(edgeCacheable(new Request("https://everloot.app/database/items?slot=unique-sword-99"))).toBe(true);
+});
+
+test("a query the /database page would answer 404 is uncacheable and never shares the clean 200 key", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const cleanItems = key("https://everloot.app/database/items");
+  for (const u of [
+    "https://everloot.app/database/items?sort=nope",
+    "https://everloot.app/database/items?page=0",
+    "https://everloot.app/database/items?page=abc",
+    "https://everloot.app/database/items?per=10",
+    "https://everloot.app/database/items?dev=0",
+    "https://everloot.app/database/items?unnamed=yes",
+    "https://everloot.app/database/npcs?type=not-a-type",
+    "https://everloot.app/database/npcs?rank=super",
+    "https://everloot.app/database/npcs?react=x",
+    "https://everloot.app/database/npcs?drops=yes",
+    "https://everloot.app/database/npcs?zone=not-a-zone",
+    "https://everloot.app/database/quests?side=neutral",
+    "https://everloot.app/database/coverage?page=2",
+    "https://everloot.app/database/zones/elwynn?page=abc",
+  ]) {
+    expect(edgeCacheable(new Request(u)), u).toBe(false);
+    expect(key(u), u).not.toBe(cleanItems);
+  }
+  // On spells, `?dev=0` is ignored rather than a 404, so it stays cacheable and folds to the clean key.
+  expect(edgeCacheable(new Request("https://everloot.app/database/spells?dev=0"))).toBe(true);
+  expect(key("https://everloot.app/database/spells?dev=0")).toBe(key("https://everloot.app/database/spells"));
+  // Invalid queries must not share each other's keys either if a caller asked for one.
+  expect(key("https://everloot.app/database/items?sort=nope")).not.toBe(key("https://everloot.app/database/items?per=10"));
+});
+
+test("#1721: an item detail page still keys on drops, and other /database pages drop unknown params", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  const item = key("https://everloot.app/database/items/2589");
+  expect(key("https://everloot.app/database/items/2589?drops=all")).not.toBe(item);
+  expect(key("https://everloot.app/database/items/2589?drops=3&x=1")).toBe(key("https://everloot.app/database/items/2589?drops=3"));
+  expect(key("https://everloot.app/database/npcs/123?sort=-rate&junk=1")).toBe(key("https://everloot.app/database/npcs/123?sort=-rate"));
+  expect(key("https://everloot.app/database/npcs/123?sort=nope")).toBe(key("https://everloot.app/database/npcs/123"));
+  expect(key("https://everloot.app/database/bosses/onyxia?drops=2&x=1")).toBe(key("https://everloot.app/database/bosses/onyxia?drops=2"));
+  expect(key("https://everloot.app/database/instances/ragefire-chasm?boss=1&drops=2&x=1")).toBe(key("https://everloot.app/database/instances/ragefire-chasm?boss=1&drops=2"));
+  expect(key("https://everloot.app/database/zones/elwynn?page=2&x=1")).toBe(key("https://everloot.app/database/zones/elwynn?page=2"));
+  expect(key("https://everloot.app/database?x=1")).toBe(key("https://everloot.app/database"));
+});
+
+test("/api, /mcp and the corpus feed are unchanged by the database key, and RSC / _rsc still bypass it", () => {
+  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
+  // A parameter an API route actually reads stays in the key; junk is already handled per-route, not by the database allow-list.
+  expect(key("https://everloot.app/api/market/prices?house=horde&items=1,2&x=1")).not.toBe(key("https://everloot.app/api/market/prices?house=horde&items=1,2"));
+  expect(key("https://everloot.app/api/corpus/public?kinds=loot&offset=0")).toBe(key("https://everloot.app/api/corpus/public?kinds=loot&offset=00&x=1"));
+  // /mcp is not a database route, so a query the addon (or anyone) sends is left in the key, not stripped by this allow-list.
+  expect(key("https://everloot.app/mcp?x=1")).not.toBe(key("https://everloot.app/mcp"));
+  const db = "https://everloot.app/database/items/weapons/one-handed-swords";
+  expect(edgeCacheable(new Request(db))).toBe(true);
+  expect(edgeCacheable(new Request(`${db}?_rsc=abc`))).toBe(false);
+  expect(edgeCacheable(new Request(`${db}?slot=head&_rsc=1`))).toBe(false);
+  for (const h of ["RSC", "Next-Router-State-Tree", "Next-Url"]) {
+    expect(edgeCacheable(new Request(db, { headers: { [h]: "1" } })), h).toBe(false);
+  }
+});
+
+test("canonicalDatabaseRequest rewrites a /database URL to the query the page reads, and leaves other routes alone", () => {
+  const url = (req: Request) => new URL(req.url).href;
+  const origin = new Request("https://everloot.app/database/items/weapons/two-handed-swords?slot=unique-99&x=1&utm_source=bot");
+  expect(url(canonicalDatabaseRequest(origin))).toBe("https://everloot.app/database/items/weapons/two-handed-swords");
+  const filtered = new Request("https://everloot.app/database/items?quality=epic&x=1&slot=chest,head");
+  const rewritten = new URL(canonicalDatabaseRequest(filtered).url);
+  expect(rewritten.origin + rewritten.pathname).toBe("https://everloot.app/database/items");
+  expect(rewritten.searchParams.get("slot")).toBe("chest,head");
+  expect(rewritten.searchParams.get("quality")).toBe("epic");
+  expect([...rewritten.searchParams.keys()]).toEqual(["slot", "quality"]);
+  // A 404 query is left as it is (it is never stored).
+  const bad = new Request("https://everloot.app/database/items?sort=nope&x=1");
+  expect(canonicalDatabaseRequest(bad)).toBe(bad);
+  // /api and /mcp are untouched.
+  const api = new Request("https://everloot.app/api/market/prices?house=horde&x=1");
+  expect(canonicalDatabaseRequest(api)).toBe(api);
+  const mcp = new Request("https://everloot.app/mcp?x=1");
+  expect(canonicalDatabaseRequest(mcp)).toBe(mcp);
+  const corpus = new Request("https://everloot.app/api/corpus/public?kinds=loot&x=1");
+  expect(canonicalDatabaseRequest(corpus)).toBe(corpus);
+});
+
+test("a cached /database response is rendered from the canonical query, so junk never lands in the stored HTML", async () => {
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const seen: string[] = [];
+  const handler = async (req: Request) => {
+    seen.push(new URL(req.url).href);
+    return cachedPage(`<html>canonical ${new URL(req.url).search}</html>`);
+  };
+  const first = await cachedResponse(new Request("https://everloot.app/database/items?slot=head&x=unique-1"), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(seen).toEqual(["https://everloot.app/database/items?slot=head"]);
+  expect(await first.text()).toBe("<html>canonical ?slot=head</html>");
+
+  const second = await cachedResponse(new Request("https://everloot.app/database/items?x=unique-2&slot=head"), VERSIONS, handler, store, ctx);
+  expect(second.headers.get("x-everloot-edge-cache")).toBe("HIT");
+  expect(await second.text()).toBe("<html>canonical ?slot=head</html>");
+  expect(seen).toHaveLength(1);
+
+  // An unknown filter value folds onto the clean list: first miss renders it, a later unique query is a HIT.
+  const clean = await cachedResponse(new Request("https://everloot.app/database/items?slot=not-a-slot&cb=99"), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(seen).toEqual(["https://everloot.app/database/items?slot=head", "https://everloot.app/database/items"]);
+  expect(await clean.text()).toBe("<html>canonical </html>");
+  const junkOnly = await cachedResponse(new Request("https://everloot.app/database/items?quality=not-a-quality&x=zzz"), VERSIONS, handler, store, ctx);
+  expect(junkOnly.headers.get("x-everloot-edge-cache")).toBe("HIT");
+  expect(await junkOnly.text()).toBe("<html>canonical </html>");
+  expect(seen).toHaveLength(2);
 });
 
 test("every parameter the auction pages' own links write survives the key, and a parameter no page reads does not split it", () => {
@@ -397,9 +566,10 @@ test("repeated values of one parameter keep their order in the key, so a page th
   expect(key("https://everloot.app/search?realm=a&realm=b")).toBe("https://everloot.app/search?realm=a&realm=b&__edge_version=v1");
   // Other parameters still order by name, around the repeated one.
   expect(key("https://everloot.app/search?z=1&realm=b&a=2&realm=a")).toBe("https://everloot.app/search?a=2&realm=b&realm=a&z=1&__edge_version=v1");
-  // The item lists keep the same order rule.
-  expect(key("https://everloot.app/database/items?slot=head&slot=chest")).not.toBe(key("https://everloot.app/database/items?slot=chest&slot=head"));
-  expect(key("https://everloot.app/database/items?slot=head&quality=epic&slot=chest")).toBe("https://everloot.app/database/items?quality=epic&slot=head&slot=chest&__edge_version=v1");
+  // The item lists treat a repeated name as absent, the way Next's searchParams is read, so both fold to the clean key.
+  expect(key("https://everloot.app/database/items?slot=head&slot=chest")).toBe(key("https://everloot.app/database/items"));
+  expect(key("https://everloot.app/database/items?slot=chest&slot=head")).toBe(key("https://everloot.app/database/items"));
+  expect(key("https://everloot.app/database/items?slot=head&quality=epic&slot=chest")).toBe("https://everloot.app/database/items?quality=epic&__edge_version=v1");
 });
 
 test("an internal marker in the query, once or repeated, changes neither the key nor the version it picks", () => {

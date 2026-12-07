@@ -354,6 +354,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a boss's loot is tied to its kill by the encounter a loot window names, where the addon sends it, before loot timing; older windows keep the timing tie.
 
 ### Changed
+- Site: the /database pages key the edge cache on the filter values they actually read: a scraper's unique query string, a tracking tag or an unknown filter value now folds onto the page it renders instead of minting an entry and re-rendering it, and a query the page answers 404 for is never cached.
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
 - Site: Chat presents Everloot Free as one mode, connects personal AI providers without leaving the conversation, and answers Master Cooking from the professions catalog.
 - Site: Onyxia's Lair leads with its Drakefire Amulet requirement and faction quest routes, with the same guide available in Chat and search.
