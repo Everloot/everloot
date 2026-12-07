@@ -313,11 +313,12 @@ end
 
 --- The header's right column: the realm the prices are from, its ruleset split off in its own colour, and the unit
 --- of every amount below: "CAMWOW US1 Realm 4 PvP · per unit". The market line names its auction house.
-local function headerRight(realm)
-  if not realm then return quiet("Per unit") end
+local function headerRight(realm, count)
+  local unit = count and ("for " .. count) or "per unit"
+  if not realm then return quiet((unit:gsub("^%l", string.upper))) end
   local name, rule = E.RealmRuleset(realm)
   local ruleset = rule and (" " .. hex(rule.r, rule.g, rule.b) .. rule.label .. "|r") or ""
-  return quiet(name) .. ruleset .. quiet(" · per unit")
+  return quiet(name) .. ruleset .. quiet(" · " .. unit)
 end
 
 --- The game's vendor price for one unit, in copper: 0 when vendors do not buy the item, nil when it is unknown (the
@@ -345,8 +346,9 @@ local LEGACY_TIP = "no community price: the price file is from before houses wer
 --- none) for the tooltip's two columns, and a long warning has `wrap`.
 local function priceLines(realm, itemId, atMerchant)
   local out = {}
-  local function add(text, color, left, right, wrap)
-    out[#out + 1] = { text = text, r = color[1], g = color[2], b = color[3], left = left, right = right, wrap = wrap, compact = color == WARN }
+  local function add(text, color, left, right, wrap, copper)
+    out[#out + 1] = { text = text, r = color[1], g = color[2], b = color[3], left = left, right = right, wrap = wrap, compact = color == WARN,
+      copper = copper }
   end
   local entry = communityFor(realm)
   local row = communityRow(entry, itemId)
@@ -356,13 +358,13 @@ local function priceLines(realm, itemId, atMerchant)
     -- Each auction house is its own market: the value is this house's, and the line says which.
     local house = entry.house .. " house"
     add("Everloot market " .. (row.market and E.Coins(row.market) or unrecorded) .. " · per unit · " .. house, LABEL,
-      "Market value · " .. house, row.market and coinIcons(row.market) or quiet(unrecorded))
+      "Market value · " .. house, row.market and coinIcons(row.market) or quiet(unrecorded), nil, row.market)
     out[#out].compact = row.market ~= nil
-    add("  min " .. E.Coins(row.min), LABEL, "  Min buyout", coinIcons(row.min))
+    add("  min " .. E.Coins(row.min), LABEL, "  Min buyout", coinIcons(row.min), nil, row.min)
     if row.min > 0 then
       out[#out].buyout = { label = "AH low (shared)", value = row.min, day = row.day }
     end
-    add("  historical " .. E.Coins(row.historical), LABEL, "  Historical", coinIcons(row.historical))
+    add("  historical " .. E.Coins(row.historical), LABEL, "  Historical", coinIcons(row.historical), nil, row.historical)
     add(string.format("  %s listed%s · %d %s · %s", E.ListedCount(row.quantity), thin and " (thin)" or "",
       row.reporters, row.reporters == 1 and "reporter" or "reporters", E.ShortDay(row.day) or row.day), META)
     -- Two separate facts. The item's newest public day says how old its prices are; the file's build time says
@@ -390,24 +392,24 @@ local function priceLines(realm, itemId, atMerchant)
     if item[3] == 0 then
       add(label .. ": none listed", OWN, label, quiet("none listed"))
     else
-      add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]))
+      add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]), nil, item[4])
       out[#out].compact = true
       if type(item[4]) == "number" and item[4] > 0 then
         out[#out].buyout = { label = "AH low (seen)", value = item[4], day = date("!%Y-%m-%d", item[6]) }
       end
-      add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5]))
+      add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5]), nil, item[5])
       add(string.format("  %s listed", E.ListedCount(item[3])), META)
     end
   elseif item then
     local scanAt = own.scanAt or own.at
     local hours = math.floor((time() - scanAt) / 3600)
     local label = own.partial and "Your partial sample" or "Your scan"
-    add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]))
+    add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]), nil, item[4])
     out[#out].compact = true
     if type(item[4]) == "number" and item[4] > 0 then
       out[#out].buyout = { label = own.partial and "AH low (sample)" or "AH low (scan)", value = item[4], day = date("!%Y-%m-%d", scanAt) }
     end
-    if not own.partial then add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5])) end
+    if not own.partial then add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5]), nil, item[5]) end
     add(string.format("  %s %s · %s%s", E.ListedCount(item[3]), own.partial and "sampled" or "listed",
       hours < 1 and "under 1 h ago" or (hours .. " h ago"),
       own.house and "" or " · house not recorded"), META)
@@ -416,7 +418,7 @@ local function priceLines(realm, itemId, atMerchant)
   if #out > 0 and not atMerchant then
     local sell = vendorPrice(itemId)
     if sell and sell > 0 then
-      add("Vendor " .. E.Coins(sell) .. " · per unit", LABEL, "Vendor", coinIcons(sell))
+      add("Vendor " .. E.Coins(sell) .. " · per unit", LABEL, "Vendor", coinIcons(sell), nil, sell)
       out[#out].vendor = sell
       -- The sell check's verdict (modules/sellcheck.lua): this house's current value after its cut is no more than this.
       if E.SellCheck and E.SellCheck.VendorBeats and E.SellCheck.VendorBeats(realm, itemId) then
@@ -763,13 +765,15 @@ local function hookCounts(tooltip)
       hooksecurefunc(tooltip, setter, function(self, ...)
         local args = { ... }
         local count = countFrom(getter, args)
-        local id = itemOf(self)
+        -- The item from the tooltip's link, else the one the block was drawn for inside this same setter call (a
+        -- client whose tooltip names no link).
+        local drawn = self.everlootDrawn
+        local id = itemOf(self) or (type(drawn) == "table" and drawn.id) or nil
         self.everlootCount, self.everlootCountFor = count, id or false
         self.everlootSetter = { setter, args }
         -- The block was drawn before this count was known (a first hover, or the last stack's count): with Shift
         -- down it is rebuilt once with the right count; otherwise the drawn record just learns it, so a later Shift
         -- press knows there is a stack to show.
-        local drawn = self.everlootDrawn
         if count and id and drawn and drawn.id == id and not drawn.fromInfo and drawn.count ~= count then
           if IsShiftKeyDown and IsShiftKeyDown() then rerun(self) else drawn.count = count end
         end
@@ -788,29 +792,32 @@ local function vendorOf(lines)
   for _, line in ipairs(lines) do if line.vendor ~= nil then return line.vendor end end
 end
 
---- One line for the whole stack: what a vendor pays for it, the lowest buyout the price lines show times the count,
---- and that after this house's cut. `sell` is the unit vendor price the tooltip shows (nil unknown, 0 none): unknown
---- is said, not dropped, so the player sees why the total is missing. No auction value and no vendor means no line.
-local function stackLine(count, lines, sell)
-  local parts, texts = {}, {}
-  local function part(label, copper)
-    parts[#parts + 1] = label .. " " .. coinIcons(copper)
-    texts[#texts + 1] = label .. " " .. E.Coins(copper)
+-- Replaces the first `old` in `s` with `new`, plainly (no patterns).
+local function replacePlain(s, old, new)
+  local i, j = s:find(old, 1, true)
+  if not i then return s end
+  return s:sub(1, i - 1) .. new .. s:sub(j + 1)
+end
+
+--- The lines with every per-unit amount read for a stack of `count`: the coins column and the plain text say the
+--- stack's total and "· per unit" reads "· for N". A line without a unit amount is kept as it is, and the lowest
+--- buyout a line carries stays per unit for the parts that compare prices. The lines given are not changed.
+local function scaled(lines, count)
+  local out = {}
+  for i, line in ipairs(lines) do
+    if type(line.copper) == "number" then
+      local copy = {}
+      for k, v in pairs(line) do copy[k] = v end
+      local total = line.copper * count
+      copy.right = coinIcons(total)
+      copy.text = replacePlain(replacePlain(line.text, E.Coins(line.copper), E.Coins(total)), " · per unit", " · for " .. count)
+      copy.total = total
+      out[i] = copy
+    else
+      out[i] = line
+    end
   end
-  if sell and sell > 0 then part("vendor", sell * count)
-  elseif sell == 0 then parts[#parts + 1] = quiet("vendor none"); texts[#texts + 1] = "vendor none"
-  else parts[#parts + 1] = quiet("vendor unknown"); texts[#texts + 1] = "vendor unknown" end
-  local low = lowestOf(lines)
-  if low then
-    part("AH low", low * count)
-    local house = E:MarketHouse()
-    local cut = house and E.SellCheck and E.SellCheck.Cut and E.SellCheck.Cut(house)
-    if type(cut) == "number" then part("after cut", math.floor(low * count * (1 - cut))) end
-  end
-  if not low and not (sell and sell > 0) then return nil end
-  local label = "Stack of " .. count
-  return { text = label .. ": " .. table.concat(texts, " · "), left = label, right = table.concat(parts, " · "),
-    r = LABEL[1], g = LABEL[2], b = LABEL[3] }
+  return out
 end
 
 --- The tooltip: price lines, then the player's own history, then drop lines, then the source lines. Once the Desktop
@@ -823,7 +830,7 @@ local TOOLTIP_HEADER = "|TInterface\\AddOns\\Everloot\\media\\crest:14:14:0:0:12
 local function merchantPrices(realm, itemId)
   local function row(label, amount, missing)
     return { left = label, right = amount and coinIcons(amount) or quiet(missing),
-      text = label .. ": " .. (amount and E.Coins(amount) or missing), r = LABEL[1], g = LABEL[2], b = LABEL[3] }
+      text = label .. ": " .. (amount and E.Coins(amount) or missing), r = LABEL[1], g = LABEL[2], b = LABEL[3], copper = amount }
   end
   local sell = vendorPrice(itemId)
   local vendor = row("Vendor pays", sell and sell > 0 and sell or nil, sell == 0 and "no sell price" or "unavailable")
@@ -882,7 +889,7 @@ local function addLines(tooltip, itemId)
   -- One header, only when there is something to show: the crest inline and "Everloot" in fel green, with the realm
   -- the prices are from and the unit of every amount below said once beside it.
   if columns and amounts then
-    local unit = headerRight(realm) .. (stacked and quiet(" · Shift for the stack") or "")
+    local unit = headerRight(realm, stacked and shift and count or nil) .. (stacked and not shift and quiet(" · Shift for the stack") or "")
     tooltip:AddDoubleLine(TOOLTIP_HEADER, unit, HEAD[1], HEAD[2], HEAD[3], META[1], META[2], META[3])
   else
     tooltip:AddLine(TOOLTIP_HEADER, HEAD[1], HEAD[2], HEAD[3])
@@ -958,14 +965,15 @@ buildLines = function(tooltip, itemId, realm, mode, compactAH, shift, count, sta
     for _, line in ipairs(lines) do if line.left == "Vendor" then carried = true end end
     if not carried and sell and sell > 0 then
       lines[#lines + 1] = { text = "Vendor pays " .. E.Coins(sell) .. " · per unit", left = "Vendor pays", right = coinIcons(sell),
-        r = LABEL[1], g = LABEL[2], b = LABEL[3], vendor = sell }
+        r = LABEL[1], g = LABEL[2], b = LABEL[3], vendor = sell, copper = sell }
+    elseif not carried and stacked and shift then
+      -- The stack's vendor total cannot be said: the row says why instead of staying out.
+      local why = sell == 0 and "none" or "unknown"
+      lines[#lines + 1] = { text = "Vendor pays: " .. why, left = "Vendor pays", right = quiet(why), r = LABEL[1], g = LABEL[2], b = LABEL[3] }
     end
   end
-  -- Shift over a stack: what the whole stack is worth at a vendor and at this house, the Auctionator habit.
-  if stacked and shift then
-    local line = stackLine(count, fullLines(), sell)
-    if line then lines[#lines + 1] = line end
-  end
+  -- Shift over a stack: every per-unit amount reads for the whole stack, the Auctionator habit; the header says "for N".
+  if stacked and shift then lines = scaled(lines, count) end
   if history then
     for _, line in ipairs(historyLines(E.CurrentRealm(), itemId)) do lines[#lines + 1] = line end
   end
@@ -1143,21 +1151,35 @@ E:RegisterModule("prices", function()
   end
   hookCounts(GameTooltip)
   if not E.TooltipKeysFrame then
-    -- Shift pressed or released over an item tooltip: rebuild it so the stack line comes and goes live.
+    -- Shift pressed or released over an item tooltip: rebuild it so the stack totals come and go live.
     local keys = CreateFrame("Frame")
     E.TooltipKeysFrame = keys
     pcall(keys.RegisterEvent, keys, "MODIFIER_STATE_CHANGED")
-    keys:SetScript("OnEvent", function(_, event, key)
+    keys:SetScript("OnEvent", function(_, event, key, state)
       if event ~= "MODIFIER_STATE_CHANGED" or (key ~= "LSHIFT" and key ~= "RSHIFT") then return end
       local tip = GameTooltip
       local drawn = type(tip) == "table" and tip.everlootDrawn
       if not drawn or not (tip.IsShown and tip:IsShown()) then return end
-      -- Nothing to redraw: the block already shows this Shift state, or there is no stack and no auction house
-      -- tooltip whose shape Shift changes.
-      local down = IsShiftKeyDown and IsShiftKeyDown() or false
+      -- Nothing to redraw: the block already shows this Shift state (the event's own state, which the key reader
+      -- may not show yet), or there is no stack and no auction house tooltip whose shape Shift changes. The count
+      -- is the block's, else the one the setter hooks stored for the block's item.
+      local down
+      if state == nil then down = IsShiftKeyDown and IsShiftKeyDown() or false else down = (state == 1 or state == true) end
       if drawn.shift == down then return end
-      if drawn.count < 2 and not E.auctionHouseOpen then return end
-      rerun(tip, true)
+      local count = drawn.count
+      if count < 2 and tip.everlootCountFor == drawn.id and type(tip.everlootCount) == "number" then count = tip.everlootCount end
+      if count < 2 and not E.auctionHouseOpen then return end
+      -- The key's state reaches the key reader by the next frame; the rebuild waits for it where the client can wait.
+      if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+        if tip.everlootRebuildWaiting then return end
+        tip.everlootRebuildWaiting = true
+        C_Timer.After(0, function()
+          tip.everlootRebuildWaiting = nil
+          if tip.IsShown and tip:IsShown() then rerun(tip, true) end
+        end)
+      else
+        rerun(tip, true)
+      end
     end)
   end
   return NOTE_BASE

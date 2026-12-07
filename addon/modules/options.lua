@@ -88,7 +88,7 @@ end
 O.ROWS[#O.ROWS + 1] = { key = "tooltipMarket", group = "tooltips", field = true, live = true, label = "Prices",
   text = "Community market value, min buyout and historical price, your own last scan and the vendor price. Records nothing; applies at once." }
 O.ROWS[#O.ROWS + 1] = { key = "tooltipVendor", group = "tooltips", field = true, live = true, label = "Vendor price in tooltips",
-  text = "What a vendor pays for one unit, in every item tooltip. Hold Shift over a stack for what the whole stack is worth at a vendor and at the auction house. Records nothing; applies at once." }
+  text = "What a vendor pays for one unit, in every item tooltip. Hold Shift over a stack and every price in the tooltip reads for the whole stack. Records nothing; applies at once." }
 O.ROWS[#O.ROWS + 1] = { key = "tooltipHistory", group = "tooltips", field = true, live = true, label = "Your sale and purchase history",
   text = "Your last sale, average sale and units sold, and what you paid where your gold ledger knows it, over the ledger's last 90 days, from your characters on this realm. Read from this file. Records nothing; applies at once." }
 O.ROWS[#O.ROWS + 1] = { key = "tooltipPaidNow", group = "tooltips", field = true, live = true, label = "Paid against lowest now",
