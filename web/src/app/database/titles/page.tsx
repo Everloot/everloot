@@ -3,21 +3,19 @@ import { notFound } from "next/navigation";
 import { Container, DataTable, DataTitle, FilterBar, filledColumns, ResultStrip, type SparseColumn, stripBelow } from "@/components/ui";
 import { loadCatalog, titleDisplayName, titleFilesName, titleHref, titlePlacement, titleRows, titleSide, titleWords, type TitleListRow } from "@/lib/completion-lists";
 import { byRank, nameMatches, Respelled,
-  ConfirmedCell, ConfirmationsUnread, listCaption, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged,
-  pageParams, sortRows, Unreadable, type ListQuery, type Search,
+  ConfirmedCell, ConfirmationsUnread, listCaption, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged, sortRows, Unreadable, type ListQuery, type Search,
 } from "../list-parts";
+import { TITLE_SORT_KEYS } from "@/lib/database-filters";
+import { titleListHref as href } from "../list-hrefs";
 
 const META = { title: "WoW Forever Title List", description: "Player titles in WoW: Forever by name and ID. From the game files; confirmed once three installs report each the same way.", path: "/database/titles" };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["name", "id"] as const;
+const SORTS = TITLE_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 // Readers look a title up by its words, so the list reads alphabetically until a column is chosen.
 const DEFAULT_SORT = { key: "name" as Sort, desc: false };
 
-const href = (q: Partial<ListQuery<Sort>>) => listHref("/database/titles", [
-  ["q", q.q], ...pageParams(q),
-]);
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
   const q = listQuery((await props.searchParams) ?? {}, SORTS);

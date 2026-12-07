@@ -16,9 +16,11 @@ import EdgeDegraded from "@/components/EdgeDegraded";
 import { wikiHref } from "@/lib/wiki";
 import { prepPages } from "@/lib/wiki-dungeon";
 import { parseZoneSegment, publicZones, zoneHref, zoneSlug } from "@/lib/zones";
-import { byRank, countBy, facetRows, flag, LEVEL_BRACKETS, nameMatches, Respelled, ListNote, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, pageParams, range, rangeParam, sortRows, type ListQuery, type Search } from "../list-parts";
+import { byRank, countBy, facetRows, flag, LEVEL_BRACKETS, nameMatches, Respelled, ListNote, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, range, rangeParam, sortRows, type ListQuery, type Search } from "../list-parts";
 import { ANNOUNCED_DUNGEONS, ANNOUNCEMENT } from "./announced-dungeons";
 import { ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE, onyxiaAttunementHref } from "@/lib/onyxia-attunement";
+import { INSTANCE_SORT_KEYS } from "@/lib/database-filters";
+import { instanceListHref as href } from "../list-hrefs";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +30,7 @@ const META = {
   path: "/database/instances",
 };
 
-const SORTS = ["name", "type", "level", "bosses", "zone"] as const;
+const SORTS = INSTANCE_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 // Lowest known level first.
 const DEFAULT_SORT = { key: "level" as Sort, desc: false };
@@ -54,9 +56,6 @@ function instanceQuery(search: Search): Query | null {
   return { ...base, level, zone, type, newOnly };
 }
 
-const href = (q: Partial<Query>) => listHref(META.path, [
-  ["q", q.q], ["level", rangeParam(q.level)], ["zone", q.zone], ["type", q.type], ["new", q.newOnly ? "1" : undefined], ...pageParams(q),
-]);
 const activeFilters = (q: Query) => [q.q, q.level, q.zone, q.type, q.newOnly].filter(Boolean).length;
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {

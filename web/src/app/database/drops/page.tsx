@@ -10,15 +10,16 @@ import EntityLink from "@/components/EntityLink";
 import ItemTip from "@/components/game/ItemTip";
 import { Container, DataTable, DataTitle, ResultStrip, type Column, stripBelow } from "@/components/ui";
 import { rateWithRange } from "../loot-tables";
-import { listHref, listMetadata, listQuery, NoObservations, PER_PAGE, sortParam, sortRows, Unreadable, type ListQuery, type Search } from "../list-parts";
+import { listMetadata, listQuery, NoObservations, PER_PAGE, sortRows, Unreadable, type Search } from "../list-parts";
+import { DROP_SORT_KEYS } from "@/lib/database-filters";
+import { dropListHref as href } from "../list-hrefs";
 
 const META = { title: "WoW Forever Loot Observations", description: "Observed item frequency per recorded WoW: Forever loot window, with observation and install counts. These are not kill-based drop probabilities.", path: "/database/drops" };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["item", "source", "windows", "drops", "rate", "installs"] as const;
+const SORTS = DROP_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 
-const href = (q: Partial<ListQuery<Sort>>) => listHref("/database/drops", [["sort", sortParam(q.sort)], ["page", q.page && q.page > 1 ? String(q.page) : undefined]]);
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
   const q = listQuery((await props.searchParams) ?? {}, SORTS);

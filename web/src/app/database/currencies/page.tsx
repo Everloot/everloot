@@ -4,6 +4,7 @@ import { currencyEntries, currencyHref } from "@/lib/collectibles";
 import type { ClientCurrency } from "@kb/client-collections";
 import { CollectibleList, collectibleListMetadata, type CollectibleRow } from "../collectible-list";
 import type { Search } from "../list-parts";
+import { CURRENCY_EXTRA_SORT_KEYS } from "@/lib/database-filters";
 
 const META = { title: "WoW Forever Currency List", description: "Currencies in WoW: Forever by name and ID, with their category and cap. From the game files.", path: "/database/currencies" };
 export const dynamic = "force-dynamic";
@@ -20,8 +21,8 @@ export default async function CurrencyListPage(props: { searchParams?: Promise<S
       path={META.path} title="Currencies" noun={["currency", "currencies"]} rows={rows} search={(await props.searchParams) ?? {}}
       note="Every currency the game files list for players; the game's own hidden counters are left out."
       columns={[
-        { key: "category", header: "Category", sortBy: (r) => r.category.toLowerCase(), cell: (r) => r.category },
-        { key: "max", header: "Cap", numeric: true, sortBy: (r) => r.max ?? null, cell: (r) => r.max?.toLocaleString("en-US") ?? <span className="text-muted">—</span> },
+        { key: CURRENCY_EXTRA_SORT_KEYS[0], header: "Category", sortBy: (r) => r.category.toLowerCase(), cell: (r) => r.category },
+        { key: CURRENCY_EXTRA_SORT_KEYS[1], header: "Cap", numeric: true, sortBy: (r) => r.max ?? null, cell: (r) => r.max?.toLocaleString("en-US") ?? <span className="text-muted">—</span> },
       ]}
     />
   );

@@ -8,8 +8,9 @@ import { cellDetail, cellRank, COVERAGE_SORTS, measuredLine, shareText, TYPE_LAB
 import { pageMetadata } from "@/lib/seo";
 import { PLATEAU_TYPES, type TypePlateau } from "@kb/plateau";
 import { LINK } from "../entity";
-import { listHref, listQuery, NoMatches, nextSort, sortParam, sortRows, Unreadable, type Search } from "../list-parts";
+import { listQuery, NoMatches, nextSort, sortParam, sortRows, Unreadable, type Search } from "../list-parts";
 import { plateauDetail, plateauMeasured, plateauShare, plateauVerdict } from "./plateau";
+import { coverageListHref } from "../list-hrefs";
 
 const META = {
   title: "WoW Forever Database Coverage",
@@ -40,7 +41,7 @@ export default async function CoveragePage(props: { searchParams?: Promise<Searc
   const report = stored?.report ?? null;
   const plateau = stored?.plateau ?? null;
   const deciding = plateau ? PLATEAU_TYPES.map((t) => plateau.types.find((p) => p.type === t)!) : [];
-  const href = (over: Partial<typeof q>) => listHref(META.path, [["q", "q" in over ? over.q : q.q], ["sort", sortParam("sort" in over ? over.sort : q.sort)]]);
+  const here = (over: Partial<typeof q>) => coverageListHref({ q: "q" in over ? over.q : q.q, sort: "sort" in over ? over.sort : q.sort });
 
   // The search: a zone's name, or a quest or NPC id, which finds the zone the score counts it in.
   const text = q.q?.toLowerCase().replace(/^#/, "");
@@ -78,7 +79,7 @@ export default async function CoveragePage(props: { searchParams?: Promise<Searc
           search={{ action: META.path, value: q.q, placeholder: "Zone, quest id or NPC id", label: "Find a zone, quest or NPC", keep: q.sort ? { sort: sortParam(q.sort)! } : {} }}
           controls={[]}
           active={q.q ? 1 : 0}
-          clearHref={href({ q: undefined })}
+          clearHref={here({ q: undefined })}
         />
         {!report ? <Unreadable /> : (
           <>
@@ -111,9 +112,9 @@ export default async function CoveragePage(props: { searchParams?: Promise<Searc
               rows={rows}
               rowKey={(z) => String(z.mapId)}
               sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
-              sortHref={(k, dir) => href({ sort: nextSort(k, dir, DEFAULT_SORT) })}
+              sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
               meta={(z) => `${z.installs.toLocaleString("en-US")} installs · ${z.needsTotal.toLocaleString("en-US")} facts need 1 or 2 more`}
-              empty={<NoMatches noun="zones" chips={q.q ? [{ label: `Search: ${q.q}`, href: href({ q: undefined }) }] : []} clearHref={META.path} />}
+              empty={<NoMatches noun="zones" chips={q.q ? [{ label: `Search: ${q.q}`, href: here({ q: undefined }) }] : []} clearHref={META.path} />}
             />
             {report.unplaced.types.quests.observed + report.unplaced.types.npcs.observed > 0 && (
               <p className="mt-3 max-w-reading text-meta text-muted">

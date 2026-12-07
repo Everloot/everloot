@@ -15,20 +15,22 @@ import { loadShownNames } from "@/lib/shown-item-names";
 import { bareQuestRow, publicQuests, questTypeLabel, SIDE_LABEL, SIDE_TONE, type QuestRow } from "@/lib/world-lists";
 import { LINK } from "../entity";
 import { byRank, countBy, facetRows, FilterChips, nameMatches, Respelled, unrecordedNote,
-  COUNTED_LEVEL_BRACKETS, flag, listHref, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, pageParams, range, rangeParam, sortRows, Unreadable,
+  COUNTED_LEVEL_BRACKETS, flag, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, range, rangeParam, sortRows, Unreadable,
   type ListQuery, type Search,
 } from "../list-parts";
+import { QUEST_SIDE_KEYS, QUEST_SORT_KEYS } from "@/lib/database-filters";
+import { questListHref as href } from "../list-hrefs";
 
 const META = { title: "WoW Forever Quest Lookup", description: "Look up a WoW: Forever quest by id. Title, level, giver, turn-in and rewards become public after three installs agree on them.", path: "/database/quests" };
 export const dynamic = "force-dynamic";
 
-const SORTS = ["name", "level", "category", "side", "group", "giver", "turnin", "rewards", "id"] as const;
+const SORTS = QUEST_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 // Lowest level first: the quests players agree on a level for lead, the ones with none (test and unreleased ids among
 // them) follow in id order. The ID sort stays a header.
 const DEFAULT_SORT = { key: "level" as Sort, desc: false };
 
-const SIDES: Record<string, QuestSide> = { alliance: "alliance", horde: "horde", both: "both" };
+const SIDES = { alliance: "alliance", horde: "horde", both: "both" } satisfies Record<(typeof QUEST_SIDE_KEYS)[number], QuestSide> as Record<string, QuestSide>;
 
 interface QuestQuery extends ListQuery<Sort> { level?: { min: number; max: number }; rewards?: boolean; category?: string; side?: string }
 
@@ -43,9 +45,6 @@ function questQuery(search: Search): QuestQuery | null {
   return { ...base, ...(level ? { level } : {}), ...(rewards ? { rewards } : {}), ...(category ? { category } : {}), ...(side ? { side } : {}) };
 }
 
-const href = (q: Partial<QuestQuery>) => listHref("/database/quests", [
-  ["q", q.q], ["level", rangeParam(q.level)], ["rewards", q.rewards ? "1" : undefined], ["category", q.category], ["side", q.side], ...pageParams(q),
-]);
 const filters = (q: QuestQuery) => Number(Boolean(q.q)) + Number(Boolean(q.level)) + Number(Boolean(q.rewards)) + Number(Boolean(q.category)) + Number(Boolean(q.side));
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
