@@ -58,9 +58,44 @@ local function number(field)
   if type(text) == "string" and text:match("^%s*%d+%s*$") then return tonumber(text) end
 end
 
+-- Copper from a price typed as coins: "14s 65c", "1g 2s", "1465c"; a bare number is copper, as the field once took.
+local function money(field)
+  local text = field:GetText()
+  if type(text) ~= "string" then return nil end
+  text = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if text:match("^%d+$") then return tonumber(text) end
+  local total = 0
+  for amount, unit in text:gmatch("(%d+)%s*([gsc])") do
+    total = total + tonumber(amount) * (unit == "g" and 10000 or unit == "s" and 100 or 1)
+  end
+  local rest = text:gsub("%d+%s*[gsc]", ""):gsub("[%s,]", "")
+  if rest ~= "" or total < 1 then return nil end
+  return total
+end
+
+-- A price as coins with no empty parts: 1465 is "14s 65c", 2600 is "26s", 10000 is "1g".
+local function coins(copper)
+  local gold, silver, rest = math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100
+  local parts = {}
+  if gold > 0 then parts[#parts + 1] = gold .. "g" end
+  if silver > 0 then parts[#parts + 1] = silver .. "s" end
+  if rest > 0 or #parts == 0 then parts[#parts + 1] = rest .. "c" end
+  return table.concat(parts, " ")
+end
+
 local function values(panel)
   return { name = (panel.name:GetText() or ""):match("^%s*(.-)%s*$"),
-    quantity = number(panel.quantity), unit = number(panel.price), duration = panel.durationIndex }
+    quantity = number(panel.quantity), unit = money(panel.price), duration = panel.durationIndex }
+end
+
+-- The name a preset gets when none is typed: "20 at 14s 65c, 12 hours".
+local function defaultName(row)
+  return row.quantity .. " at " .. coins(row.unit) .. ", " .. tostring(DURATIONS[row.duration]):lower()
+end
+
+local function itemName(listing)
+  local name = E.AuctionMarket and E.AuctionMarket.Name and E.AuctionMarket.Name(listing.itemId)
+  return type(name) == "string" and name ~= "" and name or "this item"
 end
 
 local function deposit(listing, row)
@@ -85,7 +120,7 @@ local function preview(panel, listing)
     local risk = deposit(listing, row)
     lines[#lines + 1] = "Deposit if unsold: " .. (risk and E.Coins(risk) or "unavailable")
   else
-    lines[#lines + 1] = "Enter a quantity and a unit price in copper."
+    lines[#lines + 1] = "Enter a quantity and a price each, like 14s 65c."
   end
   local book = E.AuctionMarket.PostingDepth(listing.location)
   if book and book.minimum and book.at then
@@ -118,12 +153,12 @@ local function selectRow(panel, index, listing)
   local quantity = row and row.quantity or listing.quantity
   local duration = row and row.duration or read(panel.frame, "GetDuration")
   panel.name:SetText(row and row.name or "")
-  panel.price:SetText(positive(price) and tostring(price) or "")
+  panel.price:SetText(positive(price) and coins(price) or "")
   panel.quantity:SetText(positive(quantity) and tostring(quantity) or "")
   panel.durationIndex = DURATIONS[duration] and duration or 1
   panel.duration:SetText(DURATIONS[panel.durationIndex])
-  panel.position:SetText(index and (index .. " / " .. #list) or "New preset")
-  panel.status:SetText("")
+  panel.position:SetText(index and (row.name .. " (" .. index .. " of " .. #list .. ")") or "New preset")
+  panel.status:SetText(#list == 0 and ("No presets for " .. itemName(listing) .. ". Set a quantity, price and duration, then Save.") or "")
   panel.save:SetText(index and "Update" or "Save")
   panel.loading = false
   preview(panel, listing)
@@ -147,7 +182,7 @@ end
 local function apply(panel, listing)
   local frame, row = panel.frame, values(panel)
   if not (positive(row.quantity) and positive(row.unit) and positive(row.quantity * row.unit)) then
-    return "Enter a quantity and a unit price in copper."
+    return "Enter a quantity and a price each, like 14s 65c."
   end
   if InCombatLockdown and InCombatLockdown() then return "Finish combat before applying a preset." end
   if not E.SellCheck.CUT[listing.house] then return "This auction house could not be identified." end
@@ -259,9 +294,11 @@ function P.Attach(frame)
   panel.button:SetFrameLevel(frame.PostButton:GetFrameLevel() + 1)
   local editor = CreateFrame("Frame", nil, frame, "BackdropTemplate")
   panel.editor = editor
-  editor:SetPoint("BOTTOMLEFT", panel.button, "TOPLEFT", 0, 4)
-  editor:SetSize(332, 228)
-  editor:SetFrameLevel(panel.button:GetFrameLevel() + 3)
+  -- Beside the Sell form, never over the item slot, price and duration it fills; above the house's own page
+  -- controls, which carry fixed levels of their own, and under its dialogs (1000 and up).
+  editor:SetPoint("TOPLEFT", frame, "TOPRIGHT", 8, 0)
+  editor:SetSize(332, 272)
+  editor:SetFrameLevel(math.max(panel.button:GetFrameLevel() + 3, 600))
   editor:SetClampedToScreen(true)
   editor:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
   editor:SetBackdropColor(0.08, 0.07, 0.05, 1)
@@ -285,22 +322,27 @@ function P.Attach(frame)
     local n = #saved(listing.key)
     if n > 0 then selectRow(panel, (panel.index or 0) % n + 1, listing) end
   end))
-  panel.position = text(editor, 70, -12, 154)
+  panel.position = text(editor, 70, -12, 184)
   panel.new = button(editor, "New", 60, 258, -7, withListing(panel, function(listing) selectRow(panel, nil, listing) end))
-  panel.name = field(panel, "Preset name", 10, -36, 310, 40)
-  panel.quantity = field(panel, "Quantity", 10, -75, 76, 16)
-  panel.price = field(panel, "Unit price in copper", 96, -75, 130, 16)
-  panel.duration = button(editor, "", 86, 232, -89, withListing(panel, function(listing)
+  -- What the window is for, in one line under the preset row.
+  panel.purpose = text(editor, 10, -34, 310)
+  panel.purpose:SetText("Save how you post this item, then fill the Sell form with one click.")
+  panel.purpose:SetTextColor(0.78, 0.76, 0.69)
+  panel.name = field(panel, "Preset name (blank: made from the values)", 10, -62, 310, 40)
+  panel.quantity = field(panel, "Quantity", 10, -101, 76, 16)
+  panel.price = field(panel, "Price each", 96, -101, 130, 24)
+  panel.duration = button(editor, "", 86, 232, -115, withListing(panel, function(listing)
     panel.durationIndex = panel.durationIndex % #DURATIONS + 1
     panel.duration:SetText(DURATIONS[panel.durationIndex])
     preview(panel, listing)
   end))
-  text(editor, 233, -75, 84):SetText("Duration")
-  panel.preview = text(editor, 10, -116, 310)
-  panel.status = text(editor, 10, -179, 310)
-  panel.save = button(editor, "Save", 88, 10, -199, withListing(panel, function(listing)
+  text(editor, 233, -101, 84):SetText("Duration")
+  panel.preview = text(editor, 10, -142, 310)
+  panel.status = text(editor, 10, -204, 310)
+  panel.save = button(editor, "Save", 80, 10, -232, withListing(panel, function(listing)
     local row = values(panel)
-    if not valid(row) then return panel.status:SetText("Enter a name, quantity and unit price.") end
+    if row.name == "" and positive(row.quantity) and positive(row.unit) then row.name = defaultName(row) end
+    if not valid(row) then return panel.status:SetText("Enter a quantity and a price each, like 14s 65c.") end
     local list = saved(listing.key)
     if not panel.index and #list >= MAX_PER_ITEM then return panel.status:SetText("This item already has 20 presets.") end
     local index = panel.index or #list + 1
@@ -309,7 +351,7 @@ function P.Attach(frame)
     selectRow(panel, index, listing)
     panel.status:SetText("Preset saved.")
   end))
-  panel.delete = button(editor, "Delete", 104, 102, -199, withListing(panel, function(listing)
+  panel.delete = button(editor, "Delete", 104, 94, -232, withListing(panel, function(listing)
     local list = saved(listing.key)
     if not (panel.index and list[panel.index]) then return end
     if not panel.confirmDelete then
@@ -321,10 +363,13 @@ function P.Attach(frame)
     selectRow(panel, #list > 0 and math.min(panel.index, #list) or nil, listing)
     panel.status:SetText("Preset deleted.")
   end))
-  panel.apply = button(editor, "Apply to Sell", 108, 210, -199, withListing(panel, function(listing)
+  panel.apply = button(editor, "Fill the Sell form", 118, 204, -232, withListing(panel, function(listing)
     local reason = apply(panel, listing)
     if reason then panel.status:SetText(reason) end
   end))
+  panel.hint = text(editor, 10, -257, 310)
+  panel.hint:SetText("You still press Create Auction.")
+  panel.hint:SetTextColor(0.6, 0.6, 0.6)
   P.panels[frame] = panel
   frame:HookScript("OnShow", function(self) pcall(P.Refresh, self) end)
   P.Refresh(frame)

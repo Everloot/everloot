@@ -99,11 +99,12 @@ turns it off.
 The Everloot tab's **Vendor these** button lists the bag items this house pays less for than a vendor, by its current
 market values after the cut, or for so little more that the shortest auction's deposit cancels the gain; items are
 grouped across stacks, with what vendoring and posting them would bring. It is a list only: nothing is sold or posted.
-In Blizzard's **Sell** tab, select an item and open **Presets** beside Post. Save more than one named quantity, unit
-price in copper, and duration for the same item. Use the arrows to select one, **Update** to edit it, or **Delete**
-to remove it. **Apply to Sell** fills the game form for you to review before pressing Post. The preview shows proceeds
-after the current house's cut, the deposit at risk, and a same-house asking price when one is available. Presets stay
-on this computer.
+In Blizzard's **Sell** tab, select an item and open **Presets** beside Post. The window sits beside the form and says
+what it is for. Save more than one quantity, price each (typed as coins, like 14s 65c) and duration for the same item;
+a preset left unnamed is named from its values. Use the arrows to select one, **Update** to edit it, or **Delete**
+to remove it. **Fill the Sell form** writes the preset into the game's form for you to review; you still press Create
+Auction. The preview shows proceeds after the current house's cut, the deposit at risk, and a same-house asking price
+when one is available. Presets stay on this computer.
 Two helpers are on in a new install, each with its own switch. In the Sell tab, once the house's search has answered
 with none of the item listed, and only while the game's own setting to fill in auction prices is on and no starting bid
 was typed, Everloot replaces Blizzard's default (a multiple of the vendor price) with this house's current market value, rounded

@@ -1026,22 +1026,24 @@ assert(p.marketTiles[1].changeText.text == '+5.0%' and p.marketTiles[2].changeTe
   'verified daily changes replace the historical comparison, and missing data looks distinct from a flat price')
 p.marketToggle.scripts.OnClick()
 assert(p.tileCount == 0 and p.item.text:find('Horde', 1, true), 'market table opens for this house')
-assert(p.rows[2].action.text == 'Linen Cloth' and p.rows[2].action.detail.text:find('400', 1, true), 'listed quantity orders the table')
-assert(p.rows[3].action.detail.text:find('unavailable', 1, true), 'missing changes are labelled')
-p.rows[1].action.scripts.OnClick()
-assert(p.rows[2].action.text ~= 'Linen Cloth', 'sorting by lowest ask changes the order')
+assert(p.rows[1].note.shown and p.rows[1].note.text:find('Click an item for its history', 1, true),
+  'the table says what it lists and what a click does: ' .. tostring(p.rows[1].note.text))
+assert(p.rows[3].action.text == 'Linen Cloth' and p.rows[3].action.detail.text:find('400', 1, true), 'listed quantity orders the table')
+assert(p.rows[4].action.detail.text:find('unavailable', 1, true), 'missing changes are labelled')
+p.rows[2].action.scripts.OnClick()
+assert(p.rows[3].action.text ~= 'Linen Cloth', 'sorting by lowest ask changes the order')
 p.lookup:SetText('2589')
 p.lookup.scripts.OnEnterPressed(p.lookup)
-assert(p.used == 2 and p.rows[2].action.text == 'Linen Cloth', 'searching the table by item ID filters its rows')
+assert(p.used == 3 and p.rows[3].action.text == 'Linen Cloth', 'searching the table by item ID filters its rows')
 p.lookup:SetText('Linen')
 p.searchButton.scripts.OnClick()
-assert(p.used == 2 and p.rows[2].action.text == 'Linen Cloth', 'search matches part of the item name')
+assert(p.used == 3 and p.rows[3].action.text == 'Linen Cloth', 'search matches part of the item name')
 p.lookup:SetText('no such item')
 p.searchButton.scripts.OnClick()
-assert(p.rows[2].note.text:find('No matching', 1, true), 'empty search results say so')
+assert(p.rows[3].note.text:find('No matching items for "no such item"', 1, true), 'empty search results name the search: ' .. tostring(p.rows[3].note.text))
 p.lookup:SetText('2589')
 p.searchButton.scripts.OnClick()
-p.rows[2].action.scripts.OnClick()
+p.rows[3].action.scripts.OnClick()
 assert(p.workspaceView == 'details', 'a table row opens existing item history and depth')
 p.workspace[1].scripts.OnClick()
 p.marketToggle.scripts.OnClick()
@@ -1247,7 +1249,8 @@ for i = 1, p.used do
   local row = p.rows[i]
   if row.note.shown and row.note.text:find('13 of 20 at or below your cap', 1, true)
       and row.note.text:find(E.Coins(470), 1, true) then depthLine = true end
-  if row.note.shown and row.note.text:find('Your scan', 1, true)
+  if row.note.shown and row.note.text:find('scan at', 1, true) and row.note.text:find('met your cap', 1, true)
+      and row.note.text:find('Press Check', 1, true) and row.note.text:find('Kept for an hour', 1, true)
       and row.note.text:find(E.Coins(36), 1, true) then watchLine = true end
   if row.clickable and row.action.text == 'Check Linen Cloth' then check = row.action end
 end

@@ -173,6 +173,10 @@ assert(rows[#rows].capturedAt == '2026-11-15T00:00:00Z', 'the upload carries the
 assert(not E.LiveRealm() and not E.CurrentRealm(), 'an auction market does not become a character realm')
 assert(E.AuctionTab.Lookup('2589'):find('Your scan', 1, true), 'the auction lookup finds the market scan')
 assert(alerts() == 1 and S.ScanAlert(watched).price == 100, 'a complete scan reports a watched ask at the inclusive cap')
+local alertLine
+for _, message in ipairs(printed) do if message:find("Sniper:", 1, true) then alertLine = message end end
+assert(alertLine:find('your Horde scan found 1 shopping target at or below your cap', 1, true) and alertLine:find('Open Sniper in the Everloot tab to see it', 1, true),
+  'the chat line names the house, what was found and where to look: ' .. tostring(alertLine))
 EverlootPricesDB = { realms = { ['forever us pvp|horde'] = { data = data, sum = E.Adler32(data) } } }
 E:ResetPrices()
 assert(E.AuctionTab.Lookup('2589'):find('Everloot market 2s 5c', 1, true), 'the addon reads the matching community price block')
