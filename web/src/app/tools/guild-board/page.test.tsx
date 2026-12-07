@@ -12,6 +12,11 @@ vi.mock("@kb/guild-board", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@kb/guild-board")>()),
   guildFactsFromRecords: kb.guildFactsFromRecords,
 }));
+const guilds = vi.hoisted(() => ({ officerBoardState: vi.fn() }));
+vi.mock("@/lib/guilds", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/guilds")>()),
+  officerBoardState: guilds.officerBoardState,
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a>,
 }));
@@ -27,6 +32,7 @@ beforeEach(() => {
   store.loadCorpus.mockReset();
   store.loadCorpusMark.mockReset().mockResolvedValue({ dataAsOf: "2026-10-27T00:00:00.000Z", unreachable: false });
   kb.guildFactsFromRecords.mockReset().mockReturnValue(EMPTY_GUILD_FACTS);
+  guilds.officerBoardState.mockReset().mockResolvedValue("shown");
 });
 
 test("with no guild and realm the page reads only the snapshot mark, never the corpus or guild facts", async () => {
@@ -38,6 +44,7 @@ test("with no guild and realm the page reads only the snapshot mark, never the c
   expect(store.loadCorpusMark).toHaveBeenCalledTimes(1);
   expect(store.loadCorpus).not.toHaveBeenCalled();
   expect(kb.guildFactsFromRecords).not.toHaveBeenCalled();
+  expect(guilds.officerBoardState).not.toHaveBeenCalled();
 });
 
 test("a guild without a realm asks for the realm from the light mark too", async () => {
@@ -46,6 +53,7 @@ test("a guild without a realm asks for the realm from the light mark too", async
   expect(html).not.toContain("No guild board yet");
   expect(store.loadCorpus).not.toHaveBeenCalled();
   expect(kb.guildFactsFromRecords).not.toHaveBeenCalled();
+  expect(guilds.officerBoardState).not.toHaveBeenCalled();
 });
 
 test("an unreachable mark keeps the short header notice while the form still asks for a guild", async () => {
@@ -54,6 +62,7 @@ test("an unreachable mark keeps the short header notice while the form still ask
   expect(html).toContain("Storage unreachable");
   expect(html).toContain("Name a guild.");
   expect(store.loadCorpus).not.toHaveBeenCalled();
+  expect(guilds.officerBoardState).not.toHaveBeenCalled();
 });
 
 test("with both guild and realm set the board still reads the corpus and guild facts", async () => {
@@ -61,6 +70,7 @@ test("with both guild and realm set the board still reads the corpus and guild f
   const html = await page({ guild: "Olympus", realm: "Forever" });
   expect(store.loadCorpus).toHaveBeenCalledTimes(1);
   expect(kb.guildFactsFromRecords).toHaveBeenCalledTimes(1);
+  expect(guilds.officerBoardState).toHaveBeenCalledTimes(1);
   expect(store.loadCorpusMark).not.toHaveBeenCalled();
   // No officer uploads yet, so the board's pending empty-state is unchanged for the filtered view.
   expect(html).toContain("No guild board yet");
