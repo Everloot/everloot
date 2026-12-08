@@ -21,7 +21,7 @@ local function showDetails(entry)
     local net = priceText(quote.net)
     if quote.net and quote.missing then net = "At least " .. net end
     lines[#lines + 1] = "Materials after AH cut: " .. net .. "    "
-      .. (entry.bound and "Vendor" or "Best estimated sale") .. ": " .. priceText(quote.sale)
+      .. (quote.saleSource == "vendor" and "Vendor" or "Best estimated sale") .. ": " .. priceText(quote.sale)
     local materials = {}
     for _, mat in ipairs(entry.materials) do
       local item = D.Item(mat.id)
