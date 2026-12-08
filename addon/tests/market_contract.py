@@ -668,7 +668,8 @@ GetRealmName = function() return 'CAMWOW US1 Realm 4 PvP' end
 -- The player's own scan, taken on that realm.
 EverlootDB.lastScans['CAMWOW US1 Realm 4 PvP'] = EverlootDB.lastScans.Forever
 rows = nativeTooltipFor(2589)
-assert(rows[1].right:find('CAMWOW US1 Realm 4|r |cffff4c4cPvP|r', 1, true) and wordOf(rows[1].right) == 'CAMWOW US1 Realm 4 PvP · per unit', rows[1].right)
+-- The header reads the short label: the CAMWOW and region words are not what the player calls the realm.
+assert(rows[1].right:find('Realm 4|r |cffff4c4cPvP|r', 1, true) and wordOf(rows[1].right) == 'Realm 4 PvP · per unit', rows[1].right)
 GetRealmName = savedRealm
 EverlootDB.lastScans['CAMWOW US1 Realm 4 PvP'] = nil
 """)
