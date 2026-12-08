@@ -254,3 +254,51 @@ test("shows a continuous recipe once while preserving its skill bands, output an
     vi.unstubAllGlobals();
   }
 });
+
+test("copies TradeSkillMaster and Auctionator import strings from the shopping list and says so", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ houses: {} })));
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("#shopping-list button")].find(node =>
+    node.querySelector("[data-copy-labels] > span")?.textContent === label)!;
+  const status = () => [...host.querySelectorAll('#shopping-list [role="status"]')].map(node => node.textContent).join(" ");
+  try {
+    await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={recipes} items={{ 11: { name: "Peacebloom" } }}
+      from={1} to={3} vendor={{ 11: 5 }} />));
+    expect(host.querySelector("#shopping-list")?.textContent).toContain("Export to an auction addon");
+    expect(host.textContent).toContain("choose Import Group, paste and confirm");
+    await act(async () => button("Copy for TradeSkillMaster").click());
+    expect(writeText).toHaveBeenLastCalledWith("i:11");
+    expect(status()).toContain("Copied for TradeSkillMaster: 1 item, no quantities.");
+    await act(async () => button("Copy for Auctionator").click());
+    expect(writeText).toHaveBeenLastCalledWith('Alchemy 1-3^"Peacebloom";;;;;;;;;;;#;;4');
+    expect(status()).toContain("Copied for Auctionator: 1 item with quantities.");
+  } finally {
+    await act(async () => root.unmount());
+    window.history.replaceState(null, "", "/");
+    Reflect.deleteProperty(navigator, "clipboard");
+    vi.unstubAllGlobals();
+  }
+});
+
+test("leaves a material with no known name out of the Auctionator string", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ houses: {} })));
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("#shopping-list button")].find(node =>
+    node.querySelector("[data-copy-labels] > span")?.textContent === label)!;
+  try {
+    await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={recipes} items={{}} from={1} to={3} vendor={{ 11: 5 }} />));
+    expect(button("Copy for TradeSkillMaster").disabled).toBe(false);
+    expect(button("Copy for Auctionator").disabled).toBe(true);
+    expect(host.querySelector("#shopping-list")?.textContent).toContain("No items to export.");
+  } finally {
+    await act(async () => root.unmount());
+    window.history.replaceState(null, "", "/");
+    vi.unstubAllGlobals();
+  }
+});
