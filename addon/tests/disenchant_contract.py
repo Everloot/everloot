@@ -78,8 +78,8 @@ local function joined(lines) local t = {}; for _, l in ipairs(lines) do t[#t + 1
 -- (1.6 x 1s + 0.1 x 50c = 1s 65c) and the item at auction (70c) both lose the 5% house cut (1s 56c and 66c); the 20c
 -- vendor price has no cut. Then each material with its chance, units and its own price, and a note on the cut;
 -- nothing else when the data is current and this install never disenchanted the item.
-assert(lines[1].text == 'Disenchant: better than selling · 1s 56c vs sell 66c', lines[1].text)
-assert(lines[1].left == 'Disenchant: better than selling' and lines[1].right:find('vs sell'), 'amounts in the value column')
+assert(lines[1].text == 'Disenchant: better than selling · 1s 56c vs auction 66c', lines[1].text)
+assert(lines[1].left == 'Disenchant: better than selling' and lines[1].right:find('vs auction'), 'amounts in the value column')
 assert(lines[2].text:find('Item 200 · 80%% · 1%-3 · 1s 0c each$'), lines[2].text)
 assert(lines[3].text:find('Item 203 · 10%% · 1 · 50c each$'), lines[3].text)
 assert(lines[4].text == '  Auction amounts are after the 5% house cut', lines[4].text)
@@ -87,7 +87,7 @@ assert(#lines == 4, joined(lines))
 EverlootPricesDB.realms['forever|neutral'] = EverlootPricesDB.realms['forever|alliance']
 E.auctionHouseKind = 'Neutral'
 lines = D.Lines('Forever', 100)
-assert(lines[1].text == 'Disenchant: better than selling · 1s 40c vs sell 59c', lines[1].text)
+assert(lines[1].text == 'Disenchant: better than selling · 1s 40c vs auction 59c', lines[1].text)
 assert(lines[4].text == '  Auction amounts are after the 15% house cut', lines[4].text)
 E.auctionHouseKind = nil
 now = now + 2 * 86400
@@ -96,22 +96,35 @@ now = now + 86400
 assert(joined(D.Lines('Forever', 100)):find('Disenchant data from Nov 17', 1, true), 'old uploads carry a short day')
 now = now - 3 * 86400
 prices(10, 70)
-assert(D.Lines('Forever', 100)[1].text == 'Disenchant: selling is better · 19c vs sell 66c', D.Lines('Forever', 100)[1].text)
+assert(D.Lines('Forever', 100)[1].text == 'Disenchant: selling is better · 19c vs auction 66c', D.Lines('Forever', 100)[1].text)
 prices(1, 2)
-assert(D.Lines('Forever', 100)[1].text == 'Disenchant: selling is better · 5c vs sell 20c', 'the vendor pays more than the house: ' .. D.Lines('Forever', 100)[1].text)
+assert(D.Lines('Forever', 100)[1].text == 'Disenchant: selling is better · 5c vs vendor 20c', 'the vendor pays more than the house: ' .. D.Lines('Forever', 100)[1].text)
 -- 21c of materials beats the 20c vendor price before the cut, not after it (19c): the verdict follows what is paid.
 prices(10, 2)
-assert(D.Lines('Forever', 100)[1].text == 'Disenchant: selling is better · 19c vs sell 20c', D.Lines('Forever', 100)[1].text)
+assert(D.Lines('Forever', 100)[1].text == 'Disenchant: selling is better · 19c vs vendor 20c', D.Lines('Forever', 100)[1].text)
 EverlootPricesDB.realms = nil; E:ResetPrices()
 -- No house prices: the value is a floor and nothing is compared; the vendor price is still what selling pays.
-assert(D.Lines('Forever', 100)[1].text == 'Disenchant · not priced vs sell 20c', D.Lines('Forever', 100)[1].text)
+assert(D.Lines('Forever', 100)[1].text == 'Disenchant · not priced vs vendor 20c', D.Lines('Forever', 100)[1].text)
 assert(joined(D.Lines('Forever', 100)):find('no price'), 'a material without a price says so')
+-- Materials priced but the item itself never seen at this house (a bound-looking item in a player's report): selling
+-- means the vendor, and the verdict is given against it instead of staying silent.
+local function pricesNoItem(materialPrice)
+  local data = '200,' .. materialPrice .. ',10,10,100,2026-11-17,3;203,50,50,50,100,2026-11-17,3'
+  EverlootPricesDB.realms = { ['forever|alliance'] = { data = data, sum = E.Adler32(data), dataAsOf = '2026-11-17' } }
+  E:ResetPrices()
+end
+pricesNoItem(100)
+assert(D.Lines('Forever', 100)[1].text == 'Disenchant: better than selling · 1s 56c vs vendor 20c', 'no house price for the item: the vendor is what selling pays: ' .. D.Lines('Forever', 100)[1].text)
+-- A bound item cannot be sold at the house whatever the file says about it: the vendor again.
+prices(100, 70)
+assert(D.Lines('Forever', 100, false, true)[1].text == 'Disenchant: better than selling · 1s 56c vs vendor 20c', 'bound: ' .. D.Lines('Forever', 100, false, true)[1].text)
+assert(D.Lines('Forever', 100)[1].text == 'Disenchant: better than selling · 1s 56c vs auction 66c', 'unbound: the house')
 prices(100, 70)
 local data = EverlootPricesDB.realms['forever|alliance'].data
 EverlootPricesDB.realms['forever|alliance'].data = data:gsub('2026%-11%-17', '2026-11-01')
 EverlootPricesDB.realms['forever|alliance'].sum = E.Adler32(EverlootPricesDB.realms['forever|alliance'].data)
 E:ResetPrices()
-assert(D.Lines('Forever', 100)[1].text == 'Disenchant · 1s 56c vs sell 66c', 'stale prices: no verdict')
+assert(D.Lines('Forever', 100)[1].text == 'Disenchant · 1s 56c vs auction 66c', 'stale prices: no verdict')
 assert(joined(D.Lines('Forever', 100)):find('Prices are stale, thin or their age is unknown'))
 prices(100, 70)
 E:InitModules()
@@ -123,6 +136,18 @@ local function hover()
   return table.concat(tip.lines, '\n')
 end
 assert(hover():find('Disenchant: better than selling', 1, true) and hover():find('Item 200'))
+-- The hovered bag slot says the item is bound: the tooltip compares against the vendor, whatever the house price.
+C_Container = { GetContainerItemInfo = function(bag, slot) return { stackCount = 1, isBound = bag == 0 and slot == 1 } end }
+local function hoverBag(slot)
+  local tip = { lines = {}, processingInfo = { getterName = 'GetBagItem', getterArgs = { 0, slot } } }
+  tip.AddLine = function(self, t) self.lines[#self.lines + 1] = t end
+  tip.AddDoubleLine = function(self, l, r) self.lines[#self.lines + 1] = l .. ': ' .. r end
+  for _, f in ipairs(tooltipCalls) do f(tip, { id = 100 }) end
+  return table.concat(tip.lines, '\n')
+end
+assert(hoverBag(1):find('vs vendor', 1, true), 'a bound bag item compares against the vendor: ' .. hoverBag(1))
+assert(hoverBag(2):find('vs auction', 1, true), 'an unbound bag item compares against the house: ' .. hoverBag(2))
+C_Container = nil
 EverlootDB.tooltipDisenchant = false
 assert(not hover():find('Disenchant'))
 EverlootDB.tooltipDisenchant = true; EverlootDB.tooltip = 'off'

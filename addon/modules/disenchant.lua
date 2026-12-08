@@ -128,7 +128,11 @@ end
 
 local function afterCut(copper, cut) return copper and math.floor(copper * (1 - cut)) end
 
---- Per-item net estimates shared by the tooltip and the bag review.
+--- Per-item net estimates shared by the tooltip and the bag review. `bound` is what the caller knows of the item:
+--- a bound item sells to a vendor only. An unbound item the house has no price for sells to the vendor too, so the
+--- verdict is given against the vendor instead of staying silent: a file that never saw the item is no doubt about
+--- what the vendor pays. A house price that is old or thin still leaves the sale uncertain. `saleSource` names
+--- which of the two the sale is.
 function D.Compare(realm, id, rows, item, bound)
   local mats = {}
   for _, r in ipairs(rows) do mats[r.id] = r.mean end
@@ -137,23 +141,26 @@ function D.Compare(realm, id, rows, item, bound)
   local auction, auctionFresh
   if not bound then auction, auctionFresh = D.Price(realm, id) end
   local vendor = item and whole(item.sell, 0) and item.sell or nil
-  local sale = (auction or vendor) and math.max(afterCut(auction, cut) or 0, vendor or 0) or nil
+  local auctionNet = afterCut(auction, cut)
+  local sale = (auction or vendor) and math.max(auctionNet or 0, vendor or 0) or nil
   local value = afterCut(gross, cut)
-  local saleCertain = vendor and (bound or (auction and auctionFresh))
+  local saleCertain = vendor and (bound or not auction or auctionFresh)
+  local saleSource = sale and ((bound or not auction or (vendor or 0) >= auctionNet) and "vendor" or "auction") or nil
   return {
     net = not (missing and gross == 0) and value or nil,
-    sale = sale, missing = missing, fresh = fresh, saleCertain = saleCertain,
+    sale = sale, missing = missing, fresh = fresh, saleCertain = saleCertain, saleSource = saleSource,
     auction = auction, cut = cut,
     gain = not missing and fresh and saleCertain and (value - sale) or nil,
   }
 end
 
 --- The tooltip block for an armor or weapon in a disenchant band: one headline with what disenchanting pays against
---- what selling pays (the better of the auction estimate and the vendor price), both as the player is paid, after the
---- house cut on anything sold at auction, and which is worth more when every price is known and current; then each
---- material with its chance, units and price; then what this install's own disenchants of the item gave. Compact mode
---- keeps the headline alone. Nothing without a disenchant block in the price file.
-function D.Lines(realm, id, compact)
+--- what selling pays (the better of the auction estimate and the vendor price, named: "vs vendor" or "vs auction"),
+--- both as the player is paid, after the house cut on anything sold at auction, and which is worth more when every
+--- price is known and current; then each material with its chance, units and price; then what this install's own
+--- disenchants of the item gave. Compact mode keeps the headline alone. `bound` is what the caller knows of the
+--- hovered copy (a bag slot's flag); nil when the client cannot say. Nothing without a disenchant block in the file.
+function D.Lines(realm, id, compact, bound)
   local band, item = D.Band(id)
   if not band then return {} end
   local out = {}
@@ -168,7 +175,7 @@ function D.Lines(realm, id, compact)
     add(file.status == "bad" and "Disenchant: data failed its checksum" or "Disenchant: not enough data yet")
     return out
   end
-  local estimate = D.Compare(realm, id, rows, item)
+  local estimate = D.Compare(realm, id, rows, item, bound)
   local gain, sell = estimate.gain, estimate.sale
   local verdict = ""
   if gain then
@@ -178,7 +185,9 @@ function D.Lines(realm, id, compact)
     if not estimate.net then return "not priced" end
     return (estimate.missing and "at least " or "") .. coins(estimate.net)
   end
-  local function against(coins) return sell and (" vs sell " .. coins(sell)) or "" end
+  local function against(coins)
+    return sell and (" vs " .. (estimate.saleSource == "vendor" and "vendor " or "auction ") .. coins(sell)) or ""
+  end
   add("Disenchant" .. verdict .. " · " .. amount(E.Coins) .. against(E.Coins), "Disenchant" .. verdict,
     amount(E.PriceCoinIcons) .. against(E.PriceCoinIcons))
   if compact then return out end
