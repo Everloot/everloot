@@ -145,6 +145,8 @@ assert list(lua.eval("Everloot.Wealth.KINDS").values()) == ["wealth_owned"]
 
 # --- A read: readable statistics only; "--", an error and the unknown ones are left out, never 0. ---
 assert "wealth: ready" in status(lua), status(lua)
+# The status line itself reads the realm name for the realm identity (core.lua); the module's own reads start here.
+lua.execute("forbidden = {}")
 assert lua.eval("Everloot.Wealth.Read()") is True
 got = plain(lua)
 key = lua.eval("(Everloot.CharacterKey())")

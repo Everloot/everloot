@@ -157,7 +157,12 @@ function R.Update(includeDetails, keepProfessions)
   local name, surname = call("UnitName", "player")
   row.name = text(name) or row.name
   row.surname = text(surname)
-  row.realm = text(E.LiveRealm()) or row.realm
+  -- The realm the client names, else the one remembered for this server id (core.lua E.RealmIdentity): a character
+  -- first seen while the client's name was blank is not left without a realm, and the id itself is stored so the Gold
+  -- page can group by the server when a name is missing.
+  local realm, realmId = E.RealmIdentity()
+  row.realm = text(realm) or row.realm
+  row.realmId = realmId or row.realmId
   row.class = class
   row.className = text((call("UnitClass", "player"))) or row.className
   row.race = text((call("UnitRace", "player"))) or row.race
@@ -211,8 +216,8 @@ function R.Current()
   return (E.CharacterKey())
 end
 
---- Every stored character as { key, name, realm, class, level, faction, professions, lastSeen, copper, peakCopper },
---- sorted by realm, then name.
+--- Every stored character as { key, name, realm, realmId, class, level, faction, professions, lastSeen, copper,
+--- peakCopper }, sorted by realm, then name.
 function R.Rows()
   local out = {}
   for key, row in pairs(EverlootDB and EverlootDB.roster or {}) do
@@ -241,6 +246,15 @@ end
 
 E:RegisterModule("roster", function()
   local f = E.frame
+  -- A row saved while the client's realm name was blank: filled from the identity now, when it is known, so the
+  -- saved file from before this fix does not keep the character under "Realm unknown" until its next login.
+  local key = R.Current()
+  local row = key and type(EverlootDB.roster) == "table" and EverlootDB.roster[key]
+  if row and not text(row.realm) then
+    local realm, realmId = E.RealmIdentity()
+    if realm then row.realm = realm end
+    if realmId then row.realmId = realmId end
+  end
   local watched = {
     PLAYER_ENTERING_WORLD = true, PLAYER_LEVEL_UP = true, SKILL_LINES_CHANGED = true,
     PLAYER_MONEY = true, PLAYER_XP_UPDATE = true, UPDATE_EXHAUSTION = true,

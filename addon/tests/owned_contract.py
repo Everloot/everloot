@@ -94,6 +94,8 @@ assert "could not start" not in lua.eval("printed[#printed]"), "an off module is
 # On: login asks the server for the lockout list. The profession book is not read: professions are no longer recorded.
 lua = addon(setup="GetProfessions = function() forbidden[#forbidden + 1] = 'GetProfessions' end")
 assert "owned: ready: lockouts ready" in status(lua) and "professions" not in status(lua), status(lua)
+# The status line itself reads the realm name for the realm identity (core.lua); the module's own reads start here.
+lua.execute("forbidden = {}")
 lua.execute("event('PLAYER_ENTERING_WORLD'); event('SKILL_LINES_CHANGED'); event('TRAIT_CONFIG_UPDATED')")
 key = lua.eval("(Everloot.Completion.Identity())")
 assert isinstance(key, str) and len(key) == 8, key
