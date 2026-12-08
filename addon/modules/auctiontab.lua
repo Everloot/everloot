@@ -728,6 +728,58 @@ local function nativeBuy(house)
   end
 end
 
+-- The row of the house's Buy results for an item, when they still hold one (the search for it just answered, or the
+-- player's own); nil otherwise.
+local function browseRow(itemId)
+  if not (C_AuctionHouse and type(C_AuctionHouse.GetBrowseResults) == "function") then return nil end
+  local ok, results = pcall(C_AuctionHouse.GetBrowseResults)
+  results = ok and E.Readable(results)
+  for _, r in ipairs(type(results) == "table" and results or {}) do
+    local key = type(E.Readable(r)) == "table" and E.Readable(r.itemKey)
+    if type(key) == "table" and E.Readable(key.itemID) == itemId then return r end
+  end
+end
+
+-- Opens a row of the Buy results as a click in Blizzard's list does (AuctionHouseFrame:SelectBrowseResult): the
+-- item's own page with its listings and Buy button. True when the house took it.
+local function selectRow(house, row)
+  if type(house.SelectBrowseResult) ~= "function" then return false end
+  return (pcall(house.SelectBrowseResult, house, row))
+end
+
+-- True while nothing of Everloot's or the client's stops a Buy search going out now.
+local function canSend()
+  local S = E.Shopping
+  if E:Scanning() or (S.Waiting and S.Waiting() or S.Pending()) then return false end
+  local ok, ready = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
+  return ok and E.Readable(ready) == true
+end
+
+-- After a click whose item the Buy results do not hold yet: the search box is filled at once; the query goes out
+-- when the house allows, from a timer every half second for 5 s, and the row the reply brings is opened as a click
+-- in Blizzard's list opens it. The player presses nothing. One follower at a time; a newer click replaces it.
+local FOLLOW_STEP, FOLLOW_TICKS = 0.5, 10
+local follow
+local function followBuy(house, itemId, name, filter, sent)
+  local f = { sent = sent, ticks = 0 }
+  follow = f
+  local function step()
+    if follow ~= f or not E.auctionHouseOpen then return end
+    local row = browseRow(itemId)
+    if row and selectRow(house, row) then follow = nil; return end
+    if not f.sent and canSend() then f.sent = pcall(house.SendBrowseQuery, house, name, 0, 0, { filter }) end
+    f.ticks = f.ticks + 1
+    if f.ticks >= FOLLOW_TICKS then
+      follow = nil
+      say(f.sent and (E.Shopping.Shown(name) .. ": the Buy list shows what the house found.")
+        or "Search filled. Press Search when the Auction House is ready.")
+      return
+    end
+    C_Timer.After(FOLLOW_STEP, step)
+  end
+  C_Timer.After(FOLLOW_STEP, step)
+end
+
 local function openInBuy(item)
   local S, house = E.Shopping, T.house
   if item.plan then
@@ -745,22 +797,32 @@ local function openInBuy(item)
     if item.material then return say("The native Buy search bar is unavailable.") end
     return (S.Search(item.itemId, item.name))
   end
-  local ready, canSend = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
-  local busy = E:Scanning() or (S.Waiting and S.Waiting() or S.Pending()) or not ready or E.Readable(canSend) ~= true
-  if busy and not item.material then return say("The auction house is busy. Try again when it finishes.") end
+  if E:Scanning() and not item.material then return say("The auction house is busy. Try again when it finishes.") end
   local name = S.ItemName(item.itemId, item.name)
   if not name then return say("The client has not loaded that item's name yet. Try again in a moment.") end
+  local busy = not canSend()
+  local message
   local ok, started = pcall(function()
+    -- The item's row when the Buy results still hold one: opened as a click in Blizzard's list opens it, no search.
+    local row = browseRow(item.itemId)
+    if row and selectRow(house, row) then return true end
     house:GetCategoriesList():SetSelectedCategory(nil)
     house:SetDisplayMode(mode)
     if not house:SetSearchText(name) then return false end
     if not busy then house:SendBrowseQuery(name, 0, 0, { filter }) end
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+      followBuy(house, item.itemId, name, filter, not busy)
+      message = "Opening " .. S.Shown(name) .. "..."
+    elseif busy then
+      message = "Search filled. Press Search when the Auction House is ready."
+    end
+    if message then say(message) end
     return true
   end)
   if not ok or not started then return say("Could not open the Buy search. Try again in a moment.") end
   T.Hide()
   if item.material then
-    return true, busy and "Search filled. Press Search when the Auction House is ready." or nil
+    return true, busy and message or nil
   end
   local cap = item.max and ("Max " .. S.Money(item.max) .. " each") or "no price cap"
   local market = S.Market(item.itemId)

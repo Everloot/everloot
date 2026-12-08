@@ -422,6 +422,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Addon: the Shopping list results no longer read "none" for items that are listed: when the auction house answers with an empty or partial first page, the search waits for the rest of the reply (asking the house for the next page, as its own Buy list does) and records none only once the page is complete; a result row's click now opens the item's own buy page, with its listings and Buy button, from the row the house already holds or from the reply the search brings, without the player pressing Search; /everloot status says how many rows the last search reply held and whether it was complete.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.
 - Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.
