@@ -6,7 +6,7 @@ import * as L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import {
-  labelFontPx, placeLabels, zoneArtShown, type ArtImage, type Box, type InitialView, type LabelCandidate, type MapArtLayer, type MapItems, type MapZone,
+  labelFontPx, placeLabels, zoneArtShown, type ArtImage, type Box, type CellBox, type InitialView, type LabelCandidate, type MapArtLayer, type MapItems, type MapZone,
 } from "@/lib/map-view";
 import { pinIconUrl, pinMarkHtml, type PinKind, type PoiIcons } from "@/lib/map-marks";
 import { reducedMotion } from "@/lib/motion";
@@ -27,6 +27,8 @@ export interface LeafletMapProps {
   items: MapItems;
   /** Every zone the reader may see, for the coordinates and for a click on a zone, whatever the zone layer says. */
   zones: MapZone[];
+  /** The squares of the chosen layer (where mobs or gathering spots are), in yards; none when no layer is chosen. */
+  cells?: CellBox[];
   art: MapArtLayer | null;
   showArt: boolean;
   /** The game's minimap icons by legend category; a pin whose category has none is drawn as a glyph. */
@@ -102,7 +104,7 @@ export default function LeafletMap(props: LeafletMapProps) {
   const map = useRef<L.Map | null>(null);
   const live = useRef(props);
   live.current = props;
-  const groups = useRef<{ art: L.LayerGroup; zones: L.LayerGroup; flights: L.LayerGroup; pins: L.LayerGroup; labels: L.LayerGroup; marker: L.LayerGroup } | null>(null);
+  const groups = useRef<{ art: L.LayerGroup; zones: L.LayerGroup; cells: L.LayerGroup; flights: L.LayerGroup; pins: L.LayerGroup; labels: L.LayerGroup; marker: L.LayerGroup } | null>(null);
   const markers = useRef(new Map<string, L.Marker>());
   const artLayers = useRef(new Map<string, L.ImageOverlay>());
   const relabel = useRef<() => void>(() => {});
@@ -127,15 +129,16 @@ export default function LeafletMap(props: LeafletMapProps) {
     zoomButtons(m).addTo(m);
     m.getContainer().setAttribute("role", "group");
     m.getContainer().setAttribute("aria-label", `${p.name} map. Arrow keys pan, plus and minus zoom. The same items are in the List tab.`);
-    for (const [pane, z] of [["art", 210], ["flights", 420], ["labels", 650]] as const) {
+    // The squares sit over the zones (overlayPane, 400) and under the flight lines; a hover on one reads its count.
+    for (const [pane, z] of [["art", 210], ["cells", 410], ["flights", 420], ["labels", 650]] as const) {
       const pn = m.createPane(pane);
       pn.style.zIndex = String(z);
-      if (pane !== "art") pn.style.pointerEvents = "none";
+      if (pane !== "art" && pane !== "cells") pn.style.pointerEvents = "none";
     }
-    // The picture drawn on the map is for the eyes; every item on it is in the List tab.
-    for (const pane of ["overlayPane", "markerPane", "labels", "flights", "art"]) m.getPane(pane)?.setAttribute("aria-hidden", "true");
+    // The picture drawn on the map is for the eyes; every item on it is in the List tab, and the squares in the legend.
+    for (const pane of ["overlayPane", "markerPane", "labels", "flights", "art", "cells"]) m.getPane(pane)?.setAttribute("aria-hidden", "true");
     groups.current = {
-      art: L.layerGroup().addTo(m), zones: L.layerGroup().addTo(m), flights: L.layerGroup().addTo(m),
+      art: L.layerGroup().addTo(m), zones: L.layerGroup().addTo(m), cells: L.layerGroup().addTo(m), flights: L.layerGroup().addTo(m),
       pins: L.layerGroup().addTo(m), labels: L.layerGroup().addTo(m), marker: L.layerGroup().addTo(m),
     };
 
@@ -305,6 +308,18 @@ export default function LeafletMap(props: LeafletMapProps) {
     for (const t of props.items.treasures) add(t.id, t.x, t.y, "chest", t.name ?? `Object ${t.objectId}`);
     relabel.current();
   }, [props.items, props.icons]);
+
+  // The chosen layer's squares: solid, one of five stepped colours (world-map.css), the count and names on hover.
+  useEffect(() => {
+    const g = groups.current;
+    if (!g) return;
+    g.cells.clearLayers();
+    for (const c of props.cells ?? []) {
+      const square = L.rectangle(bounds(c), { pane: "cells", stroke: false, fillOpacity: 1, className: `wm-cell wm-cell-${c.step}`, interactive: true });
+      square.bindTooltip(tooltipFor(c.label), { direction: "top", sticky: true, className: "wm-tooltip", opacity: 1 });
+      square.addTo(g.cells);
+    }
+  }, [props.cells]);
 
   // The selected pin is drawn bigger.
   useEffect(() => {

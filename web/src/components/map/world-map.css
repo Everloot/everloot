@@ -85,6 +85,21 @@
   stroke-opacity: 0.75;
   stroke-dasharray: 4 4;
 }
+/* Where mobs and gathering spots are: solid squares in five flat steps, pale to deep, the legend's swatches the same.
+   Each step is one colour; nothing fades between them. */
+.wm-map .wm-cell { stroke: none; }
+.wm-map .wm-cell-1, .wm-cell-swatch.wm-cell-1 { fill: #f3e3a6; background: #f3e3a6; }
+.wm-map .wm-cell-2, .wm-cell-swatch.wm-cell-2 { fill: #efb24d; background: #efb24d; }
+.wm-map .wm-cell-3, .wm-cell-swatch.wm-cell-3 { fill: #e07a2f; background: #e07a2f; }
+.wm-map .wm-cell-4, .wm-cell-swatch.wm-cell-4 { fill: #c3452c; background: #c3452c; }
+.wm-map .wm-cell-5, .wm-cell-swatch.wm-cell-5 { fill: #8a1f2c; background: #8a1f2c; }
+.wm-cell-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgb(var(--edge));
+  border-radius: 2px;
+}
 
 /* Pins: a 26 px target around a mark of 10 to 14 px, so a finger can hit it. */
 .wm-pin {

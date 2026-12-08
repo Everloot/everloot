@@ -172,6 +172,23 @@ n = n + 1
 guids.target = 'Creature-0-1-2-3-3158-0000000001'
 event('PLAYER_TARGET_CHANGED')
 assert(#sightings() == n + 1 and last().positionKind == 'player' and last().role == nil)
+n = n + 1
+
+-- Where mobs are counts every spot an NPC was seen at: the same NPC targeted again at the same spot (the position
+-- rounded to a whole percent) adds nothing, however long later; two percent away it is a new row; and the spots
+-- seen are kept, so coming back to the first adds nothing either.
+event('PLAYER_TARGET_CHANGED')
+assert(#sightings() == n, 'the same NPC at the same spot adds nothing')
+px = .504
+event('PLAYER_TARGET_CHANGED')
+assert(#sightings() == n, 'under half a percent away rounds to the same spot')
+px = .52
+event('PLAYER_TARGET_CHANGED')
+assert(#sightings() == n + 1 and math.abs(last().x - 52) < 1e-9, 'two percent away records the NPC again')
+px = .5
+event('PLAYER_TARGET_CHANGED')
+assert(#sightings() == n + 1, 'back at the first spot adds nothing')
+assert(EverlootDB.targetSeen['3158:1411:50:43'] and EverlootDB.targetSeen['3158:1411:52:43'], 'both spots are kept in the saved file')
 """)
 from protocol_schema import check_all  # noqa: E402
 counts = check_all(lua)

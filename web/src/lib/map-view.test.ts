@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
-  allCategories, candidateCounts, categoryCounts, CATEGORY_GROUPS, CATEGORY_IDS, continentFromSlug, continentPath, DEFAULT_CATEGORIES, DEFAULT_SPOILERS,
-  DEFAULT_URL_STATE, initialView, labelFontPx, mapHref, mapUrlSearch, openPageLink, parseDeepLink, parseMapUrl, parseViewState, parseZoneLink, pinHref,
+  allCategories, candidateCounts, categoryCounts, CATEGORY_GROUPS, CATEGORY_IDS, cellBoxes, cellStep, continentFromSlug, continentPath, DEFAULT_CATEGORIES, DEFAULT_SPOILERS,
+  DEFAULT_URL_STATE, initialView, isMapLayer, labelFontPx, LAYER_GATHER, legendLabels, legendSteps, MAP_LAYER_LABEL, MAP_LAYERS, mapHref, mapUrlSearch, openPageLink, parseDeepLink, parseMapUrl, parseViewState, parseZoneLink, pinHref,
   placeLabels, readPinSet, searchMap, servesSide, showParam, SPOT_SPAN, spotBox, viewSearch, visibleItems, wayCommand, zoneHref, zoneSearch, zoneSpot,
   type CategoryState, type MapItems, type MapUrlState,
 } from "./map-view";
@@ -273,7 +273,10 @@ describe("links", () => {
 describe("the sidebar in the address: show, q, view", () => {
   const read = (search: string) => {
     const q = new URLSearchParams(search);
-    return parseMapUrl({ show: q.get("show") ?? undefined, q: q.get("q") ?? undefined, view: q.get("view") ?? undefined, side: q.get("side") ?? undefined });
+    return parseMapUrl({
+      show: q.get("show") ?? undefined, q: q.get("q") ?? undefined, view: q.get("view") ?? undefined, side: q.get("side") ?? undefined,
+      layer: q.get("layer") ?? undefined, band: q.get("band") ?? undefined,
+    });
   };
   const only = (...ids: (keyof CategoryState)[]) => Object.fromEntries(CATEGORY_IDS.map((id) => [id, ids.includes(id)])) as CategoryState;
 
@@ -292,8 +295,20 @@ describe("the sidebar in the address: show, q, view", () => {
       { show: { ...DEFAULT_CATEGORIES, path: false }, q: "", tab: "categories" },
       { show: DEFAULT_CATEGORIES, q: "", tab: "categories", side: "alliance" },
       { show: only("flight"), q: "", tab: "list", side: "horde" },
+      { show: DEFAULT_CATEGORIES, q: "", tab: "categories", layer: "mobs" },
+      { show: DEFAULT_CATEGORIES, q: "", tab: "categories", layer: "mobs", band: "21-25" },
+      { show: only("zone"), q: "", tab: "list", layer: "herbs" },
     ];
     for (const s of states) expect(read(mapUrlSearch(new URLSearchParams("zone=1411&spoilers=1"), s).toString()), JSON.stringify(s)).toEqual(s);
+  });
+
+  test("a layer the map does not draw, or a band without the mobs layer, leaves no trace", () => {
+    expect(read("layer=heat")).toEqual(DEFAULT_URL_STATE);
+    expect(read("band=21-25")).toEqual(DEFAULT_URL_STATE);
+    expect(read("layer=herbs&band=21-25")).toEqual({ ...DEFAULT_URL_STATE, layer: "herbs" });
+    expect(read("layer=mobs&band=all")).toEqual({ ...DEFAULT_URL_STATE, layer: "mobs" });
+    expect(mapUrlSearch(new URLSearchParams("layer=mobs&band=21-25"), DEFAULT_URL_STATE).toString()).toBe("");
+    expect(mapUrlSearch(new URLSearchParams(), { ...DEFAULT_URL_STATE, layer: "veins", band: "21-25" }).toString()).toBe("layer=veins");
   });
 
   test("side is written only for one side; both, or an unknown value, leaves no trace", () => {
@@ -425,5 +440,50 @@ describe("labels", () => {
     // A pin's own name, 14 px to its right, is not on it.
     const own = { id: "e1", text: "Deadmines", x: 514, y: 250, priority: 60, align: "start" as const };
     expect(placeLabels([own], view, 1000, 11, [{ x: 500, y: 250 }])).toEqual([own]);
+  });
+});
+
+describe("where the mobs and the gathering spots are", () => {
+  const cell = (count: number) => ({ mapId: 1, i: 0, j: 0, count, installs: 2, top: [] });
+
+  test("the legend steps split the cells' counts into five ranges by rank, fewer when the counts repeat", () => {
+    expect(legendSteps([])).toEqual([]);
+    expect(legendSteps([cell(3)])).toEqual([3]);
+    expect(legendSteps([3, 3, 4, 5, 8, 12, 20].map(cell))).toEqual([3, 4, 8, 12]);
+    const steps = legendSteps([3, 4, 6, 9, 15, 24, 40, 70, 100, 150].map(cell));
+    expect(steps).toEqual([3, 6, 15, 40, 100]);
+    expect(cellStep(3, steps)).toBe(1);
+    expect(cellStep(5, steps)).toBe(1);
+    expect(cellStep(6, steps)).toBe(2);
+    expect(cellStep(39, steps)).toBe(3);
+    expect(cellStep(1000, steps)).toBe(5);
+    expect(legendLabels(steps)).toEqual(["3–5", "6–14", "15–39", "40–99", "100 or more"]);
+    expect(legendLabels([3])).toEqual(["3"]);
+    expect(legendLabels([3, 4, 8])).toEqual(["3", "4–7", "8 or more"]);
+  });
+
+  test("a cell is a square in its zone's yards, coloured by step, with its count and names on hover; a zone not shown has no squares", () => {
+    const steps = [3, 10];
+    const cells = [
+      { mapId: 1, i: 5, j: 2, count: 12, installs: 3, top: [{ id: 7, name: "Defias Trapper", count: 8 }, { id: 9, name: null, count: 4 }] },
+      { mapId: 2, i: 0, j: 0, count: 3, installs: 2, top: [] },
+      { mapId: 1, i: 49, j: 49, count: 3, installs: 2, top: [{ id: 5, name: "Peacebloom", count: 3 }] },
+    ];
+    const shown = items.zones.filter((z) => !z.heldBack);
+    const boxes = cellBoxes(cells, shown, 2, steps, "npc");
+    expect(boxes).toEqual([
+      { id: "c1-5-2", x: 100, y: 20, width: 20, height: 10, count: 12, step: 2, label: "12 sightings: Defias Trapper, NPC 9" },
+      { id: "c1-49-49", x: 980, y: 490, width: 20, height: 10, count: 3, step: 1, label: "3 sightings: Peacebloom" },
+    ]);
+    expect(cellBoxes(cells, items.zones, 2, steps, "object").map((b) => b.id)).toEqual(["c1-5-2", "c2-0-0", "c1-49-49"]);
+    expect(cellBoxes([cells[1]!], items.zones, 2, steps, "object")[0]!.label).toBe("3 sightings");
+  });
+
+  test("the layers have plain names and each gathering layer its kind", () => {
+    expect(MAP_LAYERS).toEqual(["mobs", "herbs", "veins", "fishing"]);
+    expect(Object.values(MAP_LAYER_LABEL)).toEqual(["Where mobs are", "Herbs", "Veins", "Fishing spots"]);
+    expect(LAYER_GATHER).toEqual({ herbs: "herb", veins: "ore", fishing: "fishing" });
+    expect(isMapLayer("mobs")).toBe(true);
+    expect(isMapLayer("heat")).toBe(false);
   });
 });

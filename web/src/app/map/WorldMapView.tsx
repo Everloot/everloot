@@ -6,10 +6,12 @@ import Link from "@/components/Link";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge, Card, CopyButton, LinkTabs, Segmented } from "@/components/ui";
 import {
-  allCategories, candidateCounts, categoryCounts, CATEGORY_GROUPS, CATEGORY_IDS, continentPath, initialView, mapUrlSearch, openPageLink,
-  mapHref, parseDeepLink, parseZoneLink, pinHref, readPinSet, searchMap, spotBox, viewSearch, visibleItems, wayCommand, zoneSearch, zoneSpot,
-  type Box, type Candidate, type CategoryId, type CategoryState, type MapArtLayer, type MapItems, type MapPinSet, type MapSide, type MapUrlState, type SearchHit,
+  ALL_LEVELS, allCategories, bandLabel, candidateCounts, categoryCounts, CATEGORY_GROUPS, CATEGORY_IDS, cellBoxes, continentPath, initialView, isMapLayer, LAYER_GATHER,
+  legendLabels, legendSteps, MAP_LAYER_LABEL, MAP_LAYERS, mapUrlSearch, openPageLink, mapHref, parseDeepLink, parseZoneLink, pinHref, readPinSet, searchMap, sortBands,
+  spotBox, viewSearch, visibleItems, wayCommand, zoneSearch, zoneSpot,
+  type Box, type Candidate, type CategoryId, type CategoryState, type MapArtLayer, type MapItems, type MapLayer, type MapPinSet, type MapSide, type MapUrlState, type SearchHit,
 } from "@/lib/map-view";
+import type { MapCells } from "@/lib/map-cells";
 import type { PoiIcons } from "@/lib/map-marks";
 import { mapCoordinates, mapPoint, parseCoordinatePin, serialiseCoordinatePin } from "@/lib/map-coordinate-pin";
 import { confirmedLine } from "@/lib/report-labels";
@@ -126,6 +128,8 @@ export interface WorldMapViewProps {
   items: MapItems;
   /** `/api/map/pins` for this continent and spoiler switch: every item the map draws besides the zones. */
   pinsUrl: string;
+  /** `/api/map/cells` for the same: where mobs and gathering spots are, fetched once a layer is chosen. */
+  cellsUrl: string;
   /** Until the pins load: the counts in the opening scope, and how many player points there are by kind. */
   seed: { counts: Record<CategoryId, number>; pins: { npc: number; vendor: number } };
   /** Places seen by 1 or 2 installs, as counts per zone and category. */
@@ -180,6 +184,11 @@ export default function WorldMapView(props: WorldMapViewProps) {
   // Everything the map draws besides the zones, once /api/map/pins answers; until then, what the page carried.
   const [pinSet, setPinSet] = useState<MapPinSet | null>(null);
   const [pinsFailed, setPinsFailed] = useState(false);
+  // The squares of one layer: fetched the first time a layer is chosen, then kept for every layer and band.
+  const [layer, setLayer] = useState<MapLayer | null>(props.url.layer ?? null);
+  const [band, setBand] = useState(props.url.band ?? ALL_LEVELS);
+  const [cellSet, setCellSet] = useState<(MapCells & { stored: boolean }) | null>(null);
+  const [cellsState, setCellsState] = useState<"idle" | "loading" | "failed">("idle");
   const [selectedId, setSelectedId] = useState<string | null>(props.view.pin);
   const [focusZone, setFocusZone] = useState<number | null>(props.marker?.mapId ?? props.zoneId);
   const [spot, setSpot] = useState<{ x: number; y: number } | null>(sharedPoint);
@@ -237,6 +246,30 @@ export default function WorldMapView(props: WorldMapViewProps) {
     return () => { live = false; };
   }, [props.pinsUrl]);
 
+  // The cells are fetched once, when a layer is first chosen; a failed fetch is said in the chooser and tried again
+  // on the next choice. The request outlives a change of layer; only an unmount drops its answer.
+  const cellsAsked = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    if (!layer || cellSet || cellsAsked.current) return;
+    cellsAsked.current = true;
+    setCellsState("loading");
+    const failed = () => { cellsAsked.current = false; setCellsState("failed"); };
+    fetch(props.cellsUrl)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: unknown) => {
+        if (!mounted.current) return;
+        const b = body as Partial<MapCells & { stored: boolean }> | null;
+        if (b && typeof b === "object" && typeof b.step === "number" && b.mobs && b.gathers) {
+          setCellSet({ step: b.step, mobs: b.mobs, gathers: b.gathers, stored: Boolean(b.stored) });
+          setCellsState("idle");
+        } else failed();
+      })
+      .catch(() => { if (mounted.current) failed(); });
+  }, [layer, cellSet, props.cellsUrl]);
+  const chooseLayer = (value: string) => setLayer(isMapLayer(value) ? value : null);
+
   const items = useMemo<MapItems>(() => (pinSet ? { zones: props.items.zones, ...pinSet } : props.items), [pinSet, props.items]);
   const shown = useMemo(() => visibleItems(items, show, spoilers, side), [items, show, spoilers, side]);
   // The side switch shows only when the game files give the flights a side.
@@ -248,6 +281,14 @@ export default function WorldMapView(props: WorldMapViewProps) {
   const counts = useMemo(() => (pinSet ? categoryCounts(items, spoilers, focus ?? null, side) : props.seed.counts), [pinSet, items, spoilers, focus, side, props.seed.counts]);
   const candidates = useMemo(() => candidateCounts(props.candidates, zones, focus ?? null), [props.candidates, zones, focus]);
   const pinTotal = pinSet ? undefined : (show.npc ? props.seed.pins.npc : 0) + (show.vendor ? props.seed.pins.vendor : 0);
+  // The chosen layer's cells, their legend steps, and the squares drawn on the zones the reader may see.
+  const layerCells = useMemo(() => {
+    if (!layer || !cellSet) return [];
+    return layer === "mobs" ? cellSet.mobs[band] ?? [] : cellSet.gathers[LAYER_GATHER[layer]];
+  }, [layer, band, cellSet]);
+  const steps = useMemo(() => legendSteps(layerCells), [layerCells]);
+  const squares = useMemo(() => (cellSet && layer ? cellBoxes(layerCells, zones, cellSet.step, steps, layer === "mobs" ? "npc" : "object") : []), [layerCells, zones, cellSet, steps, layer]);
+  const bands = useMemo(() => sortBands([...new Set([ALL_LEVELS, ...Object.keys(cellSet?.mobs ?? {}), band])]), [cellSet, band]);
 
   const subjects = useMemo(() => {
     const out = new Map<string, Subject>();
@@ -387,7 +428,7 @@ export default function WorldMapView(props: WorldMapViewProps) {
   // The address keeps the zone, spot and spoiler switch it was opened with, and adds where the reader is and what
   // the sidebar shows. Camera moves replace the entry; only zone changes add one (pushZone).
   const urlState = useRef<MapUrlState>({ show, q: query, tab: view, side });
-  urlState.current = { show, q: query, tab: view, side };
+  urlState.current = { show, q: query, tab: view, side, ...(layer ? { layer, band } : {}) };
   const sync = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -398,7 +439,7 @@ export default function WorldMapView(props: WorldMapViewProps) {
     }, 250);
   }, []);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  useEffect(() => { sync(); }, [selectedId, show, query, view, side, sync]);
+  useEffect(() => { sync(); }, [selectedId, show, query, view, side, layer, band, sync]);
   const onView = useCallback((v: MapViewChange) => { camera.current = v; sync(); }, [sync]);
   const placePin = (x: number, y: number) => {
     const pin = mapCoordinates(coordinateBounds, { x, y });
@@ -458,9 +499,17 @@ export default function WorldMapView(props: WorldMapViewProps) {
 
   // The continent tabs keep the spoiler switch, the categories and the tab.
   const tabHref = (id: number) => {
-    const s = mapUrlSearch(new URLSearchParams(spoilers ? "spoilers=1" : ""), { show, q: "", tab: view, side }).toString();
+    const s = mapUrlSearch(new URLSearchParams(spoilers ? "spoilers=1" : ""), { show, q: "", tab: view, side, ...(layer ? { layer, band } : {}) }).toString();
     return `${continentPath(id)}${s ? `?${s}` : ""}`;
   };
+  const select = "min-h-11 w-full rounded-control border border-edge bg-canvas px-3 text-sm text-fg md:min-h-9";
+  // What the chooser says under its selects: the legend once there are squares, else why there are none.
+  const layerNote = !layer ? null
+    : cellsState === "loading" || (cellsState === "idle" && !cellSet) ? "Loading the squares."
+    : cellsState === "failed" ? "The squares did not load. Choose the layer again to try once more."
+    : squares.length ? null
+    : layer === "mobs" && band !== ALL_LEVELS ? "No square has 3 sightings of mobs at these levels here yet."
+    : "No square has 3 sightings from 2 installs here yet.";
   const cardSpot = selected ? selectedSpot : here;
   const allOn = CATEGORY_IDS.every((id) => show[id]);
   const allOff = CATEGORY_IDS.every((id) => !show[id]);
@@ -609,6 +658,37 @@ export default function WorldMapView(props: WorldMapViewProps) {
                   </fieldset>
                 );
               })}
+              <fieldset data-map-layers className="space-y-2">
+                <legend className="mb-0.5 text-sm font-medium text-fg">Where things are</legend>
+                <p className="text-xs text-muted">Squares count what players saw in each 2% of a zone map, once 3 sightings from 2 installs fall in one. Hover a square for its count and the three most seen names.</p>
+                <label className="block text-sm text-fg-2">
+                  <span className="mb-1 block">Layer</span>
+                  <select value={layer ?? ""} onChange={(e) => chooseLayer(e.target.value)} className={select}>
+                    <option value="">Off</option>
+                    {MAP_LAYERS.map((id) => <option key={id} value={id}>{MAP_LAYER_LABEL[id]}</option>)}
+                  </select>
+                </label>
+                {layer === "mobs" && (
+                  <label className="block text-sm text-fg-2">
+                    <span className="mb-1 block">Mob level</span>
+                    <select value={band} onChange={(e) => setBand(e.target.value)} className={select}>
+                      {bands.map((b) => <option key={b} value={b}>{bandLabel(b)}</option>)}
+                    </select>
+                  </label>
+                )}
+                {layer && steps.length > 0 && (
+                  <ul data-cell-legend aria-label="Sightings in a square" className="space-y-1 text-xs text-fg-2">
+                    {legendLabels(steps).map((text, k) => (
+                      <li key={text} className="flex items-center gap-2">
+                        <span aria-hidden="true" className={`wm-cell-swatch wm-cell-${k + 1}`} />
+                        <span>{text} {text === "1" ? "sighting" : "sightings"}</span>
+                      </li>
+                    ))}
+                    <li className="text-muted">{squares.length} {squares.length === 1 ? "square" : "squares"} on this continent</li>
+                  </ul>
+                )}
+                {layerNote && <p data-layer-note role="status" className="text-xs text-muted">{layerNote}</p>}
+              </fieldset>
               {sided && (
                 <div data-map-side className="space-y-1">
                   <p className="text-sm font-medium text-fg">Flights for</p>
@@ -657,7 +737,7 @@ export default function WorldMapView(props: WorldMapViewProps) {
 
       <div className="relative isolate min-h-0 min-w-0 flex-1 bg-panel">
         <LeafletMap
-          name={props.name} base={base} items={shown} zones={zones} art={art ?? null} showArt={showArt} icons={icons}
+          name={props.name} base={base} items={shown} zones={zones} cells={squares} art={art ?? null} showArt={showArt} icons={icons}
           selectedId={selectedId} marker={sharedPoint ? { ...sharedPoint, label: "Shared pin" } : marker} initial={initial} request={request}
           onSelect={(id) => { setSelectedId(id); if (id) { setSpot(null); setSheet(null); returnFocus.current = null; } }}
           onZone={goZone}

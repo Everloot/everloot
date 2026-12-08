@@ -21,6 +21,9 @@ import { gatheredObjects, zoneFarmLinks } from "@/lib/farming";
 import { loadItemLooks, lookHasCard } from "@/lib/item-look";
 import ItemTip from "@/components/game/ItemTip";
 import { loadProfessions } from "@/lib/profession-store";
+import { loadStoredMapCells } from "@/lib/map-cells-store";
+import { mapCellsEmpty, zoneBandCells } from "@/lib/map-cells";
+import { bandLabel } from "@/lib/map-view";
 import { rateWithRange } from "../../loot-tables";
 import { METHOD_LINE } from "@kb/loot-tables";
 import { zoneItems, type ZoneItem, type ZoneItemSource } from "@/lib/zone-items";
@@ -147,6 +150,10 @@ export default async function ZonePage(props: Props) {
   // The Items rows name, colour and draw each item as its own page, hover card and the drop tables do (lib/item-look.ts).
   const itemLookOf = shownItems.length ? await loadItemLooks(assets, shownItems.map((i) => i.itemId)) : null;
   const farmLinks = !gathering ? [] : zoneFarmLinks(zone, (here?.npcs ?? []).map((n) => n.npcId), rates, gatherRows, facts.kills);
+  // Where the mobs are: the fullest squares of each level band, from the stored map cells (lib/map-cells-store.ts), a
+  // few hundred KB of counts; none until the job has written them.
+  const mobCells = facts.unreachable ? [] : zoneBandCells((await loadStoredMapCells())?.cells ?? mapCellsEmpty(), zone.mapId);
+  const cellCentre = (i: number) => Math.round((i + 0.5) * 2 * 10) / 10;
   const wiki = zoneWikiPage(zone.mapId);
   const nameOf = (n: ZoneNpc) => n.name ?? `NPC ${n.npcId}`;
   // The page in a few lines, from the lists below only: what it is, what players reported with its agreement and date,
@@ -428,6 +435,38 @@ export default async function ZonePage(props: Props) {
                 From the archive of the Warcraft Wiki, 2023; it may describe later expansions, not WoW: Forever · {lore.licence} ·{" "}
                 <Link href={lore.href} className={link}>Read {lore.name} in the lore archive</Link>
               </p>
+            </Card>
+          </section>
+        )}
+
+        {mobCells.length > 0 && (
+          <section aria-labelledby="mobs-where" data-zone-mob-cells>
+            <SectionHeading id="mobs-where" size="data" note="Counted in squares 2% of the map wide, each shown once 3 sightings from 2 installs fall in it. The three fullest squares of each level band.">
+              Where the mobs are
+            </SectionHeading>
+            <Card as="div">
+              <ul className="space-y-2 text-cell text-fg">
+                {mobCells.map(({ band, cells }) => (
+                  <li key={band} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="font-medium">{bandLabel(band)}</span>
+                    <span className="text-fg-2">
+                      {cells.map((c, k) => {
+                        const x = cellCentre(c.i), y = cellCentre(c.j);
+                        const names = c.top.map((t) => t.name ?? `NPC ${t.id}`).join(", ");
+                        const href = pinLink(zone.mapId, x, y);
+                        return (
+                          <span key={`${c.i}-${c.j}`}>
+                            {k > 0 && "; "}
+                            {href ? <Link href={href} className={link}>{position(x, y)}</Link> : position(x, y)}
+                            {` (${c.count} sightings${names ? `: ${names}` : ""})`}
+                          </span>
+                        );
+                      })}
+                    </span>
+                    <Link href={`${zoneMapHref(zone.mapId)}&layer=mobs${band === "all" ? "" : `&band=${band}`}`} className={link}>Show on the map<span className="sr-only">: {bandLabel(band)}</span></Link>
+                  </li>
+                ))}
+              </ul>
             </Card>
           </section>
         )}

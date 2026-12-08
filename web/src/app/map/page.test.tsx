@@ -226,6 +226,21 @@ test("a continent with nothing placed says so and draws no map or legend", async
   expect(html).not.toContain("data-map-shell");
 });
 
+test("the sidebar offers the layers in plain words, off until chosen, and the page names the cells route for its continent", async () => {
+  store.loadCorpus.mockResolvedValue({ uploads: 0, records: [] });
+  const html = await renderContinent("kalimdor", { spoilers: "1" });
+  const chooser = html.slice(html.indexOf("data-map-layers"), html.indexOf("</fieldset>", html.indexOf("data-map-layers")));
+  expect(chooser).toContain("Where things are");
+  for (const label of ["Off", "Where mobs are", "Herbs", "Veins", "Fishing spots"]) expect(chooser).toContain(`>${label}</option>`);
+  expect(chooser).not.toMatch(/density|heat|aggregate/i);
+  expect(chooser).not.toContain("data-cell-legend");
+  expect((handed.props as { cellsUrl: string }).cellsUrl).toBe("/api/map/cells?continent=1&spoilers=1");
+  // A link with a layer opens with it chosen and its level band.
+  const linked = await renderContinent("kalimdor", { layer: "mobs", band: "21-25" });
+  expect(linked).toMatch(/<option value="mobs" selected="">Where mobs are</);
+  expect(linked).toMatch(/<option value="21-25" selected="">Level 21–25</);
+});
+
 test("the map has no footer, so its sidebar carries the site's one credit line, the data age and the guide", async () => {
   store.loadCorpus.mockResolvedValue({ uploads: 0, records: [], dataAsOf: "2026-10-17T00:00:00.000Z" });
   const html = await render();
