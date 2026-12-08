@@ -117,6 +117,20 @@ export const questEvent = base.extend({
   faction: z.enum(["alliance", "horde"]).optional().describe("The faction of the character that accepted it. Never the character's name."),
   suggestedGroup: z.number().int().min(2).max(40).optional().describe("The suggested group size the quest log shows; absent for a solo quest."),
   tag: z.enum(QUEST_TAGS).optional().describe("The quest tag the game reports, when it reports one."),
+  giverItemId: z.number().int().positive().optional().describe("The item the player used to start the quest, when the quest window opened from an item and not an NPC (then `giverNpcId` is absent). Older addons send none."),
+  objectives: z.array(z.object({
+    text: z.string().min(1).max(120).describe("The objective line as the game's own quest log shows it (\"Kill 10 boars: 0/10\"); it names creatures, items and places, never a player."),
+    type: z.string().min(1).max(20).optional().describe("The game's objective type when it gives one: monster, item, object, event, reputation, spell, player, ..."),
+    needed: z.number().int().min(1).max(100_000).optional().describe("The count the objective asks for, from the API or the line's own \"x/y\"."),
+  })).max(8).optional().describe("Up to 8 of the quest's objectives, read at accept. Older addons send none."),
+  xp: z.number().int().min(0).max(100_000_000).optional().describe("The experience the turn-in gave, on the row the addon writes at turn-in. Older addons send none."),
+  copper: z.number().int().min(0).max(10_000_000_000).optional().describe("The money the turn-in gave, in copper, on the row the addon writes at turn-in. Older addons send none."),
+  reputation: z.array(z.object({
+    factionId: z.number().int().positive(),
+    amount: z.number().int().min(-1_000_000).max(1_000_000).describe("The standing the turn-in gave with the faction, as the game lists the reward; negative when it costs standing."),
+    name: z.string().min(1).max(60).optional().describe("The faction's name as the client shows it, when the API gave it cheaply."),
+  })).max(10).optional().describe("The reputation the turn-in gave, on the row the addon writes at turn-in. Older addons send none."),
+  choiceItemIds: z.array(z.number().int().positive()).max(20).optional().describe("The items the reward window offered a choice of; `rewardItemIds` holds the ones every player gets. Older addons send none."),
 });
 
 /** Whole seconds a pull lasted. A day is far past any boss. */

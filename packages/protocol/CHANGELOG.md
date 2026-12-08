@@ -7,6 +7,12 @@ required, or tightening a limit is a major release.
 ## [Unreleased]
 
 ### Added
+- 2.6.0 (record protocol 1.18.0): `quest` gains optional fields. At accept: `objectives` (up to 8 of `{ text, type?,
+  needed? }`, the game's own objective lines, 120 characters each) and `giverItemId` (the item the quest was started
+  from, when the quest window opened from an item and not an NPC). At turn-in, on a second row for the quest:
+  `xp` (0 to 100,000,000), `copper` (0 to 10,000,000,000), `reputation` (up to 10 of `{ factionId, amount, name? }`,
+  amount -1,000,000 to 1,000,000, the name 60 characters) and `choiceItemIds` (up to 20), with `turnInNpcId` and
+  `rewardItemIds` as before. All optional; older rows and readers are unaffected. The pending additions below ride along.
 - Pending next minor package release: `loot` gains optional `instanceMapId` and `encounterId`, the instance and the
   encounter in progress or just killed when the window opened inside a dungeon or raid (addon 0.3.37). Nothing is tightened.
 - Pending next minor package release: `loot`'s `mapId`, `x` and `y` now also come on kill windows (`lootType` `kill`):

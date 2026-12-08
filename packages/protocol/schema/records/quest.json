@@ -89,6 +89,96 @@
         "raid",
         "pvp"
       ]
+    },
+    "giverItemId": {
+      "description": "The item the player used to start the quest, when the quest window opened from an item and not an NPC (then `giverNpcId` is absent). Older addons send none.",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "objectives": {
+      "description": "Up to 8 of the quest's objectives, read at accept. Older addons send none.",
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The objective line as the game's own quest log shows it (\"Kill 10 boars: 0/10\"); it names creatures, items and places, never a player."
+          },
+          "type": {
+            "description": "The game's objective type when it gives one: monster, item, object, event, reputation, spell, player, ...",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "needed": {
+            "description": "The count the objective asks for, from the API or the line's own \"x/y\".",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    "xp": {
+      "description": "The experience the turn-in gave, on the row the addon writes at turn-in. Older addons send none.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000000
+    },
+    "copper": {
+      "description": "The money the turn-in gave, in copper, on the row the addon writes at turn-in. Older addons send none.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000
+    },
+    "reputation": {
+      "description": "The reputation the turn-in gave, on the row the addon writes at turn-in. Older addons send none.",
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "factionId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": -1000000,
+            "maximum": 1000000,
+            "description": "The standing the turn-in gave with the faction, as the game lists the reward; negative when it costs standing."
+          },
+          "name": {
+            "description": "The faction's name as the client shows it, when the API gave it cheaply.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "factionId",
+          "amount"
+        ]
+      }
+    },
+    "choiceItemIds": {
+      "description": "The items the reward window offered a choice of; `rewardItemIds` holds the ones every player gets. Older addons send none.",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      }
     }
   },
   "required": [
