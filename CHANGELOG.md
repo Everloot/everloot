@@ -16,6 +16,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Added
 - Addon: the Home and Gold pages keep every character's gold: the purse reads 0 at logout and right after login, and that zero overwrote the stored balance, so other characters showed no gold; a zero now counts only when the purse itself changed.
+- Addon: hold Alt over an item to see the full Everloot tooltip detail while the Detail setting is Compact or the auction house keeps the block short; the header says "Alt for full" when there is more to see, and the block is rebuilt once when Alt is pressed or released, as Shift already does for stacks.
 - Addon: the cooldown tracker lists Dedicated Study, the Legacy perk that raises your lowest tradeskill once a day (23 hours in the client files), for each character who has it, with its countdown and Ready beside the recipe cooldowns.
 - Addon: Search auction house in the profession window's recipe panel: with the auction house open, one press searches the crafted item and every reagent for the chosen craft count, one at a time as the house allows, and the Everloot tab opens on a results page with each item's lowest ask, its total for the count, how many are listed and a Buy button, then what the materials cost, what the craft sells for and the profit after the house's cut, or why there is no profit to show.
 - Site: the addon download page links to the in-game screenshot gallery and identifies the official CurseForge listing in its structured data and AI reference files.

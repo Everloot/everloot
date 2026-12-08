@@ -48,6 +48,8 @@ GetItemInfo = function(id)
 end
 shift = false
 IsShiftKeyDown = function() return shift end
+alt = false
+IsAltKeyDown = function() return alt end
 -- The client's next-frame timer, drained by hand.
 timers = {}
 C_Timer = { After = function(_, f) table.insert(timers, f) end }
@@ -270,6 +272,44 @@ itemLinks = true
 local status = E:Status()
 if type(status) == 'table' then status = table.concat(status, '\\n') end
 assert(status:find('tooltips: %d+ builds, %d+ rebuilds this minute, last build [%d%.]+ ms'), 'status counts builds: ' .. status)
+
+-- Alt: the full detail while the Detail setting is Compact. Without Alt the block is short and the header offers it;
+-- Alt pressed rebuilds once with every section; released, the short block comes back. Full needs no Alt; Off stays off.
+GameTooltip:Hide()
+shift = false; alt = false
+GameTooltip.processing = false
+EverlootDB.tooltip = 'compact'
+ms = ms + 2000
+local short = slotOwner(0, 3)
+short.scripts.OnEnter(short)
+assert(not text():find('Min buyout', 1, true) and GameTooltip.rows[1][2]:find('Alt for full', 1, true), 'compact: no buyout line, the header offers Alt: ' .. text())
+before = builds
+alt = true; ms = ms + 300
+press('LALT', 1)
+assert(builds == before + 1 and text():find('Min buyout', 1, true) and not text():find('Alt for full', 1, true), 'Alt rebuilds once with the full detail: ' .. text())
+press('LALT', 1)
+assert(builds == before + 1, 'the same state again rebuilds nothing: ' .. builds)
+alt = false; ms = ms + 300
+press('LALT', 0)
+assert(builds == before + 2 and not text():find('Min buyout', 1, true) and text():find('Alt for full', 1, true), 'released: the short block is back: ' .. text())
+EverlootDB.tooltip = 'full'
+GameTooltip:Hide(); ms = ms + 2000
+short.scripts.OnEnter(short)
+assert(not text():find('Alt for full', 1, true), 'full: no Alt hint: ' .. text())
+before = builds
+alt = true; ms = ms + 300
+press('LALT', 1)
+assert(builds == before, 'Alt over a full block rebuilds nothing: ' .. builds)
+alt = false; ms = ms + 300; press('LALT', 0)
+assert(builds == before, 'nor its release: ' .. builds)
+EverlootDB.tooltip = 'off'
+GameTooltip:Hide(); ms = ms + 2000
+alt = true
+short.scripts.OnEnter(short)
+assert(not text():find('Vendor', 1, true) and not text():find('Min buyout', 1, true), 'off stays off with Alt held: ' .. text())
+alt = false
+EverlootDB.tooltip = 'full'
+GameTooltip:Hide(); ms = ms + 2000
 
 -- Re-entrancy: an OnEnter that fires the Shift event itself does not loop.
 local loud = slotOwner(0, 3)
