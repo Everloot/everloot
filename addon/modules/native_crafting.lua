@@ -3,6 +3,8 @@
 -- which first previews the character's combined recipe plan with this recipe at that count (replacing any count saved
 -- for it) and saves it on a second press (CraftingPlan.Put; 0 crafts removes it). The cost, profit and tags stay per
 -- one craft; the preview says its count. Nothing here crafts or buys.
+-- With the auction house open, Search auction house searches the crafted item and every reagent for that count
+-- (shopping.lua S.SearchRecipe) and opens the Everloot tab on the results (auctiontab.lua T.ShowRecipeSearch).
 -- Details also gives, for that count, each material's listing depth and 7-day median from this house's own full scans
 -- (crafting_history.lua) and the break-even price of the costliest material (Crafting.BreakEven): context, not inputs.
 -- In the trainer window (Blizzard_TrainerUI, loaded on demand) a profession recipe's own hover gains its estimated profit
@@ -14,6 +16,7 @@ local E, U = Everloot, Everloot.Window
 local panels = {}
 local HEIGHT, WIDTH, MIN_WIDTH = 34, 260, 185
 local SHOPPING_HEIGHT = HEIGHT + 18
+local SEARCH_HEIGHT = SHOPPING_HEIGHT + 18
 local BASIC_REAGENT, ITEM_SLOT = 1, 1
 local REAGENT_REGIONS = { "Reagents", "OptionalReagents", "FinishingReagents", "Concentrate" }
 
@@ -91,6 +94,46 @@ local function unresolvedOf(recipe)
   return out
 end
 
+-- Search auction house ------------------------------------------------------------------------------------------
+-- Why the button cannot send now, or nil: said on its hover, and when it is pressed anyway.
+local function searchBlock(panel)
+  local S, recipe = E.Shopping, panel.planning.recipe
+  if not E.auctionHouseOpen then return "Open the auction house first." end
+  if E.Scanning and E:Scanning() then return "A price scan is running: search when it reports." end
+  if not (S and S.CanSearch and S.CanSearch()) then return "This client has no auction house search." end
+  if not (E.AuctionTab and E.AuctionTab.ShowRecipeSearch and E.AuctionTab.panel) then
+    return "The Everloot tab did not open at this house."
+  end
+  for _, part in ipairs(recipe and recipe.reagents or {}) do
+    if part.ambiguous then return "Some reagents are not known: the search needs every reagent's item." end
+  end
+end
+
+local function showSearch(panel, why)
+  if not GameTooltip then return end
+  GameTooltip:SetOwner(panel.search, "ANCHOR_TOPLEFT")
+  GameTooltip:AddLine("Search auction house")
+  why = why or searchBlock(panel)
+  if why then
+    GameTooltip:AddLine(why, 1, 0.4, 0.4, true)
+  else
+    GameTooltip:AddLine("Searches this house for the crafted item and every reagent, then shows what the craft costs and pays.", 1, 1, 1, true)
+  end
+  GameTooltip:Show()
+end
+
+-- One press: the search goes out for the chosen count and the Everloot tab opens on its results. A press that cannot
+-- send says why where the hover does.
+local function searchRecipe(panel)
+  local why = searchBlock(panel)
+  if not why then
+    local ok, said = E.Shopping.SearchRecipe(panel.planning.recipe, math.max(1, panel.planning.count or 1))
+    if ok then return E.AuctionTab.ShowRecipeSearch() end
+    why = said
+  end
+  showSearch(panel, why)
+end
+
 local function drawControls(panel)
   if not panel.add then return end
   local planner = panel.hasShoppingRoom and E.CraftingPlan and panel.planning.recipe and panel.planning.recipe.id
@@ -99,10 +142,18 @@ local function drawControls(panel)
   end
   panel.countText:SetText(panel.planning.count == 0 and "Remove" or plural(panel.planning.count, "craft"))
   panel.add:SetText(panel.planning.confirm and panel.planning.confirm.ok and "Confirm" or "Add to shopping list")
+  -- Search auction house sits one row above the planning row, or in its place without the planner. It stays while
+  -- the house is closed, disabled, so the player sees what it is for.
+  if panel.hasSearchRoom and panel.planning.recipe then panel.search:Show() else panel.search:Hide() end
+  panel.search:ClearAllPoints()
+  panel.search:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, planner and 18 or 0)
+  if searchBlock(panel) then panel.search:Disable() else panel.search:Enable() end
 end
 
 local function hideTooltip(panel)
-  if GameTooltip and (GameTooltip:IsOwned(panel) or GameTooltip:IsOwned(panel.add)) then GameTooltip:Hide() end
+  if GameTooltip and (GameTooltip:IsOwned(panel) or GameTooltip:IsOwned(panel.add) or GameTooltip:IsOwned(panel.search)) then
+    GameTooltip:Hide()
+  end
 end
 
 -- Where a quote comes from and how old it is: "your scan", "community Oct 26, 4 days ago", "community", or another
@@ -393,6 +444,10 @@ local function showShopping(panel)
   GameTooltip:SetOwner(panel.add, "ANCHOR_TOPLEFT")
   GameTooltip:AddLine("Auction House Shopping List")
   local confirm, receipt = panel.planning.confirm, panel.planning.receipt
+  if not (confirm or receipt) then
+    GameTooltip:AddLine("Saves this recipe's reagents for the chosen count to your Shopping list in the Everloot tab at the auction house: "
+      .. "press once to preview, again to save.", 1, 1, 1, true)
+  end
   for _, line in ipairs(confirm and confirm.lines or {}) do GameTooltip:AddLine(line, 1, 1, 1, true) end
   if receipt then GameTooltip:AddLine(receipt, 1, 1, 1, true) end
   GameTooltip:AddLine("Auction House > Shopping List > Recipe plans", 0.8, 0.8, 0.8, true)
@@ -497,6 +552,12 @@ local function createPanel(form)
   panel.add:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 0)
   panel.add:SetScript("OnEnter", function() showShopping(panel) end)
   panel.add:SetScript("OnLeave", function() hideTooltip(panel) end)
+  -- A disabled button gets no hover unless asked; its reason for being disabled is the hover's point.
+  panel.search = small("Search auction house", 130, function() searchRecipe(panel) end)
+  panel.search:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 18)
+  if panel.search.SetMotionScriptsWhileDisabled then panel.search:SetMotionScriptsWhileDisabled(true) end
+  panel.search:SetScript("OnEnter", function() showSearch(panel) end)
+  panel.search:SetScript("OnLeave", function() hideTooltip(panel) end)
   panel:Hide()
   return panel
 end
@@ -512,13 +573,19 @@ local function placePanel(panel, form)
     if edge and (not reagentBottom or edge < reagentBottom) then anchor, reagentBottom = region, edge end
   end
   panel:ClearAllPoints()
-  panel.hasShoppingRoom = false
+  panel.hasShoppingRoom, panel.hasSearchRoom = false, false
   panel:SetHeight(HEIGHT)
   if reagentBottom and reagentBottom - bottom >= HEIGHT + 48 then
     panel:SetWidth(WIDTH)
     if E.CraftingPlan and reagentBottom - bottom >= SHOPPING_HEIGHT + 48 then
       panel:SetHeight(SHOPPING_HEIGHT)
       panel.hasShoppingRoom = true
+    end
+    -- Search auction house takes one more row above the planning row, or that row's place without the planner.
+    local searchHeight = panel.hasShoppingRoom and SEARCH_HEIGHT or SHOPPING_HEIGHT
+    if E.Shopping and E.Shopping.SearchRecipe and reagentBottom - bottom >= searchHeight + 48 then
+      panel:SetHeight(searchHeight)
+      panel.hasSearchRoom = true
     end
     panel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
   elseif (not reagentBottom or reagentBottom - bottom >= HEIGHT + 10)
