@@ -7,9 +7,11 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import { Badge, Card, CopyButton, LinkTabs, Segmented } from "@/components/ui";
 import {
   allCategories, candidateCounts, categoryCounts, CATEGORY_GROUPS, CATEGORY_IDS, continentPath, initialView, mapUrlSearch, openPageLink,
-  mapHref, parseDeepLink, parseZoneLink, pinHref, readPinSet, searchMap, spotBox, viewSearch, visibleItems, wayCommand, zoneSearch, zoneSpot,
-  type Box, type Candidate, type CategoryId, type CategoryState, type MapArtLayer, type MapItems, type MapPinSet, type MapSide, type MapUrlState, type SearchHit,
+  mapHref, parseDeepLink, parseZoneLink, pinHref, readPinSet, searchMap, servesSide, spotBox, viewSearch, visibleItems, wayCommand, zoneSearch, zoneSpot,
+  type Box, type Candidate, type CategoryId, type CategoryState, type MapArtLayer, type MapFlightMaster, type MapItems, type MapPinSet, type MapSide, type MapUrlState, type SearchHit,
 } from "@/lib/map-view";
+import { aboutTime, findRoute, flightHops, FLIGHT_SPEED, routeBox } from "@/lib/flight-routes";
+import Coins from "@/components/ui/Coins";
 import type { PoiIcons } from "@/lib/map-marks";
 import { mapCoordinates, mapPoint, parseCoordinatePin, serialiseCoordinatePin } from "@/lib/map-coordinate-pin";
 import { confirmedLine } from "@/lib/report-labels";
@@ -175,6 +177,8 @@ export default function WorldMapView(props: WorldMapViewProps) {
   const icons: PoiIcons = props.poi ?? EMPTY_ICONS;
   const [show, setShow] = useState<CategoryState>(props.url.show);
   const [side, setSide] = useState<MapSide>(props.url.side ?? "both");
+  // The flight asked for: two flight masters by their ids on the map, from the address or the pickers.
+  const [flight, setFlight] = useState({ from: props.url.from ?? "", to: props.url.to ?? "" });
   const [showArt, setShowArt] = useState(true);
   const [query, setQuery] = useState(props.url.q);
   // Everything the map draws besides the zones, once /api/map/pins answers; until then, what the page carried.
@@ -273,6 +277,28 @@ export default function WorldMapView(props: WorldMapViewProps) {
   const selectedSpot = selected ? zoneSpot(zones, selected.x, selected.y) : null;
   const here = spot ? zoneSpot(zones, spot.x, spot.y) : null;
 
+  // The flight picker reads what the spoiler switch and the side let through, whatever the layers show: a route is
+  // asked for by name, not drawn by category. The masters come with the page, the lines with the pins answer.
+  const routeMasters = useMemo(
+    () => items.flightMasters.filter((f) => (spoilers || !f.heldBack) && servesSide(f.faction, side)).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+    [items.flightMasters, spoilers, side],
+  );
+  const routeLines = useMemo(() => items.flightLines.filter((l) => (spoilers || !l.heldBack) && servesSide(l.faction, side)), [items.flightLines, spoilers, side]);
+  const hops = useMemo(() => flightHops(routeLines), [routeLines]);
+  const route = useMemo(() => (flight.from && flight.to ? findRoute(hops, flight.from, flight.to) : null), [hops, flight]);
+  // A pins answer cached before the lines carried a time has lines but no hops.
+  const timesMissing = routeLines.length > 0 && hops.length === 0;
+  const masterName = (id: string) => items.flightMasters.find((f) => f.id === id)?.name ?? id;
+  // Two masters at one spot, one a side (the two Booty Bays): the side tells them apart in the pickers.
+  const shared = new Set(routeMasters.map((f) => f.name).filter((name, i, all) => all.indexOf(name) !== i));
+  const optionLabel = (f: MapFlightMaster) => (shared.has(f.name) && (f.faction === "alliance" || f.faction === "horde") ? `${f.name} (${f.faction === "alliance" ? "Alliance" : "Horde"})` : f.name);
+  // A picked route is fitted to the view once it is known; a link that carries a camera keeps it.
+  const fitRoute = useRef(!(props.view.at && props.view.zoom !== null));
+  const pickFlight = (key: "from" | "to", id: string) => {
+    fitRoute.current = true;
+    setFlight((f) => ({ ...f, [key]: id }));
+  };
+
   const ask = (to: "search" | "card" | "panel") => setFocusAsk((f) => ({ to, n: (f?.n ?? 0) + 1 }));
   useEffect(() => {
     if (!focusAsk) return;
@@ -299,6 +325,11 @@ export default function WorldMapView(props: WorldMapViewProps) {
   };
 
   const fit = useCallback((b: Box) => setRequest({ id: ++requestId.current, box: b }), []);
+  useEffect(() => {
+    if (!route || !fitRoute.current) return;
+    fitRoute.current = false;
+    fit(routeBox(route));
+  }, [route, fit]);
   /** Moving to a zone, or back to the continent (null), is a new history entry: Back returns where the reader was. */
   const pushZone = useCallback((mapId: number | null) => {
     const now = new URLSearchParams(window.location.search);
@@ -387,7 +418,7 @@ export default function WorldMapView(props: WorldMapViewProps) {
   // The address keeps the zone, spot and spoiler switch it was opened with, and adds where the reader is and what
   // the sidebar shows. Camera moves replace the entry; only zone changes add one (pushZone).
   const urlState = useRef<MapUrlState>({ show, q: query, tab: view, side });
-  urlState.current = { show, q: query, tab: view, side };
+  urlState.current = { show, q: query, tab: view, side, ...(flight.from ? { from: flight.from } : {}), ...(flight.to ? { to: flight.to } : {}) };
   const sync = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -398,7 +429,7 @@ export default function WorldMapView(props: WorldMapViewProps) {
     }, 250);
   }, []);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  useEffect(() => { sync(); }, [selectedId, show, query, view, side, sync]);
+  useEffect(() => { sync(); }, [selectedId, show, query, view, side, flight, sync]);
   const onView = useCallback((v: MapViewChange) => { camera.current = v; sync(); }, [sync]);
   const placePin = (x: number, y: number) => {
     const pin = mapCoordinates(coordinateBounds, { x, y });
@@ -465,6 +496,31 @@ export default function WorldMapView(props: WorldMapViewProps) {
   const allOn = CATEGORY_IDS.every((id) => show[id]);
   const allOff = CATEGORY_IDS.every((id) => !show[id]);
   const railButton = "inline-flex h-11 w-11 items-center justify-center rounded-control text-fg-2 hover:bg-canvas hover:text-accent";
+  const quiet = "inline-flex min-h-11 items-center text-fg underline decoration-edge underline-offset-4 hover:decoration-fg md:min-h-8";
+
+  // What the picker says for the two masters chosen, in the order the reader needs: picked, loaded, on this continent, joined.
+  const flightAnswer = (() => {
+    if (!flight.from || !flight.to) return null;
+    if (flight.from === flight.to) return <p>Pick two different flight masters.</p>;
+    if (!routeMasters.some((f) => f.id === flight.from) || !routeMasters.some((f) => f.id === flight.to)) {
+      return <p>One of these flight masters is not on this continent{side === "both" ? "" : " for this side"}. Pick again.</p>;
+    }
+    if (!pinSet) return <p>{pinsFailed ? "The flight paths did not load. Reload the page to try again." : "Loading the flight paths."}</p>;
+    if (timesMissing) return <p>The flight times did not load. Reload the page to try again.</p>;
+    if (!route) return <p>No chain of flights joins these two{side === "both" ? "" : " on this side"}.</p>;
+    return (
+      <>
+        <p data-map-flight-total className="text-fg">
+          <span className="font-medium">{aboutTime(route.seconds)}</span> · <Coins copper={route.cost} /> · {route.hops.length === 1 ? "a direct flight" : `${route.hops.length} flights`}
+        </p>
+        <ol data-map-flight-hops className="mt-1 space-y-1 text-xs">
+          {route.hops.map((h) => <li key={`${h.from}-${h.to}`}>{masterName(h.from)} to {masterName(h.to)} · {aboutTime(h.seconds)} · <Coins copper={h.cost} /></li>)}
+        </ol>
+        <p className="mt-1 text-xs text-muted">The way the game flies, from the game files, at {FLIGHT_SPEED} yards a second as the addon&apos;s flight clock counts it. The cost is each flight added up.</p>
+        <button type="button" onClick={() => fit(routeBox(route))} className={quiet}>Show on map</button>
+      </>
+    );
+  })();
 
   return (
     <div data-map-shell data-collapsed={collapsed ? "" : undefined} className="fixed inset-x-0 bottom-0 top-header z-30 flex flex-col bg-canvas md:flex-row">
@@ -619,6 +675,31 @@ export default function WorldMapView(props: WorldMapViewProps) {
                   <p className="text-xs text-muted">Flight masters and paths each side&apos;s flight map shows, from the game files. Neutral ones stay on both.</p>
                 </div>
               )}
+              {routeMasters.length > 1 && (
+                <div data-map-flight className="space-y-2 border-t border-line pt-3">
+                  <p className="text-sm font-medium text-fg">Flight time</p>
+                  <p className="text-xs text-muted">Pick two flight masters for the time, the cost and the way the game flies between them.</p>
+                  {(["from", "to"] as const).map((key) => (
+                    <label key={key} className="block text-sm">
+                      <span className="block text-xs text-muted">{key === "from" ? "From" : "To"}</span>
+                      <select
+                        value={flight[key]} onChange={(e) => pickFlight(key, e.target.value)}
+                        className="min-h-11 w-full rounded-control border border-edge bg-canvas px-2 text-sm text-fg md:min-h-9"
+                      >
+                        <option value="">Choose a flight master</option>
+                        {routeMasters.map((f) => <option key={f.id} value={f.id}>{optionLabel(f)}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                  {(flight.from || flight.to) && (
+                    <div className="flex gap-2">
+                      <button type="button" disabled={!flight.from || !flight.to} onClick={() => { fitRoute.current = true; setFlight((f) => ({ from: f.to, to: f.from })); }} className="btn min-h-11 flex-1 px-3 text-sm md:min-h-8">Swap</button>
+                      <button type="button" onClick={() => setFlight({ from: "", to: "" })} className="btn min-h-11 flex-1 px-3 text-sm md:min-h-8">Clear</button>
+                    </div>
+                  )}
+                  <div data-map-flight-answer role="status" className="text-sm text-fg-2">{flightAnswer}</div>
+                </div>
+              )}
               {spoilers && (
                 <p className="flex items-center gap-2 text-xs text-muted">
                   <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><rect x="1" y="1" width="16" height="12" strokeWidth="1.2" strokeDasharray="3 2" className="fill-warning/10 stroke-warning" /></svg>
@@ -657,7 +738,7 @@ export default function WorldMapView(props: WorldMapViewProps) {
 
       <div className="relative isolate min-h-0 min-w-0 flex-1 bg-panel">
         <LeafletMap
-          name={props.name} base={base} items={shown} zones={zones} art={art ?? null} showArt={showArt} icons={icons}
+          name={props.name} base={base} items={shown} route={route ? route.hops.map((h) => h.points) : null} zones={zones} art={art ?? null} showArt={showArt} icons={icons}
           selectedId={selectedId} marker={sharedPoint ? { ...sharedPoint, label: "Shared pin" } : marker} initial={initial} request={request}
           onSelect={(id) => { setSelectedId(id); if (id) { setSpot(null); setSheet(null); returnFocus.current = null; } }}
           onZone={goZone}

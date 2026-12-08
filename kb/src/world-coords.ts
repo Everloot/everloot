@@ -117,7 +117,15 @@ export function placeEntrances(data: Pick<WorldMapData, "entrances">): EntranceP
 /** Which side's flight map shows a node or a line; absent when the files do not say. */
 export type FlightSide = "alliance" | "horde" | "both";
 export interface FlightMasterPin { id: number; name: string; world: WorldPoint; map: MapPoint; heldBack: boolean; faction?: FlightSide }
-export interface FlightLine { from: number; to: number; continentId: number; points: MapPoint[]; heldBack: boolean; faction?: FlightSide }
+/**
+ * A flight line on the stitched map. `cost` (copper) and `yards` are the flight's own, in the line's direction, and `back`
+ * the flight the other way with its own cost, length and points, when the files have one (world-map-data.ts); all absent
+ * in files made before the fields.
+ */
+export interface FlightLine {
+  from: number; to: number; continentId: number; points: MapPoint[]; heldBack: boolean; faction?: FlightSide;
+  cost?: number; yards?: number; back?: { cost: number; yards: number; points: MapPoint[] };
+}
 
 /** A line serves the sides both its ends serve: unknown when either end is, or when they share none. */
 export function lineSide(a: FlightSide | undefined, b: FlightSide | undefined): FlightSide | undefined {
@@ -143,11 +151,14 @@ export function placeFlights(data: Pick<WorldMapData, "flightNodes" | "flightPat
   const side = new Map(masters.map((m) => [m.id, m.faction]));
   const lines = data.flightPaths.map((p): FlightLine => {
     const faction = lineSide(side.get(p.from), side.get(p.to));
+    const project = (points: [number, number][]) => points.map(([worldX, worldY]) => worldToMap({ continentId: p.continentId, worldX, worldY }));
     return {
       from: p.from, to: p.to, continentId: p.continentId,
-      points: p.points.map(([worldX, worldY]) => worldToMap({ continentId: p.continentId, worldX, worldY })),
+      points: project(p.points),
       heldBack: hidden.has(p.from) || hidden.has(p.to),
       ...(faction ? { faction } : {}),
+      ...(p.cost !== undefined && p.yards !== undefined ? { cost: p.cost, yards: p.yards } : {}),
+      ...(p.back ? { back: { cost: p.back.cost, yards: p.back.yards, points: project(p.back.points) } } : {}),
     };
   });
   return { masters, lines };

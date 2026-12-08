@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { chunkOf, terrainRowId } from "../src/terrain-area.js";
-import { assignmentRect, buildWorldMapData, taxiFaction, thinLine, WorldMapData, WORLD_MAP_SCHEMA } from "../src/world-map-data.js";
+import { assignmentRect, buildWorldMapData, pathYards, taxiFaction, thinLine, WorldMapData, WORLD_MAP_SCHEMA } from "../src/world-map-data.js";
 
 // Synthetic rows in the shape of the client tables (column names from WoWDBDefs). The numbers are made up.
 type Row = Record<string, unknown>;
@@ -244,18 +244,20 @@ describe("flight masters and flight lines from the taxi tables", () => {
       node(7, "Programmer Isle", 0, [16391, 16341, 69]),
       node(8, "Durotar Post", 30, [0, 0, 0]),
       node(9, "Unlinked, Elwynn", 0, [-9000, 400, 0]),
+      node(10, "Lonely Post, Elwynn", 0, [-9200, 600, 0]),
     ]),
-    TaxiPath: rows([path(10, 4, 2), path(11, 2, 4), path(12, 2, 5), path(13, 6, 2), path(14, 8, 2)]),
+    TaxiPath: rows([path(10, 4, 2), { ...path(11, 2, 4), Cost: 150 }, path(12, 2, 5), path(13, 6, 2), path(14, 8, 2), path(15, 2, 10)]),
     TaxiPathNode: rows([
       point(1, 10, 0, -10628, 1036), point(2, 10, 2, -9700.4, 700), point(3, 10, 1, -10100, 900.6), point(4, 10, 3, -8832, 478),
       point(5, 11, 0, -8832, 478), point(6, 11, 1, -10628, 1036),
       point(7, 12, 0, -8832, 478), point(8, 12, 1, -8644, 433),
+      point(9, 15, 0, -8832, 478), point(10, 15, 1, -9200, 600),
     ]),
   };
   const flights = buildWorldMapData((t) => taxi[t], source);
 
   test("a flight master is a taxi node a flight starts or ends at; stand-ins, ferries, test rows and other maps are left out", () => {
-    expect(flights.flightNodes.map((n) => n.name)).toEqual(["Stormwind, Elwynn", "Sentinel Hill, Westfall"]);
+    expect(flights.flightNodes.map((n) => n.name)).toEqual(["Stormwind, Elwynn", "Sentinel Hill, Westfall", "Lonely Post, Elwynn"]);
     expect(flights.flightNodes[0]).toEqual({ id: 2, name: "Stormwind, Elwynn", continentId: 0, worldX: -8832.8, worldY: 478.6, faction: "alliance" });
     expect(flights.flightNodes[1]).not.toHaveProperty("faction");
   });
@@ -265,11 +267,34 @@ describe("flight masters and flight lines from the taxi tables", () => {
   });
 
   test("a pair of nodes has one line, from the lower path id, through its points in order", () => {
-    expect(flights.flightPaths).toHaveLength(1);
+    expect(flights.flightPaths).toHaveLength(2);
     const line = flights.flightPaths[0]!;
     expect([line.from, line.to, line.continentId]).toEqual([4, 2, 0]);
     expect(line.points[0]).toEqual([-10628, 1036]);
     expect(line.points[line.points.length - 1]).toEqual([-8832, 478]);
+  });
+
+  test("a line carries its cost and its length through every point, and the flight back with its own", () => {
+    const line = flights.flightPaths[0]!;
+    const out = Math.hypot(528, 135.4) + Math.hypot(399.6, 200.6) + Math.hypot(868.4, 222);
+    expect(line.cost).toBe(100);
+    expect(line.yards).toBe(Math.round(out));
+    expect(line.back).toEqual({ cost: 150, yards: Math.round(Math.hypot(1796, 558)), points: [[-8832, 478], [-10628, 1036]] });
+  });
+
+  test("a one-way flight has no flight back", () => {
+    const line = flights.flightPaths[1]!;
+    expect([line.from, line.to, line.cost, line.yards]).toEqual([2, 10, 100, Math.round(Math.hypot(368, 122))]);
+    expect(line).not.toHaveProperty("back");
+  });
+
+  test("a path's length is measured in three dimensions, and a hop that changes continent adds nothing", () => {
+    const at = (x: number, y: number, z: number, continentId: number | null = 0, index = 0) => ({ index, continentId, at: [x, y, z] as [number, number, number] });
+    expect(pathYards([at(0, 0, 0), at(3, 4, 0), at(3, 4, 12)])).toBe(17);
+    expect(pathYards([at(0, 0, 0), at(10, 0, 0), at(900, 0, 0, 1), at(905, 0, 0, 1)])).toBe(15);
+    // A row that names no continent is read as the same continent as its neighbour.
+    expect(pathYards([at(0, 0, 0, null), at(10, 0, 0, null)])).toBe(10);
+    expect(pathYards([])).toBe(0);
   });
 
   test("a snapshot without the taxi tables has no flights and says so", () => {

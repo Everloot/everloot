@@ -537,7 +537,8 @@ function gameFiles(g: GameFilesInput): Dataset[] {
   // The map file carries more per spot than the rows name (uiMapId, level ranges, difficulties); the rows keep their fields.
   const entrances = g.map.entrances.map(({ mapId, name, raid, continentId, worldX, worldY }) => ({ mapId, name, raid, continentId, worldX, worldY }));
   const nodes = g.map.flightNodes.filter((n) => !hidden.has(n.id)).map(({ id, name, continentId, worldX, worldY }) => ({ id, name, continentId, worldX, worldY }));
-  const paths = g.map.flightPaths.filter((p) => !hidden.has(p.from) && !hidden.has(p.to));
+  // The line only: its cost, length and the flight back stay with the map page.
+  const paths = g.map.flightPaths.filter((p) => !hidden.has(p.from) && !hidden.has(p.to)).map(({ from, to, continentId, points }) => ({ from, to, continentId, points }));
   const label = `all rows of the build ${g.build.version}`;
   return [
     { name: "item-categories", layer: "game-files", about: "Every item the build lists, with its class, subclass, slot and quality (ids and the client's category names; no item names).", schema: itemCategoryRow, rows: items, candidates: items.length, candidatesAre: label },

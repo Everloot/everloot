@@ -273,7 +273,7 @@ describe("links", () => {
 describe("the sidebar in the address: show, q, view", () => {
   const read = (search: string) => {
     const q = new URLSearchParams(search);
-    return parseMapUrl({ show: q.get("show") ?? undefined, q: q.get("q") ?? undefined, view: q.get("view") ?? undefined, side: q.get("side") ?? undefined });
+    return parseMapUrl({ show: q.get("show") ?? undefined, q: q.get("q") ?? undefined, view: q.get("view") ?? undefined, side: q.get("side") ?? undefined, from: q.get("from") ?? undefined, to: q.get("to") ?? undefined });
   };
   const only = (...ids: (keyof CategoryState)[]) => Object.fromEntries(CATEGORY_IDS.map((id) => [id, ids.includes(id)])) as CategoryState;
 
@@ -292,6 +292,8 @@ describe("the sidebar in the address: show, q, view", () => {
       { show: { ...DEFAULT_CATEGORIES, path: false }, q: "", tab: "categories" },
       { show: DEFAULT_CATEGORIES, q: "", tab: "categories", side: "alliance" },
       { show: only("flight"), q: "", tab: "list", side: "horde" },
+      { show: DEFAULT_CATEGORIES, q: "", tab: "categories", from: "f2", to: "f4" },
+      { show: DEFAULT_CATEGORIES, q: "", tab: "list", side: "horde", from: "f23" },
     ];
     for (const s of states) expect(read(mapUrlSearch(new URLSearchParams("zone=1411&spoilers=1"), s).toString()), JSON.stringify(s)).toEqual(s);
   });
@@ -299,6 +301,14 @@ describe("the sidebar in the address: show, q, view", () => {
   test("side is written only for one side; both, or an unknown value, leaves no trace", () => {
     expect(mapUrlSearch(new URLSearchParams("side=horde"), { ...DEFAULT_URL_STATE, side: "both" }).toString()).toBe("");
     expect(read("side=goblin")).toEqual(DEFAULT_URL_STATE);
+  });
+
+  test("a flight's masters are read only as ids on the map, and an old from or to is replaced", () => {
+    expect(read("from=f2&to=f4")).toEqual({ ...DEFAULT_URL_STATE, from: "f2", to: "f4" });
+    expect(read("from=Stormwind&to=f4")).toEqual({ ...DEFAULT_URL_STATE, to: "f4" });
+    expect(read("from=f&to=f12345678")).toEqual(DEFAULT_URL_STATE);
+    expect(mapUrlSearch(new URLSearchParams("from=f2&to=f4"), DEFAULT_URL_STATE).toString()).toBe("");
+    expect(mapUrlSearch(new URLSearchParams("from=f2&to=f4"), { ...DEFAULT_URL_STATE, from: "f6" }).toString()).toBe("from=f6");
   });
 
   test("show is written in the sidebar's order, as none when nothing is on, and not at all when everything is", () => {

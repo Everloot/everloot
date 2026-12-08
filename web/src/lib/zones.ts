@@ -1,5 +1,6 @@
-import { placeEntrances, worldToZone, zoneAt, zoneTable, zoneToWorld, type WorldPoint } from "@kb/world-coords";
+import { placeEntrances, placeFlights, worldToZone, zoneAt, zoneTable, zoneToWorld, type FlightSide, type WorldPoint } from "@kb/world-coords";
 import type { WorldMapData } from "@kb/world-map-data";
+import { flightSeconds } from "./flight-routes";
 import { observedPins } from "@kb/world-map-near";
 import { npcTraits, questPage, questTraits, type NpcRank, type NpcReaction, type NpcSightingRow, type QuestSide, type WorldFacts } from "@kb/world-pages";
 import { confirmedEntrances, instanceBosses, type InstanceBoss, type InstanceFacts } from "@kb/instances";
@@ -60,6 +61,39 @@ export function zoneFlightPins(mapId: number, data: Pick<WorldMapData, "flightNo
     const at = worldToZone(zones, mapId, { continentId: n.continentId, worldX: n.worldX, worldY: n.worldY });
     return { ...n, at: at ? { x: Math.round(at.x * 1000) / 10, y: Math.round(at.y * 1000) / 10 } : null };
   });
+}
+
+/** A flight the game sells from one of a zone's flight masters: where it goes, how long it takes and what it costs (copper). */
+export interface ZoneFlight {
+  from: { id: number; name: string; faction?: FlightSide };
+  to: { id: number; name: string; continentId: number; faction?: FlightSide };
+  seconds: number;
+  cost: number;
+}
+
+/**
+ * Flights from here: every direct flight the game files sell from the zone's flight masters, with the time at the addon's
+ * speed (lib/flight-routes.ts) and the cost. A flight from or to a held-back flight master stays out, as it does on the
+ * map. By master, then the shortest first. Empty for a file made before the flights carried a cost and a length.
+ */
+export function zoneFlightsFrom(mapId: number, data: Pick<WorldMapData, "flightNodes" | "flightPaths" | "zones" | "heldBackZones"> = WORLD_MAP): ZoneFlight[] {
+  const masters = new Map(placeFlights(data).masters.map((m) => [m.id, m]));
+  const here = new Set(zoneFlightMasters(mapId, data).map((n) => n.id));
+  const out: ZoneFlight[] = [];
+  for (const p of data.flightPaths) {
+    if (p.cost === undefined || p.yards === undefined) continue;
+    const legs: [number, number, number, number][] = [[p.from, p.to, p.cost, p.yards], ...(p.back ? [[p.to, p.from, p.back.cost, p.back.yards] as [number, number, number, number]] : [])];
+    for (const [fromId, toId, cost, yards] of legs) {
+      const from = masters.get(fromId), to = masters.get(toId);
+      if (!here.has(fromId) || !from || from.heldBack || !to || to.heldBack) continue;
+      out.push({
+        from: { id: from.id, name: from.name, ...(from.faction ? { faction: from.faction } : {}) },
+        to: { id: to.id, name: to.name, continentId: to.world.continentId, ...(to.faction ? { faction: to.faction } : {}) },
+        seconds: flightSeconds(yards), cost,
+      });
+    }
+  }
+  return out.sort((a, b) => a.from.name.localeCompare(b.from.name) || a.from.id - b.from.id || a.seconds - b.seconds || a.to.name.localeCompare(b.to.name));
 }
 
 export function zoneByMapId(mapId: number, data: Pick<WorldMapData, "zones" | "continents"> = WORLD_MAP): ZoneSummary | undefined {

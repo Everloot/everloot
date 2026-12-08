@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: the world map draws each flight's real path from the game files, both ways, and a Flight time picker in the sidebar names the time (at the addon's 30 yards a second), the cost and the chain of flights between two flight masters, drawn on the map and kept in the address as from= and to=; zone pages gain a Flights tab with the direct flights from their flight masters.
 - Addon: the cooldown tracker lists Dedicated Study, the Legacy perk that raises your lowest tradeskill once a day (23 hours in the client files), for each character who has it, with its countdown and Ready beside the recipe cooldowns.
 - Addon: Search auction house in the profession window's recipe panel: with the auction house open, one press searches the crafted item and every reagent for the chosen craft count, one at a time as the house allows, and the Everloot tab opens on a results page with each item's lowest ask, its total for the count, how many are listed and a Buy button, then what the materials cost, what the craft sells for and the profit after the house's cut, or why there is no profit to show.
 - Site: the addon download page links to the in-game screenshot gallery and identifies the official CurseForge listing in its structured data and AI reference files.

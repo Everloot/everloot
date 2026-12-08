@@ -101,6 +101,21 @@ test("with no reports the whole map still shows, from the game files", async () 
   expect(html.match(/waiting for player uploads/g)?.length).toBe(8);
 });
 
+test("the flight picker is in the page, its two lists naming the continent's flight masters, and a link's from and to are chosen", async () => {
+  store.loadCorpus.mockResolvedValue({ uploads: 0, records: [] });
+  const html = await renderContinent("eastern-kingdoms");
+  expect(html).toContain("data-map-flight");
+  expect(html.match(/<select/g)?.length).toBe(2);
+  expect(html.match(/<option value="f2">Stormwind, Elwynn<\/option>/g)?.length).toBe(2);
+  expect(html).not.toContain("Orgrimmar, Durotar");
+  // Two masters at one spot, one a side: the side tells them apart.
+  expect(html).toMatch(/<option value="f1[89]">Booty Bay, Stranglethorn \(Alliance\)<\/option>/);
+  const chosen = await renderContinent("eastern-kingdoms", { from: "f2", to: "f4" });
+  expect(chosen).toMatch(/<option value="f2" selected="">Stormwind, Elwynn<\/option>/);
+  expect(chosen).toMatch(/<option value="f4" selected="">Sentinel Hill, Westfall<\/option>/);
+  expect((handed.props as { url: { from?: string; to?: string } }).url).toMatchObject({ from: "f2", to: "f4" });
+});
+
 test("the map fills the screen: one shell with a sidebar, a rail, a phone bar and the List tab, and no ad", async () => {
   store.loadCorpus.mockResolvedValue({ uploads: 0, records: [] });
   const html = await render();

@@ -45,7 +45,7 @@ vi.mock("@/lib/item-view", async (importOriginal) => {
 import ZonesPage, { generateMetadata as zonesMetadata } from "./page";
 import ZonePage, { generateMetadata } from "./[zone]/page";
 import { EntityRelations } from "@/components/EntityRelations";
-import type { Edge } from "@kb/edges";
+import { CLIENT_LABEL, type Edge } from "@kb/edges";
 
 const sighting = (installId: string, npcId: number, name: string, mapId: number, x: number, y: number) => ({
   kind: "npc_sighting", installId, eventId: `e:${installId}:${npcId}`, capturedAt: "2026-10-10T00:00:00.000Z",
@@ -448,6 +448,28 @@ test("the quick facts link the zone's dungeons and flight masters from the game 
   expect(stv).toMatch(/Booty Bay, Stranglethorn(?:<[^>]*>)*\s*\((?:<[^>]*>)*Alliance/);
   expect(stv).toMatch(/Booty Bay, Stranglethorn(?:<[^>]*>)*\s*\((?:<[^>]*>)*Horde/);
   expect(stv).not.toContain(">NPCs<");
+});
+
+test("the Flights tab lists the direct flights from the zone's flight masters, each with a time, a cost and a map link", async () => {
+  store.loadCorpus.mockResolvedValue(corpus([]));
+  const page = await html(ZonePage(props("1436-westfall")));
+  expect(page).toContain("Flights from here");
+  // The caption names the table twice (its aria-label, then the caption itself); the table body follows the second.
+  const table = page.split("Flights from Westfall").at(-1)?.split("</table>")[0] ?? "";
+  // Westfall has one flight master, so the rows say where to, not where from.
+  expect(table).not.toContain(">From<");
+  expect(table).toContain(">To<");
+  expect(table).toMatch(/href="\/map\/eastern-kingdoms\?pin=f2"[^>]*>Stormwind, Elwynn</);
+  expect(table).toMatch(/about \d+ min(?: \d+ s)?/);
+  // The cost is coins, the time the addon's reading, and the data labelled as the game files'.
+  expect(table).toContain('<use href="#coin-s"');
+  expect(page).toContain("data-flights-note");
+  expect(page).toContain("30 yards a second");
+  expect(page).toContain(CLIENT_LABEL);
+  // Two masters in a zone: the rows say which one each flight leaves from.
+  const stv = (await html(ZonePage(props("1434-stranglethorn-vale")))).split("Flights from Stranglethorn Vale").at(-1)?.split("</table>")[0] ?? "";
+  expect(stv).toContain(">From<");
+  expect(stv).toMatch(/<td[^>]*>Booty Bay, Stranglethorn(?:<[^>]*>)*\s*\((?:<[^>]*>)*Alliance/);
 });
 
 test("the tabs open on Quests, each with its level and side in colour, then NPCs with their rank badge and level", async () => {

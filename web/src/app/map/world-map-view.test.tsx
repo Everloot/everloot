@@ -354,6 +354,95 @@ test("the sidebar's state goes into the address and comes back from it", async (
   expect(container.querySelector('[aria-label="Search results"]')!.textContent).toContain("Orgrimmar, Durotar");
 });
 
+// Lines with their times, each way, as the pins route answers them: f1 to f2 direct is slow; f1-f3-f2 is quicker and cheaper.
+const timedLines: MapItems["flightLines"] = [
+  { id: "l1", from: "f1", to: "f2", points: [[500, 100], [1500, 800]], heldBack: false, cost: 330, seconds: 400, back: { cost: 330, seconds: 400, points: [[1500, 800], [500, 100]] } },
+  { id: "l2", from: "f1", to: "f3", points: [[500, 100], [900, 900]], heldBack: false, cost: 110, seconds: 100, back: { cost: 110, seconds: 100, points: [[900, 900], [500, 100]] } },
+  { id: "l3", from: "f3", to: "f2", points: [[900, 900], [1500, 800]], heldBack: false, cost: 110, seconds: 160 },
+  // A post flown from, never to.
+  { id: "l4", from: "f4", to: "f1", points: [[100, 100], [500, 100]], heldBack: false, cost: 50, seconds: 20 },
+];
+const timedMasters: MapItems["flightMasters"] = [
+  ...items.flightMasters,
+  { id: "f3", name: "Ratchet, The Barrens", x: 900, y: 900, heldBack: false },
+  { id: "f4", name: "Lonely Post, Durotar", x: 100, y: 100, heldBack: false },
+];
+/** The text a screen reader gets: the coins' pictures (aria-hidden) left out. */
+const readable = (el: Element) => {
+  const copy = el.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent ?? "";
+};
+const pick = async (label: "From" | "To", value: string) => {
+  const select = Array.from(container.querySelectorAll<HTMLSelectElement>("[data-map-flight] select")).find((s) => s.closest("label")?.textContent?.startsWith(label))!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+};
+
+test("the flight picker names the time, the cost and the way the game flies, draws it, and keeps it in the address", async () => {
+  vi.useFakeTimers();
+  fetcher = answer({ ok: true, ...pinSet, flightMasters: timedMasters, flightLines: timedLines });
+  vi.stubGlobal("fetch", fetcher);
+  await mount({ items: { ...seedItems, flightMasters: timedMasters }, seed: { counts: categoryCounts({ ...items, flightMasters: timedMasters, flightLines: timedLines }, false), pins: { npc: 0, vendor: 0 } } });
+  // The pickers list every flight master, with the page's own list before the pins answer.
+  const options = Array.from(container.querySelectorAll("[data-map-flight] select")[0]!.querySelectorAll("option")).map((o) => o.textContent);
+  expect(options).toEqual(["Choose a flight master", "Crossroads, The Barrens", "Lonely Post, Durotar", "Orgrimmar, Durotar", "Ratchet, The Barrens"]);
+  expect($("[data-map-flight-answer]").textContent).toBe("");
+
+  await pick("From", "f1");
+  await pick("To", "f2");
+  const answerBox = $("[data-map-flight-answer]");
+  expect(answerBox.querySelector("[data-map-flight-total]")!.textContent).toContain("about 4 min 20 s");
+  expect(answerBox.querySelector("[data-map-flight-total]")!.textContent).toContain("2 flights");
+  expect(readable(answerBox.querySelector("[data-map-flight-total]")!)).toBe("about 4 min 20 s · 2 silver 20 copper · 2 flights");
+  expect(Array.from(answerBox.querySelectorAll("[data-map-flight-hops] li")).map(readable)).toEqual([
+    "Orgrimmar, Durotar to Ratchet, The Barrens · about 1 min 40 s · 1 silver 10 copper",
+    "Ratchet, The Barrens to Crossroads, The Barrens · about 2 min 40 s · 1 silver 10 copper",
+  ]);
+  // The map draws the hops and fits them to the view.
+  expect(leaflet.props.route).toEqual([[[500, 100], [900, 900]], [[900, 900], [1500, 800]]]);
+  expect(leaflet.props.request?.box).toEqual({ x: 500, y: 100, width: 1000, height: 800 });
+  await act(async () => { vi.advanceTimersByTime(300); });
+  const q = new URLSearchParams(window.location.search);
+  expect([q.get("from"), q.get("to")]).toEqual(["f1", "f2"]);
+
+  // Swapped: the one-way flight from Ratchet to the Crossroads cannot be flown back, so the way back is the direct flight.
+  await click(button("Swap"));
+  expect($("[data-map-flight-total]").textContent).toContain("about 6 min 40 s");
+  expect($("[data-map-flight-total]").textContent).toContain("a direct flight");
+  expect(leaflet.props.route).toEqual([[[1500, 800], [500, 100]]]);
+
+  // Nothing joins two masters when the only flight runs the other way.
+  await pick("From", "f1");
+  await pick("To", "f4");
+  expect($("[data-map-flight-answer]").textContent).toContain("No chain of flights joins these two.");
+  expect(leaflet.props.route).toBeNull();
+
+  await click(button("Clear"));
+  expect($("[data-map-flight-answer]").textContent).toBe("");
+  await act(async () => { vi.advanceTimersByTime(300); });
+  expect(new URLSearchParams(window.location.search).has("from")).toBe(false);
+});
+
+test("a link with from and to opens on that flight once the pins answer; an answer without times says so", async () => {
+  fetcher = answer({ ok: true, ...pinSet, flightMasters: timedMasters, flightLines: timedLines });
+  vi.stubGlobal("fetch", fetcher);
+  await mount({ items: { ...seedItems, flightMasters: timedMasters }, url: { ...DEFAULT_URL_STATE, from: "f1", to: "f3" } });
+  expect(Array.from(container.querySelectorAll<HTMLSelectElement>("[data-map-flight] select")).map((s) => s.value)).toEqual(["f1", "f3"]);
+  expect($("[data-map-flight-total]").textContent).toContain("about 1 min 40 s");
+  expect(leaflet.props.request?.box).toEqual({ x: 500, y: 100, width: 400, height: 800 });
+
+  // The pins route's answer from before the lines carried a time: lines, but no way to time a flight.
+  await unmount();
+  fetcher = answer({ ok: true, ...pinSet });
+  vi.stubGlobal("fetch", fetcher);
+  await mount({ url: { ...DEFAULT_URL_STATE, from: "f1", to: "f2" } });
+  expect($("[data-map-flight-answer]").textContent).toContain("The flight times did not load.");
+  expect(leaflet.props.route).toBeNull();
+});
+
 test("going to a zone adds a history entry; Back returns to the whole continent", async () => {
   window.history.replaceState(null, "", "/map/kalimdor");
   const before = window.history.length;

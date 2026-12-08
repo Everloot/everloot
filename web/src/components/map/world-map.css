@@ -85,6 +85,12 @@
   stroke-opacity: 0.75;
   stroke-dasharray: 4 4;
 }
+/* The flight asked for in the sidebar: its hops solid, in the accent, over the dashed lines. */
+.wm-map .wm-flight-route {
+  stroke: rgb(var(--accent));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
 /* Pins: a 26 px target around a mark of 10 to 14 px, so a finger can hit it. */
 .wm-pin {

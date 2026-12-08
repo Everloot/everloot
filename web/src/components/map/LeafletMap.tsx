@@ -25,6 +25,8 @@ export interface LeafletMapProps {
   base: Box;
   /** What the layers and the spoiler switch let through. */
   items: MapItems;
+  /** The flight asked for in the sidebar: each hop's points, drawn solid over the flight lines. */
+  route?: [number, number][][] | null;
   /** Every zone the reader may see, for the coordinates and for a click on a zone, whatever the zone layer says. */
   zones: MapZone[];
   art: MapArtLayer | null;
@@ -102,7 +104,7 @@ export default function LeafletMap(props: LeafletMapProps) {
   const map = useRef<L.Map | null>(null);
   const live = useRef(props);
   live.current = props;
-  const groups = useRef<{ art: L.LayerGroup; zones: L.LayerGroup; flights: L.LayerGroup; pins: L.LayerGroup; labels: L.LayerGroup; marker: L.LayerGroup } | null>(null);
+  const groups = useRef<{ art: L.LayerGroup; zones: L.LayerGroup; flights: L.LayerGroup; route: L.LayerGroup; pins: L.LayerGroup; labels: L.LayerGroup; marker: L.LayerGroup } | null>(null);
   const markers = useRef(new Map<string, L.Marker>());
   const artLayers = useRef(new Map<string, L.ImageOverlay>());
   const relabel = useRef<() => void>(() => {});
@@ -135,7 +137,7 @@ export default function LeafletMap(props: LeafletMapProps) {
     // The picture drawn on the map is for the eyes; every item on it is in the List tab.
     for (const pane of ["overlayPane", "markerPane", "labels", "flights", "art"]) m.getPane(pane)?.setAttribute("aria-hidden", "true");
     groups.current = {
-      art: L.layerGroup().addTo(m), zones: L.layerGroup().addTo(m), flights: L.layerGroup().addTo(m),
+      art: L.layerGroup().addTo(m), zones: L.layerGroup().addTo(m), flights: L.layerGroup().addTo(m), route: L.layerGroup().addTo(m),
       pins: L.layerGroup().addTo(m), labels: L.layerGroup().addTo(m), marker: L.layerGroup().addTo(m),
     };
 
@@ -305,6 +307,16 @@ export default function LeafletMap(props: LeafletMapProps) {
     for (const t of props.items.treasures) add(t.id, t.x, t.y, "chest", t.name ?? `Object ${t.objectId}`);
     relabel.current();
   }, [props.items, props.icons]);
+
+  // The flight asked for: its hops, solid, over the dashed lines (the route group is added after the flights group, so it lies on top).
+  useEffect(() => {
+    const g = groups.current;
+    if (!g) return;
+    g.route.clearLayers();
+    for (const hop of props.route ?? []) {
+      L.polyline(hop.map(([x, y]) => ll(x, y)), { pane: "flights", weight: 3, className: "wm-flight-route", interactive: false, smoothFactor: 0 }).addTo(g.route);
+    }
+  }, [props.route]);
 
   // The selected pin is drawn bigger.
   useEffect(() => {
