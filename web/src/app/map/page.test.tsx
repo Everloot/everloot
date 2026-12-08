@@ -105,7 +105,9 @@ test("the flight picker is in the page, its two lists naming the continent's fli
   store.loadCorpus.mockResolvedValue({ uploads: 0, records: [] });
   const html = await renderContinent("eastern-kingdoms");
   expect(html).toContain("data-map-flight");
-  expect(html.match(/<select/g)?.length).toBe(2);
+  // The picker's two lists; the layer chooser (Where things are) has its own select beside them.
+  const picker = html.slice(html.indexOf("data-map-flight"), html.indexOf("data-map-flight-answer"));
+  expect(picker.match(/<select/g)?.length).toBe(2);
   expect(html.match(/<option value="f2">Stormwind, Elwynn<\/option>/g)?.length).toBe(2);
   expect(html).not.toContain("Orgrimmar, Durotar");
   // Two masters at one spot, one a side: the side tells them apart.
@@ -239,6 +241,21 @@ test("a continent with nothing placed says so and draws no map or legend", async
   expect(html).toMatch(/<h1[^>]*>WoW Forever World Map<\/h1>/);
   expect(html).not.toContain("Search the map");
   expect(html).not.toContain("data-map-shell");
+});
+
+test("the sidebar offers the layers in plain words, off until chosen, and the page names the cells route for its continent", async () => {
+  store.loadCorpus.mockResolvedValue({ uploads: 0, records: [] });
+  const html = await renderContinent("kalimdor", { spoilers: "1" });
+  const chooser = html.slice(html.indexOf("data-map-layers"), html.indexOf("</fieldset>", html.indexOf("data-map-layers")));
+  expect(chooser).toContain("Where things are");
+  for (const label of ["Off", "Where mobs are", "Herbs", "Veins", "Fishing spots"]) expect(chooser).toContain(`>${label}</option>`);
+  expect(chooser).not.toMatch(/density|heat|aggregate/i);
+  expect(chooser).not.toContain("data-cell-legend");
+  expect((handed.props as { cellsUrl: string }).cellsUrl).toBe("/api/map/cells?continent=1&spoilers=1");
+  // A link with a layer opens with it chosen and its level band.
+  const linked = await renderContinent("kalimdor", { layer: "mobs", band: "21-25" });
+  expect(linked).toMatch(/<option value="mobs" selected="">Where mobs are</);
+  expect(linked).toMatch(/<option value="21-25" selected="">Level 21–25</);
 });
 
 test("the map has no footer, so its sidebar carries the site's one credit line, the data age and the guide", async () => {

@@ -620,3 +620,42 @@ test("QA round 15: a column some rows fill stays, and its empty cells still say 
   expect(quests).not.toContain("No quest here has an agreed giver");
   expect(quests).toContain("Quests given or turned in at confirmed NPCs in Durotar");
 });
+
+test("a zone page lists where the mobs are from the stored cells, each band's fullest squares linking to the map, and nothing without the file", async () => {
+  const { loadStoredMapCells } = await import("@/lib/map-cells-store");
+  const cell = (i: number, j: number, count: number, top: { id: number; name: string | null; count: number }[]) => ({ mapId: 1411, i, j, count, installs: 2, top });
+  const cells = {
+    step: 2,
+    mobs: {
+      all: [cell(20, 30, 14, [{ id: 7, name: "Scorpid Worker", count: 9 }])],
+      "1-5": [cell(20, 30, 11, [{ id: 7, name: "Scorpid Worker", count: 9 }, { id: 8, name: null, count: 2 }]), cell(21, 30, 4, []), { ...cell(5, 5, 50, []), mapId: 1429 }],
+      "6-10": [cell(40, 10, 3, [{ id: 9, name: "Durotar Tiger", count: 3 }])],
+    },
+    gathers: { herb: [], ore: [], fishing: [] },
+  };
+  store.loadCorpus.mockResolvedValue(corpus(three(100, "Gornek", 1411, 42, 68)));
+  const spy = vi.spyOn(await import("@/lib/map-cells-store"), "loadStoredMapCells").mockResolvedValue({ dataAsOf: "2026-12-08T00:00:00Z", cells });
+  try {
+    const page = await html(ZonePage(props("1411-durotar")));
+    const section = page.slice(page.indexOf("data-zone-mob-cells"), page.indexOf("</section>", page.indexOf("data-zone-mob-cells")));
+    expect(section).toContain("Where the mobs are");
+    expect(section).not.toMatch(/density|heat|aggregate/i);
+    // The band's squares, fullest first, at their centres, each a spot on the map; the band's link opens the layer.
+    expect(section).toContain("Level 1–5");
+    expect(section).toContain('href="/map?zone=1411&amp;x=41&amp;y=61">41.0, 61.0</a> (11 sightings: Scorpid Worker, NPC 8)');
+    expect(section).toContain('href="/map?zone=1411&amp;x=43&amp;y=61">43.0, 61.0</a> (4 sightings)');
+    expect(section).toContain('href="/map?zone=1411&amp;layer=mobs&amp;band=1-5"');
+    expect(section).toContain("Level 6–10");
+    expect(section).toContain("(3 sightings: Durotar Tiger)");
+    expect(section).toContain('href="/map?zone=1411&amp;layer=mobs&amp;band=6-10"');
+    // The whole-level table stays out when bands have squares, and another zone's squares never show.
+    expect(section).not.toContain("Any level");
+    expect(section).not.toContain("50 sightings");
+    expect(section).not.toContain("1429");
+    spy.mockResolvedValue(null);
+    expect(await html(ZonePage(props("1411-durotar")))).not.toContain("data-zone-mob-cells");
+  } finally {
+    spy.mockRestore();
+    expect(loadStoredMapCells).toBeDefined();
+  }
+});

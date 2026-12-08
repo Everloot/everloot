@@ -41,7 +41,7 @@ const pinSet = { entrances: items.entrances, flightMasters: items.flightMasters,
 const props: WorldMapViewProps = {
   title: "WoW Forever World Map", name: "Kalimdor", continentId: 1,
   continents: [{ id: 0, name: "Eastern Kingdoms" }, { id: 1, name: "Kalimdor" }],
-  base, items: seedItems, pinsUrl: "/api/map/pins?continent=1",
+  base, items: seedItems, pinsUrl: "/api/map/pins?continent=1", cellsUrl: "/api/map/cells?continent=1",
   seed: { counts: categoryCounts(items, false), pins: { npc: 0, vendor: 0 } }, candidates: [],
   zonePages: { 1411: "/database/zones/1411-durotar" }, url: DEFAULT_URL_STATE,
   spoilers: false, spoilerHref: "/map/kalimdor?spoilers=1", marker: null, zoneId: null,
@@ -621,4 +621,92 @@ test("the side switch shows one side's flights, keeps neutral ones, and goes int
 test("without sides in the files there is no side switch", async () => {
   await mount();
   expect(container.querySelector("[data-map-side]")).toBeNull();
+});
+
+const cellBody = {
+  ok: true, step: 2, stored: true,
+  mobs: {
+    all: [
+      { mapId: 1411, i: 5, j: 2, count: 12, installs: 3, top: [{ id: 7, name: "Scorpid Worker", count: 8 }, { id: 9, name: null, count: 4 }] },
+      { mapId: 1413, i: 0, j: 0, count: 3, installs: 2, top: [] },
+    ],
+    "6-10": [{ mapId: 1411, i: 5, j: 2, count: 9, installs: 3, top: [{ id: 7, name: "Scorpid Worker", count: 8 }] }],
+  },
+  gathers: { herb: [{ mapId: 1413, i: 10, j: 10, count: 4, installs: 2, top: [{ id: 100, name: "Peacebloom", count: 4 }] }], ore: [], fishing: [] },
+};
+/** The pins route and the cells route, each with its own answer. */
+const routes = (cells: unknown = cellBody) => vi.fn(async (url: string) => ({ ok: true, json: async () => (url.includes("/cells") ? cells : { ok: true, ...pinSet }) }));
+const selectOf = (label: string) => Array.from(container.querySelectorAll("[data-map-layers] label")).find((l) => l.textContent?.startsWith(label))!.querySelector("select")!;
+const choose = (sel: HTMLSelectElement, value: string) => act(async () => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+  setter.call(sel, value);
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+});
+/** The cells route answers: the fetch, its body and the state it sets each take a turn. */
+const settle = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
+
+test("choosing a layer fetches the squares once, draws them with a legend, filters mobs by level, and goes into the address", async () => {
+  const fetcher = routes();
+  vi.stubGlobal("fetch", fetcher);
+  vi.useFakeTimers();
+  await mount();
+  // Nothing is fetched and nothing drawn until a layer is chosen; the chooser's words are plain.
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/map/pins?continent=1"]);
+  expect(leaflet.props.cells).toEqual([]);
+  expect(Array.from(selectOf("Layer").options).map((o) => o.textContent)).toEqual(["Off", "Where mobs are", "Herbs", "Veins", "Fishing spots"]);
+  expect(container.querySelector("[data-map-layers]")!.textContent).not.toMatch(/density|heat|aggregate/i);
+
+  await choose(selectOf("Layer"), "mobs");
+  await settle();
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/map/pins?continent=1", "/api/map/cells?continent=1"]);
+  // Durotar is 1000 yards square: a 2% cell is 20 yards; the cell (5, 2) starts at (100, 40).
+  expect(leaflet.props.cells).toEqual([
+    { id: "c1411-5-2", x: 100, y: 40, width: 20, height: 20, count: 12, step: 2, label: "12 sightings: Scorpid Worker, NPC 9" },
+    { id: "c1413-0-0", x: 1000, y: 0, width: 20, height: 40, count: 3, step: 1, label: "3 sightings" },
+  ]);
+  const legend = () => Array.from(container.querySelectorAll("[data-cell-legend] li")).map((li) => li.textContent);
+  expect(legend()).toEqual(["3–11 sightings", "12 or more sightings", "2 squares on this continent"]);
+  expect(container.querySelectorAll("[data-cell-legend] .wm-cell-swatch.wm-cell-2")).toHaveLength(1);
+  expect(Array.from(selectOf("Mob level").options).map((o) => o.textContent)).toEqual(["Any level", "Level 6–10"]);
+
+  await choose(selectOf("Mob level"), "6-10");
+  expect(leaflet.props.cells!.map((c) => [c.id, c.count])).toEqual([["c1411-5-2", 9]]);
+  await act(async () => vi.advanceTimersByTime(300));
+  const q = () => new URLSearchParams(window.location.search);
+  expect(q().get("layer")).toBe("mobs");
+  expect(q().get("band")).toBe("6-10");
+
+  // A gathering layer: its own squares, no level select, no second fetch.
+  await choose(selectOf("Layer"), "herbs");
+  expect(leaflet.props.cells!.map((c) => c.label)).toEqual(["4 sightings: Peacebloom"]);
+  expect(container.querySelector("[data-map-layers]")!.textContent).not.toContain("Mob level");
+  await act(async () => vi.advanceTimersByTime(300));
+  expect(q().get("layer")).toBe("herbs");
+  expect(q().has("band")).toBe(false);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+
+  // A layer with nothing says so; Off clears the squares and the address.
+  await choose(selectOf("Layer"), "veins");
+  expect(leaflet.props.cells).toEqual([]);
+  expect(container.querySelector("[data-layer-note]")!.textContent).toContain("No square has 3 sightings");
+  await choose(selectOf("Layer"), "");
+  expect(leaflet.props.cells).toEqual([]);
+  expect(container.querySelector("[data-cell-legend]")).toBeNull();
+  await act(async () => vi.advanceTimersByTime(300));
+  expect(q().has("layer")).toBe(false);
+});
+
+test("a link with a layer opens on it, and a failed fetch is said and tried again on the next choice", async () => {
+  const failing = vi.fn(async (url: string) => (url.includes("/cells") ? { ok: false, json: async () => ({}) } : { ok: true, json: async () => ({ ok: true, ...pinSet }) }));
+  vi.stubGlobal("fetch", failing);
+  await mount({ url: { ...DEFAULT_URL_STATE, layer: "mobs", band: "6-10" } });
+  await settle();
+  expect(failing.mock.calls.map(([url]) => url)).toContain("/api/map/cells?continent=1");
+  expect(container.querySelector("[data-layer-note]")!.textContent).toContain("did not load");
+  expect(selectOf("Mob level").value).toBe("6-10");
+  vi.stubGlobal("fetch", routes());
+  await choose(selectOf("Layer"), "herbs");
+  await settle();
+  expect(leaflet.props.cells!.map((c) => c.label)).toEqual(["4 sightings: Peacebloom"]);
+  expect(container.querySelector("[data-layer-note]")).toBeNull();
 });

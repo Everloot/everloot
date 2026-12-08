@@ -6,6 +6,7 @@ import { WorldMapData } from "@kb/world-map-data";
 import { allZones, observedPins } from "@kb/world-map-near";
 import { PUBLIC_RECORD_KINDS } from "@everloot/protocol";
 import { mapHref, type Candidate, type MapEntrance, type MapFlightLine, type MapFlightMaster, type MapPin, type MapPinSet, type MapTreasure } from "./map-view";
+import type { MapCell, MapCells } from "./map-cells";
 import { placedEntrances, treasurePins, type ZoneSightings } from "./zones";
 import { isPinPosition, vendorPage, WORLD_AGREEMENT, worldFactsFromRecords, type WorldFacts } from "@kb/world-pages";
 import { RECHECK_SCOPES } from "./recheck-scopes";
@@ -195,6 +196,22 @@ export function continentCandidates(continentId: number, facts: WorldFacts, spoi
     counts.set(key, c);
   }
   return [...counts.values()].sort((a, b) => a.mapId - b.mapId || a.category.localeCompare(b.category));
+}
+
+/**
+ * The cells (lib/map-cells.ts) on one continent's zones: the rest are dropped, and a held-back zone's only come with
+ * spoilers on, like its pins. A band left with no cell is left out.
+ */
+export function continentCells(continentId: number, cells: MapCells, spoilers = false, data: WorldMapData = WORLD_MAP): MapCells {
+  const { zones, held } = allZones(data);
+  const on = new Set(zones.filter((z) => z.continentId === continentId && (spoilers || !held.has(z.mapId))).map((z) => z.mapId));
+  const keep = (list: readonly MapCell[]) => list.filter((c) => on.has(c.mapId));
+  const mobs: Record<string, MapCell[]> = {};
+  for (const [band, list] of Object.entries(cells.mobs)) {
+    const kept = keep(list);
+    if (kept.length) mobs[band] = kept;
+  }
+  return { step: cells.step, mobs, gathers: { herb: keep(cells.gathers.herb), ore: keep(cells.gathers.ore), fishing: keep(cells.gathers.fishing) } };
 }
 
 /** The record kinds the map reads. Both are on the public allowlist; world-map.test.ts checks that. */

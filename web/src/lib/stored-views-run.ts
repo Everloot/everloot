@@ -17,6 +17,7 @@ import { buildProfessions, writeProfessions } from "@/lib/profession-store";
 import { buildDatabaseActivity } from "@/lib/database-activity";
 import { writeDatabaseActivity } from "@/lib/database-activity-store";
 import { buildMapPins, writeMapPins } from "@/lib/map-pins-store";
+import { buildMapCellsFile, writeMapCells } from "@/lib/map-cells-store";
 import { writeGuildLadder } from "@/lib/guild-ladder-store";
 import { forgetAllKept } from "@/lib/kept";
 import { writeViewsRun, type ViewsRun } from "@/lib/stored-views-status";
@@ -104,6 +105,7 @@ export interface StoredViewsResult {
   auctionHistory: (Written & { items?: number }) | null;
   professions: (Written & { bytes?: number }) | null;
   mapPins: (Written & { bytes?: number }) | null;
+  mapCells: (Written & { bytes?: number }) | null;
   databaseActivity: (Written & { entries?: number }) | null;
   guildLadder: (Written & { bytes?: number }) | null;
   marketBoards: (Written & { bytes?: number; ms?: number }) | null;
@@ -201,6 +203,11 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   const mapPins = await step("mapPins", "map pins view", () =>
     writeMapPins({ added, rebuild, dataAsOf }, { build: async () => buildMapPins(await corpus()) }));
   releaseKept();
+  // Where the mobs and gathering spots are (lib/map-cells-store.ts), counts the map's layers and the zone pages read
+  // without the map-pins file; the same rule as the map pins.
+  const mapCells = await step("mapCells", "map cells view", () =>
+    writeMapCells({ added, rebuild, dataAsOf }, { build: async () => buildMapCellsFile(await corpus()) }));
+  releaseKept();
   const databaseActivity = await step("databaseActivity", "database activity", () => writeDatabaseActivity({ added, rebuild, dataAsOf }, {
     build: async (previous) => buildDatabaseActivity(await corpus(), new Date(), previous),
   }));
@@ -235,7 +242,7 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   releaseKept();
   const auctionReports = run.reportsDue ? await step("auctionReports", "auction reports", () => writeAuctionReports()) : null;
   releaseKept();
-  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, databaseActivity, rankingWeeks: rankingWeeksView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
+  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, mapCells, databaseActivity, rankingWeeks: rankingWeeksView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
 }
 
 /**
