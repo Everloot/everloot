@@ -7,6 +7,7 @@ import { Movers, Swatch, percent } from "@/app/rankings/parts";
 import { Progress } from "@/app/guilds/parts";
 import { guildPath, LADDER_LINE, START_LINE as LADDER_START_LINE } from "@/lib/guilds";
 import { COLLECTING_LINE, START_LINE as RANKINGS_START_LINE } from "@/lib/rankings";
+import { realmLabel } from "@/lib/realms";
 import { utcDay } from "@/lib/time";
 import type { HomeFact, HomeLadder, HomeWeek } from "@/lib/home-live";
 
@@ -73,7 +74,7 @@ function LadderPanel({ ladder }: { ladder: HomeLadder | null }) {
                 <span className="w-5 shrink-0 text-right font-mono tabular-nums text-muted">{r.rank}</span>
                 <span className="min-w-0 flex-1 truncate">
                   <Link href={guildPath(r.realm, r.guildName)} prefetch={false} className={`${link} font-medium`}>{r.guildName}</Link>
-                  <span className="ml-1.5 text-cell-2 text-muted">{r.realm}</span>
+                  <span className="ml-1.5 text-cell-2 text-muted" title={r.realm}>{realmLabel(r.realm)}</span>
                 </span>
                 <Progress killed={r.killed} bosses={r.bosses} className="shrink-0" />
               </li>

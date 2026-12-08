@@ -69,6 +69,22 @@ export function realmParts(realm: string): { base: string; ruleset: RulesetSlug 
 }
 
 /**
+ * A realm's name as a reader sees it, the way the addon's RealmLabel shortens it: without a leading "CAMWOW " and a
+ * region token like "US1 ", with the ruleset word spelled as the tabs spell it. "CAMWOW US1 Realm 4 PvP" is
+ * "Realm 4 PvP", "CAMWOW US1 Realm 9 RPPVP" is "Realm 9 RP-PvP", "Forever US PvP" stays as it is. Display only:
+ * keys, addresses, lookups and stored rows keep the full name.
+ */
+export function realmLabel(name: string): string {
+  const full = name.trim();
+  const short = full.replace(/^CAMWOW\s+/i, "").replace(/^[A-Z]{2}\d+\s+/, "");
+  if (!short) return full;
+  const ending = NAME_ENDINGS.find(([pattern]) => pattern.test(short));
+  if (!ending) return short;
+  const base = short.replace(ending[0], "");
+  return base ? `${base} ${RULESET_LABEL[ending[1]]}` : short;
+}
+
+/**
  * The ruleset a realm's prices are grouped under: the map's, else the one its name ends in, else "forever". Never a
  * guess. Player, guild and character-link addresses do not read this; they stay on "forever" (player-pages
  * `rulesetOf`) until a migration moves the stored rows, so filing a realm never splits a player into two rows.

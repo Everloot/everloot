@@ -2,7 +2,7 @@ import { placeEntrances, placeFlights, worldToZone, zoneAt, zoneTable, zoneToWor
 import type { WorldMapData } from "@kb/world-map-data";
 import { flightSeconds } from "./flight-routes";
 import { observedPins } from "@kb/world-map-near";
-import { npcTraits, questPage, questTraits, type NpcRank, type NpcReaction, type NpcSightingRow, type QuestSide, type WorldFacts } from "@kb/world-pages";
+import { agreedNpcsOf, npcTraits, questPage, questTraits, type NpcRank, type NpcReaction, type NpcSightingRow, type QuestSide, type WorldFacts } from "@kb/world-pages";
 import { confirmedEntrances, instanceBosses, type InstanceBoss, type InstanceFacts } from "@kb/instances";
 import { objectSpawns, type ObjectSpawnPin, type ObjectSpawnRow } from "@kb/object-spawns";
 import { slugify } from "@kb/lore-slug";
@@ -253,10 +253,35 @@ export function zoneContents(
  * fight there, not its guards and townsfolk), with how many it rests on, or null when none has one. Player data, not
  * the game files' range.
  */
-export function creatureLevels(npcs: readonly Pick<ZoneNpc, "level" | "reaction">[]): { min: number; max: number; count: number } | null {
+export function creatureLevels(npcs: readonly Pick<ZoneNpc, "level" | "reaction">[]): ZoneLevels | null {
   const levels = npcs.filter((n) => n.level !== null && n.reaction !== null && n.reaction !== "friendly").map((n) => n.level!);
   return levels.length ? { min: Math.min(...levels), max: Math.max(...levels), count: levels.length } : null;
 }
+
+export interface ZoneLevels { min: number; max: number; count: number }
+
+/**
+ * Each zone's creature level range (`creatureLevels`) from every agreed NPC whose sightings place it in the zone,
+ * pinned or not: a mob seen only while fighting still has an agreed level. The game files give Forever's zones no
+ * level range (every UiMap has ContentTuningID 0), so this is the only range the site has.
+ */
+export function zoneLevelRanges(facts: Parameters<typeof agreedNpcsOf>[0]): Map<number, ZoneLevels> {
+  const byZone = new Map<number, Pick<ZoneNpc, "level" | "reaction">[]>();
+  for (const n of agreedNpcsOf(facts).values()) {
+    if (n.zone === null) continue;
+    byZone.set(n.zone, [...(byZone.get(n.zone) ?? []), n]);
+  }
+  const out = new Map<number, ZoneLevels>();
+  for (const [mapId, npcs] of byZone) {
+    const levels = creatureLevels(npcs);
+    if (levels) out.set(mapId, levels);
+  }
+  return out;
+}
+
+// The words for the range live in zone-levels-text.ts, which a client component can import; the server pages keep
+// reading them from here.
+export { zoneLevelsText, ZONE_LEVELS_NOTE } from "./zone-levels-text";
 
 /** Players' reports or the game files put something on the page beyond the zone's name. */
 export const hasContent = (c: ZoneContents | undefined): boolean => Boolean(c && (c.npcs.length || c.quests.length || c.entrances.length || c.treasures.length));

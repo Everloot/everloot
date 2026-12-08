@@ -12,6 +12,8 @@
  * since the addon writes it only for gold gained at a merchant; `vendor_spend` is out.
  */
 
+import { realmLabel } from "./realms";
+
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const whole = (v: unknown, least: number): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= least;
@@ -506,10 +508,10 @@ export function narrowLedger(ledger: MoneyLedger, key: string | null): MoneyLedg
   return own ? { ...ledger, ...own } : ledger;
 }
 
-/** A roster row's label: name and realm, and when another row has the same name and realm, which install it is. */
+/** A roster row's label: name and realm (short, as the site shows realms), and when another row has the same name and realm, which install it is. */
 export function rosterLabel(row: RosterRow, roster: readonly RosterRow[]): string {
   const hint = installHint(row, roster);
-  return `${row.character} (${row.realm}${hint ? `, ${hint}` : ""})`;
+  return `${row.character} (${realmLabel(row.realm)}${hint ? `, ${hint}` : ""})`;
 }
 
 /**

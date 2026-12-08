@@ -80,7 +80,7 @@ describe("a public character", () => {
     expect(html).toContain("Thrallina");
     // The header band: the line, then the realm and side, from the link row.
     expect(html).toContain(">Level 24 Orc Shaman<");
-    expect(html).toContain("<span>Forever Pioneer</span>");
+    expect(html).toContain('<span title="Forever Pioneer">Forever Pioneer</span>');
     expect(html).toContain('data-faction="true">Horde<');
     expect(html).toContain('data-section="identity"');
     expect(html).toContain("From the player&#x27;s own addon upload, 2026-10-30 (2 days ago)");

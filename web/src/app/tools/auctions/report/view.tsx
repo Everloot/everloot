@@ -5,6 +5,7 @@ import { webApplicationJsonLd } from "@/lib/jsonld";
 import { money, percent, crossRealmHref } from "@/lib/auction-house";
 import { reportHeadline, reportHref, REPORT_PATH, reportRegion, reportRuleset, reportTime, type AuctionReport, type ReportGood } from "@/lib/auction-report";
 import { scanDayText } from "@/lib/auction-house";
+import { realmLabel } from "@/lib/realms";
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const n = (v: number) => v.toLocaleString("en-US");
 const dayNumber = (day: string) => Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400000);
@@ -16,7 +17,7 @@ export function ReportView({ report: r, dates = [], now }: { report: AuctionRepo
  const biggestDown = r.fallers.slice().sort((a,b) => a.change!-b.change!)[0];
  const headline = reportHeadline(r);
  const stale = now && dayNumber(r.date) < dayNumber(now.toISOString().slice(0, 10)) - 1;
- const good = (g: ReportGood) => `${reportRegion(g.region)} · ${reportRuleset(g.ruleset)} · ${g.realm} · ${g.house}`;
+ const good = (g: ReportGood) => `${reportRegion(g.region)} · ${reportRuleset(g.ruleset)} · ${realmLabel(g.realm)} · ${g.house}`;
  return <Container className="space-y-8">
   <JsonLd data={webApplicationJsonLd({ name: `Daily auction report · ${r.date}`, path: reportHref(r.date), description: headline })} />
   <header className="space-y-3"><Link href="/tools/auctions" className={link}>Auction House</Link><h1 className="text-3xl font-semibold">Daily auction report · {r.date}</h1><p className="text-xl">{headline}</p>{stale && <p className="text-fg-2" data-report-stale>No newer report: no scans since {scanDayText(r.date)}.</p>}<p className="text-muted">Listed (asking) prices from scans, not sales. Completed UTC day; coverage is limited to the houses below.</p><p className="text-muted">Data time: {r.scannedThrough ? reportTime(r.scannedThrough) : `${r.date} UTC; exact scan time not retained`}. Scan coverage as received by {reportTime(r.publishedAt)}. The UTC day has ended; collection is not exhaustive. Later uploads are excluded from this frozen report.</p></header>

@@ -473,7 +473,7 @@ describe("the guild home", () => {
     expect(out).toContain('id="addon-members"');
     // The addon's sections come after Blizzard's, under their own source caption.
     expect(out.indexOf("data-addon-sections")).toBeGreaterThan(out.indexOf('aria-labelledby="armory-summary"'));
-    expect(out).toContain("From Everloot addon uploads on CAMWOW EU1 Realm 2 PvE, not from Blizzard.");
+    expect(out).toContain("From Everloot addon uploads on Realm 2 PvE, not from Blizzard.");
     expect(out).toContain("No kill reported by members yet.");
     expect(out).toContain("Ashka");
     expect(out).not.toContain("Usmir");

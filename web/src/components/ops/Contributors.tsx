@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { OpsContributor } from "@/lib/ops/types";
+import { realmLabel } from "@/lib/realms";
 import Card from "@/components/ui/Card";
 import RealmControl from "./RealmControl";
 import ContributorIdentity from "./ContributorIdentity";
@@ -24,7 +25,7 @@ export default function Contributors({ rows, asOf }: { rows: OpsContributor[]; a
     <h2 id="contributors" className="text-lg font-semibold text-fg">Contributors</h2>
     <p className="text-cell text-fg-2">Stable installation aliases, not unique people. Observed realms do not identify the submitting character. Counts cover the retained snapshot; filters select active installations.</p>
     <div className="flex flex-wrap items-end gap-3">
-      <label className="grid gap-1 text-meta text-muted">Realm<select aria-label="Realm" className={control} value={realm} onChange={event => setRealm(event.target.value)}><option value="">All realms</option>{[...new Set(rows.flatMap(row => row.realms))].sort().map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label className="grid gap-1 text-meta text-muted">Realm<select aria-label="Realm" className={control} value={realm} onChange={event => setRealm(event.target.value)}><option value="">All realms</option>{[...new Set(rows.flatMap(row => row.realms))].sort().map(value => <option key={value} value={value}>{realmLabel(value)}</option>)}</select></label>
       <label className="grid gap-1 text-meta text-muted">Contribution kind<select aria-label="Contribution kind" className={control} value={kind} onChange={event => setKind(event.target.value)}><option value="">All kinds</option>{[...new Set(rows.flatMap(row => row.kinds))].sort().map(value => <option key={value}>{value}</option>)}</select></label>
       <label className="grid gap-1 text-meta text-muted">Active window<select aria-label="Active window" className={control} value={days} onChange={event => setDays(event.target.value)}><option value="7">Past 7 UTC days</option><option value="30">Past 30 UTC days</option><option value="90">Past 90 UTC days</option></select></label>
       <label className="flex min-h-11 items-center gap-2 text-cell text-fg-2"><input type="checkbox" checked={includeExcluded} onChange={event => setIncludeExcluded(event.target.checked)} />Include known owner/test installs</label>

@@ -15,6 +15,7 @@ import Coins from "@/components/ui/Coins";
 import type { PoiIcons } from "@/lib/map-marks";
 import { mapCoordinates, mapPoint, parseCoordinatePin, serialiseCoordinatePin } from "@/lib/map-coordinate-pin";
 import { confirmedLine } from "@/lib/report-labels";
+import { ZONE_LEVELS_NOTE, zoneLevelsText } from "@/lib/zone-levels-text";
 import MapList, { HELD_LABEL } from "@/components/map/MapList";
 import type { FitRequest, MapMarker, MapViewChange } from "@/components/map/LeafletMap";
 import "@/components/map/world-map.css";
@@ -39,7 +40,7 @@ const Coordinates = forwardRef<CoordinatesHandle, { zones: MapItems["zones"]; bo
   const hovered = point ? zoneSpot(zones, point.x, point.y) : null;
   const continent = point ? mapCoordinates(bounds, point) : null;
   return <p data-coordinates className="pointer-events-none absolute bottom-2 right-2 z-[1100] hidden rounded-control border border-line bg-panel px-3 py-1 font-mono text-xs text-fg-2 md:block">
-    {hovered ? `${hovered.zone.name} ${hovered.x}, ${hovered.y}` : continent ? `${name} ${continent.x.toFixed(1)}, ${continent.y.toFixed(1)}` : "Move over the map for coordinates"}
+    {hovered ? `${hovered.zone.name} ${hovered.x}, ${hovered.y}${hovered.zone.levels ? ` · ${zoneLevelsText(hovered.zone.levels)}` : ""}` : continent ? `${name} ${continent.x.toFixed(1)}, ${continent.y.toFixed(1)}` : "Move over the map for coordinates"}
   </p>;
 });
 
@@ -590,7 +591,10 @@ export default function WorldMapView(props: WorldMapViewProps) {
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-3">
           {focus && (
             <div data-map-zone className="flex items-center justify-between gap-3 text-sm">
-              <p className="min-w-0 font-medium text-fg [overflow-wrap:anywhere]">{focus.name}{focus.heldBack ? " *" : ""}</p>
+              <p className="min-w-0 font-medium text-fg [overflow-wrap:anywhere]">
+                {focus.name}{focus.heldBack ? " *" : ""}
+                {focus.levels && <span data-map-zone-levels className="ml-2 font-normal text-muted" title={ZONE_LEVELS_NOTE}>{zoneLevelsText(focus.levels)}</span>}
+              </p>
               <button type="button" onClick={goHome} className="inline-flex min-h-11 shrink-0 items-center text-fg underline decoration-edge underline-offset-4 hover:decoration-fg md:min-h-8">All of {props.name}</button>
             </div>
           )}

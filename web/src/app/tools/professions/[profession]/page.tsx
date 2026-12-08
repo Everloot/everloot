@@ -4,7 +4,7 @@ import type { AuctionHouse } from "@everloot/protocol";
 import { ahledgerMarket, craftingAsOf, craftingMargins, isAhledgerMarket, isAhledgerProfession } from "@/lib/ahledger";
 import { readAhledgerPage } from "@/lib/ahledger-proxy";
 import { busiestHouse, findBoard, realmBoards, realmSlug } from "@/lib/auction-house";
-import { realmRegion, realmRuleset } from "@/lib/realms";
+import { realmLabel, realmRegion, realmRuleset } from "@/lib/realms";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -521,7 +521,7 @@ export default async function ProfessionPage(props: Props) {
             {share.realm && !marketState && <p className="text-meta text-fg-2">Market values are unavailable right now, so nothing is ranked. They are unrecorded, not zero.</p>}
             {share.realm && marketState && !board && <p className="text-meta text-fg-2">No Everloot market data for that realm, so nothing is ranked. Pick a realm in a recipe&apos;s plan or on the Auction House pages.</p>}
             {board && !share.house && <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-2">
-              <span>Pick an auction house to rank every {p.name} recipe on {board.realm.name}:</span>
+              <span>Pick an auction house to rank every {p.name} recipe on {realmLabel(board.realm.name)}:</span>
               {(["Alliance", "Horde", "Neutral"] as const).map((h) => <Link key={h} href={realmHouseHref(path, searchParams, board.realm.slug, h, "#profit-ranking")} prefetch={false} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{h}</Link>)}
             </p>}
             {!share.realm && share.house && <p className="text-meta text-fg-2">Pick a realm to rank every {p.name} recipe: choose one in a recipe&apos;s plan with Load auction prices.</p>}

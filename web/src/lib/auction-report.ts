@@ -1,6 +1,6 @@
 import { itemListings, type MarketState } from "@kb/market";
 import { realmBoards, solidDays } from "./auction-house";
-import { realmRegion, REGION_LABEL, RULESET_LABEL } from "./realms";
+import { realmLabel, realmRegion, REGION_LABEL, RULESET_LABEL } from "./realms";
 import { utcStamp } from "./time";
 
 export const reportRegion = (s: string) => REGION_LABEL[s as keyof typeof REGION_LABEL] ?? s;
@@ -67,13 +67,13 @@ export function buildAuctionReports(state: MarketState, now: Date, items: Readon
   }
   const spreads = [...spreadGroups.values()].flatMap(group => {
    group.sort((a,b) => a.copper-b.copper); const a = group[0]!, b = group.at(-1)!;
-   return group.length < 2 || a.copper <= 0 || a.copper === b.copper ? [] : [{ itemId: a.itemId, name: a.name, region: a.region, ruleset: a.ruleset, cheapest: a.copper, dearest: b.copper, cheapHouse: `${a.realm} · ${a.house}`, dearHouse: `${b.realm} · ${b.house}` }];
+   return group.length < 2 || a.copper <= 0 || a.copper === b.copper ? [] : [{ itemId: a.itemId, name: a.name, region: a.region, ruleset: a.ruleset, cheapest: a.copper, dearest: b.copper, cheapHouse: `${realmLabel(a.realm)} · ${a.house}`, dearHouse: `${realmLabel(b.realm)} · ${b.house}` }];
   }).sort((a,b) => b.dearest / b.cheapest - a.dearest / a.cheapest).slice(0, 5);
   // Keep each ruleset represented rather than letting one busy market fill the whole report.
   const top = (up: boolean) => [...new Set(rows.map(r => r.ruleset))].flatMap(ruleset => moving.filter(r => r.ruleset === ruleset && (up ? r.change! > 0 : r.change! < 0)).sort((a,b) => up ? b.change!-a.change! : a.change!-b.change!).slice(0, 5));
   const cats = [...categories.values()].filter(c => c.total >= 3).sort((a,b) => b.total-a.total);
   const goods = new Set(rows.map(r => r.itemId)).size;
-  const houses = [...new Set(rows.map(r => `${reportRegion(r.region)} · ${r.realm} · ${r.house} · ${reportRuleset(r.ruleset)}`))].sort();
+  const houses = [...new Set(rows.map(r => `${reportRegion(r.region)} · ${realmLabel(r.realm)} · ${r.house} · ${reportRuleset(r.ruleset)}`))].sort();
   return { date, publishedAt: now.toISOString(), goods, scannedThrough: time ? new Date(time).toISOString() : null, includesOwnScans: own,
    houses, headline: reportHeadline({ categories: cats, goods, houses }),
    risers: top(true), fallers: top(false), mostListed: rows.filter(r => r.listings !== null).sort((a,b) => b.listings!-a.listings!).slice(0, 10), categories: cats, spreads };

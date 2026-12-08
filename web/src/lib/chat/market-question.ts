@@ -11,6 +11,7 @@
  */
 
 import { TRUSTED_SOURCE_LABEL } from "@kb/trusted-source";
+import { realmLabel } from "../realms";
 
 export const MARKET_ANSWER_BUDGET = 600;
 /** The newest public day is called stale after this many days, as the game addon does. */
@@ -223,9 +224,9 @@ const ago = (days: number) => (days === 1 ? "1 day" : `${days} days`);
 /** The short answer for a reading: the essentials first, optional notes only while they fit. */
 function describe(name: string, realm: string, reading: Reading): { kind: MarketKind; text: string } {
   // market_value's structured page carries one house's value, the house with the most units listed: never a blend.
-  const head = `${name} on ${realm}, busiest auction house`;
+  const head = `${name} on ${realmLabel(realm)}, busiest auction house`;
   if (reading.kind === "none") {
-    return { kind: "no-public", text: `No public price for ${name} on ${realm} in any auction house yet. A day becomes public after 3 reporters' full scans, so this is missing data, not a price of zero. Your own scan, if you made one, shows in game with /everloot price.` };
+    return { kind: "no-public", text: `No public price for ${name} on ${realmLabel(realm)} in any auction house yet. A day becomes public after 3 reporters' full scans, so this is missing data, not a price of zero. Your own scan, if you made one, shows in game with /everloot price.` };
   }
   const v = reading.value;
   const stale = v.ageDays > STALE_DAYS;

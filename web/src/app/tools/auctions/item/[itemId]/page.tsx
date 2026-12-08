@@ -21,6 +21,7 @@ import { Contribute, Facts, PriceFacts, RealmPrices, ScansPaused, UnnamedReason,
 import AhledgerPrices from "../../AhledgerPrices";
 import AhledgerHistory from "../../AhledgerHistory";
 import { ahledgerRegionMarkets } from "@/lib/ahledger";
+import { realmLabel } from "@/lib/realms";
 
 type Props = { params: Promise<{ itemId: string }> };
 
@@ -42,7 +43,7 @@ async function load(params: Props["params"]) {
 }
 
 const realmCount = (rows: MarketRow[]) => new Set(rows.map((r) => r.realm.key)).size;
-const where = (r: MarketRow | null) => (r ? `${r.realm.name}, ${r.house}` : undefined);
+const where = (r: MarketRow | null) => (r ? `${realmLabel(r.realm.name)}, ${r.house}` : undefined);
 
 /** The row with the lowest or highest market value; rows without one are skipped. */
 function extreme(rows: MarketRow[], pick: (a: number, b: number) => boolean): MarketRow | null {

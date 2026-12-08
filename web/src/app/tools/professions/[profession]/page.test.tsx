@@ -699,7 +699,7 @@ test("a realm and house in the link rank the profession on the server, labelled 
   const search = { realm: "camwow-us1-realm-2-pvp", house: "horde", size: "200" };
   const html = await render("alchemy", search);
   expect(html).toContain('data-profit-ranking="horde"');
-  expect(html).toContain("Everloot profit estimates: CAMWOW US1 Realm 2 PvP, Horde");
+  expect(html).toContain("Everloot profit estimates: Realm 2 PvP, Horde");
   expect(html).toContain("after the 5% auction cut");
   expect(html).toContain("Separate from AH");
   expect(html).not.toMatch(/data-profit-ranking[\s\S]*sales per day:/i);
