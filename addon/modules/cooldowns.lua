@@ -7,6 +7,10 @@ E.Cooldowns = C
 -- Client data supplies candidate spell IDs. Every countdown comes from a live read.
 local RECIPES = E.RECIPE_COOLDOWNS.limited
 local BASIC_CAMPFIRE = 818
+-- The Legacy perk that raises the character's lowest tradeskill by one (an Elemental Essence once every skill is
+-- at 300). The client files give it a 23-hour cooldown in the transmutes' category; it belongs to no trade skill,
+-- so the recipe data never lists it. Read like any known spell: a character without the perk has no row.
+local DEDICATED_STUDY = 1225469
 local SALT_SHAKER = 15846
 local MAX_DURATION = 14 * 24 * 60 * 60
 local MAX_RECIPES, CHUNK = 1024, 40
@@ -138,8 +142,11 @@ local function scan()
     spellTimer(stored, id, now, uptime)
   end
   spellTimer(stored, BASIC_CAMPFIRE, now, uptime)
+  spellTimer(stored, DEDICATED_STUDY, now, uptime)
   for id in pairs(stored) do
-    if type(id) == "number" and id ~= BASIC_CAMPFIRE and not RECIPES[id] then spellTimer(stored, id, now, uptime) end
+    if type(id) == "number" and id ~= BASIC_CAMPFIRE and id ~= DEDICATED_STUDY and not RECIPES[id] then
+      spellTimer(stored, id, now, uptime)
+    end
   end
   local count = read(C_Item and C_Item.GetItemCount, SALT_SHAKER, false)
   if count == 0 then

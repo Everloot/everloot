@@ -156,6 +156,24 @@ bagCount = 1
 sample('BAG_UPDATE_DELAYED')
 assert(entry('Salt Shaker').state == 'ready')
 
+-- Dedicated Study, the Legacy perk that raises the lowest tradeskill once a day: not a recipe of any trade skill,
+-- so the client's recipe list never names it. It is read like a known spell and shown only to a character who has it.
+assert(not entry('Dedicated Study'), 'a character without the perk has no row')
+known[1225469] = true
+names[1225469] = 'Dedicated Study'
+spells[1225469] = cooldown(490, 82800)
+sample('SPELLS_CHANGED')
+assert(entry('Dedicated Study') and entry('Dedicated Study').remaining == 82790, 'the perk counts down like a recipe')
+assert(entry('Dedicated Study').state == 'cooling')
+spells[1225469] = cooldown(0, 0)
+sample()
+assert(entry('Dedicated Study').state == 'ready', 'a finished perk cooldown reads Ready')
+known[1225469] = nil
+sample('SPELLS_CHANGED')
+assert(not entry('Dedicated Study'), 'a character who no longer has the perk loses the row')
+spells[1225469] = nil
+names[1225469] = nil
+
 -- The trade skill list is authoritative and can discover a third recipe without spellbook support.
 local newRecipe = 987654
 local recipeSeconds = { [17187] = 1200, [17559] = 2000, [newRecipe] = 3000 }
