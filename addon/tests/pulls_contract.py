@@ -180,6 +180,8 @@ assert counts.get("encounter") == 1 and "instance_run" not in counts and "pull_s
 # --- Before the release, the same session reads exactly as on main: saved file, chat, status, commands, events ---
 main = json.loads((Path(__file__).parent / "fixtures" / "gate_off_main.json").read_text(encoding="utf-8"))
 mine = snapshot(root)
+# What /everloot status says of the snapshot world's realm (GetRealmName "Forever", player GUID server 4242).
+REALM_LINE = "\n  realm: Forever (shown as Forever), server id 4242, from the client"
 for case in main:
     for part in main[case]:
         actual = mine[case][part]
@@ -234,6 +236,12 @@ for case in main:
             completion_notices = [line for line in actual if line.startswith("Everloot: completion tracker on.")]
             assert len(completion_notices) == (1 if case == "new" else 0), completion_notices
             actual = [line for line in actual if line not in completion_notices]
+            # The realm identity line in /everloot status is independent of pull recording too.
+            assert sum(REALM_LINE in line for line in actual) == sum("\n  openworld: " in line for line in actual), actual
+            actual = [line.replace(REALM_LINE, "") for line in actual]
+        if part == "status":
+            assert REALM_LINE in actual, actual
+            actual = actual.replace(REALM_LINE, "")
         if part == "registered":
             # Loot windows' instance context reads ENCOUNTER_START on every build, independently of pull recording.
             assert actual.get("ENCOUNTER_START") == 1, actual
@@ -251,6 +259,9 @@ for case in main:
             actual = {k: v for k, v in actual.items() if k != "playersNotice"}
             assert actual["toggles"]["flight"] is True
             actual["toggles"] = {k: v for k, v in actual["toggles"].items() if k not in {"players", "flight"}}
+            # The realm name remembered for the server id (core.lua E.RealmIdentity) is independent of pull recording.
+            assert actual.get("realmNames") == {"4242": "Forever"}, actual.get("realmNames")
+            actual = {k: v for k, v in actual.items() if k != "realmNames"}
         assert actual == expected, f"gate off, {case} install: {part} differs from main's (fixtures/gate_off_main.json)"
 assert mine.keys() == main.keys()
 
