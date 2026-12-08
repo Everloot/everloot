@@ -2,6 +2,7 @@
  * The map page's layer rules, search, links and label placement, kept apart from the component so they can
  * be tested. Everything is in yards on the stitched map (x east, y south), the frame world-map.ts builds.
  */
+import type { GatherLayer, MapCell } from "./map-cells";
 
 export interface Box { x: number; y: number; width: number; height: number }
 /** A camera over a base box: zoom 1 shows the whole box, a view is the box divided by zoom, centred on (cx, cy). */
@@ -346,14 +347,15 @@ export function continentFromSlug(slug: string): number | null {
 export type SidebarTab = "categories" | "list";
 /**
  * What the sidebar shows, kept in the address: `show` (only when not every category), `q` (while a search is open),
- * `view=list`, and `side=alliance` or `side=horde` when the flights are one side's (absent: both).
+ * `view=list`, `side=alliance` or `side=horde` when the flights are one side's (absent: both), and `layer=` with
+ * `band=` while squares are drawn (absent: none).
  */
-export interface MapUrlState { show: CategoryState; q: string; tab: SidebarTab; side?: MapSide }
+export interface MapUrlState { show: CategoryState; q: string; tab: SidebarTab; side?: MapSide; layer?: MapLayer; band?: string }
 export const DEFAULT_URL_STATE: MapUrlState = { show: DEFAULT_CATEGORIES, q: "", tab: "categories" };
 const QUERY_MAX = 80;
 
-/** Reads `show`, `q` and `view`. Anything unknown is dropped, so a bad link opens the plain sidebar. */
-export function parseMapUrl(query: { show?: string | string[]; q?: string | string[]; view?: string | string[]; side?: string | string[] }): MapUrlState {
+/** Reads `show`, `q`, `view`, `side`, `layer` and `band`. Anything unknown is dropped, so a bad link opens the plain sidebar. */
+export function parseMapUrl(query: { show?: string | string[]; q?: string | string[]; view?: string | string[]; side?: string | string[]; layer?: string | string[]; band?: string | string[] }): MapUrlState {
   const raw = first(query.show);
   let show = DEFAULT_CATEGORIES;
   if (raw === "none") show = allCategories(false);
@@ -362,9 +364,11 @@ export function parseMapUrl(query: { show?: string | string[]; q?: string | stri
     if (ids.length) show = Object.fromEntries(CATEGORY_IDS.map((id) => [id, ids.includes(id)])) as CategoryState;
   }
   const side = first(query.side);
+  const layer = first(query.layer), band = first(query.band);
   return {
     show, q: (first(query.q) ?? "").trim().slice(0, QUERY_MAX), tab: first(query.view) === "list" ? "list" : "categories",
     ...(side === "alliance" || side === "horde" ? { side } : {}),
+    ...(isMapLayer(layer) ? { layer, ...(layer === "mobs" && band && BAND.test(band) ? { band } : {}) } : {}),
   };
 }
 
@@ -378,14 +382,96 @@ export function showParam(show: CategoryState): string | null {
 /** The address with the sidebar's state written in; the default state leaves no trace. */
 export function mapUrlSearch(base: URLSearchParams, state: MapUrlState): URLSearchParams {
   const q = new URLSearchParams(base);
-  for (const k of ["show", "q", "view", "side"]) q.delete(k);
+  for (const k of ["show", "q", "view", "side", "layer", "band"]) q.delete(k);
   const show = showParam(state.show);
   if (show) q.set("show", show);
   const text = state.q.trim().slice(0, QUERY_MAX);
   if (text) q.set("q", text);
   if (state.tab === "list") q.set("view", "list");
   if (state.side && state.side !== "both") q.set("side", state.side);
+  if (state.layer) {
+    q.set("layer", state.layer);
+    if (state.layer === "mobs" && state.band && BAND.test(state.band)) q.set("band", state.band);
+  }
   return q;
+}
+
+// --- Where the mobs and the gathering spots are ---
+
+/** The squares the map can draw over the zones: hostile mobs by level, or one kind of gathering spot. */
+export const MAP_LAYERS = ["mobs", "herbs", "veins", "fishing"] as const;
+export type MapLayer = (typeof MAP_LAYERS)[number];
+export const isMapLayer = (v: unknown): v is MapLayer => (MAP_LAYERS as readonly unknown[]).includes(v);
+export const MAP_LAYER_LABEL: Record<MapLayer, string> = { mobs: "Where mobs are", herbs: "Herbs", veins: "Veins", fishing: "Fishing spots" };
+/** The gather kind behind each gathering layer. */
+export const LAYER_GATHER: Record<Exclude<MapLayer, "mobs">, GatherLayer> = { herbs: "herb", veins: "ore", fishing: "fishing" };
+/** A mob level band in the address: "21-25". */
+const BAND = /^\d{1,2}-\d{1,2}$/;
+/** The mob table that counts every hostile sighting whatever its level. */
+export const ALL_LEVELS = "all";
+/** ALL_LEVELS first, then the bands by their first level. */
+export function sortBands(bands: readonly string[]): string[] {
+  const lo = (b: string) => (b === ALL_LEVELS ? -1 : Number(b.split("-")[0]));
+  return [...bands].sort((a, b) => lo(a) - lo(b));
+}
+/** "Level 21–25", or "Any level". */
+export const bandLabel = (band: string): string => (band === ALL_LEVELS ? "Any level" : `Level ${band.replace("-", "–")}`);
+/** The number of legend steps the squares are coloured in. */
+export const LEGEND_STEPS = 5;
+
+/**
+ * The lowest count of each legend step: the cells' counts split into LEGEND_STEPS ranges by rank, so a layer of
+ * mostly small cells still shows where the few busy ones are. Repeated counts merge steps; no cells, no steps.
+ */
+export function legendSteps(cells: readonly { count: number }[], steps = LEGEND_STEPS): number[] {
+  if (!cells.length) return [];
+  const counts = cells.map((c) => c.count).sort((a, b) => a - b);
+  const out: number[] = [];
+  for (let k = 0; k < steps; k++) {
+    const at = counts[Math.floor((counts.length * k) / steps)]!;
+    if (!out.length || at > out[out.length - 1]!) out.push(at);
+  }
+  return out;
+}
+
+/** Which step (1 up) a count falls in; 1 when there are no steps. */
+export function cellStep(count: number, steps: readonly number[]): number {
+  let step = 1;
+  for (let k = 1; k < steps.length; k++) if (count >= steps[k]!) step = k + 1;
+  return step;
+}
+
+/** The legend's line for each step: "3–5", then "100 or more" for the last. */
+export function legendLabels(steps: readonly number[]): string[] {
+  return steps.map((lo, k) => {
+    const next = steps[k + 1];
+    if (next === undefined) return k === 0 ? String(lo) : `${lo} or more`;
+    return next - 1 === lo ? String(lo) : `${lo}–${next - 1}`;
+  });
+}
+
+/** A square on the map, in yards, with its legend step and the line its hover shows. */
+export interface CellBox { id: string; x: number; y: number; width: number; height: number; count: number; step: number; label: string }
+
+/**
+ * The cells of one layer as squares on the zones the reader may see (a cell on a zone not in `zones`, a held-back
+ * one with spoilers off, is left out). The label counts the sightings and names the three most seen; an unnamed
+ * one goes by its id, as a pin does.
+ */
+export function cellBoxes(cells: readonly MapCell[], zones: readonly MapZone[], stepPercent: number, steps: readonly number[], kind: "npc" | "object"): CellBox[] {
+  const byMap = new Map(zones.map((z) => [z.mapId, z]));
+  const out: CellBox[] = [];
+  for (const c of cells) {
+    const z = byMap.get(c.mapId);
+    if (!z) continue;
+    const width = (z.width * stepPercent) / 100, height = (z.height * stepPercent) / 100;
+    const names = c.top.map((t) => t.name ?? `${kind === "npc" ? "NPC" : "Object"} ${t.id}`).join(", ");
+    out.push({
+      id: `c${c.mapId}-${c.i}-${c.j}`, x: z.x + c.i * width, y: z.y + c.j * height, width, height, count: c.count, step: cellStep(c.count, steps),
+      label: `${c.count} ${c.count === 1 ? "sighting" : "sightings"}${names ? `: ${names}` : ""}`,
+    });
+  }
+  return out;
 }
 
 /**

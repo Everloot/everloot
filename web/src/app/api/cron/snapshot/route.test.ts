@@ -36,6 +36,8 @@ const professions = vi.hoisted(() => ({ writeProfessions: vi.fn(), buildProfessi
 vi.mock("@/lib/profession-store", () => professions);
 const mapPins = vi.hoisted(() => ({ writeMapPins: vi.fn(), buildMapPins: vi.fn() }));
 vi.mock("@/lib/map-pins-store", () => mapPins);
+const mapCells = vi.hoisted(() => ({ writeMapCells: vi.fn(), buildMapCellsFile: vi.fn() }));
+vi.mock("@/lib/map-cells-store", () => mapCells);
 const activity = vi.hoisted(() => ({ writeDatabaseActivity: vi.fn(), buildDatabaseActivity: vi.fn() }));
 vi.mock("@/lib/database-activity-store", () => ({ writeDatabaseActivity: activity.writeDatabaseActivity }));
 vi.mock("@/lib/database-activity", () => ({ buildDatabaseActivity: activity.buildDatabaseActivity }));
@@ -57,6 +59,7 @@ beforeEach(() => {
   activity.writeDatabaseActivity.mockReset().mockResolvedValue({ written: false });
   professions.writeProfessions.mockReset().mockResolvedValue({ written: false });
   mapPins.writeMapPins.mockReset().mockResolvedValue({ written: false });
+  mapCells.writeMapCells.mockReset().mockResolvedValue({ written: false });
   vi.stubEnv("CRON_SECRET", "synthetic-cron-key");
   store.snapshotWork.mockReset().mockResolvedValue({ idle: false, retryRollups: false });
   store.writeCronRun.mockReset().mockResolvedValue(undefined);
@@ -382,7 +385,7 @@ test("profession and map views follow aggregates, including idle runs and rebuil
   for (const rebuild of [false, true]) {
     store.writeSnapshot.mockResolvedValue({ uploads: 3, added: 2, dataAsOf: "2026-11-09" });
     await GET(req("Bearer synthetic-cron-key", rebuild ? "?rebuild=1" : ""));
-    for (const write of [professions.writeProfessions, mapPins.writeMapPins]) {
+    for (const write of [professions.writeProfessions, mapPins.writeMapPins, mapCells.writeMapCells]) {
       expect(write).toHaveBeenLastCalledWith({ added: 2, rebuild, dataAsOf: "2026-11-09" }, expect.anything());
       expect(write.mock.invocationCallOrder.at(-1)).toBeGreaterThan(aggregates.writeAggregates.mock.invocationCallOrder.at(-1)!);
     }
@@ -393,17 +396,18 @@ test("profession and map views follow aggregates, including idle runs and rebuil
   vi.spyOn(console, "error").mockImplementation(() => {});
   professions.writeProfessions.mockRejectedValue(new Error("offline"));
   mapPins.writeMapPins.mockRejectedValue(new Error("offline"));
-  expect(await (await GET(req())).json()).toMatchObject({ ok: true, professions: null, mapPins: null });
+  mapCells.writeMapCells.mockRejectedValue(new Error("offline"));
+  expect(await (await GET(req())).json()).toMatchObject({ ok: true, professions: null, mapPins: null, mapCells: null });
 });
 
 test("the stored views share one corpus read per run, and an idle run reads none", async () => {
   const corpus = { uploads: 9, records: [{ kind: "item_seen" }], dataAsOf: "2026-10-02T00:00:00.000Z" };
   store.loadCorpus.mockResolvedValue(corpus);
   store.writeSnapshot.mockResolvedValue({ uploads: 9, added: 2, dataAsOf: "2026-10-02T00:00:00.000Z" });
-  const writers = [view.writeItemView, aggregates.writeAggregates, auctions.writeAuctionHistory, professions.writeProfessions, mapPins.writeMapPins];
+  const writers = [view.writeItemView, aggregates.writeAggregates, auctions.writeAuctionHistory, professions.writeProfessions, mapPins.writeMapPins, mapCells.writeMapCells];
   for (const write of writers) write.mockImplementation(async (_opts: unknown, deps: { build: () => Promise<unknown> }) => { await deps.build(); return { written: true }; });
-  const builders = [aggregates.anonymousAggregates, auctions.buildAuctionHistory, professions.buildProfessions, mapPins.buildMapPins];
-  expect(await (await GET(req())).json()).toMatchObject({ ok: true, itemView: { written: true }, aggregates: { written: true }, auctionHistory: { written: true }, professions: { written: true }, mapPins: { written: true } });
+  const builders = [aggregates.anonymousAggregates, auctions.buildAuctionHistory, professions.buildProfessions, mapPins.buildMapPins, mapCells.buildMapCellsFile];
+  expect(await (await GET(req())).json()).toMatchObject({ ok: true, itemView: { written: true }, aggregates: { written: true }, auctionHistory: { written: true }, professions: { written: true }, mapPins: { written: true }, mapCells: { written: true } });
   expect(store.loadCorpus).toHaveBeenCalledOnce();
   expect(view.buildItemView).toHaveBeenCalledWith("2026-10-02T00:00:00.000Z", expect.any(Date), corpus);
   for (const build of builders) expect(build).toHaveBeenCalledWith(corpus);
@@ -418,7 +422,7 @@ test("the stored views share one corpus read per run, and an idle run reads none
   for (const write of writers) write.mockImplementation(async (_opts: unknown, deps: { build: () => Promise<unknown> }) => { await deps.build(); return { written: true }; });
   const res = await GET(req());
   expect(res.status).toBe(200);
-  expect(await res.json()).toMatchObject({ ok: true, itemView: null, aggregates: null, auctionHistory: null, professions: null, mapPins: null });
+  expect(await res.json()).toMatchObject({ ok: true, itemView: null, aggregates: null, auctionHistory: null, professions: null, mapPins: null, mapCells: null });
   expect(store.loadCorpus).toHaveBeenCalledOnce();
 });
 
@@ -501,7 +505,7 @@ test("with the stored views on the job, a run ends at its heartbeat and builds n
     expect(await res.json()).toMatchObject({ ok: true, added: 2, storedViews: "job" });
     expect(store.writeCronRun).toHaveBeenCalledOnce();
     for (const write of [settled.writeSettled, view.writeItemView, aggregates.writeAggregates, searchNames.writeSearchNames, auctions.writeAuctionHistory,
-      professions.writeProfessions, mapPins.writeMapPins, activity.writeDatabaseActivity, guilds.writeGuildLadder, coverage.writeCoverage,
+      professions.writeProfessions, mapPins.writeMapPins, mapCells.writeMapCells, activity.writeDatabaseActivity, guilds.writeGuildLadder, coverage.writeCoverage,
       vi.mocked(writeMarketBoards), vi.mocked(writeAuctionReports)]) expect(write).not.toHaveBeenCalled();
     expect(store.loadCorpus).not.toHaveBeenCalled();
   } finally {

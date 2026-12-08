@@ -31,7 +31,7 @@ export const withArt = (text: string) => text.replace(" No game art.", " The map
 export type MapQuery = {
   continent?: string | string[]; zone?: string | string[]; x?: string | string[]; y?: string | string[]; spoilers?: string | string[];
   at?: string | string[]; z?: string | string[]; pin?: string | string[]; show?: string | string[]; q?: string | string[]; view?: string | string[];
-  side?: string | string[];
+  side?: string | string[]; layer?: string | string[]; band?: string | string[];
 };
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
@@ -189,6 +189,7 @@ export async function renderMapScreen(query: MapQuery, pageContinent: number | n
           coordinatePin={one(query.pin)}
           items={items}
           pinsUrl={`/api/map/pins?continent=${continentId}${spoilers ? "&spoilers=1" : ""}`}
+          cellsUrl={`/api/map/cells?continent=${continentId}${spoilers ? "&spoilers=1" : ""}`}
           seed={{
             counts: categoryCounts(full, spoilers, scope, url.side),
             pins: { npc: shownPins.filter((p) => p.kind === "npc").length, vendor: shownPins.filter((p) => p.kind === "vendor").length },
