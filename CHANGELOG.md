@@ -422,6 +422,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Addon: the flight bar reads Forever's Frequent Flier perk at takeoff and keeps the times it teaches at the plain speed. A character with the perk flies 20% faster, and its arrivals taught the realm's other characters a short time, so the bar said a flight was over while the player was still in the air (Gadgetzan to Orgrimmar ended over the Crossroads). Past its estimate the bar now says how long over it is instead of "about 0:00 left".
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.
 - Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.
