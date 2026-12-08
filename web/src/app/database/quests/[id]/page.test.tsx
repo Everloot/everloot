@@ -272,6 +272,49 @@ test("a quest titled only by the Warcraft Wiki still shows the wiki's blurb, ask
   expect(out).toMatch(/<section[^>]*data-quest-about[^>]*>[\s\S]*?Slaughter 6 Mottled Boars/);
 });
 
+test("experience, money, reputation and objectives show once 3 installs agree, folded as unreported before", async () => {
+  const objectives = [{ text: "Timber Wolf slain: 0/10", type: "monster", needed: 10 }, { text: "Speak with Marshal Dughan" }];
+  const turnIn = (id: string, over: Record<string, unknown> = {}) => sighting(id, { turnInNpcId: 11, xp: 500, copper: 1300, reputation: [{ factionId: 72, amount: 250, name: "Stormwind" }, { factionId: 999999, amount: -75 }], ...over });
+  data.facts.quests = [...["a", "b"].map((id) => turnIn(id)), ...["a", "b", "c"].map((id) => sighting(id, { giverNpcId: 10, objectives }))];
+  const two = await html();
+  expect(unreported(two)).toContain("experience, money, reputation");
+  expect(two).not.toContain(">Experience</dt>");
+  const lines = fact(two, "Objectives");
+  expect(lines).toContain("Timber Wolf slain: 0/10");
+  expect(lines).toContain("Speak with Marshal Dughan");
+  data.facts.quests.push(turnIn("c"));
+  const out = await html();
+  expect(fact(out, "Experience")).toContain("500 XP");
+  expect(fact(out, "Money")).toContain("13 silver");
+  const reputation = fact(out, "Reputation");
+  expect(reputation).toContain("+250");
+  expect(reputation).toContain("Stormwind");
+  // A faction the rows did not name and the game files do not list is shown by its id, never guessed.
+  expect(reputation).toContain("-75");
+  expect(reputation).toContain("Faction 999999");
+  expect(out).toContain("Players agree on its level, giver, turn-in, objectives, experience, money and reputation.");
+});
+
+test("the item players used to start the quest is listed as Started by, confirmed, beside the game files' own", async () => {
+  data.facts.quests = ["a", "b", "c"].map((id) => sighting(id, { giverItemId: 5000 }));
+  data.starters = [5000, 500];
+  data.shown = new Set([500]);
+  data.tips = new Map([[5000, { name: "Sealed Orders", icon: "/icons/orders.webp", quality: "Common", color: "#fff" }], [500, { name: "A Letter", icon: null, quality: "Common", color: "#fff" }]]);
+  const started = fact(await html(), "Started by");
+  expect(started).toMatch(/<a[^>]*href="\/database\/items\/5000"[^>]*>Sealed Orders<\/a>/);
+  expect(started).toContain("Player reports (used to start it)");
+  expect(started).toContain("3 of 3 installs agree");
+  // The game files' item, when it is another one, keeps its unconfirmed label; the observed one is not listed twice.
+  expect(started).toContain('href="/database/items/500"');
+  expect(started).toContain("Found in game files, unconfirmed");
+  expect(started.split('href="/database/items/5000"')).toHaveLength(2);
+  // Two installs: the files' entry alone, as before.
+  data.facts.quests = ["a", "b"].map((id) => sighting(id, { giverItemId: 5000 }));
+  const files = fact(await html(), "Started by");
+  expect(files).not.toContain("/database/items/5000");
+  expect(files).toContain("Found in game files, unconfirmed");
+});
+
 test("an item that names this quest as its reward source is listed and linked on the quest's Rewards tab", async () => {
   data.facts.quests = ["a", "b", "c"].map((installId) => ({ installId, questId: 8, title: "A quest", level: 1, giverNpcId: 10, rewardItemIds: [] }));
   data.rewardEdges = [19019];

@@ -6,7 +6,9 @@ import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { hasCard } from "@/lib/tooltip";
-import { agreedNpc, npcPage, questPage, questTraits } from "@kb/world-pages";
+import { agreedNpc, npcPage, questPage, questRewards, questTraits } from "@kb/world-pages";
+import Coins from "@/components/ui/Coins";
+import { CLIENT_FACTIONS } from "@/data/game-data/client-factions";
 import { loadWorldFacts } from "@/lib/rollup-compute";
 import { pinLink } from "@/lib/world-map";
 import { trailFor } from "@/lib/breadcrumbs";
@@ -46,6 +48,9 @@ import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
 
 export const dynamic = "force-dynamic";
 
+/** A faction's name from the game files, for a reputation reward whose rows did not agree on one. */
+const FACTION_NAMES = new Map(CLIENT_FACTIONS.factions.map((f) => [f.id, f.name]));
+
 export async function generateMetadata(props: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const params = await props.params;
   if (!/^[1-9]\d*$/.test(params.id)) return { robots: { index: false, follow: true } };
@@ -77,7 +82,11 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
   const linked = edges ? edgesTo(edges.observed, "quest", agreed.questId).filter((e) => e.rel === "reward_from" && e.fromKind === "item").map((e) => e.fromId) : [];
   const page = { ...agreed, rewards: [...new Set([...agreed.rewards, ...linked])].sort((a, b) => a - b) };
   // Side, category and type (tag, group size), each once 3 installs agree; nothing guessed from the title or giver.
-  const traits = facts.unreachable ? questTraits([]) : questTraits(facts.quests.filter((r) => r.questId === page.questId && r.installId.trim()), facts);
+  const questRows = facts.unreachable ? [] : facts.quests.filter((r) => r.questId === page.questId && r.installId.trim());
+  const traits = questTraits(questRows, facts);
+  // What the quest asks and gives (objectives at accept; experience, money and reputation at turn-in) and the item
+  // it is started from, each once 3 installs agree, the same rule as the facts above.
+  const given = questRewards(questRows, facts);
   const typeLabel = questTypeLabel(traits);
   const categoryZone = traits.category ? publicZones().find((z) => z.name === traits.category) : undefined;
   const sideChip = traits.side && <span key="side" className={SIDE_TONE[traits.side]}>{SIDE_LABEL[traits.side]}</span>;
@@ -101,13 +110,16 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
   // Every position 3 installs agree on for the giver and the turn-in NPC, for the map slot; the Givers table is its text.
   const marks: MapMark[] = facts.unreachable ? [] : ([["giver", page.giverNpcId], ["turnin", page.turnInNpcId]] as const).flatMap(([kind, npcId]) =>
     npcId === null ? [] : npcPage(npcId, facts).pins.map((p) => ({ kind, mapId: p.mapId, x: p.x, y: p.y, label: npcs.get(npcId) ?? `NPC ${npcId}`, agreed: true })));
-  // Items the game files say begin the quest, only those the item name rule lets a page show (others may be unreleased).
+  // Items the game files say begin the quest, only those the item name rule lets a page show (others may be unreleased),
+  // and the item players used to start it, which is confirmed and shown first: a used item is a released one.
   const fileStarters = itemsStartingQuest(page.questId);
-  const shownNames = fileStarters.length ? await loadShownNames() : null;
-  const starters = shownNames ? fileStarters.filter((id) => shownNames.showsTip(id)) : [];
-  const assets = page.rewards.length > 0 || marks.length > 0 || starters.length > 0 ? await loadSiteAssets() : null;
+  const shownNames = fileStarters.length || given.giverItemId !== null ? await loadShownNames() : null;
+  const starters = shownNames ? fileStarters.filter((id) => id !== given.giverItemId && shownNames.showsTip(id)) : [];
+  const assets = page.rewards.length > 0 || marks.length > 0 || starters.length > 0 || given.giverItemId !== null ? await loadSiteAssets() : null;
   const mapZones = entityMapZones(marks, assets?.maps);
-  const tips = await loadItemTips(assets, [...(facts.unreachable ? [] : page.rewards), ...starters]);
+  const tips = await loadItemTips(assets, [...(facts.unreachable ? [] : page.rewards), ...starters, ...(given.giverItemId !== null ? [given.giverItemId] : [])]);
+  const starterName = (id: number) => shownItemName(id, shownNames!.agreed, shownNames!.matched?.names, tips.get(id))?.name;
+  const factionName = (rep: { factionId: number; name?: string }) => rep.name ?? FACTION_NAMES.get(rep.factionId) ?? `Faction ${rep.factionId}`;
   // By the title the page shows, players' or the Warcraft Wiki's, as item pages ask for theirs.
   const lore = await loreForShownQuest(page.questId, reported ? { name: reported, source: "players" } : wikiTitle ? { name: wikiTitle, source: "wiki" } : null, wiki?.names);
   const trail = [...trailFor("/database/quests")!, { name: title, path: `/database/quests/${page.questId}` }];
@@ -145,6 +157,7 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
       facts.unreachable ? [] : ([
         [page.level !== null, "level"], [traits.side !== null, "side"], [Boolean(typeLabel), "type"], [traits.category !== null, "category"],
         [page.giverNpcId !== null, "giver"], [page.turnInNpcId !== null, "turn-in"],
+        [given.objectives.length > 0, "objectives"], [given.xp !== null, "experience"], [given.copper !== null, "money"], [given.reputation.length > 0, "reputation"],
       ] as const).filter(([on]) => on).map(([, word]) => word),
     ),
     nameFrom,
@@ -184,14 +197,29 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
           <span className="block text-muted">Player reports (giver location) · {agreementLabel(giverPin!.reporters)} · latest report: {dayLabel(zoneDate)}</span>
         </> : known(null) },
         { label: "Start", value: known(page.giverNpcId !== null ? npcLink(page.giverNpcId) : null) },
-        ...(starters.length ? [{ label: "Started by", value: <>
-          <span className="inline-flex flex-col gap-1">{starters.map((id) => (
-            <RewardLink key={id} itemId={id} name={shownItemName(id, shownNames!.agreed, shownNames!.matched?.names, tips.get(id))?.name} tip={tips.get(id)} />
-          ))}</span>
-          <span className="block text-muted">{CLIENT_QUEST_STARTS.label} · build {CLIENT_QUEST_STARTS.build.version}</span>
+        ...(starters.length || given.giverItemId !== null ? [{ label: "Started by", value: <>
+          {given.giverItemId !== null && <span className="inline-flex flex-col gap-1">
+            <RewardLink itemId={given.giverItemId} name={starterName(given.giverItemId)} tip={tips.get(given.giverItemId)} />
+            <span className="block text-muted">Player reports (used to start it) · {agreementLabel(given.giverItemReporters)}</span>
+          </span>}
+          {starters.length > 0 && <>
+            <span className="inline-flex flex-col gap-1">{starters.map((id) => (
+              <RewardLink key={id} itemId={id} name={starterName(id)} tip={tips.get(id)} />
+            ))}</span>
+            <span className="block text-muted">{CLIENT_QUEST_STARTS.label} · build {CLIENT_QUEST_STARTS.build.version}</span>
+          </>}
         </> }] : []),
         { label: "End", value: known(page.turnInNpcId !== null ? npcLink(page.turnInNpcId) : null) },
         { label: "Rewards", value: known(page.rewards.length ? plural(page.rewards.length, "item") : null) },
+        // What the turn-in gave and what the quest asks, each once 3 installs report the same one.
+        { label: "Experience", value: known(given.xp !== null ? `${given.xp.toLocaleString("en-US")} XP` : null), numeric: true },
+        { label: "Money", value: known(given.copper !== null ? <Coins copper={given.copper} /> : null) },
+        { label: "Reputation", value: known(given.reputation.length ? <span className="inline-flex flex-col gap-1">{given.reputation.map((rep) => (
+          <span key={rep.factionId}><span className="tabular-nums">{rep.amount > 0 ? "+" : ""}{rep.amount.toLocaleString("en-US")}</span> {factionName(rep)}</span>
+        ))}</span> : null) },
+        { label: "Objectives", value: known(given.objectives.length ? <ol className="list-none space-y-1 p-0">{given.objectives.map((o, i) => (
+          <li key={i} className="text-fg">{o.text}</li>
+        ))}</ol> : null) },
       ]}
       // The opening paragraph of the quest's lore archive page: the wiki's blurb, not the in-game objective, so its
       // heading names it and its source (the archive predates WoW: Forever). A paragraph of its own at the main

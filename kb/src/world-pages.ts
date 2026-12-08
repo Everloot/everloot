@@ -74,8 +74,19 @@ export type QuestSighting = {
   faction?: "alliance" | "horde";
   suggestedGroup?: number;
   tag?: QuestTag;
+  /** The item the quest was started from, when the quest window opened from an item and not an NPC. */
+  giverItemId?: number;
+  /** The game's own objective lines, read at accept. */
+  objectives?: QuestObjective[];
+  /** On the row the addon writes at turn-in: what the turn-in gave. */
+  xp?: number;
+  copper?: number;
+  reputation?: QuestReputation[];
+  choiceItemIds?: number[];
   capturedAt?: string;
 };
+export type QuestObjective = { text: string; type?: string; needed?: number };
+export type QuestReputation = { factionId: number; amount: number; name?: string };
 
 export type VendorSighting = {
   installId: string;
@@ -526,6 +537,46 @@ export function questPage(questId: number, facts: WorldFacts, zones?: ReadonlyMa
 }
 
 /**
+ * What a quest asks and gives, each public when 3 installs report the same one, the rule every other quest fact
+ * follows: the experience, the money, the reputation (per faction, on its amount; the name from the rows that carry
+ * one), the objectives (the same list, in order) and the item the quest is started from. Null or empty until then.
+ */
+export type QuestRewards = {
+  xp: number | null;
+  copper: number | null;
+  reputation: (QuestReputation & { reporters: number })[];
+  objectives: QuestObjective[];
+  giverItemId: number | null;
+  /** How many installs reported the agreed start item; 0 without one. */
+  giverItemReporters: number;
+};
+export function questRewards(rows: QuestSighting[], facts: Pick<Partial<WorldFacts>, "npcs" | "recheck" | "agreedNpcs"> = {}): QuestRewards {
+  const s = rows.length ? questSince(rows[0]!.questId, rows, facts) : null;
+  const numbers = (key: "xp" | "copper" | "giverItemId") => rows.filter((row) => row[key] !== undefined).map((row) => ({ installId: row.installId, value: row[key]!, ...at(row) }));
+  const giverItemId = agreedNumber(numbers("giverItemId"), s);
+  const giverItemReporters = giverItemId === null ? 0 : new Set(numbers("giverItemId").filter((r) => r.value === giverItemId).map((r) => r.installId.trim())).size;
+  const reputation: QuestRewards["reputation"] = [];
+  const byFaction = groupRows(rows.flatMap((row) => (row.reputation ?? []).map((rep) => ({ installId: row.installId, ...at(row), ...rep }))), (r) => r.factionId);
+  for (const [factionId, list] of [...byFaction].sort(([a], [b]) => a - b)) {
+    const amount = agreedNumber(list.map((r) => ({ installId: r.installId, value: r.amount, ...at(r) })), s);
+    if (amount === null) continue;
+    const reporters = new Set(list.filter((r) => r.amount === amount).map((r) => r.installId.trim())).size;
+    const name = agreedLabel(list.filter((r) => r.name !== undefined).map((r) => ({ installId: r.installId, label: r.name!, ...at(r) })), s);
+    reputation.push({ factionId, amount, reporters, ...(name ? { name } : {}) });
+  }
+  // The objectives agree as one list: the same lines in the same order from 3 installs.
+  const listed = agreedLabel(rows.filter((row) => row.objectives?.length).map((row) => ({ installId: row.installId, label: JSON.stringify(row.objectives), ...at(row) })), s);
+  return {
+    xp: agreedNumber(numbers("xp"), s),
+    copper: agreedNumber(numbers("copper"), s),
+    reputation,
+    objectives: listed ? (JSON.parse(listed) as QuestObjective[]) : [],
+    giverItemId,
+    giverItemReporters,
+  };
+}
+
+/**
  * A quest's category, suggested group and tag, each public when 3 installs report the same one, and its side.
  * The side is the faction of the characters that accepted it: Alliance or Horde when 3 installs report that
  * faction and none reports the other, Both when 3 installs report each, and no side otherwise. It is never
@@ -646,6 +697,29 @@ export function npcFactsFromRecords(records: unknown[], recheck: readonly Rechec
   return { ...worldFactsFromRecords(records, recheck), pending: pendingLootFromRecords(records) };
 }
 
+const gameId = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
+/** The objective rows a quest record carries, each with the game's line and, when sent, its type and count. */
+function questObjectivesOf(list: unknown[]): QuestObjective[] {
+  const out: QuestObjective[] = [];
+  for (const raw of list.slice(0, 8)) {
+    if (!raw || typeof raw !== "object") continue;
+    const o = raw as Record<string, unknown>;
+    if (typeof o.text !== "string" || !o.text.trim()) continue;
+    out.push({ text: o.text.trim(), ...(typeof o.type === "string" && o.type ? { type: o.type } : {}), ...(gameId(o.needed) ? { needed: o.needed } : {}) });
+  }
+  return out;
+}
+function questReputationOf(list: unknown[]): QuestReputation[] {
+  const out: QuestReputation[] = [];
+  for (const raw of list.slice(0, 10)) {
+    if (!raw || typeof raw !== "object") continue;
+    const r = raw as Record<string, unknown>;
+    if (!gameId(r.factionId) || typeof r.amount !== "number" || !Number.isInteger(r.amount)) continue;
+    out.push({ factionId: r.factionId, amount: r.amount, ...(typeof r.name === "string" && r.name.trim() ? { name: r.name.trim() } : {}) });
+  }
+  return out;
+}
+
 export function worldFactsFromRecords(records: unknown[], recheck: readonly RecheckScope[] = NO_SCOPES): WorldFacts {
   const facts: WorldFacts = { npcs: [], quests: [], vendors: [], ...(recheck.length ? { recheck } : {}) };
   const kills = new Map<string, KillPlace>();
@@ -690,6 +764,12 @@ export function worldFactsFromRecords(records: unknown[], recheck: readonly Rech
         ...(row.faction === "alliance" || row.faction === "horde" ? { faction: row.faction } : {}),
         ...(typeof row.suggestedGroup === "number" && Number.isInteger(row.suggestedGroup) && row.suggestedGroup > 1 ? { suggestedGroup: row.suggestedGroup } : {}),
         ...(QUEST_TAGS.includes(row.tag as QuestTag) ? { tag: row.tag as QuestTag } : {}),
+        ...(gameId(row.giverItemId) ? { giverItemId: row.giverItemId as number } : {}),
+        ...(Array.isArray(row.objectives) && row.objectives.length ? { objectives: questObjectivesOf(row.objectives) } : {}),
+        ...(typeof row.xp === "number" && Number.isInteger(row.xp) && row.xp >= 0 ? { xp: row.xp } : {}),
+        ...(typeof row.copper === "number" && Number.isInteger(row.copper) && row.copper >= 0 ? { copper: row.copper } : {}),
+        ...(Array.isArray(row.reputation) && row.reputation.length ? { reputation: questReputationOf(row.reputation) } : {}),
+        ...(Array.isArray(row.choiceItemIds) ? { choiceItemIds: row.choiceItemIds.filter(gameId) } : {}),
         ...when,
       });
     }
