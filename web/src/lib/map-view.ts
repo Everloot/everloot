@@ -82,7 +82,15 @@ export interface MapTreasure {
 /** Which side's flight map shows a flight master or line, from the game files; absent when they do not say. */
 export type FlightSide = "alliance" | "horde" | "both";
 export interface MapFlightMaster { id: string; name: string; x: number; y: number; heldBack: boolean; faction?: FlightSide }
-export interface MapFlightLine { id: string; from: string; to: string; points: [number, number][]; heldBack: boolean; faction?: FlightSide }
+/**
+ * A flight line. `cost` (copper) and `seconds` (at the addon's speed, lib/flight-routes.ts) are the flight's own in the
+ * line's direction; `back` is the flight the other way, with its own cost, time and points, when the files sell one. All
+ * absent on a pins answer cached before the times.
+ */
+export interface MapFlightLine {
+  id: string; from: string; to: string; points: [number, number][]; heldBack: boolean; faction?: FlightSide;
+  cost?: number; seconds?: number; back?: { cost: number; seconds: number; points: [number, number][] };
+}
 /** The sidebar's side switch: every flight, or one side's. */
 export type MapSide = "both" | "alliance" | "horde";
 /** A flight serves a side when the files give it that side or both; one the files give no side stays shown. */
@@ -347,15 +355,20 @@ export function continentFromSlug(slug: string): number | null {
 export type SidebarTab = "categories" | "list";
 /**
  * What the sidebar shows, kept in the address: `show` (only when not every category), `q` (while a search is open),
- * `view=list`, `side=alliance` or `side=horde` when the flights are one side's (absent: both), and `layer=` with
- * `band=` while squares are drawn (absent: none).
+ * `view=list`, `side=alliance` or `side=horde` when the flights are one side's (absent: both), `layer=` with `band=`
+ * while squares are drawn (absent: none), and `from` and `to`, the flight masters of a flight asked for (their ids on
+ * the map, `f<node id>`; absent while none is chosen).
  */
-export interface MapUrlState { show: CategoryState; q: string; tab: SidebarTab; side?: MapSide; layer?: MapLayer; band?: string }
+export interface MapUrlState { show: CategoryState; q: string; tab: SidebarTab; side?: MapSide; layer?: MapLayer; band?: string; from?: string; to?: string }
 export const DEFAULT_URL_STATE: MapUrlState = { show: DEFAULT_CATEGORIES, q: "", tab: "categories" };
 const QUERY_MAX = 80;
+const FLIGHT_ID = /^f\d{1,6}$/;
 
-/** Reads `show`, `q`, `view`, `side`, `layer` and `band`. Anything unknown is dropped, so a bad link opens the plain sidebar. */
-export function parseMapUrl(query: { show?: string | string[]; q?: string | string[]; view?: string | string[]; side?: string | string[]; layer?: string | string[]; band?: string | string[] }): MapUrlState {
+/** Reads `show`, `q`, `view`, `side`, `layer`, `band`, `from` and `to`. Anything unknown is dropped, so a bad link opens the plain sidebar. */
+export function parseMapUrl(query: {
+  show?: string | string[]; q?: string | string[]; view?: string | string[]; side?: string | string[];
+  layer?: string | string[]; band?: string | string[]; from?: string | string[]; to?: string | string[];
+}): MapUrlState {
   const raw = first(query.show);
   let show = DEFAULT_CATEGORIES;
   if (raw === "none") show = allCategories(false);
@@ -365,10 +378,13 @@ export function parseMapUrl(query: { show?: string | string[]; q?: string | stri
   }
   const side = first(query.side);
   const layer = first(query.layer), band = first(query.band);
+  const from = first(query.from), to = first(query.to);
   return {
     show, q: (first(query.q) ?? "").trim().slice(0, QUERY_MAX), tab: first(query.view) === "list" ? "list" : "categories",
     ...(side === "alliance" || side === "horde" ? { side } : {}),
     ...(isMapLayer(layer) ? { layer, ...(layer === "mobs" && band && BAND.test(band) ? { band } : {}) } : {}),
+    ...(from && FLIGHT_ID.test(from) ? { from } : {}),
+    ...(to && FLIGHT_ID.test(to) ? { to } : {}),
   };
 }
 
@@ -382,7 +398,7 @@ export function showParam(show: CategoryState): string | null {
 /** The address with the sidebar's state written in; the default state leaves no trace. */
 export function mapUrlSearch(base: URLSearchParams, state: MapUrlState): URLSearchParams {
   const q = new URLSearchParams(base);
-  for (const k of ["show", "q", "view", "side", "layer", "band"]) q.delete(k);
+  for (const k of ["show", "q", "view", "side", "layer", "band", "from", "to"]) q.delete(k);
   const show = showParam(state.show);
   if (show) q.set("show", show);
   const text = state.q.trim().slice(0, QUERY_MAX);
@@ -393,6 +409,8 @@ export function mapUrlSearch(base: URLSearchParams, state: MapUrlState): URLSear
     q.set("layer", state.layer);
     if (state.layer === "mobs" && state.band && BAND.test(state.band)) q.set("band", state.band);
   }
+  if (state.from) q.set("from", state.from);
+  if (state.to) q.set("to", state.to);
   return q;
 }
 

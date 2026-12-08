@@ -85,6 +85,12 @@
   stroke-opacity: 0.75;
   stroke-dasharray: 4 4;
 }
+/* The flight asked for in the sidebar: its hops solid, in the accent, over the dashed lines. */
+.wm-map .wm-flight-route {
+  stroke: rgb(var(--accent));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 /* Where mobs and gathering spots are: solid squares in five flat steps, pale to deep, the legend's swatches the same.
    Each step is one colour; nothing fades between them. */
 .wm-map .wm-cell { stroke: none; }

@@ -121,9 +121,14 @@ describe("flight masters and lines", () => {
       { id: 4, name: "Held Post", continentId: 0, worldX: -8000, worldY: -4000 },
     ],
     flightPaths: [
-      { from: 2, to: 4, continentId: 0, points: [[-8840, 489], [-8000, -4000]] },
+      { from: 2, to: 4, continentId: 0, points: [[-8840, 489], [-8000, -4000]], cost: 110, yards: 4600, back: { cost: 210, yards: 4700, points: [[-8000, -4000], [-8840, 489]] } },
       { from: 2, to: 2, continentId: 0, points: [[-8840, 489], [-8850, 500]] },
     ],
+  });
+
+  test("a line keeps its cost and length, and the flight back comes projected the same way; a line without them carries none", () => {
+    expect(flights.lines[0]).toMatchObject({ cost: 110, yards: 4600, back: { cost: 210, yards: 4700, points: [{ continentId: 0, x: 4000, y: 8000 }, { continentId: 0, x: -489, y: 8840 }] } });
+    for (const key of ["cost", "yards", "back"]) expect(flights.lines[1]).not.toHaveProperty(key);
   });
 
   test("masters and line points are on the stitched map", () => {

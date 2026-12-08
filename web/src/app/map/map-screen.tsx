@@ -31,7 +31,7 @@ export const withArt = (text: string) => text.replace(" No game art.", " The map
 export type MapQuery = {
   continent?: string | string[]; zone?: string | string[]; x?: string | string[]; y?: string | string[]; spoilers?: string | string[];
   at?: string | string[]; z?: string | string[]; pin?: string | string[]; show?: string | string[]; q?: string | string[]; view?: string | string[];
-  side?: string | string[]; layer?: string | string[]; band?: string | string[];
+  side?: string | string[]; layer?: string | string[]; band?: string | string[]; from?: string | string[]; to?: string | string[];
 };
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 

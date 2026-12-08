@@ -31,7 +31,7 @@ const data: WorldMapData = {
     { id: 6, name: "Synthetic Dunes Post", continentId: 1, worldX: 0, worldY: -3000 },
   ],
   flightPaths: [
-    { from: 2, to: 4, continentId: 0, points: [[-8840, 489], [-10000, 900]] },
+    { from: 2, to: 4, continentId: 0, points: [[-8840, 489], [-10000, 900]], cost: 110, yards: 1230, back: { cost: 210, yards: 1500, points: [[-10000, 900], [-9500, 100], [-8840, 489]] } },
     { from: 6, to: 5, continentId: 1, points: [[0, -3000], [5000, -2000]] },
   ],
   warnings: [],
@@ -229,9 +229,29 @@ describe("flights on the map", () => {
     expect(on.lines).toHaveLength(1);
   });
 
-  test("the real file has flight masters on both continents", () => {
-    expect(continentFlights(0).masters.length).toBeGreaterThan(10);
-    expect(continentFlights(1).masters.length).toBeGreaterThan(10);
+  test("a line carries its cost and time each way, the flight back on the stitched map; a line without them carries none", () => {
+    const [line] = continentFlights(0, false, data).lines;
+    expect(line).toMatchObject({ cost: 110, seconds: 41, back: { cost: 210, seconds: 50, points: [[-900, 10000], [-100, 9500], [-489, 8840]] } });
+    const [bare] = continentFlights(1, true, data).lines;
+    for (const key of ["cost", "seconds", "back"]) expect(bare).not.toHaveProperty(key);
+  });
+
+  test("the real file has flight masters on both continents, and every line has a time and a cost", () => {
+    for (const c of [0, 1]) {
+      const { masters, lines } = continentFlights(c);
+      expect(masters.length).toBeGreaterThan(10);
+      expect(lines.length).toBeGreaterThan(40);
+      for (const l of lines) {
+        expect(l.seconds, l.id).toBeGreaterThan(0);
+        expect(l.cost, l.id).toBeGreaterThanOrEqual(0);
+        if (l.back) expect(l.back.points.length, l.id).toBeGreaterThanOrEqual(2);
+      }
+      // Few flights are one way (Moonglade's, the Plaguelands towers').
+      expect(lines.filter((l) => !l.back).length).toBeLessThan(6);
+    }
+    // Stormwind to Ironforge and back: the two ways are measured apart, as the addon's lengths are.
+    const sw = continentFlights(0).lines.find((l) => [l.from, l.to].sort().join() === "f2,f6")!;
+    expect(sw.seconds).not.toBe(sw.back!.seconds);
   });
 
   test("with spoilers off, no flight master or line of a held-back zone is in the real file's answer", () => {

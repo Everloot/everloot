@@ -95,9 +95,17 @@ export const WorldMapData = z.object({
      */
     faction: z.enum(["alliance", "horde", "both"]).optional(),
   })).default([]),
-  /** One flight line per pair of nodes (TaxiPath, drawn through its TaxiPathNode points), points as [worldX, worldY] yards, thinned. */
+  /**
+   * One flight line per pair of nodes (TaxiPath, drawn through its TaxiPathNode points), points as [worldX, worldY] yards,
+   * thinned. `cost` is the path's TaxiPath `Cost` in copper and `yards` its length through every point in three dimensions
+   * (`pathYards`, the addon's hop lengths); `back` is the flight the other way when the files have one, with its own cost,
+   * length and points, since it can run another way. `back` is absent for a one-way flight; all three are absent in files
+   * made before the fields.
+   */
   flightPaths: z.array(z.object({
     from: z.number().int(), to: z.number().int(), continentId: z.number().int(), points: z.array(z.tuple([z.number(), z.number()])),
+    cost: z.number().int().optional(), yards: z.number().int().optional(),
+    back: z.object({ cost: z.number().int(), yards: z.number().int(), points: z.array(z.tuple([z.number(), z.number()])) }).optional(),
   })).default([]),
   warnings: z.array(z.string()),
 });
@@ -351,10 +359,46 @@ export function taxiFaction(flags: unknown): "alliance" | "horde" | "both" | und
   return alliance && horde ? "both" : alliance ? "alliance" : horde ? "horde" : undefined;
 }
 
+/** One TaxiPathNode point of a path: its order, the continent it lies on (null when the row gives none) and its world position. */
+export interface PathPoint { index: number; continentId: number | null; at: [number, number, number] }
+
+const xyz = (v: unknown): [number, number, number] | null =>
+  Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every((n) => typeof n === "number" && Number.isFinite(n)) ? [v[0], v[1], v[2]] : null;
+
+/** Each path's points in order (TaxiPathNode by `PathID`, sorted by `NodeIndex`); a row without a readable position is skipped. */
+export function pathPoints(pathNodes: Rows): Map<number, PathPoint[]> {
+  const byPath = new Map<number, PathPoint[]>();
+  for (const q of pathNodes.values()) {
+    const at = xyz(q.Loc);
+    if (!at) continue;
+    const list = byPath.get(Number(q.PathID)) ?? [];
+    list.push({ index: Number(q.NodeIndex), continentId: num(q.ContinentID), at });
+    byPath.set(Number(q.PathID), list);
+  }
+  for (const list of byPath.values()) list.sort((a, b) => a.index - b.index);
+  return byPath;
+}
+
+/**
+ * A path's length in yards through every point in three dimensions, the hop length the addon's flight clock divides by
+ * its speed (addon/modules/flight.lua). A path that leaves the continent (a ship or a portal on the way) has no flying
+ * distance across the gap.
+ */
+export function pathYards(line: readonly PathPoint[]): number {
+  let yards = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!, b = line[i]!;
+    if (a.continentId !== null && b.continentId !== null && a.continentId !== b.continentId) continue;
+    yards += Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1], b.at[2] - a.at[2]);
+  }
+  return Math.round(yards);
+}
+
 /**
  * Flight masters and flight lines from the taxi tables. A node counts when a flight starts or ends at it and
- * it lies on one of the continents; a line is kept once for a pair of nodes (the return trip runs the same
- * way), from the path with the lower id, drawn through its own points. A table the snapshot lacks gives none.
+ * it lies on one of the continents; a line is kept once for a pair of nodes, from the path with the lower id,
+ * drawn through its own points, with its cost and length. The flight back, when the files have one, is kept
+ * under `back` with its own cost, length and points: it can run another way. A table the snapshot lacks gives none.
  */
 export function buildFlights(nodes: Rows | undefined, paths: Rows | undefined, pathNodes: Rows | undefined, continentIds: Set<number>) {
   const flightNodes: WorldMapData["flightNodes"] = [], flightPaths: WorldMapData["flightPaths"] = [];
@@ -369,23 +413,28 @@ export function buildFlights(nodes: Rows | undefined, paths: Rows | undefined, p
     const faction = taxiFaction(n.Flags);
     kept.set(id, { id, name: n.Name_lang.trim(), continentId: Number(n.ContinentID), worldX: round(at[0]), worldY: round(at[1]), ...(faction ? { faction } : {}) });
   }
-  const byPath = new Map<number, { index: number; x: number; y: number }[]>();
-  for (const q of pathNodes.values()) {
-    const at = Array.isArray(q.Loc) ? q.Loc.map(num) : [];
-    if (at.length < 2 || at[0] === null || at[1] === null) continue;
-    const list = byPath.get(Number(q.PathID)) ?? [];
-    list.push({ index: Number(q.NodeIndex), x: at[0], y: at[1] });
-    byPath.set(Number(q.PathID), list);
-  }
+  const byPath = pathPoints(pathNodes);
+  const lineOf = (p: Record<string, unknown>) => {
+    const line = byPath.get(Number(p.ID));
+    return line && line.length >= 2 ? line : null;
+  };
+  const thinned = (line: PathPoint[]) => thinLine(line.map((q) => [Math.round(q.at[0]), Math.round(q.at[1])] as [number, number]), FLIGHT_LINE_TOLERANCE);
+  const costOf = (p: Record<string, unknown>) => Math.max(0, Math.round(num(p.Cost) ?? 0));
+  const sorted = [...paths.values()].sort((a, b) => Number(a.ID) - Number(b.ID));
   const done = new Set<string>();
-  for (const p of [...paths.values()].sort((a, b) => Number(a.ID) - Number(b.ID))) {
+  for (const p of sorted) {
     const from = kept.get(Number(p.FromTaxiNode)), to = kept.get(Number(p.ToTaxiNode));
     const key = [Number(p.FromTaxiNode), Number(p.ToTaxiNode)].sort((a, b) => a - b).join("-");
-    const line = byPath.get(Number(p.ID));
-    if (!from || !to || from.continentId !== to.continentId || done.has(key) || !line || line.length < 2) continue;
+    const line = lineOf(p);
+    if (!from || !to || from.continentId !== to.continentId || done.has(key) || !line) continue;
     done.add(key);
-    const points = thinLine(line.sort((a, b) => a.index - b.index).map((q) => [Math.round(q.x), Math.round(q.y)] as [number, number]), FLIGHT_LINE_TOLERANCE);
-    flightPaths.push({ from: from.id, to: to.id, continentId: from.continentId, points });
+    // The first path the other way, as the addon's lengths take it (flight-lua.ts).
+    const returning = sorted.find((q) => Number(q.FromTaxiNode) === to.id && Number(q.ToTaxiNode) === from.id);
+    const backLine = returning ? lineOf(returning) : null;
+    flightPaths.push({
+      from: from.id, to: to.id, continentId: from.continentId, points: thinned(line), cost: costOf(p), yards: pathYards(line),
+      ...(returning && backLine ? { back: { cost: costOf(returning), yards: pathYards(backLine), points: thinned(backLine) } } : {}),
+    });
   }
   const drawn = new Set(flightPaths.flatMap((p) => [p.from, p.to]));
   for (const n of kept.values()) if (drawn.has(n.id)) flightNodes.push(n);

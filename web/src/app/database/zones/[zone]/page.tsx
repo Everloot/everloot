@@ -34,9 +34,12 @@ import { pageMetadata } from "@/lib/seo";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { pinLink, WORLD_MAP } from "@/lib/world-map";
 import {
-  hasConfirmed, hasContent, parseZoneSegment, ZONE_LEVELS_NOTE, zoneByMapId, zoneContents, zoneFlightPins, zoneHref, zoneLevelRanges, zoneLevelsText, zoneMapHref,
-  type ZoneEntrance, type ZoneFaction, type ZoneNpc, type ZoneQuest, type ZoneTreasure,
+  hasConfirmed, hasContent, parseZoneSegment, ZONE_LEVELS_NOTE, zoneByMapId, zoneContents, zoneFlightPins, zoneFlightsFrom, zoneHref, zoneLevelRanges, zoneLevelsText, zoneMapHref,
+  type ZoneEntrance, type ZoneFaction, type ZoneFlight, type ZoneNpc, type ZoneQuest, type ZoneTreasure,
 } from "@/lib/zones";
+import { aboutTime, FLIGHT_SPEED } from "@/lib/flight-routes";
+import { pinHref } from "@/lib/map-view";
+import Coins from "@/components/ui/Coins";
 import { SIDE_LABEL, SIDE_TONE } from "@/lib/world-lists";
 import type { NpcRank } from "@kb/world-pages";
 import type { Fact } from "@/components/ui/Facts";
@@ -314,6 +317,26 @@ export default async function ZonePage(props: Props) {
     ...(places?.pois ?? []).flatMap((p): MapMark[] => (p.x !== null && p.y !== null ? [{ kind: "place", mapId: zone.mapId, x: p.x, y: p.y, label: p.name, agreed: false }] : [])),
   ];
   const mapZones = entityMapZones(marks, assets?.maps);
+  // Flights from here: each direct flight the game files sell from the zone's flight masters, with its time and cost.
+  const flightsFrom = zoneFlightsFrom(zone.mapId);
+  if (flightsFrom.length) {
+    const sideOf = (n: { faction?: "alliance" | "horde" | "both" }) =>
+      (n.faction === "alliance" || n.faction === "horde") ? <span> (<span className={SIDE_TONE[n.faction]}>{SIDE_LABEL[n.faction]}</span>)</span> : null;
+    const manyMasters = new Set(flightsFrom.map((f) => f.from.id)).size > 1;
+    const flightColumns: Column<ZoneFlight>[] = [
+      ...(manyMasters ? [{ key: "from", header: "From", cell: (f: ZoneFlight) => <>{f.from.name}{sideOf(f.from)}</> }] : []),
+      { key: "to", header: "To", cell: (f) => <><Link prefetch={false} href={pinHref(f.to.continentId, `f${f.to.id}`)} className={link}>{f.to.name}</Link>{sideOf(f.to)}</> },
+      { key: "time", header: "Time", numeric: true, cell: (f) => aboutTime(f.seconds) },
+      { key: "cost", header: "Cost", numeric: true, cell: (f) => <Coins copper={f.cost} /> },
+    ];
+    all.push({ id: "flights", label: "Flights", count: flightsFrom.length, panel: <>
+      <p data-flights-note className="px-4 py-2 text-meta text-muted sm:px-6">
+        Flights from here: the direct flights the game files sell from {zone.name}&apos;s flight masters, timed at {FLIGHT_SPEED} yards a second as the addon&apos;s flight clock counts them.
+        For a flight with stops, pick two flight masters on the <Link href={zoneMapHref(zone.mapId)} className={link}>world map</Link>. {CLIENT_LABEL}.
+      </p>
+      <DataTable dense caption={`Flights from ${zone.name}`} columns={flightColumns} rows={flightsFrom} rowKey={(f) => `${f.from.id}-${f.to.id}`} />
+    </> });
+  }
   if (places && (places.pois.length || places.subzones.length)) {
     const poiColumns: Column<ZonePoi>[] = [
       { key: "name", header: "Name", cell: (p) => p.name },
@@ -335,7 +358,7 @@ export default async function ZonePage(props: Props) {
     </> });
   }
   // Storage down: an empty list would read as "nobody has seen anything", so only the game-file lists stay.
-  const tabs = facts.unreachable ? all.filter((t) => t.id === "dungeons" || t.id === "places") : all;
+  const tabs = facts.unreachable ? all.filter((t) => t.id === "dungeons" || t.id === "flights" || t.id === "places") : all;
 
   // The zone at a glance. The game files give its entrances and flight masters; the counts are what 3 installs agreed on,
   // a row only for a kind with one (no row is not "none"), and none at all while storage is down.

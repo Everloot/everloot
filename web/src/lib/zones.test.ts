@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { WorldMapData } from "@kb/world-map-data";
 import type { WorldFacts } from "@kb/world-pages";
 import { WORLD_MAP } from "./world-map";
-import { creatureLevels, hasContent, parseZoneSegment, placedEntrances, publicZones, zoneByMapId, zoneContents, zoneFlightMasters, zoneHref, zoneMapHref, zoneSlug } from "./zones";
+import { creatureLevels, hasContent, parseZoneSegment, placedEntrances, publicZones, zoneByMapId, zoneContents, zoneFlightMasters, zoneFlightsFrom, zoneHref, zoneMapHref, zoneSlug } from "./zones";
 
 // SYNTHETIC data in the shape of the generated file; the numbers and names are made up.
 const data: WorldMapData = {
@@ -29,8 +29,17 @@ const data: WorldMapData = {
     { id: 3, name: "Abbey Rest, Forest", continentId: 0, worldX: -9100, worldY: 10, uiMapId: 1429, faction: "both" },
     { id: 4, name: "Dune Camp", continentId: 1, worldX: 0, worldY: -4000, uiMapId: 1411, faction: "horde" },
     { id: 5, name: "Unplaced Roost", continentId: 1, worldX: 0, worldY: -4100 },
+    // Under the held-back rectangle, and named for the zone: held back either way (world-coords.ts placeFlights).
+    { id: 6, name: "Peak Roost, Synthetic Peak", continentId: 1, worldX: 5000, worldY: -2000 },
   ],
-  flightPaths: [],
+  flightPaths: [
+    // Keep to Abbey Rest and back, the way back slower and dearer; Keep to the Dunes is a line from before the times.
+    { from: 2, to: 3, continentId: 0, points: [[-9000, 0], [-9100, 10]], cost: 110, yards: 1500, back: { cost: 210, yards: 1800, points: [[-9100, 10], [-9000, 0]] } },
+    { from: 2, to: 4, continentId: 0, points: [[-9000, 0], [0, -4000]] },
+    // From the Dunes: one way to the unplaced roost, and a flight to a held-back master.
+    { from: 4, to: 5, continentId: 1, points: [[0, -4000], [0, -4100]], cost: 50, yards: 300 },
+    { from: 4, to: 6, continentId: 1, points: [[0, -4000], [5000, -2000]], cost: 330, yards: 5400, back: { cost: 330, yards: 5400, points: [[5000, -2000], [0, -4000]] } },
+  ],
   warnings: [],
 };
 
@@ -72,6 +81,27 @@ describe("zone addresses", () => {
     expect(zoneFlightMasters(1429, data).map((n) => [n.name, n.faction])).toEqual([["Abbey Rest, Forest", "both"], ["Synthetic Keep, Forest", "alliance"]]);
     expect(zoneFlightMasters(1411, data).map((n) => n.name)).toEqual(["Dune Camp"]);
     expect(zoneFlightMasters(2482, data)).toEqual([]);
+  });
+
+  test("flights from here: each direct flight from the zone's masters with its time and cost, by master then the shortest first", () => {
+    expect(zoneFlightsFrom(1429, data)).toEqual([
+      { from: { id: 3, name: "Abbey Rest, Forest", faction: "both" }, to: { id: 2, name: "Synthetic Keep, Forest", continentId: 0, faction: "alliance" }, seconds: 60, cost: 210 },
+      { from: { id: 2, name: "Synthetic Keep, Forest", faction: "alliance" }, to: { id: 3, name: "Abbey Rest, Forest", continentId: 0, faction: "both" }, seconds: 50, cost: 110 },
+    ]);
+  });
+
+  test("a flight to a held-back master stays out, and a one-way flight is listed from its start only", () => {
+    expect(zoneFlightsFrom(1411, data)).toEqual([
+      { from: { id: 4, name: "Dune Camp", faction: "horde" }, to: { id: 5, name: "Unplaced Roost", continentId: 1 }, seconds: 10, cost: 50 },
+    ]);
+    expect(zoneFlightsFrom(2482, data)).toEqual([]);
+  });
+
+  test("the real file lists flights from Westfall's Sentinel Hill, to Stormwind among them", () => {
+    const flights = zoneFlightsFrom(1436);
+    expect(flights.length).toBeGreaterThan(1);
+    expect(flights.every((f) => f.from.name === "Sentinel Hill, Westfall" && f.seconds > 0)).toBe(true);
+    expect(flights.map((f) => f.to.name)).toContain("Stormwind, Elwynn");
   });
 });
 

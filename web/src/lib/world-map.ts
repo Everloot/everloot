@@ -10,6 +10,7 @@ import type { MapCell, MapCells } from "./map-cells";
 import { placedEntrances, treasurePins, type ZoneSightings } from "./zones";
 import { isPinPosition, vendorPage, WORLD_AGREEMENT, worldFactsFromRecords, type WorldFacts } from "@kb/world-pages";
 import { RECHECK_SCOPES } from "./recheck-scopes";
+import { flightSeconds } from "./flight-routes";
 
 export const CONTINENTS = [
   { id: 0, name: "Eastern Kingdoms" },
@@ -87,6 +88,9 @@ export function continentFlights(continentId: number, spoilers = false, data: Wo
       .map((l) => ({
         id: `l${l.from}-${l.to}`, from: `f${l.from}`, to: `f${l.to}`, points: l.points.map((p): [number, number] => [p.x, p.y]), heldBack: l.heldBack,
         ...(l.faction ? { faction: l.faction } : {}),
+        // The flight's cost and time, each way, for the route picker; the time is the addon's reading of the same length.
+        ...(l.cost !== undefined && l.yards !== undefined ? { cost: l.cost, seconds: flightSeconds(l.yards) } : {}),
+        ...(l.back ? { back: { cost: l.back.cost, seconds: flightSeconds(l.back.yards), points: l.back.points.map((p): [number, number] => [p.x, p.y]) } } : {}),
       })),
   };
 }
