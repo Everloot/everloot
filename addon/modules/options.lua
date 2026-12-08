@@ -104,7 +104,7 @@ O.ROWS[#O.ROWS + 1] = { key = "tooltipLikelySales", group = "tooltips", field = 
 -- where the switches are. A client without sub-pages keeps every switch on one page, in O.ROWS order.
 O.ROWS[#O.ROWS + 1] = { key = "tooltip", group = "tooltips", field = true, live = true,
   choices = { "full", "compact", "off" }, label = "Detail",
-  text = "Click to choose Full, Compact (market value and your scan) or Off. Compact keeps price-age warnings. Records nothing; applies at once." }
+  text = "Click to choose Full, Compact (market value and your scan) or Off. Compact keeps price-age warnings; hold Alt over an item to see the full detail. Records nothing; applies at once." }
 
 O.GROUPS = {
   { key = "general", name = "General",
@@ -484,6 +484,7 @@ local function tooltipExample()
   end
   if EverlootDB.tooltipDisenchant ~= false then lines[#lines + 1] = "Disenchant estimate · 1g 70s" end
   if EverlootDB.tooltipLikelySales ~= false and mode ~= "compact" then lines[#lines + 1] = "Likely sold about 12 units around 14s 65c this week (your scans)" end
+  if mode == "compact" then lines[#lines + 1] = "Hold Alt over an item for the full detail" end
   return "Sample tooltip · illustrative values\n" .. (#lines > 0 and table.concat(lines, "\n") or "No tooltip sections selected.")
 end
 

@@ -886,30 +886,36 @@ end
 local BUILD_KEEP_MS = 1500
 local buildLines
 local SWITCHES = { "tooltipMarket", "tooltipHistory", "tooltipSources", "tooltipPaidNow", "tooltipVendor", "tooltipDisenchant", "tooltipLikelySales" }
-local function buildKey(realm, itemId, mode, atMerchant, shift, count, bound)
+local function buildKey(realm, itemId, mode, atMerchant, shift, count, alt, bound)
   local bits = {}
   for i, name in ipairs(SWITCHES) do bits[i] = E.TooltipShows(name) and "1" or "0" end
   local own = E.ownScanCache
   local seen = E.AuctionSeen and E.AuctionSeen.revision
   local entry = communityFor(realm)
   return table.concat({ tostring(realm), tostring(E:MarketHouse()), tostring(itemId), mode, atMerchant and "m" or "-",
-    shift and "s" or "-", bound and "b" or "-", tostring(count or 0), tostring(entry.status), tostring(entry.full), tostring(own and own.scanId),
+    shift and "s" or "-", alt and "a" or "-", bound and "b" or "-", tostring(count or 0), tostring(entry.status), tostring(entry.full), tostring(own and own.scanId),
     tostring(seen), table.concat(bits) }, "|")
 end
 
 local function addLines(tooltip, itemId)
   local shift = IsShiftKeyDown and IsShiftKeyDown() or false
-  local compactAH = E.auctionHouseOpen and E.AuctionMarket and not shift
+  -- Alt held over an item: the full detail, whatever the Detail setting says and even at the auction house, where
+  -- the block is otherwise kept short. Off stays off.
+  local alt = IsAltKeyDown and IsAltKeyDown() or false
+  local compactAH = E.auctionHouseOpen and E.AuctionMarket and not shift and not alt
   local mode = type(EverlootDB) == "table" and EverlootDB.tooltip or "full"
   if mode == "off" then return end
   if compactAH then mode = "compact" end
+  -- Whether Alt would show more than this block: said in the header, and what an Alt edge checks before a rebuild.
+  local expandable = mode == "compact"
+  if alt and expandable then mode, expandable = "full", false end
   local realm = E.CurrentAuctionMarket()
   local count, fromInfo = stackCount(tooltip, itemId)
   local bound = boundState(tooltip, itemId)
-  tooltip.everlootDrawn = { id = itemId, count = count or 0, fromInfo = fromInfo == true, shift = shift, bound = bound }
+  tooltip.everlootDrawn = { id = itemId, count = count or 0, fromInfo = fromInfo == true, shift = shift, alt = alt, expandable = expandable, bound = bound }
   local stacked = count and count > 1
   local now = clock()
-  local key = now and buildKey(realm, itemId, mode, (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) and true or false, shift, count, bound)
+  local key = now and buildKey(realm, itemId, mode, (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) and true or false, shift, count, alt, bound)
   local lines, amounts
   -- Reused only on a later tick than its last use: the same instant means the same frame's work, or a clock that
   -- does not move, and then the block is built in full.
@@ -928,6 +934,7 @@ local function addLines(tooltip, itemId)
   -- the prices are from and the unit of every amount below said once beside it.
   if columns and amounts then
     local unit = headerRight(realm, stacked and shift and count or nil) .. (stacked and not shift and quiet(" · Shift for the stack") or "")
+      .. (expandable and quiet(" · Alt for full") or "")
     tooltip:AddDoubleLine(TOOLTIP_HEADER, unit, HEAD[1], HEAD[2], HEAD[3], META[1], META[2], META[3])
   else
     tooltip:AddLine(TOOLTIP_HEADER, HEAD[1], HEAD[2], HEAD[3])
@@ -1194,15 +1201,40 @@ E:RegisterModule("prices", function()
   end
   hookCounts(GameTooltip)
   if not E.TooltipKeysFrame then
-    -- Shift pressed or released over an item tooltip: rebuild it so the stack totals come and go live.
+    -- Shift or Alt pressed or released over an item tooltip: rebuild it so the stack totals, or the full detail, come
+    -- and go live.
     local keys = CreateFrame("Frame")
     E.TooltipKeysFrame = keys
     pcall(keys.RegisterEvent, keys, "MODIFIER_STATE_CHANGED")
     keys:SetScript("OnEvent", function(_, event, key, state)
-      if event ~= "MODIFIER_STATE_CHANGED" or (key ~= "LSHIFT" and key ~= "RSHIFT") then return end
+      if event ~= "MODIFIER_STATE_CHANGED" then return end
+      local isShift, isAlt = key == "LSHIFT" or key == "RSHIFT", key == "LALT" or key == "RALT"
+      if not isShift and not isAlt then return end
       local tip = GameTooltip
       local drawn = type(tip) == "table" and tip.everlootDrawn
       if not drawn or not (tip.IsShown and tip:IsShown()) then return end
+      local waitAndRerun
+      if isAlt then
+        -- Alt only matters when the block drawn is shorter than the full detail, or was expanded by Alt.
+        local altDown
+        if state == nil then altDown = IsAltKeyDown and IsAltKeyDown() or false else altDown = (state == 1 or state == true) end
+        if drawn.alt == altDown then return end
+        if altDown and not drawn.expandable then return end
+        waitAndRerun = true
+      end
+      if waitAndRerun then
+        if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+          if tip.everlootRebuildWaiting then return end
+          tip.everlootRebuildWaiting = true
+          C_Timer.After(0, function()
+            tip.everlootRebuildWaiting = nil
+            if tip.IsShown and tip:IsShown() then rerun(tip, true) end
+          end)
+        else
+          rerun(tip, true)
+        end
+        return
+      end
       -- Nothing to redraw: the block already shows this Shift state (the event's own state, which the key reader
       -- may not show yet), or there is no stack and no auction house tooltip whose shape Shift changes. The count
       -- is the block's, else the one the setter hooks stored for the block's item.
