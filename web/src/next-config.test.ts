@@ -135,6 +135,22 @@ test("the public pages rendered on every request are kept at the CDN; the pages 
   }
 });
 
+test("only the Armory guild and character pages carry the armory row's hour, with no stale-while-revalidate", async () => {
+  expect(CACHE_POLICY.armory.maxAge).toBe(3600);
+  expect(CACHE_POLICY.armory).not.toHaveProperty("staleWhileRevalidate");
+  for (const path of ["/armory/us/guilds/star-watch", "/armory/eu/guilds/star-watch", "/armory/us/ember-vale", "/armory/eu/ember-vale"]) {
+    expect((await headersFor(path))["CDN-Cache-Control"], path).toBe("max-age=3600");
+  }
+  // The refresh POST, the forms, compare, the boards and the index get no CDN lifetime.
+  for (const path of [
+    "/armory", "/armory/us/ember-vale/refresh", "/armory/us/guilds/star-watch/edit", "/armory/submit", "/armory/submit/send",
+    "/armory/guilds/submit", "/armory/guilds/submit/send", "/armory/hide", "/armory/hide/send", "/armory/compare",
+    "/armory/rankings/item-level", "/armory/clears/molten-core", "/armory/kr/ember-vale", "/players", "/guilds", "/characters",
+  ]) {
+    expect(await headersFor(path), path).not.toHaveProperty("CDN-Cache-Control");
+  }
+});
+
 test("only the public pages rendered per request are marked for the shared CDN cache", async () => {
   const marked = (await nextConfig.headers!())
     // `private, no-store` (the Blizzard auction page) keeps a page out of the cache; any other value marks it.
@@ -147,6 +163,10 @@ test("only the public pages rendered per request are marked for the shared CDN c
   // results on /search are drawn in the browser, so no visitor's names are in a cached page.
   expect(marked).toEqual([
     ...["npcs", "quests", "objects", "vendors", "spells", "achievements", "titles", "factions", "quest-chains", "zones", "instances", "coverage"].map((type) => `/database/${type}/:detail`),
+    // The two Armory page shapes (#1832): the Worker keys them itself and drops a guild page's credentials only
+    // without a session (lib/armory-cache-key.ts); every other /armory path stays private.
+    "/armory/:region(us|eu)/:slug",
+    "/armory/:region(us|eu)/guilds/:slug",
     "/census",
     "/changes",
     "/api/corpus/public",
@@ -178,10 +198,12 @@ test("only the public pages rendered per request are marked for the shared CDN c
     "/tools/professions/:path*",
   ].sort());
   // The pages that hold a session, the account or a collection never join that list, whatever a future edit adds.
+  // The Armory sources are patterns; they are checked on the pages they match.
+  const sample = (source: string) => source.replace("/:region(us|eu)/", "/us/").replace(/:slug$/, "ember-vale");
   for (const source of marked) {
-    expect(isProtectedPath(source.replace(/:path\*$/, "")), source).toBe(false);
+    expect(isProtectedPath(sample(source).replace(/:path\*$/, "")), source).toBe(false);
     // Nor a session route the edge cache refuses by route: the two lists must never overlap.
-    expect(isPrivatePath(source.replace(/\/:path\*$/, "") || "/"), source).toBe(false);
+    expect(isPrivatePath(sample(source).replace(/\/:path\*$/, "") || "/"), source).toBe(false);
     expect(source, source).not.toMatch(/^\/(?:guilds?|players?|u|account|settings|chat|tools\/collections)(?:\/|$)/);
   }
 });

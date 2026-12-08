@@ -16,8 +16,20 @@ import type { RankBadge } from "./sheet";
 
 /**
  * The character page's reads, each once per request (React cache): the page, its metadata and a tab opened later each
- * ask for what they need and share the answer. Every read goes to storage on every request, so a hide applies at once.
+ * ask for what they need and share the answer. A rendered page reads storage; the edge cache keeps a copy only under the
+ * character's current checked_at (src/lib/armory-cache-key.ts), so a hide still applies to the next request.
  */
+
+/**
+ * Set, once per request, when a side read below gives up and the page shows less than it would. The page then carries
+ * the degraded marker (components/EdgeDegraded.tsx), so the Worker's edge cache never keeps a copy missing a read.
+ */
+export const sideReads = cache(() => ({ failed: false }));
+/** A catch handler that records the failure and answers `fallback`. */
+export const sideReadFallback = <T,>(fallback: T) => (): T => {
+  sideReads().failed = true;
+  return fallback;
+};
 
 /** The character, null when there is none (or the address is not one), "unreachable" when storage did not answer. */
 export const loadCharacter = cache(async (region: string, segment: string): Promise<ArmoryCharacter | null | "unreachable"> => {
@@ -28,10 +40,10 @@ export const loadCharacter = cache(async (region: string, segment: string): Prom
 
 /** A rank the store cannot give leaves the ranks out; the rest of the page stands. */
 export const loadRanks = cache((region: string, slug: string): Promise<ArmoryRank[]> =>
-  armoryStore().rank(region, slug).catch(() => [] as ArmoryRank[]));
+  armoryStore().rank(region, slug).catch(sideReadFallback([] as ArmoryRank[])));
 
 export const loadRankHistory = cache(async (region: string, slug: string): Promise<ArmoryRankSnapshot[]> =>
-  await armoryStore().rankHistory?.(region, slug).catch(() => []) ?? []);
+  await armoryStore().rankHistory?.(region, slug).catch(sideReadFallback([] as ArmoryRankSnapshot[])) ?? []);
 
 export const loadProgression = cache((region: string, slug: string) => loadCharacterProgression(region, slug));
 
@@ -40,7 +52,7 @@ async function loadCategories(c: ArmoryCharacter): Promise<Map<number, string>> 
   if (!c.details?.achievements?.rows.length) return new Map();
   return loadCatalog()
     .then((cat) => new Map((cat?.achievements ?? []).flatMap((a) => (a.category ? [[a.achievementId, a.category] as const] : []))))
-    .catch(() => new Map<number, string>());
+    .catch(sideReadFallback(new Map<number, string>()));
 }
 
 const historyKeys = new Set<string>(PLAY_HISTORY_METRICS.map((m) => ARMORY_BOARDS[m].key));
@@ -108,9 +120,10 @@ export async function tabParts(c: ArmoryCharacter, id: CharacterTabId): Promise<
       if (!c.details?.quests?.completed.length) return {};
       const completed = new Set(c.details.quests.completed);
       const [catalog, world] = await Promise.all([
-        loadCatalog().catch(() => null),
-        loadWorldFacts().catch(() => null),
+        loadCatalog().catch(sideReadFallback(null)),
+        loadWorldFacts().catch(sideReadFallback(null)),
       ]);
+      if (world?.unreachable) sideReads().failed = true;
       const chains = (catalog?.chains ?? []).flatMap((chain) => {
         if (!chain.confirmed || chain.truncated || !chain.questIds.length) return [];
         const ids = [...new Set(chain.questIds)];

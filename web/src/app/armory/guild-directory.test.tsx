@@ -31,6 +31,27 @@ vi.mock("@/lib/guild-merge", async (importOriginal) => {
   return { ...real, addonGuildOf: (g: Parameters<typeof real.addonGuildOf>[0]) => (addon.data === undefined ? real.addonGuildOf(g) : Promise.resolve(addon.data as never)) };
 });
 
+/** Side reads a test makes fail: the guild profile and the guild progression. */
+const sideFail = vi.hoisted(() => ({ profile: false, progression: false }));
+vi.mock("@/lib/guild-profile-store", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/guild-profile-store")>();
+  return {
+    ...real,
+    guildProfileStore: () => {
+      const store = real.guildProfileStore();
+      return new Proxy(store, { get: (t, k) => (k === "profile" && sideFail.profile ? async () => { throw new Error("down"); } : Reflect.get(t, k)) });
+    },
+  };
+});
+vi.mock("@/lib/progression", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/progression")>();
+  return {
+    ...real,
+    loadGuildProgression: (...args: Parameters<typeof real.loadGuildProgression>) =>
+      (sideFail.progression ? Promise.reject(new Error("down")) : real.loadGuildProgression(...args)),
+  };
+});
+
 const held = globalThis as typeof globalThis & { __everlootPlayers?: unknown };
 let mem: MemoryArmoryStore;
 beforeEach(() => {
@@ -47,7 +68,7 @@ beforeEach(() => {
   holder.store = mem;
   vi.stubEnv("EVERLOOT_ARMORY", "1");
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); held.__everlootPlayers = undefined; icons.map = {}; addon.data = undefined; });
+afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); held.__everlootPlayers = undefined; icons.map = {}; addon.data = undefined; sideFail.profile = false; sideFail.progression = false; });
 
 const pages = {
   directory: async (search: Record<string, string> = {}) => (await import("../guilds/page")).default({ searchParams: Promise.resolve(search) }),
@@ -583,5 +604,28 @@ describe("QA round 4: the item level order without the database's minimum", () =
     const dir = await scan();
     expect(most).toBe(4);
     expect(dir.state === "ready" && dir.scanned).toEqual({ rows: 500, complete: false });
+  });
+});
+
+describe("the guild page's degraded marker, which keeps a copy out of the Worker's edge cache", () => {
+  const marker = '<meta name="everloot-degraded" content="1"/>';
+
+  test("a whole guild page carries no marker; a page number past the last one (shown as the last page) does", async () => {
+    expect(await html(pages.guild("eu", "ember-wardens"))).not.toContain(marker);
+    expect(await html(pages.guild("eu", "ember-wardens", { p: "1" }))).not.toContain(marker);
+    // Three members fill one page: p=7 renders page 1, so a copy under p=7's key would only waste the cache.
+    const past = await html(pages.guild("eu", "ember-wardens", { p: "7" }));
+    expect(past).toContain(marker);
+    expect(rosterTable(past)).toContain("Velkara");
+  });
+
+  test("a failed guild profile or progression read marks the page; the roster still shows", async () => {
+    sideFail.profile = true;
+    const noProfile = await html(pages.guild("eu", "ember-wardens"));
+    expect(noProfile).toContain(marker);
+    expect(rosterTable(noProfile)).toContain("Velkara");
+    sideFail.profile = false;
+    sideFail.progression = true;
+    expect(await html(pages.guild("eu", "ember-wardens"))).toContain(marker);
   });
 });

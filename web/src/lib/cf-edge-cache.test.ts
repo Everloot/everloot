@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
-import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
+import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, canonicalArmoryRequest, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
 import { BINDINGS, ITEM_SORTS, QUALITY_SLUGS, SLOT_SLUGS, SOURCES, UNRECORDED, itemFacets, itemsHref } from "./items";
@@ -1120,4 +1120,322 @@ test("a profession page keeps one copy per recipe page and filter: order and tra
   expect(withCookie.headers.get("x-everloot-edge-cache")).toBe("HIT");
   expect(rendered).toBe(4);
   expect(store.entries.size).toBe(entries);
+});
+
+/* ---------- #1832: the Armory guild and character pages ---------- */
+
+const ARMORY = "https://everloot.app";
+const GUILD = "/armory/us/guilds/star-watch";
+const CHARACTER = "/armory/us/ember-vale";
+
+/** A cached-page handler that records every request it renders, and a page lifetime like the armory row's. */
+function armoryHarness(
+  checkedAt: { value: string | null | Error } = { value: "2026-12-07T10:00:00+00:00" },
+  revision: { value: string | null | Error } = { value: "41" },
+) {
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const seen: Request[] = [];
+  let body = (req: Request) => `<html>${new URL(req.url).pathname}${new URL(req.url).search} #${seen.length}</html>`;
+  const handler = async (req: Request) => {
+    seen.push(req);
+    return cachedPage(body(req), { "cdn-cache-control": "max-age=3600" });
+  };
+  const lookups = {
+    characterCheckedAt: vi.fn(async () => {
+      if (checkedAt.value instanceof Error) throw checkedAt.value;
+      return checkedAt.value;
+    }),
+    hideRevision: vi.fn(async () => {
+      if (revision.value instanceof Error) throw revision.value;
+      return revision.value;
+    }),
+  };
+  const get = async (path: string, init: RequestInit = {}) => {
+    const res = await cachedResponse(new Request(`${ARMORY}${path}`, init), VERSIONS, handler, store, ctx, lookups);
+    await Promise.all(ctx.waits);
+    return res;
+  };
+  return { store, seen, lookups, get, checkedAt, revision, setBody: (fn: typeof body) => { body = fn; } };
+}
+
+const hit = (res: Response) => res.headers.get("x-everloot-edge-cache") === "HIT";
+
+test("#1832 AC-1: a repeated anonymous guild view is a HIT without calling the page", async () => {
+  const h = armoryHarness();
+  expect(hit(await h.get(`${GUILD}?class=mage&level=60&active=7d`))).toBe(false);
+  expect(h.seen).toHaveLength(1);
+  const second = await h.get(`${GUILD}?class=mage&level=60&active=7d`);
+  expect(hit(second)).toBe(true);
+  expect(h.seen).toHaveLength(1);
+  expect(await second.text()).toContain("star-watch");
+});
+
+test("#1832 AC-2: junk, order, case and the default view written out share one guild key; other views do not", () => {
+  const key = (q: string) => edgeCacheKey(canonicalArmoryRequest(new Request(`${ARMORY}${GUILD}${q}`)), "v1").url;
+  const plain = key("");
+  for (const q of ["?x=1", "?utm_source=x&zz=1", "?sort=rank&dir=asc&p=1", "?sort=rank", "?class=paladinx", "?class=", "?level=61", "?active=never", "?p=0", "?p=abc", "?dir=sideways"]) {
+    expect(key(q), q).toBe(plain);
+  }
+  const mage60 = key("?class=mage&level=60&active=7d");
+  for (const q of ["?active=7d&level=60&class=mage", "?class=MAGE&level=60&active=7d&utm_source=x&zz=1", "?level=60&class=Mage&active=7d&sort=rank&dir=asc&p=1"]) {
+    expect(key(q), q).toBe(mage60);
+  }
+  // An unknown class renders the whole roster, so it shares the whole roster's key.
+  expect(key("?class=deathknight&level=60&active=7d")).toBe(key("?level=60&active=7d"));
+  // Different views get different keys.
+  const views = ["", "?class=mage", "?class=priest", "?level=60", "?level=below-60", "?active=30d", "?sort=level", "?sort=level&dir=asc", "?sort=name&dir=desc", "?p=2", "?p=3", "?class=mage&p=2"];
+  expect(new Set(views.map(key)).size).toBe(views.length);
+  // The sort's own first direction is the same view as writing it out.
+  expect(key("?sort=level")).toBe(key("?sort=level&dir=desc"));
+});
+
+test("#1832 AC-2: the guild page renders from the canonical query, so stored HTML never echoes junk", async () => {
+  const h = armoryHarness();
+  await h.get(`${GUILD}?zz=<script>&class=MAGE&utm_source=x&sort=rank&dir=asc`);
+  expect(new URL(h.seen[0]!.url).search).toBe("?class=mage");
+  const [stored] = [...h.store.entries.values()];
+  expect(await stored!.clone().text()).not.toContain("zz");
+  // The character page reads no query: it renders the bare address.
+  await h.get(`${CHARACTER}?x=1&utm_source=y`);
+  expect(new URL(h.seen[1]!.url).search).toBe("");
+});
+
+test("#1832 AC-3: a character page is a HIT while checked_at is unchanged and a MISS showing the new read after it changes", async () => {
+  const h = armoryHarness();
+  h.setBody(() => `<html>Last read ${String(h.checkedAt.value)}</html>`);
+  await h.get(CHARACTER);
+  const again = await h.get(`${CHARACTER}?junk=1`);
+  expect(hit(again)).toBe(true);
+  expect(h.seen).toHaveLength(1);
+  // One small lookup per request, never a render, decides the key.
+  expect(h.lookups.characterCheckedAt).toHaveBeenCalledTimes(2);
+  expect(h.lookups.characterCheckedAt).toHaveBeenLastCalledWith("us", "ember-vale");
+  // A crawl saves a newer read: the next view renders it, and the one after is a HIT again.
+  h.checkedAt.value = "2026-12-07T12:00:00+00:00";
+  const fresh = await h.get(CHARACTER);
+  expect(hit(fresh)).toBe(false);
+  expect(await fresh.text()).toBe("<html>Last read 2026-12-07T12:00:00+00:00</html>");
+  expect(hit(await h.get(CHARACTER))).toBe(true);
+  expect(h.seen).toHaveLength(2);
+});
+
+test("#1832 AC-3a: a character not stored yet, hidden, or unreadable is rendered every time and never stored", async () => {
+  const h = armoryHarness({ value: null });
+  // Not stored yet (or hidden): the page answers 404 itself; nothing is looked up in or stored in the cache.
+  await h.get(CHARACTER);
+  await h.get(CHARACTER);
+  expect(h.seen).toHaveLength(2);
+  expect(h.store.entries.size).toBe(0);
+  // Storage does not answer the lookup: rendered as before, never stored.
+  h.checkedAt.value = new Error("timeout");
+  await h.get(CHARACTER);
+  expect(h.seen).toHaveLength(3);
+  expect(h.store.entries.size).toBe(0);
+  // The first crawl stores the character: the very next view renders the profile, with no stale copy in between.
+  h.checkedAt.value = "2026-12-07T13:00:00+00:00";
+  h.setBody(() => "<html>Ember Vale profile</html>");
+  const first = await h.get(CHARACTER);
+  expect(hit(first)).toBe(false);
+  expect(await first.text()).toBe("<html>Ember Vale profile</html>");
+  expect(hit(await h.get(CHARACTER))).toBe(true);
+});
+
+test("#1832 AC-3a: without a lookup (storage not configured) a character page is never cached", async () => {
+  const store = fakeStore();
+  const ctx = fakeContext();
+  let rendered = 0;
+  const handler = async () => { rendered++; return cachedPage("<html>c</html>", { "cdn-cache-control": "max-age=3600" }); };
+  await cachedResponse(new Request(`${ARMORY}${CHARACTER}`), VERSIONS, handler, store, ctx);
+  await cachedResponse(new Request(`${ARMORY}${CHARACTER}`), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(rendered).toBe(2);
+  expect(store.entries.size).toBe(0);
+});
+
+test("#1832 AC-4: a hide raises the revision, so the next anonymous guild view is a MISS without the hidden member", async () => {
+  const h = armoryHarness();
+  const roster = ["Ember Vale", "Star Fall", "Ash Wren"];
+  h.setBody(() => `<html>Roster: ${roster.join(", ")}</html>`);
+  await h.get(GUILD);
+  expect(hit(await h.get(GUILD))).toBe(true);
+  expect(h.seen).toHaveLength(1);
+  // One small lookup per guild request decides the key; the character lookup is never made for a guild page.
+  expect(h.lookups.hideRevision).toHaveBeenCalledTimes(2);
+  expect(h.lookups.characterCheckedAt).not.toHaveBeenCalled();
+  const before = [...h.store.entries.keys()];
+  // Star Fall is hidden: armory_hide stores the hide and raises the guild-directory revision in one transaction.
+  roster.splice(1, 1);
+  h.revision.value = "42";
+  const after = await h.get(GUILD);
+  expect(hit(after)).toBe(false);
+  expect(await after.text()).toBe("<html>Roster: Ember Vale, Ash Wren</html>");
+  expect(h.seen).toHaveLength(2);
+  // The new copy sits under a new key; the old one is never read again.
+  const added = [...h.store.entries.keys()].filter((k) => !before.includes(k));
+  expect(added).toHaveLength(1);
+  expect(added[0]).not.toBe(before[0]);
+  const again = await h.get(GUILD);
+  expect(hit(again)).toBe(true);
+  expect(await again.text()).not.toContain("Star Fall");
+  // The character page's key does not read the guild revision.
+  await h.get(CHARACTER);
+  expect(h.lookups.hideRevision).toHaveBeenCalledTimes(4);
+});
+
+test("#1832 AC-4: a guild revision lookup that fails, times out or finds no row renders the page and never stores it", async () => {
+  for (const value of [new Error("timeout"), new Error("Armory storage unavailable"), null]) {
+    const h = armoryHarness(undefined, { value });
+    await h.get(GUILD);
+    const second = await h.get(GUILD);
+    expect(hit(second), String(value)).toBe(false);
+    expect(h.seen, String(value)).toHaveLength(2);
+    expect(h.store.entries.size, String(value)).toBe(0);
+  }
+  // Without a lookup (storage not configured) a guild page is never cached either.
+  const store = fakeStore();
+  const ctx = fakeContext();
+  let rendered = 0;
+  const handler = async () => { rendered++; return cachedPage("<html>g</html>", { "cdn-cache-control": "max-age=3600" }); };
+  await cachedResponse(new Request(`${ARMORY}${GUILD}`), VERSIONS, handler, store, ctx, { characterCheckedAt: async () => "x" });
+  await cachedResponse(new Request(`${ARMORY}${GUILD}`), VERSIONS, handler, store, ctx, { characterCheckedAt: async () => "x" });
+  await Promise.all(ctx.waits);
+  expect(rendered).toBe(2);
+  expect(store.entries.size).toBe(0);
+});
+
+test("#1832 AC-3a: a 404 or an 'unavailable' Armory page is never stored, not even for the degraded minute", async () => {
+  for (const path of [GUILD, CHARACTER]) {
+    const h = armoryHarness();
+    h.setBody(() => `<html><meta name="everloot-degraded" content="1"/>Armory storage could not be reached</html>`);
+    await h.get(path);
+    await h.get(path);
+    expect(h.seen, path).toHaveLength(2);
+    expect(h.store.entries.size, path).toBe(0);
+  }
+  const store = fakeStore();
+  const ctx = fakeContext();
+  const handler = async () => new Response("<html>Page not found</html>", { status: 404, headers: { "content-type": "text/html", "cdn-cache-control": "max-age=3600" } });
+  await cachedResponse(new Request(`${ARMORY}${GUILD}`), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(store.entries.size).toBe(0);
+});
+
+test("#1832 AC-3b and AC-4: the refresh POST and its ?refresh= status are never looked up or stored; a refresh that queues nothing leaves the copy", async () => {
+  const h = armoryHarness();
+  await h.get(CHARACTER);
+  const stored = h.store.entries.size;
+  for (const status of ["queued", "cooldown", "queued-already", "unavailable", "limit"]) {
+    const res = await h.get(`${CHARACTER}?refresh=${status}`);
+    expect(hit(res), status).toBe(false);
+    expect(new URL(h.seen.at(-1)!.url).searchParams.get("refresh"), status).toBe(status);
+  }
+  const post = await h.get(`${CHARACTER}/refresh`, { method: "POST" });
+  expect(hit(post)).toBe(false);
+  expect(h.store.entries.size).toBe(stored);
+  // checked_at did not change (the refresh only queues), so the plain view is still the stored copy.
+  expect(hit(await h.get(CHARACTER))).toBe(true);
+});
+
+test("#1832 AC-4: edit, submit, hide, compare, POST, RSC and prefetch requests are never looked up or stored", async () => {
+  const h = armoryHarness();
+  const paths = [
+    `${GUILD}/edit`, "/armory/submit", "/armory/submit/send", "/armory/guilds/submit", "/armory/guilds/submit/send",
+    "/armory/hide", "/armory/hide/send", "/armory/compare", "/armory/compare?a=us/ember-vale&b=eu/star-fall", `${CHARACTER}/refresh`,
+  ];
+  for (const path of paths) {
+    expect(edgeCacheable(new Request(`${ARMORY}${path}`)), path).toBe(false);
+    await h.get(path);
+    await h.get(path);
+  }
+  const requests: [string, RequestInit][] = [
+    [GUILD, { method: "POST" }], [CHARACTER, { method: "POST", headers: { "next-action": "abc" } }],
+    [GUILD, { headers: { rsc: "1" } }], [`${GUILD}?_rsc=abc`, {}], [CHARACTER, { headers: { "next-router-prefetch": "1" } }],
+    [CHARACTER, { headers: { "next-url": "/armory" } }], [GUILD, { headers: { "sec-fetch-dest": "empty" } }],
+    [CHARACTER, { headers: { "sec-purpose": "prefetch" } }], [GUILD, { headers: { purpose: "prefetch" } }],
+  ];
+  for (const [path, init] of requests) {
+    await h.get(path, init);
+    await h.get(path, init);
+  }
+  expect(h.seen).toHaveLength((paths.length + requests.length) * 2);
+  expect(h.store.entries.size).toBe(0);
+  // A page load says so, or says nothing (curl): those are cached.
+  expect(edgeCacheable(new Request(`${ARMORY}${GUILD}`, { headers: { "sec-fetch-dest": "document" } }))).toBe(true);
+  expect(edgeCacheable(new Request(`${ARMORY}${GUILD}`))).toBe(true);
+});
+
+test("#1832 AC-4: the character page drops any Cookie or Authorization; the guild page only when it carries no session", () => {
+  for (const headers of [{ cookie: "cf_clearance=abc" }, { cookie: "everloot.session_token=abc; cf_clearance=x" }, { authorization: "Bearer t" }] as Record<string, string>[]) {
+    const req = withoutCredentials(new Request(`${ARMORY}${CHARACTER}`, { headers }));
+    expect(req.headers.has("cookie") || req.headers.has("authorization"), JSON.stringify(headers)).toBe(false);
+    expect(edgeCacheable(req)).toBe(true);
+  }
+  // A visitor Cloudflare cleared, or one with a consent cookie, reads the shared guild copy.
+  for (const cookie of ["cf_clearance=abc", "cf_clearance=abc; everloot_consent=1", "everloot.session_token=", "everloot_session="]) {
+    const req = withoutCredentials(new Request(`${ARMORY}${GUILD}`, { headers: { cookie } }));
+    expect(req.headers.has("cookie"), cookie).toBe(false);
+    expect(edgeCacheable(req), cookie).toBe(true);
+  }
+  // A signed-in visitor sees the claim/edit link, so their guild page keeps its credentials and is never shared.
+  for (const headers of [
+    { cookie: "cf_clearance=x; everloot.session_token=abc" }, { cookie: "__Secure-everloot.session_token=abc" },
+    { cookie: "everloot_session=abc" }, { authorization: "Bearer t" },
+  ] as Record<string, string>[]) {
+    const original = new Request(`${ARMORY}${GUILD}`, { headers });
+    expect(withoutCredentials(original), JSON.stringify(headers)).toBe(original);
+    expect(edgeCacheable(original), JSON.stringify(headers)).toBe(false);
+  }
+});
+
+test("#1832 AC-4: a guild page with a session cookie is rendered with it every time; its anonymous twin shares one copy", async () => {
+  const h = armoryHarness();
+  await h.get(GUILD, { headers: { cookie: "cf_clearance=a" } });
+  expect(h.seen[0]!.headers.has("cookie")).toBe(false);
+  expect(hit(await h.get(GUILD))).toBe(true);
+  const signedIn = await h.get(GUILD, { headers: { cookie: "everloot.session_token=abc" } });
+  expect(hit(signedIn)).toBe(false);
+  expect(h.seen.at(-1)!.headers.get("cookie")).toBe("everloot.session_token=abc");
+  expect(h.store.entries.size).toBe(1);
+});
+
+test("#1832 AC-4: a response that sets a cookie or is not 200 still follows the edgeTtl rules on Armory pages", async () => {
+  for (const extra of [{ "set-cookie": "a=b" }, { "cdn-cache-control": "private, max-age=3600" }, { vary: "cookie" }] as Record<string, string>[]) {
+    const store = fakeStore();
+    const ctx = fakeContext();
+    const handler = async () => cachedPage("<html>g</html>", { "cdn-cache-control": "max-age=3600", ...extra });
+    await cachedResponse(new Request(`${ARMORY}${GUILD}`), VERSIONS, handler, store, ctx);
+    await Promise.all(ctx.waits);
+    expect(store.entries.size, JSON.stringify(extra)).toBe(0);
+  }
+});
+
+test("#1832 AC-5: only the two Armory page shapes leave the private list; every other ad-free path is still refused", () => {
+  for (const path of [GUILD, CHARACTER, "/armory/eu/guilds/st%C3%A4r-watch", "/armory/eu/v%C3%A9lkara-duskmantle"]) {
+    expect(isPrivatePath(path), path).toBe(false);
+    expect(edgeCacheable(new Request(`${ARMORY}${path}`)), path).toBe(true);
+  }
+  for (const path of [
+    "/armory", "/armory/", "/armory/us", "/armory/kr/ember-vale", "/armory/US/ember-vale", "/ARMORY/us/ember-vale", "/%61rmory/us/ember-vale",
+    "/armory/us/Ember-Vale", "/armory/us/ember--vale", "/armory/us/ember-vale/", "/armory/us/ember-vale/refresh",
+    "/armory/us/guilds/star-watch/", "/armory/us/guilds/star-watch/edit", "/armory/us/guilds/Star-Watch", "/armory/rankings/item-level",
+    "/armory/clears/molten-core", "/armory/compare", "/armory/hide", "/armory/submit", "/armory/guilds/submit",
+    "/players", "/players/x", "/guilds", "/guilds/x", "/rankings", "/rankings/classes", "/characters", "/characters/pvp/x",
+    "/blizzard-auctions", "/blizzard-auctions/2589", "/me/characters/links", "/me/characters/lifetime",
+  ]) {
+    expect(isPrivatePath(path), path).toBe(true);
+    expect(edgeCacheable(new Request(`${ARMORY}${path}`)), path).toBe(false);
+  }
+});
+
+test("#1832: a HEAD for an Armory page uses the GET copy and the same freshness token", async () => {
+  const h = armoryHarness();
+  await h.get(CHARACTER);
+  const head = await h.get(CHARACTER, { method: "HEAD" });
+  expect(hit(head)).toBe(true);
+  expect(head.body).toBeNull();
+  h.checkedAt.value = null;
+  const gone = await h.get(CHARACTER, { method: "HEAD" });
+  expect(hit(gone)).toBe(false);
+  expect(gone.body).toBeNull();
 });

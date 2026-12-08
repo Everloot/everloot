@@ -3,6 +3,7 @@ import { Card } from "@/components/ui";
 import { BLIZZARD_CREDIT, NAME_PATTERN, readLine, regionLabel, SURNAME_PATTERN } from "@/lib/armory";
 import { pageMetadata } from "@/lib/seo";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
+import EdgeDegraded from "@/components/EdgeDegraded";
 
 /**
  * What every armory page shares. The pages carry no ad component (Blizzard Developer API Terms): a test reads every
@@ -47,7 +48,8 @@ export function RegionRuleset({ region, ruleset }: { region: string; ruleset: st
   return <span className="inline-flex items-center gap-1.5 text-fg-2"><RegionChip region={region} />{ruleset}</span>;
 }
 
-export const Unreachable = () => <Card><p className="text-fg-2" role="status">{STORAGE_UNREACHABLE}</p></Card>;
+/** The degraded marker (components/EdgeDegraded.tsx) tells the Worker's edge cache never to keep an Armory page that shows this. */
+export const Unreachable = () => <Card><EdgeDegraded when /><p className="text-fg-2" role="status">{STORAGE_UNREACHABLE}</p></Card>;
 
 /** Above a form when storage did not answer: the form still shows, and says sending may fail. */
 export const FormUnreachable = () => <p role="status" className="text-meta text-warning">{STORAGE_UNREACHABLE} Sending this form may fail until it is back.</p>;

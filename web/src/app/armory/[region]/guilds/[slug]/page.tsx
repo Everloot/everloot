@@ -2,6 +2,7 @@ import GuildProgression from "@/components/progression/GuildProgression";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import GuildProfile from "@/components/guild-profile";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import GuildCrest from "@/components/guild-crest";
 import GuildBannerArt from "@/components/game/GuildBannerArt";
 import Link from "@/components/Link";
@@ -16,6 +17,7 @@ import {
   slugFromSegment, UNKNOWN, validArmorySlug, ARMORY_RECHECK_DAYS,
 } from "@/lib/armory";
 import { armoryStore, type ArmoryGuild, type ArmoryMember } from "@/lib/armory-store";
+import { ROSTER_FIRST_DIRECTION, rosterHref, rosterView, type RosterActivity, type RosterSort, type RosterView } from "@/lib/armory-cache-key";
 import { armoryGuildHidden, GUILD_HOME, guildReadDue, guildSubmitHref, rosterSummary, type RosterSummary } from "@/lib/armory-guilds";
 import { addonGuildOf } from "@/lib/guild-merge";
 import { guildProfileStore } from "@/lib/guild-profile-store";
@@ -29,7 +31,11 @@ import { ArmoryCredit, armoryMetadata, day, link, NOT_FOUND_METADATA, RegionChip
 import { utcDay } from "@/lib/time";
 import Portrait from "../../../portrait";
 
-/** Read on every request, so a hidden character leaves the roster, and a hidden guild the site, at once. */
+/**
+ * Rendered on request. The Worker's edge cache keys this page on the site's hide revision, read before the cache lookup,
+ * so after a hide the next request renders afresh: a hidden character leaves the roster, and a hidden guild the site
+ * (src/lib/armory-cache-key.ts).
+ */
 export const dynamic = "force-dynamic";
 
 type Params = { region: string; slug: string };
@@ -68,47 +74,20 @@ export async function generateMetadata(props: { params: Promise<Params> }): Prom
 
 const muted = (text: string) => <span className="text-muted">{text}</span>;
 
-/** The roster's view, all of it in the address: sort and direction, class and level filters, page. */
-const SORTS = ["rank", "name", "level", "class", "item-level", "last-login"] as const;
-type SortKey = (typeof SORTS)[number];
-/** The direction a column sorts in first: names and ranks from the top, numbers and days highest first. */
-const FIRST_DIRECTION: Record<SortKey, SortDirection> = { rank: "asc", name: "asc", class: "asc", level: "desc", "item-level": "desc", "last-login": "desc" };
+/**
+ * The roster's view, all of it in the address: sort and direction, class and level filters, page. The parser lives in
+ * lib/armory-cache-key.ts so the Worker's edge cache keys a guild page on exactly the view this page renders.
+ */
+type SortKey = RosterSort;
+const FIRST_DIRECTION = ROSTER_FIRST_DIRECTION;
 const LEVEL_BANDS = [...CENSUS_LEVEL_BANDS].reverse();
-/** The roster's level menu: at 60, below 60, then each band under 60. */
+/** The roster's level menu: at 60, below 60, then each band under 60 (ids: ROSTER_LEVEL_IDS). */
 const ROSTER_BANDS = [LEVEL_BANDS[0], { id: "below-60", min: 1, max: 59, label: "Below 60" }, ...LEVEL_BANDS.slice(1)] as const;
 const ROSTER_PAGE = 50;
 
 /** Last-login buckets: within 7 days, 8 to 30 days, longer ago; members with no login read are "unknown". */
-const ACTIVITY = ["7d", "30d", "older"] as const;
-type Activity = (typeof ACTIVITY)[number];
+type Activity = RosterActivity;
 const DAY_MS = 86_400_000;
-
-interface RosterView { sort: SortKey; dir: SortDirection; cls: string | null; level: string | null; active: Activity | null; page: number }
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
-function rosterView(search: Search): RosterView {
-  const sort = SORTS.find((s) => s === one(search.sort)) ?? "rank";
-  const rawDir = one(search.dir);
-  const dir: SortDirection = rawDir === "asc" || rawDir === "desc" ? rawDir : FIRST_DIRECTION[sort];
-  const cls = one(search.class)?.toLowerCase() ?? null;
-  const level = ROSTER_BANDS.find((b) => b.id === one(search.level))?.id ?? null;
-  const active = ACTIVITY.find((a) => a === one(search.active)) ?? null;
-  const page = Number(one(search.p));
-  return { sort, dir, cls: cls && /^[a-z]{3,12}$/.test(cls) ? cls : null, level, active, page: Number.isInteger(page) && page > 1 && page <= 1000 ? page : 1 };
-}
-
-/** The address of a roster view; the default (every class and level, by rank, page 1) is the bare guild address. */
-function rosterHref(path: string, v: RosterView): string {
-  const params = new URLSearchParams();
-  if (v.cls) params.set("class", v.cls);
-  if (v.level) params.set("level", v.level);
-  if (v.active) params.set("active", v.active);
-  if (v.sort !== "rank" || v.dir !== "asc") { params.set("sort", v.sort); params.set("dir", v.dir); }
-  if (v.page > 1) params.set("p", String(v.page));
-  const s = params.toString();
-  return s ? `${path}?${s}` : path;
-}
 
 /** One roster row: the Blizzard member, and the day the addon last saw them when the armory has no login for them. */
 interface Row { m: ArmoryMember; token: string | null; seen: string | null }
@@ -298,13 +277,18 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
   const href = (over: Partial<RosterView>) => rosterHref(path, { ...view, page: 1, ...over });
   const filters = rosterFilters(rows, view, href);
   const summary = rosterSummary(roster);
-  const [banner, featured] = await Promise.all([
+  const [banner, featured, sideFailed] = await Promise.all([
     Promise.resolve(profileRead).catch(() => null).then((profile) => GuildBannerArt({ preset: profile?.banner_preset })),
     progressionRead.catch(() => null).then((progress) => FeaturedMembers({ region: g.region, rows, icons, memberKills: progress?.memberKills })),
+    Promise.all([Promise.resolve(profileRead), progressionRead]).then(() => false, () => true),
   ]);
+  // A page past the last one (shown as the last page) or one missing the profile or progression read is not kept by
+  // the Worker's edge cache: the marker below tells it so (components/EdgeDegraded.tsx).
+  const degraded = view.page > pages || sideFailed;
 
   return (
     <Container width="data">
+      <EdgeDegraded when={degraded} />
       <article className="space-y-4 sm:space-y-5">
         <GuildHeader guild={g} crest={crest} banner={banner} path={path} rosterSize={roster.length} />
         <SummaryStrip guild={g} members={roster} summary={summary} />

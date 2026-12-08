@@ -19,7 +19,10 @@ import { Equipment, readTimes } from "../../profile";
 import { CHARACTER_TABS, characterPanel, characterTabs, DEFAULT_TAB } from "../../character-tabs";
 import { addonSighting } from "@/lib/character-match";
 import { AddonSighting, CharacterFacts, CharacterOverview, DungeonRaidSlot, RankBadges, SheetSummary } from "./sheet";
-import { loadCharacter as load, loadProgression, loadRankHistory, loadRanks, rankBadges as badgesOf, tabParts } from "./character-data";
+import {
+  loadCharacter as load, loadProgression, loadRankHistory, loadRanks, rankBadges as badgesOf, sideReadFallback, sideReads, tabParts,
+} from "./character-data";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import LaterTab from "./later-tab";
 import Portrait from "../../portrait";
 import { CharacterCompletion, ProgressionSummary } from "./tracking";
@@ -29,7 +32,10 @@ import { compareHref } from "../../compare/sides";
 import { ArmoryCredit, armoryMetadata, link, newest, NOT_FOUND_METADATA, RegionRuleset, Unreachable } from "../../parts";
 import { utcDay } from "@/lib/time";
 
-/** Read on every request, so a hidden character is gone at once. */
+/**
+ * Rendered on request. The Worker's edge cache keys this page on the character's stored checked_at, read before the
+ * cache lookup, so a hidden character is never served from a stored copy (src/lib/armory-cache-key.ts).
+ */
 export const dynamic = "force-dynamic";
 
 type Params = { region: string; slug: string };
@@ -49,8 +55,8 @@ function addressReads(region: string, segment: string) {
     sightingRead: addonSighting({ region, slug, name }),
     ranksRead: loadRanks(region, slug),
     rankHistoryRead: loadRankHistory(region, slug),
-    linkRead: publicArmoryLink(region, slug).catch(() => null),
-    assetsRead: loadSiteAssets().catch(() => null),
+    linkRead: publicArmoryLink(region, slug).catch(sideReadFallback(null)),
+    assetsRead: loadSiteAssets().catch(sideReadFallback(null)),
     progressionRead,
   };
 }
@@ -98,7 +104,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
     ranksRead,
     rankHistoryRead,
     linkRead,
-    linkRead.then((a) => (a?.sharesData ? addonProfile(a.identity).catch(() => null) : null)),
+    linkRead.then((a) => (a?.sharesData ? addonProfile(a.identity).catch(sideReadFallback(null)) : null)),
     assetsRead,
     // Armory page: gear cards from the tooltip lines Blizzard sent, where the read brought them.
     assetsRead.then((a) => loadEquippedItems(a, c.equipment, undefined, true)),
@@ -131,9 +137,12 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
   const unknownIcon = assets ? unknownItemIcon(assets.base) : null;
   const addonSeenLately = playerPagesOn() && c.addonSeen && Date.now() - Date.parse(c.addonSeen) < 30 * 86_400_000;
   const jump = `inline-flex min-h-11 items-center text-control font-medium ${link}`;
+  // Read after every side read above has settled: one that gave up keeps this copy out of the edge cache.
+  const degraded = sideReads().failed;
 
   return (
     <Container width="data">
+      <EdgeDegraded when={degraded} />
       <article className="space-y-3 sm:space-y-4">
         <div data-character-head className="space-y-3">
           <div className="flex items-start gap-3 rounded-card border border-line border-t-2 border-t-accent bg-panel p-2.5 sm:gap-4 sm:p-3 [&_[data-page-header]]:mb-0">
