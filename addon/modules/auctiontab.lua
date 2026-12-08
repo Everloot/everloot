@@ -522,7 +522,8 @@ local function render(panel, result)
     panel.message:SetText(result.message)
     panel.message:Show(); panel.item:Hide(); panel.unit:Hide()
   else
-    panel.item:SetText(result.item .. (result.realm and ("  |cffc9c3b0on " .. result.realm .. "|r") or ""))
+    -- The realm as the player reads it ("on Realm 4 PvP"); the lookup itself ran on the full name.
+    panel.item:SetText(result.item .. (result.realm and ("  |cffc9c3b0on " .. (E.RealmLabel(result.realm) or result.realm) .. "|r") or ""))
     panel.item:Show(); panel.message:Hide()
     -- Every amount is for one unit; the tooltip says so once in its header, and so does this heading.
     if amounts and not result.mixed then panel.unit:Show() else panel.unit:Hide() end
@@ -673,7 +674,7 @@ local function attachBuySummary(house, host, anchor, commodity)
     if not GameTooltip or not id or commodity ~= activeCommodity then return end
     local summary = E.AuctionMarket.BuySummary(id, house)
     local scope = summary.house and (summary.house .. " AH") or "Auction House"
-    if summary.realm then scope = scope .. " · " .. summary.realm end
+    if summary.realm then scope = scope .. " · " .. (E.RealmLabel(summary.realm) or summary.realm) end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText("Everloot · " .. scope)
     if summary.lowest then
