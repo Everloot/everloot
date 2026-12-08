@@ -945,10 +945,12 @@ showPanel()
 local E, T, S, CP = Everloot, Everloot.AuctionTab, Everloot.Shopping, Everloot.CraftingPlan
 T.SetMode('shop')
 local shop = T.panel.shop
-assert(shop.sourceButton.shown and shop.sourceButton.text == 'Source: manual list')
-shop.sourceButton.scripts.OnClick()
+assert(shop.plannedButton.shown and shop.plannedButton.text == 'Planned reagents' and not shop.views[1].shown)
+shop.plannedButton.scripts.OnClick()
 assert(S.source == 'plan' and shop.empty.shown and shop.empty.text:find('Add to shopping list', 1, true), shop.empty.text)
-assert(not shop.itemBox.shown and not shop.wantBox.shown and not shop.maxBox.shown and not shop.deleteButton.shown)
+assert(shop.views[1].shown and shop.views[1].text == 'Recipe reagents' and not shop.views[2].shown,
+  'Leveling materials is hidden without the leveling view')
+assert(not shop.itemBox.shown and not shop.wantBox.shown and not shop.maxBox.shown and not shop.newButton.shown and not shop.lines[1].shown)
 shop.needButton.scripts.OnClick()
 assert(S.message:find('No recipe plan', 1, true), S.message)
 assert(CP.ReplaceKnown(E.CharacterKey(), 197, { { recipeId = 3001, learned = true, itemId = 2996, minimum = 1, maximum = 1,
@@ -959,11 +961,11 @@ assert(shop.rows[1].shown and shop.rows[1].name.text == 'Linen Cloth' and shop.r
 shop.needButton.scripts.OnClick()
 assert(S.message == 'This client has no auction house search.', S.message)
 -- The page's controls stay inside it and do not overlap.
-local right = shop.sourceButton.points.TOPLEFT[3] + shop.sourceButton:GetWidth()
-assert(right <= 752, 'the source button fits the page: ' .. right)
-assert(shop.needButton.points.TOPLEFT[3] >= shop.routeButton.points.TOPLEFT[3] + shop.routeButton:GetWidth(), 'Route then Search needed')
-shop.sourceButton.scripts.OnClick()
-assert(S.source == 'manual' and shop.itemBox.shown and shop.manageButton.shown and not shop.deleteButton.shown and not shop.needButton.shown)
+local right = shop.backButton.points.TOPLEFT[3] + shop.backButton:GetWidth()
+assert(right <= 752, 'the buttons fit the page: ' .. right)
+assert(shop.needButton.points.TOPLEFT[3] >= shop.routeButton.points.TOPLEFT[3] + shop.routeButton:GetWidth(), 'Buying plan then Search next needed')
+shop.backButton.scripts.OnClick()
+assert(S.source == 'manual' and shop.itemBox.shown and shop.newButton.shown and shop.searchButton.shown and not shop.needButton.shown)
 """)
 
 workspace = fresh(BASE + ["modules/drops.lua", "modules/shopping.lua", "modules/auctionmarket.lua", "modules/sales_history.lua", "modules/ledger.lua"], """
@@ -989,11 +991,11 @@ assert(p.workspaceView == 'market', 'the Auction House tools open on Market')
 p.workspace[3].scripts.OnClick()
 assert(p.rows[1].action.text == 'Add a price target', 'an empty Sniper has an obvious next action')
 p.rows[1].action.scripts.OnClick()
-assert(p.mode == 'shop' and p.shop.addButton.text == 'Save target' and p.shop.inputLabels[3].text == 'Max price each',
+assert(p.mode == 'shop' and p.shop.addButton.text == 'Save target' and p.shop.inputLabels[3].text == 'Most to pay each',
   'the target flow opens a labelled shopping form')
 p.shop.itemBox:SetText('Linen Cloth')
 p.shop.addButton.scripts.OnClick()
-assert(p.mode == 'shop' and p.shop.message.text:find('max price', 1, true), 'a blank cap gets an explanation at the form')
+assert(p.mode == 'shop' and p.shop.message.text:find('most you would pay', 1, true), 'a blank max gets an explanation at the form')
 p.shop.maxBox:SetText('40c')
 p.shop.addButton.scripts.OnClick()
 assert(p.mode == 'lookup' and p.workspaceView == 'sniper' and S.Active().items[1].max == 40,

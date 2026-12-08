@@ -86,6 +86,21 @@ function shopEvent(event, arg1) Everloot.Shopping.frame.onEvent(Everloot.Shoppin
 
 GetRealmName = function() return 'Forever' end
 UnitFactionGroup = function() return 'Horde', 'Horde' end
+-- The tooltip a result row's hover writes to.
+GameTooltip = { lines = {} }
+function GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
+function GameTooltip:IsOwned(owner) return self.owner == owner end
+function GameTooltip:SetText(text) table.insert(self.lines, text) end
+function GameTooltip:AddLine(text) table.insert(self.lines, text) end
+function GameTooltip:AddDoubleLine(a, b) table.insert(self.lines, tostring(a) .. ' ' .. tostring(b)) end
+function GameTooltip:Show() self.shown = true end
+function GameTooltip:Hide() self.shown = false; self.owner = nil end
+function hover(row)
+  row.scripts.OnEnter(row)
+  local said = table.concat(GameTooltip.lines, '\\n')
+  row.scripts.OnLeave(row)
+  return said
+end
 UnitExists = function() return false end
 LINEN = '|cffffffff|Hitem:2589::|h[Linen Cloth]|h|r'
 NAMES = { [2589] = 'Linen Cloth', [765] = 'Silverleaf', [2770] = 'Copper Ore' }
@@ -142,7 +157,7 @@ def fresh(files, saved="nil", api=""):
     return lua
 
 
-# On Forever the row opens Blizzard's exact-name Buy search without a separate Everloot query.
+# On Forever a result row opens Blizzard's exact-name Buy search without a separate Everloot query.
 lua = fresh(FILES)
 lua.execute("""
 openHouse()
@@ -167,20 +182,22 @@ end
 S.Set(2589, 20, 250)
 S.Set(765, 2)
 click(T.panel.modeButton)
-local row = T.panel.shop.rows[1]
-assert(row.search.text == 'Open in Buy', 'the row offers the native handoff')
+local shop = T.panel.shop
+local row = shop.results[1]
+assert(row.shown and row.name.text == 'Linen Cloth' and row.price.text == '-', 'the chosen list fills the results pane')
+assert(hover(row):find('Click to open it in the house', 1, true), hover(row))
 ready = false
-click(row.search)
+click(row)
 assert(#queries == 0 and T.panel.shown, 'a busy house keeps the list open')
 ready = true
-click(row.search)
+click(row)
 assert(#queries == 1 and queries[1].searchString == 'Linen Cloth' and queries[1].filters[1] == 5)
 assert(not T.panel.shown and house.displayMode == buy, 'native results are visible')
 assert(T.buyContext.shown and T.buyContext.text:find('Linen Cloth', 1, true)
   and T.buyContext.text:find('Want 20', 1, true) and T.buyContext.text:find('2s 50c', 1, true))
 T.Show()
 assert(not T.buyContext.shown, 'the native context clears on return to the list')
-click(T.panel.shop.rows[2].search)
+click(shop.results[2])
 assert(#queries == 2 and queries[2].searchString == 'Silverleaf')
 assert(T.buyContext.text:find('Want 2', 1, true) and T.buyContext.text:find('no price cap', 1, true))
 T.Hide()
@@ -425,77 +442,125 @@ click(p.modeButton)
 assert(shop.page.shown and not p.lookup.shown and not p.results.shown and not p.scanButton.shown and not p.status.shown,
   'the shopping page covers the scan controls and the lookup')
 assert(p.lookupModeButton.text == 'Price lookup' and p.modeButton.text == 'Shopping list')
-assert(shop.listName.text == 'No list yet' and shop.empty.shown and not shop.rows[1].shown, 'an empty start says how to begin')
+assert(shop.leftEmpty.shown and shop.rightEmpty.shown and not shop.lines[1].shown and not shop.results[1].shown,
+  'an empty start says how to begin')
 assert(shop.caps.text:find('10 lists of 50 items', 1, true) and shop.caps.text:find('Nothing is uploaded, bought or posted', 1, true))
 assert(shop.file.text == 'Market: price file built 2026-10-19 (1 day ago), Horde auction house; each value\\'s age beside it.', shop.file.text)
 
--- Add through the boxes: an id, a count and a max price.
+-- Add through the search row: an id, a count and a max price.
 shop.itemBox:SetText('2589'); shop.wantBox:SetText('20'); shop.maxBox:SetText('2s 50c')
 click(shop.addButton)
 assert(shop.message.text == 'Saved Linen Cloth: want 20, max 2s 50c each.', shop.message.text)
-assert(shop.itemBox.text == '' and shop.listName.text:find('Shopping', 1, true), 'the first item makes a list')
-local r = shop.rows[1]
-assert(r.shown and r.name.text == 'Linen Cloth' and r.want.text == '20', tostring(r.name.text))
-assert(r.max.text == S.Money(250) and r.market.text == S.Money(205) .. ' · today', 'the Horde value, not the Alliance one: ' .. r.market.text)
-assert(r.found.text == '-', 'nothing searched yet')
-assert(r.decision.text == 'Below cap', r.decision.text)
--- A shift-clicked item goes into the Item box while it has focus; an unpriced, stale item says so.
+assert(shop.itemBox.text == '' and shop.lines[1].shown and shop.lines[1].name.text == 'Shopping', 'the first item makes a list')
+assert(shop.lines[2].shown and shop.lines[2].name.text == 'Linen Cloth  ×20', tostring(shop.lines[2].name.text))
+local r = shop.results[1]
+assert(r.shown and r.name.text == 'Linen Cloth' and r.price.text == '-' and r.available.text == '-', tostring(r.name.text))
+-- The hover carries what the row does not: the count, the max and this house's market value, not the Alliance one.
+local tip = hover(r)
+assert(tip:find('You want 20', 1, true) and tip:find('Most to pay each: ' .. S.Money(250), 1, true)
+  and tip:find('Market price: ' .. S.Money(205) .. ' · today', 1, true), tip)
+-- A shift-clicked item goes into the Search term box while it has focus; an item without a price adds too.
 shop.itemBox.focus = true
 hooks.ChatEdit_InsertLink('|cffffffff|Hitem:765::|h[Silverleaf]|h|r')
 shop.itemBox.focus = false
 assert(shop.itemBox.text == '|cffffffff|Hitem:765::|h[Silverleaf]|h|r')
 click(shop.addButton)
-assert(shop.rows[2].name.text == 'Silverleaf' and shop.rows[2].max.text == 'no limit' and shop.rows[2].market.text == 'no price')
-assert(shop.rows[2].decision.text == 'No quote')
+assert(shop.lines[3].name.text == 'Silverleaf  ×1' and shop.results[2].name.text == 'Silverleaf')
+assert(hover(shop.results[2]):find('No max set', 1, true) and hover(shop.results[2]):find('No market price', 1, true), hover(shop.results[2]))
 shop.itemBox:SetText('2770'); click(shop.addButton)
-assert(shop.rows[3].market.text == S.Money(30) .. ' · 4 d' and shop.rows[3].market.color[1] == 1 and shop.rows[3].market.color[2] == 0.4,
-  'a value older than two days is in warning red: ' .. shop.rows[3].market.text)
-assert(shop.rows[3].decision.text == 'Stale quote')
+assert(shop.lines[4].name.text == 'Copper Ore  ×1' and shop.results[3].name.text == 'Copper Ore')
+assert(hover(shop.results[3]):find('Old market price: ' .. S.Money(30) .. ' · 4 d', 1, true), 'a value older than two days says so: ' .. hover(shop.results[3]))
 -- Bad input is refused in words.
 shop.itemBox:SetText('2589'); shop.wantBox:SetText('lots'); click(shop.addButton)
-assert(shop.message.text == 'Want is a whole number of at least 1.', shop.message.text)
+assert(shop.message.text == 'How many is a whole number of at least 1.', shop.message.text)
 shop.wantBox:SetText('3'); shop.maxBox:SetText('cheap'); click(shop.addButton)
-assert(shop.message.text:find('Max each reads like', 1, true), shop.message.text)
--- A row click puts the item in the boxes to change it.
-click(shop.rows[1])
+assert(shop.message.text:find('Most to pay each reads like', 1, true), shop.message.text)
+-- A click on an item line puts it in the search row to change it; the button says what the press does.
+click(shop.lines[2])
 assert(shop.itemBox.text == 'Linen Cloth' and shop.wantBox.text == '20' and shop.maxBox.text == '2s 50c', shop.maxBox.text)
+assert(shop.addButton.text == 'Save changes', shop.addButton.text)
+click(shop.addButton)
+assert(shop.addButton.text == 'Add to list' and shop.itemBox.text == '' and shop.lines[2].name.text == 'Linen Cloth  ×20')
 
--- Search: one query per press; the result lands in the row, lit when it is within the max.
+-- A result row searches its item: one query per press; the reply lands in the row, lit when it is within the max.
 touched = {}
-click(shop.rows[1].search)
+click(shop.results[1])
 assert(#queries == 1 and queries[1].searchString == 'Linen Cloth' and shop.message.text == 'Searching for Linen Cloth...')
-click(shop.rows[1].search); click(shop.rows[2].search)
+click(shop.results[1]); click(shop.results[2])
 assert(#queries == 1, 'one search waits at a time')
 browse = { { itemKey = { itemID = 2589, itemLevel = 1, itemSuffix = 0, battlePetSpeciesID = 0 }, minPrice = 240, totalQuantity = 12 } }
 shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
-assert(shop.rows[1].found.text == S.Money(240) .. ' ×12', shop.rows[1].found.text)
+assert(shop.results[1].price.text == S.Money(240) and shop.results[1].available.text == '12', shop.results[1].price.text)
 local accent = (Everloot.Window and Everloot.Window.COLORS.accent) or { 0.612, 0.941, 0.227, 1 }
-assert(shop.rows[1].found.color[2] == accent[2], 'under the max is lit')
+assert(shop.results[1].price.color[2] == accent[2], 'under the max is lit')
+assert(hover(shop.results[1]):find('The lowest found is under your max.', 1, true), hover(shop.results[1]))
 assert(shop.message.text == 'Linen Cloth: lowest 2s 40c each, 12 listed.', shop.message.text)
-click(shop.rows[2].search)
+click(shop.results[2])
 assert(#queries == 2 and queries[2].searchString == 'Silverleaf')
 now = now + 10; T.Refresh()
 assert(shop.message.text:find('No answer from the auction house for Silverleaf', 1, true), 'the panel lets a silent search go')
+assert(shop.results[2].price.text == '-', shop.results[2].price.text)
 touchedOnly(ALLOWED)
 
--- Remove, lists, two-press delete.
-click(shop.rows[3].remove)
-assert(not shop.rows[3].shown and shop.message.text == 'Removed Copper Ore.')
-assert(shop.manageButton.shown and not shop.nameBox.shown, 'list management stays hidden until requested')
-click(shop.manageButton)
+-- The search row: a term searches that one item and the results show its row alone; with nothing typed, Search
+-- searches the whole list, one item at a time, and the footer counts the answers.
+shop.itemBox:SetText('2770'); click(shop.searchButton)
+assert(#queries == 3 and queries[3].searchString == 'Copper Ore', tostring(#queries))
+assert(shop.results[1].name.text == 'Copper Ore' and not shop.results[2].shown and shop.rightHeader.text == 'Results for Copper Ore',
+  tostring(shop.rightHeader.text))
+browse = { { itemKey = { itemID = 2770, itemLevel = 1, itemSuffix = 0, battlePetSpeciesID = 0 }, minPrice = 30, totalQuantity = 5 } }
+shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
+assert(shop.results[1].price.text == S.Money(30) and shop.results[1].available.text == '5', shop.results[1].price.text)
+assert(shop.itemBox.text == '2770', 'the term stays for another press')
+shop.itemBox:SetText(''); click(shop.searchButton)
+assert(#queries == 4 and queries[4].searchString == 'Linen Cloth' and shop.rightHeader.text == 'Results for Shopping',
+  'an empty term searches the whole list: ' .. tostring(shop.rightHeader.text))
+assert(shop.footer.text == 'Searching 1 of 3...', shop.footer.text)
+assert(shop.results[1].price.text == 'searching...' and shop.results[2].price.text == 'waiting' and shop.results[3].price.text == 'waiting',
+  shop.results[1].price.text)
+browse = { { itemKey = { itemID = 2589, itemLevel = 1, itemSuffix = 0, battlePetSpeciesID = 0 }, minPrice = 240, totalQuantity = 12 } }
+shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
+assert(#queries == 5 and queries[5].searchString == 'Silverleaf' and shop.footer.text == 'Searching 2 of 3...', shop.footer.text)
+browse = {}
+shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
+assert(#queries == 6 and queries[6].searchString == 'Copper Ore' and shop.results[2].price.text == 'none', shop.results[2].price.text)
+browse = { { itemKey = { itemID = 2770, itemLevel = 1, itemSuffix = 0, battlePetSpeciesID = 0 }, minPrice = 30, totalQuantity = 5 } }
+shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
+assert(shop.footer.text == '3 of 3 answered' and shop.results[3].price.text == S.Money(30), shop.footer.text)
+click(shop.searchListButton)
+assert(#queries == 7 and queries[7].searchString == 'Linen Cloth' and shop.footer.text == 'Searching 1 of 3...', 'Search list runs it over')
+touchedOnly(ALLOWED)
+
+-- Remove, lists, two-press delete, rename, choosing a list by its name.
+assert(shop.lines[4].remove.text == 'Remove', shop.lines[4].remove.text)
+click(shop.lines[4].remove)
+assert(shop.message.text == 'Removed Copper Ore.' and not shop.lines[4].shown)
+assert(shop.lines[1].rename.shown and shop.lines[1].delete.shown and shop.lines[1].delete.text == 'Delete'
+  and shop.nameLabel.text == 'List name' and shop.newButton.text == 'New list', 'the chosen list has Rename and Delete')
 shop.nameBox:SetText('Alchemy'); click(shop.newButton)
-assert(shop.listName.text:find('Alchemy', 1, true) and shop.listName.text:find('2 of 2', 1, true) and shop.empty.shown)
-click(shop.deleteButton)
-assert(shop.deleteButton.text == 'Confirm' and #S.DB().lists == 2 and shop.message.text:find('Press Confirm to delete Alchemy', 1, true))
+assert(shop.lines[2].name.text == 'Alchemy' and shop.lines[2].rename.shown and not shop.lines[1].rename.shown and shop.rightEmpty.shown,
+  'the new list is chosen and empty: ' .. tostring(shop.lines[2].name.text))
+assert(not shop.lines[3].shown, 'the other list keeps its items folded away')
+shop.nameBox:SetText('Potions'); click(shop.lines[2].rename)
+assert(shop.lines[2].name.text == 'Potions' and shop.message.text == 'Renamed to Potions.', shop.message.text)
+click(shop.lines[2].delete)
+assert(shop.lines[2].delete.text == 'Confirm delete' and #S.DB().lists == 2
+  and shop.message.text:find('Press Confirm delete to delete Potions', 1, true), shop.message.text)
 click(shop.addButton)
-assert(shop.deleteButton.text == 'Delete', 'any other button cancels the delete')
-click(shop.deleteButton); click(shop.deleteButton)
-assert(#S.DB().lists == 1 and shop.listName.text:find('Shopping', 1, true) and shop.rows[1].shown, shop.listName.text)
+assert(shop.lines[2].delete.text == 'Delete', 'any other button cancels the delete')
+click(shop.lines[2].delete); click(shop.lines[2].delete)
+assert(#S.DB().lists == 1 and shop.lines[1].name.text == 'Shopping' and shop.lines[2].name.text == 'Linen Cloth  ×20',
+  tostring(shop.lines[2].name.text))
+shop.nameBox:SetText('Alchemy'); click(shop.newButton)
+assert(S.Active().name == 'Alchemy')
+click(shop.lines[1])
+assert(S.Active().name == 'Shopping' and shop.lines[1].rename.shown and shop.lines[2].name.text == 'Linen Cloth  ×20'
+  and shop.rightHeader.text == 'Results for Shopping', 'a click on the name chooses the list')
 click(p.lookupModeButton)
 assert(not shop.page.shown and p.lookup.shown and p.scanButton.shown and p.modeButton.text == 'Shopping list')
 """)
 
-# Paging past ten rows, and the price file's states.
+# Paging past ten rows in each pane, and the price file's states.
 lua = panel_world(STYLED, None)
 lua.execute("""
 local T, S = Everloot.AuctionTab, Everloot.Shopping
@@ -503,11 +568,17 @@ local shop = T.panel.shop
 for id = 1, 23 do S.Set(id, id) end
 T.SetMode('shop')
 assert(shop.file.text == 'Market: no price file in the game yet. The Everloot Desktop App writes it, then /reload.', shop.file.text)
-assert(shop.rows[1].market.text == 'no price' and shop.rows[10].shown and not shop.up.shown and shop.down.shown)
-click(shop.down); click(shop.down)
-assert(shop.rows[1].want.text == '21' and shop.rows[3].shown and not shop.rows[4].shown and shop.up.shown and not shop.down.shown)
-click(shop.up)
-assert(shop.rows[1].want.text == '11')
+assert(hover(shop.results[1]):find('No market price', 1, true))
+assert(shop.lines[1].name.text == 'Shopping' and shop.lines[10].name.text == 'Item 9  ×9' and not shop.leftUp.shown and shop.leftDown.shown,
+  tostring(shop.lines[10].name.text))
+assert(shop.results[10].shown and shop.results[10].name.text == 'Item 10' and not shop.rightUp.shown and shop.rightDown.shown)
+click(shop.rightDown); click(shop.rightDown)
+assert(shop.results[1].name.text == 'Item 21' and shop.results[3].shown and not shop.results[4].shown and shop.rightUp.shown
+  and not shop.rightDown.shown)
+click(shop.rightUp)
+assert(shop.results[1].name.text == 'Item 11')
+click(shop.leftDown)
+assert(shop.lines[1].name.text == 'Item 10  ×10' and shop.leftUp.shown, tostring(shop.lines[1].name.text))
 """)
 lua = panel_world(STYLED, price_file("2026-10-10T06:00:00Z"))
 lua.execute("""
@@ -524,8 +595,8 @@ S.Set(2589, 1); S.Set(765, 1)
 T.SetMode('shop')
 local shop = T.panel.shop
 assert(shop.file.text:find('(today), Alliance auction house;', 1, true), shop.file.text)
-assert(shop.rows[1].market.text == S.Money(999) .. ' · today', 'the Alliance value: ' .. shop.rows[1].market.text)
-assert(shop.rows[2].market.text == 'no price', 'an item only the Horde block prices has none here')
+assert(hover(shop.results[1]):find('Market price: ' .. S.Money(999) .. ' · today', 1, true), 'the Alliance value: ' .. hover(shop.results[1]))
+assert(hover(shop.results[2]):find('No market price', 1, true), 'an item only the Horde block prices has none here')
 """)
 # A realm-only file from before houses were kept apart is refused, in the price command's words, and warns.
 lua = panel_world(STYLED, legacy_price_file("2026-10-20T06:00:00Z"))
@@ -539,7 +610,7 @@ assert(note:find('from before auction houses were kept apart', 1, true)
   and note:find('Refresh it with the Everloot Desktop App, then /reload', 1, true), note)
 assert(shop.file.text == 'Market: ' .. note, shop.file.text)
 assert(shop.file.color[2] == 0.4, 'an older file asks the player to refresh it, in warning red')
-assert(shop.rows[1].market.text == 'no price', 'its values are never shown as this house: ' .. shop.rows[1].market.text)
+assert(hover(shop.results[1]):find('No market price', 1, true), 'its values are never shown as this house: ' .. hover(shop.results[1]))
 """)
 # A file without this house's block, and a character whose house cannot be told, are said as the price command says.
 lua = panel_world(STYLED, price_file("2026-10-20T06:00:00Z", houses=("alliance",)))
@@ -568,23 +639,25 @@ T.SetMode('shop')
 local shop = T.panel.shop
 shop.itemBox:SetText('4242'); shop.wantBox:SetText(''); shop.maxBox:SetText(''); click(shop.addButton)
 assert(shop.message.text == 'Saved Bad||cffff0000Name||r: want 1, no max.', shop.message.text)
-assert(shop.rows[1].name.text == 'Bad||cffff0000Name||r', shop.rows[1].name.text)
+assert(shop.lines[2].name.text == 'Bad||cffff0000Name||r  ×1' and shop.results[1].name.text == 'Bad||cffff0000Name||r', shop.results[1].name.text)
 assert(S.DB().lists[1].items[1].name == 'Bad|cffff0000Name|r', 'the list keeps the name as the client has it')
-click(shop.rows[1])
-assert(shop.itemBox.text == 'Bad|cffff0000Name|r', 'the Item box gets the name to look up, not the shown one')
-click(shop.rows[1].search)
+click(shop.lines[2])
+assert(shop.itemBox.text == 'Bad|cffff0000Name|r', 'the Search term box gets the name to look up, not the shown one')
+click(shop.results[1])
 assert(queries[1].searchString == 'Bad|cffff0000Name|r', 'the search sends the name as it is')
 assert(shop.message.text == 'Searching for Bad||cffff0000Name||r...', shop.message.text)
 browse = { { itemKey = { itemID = 4242, itemLevel = 1, itemSuffix = 0, battlePetSpeciesID = 0 }, minPrice = 240, totalQuantity = 2 } }
 shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
 assert(shop.message.text:find('Bad||cffff0000Name||r: lowest', 1, true) == 1, shop.message.text)
-click(shop.rows[1].search)
+click(shop.results[1])
 shopEvent('AUCTION_HOUSE_BROWSE_FAILURE')
 assert(shop.message.text:find('search for Bad||cffff0000Name||r:', 1, true), shop.message.text)
-click(shop.rows[1].search)
+click(shop.results[1])
 now = now + 10; T.Refresh()
 assert(shop.message.text:find('for Bad||cffff0000Name||r: press', 1, true), shop.message.text)
-click(shop.rows[1].remove)
+shop.itemBox:SetText('4242'); click(shop.searchButton)
+assert(queries[#queries].searchString == 'Bad|cffff0000Name|r' and shop.rightHeader.text == 'Results for Bad||cffff0000Name||r', shop.rightHeader.text)
+click(shop.lines[2].remove)
 assert(shop.message.text == 'Removed Bad||cffff0000Name||r.', shop.message.text)
 """)
 
@@ -684,34 +757,32 @@ assert(receipt.ok, receipt.said)
 assert(S.Active().items[1].want == 8 and #S.Active().items == 1, 'a recipe plan never changes the manual list')
 T.SetMode('shop')
 local shop = T.panel.shop
-assert(S.source == 'manual' and shop.sourceButton.text == 'Source: manual list', tostring(shop.sourceButton.text))
-assert(shop.rows[1].want.text == '8', 'the manual list shows its own count')
-click(shop.sourceButton)
-assert(S.source == 'plan' and shop.sourceButton.text == 'Source: recipe plans', shop.sourceButton.text)
+assert(S.source == 'manual' and shop.plannedButton.text == 'Planned reagents' and not shop.views[1].shown, tostring(shop.plannedButton.text))
+assert(shop.lines[2].name.text == 'Linen Cloth  ×8', 'the manual list shows its own count')
+click(shop.plannedButton)
+assert(S.source == 'plan' and shop.views[1].text == 'Recipe reagents' and shop.backButton.text == 'Back to lists', tostring(S.source))
 assert(not shop.itemBox.shown and not shop.addButton.shown and not shop.newButton.shown and shop.needButton.shown,
   'plan rows are edited from the profession window, not the manual boxes')
-assert(shop.listName.text:find('Alpha', 1, true) and shop.listName.text:find('this character', 1, true), shop.listName.text)
-assert(shop.head.want.text == 'Need' and shop.head.max.text == 'Without bags' and shop.head.decision.text == 'In bags')
+assert(shop.listName.text:find("Alpha's recipes", 1, true) and not shop.listName.text:find('read only', 1, true), shop.listName.text)
+assert(shop.head.want.text == 'Still need' and shop.head.max.text == 'Full amount' and shop.head.decision.text == 'In bags')
 local r = shop.rows[1]
 assert(r.shown and r.name.text == 'Linen Cloth' and r.want.text == '18' and r.max.text == '18' and r.decision.text == '0',
   'the plan needs 18 cloth, never 26 or 10: ' .. tostring(r.want.text))
-assert(not r.remove.shown, 'plan rows have no remove button')
-assert(shop.help.text:find('Bags counted now', 1, true) and shop.help.text:find('bank, mail and other characters', 1, true),
-  shop.help.text)
+assert(rawget(r, 'remove') == nil and r.search.shown, 'plan rows have a search and nothing to remove')
+assert(shop.help.text == 'Counts what is in your bags now, not your bank or mail.', shop.help.text)
 -- A route priced by another addon says so, with its unknown age and market; a new choice is not served from the cache.
 TSM_API = { IsCustomPriceValid = function() return true end,
   ToItemString = function(item) return 'i:' .. item:match('%d+') end, GetCustomPriceValue = function() return nil end }
 E.CraftingSources.SetChoice('tsm', false)
 T.Refresh()
-assert(shop.help.text:find("Route prices: TSM AHDBMedianBuyout, age and market unknown; the Market column is Everloot's price file.",
-  1, true), shop.help.text)
+assert(shop.help.text:find('Prices from TSM.', 1, true), shop.help.text)
 TSM_API = nil
 E.CraftingSources.SetChoice('tsm', true)
 T.Refresh()
-assert(shop.help.text:find('Route prices: TSM unavailable (not loaded), else Everloot', 1, true), shop.help.text)
+assert(shop.help.text:find("TSM prices are unavailable (not loaded), so Everloot's are used.", 1, true), shop.help.text)
 E.CraftingSources.SetChoice('everloot')
 T.Refresh()
-assert(not shop.help.text:find('Route prices', 1, true), shop.help.text)
+assert(not shop.help.text:find('TSM', 1, true), shop.help.text)
 -- Fresh bags refresh the shortfall; the saved plan keeps its full requirement.
 setBags({ [2589] = 10 })
 T.Refresh()
@@ -732,13 +803,13 @@ assert(r.want.text == '18' and shop.help.text:find('Bags could not be read (no b
 C_Container = container
 -- The route is saved with this character's plans and changes the plan's revision, so queued searches start over.
 local revision = CP.revision
-assert(shop.routeButton.text == 'Route: buy all')
+assert(shop.routeButton.text == 'Buying plan: buy all')
 click(shop.routeButton)
-assert(EverlootDB.craftingPlans[E.CharacterKey()].strategy == 'cheapest' and shop.routeButton.text == 'Route: cheapest'
+assert(EverlootDB.craftingPlans[E.CharacterKey()].strategy == 'cheapest' and shop.routeButton.text == 'Buying plan: cheapest'
   and CP.revision == revision + 1, shop.routeButton.text)
--- Back to the manual list: its count is unchanged.
-click(shop.sourceButton)
-assert(S.source == 'manual' and shop.rows[1].want.text == '8' and shop.itemBox.shown)
+-- Back to the lists: the count is unchanged.
+click(shop.backButton)
+assert(S.source == 'manual' and shop.lines[2].name.text == 'Linen Cloth  ×8' and shop.itemBox.shown)
 """)
 
 # Search needed: one item per press through the existing search, with its throttle and exclusions; a late reply after
@@ -752,7 +823,7 @@ assert(CP.Put(A, 197, 3001, 5).ok and CP.Put(A, 197, 3002, 2).ok)
 setBags({ [2589] = 4, [765] = 2 })
 T.SetMode('shop')
 local shop = T.panel.shop
-click(shop.sourceButton)
+click(shop.plannedButton)
 touched = {}
 -- Throttle and a running scan send nothing.
 ready = false
@@ -796,14 +867,14 @@ shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
 assert(S.Found(2770).min == 30, 'the current reply fills the row')
 click(shop.needButton)
 assert(#queries == 4 and S.message:find('Every needed item has been searched', 1, true), S.message)
--- Changing the source while a query waits: the late reply is ignored.
+-- Changing the view while a query waits: the late reply is ignored.
 click(shop.needButton)
 assert(#queries == 5)
-click(shop.sourceButton)
+click(shop.backButton)
 browse = { { itemKey = { itemID = 2589, itemLevel = 1, itemSuffix = 0, battlePetSpeciesID = 0 }, minPrice = 1, totalQuantity = 1 } }
 shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
-assert(S.Found(2589).min == 190, 'a reply for another source never overwrites a result')
-click(shop.sourceButton)
+assert(S.Found(2589).min == 190, 'a reply for another view never overwrites a result')
+click(shop.plannedButton)
 -- A closed house: the outstanding query stays unreleased until the house is shown again.
 click(shop.needButton)
 assert(#queries == 6)
@@ -844,11 +915,14 @@ guid = 'Player-1-0000000B'
 setBags({ [2589] = 18 })
 T.SetMode('shop')
 local shop = T.panel.shop
-click(shop.sourceButton)
-assert(shop.listName.text:find('Bravo', 1, true) or shop.listName.text:find('this character', 1, true), shop.listName.text)
+click(shop.plannedButton)
+assert(shop.listName.text:find("Bravo's recipes", 1, true), shop.listName.text)
 assert(shop.empty.shown and shop.empty.text:find('Add to shopping list', 1, true), 'this character has no plan yet')
+assert(shop.prevOwner.shown and shop.nextOwner.shown and shop.nextOwner.text == 'Next character'
+  and shop.prevOwner.text == 'Previous character', 'two characters with recipes bring the character buttons')
 click(shop.nextOwner)
-assert(shop.listName.text:find('Alpha', 1, true) and shop.listName.text:find('view only', 1, true), shop.listName.text)
+assert(shop.listName.text:find("Alpha's recipes", 1, true) and shop.listName.text:find('another character, read only', 1, true),
+  shop.listName.text)
 local r = shop.rows[1]
 assert(r.shown and r.want.text == '18' and r.max.text == '18', 'Alpha\\'s full need; Bravo\\'s bags never count: ' .. r.want.text)
 assert(not r.search.shown, 'no search on another character\\'s plan')
@@ -874,7 +948,7 @@ assert(CP.Put(E.CharacterKey(), 197, 3001, 9).ok)
 setBags({ [2589] = 10 })
 T.SetMode('shop')
 local shop = T.panel.shop
-click(shop.sourceButton)
+click(shop.plannedButton)
 click(shop.needButton)
 assert(#queries == 1 and queries[1].searchString == 'Linen Cloth' and queries[1].filters[1] == 5)
 assert(T.buyContext.shown and T.buyContext.text:find('Need 8', 1, true) and T.buyContext.text:find('recipe plan', 1, true),
@@ -895,13 +969,13 @@ local partial = CP.Put(E.CharacterKey(), 197, 3011, 1, { unresolved = { { item =
 assert(partial.ok and partial.partial)
 T.SetMode('shop')
 local shop = T.panel.shop
-click(shop.sourceButton)
-assert(shop.help.text:find('Partial', 1, true) and shop.help.text:find('over the 50-item limit', 1, true)
-  and shop.help.text:find('reagents not all known', 1, true), shop.help.text)
+click(shop.plannedButton)
+assert(shop.help.text:find('Only the first 50 reagents can be searched.', 1, true)
+  and shop.help.text:find('1 recipe has reagents the game has not named yet.', 1, true), shop.help.text)
 for i = 1, 5 do click(shop.down) end
 local last
 for _, row in ipairs(shop.rows) do if row.shown then last = row end end
-assert(last.name.text == 'Item 5051' and last.decision.text == 'not listed' and not last.search.shown, tostring(last.name.text))
+assert(last.name.text == 'Item 5051' and last.decision.text == 'not searched' and not last.search.shown, tostring(last.name.text))
 """)
 
 print("Lua 5.1 shopping lists: create, rename, choose, two-press delete; caps of 10 lists, 50 items and 24-character "
