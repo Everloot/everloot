@@ -569,6 +569,8 @@ assert(#rows('achievement_catalog') == 0 and #rows('title_owned') == 0, 'off in 
 lua = fresh(saved="{ toggles = { completion = false } }")
 lua.execute("""
 assert(status():find('completion: off by toggle', 1, true), status())
+-- The status line itself reads the player's GUID for the realm identity (core.lua); that is not the module's read.
+totalCalls = 0
 for _, name in ipairs({ 'PLAYER_ENTERING_WORLD', 'ACHIEVEMENT_EARNED', 'UPDATE_FACTION', 'QUEST_TURNED_IN', 'KNOWN_TITLES_UPDATE' }) do event(name) end
 assert(drain() == 0 and totalCalls == 0, 'an off module reads nothing after a reload')
 """)

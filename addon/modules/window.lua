@@ -418,7 +418,7 @@ local function buildHome(f)
   local m = { lines = {} }
   f.missing = m
   m.title = text(who, 12)
-  -- Under the realm, not at a fixed height: a long class or realm ("CAMWOW US1 Realm 4 PvP") wraps to two lines.
+  -- Under the realm, not at a fixed height: a long class line wraps to two lines (the realm reads short now).
   m.title:SetPoint("TOPLEFT", f.realm, "BOTTOMLEFT", 0, -MISSING_GAP)
   m.title:SetText("Missing")
   for i, item in ipairs(U.MISSING) do
@@ -939,7 +939,8 @@ function U.Refresh()
   if d.race then parts[#parts + 1] = d.race end
   if class ~= "" then parts[#parts + 1] = class end
   f.class:SetText(#parts > 0 and table.concat(parts, " ") or "-")
-  f.realm:SetText(d.realm or "")
+  -- The short label ("Realm 4 PvP"): the full name is for keys and support, not the 130 px the sidebar has.
+  f.realm:SetText(E.RealmLabel(d.realm) or "")
   if SetPortraitTexture then pcall(SetPortraitTexture, f.portrait, "player") end
 
   goldStat(f.peak, d.peak)

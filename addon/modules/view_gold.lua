@@ -328,24 +328,47 @@ local function chartSelection(g)
   else g.chartSelection:SetText("") end
 end
 
+-- The realm group a roster row belongs to: two rows with a server id (roster.lua realmId) are one realm when the ids
+-- match, whatever name each saved, so a character first seen while the client's realm name was blank sits with its
+-- realm; rows without an id go by name; a row with neither is "Realm unknown".
+local function realmGroup(groups, r)
+  local id = type(r.realmId) == "string" and r.realmId or nil
+  local name = type(r.realm) == "string" and r.realm:find("%S") and r.realm or nil
+  for _, group in ipairs(groups) do
+    if (id and group.id and id == group.id) or (not (id and group.id) and name and name == group.realm) then
+      group.realm = group.realm or name
+      return group
+    end
+  end
+  local group = { id = id, realm = name, header = true, members = {} }
+  groups[#groups + 1] = group
+  return group
+end
+
 local function drawOverview(g, keys)
   drawSummary(g, keys)
-  local items, realm, header, account = {}, nil, nil, nil
+  local items, groups, account = {}, {}, nil
   g.realmTotals = {}
   local current, selected = E.Roster.Current()
   for _, r in ipairs(E.Roster.Rows()) do
     if r.key == current then selected = r.copper end
     if type(r.copper) == "number" then
-      if not header or r.realm ~= realm then
-        realm = r.realm
-        header = { name = realm or "Realm unknown", header = true }
-        items[#items + 1] = header
-      end
-      items[#items + 1] = { name = r.name or "-", copper = r.copper }
-      header.copper = (header.copper or 0) + r.copper
+      local group = realmGroup(groups, r)
+      group.members[#group.members + 1] = { name = r.name or "-", copper = r.copper }
+      group.copper = (group.copper or 0) + r.copper
       account = (account or 0) + r.copper
-      if realm then g.realmTotals[realm] = header.copper end
     end
+  end
+  -- Realms by name, the unknown one last; the header reads the short label and its hover the full name.
+  table.sort(groups, function(a, b)
+    if (a.realm == nil) ~= (b.realm == nil) then return a.realm ~= nil end
+    return (a.realm or "") < (b.realm or "")
+  end)
+  for _, group in ipairs(groups) do
+    group.name = E.RealmLabel(group.realm) or "Realm unknown"
+    items[#items + 1] = group
+    for _, member in ipairs(group.members) do items[#items + 1] = member end
+    if group.realm then g.realmTotals[group.realm] = group.copper end
   end
   g.accountTotal = account
   if g.scope == "account" then selected = account end
@@ -358,7 +381,10 @@ local function drawOverview(g, keys)
     row.name:SetTextColor(unpack(item.header and COLORS.muted or COLORS.text))
     if item.header then
       row.gold:SetText("")
-      row.tip = { { item.name }, { "Realm total", U.Money(item.copper) } }
+      row.tip = { { item.realm or "Realm unknown" } }
+      if item.id then row.tip[#row.tip + 1] = { "Server id " .. item.id } end
+      if not item.realm then row.tip[#row.tip + 1] = { "Log in with this character once to place it." } end
+      row.tip[#row.tip + 1] = { "Realm total", U.Money(item.copper) }
     else
       row.gold:SetText(type(item.copper) == "number" and item.copper > 0 and U.Money(item.copper) or "-")
     end

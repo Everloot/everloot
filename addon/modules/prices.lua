@@ -311,12 +311,13 @@ function E.RealmRuleset(realm)
   return realm, nil
 end
 
---- The header's right column: the realm the prices are from, its ruleset split off in its own colour, and the unit
---- of every amount below: "CAMWOW US1 Realm 4 PvP · per unit". The market line names its auction house.
+--- The header's right column: the realm the prices are from as the player reads it (core.lua E.RealmLabel), its
+--- ruleset split off in its own colour, and the unit of every amount below: "Realm 4 PvP · per unit". The market
+--- line names its auction house.
 local function headerRight(realm, count)
   local unit = count and ("for " .. count) or "per unit"
   if not realm then return quiet((unit:gsub("^%l", string.upper))) end
-  local name, rule = E.RealmRuleset(realm)
+  local name, rule = E.RealmRuleset(E.RealmLabel(realm) or realm)
   local ruleset = rule and (" " .. hex(rule.r, rule.g, rule.b) .. rule.label .. "|r") or ""
   return quiet(name) .. ruleset .. quiet(" · " .. unit)
 end

@@ -20,7 +20,7 @@ TESTS = [
     "protocol_contract.py", "no_ads_contract.py", "minimap_contract.py", "secret_values_contract.py",
     "ui_window_contract.py", "answers_contract.py", "pulls_contract.py",
     "drawer_contract.py", "owned_contract.py", "guild_contract.py",
-    "inventory_contract.py", "roster_contract.py", "ledger_contract.py", "view_gold_contract.py", "view_collection_contract.py", "collection_tree_contract.py",
+    "inventory_contract.py", "roster_contract.py", "realm_identity_contract.py", "ledger_contract.py", "view_gold_contract.py", "view_collection_contract.py", "collection_tree_contract.py",
     "view_professions_contract.py", "profession_leveling_contract.py", "cooldowns_contract.py", "native_crafting_contract.py", "crafting_contract.py", "crafting_history_contract.py", "crafting_sources_contract.py", "crafting_integration_contract.py", "event_isolation_contract.py", "repeat_events_contract.py",
     "instances_contract.py", "instance_loot_contract.py", "commands_contract.py", "retired_kinds_contract.py", "where_contract.py", "tooltip_history_contract.py", "shopping_contract.py", "recipe_search_contract.py",
     "sellcheck_contract.py", "flight_contract.py", "wealth_contract.py", "target_range_contract.py", "report_contract.py",
