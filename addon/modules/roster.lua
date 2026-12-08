@@ -146,7 +146,9 @@ end
 
 --- This character's own facts into EverlootDB.roster[key]; a value that cannot be read leaves that field as it was.
 --- keepProfessions skips the profession read: at logout the book reads empty and would wipe the stored list.
-function R.Update(includeDetails, keepProfessions)
+--- moneyEvent says the purse itself changed (PLAYER_MONEY): only then is a read of 0 believed over a stored
+--- balance, because the purse also reads 0 at logout and in the first moments after login.
+function R.Update(includeDetails, keepProfessions, moneyEvent)
   if not E:IsEnabled("roster") then return end
   local key, class, level = E.CharacterKey()
   if not key then return end
@@ -187,6 +189,7 @@ function R.Update(includeDetails, keepProfessions)
   row.lastSeen = time()
   if E:IsEnabled("gold") then
     local copper = whole((call("GetMoney")))
+    if copper == 0 and not moneyEvent and (whole(row.copper) or 0) > 0 then copper = nil end
     if copper then
       row.copper = copper
       row.peakCopper = math.max(whole(row.peakCopper) or 0, copper)
@@ -264,7 +267,7 @@ E:RegisterModule("roster", function()
       if row then updateGuild(row) end
       return
     end
-    R.Update(detailEvents[event] == true, event == "PLAYER_LOGOUT")
+    R.Update(detailEvents[event] == true, event == "PLAYER_LOGOUT", event == "PLAYER_MONEY")
   end)
   return "ready"
 end)
