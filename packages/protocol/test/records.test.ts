@@ -685,6 +685,36 @@ describe("canonical parsing", () => {
     expect(result.upload.records[1]).toEqual({ ...base, kind: "price_seen", item: "Peacebloom", copper: 100 });
   });
 
+  test("a quest row carries objectives, a start item and the turn-in's rewards, bounded, and an old row still parses", () => {
+    const quest = { ...base, kind: "quest", questId: 180, title: "Wolves Across the Border", level: 6 };
+    const objectives = [{ text: "Timber Wolf slain: 0/10", type: "monster", needed: 10 }, { text: "Speak with Marshal Dughan" }];
+    const reputation = [{ factionId: 72, amount: 250, name: "Stormwind" }, { factionId: 47, amount: -75 }];
+    const accepted = { ...quest, giverItemId: 5000, objectives, rewardItemIds: [] };
+    const turnedIn = { ...quest, turnInNpcId: 999, xp: 500, copper: 1300, reputation, rewardItemIds: [2000], choiceItemIds: [3000, 3001] };
+    const result = parseRecords([quest, accepted, turnedIn]);
+    expect(result.receipt.rejected).toHaveLength(0);
+    expect(result.records).toEqual([{ ...quest, rewardItemIds: [] }, accepted, turnedIn]);
+    const invalid = [
+      { giverItemId: 0 },
+      { objectives: Array.from({ length: 9 }, (_, i) => ({ text: `Line ${i}` })) },
+      { objectives: [{ text: "" }] },
+      { objectives: [{ text: "x".repeat(121) }] },
+      { objectives: [{ text: "Kill", type: "a-type-name-past-twenty" }] },
+      { objectives: [{ text: "Kill", needed: 0 }] },
+      { xp: -1 },
+      { xp: 100_000_001 },
+      { copper: 1.5 },
+      { reputation: [{ factionId: 72 }] },
+      { reputation: [{ factionId: 72, amount: 1_000_001 }] },
+      { reputation: [{ factionId: 72, amount: 10, name: "" }] },
+      { reputation: Array.from({ length: 11 }, (_, i) => ({ factionId: i + 1, amount: 10 })) },
+      { choiceItemIds: [0] },
+      { choiceItemIds: Array.from({ length: 21 }, (_, i) => i + 1) },
+    ];
+    const rejected = parseRecords(invalid.map((over) => ({ ...quest, ...over })));
+    expect(rejected.receipt.rejected.map((r) => r.index)).toEqual(invalid.map((_, i) => i));
+  });
+
   test("the client build is kept when sent and optional for 0.2.5 uploads", () => {
     const withBuild = parseUpload({ addonVersion: "0.2.6", clientBuild: "1.60.1.70450", records: [validLoot] });
     expect(withBuild.ok).toBe(true);
