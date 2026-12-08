@@ -310,6 +310,87 @@ local function canReadQuestLog()
   return GetQuestLogTitle ~= nil or (C_QuestLog ~= nil and C_QuestLog.GetInfo ~= nil and C_QuestLog.GetLogIndexForQuestID ~= nil)
 end
 
+-- The quest's objectives as the game's own log lines ("Kill 10 boars: 0/10"), their type and the count a line
+-- asks for: up to 8, each 120 characters. The lines name creatures, items and places, never a player. Forever's
+-- client has C_QuestLog.GetQuestObjectives(questId) (QuestLogDocumentation.lua: text, type, numRequired); older
+-- clients the GetNumQuestLeaderBoards/GetQuestLogLeaderBoard pair QuestInfo.lua reads for the quest window.
+local MAX_OBJECTIVES = 8
+local function questObjectives(questId, index)
+  local rows = {}
+  local function add(text, kind, required)
+    text = E.Readable(text)
+    if type(text) ~= "string" or text == "" or #rows >= MAX_OBJECTIVES then return end
+    local row = { text = text:sub(1, 120) }
+    kind = E.Readable(kind)
+    if type(kind) == "string" and kind:find("^%a+$") then row.type = kind:sub(1, 20) end
+    local needed = whole(E.Readable(required), 1, 100000)
+    if not needed then
+      -- The count the line itself carries when the API gives none.
+      local _, total = text:match("(%d+)%s*/%s*(%d+)")
+      needed = whole(tonumber(total), 1, 100000)
+    end
+    row.needed = needed
+    rows[#rows + 1] = row
+  end
+  if C_QuestLog and C_QuestLog.GetQuestObjectives then
+    local ok, list = pcall(C_QuestLog.GetQuestObjectives, questId)
+    list = ok and E.Readable(list)
+    if type(list) == "table" then
+      for i = 1, #list do
+        local objective = E.Readable(list[i])
+        if type(objective) == "table" then add(objective.text, objective.type, objective.numRequired) end
+      end
+    end
+  end
+  if #rows == 0 and GetNumQuestLeaderBoards and GetQuestLogLeaderBoard and type(index) == "number" then
+    local ok, count = pcall(GetNumQuestLeaderBoards, index)
+    count = ok and whole(E.Readable(count), 0, 50) or 0
+    for i = 1, count do
+      local okLine, text, kind = pcall(GetQuestLogLeaderBoard, i, index)
+      if okLine then add(text, kind, nil) end
+    end
+  end
+  return #rows > 0 and rows or nil
+end
+
+-- The last item the player used, for a quest that starts from an item. hooksecurefunc runs after Blizzard's own
+-- call, while the item is still in that slot (the bag changes when the server answers), so the id reads from the slot.
+local lastItemUse
+local function itemUsed(bag, slot)
+  local read = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
+  if not read then return end
+  local ok, id = pcall(read, bag, slot)
+  id = ok and whole(E.Readable(id), 1, MAX_ID) or nil
+  if id then lastItemUse = { itemId = id, at = now() } end
+end
+local function itemUsedByName(name)
+  local info = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  name = E.Readable(name)
+  if not info or type(name) ~= "string" or name == "" then return end
+  local ok, id = pcall(info, name)
+  id = ok and whole(E.Readable(id), 1, MAX_ID) or nil
+  if id then lastItemUse = { itemId = id, at = now() } end
+end
+
+-- The quest window opened from an item: the item's id by quest id, until QUEST_ACCEPTED takes it. Forever's client
+-- sends the item as QUEST_DETAIL's own questStartItemID (QuestFrame.lua reads it there and auto-offers the quest);
+-- a client that sends none counts the item used within the last 3 seconds, when no NPC holds the window.
+local ITEM_START_WINDOW = 3
+local startedByItem = {}
+local function questDetail(startItemId)
+  if not GetQuestID then return end
+  local ok, questId = pcall(GetQuestID)
+  questId = ok and whole(E.Readable(questId), 1, MAX_ID) or nil
+  if not questId then return end
+  local itemId = whole(E.Readable(startItemId), 1, MAX_ID)
+  if not itemId then
+    if npcIdFromGuid(UnitGUID("npc")) or npcIdFromGuid(UnitGUID("questnpc")) then return end
+    local t = now()
+    if lastItemUse and lastItemUse.at and t and t - lastItemUse.at <= ITEM_START_WINDOW then itemId = lastItemUse.itemId end
+  end
+  if itemId then startedByItem[questId] = itemId end
+end
+
 -- A quest the character just accepted, read from its own quest log row. Level is the quest's level as the log
 -- shows it; a row that is not this quest, or has no real level, records nothing.
 -- QUEST_ACCEPTED gives (log index, quest id) on older clients and only the quest id on Forever's.
@@ -317,6 +398,9 @@ local function questCapture(arg1, arg2)
   local index, questId = arg1, arg2
   if questId == nil then index, questId = nil, E.Readable(arg1) end
   if not canReadQuestLog() or type(questId) ~= "number" then return end
+  -- The item this quest was started from, if any; taken now so a later accept of the same quest cannot reuse it.
+  local startItem = startedByItem[questId]
+  startedByItem[questId] = nil
   if index == nil and C_QuestLog and C_QuestLog.GetLogIndexForQuestID then
     local ok, found = pcall(C_QuestLog.GetLogIndexForQuestID, questId)
     index = ok and E.Readable(found) or nil
@@ -341,12 +425,157 @@ local function questCapture(arg1, arg2)
     capturedAt = date("!%Y-%m-%dT%H:%M:%SZ"),
     questId = questId, title = title:sub(1, 200), level = level, rewardItemIds = {},
     category = category, faction = faction, tag = questTag(questId),
+    objectives = questObjectives(questId, index),
   }
   -- A number here is the suggested group size; some clients return a tag string in this place.
   if type(group) == "number" and group >= 2 and group <= 40 and group == math.floor(group) then row.suggestedGroup = group end
-  -- The giver is the NPC whose window is open; nothing is recorded for an item, an object or a shared quest.
-  row.giverNpcId = npcIdFromGuid(UnitGUID("npc")) or npcIdFromGuid(UnitGUID("questnpc"))
+  -- The giver is the item the quest was started from, else the NPC whose window is open; nothing is recorded for
+  -- an object or a shared quest.
+  if startItem then row.giverItemId = startItem
+  else row.giverNpcId = npcIdFromGuid(UnitGUID("npc")) or npcIdFromGuid(UnitGUID("questnpc")) end
   if E:Store("quest", row) then EverlootDB.questSeen[seenKey] = true end
+end
+
+-- The reward window's items of one kind ("reward": every player gets them; "choice": pick one), as QuestInfo.lua's
+-- QuestInfo_ShowRewards reads them: GetNumQuestRewards/GetNumQuestChoices, then GetQuestItemInfo(type, i), whose
+-- sixth value is the item id on Forever's client; an older client gives the id only in GetQuestItemLink(type, i).
+local function rewardItems(kind)
+  local count = kind == "choice" and GetNumQuestChoices or GetNumQuestRewards
+  if not count then return nil end
+  local ok, n = pcall(count)
+  n = ok and whole(E.Readable(n), 0, 20) or nil
+  if not n then return nil end
+  local ids = {}
+  for i = 1, n do
+    local id
+    if GetQuestItemInfo then
+      local okInfo, _, _, _, _, _, itemId = pcall(GetQuestItemInfo, kind, i)
+      id = okInfo and whole(E.Readable(itemId), 1, MAX_ID) or nil
+    end
+    if not id and GetQuestItemLink then
+      local okLink, link = pcall(GetQuestItemLink, kind, i)
+      link = okLink and E.Readable(link)
+      id = type(link) == "string" and whole(tonumber(link:match("item:(%d+)")), 1, MAX_ID) or nil
+    end
+    if id then ids[#ids + 1] = id end
+  end
+  return ids
+end
+
+-- A faction's name as the client shows it, when a cheap call gives it; else nothing, the id stands.
+local function factionName(factionId)
+  if C_Reputation and C_Reputation.GetFactionDataByID then
+    local ok, data = pcall(C_Reputation.GetFactionDataByID, factionId)
+    data = ok and E.Readable(data)
+    local name = type(data) == "table" and E.Readable(data.name)
+    if type(name) == "string" and name ~= "" then return name:sub(1, 60) end
+  end
+  if GetFactionInfoByID then
+    local ok, name = pcall(GetFactionInfoByID, factionId)
+    name = ok and E.Readable(name)
+    if type(name) == "string" and name ~= "" then return name:sub(1, 60) end
+  end
+  return nil
+end
+
+-- The reputation the quest gives. The reward window itself lists only major-faction reputation on this UI
+-- (C_QuestOffer.GetQuestOfferMajorFactionReputationRewards, QuestInfo.lua line 655); the quest log's reward factions
+-- (GetNumQuestLogRewardFactions and GetQuestLogRewardFactionInfo, each taking the quest id on the mainline API) hold
+-- the rest while the quest is still in the log. The quest is never selected for the read: that changes the log.
+local function rewardReputation(questId)
+  local rows = {}
+  local function add(factionId, amount)
+    factionId = whole(E.Readable(factionId), 1, MAX_ID)
+    amount = whole(E.Readable(amount), -1000000, 1000000)
+    if not factionId or not amount or amount == 0 or #rows >= 10 then return end
+    for _, row in ipairs(rows) do if row.factionId == factionId then return end end
+    rows[#rows + 1] = { factionId = factionId, amount = amount, name = factionName(factionId) }
+  end
+  if C_QuestOffer and C_QuestOffer.GetQuestOfferMajorFactionReputationRewards then
+    local ok, list = pcall(C_QuestOffer.GetQuestOfferMajorFactionReputationRewards)
+    list = ok and E.Readable(list)
+    if type(list) == "table" then
+      for i = 1, #list do
+        local reward = E.Readable(list[i])
+        if type(reward) == "table" then add(reward.factionID, reward.rewardAmount) end
+      end
+    end
+  end
+  if GetNumQuestLogRewardFactions and GetQuestLogRewardFactionInfo then
+    local ok, count = pcall(GetNumQuestLogRewardFactions, questId)
+    count = ok and whole(E.Readable(count), 0, 10) or 0
+    for i = 1, count do
+      local okRow, factionId, amount = pcall(GetQuestLogRewardFactionInfo, i, questId)
+      if okRow then add(factionId, amount) end
+    end
+  end
+  return #rows > 0 and rows or nil
+end
+
+-- The reward window (QUEST_COMPLETE): what QuestInfo_ShowRewards reads for it, GetRewardXP and GetRewardMoney
+-- (QuestInfo.lua lines 648-650), the reward and choice items, the reputation, and the NPC holding the window, kept
+-- for the quest until QUEST_TURNED_IN names it. The quest is still in the log here, so its title and level come
+-- from its own row, as the accept row's do.
+local pendingTurnIn
+local function questComplete()
+  if not (GetQuestID and canReadQuestLog()) then return end
+  local ok, questId = pcall(GetQuestID)
+  questId = ok and whole(E.Readable(questId), 1, MAX_ID) or nil
+  if not questId then return end
+  local index
+  if GetQuestLogTitle then
+    local okIndex, found = pcall(GetQuestLogIndexByID or error, questId)
+    index = okIndex and E.Readable(found) or nil
+  elseif C_QuestLog.GetLogIndexForQuestID then
+    local okIndex, found = pcall(C_QuestLog.GetLogIndexForQuestID, questId)
+    index = okIndex and E.Readable(found) or nil
+  end
+  if type(index) ~= "number" then return end
+  local title, level, _, isHeader, logId = questLogRow(index)
+  if isHeader or logId ~= questId or type(title) ~= "string" or title == "" then return end
+  if type(level) ~= "number" or level < 1 or level ~= math.floor(level) then return end
+  local xp, copper
+  if GetRewardXP then
+    local okXp, value = pcall(GetRewardXP)
+    xp = okXp and whole(E.Readable(value), 0, 100000000) or nil
+  end
+  if GetRewardMoney then
+    local okMoney, value = pcall(GetRewardMoney)
+    copper = okMoney and whole(E.Readable(value), 0, 10000000000) or nil
+  end
+  pendingTurnIn = {
+    questId = questId, title = title:sub(1, 200), level = level, xp = xp, copper = copper,
+    rewardItemIds = rewardItems("reward"), choiceItemIds = rewardItems("choice"), reputation = rewardReputation(questId),
+    npcId = npcIdFromGuid(UnitGUID("questnpc")) or npcIdFromGuid(UnitGUID("npc")),
+  }
+end
+
+-- QUEST_TURNED_IN gives questID, xpReward, moneyReward (QuestLogDocumentation.lua): the experience and money the
+-- turn-in gave, which win over the window's values. One turn-in row per quest and side per install, like the accept
+-- row; nothing is stored when every reward read was unreadable.
+local function questTurnedIn(questIdArg, xpReward, moneyReward)
+  local questId = whole(E.Readable(questIdArg), 1, MAX_ID)
+  local pending = pendingTurnIn
+  pendingTurnIn = nil
+  if not questId or not pending or pending.questId ~= questId then return end
+  local xp = whole(E.Readable(xpReward), 0, 100000000)
+  local copper = whole(E.Readable(moneyReward), 0, 10000000000)
+  if xp == nil then xp = pending.xp end
+  if copper == nil then copper = pending.copper end
+  if xp == nil and copper == nil and not pending.rewardItemIds and not pending.choiceItemIds and not pending.reputation then return end
+  local faction = UnitFactionGroup and UnitFactionGroup("player")
+  faction = faction == "Alliance" and "alliance" or faction == "Horde" and "horde" or nil
+  EverlootDB.questTurnedIn = EverlootDB.questTurnedIn or {}
+  local seenKey = tostring(questId) .. ":" .. tostring(faction)
+  if EverlootDB.questTurnedIn[seenKey] then return end
+  local row = {
+    installId = EverlootDB.installId,
+    capturedAt = date("!%Y-%m-%dT%H:%M:%SZ"),
+    questId = questId, title = pending.title, level = pending.level, faction = faction,
+    turnInNpcId = pending.npcId, xp = xp, copper = copper, reputation = pending.reputation,
+    rewardItemIds = pending.rewardItemIds or {}, choiceItemIds = pending.choiceItemIds,
+  }
+  if E:Store("quest", row) then EverlootDB.questTurnedIn[seenKey] = true end
 end
 
 -- Real NPC offers are local browsing evidence. Public quest reports still come from accepted quests.
@@ -1071,8 +1300,14 @@ E:RegisterModule("openworld", function()
   if EverlootDB.paused then EverlootDB.paused.npc_sighting, EverlootDB.paused.loot = nil, nil end
   for event in pairs(WINDOW_ROLES) do pcall(function() f:RegisterEvent(event) end) end
   for _, event in ipairs({ "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "LOOT_CLOSED", "VIGNETTE_MINIMAP_UPDATED", "VIGNETTES_UPDATED", "PLAYER_LEAVING_WORLD",
-    "PLAYER_ENTERING_WORLD", "ENCOUNTER_START", "ENCOUNTER_END" }) do
+    "PLAYER_ENTERING_WORLD", "ENCOUNTER_START", "ENCOUNTER_END", "QUEST_COMPLETE", "QUEST_TURNED_IN" }) do
     pcall(function() f:RegisterEvent(event) end)
+  end
+  -- Item uses, for a quest started from an item: after Blizzard's own call, never instead of it.
+  if type(hooksecurefunc) == "function" then
+    if C_Container and C_Container.UseContainerItem then pcall(hooksecurefunc, C_Container, "UseContainerItem", itemUsed)
+    elseif UseContainerItem then pcall(hooksecurefunc, "UseContainerItem", itemUsed) end
+    if UseItemByName then pcall(hooksecurefunc, "UseItemByName", itemUsedByName) end
   end
   if E.RUN_RECORDS then
     pcall(function() f:RegisterEvent("CHAT_MSG_SYSTEM") end)
@@ -1082,6 +1317,9 @@ E:RegisterModule("openworld", function()
     elseif event == "UPDATE_MOUSEOVER_UNIT" then guarded("targetSighting", targetSighting, "mouseover")
     elseif event == "LOOT_OPENED" then guarded("lootCapture", lootCapture, arg1, arg2)
     elseif event == "QUEST_ACCEPTED" then guarded("questCapture", questCapture, arg1, arg2)
+    elseif event == "QUEST_DETAIL" then guarded("questDetail", questDetail, arg1)
+    elseif event == "QUEST_COMPLETE" then guarded("questComplete", questComplete)
+    elseif event == "QUEST_TURNED_IN" then guarded("questTurnedIn", questTurnedIn, arg1, arg2, arg3)
     elseif event == "UNIT_SPELLCAST_SENT" then pcall(castSent, arg1, arg2, arg3, arg4)
     elseif (event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_FAILED_QUIET" or event == "UNIT_SPELLCAST_INTERRUPTED")
       and arg1 == "player" then
@@ -1124,5 +1362,5 @@ E:RegisterModule("openworld", function()
   if not canReadQuestLog() then
     return "ready (target/mouseover/loot/merchant/NPC windows; quests off, this client has no quest log reader)"
   end
-  return "ready (target/mouseover/loot/merchant/NPC windows/quest accept)"
+  return "ready (target/mouseover/loot/merchant/NPC windows/quest accept and turn-in)"
 end)

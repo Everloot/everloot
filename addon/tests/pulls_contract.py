@@ -238,6 +238,9 @@ for case in main:
             # Loot windows' instance context reads ENCOUNTER_START on every build, independently of pull recording.
             assert actual.get("ENCOUNTER_START") == 1, actual
             actual = {k: v for k, v in actual.items() if k != "ENCOUNTER_START"}
+            # Quest turn-ins (the reward window and the turn-in event) are read on every build, independently of pull recording.
+            assert actual.get("QUEST_COMPLETE") == 1 and actual.get("QUEST_TURNED_IN") == 1, actual
+            actual = {k: v for k, v in actual.items() if k not in {"QUEST_COMPLETE", "QUEST_TURNED_IN"}}
         if part == "saved":
             # The same change, in the saved file: no gear or talents switch, and in a new install player names on and
             # their notice given. Compare every other value.
