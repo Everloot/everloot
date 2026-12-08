@@ -52,10 +52,15 @@ assert(#lines == 2)
 guid = 'Player-123-0002'
 realm = ''
 hover(GameTooltip)
-assert(#lines == 2)
+-- A blank client name still places the player: the realm this install remembered for server 123 stands in.
+assert(#lines == 3 and lines[3] == 'Everloot  1/3 dungeons')
+GameTooltip.OnTooltipCleared()
+EverlootDB.realmNames = nil
+hover(GameTooltip)
+assert(#lines == 3, 'nothing remembered, no realm, no line')
 realm = 'Forever US1 PvE'
 clock = 200
 hover(GameTooltip)
-assert(#lines == 2)
+assert(#lines == 3)
 """)
 print("Player tooltip progress contract passed")

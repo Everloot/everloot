@@ -50,9 +50,12 @@ local function playerMoney()
   return copper
 end
 
+-- The realm is the client's own name, or the one this install remembered for the server id when the client hands
+-- back a blank (core.lua E.RealmIdentity): the same string either way, so snapshots and money events keep flowing
+-- for a character whose client is blank on this login.
 local function identity()
   local name = UnitName and E.Readable(UnitName("player"))
-  local realm = E.LiveRealm()
+  local realm = E.RealmIdentity()
   if type(name) ~= "string" or name == "" then return nil end
   if type(realm) ~= "string" or #realm < 2 then return nil end
   return name, realm

@@ -129,6 +129,9 @@ print("Lua 5.1 auctions: blank realm scans stay local and are isolated by charac
 lua.execute("""
 local E = Everloot
 GetRealmName = function() return '' end
+-- The name remembered for this server id from the login above would stand in for the blank; this block exercises
+-- the roster's historical realm and the regional market, so it is cleared.
+EverlootDB.realmNames = nil
 WOW_PROJECT_ID, WOW_PROJECT_CAMELOT = 30, 30
 GetCurrentRegion = function() return 1 end
 Enum = { GameRule = { PvPRuleset = 10, RPRuleset = 20, HardcoreRuleset = 30 } }
