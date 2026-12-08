@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { creatureHeat, CreatureHeatSchema, HEAT_CELL_CAP, heatRowsFromRecords, shownHeatCells, type HeatRow } from "../src/creature-heat.js";
+import { creatureHeat, CreatureHeatSchema, HEAT_CELL_CAP, heatRowsFromRecords, isPublishedHeat, shownHeatCells, type HeatRow } from "../src/creature-heat.js";
 
 const row = (installId: string, x: number, y: number, extra: Partial<HeatRow> = {}): HeatRow => ({ installId, npcId: 1137, mapId: 1426, x, y, ...extra });
 const installs = (n: number, prefix = "i") => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
@@ -112,6 +112,19 @@ describe("#1838 privacy", () => {
     expect(CreatureHeatSchema.safeParse({ ...good, cells: [[40, 50, 2]] }).success).toBe(false);
     expect(CreatureHeatSchema.safeParse({ ...good, cells: [[100, 50, 3]] }).success).toBe(false);
     expect(CreatureHeatSchema.safeParse({ ...good, cells: [] }).success).toBe(false);
+  });
+});
+
+describe("#1838 read check", () => {
+  test("the pages' hand-written check agrees with the strict schema", () => {
+    const good = { npcId: 1137, mapId: 1426, installs: 3, cells: [[40, 50, 3], [0, 99, 7]] };
+    const cases: unknown[] = [
+      good, { ...good, installId: "i0" }, { ...good, capturedAt: "x" }, { ...good, name: "Rockjaw" }, { npcId: 1137, mapId: 1426, cells: good.cells },
+      { ...good, installs: 2 }, { ...good, installs: 3.5 }, { ...good, npcId: 0 }, { ...good, mapId: "1426" }, { ...good, cells: [] },
+      { ...good, cells: [[40, 50, 2]] }, { ...good, cells: [[100, 50, 3]] }, { ...good, cells: [[-1, 50, 3]] }, { ...good, cells: [[40.5, 50, 3]] },
+      { ...good, cells: [[40, 50, 3, 1]] }, { ...good, cells: [[40, 50]] }, { ...good, cells: [{ 0: 40, 1: 50, 2: 3 }] }, null, [], "x",
+    ];
+    for (const c of cases) expect(isPublishedHeat(c), JSON.stringify(c)).toBe(CreatureHeatSchema.safeParse(c).success);
   });
 });
 

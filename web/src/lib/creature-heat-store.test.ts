@@ -63,6 +63,13 @@ describe("writeCreatureHeat", () => {
     expect(error).toHaveBeenCalledOnce();
   });
 
+  test("a grid that fails the published shape stops the write before anything is sent", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 200 }));
+    const leaky = { ...GOOD, heat: [{ ...GOOD.heat[0]!, installId: "a" } as unknown as CreatureHeatFile["heat"][number]] };
+    await expect(writeCreatureHeat({ added: 1, dataAsOf: null }, { cloud, fetch: fetch as typeof globalThis.fetch, build: async () => leaky })).rejects.toThrow("not written");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   test("a failed write throws, so the job records the step as failed", async () => {
     const fetch = vi.fn(async () => new Response(null, { status: 500 }));
     await expect(writeCreatureHeat({ added: 1, dataAsOf: null }, { cloud, fetch: fetch as typeof globalThis.fetch, build: async () => GOOD })).rejects.toThrow("500");
