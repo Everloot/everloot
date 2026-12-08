@@ -18,6 +18,7 @@ import { buildDatabaseActivity } from "@/lib/database-activity";
 import { writeDatabaseActivity } from "@/lib/database-activity-store";
 import { buildMapPins, writeMapPins } from "@/lib/map-pins-store";
 import { buildMapCellsFile, writeMapCells } from "@/lib/map-cells-store";
+import { buildCreatureHeat, writeCreatureHeat } from "@/lib/creature-heat-store";
 import { writeGuildLadder } from "@/lib/guild-ladder-store";
 import { forgetAllKept } from "@/lib/kept";
 import { writeViewsRun, type ViewsRun } from "@/lib/stored-views-status";
@@ -106,6 +107,8 @@ export interface StoredViewsResult {
   professions: (Written & { bytes?: number }) | null;
   mapPins: (Written & { bytes?: number }) | null;
   mapCells: (Written & { bytes?: number }) | null;
+  /** Where players met each creature (#1838): the file's size, grids and cells, and `oversize` past its alert size. */
+  creatureHeat: (Written & { bytes?: number; grids?: number; cells?: number; oversize?: boolean }) | null;
   databaseActivity: (Written & { entries?: number }) | null;
   guildLadder: (Written & { bytes?: number }) | null;
   marketBoards: (Written & { bytes?: number; ms?: number }) | null;
@@ -208,6 +211,12 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   const mapCells = await step("mapCells", "map cells view", () =>
     writeMapCells({ added, rebuild, dataAsOf }, { build: async () => buildMapCellsFile(await corpus()) }));
   releaseKept();
+  // Where players met each creature (lib/creature-heat-store.ts, #1838): published cells only, so a small file. Same
+  // rule as the map view; its time is in `timings`, its size, grids and cells in the result. A failure is logged and
+  // the pages show no heat layer.
+  const creatureHeat = await step("creatureHeat", "creature heat", () =>
+    writeCreatureHeat({ added, rebuild, dataAsOf }, { build: async () => buildCreatureHeat(await corpus()) }));
+  releaseKept();
   const databaseActivity = await step("databaseActivity", "database activity", () => writeDatabaseActivity({ added, rebuild, dataAsOf }, {
     build: async (previous) => buildDatabaseActivity(await corpus(), new Date(), previous),
   }));
@@ -242,7 +251,7 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   releaseKept();
   const auctionReports = run.reportsDue ? await step("auctionReports", "auction reports", () => writeAuctionReports()) : null;
   releaseKept();
-  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, mapCells, databaseActivity, rankingWeeks: rankingWeeksView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
+  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, mapCells, creatureHeat, databaseActivity, rankingWeeks: rankingWeeksView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
 }
 
 /**
