@@ -7,11 +7,12 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.40 Alpha. Shift over a stack turns every price in the item tooltip into the whole stack's total
-and a vendor price shows in every tooltip, every command has a button on the Settings' Actions page, Attunements
-opens on a chooser with clickable chain graphs, waypoints and six class chains, likely sales from your scans draw
-a heat map per item, and the Sell tab's suggested price reads your own search. Live WoW: Forever verification of
-the exact release archive is pending.
+**Status:** 0.3.41 Alpha. Search auction house in the recipe panel prices the crafted item and every reagent in
+one press, the Shopping list page at the auction house is laid out like Auctionator's with results beside the
+lists, the cooldown tracker lists Dedicated Study, the disenchant line names the vendor or the auction as the buyer,
+Alt shows the full tooltip detail, a character keeps its realm and its gold through blank reads at logout, realms
+read short, and quest rows carry objectives, the start item and the turn-in's rewards. Live WoW: Forever
+verification of the exact release archive is pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
