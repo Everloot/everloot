@@ -13,7 +13,7 @@ import {
 import type { PoiIcons } from "@/lib/map-marks";
 import { mapCoordinates, mapPoint, parseCoordinatePin, serialiseCoordinatePin } from "@/lib/map-coordinate-pin";
 import { confirmedLine } from "@/lib/report-labels";
-import { ZONE_LEVELS_NOTE, zoneLevelsText } from "@/lib/zones";
+import { ZONE_LEVELS_NOTE, zoneLevelsText } from "@/lib/zone-levels-text";
 import MapList, { HELD_LABEL } from "@/components/map/MapList";
 import type { FitRequest, MapMarker, MapViewChange } from "@/components/map/LeafletMap";
 import "@/components/map/world-map.css";
