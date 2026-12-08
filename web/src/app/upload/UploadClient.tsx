@@ -8,6 +8,7 @@ import { convertRecorder, type RecorderPayload } from "@/lib/polestar-recorder";
 import { censusSummary, prepareUpload, sendBatches, type SharingChoices, type UploadSession } from "@/lib/upload-batches";
 import { recordKindLabel } from "@/lib/record-kind-labels";
 import { contributionFiles } from "@/lib/ops/attribution-input";
+import { realmLabel } from "@/lib/realms";
 import type { SharingCategory } from "@kb/publication";
 import { parseSettledList, settledSkip, type SettledList } from "@kb/settled-list";
 import Card from "@/components/ui/Card";
@@ -308,7 +309,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
           {complete && contributionChoice?.completionKeys.length > 0 && contributionOptions.links.length > 0 && <fieldset disabled={contributionBusy || busy} className="space-y-3">
             <label className="block">Your public linked character
               <select className={input + " mt-1"} value={contributionLink} onChange={e => { setContributionLink(e.target.value); setContributionConsent(false); }}>
-                {contributionOptions.links.map(link => <option key={link.id} value={link.id}>{link.name} · {link.realm}</option>)}
+                {contributionOptions.links.map(link => <option key={link.id} value={link.id}>{link.name} · {realmLabel(link.realm)}</option>)}
               </select>
             </label>
             <label className="flex items-start gap-3"><input aria-label="Share contribution character" type="checkbox" checked={contributionConsent} onChange={e => setContributionConsent(e.target.checked)} />

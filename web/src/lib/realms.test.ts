@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { REALMS } from "../data/realms";
 import { RULESETS } from "../data/wow-forever-launch";
 import { REALM_RULESETS } from "../design/tokens";
-import { DEFAULT_RULESET, RULESET_LABEL, RULESET_SLUGS, realmInfo, realmMap, realmMapKey, realmParts, realmRegion, realmRuleset, rulesetFromName, rulesetParam } from "./realms";
+import { DEFAULT_RULESET, RULESET_LABEL, RULESET_SLUGS, realmInfo, realmLabel, realmMap, realmMapKey, realmParts, realmRegion, realmRuleset, rulesetFromName, rulesetParam } from "./realms";
 
 // These tests read the realm map as committed, so they hold before and after it is filled. ./realms-empty.test.ts
 // pins the map empty and checks that everything behaves as before the map existed.
@@ -59,6 +59,18 @@ test("a realm's name splits into the name and the ruleset it ends in, as the too
   expect(RULESET_LABEL.normal).toBe("PvE");
   // Every ruleset has its name colour.
   expect([...REALM_RULESETS]).toEqual([...RULESET_SLUGS]);
+});
+
+test("a realm reads short, as the addon shows it: no CAMWOW, no region token, the ruleset word as the tabs spell it", () => {
+  expect(realmLabel("CAMWOW US1 Realm 4 PvP")).toBe("Realm 4 PvP");
+  expect(realmLabel("CAMWOW US1 Realm 9 RPPVP")).toBe("Realm 9 RP-PvP");
+  expect(realmLabel("CAMWOW EU2 Realm 1 PVE")).toBe("Realm 1 PvE");
+  expect(realmLabel("CAMWOW US1 Realm 10 RP")).toBe("Realm 10 RP");
+  expect(realmLabel("Forever US PvP")).toBe("Forever US PvP");
+  // A name with no ruleset word loses only its prefix; a name that is nothing but a prefix stays whole.
+  expect(realmLabel("CAMWOW US1 Realm 7")).toBe("Realm 7");
+  expect(realmLabel("Mal'Ganis")).toBe("Mal'Ganis");
+  expect(realmLabel("  CAMWOW US1 Realm 4 PvP  ")).toBe("Realm 4 PvP");
 });
 
 test("only a ruleset's slug is a ruleset parameter", () => {

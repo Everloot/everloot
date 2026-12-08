@@ -6,6 +6,7 @@ import { ago, clock, companionStatus, copyLabel, esc, gold, kb, JOB_NAMES, resta
 import { JOBS, NO_SOURCED_ANSWER, type AddonInfo, type AppState, type AskInfo, type BackupInfo, type ChangeItem, type CharacterRow, type CharactersInfo, type ChatInfo, type ChatProgress, type DataPart, type DataUsage, type PriceLookup, type FileSummary, type GameFolderCandidate, type Job, type JobStatus, type MarketInfo, type MoneyDay } from "../shared/types";
 import { PROVIDER_PRESETS, assistantSource, keptModelPick, manualModelShown, presetFor, type ModelChoice, type ProviderKind } from "../shared/providers";
 import { LOCAL_ONLY_CATEGORIES } from "../shared/ledger";
+import { realmLabel } from "../shared/realm-label";
 import { websiteUrl } from "../shared/website";
 import { emptyCause, emptyState, ghostProfile, jobOfLine, ownedLockouts, threadLines, workingStrip } from "./parts";
 
@@ -395,7 +396,7 @@ function weekBars(days: MoneyDay[]): string {
 function keyedRows(c: CharactersInfo | undefined, endpoint: string): string {
   const collections = websiteUrl(endpoint, "/tools/collections");
   return (c?.progress ?? []).map((p) => {
-    const who = p.linkedAs ? `<div class="muted small">linked as ${esc(p.linkedAs.name)} of ${esc(p.linkedAs.realm)}</div>` : "";
+    const who = p.linkedAs ? `<div class="muted small">linked as ${esc(p.linkedAs.name)} of ${esc(realmLabel(p.linkedAs.realm))}</div>` : "";
     const page = p.linkedAs ? ` · ${ext(websiteUrl(endpoint, p.linkedAs.path), "Character page ↗")}` : "";
     const missing = p.missingTitles === null ? "–" : `${p.missingTitles} title${p.missingTitles === 1 ? "" : "s"}`;
     return `<tr><td><span class="mono">${esc(p.key)}</span>${who}</td><td>${esc(p.class.toLowerCase())} ${p.level}</td><td class="num">${p.titles}</td><td class="num">${missing}</td><td>${ownedLockouts(p.lockouts)}</td><td>${ext(collections, "Collections ↗")}${page}</td></tr>`;
@@ -434,7 +435,7 @@ export function characters(v: View): string {
   const rows = named.map((r, i) => {
     const w = netOf(r.week), at = r.history[r.history.length - 1]?.at;
     return `<tr class="roster-row${r === selected ? " sel" : ""}" data-char="${i}" tabindex="0" aria-haspopup="dialog">
-      <td><b>${esc(r.character)}</b><div class="muted small">${esc(r.realm)}</div></td>
+      <td><b>${esc(r.character)}</b><div class="muted small" title="${esc(r.realm)}">${esc(realmLabel(r.realm))}</div></td>
       <td class="num">${gold(r.gold)}${sparkline(r.history)}</td>
       <td class="num ${w >= 0 ? "ok" : "warn"}">${r.week.earned || r.week.spent ? signed(w) : "–"}</td>
       <td class="num muted small">${at ? ago(at) : "–"}</td>
@@ -457,7 +458,7 @@ export function characters(v: View): string {
   return `<div class="page char-page">
     <div class="head">
       <div>
-        <div class="mono muted small">${selected ? `${esc(selected.realm.toUpperCase())} · from the addon's save file` : "from the addon's save file"}</div>
+        <div class="mono muted small">${selected ? `${esc(realmLabel(selected.realm).toUpperCase())} · from the addon's save file` : "from the addon's save file"}</div>
         <h1 class="${selected ? "char-name" : ""}">${selected ? esc(selected.character) : "Characters"}</h1>
       </div>
       <div class="row"><span class="sub">Stored locally. Asking the assistant may send character details to your selected model provider.</span>${named.length && data.chat?.mode !== "plain search" ? askChip(`How is ${selected?.character ?? "my main"} doing: gold this week and progress?`, "Ask the assistant") : ""}</div>
@@ -579,12 +580,12 @@ export function market(s: AppState, v: View): string {
   const own = new Set((m?.own ?? []).map((r) => r.toLowerCase()));
   const known = m?.known ?? [];
   const checks = known.length
-    ? `<div class="checks">${known.map((r) => `<label class="check"><input type="checkbox" data-realm="${esc(r)}" ${followed.has(r.toLowerCase()) ? "checked" : ""} ${own.has(r.toLowerCase()) ? "disabled checked" : ""}> ${esc(r)}${own.has(r.toLowerCase()) ? ' <span class="muted small">(your scans)</span>' : ""}</label>`).join("")}</div>`
+    ? `<div class="checks">${known.map((r) => `<label class="check"><input type="checkbox" data-realm="${esc(r)}" ${followed.has(r.toLowerCase()) ? "checked" : ""} ${own.has(r.toLowerCase()) ? "disabled checked" : ""}> <span title="${esc(r)}">${esc(realmLabel(r))}</span>${own.has(r.toLowerCase()) ? ' <span class="muted small">(your scans)</span>' : ""}</label>`).join("")}</div>`
     : `<p class="muted">${m?.error ? esc(m.error) : m ? "The site has no public values yet. A realm appears once three reporters scanned it." : "Loading…"}</p>`;
   const extra = [...followed].filter((r) => !known.some((k) => k.toLowerCase() === r));
   const last = m?.last ?? [];
   const stale = (at: string | null) => !at || Date.now() - new Date(at).getTime() > 24 * 3600 * 1000;
-  const scans = (m?.scans ?? []).map((sc) => `<tr><td>${esc(sc.realm)}</td><td>${sc.at ? ago(sc.at) : "unknown"}</td><td class="${stale(sc.at) ? "warn" : "ok"}">${stale(sc.at) ? "scan again next time you are at the auction house" : "fresh"}</td></tr>`).join("");
+  const scans = (m?.scans ?? []).map((sc) => `<tr><td title="${esc(sc.realm)}">${esc(realmLabel(sc.realm))}</td><td>${sc.at ? ago(sc.at) : "unknown"}</td><td class="${stale(sc.at) ? "warn" : "ok"}">${stale(sc.at) ? "scan again next time you are at the auction house" : "fresh"}</td></tr>`).join("");
   // The panel above already shows the no-folder, no-file and paused causes; this one only adds what is its own.
   const w = emptyCause("market", s, { written: false });
   const marketWritten = w.action?.run === "prices" || w.cause === "Market prices are off"
@@ -612,8 +613,8 @@ export function market(s: AppState, v: View): string {
     </section>
     <section class="panel"><div class="row between"><h2>Price file for the add-on</h2><span class="muted small">${j.state === "ok" && j.at && last.length ? `Last successful refresh ${when(j.at)}` : ""}</span></div>
       ${j.state === "error" ? `<p class="error">${esc(j.message)}</p>` : ""}
-      ${last.length ? `<div class="tablewrap"><table><thead><tr><th>Realm</th><th>House</th><th class="num">Items</th><th>Data as of</th><th>Why</th></tr></thead><tbody>${last.map((r) => `<tr><td>${esc(r.realm)}</td><td>${esc(r.house)}</td><td class="num">${r.items}</td><td>${r.dataAsOf ? when(r.dataAsOf) : "–"}</td><td class="muted">${r.source === "scan" ? "your scans" : "followed"}</td></tr>`).join("")}</tbody></table></div>`
-        : m?.inGame?.length ? `<div class="tablewrap"><table><thead><tr><th>Realm</th><th>House</th><th class="num">Items</th><th>Data as of</th></tr></thead><tbody>${m.inGame.map((r) => `<tr><td>${esc(r.realm)}</td><td>${houseCell(r.house)}</td><td class="num">${r.items}</td><td>${r.dataAsOf ? when(r.dataAsOf) : "–"}</td></tr>`).join("")}</tbody></table></div><p class="muted small">Price file on disk. No refresh for this installation in this session.</p>`
+      ${last.length ? `<div class="tablewrap"><table><thead><tr><th>Realm</th><th>House</th><th class="num">Items</th><th>Data as of</th><th>Why</th></tr></thead><tbody>${last.map((r) => `<tr><td title="${esc(r.realm)}">${esc(realmLabel(r.realm))}</td><td>${esc(r.house)}</td><td class="num">${r.items}</td><td>${r.dataAsOf ? when(r.dataAsOf) : "–"}</td><td class="muted">${r.source === "scan" ? "your scans" : "followed"}</td></tr>`).join("")}</tbody></table></div>`
+        : m?.inGame?.length ? `<div class="tablewrap"><table><thead><tr><th>Realm</th><th>House</th><th class="num">Items</th><th>Data as of</th></tr></thead><tbody>${m.inGame.map((r) => `<tr><td title="${esc(r.realm)}">${esc(realmLabel(r.realm))}</td><td>${houseCell(r.house)}</td><td class="num">${r.items}</td><td>${r.dataAsOf ? when(r.dataAsOf) : "–"}</td></tr>`).join("")}</tbody></table></div><p class="muted small">Price file on disk. No refresh for this installation in this session.</p>`
         : emptyState(marketWritten, icon("market"))}
       <p class="muted small"><strong>Verify in WoW.</strong> After a refresh, run <code>/reload</code>, then try <code>/everloot price 2589</code> for Linen Cloth or use an item quoted for your realm and house. Compare the house and observation day in the Everloot market result with the lookup above.</p>
     </section>
@@ -623,13 +624,13 @@ export function market(s: AppState, v: View): string {
 /** The Market page's offer to follow the player's character realms. Nothing is fetched for them before Follow. */
 function realmSuggestion(m: MarketInfo | undefined): string {
   if (!m?.suggested.length) return "";
-  return `<p class="callout fg2">${icon("market")}<span>Follow your characters' realms: <b>${esc(m.suggested.join(", "))}</b>. Their community prices then go into your tooltips like any realm you follow; nothing is asked of everloot.app for them until you press Follow. <button type="button" class="btn btn-primary" data-suggestion="follow">Follow</button> <button type="button" class="link" data-suggestion="dismiss">No thanks</button></span></p>`;
+  return `<p class="callout fg2">${icon("market")}<span>Follow your characters' realms: <b>${esc(m.suggested.map(realmLabel).join(", "))}</b>. Their community prices then go into your tooltips like any realm you follow; nothing is asked of everloot.app for them until you press Follow. <button type="button" class="btn btn-primary" data-suggestion="follow">Follow</button> <button type="button" class="link" data-suggestion="dismiss">No thanks</button></span></p>`;
 }
 
 /** The Overview's short version, only while the game has no prices at all. */
 function suggestionLine(m: MarketInfo | undefined): string {
   if (!m?.suggested.length || m.last.length || m.inGame?.length) return "";
-  return ` · no prices yet; follow your characters' realms (${esc(m.suggested.join(", "))}) <button type="button" class="link" data-suggestion="follow">Follow</button>`;
+  return ` · no prices yet; follow your characters' realms (${esc(m.suggested.map(realmLabel).join(", "))}) <button type="button" class="link" data-suggestion="follow">Follow</button>`;
 }
 
 /** A price's auction house; an older file's realm-only block says its values may mix both factions. */
@@ -644,7 +645,7 @@ function priceResult(s: AppState, priceLookup: PriceLookup | null): string {
   if (!p.rows.length) return `<p class="muted">${esc(p.note ?? "Nothing found.")}</p>`;
   const site = (realm: string) => websiteUrl(s.settings.endpoint, `/tools/auctions?realm=${encodeURIComponent(realm)}&item=${p.itemId}`);
   return `<div class="tablewrap"><table><thead><tr><th>Realm</th><th>House</th><th class="num">Market</th><th class="num">Min</th><th class="num">Historical</th><th class="num">Up</th><th class="num">Reporters</th><th>Day</th><th></th></tr></thead><tbody>${p.rows.map((r) =>
-    `<tr><td>${esc(r.realm)}</td><td>${houseCell(r.house)}</td><td class="num">${r.market === null ? '<span class="muted">unrecorded</span>' : gold(r.market)}</td><td class="num">${gold(r.min)}</td><td class="num">${gold(r.historical)}</td><td class="num">${r.quantity}</td><td class="num">${r.reporters}</td><td>${esc(r.day)}</td><td>${ext(site(r.realm), "history ↗")}</td></tr>`).join("")}</tbody></table></div>
+    `<tr><td title="${esc(r.realm)}">${esc(realmLabel(r.realm))}</td><td>${houseCell(r.house)}</td><td class="num">${r.market === null ? '<span class="muted">unrecorded</span>' : gold(r.market)}</td><td class="num">${gold(r.min)}</td><td class="num">${gold(r.historical)}</td><td class="num">${r.quantity}</td><td class="num">${r.reporters}</td><td>${esc(r.day)}</td><td>${ext(site(r.realm), "history ↗")}</td></tr>`).join("")}</tbody></table></div>
     <p class="muted small">Item ${p.itemId}. Market weighs the last 14 public days, historical is the 60-day median, min is the lowest buyout per unit. Each auction house is its own market; the game shows the one your character uses.</p>`;
 }
 

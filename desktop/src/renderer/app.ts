@@ -6,6 +6,7 @@ import { answerSuggestion, copyLabel, esc, msg, savedNote } from "./format";
 import type { AppState, CharacterRow, ChatProgress, EverlootApi, PriceLookup, GameFolderCandidate, Job } from "../shared/types";
 import { removalNotice, type ModelChoice, type ProviderKind } from "../shared/providers";
 import { inkOn } from "../../../web/src/lib/chat/catalogue";
+import { realmLabel } from "../shared/realm-label";
 import { WEBSITE_LINKS, websiteUrl } from "../shared/website";
 import { statePill, watchPill } from "./parts";
 import { addon, ask, assistantSetup, changes, characters, chat, drawerHistory, drawerOverview, drawerShare, drawn, icon, liveAnswer, log, market, modelMenu, overview, restartDialog, settings, updateButton, updatePopover, updateReady, upload, welcome, wipeDialog, type PageData, type ProviderDraft, type SetupAddon, type View, type Wipe } from "./pages";
@@ -229,7 +230,7 @@ function openDrawer(c: CharacterRow, opener: HTMLElement | null, tab = "overview
   drawerChar = c; drawerOpener = opener;
   main.querySelector<HTMLElement>(".char-page")?.setAttribute("inert", "");
   const realm = main.querySelector<HTMLElement>("#dwRealm"), title = main.querySelector<HTMLElement>("#dwTitle");
-  if (realm) realm.textContent = c.realm.toUpperCase();
+  if (realm) { realm.textContent = realmLabel(c.realm).toUpperCase(); realm.title = c.realm; }
   if (title) title.textContent = c.character;
   renderDrawerTab(tab);
   layer.hidden = false;

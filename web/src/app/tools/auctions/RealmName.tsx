@@ -1,20 +1,13 @@
-import { RULESET_LABEL, realmParts, type RulesetSlug } from "@/lib/realms";
+import { RULESET_LABEL, realmLabel, realmParts, type RulesetSlug } from "@/lib/realms";
 
 /** The class for each ruleset's name colour, spelled out so Tailwind keeps them. */
 const RULESET_TEXT: Record<RulesetSlug, string> = {
   normal: "text-realm-normal", pvp: "text-realm-pvp", rp: "text-realm-rp", "rp-pvp": "text-realm-rp-pvp", hardcore: "text-realm-hardcore",
 };
 
-/** A recorded CAMWOW name without its ruleset ("CAMWOW US1 Realm 4") as it is shown ("US1 · Realm 4"); other names as they are. */
-function shortBase(base: string): string {
-  const compact = /^CAMWOW ([A-Z]{2}\d+) Realm (\d+)$/i.exec(base);
-  return compact ? `${compact[1]} · Realm ${compact[2]}` : base;
-}
-
-/** A realm's name as sentences and hover titles show it: "CAMWOW US1 Realm 4 PvP" is "US1 · Realm 4 PvP". Display only. */
+/** A realm's name as sentences and hover titles show it (lib/realms realmLabel): "CAMWOW US1 Realm 4 PvP" is "Realm 4 PvP". Display only. */
 export function realmDisplayName(name: string): string {
-  const { base, ruleset } = realmParts(name);
-  return ruleset ? `${shortBase(base)} ${RULESET_LABEL[ruleset]}` : name;
+  return realmLabel(name);
 }
 
 /**
@@ -22,12 +15,14 @@ export function realmDisplayName(name: string): string {
  * The ruleset keeps its own colour. Other names remain intact.
  */
 export function RealmName({ name }: { name: string }) {
-  const { base, ruleset } = realmParts(name);
-  if (!ruleset) return <>{name}</>;
+  const label = realmLabel(name);
+  const { ruleset } = realmParts(name);
+  const word = ruleset ? RULESET_LABEL[ruleset] : null;
+  if (!word || !label.endsWith(` ${word}`)) return <>{label}</>;
   return (
-    <span title={realmDisplayName(name)}>
-      {shortBase(base)}{" "}
-      <span data-ruleset={ruleset} className={`font-medium ${RULESET_TEXT[ruleset]}`}>{RULESET_LABEL[ruleset]}</span>
+    <span title={label}>
+      {label.slice(0, -word.length)}
+      <span data-ruleset={ruleset} className={`font-medium ${RULESET_TEXT[ruleset!]}`}>{word}</span>
     </span>
   );
 }

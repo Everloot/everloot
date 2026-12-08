@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { FullPriceRow } from "@kb/market";
 import GameIcon from "@/components/game/GameIcon";
 import { realmSlugOf } from "@/lib/crafting-profit";
+import { realmLabel } from "@/lib/realms";
 import { STACKED_SELECT_CLASS } from "./controls";
 
 const PER_REQUEST = 100;
@@ -185,7 +186,7 @@ export function GuideMarketControls({ state, factionIcons }: {
       </p>}
       {markets && matchedRealm && !state.house && <p className="text-meta text-fg-2">Choose a faction to use auction prices.</p>}
       {market && <p role="status" className="text-meta text-fg-2">
-        {market.quotes.size ? `${market.realm} · ${market.house} · Everloot listing estimates` : "No public prices for these items on this house."}
+        {market.quotes.size ? `${realmLabel(market.realm)} · ${market.house} · Everloot listing estimates` : "No public prices for these items on this house."}
         {market.missingBatches > 0 && <> Some prices could not load. <button className="underline underline-offset-4" type="button" onClick={load}>Retry prices</button></>}
       </p>}
     </div>

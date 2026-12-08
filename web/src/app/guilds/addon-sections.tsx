@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import { DataTable, SectionHeading, type Column } from "@/components/ui";
 import type { GuildMember, GuildPageData } from "@/lib/guilds";
+import { realmLabel } from "@/lib/realms";
 import { className, classText } from "@/app/players/player-view";
 import { link, number } from "./parts";
 
@@ -40,7 +41,7 @@ export default function AddonSections({ addon }: { addon: GuildPageData }) {
   const officerRoster = (board?.roster.length ?? 0) > 0;
   return (
     <section data-addon-sections aria-labelledby="addon" className="space-y-4">
-      <SectionHeading id="addon" note={`From Everloot addon uploads on ${page.summary.realm}, not from Blizzard.`}>From the Everloot addon</SectionHeading>
+      <SectionHeading id="addon" note={`From Everloot addon uploads on ${realmLabel(page.summary.realm)}, not from Blizzard.`}>From the Everloot addon</SectionHeading>
       <p data-addon-kills className="text-sm text-fg-2">{reportedKillsLine(page.activity.length)}</p>
 
       <div className="space-y-2">

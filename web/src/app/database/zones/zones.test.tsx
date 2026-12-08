@@ -417,12 +417,46 @@ test("the header says whose territory the game files make the zone, and the crea
   const header = (await html(ZonePage(props("1436-westfall")))).split("data-entity-header")[1]?.split("</header>")[0] ?? "";
   expect(header).toMatch(/text-faction-alliance[^>]*>Alliance territory</);
   // The guard's 55 is a townsperson's level, not the zone's.
-  // The range says how many NPCs it rests on (QA round 14).
-  expect(header).toMatch(/Creatures 11–14(?:<[^>]*>)*\s*\(from 2 NPCs with agreed levels\)/);
+  // The range says how many creatures it rests on (QA round 14) and, on hover, where it comes from.
+  expect(header).toMatch(/Levels 11–14(?:<[^>]*>)*\s*\(from 2 creatures seen\)/);
+  expect(header).toMatch(/data-zone-levels[^>]*title="The lowest and highest level of the creatures players saw here/);
+  expect(header).not.toContain("Creatures 11");
   store.loadCorpus.mockResolvedValue(corpus([]));
   const contested = (await html(ZonePage(props("1434-stranglethorn-vale")))).split("data-entity-header")[1]?.split("</header>")[0] ?? "";
   expect(contested).toContain(">Contested territory<");
-  expect(contested).not.toContain("Creatures");
+  expect(contested).toContain("Levels unknown yet");
+  // Storage down: no range and no "unknown yet" either.
+  store.loadCorpus.mockResolvedValue({ uploads: 0, records: [], unreachable: true });
+  const down = (await html(ZonePage(props("1436-westfall")))).split("data-entity-header")[1]?.split("</header>")[0] ?? "";
+  expect(down).not.toContain("Levels");
+});
+
+test("the zone list shows each zone's level range from the creatures players saw, a dash without one, and sorts by it", async () => {
+  store.loadCorpus.mockResolvedValue(corpus([
+    ...traits(100, "Guard Orin", 1436, 40, 50, { level: 55, reaction: "friendly" }),
+    ...traits(101, "Defias Thug", 1436, 41, 51, { level: 11, reaction: "hostile" }),
+    ...traits(102, "Young Fleshripper", 1436, 42, 52, { level: 14, reaction: "neutral" }),
+    ...traits(200, "Scorpid Worker", 1411, 42, 68, { level: 3, reaction: "hostile" }),
+  ]));
+  const page = await html(ZonesPage({}));
+  expect(page).toContain(">Levels<");
+  expect(page).toMatch(/data-zone-levels="true" title="Levels 11–14, from 2 creatures players saw here">11–14</);
+  expect(page).toMatch(/data-zone-levels="true" title="Levels 3, from 1 creature players saw here">3</);
+  // A zone nobody saw a creature in gets a dash, never "Levels unknown yet" in a cell; the note says where the range comes from.
+  expect(page).not.toContain("Levels unknown yet");
+  expect(page).toContain("Levels are the lowest and highest level of the creatures players saw in the zone; the game files give no range.");
+  // The phone line names the range beside the continent.
+  expect(page).toContain("Eastern Kingdoms · Levels 11–14");
+  // Sorted by level: Durotar (3) before Westfall (11–14), and a zone with no range after both.
+  const sorted = await html(ZonesPage({ searchParams: Promise.resolve({ sort: "levels" }) }));
+  expect(sorted.indexOf(">Durotar<")).toBeLessThan(sorted.indexOf(">Westfall<"));
+  expect(sorted.indexOf(">Westfall<")).toBeLessThan(sorted.indexOf(">Elwynn Forest<"));
+  expect(sorted).toContain('href="/database/zones?sort=-levels"');
+  // No creature seen anywhere: no column and no note.
+  store.loadCorpus.mockResolvedValue(corpus(three(100, "Guard Orin", 1436, 40, 50)));
+  const none = await html(ZonesPage({}));
+  expect(none).not.toContain(">Levels<");
+  expect(none).not.toContain("data-levels-note");
 });
 
 test("the quick facts link the zone's dungeons and flight masters from the game files, and count what players agreed on", async () => {
