@@ -7,6 +7,7 @@ import { GUILD_HOME, guildSearchHref } from "@/lib/armory-guilds";
 import { foundGuildPath, GUILD_FIND_PAGE, type FoundGuild, type GuildFind } from "@/lib/guild-merge";
 import { factionLabel, guildSegment, LADDER_LINE } from "@/lib/guilds";
 import type { GuildRealm } from "@/lib/player-store";
+import { realmLabel } from "@/lib/realms";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { link, number } from "../guilds/parts";
 
@@ -54,7 +55,7 @@ function Results({ search }: { search: GuildSearchView }) {
   if (search.refused) return <p role="status" className="text-sm text-fg-2">Type 2 to 24 letters of the guild&apos;s name.</p>;
   if (!find) return null;
   const subject = text.trim() ? `starting with “${text.trim()}”` : "";
-  const on = realm ? `on ${realm.realm}` : "";
+  const on = realm ? `on ${realmLabel(realm.realm)}` : "";
   const caption = ["Guilds", subject, on].filter(Boolean).join(" ");
   const pages = Math.ceil(find.total / GUILD_FIND_PAGE);
   const href = (page: number) => guildSearchHref({ guild: text, realm: realm ? guildSegment(realm.realm) : null, page });
@@ -87,9 +88,9 @@ export default function GuildSection({ search, realms, boards, laddersOpen }: { 
               <option value="">Every realm</option>
               {/* A realm the address named that the list does not show (an older realm address) stays selected. */}
               {search.realm && !realms.some((r) => guildSegment(r.realm) === guildSegment(search.realm!.realm)) && (
-                <option value={guildSegment(search.realm.realm)}>{search.realm.realm}</option>
+                <option value={guildSegment(search.realm.realm)}>{realmLabel(search.realm.realm)}</option>
               )}
-              {realms.map((r) => <option key={r.realm} value={guildSegment(r.realm)}>{`${r.realm} (${number(r.guilds)})`}</option>)}
+              {realms.map((r) => <option key={r.realm} value={guildSegment(r.realm)}>{`${realmLabel(r.realm)} (${number(r.guilds)})`}</option>)}
             </select>
           </div>
         )}

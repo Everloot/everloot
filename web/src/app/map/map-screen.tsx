@@ -15,7 +15,7 @@ import {
 } from "@/lib/map-view";
 import { CONTINENTS, continentCandidates, continentMapFromBounds, continentPinSet, continentTreasureCandidates, WORLD_MAP } from "@/lib/world-map";
 import { instanceHref, instanceRows, loadSightings } from "@/lib/instances";
-import { publicZones, zoneHref } from "@/lib/zones";
+import { publicZones, zoneHref, zoneLevelRanges } from "@/lib/zones";
 import WorldMapView from "./WorldMapView";
 import { LIST_LIMIT } from "@/components/map/MapList";
 import { continentArt, instanceThumbs, loadSiteAssets, poiIcons } from "@/lib/game-assets";
@@ -122,7 +122,9 @@ export async function renderMapScreen(query: MapQuery, pageContinent: number | n
 
   // The page carries what its List tab names (zones, entrances, flight masters, the first player points); the
   // flight paths and every point come from /api/map/pins once the map loads, so they are not inlined twice.
-  const full: MapItems = { zones: map.zones, ...all };
+  // Each zone's creature level range, for the hover readout and the zone in focus; none while the pins are unreachable.
+  const ranges = corpus.unreachable ? new Map() : zoneLevelRanges(facts);
+  const full: MapItems = { zones: map.zones.map((z) => { const r = ranges.get(z.mapId); return r ? { ...z, levels: { min: r.min, max: r.max } } : z; }), ...all };
   const url = parseMapUrl(query);
   const shownPins = visibleItems(full, { ...url.show, npc: true, vendor: true }, spoilers).pins;
   // The instance ids only open a card's instance page, so they come with the pins answer and not the page.

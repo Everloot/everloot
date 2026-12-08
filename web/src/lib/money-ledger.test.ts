@@ -24,9 +24,9 @@ test("the same name and realm from different installs keep separate ledger rows,
     expect(own.history.map((s) => s.install)).toEqual([row.install]);
   }
   // The name is a label: two rows that share it say which install each is; the install id itself is not kept.
-  expect(ledger.roster.map((r) => rosterLabel(r, ledger.roster))).toEqual(["Thrall (CAMWOW US1 Realm 4 PVP, install 2)", "Thrall (CAMWOW US1 Realm 4 PVP, install 1)"]);
+  expect(ledger.roster.map((r) => rosterLabel(r, ledger.roster))).toEqual(["Thrall (Realm 4 PvP, install 2)", "Thrall (Realm 4 PvP, install 1)"]);
   expect(JSON.stringify(ledger)).not.toContain("account-");
-  expect(rosterLabel(ledger.roster[0]!, [ledger.roster[0]!])).toBe("Thrall (CAMWOW US1 Realm 4 PVP)");
+  expect(rosterLabel(ledger.roster[0]!, [ledger.roster[0]!])).toBe("Thrall (Realm 4 PvP)");
 });
 const gold = (character: string, capturedAt: string, currentCopper: number, peakCopper = currentCopper) =>
   ({ kind: "gold_snapshot", installId: "i", capturedAt, character, realm: "Moon Guard", currentCopper, peakCopper });

@@ -13,6 +13,7 @@ import { publicCharacterArmory } from "@/lib/character-armory";
 import { loadSiteAssets } from "@/lib/game-assets";
 import { loadEquippedTips } from "@/lib/equipped-item-tips";
 import { characterPath, optOutPath, playerPagesOn, type Player } from "@/lib/player-pages";
+import { realmLabel } from "@/lib/realms";
 import { pageMetadata } from "@/lib/seo";
 import { withGearArt } from "@/lib/showcase-gear-art";
 import { className, classText, describePlayer, PLAYER_SIGHTING_LINE, PLAYER_STORAGE_UNAVAILABLE, raceName } from "@/app/players/player-view";
@@ -54,7 +55,7 @@ export async function generateMetadata(props: { params: Promise<Params> }): Prom
     return {
       ...pageMetadata({
         title: `${c.name}, ${s.line}`,
-        description: `${c.name} on ${c.realm}: ${s.line}, from the player's own Everloot addon upload.`,
+        description: `${c.name} on ${realmLabel(c.realm)}: ${s.line}, from the player's own Everloot addon upload.`,
         path: c.path,
         image: `${c.path}/card.png`,
         alt: `Share card for ${c.name}`,
@@ -64,7 +65,7 @@ export async function generateMetadata(props: { params: Promise<Params> }): Prom
   }
   if (found(seen)) {
     return {
-      ...pageMetadata({ title: `${seen.name}, ${describePlayer(seen)}`, description: `${seen.name} on ${seen.realm}: ${describePlayer(seen)}, as last seen by the Everloot addon.`, path: characterPath(seen.ruleset, seen.realm, seen.name) }),
+      ...pageMetadata({ title: `${seen.name}, ${describePlayer(seen)}`, description: `${seen.name} on ${realmLabel(seen.realm)}: ${describePlayer(seen)}, as last seen by the Everloot addon.`, path: characterPath(seen.ruleset, seen.realm, seen.name) }),
       robots: NOINDEX,
     };
   }
@@ -266,7 +267,7 @@ export default async function CharacterPage(props: { params: Promise<Params> }) 
         <article className="space-y-8">
           {showcase
             ? <ShowcaseHeader showcase={showcase} trail={trail(name, path)} />
-            : <PageHeader trail={trail(name, path)} title={<span className={classText(sighted!.class)}>{name}</span>} lede={`${describePlayer(sighted!)} · ${realm}`} />}
+            : <PageHeader trail={trail(name, path)} title={<span className={classText(sighted!.class)}>{name}</span>} lede={`${describePlayer(sighted!)} · ${realmLabel(realm)}`} />}
           {progress && <DungeonProgressSummary progress={progress.summary} href={`${armoryCharacterPath(progress.region, progress.slug)}#progress`} />}
           {showcase ? <OwnerPart showcase={showcase} /> : owner === "unavailable" && <Unavailable text={UNAVAILABLE} />}
           {armory && <ArmoryPart armory={armory} tips={tips} />}

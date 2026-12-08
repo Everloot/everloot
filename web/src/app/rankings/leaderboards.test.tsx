@@ -215,8 +215,8 @@ test("a realm address the dropdown does not list still filters the guild search,
   realmList.pages = { "camwow-us1-realm-7": { realm: "CAMWOW US1 Realm 7", guilds: Array.from({ length: 51 }, (_, i) => guild(i)), capped: false, dataAsOf: null } };
   // /guilds/camwow-us1-realm-7?page=2 redirects here: the realm is found though the list does not show it.
   const first = section(await hub({ realm: "camwow-us1-realm-7" }), "guilds");
-  expect(first).toContain("51 guilds on CAMWOW US1 Realm 7, page 1 of 2.");
-  expect(first).toMatch(/<option value="camwow-us1-realm-7"[^>]*>CAMWOW US1 Realm 7<\/option>/);
+  expect(first).toContain("51 guilds on Realm 7, page 1 of 2.");
+  expect(first).toMatch(/<option value="camwow-us1-realm-7"[^>]*>Realm 7<\/option>/);
   expect(first).toContain('href="/rankings?realm=camwow-us1-realm-7&amp;page=2#guilds"');
   const second = section(await hub({ realm: "camwow-us1-realm-7", page: "2" }), "guilds");
   expect(second).toContain("Guild 50");

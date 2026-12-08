@@ -10,6 +10,7 @@ import {
   DEFAULT_SHARE, SHARE_LIMITS, evaluateCraft, planSale, quotesFromPriceRows, realmSlugOf, resolveCraftPlan, routeBlock, saleFloor, shareEntries, shareSearch, staleQuote, unitQuote, utcToday,
   type CatalogRecipe, type CraftShareState, type Destination, type Strategy,
 } from "@/lib/crafting-profit";
+import { realmLabel } from "@/lib/realms";
 import { SELECT_CLASS } from "./controls";
 import ProfessionItemLink from "./item-link";
 import { auctionActivityHref } from "@/lib/auction-activity-link";
@@ -193,7 +194,7 @@ export default function RecipeShopping({
     { quote: (id) => unitQuote(quotes.get(id)) }, new Map(catalog.map((r) => [r.recipeId, toCatalog(r)])), make, ownedMap, { strategy },
   );
   const batch = plan && loaded ? planSale(estimate, crafts!, plan.cost) : null;
-  const marketText = realm && house ? `${realm}, ${house} auction house` : null;
+  const marketText = realm && house ? `${realmLabel(realm)}, ${house} auction house` : null;
   const stale = (id: number) => staleQuote(quotes.get(id)?.market ?? null, today);
   const output = recipe.output;
   const floor = loaded && marketText && destination === "ah" && output && output.minimum !== null
@@ -302,7 +303,7 @@ export default function RecipeShopping({
         {cooldown && <p className="text-meta text-fg-2">The game files record a {cooldown} cooldown for this recipe, so a character may manage fewer crafts than asked; not checked against any character. The materials below are for every craft asked.</p>}
         {!houses ? <div className="flex flex-wrap items-center gap-3">
           {marketText && <span className="text-cell">{marketText}</span>}
-          {realm && !house && <span className="text-cell">{realm}: pick an auction house</span>}
+          {realm && !house && <span className="text-cell">{realmLabel(realm)}: pick an auction house</span>}
           <button type="button" className="btn" disabled={discovering} onClick={() => void loadMarkets()}>
             {discovering ? "Loading auction houses…" : realm ? "Change realm or house" : "Load auction prices"}
           </button>
@@ -310,7 +311,7 @@ export default function RecipeShopping({
           <label className="flex min-w-0 flex-wrap items-center gap-y-1 text-cell">Realm
             <select aria-label="Realm" className={SELECT_CLASS} value={realm} onChange={e => { setRealm(e.target.value); setHouse(""); setResult(undefined); edit({ realm: e.target.value ? realmSlugOf(e.target.value) : null, house: null }); }}>
               <option value="">Select realm</option>
-              {Object.keys(houses).sort().map(name => <option key={name}>{name}</option>)}
+              {Object.keys(houses).sort().map(name => <option key={name} value={name}>{realmLabel(name)}</option>)}
             </select>
           </label>
           {realm && <label className="text-cell">Auction house
@@ -414,7 +415,7 @@ export default function RecipeShopping({
           {strategy === "buy" && make.size > 0 && <p className="text-meta text-muted">Buy all ignores make choices; pick Cheapest allowed to compare them.</p>}
         </div>}
 
-        {rankHref && <p className="text-cell"><a href={rankHref} className="underline decoration-edge underline-offset-4 hover:decoration-fg">Rank every {recipe.profession} recipe for {realm}, {house}</a></p>}
+        {rankHref && <p className="text-cell"><a href={rankHref} className="underline decoration-edge underline-offset-4 hover:decoration-fg">Rank every {recipe.profession} recipe for {realmLabel(realm)}, {house}</a></p>}
         {valid && <div className="flex flex-wrap items-center gap-2">
           <CopyButton text={copy} label="Copy recipe shopping list" />
           {!tooBig ? <CopyButton text={link} label="Copy link" /> : <p role="status">This plan is too large to share as a link.</p>}

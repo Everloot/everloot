@@ -130,6 +130,18 @@ test("hover outside a zone uses the game's continent bounds", async () => {
   await act(async () => leaflet.props.onHover({ x: -500, y: -500 }));
   expect($("[data-coordinates]").textContent).toBe("Kalimdor 12.5, 12.5");
 });
+test("the hover readout and the zone in focus name the creature level range players saw, with the source on hover", async () => {
+  const zones = [{ ...items.zones[0]!, levels: { min: 1, max: 10 } }, items.zones[1]!];
+  await mount({ items: { ...seedItems, zones }, zoneId: 1411 });
+  await act(async () => leaflet.props.onHover({ x: 250, y: 400 }));
+  expect($("[data-coordinates]").textContent).toBe("Durotar 25, 40 · Levels 1–10");
+  const focus = $("[data-map-zone-levels]");
+  expect(focus.textContent).toBe("Levels 1–10");
+  expect(focus.getAttribute("title")).toContain("creatures players saw here");
+  // A zone with no range: coordinates only, and no levels line.
+  await act(async () => leaflet.props.onHover({ x: 1500, y: 400 }));
+  expect($("[data-coordinates]").textContent).toBe("The Barrens 50, 20");
+});
 test("pointer coordinates update without rendering the surrounding map view", async () => {
   await mount();
   const before = leaflet.props;
