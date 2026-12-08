@@ -29,6 +29,62 @@ test("nothing under the cached Armory page trees reads cookies() or headers()", 
   }
 });
 
+/** Reads the request: next/headers, or a cookies()/headers() call. */
+const READS_REQUEST = /\b(?:cookies|headers)\(\s*\)|from\s+["']next\/headers["']/;
+const SRC = join(__dirname, "..", "..");
+
+/** Resolves an import specifier from `from` to a source file under src/, or null for a package. */
+function resolveImport(from: string, spec: string): string | null {
+  const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : spec.startsWith(".") ? join(from, "..", spec) : null;
+  if (!base) return null;
+  for (const candidate of [base, ...[".ts", ".tsx", ".js", ".mjs"].flatMap((ext) => [base + ext, join(base, `index${ext}`)])]) {
+    try { if (statSync(candidate).isFile()) return candidate; } catch { /* next */ }
+  }
+  return null;
+}
+
+/** Every source file under src/ a page reaches through its static and dynamic imports. */
+function reachable(entry: string): Set<string> {
+  const seen = new Set<string>();
+  const queue = [entry];
+  while (queue.length) {
+    const file = queue.pop()!;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    // Comments are dropped first so a comment naming headers() or an import neither counts nor is followed.
+    const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    for (const m of text.matchAll(/(?:from\s+|import\s*\(\s*|^\s*import\s+)["']([^"']+)["']/gm)) {
+      const next = resolveImport(file, m[1]!);
+      if (next) queue.push(next);
+    }
+  }
+  return seen;
+}
+
+const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+const named = (files: Set<string>, re: RegExp) => [...files].filter((f) => re.test(code(f))).map((f) => relative(SRC, f).replaceAll("\\", "/")).sort();
+/** lib/supabase/server.ts's exports that read the request (its session cookie or headers); authQuery reads neither. */
+const SESSION_CALLS = /\b(?:getUser|requireAuth|createSession|revokeSession)\s*\(/;
+
+// #1832 AC-4, followed through imports: the character page is shared by every visitor with its credentials dropped,
+// so nothing it reaches may read the request. The one request reader both pages reach is lib/supabase/server.ts; the
+// character page uses only its authQuery (a service read), and the guild page also calls getUser in
+// components/guild-profile.tsx (the claim/edit link), which is why a guild request carrying a session keeps it and is
+// never shared. A new reader or a new session call fails here and needs that decision made again.
+test("the cached Armory pages reach no request reader but the session module, and call it only where decided", () => {
+  const character = reachable(join(__dirname, "[region]", "[slug]", "page.tsx"));
+  const guild = reachable(join(__dirname, "[region]", "guilds", "[slug]", "page.tsx"));
+  expect(character.size).toBeGreaterThan(20);
+  for (const files of [character, guild]) expect(named(files, READS_REQUEST)).toEqual(["lib/supabase/server.ts"]);
+  const callers = (files: Set<string>) => named(files, SESSION_CALLS).filter((f) => f !== "lib/supabase/server.ts");
+  // lib/character-links-store.ts also holds the link routes' session helpers; the character page reaches it only for
+  // publicCharacter (a public read), through app/armory/addon-profile.ts, and that import is held to that one name.
+  expect(callers(character)).toEqual(["lib/character-links-store.ts"]);
+  expect(code(join(__dirname, "addon-profile.ts")).match(/import\s*\{([^}]*)\}\s*from\s*["']@\/lib\/character-links-store["']/)?.[1]?.trim()).toBe("publicCharacter");
+  expect(callers(guild)).toEqual(expect.arrayContaining(["components/guild-profile.tsx"]));
+  expect(callers(guild).filter((f) => f !== "components/guild-profile.tsx" && f !== "lib/character-links-store.ts")).toEqual([]);
+});
+
 // #1832 AC-5: the ad-free list is unchanged; only the edge cache makes an exception for two page shapes.
 test("/armory stays an ad-free path", () => {
   expect(AD_FREE_PATHS).toContain("/armory");
