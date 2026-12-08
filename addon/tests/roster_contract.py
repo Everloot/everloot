@@ -111,6 +111,20 @@ r = R.Rows()[1]
 assert(r.level == 44, 'logout still writes the row')
 assert(#r.professions == 2 and r.professions[1].rank == 100, 'an empty book at logout keeps the stored professions')
 GetProfessions = readsAtLogout
+-- The purse reads 0 at logout and in the first moments after login, as the profession book reads empty: a zero
+-- that is not a money event keeps the stored balance, so the Home page and the Gold page keep every character's gold.
+local kept = r.copper
+assert(kept > 0, 'the row holds a balance before the logout read')
+money = 0
+event('PLAYER_LOGOUT'); r = R.Rows()[1]
+assert(r.copper == kept, 'a zero purse at logout keeps the stored gold: ' .. tostring(r.copper))
+event('PLAYER_ENTERING_WORLD'); r = R.Rows()[1]
+assert(r.copper == kept, 'a zero purse right after login keeps the stored gold: ' .. tostring(r.copper))
+event('PLAYER_MONEY'); r = R.Rows()[1]
+assert(r.copper == 0, 'a money event to zero is the truth: ' .. tostring(r.copper))
+money = kept
+event('PLAYER_MONEY'); r = R.Rows()[1]
+assert(r.copper == kept)
 
 -- Rows sort by realm, then name; Forget removes one.
 EverlootDB.roster['aaaaaaaa'] = { name = 'Zed', realm = 'Alpha', class = 'MAGE', level = 10 }
