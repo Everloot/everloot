@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: a character seen while Forever leaves the realm name blank keeps its realm: the server id in the player GUID is the identity, the name is remembered per server from a login that had it, gold snapshots and money events keep flowing on it, and the Gold page groups characters by server. Realm names read short wherever the player sees them ("Realm 4 PvP" for "CAMWOW US1 Realm 4 PvP"): the Gold page headers, the Home sidebar, the tooltip header and the auction tab; /everloot status gains a realm line.
 - Addon: the cooldown tracker lists Dedicated Study, the Legacy perk that raises your lowest tradeskill once a day (23 hours in the client files), for each character who has it, with its countdown and Ready beside the recipe cooldowns.
 - Addon: Search auction house in the profession window's recipe panel: with the auction house open, one press searches the crafted item and every reagent for the chosen craft count, one at a time as the house allows, and the Everloot tab opens on a results page with each item's lowest ask, its total for the count, how many are listed and a Buy button, then what the materials cost, what the craft sells for and the profit after the house's cut, or why there is no profit to show.
 - Site: the addon download page links to the in-game screenshot gallery and identifies the official CurseForge listing in its structured data and AI reference files.
@@ -420,7 +421,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
-- Addon: a character seen while Forever leaves the realm name blank keeps its realm: the server id in the player GUID is the identity, the name is remembered per server from a login that had it, gold snapshots and money events keep flowing on it, and the Gold page groups characters by server. Realm names read short wherever the player sees them ("Realm 4 PvP" for "CAMWOW US1 Realm 4 PvP"): the Gold page headers, the Home sidebar, the tooltip header and the auction tab; /everloot status gains a realm line.
+- Addon: the disenchant line and the bag review compare against the vendor when the hovered copy is bound or the house has no price for the item, and the headline names the buyer ("vs vendor" or "vs auction"); before, an unbound item the house never listed got no verdict.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.
 - Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.
