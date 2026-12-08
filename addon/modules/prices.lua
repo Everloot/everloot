@@ -672,12 +672,46 @@ local SETTERS = { SetBagItem = "GetBagItem", SetInventoryItem = "GetInventoryIte
   SetBuybackItem = "GetBuybackItem", SetGuildBankItem = "GetGuildBankItem", SetInboxItem = "GetInboxItem",
   SetTradePlayerItem = "GetTradePlayerItem", SetTradeTargetItem = "GetTradeTargetItem", SetLootItem = "GetLootItem" }
 
+--- Whether the copy a tooltip is for is bound to the player, read the same two ways as the count: a bag slot from the
+--- container's own flag, a worn item always (equipping binds it; bank slots are not worn and are left unknown).
+--- Elsewhere the client cannot say and nil is returned, which the disenchant line treats as not bound.
+local BOUND_OF = {
+  GetBagItem = function(bag, slot)
+    if type(C_Container) == "table" and C_Container.GetContainerItemInfo then
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      local bound = type(info) == "table" and E.Readable(info.isBound)
+      if type(bound) == "boolean" then return bound end
+    end
+  end,
+  GetInventoryItem = function(unit, slot)
+    if unit == "player" and type(slot) == "number" and slot >= 1 and slot <= 19 then return true end
+  end,
+}
+
 local function countFrom(getter, args)
   local read = COUNT_OF[getter]
   if not read or type(args) ~= "table" then return nil end
   local ok, n = pcall(read, unpack(args))
   n = ok and E.Readable(n)
   if type(n) == "number" and n >= 1 and n % 1 == 0 then return n end
+end
+
+local function boundFrom(getter, args)
+  local read = BOUND_OF[getter]
+  if not read or type(args) ~= "table" then return nil end
+  local ok, bound = pcall(read, unpack(args))
+  if ok and type(bound) == "boolean" then return bound end
+end
+
+-- The bound state behind a tooltip, read as the count is: from the game's processing info while it builds, else
+-- from what the setter hook stored for this same item.
+local function boundState(tooltip, itemId)
+  local info = tooltip.processingInfo
+  if type(info) == "table" and type(info.getterName) == "string" then
+    local bound = boundFrom(info.getterName, info.getterArgs)
+    if bound ~= nil then return bound end
+  end
+  if tooltip.everlootCountFor == itemId then return tooltip.everlootBound end
 end
 
 local function stackCount(tooltip, itemId)
@@ -764,12 +798,12 @@ local function hookCounts(tooltip)
     if type(tooltip[setter]) == "function" then
       hooksecurefunc(tooltip, setter, function(self, ...)
         local args = { ... }
-        local count = countFrom(getter, args)
+        local count, bound = countFrom(getter, args), boundFrom(getter, args)
         -- The item from the tooltip's link, else the one the block was drawn for inside this same setter call (a
         -- client whose tooltip names no link).
         local drawn = self.everlootDrawn
         local id = itemOf(self) or (type(drawn) == "table" and drawn.id) or nil
-        self.everlootCount, self.everlootCountFor = count, id or false
+        self.everlootCount, self.everlootCountFor, self.everlootBound = count, id or false, bound
         self.everlootSetter = { setter, args }
         -- The block was drawn before this count was known (a first hover, or the last stack's count): with Shift
         -- down it is rebuilt once with the right count; otherwise the drawn record just learns it, so a later Shift
@@ -777,12 +811,15 @@ local function hookCounts(tooltip)
         if count and id and drawn and drawn.id == id and not drawn.fromInfo and drawn.count ~= count then
           if IsShiftKeyDown and IsShiftKeyDown() then rerun(self) else drawn.count = count end
         end
+        -- A bound copy drawn as if it could be sold at the house (a client whose tooltip carries no processing
+        -- info): rebuilt once, throttled, so its disenchant line compares against the vendor.
+        if bound == true and id and drawn and drawn.id == id and drawn.bound ~= true then rerun(self, true) end
       end)
     end
   end
   if type(tooltip.HookScript) == "function" then
     tooltip:HookScript("OnHide", function(self)
-      self.everlootCount, self.everlootCountFor, self.everlootDrawn, self.everlootSetter = nil, nil, nil, nil
+      self.everlootCount, self.everlootCountFor, self.everlootDrawn, self.everlootSetter, self.everlootBound = nil, nil, nil, nil, nil
     end)
   end
 end
@@ -849,14 +886,14 @@ end
 local BUILD_KEEP_MS = 1500
 local buildLines
 local SWITCHES = { "tooltipMarket", "tooltipHistory", "tooltipSources", "tooltipPaidNow", "tooltipVendor", "tooltipDisenchant", "tooltipLikelySales" }
-local function buildKey(realm, itemId, mode, atMerchant, shift, count)
+local function buildKey(realm, itemId, mode, atMerchant, shift, count, bound)
   local bits = {}
   for i, name in ipairs(SWITCHES) do bits[i] = E.TooltipShows(name) and "1" or "0" end
   local own = E.ownScanCache
   local seen = E.AuctionSeen and E.AuctionSeen.revision
   local entry = communityFor(realm)
   return table.concat({ tostring(realm), tostring(E:MarketHouse()), tostring(itemId), mode, atMerchant and "m" or "-",
-    shift and "s" or "-", tostring(count or 0), tostring(entry.status), tostring(entry.full), tostring(own and own.scanId),
+    shift and "s" or "-", bound and "b" or "-", tostring(count or 0), tostring(entry.status), tostring(entry.full), tostring(own and own.scanId),
     tostring(seen), table.concat(bits) }, "|")
 end
 
@@ -868,10 +905,11 @@ local function addLines(tooltip, itemId)
   if compactAH then mode = "compact" end
   local realm = E.CurrentAuctionMarket()
   local count, fromInfo = stackCount(tooltip, itemId)
-  tooltip.everlootDrawn = { id = itemId, count = count or 0, fromInfo = fromInfo == true, shift = shift }
+  local bound = boundState(tooltip, itemId)
+  tooltip.everlootDrawn = { id = itemId, count = count or 0, fromInfo = fromInfo == true, shift = shift, bound = bound }
   local stacked = count and count > 1
   local now = clock()
-  local key = now and buildKey(realm, itemId, mode, (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) and true or false, shift, count)
+  local key = now and buildKey(realm, itemId, mode, (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) and true or false, shift, count, bound)
   local lines, amounts
   -- Reused only on a later tick than its last use: the same instant means the same frame's work, or a clock that
   -- does not move, and then the block is built in full.
@@ -879,7 +917,7 @@ local function addLines(tooltip, itemId)
     lines, amounts = built.lines, built.amounts
     built.usedAt = now
   else
-    lines, amounts = buildLines(tooltip, itemId, realm, mode, compactAH, shift, count, stacked)
+    lines, amounts = buildLines(tooltip, itemId, realm, mode, compactAH, shift, count, stacked, bound)
     if key then built.key, built.at, built.usedAt, built.lines, built.amounts = key, now, now, lines, amounts end
   end
   if #lines == 0 then return end
@@ -904,7 +942,7 @@ local function addLines(tooltip, itemId)
 end
 
 -- Builds the block's lines once: the price lines are read one time and shared by every part that needs them.
-buildLines = function(tooltip, itemId, realm, mode, compactAH, shift, count, stacked)
+buildLines = function(tooltip, itemId, realm, mode, compactAH, shift, count, stacked, bound)
   -- Without the file the tooltip stays quiet, so the first item tooltip says once per install, in chat, where
   -- community prices come from. A line in every tooltip would repeat it forever to players who never install the app.
   local market, history, sources = E.TooltipShows("tooltipMarket"), E.TooltipShows("tooltipHistory"), E.TooltipShows("tooltipSources")
@@ -986,7 +1024,7 @@ buildLines = function(tooltip, itemId, realm, mode, compactAH, shift, count, sta
     lines[#lines + 1] = paidVsNowLine(itemId, fullLines())
   end
   if E.Disenchant and E.TooltipShows("tooltipDisenchant") then
-    for _, line in ipairs(E.Disenchant.Lines(realm, itemId, mode == "compact")) do lines[#lines + 1] = line end
+    for _, line in ipairs(E.Disenchant.Lines(realm, itemId, mode == "compact", bound)) do lines[#lines + 1] = line end
   end
   -- The unit and the realm belong to the price amounts; a drop rate is neither per unit nor per realm.
   local amounts = false
