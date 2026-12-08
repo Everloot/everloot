@@ -126,8 +126,10 @@ Nothing in the addon calls a buy, bid or post API; `addon/tests/market_contract.
 
 Price tooltips use separate label/value rows with native coin icons. Community market, minimum and historical
 values stay distinct from your own scan; the vendor sell price appears beside them when the client knows it.
-The amounts are per unit. The header names your realm with its ruleset (PvP, PvE, RP, RP-PvP, Hardcore) split off
-the name in its own colour, as the realm list shows it; drop rates and their windows share the value column. A source you have met is named as your client showed it ("Drops from Defias Bandit"), read
+The amounts are per unit. The header names your realm in its short form ("Realm 4 PvP" for "CAMWOW US1 Realm 4 PvP"),
+with its ruleset (PvP, PvE, RP, RP-PvP, Hardcore) split off the name in its own colour, as the realm list shows it;
+drop rates and their windows share the value column. While the Detail setting is Compact, or at the auction house
+where the block is kept short, the header says "Alt for full": hold Alt over the item for the whole block. A source you have met is named as your client showed it ("Drops from Defias Bandit"), read
 from your own sightings and loot in the saved file; one you have not met keeps its id ("NPC 116"). Listed units, reporters and the public day share one muted line; stale-data warnings remain visible.
 At the auction house, hold Shift over an item for what likely sold near its price this week: units that left between
 two of your own full scans of this house within 48 hours, counted at the earlier scan's lowest ask. It is an estimate
@@ -192,6 +194,14 @@ price is unpriced, never zero, and so is any total or profit that needs it. An u
   Auction House opens. If neither side fits, it folds away and comes back when there is room. Drag its title to move
   it; it never stays over the window itself, and a right-click on the tab resets the position. Clicking a recipe
   opens it in the game's own list.
+- **Search auction house.** With the auction house open, the button under the selected recipe searches the crafted
+  item and every reagent for the chosen count, one at a time as the house allows, and opens the Everloot tab's
+  Shopping list page on a list named after the recipe: the crafted item first, tagged with what the crafts make, then
+  the reagents. Each row shows the lowest ask and how many are listed; the line under the results says what the
+  materials cost, what the craft sells for and the profit after the house's cut, or why there is no profit to show.
+  Each reply also refreshes this house's seen price for the item, so the recipe panel's cost and profit follow the
+  search. The button's hover says why it cannot send: the house is closed, a scan is running, the client has no
+  search, or a reagent is not known.
 - **Sell: AH / Sell: vendor.** One choice for every view. AH subtracts this house's cut (5%, 15% at the Neutral
   house). Vendor uses the game's sell price for the finished item; a vendor's purchase price is never used as a sell
   price, and without a sell price vendor profit is unavailable.
@@ -204,16 +214,18 @@ price is unpriced, never zero, and so is any total or profit that needs it. An u
   recipe with a cooldown counts only for the crafts this character's profession window reports ready now (its charges,
   or one), shared with recipes of the same cooldown category; on another build no recipe route is used.
 - **Recipe plans.** In the profession window choose a count with **-** and **+**, press **Add to shopping list** to
-  preview what you still need, and press **Confirm** to save it to Auction House > Shopping List > Recipe plans.
-  Saving the same recipe again replaces its count; 0
+  preview what you still need, and press **Confirm** to save it to the Shopping list page's **Planned reagents** at
+  the auction house. Saving the same recipe again replaces its count; 0
   removes it. A plan keeps the full requirement; what is still needed is worked out each time from this character's
   bags, read fresh and never saved (bank, mail and other characters are not counted). Owned materials lower what you
   buy, not the materials' value in the profit.
-- **At the auction house.** **Shopping list**, then **Source: recipe plans**, shows each plan item's need, its need
-  without bags and what your bags hold. **Route: buy all / Route: cheapest** is saved with this character's plans.
-  **Search needed** opens Blizzard's Buy search for the next item still needed, one item per press, under the same
-  throttle and scan rules as the manual lists. Another character's plan is shown in full and never searched. Manual
-  lists stay separate and keep their own counts.
+- **At the auction house.** **Shopping list**, then **Planned reagents**, lists each planned reagent as Still need
+  (after this character's bags), Full amount, Market, Found here and In bags, under a sentence that says what the
+  bags count covered. **Buying plan: buy all / Buying plan: cheapest** is saved with this character's plans.
+  **Search next needed** opens Blizzard's Buy search for the next item still needed, one item per press, under the
+  same throttle and scan rules as the lists, and **Open in Buy** on a row does the same for that reagent.
+  **Previous character** and **Next character** show another character's plan, in full and never searched.
+  **Back to lists** returns to the manual lists, which stay separate and keep their own counts.
 - **Trainers.** A trainer recipe's hover, and **Ranks and trainers**, show its estimated profit and how many crafts
   repay the training cost, only with the recipe's exact spell ID, a complete schematic and a positive profit.
 - **Prices from other addons.** Auctionator or TSM can be chosen as the auction price source, with an explicit
@@ -241,19 +253,26 @@ one scan asks you to scan again later. Green points up, gold points down, and a 
 ### Shopping lists
 
 **Shopping list**, at the top right of the Everloot tab at the auction house, swaps the scan controls and the price
-lookup for your shopping lists; **Price lookup** swaps back. A list holds items with how many you want and, if you
-like, the most you will pay per unit. Add an item by name, id or shift-click with **Add or update** (click a row to
-change it), or from the Everloot window: **Professions**, **Crafting costs**, choose a recipe and a count, then
-**Add to shopping list** adds its reagents to the active list (a reagent name seen with two item ids is skipped and
-said). Each row shows the price file's market value with how old that item's value is (red past two days), and a line
-above the rows says when the file was built and which auction house its values are for. **Open in Buy** searches
-Blizzard's Buy screen for the item's exact name and shows your wanted count, cap and market estimate at the top.
-The search waits for a press while the house is ready. Clients without the native handoff keep **Search** and its
-first-page price summary. You choose the listing and confirm the purchase with Blizzard's usual controls.
-Lists are kept in your saved file only, never uploaded: up to 10 lists of 50 items, and
+lookup for the Shopping list page; **Price lookup** swaps back. The page says what it is for, then a search row:
+**Search term** (type an item's name or id, or shift-click an item into it), **How many**, **Most to pay each
+(optional)**, **Search** and **Add to list**. Your lists are on the left, the chosen list's items under its name as
+"item ×count". Click a list to choose it; **Rename** and **Delete** (a second press confirms) act on the chosen list,
+**Remove** on an item, and **New list** under the lists makes one from the name box. Click an item to put its numbers
+in the search row and press **Save changes**. A list can also be filled from the Everloot window: **Professions**,
+**Crafting costs**, choose a recipe and a count, then **Add to shopping list** adds its reagents to the active list
+(a reagent name seen with two item ids is skipped and said). The results are on the right as Price, Name and
+Available: **Search** with a term searches that one item now; with the term empty, or with **Search list**, every
+item of the chosen list is searched one at a time as the house answers, and the footer counts the answers. A price at
+or under your max shows in green, one over it in red. Hover a result for what you want, your max and the price file's
+market value; click it to open the item in Blizzard's Buy screen, where you choose the listing and confirm the
+purchase with Blizzard's usual controls (a client without that handoff searches the item from the page instead).
+Each complete search also refreshes this house's price for the item on this computer (see Run it). A line under the
+search row says when the price file was built and which auction house its values are for.
+Lists are kept in your saved file only, never uploaded: up to 10 lists of 50 items each, and
 the page says so. Wanted counts are your own numbers; your bags and bank are not read for manual lists.
-**Source: recipe plans** switches the page to this character's recipe plans (see Crafting profit and recipe plans);
-the two sources are searched separately and never merged.
+A recipe's **Search auction house** fills a list named after the recipe (see Crafting profit and recipe plans).
+**Planned reagents** switches the page to this character's recipe plans and leveling materials, and **Back to lists**
+returns; the lists and the plans are searched separately and never merged.
 
 ## Commands
 
@@ -271,7 +290,7 @@ page lists each command beside the control that does the same. `scripts/check_co
 | `/everloot setup` | Asks again which features to use: Everything, Collect data only or Choose myself (see Choosing features). |
 | `/everloot planner [talents\|raid]` | Opens the planner workspace on the named tab, where a website plan is pasted and imported. |
 | `/everloot buttons on\|off` | Gathers other addons' minimap buttons into the Everloot button, or leaves them on the minimap; `/reload` to apply. |
-| `/everloot status` | Prints the version, each module and how many rows it holds, and any paused collection. |
+| `/everloot status` | Prints the version, each module and how many rows it holds, any paused collection, and a realm line: the realm as the addon files it, how it is shown, the server id and where the name came from. |
 | `/everloot version` | Prints the addon version. |
 | `/everloot auctions on\|off` | Auction scans, on in a new install; `/reload` to apply. Off keeps the Everloot tab for lookups and lists; only scanning stops. |
 | `/everloot flight on\|off` | The flight path bar, on by default; off hides it immediately, on after a reload. Confirmed arrivals teach the median of the last three times per route and realm, kept locally. Before a route's first arrival, the time is InFlight's measured time for the whole route (`modules/flight_times.lua`, MIT, 880 routes), else the sum of its hops' lengths in the game files (`modules/flight_data.lua`) at 30 yards a second, the speed those measured times give. On a confirmed landing the crest fills green for a moment; the flight map's destination tooltips show the same time. |
@@ -301,8 +320,9 @@ page lists each command beside the control that does the same. `scripts/check_co
 ## NPC and quest facts
 
 When you target an NPC the addon also notes its creature type and rank, and when you accept a quest it
-records the quest's title, level, quest log header (category), suggested group size, tag, giver and your
-faction (Alliance or Horde, no name).
+records the quest's title, level, quest log header (category), suggested group size, tag, giver, objectives, the
+item that starts it when one does, and your faction (Alliance or Horde, no name). When you turn it in, the row
+also carries the experience, money and reputation the turn-in gave.
 
 For the world map, an NPC window (merchant, gossip, quest, trainer, flight map, bank, auction house, stable,
 innkeeper) records where you stand as that NPC's place (`positionKind = "interaction"`) with a `role` for the
@@ -442,7 +462,9 @@ vendor), **vendor price** (what a vendor pays for one unit, in every item toolti
 every price in the tooltip reads for the whole stack, the vendor and the auction prices alike, with the header saying
 "for N"), **your history** (your sales and purchases from the gold ledger), **sources** (drops, vendors,
 reagents, zones) and **disenchant estimate** (observed yields and their estimated value). All five are on for a new
-install, are saved in your SavedVariables, record nothing and apply at once, without a reload.
+install, are saved in your SavedVariables, record nothing and apply at once, without a reload. **Detail** chooses
+Full, Compact (market value and your scan) or Off; with Compact, or at the auction house where the block is kept
+short, hold Alt over an item for the full detail, and the header says "Alt for full" when there is more to see.
 
 The disenchant row applies to eligible armor and weapons in Forever's game-file bands, excluding items the files
 flag as not disenchantable. Observed yields need three contributing installs. The Desktop App writes them into
@@ -450,14 +472,15 @@ EverlootPrices, refreshed daily; reload to read an update. A band the file holds
 The tooltip's first disenchant line sets what disenchanting pays (mean units across all disenchants, at prices for
 your current realm and auction house) against what selling the item pays, the better of its auction estimate and
 vendor price, both after the 5% house cut on anything sold at auction (a vendor takes no cut), and says which is worth
-more when every price is known and current. Each material follows with its icon, name,
+more when every price is known and current. The line names the buyer, "vs vendor" or "vs auction": a copy that is
+bound, or an item this house has no price for, is compared with the vendor. Each material follows with its icon, name,
 observed chance, units range and price. Missing prices make the value "at least"; missing, stale or thin prices
-prevent a comparison. Compact tooltips keep the first line alone. Estimates leave out the deposit and do not
+prevent a comparison. Compact tooltips keep the first line alone (hold Alt for the rest). Estimates leave out the deposit and do not
 promise a sale, profit, eligibility of an individual bound copy, or the character's enchanting skill.
 
 Type `/everloot disenchant` to open **Disenchant Review** for your current bags. It ranks gear with complete,
-current estimates by gain per item and shows expected materials when you select a row. Bound items compare with
-vendor value. Rows with uncertain prices or binding are listed without a ranked gain. This review reads the bags
+current estimates by gain per item and shows expected materials when you select a row. Bound items, and items this
+house has no price for, compare with vendor value. Rows with uncertain prices or binding are listed without a ranked gain. This review reads the bags
 without saving inventory or using items.
 
 When a character on this install has disenchanted the item before, a last line says what those disenchants gave.
@@ -492,12 +515,13 @@ never larger than the screen); right-click the grip for the normal size. The siz
 
 - **Home** lists every character this install has seen: level, gold to the copper ("-" for none), professions, raid
   lockouts (a column shown only while some character has one) and when it was last seen ("today", "3d ago", then a
-  short date), grouped by realm, with each realm's total when there is more than one realm and the account's total.
+  short date), grouped by realm under its short name ("Realm 4 PvP"), with each realm's total when there is more than
+  one realm and the account's total.
   Above it, this character's gold, a "This week" line (gold in and out over seven days) and the account's week when it
   differs, and the gold per hour session with its button. Beside it, what this character is missing (achievements,
   factions, titles, recipes, raids), each count a click from its page; a count of 0 is left out.
-- **Gold** has four tabs. **Overview** shows the period's gold earned, spent and profit, every character's gold by realm,
-  and a chart of gold earned (up) and spent (down) for each day of the period, or each UTC hour for Today; hover a
+- **Gold** has four tabs. **Overview** shows the period's gold earned, spent and profit, every character's gold by realm
+  (each realm under its short name, "Realm 4 PvP"), and a chart of gold earned (up) and spent (down) for each day of the period, or each UTC hour for Today; hover a
   day for its earned, spent, net and the gold held at its close. **Ledger** lists the money events by category, by
   day or by receipt. **Sales** lists auction sales one by one or by item. **Session** is the gold per hour session.
   Hover a paid sale to see earlier purchases of items with that name by the same character.
@@ -543,7 +567,9 @@ never larger than the screen); right-click the grip for the normal size. The siz
   difficulty colour (each count in the game's colour) and one trainer line: the first recipe a trainer you visited
   teaches at your rank ("At your rank", since whether you already trained it is not recorded) or the next rank's.
   The **Cooldown tracker** line above the cards shows or hides the cooldown panel under the minimap (so does
-  `/everloot tracker`); the button says which it will do.
+  `/everloot tracker`); the button says which it will do. The panel lists each character's recipe cooldowns with a
+  countdown and Ready, and Dedicated Study, the Legacy perk that raises your lowest tradeskill once a day (a 23-hour
+  cooldown in the client files), for each character who has it.
   **Ranks and trainers**, a button at its bottom, lists per profession the recipes trainers you visited teach from
   your rank up, lowest rank first, with the cost and the trainer and zone. **Crafting costs**, the other button, lists the recipes this install recorded under this
   character's profession names (recipe rows carry no character, so an alt's recipes in the same profession show too)
@@ -564,7 +590,10 @@ Ask, Build plan and Auctions are no longer in the sidebar. `/ask` and `/everloot
 
 The Gold tab and the character list on Home read two tables that exist only in your SavedVariables file.
 `EverlootDB.roster` holds one row per character you log in with (name, realm, class, level, faction, gold while the
-gold module is on, professions); the **Your characters** row in the options turns it off. `EverlootDB.ledger` holds
+gold module is on, professions); the **Your characters** row in the options turns it off. A character seen while
+Forever leaves the realm name blank keeps its realm: the server id in its GUID is the identity, the name is remembered
+per server from a login that had it, and gold snapshots and money events keep flowing on it. A purse that reads zero
+at logout or right after login does not overwrite the gold stored for a character. `EverlootDB.ledger` holds
 your money events, your auction sales and each character's closing gold for each day, kept per character: up to 5,000
 events and 90 days, 2,000 sales and 400 daily closes, the oldest dropped first. For days before the ledger existed, the
 Gold tab also reads the older `money_event` rows from the file, without copying them. Neither table is a record, neither is
@@ -853,7 +882,7 @@ addon/
 │   ├── options.lua     the settings page (Esc > Options > AddOns > Everloot, or /everloot options)
 │   ├── minimap.lua     the minimap button: left-click the window, right-click the settings
 │   ├── drawer.lua      the button drawer: other addons' minimap buttons gathered into the Everloot button
-│   ├── shopping.lua    shopping lists saved in your file: items, wanted counts, max prices; one search per press
+│   ├── shopping.lua    shopping lists saved in your file: items, wanted counts, max prices; one item or a whole list searched at a time
 │   ├── auctiontab.lua  the Everloot tab at the auction house: scan, cooldown, Share now, price lookup, shopping lists
 │   ├── addons.lua      your installed addons' names, titles and versions; off until enabled
 │   ├── mapbounds.lua   each zone's corners in world coordinates, once per zone per build
