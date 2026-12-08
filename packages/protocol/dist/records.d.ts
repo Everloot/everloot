@@ -156,6 +156,20 @@ export declare const questEvent: z.ZodObject<{
         pvp: "pvp";
         raid: "raid";
     }>>;
+    giverItemId: z.ZodOptional<z.ZodNumber>;
+    objectives: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        text: z.ZodString;
+        type: z.ZodOptional<z.ZodString>;
+        needed: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strip>>>;
+    xp: z.ZodOptional<z.ZodNumber>;
+    copper: z.ZodOptional<z.ZodNumber>;
+    reputation: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        factionId: z.ZodNumber;
+        amount: z.ZodNumber;
+        name: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>>;
+    choiceItemIds: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
 }, z.core.$strip>;
 /** The instance kinds `GetInstanceInfo` reports for a dungeon (`party`) and a raid. */
 export declare const INSTANCE_TYPES: readonly ["party", "raid"];
@@ -1107,6 +1121,20 @@ export declare const recordSchemas: {
             pvp: "pvp";
             raid: "raid";
         }>>;
+        giverItemId: z.ZodOptional<z.ZodNumber>;
+        objectives: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            text: z.ZodString;
+            type: z.ZodOptional<z.ZodString>;
+            needed: z.ZodOptional<z.ZodNumber>;
+        }, z.core.$strip>>>;
+        xp: z.ZodOptional<z.ZodNumber>;
+        copper: z.ZodOptional<z.ZodNumber>;
+        reputation: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            factionId: z.ZodNumber;
+            amount: z.ZodNumber;
+            name: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>>>;
+        choiceItemIds: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
     }, z.core.$strip>;
     readonly vendor: z.ZodObject<{
         installId: z.ZodString;
@@ -1846,6 +1874,20 @@ export declare const anyRecord: z.ZodDiscriminatedUnion<[z.ZodObject<{
         pvp: "pvp";
         raid: "raid";
     }>>;
+    giverItemId: z.ZodOptional<z.ZodNumber>;
+    objectives: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        text: z.ZodString;
+        type: z.ZodOptional<z.ZodString>;
+        needed: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strip>>>;
+    xp: z.ZodOptional<z.ZodNumber>;
+    copper: z.ZodOptional<z.ZodNumber>;
+    reputation: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        factionId: z.ZodNumber;
+        amount: z.ZodNumber;
+        name: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>>;
+    choiceItemIds: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
 }, z.core.$strip>, z.ZodObject<{
     installId: z.ZodString;
     eventId: z.ZodOptional<z.ZodString>;

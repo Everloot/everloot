@@ -1,8 +1,42 @@
 import { expect, test } from "vitest";
 import {
   agreedLabelsById, agreedNpc, agreedNpcFacts, agreedNpcNames, agreedQuestTitles, handleNpcPage, handleQuestPage, handleVendorPage, npcNameReporters, npcPage,
-  npcReportedName, npcTraits, npcZonesOf, questPage, questTraits, vendorPage, worldFactsFromRecords, zonesFor, type WorldFacts,
+  npcReportedName, npcTraits, npcZonesOf, questPage, questRewards, questTraits, vendorPage, worldFactsFromRecords, zonesFor, type WorldFacts,
 } from "../src/world-pages.js";
+
+test("a quest's experience, money, reputation, objectives and start item are public once 3 installs agree on each", () => {
+  const objectives = [{ text: "Timber Wolf slain: 0/10", type: "monster", needed: 10 }, { text: "Speak with Marshal Dughan" }];
+  const accept = (installId: string, over: Record<string, unknown> = {}) => ({ kind: "quest", installId, questId: 9, title: "Wolves", level: 6, giverNpcId: 100, rewardItemIds: [], objectives, giverItemId: 5000, ...over });
+  const turnIn = (installId: string, over: Record<string, unknown> = {}) => ({
+    kind: "quest", installId, questId: 9, title: "Wolves", level: 6, turnInNpcId: 101, rewardItemIds: [2000], choiceItemIds: [3000, 3001],
+    xp: 500, copper: 1300, reputation: [{ factionId: 72, amount: 250, name: "Stormwind" }, { factionId: 47, amount: 75 }], ...over,
+  });
+  const facts = worldFactsFromRecords([
+    accept("a"), accept("b"), accept("c", { objectives: [{ text: "Other line" }] }),
+    turnIn("a"), turnIn("b"), turnIn("c", { reputation: [{ factionId: 72, amount: 250, name: "Stormwind" }, { factionId: 47, amount: 150 }] }),
+    // Rows no reader counts: a bad id, a negative count, a reputation row without an amount.
+    accept("z", { giverItemId: 0, objectives: [{ text: " ", type: "monster" }], xp: -1, reputation: [{ factionId: 72 }] }),
+  ]);
+  expect(facts.quests.find((r) => r.installId === "z")).toEqual({ installId: "z", questId: 9, title: "Wolves", level: 6, giverNpcId: 100, rewardItemIds: [], objectives: [], reputation: [] });
+  const rewards = questRewards(facts.quests.filter((r) => r.questId === 9), facts);
+  expect(rewards.xp).toBe(500);
+  expect(rewards.copper).toBe(1300);
+  // The name needs the same 3 installs; the second faction's amount is split, so it stays out.
+  expect(rewards.reputation).toEqual([{ factionId: 72, amount: 250, name: "Stormwind", reporters: 3 }]);
+  expect(questRewards(facts.quests.filter((r) => r.installId !== "c")).reputation).toEqual([]);
+  const unnamed = worldFactsFromRecords([turnIn("a", { reputation: [{ factionId: 72, amount: 250 }] }), turnIn("b"), turnIn("c")]).quests;
+  expect(questRewards(unnamed).reputation).toEqual([{ factionId: 72, amount: 250, reporters: 3 }]);
+  // Two installs on one list and one on another: no objectives yet; the third agreeing install publishes them.
+  expect(rewards.objectives).toEqual([]);
+  expect(rewards.giverItemId).toBe(5000);
+  expect(rewards.giverItemReporters).toBe(3);
+  const agreed = questRewards(worldFactsFromRecords([accept("a"), accept("b"), accept("c")]).quests);
+  expect(agreed.objectives).toEqual(objectives);
+  expect(agreed.xp).toBeNull();
+  expect(agreed.reputation).toEqual([]);
+  // The accept rows and the turn-in rows of the same quest still agree on its title, level, giver, turn-in and rewards.
+  expect(questPage(9, facts)).toEqual({ questId: 9, title: "Wolves", level: 6, giverNpcId: 100, turnInNpcId: 101, rewards: [2000] });
+});
 
 test("an NPC's level and reaction are kept from sightings and public once 3 installs agree", () => {
   const sight = (installId: string, level: unknown, reaction: unknown) =>
