@@ -16,9 +16,11 @@
 -- arrives after any of them changed is ignored, and the query it answers still blocks the next one until that reply,
 -- a failure or the timeout. Reopening the house does not release an unanswered query early.
 --
--- A third way in, from the profession window's recipe panel (native_crafting.lua): S.SearchRecipe queues the recipe's
--- crafted item and every reagent through the same one-item search, one query at a time, and S.Recipe gives the
--- results page (auctiontab.lua) each lowest ask with the materials, the sale and the profit after the house's cut.
+-- A whole list at once: S.SearchList queues every item of a list through the same one-item search, one query at a
+-- time (the page's Search list). The profession window's recipe panel (native_crafting.lua) uses it too: S.SearchRecipe
+-- makes or replaces a list named after the recipe, with its reagents for the count and the crafted item, and searches
+-- it; S.Recipe then gives the page the materials, the sale and the profit after the house's cut from this session's
+-- finds.
 
 local E = Everloot
 local S = {}
@@ -70,8 +72,22 @@ local function cleanItem(it)
   return { itemId = it.itemId, want = want, max = max, name = name }
 end
 
+-- The recipe a list was made for (S.PutRecipeList), or nil when it cannot be one: the crafted item, the craft count
+-- and what one craft makes, so the page can say what the list's items cost against what the craft sells for.
+local function cleanRecipe(r)
+  if type(r) ~= "table" or type(r.crafts) ~= "number" then return nil end
+  local out = { crafts = clamp(math.floor(r.crafts), 1, S.MAX_WANT) }
+  if type(r.product) == "number" and r.product >= 1 then out.product = math.floor(r.product) end
+  if type(r.id) == "number" then out.id = r.id end
+  if type(r.name) == "string" and r.name ~= "" then out.name = r.name:sub(1, 64) end
+  if type(r.minimum) == "number" and type(r.maximum) == "number" and r.minimum >= 1 and r.maximum >= r.minimum then
+    out.minimum, out.maximum = math.floor(r.minimum), math.floor(r.maximum)
+  end
+  return out
+end
+
 --- The saved lists, checked against the caps when the saved file loads and whenever it is replaced (a hand-edited
---- file is trimmed, never trusted): { lists = { { name, items = { { itemId, want, max, name } } } }, active }.
+--- file is trimmed, never trusted): { lists = { { name, items = { { itemId, want, max, name } }, recipe? } }, active }.
 function S.DB()
   if type(EverlootDB) ~= "table" then return { lists = {}, active = 0 } end
   local db = EverlootDB.shopping
@@ -86,7 +102,7 @@ function S.DB()
         local item = cleanItem(it)
         if item and not seen[item.itemId] and #items < S.MAX_ITEMS then seen[item.itemId] = true; items[#items + 1] = item end
       end
-      lists[#lists + 1] = { name = name, items = items }
+      lists[#lists + 1] = { name = name, items = items, recipe = cleanRecipe(l.recipe) }
     end
   end
   local active = type(db.active) == "number" and math.floor(db.active) or 1
@@ -419,26 +435,26 @@ function S.Search(itemId, saved, match)
   return true, say("Searching for " .. S.Shown(name) .. "...")
 end
 
--- Searching a recipe -------------------------------------------------------------------------------------------
--- From the profession window's recipe panel: the crafted item, then every reagent, each through the one-item search
--- above, one query at a time. The next item goes out once the house has answered, refused or never answered the last
--- one, and only when the client's throttle is ready; otherwise the panel's once-a-second S.Tick sends it. The queue
--- goes when the house closes or the player searches another recipe. The profession window's own events (S.Invalidate
--- from TRADE_SKILL_CLOSE and the like) leave it alone: the player may close that window while the search runs, and
--- the results stay until the house closes.
+-- Searching a list ---------------------------------------------------------------------------------------------
+-- The page's Search list, and the profession window's Search auction house: every item of a list, each through the
+-- one-item search above, one query at a time. The next item goes out once the house has answered, refused or never
+-- answered the last one, and only when the client's throttle is ready; otherwise the panel's once-a-second S.Tick
+-- sends it. The queue goes when the house closes or another list is searched. The profession window's own events
+-- (S.Invalidate from TRADE_SKILL_CLOSE and the like) leave it alone: the player may close that window while the
+-- search runs, and the finds stay for the session.
 
-local recipeSearch  -- { source, crafts, recipe, rows, cut, token } while a recipe's results are kept
+local listSearch  -- { name, rows = { { itemId, name, count, status, found } }, token } while a list's search is kept
 
--- What a recipe reply must still match: the character, realm and house. The shopping page's own context (its
--- source, its plan and whose plan) has no bearing on a recipe search.
-local function recipeToken()
+-- What a list reply must still match: the character, realm and house. The page's own context (its view, its plan
+-- and whose plan) has no bearing on a list search.
+local function listToken()
   return table.concat({ tostring(E.CharacterKey and E.CharacterKey() or nil), tostring(E.CurrentAuctionMarket()),
     tostring(E.MarketHouse and E:MarketHouse() or nil) }, "|")
 end
 
 -- The row the house answered, refused or never answered: this session's find for it, or that it was not searched.
-local function recipeOutcome(itemId, failed)
-  local r = recipeSearch
+local function listOutcome(itemId, failed)
+  local r = listSearch
   if not r then return end
   for _, row in ipairs(r.rows) do
     if row.status == "searching" and row.itemId == itemId then
@@ -452,90 +468,185 @@ end
 
 -- Sends the next item still waiting, one per call: never while a search waits, a scan runs or the throttle is not
 -- ready. An item the search refuses (one the client has not loaded) is marked, and the next goes on the next call.
-local function advanceRecipe()
-  local r = recipeSearch
+local function advanceList()
+  local r = listSearch
   if not r then return end
-  if not E.auctionHouseOpen or r.token ~= recipeToken() then recipeSearch = nil; return end
+  if not E.auctionHouseOpen or r.token ~= listToken() then listSearch = nil; return end
   if S.Waiting() or (E.Scanning and E:Scanning()) or not canSearch() then return end
   local ok, ready = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
   if not ok or readable(ready) ~= true then return end
   for _, row in ipairs(r.rows) do
     if row.status == "searching" then return end
     if row.status == "waiting" then
-      row.status = S.Search(row.itemId, nil, recipeToken) and "searching" or "failed"
+      row.status = S.Search(row.itemId, nil, listToken) and "searching" or "failed"
       return
     end
   end
 end
 
---- Searches the house for a recipe's crafted item and every reagent for `crafts` crafts, from the profession
---- window's button: the crafted item first, then each reagent in the recipe's order, a reagent in two slots counted
---- once. `recipe` is the schematic as E.NativeRecipe reads it. Returns true once the search is queued (the first
---- query goes out now when the house allows, else from S.Tick), replacing the last recipe's results; else false
---- and why not.
+--- Searches the house for every row, in order, one query at a time: `rows` = { { itemId, name, count } }, an item
+--- listed twice searched once; `name` is the list the rows came from, so the page can tell whose finds these are.
+--- Returns true once the search is queued (the first query goes out now when the house allows, else from S.Tick),
+--- replacing the last list's queue; else false and why not.
+function S.SearchList(rows, name)
+  if not E.auctionHouseOpen then return false, "Open the auction house first." end
+  if E.Scanning and E:Scanning() then return false, "A price scan is running: search when it reports." end
+  if not canSearch() then return false, "This client has no auction house search." end
+  local queue, byId = {}, {}
+  for _, row in ipairs(type(rows) == "table" and rows or {}) do
+    if type(row.itemId) == "number" and not byId[row.itemId] then
+      local q = { itemId = row.itemId, name = row.name or S.ItemName(row.itemId) or ("Item " .. row.itemId),
+        count = row.count, status = "waiting" }
+      byId[row.itemId] = q
+      queue[#queue + 1] = q
+    end
+  end
+  if #queue == 0 then return false, "This list has no items to search." end
+  listSearch = { name = name, rows = queue, token = listToken() }
+  advanceList()
+  return true
+end
+
+--- Searches every item of the active list, from the page's Search list. Returns as S.SearchList does.
+function S.SearchActiveList()
+  local list = S.Active()
+  if not list then return false, "No list to search: add an item first." end
+  local rows = {}
+  for _, it in ipairs(list.items) do
+    rows[#rows + 1] = { itemId = it.itemId, name = S.ItemName(it.itemId, it.name), count = it.want }
+  end
+  return S.SearchList(rows, list.name)
+end
+
+--- The kept list search as the page follows it, or nil when there is none: { name, rows = { { itemId, name, count,
+--- status, found } }, answered, total, done, anyFound, notListed, notSearched }. A row's status is "waiting",
+--- "searching", "done" (found.min and found.quantity), "none" (nothing listed with a buyout) or "failed" (refused,
+--- never answered or not loaded).
+function S.ListResults()
+  local r = listSearch
+  if not r then return nil end
+  local out = { name = r.name, rows = r.rows, total = #r.rows, answered = 0, anyFound = false, notListed = 0, notSearched = 0 }
+  for _, row in ipairs(r.rows) do
+    if row.status ~= "waiting" and row.status ~= "searching" then out.answered = out.answered + 1 end
+    if row.status == "done" then out.anyFound = true
+    elseif row.status == "none" then out.notListed = out.notListed + 1
+    elseif row.status == "failed" then out.notSearched = out.notSearched + 1 end
+  end
+  out.done = out.answered == out.total
+  return out
+end
+
+--- One item's standing in this house: its status as S.ListResults gives it, or nil when nothing searched it this
+--- session, and this session's find. A queue still waiting on the item, or refused it, speaks first; otherwise the
+--- newest find does, since a single search after the queue may have priced the item again.
+function S.ItemStatus(itemId)
+  local r = listSearch
+  local queued
+  for _, row in ipairs(r and r.rows or {}) do
+    if row.itemId == itemId then
+      if row.status == "waiting" or row.status == "searching" or row.status == "failed" then return row.status, row.found end
+      queued = row
+    end
+  end
+  local f = S.Found(itemId)
+  if f and f.min then return "done", f end
+  if f then return "none", f end
+  if queued then return queued.status, queued.found end
+  return nil
+end
+
+--- The list a recipe's search fills: named after the recipe, its reagents for `crafts` crafts (a reagent in two
+--- slots counted once) and the crafted item last, replacing the items of a list of that name or made new within
+--- the caps. An item's max price stays when it was on the list before. It becomes the active list. Returns the list,
+--- or nil and why not. `recipe` is the schematic as E.NativeRecipe reads it.
+function S.PutRecipeList(recipe, crafts)
+  local db = S.DB()
+  local name = cleanName(recipe.name) or "Recipe"
+  local list
+  for i, l in ipairs(db.lists) do
+    if l.name:lower() == name:lower() then list, db.active = l, i end
+  end
+  if not list then
+    local why
+    list, why = S.Create(name)
+    if not list then return nil, why end
+  end
+  local before = {}
+  for _, it in ipairs(list.items) do before[it.itemId] = it.max end
+  -- The crafted item first, so its own price heads the results, then the reagents in the recipe's order.
+  local items, byId = {}, {}
+  if type(recipe.product) == "number" then
+    local made = cleanItem({ itemId = recipe.product, want = crafts, max = before[recipe.product], name = S.ItemName(recipe.product) })
+    byId[recipe.product] = made
+    items[1] = made
+  end
+  for _, part in ipairs(type(recipe.reagents) == "table" and recipe.reagents or {}) do
+    local have = byId[part.id]
+    if have and have ~= items[1] then
+      have.want = math.min(S.MAX_WANT, have.want + part.count * crafts)
+    elseif not have and #items < S.MAX_ITEMS then
+      have = cleanItem({ itemId = part.id, want = part.count * crafts, max = before[part.id], name = S.ItemName(part.id) })
+      byId[part.id] = have
+      items[#items + 1] = have
+    end
+  end
+  list.items = items
+  local output = type(recipe.output) == "table" and recipe.output or nil
+  list.recipe = cleanRecipe({ id = recipe.id, name = recipe.name, product = recipe.product, crafts = crafts,
+    minimum = output and output.minimum or nil, maximum = output and output.maximum or nil })
+  return list
+end
+
+--- Searches the house for a recipe's reagents and crafted item for `crafts` crafts, from the profession window's
+--- button: the recipe's list is made or replaced (S.PutRecipeList), made active and searched whole. Returns true
+--- once the search is queued; else false and why not.
 function S.SearchRecipe(recipe, crafts)
   if type(recipe) ~= "table" then return false, "No recipe is selected." end
   if not E.auctionHouseOpen then return false, "Open the auction house first." end
   if E.Scanning and E:Scanning() then return false, "A price scan is running: search when it reports." end
   if not canSearch() then return false, "This client has no auction house search." end
   crafts = math.max(1, math.floor(tonumber(crafts) or 1))
-  local rows, byId = {}, {}
-  if recipe.product then
-    rows[1] = { itemId = recipe.product, name = S.ItemName(recipe.product) or ("Item " .. recipe.product),
-      product = true, status = "waiting" }
-  end
-  for _, part in ipairs(type(recipe.reagents) == "table" and recipe.reagents or {}) do
+  local reagents = type(recipe.reagents) == "table" and recipe.reagents or {}
+  for _, part in ipairs(reagents) do
     if type(part.id) ~= "number" or type(part.count) ~= "number" then
       return false, "Some reagents are not known: the search needs every reagent's item."
     end
-    local row = byId[part.id]
-    if row then
-      row.count = row.count + part.count * crafts
-    else
-      row = { itemId = part.id, name = S.ItemName(part.id) or ("Item " .. part.id), count = part.count * crafts, status = "waiting" }
-      byId[part.id] = row
-      rows[#rows + 1] = row
-    end
   end
-  if #rows == 0 then return false, "This recipe has nothing to search for." end
-  local output = type(recipe.output) == "table" and recipe.output or nil
-  -- The house's cut as the recipe calculator applies it (crafting.lua C.Context), read once for the search.
-  local context = E.Crafting and E.Crafting.Context
-    and E.Crafting.Context(E.CurrentAuctionMarket(), E.MarketHouse and E:MarketHouse() or nil) or nil
-  recipeSearch = { source = recipe, crafts = crafts, rows = rows, token = recipeToken(), cut = context and context.cut or nil,
-    recipe = { id = recipe.id, name = recipe.name, product = recipe.product, crafts = crafts,
-      minimum = output and output.minimum or nil, maximum = output and output.maximum or nil,
-      yield = output and (output.minimum + output.maximum) / 2 or nil } }
-  advanceRecipe()
-  return true
+  if #reagents == 0 and type(recipe.product) ~= "number" then return false, "This recipe has nothing to search for." end
+  local list, why = S.PutRecipeList(recipe, crafts)
+  if not list then return false, why end
+  return S.SearchActiveList()
 end
 
---- Runs the kept recipe search over, from the results page's Search again. Returns as S.SearchRecipe does.
-function S.SearchRecipeAgain()
-  if not recipeSearch then return false, "No recipe to search again." end
-  return S.SearchRecipe(recipeSearch.source, recipeSearch.crafts)
-end
-
---- The recipe search as the results page shows it, or nil when there is none: { recipe = { id, name, product,
---- crafts, minimum, maximum, yield }, rows = { { itemId, name, count, product, status, found } }, answered, total,
---- done, anyFound, cut, cost, costComplete, notListed, notSearched, productStatus, revenue, profit }. A row's status
---- is "waiting", "searching", "done" (found.min and found.quantity), "none" (nothing listed with a buyout) or
---- "failed" (refused, never answered or not loaded). cost sums the reagents found; profit needs every reagent and
---- the crafted item found, and is the sale for the crafts less the house's cut, as the recipe calculator takes it
---- (crafting.lua C.Sale), less the cost.
+--- The active list's recipe against this session's finds, or nil when the active list was not made for a recipe:
+--- { recipe = { id, name, product, crafts, minimum, maximum, yield }, rows = { { itemId, name, count, product,
+--- status, found } }, answered, total, done, anyFound, cut, cost, costComplete, notListed, notSearched,
+--- productStatus, revenue, profit }. An item never searched counts as not searched. cost sums the reagents found;
+--- profit needs every reagent and the crafted item found, and is the sale for the crafts less the house's cut, as
+--- the recipe calculator takes it (crafting.lua C.Sale), less the cost.
 function S.Recipe()
-  local r = recipeSearch
-  if not r then return nil end
-  local out = { recipe = r.recipe, rows = r.rows, cut = r.cut, total = #r.rows, answered = 0, anyFound = false,
+  local list = S.Active()
+  if not (list and list.recipe) then return nil end
+  local recipe = {}
+  for k, v in pairs(list.recipe) do recipe[k] = v end
+  recipe.yield = recipe.minimum and (recipe.minimum + recipe.maximum) / 2 or nil
+  local house = E.MarketHouse and E:MarketHouse() or nil
+  -- The house's cut as the recipe calculator applies it (crafting.lua C.Context).
+  local cut = E.SellCheck and E.SellCheck.Cut and math.floor(E.SellCheck.Cut(house) * 100 + 0.5) or 5
+  local out = { recipe = recipe, rows = {}, cut = cut, total = #list.items, answered = 0, anyFound = false,
     cost = 0, costComplete = true, notListed = 0, notSearched = 0 }
   local product
-  for _, row in ipairs(r.rows) do
+  for _, it in ipairs(list.items) do
+    local status, f = S.ItemStatus(it.itemId)
+    local row = { itemId = it.itemId, name = S.ItemName(it.itemId, it.name) or ("Item " .. it.itemId), count = it.want,
+      product = it.itemId == recipe.product or nil, status = status or "failed", found = f }
+    out.rows[#out.rows + 1] = row
     if row.status ~= "waiting" and row.status ~= "searching" then out.answered = out.answered + 1 end
     if row.status == "done" then out.anyFound = true end
     if row.product then
       product = row
     elseif row.status == "done" then
-      out.cost = out.cost + row.found.min * row.count
+      out.cost = out.cost + f.min * row.count
     else
       out.costComplete = false
       if row.status == "none" then out.notListed = out.notListed + 1
@@ -544,9 +655,9 @@ function S.Recipe()
   end
   out.done = out.answered == out.total
   out.productStatus = product and product.status or nil
-  if product and product.status == "done" and r.recipe.yield and r.cut and E.Crafting and E.Crafting.Sale then
-    local sale, _, net = E.Crafting.Sale({ value = product.found.min, yield = r.recipe.yield, cut = r.cut, cost = 0,
-      destination = "ah" }, r.crafts)
+  if product and product.status == "done" and recipe.yield and E.Crafting and E.Crafting.Sale then
+    local sale, _, net = E.Crafting.Sale({ value = product.found.min, yield = recipe.yield, cut = cut, cost = 0,
+      destination = "ah" }, recipe.crafts)
     out.revenue = sale
     if out.costComplete then out.profit = net - out.cost end
   end
@@ -572,6 +683,8 @@ local function readResults()
   local ok, results = pcall(C_AuctionHouse.GetBrowseResults)
   results = ok and readable(results)
   local min, quantity, matched = nil, 0, false
+  -- Each variant's lowest buyout and units, less the player's own listings, for the seen rows (auction_seen.lua).
+  local variants = {}
   for _, r in ipairs(type(results) == "table" and results or {}) do
     local key = type(readable(r)) == "table" and readable(r.itemKey)
     if type(key) == "table" and number(key.itemID) == s.itemId then
@@ -579,6 +692,9 @@ local function readResults()
       local price, count = number(r.minPrice), number(r.totalQuantity)
       if price and price >= 1 and (not min or price < min) then min = price end
       if count then quantity = quantity + count end
+      if price and price >= 1 and count and count >= 1 and readable(r.containsOwnerItem) ~= true then
+        variants[#variants + 1] = { price, count }
+      end
     end
   end
   if type(results) ~= "table" or (#results > 0 and not matched) then
@@ -586,31 +702,35 @@ local function readResults()
     say("The reply contains different items or could not be read: still waiting for " .. S.Shown(s.name) .. ".")
     return
   end
+  local seen = E.AuctionSeen
   if min then
     found[s.itemId] = { min = min, quantity = quantity, at = time(), realm = where.realm, house = where.house }
     say(S.Shown(s.name) .. ": lowest " .. E.Coins(min) .. " each, " .. quantity .. " listed.")
+    if seen and seen.FoldBrowse then pcall(seen.FoldBrowse, s.itemId, variants) end
   else
     found[s.itemId] = { none = true, at = time(), realm = where.realm, house = where.house }
     local more = type(C_AuctionHouse.HasFullBrowseResults) == "function"
       and readable(select(2, pcall(C_AuctionHouse.HasFullBrowseResults))) == false
     say(S.Shown(s.name) .. (more and ": not in the first page of results. The Buy tab shows them all." or ": none listed with a buyout."))
+    -- A complete page with none of the item is a fact worth keeping, as the Buy tab's own empty result is.
+    if seen and seen.FoldBrowse and not more then pcall(seen.FoldBrowse, s.itemId, {}) end
   end
-  recipeOutcome(s.itemId)
+  listOutcome(s.itemId)
 end
 
---- Clears a search the house never answered, so the next press can send another, and sends a recipe search's next
+--- Clears a search the house never answered, so the next press can send another, and sends a list search's next
 --- item when the house allows. The panel calls it every second. Returns true when it let a search go.
 function S.Tick()
   local released
   if pending and time() - pending.at >= S.WAIT then
     if not pending.stale then
       say("No answer from the auction house for " .. S.Shown(pending.name) .. ": press Search again.")
-      recipeOutcome(pending.itemId, true)
+      listOutcome(pending.itemId, true)
     end
     pending = nil
     released = true
   end
-  advanceRecipe()
+  advanceList()
   if released then return true end
 end
 
@@ -684,7 +804,7 @@ end
 --- The next item Search needed should search for in a plan view: a row still needed, not over the 50-item limit and
 --- not searched yet since the plan, source, character or house last changed. nil and why when there is none.
 function S.NextNeeded(plan)
-  if not plan then return nil, "Recipe plans are not available in this load." end
+  if not plan then return nil, "Recipe reagents are not available in this load." end
   if not plan.searchable then return nil, plan.searchWhy end
   local token = S.Token()
   if not sequence or sequence.token ~= token then sequence = { token = token, done = {} } end
@@ -697,7 +817,7 @@ function S.NextNeeded(plan)
   end
   sequence = nil
   if needed == 0 then return nil, "Nothing to search: the counted bags cover every listed item." end
-  return nil, "Every needed item has been searched. Press Search needed again to start over."
+  return nil, "Every needed item has been searched. Press Search next needed again to start over."
 end
 
 --- Marks an item as searched in the current Search needed sequence.
@@ -721,14 +841,14 @@ local function onEvent(_, event, arg1)
   -- A closed house cancels the search for the player, but its query still blocks until answered or timed out.
   if event == "AUCTION_HOUSE_CLOSED" then
     if pending then pending.stale, pending.closed = true, true end
-    sequence, recipeSearch = nil, nil
+    sequence, listSearch = nil, nil
     return
   end
   if not pending then return end
   if event == "AUCTION_HOUSE_BROWSE_FAILURE" then
     if not pending.stale then
       say("The auction house refused the search for " .. S.Shown(pending.name) .. ": try again in a moment.")
-      recipeOutcome(pending.itemId, true)
+      listOutcome(pending.itemId, true)
     end
     pending = nil
   elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
@@ -736,7 +856,7 @@ local function onEvent(_, event, arg1)
   else
     return
   end
-  advanceRecipe()
+  advanceList()
   if S.OnChange then pcall(S.OnChange) end
 end
 

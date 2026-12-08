@@ -4,15 +4,18 @@
 -- without joining Blizzard's display-mode system. Clicking another tab dismisses the Everloot panel.
 -- Nothing here posts, bids or buys, and a scan starts only from the player's click.
 -- The panel uses the game's fonts, gold headings and standard controls.
--- A button at its top right swaps the panel for the shopping lists (modules/shopping.lua): the active list with each
--- item's wanted count, max price and market value. Open in Buy uses Blizzard's exact-name search when supported.
--- Its Source button switches the page between the manual lists and the character recipe plans: what each plan still
--- needs after this character's bags, its full need, and Search needed, one needed item per press. Another
--- character's plan is shown in full and is never searched. The button beside them shows the bag items this house
--- pays less for than a vendor (modules/sellcheck.lua S.BagCandidates); it lists them and sells nothing.
--- A fourth page, reached from the profession window's Search auction house button (modules/native_crafting.lua),
--- shows a recipe's crafted item and reagents with each lowest ask as the searches answer (modules/shopping.lua
--- S.Recipe): what the materials cost, what the craft sells for and the profit after the house's cut.
+-- A button at its top right swaps the panel for the Shopping list page (modules/shopping.lua), laid out as
+-- Auctionator's: a search row (one term, or the whole list with the term empty), the lists at the left with the
+-- chosen list's items under its name, and at the right the results as the searches answer, each item's lowest
+-- buyout and how many are listed; a result row opens the item in the house's own Buy search when supported. The
+-- profession window's Search auction house button (modules/native_crafting.lua) makes a list named after the recipe
+-- (its crafted item first, then the reagents for the count), chooses it and searches it, and the footer then says
+-- what the materials cost, what the craft sells for and the profit after the house's cut (S.Recipe). One small
+-- button, Planned reagents, shows the character recipe plans instead (what each plan still needs after this
+-- character's bags, its full need, and Search next needed, one needed item per press; another character's plan is
+-- shown in full and never searched) and the leveling route's materials. The button beside the page's own shows the
+-- bag items this house pays less for than a vendor (modules/sellcheck.lua S.BagCandidates); it lists them and
+-- sells nothing.
 
 local E = Everloot
 local T = {}
@@ -39,18 +42,41 @@ local TITLE_X = 52
 local HINT = "Type an item's name or id, or shift-click an item here."
 local MATCHES = 20  -- the most items a part of a name lists
 local NONE = "No Everloot price for that item on this realm yet."
--- The shopping page: rows on screen at once, their height, and each column's left edge and width.
+-- The shopping page: rows on screen at once and their height. The planned view's table (recipe reagents, leveling
+-- materials) spans the page; each of its columns has a left edge and a width.
 local SHOP_ROWS, SHOP_ROW_H = 10, 18
 local SHOP_COLUMNS = { { "name", 0, 156 }, { "want", 160, 38 }, { "max", 203, 67 },
-  { "market", 275, 113 }, { "found", 393, 83 }, { "decision", 481, 85 } }
+  { "market", 275, 100 }, { "found", 380, 83 }, { "decision", 468, 112 } }
+-- The two panes: the lists at the left, PANE_LEFT wide; the results at the right from PANE_X, PANE_RIGHT wide, with
+-- three columns a player reads at a glance: the lowest buyout each, the item, how many are listed. Anything else
+-- (how many the player wants, the most they pay, the market value) is on the row's hover or the left pane's line.
+local PANE_LEFT, PANE_X, PANE_RIGHT = 290, 302, 450
+local RESULT_COLUMNS = { { "price", 0, 96 }, { "name", 102, 270 }, { "available", 378, 72 } }
+local ROWS_TOP = 138  -- the first row of each pane; the planned table starts lower, under its own controls
 local MODE_WIDTH = 94
-local SHOP_HELP = "Quantity defaults to 1. Enter a price like 1g 50s, or leave it blank."
-local SHOP_EMPTY = "Your list is empty. Add an item above, then use its Buy button to find listings."
-local PLAN_EMPTY = "No recipe plan yet. In the profession window, choose a craft count and press Add to shopping list."
-local PLAN_UNKNOWN = "Nothing to list: the planned recipes' reagents are not all known."
-local SOURCE_MANUAL, SOURCE_PLAN = "Source: manual list", "Source: recipe plans"
-local MANUAL_HEADS = { want = "Want", max = "Max each", found = "Lowest found", decision = "Market vs cap" }
-local PLAN_HEADS = { want = "Need", max = "Without bags", found = "Scan cost", decision = "In bags" }
+-- The page's words: what it is for, how to fill the search row, what an empty pane says and what a result row says
+-- while it has no price. A player who has never read the manual reads these cold, so they name no source, plan,
+-- cap, quote or route.
+local SHOP_TITLE = "Shopping list"
+local SHOP_PURPOSE = "Items you want to buy at this house. Add one below, or send a recipe's reagents here from your profession window."
+local SHOP_HELP = "Shift-click an item into Search term, or type its name. Search with it empty searches the whole list."
+local SHOP_EMPTY = "No items yet. Type one above or add a recipe's reagents from your profession window."
+local LISTS_EMPTY = "No lists yet. Add to list makes one, or type a name and press New list."
+local PLAN_EMPTY = "No recipes planned. In your profession window, pick a recipe, choose a count and press Add to shopping list."
+local PLAN_UNKNOWN = "Nothing to list: the game has not named the reagents of your planned recipes yet."
+local LEVELING_EMPTY = "Create a route in Everloot Professions first."
+local PLANNED_HOVER = "What the recipes you planned in your profession window still need, and your leveling materials."
+local RESULT_STATUS = { waiting = "waiting", searching = "searching...", none = "none", failed = "not searched" }
+-- The planned view's two choices, each with the sentence its hover says; the chosen one is drawn as the lookup page
+-- draws its chosen workspace button. Leveling materials shows only with the leveling view loaded.
+local SHOP_VIEWS = {
+  { source = "plan", label = "Recipe reagents", width = 124,
+    hover = "Everything the recipes you planned in your profession window still need." },
+  { source = "leveling", label = "Leveling materials", width = 136,
+    hover = "Materials for the leveling route you chose in Everloot Professions." },
+}
+local PLAN_HEADS = { name = "Reagent", want = "Still need", max = "Full amount", market = "Market", found = "Found here",
+  decision = "In bags" }
 -- The vendor page: each column's left edge and width, and what it says above the rows.
 local VENDOR_COLUMNS = { { "name", 0, 230 }, { "count", 236, 44 }, { "vendor", 286, 110 }, { "auction", 402, 130 }, { "why", 540, 146 } }
 local VENDOR_HELP = "Bag items whose market value at this house, after its cut, is no more than a vendor pays, "
@@ -706,11 +732,11 @@ local function openInBuy(item)
   local S, house = E.Shopping, T.house
   if item.plan then
     local plan, current = S.PlanView(true), nil
-    if not plan or not plan.searchable then return say(plan and plan.searchWhy or "Recipe plans are not available.") end
+    if not plan or not plan.searchable then return say(plan and plan.searchWhy or "Recipe reagents are not available.") end
     for _, row in ipairs(plan.rows) do
       if row.id == item.itemId and row.need > 0 and not row.omitted then current = row; break end
     end
-    if not current then return say("That item is no longer needed by this plan.") end
+    if not current then return say("That reagent is no longer needed.") end
     item = { itemId = current.id, name = current.item, want = current.need, plan = true, counted = plan.coverage.counted }
   end
   if not E.auctionHouseOpen then return say("Open the auction house first.") end
@@ -756,22 +782,22 @@ function T.OpenMaterialInBuy(itemId, name)
   return false, S.message
 end
 
--- Adds what the three boxes say to the active list, or updates the item when it is already there.
+-- Adds what the search row says to the active list, or updates the item when it is already there.
 local function addFromBoxes(shop)
   local S = E.Shopping
   local id = E.ItemIdFrom(shop.itemBox:GetText() or "")
-  if not id then return say("Type an item's name or id, or shift-click an item into the Item box.") end
+  if not id then return say("Type an item's name or id, or shift-click an item into Search term.") end
   local wantText = (shop.wantBox:GetText() or ""):gsub("%s", "")
   local want = wantText == "" and 1 or tonumber(wantText)
-  if not want or want < 1 or want ~= math.floor(want) then return say("Want is a whole number of at least 1.") end
+  if not want or want < 1 or want ~= math.floor(want) then return say("How many is a whole number of at least 1.") end
   local max, blank = S.ParseMoney(shop.maxBox:GetText())
   if not max then
-    if shop.forSniper then return say("Enter a max price per item, such as 75s.") end
-    if not blank then return say("Max each reads like 1g 50s, 75s or 2 (gold); leave it blank for no limit.") end
+    if shop.forSniper then return say("Enter the most you would pay per item, such as 75s.") end
+    if not blank then return say("Most to pay each reads like 1g 50s, 75s or 2 (gold); leave it blank for no limit.") end
   end
   local item, why = S.Set(id, want, max, S.ItemName(id))
   if not item then return say(why) end
-  shop.editing = false
+  shop.editing, shop.term = false, nil
   shop.itemBox:SetText(""); shop.wantBox:SetText(""); shop.maxBox:SetText("")
   say("Saved " .. S.Shown(S.ItemName(id, item.name) or ("item " .. id)) .. ": want " .. item.want
     .. (item.max and (", max " .. E.Coins(item.max) .. " each.") or ", no max."))
@@ -781,47 +807,227 @@ local function addFromBoxes(shop)
   end
 end
 
--- One list row: the item (a click puts it in the boxes to change), its numbers, Search and remove.
-local function drawShopRow(line, item)
+-- Search list: every item of the chosen list, one at a time, through the queue the recipe button uses.
+local function searchList(shop)
+  shop.term, shop.resultOffset = nil, 0
+  local ok, why = E.Shopping.SearchActiveList()
+  if not ok then say(why) end
+end
+
+-- Search: the one term typed, now; with nothing typed, the whole list. The results pane shows the term's row until
+-- a list is chosen or searched.
+local function searchTerm(shop)
+  local S = E.Shopping
+  local typed = tostring(shop.itemBox:GetText() or "")
+  if typed:gsub("%s", "") == "" then return searchList(shop) end
+  local id = E.ItemIdFrom(typed)
+  if not id then return say("Type an item's name or id, or shift-click an item into Search term.") end
+  local list = S.Active()
+  local item = { itemId = id, name = S.ItemName(id) or ("Item " .. id), want = 1 }
+  for _, it in ipairs(list and list.items or {}) do if it.itemId == id then item = it end end
+  shop.term, shop.resultOffset = item, 0
+  S.Search(id, item.name)
+end
+
+-- One line of the left pane: a list's name (the chosen one lit, with Rename and Delete), or one of the chosen
+-- list's items with how many the player wants and Remove.
+local function drawLine(line, entry, shop)
+  local S = E.Shopping
+  line.entry = entry
+  local header = entry.item == nil
+  line.fill:SetShown(header)
+  if header then
+    line.fill:SetColorTexture(unpack(entry.active and SELECTED or SURFACE))
+    line.name:SetText(S.Shown(entry.list.name))
+    line.name:SetTextColor(unpack(GOLD))
+    line.name:SetWidth(entry.active and 138 or 282)
+    line.rename:SetShown(entry.active)
+    line.delete:SetShown(entry.active)
+    line.delete:SetText(shop.confirmDelete and "Confirm delete" or "Delete")
+    line.remove:Hide()
+  else
+    local item = entry.item
+    line.name:SetText(S.Shown(S.ItemName(item.itemId, item.name) or ("Item " .. item.itemId)) .. "  ×" .. item.want)
+    line.name:SetTextColor(unpack(tone("text")))
+    line.name:SetWidth(218)
+    line.rename:Hide(); line.delete:Hide()
+    line.remove:Show()
+  end
+end
+
+-- One result row: the lowest buyout each (or where the search is), the item, how many are listed. The crafted item
+-- of a recipe's list says what the crafts make beside its name.
+local function drawResult(line, item, shop, recipe)
   local S = E.Shopping
   line.item = item
-  line.scanQuote = false
-  line.name:SetText(S.Shown(S.ItemName(item.itemId, item.name) or ("Item " .. item.itemId)))
-  line.name:SetTextColor(unpack(tone("text")))
-  line.want:SetText(tostring(item.want))
-  line.max:SetText(item.max and S.Money(item.max) or "no limit")
-  line.max:SetTextColor(unpack(tone(item.max and "text" or "muted")))
-  local market = S.Market(item.itemId)
-  local stale
-  if market then
-    local age
-    age, stale = S.Age(market.day)
-    line.market:SetText(S.Money(market.market) .. " · " .. age)
-    line.market:SetTextColor(unpack(stale and WARN or tone("text")))
-  else
-    line.market:SetText("no price")
-    line.market:SetTextColor(unpack(tone("muted")))
+  local status, f = S.ItemStatus(item.itemId)
+  local name = S.Shown(S.ItemName(item.itemId, item.name) or ("Item " .. item.itemId))
+  if recipe and item.itemId == recipe.product then
+    local makes = recipe.minimum and (recipe.minimum == recipe.maximum and tostring(recipe.minimum * recipe.crafts)
+      or (recipe.minimum * recipe.crafts .. "-" .. recipe.maximum * recipe.crafts))
+    name = name .. "  |cffc9c3b0" .. (makes and ("(makes " .. makes .. ")") or "(crafted)") .. "|r"
   end
-  local f = S.Found(item.itemId)
-  if f and f.min then
-    line.found:SetText(S.Money(f.min) .. " ×" .. f.quantity)
-    line.found:SetTextColor(unpack(tone((not item.max or f.min <= item.max) and "accent" or "text")))
+  line.name:SetText(name)
+  if status == "done" then
+    line.price:SetText(S.Money(f.min))
+    line.price:SetTextColor(unpack(item.max and (f.min <= item.max and tone("accent") or WARN) or tone("text")))
+    line.available:SetText(tostring(f.quantity))
+    line.available:SetTextColor(unpack(tone("text")))
   else
-    line.found:SetText(f and "none" or "-")
-    line.found:SetTextColor(unpack(tone("muted")))
+    line.price:SetText(RESULT_STATUS[status] or "-")
+    line.price:SetTextColor(unpack(tone("muted")))
+    line.available:SetText("-")
+    line.available:SetTextColor(unpack(tone("muted")))
   end
-  -- Compare the current house's market quote. A previous browse result may have come from a different house.
-  local price = not stale and market and market.market
-  if not price then
-    line.decision:SetText(stale and "Stale quote" or "No quote")
-    line.decision:SetTextColor(unpack(stale and WARN or tone("muted")))
-  elseif not item.max then
-    line.decision:SetText("No cap")
-    line.decision:SetTextColor(unpack(tone("muted")))
+end
+
+local function plural(n, word) return n .. " " .. word .. (n == 1 and "" or "s") end
+
+-- The recipe's line under the results: the materials, the sale and the profit after the house's cut, or why there
+-- is no profit to show, or what to press first.
+local function recipeLine(r, searched)
+  local S = E.Shopping
+  if not searched then return "Press Search list to price this recipe." end
+  if not r.anyFound and r.notSearched == 0 then return "Nothing listed for this recipe right now." end
+  if r.profit then
+    local profit = S.Money(r.profit)
+    if r.profit > 0 then profit = "|cff80e080+" .. profit .. "|r" elseif r.profit < 0 then profit = "|cffff8080" .. profit .. "|r" end
+    return "Materials " .. S.Money(r.cost) .. "  ·  Sells for " .. S.Money(r.revenue) .. "  ·  Profit " .. profit
+  end
+  local why, again = {}, r.notSearched > 0
+  if r.productStatus == "none" then why[#why + 1] = "the crafted item is not listed"
+  elseif r.productStatus == "failed" then why[#why + 1] = "the crafted item was not searched"; again = true
+  elseif r.productStatus == "done" and not r.revenue then why[#why + 1] = "how many the craft makes is unknown"
+  elseif not r.productStatus then why[#why + 1] = "the crafted item is unknown" end
+  if r.notListed > 0 then why[#why + 1] = plural(r.notListed, "reagent") .. " not listed" end
+  if r.notSearched > 0 then why[#why + 1] = plural(r.notSearched, "reagent") .. " not searched" end
+  return "Profit unknown: " .. table.concat(why, ", ") .. "." .. (again and " Press Search list again." or "")
+end
+
+-- The results' footer: how far the chosen list's search is, then the recipe's line when the list was made for one.
+local function resultsFooter(shop, list)
+  local S = E.Shopping
+  if shop.term or not list then return "" end
+  local lines = {}
+  local r = S.ListResults()
+  local mine = r ~= nil and r.name == list.name
+  if mine then
+    lines[1] = r.done and (r.answered .. " of " .. r.total .. " answered")
+      or ("Searching " .. math.min(r.total, r.answered + 1) .. " of " .. r.total .. "...")
+  end
+  if list.recipe and (not mine or r.done) then
+    local rec = S.Recipe()
+    if rec then lines[#lines + 1] = recipeLine(rec, mine or rec.anyFound or rec.notListed > 0) end
+  end
+  return table.concat(lines, "\n")
+end
+
+-- Every part of one face shown or hidden together: the panes with the search row, or the planned table.
+local function showFace(shop, planned)
+  for _, part in ipairs(shop.listsFace) do part:SetShown(not planned) end
+  for _, part in ipairs(shop.plannedFace) do part:SetShown(planned) end
+  shop.help:ClearAllPoints()
+  shop.help:SetPoint("TOPLEFT", shop.page, "TOPLEFT", 0, planned and -110 or -70)
+  shop.file:ClearAllPoints()
+  shop.file:SetPoint("TOPLEFT", shop.page, "TOPLEFT", 0, planned and -124 or -84)
+end
+
+-- The lists face: the search row, the lists with the chosen one's items, and the results for the chosen list or
+-- the term searched last.
+local function refreshLists(shop)
+  local S = E.Shopping
+  showFace(shop, false)
+  shop.plannedButton:SetShown(not shop.forSniper)
+  shop.addButton:SetText(shop.forSniper and "Save target" or (shop.editing and "Save changes" or "Add to list"))
+  shop.inputLabels[3]:SetText(shop.forSniper and "Most to pay each" or "Most to pay each (optional)")
+  shop.help:SetText(shop.forSniper and "Enter the most you would pay for one item, such as 75s." or SHOP_HELP)
+  local db = S.DB()
+  local list, index = S.Active()
+  -- The left pane: every list's name, the chosen one's items under it.
+  local entries = {}
+  for i, l in ipairs(db.lists) do
+    entries[#entries + 1] = { list = l, index = i, active = i == index }
+    if i == index then
+      for _, it in ipairs(l.items) do entries[#entries + 1] = { list = l, item = it } end
+    end
+  end
+  shop.lineOffset = math.min(shop.lineOffset, math.floor(math.max(#entries - 1, 0) / SHOP_ROWS) * SHOP_ROWS)
+  for i, line in ipairs(shop.lines) do
+    local entry = entries[shop.lineOffset + i]
+    if entry then drawLine(line, entry, shop); line:Show() else line.entry = nil; line:Hide() end
+  end
+  shop.leftEmpty:SetShown(#entries == 0)
+  shop.leftUp:SetShown(shop.lineOffset > 0)
+  shop.leftDown:SetShown(shop.lineOffset + SHOP_ROWS < #entries)
+  -- The right pane: the term's one row, else the chosen list's items in its order.
+  local rows = {}
+  if shop.term then rows[1] = shop.term
+  else for _, it in ipairs(list and list.items or {}) do rows[#rows + 1] = it end end
+  shop.resultOffset = math.min(shop.resultOffset, math.floor(math.max(#rows - 1, 0) / SHOP_ROWS) * SHOP_ROWS)
+  local recipe = not shop.term and list and list.recipe or nil
+  for i, line in ipairs(shop.results) do
+    local item = rows[shop.resultOffset + i]
+    if item then drawResult(line, item, shop, recipe); line:Show() else line.item = nil; line:Hide() end
+  end
+  shop.rightHeader:SetText(shop.term and ("Results for " .. S.Shown(S.ItemName(shop.term.itemId, shop.term.name) or ("Item " .. shop.term.itemId)))
+    or (list and ("Results for " .. S.Shown(list.name)) or "Results"))
+  shop.rightEmpty:SetText(list and SHOP_EMPTY or LISTS_EMPTY)
+  shop.rightEmpty:SetShown(#rows == 0)
+  shop.rightUp:SetShown(shop.resultOffset > 0)
+  shop.rightDown:SetShown(shop.resultOffset + SHOP_ROWS < #rows)
+  shop.searchListButton:SetShown(list ~= nil and #list.items > 0)
+  shop.footer:SetText(resultsFooter(shop, list))
+end
+
+-- The planned table: what each view counts and leaves out, in short sentences under its controls, only the notes
+-- that apply.
+local function coverageLine(plan)
+  local said
+  if not plan.own then
+    said = "Another character's recipes, in full amounts. Your bags are not counted and search is off."
+  elseif plan.coverage.counted then
+    said = "Counts what is in your bags now, not your bank or mail."
   else
-    line.decision:SetText(price < item.max and "Below cap" or (price == item.max and "At cap" or "Over cap"))
-    line.decision:SetTextColor(unpack(price <= item.max and tone("accent") or WARN))
+    said = "Bags could not be read (" .. tostring(plan.coverage.reason) .. "): full amounts shown."
   end
+  local notes = {}
+  if #plan.omitted > 0 then notes[#notes + 1] = "Only the first 50 reagents can be searched." end
+  if #plan.unresolved > 0 then
+    notes[#notes + 1] = #plan.unresolved .. (#plan.unresolved == 1 and " recipe has" or " recipes have")
+      .. " reagents the game has not named yet."
+  end
+  if #plan.unpriced > 0 then
+    notes[#notes + 1] = #plan.unpriced .. (#plan.unpriced == 1 and " reagent has" or " reagents have") .. " no price yet."
+  end
+  for _, l in ipairs(plan.limits) do
+    if l.kind == "cooldown" then
+      notes[#notes + 1] = "A cooldown limits this to " .. l.capacity .. " now" .. (l.detail and (" (" .. l.detail .. ")") or "") .. "."
+    end
+  end
+  if plan.rejected then notes[#notes + 1] = "This cannot be worked out (" .. tostring(plan.rejected) .. ")." end
+  -- Prices from another addon are said once; the Market column is still Everloot's. When that addon cannot answer,
+  -- the player learns whose prices they are looking at instead.
+  local CS, source = E.CraftingSources, plan.priceSource
+  if CS and type(source) == "table" and CS.External(source.name) then
+    if source.available then
+      notes[#notes + 1] = "Prices from " .. CS.Label(source.name) .. "."
+    else
+      notes[#notes + 1] = CS.Label(source.name) .. " prices are unavailable (" .. tostring(source.reason) .. ")"
+        .. (source.fallback and ", so Everloot's are used." or ".")
+    end
+  end
+  if #notes > 0 then said = said .. " " .. table.concat(notes, " ") end
+  return said
+end
+
+local function planName(plan)
+  if plan.name then return plan.name end
+  if plan.own and UnitName then
+    local ok, name = pcall(UnitName, "player")
+    name = ok and E.Readable(name) or nil
+    if type(name) == "string" and name ~= "" then return name end
+  end
+  return "Another character"
 end
 
 -- One recipe-plan row: what to buy now, what the plan needs without bags, the market value, what a search found and
@@ -854,111 +1060,63 @@ local function drawPlanRow(line, row, plan, realm, house, now, opensBuy)
     line.found:SetText(f and f.min and (S.Money(f.min) .. " ×" .. f.quantity) or (f and "none" or "-"))
     line.found:SetTextColor(unpack(tone(f and f.min and "accent" or "muted")))
   end
-  line.decision:SetText(row.omitted and "not listed" or (row.have and tostring(row.have) or "-"))
+  -- A row past the 50 the search can take says so where its bag count would be; the line under the controls says why.
+  line.decision:SetText(row.omitted and "not searched" or (row.have and tostring(row.have) or "-"))
   line.decision:SetTextColor(unpack(row.omitted and WARN or tone("muted")))
 end
 
--- What the plan's needs count and leave out, in one line under the controls.
-local function coverageLine(plan)
-  local said
-  if not plan.own then
-    said = "Another character's plan: its full needs. This character's bags are not counted and search is off."
-  elseif plan.coverage.counted then
-    said = "Bags counted now; bank, mail and other characters are not counted."
-  else
-    said = "Bags could not be read (" .. tostring(plan.coverage.reason) .. "): full needs shown."
-  end
-  local gaps = {}
-  if #plan.omitted > 0 then gaps[#gaps + 1] = #plan.omitted .. " over the 50-item limit not listed for search" end
-  if #plan.unresolved > 0 then gaps[#gaps + 1] = #plan.unresolved .. " recipe(s) with reagents not all known" end
-  if #plan.unpriced > 0 then gaps[#gaps + 1] = #plan.unpriced .. " unpriced" end
-  for _, l in ipairs(plan.limits) do
-    if l.kind == "cooldown" then
-      gaps[#gaps + 1] = "a cooldown allows " .. l.capacity .. " now" .. (l.detail and (" (" .. l.detail .. ")") or "")
-    end
-  end
-  if plan.rejected then gaps[#gaps + 1] = "cannot be worked out (" .. tostring(plan.rejected) .. ")" end
-  if #gaps > 0 then said = said .. " Partial: " .. table.concat(gaps, ", ") .. "." end
-  -- A make step that relies on build-scoped cooldown data says so, as on the Crafting costs page.
-  if plan.basis then said = said .. " Assumes: " .. plan.basis:sub(1, 1):lower() .. plan.basis:sub(2) .. "." end
-  -- A route priced by another addon says so; the Market column is still Everloot's price file.
-  local CS = E.CraftingSources
-  local short = CS and CS.Short(plan.priceSource)
-  if short then said = said .. " Route prices: " .. short .. "; the Market column is Everloot's price file." end
-  return said
-end
-
-local function planName(plan)
-  if plan.name then return plan.name end
-  if plan.own and UnitName then
-    local ok, name = pcall(UnitName, "player")
-    name = ok and E.Readable(name) or nil
-    if type(name) == "string" and name ~= "" then return name end
-  end
-  return "Another character"
-end
-
--- The page's controls for one source: the manual list's boxes and list buttons, or the plan's Route and Search needed.
-local function showSource(shop, plan)
-  for _, part in ipairs({ shop.itemBox, shop.wantBox, shop.maxBox, shop.addButton }) do
-    if plan then part:Hide() else part:Show() end
-  end
-  local manage = not plan and not shop.forSniper
-  shop.manageButton:SetShown(manage)
-  shop.manageButton:SetText(shop.managing and "Done managing" or "Manage lists")
-  for _, part in ipairs({ shop.nameBox, shop.newButton, shop.renameButton, shop.deleteButton }) do
-    part:SetShown(manage and shop.managing == true)
-  end
-  for _, label in ipairs(shop.inputLabels) do label:SetShown(not plan) end
-  for _, part in ipairs({ shop.routeButton, shop.needButton }) do
-    if plan then part:Show() else part:Hide() end
-  end
-  local heads = plan and PLAN_HEADS or MANUAL_HEADS
-  for key, text in pairs(heads) do shop.head[key]:SetText(text) end
-  shop.sourceButton:SetText(plan and SOURCE_PLAN or SOURCE_MANUAL)
-  shop.sourceButton:SetShown(not shop.forSniper)
-  shop.addButton:SetText(shop.forSniper and "Save target" or (shop.editing and "Update item" or "Add to list"))
-  shop.inputLabels[3]:SetText(shop.forSniper and "Max price each" or "Max price each (optional)")
-end
-
-local function quoteHeading(house, row, quote, now)
-  local label = house and (house .. " AH") or "Auction house unknown"
-  local item = row and ("  |  " .. E.Shopping.Shown(row.item)) or ""
-  if not quote then return label .. item .. "  |  No full-scan quote" end
+-- The chosen row's last full scan: how many of the amount still needed it priced, and for how much. Without a scan
+-- there is nothing to say, and the line stays hidden.
+local function scanHeading(row, quote, now)
+  local S = E.Shopping
   local age = math.floor((now - quote.at) / 60)
-  local when = age < 1 and "just now" or age < 60 and (age .. "m ago") or math.floor(age / 60) .. "h ago"
-  local _, stale = E.Shopping.Age(date("!%Y-%m-%d", quote.at))
-  local coverage = quote.covered and "Full" or "Partial"
-  local cost = quote.cost and (" for " .. E.Shopping.Money(quote.cost)) or ""
-  return label .. "  |  " .. (stale and "Old scan " or "Scan ") .. when .. item
-    .. "  |  " .. coverage .. " " .. quote.bought .. "/" .. row.need .. cost
+  local when = age < 1 and "just now" or age < 60 and (age .. " min ago") or math.floor(age / 60) .. " h ago"
+  local _, stale = S.Age(date("!%Y-%m-%d", quote.at))
+  local cost = quote.cost and (" for " .. S.Money(quote.cost)) or ""
+  return "Your last full scan, " .. when .. (stale and " (old)" or "") .. ": " .. quote.bought .. " of " .. row.need
+    .. " " .. S.Shown(row.item) .. cost .. "."
 end
 
+-- The name line sits after Previous character when that button shows, else at the page's left edge.
+local function placeName(shop, afterButton, width)
+  shop.listName:ClearAllPoints()
+  shop.listName:SetPoint("TOPLEFT", shop.page, "TOPLEFT", afterButton and 130 or 0, -62)
+  shop.listName:SetWidth(width)
+end
+
+-- The planned face: the recipe reagents or the leveling materials as one table, with the chosen view's button lit
+-- the way the lookup page lights its chosen workspace button.
 local function refreshPlan(shop, opensBuy)
   local S = E.Shopping
   local plan = S.PlanView()
-  showSource(shop, true)
-  shop.quoteHeading:Show()
-  shop.quoteHeading:SetText(quoteHeading(E:MarketHouse()))
-  local leveling = S.source == "leveling"
-  shop.prevOwner:SetShown(not leveling)
-  shop.nextOwner:SetShown(not leveling)
-  if leveling then
-    shop.sourceButton:SetText("Source: leveling")
-    shop.routeButton:Hide()
+  showFace(shop, true)
+  for _, button in ipairs(shop.views) do
+    local active = S.source == button.source
+    button.fill:SetColorTexture(unpack(active and SELECTED or SURFACE))
+    button.caption:SetTextColor(unpack(active and GOLD or FALLBACK_COLORS.text))
+    button:SetShown(button.source ~= "leveling" or E.ProfessionLevelingView ~= nil)
   end
+  for key, label in pairs(PLAN_HEADS) do shop.head[key]:SetText(label) end
+  shop.scanHeading:Hide()
+  local leveling = S.source == "leveling"
+  -- Previous and Next character only when another character's recipes can be shown.
+  local owners = not leveling and #S.PlanOwners() > 1
+  shop.prevOwner:SetShown(owners)
+  shop.nextOwner:SetShown(owners)
+  placeName(shop, owners, owners and 330 or 460)
+  if leveling then shop.routeButton:Hide() end
   if not plan then
-    shop.listName:SetText(leveling and "Leveling materials" or "Recipe plans")
-    shop.help:SetText(leveling and "Create a route in Everloot Professions." or "Recipe plans are not available in this load.")
+    shop.listName:SetText(leveling and "Leveling materials" or "Recipe reagents")
+    shop.help:SetText(leveling and "" or "Recipe reagents are not available in this load.")
     for _, line in ipairs(shop.rows) do line.item = nil; line:Hide() end
-    shop.empty:SetText(PLAN_EMPTY); shop.empty:Show(); shop.up:Hide(); shop.down:Hide()
+    shop.empty:SetText(leveling and LEVELING_EMPTY or PLAN_EMPTY); shop.empty:Show(); shop.up:Hide(); shop.down:Hide()
     return
   end
-  shop.listName:SetText(planName(plan) .. "  |cffc9c3b0" .. (plan.own and "this character" or "view only") .. "|r")
-  shop.head.found:SetText(opensBuy and "Scan cost" or "Scan / search")
-  shop.head.found:Show()
+  shop.listName:SetText(leveling and plan.name or (planName(plan) .. "'s recipes"
+    .. (plan.own and "" or "  |cffc9c3b0(another character, read only)|r")))
+  shop.head.found:SetText(opensBuy and "Scan cost" or "Found here")
   shop.help:SetText(coverageLine(plan))
-  shop.routeButton:SetText(plan.strategy == "cheapest" and "Route: cheapest" or "Route: buy all")
+  shop.routeButton:SetText(plan.strategy == "cheapest" and "Buying plan: cheapest" or "Buying plan: buy all")
   local rows = plan.rows
   local realm, house, now = E.CurrentRealm(), E:MarketHouse(), time()
   shop.offset = math.min(shop.offset, math.floor(math.max(#rows - 1, 0) / SHOP_ROWS) * SHOP_ROWS)
@@ -967,15 +1125,14 @@ local function refreshPlan(shop, opensBuy)
     local row = rows[shop.offset + i]
     if row then
       drawPlanRow(line, row, plan, realm, house, now, opensBuy)
-      if row.id == shop.quoteItem or (not selected and line.scanQuote) then
+      if line.scanQuote and (row.id == shop.quoteItem or not selected) then
         selected = line
-        shop.quoteHeading:SetText(quoteHeading(house, row, line.scanQuote, now))
+        shop.scanHeading:SetText(scanHeading(row, line.scanQuote, now))
+        shop.scanHeading:Show()
       end
-      line.found:Show()
       line.search:SetText(opensBuy and "Open in Buy" or "Search")
       line.search:SetWidth(opensBuy and 88 or 60)
       if plan.searchable and not row.omitted then line.search:Show() else line.search:Hide() end
-      line.remove:Hide()
       line:Show()
     else line.item = nil; line:Hide() end
   end
@@ -985,89 +1142,300 @@ local function refreshPlan(shop, opensBuy)
   if shop.offset + SHOP_ROWS < #rows then shop.down:Show() else shop.down:Hide() end
 end
 
---- Draws the shopping page from the saved lists: the active list's name, the file's age, a page of items, the last
---- thing a search or a button said, and the caps.
+--- Draws the shopping page: the file's age, the last thing a search or a button said, then the lists face or the
+--- planned face.
 function T.RefreshShop()
   local shop = T.panel and T.panel.shop
   local S = E.Shopping
   if not (shop and S) then return end
-  local db = S.DB()
-  local list, index = S.Active()
-  shop.listName:SetText(list and (list.name .. "  |cffc9c3b0" .. index .. " of " .. #db.lists .. "|r") or "No list yet")
   local fileLine, warn = S.FileLine()
   shop.file:SetText(fileLine)
   shop.file:SetTextColor(unpack(warn and WARN or tone("muted")))
-  local opensBuy = nativeBuy(T.house) ~= nil
-  shop.head.found:SetShown(not opensBuy)
   shop.message:SetText(S.message or "")
-  if S.source ~= "manual" then return refreshPlan(shop, opensBuy) end
-  showSource(shop, false)
-  shop.quoteHeading:Hide()
-  shop.quoteItem = nil
-  shop.prevOwner:Show(); shop.nextOwner:Show()
-  shop.help:SetText(shop.forSniper and "Enter the most you would pay for one item, such as 75s." or SHOP_HELP)
-  shop.empty:SetText(SHOP_EMPTY)
-  local items = list and list.items or {}
-  shop.offset = math.min(shop.offset, math.floor(math.max(#items - 1, 0) / SHOP_ROWS) * SHOP_ROWS)
-  for i, line in ipairs(shop.rows) do
-    local item = items[shop.offset + i]
-    if item then
-      drawShopRow(line, item)
-      if opensBuy then line.found:Hide() else line.found:Show() end
-      line.search:SetText(opensBuy and "Open in Buy" or "Search")
-      line.search:SetWidth(opensBuy and 88 or 60)
-      line.search:Show(); line.remove:Show()
-      line:Show()
-    else line.item = nil; line:Hide() end
-  end
-  if #items == 0 then shop.empty:Show() else shop.empty:Hide() end
-  if shop.offset > 0 then shop.up:Show() else shop.up:Hide() end
-  if shop.offset + SHOP_ROWS < #items then shop.down:Show() else shop.down:Hide() end
-  shop.message:SetText(S.message or "")
-  shop.deleteButton:SetText(shop.confirmDelete and "Confirm" or "Delete")
+  if S.source ~= "manual" then return refreshPlan(shop, nativeBuy(T.house) ~= nil) end
+  refreshLists(shop)
 end
 
--- The shopping page: list controls, the add boxes, a line on the price file, the column heads, the rows, then the
--- last message and the caps above the panel's footer. It covers the scan controls and the lookup while shown.
+-- A hover on a result row: what the player wants of it, the most they pay, the market value, and that a click
+-- opens it in the house's Buy search.
+local function resultHover(self)
+  local S, item = E.Shopping, self.item
+  if not (item and GameTooltip) then return end
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:SetText(S.Shown(S.ItemName(item.itemId, item.name) or ("Item " .. item.itemId)))
+  GameTooltip:AddLine("You want " .. tostring(item.want), 1, 1, 1)
+  GameTooltip:AddLine(item.max and ("Most to pay each: " .. S.Money(item.max)) or "No max set", 1, 1, 1)
+  local market = S.Market(item.itemId)
+  if market then
+    local age, stale = S.Age(market.day)
+    GameTooltip:AddLine((stale and "Old market price: " or "Market price: ") .. S.Money(market.market) .. " · " .. age, 1, 1, 1)
+  else
+    GameTooltip:AddLine("No market price", 1, 1, 1)
+  end
+  local status, f = S.ItemStatus(item.itemId)
+  if status == "done" and item.max then
+    GameTooltip:AddLine(f.min <= item.max and "The lowest found is under your max." or "The lowest found is over your max.", 1, 1, 1)
+  end
+  GameTooltip:AddLine("Click to open it in the house's Buy search.", 0.788, 0.765, 0.69)
+  GameTooltip:Show()
+end
+
+-- The shopping page: its title and purpose line; the search row; the lists at the left and the results at the
+-- right; the planned table behind Planned reagents; then the last message and the caps above the panel's footer.
+-- It covers the scan controls and the lookup while shown.
 local function buildShop(panel)
   local S = E.Shopping
-  local shop = { offset = 0, rows = {} }
+  local shop = { offset = 0, lineOffset = 0, resultOffset = 0, rows = {}, lines = {}, results = {}, views = {},
+    listsFace = {}, plannedFace = {} }
   local page = CreateFrame("Frame", nil, panel)
   page:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -46)
   page:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -16, 30)
   page:Hide()
   shop.page = page
+  local lists, planned = shop.listsFace, shop.plannedFace
 
-  local prev = shopButton(page, "<", 24, function()
-    if S.source == "plan" then S.CycleOwner(-1); shop.offset = 0 else S.Select(select(2, S.Active()) - 1) end
+  -- What the page is for, said once at the top.
+  shop.title = words(page, "GameFontNormal")
+  shop.title:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+  shop.title:SetText(SHOP_TITLE)
+  shop.purpose = words(page, "GameFontDisable")
+  shop.purpose:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -16)
+  shop.purpose:SetWidth(686)
+  shop.purpose:SetText(SHOP_PURPOSE)
+
+  -- The search row: the term, Search, how many and the most to pay for Add to list, and Planned reagents at the
+  -- right. The term box keeps its name (itemBox) for the shift-click hook below.
+  shop.itemBox = shopBox(page, 200, 6, -46)
+  shop.wantBox = shopBox(page, 44, 292, -46)
+  shop.maxBox = shopBox(page, 100, 348, -46)
+  for _, box in ipairs({ shop.itemBox, shop.wantBox, shop.maxBox }) do
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); addFromBoxes(shop); T.RefreshShop() end)
+    lists[#lists + 1] = box
+  end
+  shop.inputLabels = {}
+  for i, field in ipairs({ { shop.itemBox, "Search term" }, { shop.wantBox, "How many" }, { shop.maxBox, "Most to pay each (optional)" } }) do
+    local label = words(page, "GameFontNormalSmall")
+    label:SetPoint("BOTTOMLEFT", field[1], "TOPLEFT", -5, 4)
+    label:SetText(field[2])
+    shop.inputLabels[i] = label
+    lists[#lists + 1] = label
+  end
+  shop.searchButton = shopButton(page, "Search", 64, function() searchTerm(shop) end)
+  shop.searchButton:SetPoint("TOPLEFT", page, "TOPLEFT", 212, -46)
+  shop.addButton = shopButton(page, "Add to list", 96, function() addFromBoxes(shop) end)
+  shop.addButton:SetPoint("TOPLEFT", page, "TOPLEFT", 456, -46)
+  shop.plannedButton = shopButton(page, "Planned reagents", 120, function() S.SetSource("plan"); shop.offset = 0 end)
+  shop.plannedButton:SetPoint("TOPLEFT", page, "TOPLEFT", 632, -46)
+  shop.plannedButton:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Planned reagents")
+    GameTooltip:AddLine(PLANNED_HOVER, 1, 1, 1, true)
+    GameTooltip:Show()
   end)
-  prev:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+  shop.plannedButton:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  for _, part in ipairs({ shop.searchButton, shop.addButton, shop.plannedButton }) do lists[#lists + 1] = part end
+  shop.help = words(page, "GameFontDisable")
+  shop.help:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -70)
+  shop.help:SetWidth(686)
+  shop.help:SetWordWrap(false)
+  shop.help:SetText(SHOP_HELP)
+  shop.file = words(page, "GameFontDisable")
+  shop.file:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -84)
+
+  -- The pane headers, each with its paging buttons; Search list at the results' right.
+  shop.leftHeader = words(page, "GameFontNormal")
+  shop.leftHeader:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -102)
+  shop.leftHeader:SetText("Shopping lists")
+  shop.leftUp = shopButton(page, "Up", 40, function() shop.lineOffset = math.max(0, shop.lineOffset - SHOP_ROWS) end)
+  shop.leftUp:SetPoint("TOPLEFT", page, "TOPLEFT", 206, -98)
+  shop.leftDown = shopButton(page, "Down", 40, function() shop.lineOffset = shop.lineOffset + SHOP_ROWS end)
+  shop.leftDown:SetPoint("TOPLEFT", page, "TOPLEFT", 250, -98)
+  shop.rightHeader = words(page, "GameFontNormal")
+  shop.rightHeader:SetPoint("TOPLEFT", page, "TOPLEFT", PANE_X, -102)
+  shop.rightHeader:SetWidth(216)
+  shop.rightHeader:SetWordWrap(false)
+  shop.rightHeader:SetText("Results")
+  shop.rightUp = shopButton(page, "Up", 40, function() shop.resultOffset = math.max(0, shop.resultOffset - SHOP_ROWS) end)
+  shop.rightUp:SetPoint("TOPLEFT", page, "TOPLEFT", 524, -98)
+  shop.rightDown = shopButton(page, "Down", 40, function() shop.resultOffset = shop.resultOffset + SHOP_ROWS end)
+  shop.rightDown:SetPoint("TOPLEFT", page, "TOPLEFT", 568, -98)
+  shop.searchListButton = shopButton(page, "Search list", 100, function() searchList(shop) end)
+  shop.searchListButton:SetPoint("TOPLEFT", page, "TOPLEFT", 652, -98)
+  for _, part in ipairs({ shop.leftHeader, shop.leftUp, shop.leftDown, shop.rightHeader, shop.rightUp, shop.rightDown,
+      shop.searchListButton }) do lists[#lists + 1] = part end
+  shop.resultHead = {}
+  local resultHeads = { price = "Price", name = "Name", available = "Available" }
+  for _, col in ipairs(RESULT_COLUMNS) do
+    local s = words(page, "GameFontDisable")
+    s:SetPoint("TOPLEFT", page, "TOPLEFT", PANE_X + col[2], -122)
+    s:SetWidth(col[3])
+    if col[1] == "available" then s:SetJustifyH("RIGHT") end
+    s:SetText(resultHeads[col[1]])
+    shop.resultHead[col[1]] = s
+    lists[#lists + 1] = s
+  end
+
+  -- Deleting the chosen list takes two presses, as the Sell tab's presets do: the first asks on the button itself,
+  -- the second deletes. Any other button cancels it.
+  shop.deleteClick = function()
+    local list = S.Active()
+    if not list then return say("No list to delete.") end
+    if not shop.confirmDelete then
+      shop.confirmDelete = true
+      return say("Press Confirm delete to delete " .. list.name .. " and its " .. #list.items .. " items.")
+    end
+    shop.confirmDelete, shop.lineOffset, shop.resultOffset, shop.term = false, 0, 0, nil
+    local _, said = S.Delete()
+    say(said)
+  end
+  for i = 1, SHOP_ROWS do
+    -- A line of the left pane: a list's name, or an item of the chosen list. Its buttons are its children, so they
+    -- hide with it.
+    local line = CreateFrame("Button", nil, page)
+    line:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -ROWS_TOP - (i - 1) * SHOP_ROW_H)
+    line:SetSize(PANE_LEFT, SHOP_ROW_H)
+    line.fill = line:CreateTexture(nil, "BACKGROUND")
+    line.fill:SetAllPoints()
+    local hover = line:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints()
+    hover:SetColorTexture(1, 0.83, 0.48, 0.12)
+    line.name = words(line, "GameFontHighlight")
+    line.name:SetPoint("LEFT", line, "LEFT", 4, 0)
+    line.name:SetWordWrap(false)
+    line.rename = shopButton(line, "Rename", 58, function()
+      local ok, why = S.Rename(shop.nameBox:GetText())
+      if ok then shop.nameBox:SetText(""); say("Renamed to " .. S.Active().name .. ".") else say(why) end
+    end)
+    line.rename:SetPoint("RIGHT", line, "RIGHT", -90, 0)
+    line.delete = shopButton(line, "Delete", 86, shop.deleteClick)
+    line.delete:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+    line.remove = shopButton(line, "Remove", 60, function()
+      local entry = line.entry
+      if entry and entry.item and S.Remove(entry.item.itemId) then
+        say("Removed " .. S.Shown(S.ItemName(entry.item.itemId, entry.item.name) or "the item") .. ".")
+      end
+    end)
+    line.remove:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+    -- A click on a list's name chooses it; a click on an item puts it in the search row to change its numbers.
+    line:SetScript("OnClick", function()
+      local entry = line.entry
+      if not entry then return end
+      shop.confirmDelete = false
+      if entry.item then
+        shop.itemBox:SetText(S.ItemName(entry.item.itemId, entry.item.name) or tostring(entry.item.itemId))
+        shop.wantBox:SetText(tostring(entry.item.want))
+        shop.maxBox:SetText(entry.item.max and E.Coins(entry.item.max) or "")
+        shop.editing = true
+      else
+        S.Select(entry.index)
+        shop.term, shop.resultOffset = nil, 0
+      end
+      T.RefreshShop()
+    end)
+    line:Hide()
+    shop.lines[i] = line
+    lists[#lists + 1] = line
+    -- A result row: a click opens the item in the house's Buy search; the hover says the rest.
+    local result = CreateFrame("Button", nil, page)
+    result:SetPoint("TOPLEFT", page, "TOPLEFT", PANE_X, -ROWS_TOP - (i - 1) * SHOP_ROW_H)
+    result:SetSize(PANE_RIGHT, SHOP_ROW_H)
+    local lit = result:CreateTexture(nil, "HIGHLIGHT")
+    lit:SetAllPoints()
+    lit:SetColorTexture(1, 0.83, 0.48, 0.12)
+    for _, col in ipairs(RESULT_COLUMNS) do
+      local s = words(result, "GameFontHighlight")
+      s:SetPoint("LEFT", result, "LEFT", col[2], 0)
+      s:SetWidth(col[3])
+      s:SetWordWrap(false)
+      if col[1] == "available" then s:SetJustifyH("RIGHT") end
+      result[col[1]] = s
+    end
+    result:SetScript("OnClick", function()
+      if result.item then openInBuy(result.item); T.RefreshShop() end
+    end)
+    result:SetScript("OnEnter", resultHover)
+    result:SetScript("OnLeave", function(self)
+      if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end)
+    result:Hide()
+    shop.results[i] = result
+    lists[#lists + 1] = result
+  end
+  shop.leftEmpty = words(page, "GameFontHighlight")
+  shop.leftEmpty:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -ROWS_TOP - 2)
+  shop.leftEmpty:SetWidth(280)
+  shop.leftEmpty:SetText(LISTS_EMPTY)
+  shop.rightEmpty = words(page, "GameFontHighlight")
+  shop.rightEmpty:SetPoint("TOPLEFT", page, "TOPLEFT", PANE_X, -ROWS_TOP - 2)
+  shop.rightEmpty:SetWidth(440)
+  shop.rightEmpty:SetText(SHOP_EMPTY)
+  -- Under the lists: a name for New list, or for Rename on the chosen list.
+  shop.nameLabel = words(page, "GameFontNormalSmall")
+  shop.nameLabel:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -ROWS_TOP - SHOP_ROWS * SHOP_ROW_H - 10)
+  shop.nameLabel:SetText("List name")
+  shop.nameBox = shopBox(page, 120, 58, -ROWS_TOP - SHOP_ROWS * SHOP_ROW_H - 6)
+  if shop.nameBox.SetMaxLetters then shop.nameBox:SetMaxLetters(S.MAX_NAME) end
+  shop.newButton = shopButton(page, "New list", 76, function()
+    local list, why = S.Create(shop.nameBox:GetText())
+    if list then shop.nameBox:SetText(""); shop.lineOffset, shop.resultOffset, shop.term = 0, 0, nil; say("Made " .. list.name .. ".")
+    else say(why) end
+  end)
+  shop.newButton:SetPoint("TOPLEFT", page, "TOPLEFT", 184, -ROWS_TOP - SHOP_ROWS * SHOP_ROW_H - 6)
+  -- Under the results: how far the list's search is, and the recipe's costs and profit for a recipe's list.
+  shop.footer = words(page, "GameFontHighlight")
+  shop.footer:SetPoint("TOPLEFT", page, "TOPLEFT", PANE_X, -ROWS_TOP - SHOP_ROWS * SHOP_ROW_H - 8)
+  shop.footer:SetWidth(PANE_RIGHT)
+  for _, part in ipairs({ shop.leftEmpty, shop.rightEmpty, shop.nameLabel, shop.nameBox, shop.newButton, shop.footer }) do
+    lists[#lists + 1] = part
+  end
+
+  -- The planned face: its two views and the way back, then the name line with Previous and Next character.
+  local x = 0
+  for i, view in ipairs(SHOP_VIEWS) do
+    local button = workspaceButton(page)
+    button:SetSize(view.width, 20)
+    button:SetPoint("TOPLEFT", page, "TOPLEFT", x, -32)
+    x = x + view.width + 4
+    button.source = view.source
+    button.caption:SetText(view.label)
+    button:SetText(view.label)
+    button:SetScript("OnClick", function()
+      S.SetSource(view.source)
+      shop.offset = 0
+      T.RefreshShop()
+    end)
+    button:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(view.label)
+      GameTooltip:AddLine(view.hover, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    shop.views[i] = button
+    planned[#planned + 1] = button
+  end
+  shop.backButton = shopButton(page, "Back to lists", 120, function() S.SetSource("manual") end)
+  shop.backButton:SetPoint("TOPLEFT", page, "TOPLEFT", 632, -32)
   shop.listName = words(page, "GameFontNormal")
-  shop.listName:SetPoint("TOPLEFT", page, "TOPLEFT", 30, -4)
-  shop.listName:SetWidth(176)
+  shop.listName:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -62)
+  shop.listName:SetWidth(460)
   if shop.listName.SetWordWrap then shop.listName:SetWordWrap(false) end
-  local nextButton = shopButton(page, ">", 24, function()
-    if S.source == "plan" then S.CycleOwner(1); shop.offset = 0 else S.Select(select(2, S.Active()) + 1) end
-  end)
-  nextButton:SetPoint("TOPLEFT", page, "TOPLEFT", 210, 0)
-  shop.prevOwner, shop.nextOwner = prev, nextButton
-  -- The source: the manual lists or the character recipe plans; each is searched on its own, never merged.
-  shop.sourceButton = shopButton(page, SOURCE_MANUAL, 120, function()
-    if S.source == "manual" then S.SetSource("plan")
-    elseif S.source == "plan" and E.ProfessionLevelingView and E.ProfessionLevelingView.Current() then S.SetSource("leveling")
-    else S.SetSource("manual") end
-    shop.offset = 0
-  end)
-  shop.sourceButton:SetPoint("TOPLEFT", page, "TOPLEFT", 620, 0)
-  -- Plans only: the saved route for this character's plans, and a search of the next item still needed.
-  shop.routeButton = shopButton(page, "Route: buy all", 130, function()
+  shop.prevOwner = shopButton(page, "Previous character", 124, function() S.CycleOwner(-1); shop.offset = 0 end)
+  shop.prevOwner:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -58)
+  shop.nextOwner = shopButton(page, "Next character", 110, function() S.CycleOwner(1); shop.offset = 0 end)
+  shop.nextOwner:SetPoint("TOPLEFT", page, "TOPLEFT", 466, -58)
+  -- Recipe reagents only: the saved buying plan for this character's recipes, and a search of the next reagent still
+  -- needed, with the last full scan's line to their right.
+  shop.routeButton = shopButton(page, "Buying plan: buy all", 160, function()
     local CP, plan = E.CraftingPlan, S.PlanView()
     if not (CP and plan) then return end
-    if not plan.own then return say("Only " .. planName(plan) .. " can change this plan's route.") end
+    if not plan.own then return say("Only " .. planName(plan) .. " can change this buying plan.") end
     CP.SetStrategy(plan.owner, plan.strategy == "cheapest" and "buy" or "cheapest")
   end)
-  shop.routeButton:SetPoint("TOPLEFT", page, "TOPLEFT", 252, 0)
-  shop.needButton = shopButton(page, "Search needed", 120, function()
+  shop.routeButton:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -84)
+  shop.needButton = shopButton(page, "Search next needed", 140, function()
     local plan = S.PlanView(true)
     local row, why = S.NextNeeded(plan)
     if not row then return say(why) end
@@ -1076,103 +1444,41 @@ local function buildShop(panel)
       S.Searched(row.id)
     end
   end)
-  shop.needButton:SetPoint("TOPLEFT", page, "TOPLEFT", 390, 0)
-  shop.routeButton:Hide(); shop.needButton:Hide()
-  shop.nameBox = shopBox(page, 130, 252, 0)
-  if shop.nameBox.SetMaxLetters then shop.nameBox:SetMaxLetters(S.MAX_NAME) end
-  shop.newButton = shopButton(page, "New list", 76, function()
-    local list, why = S.Create(shop.nameBox:GetText())
-    if list then shop.nameBox:SetText(""); shop.offset = 0; say("Made " .. list.name .. ".") else say(why) end
-  end)
-  shop.newButton:SetPoint("TOPLEFT", page, "TOPLEFT", 390, 0)
-  shop.renameButton = shopButton(page, "Rename", 70, function()
-    local ok, why = S.Rename(shop.nameBox:GetText())
-    if ok then shop.nameBox:SetText(""); say("Renamed.") else say(why) end
-  end)
-  shop.renameButton:SetPoint("TOPLEFT", page, "TOPLEFT", 470, 0)
-  -- Deleting takes two presses: the first asks, the second deletes. Any other button cancels it.
-  shop.deleteClick = function()
-    local list = S.Active()
-    if not list then return say("No list to delete.") end
-    if not shop.confirmDelete then
-      shop.confirmDelete = true
-      return say("Press Confirm to delete " .. list.name .. " and its " .. #list.items .. " items.")
-    end
-    shop.confirmDelete, shop.offset = false, 0
-    local _, said = S.Delete()
-    say(said)
-  end
-  shop.deleteButton = shopButton(page, "Delete", 70, shop.deleteClick)
-  shop.deleteButton:SetPoint("TOPLEFT", page, "TOPLEFT", 544, 0)
-
-  shop.itemBox = shopBox(page, 206, 6, -47)
-  shop.wantBox = shopBox(page, 55, 225, -47)
-  shop.maxBox = shopBox(page, 126, 293, -47)
-  for _, box in ipairs({ shop.itemBox, shop.wantBox, shop.maxBox }) do
-    box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); addFromBoxes(shop); T.RefreshShop() end)
-  end
-  shop.inputLabels = {}
-  for i, field in ipairs({ { shop.itemBox, "Item name, ID or shift-click" }, { shop.wantBox, "Quantity" }, { shop.maxBox, "Max price each (optional)" } }) do
-    local label = words(page, "GameFontNormalSmall")
-    label:SetPoint("BOTTOMLEFT", field[1], "TOPLEFT", -5, 4)
-    label:SetText(field[2])
-    shop.inputLabels[i] = label
-  end
-  shop.addButton = shopButton(page, "Add to list", 120, function() addFromBoxes(shop) end)
-  shop.addButton:SetPoint("TOPLEFT", page, "TOPLEFT", 430, -47)
-  shop.manageButton = shopButton(page, "Manage lists", 112, function()
-    shop.managing = not shop.managing
-    if shop.managing then shop.nameBox:SetFocus() end
-  end)
-  shop.manageButton:SetPoint("TOPLEFT", page, "TOPLEFT", 556, -47)
-  shop.quoteHeading = words(page, "GameFontHighlight")
-  shop.quoteHeading:SetPoint("TOPLEFT", page, "TOPLEFT", 6, -34)
-  shop.quoteHeading:SetPoint("TOPRIGHT", page, "TOPRIGHT", -6, -34)
-  shop.quoteHeading:SetJustifyH("LEFT")
-  shop.quoteHeading:SetWordWrap(false)
-  shop.quoteHeading:Hide()
-  shop.help = words(page, "GameFontDisable")
-  shop.help:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -72)
-  shop.help:SetText(SHOP_HELP)
-  shop.file = words(page, "GameFontDisable")
-  shop.file:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -86)
-
+  shop.needButton:SetPoint("TOPLEFT", page, "TOPLEFT", 166, -84)
+  shop.scanHeading = words(page, "GameFontHighlight")
+  shop.scanHeading:SetPoint("TOPLEFT", page, "TOPLEFT", 316, -88)
+  shop.scanHeading:SetPoint("TOPRIGHT", page, "TOPRIGHT", -6, -88)
+  shop.scanHeading:SetJustifyH("LEFT")
+  shop.scanHeading:SetWordWrap(false)
+  for _, part in ipairs({ shop.backButton, shop.listName, shop.prevOwner, shop.nextOwner, shop.routeButton, shop.needButton,
+      shop.scanHeading }) do planned[#planned + 1] = part end
   shop.head = {}
-  local heads = { name = "Item", want = "Want", max = "Max each", market = "Market · age",
-    found = "Lowest found", decision = "Market vs cap" }
   for _, col in ipairs(SHOP_COLUMNS) do
     local s = words(page, "GameFontDisable")
-    s:SetPoint("TOPLEFT", page, "TOPLEFT", col[2], -104)
+    s:SetPoint("TOPLEFT", page, "TOPLEFT", col[2], -142)
     s:SetWidth(col[3])
     if col[1] ~= "name" then s:SetJustifyH("RIGHT") end
-    s:SetText(heads[col[1]])
+    s:SetText(PLAN_HEADS[col[1]])
     shop.head[col[1]] = s
+    planned[#planned + 1] = s
   end
   for i = 1, SHOP_ROWS do
     local line = CreateFrame("Button", nil, page)
-    line:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -120 - (i - 1) * SHOP_ROW_H)
+    line:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -158 - (i - 1) * SHOP_ROW_H)
     line:SetSize(686, SHOP_ROW_H)
     for _, col in ipairs(SHOP_COLUMNS) do
-      local s = words(line, "GameFontHighlight", 12, "text", col[1] ~= "name")
+      local s = words(line, "GameFontHighlight")
       s:SetPoint("LEFT", line, "LEFT", col[2], 0)
       s:SetWidth(col[3])
       if s.SetWordWrap then s:SetWordWrap(false) end
       if col[1] ~= "name" then s:SetJustifyH("RIGHT") end
       line[col[1]] = s
     end
-    -- A click on the row puts the item in the boxes, to change its numbers with Add or update.
+    -- A click on a row puts its last full scan in the line above the table.
     line:SetScript("OnClick", function()
       local item = line.item
       if not item then return end
-      if item.plan then
-        shop.quoteItem = item.itemId
-        T.RefreshShop()
-        return
-      end
-      shop.itemBox:SetText(S.ItemName(item.itemId, item.name) or tostring(item.itemId))
-      shop.wantBox:SetText(tostring(item.want))
-      shop.maxBox:SetText(item.max and E.Coins(item.max) or "")
-      shop.editing = true
+      shop.quoteItem = item.itemId
       T.RefreshShop()
     end)
     line:SetScript("OnEnter", function(self)
@@ -1190,43 +1496,53 @@ local function buildShop(panel)
     line:SetScript("OnLeave", function(self)
       if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
-    -- The row's buttons are its children, so they hide with it.
+    -- The row's button is its child, so it hides with it.
     line.search = shopButton(line, "Search", 88, function()
       local item = line.item
-      if item and openInBuy(item) and item.plan then S.Searched(item.itemId) end
+      if item and openInBuy(item) then S.Searched(item.itemId) end
     end)
-    line.search:SetPoint("RIGHT", line, "LEFT", 660, 0)
-    line.remove = shopButton(line, "x", 22, function()
-      if line.item and not line.item.plan and S.Remove(line.item.itemId) then say("Removed " .. S.Shown(S.ItemName(line.item.itemId, line.item.name) or "the item") .. ".") end
-    end)
-    line.remove:SetPoint("LEFT", line, "LEFT", 664, 0)
+    line.search:SetPoint("RIGHT", line, "LEFT", 672, 0)
+    line:Hide()
     shop.rows[i] = line
+    planned[#planned + 1] = line
   end
   shop.empty = words(page, "GameFontHighlight")
-  shop.empty:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -122)
+  shop.empty:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -160)
   shop.empty:SetWidth(560)
+  shop.up = shopButton(page, "Up", 48, function() shop.offset = math.max(0, shop.offset - SHOP_ROWS) end)
+  shop.up:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -54, 12)
+  shop.down = shopButton(page, "Down", 48, function() shop.offset = shop.offset + SHOP_ROWS end)
+  shop.down:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 12)
+  for _, part in ipairs({ shop.empty, shop.up, shop.down }) do planned[#planned + 1] = part end
+
   shop.caps = words(page, "GameFontDisable")
   shop.caps:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 0, 0)
   shop.caps:SetText(S.CAPS .. " Nothing is uploaded, bought or posted for you.")
   shop.message = words(page, "GameFontHighlight")
   shop.message:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 0, 16)
   shop.message:SetWidth(560)
-  shop.up = shopButton(page, "Up", 48, function() shop.offset = math.max(0, shop.offset - SHOP_ROWS) end)
-  shop.up:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -54, 12)
-  shop.down = shopButton(page, "Down", 48, function() shop.offset = shop.offset + SHOP_ROWS end)
-  shop.down:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 12)
-  shop.empty:SetText(SHOP_EMPTY)
   panel.shop = shop
   S.OnChange = function()
     if panel.mode == "shop" then T.RefreshShop()
-    elseif panel.mode == "recipe" then T.RefreshRecipe()
     elseif panel.workspaceView == "sniper" then T.Refresh() end
   end
-  -- A plan or source change clears a plan's Buy context: its need may no longer be right.
+  -- A plan or view change clears a plan's Buy context: its need may no longer be right.
   S.OnInvalidate = function()
     if T.buyContext and T.buyContext.plan then T.buyContext.plan = nil; T.buyContext:Hide() end
     if T.panel and T.panel.mode == "shop" then T.RefreshShop() end
   end
+end
+
+--- Opens the Everloot tab on the Shopping list page with the recipe's list chosen, from the profession window's
+--- button (S.SearchRecipe made the list active and started its search).
+function T.ShowRecipeSearch()
+  local shop = T.panel and T.panel.shop
+  if not shop then return false end
+  E.Shopping.SetSource("manual")
+  shop.term, shop.lineOffset, shop.resultOffset = nil, 0, 0
+  T.SetMode("shop")
+  T.Show()
+  return true
 end
 
 local function money(copper) return E.Shopping and E.Shopping.Money and E.Shopping.Money(copper) or E.Coins(copper) end
@@ -1323,183 +1639,13 @@ local function buildVendor(panel)
   panel.vendor = vendor
 end
 
--- The recipe search page --------------------------------------------------------------------------------------
--- What the profession window's Search auction house button found (shopping.lua S.Recipe): one row per reagent, the
--- crafted item last, each with its lowest ask, its total for the count and how many are listed, and a Buy button
--- that opens the item in the house's own Buy search. The footer says how far the search is, then the materials,
--- the sale and the profit after the house's cut, or why there is no profit to show. Nothing here buys.
-local RECIPE_ROWS = 12
-local RECIPE_COLUMNS = { { "name", 0, 296 }, { "need", 300, 70 }, { "each", 376, 104 }, { "total", 486, 104 }, { "listed", 596, 46 } }
-local RECIPE_PURPOSE = "What this craft costs and sells for at this house right now."
-local RECIPE_EMPTY = "Open a recipe in your profession window and press Search auction house."
-local RECIPE_STATUS = { waiting = "waiting", searching = "searching...", none = "none listed", failed = "not searched" }
-
-local function plural(n, word) return n .. " " .. word .. (n == 1 and "" or "s") end
-
--- The footer: how far the search is while it runs; then the totals, or why there are none.
-local function recipeFooter(r)
-  if not r.done then return "Searching " .. math.min(r.total, r.answered + 1) .. " of " .. r.total .. "..." end
-  if not r.anyFound then return "Nothing listed for this recipe right now." end
-  if r.profit then
-    local profit = money(r.profit)
-    if r.profit > 0 then profit = "|cff80e080+" .. profit .. "|r" elseif r.profit < 0 then profit = "|cffff8080" .. profit .. "|r" end
-    return "Materials " .. money(r.cost) .. "  ·  Sells for " .. money(r.revenue) .. "  ·  Profit " .. profit
-  end
-  local why, again = {}, r.notSearched > 0
-  if r.productStatus == "none" then why[#why + 1] = "the crafted item is not listed"
-  elseif r.productStatus == "failed" then why[#why + 1] = "the crafted item was not searched"; again = true
-  elseif r.productStatus == "done" and not r.revenue then why[#why + 1] = "how many the craft makes is unknown"
-  elseif not r.productStatus then why[#why + 1] = "the crafted item is unknown" end
-  if r.notListed > 0 then why[#why + 1] = plural(r.notListed, "reagent") .. " not listed" end
-  if r.notSearched > 0 then why[#why + 1] = plural(r.notSearched, "reagent") .. " not searched" end
-  return "Profit unknown: " .. table.concat(why, ", ") .. "." .. (again and " Press Search again." or "")
-end
-
--- One row: the item, what the count needs (or what the craft makes), the lowest ask, its total and how many listed.
-local function drawRecipeRow(line, row, r)
-  local S = E.Shopping
-  line.item = row
-  line.name:SetText(S.Shown(row.name))
-  if row.product then
-    local makes = r.recipe.minimum and (r.recipe.minimum == r.recipe.maximum and tostring(r.recipe.minimum * r.recipe.crafts)
-      or (r.recipe.minimum * r.recipe.crafts .. "-" .. r.recipe.maximum * r.recipe.crafts)) or "?"
-    line.need:SetText("makes " .. makes)
-  else
-    line.need:SetText(tostring(row.count))
-  end
-  local f = row.status == "done" and row.found or nil
-  if f then
-    line.each:SetText(money(f.min))
-    line.total:SetText(row.product and (r.revenue and money(r.revenue) or "-") or money(f.min * row.count))
-    line.listed:SetText(tostring(f.quantity))
-  else
-    line.each:SetText(RECIPE_STATUS[row.status] or "-")
-    line.total:SetText("-")
-    line.listed:SetText("-")
-  end
-  for _, cell in ipairs({ line.each, line.total, line.listed }) do cell:SetTextColor(unpack(tone(f and "text" or "muted"))) end
-end
-
---- Draws the recipe search page from S.Recipe(): the title, the rows as they fill in, the footer and the last
---- thing a search said.
-function T.RefreshRecipe()
-  local page = T.panel and T.panel.recipe
-  local S = E.Shopping
-  if type(page) ~= "table" or not (S and S.Recipe) then return end
-  local r = S.Recipe()
-  for _, line in ipairs(page.rows) do line.item = nil; line:Hide() end
-  page.message:SetText(r and S.message or "")
-  if not r then
-    page.title:SetText("Recipe search")
-    page.footer:SetText("")
-    page.empty:Show(); page.again:Hide()
-    return
-  end
-  page.empty:Hide(); page.again:Show()
-  page.title:SetText(S.Shown(r.recipe.name or "Recipe") .. " × " .. plural(r.recipe.crafts, "craft"))
-  -- Reagents first and the crafted item last, whatever order the search used.
-  local shown = {}
-  for _, row in ipairs(r.rows) do if not row.product then shown[#shown + 1] = row end end
-  for _, row in ipairs(r.rows) do if row.product then shown[#shown + 1] = row end end
-  for i, line in ipairs(page.rows) do
-    local row = shown[i]
-    if row then drawRecipeRow(line, row, r); line:Show() end
-  end
-  page.footer:SetText(recipeFooter(r))
-end
-
--- The recipe search page: the recipe and what the page is for, the column heads, the rows, the footer, the last
--- message, then what it never does. Search again runs the same recipe over.
-local function buildRecipe(panel)
-  local recipe = { rows = {} }
-  local page = CreateFrame("Frame", nil, panel)
-  page:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -46)
-  page:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -16, 30)
-  page:Hide()
-  recipe.page = page
-  recipe.title = words(page, "GameFontNormal")
-  recipe.title:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
-  recipe.title:SetWidth(560)
-  if recipe.title.SetWordWrap then recipe.title:SetWordWrap(false) end
-  recipe.purpose = words(page, "GameFontDisable")
-  recipe.purpose:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -18)
-  recipe.purpose:SetWidth(686)
-  recipe.purpose:SetText(RECIPE_PURPOSE)
-  recipe.head = {}
-  local heads = { name = "Item", need = "Need", each = "Each", total = "Total", listed = "Listed" }
-  for _, col in ipairs(RECIPE_COLUMNS) do
-    local s = words(page, "GameFontDisable")
-    s:SetPoint("TOPLEFT", page, "TOPLEFT", col[2], -40)
-    s:SetWidth(col[3])
-    if col[1] ~= "name" then s:SetJustifyH("RIGHT") end
-    s:SetText(heads[col[1]])
-    recipe.head[col[1]] = s
-  end
-  local function pageButton(parent, label, w, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(w, 20)
-    b:SetText(label)
-    b:SetScript("OnClick", function() onClick(); T.RefreshRecipe() end)
-    return b
-  end
-  for i = 1, RECIPE_ROWS do
-    local line = CreateFrame("Frame", nil, page)
-    line:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -56 - (i - 1) * SHOP_ROW_H)
-    line:SetSize(686, SHOP_ROW_H)
-    for _, col in ipairs(RECIPE_COLUMNS) do
-      local s = words(line, "GameFontHighlight")
-      s:SetPoint("LEFT", line, "LEFT", col[2], 0)
-      s:SetWidth(col[3])
-      if s.SetWordWrap then s:SetWordWrap(false) end
-      if col[1] ~= "name" then s:SetJustifyH("RIGHT") end
-      line[col[1]] = s
-    end
-    -- Buy opens the item in the house's own Buy search, as the shopping rows do; no shopping list is touched. The
-    -- button is the row's child, so it hides with it.
-    line.buy = pageButton(line, "Buy", 44, function()
-      if line.item then T.OpenMaterialInBuy(line.item.itemId, line.item.name) end
-    end)
-    line.buy:SetPoint("RIGHT", line, "RIGHT", 0, 0)
-    line:Hide()
-    recipe.rows[i] = line
-  end
-  recipe.empty = words(page, "GameFontHighlight")
-  recipe.empty:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -58)
-  recipe.empty:SetWidth(560)
-  recipe.empty:SetText(RECIPE_EMPTY)
-  recipe.footer = words(page, "GameFontHighlight")
-  recipe.footer:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -64 - RECIPE_ROWS * SHOP_ROW_H)
-  recipe.footer:SetWidth(686)
-  recipe.message = words(page, "GameFontDisable")
-  recipe.message:SetPoint("TOPLEFT", recipe.footer, "BOTTOMLEFT", 0, -4)
-  recipe.message:SetWidth(686)
-  recipe.caps = words(page, "GameFontDisable")
-  recipe.caps:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 0, 0)
-  recipe.caps:SetText("Lowest asks from the first page of this house's results. Nothing is bought or posted for you.")
-  recipe.again = pageButton(page, "Search again", 110, function()
-    local S = E.Shopping
-    if S.SearchRecipeAgain then S.SearchRecipeAgain() end
-  end)
-  recipe.again:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 12)
-  panel.recipe = recipe
-end
-
---- Opens the Everloot tab on the recipe search's results, from the profession window's button.
-function T.ShowRecipeSearch()
-  if not (T.panel and T.panel.recipe) then return false end
-  T.SetMode("recipe")
-  T.Show()
-  return true
-end
-
---- Shows the price lookup ("lookup"), the shopping lists ("shop"), the bag items to vendor ("vendor") or the
---- recipe search's results ("recipe"); each hides what the others show.
+--- Shows the price lookup ("lookup"), the shopping lists ("shop") or the bag items to vendor ("vendor"); each hides
+--- what the others show.
 function T.SetMode(mode, forSniper)
   local panel = T.panel
   if not (panel and panel.shop) then return end
   local vendor = type(panel.vendor) == "table" and panel.vendor or nil
-  local recipe = type(panel.recipe) == "table" and panel.recipe or nil
-  if mode ~= "shop" and not (mode == "vendor" and vendor) and not (mode == "recipe" and recipe) then mode = "lookup" end
+  if mode ~= "shop" and not (mode == "vendor" and vendor) then mode = "lookup" end
   local shopping = mode == "shop"
   panel.shop.forSniper = shopping and forSniper == true
   panel.lookupModeButton:SetText(panel.shop.forSniper and "Back to Sniper" or "Price lookup")
@@ -1518,9 +1664,6 @@ function T.SetMode(mode, forSniper)
     else
       vendor.page:Hide()
     end
-  end
-  if recipe then
-    if mode == "recipe" then recipe.page:Show(); T.RefreshRecipe() else recipe.page:Hide() end
   end
   if shopping then
     panel.shop.page:Show()
@@ -1860,7 +2003,6 @@ function T.Refresh()
   if E.Shopping then E.Shopping.Tick() end
   if T.panel and T.panel.mode == "shop" then T.RefreshShop() end
   if T.panel and T.panel.mode == "vendor" then T.RefreshVendor() end
-  if T.panel and T.panel.mode == "recipe" then T.RefreshRecipe() end
   if T.panel and T.panel.mode == "lookup" and T.panel:IsShown() then
     local panel = T.panel
     if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
@@ -2087,7 +2229,6 @@ local function buildPanel(house)
   -- Both modes keep their names and positions while a scan or lookup is running.
   if E.Shopping then
     buildShop(panel)
-    if E.Shopping.Recipe then buildRecipe(panel) end
     panel.mode = "lookup"
     panel.modeButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     panel.modeButton:SetSize(MODE_WIDTH, 22)
