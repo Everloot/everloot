@@ -478,9 +478,11 @@ local function click(b) b.scripts.OnClick(b) end
 local function shown(rows) local n = 0; for _, r in ipairs(rows) do if r.shown then n = n + 1 end end; return n end
 local function lines() local out = {} for _, l in ipairs(GameTooltip.lines) do out[#out + 1] = l[1] .. (l[2] and (' = ' .. l[2]) or '') end return table.concat(out, ' / ') end
 
--- Zero gold is a dash; the realm line keeps its whole name and gives its total on hover.
+-- Zero gold is a dash; the realm line reads the short label, has the whole row, and gives its full name and total on hover.
 local rows = g.rows
-assert(rows[1].name.text == 'CAMWOW US1 Realm 4 PvP' and rows[1].name.width == rows[1].width and rows[1].gold.text == '', rows[1].name.text)
+assert(rows[1].name.text == 'Realm 4 PvP' and rows[1].name.width == rows[1].width and rows[1].gold.text == '', rows[1].name.text)
+rows[1].scripts.OnEnter(rows[1])
+assert(GameTooltip.lines[1][1] == 'CAMWOW US1 Realm 4 PvP', lines())
 assert(rows[2].name.text == 'Broke' and rows[2].gold.text == '-', 'a character with no gold: ' .. rows[2].gold.text)
 rows[3].scripts.OnEnter(rows[3])
 assert(GameTooltip.shown and GameTooltip.lines[1][1] == 'Forever' and GameTooltip.lines[2][2] == U.Money(1312745), lines())

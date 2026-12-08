@@ -70,10 +70,64 @@ function E.LiveRealm()
   if ok then return realmName(E.Readable(value)) end
 end
 
---- For local lookups only: the historical realm saved for this exact character, if any.
-function E.CurrentRealm()
+--- The server id in this character's GUID ("Player-4-0ABCDEF1" is server 4), as a string, or nil. Forever always
+--- gives it, where GetRealmName can be blank, so it is the one stable identity a character's realm has.
+local function guidRealmId()
+  local guid = E.Readable(playerCall("UnitGUID"))
+  if type(guid) ~= "string" then return nil end
+  return guid:match("^Player%-(%d+)%-")
+end
+
+--- This character's realm as name, server id, source. The name is the client's own when it is not blank (source
+--- "client"); else the name this install remembered for the server id from an earlier login ("remembered"); else nil
+--- ("unknown"). A live name is remembered for its id in EverlootDB.realmNames, a plain local table that is never
+--- uploaded, so a character the client names on one login keeps its realm on the next when the client hands back a
+--- blank, and its gold and roster row are not filed under a realm of their own.
+function E.RealmIdentity()
+  local id = guidRealmId()
   local live = E.LiveRealm()
-  if live then return live end
+  if live then
+    if id and EverlootDB then
+      if type(EverlootDB.realmNames) ~= "table" then EverlootDB.realmNames = {} end
+      EverlootDB.realmNames[id] = live
+    end
+    return live, id, "client"
+  end
+  local names = EverlootDB and EverlootDB.realmNames
+  local remembered = id and type(names) == "table" and realmName(names[id])
+  if remembered then return remembered, id, "remembered" end
+  return nil, id, "unknown"
+end
+
+-- Forever's realm names end in their ruleset, as the game's realm list splits them, and the site reads the same
+-- words (web/src/lib/realms.ts `rulesetFromName`): "RPPVP" and "RP PvP" are RP-PvP, "Normal" is PvE.
+local RULESET_LABELS = { pve = "PvE", normal = "PvE", pvp = "PvP", rp = "RP", rppvp = "RP-PvP", hardcore = "Hardcore" }
+
+--- A realm's name as the player reads it: without the "CAMWOW " and region ("US1 ") words every Forever realm
+--- shares, its ruleset word written the way the site writes it ("CAMWOW US1 Realm 9 RPPVP" is "Realm 9 RP-PvP").
+--- A name of another shape comes back as it is ("Forever US PvP"); nil or blank gives nil. For text only: keys,
+--- records, uploads and file lookups keep the full name.
+function E.RealmLabel(name)
+  if type(name) ~= "string" or not name:find("%S") then return nil end
+  local short = name:gsub("^%s*CAMWOW%s+", ""):gsub("^%u%u%d+%s+", "")
+  if short == "" then return name end
+  -- RP-PvP first, in one word or two, then the single ruleset words.
+  local base = short:match("^(.-)[%s%-]+[Rr][Pp][%s%-]?[Pp][Vv][Pp]$")
+  local label = base and "RP-PvP"
+  if not base then
+    local rest, word = short:match("^(.-)[%s%-]+(%a+)$")
+    label = word and RULESET_LABELS[word:lower()]
+    base = label and rest
+  end
+  if base and base ~= "" then return base .. " " .. label end
+  return short
+end
+
+--- For local lookups only: the realm the client names, else the one remembered for this server id, else the
+--- historical realm saved for this exact character, if any.
+function E.CurrentRealm()
+  local known = E.RealmIdentity()
+  if known then return known end
   local roster = EverlootDB and EverlootDB.roster
   if not roster then return nil end
   local key = E.CharacterKey()
@@ -308,6 +362,12 @@ function E:Status()
   for _, m in ipairs(modules) do
     lines[#lines + 1] = string.format("  %s: %s", m.name, m.note)
   end
+  -- The realm as the addon files it, the short label the player sees, the server id and where the name came from,
+  -- so a report of a character under the wrong realm can be read against the saved file.
+  local realm, realmId, source = E.RealmIdentity()
+  lines[#lines + 1] = string.format("  realm: %s, server id %s, from %s",
+    realm and (realm .. " (shown as " .. E.RealmLabel(realm) .. ")") or "unknown", realmId or "unknown",
+    source == "client" and "the client" or source)
   for _, kind in ipairs({ "npc_sighting", "loot", "quest", "vendor", "item_seen", "item_fact",
     "object_sighting", "instance_entrance", "encounter", "instance_run", "guild_snapshot", "raid_lockout", "attendance", "loot_award",
     "collection_catalog", "collection_owned", "auction_scan", "auction_snapshot", "recipe_seen", "recipe_observed", "trainer_seen", "price_seen",
