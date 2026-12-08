@@ -1,4 +1,4 @@
-import { creatureHeat, CreatureHeatSchema, heatRowsFromRecords, type CreatureHeat } from "@kb/creature-heat";
+import { creatureHeat, CreatureHeatSchema, heatRowsFromRecords, isPublishedHeat, type CreatureHeat } from "@kb/creature-heat";
 import { AwsClient } from "aws4fetch";
 import { keep } from "./kept";
 import { STAMP, stampOf, storedViewNeedsWrite } from "./stored-view-freshness";
@@ -37,16 +37,18 @@ export function buildCreatureHeat(corpus: { records: readonly unknown[]; dataAsO
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The file as read, or null for text that is not the file. Every grid must pass the strict published shape. Never throws. */
+/**
+ * The file as read, or null for text that is not the file. Every grid must pass the strict published shape (the hand-written
+ * check, a few times faster than the schema on a large file). Never throws.
+ */
 export function parseCreatureHeat(text: string): CreatureHeatView | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (!isObject(raw) || raw.version !== 1 || (raw.dataAsOf !== null && typeof raw.dataAsOf !== "string") || !Array.isArray(raw.heat)) return null;
   const byNpc = new Map<number, CreatureHeat[]>();
   for (const item of raw.heat) {
-    const parsed = CreatureHeatSchema.safeParse(item);
-    if (!parsed.success) return null;
-    byNpc.set(parsed.data.npcId, [...(byNpc.get(parsed.data.npcId) ?? []), parsed.data]);
+    if (!isPublishedHeat(item)) return null;
+    byNpc.set(item.npcId, [...(byNpc.get(item.npcId) ?? []), item]);
   }
   return { dataAsOf: raw.dataAsOf as string | null, byNpc };
 }
@@ -72,6 +74,9 @@ export async function writeCreatureHeat(opts: { added: number; rebuild?: boolean
   const doFetch = deps.fetch ?? fetch;
   if (opts.added <= 0 && !opts.rebuild && !await storedViewNeedsWrite(r2(cloud), r2Url(cloud), opts.dataAsOf, doFetch, CREATURE_HEAT_REVISION)) return { written: false };
   const file = await deps.build();
+  // The privacy gate before anything is published: every grid passes the strict schema, or nothing is written.
+  const bad = file.heat.findIndex((h) => !CreatureHeatSchema.safeParse(h).success);
+  if (bad >= 0) throw new Error(`creature heat grid ${bad} fails the published shape; not written`);
   const body = JSON.stringify(file);
   const bytes = new TextEncoder().encode(body).length;
   const put = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "PUT", body, headers: { "content-type": "application/json", [STAMP]: stampOf(opts.dataAsOf, CREATURE_HEAT_REVISION) } }));
@@ -84,7 +89,10 @@ export async function writeCreatureHeat(opts: { added: number; rebuild?: boolean
 
 type Read = { file: CreatureHeatView | null; etag?: string };
 
-/** The file, kept KEEP_MS per server instance; a re-read sends its ETag. A missing or unreadable file retries after a minute. */
+/**
+ * The file, kept KEEP_MS per server instance; a re-read sends its ETag. A missing or unreadable file retries after a minute.
+ * One read per caller, like map-pins-store.ts: a Worker cancels work one request awaits for another, so no read is shared.
+ */
 const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept) => {
   const retry = { keepMs: RETRY_MS };
   try {
@@ -99,7 +107,7 @@ const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ clo
   } catch {
     return kept?.value.file ? { value: kept.value, ...retry } : { value: { file: null }, ...retry };
   }
-}, { ttlMs: KEEP_MS });
+}, { ttlMs: KEEP_MS, share: false });
 
 /** The stored heat, or null when there is no file, no cloud settings, or it cannot be read. Never throws. */
 export async function loadStoredCreatureHeat(deps: { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number } = {}): Promise<CreatureHeatView | null> {

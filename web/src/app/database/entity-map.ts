@@ -26,6 +26,10 @@ export interface ZoneArt { uiMapId: number; kind: string; heldBack: boolean; url
  */
 export interface ZoneHeat { size: 1 | 2; cells: HeatCell[]; max: number; installs: number }
 
+/** The most heat cells drawn on one zone map: the busiest ones, so a very wide grid stays a light page. */
+export const HEAT_DRAWN_MAX = 2_500;
+const busiest = (cells: HeatCell[]) => cells.length <= HEAT_DRAWN_MAX ? cells : [...cells].sort((a, b) => b[2] - a[2] || a[1] - b[1] || a[0] - b[0]).slice(0, HEAT_DRAWN_MAX);
+
 /** One zone the map can show: its art, its shape, its marks, its heat layer if any, and the world map's link for it. */
 export interface MapZoneView { mapId: number; name: string; art: string; ratio: string; href: string; marks: MapMark[]; heat?: ZoneHeat }
 
@@ -51,7 +55,8 @@ export function entityMapZones(marks: readonly MapMark[], maps: readonly ZoneArt
     const ratio = `${Math.abs(shape.bounds.left - shape.bounds.right)} / ${Math.abs(shape.bounds.top - shape.bounds.bottom)}`;
     const href = here.length === 1 ? mapHref({ mapId, x: here[0]!.x, y: here[0]!.y }) : zoneHref(mapId);
     const grid = heatByZone.get(mapId);
-    const shown = grid ? shownHeatCells(grid) : null;
+    const coarse = grid ? shownHeatCells(grid) : null;
+    const shown = coarse ? { ...coarse, cells: busiest(coarse.cells) } : null;
     out.push({
       mapId, name: shape.name, art: art.url, ratio, href, marks: here,
       ...(grid && shown ? { heat: { ...shown, max: Math.max(...shown.cells.map(([, , n]) => n)), installs: grid.installs } } : {}),

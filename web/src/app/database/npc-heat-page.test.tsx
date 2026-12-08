@@ -80,6 +80,13 @@ test("a thin grid is drawn in 2 x 2 blocks", async () => {
   expect(map.match(/data-heat-cell/g)).toHaveLength(2);
 });
 
+test("a very wide grid draws only its busiest cells", async () => {
+  heat.value = file([{ ...GRID, cells: Array.from({ length: 10_000 }, (_, i) => [i % 100, Math.floor(i / 100), i === 5_050 ? 9 : 3] as [number, number, number]) }]);
+  const map = mapTab(await page());
+  expect(map.match(/data-heat-cell/g)).toHaveLength(2_500);
+  expect(map).toContain('x="50" y="50"');
+});
+
 test("with heat and no agreed position, the Map tab shows the heat alone, with no empty pin table", async () => {
   store.loadCorpus.mockResolvedValue({ uploads: 2, records: records(2), dataAsOf: "2026-10-10T00:00:00.000Z" });
   heat.value = file();

@@ -51,6 +51,26 @@ export const CreatureHeatSchema = z.strictObject({
   cells: z.array(z.tuple([cellIndex, cellIndex, z.number().int().min(WORLD_AGREEMENT)])).min(1),
 });
 
+/**
+ * The same rules as `CreatureHeatSchema`, written out by hand for a page's read of the stored file: a few times faster
+ * on a large file. The job checks every grid against the schema itself before it writes.
+ */
+export function isPublishedHeat(v: unknown): v is CreatureHeat {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const h = v as Record<string, unknown>;
+  const keys = Object.keys(h);
+  if (keys.length !== 4 || !["npcId", "mapId", "installs", "cells"].every((k) => k in h)) return false;
+  if (!positiveInt(h.npcId) || !positiveInt(h.mapId) || !Number.isInteger(h.installs) || (h.installs as number) < WORLD_AGREEMENT) return false;
+  if (!Array.isArray(h.cells) || h.cells.length === 0) return false;
+  for (const c of h.cells) {
+    if (!Array.isArray(c) || c.length !== 3) return false;
+    const [x, y, n] = c as unknown[];
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(n)) return false;
+    if ((x as number) < 0 || (x as number) >= HEAT_GRID || (y as number) < 0 || (y as number) >= HEAT_GRID || (n as number) < WORLD_AGREEMENT) return false;
+  }
+  return true;
+}
+
 const positiveInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
 const onMap = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
 
