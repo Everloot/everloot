@@ -1,6 +1,6 @@
 /**
  * The two Armory pages the Worker's edge cache keeps (cf-edge-cache.ts): a guild page, keyed on the roster view it
- * renders, and a character page, keyed on the character's stored `checked_at`. Everything else under /armory (the
+ * renders and the site's hide revision, and a character page, keyed on the character's stored `checked_at`. Everything else under /armory (the
  * refresh POST, the edit, submit and hide forms, compare, the boards and the index) stays private by route.
  *
  * Kept light on purpose: the Worker entry imports this file, so it reads no React and no game data. The roster view
@@ -117,6 +117,39 @@ export function hasSessionCookie(cookie: string | null): boolean {
     if (eq < 0) return false;
     return ARMORY_SESSION_COOKIES.includes(pair.slice(0, eq).trim()) && pair.slice(eq + 1).trim() !== "";
   });
+}
+
+/* ---------- The guild page's freshness token ---------- */
+
+/** Reads the hide revision; null when the row is missing. Throws when storage fails. */
+export type HideRevisionLookup = () => Promise<string | null>;
+
+/**
+ * The lookup the Worker entry runs before the cache lookup on a guild page: the 'guild-directory' row of
+ * public.data_revisions (20261203160000_guild_directory_revision.sql), which armory_hide, suppress_guild and the
+ * statement triggers on both hide tables raise, unhides included. It is part of the guild key, so the next guild
+ * request after any hide renders without the hidden character, as the hide page promises. Undefined when storage is
+ * not configured; a missing row, a failed read or a timeout renders the page as before and never stores it.
+ */
+export function armoryHideRevisionLookup(
+  env: Record<string, unknown>,
+  doFetch: typeof fetch = fetch,
+): HideRevisionLookup | undefined {
+  const url = typeof env.SUPABASE_URL === "string" ? env.SUPABASE_URL.trim() : "";
+  const key = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY.trim() : "";
+  if (!url || !key) return undefined;
+  return async () => {
+    const response = await doFetch(`${url.replace(/\/$/, "")}/rest/v1/data_revisions?select=revision&scope=eq.guild-directory`, {
+      cache: "no-store", signal: AbortSignal.timeout(3000), headers: { apikey: key, authorization: `Bearer ${key}` },
+    });
+    if (!response.ok) throw new Error("Armory storage unavailable");
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows)) throw new Error("Invalid revision response");
+    if (rows.length === 0) return null;
+    const revision = Number((rows[0] as { revision?: unknown } | undefined)?.revision);
+    if (!Number.isSafeInteger(revision)) throw new Error("Invalid revision response");
+    return String(revision);
+  };
 }
 
 /* ---------- The character page's freshness token ---------- */

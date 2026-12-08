@@ -1129,7 +1129,10 @@ const GUILD = "/armory/us/guilds/star-watch";
 const CHARACTER = "/armory/us/ember-vale";
 
 /** A cached-page handler that records every request it renders, and a page lifetime like the armory row's. */
-function armoryHarness(checkedAt: { value: string | null | Error } = { value: "2026-12-07T10:00:00+00:00" }) {
+function armoryHarness(
+  checkedAt: { value: string | null | Error } = { value: "2026-12-07T10:00:00+00:00" },
+  revision: { value: string | null | Error } = { value: "41" },
+) {
   const store = fakeStore();
   const ctx = fakeContext();
   const seen: Request[] = [];
@@ -1143,13 +1146,17 @@ function armoryHarness(checkedAt: { value: string | null | Error } = { value: "2
       if (checkedAt.value instanceof Error) throw checkedAt.value;
       return checkedAt.value;
     }),
+    hideRevision: vi.fn(async () => {
+      if (revision.value instanceof Error) throw revision.value;
+      return revision.value;
+    }),
   };
   const get = async (path: string, init: RequestInit = {}) => {
     const res = await cachedResponse(new Request(`${ARMORY}${path}`, init), VERSIONS, handler, store, ctx, lookups);
     await Promise.all(ctx.waits);
     return res;
   };
-  return { store, seen, lookups, get, checkedAt, setBody: (fn: typeof body) => { body = fn; } };
+  return { store, seen, lookups, get, checkedAt, revision, setBody: (fn: typeof body) => { body = fn; } };
 }
 
 const hit = (res: Response) => res.headers.get("x-everloot-edge-cache") === "HIT";
@@ -1241,6 +1248,57 @@ test("#1832 AC-3a: without a lookup (storage not configured) a character page is
   const handler = async () => { rendered++; return cachedPage("<html>c</html>", { "cdn-cache-control": "max-age=3600" }); };
   await cachedResponse(new Request(`${ARMORY}${CHARACTER}`), VERSIONS, handler, store, ctx);
   await cachedResponse(new Request(`${ARMORY}${CHARACTER}`), VERSIONS, handler, store, ctx);
+  await Promise.all(ctx.waits);
+  expect(rendered).toBe(2);
+  expect(store.entries.size).toBe(0);
+});
+
+test("#1832 AC-4: a hide raises the revision, so the next anonymous guild view is a MISS without the hidden member", async () => {
+  const h = armoryHarness();
+  const roster = ["Ember Vale", "Star Fall", "Ash Wren"];
+  h.setBody(() => `<html>Roster: ${roster.join(", ")}</html>`);
+  await h.get(GUILD);
+  expect(hit(await h.get(GUILD))).toBe(true);
+  expect(h.seen).toHaveLength(1);
+  // One small lookup per guild request decides the key; the character lookup is never made for a guild page.
+  expect(h.lookups.hideRevision).toHaveBeenCalledTimes(2);
+  expect(h.lookups.characterCheckedAt).not.toHaveBeenCalled();
+  const before = [...h.store.entries.keys()];
+  // Star Fall is hidden: armory_hide stores the hide and raises the guild-directory revision in one transaction.
+  roster.splice(1, 1);
+  h.revision.value = "42";
+  const after = await h.get(GUILD);
+  expect(hit(after)).toBe(false);
+  expect(await after.text()).toBe("<html>Roster: Ember Vale, Ash Wren</html>");
+  expect(h.seen).toHaveLength(2);
+  // The new copy sits under a new key; the old one is never read again.
+  const added = [...h.store.entries.keys()].filter((k) => !before.includes(k));
+  expect(added).toHaveLength(1);
+  expect(added[0]).not.toBe(before[0]);
+  const again = await h.get(GUILD);
+  expect(hit(again)).toBe(true);
+  expect(await again.text()).not.toContain("Star Fall");
+  // The character page's key does not read the guild revision.
+  await h.get(CHARACTER);
+  expect(h.lookups.hideRevision).toHaveBeenCalledTimes(4);
+});
+
+test("#1832 AC-4: a guild revision lookup that fails, times out or finds no row renders the page and never stores it", async () => {
+  for (const value of [new Error("timeout"), new Error("Armory storage unavailable"), null]) {
+    const h = armoryHarness(undefined, { value });
+    await h.get(GUILD);
+    const second = await h.get(GUILD);
+    expect(hit(second), String(value)).toBe(false);
+    expect(h.seen, String(value)).toHaveLength(2);
+    expect(h.store.entries.size, String(value)).toBe(0);
+  }
+  // Without a lookup (storage not configured) a guild page is never cached either.
+  const store = fakeStore();
+  const ctx = fakeContext();
+  let rendered = 0;
+  const handler = async () => { rendered++; return cachedPage("<html>g</html>", { "cdn-cache-control": "max-age=3600" }); };
+  await cachedResponse(new Request(`${ARMORY}${GUILD}`), VERSIONS, handler, store, ctx, { characterCheckedAt: async () => "x" });
+  await cachedResponse(new Request(`${ARMORY}${GUILD}`), VERSIONS, handler, store, ctx, { characterCheckedAt: async () => "x" });
   await Promise.all(ctx.waits);
   expect(rendered).toBe(2);
   expect(store.entries.size).toBe(0);

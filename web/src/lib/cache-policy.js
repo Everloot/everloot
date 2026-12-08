@@ -82,7 +82,7 @@ const CACHE_POLICY = {
   },
   armory: {
     maxAge: 3600,
-    reason: "Armory guild and character pages render from Blizzard API reads and cost up to seconds of CPU; scrapers request every roster filter. An hour (approved), no stale-while-revalidate, well inside the 30 days Blizzard data may be kept. Only these two page shapes: the Worker keys a guild page on its roster view and a character page on its stored checked_at, and drops a guild page's credentials only when it carries no session (src/lib/armory-cache-key.ts). The rest of /armory stays private.",
+    reason: "Armory guild and character pages render from Blizzard API reads and cost up to seconds of CPU; scrapers request every roster filter. An hour (approved), no stale-while-revalidate, well inside the 30 days Blizzard data may be kept. Only these two page shapes: the Worker keys a guild page on its roster view and the site's hide revision, and a character page on its stored checked_at, so a hide applies to the next request, and drops a guild page's credentials only when it carries no session (src/lib/armory-cache-key.ts). The rest of /armory stays private.",
     sources: ["/armory/:region(us|eu)/guilds/:slug", "/armory/:region(us|eu)/:slug"],
   },
   // Last: for the same header the later rule wins, and the detail sources sit inside the lists' `:path*` sources.

@@ -15,7 +15,7 @@
 import PROTECTED_PATHS from "../data/protected-paths.json";
 import AD_FREE_PATHS from "../data/ad-free-paths.json";
 import { ITEM_LIST_PATH, databaseKeyQuery } from "./database-cache-key";
-import { armoryCachedPage, armoryGuildKeyQuery, hasSessionCookie, type ArmoryCachedPage, type CheckedAtLookup } from "./armory-cache-key";
+import { armoryCachedPage, armoryGuildKeyQuery, hasSessionCookie, type ArmoryCachedPage, type CheckedAtLookup, type HideRevisionLookup } from "./armory-cache-key";
 export { ITEM_DETAIL_PARAMS, ITEM_LIST_PARAMS } from "./database-cache-key";
 
 export const ORIGINAL_CACHE_CONTROL = "x-everloot-browser-cache-control";
@@ -370,9 +370,13 @@ export interface EdgeCacheStore {
 export interface EdgeCacheContext {
   waitUntil(promise: Promise<unknown>): void;
 }
-/** Reads the entry makes before a lookup. Without `characterCheckedAt`, an Armory character page is never cached. */
+/**
+ * Reads the entry makes before a lookup. Without `characterCheckedAt` an Armory character page is never cached; without
+ * `hideRevision` an Armory guild page is never cached.
+ */
 export interface EdgeCacheLookups {
   characterCheckedAt?: CheckedAtLookup;
+  hideRevision?: HideRevisionLookup;
 }
 
 
@@ -438,16 +442,20 @@ export async function cachedResponse(
   const pathname = new URL(request.url).pathname;
   const armory = armoryCachedPage(pathname);
   let version = cacheVersionFor(pathname, versions);
-  if (armory?.kind === "character") {
-    // The character's stored checked_at is part of the key: a crawl that saves the character starts a new key, so the
-    // next view renders the new read. No visible character (not stored yet, hidden), or no answer, is rendered as
-    // before and never stored, so a "not found" or "unavailable" page is never kept.
-    const checkedAt = lookups.characterCheckedAt ? await lookups.characterCheckedAt(armory.region, armory.slug).catch(() => null) : null;
-    if (!checkedAt) {
+  if (armory) {
+    // Each Armory page carries a freshness token in its key. A character page: its stored checked_at, so a crawl that
+    // saves the character starts a new key. A guild page: the site's hide revision, so the next request after any hide
+    // renders without the hidden character ("as soon as you send it", app/armory/hide). No visible character, no
+    // revision row, a failed read or a timeout renders as before and is never stored, so a stale roster, a "not found"
+    // or an "unavailable" page is never kept.
+    const token = armory.kind === "character"
+      ? (lookups.characterCheckedAt ? await lookups.characterCheckedAt(armory.region, armory.slug).catch(() => null) : null)
+      : (lookups.hideRevision ? await lookups.hideRevision().catch(() => null) : null);
+    if (!token) {
       const res = await handler(request);
       return head ? new Response(null, res) : res;
     }
-    version = `${version}.c${checkedAt}`;
+    version = `${version}.${armory.kind === "character" ? "c" : "h"}${token}`;
   }
   const key = edgeCacheKey(request, version);
   const hit = await store.match(key);

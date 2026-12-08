@@ -8,7 +8,7 @@ import handler from "./worker.js";
 import cacheVersions from "./cache-versions.json";
 import { runCrons } from "../src/lib/cf-crons.ts";
 import { cachedResponse } from "../src/lib/cf-edge-cache.ts";
-import { armoryCheckedAtLookup } from "../src/lib/armory-cache-key.ts";
+import { armoryCheckedAtLookup, armoryHideRevisionLookup } from "../src/lib/armory-cache-key.ts";
 
 export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from "./worker.js";
 
@@ -19,10 +19,12 @@ export default {
     // also refuses a request that carries a cookie, the account's and session's paths, and a missing version.
     // The copy is read to the end before it is stored, after the response has gone: a page that marks itself
     // degraded is kept a minute, not its full lifetime.
-    // An Armory character page is keyed on the character's stored checked_at, read with one small row lookup
-    // (src/lib/armory-cache-key.ts); it is only made for a character page that may be cached.
+    // An Armory character page is keyed on the character's stored checked_at, and a guild page on the site's hide
+    // revision, each read with one small row lookup (src/lib/armory-cache-key.ts); a lookup is only made for a page
+    // of its kind that may be cached.
     return cachedResponse(request, cacheVersions, (r) => handler.fetch(r, env, ctx), caches.default, ctx, {
       characterCheckedAt: armoryCheckedAtLookup(env),
+      hideRevision: armoryHideRevisionLookup(env),
     });
   },
 

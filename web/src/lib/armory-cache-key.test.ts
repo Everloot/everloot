@@ -3,7 +3,7 @@ import { LEVEL_BANDS } from "@kb/census";
 import { BETTER_AUTH_COOKIES, LEGACY_COOKIE } from "../middleware";
 import { classTokenOfId } from "./armory";
 import {
-  ARMORY_SESSION_COOKIES, ROSTER_CLASSES, ROSTER_LEVEL_IDS, armoryCachedPage, armoryCheckedAtLookup, armoryGuildKeyQuery,
+  ARMORY_SESSION_COOKIES, ROSTER_CLASSES, ROSTER_LEVEL_IDS, armoryCachedPage, armoryCheckedAtLookup, armoryGuildKeyQuery, armoryHideRevisionLookup,
   hasSessionCookie, rosterHref, rosterView,
 } from "./armory-cache-key";
 
@@ -76,5 +76,36 @@ describe("the character page's checked_at lookup", () => {
   test("without storage configured there is no lookup, so character pages are never cached", () => {
     expect(armoryCheckedAtLookup({})).toBeUndefined();
     expect(armoryCheckedAtLookup({ SUPABASE_URL: "https://db.example" })).toBeUndefined();
+  });
+});
+
+describe("the guild page's hide revision lookup", () => {
+  const env = { SUPABASE_URL: "https://db.example/", SUPABASE_SERVICE_ROLE_KEY: "service" };
+  const answer = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+  test("reads the guild-directory row of data_revisions, which every hide and unhide raises, with a short timeout", async () => {
+    const doFetch = answer([{ revision: 42 }]);
+    const lookup = armoryHideRevisionLookup(env, doFetch as unknown as typeof fetch)!;
+    expect(await lookup()).toBe("42");
+    const [url, init] = doFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://db.example/rest/v1/data_revisions?select=revision&scope=eq.guild-directory");
+    expect(init.method ?? "GET").toBe("GET");
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(init.cache).toBe("no-store");
+    // A bigint sent as a string reads the same.
+    expect(await armoryHideRevisionLookup(env, answer([{ revision: "42" }]) as unknown as typeof fetch)!()).toBe("42");
+  });
+
+  test("no row is null; a storage error or a malformed answer throws", async () => {
+    expect(await armoryHideRevisionLookup(env, answer([]) as unknown as typeof fetch)!()).toBeNull();
+    await expect(armoryHideRevisionLookup(env, answer({ message: "down" }, 503) as unknown as typeof fetch)!()).rejects.toThrow();
+    await expect(armoryHideRevisionLookup(env, answer([{ revision: "x" }]) as unknown as typeof fetch)!()).rejects.toThrow();
+    await expect(armoryHideRevisionLookup(env, answer([{}]) as unknown as typeof fetch)!()).rejects.toThrow();
+    await expect(armoryHideRevisionLookup(env, answer({}) as unknown as typeof fetch)!()).rejects.toThrow();
+  });
+
+  test("without storage configured there is no lookup, so guild pages are never cached", () => {
+    expect(armoryHideRevisionLookup({})).toBeUndefined();
+    expect(armoryHideRevisionLookup({ SUPABASE_SERVICE_ROLE_KEY: "service" })).toBeUndefined();
   });
 });

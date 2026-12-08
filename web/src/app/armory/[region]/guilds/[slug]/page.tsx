@@ -2,6 +2,7 @@ import GuildProgression from "@/components/progression/GuildProgression";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import GuildProfile from "@/components/guild-profile";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import GuildCrest from "@/components/guild-crest";
 import GuildBannerArt from "@/components/game/GuildBannerArt";
 import Link from "@/components/Link";
@@ -30,7 +31,11 @@ import { ArmoryCredit, armoryMetadata, day, link, NOT_FOUND_METADATA, RegionChip
 import { utcDay } from "@/lib/time";
 import Portrait from "../../../portrait";
 
-/** Read on every request, so a hidden character leaves the roster, and a hidden guild the site, at once. */
+/**
+ * Rendered on request. The Worker's edge cache keys this page on the site's hide revision, read before the cache lookup,
+ * so after a hide the next request renders afresh: a hidden character leaves the roster, and a hidden guild the site
+ * (src/lib/armory-cache-key.ts).
+ */
 export const dynamic = "force-dynamic";
 
 type Params = { region: string; slug: string };
@@ -77,7 +82,7 @@ type SortKey = RosterSort;
 const FIRST_DIRECTION = ROSTER_FIRST_DIRECTION;
 const LEVEL_BANDS = [...CENSUS_LEVEL_BANDS].reverse();
 /** The roster's level menu: at 60, below 60, then each band under 60 (ids: ROSTER_LEVEL_IDS). */
-const ROSTER_BANDS =[LEVEL_BANDS[0], { id: "below-60", min: 1, max: 59, label: "Below 60" }, ...LEVEL_BANDS.slice(1)] as const;
+const ROSTER_BANDS = [LEVEL_BANDS[0], { id: "below-60", min: 1, max: 59, label: "Below 60" }, ...LEVEL_BANDS.slice(1)] as const;
 const ROSTER_PAGE = 50;
 
 /** Last-login buckets: within 7 days, 8 to 30 days, longer ago; members with no login read are "unknown". */
@@ -272,13 +277,18 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
   const href = (over: Partial<RosterView>) => rosterHref(path, { ...view, page: 1, ...over });
   const filters = rosterFilters(rows, view, href);
   const summary = rosterSummary(roster);
-  const [banner, featured] = await Promise.all([
+  const [banner, featured, sideFailed] = await Promise.all([
     Promise.resolve(profileRead).catch(() => null).then((profile) => GuildBannerArt({ preset: profile?.banner_preset })),
     progressionRead.catch(() => null).then((progress) => FeaturedMembers({ region: g.region, rows, icons, memberKills: progress?.memberKills })),
+    Promise.all([Promise.resolve(profileRead), progressionRead]).then(() => false, () => true),
   ]);
+  // A page past the last one (shown as the last page) or one missing the profile or progression read is not kept by
+  // the Worker's edge cache: the marker below tells it so (components/EdgeDegraded.tsx).
+  const degraded = view.page > pages || sideFailed;
 
   return (
     <Container width="data">
+      <EdgeDegraded when={degraded} />
       <article className="space-y-4 sm:space-y-5">
         <GuildHeader guild={g} crest={crest} banner={banner} path={path} rosterSize={roster.length} />
         <SummaryStrip guild={g} members={roster} summary={summary} />
