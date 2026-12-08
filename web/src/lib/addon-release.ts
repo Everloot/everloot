@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.40 awaits an in-game check of its exact archive.
+// Release 0.3.41 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.40",
-  text: "This release makes the item tooltip show what a vendor pays everywhere, under a switch of its own, and holding Shift over a stack turns every price in it into the whole stack's total, vendor and auction house alike, the Auctionator habit. Every command now has a button: the Settings' Actions page holds the ones that had none and a Commands page lists each command beside its control. Attunements opens on a chooser of chains that says what each unlocks and whether this character can start it, then shows the chain as a clickable graph with a Set waypoint button; the catalog carries 86 steps with levels, givers, zones and maps from the quest data and six class chains. Likely sales from your own scans draw a seven-day heat map per item in the Market table, with a Shift line in the auction house tooltip and the day's market low on each paid-sale receipt, and the Sell tab's suggested price also reads the search you just made.",
+  version: "0.3.41",
+  text: "This release puts a Search auction house button in the profession window's recipe panel: with the house open, one press searches the crafted item and every reagent and the Everloot tab shows what the craft costs and sells for, with a Buy button per item. The Shopping list page is laid out like Auctionator's, lists on the left and results on the right, and a recipe search fills a list named after the recipe; those searches also refresh the prices the profession window shows. The cooldown tracker lists Dedicated Study, the disenchant line falls back to the vendor for a bound copy or an unpriced item and names the buyer, holding Alt over an item shows the full tooltip detail, a character keeps its realm and its gold through the blank reads Forever gives at logout, realms read short as 'Realm 4 PvP', and quest records carry the objectives, the item that started the quest and the turn-in's experience, money and reputation.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;
