@@ -44,6 +44,7 @@ import NpcScreenshotPortrait from "@/components/screenshots/NpcScreenshotPortrai
 import { wrongDataUrl } from "@/lib/report-wrong-data";
 import { bossesOfNpc, bossHref } from "@/lib/bosses";
 import { instanceHref, instanceRows, instanceTitle, loadSightings } from "@/lib/instances";
+import { loadStoredCreatureHeat } from "@/lib/creature-heat-store";
 
 export const dynamic = "force-dynamic";
 
@@ -135,10 +136,12 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   // Item names (and icons, when the game files have them) for the goods list; an item nobody named stays "Item N".
   const itemFacts = unreachable || goods.length === 0 ? null : await loadItemFacts();
   const names = itemFacts && !itemFacts.unreachable ? itemNames(itemFacts) : new Map<number, string>();
-  const assets = dropped.length > 0 || goods.length > 0 || pins.length > 0 || references?.outfit?.length ? await loadSiteAssets() : null;
+  // Where players met it (#1838), from the stored heat file only: no file, no layer.
+  const heat = unreachable ? [] : (await loadStoredCreatureHeat())?.byNpc.get(npcId) ?? [];
+  const assets = dropped.length > 0 || goods.length > 0 || pins.length > 0 || heat.length > 0 || references?.outfit?.length ? await loadSiteAssets() : null;
   const tips = await loadItemTips(goods.length ? assets : null, goods.map((o) => o.itemId));
   // The Map tab keeps the illustrated map and its accessible coordinates together.
-  const mapZones = entityMapZones(pins.map((p) => ({ kind: "npc", mapId: p.mapId, x: p.x, y: p.y, label: title, agreed: true })), assets?.maps);
+  const mapZones = entityMapZones(pins.map((p) => ({ kind: "npc", mapId: p.mapId, x: p.x, y: p.y, label: title, agreed: true })), assets?.maps, heat);
   const art = zone ? assets?.maps.find((m) => m.kind === "zone" && m.uiMapId === zone.mapId && !m.heldBack) : undefined;
   const lore = !unreachable && page.name ? await loreFor("npc", npcId, page.name) : null;
   // The loot table with each number's windows, installs and dates; its public rows are the rates above.
@@ -333,11 +336,12 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
             />,
           },
           {
-            id: "map", label: "Map", count: unreachable ? undefined : page.pins.length,
+            // A heat layer with no agreed position keeps the tab, with no count of positions.
+            id: "map", label: "Map", count: unreachable || (!pins.length && mapZones.length) ? undefined : page.pins.length,
             panel: unreachable ? <Unreachable />
-              : pins.length ? <>
+              : pins.length || mapZones.length ? <>
                 {mapZones.length > 0 && <EntityMap name={title} zones={mapZones} />}
-                <PinTable caption={`Where ${title} stands`} rows={pins} rowKey={(p) => `${p.mapId}-${p.x}-${p.y}`} />
+                {pins.length > 0 && <PinTable caption={`Where ${title} stands`} rows={pins} rowKey={(p) => `${p.mapId}-${p.x}-${p.y}`} />}
               </>
               : <EmptyTab message={EMPTY.position} />,
           },
