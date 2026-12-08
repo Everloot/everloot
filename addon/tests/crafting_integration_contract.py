@@ -288,9 +288,9 @@ assert(EverlootDB.inventory == nil, 'no bag counts saved')
 openHouse()
 T.SetMode('shop')
 local shop = T.panel.shop
-click(shop.sourceButton)
-assert(S.source == 'plan', 'the recipe plans are the search source')
-assert(shop.routeButton.text == 'Route: cheapest', shop.routeButton.text)
+click(shop.plannedButton)
+assert(S.source == 'plan', 'the recipe reagents are the searched view')
+assert(shop.routeButton.text == 'Buying plan: cheapest', shop.routeButton.text)
 local cloth, thread = shopRow(shop, 'Linen Cloth'), shopRow(shop, 'Coarse Thread')
 assert(cloth and cloth.want.text == '11' and cloth.max.text == '18' and cloth.decision.text == '5',
   'cloth: ' .. tostring(cloth and cloth.want.text))
@@ -331,7 +331,7 @@ has(searched['Linen Cloth'], 'bags counted')
 -- The player switches the saved route to buy all: the bolts become the purchase and the search follows.
 T.SetMode('shop')
 click(shop.routeButton)
-assert(EverlootDB.craftingPlans[ME].strategy == 'buy' and shop.routeButton.text == 'Route: buy all', shop.routeButton.text)
+assert(EverlootDB.craftingPlans[ME].strategy == 'buy' and shop.routeButton.text == 'Buying plan: buy all', shop.routeButton.text)
 local bolt = shopRow(shop, 'Bolt of Linen Cloth')
 assert(bolt and bolt.want.text == '8' and bolt.max.text == '9' and bolt.decision.text == '1',
   'bolts: ' .. tostring(bolt and bolt.want.text))
@@ -406,7 +406,7 @@ has(said, 'Est. cost to buy: unknown')
 openHouse()
 T.SetMode('shop')
 local shop = T.panel.shop
-click(shop.sourceButton)
+click(shop.plannedButton)
 local thread = shopRow(shop, 'Coarse Thread')
 assert(thread and thread.want.text == '7' and thread.max.text == '9' and thread.market.text == 'no price',
   'thread: ' .. tostring(thread and thread.market.text))

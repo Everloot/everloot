@@ -442,15 +442,15 @@ end
 local function showShopping(panel)
   if not GameTooltip then return end
   GameTooltip:SetOwner(panel.add, "ANCHOR_TOPLEFT")
-  GameTooltip:AddLine("Auction House Shopping List")
+  GameTooltip:AddLine("Add to shopping list")
   local confirm, receipt = panel.planning.confirm, panel.planning.receipt
   if not (confirm or receipt) then
-    GameTooltip:AddLine("Saves this recipe's reagents for the chosen count to your Shopping list in the Everloot tab at the auction house: "
+    GameTooltip:AddLine("Saves this recipe's reagents for the chosen count to your shopping list in the Everloot tab at the auction house: "
       .. "press once to preview, again to save.", 1, 1, 1, true)
   end
   for _, line in ipairs(confirm and confirm.lines or {}) do GameTooltip:AddLine(line, 1, 1, 1, true) end
   if receipt then GameTooltip:AddLine(receipt, 1, 1, 1, true) end
-  GameTooltip:AddLine("Auction House > Shopping List > Recipe plans", 0.8, 0.8, 0.8, true)
+  GameTooltip:AddLine("Auction House > Shopping list > Planned reagents > Recipe reagents", 0.8, 0.8, 0.8, true)
   GameTooltip:Show()
 end
 
@@ -466,7 +466,7 @@ local function addMaterials(panel)
     panel.planning.confirm = nil
     local name = (recipe.name or "the recipe"):gsub("|", "||")
     if panel.planning.count == 0 then
-      panel.planning.receipt = CP.Remove(key, nil, recipe.id) and ("Removed " .. name .. " from your plan.")
+      panel.planning.receipt = CP.Remove(key, nil, recipe.id) and ("Removed " .. name .. " from your shopping list.")
         or "Nothing to remove."
       panel.planning.count = 1
     else
