@@ -10,6 +10,7 @@ import type { ArmoryCharacter } from "@/lib/armory-store";
 import { MIN_KNOWN_SLOTS, type FileLevelView } from "@/lib/armory-file-levels";
 import { guildPath, guildsOn } from "@/lib/guilds";
 import { optOutPath, type Player } from "@/lib/player-pages";
+import { realmLabel } from "@/lib/realms";
 import { PLAYER_SIGHTING_LINE } from "@/app/players/player-view";
 import { link } from "../../parts";
 
@@ -184,7 +185,7 @@ export function AddonSighting({ seen }: { seen: Player }) {
         <h2 id="armory-addon-sighting" className="text-h2 text-fg">Seen by the Everloot addon</h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
           <Pair label="Last seen by the addon">{seen.lastSeen}</Pair>
-          <div className="min-w-0"><dt className="text-cell-2 text-muted">Realm</dt><dd className="text-cell text-fg">{seen.realm}</dd></div>
+          <div className="min-w-0"><dt className="text-cell-2 text-muted">Realm</dt><dd className="text-cell text-fg" title={seen.realm}>{realmLabel(seen.realm)}</dd></div>
           <Pair label="Level seen">{seen.level}</Pair>
           <div className="min-w-0"><dt className="text-cell-2 text-muted">Guild seen</dt><dd className="text-cell text-fg">
             {seen.guild ? (guildsOn() ? <Link href={guildPath(seen.realm, seen.guild)} className={link}>{seen.guild}</Link> : seen.guild) : "None seen"}

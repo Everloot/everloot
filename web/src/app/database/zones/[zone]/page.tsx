@@ -34,11 +34,11 @@ import { pageMetadata } from "@/lib/seo";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { pinLink, WORLD_MAP } from "@/lib/world-map";
 import {
-  creatureLevels, hasConfirmed, hasContent, parseZoneSegment, zoneByMapId, zoneContents, zoneFlightPins, zoneHref, zoneMapHref,
+  hasConfirmed, hasContent, parseZoneSegment, ZONE_LEVELS_NOTE, zoneByMapId, zoneContents, zoneFlightPins, zoneHref, zoneLevelRanges, zoneLevelsText, zoneMapHref,
   type ZoneEntrance, type ZoneFaction, type ZoneNpc, type ZoneQuest, type ZoneTreasure,
 } from "@/lib/zones";
 import { SIDE_LABEL, SIDE_TONE } from "@/lib/world-lists";
-import { agreedNpcsOf, type NpcRank } from "@kb/world-pages";
+import type { NpcRank } from "@kb/world-pages";
 import type { Fact } from "@/components/ui/Facts";
 import { zoneLore } from "@/lib/zone-lore";
 import { gearFor, TERRAIN_BUILD, TERRAIN_PATH, zoneTerrain } from "@/lib/terrain";
@@ -340,7 +340,7 @@ export default async function ZonePage(props: Props) {
   // The zone at a glance. The game files give its entrances and flight masters; the counts are what 3 installs agreed on,
   // a row only for a kind with one (no row is not "none"), and none at all while storage is down.
   // Every NPC whose sightings place it in the zone, pinned or not: a mob seen only while fighting still has an agreed level.
-  const levels = facts.unreachable ? null : creatureLevels([...agreedNpcsOf(facts).values()].filter((n) => n.zone === zone.mapId));
+  const levels = facts.unreachable ? null : zoneLevelRanges(facts).get(zone.mapId) ?? null;
   const counted = facts.unreachable ? [] : ([["NPCs", npcs.length], ["Vendors", vendors.length], ["Quests", quests.length], ["Objects", treasures.length]] as const).filter(([, n]) => n > 0);
   const quickFacts: Fact[] = [
     ...(entrances.length ? [{ label: "Dungeons and raids", value: (
@@ -381,7 +381,13 @@ export default async function ZonePage(props: Props) {
           <span key="continent" className="inline-flex items-center gap-x-2">{zone.continentName}<Badge tone="files">Zone outline · from game files</Badge></span>,
           zone.faction ? <span key="territory" className={TERRITORY[zone.faction].tone}>{TERRITORY[zone.faction].label}</span> : null,
           // The game files give a zone no level range; this is the creatures' levels players agree on, and says so.
-          levels ? <span key="levels">{`Creatures ${levels.min === levels.max ? levels.min : `${levels.min}–${levels.max}`}`}<span className="text-muted">{` (from ${levels.count} ${levels.count === 1 ? "NPC" : "NPCs"} with agreed levels)`}</span></span> : null,
+          // Storage down: no range and no "unknown yet", which would read as nobody having seen one.
+          facts.unreachable ? null : (
+            <span key="levels" data-zone-levels title={ZONE_LEVELS_NOTE}>
+              {zoneLevelsText(levels)}
+              {levels && <span className="text-muted">{` (from ${levels.count} ${levels.count === 1 ? "creature" : "creatures"} seen)`}</span>}
+            </span>
+          ),
           <Link key="coverage" href={zoneCoverageHref(zone)} className={link}>Coverage</Link>,
           wiki ? <Link key="wiki" href={wikiHref(wiki.slug)} className={link}>Wiki</Link> : null,
         ],

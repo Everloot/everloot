@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import CopyButton from "@/components/ui/CopyButton";
 import { signInPath } from "@/lib/auth/return-to";
+import { realmLabel } from "@/lib/realms";
 import ArmoryConnection from "./ArmoryConnection";
 
 /** One link as GET /api/me/characters/links lists it. */
@@ -241,7 +242,7 @@ export default function LinkedCharacters() {
           {state.links.map((link) => (
             <li key={link.id} className="space-y-1 p-3 text-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-fg"><b>{link.name}</b> · Level {link.level} {words(link.race)} {words(link.class)} · {link.realm}</span>
+                <span className="text-fg"><b>{link.name}</b> · Level {link.level} {words(link.race)} {words(link.class)} · <span title={link.realm}>{realmLabel(link.realm)}</span></span>
                 <span className="text-fg-2">{link.status === "linked" ? "Linked" : "Frozen"}</span>
               </div>
               <p className="text-fg-2">Linked {day(link.linked_at)}, last sent {day(link.last_upload_at)}.</p>

@@ -13,6 +13,7 @@ import { formatCopper } from "@kb/profession-path";
 import { GuideMarketControls, useGuideMarket } from "./leveling-guide-market";
 import { STACKED_SELECT_CLASS } from "./controls";
 import { realmSlugOf } from "@/lib/crafting-profit";
+import { realmLabel } from "@/lib/realms";
 import ProfessionItemLink from "./item-link";
 import styles from "./leveling-guide.module.css";
 
@@ -345,7 +346,7 @@ export default function LevelingGuide({
   const shoppingLine = (row: typeof materials[number]) => `${row.count} × ${row.name}${row.unit === null ? "" : ` · ${money(row.count * row.unit)} (${row.source})`}`;
   const shoppingText = [
     `${profession}, skill ${range.fromSkill}–${shoppingThrough}`,
-    ...(market.market ? [`${market.realm}, ${market.house} · Everloot listing estimates`] : []),
+    ...(market.market ? [`${realmLabel(market.realm)}, ${market.house} · Everloot listing estimates`] : []),
     ...(plan.probabilistic ? ["Estimated crafts based on average skill gains. Update your skill and recalculate as you go."] : []),
     ...plan.gaps.map(gap => `Recipe evidence missing for ${gap.fromSkill}–${gap.toSkill}`),
     ...materials.map(shoppingLine),

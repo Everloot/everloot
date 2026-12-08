@@ -6,6 +6,7 @@ import GameIcon from "@/components/game/GameIcon";
 import { Card, DataTable, Disclosure, Facts, PageHeader, QUALITY_TEXT, qualityOf, SectionHeading } from "@/components/ui";
 import Coins from "@/components/ui/Coins";
 import type { Crumb } from "@/lib/jsonld";
+import { realmLabel } from "@/lib/realms";
 import {
   averageItemLevel, EMPTY_LINE, GEAR_SLOTS, GOLD_GROUPS, isPublic, NOT_RECORDED_LINE, NOT_REPORTED, PAPER_DOLL, paperDoll, PLANNED_LINE, PRIVATE_LINE, reputationGroups, STALE_LINE, UNSUPPORTED_LINE,
   type CollectionsData, type GearRow, type GearSlot, type GoldData, type ProfessionRow, type PvpData, type RaidsData, type ReputationRow, type Section, type Showcase, type ShownSection, type StatsData, type TalentsData,
@@ -353,7 +354,7 @@ export function ShowcaseHeader({ showcase, trail, actions }: { showcase: Showcas
           <>
             {c.guild && <span data-guild>{c.guild.path ? <Link href={c.guild.path} className={link}>&lt;{c.guild.name}&gt;</Link> : <>&lt;{c.guild.name}&gt;</>}</span>}
             {c.guild && dot}
-            <span>{c.realm}</span>
+            <span title={c.realm}>{realmLabel(c.realm)}</span>
             {/* Skyborne plays on both sides: no faction is named for it. */}
             {c.faction && <>{dot}<span data-faction>{c.faction}</span></>}
             {dot}

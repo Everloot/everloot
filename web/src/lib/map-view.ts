@@ -61,7 +61,8 @@ export const DEFAULT_CATEGORIES: CategoryState = allCategories(true);
 /** Held-back zones, and anything in them, stay hidden until the reader turns this on. */
 export const DEFAULT_SPOILERS = false;
 
-export interface MapZone { mapId: number; name: string; x: number; y: number; width: number; height: number; heldBack: boolean }
+/** `levels`: the creature level range players saw in the zone (lib/zones zoneLevelRanges), when the page carries one. */
+export interface MapZone { mapId: number; name: string; x: number; y: number; width: number; height: number; heldBack: boolean; levels?: { min: number; max: number } | null }
 /**
  * A dungeon or raid entrance. `files` is false for one only players place (absent: the game files place it);
  * `confirmed` is how many installs zoned in from it once 3 agree, and `lastSeen` the latest time one did (absent:

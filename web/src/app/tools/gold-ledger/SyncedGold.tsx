@@ -4,6 +4,7 @@ import Coins from "@/components/ui/Coins";
 import { signInPath } from "@/lib/auth/return-to";
 import { listLinks, type OwnLink } from "@/lib/character-links-store";
 import { privateSyncOn } from "@/lib/private-sync";
+import { realmLabel } from "@/lib/realms";
 import { ownCharacterFacts } from "@/lib/private-sync-store";
 import { getUser } from "@/lib/supabase/server";
 import { utcStamp } from "@/lib/time";
@@ -72,7 +73,7 @@ export default function SyncedGold({ ledger }: { ledger: Ledger }) {
   const peaks = synced.flatMap(row => row.peak === null ? [] : [row.peak]);
   const largest = Math.max(1, ...acquired);
   const columns: Column<GoldRow>[] = [
-    { key: "character", header: "Character", cell: row => <><span className="font-medium">{row.name}</span><span className="block text-meta text-fg-2">{row.realm}</span></> },
+    { key: "character", header: "Character", cell: row => <><span className="font-medium">{row.name}</span><span className="block text-meta text-fg-2" title={row.realm}>{realmLabel(row.realm)}</span></> },
     { key: "acquired", header: "Lifetime acquired", numeric: true, cell: row => row.status === "synced" && row.acquired !== null ? <>
       {displayMoney(row.acquired)}
       {acquired.length > 1 && <span aria-hidden="true" className="ml-auto mt-1 block h-1 w-20 rounded-full bg-line"><span className="block h-full rounded-full bg-accent" style={{ width: `${row.acquired / largest * 100}%` }} /></span>}

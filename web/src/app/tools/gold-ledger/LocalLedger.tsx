@@ -9,6 +9,7 @@ import {
   type CategoryTotal, type GoldSeries, type MoneyLedger, type Period, type Receipt, type RiverDay, type RosterRow,
 } from "@/lib/money-ledger";
 import { formatCopper } from "@kb/gold-ledger";
+import { realmLabel } from "@/lib/realms";
 import SpendingInsights, { AuctionSales } from "./SpendingInsights";
 
 /** Where "Remember on this browser" keeps the summary. The raw file is never stored. */
@@ -288,7 +289,7 @@ function History({ series }: { series: GoldSeries[] }) {
             const first = s.points[0]!, last = s.points.at(-1)!;
             return (
               <li key={characterKey(s)}>
-                <p className="text-sm text-fg">{s.character} <span className="text-muted">{s.realm}{installHint(s, series) && ` ${installHint(s, series)}`}</span></p>
+                <p className="text-sm text-fg">{s.character} <span className="text-muted" title={s.realm}>{realmLabel(s.realm)}{installHint(s, series) && ` ${installHint(s, series)}`}</span></p>
                 <GoldLine points={s.points} />
                 <p className="mt-1 font-mono text-xs tabular-nums text-muted">
                   {s.points.length === 1

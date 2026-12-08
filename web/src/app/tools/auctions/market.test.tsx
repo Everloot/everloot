@@ -219,7 +219,7 @@ test("a realm filtered to a region it is not in says so in its header, links to 
   const words = text(html);
   expect(words).not.toContain("No public scan yet");
   expect(words).toContain("This realm isn't in EU");
-  expect(words).toContain("US1 · Realm 4 PvP is not in EU, so this region filter hides its prices.");
+  expect(words).toContain("Realm 4 PvP is not in EU, so this region filter hides its prices.");
   expect(html).toMatch(/<a href="\/tools\/auctions\/camwow-us1-realm-4-pvp">Show its prices<\/a>/);
   expect(html).not.toContain('href="/addon"');
   expect(html).not.toContain("data-empty-state");
@@ -256,8 +256,8 @@ test("with no realm public yet, the hub lists each realm with scans and how many
   const html = await hub({});
   const words = text(html);
   expect(words).toContain("No realm has public prices yet");
-  expect(words).toContain("US1 · Realm 9 RP2 of 3 players have scanned; prices go public at 3");
-  expect(words).toContain("US1 · Realm 4 PvP1 of 3 players have scanned; prices go public at 3");
+  expect(words).toContain("Realm 9 RP2 of 3 players have scanned; prices go public at 3");
+  expect(words).toContain("Realm 4 PvP1 of 3 players have scanned; prices go public at 3");
   expect(words).toContain("A player is counted when they scanned the same item there on one day in the last 7 days; installs behind one upload address count once.");
   expect(html).toContain('href="/tools/auctions/camwow-us1-realm-9-rp"');
   expect(html).toContain('data-agreement="2"');
@@ -518,15 +518,15 @@ test("a realm item page names the realm as the site shows it, not the raw CAMWOW
   store.loadMarket.mockResolvedValue({ state: foldMarket(emptyMarket(), scans(dayAgo(0), [[2589, 900, 900]], name), today), dataAsOf: today.toISOString() });
   const params = item("camwow-us1-realm-4-pvp", "2589");
   const words = text(renderToStaticMarkup(await RealmItemPage(params)));
-  expect(words).toContain("Horde auction house price on US1 · Realm 4 PvP in WoW: Forever");
+  expect(words).toContain("Horde auction house price on Realm 4 PvP in WoW: Forever");
   // QA round 15: the tables' captions (and their scroll regions' names) too.
   const page = renderToStaticMarkup(await RealmItemPage(params));
   const captions = [...page.matchAll(/<caption[^>]*>([^<]*)<\/caption>/g)].map((m) => m[1]);
   expect(captions.length).toBeGreaterThan(0);
   for (const c of captions) expect(c).not.toContain("CAMWOW");
-  expect(captions.some((c) => c.includes("on US1 · Realm 4 PvP"))).toBe(true);
+  expect(captions.some((c) => c.includes("on Realm 4 PvP"))).toBe(true);
   const meta = await itemMetadata(params);
-  expect(String(meta.title)).toContain("on US1 · Realm 4 PvP");
+  expect(String(meta.title)).toContain("on Realm 4 PvP");
   expect(String(meta.title)).not.toContain("CAMWOW");
 });
 

@@ -15,7 +15,7 @@ export const QUEST_SIDE_KEYS = ["alliance", "horde", "both"] as const;
 export const SPELL_SORT_KEYS = ["name", "id"] as const;
 
 export const OBJECT_SORT_KEYS = ["name", "id", "type", "zone", "skill", "windows", "items", "installs"] as const;
-export const ZONE_SORT_KEYS = ["name", "continent", "npcs", "vendors", "quests", "instances"] as const;
+export const ZONE_SORT_KEYS = ["name", "continent", "levels", "npcs", "vendors", "quests", "instances"] as const;
 export const INSTANCE_SORT_KEYS = ["name", "type", "level", "bosses", "zone"] as const;
 export const ACHIEVEMENT_SORT_KEYS = ["name", "category", "points", "criteria", "id"] as const;
 export const FACTION_SORT_KEYS = ["name", "header", "id"] as const;

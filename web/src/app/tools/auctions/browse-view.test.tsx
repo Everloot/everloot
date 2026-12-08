@@ -63,10 +63,10 @@ test("region browsing isolates recorded markets, scopes counts, and preserves th
   expect(us).not.toContain('/tools/auctions/forever/1366');
   expect(us).toContain('name="region" value="us"');
   expect(us).toMatch(/<td[^>]*><a href="\/tools\/auctions\/camwow-us1-realm-4-pvp\?house=horde&amp;region=us"/);
-  expect(us).toContain('title="US1 · Realm 4 PvP"');
-  expect(us).toContain('US1 · Realm 4');
+  expect(us).toContain('title="Realm 4 PvP"');
+  expect(us).toContain('Realm 4 ');
   // The phone line under the item names the realm as the Realm column does, not by its recorded code.
-  expect(us).toMatch(/<div class="dt-meta"><span><span title="US1 · Realm 4 PvP">US1 · Realm 4/);
+  expect(us).toMatch(/<div class="dt-meta"><span><span title="Realm 4 PvP">Realm 4 /);
   expect(us).not.toContain('<span>CAMWOW US1 Realm 4 PvP</span>');
   expect(headerQuery(us, "Units").get("region")).toBe("us");
   expect(us).toContain('region=us&amp;ruleset=pvp');
@@ -212,11 +212,11 @@ test("a CAMWOW realm page names the realm as its heading does in the table capti
   const { default: RealmPage, generateMetadata } = await import("./[realm]/page");
   const props = { params: Promise.resolve({ realm: "camwow-us1-realm-4-pvp" }), searchParams: Promise.resolve({}) };
   const html = renderToStaticMarkup(await RealmPage(props));
-  expect(html).toContain("US1 · Realm 4 PvP, each auction house apart: 1 price");
+  expect(html).toContain("Realm 4 PvP, each auction house apart: 1 price");
   expect(html).not.toContain("CAMWOW");
   const meta = await generateMetadata(props);
-  expect(meta.title).toBe("WoW Forever US1 · Realm 4 PvP Auction House Prices");
-  expect(String(meta.description)).toContain("prices on US1 · Realm 4 PvP in WoW: Forever");
+  expect(meta.title).toBe("WoW Forever Realm 4 PvP Auction House Prices");
+  expect(String(meta.description)).toContain("prices on Realm 4 PvP in WoW: Forever");
 });
 
 const HOUSES_NOTE = "Alliance and Neutral houses have no scans yet; every public price comes from a Horde house.";

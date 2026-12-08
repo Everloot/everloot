@@ -1,5 +1,6 @@
 import { percent } from "./auction-house";
 import { reportHeadline, reportRegion, reportRuleset } from "./auction-report";
+import { realmLabel } from "./realms";
 import { assetsBaseUrl } from "@/lib/talents/assets";
 import { FETCH_TIMEOUT_MS, REVALIDATE_SECONDS } from "@/lib/game-assets";
 import { ImageResponse } from "next/og";
@@ -158,7 +159,7 @@ export async function renderCharacterCard(view: Showcase, size: CharacterCardSiz
   const identity = (
     <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
       <div style={{ ...oneLine, fontSize: 72, letterSpacing: -2, lineHeight: 1.25, color }}>{ch.name}</div>
-      <div style={{ ...oneLine, fontSize: 32, marginTop: 8, color: c["fg-2"] }}>{`${view.line} · ${ch.realm}`}</div>
+      <div style={{ ...oneLine, fontSize: 32, marginTop: 8, color: c["fg-2"] }}>{`${view.line} · ${realmLabel(ch.realm)}`}</div>
       {ch.guild && <div style={{ ...oneLine, fontSize: 30, marginTop: 10, color: c.muted }}>{`<${ch.guild.name}>`}</div>}
     </div>
   );
@@ -217,7 +218,7 @@ async function fetchCardIcon(url?: string | null): Promise<string | null> {
 export async function renderAuctionReportCard(report: import("./auction-report").AuctionReport, tall = false): Promise<ImageResponse> {
   const icon = await fetchCardIcon(report.icon);
   const c = tokens.dark;
-  const move = (r: import("./auction-report").ReportGood) => `${r.name} ${percent(r.change!)} · ${reportRegion(r.region)} ${reportRuleset(r.ruleset)} · ${r.realm} ${r.house}`;
+  const move = (r: import("./auction-report").ReportGood) => `${r.name} ${percent(r.change!)} · ${reportRegion(r.region)} ${reportRuleset(r.ruleset)} · ${realmLabel(r.realm)} ${r.house}`;
   const houses = new Map<string, string[]>();
   for (const h of report.houses) {
     const [region, realm, house, ruleset] = h.split(" · ");
@@ -227,7 +228,7 @@ export async function renderAuctionReportCard(report: import("./auction-report")
   const lines = tall ? [
     ...report.risers.slice().sort((a,b) => b.change!-a.change!).slice(0,3).map(r => `Riser: ${move(r)}`),
     ...report.fallers.slice().sort((a,b) => a.change!-b.change!).slice(0,3).map(r => `Faller: ${move(r)}`),
-    ...report.mostListed.slice(0,2).map(r => `${r.name}: ${r.listings} listed auctions · ${reportRegion(r.region)} ${reportRuleset(r.ruleset)} · ${r.realm} ${r.house}`),
+    ...report.mostListed.slice(0,2).map(r => `${r.name}: ${r.listings} listed auctions · ${reportRegion(r.region)} ${reportRuleset(r.ruleset)} · ${realmLabel(r.realm)} ${r.house}`),
     ...report.categories.slice(0,3).map(r => `${r.name}: ${r.down} fell, ${r.up} rose / ${r.total} item-house prices`),
     ...report.spreads.slice(0,1).map(r => `${r.name} · ${reportRegion(r.region)} ${reportRuleset(r.ruleset)}: ${r.cheapest}c (${r.cheapHouse}) to ${r.dearest}c (${r.dearHouse})`),
   ] : [];
