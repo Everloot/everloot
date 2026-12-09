@@ -4,6 +4,12 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { ChangeEntry } from "@/lib/changes";
 
 const timeline = vi.hoisted((): { entries: ChangeEntry[] } => ({ entries: [] }));
+const itemNames = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock("@/lib/shown-item-names", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/shown-item-names")>(),
+  loadShownNames: itemNames.load,
+}));
+itemNames.load.mockResolvedValue({ agreed: new Map(), matched: null });
 vi.mock("@/lib/changes", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/changes")>();
   // The real loadTimeline groups the bundled posts; the fixtures go through the same grouping.
@@ -70,6 +76,7 @@ test("retail/all include manual rows while default and Forever RSS stay isolated
 
 afterEach(() => {
   timeline.entries = entries;
+  itemNames.load.mockReset().mockResolvedValue({ agreed: new Map(), matched: null });
   vi.useRealTimers();
 });
 
@@ -562,6 +569,25 @@ test("a Forever build shows linked spell value differences from its own public c
     expect(unrelated).not.toContain("From the game files, unconfirmed");
     expect(unrelated).not.toContain("Talent spell values by class");
   }
+});
+
+test("a matching client build links named changed items to their history without exposing held items", async () => {
+  const build: ChangeEntry = { ...entries[0], id: "build:71139", title: "WoW: Forever build 1.60.1.71139", version: "1.60.1.71139" };
+  timeline.entries = [build, { ...build, id: "build:classic:71139", game: "classic" }, { ...entries[2], version: build.version }];
+  itemNames.load.mockResolvedValue({ agreed: new Map([[2892, "Deadly Poison"]]), matched: null });
+
+  const html = await page({ game: "all", show: "builds", q: "71139" });
+  expect(html.match(/Changed items/g)).toHaveLength(1);
+  expect(html).toContain("Compared with 1.60.1.71091");
+  expect(html).toContain('href="/database/items/2892#entity-changes"');
+  expect(html).toContain("Deadly Poison");
+  expect(html).toContain("Binding changed");
+  expect(html).toContain("Sell price changed");
+  expect(html).not.toContain("/database/items/2893");
+  expect(html).not.toContain("Talent spell values by class");
+  expect(itemNames.load).toHaveBeenCalledTimes(1);
+  expect(await page({ show: "hotfixes" })).not.toContain("Changed items");
+  expect(itemNames.load).toHaveBeenCalledTimes(1);
 });
 
 test("a visible feed row with a spoiler build's version does not expose its class changes", async () => {

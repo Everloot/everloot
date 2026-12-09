@@ -45,6 +45,49 @@ test("the empty tool asks for delivery inputs without displaying a guessed cost"
   expect(html).not.toContain("Estimated totals");
 });
 
+async function crateExample(selection: Record<string, string> = {}) {
+  const html = await render({ ...selection, payout: "750", favor: "15", entry: "1", unit1: "2" });
+  const href = html.match(/href="([^"]+)"[^>]*>Load Earthly Expert Herbs crate example<\/a>/)?.[1];
+  expect(href).toBeDefined();
+  const url = new URL(href!.replaceAll("&amp;", "&"), "https://everloot.app");
+  expect(url.pathname).toBe("/tools/professions/delivery-cost");
+  return Object.fromEntries(url.searchParams);
+}
+
+test("the crate example keeps the selected market and opens four editable alternatives with blank prices and rewards", async () => {
+  const selection = { realm: "forever-pvp", house: "horde" };
+  const example = await crateExample(selection);
+  expect(example).toEqual({ ...selection, entryItem: "248690", item1: "3357", quantity1: "20", item2: "3818", quantity2: "10", item3: "3821", quantity3: "10", item4: "3358", quantity4: "10" });
+  const html = await render(example);
+  expect(html).toMatch(/name="entryItem"[^>]*value="248690"/);
+  expect(html).toMatch(/name="quantity1"[^>]*value="20"/);
+  for (const material of ["Liferoot", "Fadeleaf", "Goldthorn", "Khadgar&#x27;s Whisker"]) expect(html).toContain(material);
+  for (const field of ["entry", "payout", "favor", "unit1", "unit2", "unit3", "unit4"]) {
+    expect(html).toMatch(new RegExp(`name="${field}"[^>]*value=""`));
+  }
+  expect(html).not.toContain("Estimated totals");
+});
+
+test("one crate bundle and one entry cost are charged while rewards stay unknown", async () => {
+  const example = await crateExample({ realm: "forever-pvp", house: "horde" });
+  const html = await render({ ...example, calculate: "1", entry: "100", unit1: "50", unit2: "0", unit3: "25", unit4: "20" });
+  const cheapest = row(html, "Fadeleaf");
+  expect(cheapest).toContain("1s 0c");
+  expect(cheapest).toContain("Your price");
+  expect(cheapest).toContain("Lowest complete cost");
+  expect(cheapest.match(/Unknown/g)).toHaveLength(2);
+  expect(row(html, "Liferoot")).toContain("11s 0c");
+});
+
+test("the crate example keeps unavailable bundles unknown in the selected house", async () => {
+  const example = await crateExample({ realm: "forever-pvp", house: "alliance" });
+  const html = await render({ ...example, calculate: "1", entry: "0" });
+  expect(row(html, "Whisker")).toContain("20s");
+  expect(row(html, "Goldthorn")).toContain("No market value");
+  expect(row(html, "Goldthorn")).toContain("Unknown");
+  expect(html).not.toContain("Lowest complete cost");
+});
+
 test("each bundle is an alternative and the sealed item price is included once", async () => {
   const html = await render({
     calculate: "1", entry: "100", payout: "750", favor: "15",
