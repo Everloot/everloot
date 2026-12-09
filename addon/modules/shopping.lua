@@ -32,12 +32,14 @@ S.MAX_NAME = 24         -- characters in a list's name
 S.MAX_WANT = 9999       -- the largest wanted count
 S.MAX_COPPER = 99999999999 -- 9,999,999g 99s 99c: the largest max price
 S.WAIT = 10             -- seconds a search waits for its results before the player may press again
+S.MORE_PAGES = 3        -- the most further pages a search asks the house for when its first page is not complete
 S.DEFAULT_NAME = "Shopping"
 S.CAPS = "Up to 10 lists of 50 items each, kept in this install's saved file only."
 S.WATCH_AGE = 3600
 
 local found = {}   -- [itemId] = { min, quantity, at, realm, house } or { none = true, ... }: this session's, never saved
-local pending      -- { itemId, name, at, token, stale?, closed? } while a search waits for its results
+local pending      -- { itemId, name, at, token, pages, more?, stale?, closed? } while a search waits for its results
+local lastReply    -- { name, rows, full, at }: the last reply a search read, for /everloot status
 local sequence     -- { token, done = { [itemId] = true } }: the items Search needed already searched
 local viewCache    -- { key, at, plan }: the last plan view, worked out again when anything it depends on changes
 S.message = nil    -- what the last search said, for the panel
@@ -427,7 +429,7 @@ function S.Search(itemId, saved, match)
   local name = S.ItemName(itemId, saved)
   if not name then return false, say("The client has not loaded that item yet: press Search again in a moment.") end
   match = match or S.Token
-  pending = { itemId = itemId, name = name, at = time(), token = match(), match = match }
+  pending = { itemId = itemId, name = name, at = time(), token = match(), match = match, pages = 0 }
   if not pcall(C_AuctionHouse.SendBrowseQuery, { searchString = name, sorts = {} }) then
     pending = nil
     return false, say("The search could not be sent. Try again.")
@@ -669,8 +671,31 @@ local function number(v)
   if type(v) == "number" and v == v and v >= 0 and v < math.huge then return v end
 end
 
--- The first page of browse results, for the item the search was for: its lowest buyout across every variant of the
--- item and how many are listed. Rows for other items that matched the name are ignored.
+-- Asks the house for the next page of the waiting search's results, as Blizzard's own Buy list does when it is
+-- scrolled near its end (C_AuctionHouse.RequestMoreBrowseResults): only when the page read was not complete, the
+-- throttle is ready and at most S.MORE_PAGES times a search. The rows come on AUCTION_HOUSE_BROWSE_RESULTS_ADDED.
+local function requestMore(s)
+  if not s.more or s.pages >= S.MORE_PAGES or type(C_AuctionHouse.RequestMoreBrowseResults) ~= "function" then return end
+  local ok, ready = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
+  if not ok or readable(ready) ~= true then return end
+  s.more, s.pages = nil, s.pages + 1
+  pcall(C_AuctionHouse.RequestMoreBrowseResults)
+end
+
+--- The last reply a search read, for /everloot status: the item, how many rows the page held and whether the house
+--- said the page was complete, so a "none" in a report can be read against what the house sent. Nil before a reply.
+function S.LastReply()
+  local r = lastReply
+  if not r then return nil end
+  return string.format("last search reply: %s, %d %s, %s, %d s ago", S.Shown(r.name), r.rows, r.rows == 1 and "row" or "rows",
+    r.full == true and "complete" or r.full == false and "more to come" or "completeness unknown", time() - r.at)
+end
+
+-- The browse results so far, for the item the search was for: its lowest buyout across every variant of the item
+-- and how many are listed. Rows for other items that matched the name are ignored. The house can send the reply in
+-- pages (Blizzard_AuctionHouseBrowseResultsFrame: the UPDATED event's page replaces the list and each ADDED event's
+-- page is appended, while C_AuctionHouse.HasFullBrowseResults is false), so a page without the item is not the whole
+-- answer until the house says the results are complete.
 local function readResults()
   local s = pending
   pending = nil
@@ -682,6 +707,13 @@ local function readResults()
   local where = { realm = E.CurrentAuctionMarket(), house = E.MarketHouse and E:MarketHouse() or nil }
   local ok, results = pcall(C_AuctionHouse.GetBrowseResults)
   results = ok and readable(results)
+  local full
+  if type(C_AuctionHouse.HasFullBrowseResults) == "function" then
+    local okFull, value = pcall(C_AuctionHouse.HasFullBrowseResults)
+    value = okFull and readable(value)
+    if type(value) == "boolean" then full = value end
+  end
+  lastReply = { name = s.name, rows = type(results) == "table" and #results or 0, full = full, at = time() }
   local min, quantity, matched = nil, 0, false
   -- Each variant's lowest buyout and units, less the player's own listings, for the seen rows (auction_seen.lua).
   local variants = {}
@@ -697,6 +729,15 @@ local function readResults()
       end
     end
   end
+  -- A page without the item while the house has more to send: the rest comes on its next event, asked for when the
+  -- throttle allows. The timeout stays the last word.
+  if type(results) == "table" and not matched and full == false then
+    pending = s
+    s.more = true
+    requestMore(s)
+    say("Waiting for the rest of the results for " .. S.Shown(s.name) .. "...")
+    return
+  end
   if type(results) ~= "table" or (#results > 0 and not matched) then
     pending = s
     say("The reply contains different items or could not be read: still waiting for " .. S.Shown(s.name) .. ".")
@@ -709,17 +750,16 @@ local function readResults()
     if seen and seen.FoldBrowse then pcall(seen.FoldBrowse, s.itemId, variants) end
   else
     found[s.itemId] = { none = true, at = time(), realm = where.realm, house = where.house }
-    local more = type(C_AuctionHouse.HasFullBrowseResults) == "function"
-      and readable(select(2, pcall(C_AuctionHouse.HasFullBrowseResults))) == false
-    say(S.Shown(s.name) .. (more and ": not in the first page of results. The Buy tab shows them all." or ": none listed with a buyout."))
+    say(S.Shown(s.name) .. ": none listed with a buyout.")
     -- A complete page with none of the item is a fact worth keeping, as the Buy tab's own empty result is.
-    if seen and seen.FoldBrowse and not more then pcall(seen.FoldBrowse, s.itemId, {}) end
+    if seen and seen.FoldBrowse and full ~= false then pcall(seen.FoldBrowse, s.itemId, {}) end
   end
   listOutcome(s.itemId)
 end
 
---- Clears a search the house never answered, so the next press can send another, and sends a list search's next
---- item when the house allows. The panel calls it every second. Returns true when it let a search go.
+--- Clears a search the house never answered, so the next press can send another, asks for the next page of a reply
+--- still waiting for one, and sends a list search's next item when the house allows. The panel calls it every second.
+--- Returns true when it let a search go.
 function S.Tick()
   local released
   if pending and time() - pending.at >= S.WAIT then
@@ -730,6 +770,7 @@ function S.Tick()
     pending = nil
     released = true
   end
+  if pending and not pending.stale then requestMore(pending) end
   advanceList()
   if released then return true end
 end

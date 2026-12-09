@@ -18,7 +18,7 @@ from window_world import fresh
 root = Path(__file__).parents[1]
 
 # The only auction house calls the page makes are the ones the price scan's fallback already makes.
-ALLOWED = {"SendBrowseQuery", "GetBrowseResults", "IsThrottledMessageSystemReady", "HasFullBrowseResults"}
+ALLOWED = {"SendBrowseQuery", "GetBrowseResults", "IsThrottledMessageSystemReady", "HasFullBrowseResults", "RequestMoreBrowseResults"}
 for name in ["modules/shopping.lua", "modules/auctiontab.lua"]:
     source = (root / name).read_text(encoding="utf-8")
     code = "\n".join(line.split("--")[0] for line in source.splitlines())
@@ -116,12 +116,15 @@ local house = {
   GetBrowseResults = function() return browse end,
   IsThrottledMessageSystemReady = function() return ready end,
   HasFullBrowseResults = function() return full end,
+  RequestMoreBrowseResults = function() more = more + 1 end,
 }
+more = 0
 C_AuctionHouse = setmetatable({}, { __index = function(_, k) touched[#touched + 1] = k; return house[k] end })
 function touchedOnly(allowed)
   for _, k in ipairs(touched) do assert(allowed[k], 'an auction house call beyond the search: ' .. k) end
 end
-ALLOWED = { SendBrowseQuery = true, GetBrowseResults = true, IsThrottledMessageSystemReady = true, HasFullBrowseResults = true }
+ALLOWED = { SendBrowseQuery = true, GetBrowseResults = true, IsThrottledMessageSystemReady = true, HasFullBrowseResults = true,
+  RequestMoreBrowseResults = true }
 function openHouse()
   AuctionHouseFrame = CreateFrame('Frame', 'AuctionHouseFrame')
   AuctionHouseFrame.Tabs = { CreateFrame('Button', 'Buy') }
@@ -264,7 +267,9 @@ assert(#S.DB().lists == 1 and shop.lines[1].name.text == 'Shopping' and shop.lin
 click(shop.lines[2].remove)
 assert(shop.lines[2].name.text == 'Thorium Bar  ×1' and shop.message.text == 'Removed Raw Brilliant Smallfish.', shop.message.text)
 
--- A result row opens the item in the house's own Buy search when the house has one.
+-- A result row opens the item in the house's own Buy pages when the house has them: the row the house's results
+-- still hold (Thorium Bar, the last reply) is opened as a click in the Buy list opens it; an item the results do not
+-- hold fills the exact-name search, and its reply's row is opened from the timer.
 local house = AuctionHouseFrame
 local buy = {}
 AuctionHouseFrameDisplayMode = { Buy = buy }
@@ -273,9 +278,20 @@ function house:GetCategoriesList() return { SetSelectedCategory = function() end
 function house:SetDisplayMode(mode) self.displayMode = mode end
 function house:SetSearchText(name) self.searchText = name; return true end
 function house:SendBrowseQuery(name, minLevel, maxLevel, filters) queries[#queries + 1] = { searchString = name, filters = filters } end
+local selected = {}
+function house:SelectBrowseResult(row) selected[#selected + 1] = row end
+local sent = #queries
 click(shop.results[1])
-assert(house.displayMode == buy and house.searchText == 'Thorium Bar' and queries[#queries].filters[1] == 5, 'the row fills the house search')
+assert(#selected == 1 and selected[1].itemKey.itemID == 2 and #queries == sent, "the row the house holds opens the item's own page")
 assert(not T.panel.shown and #S.Active().items == 5, 'the list is unchanged')
+T.Show()
+click(shop.results[3])
+assert(house.displayMode == buy and house.searchText == 'Arcane Crystal' and #queries == sent + 1 and queries[#queries].filters[1] == 5,
+  'an item the house does not hold fills the house search')
+assert(#selected == 1 and #timers == 1, 'the reply is awaited')
+browse = { listing(3, 700, 2) }
+drain()
+assert(#selected == 2 and selected[2].itemKey.itemID == 3 and #timers == 0, "the reply's row is opened")
 T.Show()
 
 -- The recipe button's way in: a list named after the recipe, the crafted item first and tagged, chosen and searched;
@@ -329,6 +345,63 @@ assert(S.source == 'leveling' and lit(shop.views[2]) and not lit(shop.views[1]) 
 E.ProfessionLevelingView = nil
 click(shop.backButton)
 assert(S.source == 'manual' and shop.itemBox.shown and shop.lines[1].shown and not shop.views[1].shown, 'back to the lists')
+touchedOnly(ALLOWED)
+""")
+
+# The house can answer with an empty or partial first page while it still has rows to send (HasFullBrowseResults
+# false; Blizzard's own Buy list then asks for more with RequestMoreBrowseResults and takes the rest from
+# AUCTION_HOUSE_BROWSE_RESULTS_ADDED). Such a page keeps the row searching and asks for the next page when the throttle
+# allows; only a complete page records none. /everloot status says what the last reply held.
+lua = world()
+lua.execute("""
+local E, S, T = Everloot, Everloot.Shopping, Everloot.AuctionTab
+local money = S.Money
+openHouse()
+T.SetMode('shop')
+local shop = T.panel.shop
+S.Set(3, 1, 2000); S.Set(2, 1)
+T.RefreshShop()
+touched = {}
+click(shop.searchListButton)
+assert(#queries == 1 and queries[1].searchString == 'Arcane Crystal' and shop.results[1].price.text == 'searching...', shop.results[1].price.text)
+full = false
+reply({})
+assert(shop.results[1].price.text == 'searching...' and shop.results[1].available.text == '-' and S.Pending(),
+  'an empty page with more to come keeps the row searching: ' .. shop.results[1].price.text)
+assert(#queries == 1 and more == 1, 'the next page is asked for once, no second search: ' .. more)
+assert(S.message:find('Waiting for the rest of the results for Arcane Crystal', 1, true), S.message)
+assert(E:Status():find('last search reply: Arcane Crystal, 0 rows, more to come', 1, true), E:Status())
+-- A page of other items that is not complete waits too; the rows then arrive on ADDED and the house's list holds them all.
+browse = { listing(5, 10, 1) }
+shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_ADDED')
+assert(shop.results[1].price.text == 'searching...' and S.Pending() and #queries == 1 and more == 2, shop.results[1].price.text)
+assert(E:Status():find('last search reply: Arcane Crystal, 1 row, more to come', 1, true), E:Status())
+browse = { listing(5, 10, 1), listing(3, 121900, 604) }
+shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_ADDED')
+assert(shop.results[1].price.text == money(121900) and shop.results[1].available.text == '604', shop.results[1].price.text)
+assert(#queries == 2 and queries[2].searchString == 'Thorium Bar', 'the next item goes out on the complete reply')
+-- The throttle not ready when more is wanted: the page's tick asks once it is.
+ready = false
+reply({})
+assert(S.Pending() and more == 2, 'no request while the house is not ready')
+S.Tick()
+assert(more == 2)
+ready = true
+S.Tick()
+assert(more == 3 and S.Pending(), 'the tick asks for the next page once the house is ready')
+-- Only a complete empty page is none.
+full = true
+browse = {}
+shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_ADDED')
+assert(shop.results[2].price.text == 'none' and shop.results[2].available.text == '-' and not S.Pending(), shop.results[2].price.text)
+assert(shop.footer.text == '2 of 2 answered', shop.footer.text)
+assert(E:Status():find('last search reply: Thorium Bar, 0 rows, complete', 1, true), E:Status())
+-- A search never asks for more than three further pages.
+full = false
+click(shop.searchListButton)
+local before = more
+for i = 1, 6 do reply({}) end
+assert(more == before + 3 and S.Pending(), 'at most three more pages a search: ' .. (more - before))
 touchedOnly(ALLOWED)
 """)
 

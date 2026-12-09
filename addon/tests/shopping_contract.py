@@ -21,7 +21,7 @@ assert toc.index("modules\\prices.lua") < toc.index("modules\\shopping.lua") < t
     "the shopping lists load after the prices they show and before the auction house tab that shows them"
 
 # The only auction house calls the lists make are the ones the price scan's fallback already makes.
-ALLOWED = {"SendBrowseQuery", "GetBrowseResults", "IsThrottledMessageSystemReady", "HasFullBrowseResults"}
+ALLOWED = {"SendBrowseQuery", "GetBrowseResults", "IsThrottledMessageSystemReady", "HasFullBrowseResults", "RequestMoreBrowseResults"}
 for name in ["modules/shopping.lua", "modules/auctiontab.lua", "modules/view_professions.lua"]:
     source = (root / name).read_text(encoding="utf-8")
     code = "\n".join(line.split("--")[0] for line in source.splitlines())
@@ -129,7 +129,8 @@ C_AuctionHouse = setmetatable({}, { __index = function(_, k) touched[#touched + 
 function touchedOnly(allowed)
   for _, k in ipairs(touched) do assert(allowed[k], 'an auction house call beyond the search: ' .. k) end
 end
-ALLOWED = { SendBrowseQuery = true, GetBrowseResults = true, IsThrottledMessageSystemReady = true, HasFullBrowseResults = true }
+ALLOWED = { SendBrowseQuery = true, GetBrowseResults = true, IsThrottledMessageSystemReady = true, HasFullBrowseResults = true,
+  RequestMoreBrowseResults = true }
 
 function openHouse()
   Everloot.frame.onEvent(nil, 'ADDON_LOADED', 'Everloot')
@@ -157,7 +158,10 @@ def fresh(files, saved="nil", api=""):
     return lua
 
 
-# On Forever a result row opens Blizzard's exact-name Buy search without a separate Everloot query.
+# On Forever a result row opens the item's own buy page: a row the house's Buy results still hold is opened as a click
+# in Blizzard's list opens it (AuctionHouseFrame:SelectBrowseResult); otherwise the exact-name Buy search is filled
+# and sent, from a half-second timer when the house's throttle is not ready yet, and the row the reply brings is
+# opened the same way. The player presses nothing; only after 5 s without a way in is Search left to them.
 lua = fresh(FILES)
 lua.execute("""
 openHouse()
@@ -179,6 +183,12 @@ function house:SendBrowseQuery(name, minLevel, maxLevel, filters)
   assert(self.displayMode == buy and self.searchText == name and category == nil)
   queries[#queries + 1] = { searchString = name, filters = filters }
 end
+selected = {}
+function house:SelectBrowseResult(row) selected[#selected + 1] = row end
+local function tick() assert(#timers > 0, 'a timer waits') table.remove(timers, 1)() end
+local function listing(id, price, quantity)
+  return { itemKey = { itemID = id, itemLevel = 1, itemSuffix = 0, battlePetSpeciesID = 0 }, minPrice = price, totalQuantity = quantity }
+end
 S.Set(2589, 20, 250)
 S.Set(765, 2)
 click(T.panel.modeButton)
@@ -186,35 +196,87 @@ local shop = T.panel.shop
 local row = shop.results[1]
 assert(row.shown and row.name.text == 'Linen Cloth' and row.price.text == '-', 'the chosen list fills the results pane')
 assert(hover(row):find('Click to open it in the house', 1, true), hover(row))
+-- The throttle not ready: the search is filled and the list left at once, the query goes from the timer when the
+-- house is ready, and the row the reply brings is opened.
 ready = false
 click(row)
-assert(#queries == 0 and T.panel.shown, 'a busy house keeps the list open')
+assert(#queries == 0 and not T.panel.shown and house.displayMode == buy and house.searchText == 'Linen Cloth' and category == nil,
+  'a busy house still fills the search and leaves the list')
+assert(S.message == 'Opening Linen Cloth...', S.message)
+assert(#timers == 1, 'one timer follows the click: ' .. #timers)
+tick()
+assert(#queries == 0 and #timers == 1, 'still not ready: no query, the timer goes on')
 ready = true
-click(row)
-assert(#queries == 1 and queries[1].searchString == 'Linen Cloth' and queries[1].filters[1] == 5)
-assert(not T.panel.shown and house.displayMode == buy, 'native results are visible')
+tick()
+assert(#queries == 1 and queries[1].searchString == 'Linen Cloth' and queries[1].filters[1] == 5, 'the query goes from the timer once the house is ready')
+assert(#selected == 0 and #timers == 1, 'no reply yet')
+tick()
+assert(#selected == 0 and #timers == 1)
+browse = { listing(2996, 1, 99), listing(2589, 240, 12) }
+tick()
+assert(#selected == 1 and selected[1].itemKey.itemID == 2589 and selected[1].minPrice == 240, 'the reply row is opened as a click in the Buy list opens it')
+assert(#timers == 0 and S.message == 'Opening Linen Cloth...', 'the timer stops: ' .. tostring(S.message))
 assert(T.buyContext.shown and T.buyContext.text:find('Linen Cloth', 1, true)
   and T.buyContext.text:find('Want 20', 1, true) and T.buyContext.text:find('2s 50c', 1, true))
 T.Show()
 assert(not T.buyContext.shown, 'the native context clears on return to the list')
+-- A row the house still holds is opened at once, without a search; the search box is left alone.
+browse = { listing(765, 5, 1) }
+house.searchText = nil
 click(shop.results[2])
-assert(#queries == 2 and queries[2].searchString == 'Silverleaf')
-assert(T.buyContext.text:find('Want 2', 1, true) and T.buyContext.text:find('no price cap', 1, true))
+assert(#selected == 2 and selected[2].itemKey.itemID == 765 and #queries == 1 and #timers == 0 and rawget(house, 'searchText') == nil,
+  'a row the house holds is opened at once')
+assert(not T.panel.shown and T.buyContext.text:find('Want 2', 1, true) and T.buyContext.text:find('no price cap', 1, true))
 T.Hide()
 assert(not T.buyContext.shown, 'leaving the flow clears the context')
+-- The house ready and no row held: the query goes at once and the reply's row is opened from the timer.
+browse = {}
+T.Show()
+click(row)
+assert(#queries == 2 and queries[2].searchString == 'Linen Cloth' and #selected == 2 and #timers == 1, 'sent at once, the row awaited')
+browse = { listing(2589, 240, 12) }
+tick()
+assert(#selected == 3 and #timers == 0)
+-- Nothing the house could open in 5 s: the sentence that leaves Search to the player, once, and the timer ends.
+browse = {}
+ready = false
+T.Show()
+click(row)
+assert(#queries == 2 and S.message == 'Opening Linen Cloth...')
+for i = 1, 9 do tick() end
+assert(#timers == 1 and S.message == 'Opening Linen Cloth...', 'still trying at 4.5 s')
+tick()
+assert(#timers == 0 and S.message == 'Search filled. Press Search when the Auction House is ready.', tostring(S.message))
+assert(#queries == 2 and #selected == 3)
+-- A second click replaces the first follower: one timer, one query.
+ready = true
+T.Show()
+click(row); click(shop.results[2])
+assert(#queries == 4 and #timers == 2)
+browse = { listing(765, 5, 1) }
+tick(); tick()
+assert(#selected == 4 and selected[4].itemKey.itemID == 765 and #timers == 0, 'only the last click opens its row')
 
--- A Leveling material fills the native search bar by ID independently of a shopping list.
+-- A Leveling material fills the native search bar by ID independently of a shopping list, and follows the same way.
+browse = {}
 ready = false
 local filled, queuedMessage = T.OpenMaterialInBuy(2589)
-assert(filled and queuedMessage and house.searchText == 'Linen Cloth' and #queries == 2,
-  'the busy house can prefill without sending another query')
+assert(filled and queuedMessage == 'Opening Linen Cloth...' and house.searchText == 'Linen Cloth' and #queries == 4,
+  'the busy house can prefill without sending another query: ' .. tostring(queuedMessage))
 ready = true
+tick()
+assert(#queries == 5 and queries[5].searchString == 'Linen Cloth', 'the query goes from the timer')
+browse = { listing(2589, 240, 12) }
+tick()
+assert(#selected == 5 and #timers == 0)
+browse = {}
 assert(T.OpenMaterialInBuy(765))
-assert(#queries == 3 and queries[3].searchString == 'Silverleaf' and queries[3].filters[1] == 5)
+assert(#queries == 6 and queries[6].searchString == 'Silverleaf' and queries[6].filters[1] == 5)
 assert(not T.buyContext.shown, 'the item handoff adds no shopping list context')
+timers = {}
 Everloot.auctionHouseOpen = false
 local opened, reason = T.OpenMaterialInBuy(2589)
-assert(not opened and reason:find('Open the auction house', 1, true) and #queries == 3)
+assert(not opened and reason:find('Open the auction house', 1, true) and #queries == 6)
 
 """)
 
@@ -359,12 +421,12 @@ assert(f.min == 150 and f.quantity == 34 and not S.Pending(), 'lowest across var
 assert(S.message == 'Linen Cloth: lowest 1s 50c each, 34 listed.', S.message)
 shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
 assert(#queries == 1, 'results never send another query')
--- An item not in the first page says where the rest are; none listed says so.
+-- A page without the item while the house has more to send waits for the rest; none listed on a complete page says so.
 assert(S.Search(765) and #queries == 2)
 full = false
 shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
 assert(S.Found(765) == nil and S.Pending(), 'unrelated rows cannot establish that this item has no listings')
-assert(S.message:find('different items', 1, true), S.message)
+assert(S.message:find('Waiting for the rest of the results for Silverleaf', 1, true), S.message)
 full = true
 browse = {}
 shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')

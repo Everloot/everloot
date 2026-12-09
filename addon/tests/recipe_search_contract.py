@@ -19,7 +19,7 @@ from window_world import fresh
 root = Path(__file__).parents[1]
 
 # The only auction house calls the search makes are the ones the price scan's fallback already makes.
-ALLOWED = {"SendBrowseQuery", "GetBrowseResults", "IsThrottledMessageSystemReady", "HasFullBrowseResults"}
+ALLOWED = {"SendBrowseQuery", "GetBrowseResults", "IsThrottledMessageSystemReady", "HasFullBrowseResults", "RequestMoreBrowseResults"}
 for name in ["modules/shopping.lua", "modules/auctiontab.lua", "modules/native_crafting.lua"]:
     source = (root / name).read_text(encoding="utf-8")
     code = "\n".join(line.split("--")[0] for line in source.splitlines())
@@ -124,7 +124,8 @@ C_AuctionHouse = setmetatable({}, { __index = function(_, k) touched[#touched + 
 function touchedOnly(allowed)
   for _, k in ipairs(touched) do assert(allowed[k], 'an auction house call beyond the search: ' .. k) end
 end
-ALLOWED = { SendBrowseQuery = true, GetBrowseResults = true, IsThrottledMessageSystemReady = true, HasFullBrowseResults = true }
+ALLOWED = { SendBrowseQuery = true, GetBrowseResults = true, IsThrottledMessageSystemReady = true, HasFullBrowseResults = true,
+  RequestMoreBrowseResults = true }
 function openHouse()
   AuctionHouseFrame = CreateFrame('Frame', 'AuctionHouseFrame')
   AuctionHouseFrame.Tabs = { CreateFrame('Button', 'Buy') }
