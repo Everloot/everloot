@@ -257,7 +257,7 @@ describe("private sync", () => {
     expect(button("Turn off raids sync for Thrallina")).toBeDefined();
     expect(button("Turn on titles sync for Thrallina")).toBeDefined();
     for (const retired of ["gear", "stats", "talents", "pvp", "professions", "reputations"]) expect(button(`Turn on ${retired} sync for Thrallina`)).toBeUndefined();
-    expect(container.querySelector(`a[href="/me/characters/links/${LINK.id}"]`)?.textContent).toBe("See what's synced");
+    expect(container.querySelector(`a[href="/me/characters/links/${LINK.id}"]`)?.textContent).toBe("Details and progression");
     expect(container.textContent!.toLowerCase()).not.toMatch(/verified|owner|proven|rank my gear/);
   });
 
@@ -373,13 +373,16 @@ describe("private sync", () => {
     expect(button("Hide raids from Thrallina's page")).toBeUndefined();
   });
 
-  test("a frozen character's controls are all disabled, under the frozen wording", async () => {
-    syncApi([{ links: [{ ...synced({ public: true, on: ["raids"] }), status: "frozen" }] }]);
+  test("a frozen character allows deletion while blocking new grants and public switches", async () => {
+    const sent = syncApi([{ links: [{ ...synced({ public: true, on: ["raids"] }), status: "frozen" }] }]);
     await show();
     expect(container.textContent).toContain(FROZEN_TEXT);
-    expect(button("Turn off raids sync for Thrallina")!.disabled).toBe(true);
+    expect(button("Turn off raids sync for Thrallina")!.disabled).toBe(false);
     expect(button("Turn on titles sync for Thrallina")!.disabled).toBe(true);
-    expect(container.querySelector(`a[href="/me/characters/links/${LINK.id}"]`)).toBeNull();
+    expect(container.querySelector(`a[href="/me/characters/links/${LINK.id}"]`)?.textContent).toContain("Manage synced data");
+    await click("Turn off raids sync for Thrallina");
+    await click("Turn off and delete");
+    expect(sent).toContainEqual({ url: `/api/me/characters/links/${LINK.id}/sync`, body: { raids: false } });
   });
 
   test("a refusal is said, and nothing else changes", async () => {

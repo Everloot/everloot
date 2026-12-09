@@ -50,7 +50,7 @@ export function evaluateAttunement(
 ) {
   const route = chain.routes.find((r) => r.faction === faction) ?? chain.routes.find((r) => r.faction === "Both");
   const completed = new Set(quests?.completed);
-  const maybeTruncated = (quests?.completed.length ?? 0) >= MAX_QUESTS;
+  const maybeTruncated = quests?.partial === true || (quests?.completed.length ?? 0) >= MAX_QUESTS;
   const finish = route?.finish ?? route?.steps.map((step) => step.id) ?? [];
   const stateOf = (step: AttunementStep): AttunementStepState => {
     if (completed.has(step.id)) return "complete";

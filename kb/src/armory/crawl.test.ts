@@ -77,25 +77,27 @@ function progressApi(api: ReturnType<typeof setup>["api"], failing?: string) {
     if (failing && path.endsWith(failing)) throw new ApiError(500, "api");
     const body = path.endsWith("/achievements") ? achievements : path.endsWith("/reputations") ? reputations
       : path.endsWith("/quests/completed") ? completed
+      : path.endsWith("/quests") ? { in_progress: [{ id: 46, name: "A quest in progress" }] }
       : path.endsWith("ember-vale-0") ? { ...bodyFor(path) as object, ...progressLinks("ember-vale-0") } : bodyFor(path);
     return { status: 200, lastModified: "new", body };
   });
 }
-it("reads achievements, reputations and completed quests from advertised links", async () => {
+it("reads achievements, reputations, active quests and completed quests from advertised links", async () => {
   const { store, api } = setup();
   progressApi(api);
   const s = await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
-  expect(s.calls).toBe(7);
+  expect(s.calls).toBe(8);
   expect(api.get.mock.calls.map((c) => c[0])).toEqual(expect.arrayContaining([
     "/profile/wow/character/ember-vale-0/achievements",
     "/profile/wow/character/ember-vale-0/reputations",
+    "/profile/wow/character/ember-vale-0/quests",
     "/profile/wow/character/ember-vale-0/quests/completed",
   ]));
-  expect(api.get.mock.calls.map((c) => c[0])).not.toContain("/profile/wow/character/ember-vale-0/quests");
   const details = (store.upsertCharacters.mock.calls[0]?.[1][0] as { details: ProfileDetails }).details;
   expect(details.achievements?.rows.map((r) => r.id)).toEqual([6, 7]);
   expect(details.reputations?.rows[0]).toEqual({ id: 530, name: "Darkspear Trolls", standing: "Friendly", tier: 4 });
   expect(details.quests?.completed).toEqual([788, 789, 804, 805, 817]);
+  expect(details.activeQuests?.rows).toEqual([{ id: 46, name: "A quest in progress", status: "in_progress" }]);
 });
 it("a stored character without progress is read in full, not answered with a 304", async () => {
   const { store, api } = setup();
@@ -104,7 +106,12 @@ it("a stored character without progress is read in full, not answered with a 304
   progressApi(api);
   await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
   expect(api.get.mock.calls[0]?.[2]).toBeUndefined();
-  store.character.mockResolvedValue([{ last_modified: "date", details: { revision: 1, quests: { asOf, completed: [1] }, playHistory: { asOf, groups: [], ranked: {}, collections: {} } } }]);
+  const details = { revision: 1, quests: { asOf, completed: [1] }, playHistory: { asOf, groups: [], ranked: {}, collections: {} } };
+  store.character.mockResolvedValue([{ last_modified: "date", details }]);
+  api.get.mockClear();
+  await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
+  expect(api.get.mock.calls[0]?.[2]).toBeUndefined();
+  store.character.mockResolvedValue([{ last_modified: "date", details: { ...details, ownerProgressChecked: true } }]);
   api.get.mockClear();
   await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
   expect(api.get.mock.calls[0]?.[2]).toEqual({ ifModifiedSince: "date" });
@@ -113,7 +120,7 @@ it("keeps a recent progress section when its endpoint fails, and drops one older
   for (const [days, kept] of [[2, true], [31, false]] as const) {
     const { store, api } = setup();
     const asOf = new Date(Date.now() - days * 86_400_000).toISOString();
-    store.character.mockResolvedValue([{ last_modified: "date", details: { revision: 1, retry: true, quests: { asOf, completed: [42] } } }]);
+    store.character.mockResolvedValue([{ last_modified: "date", character_id: profile.id, details: { revision: 1, retry: true, quests: { asOf, completed: [42] } } }]);
     progressApi(api, "/quests/completed");
     await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
     const details = (store.upsertCharacters.mock.calls[0]?.[1][0] as { details: ProfileDetails }).details;
@@ -121,6 +128,52 @@ it("keeps a recent progress section when its endpoint fails, and drops one older
     expect(details.achievements?.rows).toHaveLength(2);
     expect(details.quests).toEqual(kept ? { asOf, completed: [42] } : undefined);
   }
+});
+it("keeps a recent active quest snapshot independently of an updated completed list", async () => {
+  const { store, api } = setup();
+  const asOf = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const activeQuests = { asOf, rows: [{ id: 11, status: "in_progress" }] };
+  store.character.mockResolvedValue([{ last_modified: "date", character_id: profile.id, details: { revision: 1, retry: true, activeQuests } }]);
+  progressApi(api, "/quests");
+  await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
+  const details = (store.upsertCharacters.mock.calls[0]?.[1][0] as { details: ProfileDetails }).details;
+  expect(details.retry).toBe(true);
+  expect(details.activeQuests).toEqual(activeQuests);
+  expect(details.quests?.completed).toEqual([788, 789, 804, 805, 817]);
+});
+it("does not attach a former Armory occupant’s active quest history to a replacement", async () => {
+  const { store, api } = setup();
+  const asOf = new Date().toISOString();
+  store.character.mockResolvedValue([{ last_modified: "date", character_id: profile.id + 1,
+    details: { revision: 1, retry: true, activeQuests: { asOf, rows: [{ id: 11, status: "in_progress" }] } } }]);
+  progressApi(api, "/quests");
+  await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
+  const written = store.upsertCharacters.mock.calls[0]?.[1][0] as { character_id: number; details: ProfileDetails };
+  expect(written.character_id).toBe(profile.id);
+  expect(written.details.activeQuests).toBeUndefined();
+  expect(written.details.ownerProgressChecked).toBe(true);
+});
+it("keeps the original Armory details within the database limit when a mount list would push it over", async () => {
+  const { store, api } = setup();
+  const slug = "ember-vale-0";
+  const root = `https://eu.api.blizzard.com/profile/wow/character/${slug}`;
+  const apiData: Record<string, unknown> = {
+    "/quests": { in_progress: [{ id: 7, name: "A road ahead" }] },
+    "/quests/completed": { quests: Array.from({ length: 3_000 }, (_, i) => ({ id: 1_000_000_000 + i })) },
+    "/achievements/statistics": { categories: [{ name: "Stats", statistics: Array.from({ length: 75 }, (_, i) => ({
+      id: i + 1, name: "a".repeat(120), description: "b".repeat(120), quantity: 1,
+    })) }] },
+    "/collections/mounts": { mounts: Array.from({ length: 140 }, (_, i) => ({ mount: { id: i + 1, name: "m".repeat(120) } })) },
+  };
+  api.get.mockImplementation(async (path) => ({ status: 200, lastModified: "new", body: path.endsWith(slug)
+    ? { ...bodyFor(path) as object, ...progressLinks(slug), collections: { href: root + "/collections" } }
+    : apiData[path.slice(path.indexOf(slug) + slug.length)] ?? bodyFor(path) }));
+  await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
+  const details = (store.upsertCharacters.mock.calls[0]?.[1][0] as { details: ProfileDetails }).details;
+  expect(details.quests?.completed).toHaveLength(3_000);
+  expect(details.playHistory?.collections?.mounts).toBe(140);
+  expect(details.activeQuests?.rows).toEqual([{ id: 7, name: "A road ahead", status: "in_progress" }]);
+  expect(details.mounts).toBeUndefined();
 });
 it("detail mode reserves the entire maximum before starting a character", async () => {
   const { store, api } = setup();
@@ -811,7 +864,7 @@ it("a stored character without play history is read in full; one with recent pla
   await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
   expect(api.get.mock.calls[0]?.[2]).toBeUndefined();
   const fiveDays = new Date(Date.now() - 5 * 86_400_000).toISOString();
-  store.character.mockResolvedValue([{ last_modified: "date", details: { revision: 1, quests: { asOf, completed: [1] }, playHistory: storedHistory(fiveDays) } }]);
+  store.character.mockResolvedValue([{ last_modified: "date", details: { revision: 1, ownerProgressChecked: true, quests: { asOf, completed: [1] }, playHistory: storedHistory(fiveDays) } }]);
   api.get.mockClear();
   await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
   expect(api.get.mock.calls[0]?.[2]).toEqual({ ifModifiedSince: "date" });
@@ -819,7 +872,7 @@ it("a stored character without play history is read in full; one with recent pla
 it("a failed play history read keeps a recent copy and asks for a retry; a 403 stores none and does not", async () => {
   const { store, api } = setup();
   const asOf = new Date(Date.now() - 2 * 86_400_000).toISOString();
-  store.character.mockResolvedValue([{ last_modified: "date", details: { revision: 1, retry: true, playHistory: storedHistory(asOf) } }]);
+  store.character.mockResolvedValue([{ last_modified: "date", character_id: profile.id, details: { revision: 1, retry: true, playHistory: storedHistory(asOf) } }]);
   historyApi(api, 500);
   await runCrawl({ region: "eu", budget: fullDetailBudget, store, api, details: true });
   const kept = (store.upsertCharacters.mock.calls[0]?.[1][0] as { details: ProfileDetails }).details;

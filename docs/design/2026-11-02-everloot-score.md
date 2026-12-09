@@ -20,6 +20,12 @@ in one place.
 
 Nothing calls `scoreCharacter` outside the tests and the example. No loader, table, route or flag reads it.
 
+## Public ranking decision of 2026-12-07
+
+The owner approved separate public rankings for dungeon and raid progression, quest completion, and encounter performance. The v1 `Completion` component includes achievements, reputations and titles, so its total is different from the quest-only ranking. The profile sum in the example remains part of the v1 library and is ineligible for any ranking. Lockouts can appear as readiness evidence under the player's sharing settings. They can corroborate an attributable clear and contribute zero ranking points.
+
+The grouping decision does not publish a board or approve new formulas. Progression still needs a loader with independent event-level evidence. Quest completion needs a public catalog and coverage rules. Encounter performance needs comparable, validated pull or run data and permission to publish. See the [updated delivery plan](../superpowers/plans/2026-12-07-wowstate-parity-and-progression-scoring.md#public-rankings-decision).
+
 ## The formula
 
 Two numbers per character: **Progress** and **Completion**. Speed and PvP are defined and not scored.
@@ -57,7 +63,7 @@ same key from another install, or from another character on the same install, is
 test in `kb/test/everloot-score.test.ts` that breaks it.
 
 - **Confirmation.** A kill counts when another uploader's `pull_summary` (PR #697, on by default for the uploader)
-  lists the character in the group for a pull of the same encounter and difficulty that ended in a kill, within 10
+  lists the character in the group for a pull of the same map, encounter and difficulty that ended in a kill, within 10
   minutes. The witness must come from an install that is not the character's and an address that is not the one its
   kill row was uploaded from. With more than one witness required (`CONFIRMATION.witnesses`), witnesses count as
   independent (install, address) pairs: no install and no address counts twice (`independentWitnesses`).
@@ -72,12 +78,12 @@ test in `kb/test/everloot-score.test.ts` that breaks it.
   has Progress `unknown` rather than a scored total that leaves those kills out.
 - **Dates.** Three rules, as the plan sets them. *Intake*: an own kill row counts only when it arrived at most 60
   days after it was dated (`KILL_DAYS_BACK`), the save file's window. *Eligibility*: the season, from the later of
-  launch and the season start, to the server's clock. *Retention* (season plus 1 year) is storage's job, not this
+  launch and the season start, to the server's clock, for both event capture and receipt. *Retention* (season plus 1 year) is storage's job, not this
   library's. Any row, own kill or witness, that arrived after the server's clock, or is dated more than 10 minutes
   after it arrived (`CLOCK_SKEW_MINUTES`), counts for nothing.
 - **Contested installs.** No row from a contested install counts: not its own kills or completion, and not as a
   witness.
-- **Repeats.** Each boss counts once per difficulty. A later kill can still count if the first one was not
+- **Repeats.** Each boss counts once per map and difficulty. A later kill can still count if the first one was not
   confirmed.
 
 The result lists why each dropped kill scored nothing (`kills.dropped`), so a profile can say "3 kills reported,

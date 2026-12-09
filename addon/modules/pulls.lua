@@ -13,10 +13,9 @@
 -- Role: the group role the game shows (UnitGroupRolesAssigned) as roleSource "assigned"; when the group has none, the
 -- larger of healing and damage done as roleSource "inferred" (healer or damage; a tank is never inferred).
 --
--- Meter lines are matched to the group by isLocalPlayer, then by GUID. A line whose GUID is readable but not in the
--- group (a pet, a guardian, a creature, a stranger) is never matched by name, so a pet named like a player cannot
--- take the player's totals. The name is used only when the client hides the GUID, and then only for a name one member
--- has and a class that agrees; two lines for one member leave that total out.
+-- Meter lines are matched to the group by GUID. Conflicting local-player flags and readable GUIDs are discarded.
+-- With a hidden GUID, the local-player flag can identify you. A name matches only for one member with the same class.
+-- Two lines for one member leave that total out.
 --
 -- This module reads other players' names, as Warcraft Logs does for whoever uploads: on by default, said once per
 -- install, and every character can be hidden on the site, which then drops it at upload and deletes it from storage.
@@ -57,7 +56,7 @@ local RAID = {}
 for i = 1, 40 do RAID[i] = "raid" .. i end
 
 local active = false
-local start      -- { encounterId, at } from ENCOUNTER_START
+local start      -- { encounterId, instanceMapId, at } from ENCOUNTER_START
 local pending    -- a finished pull waiting for combat to end
 
 local function whole(v, lo, hi)
@@ -139,16 +138,18 @@ local function readMeter(byGuid, byName, members)
       for _, source in ipairs(session.combatSources) do
         if type(source) == "table" then
           local member
-          if E.Readable(source.isLocalPlayer) == true then
-            for _, m in ipairs(members) do if m.self then member = m end end
-          end
+          local localPlayer = E.Readable(source.isLocalPlayer) == true
           local guid = E.Readable(source.sourceGUID)
-          if not member and type(guid) == "string" and guid ~= "" then
-            member = byGuid[guid]   -- a readable GUID outside the group is never matched by name
-          elseif not member then
-            member = byName[E.Readable(source.name) or ""] or nil
+          if type(guid) == "string" and guid ~= "" then
+            member = byGuid[guid]
+            if localPlayer and member and not member.self then member = nil end
+          elseif localPlayer then
+            for _, m in ipairs(members) do if m.self then member = m end end
+          else
+            local name = E.Readable(source.name)
+            member = type(name) == "string" and byName[name] or nil
             local class = E.Readable(source.classFilename)
-            if member and type(class) == "string" and class ~= member.class then member = nil end
+            if member and class ~= member.class then member = nil end
           end
           local amount = whole(source.totalAmount, 0, field == "deaths" and 1000 or MAX_AMOUNT)
           if member and amount then
@@ -174,7 +175,10 @@ local function write()
   pending = nil
   if not p or not active then return end
   local members, byGuid, byName = p.members, p.byGuid, p.byName
-  local meterSeconds = readMeter(byGuid, byName, members)
+  local meterSeconds
+  if p.startedAt and p.instanceMapId == instanceMap() then
+    meterSeconds = readMeter(byGuid, byName, members)
+  end
   for _, m in ipairs(members) do
     if not m.role and (m.damageDone or m.healingDone) then
       m.role, m.roleSource = ((m.healingDone or 0) > (m.damageDone or 0)) and "healer" or "damage", "inferred"
@@ -205,7 +209,8 @@ end
 local function encounterStart(encounterId)
   encounterId = whole(encounterId, 1, MAX_ID)
   pending = nil   -- a pull that never left combat before the next one began is not read: its totals are mixed
-  start = encounterId and instanceMap() and { encounterId = encounterId, at = time() } or nil
+  local instanceMapId = instanceMap()
+  start = encounterId and instanceMapId and { encounterId = encounterId, instanceMapId = instanceMapId, at = time() } or nil
 end
 
 -- ENCOUNTER_END: encounterID, encounterName, difficultyID, groupSize, success (1 a kill, 0 a wipe).
@@ -224,7 +229,8 @@ local function encounterEnd(encounterId, name, difficulty, size, success)
   pending = {
     encounterId = encounterId, name = name, instanceMapId = instanceMapId, success = success,
     difficulty = whole(difficulty, 0, 255), size = whole(size, 1, 40), realm = realm,
-    startedAt = begun and begun.encounterId == encounterId and now >= begun.at and now - begun.at <= 86400 and begun.at or nil,
+    startedAt = begun and begun.encounterId == encounterId and begun.instanceMapId == instanceMapId
+      and now >= begun.at and now - begun.at <= 86400 and begun.at or nil,
     endedAt = now, runId = E.CurrentRunId and E.CurrentRunId() or nil,
     members = members, byGuid = byGuid, byName = byName,
   }

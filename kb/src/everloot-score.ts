@@ -99,6 +99,7 @@ export interface OwnKill {
 export interface PullWitness {
   installId: string;
   addressHash: string;
+  instanceMapId: number;
   encounterId: number;
   difficulty: number;
   success: boolean;
@@ -188,7 +189,7 @@ export interface CharacterScore {
   pvp: ComponentScore;
   /** Progress plus Completion for the profile only: no board ranks it. Null when either is unknown. */
   total: number | null;
-  /** The bosses that scored, as `encounterId:difficulty`, and why the others did not. */
+  /** The bosses that scored, as `instanceMapId:encounterId:difficulty`, and why the others did not. */
   kills: { counted: string[]; dropped: Partial<Record<KillDrop, number>> };
 }
 
@@ -197,15 +198,15 @@ export interface CharacterScore {
 /** One key for a character across inputs: its install and completion key, trimmed and in lower case. */
 export const characterId = (installId: string, characterKey: string) => `${installId.trim()}:${characterKey.trim().toLowerCase()}`;
 
-const bossKey = (encounterId: number, difficulty: number) => `${encounterId}:${difficulty}`;
+const bossKey = (kill: OwnKill) => `${kill.instanceMapId}:${kill.encounterId}:${kill.difficulty}`;
 const utcDay = (iso: string) => new Date(Date.parse(iso)).toISOString().slice(0, 10);
 const validLevel = (level: number | undefined | null) => (typeof level === "number" && Number.isInteger(level) && level > 0 ? level : null);
 
-/** A row's time, or null when it is not a date, arrived after the server's clock, or is dated past its arrival plus the skew. */
+/** Capture and receipt must both be at or before the server clock, with bounded skew between them. */
 function rowTime(capturedAt: string, receivedAt: string, now: number): number | null {
   const at = Date.parse(capturedAt);
   const received = Date.parse(receivedAt);
-  if (!Number.isFinite(at) || !Number.isFinite(received) || received > now || at > received + CLOCK_SKEW_MINUTES * MINUTE_MS) return null;
+  if (!Number.isFinite(at) || !Number.isFinite(received) || at > now || received > now || at > received + CLOCK_SKEW_MINUTES * MINUTE_MS) return null;
   return at;
 }
 
@@ -217,6 +218,7 @@ function rowTime(capturedAt: string, receivedAt: string, now: number): number | 
 export function independentWitnesses(pairs: readonly { installId: string; addressHash: string }[], subject: { installId: string; addressHash: string }): number {
   const ownInstall = subject.installId.trim();
   const ownAddress = subject.addressHash.trim();
+  if (!ownInstall || !ownAddress) return 0;
   const byInstall = new Map<string, Set<string>>();
   for (const p of pairs) {
     const install = p.installId.trim();
@@ -245,7 +247,8 @@ function confirmed(kill: OwnKill, at: number, id: string, facts: ProgressFacts, 
   const window = CONFIRMATION.windowMinutes * MINUTE_MS;
   const now = ctx.asOf.getTime();
   const witnesses = facts.pullSummaries.filter((w) => {
-    if (ctx.contested.has(w.installId.trim()) || !w.success || w.encounterId !== kill.encounterId || w.difficulty !== kill.difficulty) return false;
+    if (ctx.contested.has(w.installId.trim()) || !w.success || w.instanceMapId !== kill.instanceMapId ||
+        w.encounterId !== kill.encounterId || w.difficulty !== kill.difficulty) return false;
     if (!w.members.some((m) => m.trim() === id)) return false;
     const seen = rowTime(w.capturedAt, w.receivedAt, now);
     return seen !== null && Math.abs(seen - at) <= window;
@@ -276,8 +279,7 @@ function progressOf(ref: ScoreCharacterRef, level: number | null, ctx: ScoreCont
   const id = characterId(ref.installId, ref.characterKey);
   if (!facts.recorders.has(id) || ctx.contested.has(ref.installId.trim())) return { score: { key: "progress", status: "unknown", missing: "own boss kills" }, kills };
 
-  const instanceOf = new Map<number, ScoreInstance>();
-  for (const i of [...facts.instances].sort((a, b) => a.instanceMapId - b.instanceMapId)) for (const b of i.bosses) if (!instanceOf.has(b)) instanceOf.set(b, i);
+  const instanceOf = new Map(facts.instances.map((instance) => [instance.instanceMapId, instance]));
   const seasonStart = Math.max(Date.parse(facts.seasonStart), Date.parse(ctx.launch));
   const now = ctx.asOf.getTime();
   const drop = (why: KillDrop) => { kills.dropped[why] = (kills.dropped[why] ?? 0) + 1; };
@@ -288,9 +290,9 @@ function progressOf(ref: ScoreCharacterRef, level: number | null, ctx: ScoreCont
     .sort((a, b) => Date.parse(a.capturedAt) - Date.parse(b.capturedAt) || a.encounterId - b.encounterId || a.difficulty - b.difficulty);
   for (const k of own) {
     const at = rowTime(k.capturedAt, k.receivedAt, now);
-    const instance = instanceOf.get(k.encounterId);
+    const instance = instanceOf.get(k.instanceMapId);
     if (!k.success) { drop("wipe"); continue; }
-    if (!instance || instance.instanceMapId !== k.instanceMapId || instance.kind === null) { drop("not on the boss list"); continue; }
+    if (!instance || !instance.bosses.includes(k.encounterId) || instance.kind === null) { drop("not on the boss list"); continue; }
     if (!instance.difficulties.includes(k.difficulty)) { drop("difficulty not valid"); continue; }
     if (at === null || at < Date.parse(k.receivedAt) - KILL_DAYS_BACK * DAY_MS) { drop("date out of range"); continue; }
     if (at < seasonStart) { drop("before the season"); continue; }
@@ -299,7 +301,7 @@ function progressOf(ref: ScoreCharacterRef, level: number | null, ctx: ScoreCont
     if (validLevel(instance.minLevel) === null) { drop("instance level unknown"); continue; }
     if (level === null) { drop("level unknown"); continue; }
     if (level < instance.minLevel! - LEVEL_SLACK) { drop("under the level band"); continue; }
-    const key = bossKey(k.encounterId, k.difficulty);
+    const key = bossKey(k);
     if (counted.has(key)) { drop("repeat"); continue; }
     if (!confirmed(k, at, id, facts, ctx)) { drop(reported(k, at, facts.guilds.get(id), facts, ctx) ? "reported, not confirmed" : "not confirmed"); continue; }
     const points = instance.kind === "raid" ? WEIGHTS.raidPerTier * tier! : facts.finalBosses?.has(k.encounterId) ? WEIGHTS.dungeonFinalBoss : WEIGHTS.dungeonBoss;

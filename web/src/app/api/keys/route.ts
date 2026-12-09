@@ -43,6 +43,7 @@ async function account(req: Request, write: boolean) {
 function offered(records = true): string[] {
   const on: Record<string, boolean> = {
     "read:own": savedBuildsOn(), "link:own": characterLinksOn() && records, "sync:own": privateSyncOn() && records,
+    "read:characters": privateSyncOn() && process.env.EVERLOOT_OWNER_CHARACTER_TOOLS === "1" && records,
   };
   return KEY_SCOPES.filter((s) => on[s.id] ?? true).map((s) => s.id);
 }

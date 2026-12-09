@@ -5,6 +5,7 @@ import { answerPending, createAnswerStore } from "../../../companion/src/bridge/
 import { lazyEngine, mcpAnswerSources, mcpEngine, mcpMarketValue, siteItemSearch, withMarket } from "../../../companion/src/bridge/engine";
 import { llmEngine } from "../../../companion/src/bridge/llm-engine";
 import { providersOnDemand } from "../../../companion/src/providers/config";
+import { sendInventory } from "../../../companion/src/inventory-sender";
 import { linkSummary, sendLinks } from "../../../companion/src/link-sender";
 import { refreshQuestCatalog } from "../../../companion/src/quest-catalog";
 import { refreshDungeonProgress } from "../../../companion/src/dungeon-progress";
@@ -19,10 +20,11 @@ import { appSettledList } from "../../../web/src/lib/settled-cache";
 import type { CharacterLinkStatus, RealmSummary, Settings } from "../shared/types";
 import { accountKeyForSite } from "./account";
 import { backupSavedVariables } from "./backups";
+import { sendCombatHistory } from "./combat-history";
 import { pruneSettledLists } from "./data-folder";
 import type { EngineDeps } from "./engine";
 import { characterRealms, refreshMarket } from "./market";
-import { readyFacts, saveFacts } from "./save-facts";
+import { readyFacts, saveFacts, writeKey } from "./save-facts";
 import { readForUpload } from "./save-reader";
 
 const union = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])];
@@ -67,10 +69,8 @@ export function companionJobs(dataFolder: string, current: () => Settings): { de
   // site and account it was sent with (a short hash of the key, never the key): signing in to another account or
   // changing the site drops them, and an answer that arrives after such a change is not kept.
   const links = new Map<string, { scope: string; status: CharacterLinkStatus }>();
-  const scopeOf = (endpoint: string) => {
-    const key = accountKeyForSite(dataFolder, endpoint);
-    return `${endpoint}\n${key ? createHash("sha256").update(key).digest("hex").slice(0, 16) : "-"}`;
-  };
+  const scopeOf = (endpoint: string, key = accountKeyForSite(dataFolder, endpoint)) =>
+    `${endpoint}\n${key ? createHash("sha256").update(key).digest("hex").slice(0, 16) : "-"}`;
   const linkStatus = (file: string, scope: string): CharacterLinkStatus => {
     const kept = links.get(file);
     return kept && kept.scope === scope ? kept.status
@@ -89,7 +89,7 @@ export function companionJobs(dataFolder: string, current: () => Settings): { de
   const deps: EngineDeps = {
     findFiles: findEverlootFiles,
     async upload(file) {
-      const endpoint = current().endpoint;
+      const { endpoint, gameFolder } = current();
       const scope = scopeOf(endpoint);
       // Keep local history even when the network is down; a failed backup never blocks upload.
       let backup = "";
@@ -141,7 +141,47 @@ export function companionJobs(dataFolder: string, current: () => Settings): { de
         sync = `; characters not synced: ${why}`;
         keep(file, scope, { ...linkStatus(file, scope), syncError: `characters not synced: ${why}` });
       }
-      return `sent ${r.sent} new events in ${r.batches} batch(es)${rejected}; skipped ${r.skipped} already settled; kept ${r.heldNamed} named, ${r.heldAddons} installed-addon, ${r.heldCensus} census and ${r.heldLegacy} legacy rows here${runs}${linked}${sync}${backup}`;
+      let inventory = "";
+      let combat = "";
+      const inventoryKey = accountKeyForSite(dataFolder, endpoint);
+      if (inventoryKey && scopeOf(endpoint, inventoryKey) === scope) {
+        try {
+          await readyFacts([file]);
+          const write = writeKey(file);
+          const count = await sendInventory(saveFacts(file).inventorySync, {
+            endpoint, key: inventoryKey, state,
+            current: () => {
+              const s = current();
+              return s.upload && s.gameFolder === gameFolder && s.endpoint === endpoint &&
+                writeKey(file) === write && accountKeyForSite(dataFolder, s.endpoint) === inventoryKey;
+            },
+          });
+          if (count) inventory = `; inventory sync settled ${count} ${count === 1 ? "location" : "locations"}`;
+        } catch {
+          inventory = "; inventory sync could not finish and will retry on the next upload";
+        }
+        try {
+          const write = writeKey(file);
+          const ownsCapture = () => {
+            const s = current();
+            return s.upload && s.gameFolder === gameFolder && s.endpoint === endpoint &&
+              writeKey(file) === write && accountKeyForSite(dataFolder, endpoint) === inventoryKey;
+          };
+          let stored = 0;
+          let retry = false;
+          for (const { identity, entries } of saveFacts(file).combatHistory) {
+            if (!entries.length || !ownsCapture()) continue;
+            const result = await sendCombatHistory(identity, entries, { endpoint, key: inventoryKey, state, current: ownsCapture });
+            stored += result.stored;
+            if (result.status === "retry") { retry = true; break; }
+          }
+          if (stored) combat = `; synced ${stored} private PvP ${stored === 1 ? "entry" : "entries"}`;
+          if (retry) combat += "; private PvP history will retry on the next upload";
+        } catch {
+          combat = "; private PvP history will retry on the next upload";
+        }
+      }
+      return `sent ${r.sent} new events in ${r.batches} batch(es)${rejected}; skipped ${r.skipped} already settled; kept ${r.heldNamed} named, ${r.heldAddons} installed-addon, ${r.heldCensus} census and ${r.heldLegacy} legacy rows here${runs}${linked}${sync}${inventory}${combat}${backup}`;
     },
     async prices(files) {
       const s = current();

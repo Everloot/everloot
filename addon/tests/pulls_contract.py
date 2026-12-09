@@ -195,6 +195,7 @@ for case in main:
             assert actual.count("tooltip") == 1
             # #1128 adds local inventory consent independently of pull recording.
             assert actual.count("inventoryCapture") == 1
+            assert actual.count("worldpvp") == 1
             # The disenchant display switch is independent of pull recording too.
             assert actual.count("tooltipDisenchant") == 1
             # And the paid-against-lowest-now tooltip line.
@@ -213,7 +214,7 @@ for case in main:
             assert actual.count("tooltipVendor") == 1
             # And the likely-sales tooltip line from the player's own scans.
             assert actual.count("tooltipLikelySales") == 1
-            actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
+            actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "worldpvp", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
                                                            "nativeCrafting", "sellPrice", "merchantSell", "tooltipVendor", "tooltipLikelySales"}]
         if part == "printed":
             # The feature chooser adds /everloot setup to the command list for every install, independently of pull
@@ -261,7 +262,8 @@ for case in main:
             expected = {**expected, "toggles": {k: v for k, v in expected["toggles"].items() if k not in {"gear", "talents", "players"}}}
             actual = {k: v for k, v in actual.items() if k != "playersNotice"}
             assert actual["toggles"]["flight"] is True
-            actual["toggles"] = {k: v for k, v in actual["toggles"].items() if k not in {"players", "flight"}}
+            assert actual["toggles"]["worldpvp"] is True
+            actual["toggles"] = {k: v for k, v in actual["toggles"].items() if k not in {"players", "flight", "worldpvp"}}
             # The realm name remembered for the server id (core.lua E.RealmIdentity) is independent of pull recording.
             assert actual.get("realmNames") == {"4242": "Forever"}, actual.get("realmNames")
             actual = {k: v for k, v in actual.items() if k != "realmNames"}
@@ -495,19 +497,36 @@ inCombat = false
 event('PLAYER_REGEN_ENABLED')
 assert(#rows('pull_summary') == 2, 'a pull overtaken in combat is dropped')
 
+-- An end observed without its start cannot identify which fight the meter still holds.
+local reads = meterReads
+event('ENCOUNTER_END', 1146, 'Gilnid', 1, 5, 1)
+local endOnly = rows('pull_summary')[3]
+assert(endOnly and endOnly.startedAt == nil and endOnly.meterSeconds == nil and endOnly.members[1].damageDone == nil)
+assert(meterReads == reads, 'no meter read for a missed start')
+
+-- Regeneration after leaving the instance has no reliable meter context.
+event('ENCOUNTER_START', 1147, 'Mr. Smite', 1, 5)
+inCombat = true
+event('ENCOUNTER_END', 1147, 'Mr. Smite', 1, 5, 1)
+instance = OUTSIDE
+inCombat = false
+event('PLAYER_REGEN_ENABLED')
+local leftInstance = rows('pull_summary')[4]
+assert(leftInstance and leftInstance.startedAt and leftInstance.meterSeconds == nil and meterReads == reads)
+
 -- Outdoors, odd arguments, a broken meter: nothing, and no error.
 instance = OUTSIDE
 event('ENCOUNTER_END', 1144, 'Rhahk\\'zor', 1, 5, 1)
 instance = DEADMINES
 event('ENCOUNTER_END', 0, 'X', 1, 5, 1); event('ENCOUNTER_END'); event('ENCOUNTER_END', 1144, '', 1, 5, 1)
-assert(#rows('pull_summary') == 2)
+assert(#rows('pull_summary') == 4)
 C_DamageMeter.GetCombatSessionFromType = function() error('broken') end
 pull(1148, 'Cookie', 20, 1)
-local bare = rows('pull_summary')[3]
+local bare = rows('pull_summary')[5]
 assert(bare and bare.meterSeconds == nil and #bare.members == 5 and bare.members[1].damageDone == nil, 'a broken meter: the group and assigned roles only')
 """)
 counts = check_all(lua)
-assert counts["pull_summary"] == 3, counts
+assert counts["pull_summary"] == 5, counts
 
 # --- A client without a meter, a raid, the caps, and /everloot pulls off ---
 lua = fresh("{ installId = 'abcd-1234', toggles = { pulls = true }, records = {} }")
@@ -553,7 +572,11 @@ sessions[0] = { durationSeconds = 60, combatSources = {
 } }
 sessions[2] = { durationSeconds = 60, combatSources = {
   source(nil, 'Healz', 25000, { classFilename = 'WARRIOR' }),           -- no GUID and the wrong class: not Healz
+  source('Player-4242-00000099', 'Myself', 25000, { isLocalPlayer = true }), -- an explicit other identity conflicts with the flag
 } }
+local unknownClass = source(nil, 'Grom', 50000)
+unknownClass.classFilename = nil
+sessions[7] = { durationSeconds = 60, combatSources = { unknownClass } }
 zone(DEADMINES); pull(1144, 'Rhahk\\'zor', 60, 1)
 local by = {}
 for _, m in ipairs(rows('pull_summary')[1].members) do by[m.name] = m end
@@ -561,6 +584,8 @@ assert(by.Tankie.damageDone == 20000, 'the pet line does not overwrite the tank:
 assert(by.Grom.damageDone == 41000, 'neither the creature nor the stranger takes the member total: ' .. tostring(by.Grom.damageDone))
 assert(by.Healz.damageDone == 3000, 'a hidden GUID falls back to the name')
 assert(by.Healz.healingDone == nil, 'a line whose class disagrees is not the member')
+assert(by.Myself.healingDone == nil, 'a readable other GUID disproves local-player attribution')
+assert(by.Grom.damageTaken == nil, 'a line without a GUID or a class is unverified')
 assert(by.Wolfie.damageDone == nil, 'two unidentified lines for one member leave the total out')
 """)
 check_all(lua)

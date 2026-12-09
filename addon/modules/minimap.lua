@@ -62,6 +62,10 @@ function M.Enabled()
   return not (EverlootDB and EverlootDB.minimapButton == false)
 end
 
+function M.UpdateRecording()
+  if M.recording then M.recording:SetShown(E.DungeonRecording.IsRecording()) end
+end
+
 --- The button, once. Returns the frame or nil when the client has no minimap to sit on or the button is off.
 function M.Button()
   if M.button then return M.button end
@@ -98,6 +102,17 @@ function M.Button()
     if icon.SetTexCoord then icon:SetTexCoord(36 / 128, 92 / 128, 36 / 128, 92 / 128) end
     button.icon = icon
   end
+  if E.DungeonRecording then
+    local dot = CreateFrame("Button", nil, button)
+    dot:SetSize(14, 14)
+    dot:SetPoint("TOPRIGHT", 1, 0)
+    local mark = dot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    mark:SetPoint("CENTER")
+    mark:SetText("|cffff5f55●|r")
+    dot:SetScript("OnClick", E.DungeonRecording.Open)
+    M.recording = dot
+    M.UpdateRecording()
+  end
   -- The game's own round glow for minimap buttons on hover.
   if button.SetHighlightTexture then button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD") end
   M.Place(button, tonumber(EverlootDB and EverlootDB.minimapAngle) or ANGLE)
@@ -118,6 +133,8 @@ function M.Button()
     local window = E.Window and E:IsEnabled("window") and not E.Window.failed
     GameTooltip:AddLine(window and "Left-click: open the Everloot window" or "Left-click: open the plan workspace")
     GameTooltip:AddLine("Right-click: open the settings")
+    local recording = E.DungeonRecording and E.DungeonRecording.Status()
+    if recording then GameTooltip:AddLine(recording) end
     if E:IsEnabled("buttons") and E.Drawer and E.Drawer.collected and #E.Drawer.collected > 0 then
       GameTooltip:AddLine("Hover: show other addons' buttons")
     end

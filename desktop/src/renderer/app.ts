@@ -1,5 +1,8 @@
 import { reportsView } from "./reports";
+import { simulationView, type SimulationViewState } from "./simulation";
 import type { ReportQuery } from "../shared/reports";
+import { isCombatLogPlayerGuid, type CombatLogReport } from "../shared/combat-log";
+import type { CombatHistorySync } from "../shared/combat-history";
 import { accountOf as account } from "../main/engine";
 import { diagnostics } from "../shared/diagnostics";
 import { answerSuggestion, copyLabel, esc, msg, savedNote } from "./format";
@@ -9,17 +12,18 @@ import { inkOn } from "../../../web/src/lib/chat/catalogue";
 import { realmLabel } from "../shared/realm-label";
 import { WEBSITE_LINKS, websiteUrl } from "../shared/website";
 import { statePill, watchPill } from "./parts";
-import { addon, ask, assistantSetup, changes, characters, chat, drawerHistory, drawerOverview, drawerShare, drawn, icon, liveAnswer, log, market, modelMenu, overview, restartDialog, settings, updateButton, updatePopover, updateReady, upload, welcome, wipeDialog, type PageData, type ProviderDraft, type SetupAddon, type View, type Wipe } from "./pages";
+import { addon, ask, assistantSetup, changes, characters, chat, drawerDetails, drawerHistory, drawerOverview, drawerProgression, drawerShare, drawn, icon, liveAnswer, log, market, modelMenu, overview, restartDialog, settings, updateButton, updatePopover, updateReady, upload, welcome, wipeDialog, type PageData, type ProviderDraft, type SetupAddon, type View, type Wipe } from "./pages";
 
 declare global { interface Window { everloot: EverlootApi } }
 const api = window.everloot;
 
-type Page = "reports" | "overview" | "chat" | "characters" | "upload" | "market" | "ask" | "addon" | "changes" | "log" | "settings";
+type Page = "reports" | "simulation" | "overview" | "chat" | "characters" | "upload" | "market" | "ask" | "addon" | "changes" | "log" | "settings";
 const PAGES: { id: Page; label: string; job?: Job }[] = [
   { id: "overview", label: "Overview" },
   { id: "chat", label: "Chat" },
   { id: "characters", label: "Characters" },
   { id: "reports", label: "Reports" },
+  { id: "simulation", label: "Simulation" },
   { id: "upload", label: "Upload", job: "upload" },
   { id: "market", label: "Market", job: "prices" },
   { id: "ask", label: "Ask", job: "ask" },
@@ -77,6 +81,18 @@ let priceLookup: PriceLookup | null = null;
 let reportQuery: ReportQuery = {};
 let reportPage = 0;
 let reportRequest = 0;
+let simulationRun: SimulationViewState = { running: false };
+let combatLog: { report?: CombatLogReport; sync?: CombatHistorySync; reading: boolean; error: string } = { reading: false, error: "" };
+
+function combatHistoryNotice(sync?: CombatHistorySync): string {
+  if (!sync) return "";
+  if (sync.status === "paused") return "Website combat history is paused for this character.";
+  if (sync.status === "unlinked") return "Link this character to save their private website history.";
+  if (sync.status === "unavailable") return "Website combat history is unavailable for this character.";
+  if (sync.status === "retry") return "Website sync was interrupted. Open this log again to retry.";
+  if (sync.older) return "These encounters are older than the website history cutoff.";
+  return sync.stored ? `${sync.stored} ${sync.stored === 1 ? "entry saved" : "entries saved"} to private website history.` : "Website history is already up to date for this log.";
+}
 const data: PageData = {};
 
 /** The window's own state as the pages read it, taken when a page is built. */
@@ -279,10 +295,12 @@ function closeDrawer(): void {
   drawerOpener = null;
 }
 
+const characterTabs = new Map([["details", drawerDetails], ["progression", drawerProgression], ["history", drawerHistory], ["share", drawerShare]]);
+
 function renderDrawerTab(name: string): void {
   const c = drawerChar, body = main.querySelector<HTMLElement>("#dwBody");
   if (!c || !body) return;
-  body.innerHTML = name === "history" ? drawerHistory(c) : name === "share" ? drawerShare(c) : drawerOverview(c);
+  body.innerHTML = (characterTabs.get(name) ?? drawerOverview)(c);
   body.scrollTop = 0;
   for (const b of main.querySelectorAll<HTMLElement>("[data-dwtab]")) {
     const on = b.dataset.dwtab === name;
@@ -310,7 +328,7 @@ function renderSide(s: AppState): void {
   const web = WEBSITE_LINKS.map((l) => `<button type="button" class="out" data-open="${esc(websiteUrl(s.settings.endpoint, l.path))}"><span class="grow">${esc(l.label)}<span class="sr-only"> (opens in your browser)</span></span>${icon("external", "ico ext")}</button>`).join("");
   const group = (id: string, label: string | null, body: string) => `<div class="nav-group" role="group" ${label ? `aria-labelledby="ng-${id}"` : `aria-label="Main"`}>${label ? `<div class="section" id="ng-${id}">${label}</div>` : ""}${body}</div>`;
   const pages = (ids: Page[]) => ids.map((id) => PAGES.find((p) => p.id === id)!).map((p) => item(p.id, p.label, p.job)).join("");
-  nav.innerHTML = group("main", null, pages(["overview", "chat", "characters", "reports"]))
+  nav.innerHTML = group("main", null, pages(["overview", "chat", "characters", "reports", "simulation"]))
     + group("companion", "Companion", pages(["upload", "market", "ask", "addon", "changes", "log"]))
     + group("web", "On everloot.app", web);
   const e = s.engine;
@@ -434,6 +452,10 @@ function render(): void {
   const draft = page === "chat" ? (main.querySelector("#chatText") as HTMLTextAreaElement | null)?.value : undefined;
   const realmDraft = (main.querySelector("#realmAdd") as HTMLInputElement | null)?.value;
   const priceDraft = (main.querySelector("#priceItem") as HTMLInputElement | null)?.value;
+  const combatGuidDraft = page === "reports" ? main.querySelector<HTMLInputElement>("#combatLogGuid")?.value : undefined;
+  const simProfile = page === "simulation" ? main.querySelector<HTMLTextAreaElement>("#simulationProfile")?.value : undefined;
+  const simBaseline = page === "simulation" ? main.querySelector<HTMLInputElement>('[name="simulationBaseline"]')?.checked : undefined;
+  const openPulls = new Set(Array.from(main.querySelectorAll<HTMLDetailsElement>("[data-combat-pull][open]"), el => el.dataset.combatPull));
   holdProviderDraft();
   // The page scroll is put back too: the browser's scroll anchoring otherwise walks a scrolled Settings form down a little at every redraw.
   const keepScroll = !freshScroll;
@@ -443,8 +465,15 @@ function render(): void {
   const drawerTab = drawerChar ? main.querySelector<HTMLElement>('[data-dwtab][aria-selected="true"]')?.dataset.dwtab ?? "overview" : null;
   const refocus = keepFocus();
   const v = view();
-  main.innerHTML = page === "reports" ? reportsView(data.reports, reportQuery, reportPage) : page === "overview" ? overview(s, v) : page === "chat" ? chat(v) : page === "characters" ? characters(v) : page === "upload" ? upload(s, v) : page === "market" ? market(s, v) : page === "ask" ? ask(s, v)
-    : page === "addon" ? addon(s, v) : page === "changes" ? changes(v) : page === "log" ? log(s, v) : settings(s, v);
+  main.innerHTML = page === "reports" ? reportsView(data.reports, reportQuery, reportPage, combatLog) : page === "overview" ? overview(s, v) : page === "chat" ? chat(v) : page === "characters" ? characters(v) : page === "upload" ? upload(s, v) : page === "market" ? market(s, v) : page === "ask" ? ask(s, v)
+    : page === "simulation" ? simulationView(simulationRun) : page === "addon" ? addon(s, v) : page === "changes" ? changes(v) : page === "log" ? log(s, v) : settings(s, v);
+  if (page === "reports" && combatLog.sync) {
+    const note = document.createElement("p");
+    note.className = "muted small";
+    note.setAttribute("role", "status");
+    note.textContent = combatHistoryNotice(combatLog.sync);
+    main.querySelector("#combatLogHint")?.after(note);
+  }
   // The page's CSP allows no inline style attributes; bar heights go through the DOM instead.
   for (const el of main.querySelectorAll<HTMLElement>("[data-h]")) el.style.height = `${el.dataset.h}%`;
   paintTiles();
@@ -452,6 +481,13 @@ function render(): void {
   if (realmBox && realmDraft) realmBox.value = realmDraft;
   const priceBox = main.querySelector("#priceItem") as HTMLInputElement | null;
   if (priceBox && priceDraft) priceBox.value = priceDraft;
+  const combatGuidBox = main.querySelector<HTMLInputElement>("#combatLogGuid");
+  if (combatGuidBox && combatGuidDraft) combatGuidBox.value = combatGuidDraft;
+  const simProfileBox = main.querySelector<HTMLTextAreaElement>("#simulationProfile");
+  const simBaselineBox = main.querySelector<HTMLInputElement>('[name="simulationBaseline"]');
+  if (simProfileBox && simProfile !== undefined) simProfileBox.value = simProfile;
+  if (simBaselineBox && simBaseline !== undefined) simBaselineBox.checked = simBaseline;
+  for (const pull of main.querySelectorAll<HTMLDetailsElement>("[data-combat-pull]")) pull.open = openPulls.has(pull.dataset.combatPull);
   restoreProviderDraft();
   const chatBox = main.querySelector("#chatText") as HTMLTextAreaElement | null;
   if (chatBox && draft) chatBox.value = draft;
@@ -675,6 +711,7 @@ async function onClick(ev: MouseEvent): Promise<void> {
   if (!t) return;
   if (t.dataset.page === "reports-reset") { reportQuery = {}; reportPage = 0; await load("reports"); return; }
   if (t.id === "reportPrevious" || t.id === "reportNext") { reportPage = Math.max(0, reportPage + (t.id === "reportNext" ? 1 : -1)); render(); return; }
+  if (t.id === "combatLogClear") { combatLog = { reading: false, error: "" }; render(); return; }
   if (t.dataset.page) { void go(t.dataset.page as Page); return; }
   if (t.dataset.ask) {
     // Not go(): its load("chat") would answer after the send and overwrite the busy thread.
@@ -907,6 +944,36 @@ async function onSubmit(ev: SubmitEvent): Promise<void> {
   ev.preventDefault();
   const f = new FormData(form);
   const text = (k: string) => String(f.get(k) ?? "").trim();
+  if (form.id === "simulationForm") {
+    if (simulationRun.running || f.get("simulationBaseline") !== "on") return;
+    const profile = text("simulationProfile");
+    simulationRun = { running: true };
+    render();
+    try { simulationRun.result = await api.runSimulation(profile, { legacyPerks: "none", pet: "none" }) ?? undefined; }
+    catch (error) { simulationRun.error = msg(error); }
+    finally { simulationRun.running = false; if (page === "simulation") render(); }
+    return;
+  }
+  if (form.id === "combatLogForm") {
+    if (combatLog.reading) return;
+    const guid = text("combatLogGuid");
+    if (guid && !isCombatLogPlayerGuid(guid)) {
+      combatLog.error = "Enter your character GUID from World of Warcraft.";
+      render();
+      return;
+    }
+    combatLog = { reading: true, error: "" };
+    render();
+    try {
+      const source = (ev.submitter as HTMLButtonElement | null)?.value === "file" ? "file" : "latest";
+      const receipt = await api.importCombatLog(guid || undefined, source);
+      combatLog.report = receipt?.report;
+      combatLog.sync = receipt?.sync;
+    }
+    catch (error) { combatLog.error = msg(error); }
+    finally { combatLog.reading = false; if (page === "reports") render(); }
+    return;
+  }
   if (form.id === "providerForm") {
     const model = text("model") || text("modelText");
     if (!model && f.has("model")) {

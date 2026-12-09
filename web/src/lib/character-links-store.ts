@@ -5,7 +5,7 @@ import { characterLinksOn, completionRef, linkCodeHash, linkKey, LINKS_PER_ACCOU
 import { characterPath, showcaseBuildsOn, showcaseOn } from "./character-showcase";
 import { armoryOn } from "./armory";
 import { BLIZZARD_PARTS, BLIZZARD_SWITCH, type ArmoryShown } from "./character-armory";
-import { privateSyncOn, SHOW_SWITCH, SYNC_CATEGORIES, type SyncCategory } from "./private-sync";
+import { privateSyncOn, SHOW_SWITCH, type SyncCategory } from "./private-sync";
 import { DEFAULT_RULESET, rulesetOf } from "./player-pages";
 import { SLUG_PATTERN } from "./saved-builds";
 import { authQuery, getUser, siteUrl } from "./supabase/server";
@@ -72,7 +72,7 @@ export interface OwnLink {
    * show_collections). A section shows only while the page is on and that category's sync is on too. `blizzard` only
    * with EVERLOOT_ARMORY=1: the switch behind each part of Blizzard's data on the page (character-armory.ts).
    */
-  page?: { public: boolean; path: string; label?: { id: string; name: string } | null; sections?: Record<SyncCategory, boolean>; blizzard?: ArmoryShown };
+  page?: { public: boolean; path: string; label?: { id: string; name: string } | null; sections?: Partial<Record<SyncCategory, boolean>>; blizzard?: ArmoryShown };
   /**
    * Only with EVERLOOT_PRIVATE_SYNC=1, added by the list route: each category's sync, in page order, and the date of
    * the stored capture. Never the facts themselves.
@@ -121,7 +121,7 @@ export async function listLinks(userId: string): Promise<OwnLink[]> {
     const page: NonNullable<OwnLink["page"]> = {
       public: visibility?.page_public === true, path: characterPath(r.ruleset ?? DEFAULT_RULESET, r.realm, r.name),
     };
-    if (sync) page.sections = Object.fromEntries(SYNC_CATEGORIES.map((c) => [c, visibility?.[SHOW_SWITCH[c]] === true])) as Record<SyncCategory, boolean>;
+    if (sync) page.sections = Object.fromEntries(Object.entries(SHOW_SWITCH).map(([category, field]) => [category, visibility?.[field] === true]));
     if (armory) page.blizzard = Object.fromEntries(BLIZZARD_PARTS.map((p) => [p, visibility?.[BLIZZARD_SWITCH[p]] === true])) as unknown as ArmoryShown;
     if (labels) {
       const label = one(r.build_characters);

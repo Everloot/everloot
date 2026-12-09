@@ -209,6 +209,14 @@
           "label": "Target Range"
         },
         {
+          "slug": "dungeon-recording",
+          "label": "Dungeon recording"
+        },
+        {
+          "slug": "world-pvp-history",
+          "label": "World PvP history"
+        },
+        {
           "slug": "action-bar-cooldown-numbers",
           "label": "Action bar cooldown numbers"
         },

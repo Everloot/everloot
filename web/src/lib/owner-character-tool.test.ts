@@ -1,0 +1,81 @@
+import { beforeEach, expect, it, vi } from "vitest";
+const mocks = vi.hoisted(() => ({
+  query: vi.fn(), list: vi.fn(), session: vi.fn(), load: vi.fn(), inventory: vi.fn(), history: vi.fn(), on: vi.fn(), admit: vi.fn(),
+}));
+vi.mock("./supabase/server", () => ({ authQuery: mocks.query }));
+vi.mock("./character-links-store", async (load) => ({
+  ...(await load<typeof import("./character-links-store")>()), listLinks: mocks.list, linkSession: mocks.session,
+}));
+vi.mock("./owner-character-details", () => ({ loadOwnerCharacterDetails: mocks.load }));
+vi.mock("./character-inventory-store", () => ({ loadOwnerInventory: mocks.inventory }));
+vi.mock("./character-combat-history-store", () => ({ loadOwnerCombatHistory: mocks.history }));
+vi.mock("./private-sync", async (load) => ({ ...(await load<typeof import("./private-sync")>()), privateSyncOn: mocks.on }));
+vi.mock("./data-guard", () => ({ admit: mocks.admit }));
+
+import { ownerCharacterMcpTools, ownerCharacterRoute, readCharacterTool } from "./owner-character-tool";
+
+const id = "10000000-0000-4000-8000-000000000001";
+const token = `evl_${"0".repeat(64)}`;
+const request = (withKey = true, query = "") =>
+  new Request(`https://everloot.app/api/me/characters/details${query}`, withKey ? { headers: { authorization: `Bearer ${token}` } } : undefined);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("EVERLOOT_OWNER_CHARACTER_TOOLS", "1");
+  mocks.on.mockReturnValue(true);
+  mocks.admit.mockResolvedValue({});
+  mocks.query.mockResolvedValue([{ user_id: "owner-a", scopes: ["read:characters"], expires_at: null }]);
+  mocks.load.mockResolvedValue({ character: { id }, details: { gold: 42 }, progression: { titles: [] } });
+  mocks.inventory.mockResolvedValue(null);
+  mocks.history.mockResolvedValue(null);
+});
+
+it("returns private combat summaries through the owner's scoped tool", async () => {
+  const combatHistory = { enabled: true, revision: 1, acceptAfter: null, entries: [{ kind: "world-pvp-kill", killingBlows: 1 }], next: null };
+  mocks.history.mockResolvedValue(combatHistory);
+  const response = await ownerCharacterRoute(request(true, `?linkId=${id}&section=combat-history`));
+  expect(await response.json()).toEqual({ linkId: id, combatHistory });
+  const [tool] = await ownerCharacterMcpTools(request(), JSON.stringify({ method: "tools/call", params: { name: "my_character_details" } }));
+  expect(await tool!.handler({ linkId: id, section: "combat-history" })).toMatchObject({ structured: { linkId: id, combatHistory } });
+  expect(mocks.history).toHaveBeenCalledWith("owner-a", id);
+});
+
+it("returns only the selected section with private cache headers and the authorized account", async () => {
+  const response = await ownerCharacterRoute(request(true, `?linkId=${id}&section=progression`));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await response.json()).toMatchObject({ character: { id }, progression: { titles: [] } });
+  expect(mocks.load).toHaveBeenCalledWith("owner-a", id);
+  expect(mocks.inventory).not.toHaveBeenCalled();
+});
+
+it("never widens build-read or sync-only keys and refuses expired or denied links", async () => {
+  mocks.query.mockResolvedValueOnce([{ user_id: "owner-a", scopes: ["read:own", "sync:own"], expires_at: null }]);
+  expect((await ownerCharacterRoute(request())).status).toBe(403);
+  mocks.query.mockResolvedValueOnce([{ user_id: "owner-a", scopes: ["read:characters"], expires_at: "2020-01-01T00:00:00Z" }]);
+  expect((await ownerCharacterRoute(request())).status).toBe(401);
+  expect(mocks.load).not.toHaveBeenCalled();
+  mocks.load.mockResolvedValueOnce(null);
+  expect((await ownerCharacterRoute(request(true, `?linkId=${id}`))).status).toBe(404);
+});
+
+it("omits frozen links from discovery and shows no stock without the owner's storage grant", async () => {
+  mocks.list.mockResolvedValue([
+    { id, status: "linked", name: "Alena", realm: "Azeroth", class: "Mage", level: 60, privateSource: "internal" },
+    { id: "other", status: "frozen" },
+  ]);
+  expect(await readCharacterTool("owner-a", {})).toEqual({ characters: [{ id, name: "Alena", realm: "Azeroth", class: "Mage", level: 60 }] });
+  expect((await ownerCharacterRoute(request(true, `?linkId=${id}&section=inventory`))).status).toBe(404);
+  expect(mocks.inventory).toHaveBeenCalledWith("owner-a", id);
+});
+
+it("does not register the private tool for anonymous or unscoped clients", async () => {
+  const list = JSON.stringify({ method: "tools/list" });
+  expect(await ownerCharacterMcpTools(request(false), list)).toEqual([]);
+  expect(mocks.query).not.toHaveBeenCalled();
+  mocks.query.mockResolvedValueOnce([{ user_id: "owner-a", scopes: ["read:own"], expires_at: null }]);
+  expect(await ownerCharacterMcpTools(request(), list)).toEqual([]);
+  const tools = await ownerCharacterMcpTools(request(), list);
+  expect(tools.map(({ name }) => name)).toEqual(["my_character_details"]);
+  expect(await tools[0]!.handler({ linkId: id, section: "details" })).toMatchObject({ structured: { details: { gold: 42 } } });
+});

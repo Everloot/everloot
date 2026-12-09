@@ -1,14 +1,16 @@
 import { characterPath, rulesetOf } from "../../../web/src/lib/player-pages";
 import { parseEverlootLua, parseEverlootTable } from "../../../web/src/lib/sv-parse";
+import { savedInventory } from "../../../companion/src/inventory-sender";
+import { equipmentConditionSnapshot } from "../../../packages/protocol/src/equipment-condition";
+import { currentLockoutRows, parseSyncRow } from "../../../packages/protocol/src/private-sync";
 import { DAY_MS, directionOf, periodStart } from "../shared/ledger";
-import type { CharacterRow, CharactersInfo, ProgressRow } from "../shared/types";
+import type { CharacterDetails, CharacterRow, CharactersInfo, ProgressRow } from "../shared/types";
 
 /**
  * What the addon knows about the player's own characters, read from the save file and shown only
  * here. This is the named data the upload never sends from the app (gold, progress); it stays
- * on the machine unless the player shares it on the website with a verified grant. Gear, talents, professions,
- * achievements, reputations and quests are not read: the addon no longer records them, and a file an older addon
- * wrote them into shows only what remains (docs/design/specs/2026-11-17-blizzard-api-first.md).
+ * on the machine unless the player shares it on the website with a verified grant. Local roster summaries are
+ * separate from the retired gear, talent, achievement, reputation and quest record kinds.
  */
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -30,8 +32,8 @@ export function thin<T>(points: T[], max = HISTORY_POINTS): T[] {
 }
 
 export function summarizeCharacters(text: string, now = Date.now()): CharactersInfo {
-  const { ledger, roster } = parseEverlootTable(text);
-  return charactersAt(collectCharacters(parseEverlootLua(text).records, { ledger, roster }), now);
+  const { ledger, roster, inventory, inventoryCapture } = parseEverlootTable(text);
+  return charactersAt(collectCharacters(parseEverlootLua(text).records, { ledger, roster, inventory, inventoryCapture }), now);
 }
 
 type MoneyEvent = { at: string; ms: number; category: string; copper: number; direction: "in" | "out" };
@@ -43,15 +45,46 @@ type MoneyEvent = { at: string; ms: number; category: string; copper: number; di
 export interface CharacterBase extends CharactersInfo { money: Map<string, MoneyEvent[]> }
 
 /**
- * The two local-only tables beside the records (addon/README.md, "The Gold tab and the character list on Home"):
- * `EverlootDB.ledger`, the window's money events keyed by the opaque character key, and `EverlootDB.roster`, which
- * names each key. Either may be missing from a file written before they existed.
+ * Tables beside the records, joined by the same opaque character key inside one account's save.
  */
-export interface LocalTables { ledger?: unknown; roster?: unknown }
+export interface LocalTables { ledger?: unknown; roster?: unknown; inventory?: unknown; inventoryCapture?: unknown }
 
 type LedgerEvent = MoneyEvent & { key: string; character: string; realm: string };
 
 const whole = (v: unknown, least: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= least;
+const savedNumber = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+const savedDate = (v: unknown): string | null => whole(v, 1) && v <= 2_147_483_647 ? new Date(v * 1000).toISOString() : null;
+const object = (v: unknown): Record<string, unknown> | undefined =>
+  v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : undefined;
+const ROSTER_STATS = ["strength", "agility", "stamina", "intellect", "spirit", "armor", "health", "resource",
+  "attackPower", "rangedAttackPower", "spellPower", "healing", "crit", "spellCrit", "dodge", "parry", "block"] as const;
+
+/** Only fields the own-character view uses, with no location, macro, or mail data. */
+function rosterDetails(row: Record<string, unknown>, stock: unknown): CharacterDetails {
+  const stats: CharacterDetails["stats"] = {};
+  const savedStats = object(row.stats);
+  for (const stat of ROSTER_STATS) {
+    const value = savedNumber(savedStats?.[stat]);
+    if (value !== null) stats[stat] = value;
+  }
+  const professions = Array.isArray(row.professions) ? row.professions.slice(0, 6).flatMap((v: unknown) => {
+    const p = object(v), name = str(p?.name).slice(0, 60), rank = p?.rank, maxRank = p?.maxRank;
+    return name && whole(rank, 0) && whole(maxRank, 1) && maxRank <= 1000 && rank <= maxRank ? [{ name, rank, maxRank }] : [];
+  }) : null;
+  const condition = equipmentConditionSnapshot.safeParse(row.equipmentCondition);
+  return {
+    className: str(row.className || row.class), race: str(row.race), faction: str(row.faction), level: savedNumber(row.level),
+    xp: savedNumber(row.xp), xpMax: savedNumber(row.xpMax), rested: savedNumber(row.rested),
+    itemLevel: savedNumber(row.itemLevel), itemLevelSource: row.itemLevelSource === "occupied" || row.itemLevelSource === "equipped" ? row.itemLevelSource : null,
+    ...(condition.success ? { equipmentCondition: {
+      capturedAt: new Date(condition.data.observedAt * 1000).toISOString(), slots: condition.data.slots,
+    } } : {}),
+    seenAt: savedDate(row.lastSeen), statsAt: savedDate(row.statsSeen), stats, professions,
+    inventory: savedInventory(stock).map(({ location, capturedAt, items }) => ({
+      location, capturedAt, distinctItems: items.length, totalItems: items.reduce((total, item) => total + item.count, 0),
+    })),
+  };
+}
 
 /**
  * The ledger's money events as the rows the Gold tab counts, each with its character's name and realm from the
@@ -121,6 +154,7 @@ export function collectCharacters(records: Array<Record<string, unknown>>, local
     return p;
   };
   const titles = new Map<string, Set<number>>();
+  const lockouts = new Map<string, Array<Record<string, unknown>>>();
   // Every title the file's catalog rows list, and the newest link row for each completion key.
   const catalog = new Set<number>();
   const links = new Map<string, { name: string; realm: string; at: string }>();
@@ -158,18 +192,47 @@ export function collectCharacters(records: Array<Record<string, unknown>>, local
         break;
       }
       case "title_owned": { const p = prog(r); if (!p) break; const s = titles.get(p.key) ?? new Set<number>(); for (const id of (Array.isArray(r.titleIds) ? r.titleIds : []) as unknown[]) s.add(num(id)); titles.set(p.key, s); break; }
-      // The addon keeps only the latest state of lockouts (addon/modules/owned.lua); a row the game gave no numbers
-      // for is not written there, and one that arrives without them here is left out, never shown as zero.
-      case "lockout_owned": {
-        const instance = str(r.instance), killed = r.bossesKilledCount, total = r.bossesTotal, resetAt = str(r.resetAt);
-        if (!instance || typeof killed !== "number" || typeof total !== "number" || total <= 0 || !Number.isFinite(Date.parse(resetAt))) break;
-        const p = prog(r); if (!p) break;
-        const difficulty = str(r.difficulty);
-        p.lockouts = [...p.lockouts.filter((x) => x.instance !== instance || x.difficulty !== difficulty), { instance, difficulty, killed, total, resetAt }];
+      case "lockout_owned":
+      case "lockout_snapshot_owned": {
+        const key = str(r.characterKey);
+        if (!key) break;
+        const rows = lockouts.get(key) ?? [];
+        rows.push(r);
+        lockouts.set(key, rows);
         break;
       }
       default: break;
     }
+  }
+  for (const group of lockouts.values()) {
+    const markers = group.filter((row) => row.kind === "lockout_snapshot_owned");
+    let rows = group;
+    if (markers.length) {
+      const parsed = group.flatMap((row) => { const accepted = parseSyncRow(row); return accepted ? [accepted] : []; });
+      const p = prog(markers[0]!);
+      if (parsed.filter((row) => row.kind === "lockout_snapshot_owned").length !== markers.length) continue;
+      const selected = currentLockoutRows(parsed);
+      const marker = selected.find((row) => row.kind === "lockout_snapshot_owned");
+      if (marker) {
+        const captured = Date.parse(marker.capturedAt);
+        const members = group.filter((row) => row.kind === "lockout_owned" && row.installId === marker.installId && Date.parse(str(row.capturedAt)) === captured);
+        if (members.length !== marker.lockoutCount) continue;
+        if (p) p.lockoutsCapturedAt = new Date(captured).toISOString();
+      }
+      rows = selected;
+    }
+    const locks = new Map<string, ProgressRow["lockouts"][number]>();
+    let progress: ProgressRow | null = null;
+    for (const r of rows) {
+      if (r.kind !== "lockout_owned") continue;
+      const instance = str(r.instance), killed = r.bossesKilledCount, total = r.bossesTotal, resetAt = str(r.resetAt);
+      if (!instance || !whole(killed, 0) || !whole(total, 1) || killed > total || !Number.isFinite(Date.parse(resetAt))) continue;
+      progress = prog(r);
+      const difficulty = str(r.difficulty);
+      const identity = JSON.stringify([whole(r.instanceId, 1) ? r.instanceId : instance, whole(r.difficultyId, 0) ? r.difficultyId : difficulty]);
+      locks.set(identity, { instance, difficulty, killed, total, resetAt });
+    }
+    if (progress) progress.lockouts = [...locks.values()];
   }
   for (const e of ledger) {
     const c = row(e, e.key); if (!c) continue;
@@ -186,6 +249,25 @@ export function collectCharacters(records: Array<Record<string, unknown>>, local
     p.missingTitles = catalog.size ? [...catalog].filter((id) => !owned.has(id)).length : null;
     const link = links.get(key);
     p.linkedAs = link ? { name: link.name, realm: link.realm, path: characterPath(rulesetOf(link.realm), link.realm, link.name) } : null;
+  }
+  const inventory = local.inventoryCapture === true ? object(local.inventory) : undefined;
+  for (const [key, value] of Object.entries(object(local.roster) ?? {})) {
+    const roster = object(value);
+    if (!roster || !/^[0-9a-f]{8}$/.test(key)) continue;
+    const character = row({ character: roster.name, realm: roster.realm }, key);
+    if (!character) continue;
+    character.gold ??= savedNumber(roster.copper);
+    character.peakGold ??= savedNumber(roster.peakCopper);
+    character.details = rosterDetails(roster, inventory?.[key]);
+    const recorded = keyed.get(key);
+    if (recorded) {
+      character.progression = {
+        titles: titles.has(key) ? recorded.titles : null,
+        missingTitles: titles.has(key) ? recorded.missingTitles : null,
+        lockouts: recorded.lockouts,
+        ...(recorded.lockoutsCapturedAt ? { lockoutsCapturedAt: recorded.lockoutsCapturedAt } : {}),
+      };
+    }
   }
   for (const c of named.values()) c.history = thin(c.history.sort((a, b) => a.at.localeCompare(b.at)));
   return {
@@ -213,7 +295,10 @@ export function charactersAt(base: CharacterBase, now = Date.now()): CharactersI
       if (e.direction === "out") days[i].spent += e.copper; else days[i].earned += e.copper;
     }
     const receipts = events.slice(-RECEIPTS).reverse().map((e) => ({ at: e.at, category: e.category, copper: e.copper, direction: e.direction }));
-    return { ...c, week, days, receipts };
+    const progression = c.progression;
+    return { ...c, week, days, receipts, ...(progression ? {
+      progression: { ...progression, lockouts: progression.lockouts.filter((l) => Date.parse(l.resetAt) > now) },
+    } : {}) };
   });
   // A lockout past its reset is over in the game too, whenever the addon last read the list.
   const progress = base.progress.map((p) => ({ ...p, lockouts: p.lockouts.filter((l) => Date.parse(l.resetAt) > now) }));

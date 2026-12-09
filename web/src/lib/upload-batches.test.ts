@@ -148,16 +148,17 @@ test("professions and raid lockouts stay on the computer: never in a batch, what
   const key = "0a1b2c3d";
   const profession = { kind: "profession_owned", installId: "install-batches", eventId: "epoch:prof", capturedAt: row(1).capturedAt, characterKey: key, class: "MAGE", level: 60, profession: "Tailoring", skillLine: 197, rank: 250, maxRank: 300 };
   const lockout = { kind: "lockout_owned", installId: "install-batches", eventId: "epoch:lock", capturedAt: row(1).capturedAt, characterKey: key, class: "MAGE", level: 60, instance: "Molten Core", instanceId: 409, difficultyId: 9, difficulty: "40 Player", bossesKilledCount: 6, bossesTotal: 10, resetAt: "2026-11-11T12:00:00Z" };
+  const empty = { kind: "lockout_snapshot_owned", installId: "install-batches", characterKey: key, class: "MAGE", level: 60, capturedAt: row(1).capturedAt, lockoutCount: 0 };
   for (const sharing of [{}, { gear: true, gold: true, guild: true, collection: true }]) {
-    const session = prepareUpload({ addonVersion: "0.2.0", records: [profession, row(1), lockout, { ...lockout, eventId: undefined }] }, sharing, ["a".repeat(64)]);
-    expect(session.held).toMatchObject({ local: 3, invalid: 0 });
+    const session = prepareUpload({ addonVersion: "0.2.0", records: [profession, row(1), lockout, empty, { ...lockout, eventId: undefined }] }, sharing, ["a".repeat(64)]);
+    expect(session.held).toMatchObject({ local: 4, invalid: 0 });
     expect(session.counts).toEqual({ loot: 1 });
-    for (const text of ["profession_owned", "lockout_owned", "Tailoring", "Molten Core", key]) expect(session.batches.join("")).not.toContain(text);
+    for (const text of ["profession_owned", "lockout_owned", "lockout_snapshot_owned", "Tailoring", "Molten Core", key]) expect(session.batches.join("")).not.toContain(text);
   }
   expect(prepareUpload({ addonVersion: "0.2.0", records: [profession, lockout] }, {}, []).batches).toEqual([]);
   // The site's own parser has no schema for them: a client that skipped this hold would still be refused.
   for (const kind of LOCAL_ONLY_KINDS) expect(Object.hasOwn(recordSchemas, kind)).toBe(false);
-  expect(parseRecords([profession, lockout]).receipt.rejected.map((r) => r.reason)).toEqual(["unknown kind: profession_owned", "unknown kind: lockout_owned"]);
+  expect(parseRecords([profession, lockout, empty]).receipt.rejected.map((r) => r.reason)).toEqual(["unknown kind: profession_owned", "unknown kind: lockout_owned", "unknown kind: lockout_snapshot_owned"]);
 });
 test("resumes at the first unconfirmed batch and rejects an unpersisted receipt", async () => {
   const session = prepareUpload({ addonVersion: "0.2.0", records: Array.from({ length: 2001 }, (_, i) => row(i)) }, {}, []);

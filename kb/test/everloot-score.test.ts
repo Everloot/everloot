@@ -30,7 +30,8 @@ const kill = (encounterId: number, fields: Partial<OwnKill> = {}): OwnKill => ({
 });
 /** Another install, from another address, uploaded a pull summary of this kill that lists the character. */
 const seen = (encounterId: number, fields: Partial<PullWitness> = {}): PullWitness[] => [{
-  installId: "witness-1", addressHash: "address-1", encounterId, difficulty: 1, success: true, capturedAt: AT, receivedAt: RECEIVED, members: [MY_ID], ...fields,
+  installId: "witness-1", addressHash: "address-1", encounterId, instanceMapId: encounterId >= 10 ? 200 : 100,
+  difficulty: 1, success: true, capturedAt: AT, receivedAt: RECEIVED, members: [MY_ID], ...fields,
 }];
 
 function progress(kills: OwnKill[], pullSummaries: PullWitness[] = kills.flatMap((k) => seen(k.encounterId, { difficulty: k.difficulty })), fields: Partial<ProgressFacts> = {}): ProgressFacts {
@@ -115,7 +116,7 @@ describe("Progress", () => {
     expect(part(s.progress, "raid")).toEqual({ key: "raid", count: 1, points: 20 });
     expect(part(s.progress, "dungeon")).toEqual({ key: "dungeon", count: 2, points: 4 });
     expect(points(s.progress)).toBe(24);
-    expect(s.kills.counted).toEqual(["10:1", "1:1", "3:1"].sort());
+    expect(s.kills.counted).toEqual(["200:10:1", "100:1:1", "100:3:1"].sort());
   });
 
   test("until the curated final-boss list exists, every dungeon boss is worth 1", () => {
@@ -127,6 +128,14 @@ describe("Progress", () => {
     const s = progressOf([kill(1), kill(1, { capturedAt: later }), kill(1, { difficulty: 2 })], [...seen(1), ...seen(1, { capturedAt: later }), ...seen(1, { difficulty: 2 })]);
     expect(points(s.progress)).toBe(2);
     expect(s.kills.dropped).toEqual({ repeat: 1 });
+  });
+
+  test("a repeated encounter ID is distinct on each agreed map", () => {
+    const secondMap = { ...INSTANCES[1]!, instanceMapId: 300 };
+    const s = progressOf([kill(1), kill(1, { instanceMapId: 300 })], [...seen(1), ...seen(1, { instanceMapId: 300 })],
+      { instances: [...INSTANCES, secondMap] });
+    expect(points(s.progress)).toBe(2);
+    expect(s.kills.counted).toEqual(["100:1:1", "300:1:1"]);
   });
 
   test("only the character's own rows count", () => {
@@ -200,11 +209,20 @@ describe("the anti-gaming rules (plan section 3.3)", () => {
       expect(independentWitnesses([pair("A", "x"), pair("B", "y")], subject)).toBe(2);
     });
 
-    test("needs the same boss, difficulty and a kill, within ten minutes", () => {
-      for (const witness of [{ encounterId: 2 }, { difficulty: 2 }, { success: false }, { capturedAt: "2026-11-10T20:10:01.000Z" }]) {
+    test("needs the same map, boss, difficulty and a kill, within ten minutes", () => {
+      for (const witness of [{ encounterId: 2 }, { instanceMapId: 200 }, { difficulty: 2 }, { success: false }, { capturedAt: "2026-11-10T20:10:01.000Z" }]) {
         expect(progressOf([kill(1)], seen(1, witness)).kills.dropped, JSON.stringify(witness)).toEqual({ "not confirmed": 1 });
       }
       expect(points(progressOf([kill(1)], seen(1, { capturedAt: "2026-11-10T20:10:00.000Z" })).progress)).toBe(1);
+    });
+
+    test("own events and witnesses captured after the ranking cutoff are still in the future", () => {
+      const asOf = new Date(minutes(AT, 2));
+      const next = minutes(AT, 3);
+      const own = progressOf([kill(1, { capturedAt: next, receivedAt: AT })], seen(1, { capturedAt: AT, receivedAt: AT }), {}, { asOf });
+      const witness = progressOf([kill(1, { receivedAt: AT })], seen(1, { capturedAt: next, receivedAt: AT }), {}, { asOf });
+      expect(own.kills.dropped).toEqual({ "date out of range": 1 });
+      expect(witness.kills.dropped).toEqual({ "not confirmed": 1 });
     });
 
     test("a witness dated past its own arrival, or arriving after the server's clock, confirms nothing", () => {
