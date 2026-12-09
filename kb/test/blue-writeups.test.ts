@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { loadStore } from "../src/blue-posts.js";
-import { compileWriteups, parseWriteupFile, sanitizeWriteup, writeupsById } from "../src/blue-writeups.js";
+import { compileWriteups, parseWriteupFile, sanitizeWriteup, storedOrNewer, writeupsById } from "../src/blue-writeups.js";
 import { postIdOfSegment, postPageId, postPath, renderFeed, buildTimeline } from "../src/changes.js";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -60,6 +60,19 @@ test("a draft is checked like a write-up but never bundled, so its page shows no
   expect(() => parseWriteupFile("us-70000001.md", fixture.replace("postId: forum:70000001", "postId: forum:70000001\ndraft: true"))).toThrow("a draft has no reviewed block");
 });
 
+test("a forum post newer than the bundled copy may have a write-up; an older id the copy lacks may not", () => {
+  const known = storedOrNewer(["forum:30000010", "forum:eu:6000010", "bluesky:3aaa"]);
+  expect(known.has("forum:30000010")).toBe(true);
+  expect(known.has("forum:31000000")).toBe(true);
+  expect(known.has("forum:30000009")).toBe(false);
+  expect(known.has("forum:eu:6000011")).toBe(true);
+  expect(known.has("forum:eu:5999999")).toBe(false);
+  expect(known.has("bluesky:3zzz")).toBe(false);
+  expect(storedOrNewer(["forum:30000010"]).has("forum:eu:1")).toBe(false);
+  expect(() => compileWriteups([{ name: "us-70000001.md", text: fixture }], storedOrNewer(["forum:80000000"]))).toThrow("no stored post forum:70000001");
+  expect(compileWriteups([{ name: "us-70000001.md", text: fixture }], storedOrNewer(["forum:1"]))).toHaveLength(1);
+});
+
 test("the bundled store is re-checked on the way in", () => {
   const good = parseWriteupFile("us-70000001.md", fixture);
   expect(sanitizeWriteup(good)).toEqual(good);
@@ -73,7 +86,7 @@ test("the bundled store is re-checked on the way in", () => {
 test("kb/curated/blue-writeups.json is what the Markdown folder compiles to, for posts the store holds", () => {
   const dir = here("../curated/blue-writeups/");
   const files = existsSync(dir) ? readdirSync(dir).map((name) => ({ name, text: readFileSync(`${dir}${name}`, "utf8") })) : [];
-  const known = new Set(loadStore(here("../changes/blue-posts.json")).posts.map((p) => p.id));
+  const known = storedOrNewer(loadStore(here("../changes/blue-posts.json")).posts.map((p) => p.id));
   const bundled = JSON.parse(readFileSync(here("../curated/blue-writeups.json"), "utf8"));
   expect(bundled.writeups, "run: npm run kb -- blue-writeups").toEqual(compileWriteups(files, known));
 });

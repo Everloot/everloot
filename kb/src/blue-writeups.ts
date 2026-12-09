@@ -100,11 +100,37 @@ export function parseWriteupFile(name: string, text: string): BlueWriteup | Draf
   return { postId: w.postId!, reviewed: { by: clampText(w.by, 100), on: w.on! }, body: m[2].trim() };
 }
 
+/** Which post ids a write-up may name. */
+export interface KnownPosts { has(postId: string): boolean }
+
+/**
+ * The bundled posts file, plus forum posts newer than it. The bundled copy stops at its last refresh (the daily copy
+ * of the live store into git, step 4 of docs/design/specs/2026-10-20-blue-tracker-live.md, is not built yet), so a
+ * forum post with a higher id than the newest bundled post of its region is one the copy cannot know yet. Forum post
+ * ids only grow; a Bluesky post must be in the copy. A wrong id still compiles but matches no post, so no page shows it.
+ */
+export function storedOrNewer(storedIds: Iterable<string>): KnownPosts {
+  const ids = new Set(storedIds);
+  const newest = new Map<string, number>();
+  for (const id of ids) {
+    const m = /^forum:(eu:)?(\d{1,15})$/.exec(id);
+    if (m) newest.set(m[1] ?? "", Math.max(newest.get(m[1] ?? "") ?? 0, Number(m[2])));
+  }
+  return {
+    has(postId) {
+      if (ids.has(postId)) return true;
+      const m = /^forum:(eu:)?(\d{1,15})$/.exec(postId);
+      const top = m ? newest.get(m[1] ?? "") : undefined;
+      return top !== undefined && Number(m![2]) > top;
+    },
+  };
+}
+
 /**
  * The folder's files as the bundled list, sorted by post id; drafts are checked and left out. `known` (the stored
  * post ids) rejects a write-up for a post the store does not hold.
  */
-export function compileWriteups(files: { name: string; text: string }[], known?: Set<string>): BlueWriteup[] {
+export function compileWriteups(files: { name: string; text: string }[], known?: KnownPosts): BlueWriteup[] {
   const parsed = files.filter((f) => f.name.endsWith(".md")).map((f) => parseWriteupFile(f.name, f.text));
   if (known) for (const w of parsed) if (!known.has(w.postId)) throw new Error(`${postPageId(w.postId)}.md: no stored post ${w.postId}`);
   const out = parsed.filter((w): w is BlueWriteup => !("draft" in w));
