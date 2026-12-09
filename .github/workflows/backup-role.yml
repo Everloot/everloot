@@ -69,3 +69,16 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261113120000_blizzard_auctions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/blizzard_auctions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/backup_exporter.sql
+
+      # Armory rank snapshots: the table is closed to every API role, like the real one, then the backup grant is
+      # applied twice; the exporter reads the row through its policy and the general backup assertions still hold.
+      - name: Armory rank snapshots backup grant, applied twice
+        run: |
+          psql -v ON_ERROR_STOP=1 -c 'create table public.armory_rank_snapshots (id integer primary key)' \
+            -c 'alter table public.armory_rank_snapshots enable row level security' \
+            -c 'revoke all on table public.armory_rank_snapshots from public, anon, authenticated, service_role' \
+            -c 'insert into public.armory_rank_snapshots values (1)'
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209080000_armory_rank_snapshots_backup_grant.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209080000_armory_rank_snapshots_backup_grant.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/armory_rank_snapshots_backup.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/backup_exporter.sql
