@@ -146,6 +146,21 @@ export const CARDS = [
     ],
     source: "per Blizzard",
   },
+  {
+    slug: "wow-forever-raid-week-boss-loot-tables",
+    tag: "Raid week",
+    date: "2026-12-08",
+    headline: ["Help fill the", { accent: "raid loot tables" }, "this week"],
+    takeaway: "The game shows no boss loot list, so Everloot builds one from the loot windows players open.",
+    panelTitle: "Raid night",
+    panel: [
+      { value: "Dec 9", label: "Barrow Deeps, Hyjal Summit and Onyxia's Lair open" },
+      { value: "Open it", label: "Each boss's loot window, win or not", words: true },
+      { value: "/reload", label: "Or log out after the raid, so your file uploads" },
+      { value: "3 installs", label: "Looting within 2 minutes of their kill fills a table" },
+    ],
+    source: "dates per Blizzard's raid overview",
+  },
 ];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
