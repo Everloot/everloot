@@ -7,6 +7,7 @@ import { neutralRealmsIn, realmsIn } from "../../../companion/src/prices";
 import { parseEverlootTable } from "../../../web/src/lib/sv-parse";
 import type { CharactersInfo, FileSummary, ScanAge } from "../shared/types";
 import { charactersAt, collectCharacters, type CharacterBase } from "./characters";
+import { cooldownsIn, type CooldownCharacter } from "./cooldown-report";
 import { linkedCombatHistory } from "./combat-history";
 import { dungeonRecordingsIn } from "./dungeon-recordings";
 import { readFacts, readRecipeEvidence } from "./save-reader";
@@ -24,6 +25,7 @@ export type UploadFacts = Pick<FileSummary, "error" | "addonVersion" | "clientBu
 export interface SaveFacts {
   reports: LedgerIndex; realms: string[]; neutralRealms: string[]; scans: ScanAge[]; asks: Ask[];
   characters: CharacterBase | null; upload: UploadFacts; inventorySync: ReturnType<typeof linkedInventory>;
+  cooldowns: CooldownCharacter[];
   combatHistory: ReturnType<typeof linkedCombatHistory>;
   dungeonRecordings: ReturnType<typeof dungeonRecordingsIn>;
 }
@@ -61,7 +63,8 @@ export function factsFrom(text: string): SaveFacts {
   const upload = uploadIn(db, check.extra);
   return {
     reports: indexLedger(db), realms: realmsIn(db), neutralRealms: [...neutralRealmsIn(db)], scans: scanAgesIn(db),
-    asks: asksIn(db), characters: charactersIn(db), upload, inventorySync: upload.error ? [] : linkedInventory(db),
+    asks: asksIn(db), characters: charactersIn(db), cooldowns: cooldownsIn(db), upload,
+    inventorySync: upload.error ? [] : linkedInventory(db),
     combatHistory: upload.error ? [] : linkedCombatHistory(db),
     dungeonRecordings: dungeonRecordingsIn(db),
   };

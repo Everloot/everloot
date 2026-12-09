@@ -1221,6 +1221,10 @@ player pages and guild pages hold about the character (see "What players see in 
   players' addons saw of the character, then the guild it was seen in, each under its own source line and date.
   Neither adds data to the other, and the share cards draw only on the player's part.
 
+## Local profession cooldown reports on iPhone
+
+An Everloot Desktop export contains the character names and realms found in the local saves, file save time, and the recorded cooldown timers and read dates. It leaves out character keys, install IDs, and the rest of the save file. The player chooses where to save the report and can import it into Everloot for iPhone using Files. Everloot keeps the imported report on the phone, with a control to remove it. The export and import have no server step.
+
 ## Private sync and owner-published sections
 
 In effect from 6 November 2026, accepted by the maintainer that day (`EVERLOOT_PRIVATE_SYNC`, migration

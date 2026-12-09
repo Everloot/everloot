@@ -633,6 +633,14 @@ main.addEventListener("submit", (ev) => { onSubmit(ev).catch(failed); });
 
 async function onClick(ev: MouseEvent): Promise<void> {
   const el = ev.target as HTMLElement;
+  const exportCooldowns = el.closest<HTMLButtonElement>("#exportCooldownReport");
+  if (exportCooldowns) {
+    if (exportCooldowns.disabled) return;
+    exportCooldowns.disabled = true;
+    try { if (await api.exportCooldownReport()) notice("Cooldown report saved."); }
+    finally { exportCooldowns.disabled = false; }
+    return;
+  }
   if (el.closest("#updateBtn")) { if (state && updateReady(state)) openRestart(); else toggleUpdate(!updateOpen); return; }
   if (el.closest("#updateLater")) { toggleUpdate(false); return; }
   if (el.closest("#updateGet, #updateNowCallout")) { await api.updateDownload(); return; }

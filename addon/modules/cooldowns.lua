@@ -56,6 +56,7 @@ local function saveTimer(stored, id, name, seconds, now, fromRecipe)
   stored[id] = {
     name = name or (previous and previous.name),
     readyAt = seconds and (now + math.ceil(seconds)) or (previous and previous.readyAt),
+    reportedAt = now,
     unknown = seconds == nil or nil,
     fromRecipe = fromRecipe or (previous and previous.fromRecipe),
   }

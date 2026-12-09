@@ -18,6 +18,16 @@ test.each([
   ["npc", "1", "Innkeeper", null],
 ])("catalogPath(%s)", (kind, extId, name, want) => expect(catalogPath(kind, extId, name)).toBe(want));
 
+test.each([
+  ["item", "2589", "Linen Cloth", "/database/items/2589"],
+  ["npc", "639", "Edwin VanCleef", "/database/npcs/639"],
+  ["quest", "1", "A Letter", "/database/quests/1"],
+  ["object", "1731", "Copper Vein", "/database/objects/1731"],
+  ["zone", "1411", "Durotar", "/database/zones/1411-durotar"],
+])("gameplay catalog links to the public %s page", (kind, id, name, want) => {
+  for (const source of ["observed", "game-files"]) expect(catalogPath(kind, id, name, source)).toBe(want);
+});
+
 test("loreUrls gives a catalog row its page without a database lookup", async () => {
   const calls: number[] = [];
   const db: ReleaseDb = {

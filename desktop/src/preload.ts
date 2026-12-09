@@ -43,6 +43,7 @@ const api: EverlootApi = {
   importCombatLog: (playerGuid, source) => ipcRenderer.invoke("importCombatLog", playerGuid, source),
   runSimulation: (profile, assumptions) => ipcRenderer.invoke("runSimulation", profile, assumptions),
   charactersInfo: () => ipcRenderer.invoke("charactersInfo"),
+  exportCooldownReport: () => ipcRenderer.invoke("exportCooldownReport"),
   chatInfo: () => ipcRenderer.invoke("chatInfo"),
   chatSend: (text: string, characterId?: string) => ipcRenderer.invoke("chatSend", text, characterId),
   chatClear: () => ipcRenderer.invoke("chatClear"),
