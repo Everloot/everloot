@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { writePrivateReport } from "./private-report";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_DURATION = 14 * 24 * 60 * 60;
@@ -62,12 +61,5 @@ export function writeCooldownReport(destination: string, report: ReturnType<type
   const text = JSON.stringify(report);
   if (report.characters.length > 200 || report.characters.some((character) => character.timers.length > 1_026) ||
       Buffer.byteLength(text) > MAX_BYTES) throw new Error("This cooldown report is too large to open on iPhone.");
-  const temporary = `${destination}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, text, { encoding: "utf8", mode: 0o600, flag: "wx" });
-    renameSync(temporary, destination);
-  } catch (error) {
-    try { unlinkSync(temporary); } catch { /* Nothing written, or the temporary file is already gone. */ }
-    throw error;
-  }
+  writePrivateReport(destination, text);
 }

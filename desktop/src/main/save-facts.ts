@@ -6,6 +6,7 @@ import { linkedInventory } from "../../../companion/src/inventory-sender";
 import { neutralRealmsIn, realmsIn } from "../../../companion/src/prices";
 import { parseEverlootTable } from "../../../web/src/lib/sv-parse";
 import type { CharactersInfo, FileSummary, ScanAge } from "../shared/types";
+import { auctionLedgerIn, auctionLedgerReport, type AuctionLedgerCharacter } from "./auction-ledger-report";
 import { charactersAt, collectCharacters, type CharacterBase } from "./characters";
 import { cooldownsIn, type CooldownCharacter } from "./cooldown-report";
 import { linkedCombatHistory } from "./combat-history";
@@ -26,6 +27,7 @@ export interface SaveFacts {
   reports: LedgerIndex; realms: string[]; neutralRealms: string[]; scans: ScanAge[]; asks: Ask[];
   characters: CharacterBase | null; upload: UploadFacts; inventorySync: ReturnType<typeof linkedInventory>;
   cooldowns: CooldownCharacter[];
+  auctionLedger: AuctionLedgerCharacter[];
   combatHistory: ReturnType<typeof linkedCombatHistory>;
   dungeonRecordings: ReturnType<typeof dungeonRecordingsIn>;
 }
@@ -64,6 +66,7 @@ export function factsFrom(text: string): SaveFacts {
   return {
     reports: indexLedger(db), realms: realmsIn(db), neutralRealms: [...neutralRealmsIn(db)], scans: scanAgesIn(db),
     asks: asksIn(db), characters: charactersIn(db), cooldowns: cooldownsIn(db), upload,
+    auctionLedger: check.extra ? [] : auctionLedgerIn(db),
     inventorySync: upload.error ? [] : linkedInventory(db),
     combatHistory: upload.error ? [] : linkedCombatHistory(db),
     dungeonRecordings: dungeonRecordingsIn(db),
@@ -200,4 +203,17 @@ export async function characterRecipeFromFiles(files: string[], id: string, quer
   const source = savedCharacters(files, Date.now()).sources.find((row) => row.id === id);
   if (!source || !source.character.id.startsWith("key:")) return null;
   return readRecipeEvidence(source.file, { key: source.character.id.slice(4), name: source.character.character, realm: source.character.realm }, query);
+}
+
+/** Use only complete snapshots from the selected installation's account files. */
+export function auctionLedgerFromFiles(files: string[], exportedAt: number) {
+  return auctionLedgerReport(files.flatMap((file) => {
+    try {
+      const before = statSync(file);
+      const characters = saveFacts(file).auctionLedger;
+      const after = statSync(file);
+      return before.mtimeMs === after.mtimeMs && before.size === after.size
+        ? [{ mtimeMs: after.mtimeMs, characters }] : [];
+    } catch { return []; }
+  }), exportedAt);
 }

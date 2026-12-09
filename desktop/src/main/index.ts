@@ -10,6 +10,7 @@ import { JOBS } from "../shared/types";
 import { reportDiagnostics } from "../shared/diagnostics";
 import { presetFor, type ProviderKind } from "../shared/providers";
 import { accountInfo, accountKeyForSite, signIn, signOut } from "./account";
+import { encodeAuctionLedgerReport } from "./auction-ledger-report";
 import { gameRunning, listBackups, restoreBackup } from "./backups";
 import { createBuildsSync } from "./builds";
 import { addonUpdateAction, compareVersions, installAddon, installedAddonVersion, newestAddonRelease, slotAddons } from "./addon";
@@ -31,7 +32,8 @@ import { onReconnect } from "./online";
 import { companionJobs } from "./jobs";
 import { loginItemOptions, startupLoginItemOptions } from "./login-item";
 import { characterRealms, itemIdFrom, listRealms, ownRealms, priceRows, readPricesFile, suggestedRealms } from "./market";
-import { characterRecipeFromFiles, charactersFromFiles, onFacts, peekFacts, readyFacts, saveFacts } from "./save-facts";
+import { writePrivateReport } from "./private-report";
+import { auctionLedgerFromFiles, characterRecipeFromFiles, charactersFromFiles, onFacts, peekFacts, readyFacts, saveFacts } from "./save-facts";
 import { attachDungeonRuns } from "./dungeon-recordings";
 import { useSaveReader } from "./save-reader";
 import { loadSettings, mergeSettings, saveSettings } from "./settings";
@@ -675,6 +677,23 @@ if (!app.requestSingleInstanceLock()) {
     const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
     if (result.canceled || !result.filePath) return false;
     writeCooldownReport(result.filePath, report);
+    return true;
+  });
+
+  handle("exportAuctionLedger", async () => {
+    const files = engine.snapshot().files;
+    await readyFacts(files);
+    const report = auctionLedgerFromFiles(files, Math.floor(Date.now() / 1_000));
+    if (!report.characters.length) throw new Error("No confirmed Auction House transactions to export. Log out or reload in game to refresh your local save.");
+    const text = encodeAuctionLedgerReport(report);
+    const options = {
+      title: "Export Auction House ledger for iPhone",
+      defaultPath: "everloot-auction-ledger.json",
+      filters: [{ name: "Auction House ledger", extensions: ["json"] }],
+    };
+    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return false;
+    writePrivateReport(result.filePath, text);
     return true;
   });
 

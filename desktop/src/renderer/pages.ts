@@ -511,6 +511,10 @@ export function characters(v: View): string {
       <p class="fg2">Export the timers from your local addon saves. Open the report in Everloot on your iPhone.</p>
       <button type="button" id="exportCooldownReport">Export cooldown report</button>
     </section>
+    <section class="panel"><h2>Auction House ledger on iPhone</h2>
+      <p class="fg2">Save up to 90 UTC days of paid sales and purchases to a JSON file. Import the file in Everloot on your iPhone. Everloot does not upload this report.</p>
+      <button type="button" id="exportAuctionLedger">Export Auction House ledger</button>
+    </section>
     ${state ? linkedCharacters(state) : ""}
   </div>
   <div class="drawer-layer" id="drawerLayer" hidden aria-hidden="true">
