@@ -20,6 +20,7 @@ import { parseZoneSegment, publicZones, zoneHref, zoneSlug } from "@/lib/zones";
 import { byRank, countBy, facetRows, flag, LEVEL_BRACKETS, nameMatches, Respelled, ListNote, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, range, rangeParam, sortRows, type ListQuery, type Search } from "../list-parts";
 import { ANNOUNCED_DUNGEONS, ANNOUNCEMENT } from "./announced-dungeons";
 import { DRAKEFIRE_AMULET_PATH, ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE, onyxiaAttunementHref } from "@/lib/onyxia-attunement";
+import { ENTRY_UNVERIFIED, FOREVER_RAIDS, NO_ATTUNEMENT, RAID_LAUNCH_SOURCE, RAID_PREP } from "@/lib/forever-raids";
 import { INSTANCE_SORT_KEYS } from "@/lib/database-filters";
 import { instanceListHref as href } from "../list-hrefs";
 
@@ -97,12 +98,10 @@ function listingZones({ record, announcement }: Listing): Zone[] {
 
 const RAID_DAY = longDate(DATES.raids).replace(/, \d{4}$/, "");
 const RAID_OPENS_AT = "2026-12-09T23:00:00Z";
-const RAID_PREP = "/news/wow-forever-raids-dec-9-onyxia-attunement";
 const RAID_LOOT_GUIDE = "/news/wow-forever-raid-week-boss-loot-tables";
 const RAID_LOOT_GUIDE_LIVE_AT = publishInstant("2026-12-08");
-const RAID_OPENING = [
-  { name: "The Barrow Deeps", catalogName: /^(the )?barrow deeps$/i, players: 10 },
-  { name: "Hyjal Summit", catalogName: /^hyjal summit$/i, players: 20 },
+const RAID_OPENING: { name: string; catalogName: RegExp; players: number; location?: string }[] = [
+  ...FOREVER_RAIDS,
   { name: "Onyxia's Lair", catalogName: /^onyxia['\u2019]s lair$/i, players: ONYXIA_RAID_SIZE },
 ];
 
@@ -293,15 +292,20 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
             <SectionHeading id="raids-opening">{raidsOpened ? `Raids that opened ${RAID_DAY}` : `Raids opening ${RAID_DAY}`}</SectionHeading>
             <p className="mt-1 text-sm text-fg-2">Level 60 · Global unlock at <time dateTime={RAID_OPENS_AT}>3:00 p.m. PST</time></p>
             <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-              {RAID_OPENING.map(({ name, catalogName, players }) => {
+              {RAID_OPENING.map(({ name, catalogName, players, location }) => {
                 const raid = all.find((row) => row.raid === true && catalogName.test(row.name ?? ""));
                 return <li key={name} className="flex flex-wrap items-baseline gap-x-2">
                   <Link prefetch={false} href={raid ? instanceHref(raid.instanceMapId, raid.name) : RAID_PREP} className={link}>{name}</Link>
                   <span className="text-meta text-fg-2">{players} players</span>
+                  {location && <span className="w-full text-meta text-fg-2">
+                    {location}
+                    <span className="block">Level 60 · {NO_ATTUNEMENT} <span className="text-muted">({ENTRY_UNVERIFIED})</span> · <a href={RAID_LAUNCH_SOURCE} className={link}>Blizzard</a></span>
+                  </span>}
                 </li>;
               })}
             </ul>
             <p className="mt-3 text-sm text-fg-2">Carry the <Link prefetch={false} href={DRAKEFIRE_AMULET_PATH} className={link}>Drakefire Amulet</Link> to enter Onyxia’s Lair.</p>
+            <p className="mt-1 text-sm text-fg-2">All three raids reset weekly, at the same time in each region, as Blizzard currently plans.</p>
             <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-meta">
               <Link prefetch={false} href="/tools/raid" className={link}>Plan your raid</Link>
               <Link prefetch={false} href={onyxiaAttunementHref()} className={link}>Onyxia attunement</Link>

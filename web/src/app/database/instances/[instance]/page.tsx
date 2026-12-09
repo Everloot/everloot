@@ -44,6 +44,8 @@ import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
 import InstanceMaps from "./instance-maps";
 import OnyxiaAttunement from "./onyxia-attunement";
 import { ONYXIA_ATTUNEMENT_SOURCE, ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE } from "@/lib/onyxia-attunement";
+import RaidEntry from "./raid-entry";
+import { foreverRaid, RAID_LAUNCH_SOURCE } from "@/lib/forever-raids";
 
 export const dynamic = "force-dynamic";
 
@@ -107,6 +109,8 @@ export default async function InstancePage(props: Props) {
   if (`/database/instances/${segment}` !== canonical) permanentRedirect(canonical);
   const title = instanceTitle(row);
   const onyxia = row.instanceMapId === ONYXIA_RAID_ID;
+  // The Barrow Deeps or Hyjal Summit, by the name the files or 3 installs give the raid: Blizzard's entry facts lead.
+  const announced = row.raid === true ? foreverRaid(row.name) : undefined;
   // An empty list is one muted line, aligned with the table's cells, as on the zone pages.
   const empty = (message: string) => <div className="px-3"><EmptyTab message={message} players={false} action={null} /></div>;
   const assets = await loadSiteAssets();
@@ -273,7 +277,8 @@ export default async function InstancePage(props: Props) {
   // The quick facts, as every database page lists them: label left, value right, the files' own value beside it.
   const filesNote = (text: string) => <span className="ml-2 inline-flex items-baseline gap-1.5 text-meta text-muted"><Badge tone="files" />{text}</span>;
   const players = groupSizeLabel(row.difficulties);
-  const raidSource = onyxia && <a href={ONYXIA_ATTUNEMENT_SOURCE} className={`ml-2 text-meta ${link}`}>Blizzard</a>;
+  const raidSource = (onyxia || announced) && <a href={onyxia ? ONYXIA_ATTUNEMENT_SOURCE : RAID_LAUNCH_SOURCE} className={`ml-2 text-meta ${link}`}>Blizzard</a>;
+  const blizzard = onyxia ? { level: ONYXIA_RAID_LEVEL, players: ONYXIA_RAID_SIZE } : announced;
   // The entrance players confirmed, else the files' own: its outdoor zone and the spot on the map.
   const entrance = (unreachable ? undefined : row.confirmed[0]) ?? row.files[0];
   const places = !unreachable && row.confirmed.length > 0
@@ -281,8 +286,8 @@ export default async function InstancePage(props: Props) {
   const facts: Fact[] = [
     ...(row.statisticBoss ? [{ label: "Name", value: <>{row.name}{filesNote("name from the game files; they place no entrance for it")}</> }] : []),
     { label: "Type", value: kindLabel(row.raid) },
-    { label: "Level", value: onyxia ? <>{ONYXIA_RAID_LEVEL}{raidSource}</> : levelLabel(row.level) ?? <span className="text-muted">–</span> },
-    ...(onyxia ? [{ label: "Players", value: <>{ONYXIA_RAID_SIZE}{raidSource}</>, numeric: true }]
+    { label: "Level", value: blizzard ? <>{blizzard.level}{raidSource}</> : levelLabel(row.level) ?? <span className="text-muted">–</span> },
+    ...(blizzard ? [{ label: "Players", value: <>{blizzard.players}{raidSource}</>, numeric: true }]
       : players ? [{ label: "Players", value: <>{players}{filesNote("in the files, by difficulty")}</>, numeric: true }] : []),
     // An entrance is confirmed where 3 installs zoned in from the same outdoor map; installs that zoned in from
     // different places are counted, so the files' entrance says why it is still unconfirmed.
@@ -473,7 +478,7 @@ export default async function InstancePage(props: Props) {
           { name: title, path: canonical },
         ],
       }}
-      lead={onyxia && <OnyxiaAttunement />}
+      lead={onyxia ? <OnyxiaAttunement /> : announced && <RaidEntry raid={announced} />}
       box={loading && <EntityArt src={loading.url} alt={`Loading screen of ${title}`} width={loading.width} height={Math.round((loading.width * 9) / 16)} />}
       facts={facts}
       notices={unreachable && <p className="mb-3 text-meta text-warning">{STORAGE_UNREACHABLE} Player evidence is unavailable. Any entrance shown comes from the game files.</p>}
@@ -486,7 +491,7 @@ export default async function InstancePage(props: Props) {
             <Tabs label={`${title}: sections`} tabs={tabs} />
           </div>
           <Disclosure as="h2" summary="How this is counted">
-            <p>Facts: the type is from the game files where they place the entrance, else as 3 installs agree. {onyxia ? "Blizzard’s launch guide gives the level and raid size." : "The game files give the level and the group size for each difficulty."} The difficulty is the id 3 installs agree on; the game files' own list of the instance's difficulties shows beside it when they give one. The entrance is the one players confirmed, else the game files' own.</p>
+            <p>Facts: the type is from the game files where they place the entrance, else as 3 installs agree. {onyxia || announced ? "Blizzard’s launch guide gives the level and raid size." : "The game files give the level and the group size for each difficulty."} The difficulty is the id 3 installs agree on; the game files' own list of the instance's difficulties shows beside it when they give one. The entrance is the one players confirmed, else the game files' own.</p>
             <p>Entrance: confirmed by the instance id, the last place outside where 3 installs stood before zoning in, at the median of their positions.</p>
             <p>Bosses: a boss is listed once 3 installs report its encounter ending here. Kills count every install's kills together; wipes are not kills. The encounters the game files list for this instance follow, marked unconfirmed until 3 installs report them.</p>
             <p>Loot: each boss's table uses the loot windows of the creatures 3 installs tie to that encounter. Both the all-boss and single-boss views put the highest observed frequency first. Rates show from one install, marked reported at one, verified at two, confirmed at three or more.</p>
