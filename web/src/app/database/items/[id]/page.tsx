@@ -428,6 +428,7 @@ export default async function ItemPage(props: Props) {
       media={picture && <ModelPicture picture={picture} name={title} />}
       summary={summary}
       main={<>
+        {tip && <p className="mb-3 text-meta"><Link href={`/tools/item-compare?a=${itemId}`} className={LINK}>Compare this item</Link></p>}
         <Tabs label={`${title}: relations`} tabs={tabs} />
         {recipesToPrice.length > 0 && <div className="my-4 flex flex-wrap gap-2">
           {recipesToPrice.map((recipe) => <Link key={recipe.key} href={recipe.href} className="btn">Price {recipe.profession} reagents</Link>)}

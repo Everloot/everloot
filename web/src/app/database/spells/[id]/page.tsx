@@ -25,7 +25,7 @@ import { itemSetHref } from "@/lib/item-sets";
 import { shownItemName } from "@/lib/items";
 import { loadShownNames } from "@/lib/shown-item-names";
 import {
-  classSpellRanks, costText, dispelName, durationText, effectValue, ITEM_TRIGGER, mechanicName, schoolNames, spellNumbers, spellRanks, spellUses,
+  classSpellRanks, costText, dispelName, durationText, effectValue, flatManaCost, ITEM_TRIGGER, mechanicName, schoolNames, spellNumbers, spellRanks, spellUses,
   SPELLS_BUILD, timeText, tooltipRows,
 } from "@/lib/spell-card";
 import { CLIENT_PROFESSIONS, professionHref, recipeBySpell, type RecipeView } from "@/lib/professions";
@@ -225,7 +225,14 @@ export default async function SpellPage(props: Props) {
   };
 
   const filesLine = <p className="mb-2 text-meta text-fg-2">From the game files, build {SPELLS_BUILD}; found in game files, unconfirmed.</p>;
-  type RankRow = { spell: number; rank: number };
+  const mana = flatManaCost(numbers);
+  const rankRows = ranks.map((spell, i) => {
+    const numbersForRank = spellNumbers(spell);
+    const cost = flatManaCost(numbersForRank);
+    return { spell, rank: i + 1, numbers: numbersForRank, manaChange: mana !== undefined && cost !== undefined ? cost - mana : undefined };
+  });
+  const compareMana = rankRows.some((r) => r.spell !== spellId && r.manaChange !== undefined);
+  type RankRow = (typeof rankRows)[number];
   type ItemRow = { item: number; trigger: number };
   type SetRow = { set: number; pieces: number };
   type EffectRow = NonNullable<NonNullable<typeof numbers>["effects"]>[number];
@@ -236,13 +243,17 @@ export default async function SpellPage(props: Props) {
       : null,
     ranks.length > 1 ? {
       id: "ranks", label: "Ranks", count: ranks.length,
-      panel: <>{filesLine}<DataTable dense caption={`Ranks of ${title}`} rows={ranks.map((spell, i) => ({ spell, rank: i + 1 }))} rowKey={(r) => String(r.spell)} columns={[
+      panel: <>{filesLine}{compareMana && <p className="mb-2 text-meta text-fg-2">Before talents, buffs and other modifiers. The comparison uses ranks with a flat mana cost.</p>}<DataTable dense caption={`Ranks of ${title}`} rows={rankRows} rowKey={(r) => String(r.spell)} columns={[
         { key: "rank", header: "Rank", nowrap: true, cell: (r: RankRow) => `Rank ${r.rank}` },
         { key: "spell", header: "Spell", cell: (r: RankRow) => r.spell === spellId
           ? <span aria-current="true" className="font-semibold text-fg">{spellName(r.spell) ?? `Spell ${r.spell}`} (this spell)</span>
           : <EntityLink kind="spell" id={r.spell} name={spellName(r.spell)} icon={assets?.spellIcons.get(r.spell)} /> },
-        { key: "level", header: "Spell level", numeric: true, cell: (r: RankRow) => spellNumbers(r.spell)?.level ?? "—" },
-        { key: "cost", header: "Cost", nowrap: true, cell: (r: RankRow) => spellNumbers(r.spell)?.costs?.map((c) => costText(c)).join(", ") ?? "—" },
+        { key: "level", header: "Spell level", numeric: true, cell: (r: RankRow) => r.numbers?.level ?? "—" },
+        { key: "cost", header: "Cost", nowrap: true, cell: (r: RankRow) => r.numbers?.costs?.map((c) => costText(c)).join(", ") ?? "—" },
+        ...(compareMana ? [{
+          key: "mana-change", header: "Mana vs. this rank", numeric: true, nowrap: true, cell: (r: RankRow) =>
+            r.manaChange === undefined ? "—" : r.manaChange === 0 ? "Same" : `${Math.abs(r.manaChange)} ${r.manaChange < 0 ? "less" : "more"} mana`,
+        }] : []),
       ]} /></>,
     } : null,
     uses.items.length ? {

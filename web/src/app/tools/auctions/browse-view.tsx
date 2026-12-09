@@ -24,7 +24,7 @@ import {
   type AhQuery, type AhSort, type BrowseRow, type TreeNode,
 } from "./browse";
 import { Contribute, Facts, ItemLink, PendingRealms, RealmName, RulesetSummaryTable, ScansPaused, Sparkline, count } from "./parts";
-import { RealmHousePicker } from "./RealmHousePicker";
+import { RealmHousePicker, realmHouseHref } from "./RealmHousePicker";
 import { realmDisplayName } from "./RealmName";
 import TimeAgo from "./TimeAgo";
 import Icon from "@/components/ui/Icon";
@@ -359,7 +359,10 @@ export async function browseView({ slug, search }: { slug: string | null; search
           remember="link"
           linkBase={AH_PATH}
         />
-        {slug && stored && <p className="mt-2 text-sm"><Link href={changesHref({ slug }, q.house)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Market changes this week</Link></p>}
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <Link href={realmHouseHref("/tools/professions", {}, slug, slug ? q.house ?? null : null)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Plan profession materials</Link>
+          {slug && stored && <Link href={changesHref({ slug }, q.house)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Market changes this week</Link>}
+        </div>
         {!slug && state && (
           <div className="mt-2">
             <Disclosure as="h2" summary="Rulesets and scan coverage" wide>

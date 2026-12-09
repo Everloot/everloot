@@ -187,6 +187,33 @@ test("the start and end NPCs are labelled Start and End", async () => {
   expect(out).toContain("Start and end");
 });
 
+test("confirmed quest positions offer zone-scoped TomTom commands even without map art", async () => {
+  data.facts.quests = ["a", "b", "c"].map((id) => sighting(id, { giverNpcId: 10, turnInNpcId: 11 }));
+  const start = { npcId: 10, name: "Quest giver", mapId: 1429, x: 40, y: 50, positionKind: "interaction" as const };
+  const end = { npcId: 11, name: "Quest receiver", mapId: 1436, x: 61.2, y: 43.5, positionKind: "interaction" as const };
+  data.facts.npcs = [
+    ...["a", "b", "c"].map((installId) => ({ installId, ...start })),
+    ...["a", "b"].map((installId) => ({ installId, ...end })),
+  ];
+  const partial = await html();
+  expect(partial).toContain("/way Elwynn Forest 40 50 Quest giver");
+  expect(partial).toContain("Copy start waypoint");
+  expect(partial).not.toContain("Copy end waypoint");
+
+  data.facts.npcs = [...data.facts.npcs, { installId: "c", ...end }];
+  const complete = await html();
+  expect(complete).toContain("/way Westfall 61.2 43.5 Quest receiver");
+  expect(complete).toContain("Copy end waypoint");
+});
+
+test("the same giver and turn-in position needs only one waypoint", async () => {
+  data.facts.quests = ["a", "b", "c"].map((id) => sighting(id, { giverNpcId: 10, turnInNpcId: 10 }));
+  data.facts.npcs = ["a", "b", "c"].map((installId) => ({ installId, npcId: 10, name: "Quest giver", mapId: 1429, x: 40, y: 50, positionKind: "interaction" }));
+  const out = await html();
+  expect(out.match(/\/way Elwynn Forest 40 50 Quest giver/g)).toHaveLength(1);
+  expect(out).toContain("Copy start and end waypoint");
+});
+
 test("rewards show their icon and name in the quality colour, and say choices are not recorded", async () => {
   data.facts.quests = ["a", "b", "c"].map((id) => sighting(id, { rewardItemIds: [100] }));
   data.tips = new Map([[100, { name: "Sturdy Blade", icon: "/icons/blade.webp", quality: "Rare", color: "#0070dd" }]]);

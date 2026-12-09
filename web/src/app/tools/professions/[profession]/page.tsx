@@ -150,7 +150,7 @@ const LEDGER_HOUSES: readonly AuctionHouse[] = ["Alliance", "Horde"];
  * The AH Ledger market and its picker: the realm's region and ruleset and the house's faction name AH Ledger's market.
  * A realm is offered only where AH Ledger has a market for it. With no house asked, the realm's busier faction house.
  * A link with no realm keeps working as before: `?market=` (the old Region, Ruleset and Faction selects' parameter)
- * names the market, else the AH Ledger panels' default, PvE Alliance in the US.
+ * names the market, else the AH Ledger panels default to US PvE for the chosen house (Alliance when absent).
  */
 function ledgerMarket(search: Search, path: string, state: Parameters<typeof realmBoards>[0] | null) {
   const { realm, house: asked } = referenceMarketParams(search);
@@ -161,13 +161,13 @@ function ledgerMarket(search: Search, path: string, state: Parameters<typeof rea
     return region !== null && ahledgerMarket(realmRuleset(b.realm.name), "alliance", region) !== null;
   }) : [];
   const board = realm ? findBoard(realms, realm) : null;
-  const sharedHouse = shared ? LEDGER_HOUSES.find((h) => shared.split(".")[2] === h.toLowerCase()) ?? null : null;
-  const house = asked ?? (board ? busiestHouse(board.rows.filter((r) => r.house !== "Neutral"))?.house ?? "Alliance" : sharedHouse);
+  const defaultHouse = shared ? LEDGER_HOUSES.find((h) => shared.split(".")[2] === h.toLowerCase()) ?? null : asked === "Horde" ? "Horde" : "Alliance";
+  const house = realm ? asked ?? (board ? busiestHouse(board.rows.filter((r) => r.house !== "Neutral"))?.house ?? "Alliance" : null) : defaultHouse;
   const region = board ? realmRegion(board.realm.name) : null;
   const faction = house === "Alliance" ? "alliance" : house === "Horde" ? "horde" : null;
   const market = realm
     ? (board && region && faction ? ahledgerMarket(realmRuleset(board.realm.name), faction, region) : null)
-    : shared ?? ahledgerMarket("normal", "alliance", "us");
+    : shared ?? (faction ? ahledgerMarket("normal", faction, "us") : null);
   const none = !board ? "AH Ledger has no market for this realm." : "AH Ledger has no market for the neutral auction house: pick Alliance or Horde.";
   // A realm replaces the old market parameter, and the links land back on the margins.
   const rest = Object.fromEntries(Object.entries(search).filter(([k]) => k !== "market"));

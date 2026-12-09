@@ -243,6 +243,18 @@ test("the Ranks tab lists every rank the skill lines link, lowest first, with th
   expect(box(page)).toContain("Rank 2");
 });
 
+test("linked spell ranks compare flat mana costs against the open rank", async () => {
+  known([[3110, "Firebolt"], [7799, "Firebolt"], [7800, "Firebolt"]]);
+  const ranks = panel(await render("7799"), "ranks");
+  expect(ranks).toContain("Mana vs. this rank");
+  expect(ranks).toMatch(/\/database\/spells\/3110[^<]*[\s\S]*?10 less mana/);
+  expect(ranks).toMatch(/\/database\/spells\/7800[^<]*[\s\S]*?15 more mana/);
+  expect(ranks).toContain("Before talents, buffs and other modifiers");
+
+  known([[7386, "Sunder Armor"], [7405, "Sunder Armor"]]);
+  expect(panel(await render("7405"), "ranks")).not.toContain("Mana vs. this rank");
+});
+
 test("a talent spell shows its cooldown, school and dispel type, and no spell level the trees already gate", async () => {
   known([[12042, "Arcane Power"]]);
   const page = await render("12042");

@@ -7,7 +7,7 @@ import ShowcaseSections from "@/components/showcase/ShowcaseSections";
 import { FOOTER_LINE } from "@/lib/character-showcase";
 import { playerPagesOn } from "@/lib/player-pages";
 import {
-  armoryCharacterPath, armoryGuildPath, armoryHidePath, armoryOn, classTokenOfName, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug,
+  armoryCharacterPath, armoryGuildPath, armoryHeadgearPath, armoryHidePath, armoryOn, classTokenOfName, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug,
 } from "@/lib/armory";
 import { loadingArt, loadItemSetNames, loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
 import { itemSetOf } from "@/lib/item-sets";
@@ -198,7 +198,8 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
             return art?.small?.url ?? art?.url;
           }} />
 
-        <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles} setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} />
+        <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles}
+          setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} headgearHref={armoryHeadgearPath(c.region, c.slug)} />
 
         <CharacterCompletion character={c} />
 

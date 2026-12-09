@@ -38,3 +38,27 @@ test("the quick planner carries the selected skill and next-rank goal into the g
   await expect(render({ profession: "Cooking", from: "225", to: "next", class: "mage" }))
     .rejects.toThrow("NEXT_REDIRECT /tools/professions/cooking?from=225&to=next&class=mage");
 });
+
+test("a market selection carries into profession cards and the skill-range form", async () => {
+  const html = await render({ realm: "camwow-us1-realm-4-pvp", house: "horde", class: "mage" });
+  const href = /href="([^"]+\/alchemy\?[^"]+)"/.exec(html)?.[1]?.replaceAll("&amp;", "&");
+  expect(href).toBeDefined();
+  expect(Object.fromEntries(new URL(href!, "https://everloot.app").searchParams)).toMatchObject({
+    realm: "camwow-us1-realm-4-pvp", house: "horde", class: "mage",
+  });
+  expect(html).toMatch(/name="realm"[^>]*value="camwow-us1-realm-4-pvp"/);
+  expect(html).toMatch(/name="house"[^>]*value="horde"/);
+  expect(html).toContain('href="/tools/professions/delivery-cost?realm=camwow-us1-realm-4-pvp&amp;house=horde"');
+});
+
+test("the skill-range submission preserves validated market scope and drops unrelated filters", async () => {
+  await expect(render({ profession: "Cooking", from: "225", to: "next", realm: "forever", house: "alliance", sort: "profit" }))
+    .rejects.toThrow("NEXT_REDIRECT /tools/professions/cooking?from=225&to=next&realm=forever&house=alliance");
+});
+
+test("a house filter without a realm does not masquerade as a price scope", async () => {
+  const html = await render({ house: "horde" });
+  expect(html).not.toContain("house=horde");
+  expect(html).not.toContain('name="house"');
+  await expect(render({ profession: "Cooking", house: "horde" })).rejects.toThrow("NEXT_REDIRECT /tools/professions/cooking");
+});

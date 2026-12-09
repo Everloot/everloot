@@ -898,6 +898,38 @@ local function buildKey(realm, itemId, mode, atMerchant, shift, count, alt, boun
     tostring(seen), table.concat(bits) }, "|")
 end
 
+-- One-time writ pilot. Blizzard made writs one-time on 2026-12-08; the client's quest-start data ties the Golden Scale
+-- Gauntlets writ (item 264078) to quest 94278. Only that item asks, and the answer is read on every hover, outside the
+-- cached price block, so it follows the quest without a price reset. Nothing is saved. "No completion recorded" is
+-- all a missing flag can say: how completions from before the change were migrated is not verified, so it never
+-- claims the character may take the writ.
+local WRIT_QUESTS = { [264078] = 94278 }
+
+local function questCall(method, questId)
+  local api = C_QuestLog and C_QuestLog[method]
+  if type(api) ~= "function" then return nil end
+  local ok, value = pcall(api, questId)
+  if ok then return E.Readable(value) end
+end
+
+--- The one status line under an item tooltip for a one-time writ, or nil for any other item.
+local function writLine(itemId)
+  local questId = WRIT_QUESTS[itemId]
+  if not questId then return nil end
+  local done = questCall("IsQuestFlaggedCompleted", questId)
+  local state
+  if done == true then
+    state = "Completed on this character"
+  elseif questCall("IsOnQuest", questId) == true then
+    state = "Quest in your log"
+  elseif done == false then
+    state = "No completion recorded"
+  else
+    state = "Completion unknown"
+  end
+  return { text = state .. " · one-time writ", r = META[1], g = META[2], b = META[3], wrap = true }
+end
+
 local function addLines(tooltip, itemId)
   local shift = IsShiftKeyDown and IsShiftKeyDown() or false
   -- Alt held over an item: the full detail, whatever the Detail setting says and even at the auction house, where
@@ -927,7 +959,9 @@ local function addLines(tooltip, itemId)
     lines, amounts = buildLines(tooltip, itemId, realm, mode, compactAH, shift, count, stacked, bound)
     if key then built.key, built.at, built.usedAt, built.lines, built.amounts = key, now, now, lines, amounts end
   end
-  if #lines == 0 then return end
+  -- Drawn after the cached block, never stored in it: the block is shared and reused for a moment.
+  local writ = writLine(itemId)
+  if #lines == 0 and not writ then return end
   -- The game's two-column line puts each amount in a column beside its label; a tooltip without it gets every
   -- line's plain text instead, so nothing is lost.
   local columns = type(tooltip.AddDoubleLine) == "function"
@@ -947,6 +981,7 @@ local function addLines(tooltip, itemId)
       tooltip:AddLine(line.text, line.r, line.g, line.b, line.wrap)
     end
   end
+  if writ then tooltip:AddLine(writ.text, writ.r, writ.g, writ.b, writ.wrap) end
 end
 
 -- Builds the block's lines once: the price lines are read one time and shared by every part that needs them.

@@ -27,6 +27,7 @@ const TOOL_ICONS: Record<string, IconPick[]> = {
   "/addons": [{ profession: "Engineering" }],
   "/tools/raid": [{ poi: "raid" }, { class: "paladin" }],
   "/tools/talents": [{ class: "mage" }],
+  "/tools/item-compare": [{ poi: "chest" }],
   "/tools/professions": [{ profession: "Blacksmithing" }],
   "/tools/farming-routes": [{ poi: "herb" }, { profession: "Herbalism" }],
   "/tools/legacy": [{ poi: "quest" }],

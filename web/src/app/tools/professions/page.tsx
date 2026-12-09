@@ -12,8 +12,10 @@ import { pageMetadata } from "@/lib/seo";
 import { loadSiteAssets } from "@/lib/game-assets";
 import { trailFor } from "@/lib/breadcrumbs";
 import { classContextParams, parseClassContext, withClassContext, withoutClassContext } from "@/lib/class-context";
+import { houseSlug } from "@/lib/auction-house";
 import { CLIENT_PROFESSIONS, professionByName, professionHref, RECIPES_BUILD } from "@/lib/professions";
 import { GATHERING_GUIDE_SLUGS } from "@/lib/gathering-guide";
+import { realmHouseHref, realmHouseParams } from "../auctions/RealmHousePicker";
 import { STACKED_SELECT_CLASS } from "./controls";
 
 export const dynamic = "force-dynamic";
@@ -37,11 +39,12 @@ export default async function ProfessionsPage(props: { searchParams: Promise<Sea
   const searchParams = await props.searchParams;
   const read = parseClassContext(searchParams);
   const context = read.ok ? read.context : null;
+  const { realm, house: askedHouse } = realmHouseParams(searchParams);
+  const house = realm ? askedHouse : null;
   const asked = professionByName(one(searchParams.profession));
   if (asked) {
-    const range = new URLSearchParams([["from", one(searchParams.from)], ["to", one(searchParams.to)]].filter(([, v]) => v));
-    const query = range.toString();
-    const href = `${professionHref(asked.slug)}${query ? `?${query}` : ""}`;
+    const range = Object.fromEntries([["from", one(searchParams.from)], ["to", one(searchParams.to)]].filter(([, v]) => v));
+    const href = realmHouseHref(professionHref(asked.slug), range, realm, house);
     redirect(withClassContext(href, context));
   }
   // Profession icons when the asset URL is set and the upload has them; the cards stand without them.
@@ -63,10 +66,16 @@ export default async function ProfessionsPage(props: { searchParams: Promise<Sea
       <ClassContextChip read={read} here={withoutClassContext("/tools/professions", searchParams)} className="-mt-2 mb-6" />
 
       <div className="space-y-8">
+        <Card href={realmHouseHref("/tools/professions/delivery-cost", {}, realm, house)} className="space-y-1">
+          <h2 className="text-lg font-semibold text-fg">Crate and writ costs</h2>
+          <p className="text-sm text-fg-2">Compare material bundles and see what a delivery costs after its reward.</p>
+        </Card>
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold text-fg">Plan a skill range</h2>
           <form method="get" action="/tools/professions" className="grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
             {context && classContextParams(context).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+            {realm && <input type="hidden" name="realm" value={realm} />}
+            {house && <input type="hidden" name="house" value={houseSlug(house)} />}
             <label className="grid gap-1 text-cell text-fg-2">Profession
               <select name="profession" className={STACKED_SELECT_CLASS} required defaultValue="">
                 <option value="" disabled>Choose a profession</option>
@@ -92,7 +101,7 @@ export default async function ProfessionsPage(props: { searchParams: Promise<Sea
             {CLIENT_PROFESSIONS.map((p) => (
               <li key={p.slug}>
                 <Card
-                  href={withClassContext(professionHref(p.slug), context)}
+                  href={withClassContext(realmHouseHref(professionHref(p.slug), {}, realm, house), context)}
                   padding="custom"
                   className="flex min-h-16 items-center gap-3 px-4 py-3"
                 >

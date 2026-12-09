@@ -42,6 +42,7 @@ test("the quick facts give item level, required level, binding and sell price fr
   expect(fact(out, "Req. level")).toMatch(/60/);
   expect(fact(out, "Binding")).toMatch(/Binds when picked up/);
   expect(fact(out, "Sell price")).toMatch(/3g 12s 40c/);
+  expect(out).toMatch(/href="\/tools\/item-compare\?a=117"[^>]*>Compare this item<\/a>/);
   // In that order, ahead of the sell price.
   expect(out.indexOf(">Item level</dt>")).toBeLessThan(out.indexOf(">Req. level</dt>"));
   expect(out.indexOf(">Binding</dt>")).toBeLessThan(out.indexOf(">Sell price</dt>"));

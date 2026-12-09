@@ -162,6 +162,17 @@ export const tools: Tool[] = [
     ],
   },
   {
+    slug: "item-compare",
+    group: "Tools",
+    line: "Compare two item tooltips, slots and the stats players have confirmed.",
+    title: "WoW Forever Item Compare",
+    shortTitle: "Compare items",
+    tagline: "Compare two items side by side.",
+    description: "Compare the tooltips, slots, item levels and confirmed stats of two WoW: Forever items.",
+    status: "live",
+    keywords: ["wow forever item compare", "compare gear"],
+  },
+  {
     slug: "professions",
     group: "Tools",
     line: "Plan crafting levels and your shopping list, or find gathering zones and trainers.",

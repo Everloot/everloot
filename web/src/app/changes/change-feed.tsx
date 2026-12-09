@@ -3,6 +3,7 @@ import { Badge, Card, SectionHeading } from "@/components/ui";
 import { GAME_LABEL, TYPE_LABEL, forumRegions, postDay, postPath, type ChangeEntry, type TitleDayRow } from "@/lib/changes";
 import type { MentionIndex } from "@/lib/spell-mentions";
 import { utcDay } from "@/lib/time";
+import BuildSpellChanges, { type BuildSpellComparison } from "./build-spell-changes";
 import WithSpells from "./with-spells";
 
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
@@ -16,7 +17,7 @@ function PostingTime({ at }: { at: string }) {
   return <time dateTime={at} className="font-mono tabular-nums">{utc.slice(11, 16)} UTC</time>;
 }
 
-function BuildRow({ entry }: { entry: ChangeEntry }) {
+function BuildRow({ entry, comparison }: { entry: ChangeEntry; comparison?: BuildSpellComparison }) {
   const { at, diffUrl, title, version } = entry;
   const name = version && title.endsWith(version)
     ? <>{title.slice(0, -version.length)}<span className="font-mono tabular-nums">{version}</span></>
@@ -27,6 +28,7 @@ function BuildRow({ entry }: { entry: ChangeEntry }) {
         {diffUrl ? <a href={diffUrl} className="group">{name}<span className="ml-3 text-cell-2 font-normal text-fg-2 underline decoration-edge underline-offset-4 group-hover:decoration-fg">View diff</span></a> : name}
       </h3>
       <p className="text-cell-2 text-muted">First seen by Everloot <PostingTime at={at} /></p>
+      {comparison && <BuildSpellChanges comparison={comparison} />}
     </li>
   );
 }
@@ -97,8 +99,8 @@ function PostCard({ row: { entry: e, posts }, index, showGame, showType }: {
   );
 }
 
-export default function ChangeFeed({ rows, index, label, showGame }: {
-  rows: TitleDayRow[]; index: MentionIndex; label: string; showGame: boolean;
+export default function ChangeFeed({ rows, index, label, showGame, spellChanges }: {
+  rows: TitleDayRow[]; index: MentionIndex; label: string; showGame: boolean; spellChanges: ReadonlyMap<string, BuildSpellComparison>;
 }) {
   const groups: { day: string; rows: TitleDayRow[] }[] = [];
   // Group adjacent entries so a non-date sort stays in its requested order, even when a day recurs.
@@ -122,7 +124,7 @@ export default function ChangeFeed({ rows, index, label, showGame }: {
             </SectionHeading>
             <ol className="min-w-0 space-y-2">
               {group.map((row) => row.entry.type === "build"
-                ? <BuildRow key={row.entry.id} entry={row.entry} />
+                ? <BuildRow key={row.entry.id} entry={row.entry} comparison={row.entry.game === "forever" && row.entry.version ? spellChanges.get(row.entry.version) : undefined} />
                 : <PostCard key={row.entry.id} row={row} index={index} showGame={showGame} showType={mixed} />)}
             </ol>
           </section>

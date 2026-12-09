@@ -7,6 +7,7 @@ import { Badge, Card, Container, DataTable, DataTitle, FilterBar, ResultStrip, S
 import { longDate } from "@/data/wow-forever";
 import { DATES, POSTS } from "@/data/wow-forever-launch";
 import { postPath } from "@kb/blue-pages";
+import { publishInstant } from "@kb/news/post";
 import { trailFor } from "@/lib/breadcrumbs";
 import { bossRows, instanceHref, instanceRows, instanceTitle, levelLabel, loadInstanceSightings, type InstanceRow } from "@/lib/instances";
 import { loadingArt, loadSiteAssets } from "@/lib/game-assets";
@@ -18,7 +19,7 @@ import { prepPages } from "@/lib/wiki-dungeon";
 import { parseZoneSegment, publicZones, zoneHref, zoneSlug } from "@/lib/zones";
 import { byRank, countBy, facetRows, flag, LEVEL_BRACKETS, nameMatches, Respelled, ListNote, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, range, rangeParam, sortRows, type ListQuery, type Search } from "../list-parts";
 import { ANNOUNCED_DUNGEONS, ANNOUNCEMENT } from "./announced-dungeons";
-import { ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE, onyxiaAttunementHref } from "@/lib/onyxia-attunement";
+import { DRAKEFIRE_AMULET_PATH, ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE, onyxiaAttunementHref } from "@/lib/onyxia-attunement";
 import { INSTANCE_SORT_KEYS } from "@/lib/database-filters";
 import { instanceListHref as href } from "../list-hrefs";
 
@@ -97,6 +98,8 @@ function listingZones({ record, announcement }: Listing): Zone[] {
 const RAID_DAY = longDate(DATES.raids).replace(/, \d{4}$/, "");
 const RAID_OPENS_AT = "2026-12-09T23:00:00Z";
 const RAID_PREP = "/news/wow-forever-raids-dec-9-onyxia-attunement";
+const RAID_LOOT_GUIDE = "/news/wow-forever-raid-week-boss-loot-tables";
+const RAID_LOOT_GUIDE_LIVE_AT = publishInstant("2026-12-08");
 const RAID_OPENING = [
   { name: "The Barrow Deeps", catalogName: /^(the )?barrow deeps$/i, players: 10 },
   { name: "Hyjal Summit", catalogName: /^hyjal summit$/i, players: 20 },
@@ -111,7 +114,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
   if (!q) notFound();
   const seen = await loadInstanceSightings();
   const all = [...instanceRows(seen.unreachable ? {} : seen).values()];
-  const raidsOpened = Date.now() >= Date.parse(RAID_OPENS_AT);
+  const now = Date.now();
+  const raidsOpened = now >= Date.parse(RAID_OPENS_AT);
   const listings: Listing[] = q.newOnly ? announcedRows(all) : all.map((record) => ({ record }));
   const zoneOptions = new Map(listings.flatMap(listingZones).map((zone) => [zone.key, zone]));
   const zoneLabel = q.zone && (zoneOptions.get(q.zone)?.name ?? [...zones.values()].find((z) => z.key === q.zone)?.name ?? riverglades.name);
@@ -297,9 +301,12 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
                 </li>;
               })}
             </ul>
+            <p className="mt-3 text-sm text-fg-2">Carry the <Link prefetch={false} href={DRAKEFIRE_AMULET_PATH} className={link}>Drakefire Amulet</Link> to enter Onyxia’s Lair.</p>
             <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-meta">
+              <Link prefetch={false} href="/tools/raid" className={link}>Plan your raid</Link>
               <Link prefetch={false} href={onyxiaAttunementHref()} className={link}>Onyxia attunement</Link>
               <Link prefetch={false} href={RAID_PREP} className={link}>Raid reset times</Link>
+              {now >= RAID_LOOT_GUIDE_LIVE_AT && <Link prefetch={false} href={RAID_LOOT_GUIDE} className={link}>Record boss loot</Link>}
               {postPath(POSTS.raids) && <Link prefetch={false} href={postPath(POSTS.raids)!} className={link}>Blizzard’s raid overview</Link>}
             </p>
           </Card>

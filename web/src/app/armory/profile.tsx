@@ -32,14 +32,19 @@ const ICON = 40;
  * `center` fills the model's place (the summary on the armory page). The right column mirrors the left on wide screens.
  * `heading={false}` inside a tab, whose label names it already. With `setNames`, worn set pieces are counted above the grid.
  */
-export function Equipment({ character: c, tips, unknownIcon = null, unknown: unknownIds, heading = true, center, fromFiles, setNames }: {
+export function Equipment({ character: c, tips, unknownIcon = null, unknown: unknownIds, heading = true, center, fromFiles, setNames, headgearHref }: {
   character: ArmoryCharacter; tips: Map<number, Tip>; unknownIcon?: string | null; unknown?: ReadonlySet<number>; heading?: boolean; center?: ReactNode;
   /** The slots whose level is the game files', not the armory read's (lib/armory-file-levels.ts). */
   fromFiles?: ReadonlySet<string>;
   /** The set names file's name for a set id (lib/game-assets loadItemSetNames); a set without one reads "Item set N". */
   setNames?: (id: number) => string | undefined;
+  /** Only the public Armory profile provides a link that can read this character's Blizzard tooltip. */
+  headgearHref?: string;
 }) {
   const equipped = new Map(c.equipment.map((item) => [item.slot, item]));
+  const comparable = [...equipped.values()].filter((item) => !unknownIds?.has(item.itemId));
+  const mageHead = c.level === 60 && classTokenOfName(c.class) === "MAGE" ? equipped.get("HEAD") : undefined;
+  const finder = mageHead ? headgearHref ?? (unknownIds?.has(mageHead.itemId) ? null : `/tools/item-compare?mode=mage-head&a=${mageHead.itemId}`) : null;
   // Each set worn, with its distinct pieces worn out of the pieces the files list, most pieces first.
   const worn = new Map<number, { total: number; pieces: Set<number> }>();
   for (const item of c.equipment) {
@@ -89,6 +94,21 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
     {fromFiles && fromFiles.size > 0 && <p data-file-levels className="text-meta text-muted">
       Blizzard&apos;s armory no longer sends item levels, so the levels underlined with dots are the game files&apos; levels for the same items.
     </p>}
+    {comparable.length > 0 && (
+      <form action="/tools/item-compare" method="get" className="flex flex-wrap items-end gap-2">
+        <label className="grid min-w-0 max-w-full gap-1 text-meta text-fg-2">
+          Equipped item
+          <select name="a" defaultValue="" required className="ctl min-w-0 max-w-full">
+            <option value="">Choose an item to compare</option>
+            {comparable.map((item) => <option key={item.slot} value={item.itemId}>{slotLabel(item.slot)} · {item.name}</option>)}
+          </select>
+        </label>
+        <button type="submit" className="btn">Compare equipped item</button>
+      </form>
+    )}
+    {finder && <Link href={finder} prefetch={false} className="btn">
+      Find Mage headgear
+    </Link>}
     {equipped.size ? <>
       <div data-paper-doll className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)_minmax(0,1fr)]">
         <ol aria-label="Left side" className="grid content-start gap-2">{LEFT.map((k) => slot(k, false))}</ol>

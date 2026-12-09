@@ -115,6 +115,7 @@ const SHOWS_ART = new Set([
   "web/src/app/classes/page.tsx", "web/src/app/classes/[class]/page.tsx", "web/src/app/classes/[class]/spells/page.tsx",
   // Lightweight armory equipment icons and race/class portrait fallback.
   "web/src/app/armory/profile.tsx", "web/src/app/armory/[region]/[slug]/page.tsx",
+  "web/src/app/armory/[region]/[slug]/headgear/page.tsx", // public Armory equipment plus independently visible alternatives
   // The player directory's 16 px class icons beside each name (one style rule per class).
   "web/src/app/players/page.tsx", "web/src/app/players/class-icons.tsx",
   // Two characters' equipment side by side, with the same icons and tooltips.
@@ -128,6 +129,7 @@ const SHOWS_ART = new Set([
   "web/src/app/page.tsx", "web/src/app/sign-in/page.tsx", "web/src/app/sign-up/page.tsx", "web/src/components/AuthShell.tsx", "web/src/app/map/map-screen.tsx", "web/src/app/tools/raid/RaidView.tsx", "web/src/app/tools/auctions/page.tsx", "web/src/app/tools/auctions/art.ts",
   "web/src/app/tools/professions/page.tsx", "web/src/app/tools/professions/[profession]/page.tsx", "web/src/app/tools/professions/[profession]/gathering/guide.tsx", "web/src/app/database/drops/page.tsx", "web/src/app/database/items/[id]/page.tsx", "web/src/app/database/items/category-page.tsx",
   "web/src/lib/tooltip.ts", // the embeddable hover card: one item per request
+  "web/src/app/tools/item-compare/page.tsx", // the item page's visibility rule gates both tooltip reads
   "web/src/app/database/vendors/[id]/page.tsx", "web/src/app/database/npcs/[id]/page.tsx", "web/src/app/database/quests/[id]/page.tsx", "web/src/app/changes/page.tsx", "web/src/app/changes/[post]/page.tsx", "web/src/app/lore/page.tsx", "web/src/lib/spell-mentions.ts", "web/src/app/wow-forever/page.tsx", "web/src/app/tools/talents/page.tsx",
   "kb/src/cli.ts", "web/scripts/upload-game-assets.mjs", "web/scripts/game-assets-upload.mjs",
   "web/src/app/database/zones/[zone]/page.tsx",

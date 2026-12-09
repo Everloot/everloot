@@ -319,5 +319,143 @@ GameTooltip.processing = false
 before = builds
 loud.scripts.OnEnter(loud)
 assert(builds <= before + 3, 'a rerun inside a rerun is refused: ' .. (builds - before))
+
+-- The one-time writ pilot: Golden Scale Gauntlets writ 264078 starts quest 94278, and Blizzard made writs one-time on
+-- 2026-12-08. Hovering that item adds one status line for this character, read live on every hover (never from the
+-- cached price block, never saved). Complete, active, nothing recorded and unknown are four different lines, and
+-- "nothing recorded" never claims the character is eligible: the pre-hotfix completion migration is unverified.
+local WRIT, QUEST = 264078, 94278
+bagItems['0:7'] = { id = WRIT, count = 1 }
+local pdata = data .. ';' .. WRIT .. ',50000,40000,45000,5,' .. today .. ',3'
+EverlootPricesDB = { realms = { ['forever|alliance'] = { data = pdata, sum = E.Adler32(pdata), dataAsOf = today .. 'T00:00:00Z' } } }
+E:ResetPrices()
+local function shape(t, seen)
+  if type(t) ~= 'table' then return tostring(t) end
+  local keys = {}
+  for k, v in pairs(t) do keys[#keys + 1] = tostring(k) .. '=' .. shape(v) end
+  table.sort(keys)
+  return '{' .. table.concat(keys, ',') .. '}'
+end
+local saved = shape(EverlootDB)
+questCalls = {}
+questFlag, questActive = false, false
+local function installQuestLog()
+  C_QuestLog = {
+    IsQuestFlaggedCompleted = function(id) table.insert(questCalls, 'done:' .. id); return questFlag end,
+    IsOnQuest = function(id) table.insert(questCalls, 'on:' .. id); return questActive end,
+  }
+end
+installQuestLog()
+EverlootDB.tooltip = 'full'
+GameTooltip.processing = false
+GameTooltip:Hide(); ms = ms + 2000
+local writ = slotOwner(0, 7)
+local function hoverAgain() ms = ms + 16; writ.scripts.OnEnter(writ) end
+local function onlyWritStatus(expected)
+  local n, lower = 0, text():lower()
+  for _, phrase in ipairs({ 'completed on this character', 'in your log', 'no completion recorded', 'completion unknown' }) do
+    if lower:find(phrase, 1, true) then n = n + 1 end
+  end
+  assert(n == 1 and lower:find(expected, 1, true) and select(2, lower:gsub('one%-time writ', '')) == 1,
+    'exactly one writ status, "' .. expected .. '": ' .. text())
+end
+
+-- Nothing recorded: said as that, beside the shared header and the price rows, with no eligibility claim.
+writ.scripts.OnEnter(writ)
+onlyWritStatus('no completion recorded')
+assert(text():find('Everloot', 1, true) and text():find('Min buyout', 1, true), 'the shared header and the price rows stay: ' .. text())
+assert(not text():lower():find('eligible', 1, true) and not text():lower():find('can accept', 1, true) and not text():lower():find('available', 1, true),
+  'no eligibility claim: ' .. text())
+drain()
+hoverAgain()
+local pricedAt = priceCalls
+
+-- The block is now cached; the next hovers are later frames of the same tooltip. The status still follows the quest,
+-- and the price lines are not read again, so no price invalidation is needed for it.
+questFlag = true
+hoverAgain()
+onlyWritStatus('completed on this character')
+assert(priceCalls == pricedAt and text():find('Min buyout', 1, true), 'the cached price block served the hover, the status was read live: ' .. priceCalls .. '/' .. pricedAt)
+questFlag, questActive = false, true
+hoverAgain()
+onlyWritStatus('in your log')
+assert(priceCalls == pricedAt, 'still the cached block: ' .. priceCalls)
+questActive = false
+hoverAgain()
+onlyWritStatus('no completion recorded')
+assert(priceCalls == pricedAt, 'and back to nothing recorded, still the cached block: ' .. priceCalls)
+
+-- An answer that is not an explicit boolean is unknown, never "nothing recorded": the API missing, absent from
+-- C_QuestLog, nil, erroring, or a value the client will not let an addon read.
+questFlag = nil
+hoverAgain()
+onlyWritStatus('completion unknown')
+questFlag = false
+C_QuestLog.IsQuestFlaggedCompleted = function() error('taint') end
+hoverAgain()
+onlyWritStatus('completion unknown')
+assert(text():find('Min buyout', 1, true), 'an erroring quest call leaves the price rows: ' .. text())
+installQuestLog()
+issecretvalue = function(v) return v == 'secret' end
+questFlag = 'secret'
+hoverAgain()
+onlyWritStatus('completion unknown')
+issecretvalue = nil
+questFlag = false
+C_QuestLog = {}
+hoverAgain()
+onlyWritStatus('completion unknown')
+C_QuestLog = nil
+hoverAgain()
+onlyWritStatus('completion unknown')
+-- An active quest is shown even while the completion flag is unknown.
+installQuestLog()
+questFlag, questActive = nil, true
+hoverAgain()
+onlyWritStatus('in your log')
+questFlag, questActive = false, false
+
+-- Only the mapped item is asked about, and only its own quest: another item never touches the quest log.
+questCalls = {}
+GameTooltip:Hide(); ms = ms + 2000
+local other = slotOwner(0, 3)
+other.scripts.OnEnter(other)
+assert(#questCalls == 0 and not text():find('writ', 1, true), 'another item asks nothing and says nothing about writs: ' .. text())
+writ.scripts.OnEnter(writ)
+assert(#questCalls > 0, 'the writ asks the quest log')
+for _, call in ipairs(questCalls) do assert(call:find(':' .. QUEST, 1, true) and call:sub(-#tostring(QUEST)) == tostring(QUEST), 'only quest ' .. QUEST .. ' is asked about: ' .. call) end
+
+-- The Compact detail keeps the line and the header; Details Off shows nothing and asks nothing.
+EverlootDB.tooltip = 'compact'
+questCalls = {}
+GameTooltip:Hide(); ms = ms + 2000
+writ.scripts.OnEnter(writ)
+onlyWritStatus('no completion recorded')
+assert(text():find('Everloot', 1, true) and text():find('Alt for full', 1, true), 'compact keeps the shared header and its Alt hint: ' .. text())
+-- The auction house's compact tooltip is the same path with the market open.
+local hadMarket, hadOpen = E.AuctionMarket, E.auctionHouseOpen
+E.AuctionMarket = { SourceCounts = function() return { npc = 0, vendor = 0, object = 0 } end }
+E.auctionHouseOpen = true
+EverlootDB.tooltip = 'full'
+GameTooltip:Hide(); ms = ms + 2000
+writ.scripts.OnEnter(writ)
+onlyWritStatus('no completion recorded')
+assert(text():find('Alt for full', 1, true), 'the auction house block is the compact one: ' .. text())
+questFlag = true
+hoverAgain()
+onlyWritStatus('completed on this character')
+E.AuctionMarket, E.auctionHouseOpen = hadMarket, hadOpen
+questFlag = false
+EverlootDB.tooltip = 'off'
+questCalls = {}
+GameTooltip:Hide(); ms = ms + 2000
+writ.scripts.OnEnter(writ)
+assert(#GameTooltip.lines == 0 and #questCalls == 0, 'Details Off adds nothing and asks nothing: ' .. text() .. '/' .. #questCalls)
+EverlootDB.tooltip = 'full'
+GameTooltip:Hide(); ms = ms + 2000
+
+-- Nothing about the writ is saved, and it queued no work.
+assert(shape(EverlootDB) == saved, 'no new saved field: ' .. shape(EverlootDB))
+assert(#timers == 0, 'no timer or request was started')
 """)
-print("tooltip stack contract PASS: a vendor line in every item tooltip under its switch; Shift over a stack turns every per-unit price into the stack's total with the header saying for N, rebuilt once by the recorded setter on the next frame, throttled, cached for the game's rapid rebuilds, the vendor said unknown when it is, the count tied to the drawn item without a link, and counted in /everloot status")
+print("tooltip stack contract PASS: a one-time writ status read live on hover for the mapped item only; a vendor line in every item tooltip under its switch; Shift over a stack turns every per-unit price into the stack's total with the header saying for N, rebuilt once by the recorded setter on the next frame, throttled, cached for the game's rapid rebuilds, the vendor said unknown when it is, the count tied to the drawn item without a link, and counted in /everloot status")

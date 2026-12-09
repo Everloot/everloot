@@ -12,7 +12,7 @@ import { CLIENT_FACTIONS } from "@/data/game-data/client-factions";
 import { loadWorldFacts } from "@/lib/rollup-compute";
 import { pinLink } from "@/lib/world-map";
 import { trailFor } from "@/lib/breadcrumbs";
-import { agreementLabel, reportedLabel, Badge, DataTable, Tabs } from "@/components/ui";
+import { agreementLabel, reportedLabel, Badge, CopyButton, DataTable, SectionHeading, Tabs } from "@/components/ui";
 import { EMPTY, EmptyTab, EntityPage, known, LINK, MAP_LINK_HEADER, ShowOnMap, Unreachable } from "../../entity";
 import EntityMap from "../../EntityMap";
 import { entityMapZones, type MapMark } from "../../entity-map";
@@ -128,6 +128,15 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
     ...(page.turnInNpcId !== null ? [{ role: "End", npcId: page.turnInNpcId, map: where(page.turnInNpcId) }] : []),
   ];
   const npcLink = (id: number) => <EntityLink kind="npc" id={id} name={npcs.get(id)} />;
+  const waypoints = new Map<string, string>();
+  for (const { role, npcId, map } of people) {
+    const zone = map && zoneByMapId(map.mapId);
+    if (!map || !zone) continue;
+    const name = (npcs.get(npcId) || `NPC ${npcId}`).replace(/\s+/g, " ").trim();
+    const command = `/way ${zone.name} ${map.x} ${map.y} ${name}`;
+    const label = role.toLowerCase();
+    waypoints.set(command, waypoints.has(command) ? `${waypoints.get(command)} and ${label}` : label);
+  }
   const catalog = await loadCatalog();
   const chains = catalog?.chains.filter((c) => c.questIds.includes(page.questId)) ?? [];
   const chain = chains[0];
@@ -231,7 +240,19 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
       </section>}
       summary={summary}
       map={mapZones.length > 0 && <EntityMap name={title} zones={mapZones} />}
-      main={<>{chain && (
+      main={<>{waypoints.size > 0 && (
+        <section aria-labelledby="quest-waypoints" className="mb-6">
+          <SectionHeading id="quest-waypoints">TomTom waypoints</SectionHeading>
+          <ul className="mt-2 space-y-2">
+            {[...waypoints].map(([command, role]) => (
+              <li key={command} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <code className="text-meta text-fg [overflow-wrap:anywhere]">{command}</code>
+                <CopyButton text={command} label={`Copy ${role} waypoint`} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}{chain && (
         <QuestChainFlow questIds={chain.questIds} current={page.questId} name={chain.name} href={chainHref(chain.questLineId, chain.name)} nameOf={questName} truncated={chain.truncated} />
       )}<Tabs
         label={`${title}: relations`}
