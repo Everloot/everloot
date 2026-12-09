@@ -3,7 +3,8 @@ import { loadEdges } from "@/lib/edges";
 import { loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { loadSpellTalents } from "@/lib/talents/spell-talents";
-import { loadWikiEntityNames, shownEntityName } from "@/lib/wiki-entity-names";
+import { loadWikiEntityNames } from "@/lib/wiki-entity-names";
+import { shownSpellName } from "@/lib/shown-spell-names";
 
 // The page and its social card (opengraph-image.tsx beside it) read the spell the same way, so both give one 404.
 
@@ -24,7 +25,7 @@ export async function loadSpell(spellId: number) {
   // or reagent_for -> spell), and what teaches it on the spell (spell -> in_skill_line -> skill).
   const all = [...edgesFrom(both, "spell", spellId), ...edgesTo(both, "spell", spellId)];
   const wiki = await loadWikiEntityNames("spell");
-  const shownName = shownEntityName(spellId, spellNames?.names.get(spellId) || assets?.spellTips.get(spellId)?.name, wiki);
+  const shownName = shownSpellName(spellId, spellNames, assets, wiki);
   const name = shownName.name;
   const talents = talentIndex.get(spellId) ?? [];
   // A talent's text and icon sit in the manifest under its trait definition (the calculator's); a spell tooltip wins.

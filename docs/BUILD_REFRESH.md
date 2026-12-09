@@ -21,7 +21,8 @@ changes these files and nothing else; the `publish` job refuses any other path:
 - `web/src/data/game-data/raid-<version>.json` (the old build's raid file is removed) and the import line in
   `web/src/data/game-data/raid.ts`
 - `addon/modules/raid_data.lua`
-- `web/src/data/game-data/map.json`, `client-layer.json`, `races.json`, `spell-values.json`, `client-digests.json`
+- `web/src/data/game-data/map.json`, `client-layer.json`, `races.json`, `spell-values.json`, `client-digests.json`,
+  `item-digests.json`, `spell-digests.json`
 - `web/src/data/game-data/client-achievements.json`, `client-encounters.json`, `client-mounts.json`,
   `client-class-gear.json`, `client-class-spells.json`, `client-recipes.json`, `client-bags.json`, `client-factions.json`,
   `client-titles.json`, `client-quest-lines.json`, `client-item-sets.json`

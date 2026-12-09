@@ -155,6 +155,9 @@ const SHOWS_ART = new Set([
   // The spell page: the spell's icon and its text come from the same manifest as the item's (read in load-spell.ts,
   // which the page's text-only social card shares for the name and the 404).
   "web/src/app/database/spells/[id]/page.tsx", "web/src/app/database/spells/[id]/load-spell.ts",
+  // The spell page's name rule (files, tooltip, then wiki), which the /changes build card shares to name changed spells.
+  // Names only, no art.
+  "web/src/lib/shown-spell-names.ts",
   // The item set page's social card reads the set names under the page's rule. Text only, no art.
   "web/src/app/database/item-sets/[id]/opengraph-image.tsx",
   // The mount, companion pet and currency pages: their icon, by id, from the same manifest.

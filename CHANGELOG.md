@@ -24,6 +24,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: compare two items and open a level-60 Mage's equipped headgear beside an eligible alternative from the Armory. Item sources, recipe shopping lists and realm-specific auction prices are available when recorded.
 - Site: compare alternative material bundles and estimate the cost of filling a crate or completing a writ after its reward.
 - Site: open a Forever build in Changes to see its published talent spell values by class.
+- Site: Forever build cards on the Changes page will list the spells a new build changed, starting with the next build after 1.60.1.71309, and each spell's page says which parts changed, such as its cooldown, cost or range.
 - Addon: hover the Golden Scale Gauntlets writ to see its quest status for the current character.
 - Addon and Desktop App: `/ask Am I ready for Onyxia?` checks the asking character's Drakefire Amulet and tracked attunement step. The answer uses the local observation and links to the matching checklist.
 - Desktop App: choose a character in Chat to check Onyxia entry and durability, find quest turn-ins and objective counts, open a comparison for equipped gear, or check crafting shortfalls. These answers use dated saves on your computer and stay out of model requests.
