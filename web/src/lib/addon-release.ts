@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.42 awaits an in-game check of its exact archive.
+// Release 0.3.43 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.42",
-  text: "This release fixes two things found in game on 0.3.41. The Shopping list results no longer read none for items that are listed: the search waits for the auction house's whole reply before deciding, asking the house for the next page as its own Buy list does, and a click on a result opens the item's own buy page with its listings and Buy button. The flight bar reads Forever's Frequent Flier perk at takeoff, so a character with the perk sees its own faster time and no longer teaches the realm's other characters a short one, and past its estimate the bar says how long over it is instead of 0:00 left.",
+  version: "0.3.43",
+  text: "This release fixes the Shopping list handoff found in game on 0.3.42: a click on a result now opens the item's own buy page with its listings even when the auction house already shows an item's page (Blizzard's page asks for listings only as it comes into view, so the second result opened in a row came up empty), and puts the item's name in the Buy search box so Back finds it. The 0.3.42 fixes stay: results wait for the house's whole reply before a row reads none, and the flight bar reads Forever's Frequent Flier perk at takeoff.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;

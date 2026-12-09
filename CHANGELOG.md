@@ -422,7 +422,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
-- Addon: a click on a Shopping list result while the auction house already shows an item's page asks the house for that item's listings, as the page's own refresh button does (Blizzard's page asks only as it comes into view, so the second item opened in a row came up empty), and puts the item's name in the Buy search box so the box says what the page shows and Back finds the item.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.
 - Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.
@@ -916,6 +915,14 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [0.3.43] - 2026-12-09
+
+Release channel: Alpha
+
+- **Shopping list results**: a click on a result opens the item's own buy page with its listings even when the auction house already shows an item's page. Blizzard's page asks the house for listings only as it comes into view, so the second result opened in a row came up empty with the search box blank; the click now asks for them as the page's own refresh button does and puts the item's name in the Buy search box, so the box says what the page shows and Back finds the item.
+
+Built for WoW: Forever 1.60.1. Not yet checked in the live client on this exact archive.
 
 ## [0.3.42] - 2026-12-09
 
