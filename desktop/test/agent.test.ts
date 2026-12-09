@@ -75,6 +75,7 @@ test("with no provider the player never sees answer_sources' note to AI clients,
   const r = await answer({ mcp: { url: "u", token: null }, entries: [], history: [], question: "Where is Hogger?", session: fakeSession([], HOGGER) });
   expect(r.text).not.toMatch(TOOL_TEXT);
   expect(r.text.split("\n")[0]).toBe(NO_RECORDED_ANSWER);
+  expect(r.sources).toContain("https://everloot.app/lore/118664-hogger");
   expect(r.text).toContain("Hogger, chieftain of the Riverpaw pack");
   // Only the notices meant for people stay on the first line: the some-words line and a respelling.
   const piece = HOGGER.split("\n").slice(2, 5).join("\n");

@@ -13,10 +13,10 @@ function segment(id: string, name: string): string {
 export function catalogPath(kind: string, extId: string, name: string, sourceKind?: string): string | null {
   if (sourceKind === "observed" || sourceKind === "game-files") {
     switch (kind) {
-      case "item": return `/database/items/${segment(extId, name)}`;
-      case "npc": return `/database/npcs/${segment(extId, name)}`;
-      case "object": return `/database/objects/${segment(extId, name)}`;
-      case "quest": return `/database/quests/${segment(extId, name)}`;
+      case "item": return `/database/items/${extId}`;
+      case "npc": return `/database/npcs/${extId}`;
+      case "object": return `/database/objects/${extId}`;
+      case "quest": return `/database/quests/${extId}`;
       case "zone": return `/database/zones/${segment(extId, name)}`;
     }
   }

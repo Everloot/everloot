@@ -11,7 +11,8 @@ import { edgeClientIp } from "@/lib/platform";
  * type-ahead and the /search page. `lookup=1` (the /search page only) also asks Blizzard for a full name nobody
  * stored, when EVERLOOT_ARMORY_LOOKUP=1 and the request is a browser's own fetch (armory-lookup.ts). Apart from
  * /search/suggest on purpose: that answer is kept by browsers and the CDN for minutes, and the hide forms promise a hidden name leaves search as soon as it is sent. This one is
- * never stored outside the server, whose caches a hide clears. Never indexed.
+ * never stored outside the server, whose caches a hide clears. Never indexed. `portraits=1` includes the public
+ * Blizzard avatar and its read time for matching Armory characters.
  */
 export const dynamic = "force-dynamic";
 
@@ -56,5 +57,5 @@ export async function GET(req: Request) {
   const lookup = url.searchParams.get("lookup") === "1" && armoryLookupOn() && browserLookup(req)
     ? (text: string) => findCharacter(text, () => lookupAdmitted(req))
     : undefined;
-  return Response.json({ q, ...(await peopleSearch(q, undefined, lookup)) }, { headers: HEADERS });
+  return Response.json({ q, ...(await peopleSearch(q, undefined, lookup, url.searchParams.get("portraits") === "1")) }, { headers: HEADERS });
 }

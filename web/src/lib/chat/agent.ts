@@ -1,7 +1,10 @@
 import { MY_BUILDS, MY_BUILDS_LINE, SLUG_PATTERN } from "../saved-builds";
+import { evidenceLines as selectEvidence, pagesIn, sourcesIn } from "./evidence";
 import { resolveItem } from "./items";
-import { answerMarketQuestion } from "./market-question";
+import { answerMarketQuestion, marketChatEvidence } from "./market-question";
 import type { ChatProviderPreset } from "./providers";
+
+export { NO_RECORDED_ANSWER, pagesIn, sourcesIn } from "./evidence";
 
 /**
  * The /chat page's agent, run in the player's browser. The model is the player's own (their key,
@@ -59,26 +62,6 @@ export const SYSTEM = [
 
 const MAX_RESULT = 20_000;
 const MAX_ROUNDS = 8;
-
-/** Every distinct "Source: ..." line in tool output, in order. */
-export function sourcesIn(text: string): string[] {
-  const out: string[] = [];
-  for (const line of text.split("\n")) {
-    const m = /^Source:\s*(.+)$/.exec(line.trim());
-    if (m && !out.includes(m[1].trim())) out.push(m[1].trim());
-  }
-  return out;
-}
-
-/** Every distinct everloot.app page a tool pointed to with a "More: <url>" line, in order. */
-export function pagesIn(text: string): string[] {
-  const out: string[] = [];
-  for (const line of text.split("\n")) {
-    const m = /^More:\s*(https:\/\/(?:www\.)?everloot\.app\/\S*)$/.exec(line.trim());
-    if (m && !out.includes(m[1])) out.push(m[1]);
-  }
-  return out;
-}
 
 /** A source line's link and a short label for it, without the licence and retrieval note; null when it has no link. */
 export function sourceLink(source: string): { href: string; label: string } | null {
@@ -167,17 +150,6 @@ export function asksForRanking(question: string): boolean {
 export const RANKING_NOTE =
   "Everloot lists facts, not rankings: here is what its data has to compare. Add a model key on Account, Chat keys and a model weighs it for you.";
 
-/** What a visitor reads in place of answer_sources' note to AI clients that it has nothing answering the question. */
-export const NO_RECORDED_ANSWER = "Everloot's data has no recorded answer to that yet. Related pages:";
-
-/**
- * The notices answer_sources opens with that are meant for a visitor (kb/src/answer-sources.ts): no page held every
- * word, or the words were read another way. Any other first line is a note to AI clients and is not shown.
- */
-const VISITOR_NOTICE = /^(?:No page has every word|Read ".+" as ")/;
-/** answer_sources' note to AI clients that nothing it found answers the question, naming the tools to try instead. */
-const UNAVAILABLE_NOTE = /^answer_sources has no permitted evidence\b/;
-
 /**
  * A piece's bracketed source tag (kb/src/answer-sources.ts KIND_LABEL, written for a model) as a bold label a visitor
  * reads: "[game files, found in game files and unconfirmed]" is "Game files, unconfirmed:".
@@ -201,10 +173,7 @@ function readableTag(line: string): string {
  * and so is a first line naming tools: when nothing answers the question, the visitor reads NO_RECORDED_ANSWER instead.
  */
 export function evidenceLines(text: string): string {
-  const lines = text.split("\n");
-  const kept = lines.filter((l, i) => /^(?:- |\s+\S)/.test(l) || (i === 0 && VISITOR_NOTICE.test(l))).map(readableTag);
-  if (UNAVAILABLE_NOTE.test(lines[0] ?? "") && kept.length) kept.unshift(NO_RECORDED_ANSWER);
-  return kept.join("\n").trim();
+  return selectEvidence(text, readableTag);
 }
 
 /**
@@ -240,13 +209,7 @@ export async function marketReply(question: string, options: { signal?: AbortSig
     resolveItem: (name, signal) => resolveItem(name, signal, send),
     lookup: (realm, itemId, signal) => marketValue(realm, itemId, signal, send),
   }, { signal: options.signal });
-  if (!reply) return null;
-  const looked = reply.kind !== "clarify" && reply.itemId !== null;
-  return {
-    text: reply.text, model: null, sources: [],
-    pages: looked && reply.source ? [reply.source] : [],
-    steps: looked ? [{ tool: "market_value", input: JSON.stringify({ realm: reply.realm, itemId: reply.itemId }), chars: reply.text.length }] : [],
-  };
+  return reply ? { text: reply.text, model: null, sources: [], ...marketChatEvidence(reply) } : null;
 }
 
 /** The data lines of a server-sent event stream, parsed as JSON; comments, keep-alives and [DONE] are skipped. */

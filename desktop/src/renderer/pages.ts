@@ -10,6 +10,7 @@ import { LOCAL_ONLY_CATEGORIES } from "../shared/ledger";
 import { realmLabel } from "../shared/realm-label";
 import { websiteUrl } from "../shared/website";
 import { emptyCause, emptyState, ghostProfile, jobOfLine, ownedLockouts, threadLines, workingStrip } from "./parts";
+import { isEverlootPage } from "../../../web/src/lib/chat/evidence";
 
 /** What the pages fetched from the main side, by page; a field is missing until its page has loaded. */
 export type PageData = { reports?: ReportInfo; upload?: FileSummary[]; backups?: BackupInfo[]; market?: MarketInfo; ask?: AskInfo; addon?: AddonInfo; changes?: ChangeItem[]; changesError?: string; characters?: CharactersInfo; chat?: ChatInfo; usage?: DataUsage };
@@ -153,6 +154,17 @@ const STATE_LABEL: Record<CompanionState, string> = { setup: "Setup", paused: "P
 
 /** The whole app's state as a pill kind, for the Overview's status line. */
 const STATE_PILL: Record<CompanionState, string> = { setup: "off", paused: "paused", error: "failed", running: "working", off: "off", idle: "waiting" };
+const JOB_LABEL: Record<JobStatus["state"], string> = { off: "Off", idle: "Waiting", running: "Running", ok: "OK", error: "Failed" };
+
+function jobReceipt(job: JobStatus, label: string): string {
+  const successAt = job.lastSuccessAt ?? (job.state === "ok" ? job.at : null);
+  const success = successAt ? `Last successful ${label} ${esc(when(successAt))}` : `No successful ${label} yet`;
+  return job.state === "error" && job.at ? `${success} · Failed ${esc(when(job.at))}` : success;
+}
+
+function latestCharacterSync(links: NonNullable<AppState["links"]>) {
+  return links.filter((l) => l.syncedAt).sort((a, b) => (b.syncedAt ?? "").localeCompare(a.syncedAt ?? ""))[0];
+}
 
 export function overview(s: AppState, v: View): string {
   const { data } = v;
@@ -174,6 +186,14 @@ export function overview(s: AppState, v: View): string {
   // One cell per job in the status strip: a label, the state in a word, and one line of detail under it.
   const cell = (ico: string, name: string, dotHtml: string, state: string, sub: string) => `<div class="stat"><div class="k">${icon(ico, "ico ico-k")}${name}</div><div class="v">${dotHtml}<span>${state}</span></div><div class="s">${sub}</div></div>`;
   const last = (j: JobStatus) => (j.at ? `last run ${ago(j.at)}` : "not run yet");
+  const links = s.account.signedIn ? s.links ?? [] : [];
+  const syncError = links.find((l) => l.syncError)?.syncError;
+  const lastSync = latestCharacterSync(links);
+  const syncReceipt = [
+    lastSync ? `Last character sync ${esc(when(lastSync.syncedAt))}` : s.account.signedIn ? "No character sync yet" : "Sign in to sync",
+    syncError ? `<span class="error">${esc(syncError)}</span>` : "",
+    s.account.signedIn ? '<button type="button" class="link" data-page="characters">View linked characters</button>' : "",
+  ].filter(Boolean).join("<br>");
   const kind = STATE_PILL[status.state];
   const ring = kind === "working" ? '<i class="pill-ring" aria-hidden="true"></i>' : "";
   const thread = threadLines(e.log, 12, { upload: icon("upload"), prices: icon("market"), ask: icon("ask"), app: icon("app") });
@@ -190,8 +210,9 @@ export function overview(s: AppState, v: View): string {
       ${failed ? `<div class="status-failed">${failed}</div>` : ""}
     </section>
     <div class="stats">
-      ${cell("upload", "Upload", dot(up), up.state === "ok" ? "OK" : up.state === "error" ? "Failed" : up.state === "off" ? "Off" : up.state === "running" ? "Running" : "Waiting", `${last(up)}${askWhy("upload", s)}`)}
-      ${cell("market", "Market prices", dot(pr), data.market ? `${new Set(data.market.last.map((r) => r.realm.toLowerCase())).size} realm(s)` : pr.state === "off" ? "Off" : pr.state === "running" ? "Running" : "Waiting", `${data.market?.scans[0] ? `your last scan ${ago(data.market.scans[0].at)}` : last(pr)}${suggestionLine(data.market)}${askWhy("prices", s)}`)}
+      ${cell("upload", "Upload", dot(up), JOB_LABEL[up.state], `${jobReceipt(up, "upload")}${askWhy("upload", s)}`)}
+      ${cell("market", "Market prices", dot(pr), pr.state === "ok" && data.market ? `${new Set(data.market.last.map((r) => r.realm.toLowerCase())).size} realm(s)` : JOB_LABEL[pr.state], `${jobReceipt(pr, "refresh")}${data.market?.scans[0] ? `<br>Your last scan ${ago(data.market.scans[0].at)}` : ""}${suggestionLine(data.market)}${askWhy("prices", s)}`)}
+      ${cell("characters", "Character sync", "", syncError ? "Needs attention" : lastSync ? "Synced" : s.account.signedIn ? "Waiting" : "Signed out", syncReceipt)}
       ${cell("ask", "/ask", dot(ask), ask.state === "off" ? "Off" : ask.state === "error" ? "Failed" : ask.state === "running" ? "Running" : "On", `${ask.at ? last(ask) : s.settings.ask.enabled ? "waiting" : 'answers <code>/ask</code> in game · <button type="button" class="link" data-page="ask">turn on in Ask</button>'}${askWhy("ask", s)}`)}
       ${cell("addon", "Addon", "", addonLine, `${addon?.slots.prices ? "prices file in game" : "no prices file yet"}${addon && (!addon.installed || addon.newer) ? ` · <button type="button" class="link" data-page="addon">${addon.installed ? "update" : "install"}</button>` : ""}`)}
     </div>
@@ -216,8 +237,13 @@ export function chat(v: View): string {
     const nudge = !m.model && m.text === NO_SOURCED_ANSWER && !c?.providers.length && c?.mode === "plain search"
       ? `<br>Search alone only matches names in Everloot's data. A model reads the question, fixes the spelling and looks it up for you. <button type="button" class="link" data-addmodel>Assistant setup</button> is optional.`
       : "";
+    const sources = m.role === "assistant" ? m.sources.map((source) => {
+      if (!isEverlootPage(source)) return esc(source);
+      const page = source.replace("https://www.everloot.app/", "https://everloot.app/");
+      return ext(page, /^https:\/\/everloot\.app\/tools\/auctions(?:[/?]|$)/.test(page) ? "Auction House" : "Everloot page");
+    }).join(" · ") : "";
     const meta = m.role === "assistant"
-      ? `<div class="meta"><button type="button" class="link copy" data-copy="${i}">${esc(copyLabel(i, copied))}</button>${m.model ? `<b>${esc(m.model)}</b>` : m.stopped ? "" : "<b>search only</b>"}${m.stopped ? `${m.model ? " · " : ""}Stopped` : ""}${m.steps.length ? ` · ${m.steps.length} tool call(s): ${esc(m.steps.map((st) => st.tool).join(", "))}` : ""}${m.sources.length ? `<br>Sources: ${m.sources.map((x) => esc(x)).join(" · ")}` : m.model && !m.stopped && m.text !== NO_SOURCED_ANSWER ? "<br>No source in Everloot's data; the model's own knowledge" : ""}${nudge}</div>`
+      ? `<div class="meta"><button type="button" class="link copy" data-copy="${i}">${esc(copyLabel(i, copied))}</button>${m.model ? `<b>${esc(m.model)}</b>` : m.stopped ? "" : "<b>search only</b>"}${m.stopped ? `${m.model ? " · " : ""}Stopped` : ""}${m.steps.length ? ` · ${m.steps.length} tool call(s): ${esc(m.steps.map((st) => st.tool).join(", "))}` : ""}${m.sources.length ? `<br>Sources: ${sources}` : m.model && !m.stopped && m.text !== NO_SOURCED_ANSWER ? "<br>No source in Everloot's data; the model's own knowledge" : ""}${nudge}</div>`
       : `<div class="meta">${clock(m.at)}</div>`;
     return `<div class="msg msg-${m.role}">${esc(m.text)}${meta}</div>`;
   }).join("");
@@ -415,7 +441,7 @@ function linkedCharacters(s: AppState): string {
   const all = s.links ?? [];
   const linked = [...new Set(all.flatMap((l) => l.linked))];
   const frozen = [...new Set(all.flatMap((l) => l.frozen))];
-  const last = all.filter((l) => l.syncedAt).sort((a, b) => (b.syncedAt ?? "").localeCompare(a.syncedAt ?? ""))[0];
+  const last = latestCharacterSync(all);
   const errors = all.flatMap((l) => [l.linkError, l.syncError].filter((e): e is string => !!e).map((e) => (all.length > 1 ? `${account(l.file)}: ${e}` : e)));
   const names = linked.length
     ? `<ul class="plain">${linked.map((n) => `<li><b>${esc(n)}</b></li>`).join("")}</ul>`
@@ -476,6 +502,10 @@ export function characters(v: View): string {
     <section class="panel" id="keyed" tabindex="-1"><h2>Progress · keyed</h2>
       ${prog ? `<div class="tablewrap"><table><thead><tr><th>Key</th><th>Class</th><th class="num">Titles</th><th class="num">Missing</th><th>Raid lockouts</th><th>On everloot.app</th></tr></thead><tbody>${prog}</tbody></table></div>
         <p class="muted small">Raid lockouts stay out of public uploads. Private sync keeps them only for your opted-in linked characters. Asking Chat about one character can share their lockouts with your selected model provider.</p>` : `<p class="muted">${c ? "Nothing yet. The completion tracker is on in a new install. Use <code>/everloot completion on</code> in game if it is off." : "Loading…"}</p>`}
+    </section>
+    <section class="panel"><h2>Profession cooldowns on iPhone</h2>
+      <p class="fg2">Export the timers from your local addon saves. Open the report in Everloot on your iPhone.</p>
+      <button type="button" id="exportCooldownReport">Export cooldown report</button>
     </section>
     ${state ? linkedCharacters(state) : ""}
   </div>

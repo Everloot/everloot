@@ -180,9 +180,10 @@ export function createEngine(deps: EngineDeps, options: EngineOptions = {}): Eng
       if (again.delete(job)) void run(job, renew.delete(job));
       return;
     }
+    const finishedAt = now();
     set(job, failures.length
-      ? { state: "error", message: failures[failures.length - 1], at: now() }
-      : { state: "ok", message: lines[lines.length - 1] ?? "", at: now() });
+      ? { state: "error", message: failures[failures.length - 1], at: finishedAt }
+      : { state: "ok", message: lines[lines.length - 1] ?? "", at: finishedAt, lastSuccessAt: finishedAt });
     // Usually the network or the site; try again a few times instead of waiting for the next logout.
     // Prices have their own hourly timer. A run after stop() belongs to an old session: no retry.
     if (failures.length === 0) retries.delete(job);
@@ -246,9 +247,14 @@ export function createEngine(deps: EngineDeps, options: EngineOptions = {}): Eng
   }
 
   function start(s: Settings): void {
+    const lastJobs = settings?.gameFolder === s.gameFolder && settings?.endpoint === s.endpoint ? { ...state.jobs } : null;
     stop();
     settings = s;
-    for (const job of JOBS) state.jobs[job] = enabled(s, job) ? { state: "idle", message: "", at: null } : off();
+    for (const job of JOBS) {
+      state.jobs[job] = enabled(s, job) ? { state: "idle", message: "", at: null } : off();
+      const lastSuccessAt = lastJobs?.[job].lastSuccessAt;
+      if (lastSuccessAt) set(job, { lastSuccessAt });
+    }
     if (!s.consentedAt) { log("info", "Waiting for setup to finish"); emit(); return; }
     if (!s.gameFolder) { log("info", "No game folder set"); emit(); return; }
     state.files = deps.findFiles(s.gameFolder);

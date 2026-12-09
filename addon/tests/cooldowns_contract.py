@@ -49,6 +49,7 @@ end
 local tracker = E.Cooldowns.tracker
 function tracker.panel:SetHeight(height) self.height = height end
 sample('PLAYER_ENTERING_WORLD')
+assert(EverlootDB.professionCooldowns[E.CharacterKey()][17187].reportedAt == GetServerTime(), 'the saved timer records when it was read')
 assert(#E.Cooldowns.Rows() == 3, 'each learned transmute has a separate row')
 assert(entry('Transmute: Arcanite').remaining == 590)
 assert(entry('Transmute: Fire to Earth').remaining == 890)

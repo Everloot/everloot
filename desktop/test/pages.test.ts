@@ -176,6 +176,29 @@ describe("overview", () => {
     expect(html).toContain(">ask why</button>");
   });
 
+  test("keeps each last successful run visible and links to private sync details", () => {
+    const successAt = "2026-10-20T11:00:00Z";
+    const failedAt = "2026-10-20T11:15:00Z";
+    const s = withEngine({
+      jobs: {
+        upload: { state: "error", message: "upload offline", at: failedAt, lastSuccessAt: successAt },
+        prices: { state: "error", message: "price feed offline", at: failedAt, lastSuccessAt: successAt },
+        ask: idle,
+      },
+    }, appState({
+      account: { signedIn: true, hint: null },
+      links: [{ file: FILE, linked: ["Thrallina"], frozen: [], linkedAt: null, linkError: null, syncedAt: successAt, synced: ["Thrallina"], categories: ["raids"], syncError: "character sync offline" }],
+    }));
+    const html = overview(s, view({ state: s, data: { market: MARKET } }));
+    expect(html).toContain(`Last successful upload ${successAt}`);
+    expect(html).toContain(`Last successful refresh ${successAt}`);
+    expect(html).toContain(`Last character sync ${successAt}`);
+    expect(html).toContain("character sync offline");
+    expect(html).toContain('data-page="characters"');
+    expect(disabled(html, 'data-run="upload"')).toBe(false);
+    expect(disabled(html, 'data-run="prices"')).toBe(false);
+  });
+
   test("Upload now is the primary control, off while paused", () => {
     const s = appState();
     expect(tag(overview(s, view({ state: s })), 'data-run="upload"')).toContain("btn-primary");
@@ -222,6 +245,21 @@ describe("chat", () => {
     const html = chat(view({ data: { chat: chatInfo({ messages: MESSAGES }) }, copied: { index: 1, label: "Copied" } }));
     expect(html).not.toContain("chat-empty");
     expect(html).toMatchSnapshot();
+  });
+
+  test("a market answer opens its auction page and keeps other source labels as text", () => {
+    const source = "https://everloot.app/tools/auctions?realm=Forever&item=2589";
+    const message = { ...MESSAGES[1], sources: [source, "Everloot uploads (CC BY-SA 4.0)", "https://example.org/tools/auctions"] };
+    const html = chat(view({ data: { chat: chatInfo({ messages: [message] }) } }));
+    expect(html).toContain('data-open="https://everloot.app/tools/auctions?realm=Forever&amp;item=2589">Auction House</button>');
+    expect(html).toContain("Everloot uploads (CC BY-SA 4.0)");
+    expect(html).not.toContain('data-open="https://example.org/tools/auctions"');
+  });
+
+  test("a database answer opens the Everloot record from its source", () => {
+    const message = { ...MESSAGES[1], sources: ["https://everloot.app/database/items/18563"] };
+    const html = chat(view({ data: { chat: chatInfo({ messages: [message] }) } }));
+    expect(html).toContain('data-open="https://everloot.app/database/items/18563">Everloot page</button>');
   });
 
   // A saved provider: the model menu keeps the saved pick selected and lists the models fetched from the provider.

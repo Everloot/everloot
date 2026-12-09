@@ -9,7 +9,7 @@ import type { CharacterRow, ItemTipLines } from "@kb/armory/parse";
 /**
  * Where the armory rows live: Supabase in production (the functions of 20261109120000_armory.sql, called with the
  * service key through authQuery), and maps in memory in development, which follow the same rules and forget
- * everything on restart. The pages are the only readers: nothing here feeds an API answer, an export or the MCP tools.
+ * everything on restart. Pages and dedicated Armory reads keep this data separate from the addon corpus and its exports.
  * Writes: a hide, a character put in the crawler's queue, and the on-demand lookup's hit and misses (armory-lookup.ts). Every answer is checked against the shape the
  * contract gives; one that does not match is an error, as storage out of reach is, never a page of "undefined".
  */

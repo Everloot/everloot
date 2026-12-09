@@ -1,7 +1,7 @@
 import { reportAt } from "./reports";
 import type { ReportQuery } from "../shared/reports";
 import { BrowserWindow, Notification, app, clipboard, dialog, ipcMain, net, powerMonitor, screen, session, shell } from "electron";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { loadProviders } from "../../../companion/src/providers/config";
@@ -23,6 +23,7 @@ import { DATA_NOTICE_BYTES, dataUsage, deleteLocalData } from "./data-folder";
 import { localTools } from "./local-tools";
 import { accountOf, createEngine } from "./engine";
 import { connectInBrowser } from "./connect";
+import { cooldownReport, writeCooldownReport } from "./cooldown-report";
 import { allowedExternal } from "./external";
 import { candidateRoots, detectGameFolders, foreverSuggestion, realFs, resolvePickedFolder } from "./game-folder";
 import { newestScans, staleScans, summarizeFiles } from "./inspect";
@@ -642,6 +643,30 @@ if (!app.requestSingleInstanceLock()) {
     const files = engine.snapshot().files;
     await readyFacts(files);
     return charactersFromFiles(files);
+  });
+
+  handle("exportCooldownReport", async () => {
+    const files = engine.snapshot().files;
+    await readyFacts(files);
+    const report = cooldownReport(files.flatMap((file) => {
+      try {
+        const before = statSync(file);
+        const characters = saveFacts(file).cooldowns;
+        const after = statSync(file);
+        return before.mtimeMs === after.mtimeMs && before.size === after.size
+          ? [{ savedAt: Math.floor(after.mtimeMs / 1_000), characters }] : [];
+      } catch { return []; }
+    }), Math.floor(Date.now() / 1_000));
+    if (!report.characters.length) throw new Error("No cooldowns to export. Open a profession in game, then log out or reload to save its report.");
+    const options = {
+      title: "Export cooldown report for iPhone",
+      defaultPath: "everloot-cooldowns.json",
+      filters: [{ name: "Cooldown report", extensions: ["json"] }],
+    };
+    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return false;
+    writeCooldownReport(result.filePath, report);
+    return true;
   });
 
   handle("chatInfo", () => chat.info());

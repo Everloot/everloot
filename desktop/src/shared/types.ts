@@ -34,7 +34,13 @@ export interface Settings {
 }
 
 export type JobState = "off" | "idle" | "running" | "ok" | "error";
-export interface JobStatus { state: JobState; message: string; at: string | null }
+export interface JobStatus {
+  state: JobState;
+  message: string;
+  at: string | null;
+  /** Last completed success for this game folder and site in the current app session. */
+  lastSuccessAt?: string;
+}
 export interface LogLine { at: string; level: "info" | "error"; text: string }
 
 export interface EngineState {
@@ -414,6 +420,7 @@ export interface EverlootApi {
   setupInstallAddon(folder: string): Promise<{ version: string; files: number }>;
   changes(): Promise<ChangeItem[]>;
   charactersInfo(): Promise<CharactersInfo>;
+  exportCooldownReport(): Promise<boolean>;
   reportsInfo(query: import("./reports").ReportQuery): Promise<import("./reports").ReportInfo>;
   importCombatLog(playerGuid?: string, source?: "latest" | "file"): Promise<import("./combat-history").CombatImportReceipt | null>;
   runSimulation(profile: string, assumptions: { legacyPerks: "none"; pet: "none" }): Promise<import("../main/simulation").SimulationResult | null>;
