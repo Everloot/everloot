@@ -51,6 +51,7 @@ let connectAttempt = 0;
 let draftDirty = false;
 let busy = "";
 let flash = "";
+let exportingAuctionLedger = false;
 /** The provider picked in the Chat page's form before it is saved; the form re-renders around it. */
 let pickKind: ProviderKind = "anthropic";
 let pickOpen = false;
@@ -468,6 +469,8 @@ function render(): void {
   const v = view();
   main.innerHTML = page === "reports" ? reportsView(data.reports, reportQuery, reportPage, combatLog) : page === "overview" ? overview(s, v) : page === "chat" ? chat(v) : page === "characters" ? characters(v) : page === "upload" ? upload(s, v) : page === "market" ? market(s, v) : page === "ask" ? ask(s, v)
     : page === "simulation" ? simulationView(simulationRun) : page === "addon" ? addon(s, v) : page === "changes" ? changes(v) : page === "log" ? log(s, v) : settings(s, v);
+  const ledgerButton = main.querySelector<HTMLButtonElement>("#exportAuctionLedger");
+  if (ledgerButton) ledgerButton.disabled = exportingAuctionLedger;
   if (page === "reports" && combatLog.sync) {
     const note = document.createElement("p");
     note.className = "muted small";
@@ -639,6 +642,19 @@ async function onClick(ev: MouseEvent): Promise<void> {
     exportCooldowns.disabled = true;
     try { if (await api.exportCooldownReport()) notice("Cooldown report saved."); }
     finally { exportCooldowns.disabled = false; }
+    return;
+  }
+  const exportLedger = el.closest<HTMLButtonElement>("#exportAuctionLedger");
+  if (exportLedger) {
+    if (exportingAuctionLedger) return;
+    exportingAuctionLedger = true;
+    exportLedger.disabled = true;
+    try { if (await api.exportAuctionLedger()) notice("Auction House ledger saved."); }
+    finally {
+      exportingAuctionLedger = false;
+      const current = main.querySelector<HTMLButtonElement>("#exportAuctionLedger");
+      if (current) current.disabled = false;
+    }
     return;
   }
   if (el.closest("#updateBtn")) { if (state && updateReady(state)) openRestart(); else toggleUpdate(!updateOpen); return; }

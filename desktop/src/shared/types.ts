@@ -431,6 +431,7 @@ export interface EverlootApi {
   changes(): Promise<ChangeItem[]>;
   charactersInfo(): Promise<CharactersInfo>;
   exportCooldownReport(): Promise<boolean>;
+  exportAuctionLedger(): Promise<boolean>;
   reportsInfo(query: import("./reports").ReportQuery): Promise<import("./reports").ReportInfo>;
   importCombatLog(playerGuid?: string, source?: "latest" | "file"): Promise<import("./combat-history").CombatImportReceipt | null>;
   runSimulation(profile: string, assumptions: { legacyPerks: "none"; pet: "none" }): Promise<import("../main/simulation").SimulationResult | null>;

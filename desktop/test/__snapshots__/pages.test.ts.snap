@@ -145,6 +145,10 @@ exports[`characters > populated, from the save fixture, with missing titles and 
       <p class="fg2">Export the timers from your local addon saves. Open the report in Everloot on your iPhone.</p>
       <button type="button" id="exportCooldownReport">Export cooldown report</button>
     </section>
+    <section class="panel"><h2>Auction House ledger on iPhone</h2>
+      <p class="fg2">Save up to 90 UTC days of paid sales and purchases to a JSON file. Import the file in Everloot on your iPhone. Everloot does not upload this report.</p>
+      <button type="button" id="exportAuctionLedger">Export Auction House ledger</button>
+    </section>
     <section class="panel" id="linked"><h2>Linked characters</h2>
       <p class="fg2">Characters you linked to your everloot.app account with a code from the site. The site keeps titles, raid lockouts and equipment condition for the categories you switched on. Bag and bank counts need their own sync permission for each character. Boss kills sync with a linked character and appear on character and guild pages and rankings.</p>
       <p class="muted small" role="status">Nothing linked yet. Type <code>/everloot link &lt;code&gt;</code> in game.</p>

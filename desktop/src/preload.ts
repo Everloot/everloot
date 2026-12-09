@@ -44,6 +44,7 @@ const api: EverlootApi = {
   runSimulation: (profile, assumptions) => ipcRenderer.invoke("runSimulation", profile, assumptions),
   charactersInfo: () => ipcRenderer.invoke("charactersInfo"),
   exportCooldownReport: () => ipcRenderer.invoke("exportCooldownReport"),
+  exportAuctionLedger: () => ipcRenderer.invoke("exportAuctionLedger"),
   chatInfo: () => ipcRenderer.invoke("chatInfo"),
   chatSend: (text: string, characterId?: string) => ipcRenderer.invoke("chatSend", text, characterId),
   chatClear: () => ipcRenderer.invoke("chatClear"),
