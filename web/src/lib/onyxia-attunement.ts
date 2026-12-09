@@ -2,8 +2,10 @@ export const ONYXIA_RAID_ID = 249;
 export const ONYXIA_RAID_PATH = "/database/instances/249-onyxia-s-lair";
 export const ONYXIA_RAID_LEVEL = 60;
 export const ONYXIA_RAID_SIZE = 40;
+export const ONYXIA_ENTRY_CHECKLIST = `Onyxia’s Lair is a level ${ONYXIA_RAID_LEVEL} raid. Carry the Drakefire Amulet in your bags to enter.`;
 export const ONYXIA_ATTUNEMENT_SOURCE = "https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9";
 export const ONYXIA_ROUTE_SOURCE = "https://www.wowhead.com/forever/guide/raids/onyxias-lair-attunement-guide";
+export const ONYXIA_CHARACTER_CHECK = "I’d need a current character check to confirm whether you’re ready.";
 export const DRAKEFIRE_AMULET_PATH = "/database/items/16309";
 export const UPPER_SPIRE_KEY_PATH = "/database/items/12344";
 export const ONYXIA_ATTUNEMENT_FACTIONS = ["Alliance", "Horde"] as const;
@@ -51,15 +53,16 @@ export function onyxiaAttunementHref(faction?: OnyxiaFaction) {
   return `${ONYXIA_RAID_PATH}#attunement${faction ? `-${faction.toLowerCase()}` : ""}`;
 }
 
-export function onyxiaAttunementQuestion(question: string): { faction?: OnyxiaFaction } | null {
+export function onyxiaAttunementQuestion(question: string): { faction?: OnyxiaFaction; readiness?: true } | null {
   const q = question.toLowerCase().replace(/['\u2019]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   if (/\b(?:classic era|retail|hardcore|anniversary)\b/.test(q)) return null;
   const raid = /\b(?:ony|onys|onyxia|onyxias)\b/.test(q);
+  const readiness = raid && /\b(?:ready|readiness)\b/.test(q);
   const attune = /\b(?:attu(?:n(?:e|t)?|t)ments?|attun(?:e|ed|ing))\b/.test(q);
   const access = /\b(?:enter|unlock|access|attunement|raid preparation)\b/.test(q);
   const amulet = /\b(?:drakefire|dragonfire) amulet\b/.test(q) && /\b(?:get|obtain|earn|quest|chain|need|equip|wear|carry)\b/.test(q);
-  if (!amulet && !(raid && (attune || access))) return null;
+  if (!amulet && !readiness && !(raid && (attune || access))) return null;
   const words = q.split(" ");
   const factions = ONYXIA_ATTUNEMENT_FACTIONS.filter((faction) => words.includes(faction.toLowerCase()));
-  return factions.length === 1 ? { faction: factions[0] } : {};
+  return { ...(factions.length === 1 ? { faction: factions[0] } : {}), ...(readiness ? { readiness: true } : {}) };
 }

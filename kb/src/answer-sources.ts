@@ -10,6 +10,8 @@ import type { RecheckScope } from "./coverage.js";
 import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNameWords, type FilesIndex } from "./files-evidence.js";
 import { COOKING_INGREDIENTS, cookingTrainingQuestion, DIRGE } from "./cooking-training.js";
 import { ARTISAN_COOKING, COOKING_EVIDENCE_LICENSE } from "./cooking-training-file.js";
+import { ONYXIA_ATTUNEMENT_SOURCE, ONYXIA_CHARACTER_CHECK, ONYXIA_ENTRY_CHECKLIST,
+  onyxiaAttunementHref, onyxiaAttunementQuestion } from "../../web/src/lib/onyxia-attunement.js";
 
 /**
  * answer_sources: the evidence behind a question, every piece with its source, licence and date, so
@@ -244,6 +246,18 @@ export async function answerSources(
       licence: COOKING_EVIDENCE_LICENSE,
       asOf: quest.asOf,
       url: `${SITE}${cooking.href}`,
+    };
+    return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
+  }
+  const onyxia = onyxiaAttunementQuestion(asked);
+  if (onyxia) {
+    const evidence: Evidence = {
+      kind: "curated",
+      claim: `${ONYXIA_ENTRY_CHECKLIST} ${ONYXIA_CHARACTER_CHECK}`,
+      source: { title: "Blizzard's Forever raid guide", url: ONYXIA_ATTUNEMENT_SOURCE },
+      licence: "Blizzard Entertainment, official announcement",
+      asOf: null,
+      url: `${SITE}${onyxiaAttunementHref(onyxia.faction)}`,
     };
     return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
   }
