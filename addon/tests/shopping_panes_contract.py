@@ -269,29 +269,50 @@ assert(shop.lines[2].name.text == 'Thorium Bar  ×1' and shop.message.text == 'R
 
 -- A result row opens the item in the house's own Buy pages when the house has them: the row the house's results
 -- still hold (Thorium Bar, the last reply) is opened as a click in the Buy list opens it; an item the results do not
--- hold fills the exact-name search, and its reply's row is opened from the timer.
+-- hold fills the exact-name search, and its reply's row is opened from the timer. Blizzard's item page asks the house
+-- for the listings only as it comes into view, so a click while the house already shows an item's page asks for them
+-- as the page's refresh button does; the Buy search box carries the item's name either way.
 local house = AuctionHouseFrame
-local buy = {}
-AuctionHouseFrameDisplayMode = { Buy = buy }
+local buy, itemBuy, commodityBuy = {}, {}, {}
+AuctionHouseFrameDisplayMode = { Buy = buy, ItemBuy = itemBuy, CommoditiesBuy = commodityBuy }
+AuctionHouseSearchContext = { BuyItems = 14, BuyCommodities = 15 }
 Enum.AuctionHouseFilter = { ExactMatch = 5 }
 function house:GetCategoriesList() return { SetSelectedCategory = function() end } end
 function house:SetDisplayMode(mode) self.displayMode = mode end
 function house:SetSearchText(name) self.searchText = name; return true end
 function house:SendBrowseQuery(name, minLevel, maxLevel, filters) queries[#queries + 1] = { searchString = name, filters = filters } end
-local selected = {}
-function house:SelectBrowseResult(row) selected[#selected + 1] = row end
+local selected, refreshed = {}, {}
+function house:SelectBrowseResult(row) selected[#selected + 1] = row; self.displayMode = itemBuy end
+function house:RefreshSearchResults(context, key) refreshed[#refreshed + 1] = { context = context, key = key } end
+house.displayMode = buy
 local sent = #queries
 click(shop.results[1])
 assert(#selected == 1 and selected[1].itemKey.itemID == 2 and #queries == sent, "the row the house holds opens the item's own page")
+assert(house.searchText == 'Thorium Bar' and #refreshed == 0, 'the search box names the item; the page coming into view asks for the listings')
 assert(not T.panel.shown and #S.Active().items == 5, 'the list is unchanged')
+T.Show()
+click(shop.results[1])
+assert(#selected == 2 and #refreshed == 1 and refreshed[1].context == 14 and refreshed[1].key.itemID == 2 and #queries == sent,
+  'a click while the house already shows an item page asks for the listings as the refresh button does')
+T.Show()
+house.displayMode = commodityBuy
+click(shop.results[1])
+assert(#refreshed == 1, 'a page that changes kind asks nothing: it comes into view')
+house.displayMode = commodityBuy
+function house:SelectBrowseResult(row) selected[#selected + 1] = row; self.displayMode = commodityBuy end
+T.Show()
+click(shop.results[1])
+assert(#refreshed == 2 and refreshed[2].context == 15, "a commodity page already in view asks with the commodity context")
+function house:SelectBrowseResult(row) selected[#selected + 1] = row; self.displayMode = itemBuy end
 T.Show()
 click(shop.results[3])
 assert(house.displayMode == buy and house.searchText == 'Arcane Crystal' and #queries == sent + 1 and queries[#queries].filters[1] == 5,
   'an item the house does not hold fills the house search')
-assert(#selected == 1 and #timers == 1, 'the reply is awaited')
+assert(#selected == 4 and #timers == 1, 'the reply is awaited')
 browse = { listing(3, 700, 2) }
 drain()
-assert(#selected == 2 and selected[2].itemKey.itemID == 3 and #timers == 0, "the reply's row is opened")
+assert(#selected == 5 and selected[5].itemKey.itemID == 3 and #timers == 0 and #refreshed == 2 and house.searchText == 'Arcane Crystal',
+  "the reply's row is opened and the page coming into view asks for the listings")
 T.Show()
 
 -- The recipe button's way in: a list named after the recipe, the crafted item first and tagged, chosen and searched;
