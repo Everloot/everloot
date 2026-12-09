@@ -42,7 +42,7 @@ The parallel Onyxia check connects the website's faction-specific access route t
 
 ### Delivery costs and one-time writs
 
-The [delivery calculator](/tools/professions/delivery-cost) compares up to four alternative bundles using the player's item quantities, entry cost and reward. It accepts entered prices or a recent Everloot market value for the chosen realm and house. A missing or stale quote leaves the total unknown. Combined-material bundles can use an entered bundle total. No individual delivery payout is assumed by the calculator.
+The [delivery calculator](../../../web/src/app/tools/professions/delivery-cost/page.tsx) compares up to four alternative bundles using the player's item quantities, entry cost and reward. It accepts entered prices or a recent Everloot market value for the chosen realm and house. A missing or stale quote leaves the total unknown. Combined-material bundles can use an entered bundle total. No individual delivery payout is assumed by the calculator.
 
 The addon reads the current character's quest-log flags on hover for Golden Scale Gauntlets writ item 264078, which starts quest 94278. The status stays outside the cached price rows and updates with the quest. A false completion flag means no completion is recorded. The in-game acceptance check needs a character who has turned in that writ since Blizzard made writs one-time.
 
