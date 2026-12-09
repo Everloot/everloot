@@ -23,6 +23,7 @@ import { writeClientClassGear } from "./client-class-gear.js";
 import { writeClientClassSpells } from "./client-class-spells.js";
 import { writeClientRecipes } from "./client-recipes.js";
 import { writeClientBags } from "./client-bags.js";
+import { writeClientCrates } from "./client-crates.js";
 import { writeClientTerrain } from "./client-terrain.js";
 import { writeClientDisenchant } from "./client-disenchant.js";
 import { writeClientFactions } from "./client-factions.js";
@@ -238,6 +239,9 @@ const USAGE = `usage: npm run kb -- <command> --db <path>
   client-bags <snapshot.sqlite> [--out ../web/src/data/game-data/client-bags.json]
     (every container with its slot count, quality and subclass, and the files' word for each subclass, one
     build-stamped file for the bag calculator and the tooltip's "N Slot Bag" line. Ids and numbers only, as above)
+  client-crates <snapshot.sqlite> [--out ../web/src/data/game-data/client-crates.json]
+    (the material bundles that fill each Waylaid Crate, as item ids and quantities read from the crate's use spell,
+    one build-stamped file for the delivery-cost calculator. Ids and numbers only, as above)
   client-terrain <snapshot.sqlite> [--out ../web/src/data/game-data/client-terrain.json]
     (the terrain types the spells' text names (Desert, Snowy, Strongholds and Cities ...) with the zones and
     instances of each area group, and every item effect that needs a terrain or changes run, mount or swim
@@ -811,6 +815,13 @@ async function main(): Promise<number> {
       const path = flags.get("out") || "../web/src/data/game-data/client-bags.json";
       const table = writeClientBags(args[0], path);
       console.log(`${table.build.product} ${table.build.version}: ${Object.keys(table.bags).length} bags -> ${path}`);
+      return 0;
+    }
+    case "client-crates": {
+      if (!args[0]) break;
+      const path = flags.get("out") || "../web/src/data/game-data/client-crates.json";
+      const table = writeClientCrates(args[0], path);
+      console.log(`${table.build.product} ${table.build.version}: ${Object.keys(table.crates).length} crates, ${Object.keys(table.skipped).length} left out -> ${path}`);
       return 0;
     }
     case "client-terrain": {
