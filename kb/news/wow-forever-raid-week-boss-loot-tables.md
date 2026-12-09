@@ -9,6 +9,11 @@ sources:
   - title: "Blizzard: World of Warcraft: Forever Raid Overview—Locations, Raid Sizes, and Attunement"
     url: https://news.blizzard.com/en-us/article/24303009/world-of-warcraft-forever-raid-overviewlocations-raid-sizes-and-attunement
 status: published
+hero:
+  src: /news/heroes/wow-forever-raid-week-boss-loot-tables/wow-forever-raid-week-boss-loot-tables-clean.webp
+  alt: "Everloot card: Raid week, Dec 8, 2026. Help fill the raid loot tables this week. The game shows no boss loot list, so Everloot builds one from the loot windows players open. Raid night: Dec 9: Barrow Deeps, Hyjal Summit and Onyxia's Lair open; Open it: Each boss's loot window, win or not; /reload: Or log out after the raid, so your file uploads; 3 installs: Looting within 2 minutes of their kill fills a table. Footer: dates per Blizzard's raid overview, fan recap, not affiliated, everloot.app."
+  thumb: /news/heroes/wow-forever-raid-week-boss-loot-tables/wow-forever-raid-week-boss-loot-tables-card.webp
+  share: /news/heroes/wow-forever-raid-week-boss-loot-tables/wow-forever-raid-week-boss-loot-tables-share.png
 ---
 
 **TL;DR:** Barrow Deeps, Hyjal Summit and Onyxia's Lair open December 9. The game shows no boss loot list before it drops, so Everloot builds one from the loot windows players open. Update the addon, open each boss's loot window, and log out or type `/reload` after the raid so your file uploads.
