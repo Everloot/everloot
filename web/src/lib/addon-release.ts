@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.41 awaits an in-game check of its exact archive.
+// Release 0.3.42 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.41",
-  text: "This release puts a Search auction house button in the profession window's recipe panel: with the house open, one press searches the crafted item and every reagent and the Everloot tab shows what the craft costs and sells for, with a Buy button per item. The Shopping list page is laid out like Auctionator's, lists on the left and results on the right, and a recipe search fills a list named after the recipe; those searches also refresh the prices the profession window shows. The cooldown tracker lists Dedicated Study, the disenchant line falls back to the vendor for a bound copy or an unpriced item and names the buyer, holding Alt over an item shows the full tooltip detail, a character keeps its realm and its gold through the blank reads Forever gives at logout, realms read short as 'Realm 4 PvP', and quest records carry the objectives, the item that started the quest and the turn-in's experience, money and reputation.",
+  version: "0.3.42",
+  text: "This release fixes two things found in game on 0.3.41. The Shopping list results no longer read none for items that are listed: the search waits for the auction house's whole reply before deciding, asking the house for the next page as its own Buy list does, and a click on a result opens the item's own buy page with its listings and Buy button. The flight bar reads Forever's Frequent Flier perk at takeoff, so a character with the perk sees its own faster time and no longer teaches the realm's other characters a short one, and past its estimate the bar says how long over it is instead of 0:00 left.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;
