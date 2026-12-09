@@ -38,7 +38,7 @@ test("only a guild or character page under a served region, with a slug the page
   expect(armoryCachedPage("/armory/us/guilds/star-watch")).toEqual({ kind: "guild", region: "us", slug: "star-watch" });
   expect(armoryCachedPage("/armory/eu/ember-vale")).toEqual({ kind: "character", region: "eu", slug: "ember-vale" });
   expect(armoryCachedPage("/armory/eu/v%C3%A9lkara-duskmantle")).toEqual({ kind: "character", region: "eu", slug: "vélkara-duskmantle" });
-  for (const path of ["/armory/kr/ember-vale", "/armory/us/Ember-Vale", "/armory/us/%E0%A4%A", "/armory/us/ember-vale/refresh", "/armory/us/guilds/x/edit", "/armory/compare", "/armory/rankings/item-level"]) {
+  for (const path of ["/armory/kr/ember-vale", "/armory/us/Ember-Vale", "/armory/us/%E0%A4%A", "/armory/us/ember-vale/refresh", "/armory/us/ember-vale/headgear", "/armory/us/guilds/x/edit", "/armory/compare", "/armory/rankings/item-level"]) {
     expect(armoryCachedPage(path), path).toBeNull();
   }
 });

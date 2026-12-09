@@ -32,18 +32,19 @@ const ICON = 40;
  * `center` fills the model's place (the summary on the armory page). The right column mirrors the left on wide screens.
  * `heading={false}` inside a tab, whose label names it already. With `setNames`, worn set pieces are counted above the grid.
  */
-export function Equipment({ character: c, tips, unknownIcon = null, unknown: unknownIds, heading = true, center, fromFiles, setNames }: {
+export function Equipment({ character: c, tips, unknownIcon = null, unknown: unknownIds, heading = true, center, fromFiles, setNames, headgearHref }: {
   character: ArmoryCharacter; tips: Map<number, Tip>; unknownIcon?: string | null; unknown?: ReadonlySet<number>; heading?: boolean; center?: ReactNode;
   /** The slots whose level is the game files', not the armory read's (lib/armory-file-levels.ts). */
   fromFiles?: ReadonlySet<string>;
   /** The set names file's name for a set id (lib/game-assets loadItemSetNames); a set without one reads "Item set N". */
   setNames?: (id: number) => string | undefined;
+  /** Only the public Armory profile provides a link that can read this character's Blizzard tooltip. */
+  headgearHref?: string;
 }) {
   const equipped = new Map(c.equipment.map((item) => [item.slot, item]));
   const comparable = [...equipped.values()].filter((item) => !unknownIds?.has(item.itemId));
-  const mageHead = c.level === 60 && classTokenOfName(c.class) === "MAGE"
-    ? comparable.find((item) => item.slot === "HEAD")
-    : undefined;
+  const mageHead = c.level === 60 && classTokenOfName(c.class) === "MAGE" ? equipped.get("HEAD") : undefined;
+  const finder = mageHead ? headgearHref ?? (unknownIds?.has(mageHead.itemId) ? null : `/tools/item-compare?mode=mage-head&a=${mageHead.itemId}`) : null;
   // Each set worn, with its distinct pieces worn out of the pieces the files list, most pieces first.
   const worn = new Map<number, { total: number; pieces: Set<number> }>();
   for (const item of c.equipment) {
@@ -105,7 +106,7 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
         <button type="submit" className="btn">Compare equipped item</button>
       </form>
     )}
-    {mageHead && <Link href={`/tools/item-compare?mode=mage-head&a=${mageHead.itemId}`} className="btn">
+    {finder && <Link href={finder} prefetch={false} className="btn">
       Find Mage headgear
     </Link>}
     {equipped.size ? <>

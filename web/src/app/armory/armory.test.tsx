@@ -110,6 +110,16 @@ test("every page stays out of search engines and carries the credit line", async
 });
 
 describe("the character page", () => {
+  test("the public level-60 Mage profile links its equipment to the ad-free headgear view", async () => {
+    const character = armoryCharacter({ class: "Mage", classId: 8, level: 60, equipment: [
+      { itemId: 22267, name: "Spellweaver's Turban", slot: "HEAD", level: null, quality: "RARE", inventoryType: "HEAD" },
+    ] });
+    mem.putCharacter(character);
+    const out = await html(pages.character(character.region, character.slug));
+    expect(out).toContain('href="/armory/eu/velkara-duskmantle/headgear"');
+    expect(out).toContain("Find Mage headgear");
+  });
+
   test("puts progression, completion and visual board ranks in the compact profile", async () => {
     const at = "2026-12-03T08:53:05.000Z";
     const render = "https://render.worldofwarcraft.com/forever-eu/character/6934/36/4747300-main-raw.png";

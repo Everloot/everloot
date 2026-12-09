@@ -29,10 +29,11 @@ const MAX_SOURCES = 5;
 type Search = Record<string, string | string[] | undefined>;
 type Names = Awaited<ReturnType<typeof loadDropSourceNames>>;
 
-/** The picker's context from the address: only mode, a, b and q, one value each. Anything else is not carried. */
-function contextOf(search: Search): Search {
+/** The Armory gets the worn item from the character, so only standalone links carry its ID and mode. */
+function contextOf(search: Search, standalone: boolean): Search {
   const out: Search = {};
   for (const key of CONTEXT) {
+    if (!standalone && (key === "mode" || key === "a")) continue;
     const value = Array.isArray(search[key]) ? search[key][0] : search[key];
     if (value) out[key] = value;
   }
@@ -153,12 +154,12 @@ function Price({ itemId, row, paused }: { itemId: number; row: MarketRow; paused
  * is inferred or borrowed: no realm, no house, no price from another house or realm, no source or position nobody
  * reported. The caller renders it only for an item the pilot may show.
  */
-export async function GearAcquisition({ itemId, facts, search }: { itemId: number; facts: ItemFacts; search: Search }) {
+export async function GearAcquisition({ itemId, facts, search, path = PATH }: { itemId: number; facts: ItemFacts; search: Search; path?: string }) {
   const { realm, house } = realmHouseParams(search);
   const scoped = realm !== null && house !== null;
   const [names, recipe, market] = await Promise.all([sourceNames(), hasRecipe(itemId), readMarket(itemId, new Date(), realm, house)]);
   const recipes = recipe ? craftingLinks(itemId, scoped ? { realm, house: houseSlug(house) } : undefined).slice(0, 3) : [];
-  const context = contextOf(search);
+  const context = contextOf(search, path === PATH);
   const row = market?.row;
 
   return (
@@ -179,7 +180,7 @@ export async function GearAcquisition({ itemId, facts, search }: { itemId: numbe
         <h3 className="text-control font-medium text-fg">Auction House price</h3>
         {market && market.realms.length > 0 && (
           <RealmHousePicker realms={market.realms} realm={realm} house={house}
-            href={(r, h) => realmHouseHref(PATH, context, r, h, `#${MARKET_ID}`)} remember="save" />
+            href={(r, h) => realmHouseHref(path, context, r, h, `#${MARKET_ID}`)} remember="save" />
         )}
         <section data-gear-market aria-label="Price for the chosen realm and house" className="space-y-2">
           {!market ? <p className={NOTE}>Auction prices are unavailable.</p>

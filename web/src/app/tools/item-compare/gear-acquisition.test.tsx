@@ -190,6 +190,23 @@ test("the realm and house choices keep mode, a, b and q, and carry nothing else"
   expect(hrefs.every((h) => h.endsWith("#gear-market"))).toBe(true);
 });
 
+test("changing the Armory market stays on the character's headgear page with only the alternative and search", async () => {
+  const path = "/armory/us/ember-vale/headgear";
+  const search = { ...CONTEXT, realm: "stormrage", house: "horde", evil: "1" };
+  const html = renderToStaticMarkup(await GearAcquisition({ itemId: ITEM, facts: FACTS, search, path })).replaceAll("&amp;", "&");
+  const links = [...html.matchAll(/href="([^"]+#gear-market)"/g)].map((m) => new URL(m[1]!, "https://everloot.app"));
+  expect(links.length).toBeGreaterThan(0);
+  for (const link of links) {
+    expect(link.pathname).toBe(path);
+    expect(link.searchParams.get("b")).toBe(CONTEXT.b);
+    expect(link.searchParams.get("q")).toBe(CONTEXT.q);
+    expect(link.searchParams.has("a")).toBe(false);
+    expect(link.searchParams.has("mode")).toBe(false);
+    expect(link.searchParams.has("evil")).toBe(false);
+  }
+  expect(links.some((link) => link.searchParams.get("realm") === "mankrik" && link.searchParams.get("house") === "horde")).toBe(true);
+});
+
 test("an unreadable market says prices are unavailable and the sources still show", async () => {
   marketFails = true;
   const html = await render({ ...CONTEXT, realm: "stormrage", house: "horde" });

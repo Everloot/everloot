@@ -21,10 +21,13 @@ type Headgear = { worn: Candidate; candidates: Candidate[]; chosen: Candidate | 
 export async function mageHeadgear(
   wornId: number, candidateId: number | null, query: string, names: ShownNames,
   loadLevels: (ids: readonly number[]) => Promise<ReadonlyMap<number, { required: number }>>,
+  // Only the Armory route supplies this, from its visible stored character's equipped head slot.
+  armoryWornName?: string,
 ): Promise<Headgear | null> {
   const name = (id: number) => names.agreed.get(id) ?? names.matched?.names.get(id)?.name;
-  const wornName = name(wornId);
-  if (!wornName || !names.showsTip(wornId) || !mageHeads.some(([id]) => id === wornId)) return null;
+  const wornName = armoryWornName ?? name(wornId);
+  if (!wornName) return null;
+  if (armoryWornName === undefined && (!names.showsTip(wornId) || !mageHeads.some(([id]) => id === wornId))) return null;
 
   const publicRows = mageHeads.filter(([id]) => id !== wornId && names.showsTip(id) && name(id));
   // Default to items with reported loot when the player hasn't yet searched for a name.
@@ -32,29 +35,35 @@ export async function mageHeadgear(
   const available = listItems(publicRows, { q: query || undefined, page: 1 }, { name, seen })
     .slice(0, LIMIT * 3);
   const ids = available.map(([id]) => id);
-  if (candidateId !== null && publicRows.some(([id]) => id === candidateId)) ids.push(candidateId);
+  const selectedId = candidateId !== null && publicRows.some(([id]) => id === candidateId) ? candidateId : null;
+  if (selectedId !== null) ids.push(selectedId);
   const levels = ids.length ? await loadLevels([...new Set(ids)]) : null;
   const eligible = (id: number) => {
     const required = levels?.get(id)?.required;
     return required !== undefined && required <= 60;
   };
   const candidates = available.filter(([id]) => eligible(id)).slice(0, LIMIT).map(([id]) => ({ id, name: name(id)! }));
-  const chosen = candidateId !== null && eligible(candidateId) ? { id: candidateId, name: name(candidateId)! } : undefined;
+  const chosen = selectedId !== null && eligible(selectedId) ? { id: selectedId, name: name(selectedId)! } : undefined;
   return { worn: { id: wornId, name: wornName }, candidates, chosen, query };
 }
 
-export function MageHeadgearPicker({ gear, search }: {
+export function MageHeadgearPicker({ gear, search, path = PATH }: {
   gear: Headgear;
   search: Record<string, string | string[] | undefined>;
+  path?: string;
 }) {
   const { worn, candidates, chosen, query } = gear;
+  const standalone = path === PATH;
+  const context = standalone ? { mode: MODE, a: String(worn.id) } : {};
   const { realm, house } = realmHouseParams(search);
-  return <section aria-labelledby="headgear-picker" className="mb-6 space-y-3">
-    <SectionHeading id="headgear-picker">Fire Mage headgear</SectionHeading>
-    <p className="text-sm text-fg-2">Equipped <EntityLink kind="item" id={worn.id} name={worn.name} />. Results use Mage class and level requirements. Some items have additional requirements in their tooltip.</p>
-    <form action={PATH} method="get" className="flex flex-wrap items-end gap-2">
-      <input type="hidden" name="mode" value={MODE} />
-      <input type="hidden" name="a" value={worn.id} />
+  return <section aria-labelledby="headgear-picker" className={standalone ? "mb-6 space-y-3" : "space-y-3"}>
+    <SectionHeading id="headgear-picker">{standalone ? "Fire Mage headgear" : "Find an alternative"}</SectionHeading>
+    <p className="text-sm text-fg-2">
+      {standalone && <>Equipped <EntityLink kind="item" id={worn.id} name={worn.name} />. </>}
+      Results use Mage class and level requirements. Some items have additional requirements in their tooltip.
+    </p>
+    <form action={path} method="get" className="flex flex-wrap items-end gap-2">
+      {Object.entries(context).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
       {realm && <input type="hidden" name="realm" value={realm} />}
       {realm && house && <input type="hidden" name="house" value={houseSlug(house)} />}
       <label className="grid min-w-0 max-w-full gap-1 text-sm text-fg">
@@ -66,7 +75,7 @@ export function MageHeadgearPicker({ gear, search }: {
     {candidates.length ? <ul aria-label="Mage headgear alternatives" className="flex flex-wrap gap-2">
       {candidates.map(({ id, name }) => <li key={id}>
         <Link className="btn" prefetch={false} aria-current={chosen?.id === id ? "true" : undefined}
-          href={realmHouseHref(PATH, { mode: MODE, a: String(worn.id), b: String(id), q: query || undefined }, realm, realm ? house : null)}>
+          href={realmHouseHref(path, { ...context, b: String(id), q: query || undefined }, realm, realm ? house : null)}>
           {name}
         </Link>
       </li>)}

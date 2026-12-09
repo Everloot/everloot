@@ -45,6 +45,16 @@ test("a level-60 Mage can open the headgear finder from their equipped helm", ()
     .not.toContain("Find Mage headgear");
 });
 
+test("public Armory can open the character's headgear view even if the database lacks the equipped item", () => {
+  const base = armoryCharacter();
+  const character = armoryCharacter({ class: "Mage", classId: 8, level: 60, equipment: [
+    { ...base.equipment[0]!, slot: "HEAD", itemId: 22267, name: "Spellweaver's Turban" },
+  ] });
+  const html = renderToStaticMarkup(<Equipment character={character} tips={new Map()} unknown={new Set([22267])}
+    headgearHref="/armory/us/ember-vale/headgear" />);
+  expect(html).toContain('href="/armory/us/ember-vale/headgear"');
+});
+
 test("an item level from the game files is marked as theirs in its slot, and the gear says why once", () => {
   const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} fromFiles={new Set(["MAIN_HAND"])} />);
   expect(html).toContain('aria-label="Item level 69, from the game files"');
