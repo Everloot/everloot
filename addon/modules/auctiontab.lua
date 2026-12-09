@@ -741,10 +741,21 @@ local function browseRow(itemId)
 end
 
 -- Opens a row of the Buy results as a click in Blizzard's list does (AuctionHouseFrame:SelectBrowseResult): the
--- item's own page with its listings and Buy button. True when the house took it.
-local function selectRow(house, row)
+-- item's own page with its listings and Buy button. Blizzard's page asks the house for the listings only as it comes
+-- into view (its list's OnShow); when the house already showed an item's page, that ask is made here, as the page's
+-- own refresh button makes it (AuctionHouseFrame:RefreshSearchResults). The Buy search box gets the item's name, so
+-- the box says what the page shows and Back finds the item. True when the house took the row.
+local function selectRow(house, row, name)
   if type(house.SelectBrowseResult) ~= "function" then return false end
-  return (pcall(house.SelectBrowseResult, house, row))
+  local before = house.displayMode
+  if not pcall(house.SelectBrowseResult, house, row) then return false end
+  if name then pcall(house.SetSearchText, house, name) end
+  local modes, contexts = AuctionHouseFrameDisplayMode, AuctionHouseSearchContext
+  if house.displayMode == before and type(contexts) == "table" and type(house.RefreshSearchResults) == "function" then
+    local commodity = type(modes) == "table" and house.displayMode == modes.CommoditiesBuy
+    pcall(house.RefreshSearchResults, house, commodity and contexts.BuyCommodities or contexts.BuyItems, row.itemKey)
+  end
+  return true
 end
 
 -- True while nothing of Everloot's or the client's stops a Buy search going out now.
@@ -766,7 +777,7 @@ local function followBuy(house, itemId, name, filter, sent)
   local function step()
     if follow ~= f or not E.auctionHouseOpen then return end
     local row = browseRow(itemId)
-    if row and selectRow(house, row) then follow = nil; return end
+    if row and selectRow(house, row, name) then follow = nil; return end
     if not f.sent and canSend() then f.sent = pcall(house.SendBrowseQuery, house, name, 0, 0, { filter }) end
     f.ticks = f.ticks + 1
     if f.ticks >= FOLLOW_TICKS then
@@ -805,7 +816,7 @@ local function openInBuy(item)
   local ok, started = pcall(function()
     -- The item's row when the Buy results still hold one: opened as a click in Blizzard's list opens it, no search.
     local row = browseRow(item.itemId)
-    if row and selectRow(house, row) then return true end
+    if row and selectRow(house, row, name) then return true end
     house:GetCategoriesList():SetSelectedCategory(nil)
     house:SetDisplayMode(mode)
     if not house:SetSearchText(name) then return false end

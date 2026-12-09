@@ -220,12 +220,12 @@ assert(T.buyContext.shown and T.buyContext.text:find('Linen Cloth', 1, true)
   and T.buyContext.text:find('Want 20', 1, true) and T.buyContext.text:find('2s 50c', 1, true))
 T.Show()
 assert(not T.buyContext.shown, 'the native context clears on return to the list')
--- A row the house still holds is opened at once, without a search; the search box is left alone.
+-- A row the house still holds is opened at once, without a search; the search box names the item.
 browse = { listing(765, 5, 1) }
 house.searchText = nil
 click(shop.results[2])
-assert(#selected == 2 and selected[2].itemKey.itemID == 765 and #queries == 1 and #timers == 0 and rawget(house, 'searchText') == nil,
-  'a row the house holds is opened at once')
+assert(#selected == 2 and selected[2].itemKey.itemID == 765 and #queries == 1 and #timers == 0 and house.searchText == 'Silverleaf',
+  'a row the house holds is opened at once, the search box naming it: ' .. tostring(house.searchText))
 assert(not T.panel.shown and T.buyContext.text:find('Want 2', 1, true) and T.buyContext.text:find('no price cap', 1, true))
 T.Hide()
 assert(not T.buyContext.shown, 'leaving the flow clears the context')
