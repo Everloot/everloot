@@ -11,6 +11,7 @@ vi.mock("@/components/CookieConsent", () => ({ CookiePreferencesButton: () => nu
 vi.mock("./upload/UploadClient", () => ({ default: () => null }));
 vi.mock("@/lib/rollup-compute", () => ({
   computeRollups: async () => ({ rates: [], measuredZeros: [], stats: mocks.stats }),
+  loadItemFacts: async () => ({ rates: [], names: [], npcs: [], unreachable: false }),
   loadWorldFacts: async () => ({ npcs: [], quests: [], vendors: [], unreachable: false }),
 }));
 vi.mock("@/lib/upload-store", () => ({ STORAGE_UNREACHABLE: "unreachable", uploadStore: { loadCompletion: async () => ({ state: null, dataAsOf: null, unreachable: true }), loadCorpus: async () => ({ records: [], unreachable: false, dataAsOf: "2026-10-17T00:00:00.000Z" }), loadMarket: async () => ({ state: null, dataAsOf: null, unreachable: false }) } }));
