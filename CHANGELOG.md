@@ -15,6 +15,10 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: compare two items and open a level-60 Mage's equipped headgear beside an eligible alternative from the Armory. Item sources, recipe shopping lists and realm-specific auction prices are available when recorded.
+- Site: compare alternative material bundles and estimate the cost of filling a crate or completing a writ after its reward.
+- Site: open a Forever build in Changes to see its published talent spell values by class.
+- Addon: hover the Golden Scale Gauntlets writ to see its quest status for the current character.
 - Site: the world map draws each flight's real path from the game files, both ways, and a Flight time picker in the sidebar names the time (at the addon's 30 yards a second), the cost and the chain of flights between two flight masters, drawn on the map and kept in the address as from= and to=; zone pages gain a Flights tab with the direct flights from their flight masters.
 - Site: the world map draws where the mobs are and where the herbs, veins and fishing spots are: a layer chooser in the sidebar colours each zone in squares 2% of its map wide, each shown once 3 sightings from 2 installs fall in it, with a legend of the counts, a level filter for the mobs and the count and the three most seen names on hover; the layer and level are in the address, and the zone pages list the fullest squares of each level band with a link to the map. The counts are built by the stored-views job beside the map pins.
 - Site: zone pages and the zone list show each zone's level range as "Levels 20–30 (from 142 creatures seen)" or "Levels unknown yet": the lowest and highest level of the creatures players saw there, as 3 installs agree on them, since the game files give Forever's zones no range. The list sorts by it, and the world map names it in the hover readout and beside the zone in focus.

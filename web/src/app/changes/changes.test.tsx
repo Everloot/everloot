@@ -538,17 +538,41 @@ test("a Forever build shows linked spell value differences from its own public c
   expect(html).toMatch(/<a href="\/database\/spells\/1328548"[^>]*>Oath of Light<\/a>/);
   expect(html).toMatch(/Duration[^<]*<[^>]+>300 s → 3600 s/);
   expect(html).not.toContain("6bb837d99d76");
+  expect(html).toContain("Talent spell values by class");
+  const classDetails = [...html.matchAll(/<details\b[^>]*>[\s\S]*?<\/details>/g)].map(([details]) => details);
+  const paladin = classDetails.find((details) => details.includes(">Paladin</h3>"));
+  const druid = classDetails.find((details) => details.includes(">Druid</h3>"));
+  expect(paladin).toContain("Oath of Light");
+  expect(paladin).not.toContain("Eclipse");
+  expect(druid).toContain("Moon and Stars");
+  expect(druid).toContain("Eclipse");
+  expect(druid).toContain("Effect 5 base points");
+  expect(druid).not.toContain("Oath of Light");
+  expect(druid).not.toContain("Tooltip text changed");
 
   const mixed = await page({ game: "all", show: "builds", q: "71309" });
   expect(mixed).toContain("Classic build");
   expect(mixed.match(/From the game files, unconfirmed/g)).toHaveLength(1);
+  expect(mixed.match(/Talent spell values by class/g)).toHaveLength(1);
 
   const unrelatedQueries: Record<string, string>[] = [{ show: "builds", q: "70460" }, { game: "classic", q: "71309" }, { show: "hotfixes" }];
   for (const query of unrelatedQueries) {
     const unrelated = await page(query);
     expect(unrelated).not.toContain("Oath of Light");
     expect(unrelated).not.toContain("From the game files, unconfirmed");
+    expect(unrelated).not.toContain("Talent spell values by class");
   }
+});
+
+test("a visible feed row with a spoiler build's version does not expose its class changes", async () => {
+  timeline.entries = [{
+    id: "build:70532", type: "build", game: "forever", at: "2026-11-01T06:00:00.000Z",
+    title: "WoW: Forever build 1.60.1.70532", url: null, version: "1.60.1.70532", diffUrl: null,
+  }];
+  const html = await page({ show: "builds" });
+  expect(html).toContain("1.60.1.70532");
+  expect(html).not.toContain("Talent spell values by class");
+  expect(html).not.toContain("From the game files, unconfirmed");
 });
 
 test("the rolling hotfix thread: each reply titled for its own day, one card per day, the Blizzard News twin folded in", async () => {

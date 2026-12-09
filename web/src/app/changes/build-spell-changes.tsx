@@ -1,12 +1,16 @@
 import Link from "@/components/Link";
 import { ChangeEntry as BuildRecord } from "@kb/build-watch/changes";
 import { entityChanges, type EntityChangeRow } from "@kb/build-watch/entity-changes";
+import { Disclosure } from "@/components/ui";
 import type { ChangeEntry } from "@/lib/changes";
 import { PUBLISHED_CHANGES } from "@/lib/talents/freshness-records";
 import { loadSpellTalents } from "@/lib/talents/spell-talents";
 
-type SpellPreview = EntityChangeRow & { spellId: number; name: string };
-export type BuildSpellComparison = { previous: string; rows: SpellPreview[] };
+type SpellRef = { spellId: number; name: string };
+type SpellPreview = EntityChangeRow & SpellRef;
+type SpellDetails = SpellRef & { values: EntityChangeRow[] };
+type ClassSpellDetails = { className: string; spells: Map<number, SpellDetails> };
+export type BuildSpellComparison = { previous: string; rows: SpellPreview[]; classes: ClassSpellDetails[] };
 
 const PREVIEW_LIMIT = 3;
 const DISPLAY_EFFECT = /^Effect \d+ (?:base points|period|chain targets|radius \(yards\))$/;
@@ -31,20 +35,37 @@ export async function buildSpellChanges(entries: readonly ChangeEntry[]): Promis
   const publicTalents = await loadSpellTalents();
   for (const { record, previous, spells } of records) {
     const rows: SpellPreview[] = [];
-    const seen = new Set<number>();
+    const classes = new Map<string, ClassSpellDetails>();
     for (const spell of spells) {
-      if (spell.spoiler || seen.has(spell.spellId) || !publicTalents.has(spell.spellId)) continue;
+      const talents = publicTalents.get(spell.spellId);
+      if (spell.spoiler || !talents?.length) continue;
       const [change] = entityChanges([record], { kind: "spell", id: spell.spellId });
-      // The entity reader formats game units and omits hashes. Keep this feed preview to a few numeric fields.
-      const value = change?.rows.find((row) => row.before !== null && row.after !== null && (row.label === "Duration" || DISPLAY_EFFECT.test(row.label)));
+      // The entity reader formats game units and omits hashes. Display the same numeric fields in both views.
+      const values = change?.rows.filter((row) => row.before !== null && row.after !== null && (row.label === "Duration" || DISPLAY_EFFECT.test(row.label))) ?? [];
+      const [value] = values;
       if (!value) continue;
-      rows.push({ ...value, spellId: spell.spellId, name: spell.spellName ?? spell.name });
-      seen.add(spell.spellId);
-      if (rows.length === PREVIEW_LIMIT) break;
+      const ref = { spellId: spell.spellId, name: spell.spellName ?? spell.name };
+      if (rows.length < PREVIEW_LIMIT && !rows.some((row) => row.spellId === spell.spellId)) rows.push({ ...value, ...ref });
+
+      const talent = talents.find((t) => t.className === spell.className);
+      if (!talent) continue;
+      let group = classes.get(talent.classSlug);
+      if (!group) {
+        group = { className: talent.className, spells: new Map() };
+        classes.set(talent.classSlug, group);
+      }
+      if (!group.spells.has(spell.spellId)) {
+        const distinct = new Map(values.map((row) => [JSON.stringify([row.label, row.before, row.after]), row]));
+        group.spells.set(spell.spellId, { ...ref, values: [...distinct.values()] });
+      }
     }
-    if (rows.length) result.set(record.build.version, { previous, rows });
+    if (rows.length) result.set(record.build.version, { previous, rows, classes: [...classes.values()] });
   }
   return result;
+}
+
+function SpellLink({ spellId, name }: SpellRef) {
+  return <Link href={`/database/spells/${spellId}`} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{name}</Link>;
 }
 
 export default function BuildSpellChanges({ comparison }: { comparison: BuildSpellComparison }) {
@@ -54,11 +75,34 @@ export default function BuildSpellChanges({ comparison }: { comparison: BuildSpe
       <ul className="mt-1 space-y-1 text-cell-2">
         {comparison.rows.map((row) => (
           <li key={row.spellId}>
-            <Link href={`/database/spells/${row.spellId}`} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{row.name}</Link>
-            {" · "}{row.label}: <span className="tabular-nums">{row.before} → {row.after}</span>
+            <SpellLink spellId={row.spellId} name={row.name} />
+            {" · "}{row.label} <span className="tabular-nums">{row.before} → {row.after}</span>
           </li>
         ))}
       </ul>
+      {comparison.classes.length > 0 && (
+        <div className="mt-3">
+          <p className="mb-1 text-cell-2 font-semibold text-fg">Talent spell values by class</p>
+          {comparison.classes.map(({ className, spells }) => (
+            <Disclosure key={className} summary={className}>
+              <ul className="space-y-2 text-cell-2">
+                {[...spells.values()].map(({ spellId, name, values }) => (
+                  <li key={spellId}>
+                    <SpellLink spellId={spellId} name={name} />
+                    <ul className="mt-1 space-y-1 pl-3">
+                      {values.map((row) => (
+                        <li key={JSON.stringify([row.label, row.before, row.after])}>
+                          {row.label} <span className="tabular-nums">{row.before} → {row.after}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
