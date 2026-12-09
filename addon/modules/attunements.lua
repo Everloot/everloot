@@ -129,6 +129,26 @@ function A.Read(chain)
   return readChain(chain, history)
 end
 
+function A.OnyxiaReadiness()
+  for _, chain in ipairs(E.AttunementData or {}) do
+    if chain.id == "onyxia" then
+      local state = A.Read(chain)
+      local nextStep
+      if not state.complete then
+        for _, step in ipairs(state.steps) do
+          if step.status == "active" then
+            nextStep = step
+            break
+          end
+          if step.status == "next" and not nextStep then nextStep = step end
+        end
+      end
+      return { entry = state.entry, faction = state.faction, complete = state.complete,
+        questId = nextStep and nextStep.quest.id, active = nextStep and nextStep.status == "active" }
+    end
+  end
+end
+
 --- Progress summaries for routes this character can use, from one completed-quest reading.
 function A.Progress()
   local class, completed = A.Class(), nil

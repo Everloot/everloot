@@ -1475,3 +1475,11 @@ attunement step using the same reads as the in-game Attunements view. The dated 
 local queue. No bag list or full quest log is saved for Ask. The bridge writes the personal result only to the local
 answer store and answer addon. It never sends the observation or the answer to the site or a model, including as
 context for later questions.
+
+With Your characters enabled, the addon also saves the character's Onyxia check and current quest log at logout
+or reload. This local roster snapshot holds active quest IDs and titles, readiness to turn in, and readable objective
+counts. It does not include completed quest history or quest dialogue. Desktop Chat uses the character selected in
+the composer. Its local readiness, quest, gear and crafting questions and replies stay out of model requests and
+public uploads. The crafting answer reads only the selected recipe and its ingredient counts from existing local
+inventory snapshots, which still require the Local inventory snapshots switch. Price estimates read the dated
+public price file already on the computer. Opening a source link takes the player to the corresponding public page.

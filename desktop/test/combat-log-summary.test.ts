@@ -70,6 +70,26 @@ test("keeps damage unknown if a recognized hit from the selected player cannot b
   ], player)).toMatchObject([{ directDamage: null, damageBySpell: [] }]);
 });
 
+test("attributes only explicit own pet damage and keeps it separate from player damage", () => {
+  const pet = "Pet-0-0-0-0-333-00000001", summon = "Creature-0-0-0-0-21-0000000002";
+  const target = "Creature-0-0-0-0-999-0000000001";
+  const ownedHit = (source: string, flags: string, info: string, owner: string, amount: number) => hit(133, amount)
+    .replace(`${player},"Synthetic, ""Source""",0x511`, `${source},"Pet",${flags}`)
+    .replace(`${target},0000000000000000`, `${info},${owner}`);
+  const summonEvent = `SPELL_SUMMON,${player},"Player",0x511,0x0,${summon},"Summon",0x2111,0x0,902,"Summon",1`;
+  expect(summarizeCombatLog([
+    line("10:10:00.000", header), line("10:10:02.000", start(241)),
+    line("10:10:03.000", hit(133, 120)),
+    line("10:10:03.100", ownedHit(pet, "0x1111", pet, player, 50)),
+    line("10:10:03.200", ownedHit(pet, "0x1111", target, player, 1000)),
+    line("10:10:03.300", ownedHit(pet, "0x1112", pet, other, 2000)),
+    line("10:10:03.400", summonEvent),
+    line("10:10:03.500", ownedHit(summon, "0x2111", target, "0000000000000000", 25)),
+    line("10:10:03.600", ownedHit(summon, "0x2111", summon, other, 3000)),
+    line("10:10:05.000", end(241, "1")),
+  ], player)).toMatchObject([{ directDamage: 120, petDamage: 75, eventCount: 1 }]);
+});
+
 test("preserves a wipe and the time across a date or offset change", () => {
   expect(summarizeCombatLog([
     `12/31/2026 23:59:58.000+10\t${header}`,

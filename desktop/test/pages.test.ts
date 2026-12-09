@@ -144,6 +144,16 @@ describe("welcome", () => {
     expect(statusLines(html)).toEqual(["Installed the Everloot addon 0.3.14. If the game is open, restart it."]);
     expect(html).toMatchSnapshot();
   });
+
+  test("the local answer identifies its mode, keeps the chosen character, and links to the next quest", () => {
+    const characters = summarizeCharacters(`EverlootDB = { version = "0.3.43", installId = "test", records = {},
+      roster = { ["0a1b2c3d"] = { name = "Jaina", realm = "Forever" } } }`);
+    const reply = { ...MESSAGES[1], localOnly: true, model: null, sources: ["https://everloot.app/database/quests/4182"] };
+    const html = chat(view({ chatCharacter: "key:0a1b2c3d", data: { characters, chat: chatInfo({ messages: [reply] }) } }));
+    expect(html).toContain('<option value="key:0a1b2c3d" selected>Jaina · Forever</option>');
+    expect(html).toContain("Answered on this computer");
+    expect(html).toContain('data-open="https://everloot.app/database/quests/4182"');
+  });
 });
 
 describe("overview", () => {

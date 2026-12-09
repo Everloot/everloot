@@ -9,7 +9,7 @@ import type { CharactersInfo, FileSummary, ScanAge } from "../shared/types";
 import { charactersAt, collectCharacters, type CharacterBase } from "./characters";
 import { linkedCombatHistory } from "./combat-history";
 import { dungeonRecordingsIn } from "./dungeon-recordings";
-import { readFacts } from "./save-reader";
+import { readFacts, readRecipeEvidence } from "./save-reader";
 
 /**
  * What the Upload page shows of the records the upload would send, with the error parseEverlootLua would give
@@ -165,8 +165,7 @@ function charactersIn(db: Record<string, unknown>): CharacterBase | null {
   return collectCharacters(records, { ledger: db.ledger, roster: db.roster, inventory: db.inventory, inventoryCapture: db.inventoryCapture });
 }
 
-/** Every account file's characters at `now`, in file order. A file that cannot be read shows on the Upload page. */
-export function charactersFromFiles(files: string[], now = Date.now()): CharactersInfo {
+function savedCharacters(files: string[], now: number) {
   const all: CharactersInfo = { characters: [], progress: [] };
   const rows: { character: CharactersInfo["characters"][number]; file: string }[] = [];
   const counts = new Map<string, number>();
@@ -183,8 +182,19 @@ export function charactersFromFiles(files: string[], now = Date.now()): Characte
   }
   // A copied account can have the same roster key. Give both rows distinct local renderer identities without
   // handing the renderer an account file path or silently changing which copy an open drawer points at.
-  all.characters = rows.map(({ character, file }) => (counts.get(character.id) ?? 0) === 1 ? character : {
-    ...character, id: `file:${createHash("sha256").update(file).digest("hex").slice(0, 16)}:${character.id}`,
-  });
-  return all;
+  const sources = rows.map(({ character, file }) => ({ character, file, id: (counts.get(character.id) ?? 0) === 1 ? character.id
+    : `file:${createHash("sha256").update(file).digest("hex").slice(0, 16)}:${character.id}` }));
+  return { sources, progress: all.progress };
+}
+
+/** Every account file's characters at `now`, in file order. A file that cannot be read shows on the Upload page. */
+export function charactersFromFiles(files: string[], now = Date.now()): CharactersInfo {
+  const { sources, progress } = savedCharacters(files, now);
+  return { characters: sources.map(({ character, id }) => id === character.id ? character : { ...character, id }), progress };
+}
+
+export async function characterRecipeFromFiles(files: string[], id: string, query: number | string) {
+  const source = savedCharacters(files, Date.now()).sources.find((row) => row.id === id);
+  if (!source || !source.character.id.startsWith("key:")) return null;
+  return readRecipeEvidence(source.file, { key: source.character.id.slice(4), name: source.character.character, realm: source.character.realm }, query);
 }

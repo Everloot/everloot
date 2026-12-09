@@ -96,7 +96,7 @@ function combatHistoryNotice(sync?: CombatHistorySync): string {
 const data: PageData = {};
 
 /** The window's own state as the pages read it, taken when a page is built. */
-const view = (): View => ({ state, data, candidates, chosenFolder, censusChoice, playersChoice, setupAddon, agreed, connecting, busy, flash, pickKind, pickOpen, providerDraft, setupNote, advancedOpen, liveModels, live, copied, priceLookup, charPick, wipe });
+const view = (): View => ({ state, data, candidates, chosenFolder, censusChoice, playersChoice, setupAddon, agreed, connecting, busy, flash, pickKind, pickOpen, providerDraft, setupNote, advancedOpen, liveModels, live, copied, priceLookup, charPick, chatCharacter, wipe });
 
 const main = document.getElementById("app")!;
 const bar = document.getElementById("bar")!;
@@ -229,6 +229,7 @@ function paintTiles(): void {
 
 /** The picked character (character\0realm) and the open drawer, kept across re-renders. */
 let charPick: string | null = null;
+let chatCharacter = "";
 let drawerChar: CharacterRow | null = null;
 let drawerOpener: HTMLElement | null = null;
 
@@ -510,7 +511,9 @@ async function load(p: Page): Promise<void> {
     if (p === "overview") { [data.addon, data.changes, data.usage] = await Promise.all([api.addonInfo(), api.changes().catch((e) => { data.changesError = msg(e); return undefined; }), api.dataUsage().catch(() => undefined)]); data.market = await api.marketInfo(); }
     else if (p === "chat" || p === "settings") {
       if (p === "settings") data.usage = await api.dataUsage();
-      data.chat = await api.chatInfo(); for (const own of data.chat.providers) loadModels(own.kind);
+      if (p === "chat") [data.chat, data.characters] = await Promise.all([api.chatInfo(), api.charactersInfo().catch(() => undefined)]);
+      else data.chat = await api.chatInfo();
+      for (const own of data.chat.providers) loadModels(own.kind);
     }
     else if (p === "ask") { [data.ask, data.chat] = await Promise.all([api.askInfo(), api.chatInfo()]); for (const own of data.chat.providers) loadModels(own.kind); }
     else if (p === "reports") { const request = ++reportRequest; const result = await api.reportsInfo(reportQuery); if (request === reportRequest) data.reports = result; }
@@ -575,7 +578,7 @@ async function sendChat(question: string): Promise<void> {
   data.chat = { ...(data.chat ?? { messages: [], mode: "", mcpUrl: "", withToken: false, withAccountKey: false, provider: null, providers: [], error: null }), busy: true, messages: [...(data.chat?.messages ?? []), { role: "user", text: question, at: new Date().toISOString(), model: null, sources: [], steps: [] }] };
   live = null;
   render();
-  try { data.chat = await api.chatSend(question); } finally { live = null; }
+  try { data.chat = await api.chatSend(question, chatCharacter || undefined); } finally { live = null; }
   // Stop was on the composer and goes with the answer; the question box takes the focus it had.
   const stopped = data.chat.messages.at(-1)?.stopped === true;
   const fromStop = document.activeElement?.id === "chatStop";
@@ -875,6 +878,7 @@ async function onChange(ev: Event): Promise<void> {
     return;
   }
   if (el.id === "providerKind") { const kind = el.value as ProviderKind; dropProviderDraft(); pickKind = kind; loadModels(pickKind); render(); return; }
+  if (el.id === "chatCharacter") { chatCharacter = el.value; return; }
   if (el.id === "modelPick") {
     const v = el.value;
     if (v === "add") { openProviderForm(null); return; }

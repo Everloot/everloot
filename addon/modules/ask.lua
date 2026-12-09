@@ -36,23 +36,7 @@ local function onyxiaReadiness(question)
   if not (words:find(" ready ", 1, true) or words:find(" readiness ", 1, true) or words:find(" enter ", 1, true)
       or words:find(" get into ", 1, true) or words:find(" attun%a* ") or words:find(" unlock ", 1, true)
       or words:find(" access ", 1, true)) then return nil end
-  for _, chain in ipairs(E.AttunementData or {}) do
-    if chain.id == "onyxia" then
-      local state = E.Attunements.Read(chain)
-      local nextStep
-      if not state.complete then
-        for _, step in ipairs(state.steps) do
-          if step.status == "active" then
-            nextStep = step
-            break
-          end
-          if step.status == "next" and not nextStep then nextStep = step end
-        end
-      end
-      return { entry = state.entry, faction = state.faction, complete = state.complete,
-        questId = nextStep and nextStep.quest.id, active = nextStep and nextStep.status == "active" }
-    end
-  end
+  return E.Attunements.OnyxiaReadiness()
 end
 
 function E:Ask(text)

@@ -14,7 +14,7 @@ import { authQuery } from "./supabase/server";
 export const OWNER_CHARACTER_SCOPE = "read:characters";
 const TOOL = "my_character_details";
 const DENIED = "Use a live key with the Read my linked characters permission.";
-const sections = z.enum(["details", "progression", "inventory", "combat-history"]);
+const sections = z.enum(["details", "progression", "inventory", "combat-history", "sources"]);
 const toolArgs = {
   linkId: z.string().refine(validId).optional().describe("UUID from your list of linked characters. Omit to list."),
   section: sections.optional().describe("One section to read for that character. Defaults to details."),
@@ -25,7 +25,7 @@ export const ownerCharacterToolsOn = () => privateSyncOn() && process.env.EVERLO
 
 const def: McpToolDef = {
   title: "My linked character details",
-  description: "List your linked WoW: Forever characters or read a selected character's details, progression, inventory, or recent private combat and PvP history. Requires the Read my linked characters permission.",
+  description: "List your linked WoW: Forever characters or read a selected character's details, progression, inventory, recent private combat and PvP history, or source timestamps. Use the sources section to check recency and available data. Requires the Read my linked characters permission.",
   inputSchema: toolArgs,
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 };
@@ -57,6 +57,20 @@ export async function readCharacterTool(userId: string, args: z.infer<typeof inp
   }
   const result = await loadOwnerCharacterDetails(userId, args.linkId);
   if (!result) return null;
+  if (args.section === "sources") {
+    const [inventory, combat] = await Promise.allSettled([loadOwnerInventory(userId, args.linkId), loadOwnerCombatHistory(userId, args.linkId)]);
+    const stock = inventory.status === "fulfilled" && inventory.value?.grantedAt ? inventory.value.locations : [];
+    const history = combat.status === "fulfilled" ? combat.value : null;
+    const { details, progression, character } = result;
+    return { character, sources: {
+      armoryFetchedAt: details.armory?.capturedAt ?? null,
+      equipmentCheckedAt: details.equipmentCondition?.capturedAt ?? null,
+      lockoutsCheckedAt: progression.lockouts?.capturedAt ?? null,
+      bagsCheckedAt: stock.find(({ location }) => location === "bags")?.capturedAt ?? null,
+      bankCheckedAt: stock.find(({ location }) => location === "bank")?.capturedAt ?? null,
+      latestCombatAt: history?.entries[0]?.observedAt ?? null,
+    } };
+  }
   const credit = { blizzardCredit: "Data from Blizzard Entertainment" };
   return args.section === "progression"
     ? { character: result.character, progression: result.progression, ...(result.progression.armory ? credit : {}) }
@@ -75,7 +89,7 @@ export async function ownerCharacterRoute(req: Request) {
     }
     const query = new URL(req.url).searchParams;
     const args = input.safeParse(Object.fromEntries(query));
-    if (!args.success) return fail(400, "Choose a valid linkId and details, progression, inventory, or combat-history.");
+    if (!args.success) return fail(400, "Choose a valid linkId and details, progression, inventory, combat-history, or sources.");
     const result = await readCharacterTool(account, args.data);
     return result === null ? fail(404, "Not found") : Response.json(result, { headers: NO_STORE });
   } catch {

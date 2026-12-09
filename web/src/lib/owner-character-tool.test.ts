@@ -79,3 +79,22 @@ it("does not register the private tool for anonymous or unscoped clients", async
   expect(tools.map(({ name }) => name)).toEqual(["my_character_details"]);
   expect(await tools[0]!.handler({ linkId: id, section: "details" })).toMatchObject({ structured: { details: { gold: 42 } } });
 });
+
+it("reports owner source dates without returning any stock, equipment, or combat payload", async () => {
+  const at = "2026-12-09T19:42:00Z";
+  mocks.load.mockResolvedValue({ character: { id }, details: { armory: { capturedAt: at }, equipmentCondition: { capturedAt: at, slots: [{ itemId: 123 }] } }, progression: { lockouts: null } });
+  mocks.inventory.mockResolvedValue({ grantedAt: at, locations: [{ location: "bags", capturedAt: at, items: [{ itemId: 456, count: 2 }] }] });
+  mocks.history.mockResolvedValue({ entries: [{ observedAt: at, damage: 7654 }] });
+  const req = request(true, `?linkId=${id}&section=sources`);
+  const response = await ownerCharacterRoute(req);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await response.json()).toEqual({ character: { id }, sources: {
+    armoryFetchedAt: at, equipmentCheckedAt: at, lockoutsCheckedAt: null, bagsCheckedAt: at, bankCheckedAt: null, latestCombatAt: at,
+  } });
+  mocks.load.mockResolvedValueOnce(null);
+  expect((await ownerCharacterRoute(req)).status).toBe(404);
+  expect(mocks.inventory).toHaveBeenCalledTimes(1);
+  mocks.inventory.mockResolvedValueOnce({ grantedAt: null, locations: [{ location: "bags", capturedAt: at }] });
+  const [tool] = await ownerCharacterMcpTools(req, JSON.stringify({ method: "tools/list" }));
+  expect(await tool!.handler({ linkId: id, section: "sources" })).toMatchObject({ structured: { sources: { bagsCheckedAt: null } } });
+});

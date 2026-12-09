@@ -34,12 +34,19 @@ const entryText: Record<OnyxiaObservation["entry"], string> = {
   unknown: "Everloot could not check your bags for the Drakefire Amulet.",
 };
 
-export function answerOnyxiaReadiness(ask: Ask, now: Date): { answer: string; source: string } | undefined {
+export function isOnyxiaReadinessQuestion(question: string): boolean {
+  const words = question.toLowerCase().replace(/['’]/g, "").replace(/[^a-z]+/g, " ");
+  return /\bonyxias?\b/.test(words) && /\b(?:ready|readiness|enter|get into|attun[a-z]*|unlock|access)\b/.test(words)
+    && !/\b(?:classic era|retail|hardcore|anniversary)\b/.test(words);
+}
+
+export function answerOnyxiaReadiness(
+  ask: Pick<Ask, "question" | "askedAt" | "onyxia" | "player">,
+  now: Date,
+): { answer: string; source: string; guide: string; capturedAt?: string; questHref?: string } | undefined {
   const observation = ask.onyxia;
-  if (!observation || !onyxia) return undefined;
-  const words = ask.question.toLowerCase().replace(/[^a-z]+/g, " ");
-  if (!/\bonyxias?\b/.test(words) || !/\b(?:ready|readiness|enter|get into|attun[a-z]*|unlock|access)\b/.test(words)
-    || /\b(?:classic era|retail|hardcore|anniversary)\b/.test(words)) return undefined;
+  if (!observation || !onyxia || !isOnyxiaReadinessQuestion(ask.question)) return undefined;
+  const words = ask.question.toLowerCase();
   const faction = observation.faction;
   if ((/\balliance\b/.test(words) && faction !== "Alliance") || (/\bhorde\b/.test(words) && faction !== "Horde")) return undefined;
 
@@ -47,7 +54,7 @@ export function answerOnyxiaReadiness(ask: Ask, now: Date): { answer: string; so
   const age = now.getTime() - capturedAt;
   const guide = `https://everloot.app${onyxiaAttunementHref(faction)}`;
   if (!(age >= 0 && age <= MAX_CAPTURE_AGE_MS)) {
-    return { answer: "There is no recent Onyxia check for this question. Ask again in game for a fresh check.", source: guide };
+    return { answer: "There is no recent Onyxia check for this question. Ask again in game for a fresh check.", source: guide, guide };
   }
 
   const lines = [entryText[observation.entry]];
@@ -57,6 +64,7 @@ export function answerOnyxiaReadiness(ask: Ask, now: Date): { answer: string; so
   if (onyxia.opensAt && now.getTime() < onyxia.opensAt * 1000) {
     lines.push(`The raid is scheduled to open ${new Date(onyxia.opensAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.`);
   }
+  let questHref: string | undefined;
   if (observation.entry === "missing" || observation.entry === "unknown") {
     const quest: Pick<AttunementStep, "name" | "coords" | "location" | "npc"> | undefined =
       onyxia.routes.find((route) => route.faction === faction)?.steps.find((step) => step.id === observation.questId);
@@ -65,11 +73,13 @@ export function answerOnyxiaReadiness(ask: Ask, now: Date): { answer: string; so
       const place = quest.location ? ` in ${quest.location}${coords}` : "";
       const npc = quest.npc ? ` with ${quest.npc}` : "";
       lines.push(`${observation.active ? "In progress" : "Next quest"}: ${quest.name}${npc}${place}.`);
+      questHref = `https://everloot.app/database/quests/${observation.questId}`;
     } else if (observation.complete) {
       lines.push("Your attunement was complete. Check for the amulet before heading to the raid.");
     } else {
       lines.push("Open Attunements in Everloot to check the route and its waypoints.");
     }
   }
-  return { answer: lines.join(" "), source: `Your addon, ${new Date(capturedAt).toISOString()} · ${guide}` };
+  const captured = new Date(capturedAt).toISOString();
+  return { answer: lines.join(" "), source: `Your addon, ${captured} · ${guide}`, guide, capturedAt: captured, questHref };
 }
