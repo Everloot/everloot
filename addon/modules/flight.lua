@@ -33,6 +33,24 @@ local function clock()
   return type(value) == "number" and value or nil
 end
 
+-- Forever's Frequent Flier Legacy perk (Adventure tree node 110300, spell 1225490) makes flight paths 20% faster.
+-- Perks are bought per character, so it is read at takeoff. Times are kept at the plain speed and scaled for the
+-- character flying: a character with the perk never teaches the realm's others a short time.
+local FREQUENT_FLIER, FREQUENT_FLIER_NODE = 1225490, 110300
+local function boost()
+  local known = read(IsPlayerSpell, FREQUENT_FLIER)
+  if known ~= true and type(C_SpellBook) == "table" then known = read(C_SpellBook.IsSpellKnown, FREQUENT_FLIER) end
+  if known ~= true and type(C_Traits) == "table" and type(Constants) == "table" and type(Constants.LegacyConsts) == "table" then
+    local tree = Constants.LegacyConsts.LEGACY_TREE_ADVENTURE_ID
+    local config = type(tree) == "number" and read(C_Traits.GetConfigIDByTreeID, tree)
+    local node = type(config) == "number" and type(C_Traits.GetNodeInfo) == "function"
+      and select(2, pcall(C_Traits.GetNodeInfo, config, FREQUENT_FLIER_NODE))
+    local rank = type(node) == "table" and read(function() return node.activeRank end)
+    known = type(rank) == "number" and rank > 0
+  end
+  return known == true and 1.2 or 1
+end
+
 local function tone(key)
   return (E.Window and E.Window.COLORS and E.Window.COLORS[key]) or FALLBACK[key]
 end
@@ -170,8 +188,10 @@ local function paint(now)
   f.marker:SetPoint("CENTER", f, "TOPLEFT", 16 + f.length * progress, -12)
   f.marker:Show()
   fillTo(f, f.length * progress - (FACE / 2 + 2))
-  local text = active.duration and ("about " .. stamp(active.duration - elapsed) .. " left")
-    or (active.key and "first flight on this route: timing it" or "timing unknown")
+  local left = active.duration and active.duration - elapsed
+  local text = not left and (active.key and "first flight on this route: timing it" or "timing unknown")
+    or left >= 0 and ("about " .. stamp(left) .. " left")
+    or ("longer than expected · " .. stamp(-left) .. " over")
   -- Escape markup in client names before putting them in a font string. A flight whose selection the addon did
   -- not see (a /reload in the air) has no names and teaches nothing.
   local route = active.origin and active.destination
@@ -224,8 +244,13 @@ local function finish(now)
   local elapsed = now - active.started
   local confirmed = arrived(active, elapsed)
   if confirmed then
-    local values = samples(active)
-    values[#values + 1] = elapsed
+    -- A route's time barely varies between flights, so a stored time more than 15% away from this arrival was taught
+    -- under other conditions (a perk this version did not know, a changed route) and goes.
+    local taught, values = elapsed * (active.boost or 1), {}
+    for _, value in ipairs(samples(active)) do
+      if type(value) == "number" and math.abs(value - taught) <= taught * 0.15 then values[#values + 1] = value end
+    end
+    values[#values + 1] = taught
     while #values > 3 do table.remove(values, 1) end
     EverlootDB.flights = EverlootDB.flights or {}
     EverlootDB.flights[active.realm] = EverlootDB.flights[active.realm] or {}
@@ -248,7 +273,9 @@ local function check()
       active = pending or {}
       pending = nil
       active.started = now
-      active.duration = (active.key and median(active)) or active.estimate
+      active.boost = boost()
+      local base = (active.key and median(active)) or active.estimate
+      active.duration = base and base / active.boost
     end
     paint(now)
   elseif flying == false or flying == nil or flying == 0 then
@@ -371,7 +398,8 @@ end
 -- The time a tooltip shows for a node: this character's own timings of the route first.
 local function timeTo(index)
   local route = routeTo(index)
-  return (route.key and median(route)) or expected(index, route)
+  local seconds = (route.key and median(route)) or expected(index, route)
+  return seconds and seconds / boost()
 end
 
 local function selected(index)

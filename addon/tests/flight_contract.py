@@ -108,7 +108,7 @@ def test_first_and_known_flights():
     assert lua.eval("Everloot.Flight.frame.marker.point[4]") > start
     lua.execute("tick(200)")
     assert lua.eval("Everloot.Flight.frame.progress") == 1
-    assert "about 0:00 left" in lua.eval("Everloot.Flight.frame.label.text")
+    assert "longer than expected · 2:00 over" in lua.eval("Everloot.Flight.frame.label.text")
 
 
 def test_early_stops_and_dismounts_never_teach_a_duration():
@@ -154,11 +154,11 @@ def test_a_flight_seen_without_its_selection_names_nothing_and_teaches_nothing()
 
 def test_median_last_three_and_realm_separation():
     lua = fresh()
-    for duration in [100, 120, 110, 140]:
+    for duration in [100, 112, 106, 114]:
         lua.execute(f"depart(); arrive({duration})")
     assert lua.eval("#EverlootDB.flights.Glasswind['Coppercloud Quay|Amberwing Rest']") == 3
     lua.execute("depart(); tick(20)")
-    assert "about 1:40 left" in lua.eval("Everloot.Flight.frame.label.text")
+    assert "about 1:32 left" in lua.eval("Everloot.Flight.frame.label.text")
     lua.execute("arrive(100); GetRealmName = function() return 'Mistglass' end; depart()")
     assert "first flight" in lua.eval("Everloot.Flight.frame.label.text")
 
@@ -420,6 +420,71 @@ def test_the_shipped_table_loads_and_reads_one_way_per_key():
         assert 500 < value < 30000
     toc = (ROOT / "Everloot.toc").read_text(encoding="utf-8").splitlines()
     assert toc.index("modules\\flight_data.lua") < toc.index("modules\\flight.lua")
+
+
+PERK = "IsPlayerSpell = function(id) return id == 1225490 end\n"
+TAUGHT = "{flights={Glasswind={['Coppercloud Quay|Amberwing Rest']={120}}}}"
+
+
+def test_frequent_flier_scales_the_estimate_and_teaches_the_plain_time():
+    # A character with the Frequent Flier perk flies 20% faster; the realm's times stay at the plain speed.
+    lua = fresh(PERK, saved=TAUGHT)
+    lua.execute("depart()")
+    assert "about 1:40 left" in lua.eval("Everloot.Flight.frame.label.text")
+    lua.execute("arrive(100)")
+    assert lua.eval("EverlootDB.flights.Glasswind['Coppercloud Quay|Amberwing Rest'][2]") == 120
+    # Another character on the realm without the perk reads the same table at the plain speed.
+    lua = fresh(saved=TAUGHT)
+    lua.execute("depart()")
+    assert "about 2:00 left" in lua.eval("Everloot.Flight.frame.label.text")
+    # The measured table and the game files' hops scale the same way, in the bar and in the tooltip.
+    lua = routed(PERK + MAP)
+    lua.execute("Everloot.FLIGHT_TIMES = { ['10-21'] = 90 }; depart()")
+    assert "about 1:15 left" in lua.eval("Everloot.Flight.frame.label.text")
+    lua = routed(PERK + MAP)
+    lua.execute("hooks.TaxiNodeOnButtonEnter({ GetID = function() return 2 end })")
+    assert list(lua.eval("GameTooltip.lines").values()) == ["Flight: about 1:24"]
+    # The perk is also read from the Legacy tree when the spell book does not list it.
+    lua = fresh('''
+Constants = { LegacyConsts = { LEGACY_TREE_ADVENTURE_ID = 5 } }
+C_Traits = { GetConfigIDByTreeID = function(tree) return tree == 5 and 9 or nil end,
+  GetNodeInfo = function(config, node) if config == 9 and node == 110300 then return { activeRank = 1 } end end }
+''', saved=TAUGHT)
+    lua.execute("depart()")
+    assert "about 1:40 left" in lua.eval("Everloot.Flight.frame.label.text")
+    # A broken or secret read means no perk, never an error.
+    for extra in ["IsPlayerSpell = function() error('unavailable') end", "IsPlayerSpell = function() return secret end",
+                  "C_SpellBook = { IsSpellKnown = function() return secret end }",
+                  "Constants = { LegacyConsts = { LEGACY_TREE_ADVENTURE_ID = 5 } }; "
+                  "C_Traits = { GetConfigIDByTreeID = function() return secret end, GetNodeInfo = function() error('x') end }",
+                  "Constants = { LegacyConsts = { LEGACY_TREE_ADVENTURE_ID = 5 } }; "
+                  "C_Traits = { GetConfigIDByTreeID = function() return 9 end, GetNodeInfo = function() return { activeRank = secret } end }"]:
+        lua = fresh(extra, saved=TAUGHT)
+        lua.execute("depart()")
+        assert "about 2:00 left" in lua.eval("Everloot.Flight.frame.label.text")
+
+
+def test_an_arrival_drops_stored_times_taught_under_other_conditions():
+    # Three times taught by a character with the perk before this version, read by one without it.
+    lua = fresh(saved="{flights={Glasswind={['Coppercloud Quay|Amberwing Rest']={292, 292, 292}}}}")
+    lua.execute("depart()")
+    assert "about 4:52 left" in lua.eval("Everloot.Flight.frame.label.text")
+    lua.execute("arrive(350)")
+    assert list(lua.eval("EverlootDB.flights.Glasswind['Coppercloud Quay|Amberwing Rest']").values()) == [350]
+    lua.execute("depart()")
+    assert "about 5:50 left" in lua.eval("Everloot.Flight.frame.label.text")
+    # Times within 15% of the arrival stay; 290 is 17% under 350 and goes.
+    lua = fresh(saved="{flights={Glasswind={['Coppercloud Quay|Amberwing Rest']={340, 290, 360}}}}")
+    lua.execute("depart(); arrive(350)")
+    assert list(lua.eval("EverlootDB.flights.Glasswind['Coppercloud Quay|Amberwing Rest']").values()) == [340, 360, 350]
+
+
+def test_a_flight_past_its_estimate_says_so_instead_of_zero_left():
+    lua = fresh(saved="{flights={Glasswind={['Coppercloud Quay|Amberwing Rest']={100}}}}")
+    lua.execute("depart(); tick(112)")
+    assert lua.eval("Everloot.Flight.frame.progress") == 1
+    assert "longer than expected · 0:12 over" in lua.eval("Everloot.Flight.frame.label.text")
+    assert "left" not in lua.eval("Everloot.Flight.frame.label.text")
 
 
 if __name__ == "__main__":
