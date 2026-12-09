@@ -3,6 +3,8 @@ import { ChangeEntry as BuildRecord } from "@kb/build-watch/changes";
 import { entityChanges, type EntityChangeRow } from "@kb/build-watch/entity-changes";
 import { Disclosure } from "@/components/ui";
 import type { ChangeEntry } from "@/lib/changes";
+import { shownItemName } from "@/lib/items";
+import { loadShownNames } from "@/lib/shown-item-names";
 import { PUBLISHED_CHANGES } from "@/lib/talents/freshness-records";
 import { loadSpellTalents } from "@/lib/talents/spell-talents";
 
@@ -10,15 +12,18 @@ type SpellRef = { spellId: number; name: string };
 type SpellPreview = EntityChangeRow & SpellRef;
 type SpellDetails = SpellRef & { values: EntityChangeRow[] };
 type ClassSpellDetails = { className: string; spells: Map<number, SpellDetails> };
-export type BuildSpellComparison = { previous: string; rows: SpellPreview[]; classes: ClassSpellDetails[] };
+type ItemChange = { itemId: number; name: string; fields: string[] };
+export type BuildEntityComparison = { previous: string; rows: SpellPreview[]; classes: ClassSpellDetails[]; items: ItemChange[] };
 
 const PREVIEW_LIMIT = 3;
+const ITEM_LIMIT = 12;
 const DISPLAY_EFFECT = /^Effect \d+ (?:base points|period|chain targets|radius \(yards\))$/;
+const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 
-/** Only attach compared client records to the exact visible Forever build, with links for current talents. */
-export async function buildSpellChanges(entries: readonly ChangeEntry[]): Promise<Map<string, BuildSpellComparison>> {
+/** Attach comparisons to the exact visible Forever build, with links for current talents and public item names. */
+export async function buildEntityChanges(entries: readonly ChangeEntry[]): Promise<Map<string, BuildEntityComparison>> {
   const versions = new Set(entries.flatMap((entry) => entry.type === "build" && entry.game === "forever" && entry.version ? [entry.version] : []));
-  const result = new Map<string, BuildSpellComparison>();
+  const result = new Map<string, BuildEntityComparison>();
   if (!versions.size) return result;
 
   const records = PUBLISHED_CHANGES.flatMap((raw) => {
@@ -27,17 +32,22 @@ export async function buildSpellChanges(entries: readonly ChangeEntry[]): Promis
     const parsed = BuildRecord.safeParse(raw);
     if (!parsed.success) return [];
     const record = parsed.data;
-    if (record.product !== "wowf" || !record.live || record.spoiler || record.initial || !record.previous || !record.talents?.spellValues.length) return [];
-    return [{ record, previous: record.previous.version, spells: record.talents.spellValues }];
+    if (record.product !== "wowf" || !record.live || record.spoiler || record.initial || !record.previous) return [];
+    const spells = record.talents?.spellValues ?? [];
+    const changedItems = record.items && !record.items.spoiler ? record.items.changed : [];
+    return spells.length || changedItems.length ? [{ record, previous: record.previous.version, spells, changedItems }] : [];
   });
   if (!records.length) return result;
 
-  const publicTalents = await loadSpellTalents();
-  for (const { record, previous, spells } of records) {
+  const [publicTalents, shownNames] = await Promise.all([
+    records.some(({ spells }) => spells.length) ? loadSpellTalents() : null,
+    records.some(({ changedItems }) => changedItems.length) ? loadShownNames() : null,
+  ]);
+  for (const { record, previous, spells, changedItems } of records) {
     const rows: SpellPreview[] = [];
     const classes = new Map<string, ClassSpellDetails>();
     for (const spell of spells) {
-      const talents = publicTalents.get(spell.spellId);
+      const talents = publicTalents?.get(spell.spellId);
       if (spell.spoiler || !talents?.length) continue;
       const [change] = entityChanges([record], { kind: "spell", id: spell.spellId });
       // The entity reader formats game units and omits hashes. Display the same numeric fields in both views.
@@ -59,27 +69,33 @@ export async function buildSpellChanges(entries: readonly ChangeEntry[]): Promis
         group.spells.set(spell.spellId, { ...ref, values: [...distinct.values()] });
       }
     }
-    if (rows.length) result.set(record.build.version, { previous, rows, classes: [...classes.values()] });
+    const items = shownNames ? changedItems.flatMap(({ id }) => {
+      const name = shownItemName(id, shownNames.agreed, shownNames.matched?.names);
+      if (!name) return [];
+      const [change] = entityChanges([record], { kind: "item", id });
+      return change ? [{ itemId: id, name: name.name, fields: change.rows.map(({ label }) => label) }] : [];
+    }) : [];
+    if (rows.length || items.length) result.set(record.build.version, { previous, rows, classes: [...classes.values()], items });
   }
   return result;
 }
 
 function SpellLink({ spellId, name }: SpellRef) {
-  return <Link href={`/database/spells/${spellId}`} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{name}</Link>;
+  return <Link href={`/database/spells/${spellId}`} className={LINK}>{name}</Link>;
 }
 
-export default function BuildSpellChanges({ comparison }: { comparison: BuildSpellComparison }) {
+export default function BuildEntityChanges({ comparison }: { comparison: BuildEntityComparison }) {
   return (
     <div className="w-full min-w-0 border-t border-line pt-2">
       <p className="text-cell-2 text-muted">From the game files, unconfirmed · Compared with {comparison.previous}</p>
-      <ul className="mt-1 space-y-1 text-cell-2">
+      {comparison.rows.length > 0 && <ul className="mt-1 space-y-1 text-cell-2">
         {comparison.rows.map((row) => (
           <li key={row.spellId}>
             <SpellLink spellId={row.spellId} name={row.name} />
             {" · "}{row.label} <span className="tabular-nums">{row.before} → {row.after}</span>
           </li>
         ))}
-      </ul>
+      </ul>}
       {comparison.classes.length > 0 && (
         <div className="mt-3">
           <p className="mb-1 text-cell-2 font-semibold text-fg">Talent spell values by class</p>
@@ -101,6 +117,21 @@ export default function BuildSpellChanges({ comparison }: { comparison: BuildSpe
               </ul>
             </Disclosure>
           ))}
+        </div>
+      )}
+      {comparison.items.length > 0 && (
+        <div className="mt-3">
+          <Disclosure summary="Changed items">
+            <ul className="space-y-2 text-cell-2">
+              {comparison.items.slice(0, ITEM_LIMIT).map(({ itemId, name, fields }) => (
+                <li key={itemId}>
+                  <Link href={`/database/items/${itemId}#entity-changes`} className={LINK}>{name}</Link>
+                  {" · "}{fields.join(" · ")}
+                </li>
+              ))}
+            </ul>
+            {comparison.items.length > ITEM_LIMIT && <p className="mt-2 text-cell-2 text-muted">Showing {ITEM_LIMIT} of {comparison.items.length} named items.</p>}
+          </Disclosure>
         </div>
       )}
     </div>
