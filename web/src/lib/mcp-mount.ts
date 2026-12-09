@@ -12,6 +12,7 @@ import { loadEcosystem } from "./ecosystem";
 import { filesIndex } from "./files-index";
 import { guildReader, guildsOn } from "./guilds";
 import { accountMcpTools } from "./my-builds-tool";
+import { ownerCharacterMcpTools } from "./owner-character-tool";
 import { getRelease } from "./release";
 import { publicMcpCache } from "./mcp-response-cache";
 import { RECHECK_SCOPES } from "./recheck-scopes";
@@ -143,7 +144,10 @@ export function createMount(options: { path: string; bearer: boolean }) {
           allowedOrigins: process.env.ALLOWED_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean) ?? DEFAULT_ORIGINS,
           ...toolLoaders(),
           // my_builds, for a player's own key only; the keyless tool list stays the protocol's.
-          extraTools: accountMcpTools,
+          extraTools: async (request, body) => [
+            ...await accountMcpTools(request, body),
+            ...(!options.bearer ? await ownerCharacterMcpTools(request, body) : []),
+          ],
           ...(!options.bearer ? { cacheResponse: publicMcpCache(async () => {
             const commit = process.env.EVERLOOT_COMMIT_SHA;
             const facts = await toolLoaders().answerSources!();

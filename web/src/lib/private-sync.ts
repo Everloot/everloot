@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import type { SyncRow } from "@everloot/protocol/private-sync";
+import { currentLockoutRows, lockoutIdentity, type SyncRow } from "@everloot/protocol/private-sync";
 export {
   SYNC_CHARACTERS_PER_REQUEST, SYNC_ROWS_PER_REQUEST, lockoutOwned, parseSyncRow, type SyncRow,
 } from "@everloot/protocol/private-sync";
@@ -29,12 +29,14 @@ export function privateSyncOn(env: Record<string, string | undefined> = process.
  * retired categories, so an older Desktop App that sends them gets a success answer that drops them. `gold` is the
  * addon's lifetime gold statistics, which the API does not show either; it is never ranked.
  */
-export const SYNC_CATEGORIES = ["raids", "achievements", "gold"] as const;
+export const SYNC_CATEGORIES = ["raids", "achievements", "gold", "equipment_condition"] as const;
 export type SyncCategory = (typeof SYNC_CATEGORIES)[number];
 export const isSyncCategory = (v: unknown): v is SyncCategory => (SYNC_CATEGORIES as readonly unknown[]).includes(v);
 
 /** The visibility switch that publishes each category. */
-export const SHOW_SWITCH: Record<SyncCategory, string> = { raids: "show_raids", achievements: "show_collections", gold: "show_gold" };
+export const SHOW_SWITCH: Record<Exclude<SyncCategory, "equipment_condition">, string> = { raids: "show_raids", achievements: "show_collections", gold: "show_gold" };
+export const sectionIsPublic = (category: SyncCategory, visibility: Record<string, unknown> | null | undefined) =>
+  category !== "equipment_condition" && visibility?.[SHOW_SWITCH[category]] === true;
 
 /** A capture dated further ahead than this is dropped: stored, it would block every later capture. */
 const FUTURE_MS = 86_400_000;
@@ -43,11 +45,12 @@ type Kind = SyncRow["kind"];
 /** The category each kind still feeds; null for a retired kind, whose rows are dropped and counted as skipped. */
 const CATEGORY_OF: Record<Kind, SyncCategory | null> = {
   gear_snapshot: null, talent_owned: null, stats_owned: null, pvp_owned: null, profession_owned: null, reputation_owned: null,
-  achievement_owned: null, lockout_owned: "raids", title_owned: "achievements", wealth_owned: "gold",
+  achievement_owned: null, lockout_owned: "raids", lockout_snapshot_owned: "raids", title_owned: "achievements", wealth_owned: "gold",
+  equipment_condition_owned: "equipment_condition",
 };
 
-/** One category's latest state, as stored: the server's own shape, with no install id, key or name in it. */
-export interface Fact { category: SyncCategory; capturedAt: string; installId: string; data: Record<string, unknown> }
+/** Store only `data`. The transient character key binds newer captures to their exact link. */
+export interface Fact { category: SyncCategory; capturedAt: string; installId: string; characterKey?: string; data: Record<string, unknown> }
 
 export interface CharacterFacts {
   /** The class the rows report, for the database to compare with the link's; null when no kept row came. */
@@ -100,13 +103,18 @@ export function buildCharacterFacts(rows: readonly SyncRow[], now: Date): Charac
   const facts: Fact[] = [];
   for (const category of SYNC_CATEGORIES) {
     const all = usable.filter((r) => CATEGORY_OF[r.kind] === category);
-    if (all.length === 0) continue;
-    const installId = newest(all).installId;
-    const mine = all.filter((r) => r.installId === installId);
+    const capture = category === "raids" ? currentLockoutRows(all) : all;
+    if (capture.length === 0) { skipped += all.length; continue; }
+    const installId = newest(capture).installId;
+    const mine = capture.filter((r) => r.installId === installId);
     skipped += all.length - mine.length;
     const data = categoryData(category, mine, now);
     if (!data) continue;
-    facts.push({ category, installId, capturedAt: new Date(time(newest(mine))).toISOString(), data });
+    const bound = mine.find((row) => row.kind === "equipment_condition_owned" || row.kind === "lockout_snapshot_owned" ||
+      (row.kind === "lockout_owned" && row.bosses !== undefined));
+    facts.push({ category, installId, capturedAt: new Date(time(newest(mine))).toISOString(), data,
+      ...(bound && "characterKey" in bound ? { characterKey: bound.characterKey } : {}),
+    });
   }
   return { class: classes.size ? [...classes][0]! : null, facts, skipped };
 }
@@ -119,12 +127,13 @@ function categoryData(category: SyncCategory, rows: readonly SyncRow[], now: Dat
     case "raids":
       // A lockout already reset is gone: an empty list is a real answer, "no lockout this week".
       return {
-        lockouts: latestBy(only(rows, "lockout_owned"), (r) => `${r.instanceId ?? r.instance}:${r.difficultyId ?? r.difficulty ?? ""}`)
+        lockouts: latestBy(only(rows, "lockout_owned"), lockoutIdentity)
           .filter((r) => Date.parse(r.resetAt) > now.getTime())
-          .sort((a, b) => a.instance.localeCompare(b.instance))
+          .sort((a, b) => a.instance.localeCompare(b.instance) || lockoutIdentity(a).localeCompare(lockoutIdentity(b)))
           .map((r) => ({
             instance: r.instance, instanceId: r.instanceId ?? null, difficulty: r.difficulty ?? null, difficultyId: r.difficultyId ?? null,
             killed: r.bossesKilledCount, total: r.bossesTotal, resetAt: new Date(Date.parse(r.resetAt)).toISOString(),
+            ...(r.bosses ? { bosses: r.bosses } : {}),
           })),
       };
     case "achievements":
@@ -133,6 +142,8 @@ function categoryData(category: SyncCategory, rows: readonly SyncRow[], now: Dat
     case "gold":
       // One row per capture holds every statistic the addon could read; the newest is the state.
       return { stats: { ...newest(only(rows, "wealth_owned")).stats } };
+    case "equipment_condition":
+      return { slots: newest(only(rows, "equipment_condition_owned")).slots };
   }
 }
 

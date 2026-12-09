@@ -2,6 +2,7 @@
 import re
 from pathlib import Path
 from lupa.lua51 import LuaRuntime
+from window_world import fresh
 
 root = Path(__file__).parents[1]
 toc = (root / "Everloot.toc").read_text(encoding="utf-8")
@@ -83,6 +84,47 @@ assert(#r.professions == 2 and r.professions[1].name == 'Mining' and r.professio
 assert(type(r.lastSeen) == 'number', 'lastSeen is time()')
 assert(EverlootDB.roster[key].key == nil and EverlootDB.roster[key].name == 'Thrall', 'stored without the key field')
 assert(EverlootDB.records.roster == nil, 'no roster record kind')
+
+-- Durability samples use the native events, include every base slot, and keep zero distinct from unknown.
+local conditionReads, combat, secret = 0, false, false
+GetAverageItemLevel = function() return 20, 20 end
+GetInventoryItemID = function(unit, slot)
+ assert(unit == 'player')
+ conditionReads = conditionReads + 1
+ if slot == 1 then return 300 end
+ if slot == 2 and secret then return 'restricted' end
+ if slot == 17 then return 400 end
+end
+GetInventoryItemDurability = function(slot) if slot == 1 then return 0, 40 end end
+GetInventoryItemLink = function() error('equipment capture does not read links') end
+InCombatLockdown = function() return combat end
+issecretvalue = function(v) return v == 'restricted' end
+R.Update()
+assert(conditionReads == 0 and not EverlootDB.roster[key].equipmentCondition, 'normal roster refresh does not scan slots')
+event('UPDATE_INVENTORY_DURABILITY')
+local sample = EverlootDB.roster[key].equipmentCondition
+assert(sample.observedAt >= r.lastSeen and #sample.slots == 20 and conditionReads == 20)
+for index, entry in ipairs(sample.slots) do assert(entry.slot == index - 1) end
+assert(sample.slots[1].slot == 0 and not sample.slots[1].itemId and not sample.slots[1].current)
+assert(sample.slots[2].itemId == 300 and sample.slots[2].current == 0 and sample.slots[2].maximum == 40)
+assert(sample.slots[18].itemId == 400 and not sample.slots[18].current and not sample.slots[18].maximum)
+secret = true; event('PLAYER_EQUIPMENT_CHANGED')
+assert(EverlootDB.roster[key].equipmentCondition == sample, 'restricted identity never becomes an empty slot')
+secret, combat = false, true
+event('UPDATE_INVENTORY_DURABILITY')
+assert(EverlootDB.roster[key].equipmentCondition == sample)
+GetInventoryItemDurability = function(slot) if slot == 1 then return 23, 40 end end
+combat = false; event('PLAYER_REGEN_ENABLED')
+local repaired = EverlootDB.roster[key].equipmentCondition
+assert(repaired.observedAt > sample.observedAt and repaired.slots[2].current == 23 and repaired.slots[2].maximum == 40)
+event('PLAYER_REGEN_ENABLED')
+assert(EverlootDB.roster[key].equipmentCondition == repaired, 'combat exit only rereads a deferred event')
+GetServerTime = function() return repaired.observedAt - 60 end
+event('UPDATE_INVENTORY_DURABILITY')
+local serverSample = EverlootDB.roster[key].equipmentCondition
+assert(serverSample.serverClock and serverSample.observedAt == repaired.observedAt - 60, 'cloud-eligible equipment uses game server time')
+GetServerTime = nil
+GetAverageItemLevel, GetInventoryItemID, GetInventoryItemDurability, GetInventoryItemLink, InCombatLockdown, issecretvalue = nil, nil, nil, nil, nil, nil
 
 -- Level and money follow their events; the peak never drops.
 level = 43; event('PLAYER_LEVEL_UP')
@@ -179,6 +221,321 @@ assert(rowsByKey.roster.text == "Character details, experience, location, gold, 
 """)
 print("roster contract: PASS")
 
+details = fresh("""{
+  inventoryCapture = true,
+  roster = { ['bbbbbbbb'] = { name = 'Other character', level = 35, professions = {} } },
+  inventory = { ['bbbbbbbb'] = { bags = { complete = true, observedAt = 1000, items = {} } } },
+}""", r"""
+UnitGUID = function() return 'Player-1-00001234' end
+questReads = 0
+historyReads = 0
+fighting = false
+spellReads, actionReads, macroReads, currencyReads = 0, 0, 0, 0
+Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1, FutureSpell = 2 } }
+C_SpellBook = {
+  GetNumSpellBookSkillLines = function() spellReads = spellReads + 1; return 2 end,
+  GetSpellBookSkillLineInfo = function(line)
+    if line == 1 then return { name = 'Shaman', itemIndexOffset = 0, numSpellBookItems = 3, offSpecID = 0 } end
+    return { name = 'Off spec', itemIndexOffset = 3, numSpellBookItems = 1, offSpecID = 71 }
+  end,
+  GetSpellBookItemInfo = function(slot, bank)
+    assert(bank == 0)
+    if slot == 1 or slot == 2 then return { name = 'Sample Bolt', itemType = 1, spellID = 101, subName = 'Rank 2', isPassive = true } end
+    if slot == 3 then return { name = 'Future Spell', itemType = 2, spellID = 102 } end
+    error('off spec slot should not be read')
+  end,
+}
+C_Spell = { GetSpellName = function(id) if id == 101 then return 'Sample Bolt' end end }
+GetActionInfo = function(slot)
+  actionReads = actionReads + 1
+  if slot == 1 then return 'spell', 101 end
+  if slot == 7 then return 'macro', 121 end
+end
+C_ActionBar = { GetActionText = function(slot) if slot == 7 then return 'Local macro' end end }
+localTime = 100
+GetTime = function() return localTime end
+playedRequests, positionReads, auraReads = 0, 0, 0
+RequestTimePlayed = function() playedRequests = playedRequests + 1 end
+C_Map = {
+  GetBestMapForUnit = function(unit) assert(unit == 'player'); return 777 end,
+  GetPlayerMapPosition = function(id, unit)
+    assert(id == 777 and unit == 'player'); positionReads = positionReads + 1
+    return { GetXY = function() return 0, 0.5 end }
+  end,
+}
+C_UnitAuras = { GetAuraDataByIndex = function(unit, index, filter)
+  assert(unit == 'player')
+  auraReads = auraReads + 1
+  if filter == 'HELPFUL' and index == 1 then return { name = 'Test buff', applications = 2, expirationTime = 112, spellId = 120 } end
+end }
+C_MajorFactions = { GetMajorFactionProgressionInfo = function(id)
+  assert(id == 2800)
+  return { renownLevel = 5, renownReputationEarned = 0, renownLevelThreshold = 800, maxLevel = 14 }
+end }
+GetCurrentArenaSeason = function() return 2 end
+GetStatistic = function(id) if id == 588 then return '1,200' end end
+GetPersonalRatedInfo = function(bracket) if bracket == 1 then return 1601, 1680, 0 end return 0, 0, 0 end
+MAX_ACCOUNT_MACROS = 120
+GetNumMacros = function() return 0, 1 end
+GetMacroInfo = function(index)
+  assert(index == 121)
+  macroReads = macroReads + 1
+  return 'Test macro', 1, 'Private body\n|Hplain-text-marker|h'
+end
+C_CurrencyInfo = {
+  GetCurrencyListSize = function() currencyReads = currencyReads + 1; return 2 end,
+  GetCurrencyListInfo = function(index)
+    if index == 1 then return { name = 'Ignore header', isHeader = true } end
+    return { name = 'Valor sample', quantity = 0, maxQuantity = 100 }
+  end,
+}
+UnitExists = function(unit) return unit == 'pet' end
+UnitCreatureFamily = function() return 'Wolf' end
+UnitHealth = function() return 20 end
+UnitHealthMax = function() return 50 end
+InCombatLockdown = function() return fighting end
+C_QuestLog = {
+  GetNumQuestLogEntries = function() questReads = questReads + 1; return 3 end,
+  GetInfo = function(i)
+    if i == 1 then return { isHeader = true, title = 'Zone' } end
+    if i == 2 then return { title = 'The active quest', questID = 34, isComplete = true } end
+    return { title = 'The other quest', questID = 35 }
+  end,
+  GetAllCompletedQuestIDs = function() historyReads = historyReads + 1; return { 140 } end,
+}
+SECRET.hiddenGear = true
+GetInventoryItemID = function(unit, slot)
+  if slot == 1 then return 123 elseif slot == 3 then return 'hiddenGear' elseif slot == 0 then return 456 elseif slot == 19 then return 789 end
+end
+GetInventoryItemLink = function(unit, slot)
+  if slot == 1 then return '|Hitem:123|h[Sample Helm]|h'
+  elseif slot == 0 then return '|Hitem:456|h[Sample Arrows]|h'
+  elseif slot == 19 then return '|Hitem:789|h[Sample Tabard]|h' end
+end
+GetInventoryItemDurability = function(slot) if slot == 1 then return 0, 40 end end
+CanMerchantRepair = function() return true end
+GetRepairAllCost = function() return 0, true end
+RepairAllItems = function() error('character details must never repair') end
+GetDetailedItemLevelInfo = function() return 53 end
+""", extra=("modules/attunements.lua",))
+details.execute("""
+local E, U = Everloot, Everloot.Window
+local current = E.CharacterKey()
+EverlootDB.inventory[current] = { bags = { complete = true, observedAt = 1000, items = { [123] = 7, [456] = 3 } } }
+EverlootDB.records.title_owned = {
+  { characterKey = current, titleIds = { 7, 7, 9 } },
+  { characterKey = 'bbbbbbbb', titleIds = { 19 } },
+}
+EverlootDB.records.lockout_owned = {
+  { characterKey = current, instance = 'Current raid', bossesKilledCount = 2, bossesTotal = 4, resetAt = '2026-11-10T00:00:00Z' },
+  { characterKey = 'bbbbbbbb', instance = 'Other raid', bossesKilledCount = 1, bossesTotal = 4, resetAt = '2026-11-10T00:00:00Z' },
+  { characterKey = current, instance = 'Expired raid', resetAt = '2026-10-20T00:00:00Z' },
+}
+E.AttunementData = {
+  { name = 'One attunement', routes = { { faction = 'Alliance', steps = { { id = 140 } } } } },
+  { name = 'Another attunement', routes = { { faction = 'Alliance', steps = { { id = 141 } } } } },
+}
+assert(U.Open('characters'), U.failed)
+local view = U.frame.characters
+local function pair(sheet, label, value)
+  for _, row in ipairs(sheet.rows) do
+    if row.label.shown and row.label.text == label and (row.value.text or ''):find(value, 1, true) then return true end
+  end
+  return false
+end
+local function visible(text)
+  for n, key in pairs({ [5] = 'details', [6] = 'progression' }) do
+    if view.detail.pages[n].shown then
+      for _, row in ipairs(view.detail[key].rows) do
+        for _, cell in ipairs({ row.label, row.value }) do
+          if cell.shown and (cell.text or ''):find(text, 1, true) then return true end
+        end
+      end
+    end
+  end
+  return false
+end
+assert(questReads == 0, 'opening the roster does not scan quests')
+local function tab(name)
+  for _, button in ipairs(view.detail.tabs) do
+    if button.text == name then
+      button.scripts.OnClick()
+      return
+    end
+  end
+  error('Missing character tab: ' .. name)
+end
+tab('Details')
+assert(visible('2 distinct'), 'quantity summary uses the selected character bags')
+assert(visible('Never observed'), 'an unopened bank is not labeled empty')
+assert(pair(view.detail.details, 'Sample Helm', '0 / 40'), 'zero durability is a measured broken item')
+assert(pair(view.detail.details, 'Neck', 'Empty'), 'nil slot ID from a successful call is observed empty')
+view.detail.details.next.scripts.OnClick()
+assert(pair(view.detail.details, 'Shoulders', 'Slot unavailable'), 'a restricted item is not observed empty')
+view.detail.details.next.scripts.OnClick()
+view.detail.details.next.scripts.OnClick()
+assert(pair(view.detail.details, 'Sample Tabard', 'No durability shown'), 'gear with nil durability is distinct from broken')
+assert(pair(view.detail.details, 'Sample Arrows', 'Ammo'), 'slot zero ammo is part of the slot read')
+assert(pair(view.detail.details, 'Equipped repair', '1 damaged · 1 broken · partial reading'))
+assert(pair(view.detail.details, 'Merchant repair quote', '0c'), 'measured zero-cost repair quote is shown without spending money')
+assert(spellReads == 0 and macroReads == 0 and actionReads == 0 and currencyReads == 0, 'opening Details does not read the setup')
+local sheet = view.detail.details
+local function setupButton(name)
+  for _, button in ipairs(sheet.links) do
+    if button.shown and button.text == name then button.scripts.OnClick(); return end
+  end
+  for _, button in ipairs(sheet.setup) do
+    if button.shown and button.text == name then button.scripts.OnClick(); return end
+  end
+  error('Missing setup button: ' .. name)
+end
+local captureAttempts = 0
+Everloot.SimulationProfile = { Export = function() captureAttempts = captureAttempts + 1; return '{"fixture":"local-simulation"}' end }
+U.Views.characters.refresh(U.frame)
+assert(captureAttempts == 0, 'the simulation profile is read only on request')
+setupButton('Sim profile')
+assert(sheet.mode == 'sim' and sheet.simBox.shown and sheet.simBox.text:find('local-simulation', 1, true) and captureAttempts == 1)
+U.Views.characters.refresh(U.frame)
+assert(captureAttempts == 1, 'a refresh tick does not reread gear or talents')
+setupButton('Back')
+assert(not sheet.simBox.shown and sheet.simBox.text == '', 'leaving the profile clears the working copy')
+setupButton('Live setup')
+assert(pair(sheet, 'Sample Bolt', 'Shaman · Rank 2 · Passive') and visible('1 learned entry') and not visible('Future Spell'),
+  'known spell IDs deduplicate, with rank and passivity preserved and future entries excluded')
+local activeBook = C_SpellBook
+C_SpellBook = nil
+GetNumSpellTabs = function() return 1 end
+GetSpellTabInfo = function() return 'Legacy class', nil, 0, 2 end
+GetSpellBookItemInfo = function(slot, bank)
+  assert(bank == 'spell')
+  if slot == 1 then return 'SPELL', 501 end
+  return 'FUTURESPELL', 502
+end
+GetSpellBookItemName = function(slot) if slot == 1 then return 'Legacy spell', 'Rank 1' end end
+IsPassiveSpell = function(slot) return slot == 1 end
+sheet.refresh.scripts.OnClick()
+assert(pair(sheet, 'Legacy spell', 'Legacy class · Rank 1 · Passive') and visible('1 learned entry')
+  and not visible('Sample Bolt'), 'a client exposing the older spellbook still has a guarded local view')
+C_SpellBook = activeBook
+setupButton('Bars')
+assert(visible('Slot 1') and visible('Sample Bolt') and visible('Local macro') and macroReads == 0,
+  'action info identifies macros without touching their bodies')
+local actions = actionReads
+U.Views.characters.refresh(U.frame)
+assert(actionReads == actions and macroReads == 0, 'timer cannot revisit the action or macro API')
+setupButton('Reveal macros')
+assert(visible('Private body') and visible('||Hplain-text-marker||h') and macroReads == 1, 'explicit reveal is literal')
+assert(EverlootDB.macros == nil and EverlootDB.records.macros == nil, 'no persistent macro schema')
+view.share.scripts.OnClick()
+assert(view.shareCard.shareText and not view.shareCard.shareText:find('Private body', 1, true), 'share card excludes revealed macro text')
+assert(not visible('Private body') and macroReads == 1, 'opening the share card clears the local reveal')
+U.OpenCharacter(current)
+tab('Details')
+setupButton('Live setup')
+setupButton('Wallet + pet')
+assert(not visible('Private body') and visible('Valor sample') and visible('0 / 100') and visible('Wolf') and visible('20 / 50'))
+assert(not visible('Ignore header'), 'only currency entries, with zero preserved')
+setupButton('PvP')
+assert(pair(sheet, 'PvP rank', '5 / 14') and pair(sheet, 'Points at this rank', '0 / 800')
+  and pair(sheet, 'Lifetime honorable kills', '1200') and pair(sheet, '2v2', '1601 rating')
+  and not visible('3v3'), 'native progression and valid zero; no fabricated unsupported scores')
+local recentKills = { { opponent = 'Fixture Rival', capturedAt = 1796695200 } }
+Everloot.WorldPvP = { Rows = function() return recentKills end }
+local function hasPvPEntry(label)
+  for index, entry in ipairs(sheet.entries) do if entry[1] == label then return index end end
+  return false
+end
+EverlootDB.toggles.worldpvp = true
+U.Views.characters.refresh(U.frame)
+assert(hasPvPEntry('Fixture Rival'), 'live PvP shows the current characters local history')
+for i = 2, 10 do recentKills[i] = { opponent = 'Rival ' .. i, capturedAt = 1796695200 + 6 * i } end
+U.Views.characters.refresh(U.frame)
+assert(hasPvPEntry('Rival 10') and hasPvPEntry('Fixture Rival') and hasPvPEntry('Rival 10') < hasPvPEntry('Fixture Rival'),
+  'the PvP sheet refreshes and paginates the full history, newest first')
+EverlootDB.toggles.worldpvp = false
+U.Views.characters.refresh(U.frame)
+assert(not hasPvPEntry('Fixture Rival') and not hasPvPEntry('Rival 10'), 'turning capture off clears the displayed history')
+setupButton('Status')
+assert(pair(sheet, 'Map position · local', '0.00, 50.00 · map 777') and pair(sheet, 'Test buff', '2 stacks · 12s left · #120'))
+assert(playedRequests == 0, 'the status view performs no automatic playtime requests')
+sheet.refresh.scripts.OnClick()
+assert(playedRequests == 1 and pair(sheet, 'Playtime', 'Waiting for game reply'))
+sheet.refresh.scripts.OnClick()
+assert(playedRequests == 1, 'button retries are coalesced')
+fire('TIME_PLAYED_MSG', 7200, 120)
+U.Views.characters.refresh(U.frame)
+assert(pair(sheet, 'Playtime', '2h 0m total · 0h 2m this level'), 'asynchronous total and level time')
+local pos, aura = positionReads, auraReads
+U.Views.characters.refresh(U.frame)
+assert(positionReads == pos and auraReads == aura, 'ordinary ticks never requery coordinates or auras')
+assert(EverlootDB.roster[current].playtime == nil and EverlootDB.roster[current].position == nil and EverlootDB.roster[current].auras == nil)
+tab('Progression')
+assert(visible('2 recorded') and visible('Current raid'), 'deduplicates titles and shows this character lockouts')
+assert(not visible('Expired raid') and not visible('Other raid'), 'expiry and character scope apply')
+assert(visible('The active quest'), 'shows the character’s active quest')
+assert(visible('1 / 1 attunement steps') and historyReads == 1, 'shares the completed quest read across attunements')
+local reads = questReads
+U.Views.characters.refresh(U.frame)
+U.Views.characters.refresh(U.frame)
+assert(reads > 0 and questReads == reads, 'periodic refresh does not scan live quests')
+fighting = true
+U.Views.characters.refresh(U.frame)
+assert(visible('Live progression resumes after combat') and not visible('The active quest') and questReads == reads)
+fighting = false
+U.Views.characters.refresh(U.frame)
+assert(visible('The active quest') and questReads == reads + 1, 'leaving combat resumes a single read')
+reads = questReads
+local prog = view.detail.progression
+local liveReadCount = 0
+E.Owned = {
+  lockoutRevision = 1,
+  LockoutDetails = function(key)
+    assert(key == current)
+    liveReadCount = liveReadCount + 1
+    return { { name = 'Current raid', count = 2, killed = 1, resetTime = now + 60,
+      bosses = { { name = 'First boss', killed = true }, { name = 'Second boss', killed = false } } } }, true, now
+  end,
+}
+prog.links[3].scripts.OnClick()
+assert(pair(prog, 'First boss', 'Defeated') and pair(prog, 'Second boss', 'Available'))
+U.Views.characters.refresh(U.frame)
+assert(liveReadCount == 1, 'window ticks do not requery or walk lockouts')
+E.Owned.lockoutRevision = 2
+U.Views.characters.refresh(U.frame)
+assert(liveReadCount == 2, 'a new server reply refreshes the selected lockout sheet')
+prog.links[3].scripts.OnClick()
+reads = questReads
+for _, button in ipairs(view.rows) do
+  if button.key == 'bbbbbbbb' then button.scripts.OnClick(button); break end
+end
+assert(visible('Other raid') and not visible('Current raid'), 'alt has its own lockouts')
+assert(not visible('The active quest') and questReads == reads, 'active character quests never appear for the alt')
+local oldAltLock, savedAt = EverlootDB.records.lockout_owned[2], '2026-11-08T12:00:00Z'
+oldAltLock.capturedAt, oldAltLock.installId = '2026-11-07T12:00:00Z', EverlootDB.installId
+EverlootDB.records.lockout_snapshot_owned = {
+  { characterKey = 'bbbbbbbb', capturedAt = savedAt, installId = EverlootDB.installId, lockoutCount = 0 },
+}
+prog.refresh.scripts.OnClick()
+assert(pair(prog, 'Saved lockouts', 'No active lockouts') and visible('2026-11-08 12:00 UTC') and not visible('Other raid'),
+  'a confirmed empty alt capture is dated and replaces an older record')
+EverlootDB.records.lockout_snapshot_owned[1].lockoutCount = 2
+oldAltLock.capturedAt = savedAt
+prog.refresh.scripts.OnClick()
+assert(pair(prog, 'Saved lockouts', 'Unavailable') and not visible('Other raid'), 'a partial alt capture claims neither a complete group nor zero')
+EverlootDB.records.lockout_snapshot_owned = nil
+prog.refresh.scripts.OnClick()
+assert(visible('Other raid'), 'legacy active rows without a complete capture marker are still shown')
+tab('Details')
+assert(visible('0 distinct') and not visible('Sample Helm'), 'observed empty alt bags and no active character equipment')
+local spellsBeforeAlt = spellReads
+setupButton('Live setup')
+assert(spellReads == spellsBeforeAlt and macroReads == 1 and not visible('Sample Bolt'), 'live setup stays scoped to the logged-in character')
+EverlootDB.inventoryCapture = false
+view.detail.details.refresh.scripts.OnClick()
+assert(not visible('0 distinct'), 'withdrawn capture hides even a stale in-memory stock table')
+""")
+print("Character Details and Progression contract: PASS")
+
 lua.execute("""
 boot()
 -- Identical display names do not merge roster identities: the key includes the GUID and install.
@@ -196,8 +553,6 @@ local third = Everloot.CharacterKey()
 assert(third ~= first and third ~= second, 'install namespaces the opaque key')
 """)
 
-
-from window_world import fresh
 
 window = fresh("""{
   roster = {

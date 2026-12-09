@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { armoryOn } from "./armory";
-import { armoryStore, type ArmoryCharacter } from "./armory-store";
-import { authQuery } from "./supabase/server";
+import { armoryStore, type ArmoryCharacter, type ArmoryCharacterRead } from "./armory-store";
+import { authQuery, StorageError } from "./supabase/server";
 
 /**
  * Blizzard's data on a linked character's own page (data policy, amended 17 November 2026): the armory character the
@@ -23,7 +23,7 @@ export const BLIZZARD_SWITCH: Record<keyof ArmoryShown, string> = {
 };
 export const BLIZZARD_PARTS = Object.keys(BLIZZARD_SWITCH) as (keyof ArmoryShown)[];
 
-export interface CharacterArmory { character: ArmoryCharacter; shown: ArmoryShown }
+export interface CharacterArmory { character: ArmoryCharacter; shown: ArmoryShown; ownerProgressVerified?: boolean }
 
 const PublicRow = z.object({
   region: z.enum(["us", "eu"]), slug: z.string().min(1),
@@ -59,14 +59,37 @@ export async function publicCharacterArmory(ruleset: string, realm: string, name
   }
 }
 
-/** The owner's preview: every part, for one of the account's own links. Null without an association or on a failed read. */
-export async function ownCharacterArmory(userId: string, linkId: string): Promise<CharacterArmory | null> {
+/** The owner's preview. An extended read requires a live link as well as its Armory association. */
+export async function ownCharacterArmory(userId: string, linkId: string, options?: ArmoryCharacterRead): Promise<CharacterArmory | null> {
   if (!armoryOn()) return null;
   try {
+    const store = armoryStore();
+    if (options?.includeOwnerProgress === true) {
+      let rows: unknown;
+      try {
+        rows = await authQuery<unknown>("rpc/armory_own_character", {
+          method: "POST", body: JSON.stringify({ p_user_id: userId, p_link_id: linkId }),
+        });
+      } catch (error) {
+        // Sites can deploy before the owner Armory migration. The standard read strips private progress.
+        if (error instanceof StorageError && error.status === 404 && (error.code === "PGRST202" || error.code === "42883")) {
+          return ownCharacterArmory(userId, linkId);
+        }
+        throw error;
+      }
+      const own = z.array(z.object({ region: z.enum(["us", "eu"]), slug: z.string(),
+        character_id: z.number().int().positive(), owner_progress: z.boolean(),
+      })).parse(rows)[0];
+      if (!own) return null;
+      const character = own.owner_progress
+        ? await store.character(own.region, own.slug, options)
+        : await store.character(own.region, own.slug);
+      return character?.characterId === own.character_id ? { character, shown: ALL_SHOWN, ownerProgressVerified: own.owner_progress } : null;
+    }
     const rows = await authQuery<unknown>("rpc/armory_own_links", { method: "POST", body: JSON.stringify({ p_user_id: userId }) });
     const own = z.array(z.object({ link_id: z.string(), region: z.enum(["us", "eu"]), slug: z.string() })).parse(rows).find((r) => r.link_id === linkId);
     if (!own) return null;
-    const character = await armoryStore().character(own.region, own.slug);
+    const character = await store.character(own.region, own.slug);
     return character ? { character, shown: ALL_SHOWN } : null;
   } catch {
     return null;

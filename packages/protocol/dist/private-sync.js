@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { CHARACTER_KEY, INSTALL_ID, recordSchemas } from "./records.js";
+import { equipmentConditionSlots } from "./equipment-condition.js";
+export { equipmentConditionSlotNames, equipmentConditionSlots, equipmentConditionSnapshot } from "./equipment-condition.js";
 /**
  * Transport validation for private character sync, shared by the sender and server.
  * Private-only kinds must never be added to recordSchemas: public intake rejects them.
  * Authorization, environment gates, visibility switches and storage belong to the server.
  */
 /** What a link can sync, in page order. `stats`, `pvp` and `gold` are the player's own self-reported numbers. `achievements` is published under the Collections section's switch. */
-export const SYNC_CATEGORIES = ["gear", "stats", "talents", "pvp", "professions", "reputations", "raids", "achievements", "gold"];
+export const SYNC_CATEGORIES = ["gear", "stats", "talents", "pvp", "professions", "reputations", "raids", "achievements", "gold", "equipment_condition"];
 export const isSyncCategory = (v) => SYNC_CATEGORIES.includes(v);
 /** Characters one request may carry, and rows across them. A full completion file is a few thousand rows. */
 export const SYNC_CHARACTERS_PER_REQUEST = 10;
@@ -18,6 +20,10 @@ const ownedBase = z.object({
     class: z.string().min(2).max(20).regex(/^[A-Za-z]+$/),
     level: z.number().int().min(1).max(100),
 });
+export const equipmentConditionOwned = ownedBase.extend({
+    kind: z.literal("equipment_condition_owned"),
+    slots: equipmentConditionSlots,
+});
 export const professionOwned = ownedBase.extend({
     kind: z.literal("profession_owned"),
     profession: z.string().min(1).max(60),
@@ -25,6 +31,11 @@ export const professionOwned = ownedBase.extend({
     rank: z.number().int().min(0).max(1000),
     maxRank: z.number().int().min(1).max(1000),
 }).refine((r) => r.rank <= r.maxRank, { message: "rank cannot exceed maxRank", path: ["rank"] });
+const lockoutBoss = z.object({
+    name: z.string().min(1).max(80),
+    fileDataId: z.number().int().positive().max(2_000_000_000).optional(),
+    killed: z.boolean(),
+});
 export const lockoutOwned = ownedBase.extend({
     kind: z.literal("lockout_owned"),
     instance: z.string().min(1).max(120),
@@ -34,7 +45,14 @@ export const lockoutOwned = ownedBase.extend({
     bossesKilledCount: z.number().int().min(0).max(100),
     bossesTotal: z.number().int().min(1).max(100),
     resetAt: z.string().datetime({ offset: true }),
-}).refine((r) => r.bossesKilledCount <= r.bossesTotal, { message: "bossesKilledCount cannot exceed bossesTotal", path: ["bossesKilledCount"] });
+    bosses: z.array(lockoutBoss).max(100).optional(),
+})
+    .refine((r) => r.bossesKilledCount <= r.bossesTotal, { message: "bossesKilledCount cannot exceed bossesTotal", path: ["bossesKilledCount"] })
+    .refine((r) => !r.bosses || (r.bosses.length === r.bossesTotal && r.bosses.filter((b) => b.killed).length === r.bossesKilledCount), { message: "boss details must match both encounter counts", path: ["bosses"] });
+export const lockoutSnapshotOwned = ownedBase.extend({
+    kind: z.literal("lockout_snapshot_owned"),
+    lockoutCount: z.number().int().min(0).max(100),
+});
 /**
  * The active talent build of one linked character, keyed like the other owned rows. The public talent_snapshot carries
  * no character key and is not read here, so an anonymous row can never become a character's fact. Same refinements as
@@ -151,10 +169,33 @@ const SCHEMAS = {
     profession_owned: professionOwned,
     reputation_owned: recordSchemas.reputation_owned,
     lockout_owned: lockoutOwned,
+    lockout_snapshot_owned: lockoutSnapshotOwned,
+    equipment_condition_owned: equipmentConditionOwned,
     achievement_owned: recordSchemas.achievement_owned,
     title_owned: recordSchemas.title_owned,
     wealth_owned: wealthOwned,
 };
+export const lockoutIdentity = (row) => `${row.instanceId ?? row.instance}:${row.difficultyId ?? row.difficulty ?? ""}`;
+/** Send and store a complete snapshot as one group. A mismatched count never means that the character has no lockouts. */
+export function currentLockoutRows(rows) {
+    const lockouts = rows.filter((row) => row.kind === "lockout_owned");
+    const markers = rows.filter((row) => row.kind === "lockout_snapshot_owned");
+    const at = (row) => Date.parse(row.capturedAt);
+    const marker = markers.sort((a, b) => at(b) - at(a) || a.installId.localeCompare(b.installId))[0];
+    if (!marker)
+        return lockouts;
+    const capturedAt = at(marker);
+    // An old addon can still send a genuinely newer capture. A complete snapshot wins at the same time.
+    const newer = lockouts.filter((row) => at(row) > capturedAt);
+    if (newer.length)
+        return newer;
+    const sameCapture = (row) => at(row) === capturedAt && row.installId === marker.installId && row.characterKey === marker.characterKey;
+    const members = lockouts.filter(sameCapture);
+    if (markers.some((row) => sameCapture(row) && row.lockoutCount !== marker.lockoutCount)
+        || members.length !== marker.lockoutCount || new Set(members.map(lockoutIdentity)).size !== members.length)
+        return [];
+    return [marker, ...members];
+}
 /** One row of a request, checked against its kind's schema; null when it is not one this endpoint reads. */
 export function parseSyncRow(value) {
     const kind = value?.kind;

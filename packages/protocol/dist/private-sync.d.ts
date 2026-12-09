@@ -1,16 +1,41 @@
 import { z } from "zod";
+export { equipmentConditionSlotNames, equipmentConditionSlots, equipmentConditionSnapshot } from "./equipment-condition.js";
 /**
  * Transport validation for private character sync, shared by the sender and server.
  * Private-only kinds must never be added to recordSchemas: public intake rejects them.
  * Authorization, environment gates, visibility switches and storage belong to the server.
  */
 /** What a link can sync, in page order. `stats`, `pvp` and `gold` are the player's own self-reported numbers. `achievements` is published under the Collections section's switch. */
-export declare const SYNC_CATEGORIES: readonly ["gear", "stats", "talents", "pvp", "professions", "reputations", "raids", "achievements", "gold"];
+export declare const SYNC_CATEGORIES: readonly ["gear", "stats", "talents", "pvp", "professions", "reputations", "raids", "achievements", "gold", "equipment_condition"];
 export type SyncCategory = (typeof SYNC_CATEGORIES)[number];
 export declare const isSyncCategory: (v: unknown) => v is SyncCategory;
 /** Characters one request may carry, and rows across them. A full completion file is a few thousand rows. */
 export declare const SYNC_CHARACTERS_PER_REQUEST = 10;
 export declare const SYNC_ROWS_PER_REQUEST = 10000;
+export declare const equipmentConditionOwned: z.ZodObject<{
+    installId: z.ZodString;
+    capturedAt: z.ZodString;
+    characterKey: z.ZodString;
+    class: z.ZodString;
+    level: z.ZodNumber;
+    kind: z.ZodLiteral<"equipment_condition_owned">;
+    slots: z.ZodPipe<z.ZodArray<z.ZodObject<{
+        slot: z.ZodNumber;
+        itemId: z.ZodOptional<z.ZodNumber>;
+        current: z.ZodOptional<z.ZodNumber>;
+        maximum: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strip>>, z.ZodTransform<{
+        slot: number;
+        itemId?: number | undefined;
+        current?: number | undefined;
+        maximum?: number | undefined;
+    }[], {
+        slot: number;
+        itemId?: number | undefined;
+        current?: number | undefined;
+        maximum?: number | undefined;
+    }[]>>;
+}, z.core.$strip>;
 export declare const professionOwned: z.ZodObject<{
     installId: z.ZodString;
     capturedAt: z.ZodString;
@@ -37,6 +62,20 @@ export declare const lockoutOwned: z.ZodObject<{
     bossesKilledCount: z.ZodNumber;
     bossesTotal: z.ZodNumber;
     resetAt: z.ZodString;
+    bosses: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        name: z.ZodString;
+        fileDataId: z.ZodOptional<z.ZodNumber>;
+        killed: z.ZodBoolean;
+    }, z.core.$strip>>>;
+}, z.core.$strip>;
+export declare const lockoutSnapshotOwned: z.ZodObject<{
+    installId: z.ZodString;
+    capturedAt: z.ZodString;
+    characterKey: z.ZodString;
+    class: z.ZodString;
+    level: z.ZodNumber;
+    kind: z.ZodLiteral<"lockout_snapshot_owned">;
+    lockoutCount: z.ZodNumber;
 }, z.core.$strip>;
 /**
  * The active talent build of one linked character, keyed like the other owned rows. The public talent_snapshot carries
@@ -211,6 +250,44 @@ declare const SCHEMAS: {
         bossesKilledCount: z.ZodNumber;
         bossesTotal: z.ZodNumber;
         resetAt: z.ZodString;
+        bosses: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            name: z.ZodString;
+            fileDataId: z.ZodOptional<z.ZodNumber>;
+            killed: z.ZodBoolean;
+        }, z.core.$strip>>>;
+    }, z.core.$strip>;
+    readonly lockout_snapshot_owned: z.ZodObject<{
+        installId: z.ZodString;
+        capturedAt: z.ZodString;
+        characterKey: z.ZodString;
+        class: z.ZodString;
+        level: z.ZodNumber;
+        kind: z.ZodLiteral<"lockout_snapshot_owned">;
+        lockoutCount: z.ZodNumber;
+    }, z.core.$strip>;
+    readonly equipment_condition_owned: z.ZodObject<{
+        installId: z.ZodString;
+        capturedAt: z.ZodString;
+        characterKey: z.ZodString;
+        class: z.ZodString;
+        level: z.ZodNumber;
+        kind: z.ZodLiteral<"equipment_condition_owned">;
+        slots: z.ZodPipe<z.ZodArray<z.ZodObject<{
+            slot: z.ZodNumber;
+            itemId: z.ZodOptional<z.ZodNumber>;
+            current: z.ZodOptional<z.ZodNumber>;
+            maximum: z.ZodOptional<z.ZodNumber>;
+        }, z.core.$strip>>, z.ZodTransform<{
+            slot: number;
+            itemId?: number | undefined;
+            current?: number | undefined;
+            maximum?: number | undefined;
+        }[], {
+            slot: number;
+            itemId?: number | undefined;
+            current?: number | undefined;
+            maximum?: number | undefined;
+        }[]>>;
     }, z.core.$strip>;
     readonly achievement_owned: z.ZodObject<{
         installId: z.ZodString;
@@ -251,6 +328,10 @@ declare const SCHEMAS: {
 };
 type Kind = keyof typeof SCHEMAS;
 export type SyncRow = z.infer<(typeof SCHEMAS)[Kind]>;
+type Lockout = z.infer<typeof lockoutOwned>;
+type LockoutSnapshot = z.infer<typeof lockoutSnapshotOwned>;
+export declare const lockoutIdentity: (row: Lockout) => string;
+/** Send and store a complete snapshot as one group. A mismatched count never means that the character has no lockouts. */
+export declare function currentLockoutRows(rows: readonly SyncRow[]): (Lockout | LockoutSnapshot)[];
 /** One row of a request, checked against its kind's schema; null when it is not one this endpoint reads. */
 export declare function parseSyncRow(value: unknown): SyncRow | null;
-export {};

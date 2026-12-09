@@ -86,9 +86,34 @@ test("my_app_status says what runs, what failed and why, the addon and app versi
   expect(bare).toContain("No errors in the log.");
 });
 
-test("the tools take no arguments and their names carry the my_ prefix the system prompt names", () => {
+test("only the selected-character detail tool takes arguments", () => {
   for (const t of tools()) {
     expect(t.name).toMatch(/^my_/);
-    expect(t.inputSchema).toEqual({ type: "object", properties: {}, additionalProperties: false });
+    if (t.name === "my_local_character_details") expect(t.inputSchema.required).toEqual(["character", "realm"]);
+    else expect(t.inputSchema).toEqual({ type: "object", properties: {}, additionalProperties: false });
   }
+});
+
+test("details only returns the selected character's recorded core fields and asks about ambiguous local identities", async () => {
+  const row = {
+    ...info.characters[0],
+    details: {
+      className: "Warrior", race: "Human", faction: "Alliance", level: 16, xp: 0, xpMax: 3200, rested: null,
+      itemLevel: null, itemLevelSource: null, seenAt: null, statsAt: "2026-10-18T08:00:00Z",
+      stats: { strength: 44 }, professions: [{ name: "Mining", rank: 15, maxRank: 75 }],
+      inventory: [{ location: "bags" as const, capturedAt: "2026-10-18T08:00:00Z", totalItems: 9999, distinctItems: 1 }],
+    },
+    progression: { titles: 0, missingTitles: 2, lockouts: info.progress[0].lockouts },
+  };
+  const detail = (characters: CharactersInfo["characters"]) => tools({ characters: () => ({ characters, progress: [] }) })
+    .find((tool) => tool.name === "my_local_character_details")!.run({ character: "Volvik", realm: "Nightslayer" });
+  const out = await detail([row, { ...row, character: "Another", realm: "Elsewhere", details: { ...row.details, level: 49 } }]);
+  expect(out).toContain("Level 16");
+  expect(out).toContain("0/3200");
+  expect(out).toContain("2026-10-18T08:00:00Z");
+  expect(out).toContain("Mining 15/75");
+  expect(out).not.toContain("Another");
+  expect(out).toContain("Molten Core (40 Player): 6/10 bosses");
+  expect(out).not.toContain("9999");
+  expect(await detail([row, { ...row, id: "file-two" }])).toMatch(/multiple saves/i);
 });

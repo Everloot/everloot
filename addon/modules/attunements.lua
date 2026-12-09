@@ -83,7 +83,7 @@ function A.QuestName(id)
   end
 end
 
-function A.Read(chain)
+local function readChain(chain, readHistory)
   local state = { steps = {}, done = 0 }
   if chain.opensAt then
     local now = read(GetServerTime) or read(time)
@@ -92,7 +92,7 @@ function A.Read(chain)
   if chain.entryItem then state.entry = entryItem(chain.entryItem) end
   local route = factionRoute(chain.routes, read(UnitFactionGroup, "player"))
   if not route or #route.steps == 0 then return state end
-  local completed = history()
+  local completed = readHistory()
   local level = read(UnitLevel, "player")
   local levelKnown = type(level) == "number" and level > 0
   state.faction = route.faction
@@ -123,6 +123,28 @@ function A.Read(chain)
     end
   end
   return state
+end
+
+function A.Read(chain)
+  return readChain(chain, history)
+end
+
+--- Progress summaries for routes this character can use, from one completed-quest reading.
+function A.Progress()
+  local class, completed = A.Class(), nil
+  local read = false
+  local function sharedHistory()
+    if not read then completed, read = history(), true end
+    return completed
+  end
+  local entries = {}
+  for _, chain in ipairs(E.AttunementData or {}) do
+    if not chain.start or not chain.start.class or chain.start.class == class then
+      local state = readChain(chain, sharedHistory)
+      if #state.steps > 0 then entries[#entries + 1] = { name = chain.name, state = state } end
+    end
+  end
+  return entries
 end
 
 -- The level a route can be started at: the route's own, else the chain's, else the lowest minimum among the steps

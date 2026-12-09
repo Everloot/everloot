@@ -2,8 +2,9 @@
 // built from an AppState and a View in a test. The event wiring and the state the View is made from stay in app.ts.
 import type { ReportInfo } from "../shared/reports";
 import { accountOf as account } from "../main/engine";
+import { equipmentConditionSlotNames } from "../../../packages/protocol/src/equipment-condition";
 import { ago, clock, companionStatus, copyLabel, esc, gold, kb, JOB_NAMES, restartWait, setupAddonLine, sparkline, statusText, when, type CompanionState } from "./format";
-import { JOBS, NO_SOURCED_ANSWER, type AddonInfo, type AppState, type AskInfo, type BackupInfo, type ChangeItem, type CharacterRow, type CharactersInfo, type ChatInfo, type ChatProgress, type DataPart, type DataUsage, type PriceLookup, type FileSummary, type GameFolderCandidate, type Job, type JobStatus, type MarketInfo, type MoneyDay } from "../shared/types";
+import { JOBS, NO_SOURCED_ANSWER, type AddonInfo, type AppState, type AskInfo, type BackupInfo, type ChangeItem, type CharacterEquipmentCondition, type CharacterRow, type CharactersInfo, type ChatInfo, type ChatProgress, type DataPart, type DataUsage, type PriceLookup, type FileSummary, type GameFolderCandidate, type Job, type JobStatus, type MarketInfo, type MoneyDay } from "../shared/types";
 import { PROVIDER_PRESETS, assistantSource, keptModelPick, manualModelShown, presetFor, type ModelChoice, type ProviderKind } from "../shared/providers";
 import { LOCAL_ONLY_CATEGORIES } from "../shared/ledger";
 import { realmLabel } from "../shared/realm-label";
@@ -59,6 +60,7 @@ const jobSwitch = (job: Job, s: AppState) => `<label class="switch"><input type=
 /** The inline icon set: one 24-unit grid and one stroke, painted by `.ico`. Always decorative; the label beside it names the control. */
 const ICONS: Record<string, string> = {
   reports: '<path d="M4 20V10m8 10V4m8 16v-7M2 21h20"/>',
+  simulation: '<path d="M3 18h18M5 16l4-6 4 3 5-8 2 2"/>',
   overview: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   chat: '<path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>',
   characters: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
@@ -132,9 +134,10 @@ export function welcome(v: View): string {
         <li>Anonymous observations from <code>Everloot.lua</code>: drops, vendors, recipes, spawns, auction scans. No character or account name.</li>
         <li><label class="switch"><input type="checkbox" id="censusConsent" ${censusChoice ? "checked" : ""}> Census: the race, class, level and faction of your characters and of players the addon sees. Never names, guilds, gear or places; the site shows only totals.</label></li>
         <li><label class="switch"><input type="checkbox" id="playersConsent" ${playersChoice ? "checked" : ""}> Player pages, on in a new install: the name, realm, race, class, level and guild of the players the addon saw, so a page can be found by name. Anyone can hide a character at everloot.app/players/opt-out; <code>/everloot players off</code> in the game stops recording and deletes them.</label></li>
+        <li>Linked character history: your own combat summaries and world PvP killing blows sync to your private character page when available. Raw combat logs and other players’ names stay on this computer. Pause sync or delete history from your character page.</li>
         <li>The uploader keeps guild, gold, collection and installed-addon rows here. If you configure a model for Chat, it receives your questions and any local character details it uses to answer.</li>
       </ul>
-      <p class="small fg2">Uploaded observations are published under CC BY-SA 4.0, credited to Everloot contributors. Source: ${ext("https://github.com/Everloot/everloot", "github.com/Everloot/everloot")} · Rules: ${ext("https://everloot.app/privacy", "everloot.app/privacy")}</p>
+      <p class="small fg2">Public observations are published under CC BY-SA 4.0, credited to Everloot contributors. Source: ${ext("https://github.com/Everloot/everloot", "github.com/Everloot/everloot")} · Rules: ${ext("https://everloot.app/privacy", "everloot.app/privacy")}</p>
     </section>
     <section class="panel">
       <h2>Which game folder?</h2>
@@ -399,12 +402,13 @@ function keyedRows(c: CharactersInfo | undefined, endpoint: string): string {
     const who = p.linkedAs ? `<div class="muted small">linked as ${esc(p.linkedAs.name)} of ${esc(realmLabel(p.linkedAs.realm))}</div>` : "";
     const page = p.linkedAs ? ` · ${ext(websiteUrl(endpoint, p.linkedAs.path), "Character page ↗")}` : "";
     const missing = p.missingTitles === null ? "–" : `${p.missingTitles} title${p.missingTitles === 1 ? "" : "s"}`;
-    return `<tr><td><span class="mono">${esc(p.key)}</span>${who}</td><td>${esc(p.class.toLowerCase())} ${p.level}</td><td class="num">${p.titles}</td><td class="num">${missing}</td><td>${ownedLockouts(p.lockouts)}</td><td>${ext(collections, "Collections ↗")}${page}</td></tr>`;
+    const lockouts = p.lockoutsCapturedAt && !p.lockouts.length ? '<span class="muted">No active lockouts</span>' : ownedLockouts(p.lockouts);
+    return `<tr><td><span class="mono">${esc(p.key)}</span>${who}</td><td>${esc(p.class.toLowerCase())} ${p.level}</td><td class="num">${p.titles}</td><td class="num">${missing}</td><td>${lockouts}</td><td>${ext(collections, "Collections ↗")}${page}</td></tr>`;
   }).join("");
 }
 
 /** The private sync's categories as the page names them: the achievements category carries titles only now. */
-const SYNC_CATEGORY: Record<string, string> = { raids: "raid lockouts", achievements: "titles", boss_kills: "boss kills" };
+const SYNC_CATEGORY: Record<string, string> = { raids: "raid lockouts", achievements: "titles", boss_kills: "boss kills", equipment_condition: "equipment condition" };
 
 /** The character links and private sync the upload job runs: which characters are linked, the last sync and the last problem. */
 function linkedCharacters(s: AppState): string {
@@ -420,7 +424,7 @@ function linkedCharacters(s: AppState): string {
   const synced = last ? `<p class="fg2">Last synced ${esc(when(last.syncedAt))}: ${esc(last.synced.join(", "))}${last.categories.length ? ` (${esc(last.categories.map((x) => SYNC_CATEGORY[x] ?? x).join(", "))})` : ""}</p>` : "";
   const line = errors.length ? `<p class="error small" role="status">${esc(errors.join("; "))}</p>` : "";
   return `<section class="panel" id="linked"><h2>Linked characters</h2>
-      <p class="fg2">Characters you linked to your everloot.app account with a code from the site. After each upload their titles and raid lockouts go to your account's private sync for the categories you switched on there. Boss kills sync with a linked character and are public on character and guild pages and rankings.</p>
+      <p class="fg2">Characters you linked to your everloot.app account with a code from the site. The site keeps titles, raid lockouts and equipment condition for the categories you switched on. Bag and bank counts need their own sync permission for each character. Boss kills sync with a linked character and appear on character and guild pages and rankings.</p>
       ${names}${froze}${synced}${line}
     </section>`;
 }
@@ -433,7 +437,7 @@ export function characters(v: View): string {
   const t = selected ? totals(selected.days) : { earned: 0, spent: 0 };
   const net30 = netOf(t), week = selected ? netOf(selected.week) : 0;
   const rows = named.map((r, i) => {
-    const w = netOf(r.week), at = r.history[r.history.length - 1]?.at;
+    const w = netOf(r.week), at = r.details?.seenAt ?? r.history[r.history.length - 1]?.at;
     return `<tr class="roster-row${r === selected ? " sel" : ""}" data-char="${i}" tabindex="0" aria-haspopup="dialog">
       <td><b>${esc(r.character)}</b><div class="muted small" title="${esc(r.realm)}">${esc(realmLabel(r.realm))}</div></td>
       <td class="num">${gold(r.gold)}${sparkline(r.history)}</td>
@@ -463,15 +467,15 @@ export function characters(v: View): string {
       </div>
       <div class="row"><span class="sub">Stored locally. Asking the assistant may send character details to your selected model provider.</span>${named.length && data.chat?.mode !== "plain search" ? askChip(`How is ${selected?.character ?? "my main"} doing: gold this week and progress?`, "Ask the assistant") : ""}</div>
     </div>
-    <p class="fg2">What the addon recorded about your own characters. Gold carries the name; progress rows carry an opaque key the addon derives per character, so they are listed apart. Sharing any of this with the site is a choice you make on the upload page with a verified grant, never here. Gear, talents, professions, achievements and reputations are not recorded: everloot.app reads them from Blizzard's API.</p>
+    <p class="fg2">Open a character for local stats, professions, inventory and progression. The roster uses the character key from each save file. Everloot's website reads gear, talents, achievements and reputations from Blizzard's API.</p>
     ${named.length ? `${hero}
     <section class="panel profile" aria-label="${esc(selected?.character ?? "")}: gold and money by category">${selected ? drawerOverview(selected, true) : ""}</section>
-    <section class="panel"><div class="row between"><h2>Roster</h2><span class="muted small">click a character, or press Enter, for history and sharing</span></div>
+    <section class="panel"><div class="row between"><h2>Roster</h2><span class="muted small">Select a character for details and progression</span></div>
       <div class="tablewrap"><table class="roster"><thead><tr><th>Character</th><th class="num">Gold</th><th class="num">7 days</th><th class="num">Last seen</th></tr></thead><tbody>${rows}</tbody></table></div>
     </section>` : c ? `${emptyState(emptyCause("characters", state!), icon("characters"))}${ghostProfile()}` : `<section class="panel"><p class="muted">Loading…</p></section>`}
     <section class="panel" id="keyed" tabindex="-1"><h2>Progress · keyed</h2>
       ${prog ? `<div class="tablewrap"><table><thead><tr><th>Key</th><th>Class</th><th class="num">Titles</th><th class="num">Missing</th><th>Raid lockouts</th><th>On everloot.app</th></tr></thead><tbody>${prog}</tbody></table></div>
-        <p class="muted small">Raid lockouts never go in an upload, and Chat does not read them. Private sync sends them only for a character you linked, and everloot.app keeps only the categories you switched on.</p>` : `<p class="muted">${c ? "Nothing yet. The completion tracker is on in a new install. Use <code>/everloot completion on</code> in game if it is off." : "Loading…"}</p>`}
+        <p class="muted small">Raid lockouts stay out of public uploads. Private sync keeps them only for your opted-in linked characters. Asking Chat about one character can share their lockouts with your selected model provider.</p>` : `<p class="muted">${c ? "Nothing yet. The completion tracker is on in a new install. Use <code>/everloot completion on</code> in game if it is off." : "Loading…"}</p>`}
     </section>
     ${state ? linkedCharacters(state) : ""}
   </div>
@@ -484,6 +488,8 @@ export function characters(v: View): string {
       </div>
       <div class="drawer-tabs" role="tablist" aria-label="Character details">
         <button type="button" role="tab" data-dwtab="overview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" data-dwtab="details" aria-selected="false">Details</button>
+        <button type="button" role="tab" data-dwtab="progression" aria-selected="false">Progression</button>
         <button type="button" role="tab" data-dwtab="history" aria-selected="false">History</button>
         <button type="button" role="tab" data-dwtab="share" aria-selected="false">Sharing</button>
       </div>
@@ -510,8 +516,68 @@ export function drawerOverview(c: CharacterRow, onPage = false): string {
       <p class="muted small">Repairs, trades and mail are read from the local ledger and are never uploaded.</p>
     </section>
     ${onPage ? "" : `<section class="dw-sec"><h3>Progress</h3>
-      <p class="muted small">Titles and raid lockouts are keyed by an opaque identifier, never a name, so they stay listed apart from this character. <button type="button" class="link" id="gotoKeyed">Show the keyed rows</button></p>
+      <p class="muted small">Open Progression for this character's records. <button type="button" class="link" id="gotoKeyed">Show all keyed rows</button></p>
     </section>`}`;
+}
+
+const CHARACTER_STAT_LABEL: Record<string, string> = {
+  strength: "Strength", agility: "Agility", stamina: "Stamina", intellect: "Intellect", spirit: "Spirit",
+  armor: "Armor", health: "Maximum health", resource: "Maximum resource", attackPower: "Attack power",
+  rangedAttackPower: "Ranged attack power", spellPower: "Spell power", healing: "Healing power",
+  crit: "Critical chance", spellCrit: "Spell critical chance", dodge: "Dodge", parry: "Parry", block: "Block",
+};
+const PERCENT_STATS = new Set(["crit", "spellCrit", "dodge", "parry", "block"]);
+
+function equipmentConditionTable(capture: CharacterEquipmentCondition): string {
+  const { capturedAt, slots } = capture;
+  const age = Date.parse(capturedAt) > Date.now() ? "future capture time" : ago(capturedAt);
+  const rows = slots.map(({ slot, itemId, current, maximum }) => {
+    const item = itemId === undefined ? "Empty" : `Item ${itemId}`;
+    const durability = itemId === undefined ? "—" : current !== undefined && maximum !== undefined ? `${current} / ${maximum}` : "Unavailable";
+    return `<tr><th scope="row">${equipmentConditionSlotNames[slot]}</th><td>${item}</td><td>${durability}</td></tr>`;
+  }).join("");
+  return `<p class="muted small">Captured <time datetime="${esc(capturedAt)}">${esc(when(capturedAt))}</time> · ${esc(age)}</p>
+    <div class="tablewrap"><table><thead><tr><th scope="col">Slot</th><th scope="col">Item</th><th scope="col">Durability</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+export function drawerDetails(c: CharacterRow): string {
+  const d = c.details;
+  if (!d) return '<p class="muted">No local details recorded for this character. Log in and reload or log out to refresh the save file.</p>';
+  const received = d.seenAt ? ` · Seen ${esc(when(d.seenAt))}` : "";
+  const gearLabel = d.itemLevelSource === "occupied" ? "Average worn item level" : "Equipped item level";
+  const stats = Object.entries(d.stats).map(([key, value]) => `<div class="cat"><span>${esc(CHARACTER_STAT_LABEL[key] ?? key)}</span><b>${value}${PERCENT_STATS.has(key) ? "%" : ""}</b></div>`).join("");
+  const professions = d.professions === null ? "No profession data recorded." : d.professions.length
+    ? d.professions.map(({ name, rank, maxRank }) => `<div class="cat"><span>${esc(name)}</span><b>${rank}/${maxRank}</b></div>`).join("")
+    : "No profession ranks recorded.";
+  const stock = (["bags", "bank"] as const).map((location) => {
+    const label = location === "bags" ? "Bags" : "Bank";
+    const snapshot = d.inventory.find((x) => x.location === location);
+    if (!snapshot) return `<p class="muted small">${label} ${location === "bags" ? "have" : "has"} not been recorded.</p>`;
+    return `<div class="cat"><span>${label} <span class="muted small">Captured ${esc(when(snapshot.capturedAt))}</span></span><b>${snapshot.distinctItems} distinct items · ${snapshot.totalItems} total</b></div>`;
+  }).join("");
+  return `
+    <section class="dw-sec"><h3>Character</h3><p>${esc([d.level === null ? "" : `Level ${d.level}`, d.race, d.className, d.faction].filter(Boolean).join(" · ") || "Not recorded")}</p>
+      <p class="muted small">Source Everloot save file${received}</p>
+      ${d.xp !== null && d.xpMax !== null ? `<div class="cat"><span>Experience</span><b>${d.xp}/${d.xpMax}</b></div>` : ""}
+      ${d.rested !== null ? `<div class="cat"><span>Rested experience</span><b>${d.rested}</b></div>` : ""}
+      ${d.itemLevel !== null ? `<div class="cat"><span>${gearLabel}</span><b>${d.itemLevel.toFixed(1)}</b></div>` : ""}
+    </section>
+    <section class="dw-sec"><h3>Equipment condition</h3>${d.equipmentCondition ? equipmentConditionTable(d.equipmentCondition) : '<p class="muted">No slot condition recorded for this character.</p>'}</section>
+    <section class="dw-sec"><h3>Stats</h3>${stats || '<p class="muted">No local stats recorded.</p>'}${d.statsAt ? `<p class="muted small">Captured ${esc(when(d.statsAt))}</p>` : ""}</section>
+    <section class="dw-sec"><h3>Professions</h3>${professions}</section>
+    <section class="dw-sec"><h3>Inventory</h3>${stock}<p class="muted small">Bag and bank counts sync only after you enable inventory sharing for this linked character on everloot.app.</p></section>`;
+}
+
+export function drawerProgression(c: CharacterRow): string {
+  if (!c.progression) return '<p class="muted">No progression recorded for this character.</p>';
+  const { titles, missingTitles, lockouts, lockoutsCapturedAt } = c.progression;
+  const titleCount = titles === null ? "Titles have not been recorded." : `${titles} titles recorded${missingTitles === null ? "" : ` · ${missingTitles} missing from this catalog`}.`;
+  const capture = lockoutsCapturedAt ? `<p class="muted small">Capture confirmed <time datetime="${esc(lockoutsCapturedAt)}">${esc(lockoutsCapturedAt.slice(0, 16).replace("T", " "))} UTC</time></p>` : "";
+  const lockoutList = lockouts.length ? ownedLockouts(lockouts) : `<p class="muted">${lockoutsCapturedAt ? "No active lockouts." : "Lockouts unavailable."}</p>`;
+  return `
+    <section class="dw-sec"><h3>Titles</h3><p>${titleCount}</p></section>
+    <section class="dw-sec"><h3>Active raid lockouts</h3>${lockoutList}${capture}</section>
+    <p class="muted small">Source Everloot save file</p>`;
 }
 
 export function drawerHistory(c: CharacterRow): string {

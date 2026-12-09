@@ -26,6 +26,7 @@ export const metadata: Metadata = pageMetadata({
 const CHECKED_BY: Record<KeyScope, ReactNode> = {
   "read:public": "Every public endpoint and the MCP server, which count the key's requests instead of your address's.",
   "read:own": <><C>GET /api/me/builds</C> and the MCP server&apos;s <C>my_builds</C> tool.</>,
+  "read:characters": <><C>GET /api/me/characters/details</C> and the MCP server&apos;s <C>my_character_details</C> tool when enabled. To list your characters, call without arguments. To read one, pass its <C>linkId</C> and choose <C>details</C>, <C>progression</C>, <C>inventory</C>, or <C>combat-history</C>. Inventory requires separate character consent. <C>GET /api/me/characters/links/[id]/combat-history</C> returns private history with a cursor for older entries.</>,
   "link:own": <><C>POST /api/me/characters/links</C>, which the Desktop App calls to link a character.</>,
   "sync:own": <><C>POST /api/me/characters/sync</C>, which the Desktop App calls to send a linked character&apos;s data.</>,
 };

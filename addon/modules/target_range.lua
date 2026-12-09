@@ -7,6 +7,7 @@ local frame, marker, plate, plateUnit, character, selected
 local spells, names, ordered = {}, {}, {}
 local defaults, recent, automatic, single = {}, {}, {}, nil
 local unlocked, elapsed = false, 0
+local passiveHint = false
 local lastReport = { inside = {}, outside = {} } -- every learned attack with a live answer, from the last sample
 local placed, defaultAnchor, defaultSide, markerSide
 local canvas = { .055, .059, .051, .94 }
@@ -257,17 +258,25 @@ end
 
 local function updateDefaultPosition()
   if placed or frame.moving == true then return end
-  local anchor = PetFrame and PetFrame:IsShown() and PetFrame or PlayerFrame or UIParent
+  local chat = EverlootDB.targetRangePlacement == "near chat" and (DEFAULT_CHAT_FRAME or ChatFrame1)
+  if chat and (read(chat.IsShown, chat) ~= true or read(chat.IsForbidden, chat) == true) then chat = nil end
+  local anchor = chat or (PetFrame and PetFrame:IsShown() and PetFrame) or PlayerFrame or UIParent
   local bottom = read(anchor.GetBottom, anchor)
   local scale = read(anchor.GetEffectiveScale, anchor)
   local frameScale = read(frame.GetEffectiveScale, frame)
+  local gap = chat and 28 or 6
   local useSide = number(bottom) and number(scale) and number(frameScale)
-      and bottom * scale < (frame:GetHeight() + 6) * frameScale
+      and bottom * scale < (frame:GetHeight() + gap) * frameScale
+  if chat and (not number(bottom) or not number(scale) or not number(frameScale)) then useSide = true end
   if anchor == defaultAnchor and useSide == defaultSide then return end
   defaultAnchor, defaultSide = anchor, useSide
   frame:ClearAllPoints()
   if anchor == UIParent then
     frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 28, -110)
+  elseif chat and useSide then
+    frame:SetPoint("BOTTOMLEFT", chat, "TOPLEFT", 6, gap)
+  elseif chat then
+    frame:SetPoint("TOPLEFT", chat, "BOTTOMLEFT", 6, -gap)
   elseif useSide then
     frame:SetPoint("LEFT", anchor, "RIGHT", 8, 0)
   else
@@ -336,6 +345,7 @@ end
 -- Shown while the badge takes the mouse (Shift held, or /everloot range move): ordinary clicks still pass through.
 local function showReport(self)
   if not GameTooltip or EverlootDB.targetRange ~= true then return end
+  passiveHint = false
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:ClearLines()
   GameTooltip:AddLine("Target Range")
@@ -347,6 +357,30 @@ local function showReport(self)
   section("Out of range", lastReport.outside, red)
   GameTooltip:AddLine("Hold Shift and drag to move the badge.", muted[1], muted[2], muted[3])
   GameTooltip:Show()
+end
+
+local function hideHover(self)
+  passiveHint = false
+  if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+end
+
+local function refreshHover(self)
+  if not GameTooltip then return end
+  local hovering = read(MouseIsOver, self)
+  if hovering == nil then hovering = read(self.IsMouseOver, self) end
+  if not self:IsShown() or hovering ~= true then
+    if passiveHint then hideHover(self) end
+  elseif canDrag() then
+    if passiveHint then showReport(self) end
+  elseif self.moving ~= true and not passiveHint
+      and (not read(GameTooltip.IsShown, GameTooltip) or GameTooltip:IsOwned(self)) then
+    passiveHint = true
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine("Target Range")
+    GameTooltip:AddLine("Hold Shift and drag to move. Shift also shows attack ranges.", unpack(muted))
+    GameTooltip:Show()
+  end
 end
 
 local function build()
@@ -386,11 +420,9 @@ local function build()
     end
   end)
   frame:SetScript("OnDragStop", stopMoving)
-  frame:SetScript("OnHide", stopMoving)
+  frame:SetScript("OnHide", function(self) stopMoving(self); hideHover(self) end)
   frame:SetScript("OnEnter", showReport)
-  frame:SetScript("OnLeave", function(self)
-    if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-  end)
+  frame:SetScript("OnLeave", hideHover)
   restorePosition()
   frame:SetScript("OnEvent", function(_, event, unit, _, spellID)
     if event == "MODIFIER_STATE_CHANGED" then updateMouse(); return end
@@ -415,9 +447,9 @@ local function build()
     elapsed = 0
     refresh()
   end)
-  frame:SetScript("OnUpdate", function(_, dt)
+  frame:SetScript("OnUpdate", function(self, dt)
     elapsed = elapsed + dt
-    if elapsed >= .2 then elapsed = 0; refresh() end
+    if elapsed >= .2 then elapsed = 0; refresh(); refreshHover(self) end
   end)
 end
 
@@ -504,6 +536,14 @@ local function chooseSide(query)
   print("Everloot: the range dot sits " .. (side == "top" and "above" or ("to the " .. side .. " of")) .. " the enemy's nameplate.")
 end
 
+function R.SetPlacement(value)
+  if value ~= "near chat" and value ~= "player frame" then return end
+  if frame then stopMoving(frame) end
+  EverlootDB.targetRangePlacement = value
+  EverlootDB.targetRangePosition = nil
+  if frame then restorePosition(); refresh() end
+end
+
 function R.Command(text)
   local command = text:lower()
   if command == "on" or command == "off" then
@@ -521,13 +561,13 @@ function R.Command(text)
     chooseSpell(text:match("^%S+%s+(.+)$"))
   elseif command:match("^side%s+%S") then
     chooseSide(text:match("^%S+%s+(.+)$"))
+  elseif command == "anchor chat" or command == "anchor player" then
+    R.SetPlacement(command == "anchor chat" and "near chat" or "player frame")
   elseif command == "reset" and EverlootDB.targetRange == true then
-    stopMoving(frame)
-    EverlootDB.targetRangePosition = nil
-    restorePosition()
-    print("Everloot: Target Range returned to its default by the player frame.")
+    R.SetPlacement(EverlootDB.targetRangePlacement == "near chat" and "near chat" or "player frame")
+    print("Everloot: Target Range returned to its saved placement preset.")
   else
-    print("Everloot: /everloot range on|off, range move, range reset, range check [attack], range spell <name, link, ID, or clear>, range side left|right|top.")
+    print("Everloot: /everloot range on|off, range move, range reset, range anchor chat|player, range check [attack], range spell <name, link, ID, or clear>, range side left|right|top.")
   end
 end
 

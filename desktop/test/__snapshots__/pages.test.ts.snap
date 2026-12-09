@@ -80,7 +80,7 @@ exports[`changes > populated 1`] = `
 
 exports[`characters > Linked characters > populated: the linked characters, a frozen one and the last sync 1`] = `
 "<section class="panel" id="linked"><h2>Linked characters</h2>
-      <p class="fg2">Characters you linked to your everloot.app account with a code from the site. After each upload their titles and raid lockouts go to your account's private sync for the categories you switched on there. Boss kills sync with a linked character and are public on character and guild pages and rankings.</p>
+      <p class="fg2">Characters you linked to your everloot.app account with a code from the site. The site keeps titles, raid lockouts and equipment condition for the categories you switched on. Bag and bank counts need their own sync permission for each character. Boss kills sync with a linked character and appear on character and guild pages and rankings.</p>
       <ul class="plain"><li><b>Thrallina of Forever Pioneer</b></li></ul><p class="warn small">Jainara of Forever Pioneer frozen: another account linked it too.</p><p class="fg2">Last synced 2026-10-20T11:30:00Z: Thrallina of Forever Pioneer (raid lockouts, boss kills)</p>
     </section>"
 `;
@@ -94,7 +94,7 @@ exports[`characters > populated, from the save fixture, with missing titles and 
       </div>
       <div class="row"><span class="sub">Stored locally. Asking the assistant may send character details to your selected model provider.</span><button type="button" class="chip ask" data-ask="How is Jaina doing: gold this week and progress?">Ask the assistant</button></div>
     </div>
-    <p class="fg2">What the addon recorded about your own characters. Gold carries the name; progress rows carry an opaque key the addon derives per character, so they are listed apart. Sharing any of this with the site is a choice you make on the upload page with a verified grant, never here. Gear, talents, professions, achievements and reputations are not recorded: everloot.app reads them from Blizzard's API.</p>
+    <p class="fg2">Open a character for local stats, professions, inventory and progression. The roster uses the character key from each save file. Everloot's website reads gear, talents, achievements and reputations from Blizzard's API.</p>
     
     <div class="char-hero">
       <section class="panel river-card">
@@ -119,7 +119,7 @@ exports[`characters > populated, from the save fixture, with missing titles and 
       <p class="muted small">Repairs, trades and mail are read from the local ledger and are never uploaded.</p>
     </section>
     </section>
-    <section class="panel"><div class="row between"><h2>Roster</h2><span class="muted small">click a character, or press Enter, for history and sharing</span></div>
+    <section class="panel"><div class="row between"><h2>Roster</h2><span class="muted small">Select a character for details and progression</span></div>
       <div class="tablewrap"><table class="roster"><thead><tr><th>Character</th><th class="num">Gold</th><th class="num">7 days</th><th class="num">Last seen</th></tr></thead><tbody><tr class="roster-row sel" data-char="0" tabindex="0" aria-haspopup="dialog">
       <td><b>Jaina</b><div class="muted small" title="Nightslayer">Nightslayer</div></td>
       <td class="num">9s 0c</td>
@@ -139,10 +139,10 @@ exports[`characters > populated, from the save fixture, with missing titles and 
     </section>
     <section class="panel" id="keyed" tabindex="-1"><h2>Progress · keyed</h2>
       <div class="tablewrap"><table><thead><tr><th>Key</th><th>Class</th><th class="num">Titles</th><th class="num">Missing</th><th>Raid lockouts</th><th>On everloot.app</th></tr></thead><tbody><tr><td><span class="mono">0a1b2c3d</span><div class="muted small">linked as Uther of Forever Pioneer</div></td><td>paladin 60</td><td class="num">3</td><td class="num">3 titles</td><td><span class="muted">–</span></td><td><button type="button" class="link" data-open="https://everloot.app/tools/collections?utm_source=desktop-app&amp;utm_medium=app">Collections ↗</button> · <button type="button" class="link" data-open="https://everloot.app/characters/forever/forever-pioneer/uther?utm_source=desktop-app&amp;utm_medium=app">Character page ↗</button></td></tr><tr><td><span class="mono">1a2b3c4d</span></td><td>mage 60</td><td class="num">1</td><td class="num">4 titles</td><td><span class="muted">–</span></td><td><button type="button" class="link" data-open="https://everloot.app/tools/collections?utm_source=desktop-app&amp;utm_medium=app">Collections ↗</button></td></tr></tbody></table></div>
-        <p class="muted small">Raid lockouts never go in an upload, and Chat does not read them. Private sync sends them only for a character you linked, and everloot.app keeps only the categories you switched on.</p>
+        <p class="muted small">Raid lockouts stay out of public uploads. Private sync keeps them only for your opted-in linked characters. Asking Chat about one character can share their lockouts with your selected model provider.</p>
     </section>
     <section class="panel" id="linked"><h2>Linked characters</h2>
-      <p class="fg2">Characters you linked to your everloot.app account with a code from the site. After each upload their titles and raid lockouts go to your account's private sync for the categories you switched on there. Boss kills sync with a linked character and are public on character and guild pages and rankings.</p>
+      <p class="fg2">Characters you linked to your everloot.app account with a code from the site. The site keeps titles, raid lockouts and equipment condition for the categories you switched on. Bag and bank counts need their own sync permission for each character. Boss kills sync with a linked character and appear on character and guild pages and rankings.</p>
       <p class="muted small" role="status">Nothing linked yet. Type <code>/everloot link &lt;code&gt;</code> in game.</p>
     </section>
   </div>
@@ -155,6 +155,8 @@ exports[`characters > populated, from the save fixture, with missing titles and 
       </div>
       <div class="drawer-tabs" role="tablist" aria-label="Character details">
         <button type="button" role="tab" data-dwtab="overview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" data-dwtab="details" aria-selected="false">Details</button>
+        <button type="button" role="tab" data-dwtab="progression" aria-selected="false">Progression</button>
         <button type="button" role="tab" data-dwtab="history" aria-selected="false">History</button>
         <button type="button" role="tab" data-dwtab="share" aria-selected="false">Sharing</button>
       </div>
@@ -375,9 +377,10 @@ exports[`welcome > populated 1`] = `
         <li>Anonymous observations from <code>Everloot.lua</code>: drops, vendors, recipes, spawns, auction scans. No character or account name.</li>
         <li><label class="switch"><input type="checkbox" id="censusConsent" checked> Census: the race, class, level and faction of your characters and of players the addon sees. Never names, guilds, gear or places; the site shows only totals.</label></li>
         <li><label class="switch"><input type="checkbox" id="playersConsent" checked> Player pages, on in a new install: the name, realm, race, class, level and guild of the players the addon saw, so a page can be found by name. Anyone can hide a character at everloot.app/players/opt-out; <code>/everloot players off</code> in the game stops recording and deletes them.</label></li>
+        <li>Linked character history: your own combat summaries and world PvP killing blows sync to your private character page when available. Raw combat logs and other players’ names stay on this computer. Pause sync or delete history from your character page.</li>
         <li>The uploader keeps guild, gold, collection and installed-addon rows here. If you configure a model for Chat, it receives your questions and any local character details it uses to answer.</li>
       </ul>
-      <p class="small fg2">Uploaded observations are published under CC BY-SA 4.0, credited to Everloot contributors. Source: <button type="button" class="link" data-open="https://github.com/Everloot/everloot">github.com/Everloot/everloot</button> · Rules: <button type="button" class="link" data-open="https://everloot.app/privacy">everloot.app/privacy</button></p>
+      <p class="small fg2">Public observations are published under CC BY-SA 4.0, credited to Everloot contributors. Source: <button type="button" class="link" data-open="https://github.com/Everloot/everloot">github.com/Everloot/everloot</button> · Rules: <button type="button" class="link" data-open="https://everloot.app/privacy">everloot.app/privacy</button></p>
     </section>
     <section class="panel">
       <h2>Which game folder?</h2>

@@ -32,6 +32,7 @@ modules\ask.lua
 modules\addons.lua
 modules\mapbounds.lua
 modules\talents.lua
+modules\simulation_profile.lua
 modules\completion.lua
 modules\attunement_data.lua
 modules\attunements.lua
@@ -42,6 +43,7 @@ modules\census.lua
 modules\players.lua
 modules\player_progress.lua
 modules\pulls.lua
+modules\world_pvp.lua
 modules\link.lua
 modules\selftest.lua
 modules\plan.lua
@@ -62,6 +64,7 @@ modules\auctiontab.lua
 modules\gph.lua
 modules\conveniences.lua
 modules\target_range.lua
+modules\dungeon_recording.lua
 modules\options.lua
 modules\planner.lua
 modules\window.lua

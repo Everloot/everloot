@@ -2,12 +2,91 @@ import type { ReportInfo, ReportQuery } from "../shared/reports";
 import { categoryLabel } from "../shared/ledger";
 import { esc, gold } from "./format";
 import { emptyState } from "./parts";
+import type { CombatLogEncounterSummary, CombatLogParticipant, CombatLogReport, CombatLogSummary } from "../shared/combat-log";
 
 const money = (n: number | null) => n === null ? "—" : `${n < 0 ? "−" : ""}${gold(Math.abs(n))}`;
 const option = (value: string, label: string, selected: string) => `<option value="${esc(value)}" ${value === selected ? "selected" : ""}>${esc(label)}</option>`;
 
-export function reportsView(info: ReportInfo | undefined, q: ReportQuery, rowPage = 0): string {
-  const head = '<div class="page reports"><div class="head"><h1>Reports</h1></div><p class="muted">Your local ledger in Everloot Desktop App. Nothing from this report is uploaded.</p>';
+const combatAmount = (amount: number | null) => amount === null ? "Unknown" : amount.toLocaleString();
+
+function participantName(player: CombatLogParticipant, index: number): string {
+  const name = player.name ? esc(player.name) : player.selected ? "Your character" : `Unnamed player ${index + 1}`;
+  return player.selected && player.name ? `${name} (you)` : name;
+}
+
+function combatFight(pull: CombatLogSummary): string {
+  const time = pull.startedAt ? `${esc(pull.startedAt.slice(0, 16).replace("T", " "))} UTC · ` : "";
+  const selected = pull.participants.find(player => player.selected);
+  const observed = pull.kind === "pvp-observation";
+  const title = pull.kind === "encounter"
+    ? `Encounter ${pull.encounterId} · ${pull.result === "success" ? "Kill" : pull.result === "failure" ? "Wipe" : "Outcome unknown"}`
+    : pull.kind === "arena" ? `Arena · ${pull.result === "win" ? "Win" : pull.result === "loss" ? "Loss" : "Outcome unknown"}` : "PvP damage";
+  const group = pull.kind === "encounter"
+    ? ` · Difficulty ${pull.difficultyId} · Group size ${pull.groupSizeAtStart}${pull.groupSizeAtStart === pull.groupSizeAtEnd ? "" : ` → ${pull.groupSizeAtEnd}`}` : "";
+  let damage = selected?.damageDone == null ? "Damage unknown" : `${combatAmount(selected.damageDone)} damage by you`;
+  if (observed && selected?.damageTaken != null) {
+    const taken = `${combatAmount(selected.damageTaken)} damage taken by you`;
+    damage = selected.damageDone === null ? taken : `${damage} · ${taken}`;
+  }
+  const span = pull.elapsedMs === null ? "Duration unknown" : `${(pull.elapsedMs / 1000).toFixed(2)} s`;
+  const interval = pull.elapsedMs === null ? "Time between first and last recorded hits unknown" : `${span} between first and last recorded hits`;
+  const players = pull.participants.map((player, index) => `<tr><th scope="row">${participantName(player, index)}</th><td>${player.side === "group" ? "Group" : player.side === "opponent" ? "Opponent" : "Unknown"}</td>
+    <td>${combatAmount(player.damageDone)}</td>${observed ? "" : `<td>${combatAmount(player.healingDone)}</td>`}<td>${combatAmount(player.damageTaken)}</td>${observed ? "" : `<td>${player.casts}</td><td>${player.interrupts}</td><td>${player.dispels}</td><td>${player.buffs}</td><td>${player.debuffs}</td><td>${player.deaths}</td><td>${player.killingBlows}</td>`}</tr>`).join("");
+  const spells = pull.participants.map((player, index) => player.spells.length ? `<details data-combat-pull="${pull.provenance.endLine}:${index}"><summary>${participantName(player, index)} · Abilities (${player.spells.length})</summary>
+    <div class="report-table"><table><thead><tr><th>Ability</th><th>Damage</th><th>Hits</th>${observed ? "" : "<th>Healing</th><th>Casts</th><th>Interrupts</th><th>Dispels</th><th>Buffs</th><th>Debuffs</th>"}</tr></thead>
+    <tbody>${player.spells.map(spell => `<tr><th scope="row">${spell.spellId === 0 ? "Melee" : spell.name ? `${esc(spell.name)} (#${spell.spellId})` : `Spell ${spell.spellId}`}</th><td>${combatAmount(spell.damage)}</td><td>${spell.hits}</td>${observed ? "" : `<td>${combatAmount(spell.healing)}</td><td>${spell.casts}</td><td>${spell.interrupts}</td><td>${spell.dispels}</td><td>${spell.buffs}</td><td>${spell.debuffs}</td>`}</tr>`).join("")}</tbody></table></div></details>` : "").join("");
+  return `<details data-combat-pull="${pull.provenance.endLine}"><summary>${title} · ${pull.participants.length} recorded players · ${damage}</summary>
+    <p class="muted small">${observed ? interval : `${pull.mapId === null ? "Map unknown" : `Map ${pull.mapId}`}${group} · ${span}`}</p>
+    ${pull.detailLimited ? '<p role="status">Some player or spell details exceeded this report’s limits.</p>' : ""}
+    <div class="report-table"><table><thead><tr><th>Player</th><th>Side</th><th>Damage</th>${observed ? "" : "<th>Healing</th>"}<th>Damage taken</th>${observed ? "" : "<th>Casts</th><th>Interrupts</th><th>Dispels</th><th>Buffs</th><th>Debuffs</th><th>Deaths</th><th>Killing blows</th>"}</tr></thead><tbody>${players}</tbody></table></div>
+    ${spells}<p class="muted small">${time}Forever ${pull.provenance.clientVersion} · Format ${pull.provenance.formatVersion} · Header on line ${pull.provenance.headerLine} · Log lines ${pull.provenance.startLine}–${pull.provenance.endLine}</p></details>`;
+}
+
+function bossReports(encounters: CombatLogEncounterSummary[], total: number): string {
+  const runs = new Map<string, { run: NonNullable<CombatLogEncounterSummary["dungeonRun"]>; fights: CombatLogEncounterSummary[] }>();
+  const other: CombatLogEncounterSummary[] = [];
+  for (const fight of encounters) {
+    const run = fight.dungeonRun;
+    if (!run) { other.push(fight); continue; }
+    const key = JSON.stringify([fight.mapId, fight.difficultyId, run.startedAt, run.endedAt]);
+    if (!runs.has(key)) runs.set(key, { run, fights: [] });
+    runs.get(key)!.fights.push(fight);
+  }
+  const sessions = [...runs.values()].map(({ run, fights }) => {
+    const start = new Date(run.startedAt * 1000).toISOString().slice(0, 16).replace("T", " ");
+    return `<details><summary>${esc(run.name)} · ${fights.length} boss ${fights.length === 1 ? "pull" : "pulls"}</summary>
+      <p class="muted small">${start} UTC</p>${fights.slice().reverse().map(combatFight).join("")}</details>`;
+  }).join("");
+  return `${sessions ? `<h3>Dungeon runs</h3>${sessions}` : ""}${other.length || !sessions
+    ? `<h3>${sessions ? "Other boss encounters" : `Boss encounters (${encounters.length} of ${total})`}</h3>${other.map(combatFight).join("")}` : ""}`;
+}
+
+export function combatReport(report?: CombatLogReport, reading = false, error = ""): string {
+  const pulls = report?.status === "ready" ? `<p class="muted small">Damage and healing credit goes to the direct player source. Damage excludes overkill and healing excludes overheal. Ability rows show the amounts this file supplied.</p>
+    ${report.totalEncounters ? bossReports(report.encounters, report.totalEncounters) : ""}
+    ${report.totalArenas ? `<h3>Arena matches (${report.arenas.length} of ${report.totalArenas})</h3>${report.arenas.map(combatFight).join("")}` : ""}
+    ${report.totalPvpObservations ? `<h3>Observed PvP damage (${report.pvpObservations.length} of ${report.totalPvpObservations})</h3><p class="muted small">Each entry groups readable hits involving your character and hostile players up to a log boundary, such as a zone change. PvP mode and match result are unknown.</p>${report.pvpObservations.map(combatFight).join("")}` : ""}` : "";
+  const status = reading ? "Reading the combat log…" : error ? esc(error) : report?.status === "unwritten"
+    ? "This combat log is empty. Check that Advanced Combat Logging is enabled, record a fight, then stop combat logging before opening the file again."
+    : report?.status === "basic" ? "Advanced Combat Logging was off when WoW started this log. Stop combat logging, enable Advanced Combat Logging under Network, then start a new capture."
+    : report?.status === "unsupported" ? "No supported Forever advanced log header was found. Enable Advanced Combat Logging before recording."
+    : report?.status === "choose-character" ? "Everloot could not identify one recording character. Enter a character GUID and open the log again."
+    : report?.status === "empty" ? "No completed boss encounters, marked arena matches, or direct PvP damage with this character were found."
+      : report?.status === "ready" ? `Found ${report.totalEncounters} boss encounters, ${report.totalArenas} arena matches, and ${report.totalPvpObservations} PvP damage observations.` : "";
+  return `<section><h2>Combat log</h2><p class="muted small">Open a Forever <code>WoWCombatLog</code> text file to see boss encounters, marked arenas and observed PvP. After a dungeon run stops, reload or log out in WoW to save its boundaries for grouping here. Your own boss and arena summaries can sync to private history for a linked character. The group report stays in this window until cleared or the app quits.</p>
+    <form id="combatLogForm" class="report-controls">
+      <button type="submit" class="btn" value="latest" ${reading ? "disabled" : ""}>Open latest combat log</button>
+      <button type="submit" class="btn" value="file" ${reading ? "disabled" : ""}>Choose log file</button>
+      <label>Character GUID (optional)<input id="combatLogGuid" name="combatLogGuid" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="combatLogHint" ${reading ? "disabled" : ""}></label>
+      ${report && !reading ? '<button type="button" class="btn" id="combatLogClear">Clear results</button>' : ""}
+    </form>
+    <p id="combatLogHint" class="muted small">Leave the GUID blank for automatic detection. To choose a character, use <code>/dump UnitGUID("player")</code> in WoW out of combat.</p>
+    ${status ? `<p role="status">${status}</p>` : ""}${pulls}</section>`;
+}
+
+export function reportsView(info: ReportInfo | undefined, q: ReportQuery, rowPage = 0,
+  combat?: { report?: CombatLogReport; reading: boolean; error: string }): string {
+  const head = `<div class="page reports"><div class="head"><h1>Reports</h1></div>${combatReport(combat?.report, combat?.reading, combat?.error)}<h2>Local ledger</h2><p class="muted">Your local ledger in Everloot Desktop App. Nothing from this report is uploaded.</p>`;
   if (!info) return `${head}<p role="status">Reading the local ledger…</p></div>`;
   const warning = info.unreadable ? '<p role="status">Some account save files could not be read. Open Upload to inspect them.</p>' : "";
   if (!info.hasLedger) return `${head}${warning}${emptyState({ cause: "No local ledger yet", step: "Play with the addon 0.3.22+; it records locally. Log out or /reload to write the save file.", action: { label: "Open Addon", page: "addon" } }, "")}</div>`;

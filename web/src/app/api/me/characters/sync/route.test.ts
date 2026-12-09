@@ -7,6 +7,7 @@ const quota = vi.hoisted(() => ({ syncKey: vi.fn() }));
 vi.mock("@/lib/intake-quota", () => ({ intakeQuota: { syncKey: quota.syncKey } }));
 
 import { hashKey } from "@/lib/api-keys";
+import { completionRef } from "@/lib/character-links";
 import { POST } from "./route";
 
 const SECRET = "k".repeat(40);
@@ -116,6 +117,38 @@ describe("what is stored", () => {
     expect(syncCalls()[0].p_facts).toEqual([
       { category: "gold", captured_at: "2026-11-05T13:00:00.000Z", data: { stats: { "328": 1_150_905, "329": 1077 } } },
     ]);
+  });
+
+  test("a complete lockout snapshot replaces legacy rows only with members from the same capture", async () => {
+    answers([{ category: "raids", outcome: "stored" }]);
+    const capturedAt = "2026-11-05T12:00:00Z";
+    const marker = { ...owned, kind: "lockout_snapshot_owned", capturedAt, lockoutCount: 1 };
+    const bosses = [{ name: "Ragnaros", fileDataId: 100, killed: true }];
+    const current = { ...lockout, capturedAt, bossesTotal: 1, bossesKilledCount: 1, bosses };
+    const other = { ...lockout, capturedAt, installId: "install-other-1234", instanceId: 249 };
+    const res = await send(thrallina([other, lockout, current, marker]));
+    expect(await res.json()).toEqual({ characters: [{ index: 0, result: "synced", categories: { raids: "stored" } }], skipped: 2 });
+    expect(syncCalls()[0].p_facts).toEqual([
+      { category: "raids", captured_at: "2026-11-05T12:00:00.000Z", completion_ref: completionRef(INSTALL, CHARACTER_KEY, SECRET), data: { lockouts: [{
+        instance: "Molten Core", instanceId: 409, difficulty: null, difficultyId: null,
+        killed: 1, total: 1, resetAt: "2099-01-01T00:00:00.000Z", bosses,
+      }] } },
+    ]);
+  });
+
+  test("confirmed empty lockouts go through existing raid consent; incomplete snapshots keep the prior fact", async () => {
+    const capturedAt = "2026-11-05T12:00:00Z";
+    const marker = { ...owned, kind: "lockout_snapshot_owned", capturedAt, lockoutCount: 0 };
+    answers([{ category: "raids", outcome: "no_consent" }]);
+    const res = await send(thrallina([lockout, marker]));
+    expect(await res.json()).toEqual({ characters: [{ index: 0, result: "synced", categories: { raids: "no_consent" } }], skipped: 1 });
+    expect(syncCalls()[0].p_facts).toEqual([{ category: "raids", captured_at: "2026-11-05T12:00:00.000Z",
+      completion_ref: completionRef(INSTALL, CHARACTER_KEY, SECRET), data: { lockouts: [] } }]);
+
+    answers([]);
+    const incomplete = await send(thrallina([lockout, { ...marker, lockoutCount: 1 }, { ...lockout, capturedAt, bossesTotal: 0 }]));
+    expect(await incomplete.json()).toEqual({ characters: [{ index: 0, result: "synced", categories: {} }], skipped: 3 });
+    expect(syncCalls()[1].p_facts).toEqual([]);
   });
 
   test("an older Desktop App's retired rows get a success answer that drops them; its kept rows still sync", async () => {

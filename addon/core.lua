@@ -223,6 +223,7 @@ local defaults = {
   toggles = { flight = true, openworld = true, guild = true, auctions = true, gold = true, roster = true, addons = false, completion = true, census = true, players = true, professions = true },
   records = {},
 }
+defaults.toggles.worldpvp = true
 
 -- Kinds this addon no longer records, because Blizzard's character API supplies them to everloot.app
 -- (docs/design/specs/2026-11-17-blizzard-api-first.md). Any left in the saved file are deleted at load, with the
@@ -232,7 +233,7 @@ E.RETIRED_KINDS = { "gear_snapshot", "talent_snapshot", "achievement_owned", "re
 
 --- Kinds the addon writes that are never in an upload (web/src/lib/upload-batches.ts LOCAL_ONLY_KINDS).
 --- protocol_contract.py keeps the two lists in step.
-E.LOCAL_ONLY_KINDS = { "lockout_owned", "boss_kill_owned", "wealth_owned" }
+E.LOCAL_ONLY_KINDS = { "lockout_owned", "lockout_snapshot_owned", "boss_kill_owned", "wealth_owned" }
 
 --- Deletes the retired kinds' rows, their paused flags and their modules' saved state. Nothing writes them again,
 --- so after the first load of this release it finds nothing.

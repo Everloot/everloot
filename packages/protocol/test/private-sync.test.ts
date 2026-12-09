@@ -10,6 +10,7 @@ const rows = [
   { ...base, kind: "stats_owned", stats: { strength: 0, spellPower: 42 } },
   { ...base, kind: "pvp_owned", rank: 0, honorableKills: 12 },
   { ...base, kind: "wealth_owned", stats: { "328": 1150905, "329": 1077 } },
+  { ...base, kind: "lockout_snapshot_owned", lockoutCount: 0 },
 ];
 const wealth = rows[5];
 
@@ -44,6 +45,15 @@ describe("private sync transport", () => {
     ];
     for (const row of invalid) expect(parseSyncRow(row)).toBeNull();
     expect(parseSyncRow({ ...rows[3], stats: { spellPower: 42, futureStat: 1 } })).toEqual({ ...rows[3], stats: { spellPower: 42 } });
+  });
+
+  test("requires a bounded lockout count and complete boss metadata when provided", () => {
+    for (const lockoutCount of [undefined, -1, 0.5, 101]) expect(parseSyncRow({ ...rows[6], lockoutCount })).toBeNull();
+    const bosses = [{ name: "Ragnaros", fileDataId: 2, killed: true }];
+    const lockout = { ...rows[1], bosses, bossesTotal: 1, bossesKilledCount: 1 };
+    expect(parseSyncRow(lockout)).toEqual(lockout);
+    expect(parseSyncRow({ ...lockout, bossesKilledCount: 0 })).toBeNull();
+    expect(parseSyncRow({ ...lockout, bossesTotal: 2 })).toBeNull();
   });
 
   test("wealth keeps known statistic ids and refuses bad amounts", () => {

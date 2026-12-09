@@ -1,10 +1,14 @@
 import { indexLedger, type LedgerIndex } from "./reports";
+import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { asksIn, type Ask } from "../../../companion/src/bridge/asks";
+import { linkedInventory } from "../../../companion/src/inventory-sender";
 import { neutralRealmsIn, realmsIn } from "../../../companion/src/prices";
 import { parseEverlootTable } from "../../../web/src/lib/sv-parse";
 import type { CharactersInfo, FileSummary, ScanAge } from "../shared/types";
 import { charactersAt, collectCharacters, type CharacterBase } from "./characters";
+import { linkedCombatHistory } from "./combat-history";
+import { dungeonRecordingsIn } from "./dungeon-recordings";
 import { readFacts } from "./save-reader";
 
 /**
@@ -17,7 +21,12 @@ export type UploadFacts = Pick<FileSummary, "error" | "addonVersion" | "clientBu
  * What the jobs and pages read from an account file besides its upload records, and its characters (null for a file
  * the Characters page skips).
  */
-export interface SaveFacts { reports: LedgerIndex; realms: string[]; neutralRealms: string[]; scans: ScanAge[]; asks: Ask[]; characters: CharacterBase | null; upload: UploadFacts }
+export interface SaveFacts {
+  reports: LedgerIndex; realms: string[]; neutralRealms: string[]; scans: ScanAge[]; asks: Ask[];
+  characters: CharacterBase | null; upload: UploadFacts; inventorySync: ReturnType<typeof linkedInventory>;
+  combatHistory: ReturnType<typeof linkedCombatHistory>;
+  dungeonRecordings: ReturnType<typeof dungeonRecordingsIn>;
+}
 
 /** One parse per file write (size and write time), shared by the prices and ask jobs, the state push and the pages. */
 const memo = new Map<string, { key: string; facts: SaveFacts | Error }>();
@@ -49,7 +58,13 @@ export function saveFacts(file: string): SaveFacts {
 export function factsFrom(text: string): SaveFacts {
   const check = { extra: null as string | null };
   const db = parseEverlootTable(text, check);
-  return { reports: indexLedger(db), realms: realmsIn(db), neutralRealms: [...neutralRealmsIn(db)], scans: scanAgesIn(db), asks: asksIn(db), characters: charactersIn(db), upload: uploadIn(db, check.extra) };
+  const upload = uploadIn(db, check.extra);
+  return {
+    reports: indexLedger(db), realms: realmsIn(db), neutralRealms: [...neutralRealmsIn(db)], scans: scanAgesIn(db),
+    asks: asksIn(db), characters: charactersIn(db), upload, inventorySync: upload.error ? [] : linkedInventory(db),
+    combatHistory: upload.error ? [] : linkedCombatHistory(db),
+    dungeonRecordings: dungeonRecordingsIn(db),
+  };
 }
 
 /** The last facts read for the file, whichever write they belong to; null before any read, or when it did not parse. Never reads the file. */
@@ -147,18 +162,29 @@ function charactersIn(db: Record<string, unknown>): CharacterBase | null {
       records.push({ installId: db.installId, ...(row as Record<string, unknown>), kind });
     }
   }
-  return collectCharacters(records, { ledger: db.ledger, roster: db.roster });
+  return collectCharacters(records, { ledger: db.ledger, roster: db.roster, inventory: db.inventory, inventoryCapture: db.inventoryCapture });
 }
 
 /** Every account file's characters at `now`, in file order. A file that cannot be read shows on the Upload page. */
 export function charactersFromFiles(files: string[], now = Date.now()): CharactersInfo {
   const all: CharactersInfo = { characters: [], progress: [] };
+  const rows: { character: CharactersInfo["characters"][number]; file: string }[] = [];
+  const counts = new Map<string, number>();
   for (const file of files) {
     let base: CharacterBase | null;
     try { base = saveFacts(file).characters; } catch { continue; }
     if (!base) continue;
     const one = charactersAt(base, now);
-    all.characters.push(...one.characters); all.progress.push(...one.progress);
+    for (const character of one.characters) {
+      rows.push({ character, file });
+      counts.set(character.id, (counts.get(character.id) ?? 0) + 1);
+    }
+    all.progress.push(...one.progress);
   }
+  // A copied account can have the same roster key. Give both rows distinct local renderer identities without
+  // handing the renderer an account file path or silently changing which copy an open drawer points at.
+  all.characters = rows.map(({ character, file }) => (counts.get(character.id) ?? 0) === 1 ? character : {
+    ...character, id: `file:${createHash("sha256").update(file).digest("hex").slice(0, 16)}:${character.id}`,
+  });
   return all;
 }

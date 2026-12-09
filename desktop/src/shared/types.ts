@@ -210,6 +210,9 @@ export interface CharacterRow {
   id: string;
   character: string;
   realm: string;
+  /** Local roster and stock, from the exact roster key in this account file. */
+  details?: CharacterDetails;
+  progression?: { titles: number | null; missingTitles: number | null; lockouts: LockoutRow[]; lockoutsCapturedAt?: string };
   /** Copper, latest snapshot. */
   gold: number | null;
   peakGold: number | null;
@@ -224,6 +227,29 @@ export interface CharacterRow {
   days: MoneyDay[];
   /** The newest money events, at most twelve. */
   receipts: MoneyRow[];
+}
+export interface CharacterDetails {
+  className: string;
+  race: string;
+  faction: string;
+  level: number | null;
+  xp: number | null;
+  xpMax: number | null;
+  rested: number | null;
+  itemLevel: number | null;
+  itemLevelSource: "equipped" | "occupied" | null;
+  equipmentCondition?: CharacterEquipmentCondition;
+  seenAt: string | null;
+  statsAt: string | null;
+  stats: Record<string, number>;
+  professions: { name: string; rank: number; maxRank: number }[] | null;
+  inventory: { location: "bags" | "bank"; capturedAt: string; distinctItems: number; totalItems: number }[];
+}
+
+export interface CharacterEquipmentCondition {
+  capturedAt: string;
+  /** All twenty observed slots. A slot without an item ID was empty at capture. */
+  slots: { slot: number; itemId?: number; current?: number; maximum?: number }[];
 }
 /**
  * Progress rows carry an opaque per-install key instead of a name (intake.ts CHARACTER_KEY). The addon records titles
@@ -247,6 +273,8 @@ export interface ProgressRow {
   linkedAs: { name: string; realm: string; path: string } | null;
   /** The addon's lockout_owned rows for this key that have not reset yet; never in an upload, not given to Chat, sent only by private sync for a linked character. */
   lockouts: LockoutRow[];
+  /** Present only for a complete, validated capture, including one with no lockouts. */
+  lockoutsCapturedAt?: string;
 }
 export interface LockoutRow {
   instance: string;
@@ -387,6 +415,8 @@ export interface EverlootApi {
   changes(): Promise<ChangeItem[]>;
   charactersInfo(): Promise<CharactersInfo>;
   reportsInfo(query: import("./reports").ReportQuery): Promise<import("./reports").ReportInfo>;
+  importCombatLog(playerGuid?: string, source?: "latest" | "file"): Promise<import("./combat-history").CombatImportReceipt | null>;
+  runSimulation(profile: string, assumptions: { legacyPerks: "none"; pet: "none" }): Promise<import("../main/simulation").SimulationResult | null>;
   chatInfo(): Promise<ChatInfo>;
   chatSend(text: string): Promise<ChatInfo>;
   chatClear(): Promise<ChatInfo>;

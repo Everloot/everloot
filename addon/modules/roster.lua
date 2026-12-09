@@ -7,7 +7,7 @@
 --
 -- Calls, each guarded and read through E.Readable; a missing or unreadable value records nothing for that field:
 --   UnitName, GetRealmName, UnitClass, UnitLevel, UnitFactionGroup, GetMoney, GetProfessions, GetProfessionInfo
--- XP, gear summary, combat stats, and guild membership are kept locally for the character view.
+-- XP, gear summary and condition, combat stats, and guild membership are kept for the character view.
 
 local E = Everloot
 local R = {}
@@ -18,6 +18,9 @@ local MAX_TEXT = 64
 --- Bumped by every write to EverlootDB.roster, so a reader that caches by realm membership (the ledger's item history)
 --- sees a change without walking the roster.
 R.revision = 0
+R.playtimeRevision = 0
+local playtime, pendingPlaytime
+local pendingEquipment
 
 --- One guarded call to a global game function: its values, or nothing on a missing function or an error.
 local function call(name, ...)
@@ -103,6 +106,34 @@ end
 
 -- Slots with combat gear on Forever. The fallback measures occupied slots, excluding shirts and tabards.
 local GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
+
+-- Save one complete slot list only on native equipment events. An unreadable item ID is not an empty slot.
+local function captureEquipment()
+  local key = E:IsEnabled("roster") and E.CharacterKey()
+  local row = key and EverlootDB.roster and EverlootDB.roster[key]
+  if not row or type(GetInventoryItemID) ~= "function" then return end
+  if call("InCombatLockdown") == true then pendingEquipment = key; return end
+  pendingEquipment = nil
+  local slots = {}
+  for slot = 0, 19 do
+    local ok, id = pcall(GetInventoryItemID, "player", slot)
+    if not ok or (issecretvalue and issecretvalue(id)) then return end
+    local entry = { slot = slot }
+    if id ~= nil then
+      if not whole(id) or id < 1 or id > 2000000000 then return end
+      entry.itemId = id
+      local current, maximum = call("GetInventoryItemDurability", slot)
+      if whole(current) and whole(maximum) and maximum >= 1 and maximum <= 1000000 and current <= maximum then
+        entry.current, entry.maximum = current, maximum
+      end
+    end
+    slots[#slots + 1] = entry
+  end
+  local serverAt = whole((call("GetServerTime")))
+  local serverClock = serverAt and serverAt > 0 and serverAt <= 4102444800
+  row.equipmentCondition = { observedAt = serverClock and serverAt or time(), slots = slots, serverClock = serverClock and true or nil }
+  R.revision = R.revision + 1
+end
 
 local function readItemLevel()
   local _, equipped = call("GetAverageItemLevel")
@@ -219,6 +250,27 @@ function R.Current()
   return (E.CharacterKey())
 end
 
+--- Ask for the game's asynchronous playtime reply only when the player clicks its local read control.
+function R.RequestPlaytime()
+  local key = R.Current()
+  if not key or not E:IsEnabled("roster") or type(RequestTimePlayed) ~= "function" then return end
+  if InCombatLockdown and call("InCombatLockdown") == true then return end
+  local now = time()
+  if pendingPlaytime and pendingPlaytime.key == key and now - pendingPlaytime.requestedAt < 30 then return end
+  if playtime and playtime.key == key and now - playtime.observedAt < 10 then return end
+  pendingPlaytime = { key = key, requestedAt = now }
+  R.playtimeRevision = R.playtimeRevision + 1
+  if not pcall(RequestTimePlayed) then pendingPlaytime = nil end
+end
+
+--- The latest local reading and whether the client's reply is still pending.
+function R.Playtime()
+  local key = R.Current()
+  if not key or not E:IsEnabled("roster") then return nil, false end
+  return playtime and playtime.key == key and playtime or nil,
+    pendingPlaytime and pendingPlaytime.key == key and time() - pendingPlaytime.requestedAt < 30
+end
+
 --- Every stored character as { key, name, realm, realmId, class, level, faction, professions, lastSeen, copper,
 --- peakCopper }, sorted by realm, then name.
 function R.Rows()
@@ -263,6 +315,7 @@ E:RegisterModule("roster", function()
     PLAYER_MONEY = true, PLAYER_XP_UPDATE = true, UPDATE_EXHAUSTION = true,
     ZONE_CHANGED_NEW_AREA = true, HEARTHSTONE_BOUND = true, PLAYER_EQUIPMENT_CHANGED = true, PLAYER_LOGOUT = true,
     PLAYER_AVG_ITEM_LEVEL_UPDATE = true, PLAYER_GUILD_UPDATE = true, GUILD_ROSTER_UPDATE = true,
+    TIME_PLAYED_MSG = true, UPDATE_INVENTORY_DURABILITY = true, PLAYER_REGEN_ENABLED = true,
   }
   for name in pairs(watched) do
     pcall(function() f:RegisterEvent(name) end)
@@ -271,8 +324,32 @@ E:RegisterModule("roster", function()
     PLAYER_ENTERING_WORLD = true, PLAYER_LEVEL_UP = true, PLAYER_EQUIPMENT_CHANGED = true,
     PLAYER_AVG_ITEM_LEVEL_UPDATE = true, PLAYER_LOGOUT = true,
   }
-  f:HookScript("OnEvent", function(_, event, unit)
+  f:HookScript("OnEvent", function(_, event, unit, second)
     if not watched[event] then return end
+    if event == "PLAYER_REGEN_ENABLED" then
+      if pendingEquipment and pendingEquipment == R.Current() then captureEquipment() end
+      pendingEquipment = nil
+      return
+    end
+    if event == "UPDATE_INVENTORY_DURABILITY" then captureEquipment(); return end
+    if event == "TIME_PLAYED_MSG" then
+      if not pendingPlaytime then return end
+      local key, now = R.Current(), time()
+      local total, level = whole(E.Readable(unit)), whole(E.Readable(second))
+      if E:IsEnabled("roster") and pendingPlaytime.key == key and now - pendingPlaytime.requestedAt < 30
+        and total and total <= 2147483647 and level and level <= total then
+        playtime = { key = key, total = total, level = level, observedAt = now }
+      end
+      pendingPlaytime = nil
+      R.playtimeRevision = R.playtimeRevision + 1
+      return
+    end
+    if event == "PLAYER_LOGOUT" or (event == "PLAYER_ENTERING_WORLD" and
+      ((playtime and playtime.key ~= R.Current()) or (pendingPlaytime and pendingPlaytime.key ~= R.Current()))) then
+      playtime, pendingPlaytime = nil, nil
+      R.playtimeRevision = R.playtimeRevision + 1
+    end
+    if event == "PLAYER_LOGOUT" then pendingEquipment = nil end
     if event == "PLAYER_MONEY" and not E:IsEnabled("gold") then return end
     if event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
       if event == "PLAYER_GUILD_UPDATE" and unit and unit ~= "player" then return end
@@ -282,6 +359,10 @@ E:RegisterModule("roster", function()
       return
     end
     R.Update(detailEvents[event] == true, event == "PLAYER_LOGOUT", event == "PLAYER_MONEY")
+    if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_EQUIPMENT_CHANGED" then
+      pendingEquipment = nil
+      captureEquipment()
+    end
   end)
   return "ready"
 end)

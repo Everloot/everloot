@@ -44,6 +44,9 @@ so `web/scripts/cf-deploy.mjs` passes every var except the `*_DIR` paths to the 
 | `EVERLOOT_DUNGEON_PROGRESS` | `web/src/app/api/progression/dungeons/route.ts` | Desktop download of public dungeon clear summaries by realm. Enable after `20261123110000_dungeon_progress.sql` is applied. Requires Armory and boss-kill sync | Switch |
 | `EVERLOOT_INSTANCE_CLEARS` | `web/src/lib/progression.ts` | Clears by linked characters on instance pages and the `/armory/clears/<instance>` list (needs `EVERLOOT_ARMORY`). Enable after `20261125120000_instance_clears.sql` is applied | Switch |
 | `EVERLOOT_PRIVATE_SYNC` | `web/src/lib/private-sync.ts` | Private sync of a linked character's data | Switch |
+| `EVERLOOT_CHARACTER_INVENTORY` | `web/src/lib/character-inventory-store.ts` | Private opt-in bag and bank counts for linked characters. Requires private sync and the owner inventory migration | Switch |
+| `EVERLOOT_COMBAT_HISTORY` | `web/src/lib/character-combat-history-store.ts` | Private linked-character combat summaries. Requires private sync and the owner combat-history migration | Switch |
+| `EVERLOOT_OWNER_CHARACTER_TOOLS` | `web/src/lib/owner-character-tool.ts` | Owner-only REST and MCP reads for linked characters. Requires private sync | Switch |
 | `EVERLOOT_LEADERBOARDS` | `web/src/lib/leaderboard-switch.ts` | The item level and gear score rankings | Switch |
 | `NEWS_DIR` | `web/src/lib/news.ts` | Where the bundled news posts are inside the Worker | Yes |
 | `GUIDES_DIR` | `web/src/lib/guides.ts` | Where the bundled guides are inside the Worker | Yes |

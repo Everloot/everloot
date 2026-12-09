@@ -62,7 +62,13 @@ const missingFunction = (error: unknown) => error instanceof StoreError && error
 const SECTIONS = [
   ["statistics", "statistics"], ["talents", "specializations"], ["professions", "professions"], ["avatar", "media"],
   ["achievements", "achievements"], ["reputations", "reputations"], ["quests", "quests"], ["playHistory", "achievement-statistics"],
+  ["activeQuests", "active-quests"], ["mounts", "mounts"],
 ] as const;
+/** The Armory storage limit is on jsonb's text. Its separators add no more than one space each. */
+function fitsDetails(details: unknown): boolean {
+  const json = JSON.stringify(details);
+  return Buffer.byteLength(json) + (json.match(/[:,]/g)?.length ?? 0) <= 65_536;
+}
 const transient = (error: unknown) =>
   (error instanceof ApiError || error instanceof StoreError) && error.transient;
 /** Stored rows need an extra armory_character/armory_guild read; a future armory_take last_modified column could remove it. */
@@ -273,7 +279,8 @@ export async function runCrawl(cfg: {
       // Backfill older play history and collections. An empty object records that the public endpoints were checked.
       const legacyCollections = oldDetails?.success && oldDetails.data.playHistory?.collections === undefined;
       const legacyPortrait = oldDetails?.success && oldDetails.data.avatar && oldDetails.data.avatar.render === undefined;
-      const backfill = cfg.details && kind === "character" && (!oldDetails?.success || oldDetails.data.retry || agedDetails || noProgress || legacyCollections || legacyPortrait);
+      const backfill = cfg.details && kind === "character" && (!oldDetails?.success || oldDetails.data.retry || agedDetails || noProgress ||
+        legacyCollections || legacyPortrait || !oldDetails.data.ownerProgressChecked);
       const modified = backfill ? null : stored[0]?.last_modified;
       const result = await read(
         kind === "guild" ? `${base}/roster` : base,
@@ -358,10 +365,12 @@ export async function runCrawl(cfg: {
           }
           const asOf = new Date(now()).toISOString();
           const details = normalizeDetails(responses, asOf);
+          details.ownerProgressChecked = true;
           // No play history to read (a 404, a 403 or no achievements link) is still an answer: storing an empty one
           // keeps the row on the conditional-read path instead of a full read on every turn.
           if (!details.playHistory && !failed.has("achievement-statistics")) details.playHistory = { asOf, groups: [], ranked: {} };
-          if (oldDetails?.success) {
+          const storedId = stored[0] && "character_id" in stored[0] ? stored[0].character_id : undefined;
+          if (oldDetails?.success && storedId === parsed.character_id) {
             for (const [key, endpoint] of SECTIONS) {
               const previous = oldDetails.data[key];
               if (failed.has(endpoint) && previous && now() - Date.parse(previous.asOf) < 30 * 86_400_000) Object.assign(details, { [key]: previous });
@@ -369,6 +378,11 @@ export async function runCrawl(cfg: {
           }
           if (details.playHistory && !failed.has("mounts") && !failed.has("pets")) details.playHistory.collections ??= {};
           if (retry) details.retry = true;
+          // Owner-only additions must never make the existing Armory character too large to store.
+          if ((details.mounts || details.activeQuests) && !fitsDetails(details)) {
+            delete details.mounts;
+            if (!fitsDetails(details)) delete details.activeQuests;
+          }
           Object.assign(parsed, { details });
         }
         // armory_take returns distinct queued identities; the equality check above preserves that.
