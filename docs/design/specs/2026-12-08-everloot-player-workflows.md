@@ -39,3 +39,9 @@ The level-60 Mage Armory equipment panel opens the existing comparison with the 
 Selecting a piece shows the existing same-build stat comparison and its acquisition options. Observed drops and waypoint commands follow the same evidence rules as item pages. A price belongs to the chosen realm and house and carries its scan date. Stat coverage in the public sample supports comparison of known facts, with ranking deferred until the relevant stats and model can be verified.
 
 The parallel Onyxia check connects the website's faction-specific access route to the addon, where players can see their own attunement progress and set an available waypoint. The raid entrance remains a live check after the scheduled opening.
+
+### Delivery costs and one-time writs
+
+The [delivery calculator](/tools/professions/delivery-cost) compares up to four alternative bundles using the player's item quantities, entry cost and reward. It accepts entered prices or a recent Everloot market value for the chosen realm and house. A missing or stale quote leaves the total unknown. Combined-material bundles can use an entered bundle total. No individual delivery payout is assumed by the calculator.
+
+The addon reads the current character's quest-log flags on hover for Golden Scale Gauntlets writ item 264078, which starts quest 94278. The status stays outside the cached price rows and updates with the quest. A false completion flag means no completion is recorded. The in-game acceptance check needs a character who has turned in that writ since Blizzard made writs one-time.

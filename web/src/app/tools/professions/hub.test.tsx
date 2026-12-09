@@ -48,6 +48,7 @@ test("a market selection carries into profession cards and the skill-range form"
   });
   expect(html).toMatch(/name="realm"[^>]*value="camwow-us1-realm-4-pvp"/);
   expect(html).toMatch(/name="house"[^>]*value="horde"/);
+  expect(html).toContain('href="/tools/professions/delivery-cost?realm=camwow-us1-realm-4-pvp&amp;house=horde"');
 });
 
 test("the skill-range submission preserves validated market scope and drops unrelated filters", async () => {

@@ -66,6 +66,10 @@ export default async function ProfessionsPage(props: { searchParams: Promise<Sea
       <ClassContextChip read={read} here={withoutClassContext("/tools/professions", searchParams)} className="-mt-2 mb-6" />
 
       <div className="space-y-8">
+        <Card href={realmHouseHref("/tools/professions/delivery-cost", {}, realm, house)} className="space-y-1">
+          <h2 className="text-lg font-semibold text-fg">Crate and writ costs</h2>
+          <p className="text-sm text-fg-2">Compare material bundles and see what a delivery costs after its reward.</p>
+        </Card>
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold text-fg">Plan a skill range</h2>
           <form method="get" action="/tools/professions" className="grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
