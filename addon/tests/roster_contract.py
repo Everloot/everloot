@@ -217,7 +217,7 @@ assert(EverlootDB.roster == nil, 'no roster table when off')
 local rowsByKey, order = {}, {}
 for i, row in ipairs(Everloot.Options.ROWS) do rowsByKey[row.key] = row; order[row.key] = i end
 assert(rowsByKey.roster and rowsByKey.roster.label == 'Your characters' and order.roster == order.gold + 1, 'options row after Your gold')
-assert(rowsByKey.roster.text == "Character details, experience, location, gold, professions and cooldowns on this computer. The roster stays in this file. The cooldown tracker panel: Professions page, Cooldown tracker, or /everloot tracker.", 'options text')
+assert(rowsByKey.roster.text:find("Reload or log out to save quest progress and Onyxia entry", 1, true), 'local history is disclosed in the options')
 """)
 print("roster contract: PASS")
 
@@ -302,6 +302,11 @@ C_QuestLog = {
     return { title = 'The other quest', questID = 35 }
   end,
   GetAllCompletedQuestIDs = function() historyReads = historyReads + 1; return { 140 } end,
+  ReadyForTurnIn = function(id) return id == 34 end,
+  GetQuestObjectives = function(id)
+    if id == 34 then return {} end
+    return {{text = 'Recover field notes', numFulfilled = 2, numRequired = 5, finished = false}}
+  end,
 }
 SECRET.hiddenGear = true
 GetInventoryItemID = function(unit, slot)
@@ -335,6 +340,14 @@ E.AttunementData = {
   { name = 'One attunement', routes = { { faction = 'Alliance', steps = { { id = 140 } } } } },
   { name = 'Another attunement', routes = { { faction = 'Alliance', steps = { { id = 141 } } } } },
 }
+local quests, questLogComplete = E.Roster.QuestLog(true)
+assert(questLogComplete and #quests == 2 and quests[1].ready == true and quests[2].ready == false)
+assert(quests[2].objectives[1].have == 2 and quests[2].objectives[1].need == 5)
+E.Roster.Update(true, true)
+local savedQuestLog = EverlootDB.roster[current].questLog
+assert(savedQuestLog.complete and savedQuestLog.observedAt == EverlootDB.roster[current].lastSeen)
+assert(savedQuestLog.quests[2].objectives[1].have == 2 and EverlootDB.records.questLog == nil)
+questReads = 0
 assert(U.Open('characters'), U.failed)
 local view = U.frame.characters
 local function pair(sheet, label, value)

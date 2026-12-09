@@ -121,8 +121,8 @@ end
 
 --- This character's capability from one schematic: output range and basic reagent item IDs. A slot several
 --- items can fill gives no reagent list, so no route is guessed.
-local function capability(recipeId, schematic)
-  local entry = { recipeId = recipeId, learned = true }
+local function capability(recipeId, name, schematic)
+  local entry = { recipeId = recipeId, name = name, learned = true }
   if type(schematic) == "table" then
     local output = E.Readable(schematic.outputItemID)
     local minimum, maximum = E.Readable(schematic.quantityMin), E.Readable(schematic.quantityMax)
@@ -268,7 +268,7 @@ local function readRecipe(id, profession, rank, maxRank, skillLineId, capture)
     return schematicValue
   end
   if capture then
-    if learned == true then capture[#capture + 1] = capability(recipeId, getSchematic())
+    if learned == true then capture[#capture + 1] = capability(recipeId, E.Readable(info.name), getSchematic())
     elseif learned == false then capture[#capture + 1] = { recipeId = recipeId, learned = false } end
   end
   local colour = DIFFICULTY[E.Readable(info.relativeDifficulty)]

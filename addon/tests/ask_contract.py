@@ -207,4 +207,30 @@ local b = EverlootDB.asks[3]
 assert(b.class == nil and b.level == nil and b.zone == nil and b.question == 'bad player values', 'unusable values are left out, the question kept')
 UnitClass, UnitLevel, GetRealZoneText = nil, nil, nil
 """)
+
+# Exercise the real attunement evaluator and the queue that the Desktop App reads.
+for file in ["modules/attunement_data.lua", "modules/attunements.lua"]:
+    lua.execute((root / file).read_text(encoding="utf-8"))
+lua.execute("""
+EverlootDB.asks = {}
+UnitFactionGroup = function() return 'Alliance' end
+UnitLevel = function() return 60 end
+C_QuestLog = { GetAllCompletedQuestIDs = function() return {4182} end,
+  IsOnQuest = function(id) return id == 4183 end }
+local bags = {{id = 16309}, {id = 2589}}
+Everloot.Inventory = { CurrentBagItems = function() return bags end }
+SLASH_ASK('Am I ready for Onyxia?')
+local ready = EverlootDB.asks[1].onyxia
+assert(ready and ready.entry == 'carried' and ready.faction == 'Alliance', 'the readiness ask reads its own amulet and faction')
+assert(ready.questId == 4183 and ready.active == true, 'the active quest takes precedence over another available step')
+assert(ready.bags == nil and ready.character == nil, 'the ask keeps no bag list or character name')
+bags = {}
+SLASH_ASK('Can I enter Onyxia’s Lair?')
+assert(EverlootDB.asks[2].onyxia.entry == 'missing', 'a complete bag read confirms absence')
+bags = nil
+SLASH_ASK('My Onyxia attunement')
+assert(EverlootDB.asks[3].onyxia.entry == 'unknown', 'an unavailable bag read says unknown')
+SLASH_ASK('What does Onyxia drop?')
+assert(EverlootDB.asks[4].onyxia == nil, 'loot questions do not read character readiness')
+""")
 print("Lua 5.1 ask: /ask stores bounded questions with the player's realm, class, level and zone when the game gives usable ones, a full queue refuses a new one and keeps every waiting question, verified answers show once, bad checksums are refused")

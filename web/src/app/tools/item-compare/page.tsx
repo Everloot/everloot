@@ -136,8 +136,8 @@ export default async function ItemComparePage(props: { searchParams: Promise<Sea
   const rawA = first(s.a), rawB = first(s.b);
   const ia = idOf(rawA), ib = idOf(rawB);
   const pilot = first(s.mode) === "mage-head";
-  const shown = pilot && ia !== null ? await loadShownNames() : null;
-  const gear = shown && ia !== null
+  const shown = ia !== null && (pilot || ib !== null) ? await loadShownNames() : null;
+  const gear = pilot && shown && ia !== null
     ? await mageHeadgear(ia, ib, first(s.q).slice(0, 60), shown, async (ids) => loadItemLevels(await loadSiteAssets(), ids))
     : null;
   const compareB = pilot ? gear?.chosen?.id ?? null : ib;
@@ -178,9 +178,9 @@ export default async function ItemComparePage(props: { searchParams: Promise<Sea
             </div>)}
           </div>
         </section>
-        {gear?.chosen && shown && (
+        {shown && !b.missing && shown.showsTip(b.id) && a.id !== b.id && (
           <GearAcquisition itemId={b.id} facts={shown.facts}
-            search={{ mode: "mage-head", a: String(a.id), b: String(b.id), q: gear.query || undefined, realm: s.realm, house: s.house }} />
+            search={{ mode: pilot ? "mage-head" : undefined, a: String(a.id), b: String(b.id), q: gear?.query || undefined, realm: s.realm, house: s.house }} />
         )}
       </div>}
     </Container>

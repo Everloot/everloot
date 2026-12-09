@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { readAsks, type Ask } from "./asks";
 import { writeAnswersAddon, type Answer } from "./answers";
 import { lookupText, MAX_ANSWER, readsAsFollowUp, withPlayer, type AnswerEngine, type Earlier } from "./engine";
+import { answerOnyxiaReadiness } from "./raid-readiness";
 import { readStateFile } from "../state-file";
 
 /** Answers already given, kept in the companion's data folder (the newest 20 go back into the game). */
@@ -32,8 +33,9 @@ export const FOLLOW_UP_WINDOW_MS = 30 * 60_000;
  */
 export function earlierFor(ask: Ask, answered: readonly Answer[]): Earlier | undefined {
   if (!readsAsFollowUp(ask.question)) return undefined;
-  const last = [...answered].reverse().find((a) => a.id !== ask.id && typeof a.question === "string" && typeof a.askedAt === "string");
-  if (!last) return undefined;
+  const last = [...answered].reverse().find((a) => a.id !== ask.id &&
+    (a.localOnly || (typeof a.question === "string" && typeof a.askedAt === "string")));
+  if (!last || last.localOnly) return undefined;
   const gap = Date.parse(ask.askedAt) - Date.parse(last.askedAt!);
   return gap >= 0 && gap <= FOLLOW_UP_WINDOW_MS ? { question: last.question!, answer: last.answer } : undefined;
 }
@@ -56,6 +58,13 @@ export async function answerPending(options: {
   let answered = 0;
   for (const ask of pending) {
     try {
+      const at = now();
+      const personal = answerOnyxiaReadiness(ask, at);
+      if (personal) {
+        options.store.add({ id: ask.id, ...personal, answer: personal.answer.slice(0, MAX_ANSWER), answeredAt: at.toISOString(), localOnly: true });
+        answered++;
+        continue;
+      }
       const earlier = earlierFor(ask, options.store.list());
       const context = { ...(ask.realm ? { realm: ask.realm } : {}), ...(earlier ? { earlier } : {}), ...(ask.player ? { player: ask.player } : {}) };
       const { answer, source } = await options.engine.answer(ask.question, Object.keys(context).length ? context : undefined);

@@ -1,10 +1,11 @@
 import { characterPath, rulesetOf } from "../../../web/src/lib/player-pages";
 import { parseEverlootLua, parseEverlootTable } from "../../../web/src/lib/sv-parse";
 import { savedInventory } from "../../../companion/src/inventory-sender";
+import { readOnyxiaObservation } from "../../../companion/src/bridge/raid-readiness";
 import { equipmentConditionSnapshot } from "../../../packages/protocol/src/equipment-condition";
 import { currentLockoutRows, parseSyncRow } from "../../../packages/protocol/src/private-sync";
 import { DAY_MS, directionOf, periodStart } from "../shared/ledger";
-import type { CharacterDetails, CharacterRow, CharactersInfo, ProgressRow } from "../shared/types";
+import type { CharacterDetails, CharacterQuestLog, CharacterRow, CharactersInfo, ProgressRow } from "../shared/types";
 
 /**
  * What the addon knows about the player's own characters, read from the save file and shown only
@@ -59,6 +60,30 @@ const object = (v: unknown): Record<string, unknown> | undefined =>
 const ROSTER_STATS = ["strength", "agility", "stamina", "intellect", "spirit", "armor", "health", "resource",
   "attackPower", "rangedAttackPower", "spellPower", "healing", "crit", "spellCrit", "dodge", "parry", "block"] as const;
 
+function savedQuestLog(value: unknown): CharacterQuestLog | undefined {
+  const row = object(value);
+  const capturedAt = savedDate(row?.observedAt);
+  const entries = row?.quests;
+  if (!capturedAt || !Array.isArray(entries) || entries.length > 100) return undefined;
+  const seen = new Set<number>();
+  const quests = entries.flatMap((entry: unknown) => {
+    const quest = object(entry), id = quest?.id, title = str(quest?.title).trim();
+    if (!whole(id, 1) || id > 2_000_000_000 || !title || title.length > 160 || seen.has(id)) return [];
+    seen.add(id);
+    const rawObjectives = Array.isArray(quest?.objectives) && quest.objectives.length <= 20 ? quest.objectives : undefined;
+    const objectives = rawObjectives?.flatMap((entry: unknown) => {
+      const objective = object(entry), text = str(objective?.text).trim();
+      if (!text || text.length > 240 || typeof objective?.finished !== "boolean") return [];
+      const have = whole(objective.have, 0) && objective.have <= 1_000_000 ? objective.have : undefined;
+      const need = whole(objective.need, 1) && objective.need <= 1_000_000 ? objective.need : undefined;
+      return [{ text, have, need, finished: objective.finished }];
+    });
+    return [{ id, title, ready: typeof quest?.ready === "boolean" ? quest.ready : undefined,
+      objectives: objectives?.length === rawObjectives?.length ? objectives : undefined }];
+  });
+  return { capturedAt, complete: row?.complete === true && quests.length === entries.length, quests };
+}
+
 /** Only fields the own-character view uses, with no location, macro, or mail data. */
 function rosterDetails(row: Record<string, unknown>, stock: unknown): CharacterDetails {
   const stats: CharacterDetails["stats"] = {};
@@ -72,6 +97,9 @@ function rosterDetails(row: Record<string, unknown>, stock: unknown): CharacterD
     return name && whole(rank, 0) && whole(maxRank, 1) && maxRank <= 1000 && rank <= maxRank ? [{ name, rank, maxRank }] : [];
   }) : null;
   const condition = equipmentConditionSnapshot.safeParse(row.equipmentCondition);
+  const onyxia = readOnyxiaObservation(row.onyxia);
+  const onyxiaAt = savedDate(object(row.onyxia)?.observedAt);
+  const questLog = savedQuestLog(row.questLog);
   return {
     className: str(row.className || row.class), race: str(row.race), faction: str(row.faction), level: savedNumber(row.level),
     xp: savedNumber(row.xp), xpMax: savedNumber(row.xpMax), rested: savedNumber(row.rested),
@@ -79,6 +107,8 @@ function rosterDetails(row: Record<string, unknown>, stock: unknown): CharacterD
     ...(condition.success ? { equipmentCondition: {
       capturedAt: new Date(condition.data.observedAt * 1000).toISOString(), slots: condition.data.slots,
     } } : {}),
+    ...(onyxia && onyxiaAt ? { onyxia: { ...onyxia, capturedAt: onyxiaAt } } : {}),
+    ...(questLog ? { questLog } : {}),
     seenAt: savedDate(row.lastSeen), statsAt: savedDate(row.statsSeen), stats, professions,
     inventory: savedInventory(stock).map(({ location, capturedAt, items }) => ({
       location, capturedAt, distinctItems: items.length, totalItems: items.reduce((total, item) => total + item.count, 0),

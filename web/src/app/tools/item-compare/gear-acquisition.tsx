@@ -19,7 +19,7 @@ import { zoneByMapId } from "@/lib/zones";
 
 const PATH = "/tools/item-compare";
 const MARKET_ID = "gear-market";
-/** The handoff the pilot's picker carries; the realm and house are the panel's own choice and never come from here. */
+/** Comparison context. The realm and house are the panel's own choice. */
 const CONTEXT = ["mode", "a", "b", "q"] as const;
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const NOTE = "text-meta text-fg-2";
@@ -152,7 +152,7 @@ function Price({ itemId, row, paused }: { itemId: number; row: MarketRow; paused
  * positions 3 installs agree on, as a copyable /way line), a link to the item's database page, the recipe shopping
  * list when a recipe makes it, and the price on the one realm and house the reader chose (`?realm=&house=`). Nothing
  * is inferred or borrowed: no realm, no house, no price from another house or realm, no source or position nobody
- * reported. The caller renders it only for an item the pilot may show.
+ * reported. The caller checks item visibility before rendering it.
  */
 export async function GearAcquisition({ itemId, facts, search, path = PATH }: { itemId: number; facts: ItemFacts; search: Search; path?: string }) {
   const { realm, house } = realmHouseParams(search);

@@ -29,6 +29,16 @@ local function currentPlayer()
   return class, level, zone
 end
 
+-- Check only the raid's entry item and one relevant quest when explicitly asked about Onyxia access.
+local function onyxiaReadiness(question)
+  local words = " " .. question:lower():gsub("[^a-z]+", " ") .. " "
+  if not words:find(" onyxias? ") or not E.Attunements then return nil end
+  if not (words:find(" ready ", 1, true) or words:find(" readiness ", 1, true) or words:find(" enter ", 1, true)
+      or words:find(" get into ", 1, true) or words:find(" attun%a* ") or words:find(" unlock ", 1, true)
+      or words:find(" access ", 1, true)) then return nil end
+  return E.Attunements.OnyxiaReadiness()
+end
+
 function E:Ask(text)
   local question = type(text) == "string" and (text:gsub("^%s+", ""):gsub("%s+$", "")) or ""
   if question == "" then
@@ -56,6 +66,7 @@ function E:Ask(text)
     class = class,
     level = level,
     zone = zone,
+    onyxia = onyxiaReadiness(question),
   })
   print("Everloot: question saved. Keep the Everloot Desktop App (with Ask turned on) running, then /reload to read the answer.")
 end

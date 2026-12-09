@@ -3,6 +3,7 @@ import { isCombatLogPlayerGuid, type CombatLogParticipant, type CombatLogSpellSu
 const MAX_PARTICIPANTS = 99;
 const MAX_SPELLS_PER_FIGHT = 2048;
 const MAX_SPELLS_PER_PLAYER = 256;
+const MAX_OWN_SUMMONS = 128;
 
 // Log-layout flags are relative to the logger. Keep GUIDs internal and require explicit group evidence.
 // https://wowcoach.gg/docs/combat-log/line-format
@@ -88,6 +89,19 @@ export function combatLogParticipants(selectedGuid: string, arena: boolean) {
   const actors = new Map<string, Participant>();
   let spellCount = 0;
   let detailLimited = false;
+  const ownSummons = new Set<string>();
+  let petDamage: number | null | undefined;
+
+  function addPetDamage(amount: number | null) {
+    if (petDamage === null) return;
+    const total = amount === null ? null : (petDamage ?? 0) + amount;
+    petDamage = total !== null && Number.isSafeInteger(total) ? total : null;
+  }
+
+  function ownedUnit(guid: string, flags: string) {
+    const bits = Number(flags) & 0xffff;
+    return guid.length <= 96 && /^(?:pet|creature)-[a-z0-9-]+$/i.test(guid) && (bits === 0x1111 || bits === 0x2111);
+  }
 
   function observe(guid: string, side: Side, displayName: string | null) {
     const key = guid.toUpperCase();
@@ -150,7 +164,8 @@ export function combatLogParticipants(selectedGuid: string, arena: boolean) {
     const aura = event === "SPELL_AURA_APPLIED";
     const death = event === "UNIT_DIED";
     const kill = event === "PARTY_KILL";
-    if (!damage && !healing && !counter && !aura && !death && !kill) return;
+    const summon = event === "SPELL_SUMMON";
+    if (!damage && !healing && !counter && !aura && !death && !kill && !summon) return;
     const units = commonFields.exec(fields);
     if (!units) {
       // A truncated hit can invalidate a known player's outgoing total without losing everyone else's totals.
@@ -158,14 +173,23 @@ export function combatLogParticipants(selectedGuid: string, arena: boolean) {
         const first = fields.slice(0, fields.indexOf(","));
         const actor = actors.get(first.toUpperCase());
         if (actor) recordAmount(actor, damage ? "damageDone" : "healingDone", null);
+        if (damage && ownSummons.has(first.toUpperCase())) addPetDamage(null);
       }
       return;
     }
 
     const [, srcGuid, srcName, srcFlags, , dstGuid, dstName, dstFlags, payload = ""] = units;
+    if (summon) {
+      if (!ownedUnit(dstGuid, dstFlags)) return;
+      const unit = dstGuid.toUpperCase();
+      if (srcGuid.toUpperCase() !== selectedKey || (Number(srcFlags) & 0xffff) !== 0x511) ownSummons.delete(unit);
+      else if (ownSummons.size < MAX_OWN_SUMMONS && integer(columns(payload)[0])) ownSummons.add(unit);
+      return;
+    }
     const source = actorFrom(srcGuid, srcFlags, srcName);
     const target = actorFrom(dstGuid, dstFlags, dstName);
-    if (!source && !target) return;
+    const candidatePet = damage && event !== "ENVIRONMENTAL_DAMAGE" && ownedUnit(srcGuid, srcFlags);
+    if (!source && !target && !candidatePet) return;
     if (death) { if (target) target.deaths++; return; }
     if (kill) {
       if (source && source !== target && (!arena || isCombatLogPlayerGuid(dstGuid))) source.killingBlows++;
@@ -177,6 +201,14 @@ export function combatLogParticipants(selectedGuid: string, arena: boolean) {
     const label = id === 0 ? null : name(fieldsAfterUnits[1] ?? "");
     if (damage) {
       const amount = damageAmount(event, fieldsAfterUnits);
+      if (candidatePet) {
+        const unit = srcGuid.toUpperCase();
+        const advancedStart = event === "SWING_DAMAGE" ? 0 : 3;
+        const sourceBlock = amount !== null && fieldsAfterUnits[advancedStart]?.toUpperCase() === unit;
+        const owner = sourceBlock ? fieldsAfterUnits[advancedStart + 1]?.toUpperCase() : undefined;
+        // A target's advanced block can identify its owner, so accept only a block explicitly about the source.
+        if (owner === selectedKey || (ownSummons.has(unit) && !isCombatLogPlayerGuid(owner))) addPetDamage(id === null ? null : amount);
+      }
       if (target) recordAmount(target, "damageTaken", amount);
       if (!source) return;
       if (payload) source.eventCount++;
@@ -238,7 +270,7 @@ export function combatLogParticipants(selectedGuid: string, arena: boolean) {
       spells: [...spells.values()].sort((a, b) => b.damage - a.damage || b.healing - a.healing || b.casts - a.casts || a.spellId - b.spellId),
     })).sort((a, b) => Number(b.selected) - Number(a.selected) || sideOrder[a.side] - sideOrder[b.side] ||
       (b.damageDone ?? -1) - (a.damageDone ?? -1) || (b.healingDone ?? -1) - (a.healingDone ?? -1));
-    return { participants, detailLimited, selected };
+    return { participants, detailLimited, selected, petDamage };
   }
 
   return { push, pushObservedPlayerDamage, summary };

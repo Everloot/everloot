@@ -6,6 +6,7 @@ import { ACCOUNT_KEY_FILE, writeKeyOrigin } from "../src/main/account";
 import { answer } from "../src/main/agent";
 import { createChat } from "../src/main/chat";
 import { defaultSettings } from "../src/main/settings";
+import { characterRecipeFromFiles, charactersFromFiles } from "../src/main/save-facts";
 import type { Settings } from "../src/shared/types";
 
 vi.mock("../src/main/agent", async (importOriginal) => ({ ...(await importOriginal<object>()), answer: vi.fn() }));
@@ -55,6 +56,108 @@ test("a question and its answer land in chat.json and come back on the next star
   expect(createChat(d, () => settings()).info().messages).toHaveLength(2);
   // The agent saw the history before this question and the question itself.
   expect(mockAnswer.mock.calls[0][0]).toMatchObject({ question: "where does Thunderfury drop?", history: [] });
+});
+
+test("Desktop Chat answers Onyxia for the chosen save character and keeps the exchange out of later model requests", async () => {
+  const d = dir();
+  const file = join(d, "Everloot.lua");
+  const now = new Date("2026-12-09T20:00:00Z");
+  const at = now.getTime() / 1000;
+  writeFileSync(file, `EverlootDB = { version = "0.3.43", installId = "test", records = {}, roster = {
+    ["11111111"] = { name = "Aly", realm = "Forever", level = 60, onyxia = { entry = "carried", faction = "Alliance", observedAt = ${at} } },
+    ["22222222"] = { name = "Thrallina", realm = "Forever", level = 60, onyxia = { entry = "missing", faction = "Horde", observedAt = ${at}, questId = 98325 } },
+    ["33333333"] = { name = "Old", realm = "Forever", level = 60, onyxia = { entry = "carried", faction = "Alliance", observedAt = ${at - 1860} } },
+  } }`);
+  const chat = createChat(d, () => settings(), [], { characters: () => charactersFromFiles([file]), now: () => now });
+  const prompt = "Am I ready for Onyxia?";
+
+  const ally = (await chat.send(prompt, undefined, "key:11111111")).messages.at(-1)!;
+  expect(ally.text).toContain("Aly of Forever");
+  expect(ally.text).toContain("was in your bags");
+  expect(ally.sources).toContain("https://everloot.app/database/instances/249-onyxia-s-lair#attunement-alliance");
+  const horde = (await chat.send(prompt, undefined, "key:22222222")).messages.at(-1)!;
+  expect(horde.text).toContain("was missing");
+  expect(horde.text).toContain("Blood and Thunder");
+  expect(horde.sources).toContain("https://everloot.app/database/quests/98325");
+  const stale = (await chat.send(prompt, undefined, "key:33333333")).messages.at(-1)!;
+  expect(stale.text).toContain("/reload");
+  expect(stale.text).not.toContain("was in your bags");
+  const unknown = (await chat.send(prompt, undefined, "key:missing")).messages.at(-1)!;
+  expect(unknown.text).toContain("Choose a character");
+  expect(mockAnswer).not.toHaveBeenCalled();
+
+  mockAnswer.mockResolvedValueOnce(reply("Public loot answer"));
+  await createChat(d, () => settings()).send("What drops from Onyxia?");
+  expect(mockAnswer.mock.calls[0][0].history).toEqual([]);
+});
+
+test("Desktop Chat uses saved quest counters and hands off a worn-item comparison", async () => {
+  const d = dir();
+  const file = join(d, "Everloot.lua");
+  const now = new Date("2026-12-09T20:00:00Z");
+  const at = now.getTime() / 1000;
+  const gear = Array.from({ length: 20 }, (_, slot) => `{ slot = ${slot}${slot === 1 ? ", itemId = 123, current = 0, maximum = 40" : ""} }`).join(", ");
+  writeFileSync(file, `EverlootDB = { version = "0.3.43", installId = "test", records = {}, roster = {
+    ["11111111"] = { name = "Aly", realm = "Forever", level = 60, className = "Mage",
+      equipmentCondition = { observedAt = ${at}, slots = { ${gear} } },
+      questLog = { observedAt = ${at}, complete = true, quests = {
+        { id = 34, title = "Welcome", ready = true, objectives = {} },
+        { id = 35, title = "Records", ready = false, objectives = {{ text = "Recover field notes", have = 2, need = 5, finished = false }} },
+      } },
+    },
+  } }`);
+  const chat = createChat(d, () => settings(), [], { characters: () => charactersFromFiles([file]), now: () => now });
+  const ask = async (q: string) => (await chat.send(q, undefined, "key:11111111")).messages.at(-1)!;
+  expect(await ask("Which quests can I turn in?")).toMatchObject({ text: expect.stringContaining("Welcome · Ready to turn in"), sources: ["https://everloot.app/database/quests/34"] });
+  expect((await ask("Show my quest progress for Records")).text).toContain("Recover field notes (2/5)");
+  expect((await ask("Does my gear need repairs?")).text).toContain("Head: 0/40 · Broken");
+  expect((await ask("Compare my head with item 2589")).sources).toContain("https://everloot.app/tools/item-compare?a=123&b=2589");
+  expect((await ask("Find a head upgrade for me")).sources).toContain("https://everloot.app/tools/item-compare?a=123&mode=mage-head&realm=Forever");
+  expect(mockAnswer).not.toHaveBeenCalled();
+});
+
+test("Desktop craft planning scopes learned recipes and stock to the selected account and house", async () => {
+  const d = dir(), first = join(d, "Everloot.lua"), second = join(d, "Everloot-copy.lua");
+  const now = new Date("2026-12-09T20:00:00Z"), at = now.getTime() / 1000;
+  const save = (stock: number) => `EverlootDB = { version = "0.3.43", installId = "test", clientBuild = "71309", records = {}, inventoryCapture = true,
+    roster = { ["11111111"] = { name = "Aly", realm = "Forever", faction = "Alliance" } },
+    craftingKnown = { ["11111111"] = { [171] = { updatedAt = ${at}, recipes = {
+      [12044] = { recipeId = 12044, learned = true, name = "Simple Linen Pants", itemId = 10045, minimum = 1, maximum = 2,
+        reagents = { { itemId = 2589, count = 2 }, { itemId = 2589, count = 1 } } },
+    } } } },
+    inventory = { ["11111111"] = { bags = { complete = true, observedAt = ${at}, items = { [2589] = ${stock} } },
+      bank = { complete = true, observedAt = ${at}, items = { [2589] = 2 } } } },
+    vendorUnitPrices = { ["11111111"] = { [2589] = { copper = 2200, at = ${at}, build = "71309" } } },
+    ledger = { sales = { { key = "11111111", itemId = 10045, status = "paid", count = 2, total = 17000, at = ${at} },
+      { key = "22222222", itemId = 10045, status = "paid", count = 100, total = 200000, at = ${at} } } },
+  }`;
+  writeFileSync(first, save(1));
+  writeFileSync(second, save(15));
+  const files = [first, second];
+  const chat = createChat(d, () => settings(), [], {
+    characters: () => charactersFromFiles(files), now: () => now,
+    recipe: (id, recipeId) => characterRecipeFromFiles(files, id, recipeId),
+    prices: () => ({
+      realms: ["Alliance", "Horde", "Neutral"].map((house) => ({ realm: "forever", house, dataAsOf: "2026-12-09", items: 1 })),
+      rows: new Map([
+        ["forever|alliance", ";2589,5000,4000,5100,8,2026-12-09,3;"],
+        ["forever|horde", ";2589,20,10,45,500,2026-12-09,3;"],
+        ["forever|neutral", ";2589,200,150,200,3,2026-12-03,3;"],
+      ]),
+    }),
+  });
+  const [one, other] = charactersFromFiles(files).characters;
+  const ask = async (id: string) => (await chat.send("Can I craft 2 batches of recipe 12044?", undefined, id)).messages.at(-1)!;
+  const result = await ask(one.id);
+  expect(result.text).toContain("2 crafts yield 2–4");
+  expect(result.text).toContain("Item 2589 ×6 · 1 in bags · withdraw 2 · still need 3");
+  expect(result.text).toContain("Alliance AH from 2026-12-09: 40s 0c");
+  expect(result.text).toContain("Your vendor quote from 2026-12-09: 22s 0c per unit");
+  expect(result.text).toContain("2 sold, 1g 70s in net sale proceeds");
+  expect(result.text).not.toMatch(/Horde AH|Neutral AH/);
+  expect((await ask(other.id)).text).toContain("15 in bags · still need 0");
+  expect((await chat.send("Can I craft Simple Linen Pants?", undefined, one.id)).messages.at(-1)?.text).toContain("Simple Linen Pants was recorded as learned");
+  expect(mockAnswer).not.toHaveBeenCalled();
 });
 
 test("an empty question and a question while busy do nothing", async () => {

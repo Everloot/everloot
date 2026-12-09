@@ -168,7 +168,7 @@ exports[`characters > populated, from the save fixture, with missing titles and 
 exports[`chat > populated 1`] = `
 "<div class="page chat"><div class="chat-top">
     <div class="head"><h1>Chat</h1><span class="sub">plain search · public MCP, rate limited <button type="button" class="link" id="chatClear" >clear</button></span></div>
-    <p class="muted small">Ask anything about the game. The model looks it up in Everloot's own MCP tools first and names the sources; when they have nothing it says the answer is its own knowledge. The transcript is saved in your data folder. Your selected model provider receives your questions, conversation history and any local character details the model uses, including names, gold, gear and progress.</p>
+    <p class="muted small">Choose a character for local raid, quest, gear and crafting checks. These exchanges stay on this computer. For other questions, your selected model provider receives the question, model conversation history and any local tool results it uses, such as names, gold and progression.</p>
     <section class="panel assistant" id="assistant" aria-labelledby="assistantTitle"><div class="row between"><h2 id="assistantTitle">Assistant</h2><button type="button" class="btn" id="assistantOpen" data-addmodel >Assistant setup</button></div><p>Chat answers recorded item-price questions and shows <b>Everloot search</b> results: no AI key or token file needed. A model is optional and uses your own provider account, so its pricing applies.</p>
     
     

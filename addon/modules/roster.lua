@@ -156,6 +156,58 @@ local function readItemLevel()
   return nil, "empty"
 end
 
+local function questRead(fn, ...)
+  if type(fn) ~= "function" then return end
+  local ok, first, second = pcall(fn, ...)
+  if ok then return E.Readable(first), E.Readable(second) end
+end
+
+function R.QuestLog(includeObjectives)
+  local api = C_QuestLog
+  if type(api) ~= "table" then return nil end
+  local count, expected = questRead(api.GetNumQuestLogEntries)
+  if not whole(count) or count > 1000 then return nil end
+  local rows, complete, seen = {}, true, {}
+  for index = 1, count do
+    local info = questRead(api.GetInfo, index)
+    if type(info) ~= "table" then complete = false
+    elseif E.Readable(info.isHeader) ~= true and E.Readable(info.isHidden) ~= true then
+      local id, title = E.Readable(info.questID), text(E.Readable(info.title))
+      if whole(id) and id > 0 and id <= 2000000000 and title and #title <= 160 and not seen[id] and #rows < 100 then
+        seen[id] = true
+        local ready = questRead(api.ReadyForTurnIn, id)
+        if type(ready) ~= "boolean" then
+          local status = E.Readable(info.isComplete)
+          if status == true or status == 1 then ready = true
+          elseif status == false or status == 0 then ready = false end
+        end
+        local row = { id = id, title = title, ready = ready }
+        if includeObjectives then
+          local objectives = questRead(api.GetQuestObjectives, id)
+          if type(objectives) == "table" and #objectives <= 20 then
+            local saved = {}
+            for _, value in ipairs(objectives) do
+              local obj = E.Readable(value)
+              local label = type(obj) == "table" and text(E.Readable(obj.text))
+              local have = label and E.Readable(obj.numFulfilled)
+              local need = label and E.Readable(obj.numRequired)
+              if label and #label <= 240 then
+                saved[#saved + 1] = { text = label,
+                  have = whole(have) and have <= 1000000 and have or nil,
+                  need = whole(need) and need <= 1000000 and need or nil,
+                  finished = E.Readable(obj.finished) == true }
+              end
+            end
+            if #saved == #objectives then row.objectives = saved end
+          end
+        end
+        rows[#rows + 1] = row
+      else complete = false end
+    end
+  end
+  return rows, complete and (expected == nil or expected == #rows)
+end
+
 local function updateGuild(row)
   if call("IsInGuild") == false then
     row.guild = { member = false }
@@ -223,6 +275,15 @@ function R.Update(includeDetails, keepProfessions, moneyEvent)
   row.level = level
   row.faction = text((call("UnitFactionGroup", "player"))) or row.faction
   row.lastSeen = time()
+  if keepProfessions and E.Attunements then
+    local onyxia = E.Attunements.OnyxiaReadiness()
+    if onyxia then onyxia.observedAt = row.lastSeen end
+    row.onyxia = onyxia
+  end
+  if keepProfessions then
+    local quests, complete = R.QuestLog(true)
+    if quests then row.questLog = { observedAt = row.lastSeen, quests = quests, complete = complete } end
+  end
   if E:IsEnabled("gold") then
     local copper = whole((call("GetMoney")))
     if copper == 0 and not moneyEvent and (whole(row.copper) or 0) > 0 then copper = nil end
@@ -359,7 +420,7 @@ E:RegisterModule("roster", function()
       return
     end
     R.Update(detailEvents[event] == true, event == "PLAYER_LOGOUT", event == "PLAYER_MONEY")
-    if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_EQUIPMENT_CHANGED" then
+    if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LOGOUT" then
       pendingEquipment = nil
       captureEquipment()
     end

@@ -8,6 +8,8 @@ import { adler32, luaString } from "./lua";
  */
 export interface Answer {
   id: string; answer: string; source: string; answeredAt: string; question?: string; askedAt?: string;
+  /** A personal answer stays in the local answer store and is never used as provider follow-up context. */
+  localOnly?: true;
   /** A failure the companion tries again: the addon shows it once and keeps the question waiting for the real answer. */
   retry?: boolean;
 }
