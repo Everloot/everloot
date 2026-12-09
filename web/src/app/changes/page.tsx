@@ -14,6 +14,7 @@ import { mentionIndex, siteSpellNames } from "@/lib/spell-mentions";
 import { listHref, listQuery, NoMatches, PER_PAGE, sortParam, type ListQuery, type Search } from "../database/list-parts";
 import { metadata as notFoundMetadata } from "../not-found";
 import ChangeFeed from "./change-feed";
+import { buildSpellChanges } from "./build-spell-changes";
 
 type Props = { searchParams: Promise<Search> };
 
@@ -124,7 +125,7 @@ export default async function ChangesPage({ searchParams }: Props) {
   const here = (over: Partial<ChangesQuery>) => href({ ...q, page: 1, ...over });
 
   // The game's icon and tooltip on spells the posts name, only when the asset URL is set and the upload has them.
-  const assets = await loadSiteAssets();
+  const [assets, spellChanges] = await Promise.all([loadSiteAssets(), buildSpellChanges(shown.map(({ entry }) => entry))]);
   const index = mentionIndex(assets, assets ? await siteSpellNames() : []);
   // The bundled posts or no spell art (a store outage): the edge keeps this render a minute, not its five.
   const degraded = siteAssetsFailed(assets) || await timelineDegraded();
@@ -244,7 +245,7 @@ export default async function ChangesPage({ searchParams }: Props) {
           </aside>
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
             {shown.length > 0
-              ? <ChangeFeed rows={shown} index={index} label={`Changes, ${GAMES[q.game]}: ${folded.length}`} showGame={q.game === "all"} />
+              ? <ChangeFeed rows={shown} index={index} label={`Changes, ${GAMES[q.game]}: ${folded.length}`} showGame={q.game === "all"} spellChanges={spellChanges} />
               : empty}
             {pages > 1 && <div className="mt-2">{stripBelow(strip)}</div>}
           </div>

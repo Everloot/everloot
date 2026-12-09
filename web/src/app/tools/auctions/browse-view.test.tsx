@@ -50,6 +50,16 @@ beforeEach(() => {
   store.loadCorpus.mockReset().mockResolvedValue({ uploads: 0, records: [], dataAsOf: null });
 });
 
+test("the realm market leads to profession planning with the same house", async () => {
+  const html = renderToStaticMarkup(await RealmPage({
+    params: Promise.resolve({ realm: "forever" }),
+    searchParams: Promise.resolve({ house: "horde" }),
+  }));
+  expect(html).toMatch(/href="\/tools\/professions\?realm=forever&amp;house=horde"[^>]*>Plan profession materials<\/a>/);
+  expect(await hub({})).toMatch(/href="\/tools\/professions"[^>]*>Plan profession materials<\/a>/);
+  expect(await hub({ house: "horde" })).toMatch(/href="\/tools\/professions"[^>]*>Plan profession materials<\/a>/);
+});
+
 test("region browsing isolates recorded markets, scopes counts, and preserves the selection", async () => {
   const records = [
     ...scans(dayAgo(0), [[2589, 200, 205]]).map((r) => ({ ...r, realm: "CAMWOW US1 Realm 4 PvP" })),

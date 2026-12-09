@@ -44,6 +44,10 @@ export default function OnyxiaAttunement() {
           })}
         </div>
         <div className="space-y-1 border-t border-line px-4 py-3 text-sm text-fg-2 sm:px-6">
+          <p>
+            Open <code>/everloot</code> in game and choose Attunements → Onyxia’s Lair to see your quest progress.
+            Select a step and choose Set waypoint when a map pin is available. <Link href="/addon" className={link}>Get the addon</Link>
+          </p>
           <p>For the final run, bring someone with the <Link href={UPPER_SPIRE_KEY_PATH} className={link}>Seal of Ascension</Link> to open Upper Blackrock Spire.</p>
           <p className="text-meta"><a href={ONYXIA_ATTUNEMENT_SOURCE} className={link}>Blizzard’s launch guide</a> · <a href={ONYXIA_ROUTE_SOURCE} className={link}>Forever quest walkthrough</a></p>
         </div>

@@ -22,6 +22,29 @@ test("gear includes every slot, empty states and our item links without a charac
   expect(html).not.toContain("data-armory-credit");
 });
 
+test("Armory gear can prefill the item comparison for a worn database item", () => {
+  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} unknown={new Set([17069])} />);
+  const form = /<form[^>]*action="\/tools\/item-compare"[^>]*>(.*?)<\/form>/s.exec(html)?.[1] ?? "";
+  expect(form).toContain('name="a"');
+  expect(form).toMatch(/<option value="16846">Head .*Giantstalker/);
+  expect(form).not.toContain('value="17069"');
+  expect(form).toContain("Compare equipped item");
+});
+
+test("a level-60 Mage can open the headgear finder from their equipped helm", () => {
+  const base = armoryCharacter();
+  const character = armoryCharacter({ class: "Mage", classId: 8, level: 60, equipment: [
+    { ...base.equipment[0]!, slot: "HEAD", itemId: 22267, name: "Spellweaver's Turban" },
+  ] });
+  const html = renderToStaticMarkup(<Equipment character={character} tips={new Map()} />);
+  expect(html).toContain('href="/tools/item-compare?mode=mage-head&amp;a=22267"');
+  expect(html).toContain("Find Mage headgear");
+  expect(renderToStaticMarkup(<Equipment character={character} tips={new Map()} unknown={new Set([22267])} />))
+    .not.toContain("Find Mage headgear");
+  expect(renderToStaticMarkup(<Equipment character={{ ...character, level: 59 }} tips={new Map()} />))
+    .not.toContain("Find Mage headgear");
+});
+
 test("an item level from the game files is marked as theirs in its slot, and the gear says why once", () => {
   const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} fromFiles={new Set(["MAIN_HAND"])} />);
   expect(html).toContain('aria-label="Item level 69, from the game files"');

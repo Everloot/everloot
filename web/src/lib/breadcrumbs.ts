@@ -85,6 +85,7 @@ const NAMES: Record<string, string> = {
   "/addons/polestar/packs": "Guide packs",
   "/addons/polestar/wanted": "Pack ideas",
   "/tools/talents": "Talent calculator",
+  "/tools/item-compare": "Compare items",
   "/tools/builds": "Plans on this device",
   "/tools/alts": "Alts on this device",
   "/tools/raid": "Raid builder",
@@ -108,6 +109,7 @@ const PARENT: Record<string, string> = {
   // The lists kept in this browser are part of Profile, beside the account pages.
   "/tools/builds": "/settings",
   "/tools/alts": "/settings",
+  "/tools/item-compare": "/tools",
   "/tools/professions/herbalism": "/tools/professions",
   "/tools/professions/herbalism/gathering": "/tools/professions/herbalism",
   "/database/objects": "/database",

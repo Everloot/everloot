@@ -43,6 +43,14 @@ export function costText([type, amount, pct]: [number, number, number], table: C
   return `${amount} ${word ? powerWord(word) : `power ${type}`}`;
 }
 
+/** One flat mana cost can be compared directly with the same resource on another rank. */
+export function flatManaCost(spell: ClientSpell | undefined, table: ClientSpells = CLIENT_SPELLS): number | undefined {
+  const cost = spell?.costs?.length === 1 ? spell.costs[0] : undefined;
+  if (!cost) return;
+  const [type, amount, percent] = cost;
+  if (table.powerTypes[String(type)] === "MANA" && percent === 0 && amount >= 0) return amount;
+}
+
 export function rangeText(range: ClientSpell["range"]): string | null {
   if (!range) return null;
   const [min, max, melee] = range;

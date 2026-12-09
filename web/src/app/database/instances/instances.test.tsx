@@ -80,8 +80,14 @@ test("raid preparation stays reachable before the global unlock even when a raid
       expect(group).toMatch(new RegExp(`<a[^>]*href="/news/wow-forever-raids-dec-9-onyxia-attunement"[^>]*>${name}</a>`));
     }
     for (const size of [10, 20, 40]) expect(group).toContain(`${size} players`);
+    expect(group).toMatch(/href="\/tools\/raid"[^>]*>Plan your raid<\/a>/);
+    expect(group).toMatch(/href="\/database\/items\/16309"[^>]*>Drakefire Amulet<\/a>/);
+    expect(text(group)).toMatch(/Carry the\s*\|Drakefire Amulet\|\s*to enter Onyxia’s Lair/);
+    expect(group).toMatch(/href="\/news\/wow-forever-raid-week-boss-loot-tables"[^>]*>Record boss loot<\/a>/);
     expect(group).toContain('<time dateTime="2026-12-09T23:00:00Z">3:00 p.m. PST</time>');
     expect(group).toMatch(/href="\/changes\/[^"]*30552119[^"]*"/);
+    vi.setSystemTime(new Date("2026-12-08T16:29:59Z"));
+    expect(renderToStaticMarkup(await InstancesPage({}))).not.toContain('href="/news/wow-forever-raid-week-boss-loot-tables"');
     vi.setSystemTime(new Date("2026-12-09T23:00:00Z"));
     expect(text(renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) })))).toContain("Raids that opened December 9");
   } finally {
@@ -139,6 +145,8 @@ test("Onyxia's attunement and faction starter pins precede its data tabs even wi
   expect(html).toContain("/map?zone=1428&amp;x=85.8&amp;y=69");
   expect(html).toContain("/map?zone=1418&amp;x=5.8&amp;y=47.5");
   expect(html).toContain("General Drakkisath");
+  expect(html).toMatch(/<code[^>]*>\/everloot<\/code>[^<]*Attunements[^<]*Onyxia’s Lair/);
+  expect(html).toContain("Set waypoint");
   const other = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
   expect(other).not.toContain('id="attunement"');
 });

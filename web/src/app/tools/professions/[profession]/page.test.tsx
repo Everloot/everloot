@@ -39,7 +39,8 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
   loadSpellNames: async () => ({ version: "1.60.1.70707", names: new Map([[2329, "Elixir of Minor Strength"]]) }),
 }));
 vi.mock("next/link", () => ({
-  default: ({ href, children, prefetch }: { href: string; children: ReactNode; prefetch?: boolean }) => <a href={href} data-prefetch={prefetch === undefined ? undefined : String(prefetch)}>{children}</a>,
+  default: ({ href, children, prefetch, "aria-current": current }: { href: string; children: ReactNode; prefetch?: boolean; "aria-current"?: "page" }) =>
+    <a href={href} aria-current={current} data-prefetch={prefetch === undefined ? undefined : String(prefetch)}>{children}</a>,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -619,6 +620,9 @@ test("an old margins link with ?market= still shows that market; with no realm o
   // A realm in the link wins over the old parameter, and the picker's links drop it.
   const state = foldMarket(emptyMarket(), ledgerScans("CAMWOW US1 Realm 2 PvP", "Alliance"), new Date());
   store.loadMarket.mockResolvedValue({ state, dataAsOf: null });
+  const houseOnly = await renderReference("alchemy", { house: "horde" });
+  expect(ledgerMarketText(houseOnly)).toBe("AH Ledger market: PvE Horde");
+  expect(houseOnly).toMatch(/<a[^>]+aria-current="page"[^>]*>Horde<\/a>/);
   const html = await render("alchemy", { market: "forever.rp.horde.eu", realm: "camwow-us1-realm-2-pvp" });
   expect(ledgerMarketText(html)).toBe("AH Ledger market: PvP Alliance");
   const pickerLinks = [...html.matchAll(/href="([^"]*#ahledger-margins)"/g)].map((m) => m[1]);

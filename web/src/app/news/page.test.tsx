@@ -41,7 +41,7 @@ const ENTRIES: ChangeEntry[] = [
   { ...cited, id: "forum:779", game: "classic", title: "A Classic notice", url: "https://us.forums.blizzard.com/en/wow/t/classic/10" },
 ];
 timeline.entries = ENTRIES;
-afterEach(() => { vi.unstubAllEnvs(); timeline.entries = ENTRIES; timeline.loads = 0; });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); timeline.entries = ENTRIES; timeline.loads = 0; });
 
 const fixtures = () => { vi.stubEnv("NEWS_DIR", FIXTURES); vi.stubEnv("WIKI_DIR", WIKI); };
 
@@ -353,7 +353,8 @@ const CORPUS = {
   "wow-forever-raid-week-boss-loot-tables": "0e777e73d81b24f8a1bfbb353b6f5f1ab76d3821adb71d6f7d53a736728b0076"
 };
 
-test("all 22 published posts retain their editorial source and survive pages, hub, RSS and sitemap, every one with a hero", async () => {
+test("the reviewed 22-post corpus retains its source and hero across news surfaces", async () => {
+  vi.setSystemTime(new Date("2026-12-08T16:31:00Z"));
   const dir = fileURLToPath(new URL("../../../../kb/news/", import.meta.url));
   vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
   vi.stubEnv("NEXT_PUBLIC_ADSENSE_CLIENT", "ca-pub-test");

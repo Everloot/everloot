@@ -12,6 +12,7 @@ This directory is the canonical home for dated Everloot research produced by app
 
 ## Current research
 
+- [2026-12-08 Kovarel website analysis](2026-12-08-kovarel-website-analysis.md) — four-edition public inventory, Forever workflows, source and simulator limits, and implications for Everloot.
 - [2026-12-04 Forever community research](2026-12-04-forever-community-opportunities.md) — Reddit demand, live Everloot checks, competing products and a delivery plan for raid week, contributions and professions.
 - [2026-12-04 Attune Forever mechanics](2026-12-04-attune-forever-mechanics.md) — package evidence for step dependencies, progress, and guild surveys, with the proposed Onyxia and Wailing Caverns pilot.
 - [2026-11-29 Forever addon and asset audit](2026-11-29-forever-addon-and-asset-audit.md) — Cashbringer and auction workflows, GoldScout and farming, player records, tooltip examples, and a comparison with Everloot's public and QA builds.

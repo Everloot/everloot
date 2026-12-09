@@ -30,7 +30,7 @@ test("/tools lists every tool the header offers, under the header's group names,
   expect(headings).toEqual(["Lookup", "Tools", "Profile"]);
   expect(hrefs(html)).toEqual(TOOL_GROUPS.flatMap((g) => g.links.map((l) => l.href)));
   expect(hrefs(html)).not.toContain("/tools/bags");
-  for (const href of ["/tools/auctions", "/tools/disenchanting", "/tools/guild-board", "/tools/raid", "/tools/talents", "/tools/professions", "/tools/legacy", "/tools/gold-ledger", "/tools/builds", "/tools/alts"]) {
+  for (const href of ["/tools/auctions", "/tools/disenchanting", "/tools/guild-board", "/tools/raid", "/tools/talents", "/tools/item-compare", "/tools/professions", "/tools/legacy", "/tools/gold-ledger", "/tools/builds", "/tools/alts"]) {
     expect(hrefs(html), href).toContain(href);
   }
   // Each card under its own group's heading, with its one line.
@@ -41,7 +41,7 @@ test("/tools lists every tool the header offers, under the header's group names,
       expect(section(group.title), link.href).toContain(TOOL_LINES[link.href].replaceAll("'", "&#x27;"));
     }
   }
-  expect(TOOL_GROUPS.find((g) => g.title === "Tools")!.links.map((l) => l.label)).toEqual(["Raid builder", "Talent calculator", "Profession guides", "Legacy perks"]);
+  expect(TOOL_GROUPS.find((g) => g.title === "Tools")!.links.map((l) => l.label)).toEqual(["Raid builder", "Talent calculator", "Compare items", "Profession guides", "Legacy perks"]);
   // The catalogue's Guides group is empty today (the guides are pages, not catalogue tools), so /tools shows no Guides heading.
   expect(TOOL_GROUPS.find((g) => g.title === "Guides")!.links).toEqual([]);
 });
