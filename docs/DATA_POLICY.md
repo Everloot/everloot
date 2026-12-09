@@ -1469,3 +1469,9 @@ answered:
 - The local answer store keeps the question as it was looked up ("here" as its zone), for follow-ups, and never the
   class or level. Nothing on the site keeps any of them; the question ledger counts tools, as above.
 - Any wider use (collecting them, counting them by class or zone) is not built and needs its own line here first.
+
+An explicit Onyxia access question also checks the current character's Drakefire Amulet, faction and relevant
+attunement step using the same reads as the in-game Attunements view. The dated observation stays in that question's
+local queue. No bag list or full quest log is saved for Ask. The bridge writes the personal result only to the local
+answer store and answer addon. It never sends the observation or the answer to the site or a model, including as
+context for later questions.
