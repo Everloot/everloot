@@ -769,23 +769,10 @@ local function pvpLines()
 end
 
 local function questLines(lines)
-  local api = C_QuestLog
-  local size = type(api) == "table" and read(api.GetNumQuestLogEntries)
-  if not whole(size, 0, 1000) then addLine(lines, "Active quests", "Quest log unavailable"); return end
-  local active, completeRead = {}, true
-  for index = 1, size do
-    local info = read(api.GetInfo, index)
-    if type(info) ~= "table" then completeRead = false
-    elseif E.Readable(info.isHeader) ~= true then
-      local title, id = E.Readable(info.title), E.Readable(info.questID)
-      if type(title) == "string" and whole(id, 1, 2000000000) then
-        local status = E.Readable(info.isComplete)
-        addLine(active, title, (status == true or status == 1) and "Ready to turn in" or "In log")
-      else completeRead = false end
-    end
-  end
-  addLine(lines, "Active quests", completeRead and (#active .. " in log") or "Quest log partly readable")
-  for _, entry in ipairs(active) do lines[#lines + 1] = entry end
+  local active, complete = E.Roster.QuestLog()
+  if not active then addLine(lines, "Active quests", "Quest log unavailable"); return end
+  addLine(lines, "Active quests", complete and (#active .. " in log") or "Quest log partly readable")
+  for _, quest in ipairs(active) do addLine(lines, quest.title, quest.ready and "Ready to turn in" or "In log") end
 end
 
 local function lockoutStamp(value)

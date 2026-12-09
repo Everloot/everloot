@@ -157,9 +157,10 @@ export function combatLogReader(playerGuid: string) {
 
     const recorded = previous.actors.summary();
     if (!recorded) return;
-    const { participants, detailLimited, selected } = recorded;
+    const { participants, detailLimited, selected, petDamage } = recorded;
     const summary = {
       mapId: previous.mapId, participants, detailLimited,
+      ...(petDamage === undefined ? {} : { petDamage }),
       ...fightDetails(headerLine, previous.startLine, lineNumber, previous.startedAt, eventTime(timestamp)),
     };
     if (previous.kind === "arena") {

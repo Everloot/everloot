@@ -173,6 +173,8 @@ export interface ChatMessage {
   model: string | null;
   sources: string[];
   steps: ChatStep[];
+  /** This exchange stays on this computer and is excluded from provider history. */
+  localOnly?: boolean;
   /** The player pressed Stop while it was written: the text is what had arrived. */
   stopped?: boolean;
 }
@@ -245,11 +247,19 @@ export interface CharacterDetails {
   itemLevel: number | null;
   itemLevelSource: "equipped" | "occupied" | null;
   equipmentCondition?: CharacterEquipmentCondition;
+  onyxia?: import("../../../companion/src/bridge/raid-readiness").OnyxiaObservation & { capturedAt: string };
+  questLog?: CharacterQuestLog;
   seenAt: string | null;
   statsAt: string | null;
   stats: Record<string, number>;
   professions: { name: string; rank: number; maxRank: number }[] | null;
   inventory: { location: "bags" | "bank"; capturedAt: string; distinctItems: number; totalItems: number }[];
+}
+
+export interface CharacterQuestLog {
+  capturedAt: string;
+  complete: boolean;
+  quests: { id: number; title: string; ready?: boolean; objectives?: { text: string; have?: number; need?: number; finished: boolean }[] }[];
 }
 
 export interface CharacterEquipmentCondition {
@@ -425,7 +435,7 @@ export interface EverlootApi {
   importCombatLog(playerGuid?: string, source?: "latest" | "file"): Promise<import("./combat-history").CombatImportReceipt | null>;
   runSimulation(profile: string, assumptions: { legacyPerks: "none"; pet: "none" }): Promise<import("../main/simulation").SimulationResult | null>;
   chatInfo(): Promise<ChatInfo>;
-  chatSend(text: string): Promise<ChatInfo>;
+  chatSend(text: string, characterId?: string): Promise<ChatInfo>;
   chatClear(): Promise<ChatInfo>;
   /** Stops the answer being written; the pending chatSend resolves with what had arrived. */
   chatStop(): Promise<void>;

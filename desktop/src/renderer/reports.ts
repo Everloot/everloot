@@ -24,6 +24,10 @@ function combatFight(pull: CombatLogSummary): string {
   const group = pull.kind === "encounter"
     ? ` · Difficulty ${pull.difficultyId} · Group size ${pull.groupSizeAtStart}${pull.groupSizeAtStart === pull.groupSizeAtEnd ? "" : ` → ${pull.groupSizeAtEnd}`}` : "";
   let damage = selected?.damageDone == null ? "Damage unknown" : `${combatAmount(selected.damageDone)} damage by you`;
+  if (!observed && selected?.damageDone != null && pull.elapsedMs && pull.elapsedMs > 0) {
+    damage += ` · ${combatAmount(Math.round(selected.damageDone * 1000 / pull.elapsedMs))} DPS`;
+  }
+  if (pull.petDamage !== undefined) damage += ` · ${pull.petDamage === null ? "Pet damage unknown" : `${combatAmount(pull.petDamage)} attributed pet damage`}`;
   if (observed && selected?.damageTaken != null) {
     const taken = `${combatAmount(selected.damageTaken)} damage taken by you`;
     damage = selected.damageDone === null ? taken : `${damage} · ${taken}`;

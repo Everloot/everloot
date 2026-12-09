@@ -35,6 +35,8 @@ interface CombatLogFightSummary {
   elapsedMs: number | null;
   participants: CombatLogParticipant[];
   detailLimited: boolean;
+  /** Observed damage from personally attributed pets and summons, separate from player damage. */
+  petDamage?: number | null;
   provenance: {
     formatVersion: 22;
     projectId: 18;

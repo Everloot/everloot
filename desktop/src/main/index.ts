@@ -31,7 +31,7 @@ import { onReconnect } from "./online";
 import { companionJobs } from "./jobs";
 import { loginItemOptions, startupLoginItemOptions } from "./login-item";
 import { characterRealms, itemIdFrom, listRealms, ownRealms, priceRows, readPricesFile, suggestedRealms } from "./market";
-import { charactersFromFiles, onFacts, peekFacts, readyFacts, saveFacts } from "./save-facts";
+import { characterRecipeFromFiles, charactersFromFiles, onFacts, peekFacts, readyFacts, saveFacts } from "./save-facts";
 import { attachDungeonRuns } from "./dungeon-recordings";
 import { useSaveReader } from "./save-reader";
 import { loadSettings, mergeSettings, saveSettings } from "./settings";
@@ -98,8 +98,13 @@ if (!app.requestSingleInstanceLock()) {
     try { return saveFacts(f).scans; } catch { return []; }
   });
   const knownScans = () => engine.snapshot().files.flatMap((f) => peekFacts(f)?.scans ?? []);
+  const localCharacters = async () => {
+    const files = engine.snapshot().files;
+    await readyFacts(files);
+    return charactersFromFiles(files);
+  };
   const chat = createChat(data, () => settings, localTools({
-    characters: async () => { const files = engine.snapshot().files; await readyFacts(files); return charactersFromFiles(files); },
+    characters: localCharacters,
     scans: async () => { await readyFacts(engine.snapshot().files); return newestScans(allScans()); },
     followed: () => settings.market.realms,
     status: () => {
@@ -112,7 +117,11 @@ if (!app.requestSingleInstanceLock()) {
         errors: e.log.filter((l) => l.level === "error").slice(-5),
       };
     },
-  }));
+  }), {
+    characters: localCharacters,
+    recipe: (id, recipeId) => characterRecipeFromFiles(engine.snapshot().files, id, recipeId),
+    prices: () => { const dir = addonsDir(); return dir ? readPricesFile(dir) : null; },
+  });
   // Saved talent builds into the EverlootBuilds slot addon: after a key is saved, on the Addon page's button, and every 15 minutes.
   const builds = createBuildsSync({
     dataFolder: data,
@@ -670,7 +679,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   handle("chatInfo", () => chat.info());
-  handle("chatSend", (e, text: unknown) => (typeof text === "string" ? chat.send(text, (p) => { if (!e.sender.isDestroyed()) e.sender.send("chatProgress", p); }) : chat.info()));
+  handle("chatSend", (e, text: unknown, characterId?: unknown) => (typeof text === "string" ? chat.send(text, (p) => {
+    if (!e.sender.isDestroyed()) e.sender.send("chatProgress", p);
+  }, typeof characterId === "string" ? characterId : undefined) : chat.info()));
   handle("chatClear", () => chat.clear());
   handle("chatStop", () => chat.stop());
   handle("chatSetProvider", (_e, raw: unknown) => {

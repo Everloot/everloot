@@ -4,6 +4,7 @@ import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { parentPort } from "node:worker_threads";
 import { parseEverlootLua, type EverlootFile } from "../../../web/src/lib/sv-parse";
 import { factsFrom, writeKey } from "./save-facts";
+import { recipeEvidence } from "./character-crafting";
 import { toWire, type FactsValue, type ReaderReply, type ReaderRequest, type UploadHead } from "./save-reader";
 
 /** The last facts per file, by write: a second ask for the same write is not parsed again. */
@@ -12,6 +13,7 @@ const facts = new Map<string, FactsValue>();
 const uploads = new Map<string, { key: string; parsed: EverlootFile }>();
 
 function handle(r: ReaderRequest): unknown {
+  if (r.op === "recipe") return recipeEvidence(readFileSync(r.file, "utf8"), r.who, r.query);
   if (r.op === "facts") {
     const key = writeKey(r.file);
     const hit = facts.get(r.file);
