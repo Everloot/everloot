@@ -7,10 +7,10 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.42 Alpha. The Shopping list results wait for the auction house's whole reply before a row reads
-none, and a click on a result opens the item's own buy page; the flight bar reads Forever's Frequent Flier perk at
-takeoff and keeps the times it teaches at one speed for every character on the realm. Live WoW: Forever
-verification of the exact release archive is pending.
+**Status:** 0.3.43 Alpha. A click on a Shopping list result opens the item's own buy page with its listings
+even when the auction house already shows an item's page, and puts the item's name in the Buy search box; the
+0.3.42 fixes (results that wait for the house's whole reply, the flight bar's Frequent Flier perk) stay. Live
+WoW: Forever verification of the exact release archive is pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
