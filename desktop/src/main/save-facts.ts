@@ -6,7 +6,7 @@ import { linkedInventory } from "../../../companion/src/inventory-sender";
 import { neutralRealmsIn, realmsIn } from "../../../companion/src/prices";
 import { parseEverlootTable } from "../../../web/src/lib/sv-parse";
 import type { CharactersInfo, FileSummary, ScanAge } from "../shared/types";
-import { auctionLedgerIn, auctionLedgerReport, type AuctionLedgerCharacter } from "./auction-ledger-report";
+import { auctionLedgerIn, auctionLedgerReport, type AuctionLedgerSnapshot } from "./auction-ledger-report";
 import { charactersAt, collectCharacters, type CharacterBase } from "./characters";
 import { cooldownsIn, type CooldownCharacter } from "./cooldown-report";
 import { linkedCombatHistory } from "./combat-history";
@@ -27,7 +27,7 @@ export interface SaveFacts {
   reports: LedgerIndex; realms: string[]; neutralRealms: string[]; scans: ScanAge[]; asks: Ask[];
   characters: CharacterBase | null; upload: UploadFacts; inventorySync: ReturnType<typeof linkedInventory>;
   cooldowns: CooldownCharacter[];
-  auctionLedger: AuctionLedgerCharacter[];
+  auctionLedger: AuctionLedgerSnapshot | null;
   combatHistory: ReturnType<typeof linkedCombatHistory>;
   dungeonRecordings: ReturnType<typeof dungeonRecordingsIn>;
 }
@@ -66,7 +66,7 @@ export function factsFrom(text: string): SaveFacts {
   return {
     reports: indexLedger(db), realms: realmsIn(db), neutralRealms: [...neutralRealmsIn(db)], scans: scanAgesIn(db),
     asks: asksIn(db), characters: charactersIn(db), cooldowns: cooldownsIn(db), upload,
-    auctionLedger: check.extra ? [] : auctionLedgerIn(db),
+    auctionLedger: check.extra ? null : auctionLedgerIn(db),
     inventorySync: upload.error ? [] : linkedInventory(db),
     combatHistory: upload.error ? [] : linkedCombatHistory(db),
     dungeonRecordings: dungeonRecordingsIn(db),
@@ -207,13 +207,23 @@ export async function characterRecipeFromFiles(files: string[], id: string, quer
 
 /** Use only complete snapshots from the selected installation's account files. */
 export function auctionLedgerFromFiles(files: string[], exportedAt: number) {
-  return auctionLedgerReport(files.flatMap((file) => {
+  const sources = files.flatMap((file) => {
     try {
       const before = statSync(file);
-      const characters = saveFacts(file).auctionLedger;
+      const snapshot = saveFacts(file).auctionLedger;
       const after = statSync(file);
-      return before.mtimeMs === after.mtimeMs && before.size === after.size
-        ? [{ mtimeMs: after.mtimeMs, characters }] : [];
+      return snapshot && before.mtimeMs === after.mtimeMs && before.size === after.size
+        ? [{ mtimeMs: after.mtimeMs, ...snapshot }] : [];
     } catch { return []; }
-  }), exportedAt);
+  });
+  const newest = new Map<string, (typeof sources)[number]>();
+  for (const source of sources.sort((a, b) => b.mtimeMs - a.mtimeMs)) {
+    const earlier = newest.get(source.installId);
+    if (!earlier) {
+      newest.set(source.installId, source);
+    } else if (earlier.mtimeMs === source.mtimeMs && JSON.stringify(earlier.characters) !== JSON.stringify(source.characters)) {
+      throw new Error("Two copies of an account save have the same write time and different auction data. Use the current copy before exporting.");
+    }
+  }
+  return auctionLedgerReport([...newest.values()], exportedAt);
 }

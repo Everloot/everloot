@@ -20,16 +20,23 @@ export interface AuctionLedgerCharacter {
   entries: AuctionLedgerEntry[];
 }
 
+export interface AuctionLedgerSnapshot {
+  installId: string;
+  characters: AuctionLedgerCharacter[];
+}
+
 interface Source { mtimeMs: number; characters: AuctionLedgerCharacter[] }
 
 const object = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const positive = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 const label = (value: unknown, limit: number): string | undefined =>
-  typeof value === "string" && value.length <= limit && !/[\x00-\x1f\x7f-\x9f]/.test(value) ? value.trim() || undefined : undefined;
+  typeof value === "string" && value.length <= limit && !/[\p{Cc}\p{Cf}]/u.test(value) ? value.trim() || undefined : undefined;
 
 /** Redact the two local receipt sources before caching them. Roster keys are used only within this save. */
-export function auctionLedgerIn(db: Record<string, unknown>): AuctionLedgerCharacter[] {
+export function auctionLedgerIn(db: Record<string, unknown>): AuctionLedgerSnapshot | null {
+  const { installId } = db;
+  if (typeof installId !== "string" || !installId.trim()) return null;
   const ledger = object(db.ledger);
   const toggles = object(db.toggles);
   const optedOut = toggles.roster === false || toggles.gold === false;
@@ -42,9 +49,9 @@ export function auctionLedgerIn(db: Record<string, unknown>): AuctionLedgerChara
     if (first && realm) roster.set(key, { name: surname ? `${first} ${surname}` : first, realm, entries: [] });
   }
   // Keep empty copies so a reset or capture opt-out supersedes an older exportable copy.
-  if (optedOut) return [...roster.values()];
+  if (optedOut) return { installId, characters: [...roster.values()] };
   // The addon's ledger writes both lists. An incomplete file cannot replace a complete snapshot.
-  if (!Array.isArray(events) || !Array.isArray(sales)) return [];
+  if (!Array.isArray(events) || !Array.isArray(sales)) return null;
 
   for (const kind of ["paid-sale", "purchase"] as const) {
     const rows = kind === "paid-sale" ? sales : events;
@@ -63,7 +70,7 @@ export function auctionLedgerIn(db: Record<string, unknown>): AuctionLedgerChara
       character.entries.push(entry);
     }
   }
-  return [...roster.values()];
+  return { installId, characters: [...roster.values()] };
 }
 
 export function auctionLedgerReport(files: Source[], exportedAt: number) {

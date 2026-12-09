@@ -18,7 +18,7 @@ const saved = (events = "", sales = "", roster = who, toggles = "") => `Everloot
   roster = { ["private-key"] = ${roster}, ["no-realm"] = { name = "Hidden" } },
   ledger = { events = { ${events} }, sales = { ${sales} }, daily = { ["private-key"] = 12345 } },
 }`;
-const reportOf = (text: string) => auctionLedgerReport([{ mtimeMs: recent * 1_000, characters: factsFrom(text).auctionLedger }], exportedAt);
+const reportOf = (text: string) => auctionLedgerReport([{ mtimeMs: recent * 1_000, characters: factsFrom(text).auctionLedger?.characters ?? [] }], exportedAt);
 
 test("exports paid-sale proceeds and each actual purchase, with only the file contract's fields", () => {
   const named = purchase(recent, 420, 'itemName = "Copper Ore", count = 2, itemId = 2770, buyer = "private buyer", unit = 210');
@@ -68,12 +68,32 @@ test("selects one complete copy by normalized name and realm, using the file wri
 });
 
 test.each(["roster", "gold"])("respects the %s capture opt-out across copies", (toggle) => {
-  const old = factsFrom(saved(purchase(recent, 10))).auctionLedger;
-  const optedOut = factsFrom(saved(purchase(recent, 20), "", who, `${toggle} = false`)).auctionLedger;
+  const old = factsFrom(saved(purchase(recent, 10))).auctionLedger?.characters ?? [];
+  const optedOut = factsFrom(saved(purchase(recent, 20), "", who, `${toggle} = false`)).auctionLedger?.characters ?? [];
   expect(auctionLedgerReport([
     { mtimeMs: (recent - 1) * 1_000, characters: old },
     { mtimeMs: recent * 1_000, characters: optedOut },
   ], exportedAt).characters).toEqual([]);
+});
+
+test("a forgotten character stays omitted when a current and older copy share an install ID", () => {
+  const dir = mkdtempSync(join(tmpdir(), "everloot-ledger-forgotten-"));
+  const old = join(dir, "old.lua"), current = join(dir, "current.lua");
+  try {
+    writeFileSync(old, saved(purchase(recent, 100)));
+    writeFileSync(current, saved(purchase(recent, 100)).replace('["private-key"] = ' + who + ', ', ""));
+    utimesSync(old, recent - 60, recent - 60);
+    utimesSync(current, recent, recent);
+    expect(auctionLedgerFromFiles([old, current], exportedAt).characters).toEqual([]);
+    utimesSync(old, recent, recent);
+    expect(() => auctionLedgerFromFiles([old, current], exportedAt)).toThrow(/same write time/);
+    expect(() => auctionLedgerFromFiles([current, old], exportedAt)).toThrow(/same write time/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("omits an item label that the iPhone rejects while keeping its confirmed amount", () => {
+  const report = reportOf(saved(purchase(recent, 31, 'itemName = "Linen\u200B Cloth"')));
+  expect(report.characters[0].entries).toEqual([{ kind: "purchase", at: recent, totalCopper: 31 }]);
 });
 
 test("rejects too many rows, characters or UTF-8 bytes", () => {
