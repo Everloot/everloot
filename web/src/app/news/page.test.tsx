@@ -351,7 +351,7 @@ const CORPUS = {
   "wow-forever-fishing-guide-catch-rates": "4f97a1163c6dedaaf1cba73784c11deb5c7075096914e7419c6e41b27e12c6c8",
   "wow-forever-disenchanting-guide-green-armor": "606cb1d312e05a64784d831e844aeb6ead8202fa57a23ad10be3fec07309d475",
   "wow-forever-raid-week-boss-loot-tables": "0e777e73d81b24f8a1bfbb353b6f5f1ab76d3821adb71d6f7d53a736728b0076",
-  "wow-forever-raids-live-dec-9-hotfix-recap": "b5637a690e45050cfaf7e10b0a4597e0672a6c24d585c8b9f35be2aa4dda4552",
+  "wow-forever-raids-live-dec-9-hotfix-recap": "4c1385868c569e34b343041b5cf427cab6583b9e9447767ed268be362c5ddaf6",
   "wow-forever-most-played-class-race-census": "8980a050678605a82c3ddedfb17b52e85d9a61e596169722bb0b34197ca716c7"
 };
 
