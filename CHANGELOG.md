@@ -23,6 +23,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Addon: Dungeon recording can ask at entry, start automatically with Advanced Combat Logging, or wait for a click in the Everloot window. The minimap indicator opens run controls. Settings has search and a Near Chat range badge preset.
 - Desktop App: Reports opens the latest combat log, detects a unique recording character, and groups matching boss pulls into saved dungeon runs. The group report stays local.
 - Site: The linked character's private Combat Log shows their own synced boss, arena and World PvP summaries. The owner can pause or delete that history.
+- Site: level-60 Armory characters of any class can find gear alternatives for each equipped armor slot, unranked, beside Blizzard's tooltip of what they wear. Old headgear links open the head slot.
 - Site: compare two items and open a level-60 Mage's equipped headgear beside an eligible alternative from the Armory. Item sources, recipe shopping lists and realm-specific auction prices are available when recorded.
 - Site: compare alternative material bundles and estimate the cost of filling a crate or completing a writ after its reward.
 - Site: open a Forever build in Changes to see its published talent spell values by class.

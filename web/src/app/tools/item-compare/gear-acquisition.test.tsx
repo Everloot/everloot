@@ -190,14 +190,15 @@ test("the realm and house choices keep mode, a, b and q, and carry nothing else"
   expect(hrefs.every((h) => h.endsWith("#gear-market"))).toBe(true);
 });
 
-test("changing the Armory market stays on the character's headgear page with only the alternative and search", async () => {
-  const path = "/armory/us/ember-vale/headgear";
-  const search = { ...CONTEXT, realm: "stormrage", house: "horde", evil: "1" };
+test("changing the Armory market stays on the character's gear page with only the slot, alternative and search", async () => {
+  const path = "/armory/us/ember-vale/gear";
+  const search = { ...CONTEXT, slot: "feet", realm: "stormrage", house: "horde", evil: "1" };
   const html = renderToStaticMarkup(await GearAcquisition({ itemId: ITEM, facts: FACTS, search, path })).replaceAll("&amp;", "&");
   const links = [...html.matchAll(/href="([^"]+#gear-market)"/g)].map((m) => new URL(m[1]!, "https://everloot.app"));
   expect(links.length).toBeGreaterThan(0);
   for (const link of links) {
     expect(link.pathname).toBe(path);
+    expect(link.searchParams.get("slot")).toBe("feet");
     expect(link.searchParams.get("b")).toBe(CONTEXT.b);
     expect(link.searchParams.get("q")).toBe(CONTEXT.q);
     expect(link.searchParams.has("a")).toBe(false);
