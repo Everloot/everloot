@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
-import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, canonicalArmoryRequest, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
+import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeOutcomeLine, edgePathClass, itemListMoveResponse, type EdgeOutcome, canonicalArmoryRequest, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
 import { BINDINGS, ITEM_SORTS, QUALITY_SLUGS, SLOT_SLUGS, SOURCES, UNRECORDED, itemFacets, itemsHref } from "./items";
@@ -198,7 +198,7 @@ test("the corpus feed keeps only kinds/offset/limit, canonicalised the way its r
 test("every parameter the item lists' own links write survives the key", () => {
   const href = itemsHref("armor", "cloth", {
     q: "x", slot: ["head"], quality: ["epic"], src: ["vendor"] as never, skill: "tailoring", crafted: true, reagent: true, set: true, seen: true,
-    ilvl: { min: 10, max: 20 }, req: { min: 5, max: 5 }, bind: "pickup", dev: true, unnamed: true, sort: { key: "ilvl", desc: true }, page: 3,
+    ilvl: { min: 11, max: 20 }, req: { min: 1, max: 60 }, bind: "pickup", dev: true, unnamed: true, sort: { key: "ilvl", desc: true }, page: 3,
   });
   const written = [...new URL(href, "https://everloot.app").searchParams.keys(), ...classContextParams({ classSlug: "mage", level: 60, role: "damage" } as never).map(([k]) => k)];
   expect(written.length).toBeGreaterThan(15);
@@ -340,7 +340,7 @@ test("each /database list's own href builder only emits params the cache key kee
 
   kept(itemsHref("armor", "cloth", {
     slot: ["head"], quality: ["epic"], src: ["vendor"] as never, skill: "tailoring", crafted: true, reagent: true, set: true, seen: true,
-    ilvl: { min: 10, max: 20 }, req: { min: 5, max: 5 }, bind: "pickup", dev: true, unnamed: true, sort: { key: "ilvl", desc: true }, page: 3, per: 25,
+    ilvl: { min: 11, max: 20 }, req: { min: 1, max: 60 }, bind: "pickup", dev: true, unnamed: true, sort: { key: "ilvl", desc: true }, page: 3, per: 25,
   } as never) + "&class=mage&level=60&role=damage");
   kept(npcListHref({ q: "guard", zone: 1429, level: { min: 10, max: 20 }, react: "f", type: "humanoid", rank: "elite", drops: true, named: true, sort: { key: "level", desc: true }, page: 2, per: 25 }));
   kept(questListHref({ q: "westfall", level: { min: 10, max: 20 }, rewards: true, category: "Elwynn Forest", side: "alliance", sort: { key: "level", desc: false }, page: 2, per: 25 }));
@@ -1438,4 +1438,121 @@ test("#1832: a HEAD for an Armory page uses the GET copy and the same freshness 
   const gone = await h.get(CHARACTER, { method: "HEAD" });
   expect(hit(gone)).toBe(false);
   expect(gone.body).toBeNull();
+});
+
+/* ---------- #1923: bounded item list keys, cheap misses, outcome log ---------- */
+
+/** A store that counts every lookup and write, and a handler that counts renders. */
+function countingWorld() {
+  const store = fakeStore();
+  const calls = { match: 0, put: 0, render: 0 };
+  const counted = {
+    match: async (key: Request) => { calls.match++; return store.match(key); },
+    put: async (key: Request, value: Response) => { calls.put++; return store.put(key, value); },
+  };
+  const handler = async () => { calls.render++; return cachedPage(`<html>render ${calls.render}</html>`); };
+  return { store, counted, calls, handler, ctx: fakeContext() };
+}
+
+test("an item level range no menu links moves to the bracket holding its lower end, before any lookup or render, and is never stored", async () => {
+  const w = countingWorld();
+  const outcomes: EdgeOutcome[] = [];
+  const at = (q: string) => cachedResponse(new Request(`https://everloot.app/database/items/armor/cloth?${q}`), VERSIONS, w.handler, w.counted, w.ctx, { onOutcome: (o) => outcomes.push(o) });
+  const moved = await at("ilvl=13-27&quality=epic");
+  expect(moved.status).toBe(301);
+  expect(moved.headers.get("location")).toBe("https://everloot.app/database/items/armor/cloth?quality=epic&ilvl=11-20");
+  const req = await at("req=7");
+  expect(req.status).toBe(301);
+  expect(req.headers.get("location")).toBe("https://everloot.app/database/items/armor/cloth?req=1-10");
+  // No bracket holds it: a 404, from the URL alone.
+  expect((await at("req=61-70")).status).toBe(404);
+  expect((await at("ilvl=999-999")).status).toBe(301);
+  expect(w.calls).toEqual({ match: 0, put: 0, render: 0 });
+  await Promise.all(w.ctx.waits);
+  expect(w.store.entries.size).toBe(0);
+  expect(outcomes.map((o) => o.kind)).toEqual(["MOVED", "MOVED", "MOVED", "MOVED"]);
+  // A malformed range is an unknown value, shown as no filter (the key drops it), never moved.
+  expect(itemListMoveResponse(new Request("https://everloot.app/database/items/armor/cloth?ilvl=0-5"))).toBeNull();
+  expect(itemListMoveResponse(new Request("https://everloot.app/database/items/armor/cloth?ilvl=abc"))).toBeNull();
+});
+
+test("a bracket, the class context's own req range and a URL without a range are not moved; RSC requests are left to the page", () => {
+  const move = (q: string, headers: Record<string, string> = {}) => itemListMoveResponse(new Request(`https://everloot.app/database/items/armor/cloth?${q}`, { headers }));
+  expect(move("ilvl=11-20&req=1-10")).toBeNull();
+  expect(move("ilvl=81-999")).toBeNull();
+  expect(move("class=mage&level=37&req=1-37")).toBeNull();
+  // The same range without the context is not a menu link.
+  expect(move("req=1-37")?.status).toBe(301);
+  expect(move("")).toBeNull();
+  expect(move("quality=epic")).toBeNull();
+  // An RSC request (header or _rsc) is never answered here: the page moves it itself.
+  expect(move("ilvl=13-27", { rsc: "1" })).toBeNull();
+  expect(move("ilvl=13-27&_rsc=abc")).toBeNull();
+  // Another route is untouched.
+  expect(itemListMoveResponse(new Request("https://everloot.app/database/npcs?level=13-27"))).toBeNull();
+  expect(itemListMoveResponse(new Request("https://everloot.app/database/items/armor/cloth?ilvl=13-27", { method: "POST" }))).toBeNull();
+  // A HEAD gets the same answer with no body.
+  const head = itemListMoveResponse(new Request("https://everloot.app/database/items/armor/cloth?req=61-70", { method: "HEAD" }))!;
+  expect(head.status).toBe(404);
+  expect(head.body).toBeNull();
+});
+
+test("a HIT reads the store once and nothing else: no render, no write, no lookups", async () => {
+  const w = countingWorld();
+  const lookups = { characterCheckedAt: vi.fn(async () => "x"), hideRevision: vi.fn(async () => "y") };
+  const request = () => new Request("https://everloot.app/database/items/armor/cloth");
+  await cachedResponse(request(), VERSIONS, w.handler, w.counted, w.ctx, lookups);
+  await Promise.all(w.ctx.waits);
+  expect(w.calls).toEqual({ match: 1, put: 1, render: 1 });
+  const before = { ...w.calls };
+  const hit = await cachedResponse(request(), VERSIONS, w.handler, w.counted, w.ctx, lookups);
+  expect(hit.headers.get("x-everloot-edge-cache")).toBe("HIT");
+  expect(w.calls).toEqual({ ...before, match: before.match + 1 });
+  expect(lookups.characterCheckedAt).not.toHaveBeenCalled();
+  expect(lookups.hideRevision).not.toHaveBeenCalled();
+});
+
+test("each request reports one outcome with its path class and whether the URL was bare, and the line holds no query value", async () => {
+  const w = countingWorld();
+  const outcomes: EdgeOutcome[] = [];
+  const go = (url: string, init?: RequestInit, versions = VERSIONS) =>
+    cachedResponse(new Request(url, init), versions, w.handler, w.counted, w.ctx, { onOutcome: (o) => outcomes.push(o) });
+  await go("https://everloot.app/database/items/armor/cloth");
+  await Promise.all(w.ctx.waits);
+  await go("https://everloot.app/database/items/armor/cloth");
+  await go("https://everloot.app/database/items/armor/cloth?slot=head");
+  await go("https://everloot.app/database/items/armor/cloth?q=secret-text");
+  await go("https://everloot.app/account", { headers: { cookie: "evl_session=evl_x" } });
+  await go("https://everloot.app/database/npcs", undefined, { ...VERSIONS, data: "" });
+  expect(outcomes).toEqual([
+    { kind: "MISS", pathClass: "item-list", bare: true },
+    { kind: "HIT", pathClass: "item-list", bare: true },
+    { kind: "MISS", pathClass: "item-list", bare: false },
+    { kind: "BYPASS:not-cacheable", pathClass: "item-list", bare: false },
+    { kind: "BYPASS:credential", pathClass: "private", bare: true },
+    { kind: "BYPASS:missing-version", pathClass: "database", bare: true },
+  ]);
+  const lines = outcomes.map(edgeOutcomeLine);
+  expect(lines[0]).toBe("edge-cache MISS item-list bare");
+  expect(lines[3]).toBe("edge-cache BYPASS:not-cacheable item-list");
+  expect(lines.join("\n")).not.toMatch(/secret|evl_x|slot|head/);
+  // A page that is not kept (no CDN lifetime) says so.
+  const plain = await cachedResponse(new Request("https://everloot.app/database/zones"), VERSIONS, async () => new Response("x"), w.counted, w.ctx, { onOutcome: (o) => outcomes.push(o) });
+  expect(plain.status).toBe(200);
+  expect(outcomes.at(-1)).toEqual({ kind: "BYPASS:ttl-0", pathClass: "database", bare: true });
+  // A logger that throws never fails the request.
+  const thrown = await cachedResponse(new Request("https://everloot.app/database/zones"), VERSIONS, async () => new Response("x"), w.counted, w.ctx, { onOutcome: () => { throw new Error("log"); } });
+  expect(thrown.status).toBe(200);
+});
+
+test("the path classes are a fixed set of names, never the path", () => {
+  expect(edgePathClass("/")).toBe("home");
+  expect(edgePathClass("/database/items")).toBe("item-list");
+  expect(edgePathClass("/database/items/weapons/swords")).toBe("item-list");
+  expect(edgePathClass("/database/items/1234")).toBe("database");
+  expect(edgePathClass("/database/npcs/12")).toBe("database");
+  expect(edgePathClass("/tools/auctions/some-realm")).toBe("auctions");
+  expect(edgePathClass("/account")).toBe("private");
+  expect(edgePathClass("/wiki/anything")).toBe("knowledge");
+  expect(edgePathClass("/whatever-a-bot-typed")).toBe("other");
 });

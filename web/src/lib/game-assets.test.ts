@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CURRENT_BUILD, TABLES } from "@/data/game-data/raid";
 import { CLIENT_BAGS } from "@/data/game-data/client-bags";
 import {
-  assetUrl, BANNER_MAP, buildFolder, classAndProfessionIcons, continentArt, creditWhat, emblems, FETCH_TIMEOUT_MS, forgetPrivateReads, forgetSiteAssets, iconUrl,
+  assetUrl, BANNER_MAP, buildFolder, classAndProfessionIcons, continentArt, creditWhat, emblems, FETCH_TIMEOUT_MS, forgetItemLevels, forgetPrivateReads, forgetSiteAssets, iconUrl,
   instanceThumbs, isItemNamesFile, itemIconUrl, itemShard, itemTip, gameNameFor, launchArt, loadingArt, loadItemNames, loadItemLevels, loadItemSetNames, loadItemTips,loadQuestNames, loadSpellNames, loadSiteAssets, parseSiteManifest, poiIcons, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, raidArt, readItemTips, readQuestNames, readSpellNames, type ItemNames,
 } from "./game-assets";
 import { itemTipText, qualityColor, tipLines, tooltipMoney, WHY } from "./item-names";
@@ -186,8 +186,11 @@ test("the item lists' levels: the numbers each listed item's tooltip has, for it
   expect([...levels]).toEqual([[9, { level: 5, required: 0, binding: 0 }], [25, { level: 2, required: 5, binding: 2 }]]);
   const tips = await loadItemTips(a, [9, 25], memoryStore(privateFiles));
   for (const [id, x] of levels) expect(x).toEqual({ level: tips.get(id)!.level, required: tips.get(id)!.required, binding: tips.get(id)!.binding });
-  // As with the tooltips: a bad record, another build, no bucket, no manifest or no ids give none.
+  // As with the tooltips: a bad record, another build, no bucket, no manifest or no ids give none. (A build's files never
+  // change, so its levels are kept per build: each case below starts without them.)
+  forgetItemLevels();
   expect((await loadItemLevels(a, [9, 25], memoryStore({ ...privateFiles, [`${FOLDER}/items/0.json`]: { ...shard0, "9": { n: 1 } } }))).has(9)).toBe(false);
+  forgetItemLevels();
   expect((await loadItemLevels(a, [9], memoryStore({ ...privateFiles, [`${FOLDER}/items.json`]: { ...itemIndex, build: { version: "9.9.9.1" } } }))).size).toBe(0);
   expect((await loadItemLevels(a, [9], null)).size).toBe(0);
   expect((await loadItemLevels(null, [9], memoryStore(privateFiles))).size).toBe(0);
@@ -211,11 +214,55 @@ test("a shard as read is checked once: later pages on the same read look nothing
   const once = { ...first.looks };
   expect((await loadItemLevels(a, [9, 25], store)).size).toBe(2);
   expect(first.looks).toEqual(once);
-  // The store read the shard again (a new version): it is walked and its records are checked again.
+  // The store read the shard again (a new version, so the levels kept for the build are gone too): it is walked and its
+  // records are checked again.
+  forgetItemLevels();
   const second = countingShard(shard0);
   expect((await loadItemLevels(a, [9, 25], memoryStore({ ...privateFiles, [`${FOLDER}/items/0.json`]: second.shard }))).size).toBe(2);
   expect(second.looks.keys).toBeGreaterThan(0);
   expect(second.looks.records).toBeGreaterThan(0);
+});
+
+test("#1923 reads per miss: a list's item levels read the index and shards once per build, not once per uncached render", async () => {
+  const a = parseSiteManifest(siteManifest, BASE)!;
+  const ids = [9, 25, 4000];
+  // Before: no levels kept per build, so every uncached list render read the index and each shard through the store.
+  const before = memoryStore(privateFiles);
+  for (let render = 0; render < 3; render++) { forgetItemLevels(); await loadItemLevels(a, ids, before); }
+  expect(before.reads.length).toBe(6);
+  // After: the first render reads them; the next renders of any list on this build read nothing.
+  forgetItemLevels();
+  const after = memoryStore(privateFiles);
+  const first = await loadItemLevels(a, ids, after);
+  expect(after.reads.length).toBe(2);
+  for (let render = 0; render < 2; render++) expect(await loadItemLevels(a, ids, after)).toEqual(first);
+  expect(after.reads.length).toBe(2);
+  // A wider list later reads only the ids it has not seen; an id already known (with or without a tooltip) is not read again.
+  await loadItemLevels(a, [9, 25, 4000, 30], after);
+  expect(after.reads.length).toBe(4);
+  await loadItemLevels(a, [30, 4000], after);
+  expect(after.reads.length).toBe(4);
+  // Another build is its own entry.
+  const other = memoryStore({ ...privateFiles, [`${FOLDER}/items.json`]: { ...itemIndex, build: { version: "9.9.9.1" } } });
+  await loadItemLevels(a, ids, other);
+  expect(other.reads.length).toBe(0);
+});
+
+test("#1923 a failed or broken levels read is not kept: the next render asks again", async () => {
+  const a = parseSiteManifest(siteManifest, BASE)!;
+  const broken = memoryStore({ ...privateFiles, [`${FOLDER}/items/0.json`]: "x" });
+  await loadItemLevels(a, [9], broken);
+  await loadItemLevels(a, [9], broken);
+  expect(broken.reads.length).toBe(4);
+  const unreachable = { reads: [] as string[], read: async (path: string) => { unreachable.reads.push(path); return PRIVATE_UNREACHABLE; } };
+  await loadItemLevels(a, [9], unreachable);
+  await loadItemLevels(a, [9], unreachable);
+  expect(unreachable.reads.length).toBe(2);
+  // Once the store answers, the levels are read and kept.
+  const good = memoryStore(privateFiles);
+  expect((await loadItemLevels(a, [9], good)).has(9)).toBe(true);
+  expect((await loadItemLevels(a, [9], good)).has(9)).toBe(true);
+  expect(good.reads.length).toBe(2);
 });
 
 test("a stack size from a newer shard prints above the sell price; an older shard, or keys this reader does not know, still read", async () => {
