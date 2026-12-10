@@ -21,14 +21,14 @@ hero:
   share: /news/heroes/wow-forever-raids-live-dec-9-hotfix-recap/wow-forever-raids-live-dec-9-hotfix-recap-share.png
 ---
 
-**TL;DR:** WoW: Forever's three raids unlock today, December 9, at 3:00 pm PST (23:00 UTC) worldwide, per [Blizzard](https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9). The week before brought a big player health boost, class tuning, a Hunter damage cut and stronger Healthstones.
+**TL;DR:** WoW: Forever's three raids unlocked on December 9 at 3:00 pm PST (23:00 UTC) worldwide, per [Blizzard](https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9). The week before brought a big player health boost, class tuning, a Hunter damage cut and stronger Healthstones.
 
 ## Start time and resets
 
 > "On December 9 at 3:00 pm PST globally, level 60 players can put their preparation, teamwork, and mastery of their classes to the test in three raids"
 
 - **Weekly resets:** NA/LatAm on Tuesdays at 7:00 am PST, Europe on Wednesdays at 5:00 am CET, Korea on Thursdays at 8:00 am KST, Taiwan on Thursdays at 7:00 am CST.
-- **Darkmoon decks:** Blizzard's Kaivax [said on December 8](https://us.forums.blizzard.com/en/wow/t/darkmoon-decks-still-cant-be-used/2443604/16) they become usable today, "about two hours before the raids go live."
+- **Darkmoon decks:** Blizzard's Kaivax [said on December 8](https://us.forums.blizzard.com/en/wow/t/darkmoon-decks-still-cant-be-used/2443604/16) they became usable, "about two hours before the raids go live."
 - [Onyxia's Lair](/database/instances/249-onyxia-s-lair) still needs the [Drakefire Amulet](/database/items/16309) on every raider.
 
 ## Hotfixes since December 1
