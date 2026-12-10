@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: the Barrow Deeps and Hyjal Summit show Blizzard’s entry facts on the raids card and on their database pages: level, raid size, location, no named attunement (unverified until players enter) and the weekly reset, each linked to its source.
 - Addon: Characters has Details and Progression views with all 20 equipment slots, durability, local stock, quests and saved lockout encounters. Confirmed empty lockout captures replace the previous list.
 - Desktop App: character views show saved details and progression, including the condition of each equipment slot. With both the local capture switch and the website grant enabled, Desktop can send the linked character's bag and bank counts privately.
 - Site: linked characters have private Details and Progression views with dungeon boss checklists, a tracked attunement score, exact lockout resets, and the active quests and collected mounts Blizzard reports. With the appropriate switches enabled, owners and their scoped tools can see equipment condition and separately opted-in inventory.
