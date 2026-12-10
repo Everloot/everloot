@@ -95,6 +95,45 @@ test("raid preparation stays reachable before the global unlock even when a raid
   }
 });
 
+test("the raids card gives the Barrow Deeps and Hyjal Summit entry facts Blizzard published, each with its source", async () => {
+  const html = renderToStaticMarkup(await InstancesPage({}));
+  const group = html.split("data-raids-opening")[1]!.split("</section>")[0]!;
+  const raid = (name: string) => group.split("<li").find((li) => li.includes(`>${name}</a>`)) ?? "";
+  expect(text(raid("The Barrow Deeps"))).toContain("Within Mount Hyjal; entrances through Mount Hyjal, Winterspring and Blackmaw Hold");
+  expect(text(raid("Hyjal Summit"))).toContain("Summit of Mount Hyjal, near the World Tree Nordrassil");
+  for (const name of ["The Barrow Deeps", "Hyjal Summit"]) {
+    const li = raid(name);
+    expect(text(li)).toContain("Level 60 · No attunement named by Blizzard");
+    expect(text(li)).toContain("unverified until players enter");
+    expect(li).toContain('href="https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9"');
+  }
+  expect(text(group)).toContain("All three raids reset weekly, at the same time in each region, as Blizzard currently plans.");
+});
+
+test("a players-reported Barrow Deeps or Hyjal Summit page leads with Blizzard's entry facts; other instances have none", async () => {
+  // SYNTHETIC: three installs zoned into a raid named Hyjal Summit from the same spot in Winterspring.
+  const entrances = ["install-a", "install-b", "install-c"].map((installId) => ({ installId, instanceMapId: 9001, name: "Hyjal Summit", instanceType: "raid", mapId: 1452, x: 60, y: 30, capturedAt: "2026-11-04T20:00:00Z" }));
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances, encounters: [] } };
+  try {
+    const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "9001-hyjal-summit" }) }));
+    expect(html.indexOf('id="entry"')).toBeGreaterThan(html.indexOf("data-entity-header"));
+    expect(html.indexOf('id="entry"')).toBeLessThan(html.indexOf('data-slot="main"'));
+    const entry = text(html.split('id="entry"')[1]!.split("</section>")[0]!);
+    expect(entry).toMatch(/\|Raid size\|20 players\|/);
+    expect(entry).toContain("Summit of Mount Hyjal, near the World Tree Nordrassil");
+    expect(entry).toMatch(/No attunement named by Blizzard\s*\|unverified until players enter/);
+    expect(entry).toContain("Weekly, at the same time as every raid in your region");
+    expect(entry).toContain("Blizzard’s launch article");
+    expect(entry).toContain("Blizzard’s raid overview");
+    expect(text(html)).toMatch(/\|Level\|60\|Blizzard\|/);
+    expect(text(html)).toMatch(/\|Players\|20\|Blizzard\|/);
+  } finally {
+    state.seen = { unreachable: true };
+  }
+  const other = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "409-molten-core" }) }));
+  expect(other).not.toContain('id="entry"');
+});
+
 test("New in Forever includes announced dungeons under the same finder, without inventing a database record", async () => {
   const html = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({ level: "29", zone: "1416-alterac-mountains", new: "1" }) }));
   const row = html.split("<tr").find((r) => r.includes("City of Dalaran")) ?? "";
@@ -102,7 +141,8 @@ test("New in Forever includes announced dungeons under the same finder, without 
   expect(text(row)).toContain("Blizzard announcement");
   expect(row).not.toContain('href="/database/instances/');
   expect(row).not.toContain('href="/wiki/');
-  expect(html).not.toContain("Blackmaw Hold");
+  // The table only: the raids card above it names Blackmaw Hold as a Barrow Deeps entrance.
+  expect(html.slice(html.indexOf("<table"))).not.toContain("Blackmaw Hold");
   expect(html).toContain("https://worldofwarcraft.blizzard.com/en-us/news/24301455");
 });
 
