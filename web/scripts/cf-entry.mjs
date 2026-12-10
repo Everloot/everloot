@@ -19,7 +19,15 @@ export { BucketCachePurge } from "./.build/durable-objects/bucket-cache-purge.js
 
 /** OpenNext's worker, imported once per isolate on the first miss or bypass. */
 let worker;
-const openNext = () => (worker ??= import("./worker.js").then((m) => m.default));
+// A failed load is not kept, so the next request tries again instead of failing for the life of the isolate.
+const openNext = () =>
+  (worker ??= import("./worker.js").then(
+    (m) => m.default,
+    (error) => {
+      worker = undefined;
+      throw error;
+    },
+  ));
 
 export default {
   async fetch(request, env, ctx) {
