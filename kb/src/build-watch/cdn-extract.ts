@@ -19,6 +19,7 @@ import { writeClientClassGear } from "../client-class-gear.js";
 import { writeClientClassSpells } from "../client-class-spells.js";
 import { writeClientRecipes } from "../client-recipes.js";
 import { writeClientBags } from "../client-bags.js";
+import { writeClientCrates } from "../client-crates.js";
 import { writeClientTerrain } from "../client-terrain.js";
 import { writeClientDisenchant } from "../client-disenchant.js";
 import { disenchantLua } from "../disenchant-lua.js";
@@ -107,6 +108,7 @@ export async function extractFromCdn(product: string, region: string, curatedPat
         writeClientClassSpells(snapshot, join(root, GAME_DATA_DIR, "client-class-spells.json"));
         writeClientRecipes(snapshot, join(root, GAME_DATA_DIR, "client-recipes.json"));
         writeClientBags(snapshot, join(root, GAME_DATA_DIR, "client-bags.json"));
+        writeClientCrates(snapshot, join(root, GAME_DATA_DIR, "client-crates.json"));
         writeClientTerrain(snapshot, join(root, GAME_DATA_DIR, "client-terrain.json"));
         const disenchant = writeClientDisenchant(snapshot, join(root, GAME_DATA_DIR, "client-disenchant.json"));
         writeFileSync(join(root, DISENCHANT_LUA), disenchantLua(disenchant));
