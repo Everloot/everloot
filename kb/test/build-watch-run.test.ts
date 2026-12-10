@@ -6,6 +6,7 @@ import { ChangeEntry } from "../src/build-watch/changes.js";
 import { branchFor, type PrRef } from "../src/build-watch/plan.js";
 import { GAME_DATA_DIR, RAID_LUA, RAID_TS, readSiteData, siteBuild } from "../src/build-watch/site-data.js";
 import { ITEM_DIGEST_SCHEMA, readItemDigests, type ItemDigests } from "../src/build-watch/item-digests.js";
+import { readSpellDigests, SPELL_DIGEST_SCHEMA, SPELL_PARTS, type SpellDigests } from "../src/build-watch/spell-digests.js";
 import { LABEL } from "../src/talents/catalog.js";
 import { runWatch, type Extracted, type WatchConfig, type WatchDeps, type WatchOptions } from "../src/build-watch/watch.js";
 import { CONFIG_A, CONFIG_B, commitBuild, extracted, node, raid, stamp, trimmed, versionsText, worldMap, type Build } from "./build-watch-fixtures.js";
@@ -66,6 +67,20 @@ describe("runWatch", () => {
     const [r] = await runWatch(options(), fakes({ id: 70460, config: CONFIG_B }, () => extracted(70460, v2, { itemDigests: items(70460, [1, 2, 5]) })).deps);
     expect(r.paths).toContain(`${GAME_DATA_DIR}/item-digests.json`);
     expect(ChangeEntry.parse(JSON.parse(readFileSync(changeFile(70460), "utf8"))).items).toEqual({ spoiler: true, comparedTo: 70450, added: [5], removed: [], changed: [] });
+  });
+
+  it("writes the spell digests as the next build's baseline and lists the spells changed since the committed ones", async () => {
+    const spells = (buildId: number, digest: Record<number, string>): SpellDigests => ({
+      schema: SPELL_DIGEST_SCHEMA, label: LABEL, build: stamp(buildId),
+      encryptedBlocks: { SpellName: 0, Spell: 0 }, spells: Object.fromEntries(Object.entries(digest).map(([id, d]) => [id, d.repeat(SPELL_PARTS.length)])),
+    });
+    await runWatch(options(), fakes({ id: 70450 }, () => extracted(70450, v1, { spellDigests: spells(70450, { 1: "abcd", 2: "abcd" }) })).deps);
+    expect(Object.keys(readSpellDigests(root)!.spells)).toEqual(["1", "2"]);
+    const [r] = await runWatch(options(), fakes({ id: 70460, config: CONFIG_B }, () => extracted(70460, v2, { spellDigests: spells(70460, { 1: "abcd", 2: "abce", 5: "abcd" }) })).deps);
+    expect(r.paths).toContain(`${GAME_DATA_DIR}/spell-digests.json`);
+    expect(ChangeEntry.parse(JSON.parse(readFileSync(changeFile(70460), "utf8"))).spells).toEqual({
+      spoiler: true, comparedTo: 70450, added: [5], removed: [], changed: [{ id: 2, fields: SPELL_PARTS.map(([p]) => p) }],
+    });
   });
 
   it("commits no folder of its own: nothing is written outside the files the site reads", async () => {

@@ -878,6 +878,15 @@ item name rule), only from live builds and sections not marked as spoilers, and 
 present in the first build compared, since the files do not say when it arrived. When the item tables skip a different
 number of encrypted blocks than the build before, nothing is listed for that build: an old item could read as new.
 
+*Spells in the build changes.* *Proposed 2026-12-09 in the pull request that adds them (the maintainer review).*
+The same for spells: per build, the ids of the spells added to or removed from the `SpellName` and `Spell` tables and,
+for each changed spell, the names of the parts that changed (name or rank, tooltip text, cast time, duration, cooldown,
+cost, range, level, effect values, reagents, icon, other spell data). Its comparison baseline,
+`web/src/data/game-data/spell-digests.json`, holds a 4-hex-digit hash per part of each spell, never a value, name or
+text. The /changes build card and a spell's page name a changed spell only by the spell page's own name rule, and
+only from live builds and sections not marked as spoilers; when the spell tables skip a different number of encrypted
+blocks than the build before, nothing is listed for that build.
+
 **Blizzard's own posts.** The "what changed" page at `/changes` lists posts by Blizzard staff on
 the WoW forum and by the official World of Warcraft account on Bluesky, and the game builds
 Blizzard's version service reports.

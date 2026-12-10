@@ -23,6 +23,8 @@ web/src/data/game-data/
                                      (everloot.client-digests/1; one table per line; counts and hashes only)
   item-digests.json                  a 4-hex-digit hash per part of each item the site reads
                                      (everloot.item-digests/1; one item per line; hashes only)
+  spell-digests.json                 a 4-hex-digit hash per part of each spell in SpellName or Spell
+                                     (everloot.spell-digests/1; one spell per line; hashes only)
   changes/<product>-<buildId>.json   one changelog entry per build
 ```
 
@@ -69,6 +71,9 @@ ChangeEntry {
                    fields name the parts that changed (item-digests.ts ITEM_PARTS, or tooltip-added /
                    tooltip-removed when the ItemSparse row came or went); ids and part names only.
                    Backfilled from local snapshots for 71091 (vs 71037) and 71139 (vs 71091)
+  spells           absent before 2026-12-09; null when no spell digests were committed to compare with;
+                   otherwise laid out like items, with spell ids; fields name the parts that changed
+                   (spell-digests.ts SPELL_PARTS); ids and part names only. The first baseline is 71309
   warnings
 }
 ```
@@ -76,7 +81,8 @@ ChangeEntry {
 ## Entity pages
 
 Spell and zone pages show their own lines from these entries in a "Changes across builds" section
-(`kb/src/build-watch/entity-changes.ts`): spell values and talent nodes by spell id, raid buff spells, and
+(`kb/src/build-watch/entity-changes.ts`): spell values and talent nodes by spell id, raid buff spells, the
+spell parts each build changed (a part the talent values already show with numbers is not repeated), and
 zone map changes by map id. Item pages show "Added in build" (the oldest live build whose
 `items.added` lists the item) and the parts each build changed, only for items whose tooltip they may
 show. A non-live entry and any item marked `spoiler` give no line. The tooltip

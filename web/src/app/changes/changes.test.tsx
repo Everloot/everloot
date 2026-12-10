@@ -10,6 +10,18 @@ vi.mock("@/lib/shown-item-names", async (importOriginal) => ({
   loadShownNames: itemNames.load,
 }));
 itemNames.load.mockResolvedValue({ agreed: new Map(), matched: null });
+const spellNames = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock("@/lib/shown-spell-names", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/shown-spell-names")>(),
+  loadShownSpellNames: spellNames.load,
+}));
+// The committed records, plus any a test adds for a build that has no committed record yet.
+const published = vi.hoisted((): { list: unknown[] } => ({ list: [] }));
+vi.mock("@/lib/talents/freshness-records", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/talents/freshness-records")>();
+  published.list = [...real.PUBLISHED_CHANGES];
+  return { ...real, PUBLISHED_CHANGES: published.list };
+});
 vi.mock("@/lib/changes", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/changes")>();
   // The real loadTimeline groups the bundled posts; the fixtures go through the same grouping.
@@ -588,6 +600,41 @@ test("a matching client build links named changed items to their history without
   expect(itemNames.load).toHaveBeenCalledTimes(1);
   expect(await page({ show: "hotfixes" })).not.toContain("Changed items");
   expect(itemNames.load).toHaveBeenCalledTimes(1);
+  // The committed records carry no spell section, so no build lists changed spells and the names are never read.
+  expect(html).not.toContain("Changed spells");
+  expect(spellNames.load).not.toHaveBeenCalled();
+});
+
+test("a build record with a spell section links the named changed spells to their history, skipping talent spells shown above", async () => {
+  const committed = published.list.find((r) => (r as { id: string }).id === "wowf-71309") as { build: { version: string; buildId: number } };
+  const version = "1.60.1.71400";
+  const ids = [133, ...Array.from({ length: 13 }, (_, i) => 2000 + i)];
+  const record = {
+    ...committed, id: "wowf-71400", build: { ...committed.build, version, buildId: 71400 },
+    spells: { spoiler: false, comparedTo: 71309, added: [], removed: [], changed: [
+      { id: 133, fields: ["cooldown", "misc"] }, { id: 1328548, fields: ["cost"] }, { id: 999999, fields: ["icon"] },
+      ...ids.slice(1).map((id) => ({ id, fields: ["range"] })),
+    ] },
+  };
+  published.list.push(record);
+  spellNames.load.mockResolvedValue((id: number) => (id === 133 ? "Fireball" : id === 1328548 ? "Oath of Light" : ids.includes(id) ? `Spell ${id}` : undefined));
+  try {
+    const build: ChangeEntry = { id: "build:71400", type: "build", game: "forever", at: "2026-12-09T06:00:00.000Z", title: `WoW: Forever build ${version}`, url: null, version, diffUrl: null };
+    timeline.entries = [build, { ...build, id: "build:classic:71400", game: "classic" }, { ...entries[2], version }];
+
+    const html = await page({ game: "all", show: "builds", q: "71400" });
+    expect(html.match(/Changed spells/g)).toHaveLength(1);
+    expect(html).toMatch(/<a href="\/database\/spells\/133#entity-changes"[^>]*>Fireball<\/a> · Cooldown changed · Other spell data changed/);
+    // Oath of Light is in the talent section with its numbers; the spell list does not repeat it.
+    expect(html).toContain("Talent spell values by class");
+    expect(html).not.toContain("/database/spells/1328548#entity-changes");
+    expect(html).not.toContain("999999");
+    expect(html).toContain("Showing 12 of 14 named spells.");
+    expect(spellNames.load).toHaveBeenCalledTimes(1);
+    expect(await page({ show: "hotfixes" })).not.toContain("Changed spells");
+  } finally {
+    published.list.splice(published.list.indexOf(record), 1);
+  }
 });
 
 test("a visible feed row with a spoiler build's version does not expose its class changes", async () => {

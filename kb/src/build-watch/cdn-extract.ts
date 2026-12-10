@@ -43,6 +43,7 @@ import { ClassCatalog } from "../talents/catalog.js";
 import { writeWorldMapData } from "../world-map-data.js";
 import { clientDigestsOf } from "./client-digests.js";
 import { itemDigestsOf } from "./item-digests.js";
+import { spellDigestsOf } from "./spell-digests.js";
 import { DISENCHANT_LUA, FLIGHT_LUA, GAME_DATA_DIR, spellValuesOf } from "./site-data.js";
 import { snapshotFlightLua } from "../flight-lua.js";
 import type { Extracted } from "./watch.js";
@@ -90,6 +91,12 @@ export async function extractFromCdn(product: string, region: string, curatedPat
         { product, buildId: build.buildId, version: build.version, buildConfig: build.buildConfig, definitions: pinned, extractedAt },
         (name) => tables.find((t) => t.table === name)?.rows,
         { Item: blocksOf("Item"), ItemSparse: blocksOf("ItemSparse") },
+      ),
+      // Every spell in the spell tables, hashed part by part, so the next build can say which spells are new or changed.
+      spellDigests: spellDigestsOf(
+        { product, buildId: build.buildId, version: build.version, buildConfig: build.buildConfig, definitions: pinned, extractedAt },
+        (name) => tables.find((t) => t.table === name)?.rows,
+        { SpellName: blocksOf("SpellName"), Spell: blocksOf("Spell") },
       ),
       missingTables: missing,
       generate(root: string) {
