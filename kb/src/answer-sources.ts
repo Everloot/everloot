@@ -7,7 +7,7 @@ import { allTerms, contentTerms, respell, search, searchSomeWords, SOME_WORDS, t
 import { fromSpanish } from "./spanish.js";
 import { agreedNpcNames, npcPage, WORLD_AGREEMENT, worldFactsFromRecords, type WorldFacts } from "./world-pages.js";
 import type { RecheckScope } from "./coverage.js";
-import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNameWords, type FilesIndex } from "./files-evidence.js";
+import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNameWords, flightPathEvidence, type FilesIndex } from "./files-evidence.js";
 import { COOKING_INGREDIENTS, cookingTrainingQuestion, DIRGE } from "./cooking-training.js";
 import { ARTISAN_COOKING, COOKING_EVIDENCE_LICENSE } from "./cooking-training-file.js";
 import { ONYXIA_ATTUNEMENT_SOURCE, ONYXIA_CHARACTER_CHECK, ONYXIA_ENTRY_CHECKLIST,
@@ -235,6 +235,8 @@ export async function answerSources(
   db: ReleaseSource, args: { question: string; limit: number }, facts: AnswerSourcesFacts | null, dataAsOf: string | null, files: FilesIndex | null = null,
 ): Promise<AnswerSources> {
   const asked = args.question.trim();
+  const flight = flightPathEvidence(asked, files);
+  if (flight) return { evidence: [flight].slice(0, args.limit), furtherReading: [], dataAsOf };
   const cooking = cookingTrainingQuestion(asked);
   if (cooking?.artisan && ARTISAN_COOKING) {
     const { cap, nextCap, quest, source } = ARTISAN_COOKING;

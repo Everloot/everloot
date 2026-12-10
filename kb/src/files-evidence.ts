@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { GAME_DATA_CREDIT, SITE, TALENT_CLASSES } from "@everloot/protocol";
 import { CLIENT_LABEL } from "./edges.js";
+import { FlightMap, flightPathClaim } from "./flight-evidence.js";
 import { slugify } from "./lore-slug.js";
 import { expandAliases } from "./name-aliases.js";
 import { allTerms, askingWord } from "./search.js";
@@ -78,6 +79,7 @@ export interface FilesIndex {
   zones?: Readonly<Record<number, string>>;
   /** Each dungeon and raid with the level its entrance gives, for "what dungeon at level 30". */
   instances?: readonly { name: string; level: number; raid: boolean }[];
+  flightMap?: FlightMap;
 }
 
 /** The committed game-data files, already parsed; each optional, so the index grows as files land. */
@@ -107,7 +109,8 @@ export function buildFilesIndex(files: GameDataFiles): FilesIndex {
   };
 
   const map = rec(files.map);
-  stamp(map?.source);
+  const mapSource = rec(map?.source);
+  stamp(mapSource);
   const zoneName = new Map<number, string>();
   const continents = new Map<number, string>();
   for (const c of arr(map?.continents)) { const r = rec(c); const id = num(r?.id); const name = str(r?.name); if (id !== undefined && name) continents.set(id, name); }
@@ -197,7 +200,8 @@ export function buildFilesIndex(files: GameDataFiles): FilesIndex {
       }
     }
   }
-  return { build, extractedAt, facts, zones: Object.fromEntries(zoneName), instances };
+  const flightMap = mapSource?.product === "wowf" && str(mapSource.version) ? FlightMap.safeParse(map) : undefined;
+  return { build, extractedAt, facts, zones: Object.fromEntries(zoneName), instances, ...(flightMap?.success ? { flightMap: flightMap.data } : {}) };
 }
 
 const readJson = (path: string): unknown => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined);
@@ -252,6 +256,23 @@ export interface FilesEvidence {
    * ("the warlock trainer in Undercity"), which goes after the pages that answer.
    */
   role?: "answer" | "place";
+}
+
+function filesSource(index: FilesIndex): FilesEvidence["source"] {
+  return { title: `WoW: Forever game files, build ${index.build || "unrecorded"} (${CLIENT_LABEL})`, url: `${SITE}/database/download` };
+}
+
+export function flightPathEvidence(question: string, index: FilesIndex | null): FilesEvidence | undefined {
+  if (!index?.flightMap) return;
+  const answer = flightPathClaim(question, index.flightMap);
+  if (answer) return {
+    ...answer,
+    claim: index.build ? `${answer.claim} From WoW: Forever build ${index.build}.` : answer.claim,
+    kind: "files",
+    source: filesSource(index),
+    licence: GAME_DATA_CREDIT,
+    asOf: index.extractedAt,
+  };
 }
 
 /** Words that ask about flying ("how do I fly to", "cómo vuelo a"): then a flight master is part of the answer. */
@@ -309,7 +330,7 @@ export function filesEvidence(question: string, index: FilesIndex | null, limit:
   // "where is BRD" names Blackrock Depths: the short forms expand before the facts are matched, as in search.
   const q = expandAliases(question.trim()).text;
   if (!q) return [];
-  const source = { title: `WoW: Forever game files, build ${index.build || "unrecorded"} (${CLIENT_LABEL})`, url: `${SITE}/database/download` };
+  const source = filesSource(index);
   const out: FilesEvidence[] = [];
   const list = instancesForLevel(q, index);
   if (list) out.push({ claim: list, kind: "files", source, licence: GAME_DATA_CREDIT, asOf: index.extractedAt, url: `${SITE}/database/instances`, role: "answer" });

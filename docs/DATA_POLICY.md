@@ -776,6 +776,9 @@ master, mount, achievement or talent the 2023 wiki and player data do not cover.
   text are in no answer, as for the race traits above.
 - Only for a question that names the thing: one fact per name asked, at most the answer's limit. The bulk
   download and the rest of the API carry none of it.
+  A faction flight-path query can name a released zone. Its single answer uses the map's faction flags and
+  links to the usable flight point. When the map records none for that faction inside the zone, the answer can
+  name the closest usable point on the same continent by straight-line distance to the zone center.
 - Every fact is labelled *found in game files, unconfirmed* and stamped with the build, with the game-data
   credit (WoWDBDefs included) beside it.
 - Held-back zones stay out altogether, and so does anything in them (a flight master there is not named), as

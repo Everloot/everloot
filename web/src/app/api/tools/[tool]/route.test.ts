@@ -29,6 +29,7 @@ import type { IntakeRecord } from "@everloot/protocol";
 import { anonymousAggregates } from "@/lib/aggregate-store";
 import { MY_BUILDS_REFUSAL } from "@/lib/saved-builds";
 import { argumentsFromQuery } from "@/lib/tool-query";
+import { searchOnly } from "@/lib/chat/agent";
 
 const AS_OF = "2026-10-18T10:00:00.000Z";
 const records: unknown[] = [];
@@ -64,6 +65,18 @@ test("a knowledge tool answers with its structured content, the text and the sch
   expect(answer.hits[0].name).toBe("Thrall");
   expect(body.text).toContain("https://warcraft.wiki.gg/wiki/Thrall");
   expect(body.schema).toBe("https://everloot.app/schema/mcp/search_knowledge.json");
+});
+
+test("search-only Chat uses the map to answer the Blasted Lands Horde question", async () => {
+  const reply = await searchOnly("blasted lands horde flight path", async (input) => {
+    const url = new URL(String(input), "https://everloot.app");
+    return get(url.pathname.split("/").at(-1)!, url.search);
+  });
+  expect(reply.text).toContain("no Horde flight path in Blasted Lands");
+  expect(reply.text).toContain("Nethergarde Keep (Alliance only)");
+  expect(reply.text).toContain("Stonard in Swamp of Sorrows");
+  expect(reply.text).toMatch(/Game files, unconfirmed.*WoW: Forever build 1\.60\./s);
+  expect(reply.pages).toContain("https://everloot.app/map?zone=1435&x=46.1&y=54.7");
 });
 
 test("an upload tool reads the site's store in process and answers under the uploads envelope", async () => {

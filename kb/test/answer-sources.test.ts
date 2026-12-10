@@ -4,6 +4,8 @@ import { openDb } from "../src/db.js";
 import { SOME_WORDS } from "../src/search.js";
 import { replaceSourceRows, type EntityInput } from "../src/entities.js";
 import { parseRecords } from "@everloot/protocol";
+import { fileURLToPath } from "node:url";
+import { buildFilesIndex, readFilesIndex } from "../src/files-evidence.js";
 
 const row = (extId: string, name: string, body: string, extra: Partial<EntityInput> = {}): EntityInput => ({
   kind: "lore_page", extId, name, body, gameVersion: "lore", sourceUrl: `https://example.test/${extId}`, retrievedAt: "2023-11-13", ...extra,
@@ -22,6 +24,71 @@ async function seed() {
 }
 
 const base = { capturedAt: "2026-10-09T00:00:00Z" };
+
+const foreverFiles = () => readFilesIndex(fileURLToPath(new URL("../../web/src/data/game-data", import.meta.url)));
+
+test.each([
+  "blasted lands horde flight path",
+  "Does the Blasted Lands have a Horde flight path?",
+  "Where is the closest Horde flight master to the Blasted Lands in WoW: Forever?",
+])("%s answers from the current map and explains the faction restriction", async (question) => {
+  const db = await seed();
+  await replaceSourceRows(db, "warcraft-wiki-2023", ["lore_page"], [
+    row("blasted-lands", "Blasted Lands", "Dreadmaul Hold has a Horde flight path in the Blasted Lands."),
+    row("badlands", "Badlands", "Kargath is a Horde flight path in the Badlands."),
+  ]);
+  const result = await answerSources(db, { question, limit: 3 }, null, null, foreverFiles());
+  expect(result.unavailable).toBeUndefined();
+  expect(result.evidence).toHaveLength(1);
+  expect(result.evidence[0]).toMatchObject({
+    kind: "files",
+    url: "https://everloot.app/map?zone=1435&x=46.1&y=54.7",
+    source: { title: expect.stringMatching(/WoW: Forever game files, build 1\.60\./) },
+  });
+  const shown = formatAnswerSources(result, false);
+  expect(shown).toContain("no Horde flight path in Blasted Lands");
+  expect(shown).toContain("Nethergarde Keep (Alliance only)");
+  expect(shown).toContain("Stonard in Swamp of Sorrows");
+  expect(shown).toContain("https://everloot.app/map?zone=1435&x=46.1&y=54.7");
+  expect(shown).not.toMatch(/Dreadmaul Hold|Kargath/);
+});
+
+test("an Alliance flight question points to the usable local flight master", async () => {
+  const result = await answerSources(await seed(), { question: "alliance flight path in blasted lands", limit: 1 }, null, null, foreverFiles());
+  expect(result.evidence).toHaveLength(1);
+  expect(result.evidence[0]?.claim).toContain("Alliance: use Nethergarde Keep in Blasted Lands");
+  expect(result.evidence[0]?.url).toMatch(/^https:\/\/everloot\.app\/map\?zone=1419&x=/);
+});
+
+test.each([
+  "blasted lands horde flight path retail",
+  "where is horde flight path from badlands to blasted lands",
+  "blasted lands horde flight path vs alliance",
+  "blasted lands horde flight path and quest rewards",
+])("%s keeps the original search for a question outside the faction lookup", async (question) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+  expect(result.evidence.some(({ claim }) => claim.includes("Nethergarde Keep (Alliance only)"))).toBe(false);
+});
+
+test("a nearby suggestion can use a neutral point but excludes unreleased zones and other continents", async () => {
+  const coast = { uiMapId: 1420, name: "Test Coast", continentId: 0, bounds: { top: 8, bottom: -8, left: 8, right: -8 } };
+  const fields = { uiMapId: 1421, name: "Test Fields", continentId: 0, bounds: { top: 30, bottom: 12, left: 8, right: -8 } };
+  const island = { ...coast, uiMapId: 1422, name: "Test Island", continentId: 1 };
+  const hidden = { ...coast, uiMapId: 1500, name: "Hidden Coast" };
+  const files = buildFilesIndex({ map: {
+    schema: "everloot.world-map/1", source: { product: "wowf", version: "1.60.1.1" },
+    zones: [coast, fields, island], heldBackZones: [hidden],
+    flightNodes: [
+      { id: 1, name: "Shared Roost", uiMapId: fields.uiMapId, continentId: 0, faction: "both", worldX: 15, worldY: 0 },
+      { id: 2, name: "Unreleased Roost", uiMapId: hidden.uiMapId, continentId: 0, faction: "horde", worldX: 0, worldY: 0 },
+      { id: 3, name: "Other Continent Roost", uiMapId: island.uiMapId, continentId: 1, faction: "horde", worldX: 0, worldY: 0 },
+    ],
+  } });
+  const result = await answerSources(await seed(), { question: "test coast horde flight path", limit: 3 }, null, null, files);
+  expect(result.evidence[0]?.claim).toContain("Shared Roost in Test Fields");
+  expect(result.evidence[0]?.url).toMatch(/zone=1421/);
+  expect(formatAnswerSources(result, false)).not.toMatch(/Unreleased Roost|Other Continent Roost/);
+});
 
 test.each([
   ["Where do I train Master Cooking in WoW Forever as Horde? I'm at 225 Cooking.", "#training-horde"],
