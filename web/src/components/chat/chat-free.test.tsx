@@ -92,6 +92,16 @@ describe("Everloot (free) on /chat", () => {
     expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
   });
 
+  test("Cooking cap guidance identifies the character level blocker before the trip to Gadgetzan", async () => {
+    api();
+    await render(<ChatClient freeChat={["Groq"]} cooking={ARTISAN_COOKING ?? undefined} />);
+    await send("I'm level 32 and stuck at 225 Cooking");
+    expect(text()).toContain("At character level 32, reach level 35 first. You already meet the 225 Cooking requirement.");
+    expect(text().indexOf("reach level 35 first")).toBeLessThan(text().indexOf("Clamlette Surprise"));
+    expect(container.querySelector('a[href="/tools/professions/cooking#training"]')).not.toBeNull();
+    expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
+  });
+
   test("without a key it is the default mode, says what it is and who sees the question, and keeps search selectable", async () => {
     api();
     await render(<ChatClient freeChat={["Groq"]} />);

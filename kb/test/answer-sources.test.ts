@@ -111,7 +111,48 @@ test.each([
   expect(answer?.claim).toContain("Dirge Quikcleave");
 });
 
-test.each(["Where do I train Master Cooking in Outland?", "Master Cooking Cookbook"])(
+test.each([
+  "I'm level 32 and stuck at 225 Cooking",
+  "Level 32, Cooking 225, why am I stuck?",
+  "Lvl 32 and stuck at Cooking 225 in WoW: Forever as Horde",
+])("%s explains which Artisan requirement the player is missing", async (question) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+  const [answer] = result.evidence;
+  expect(result.evidence).toHaveLength(1);
+  expect(answer).toMatchObject({
+    kind: "curated",
+    claim: expect.stringMatching(/^At character level 32, reach level 35 first\. You already meet the 225 Cooking requirement\./),
+    url: expect.stringContaining("/tools/professions/cooking#training"),
+  });
+  expect(answer?.claim).toContain("Clamlette Surprise");
+  expect(answer?.claim).toContain("build 1.60.");
+});
+
+test.each([
+  ["I'm stuck at 225 Cooking", "You meet the 225 Cooking requirement. Check that your character is at least level 35."],
+  ["Can I train Artisan Cooking at level 35 with 224 Cooking?", "Raise your Cooking skill from 224 to 225 first."],
+  ["Can I train Artisan Cooking at level 35 with 225 Cooking?", "Your reported level and Cooking skill meet the requirements."],
+  ["I'm level 32 with 224 Cooking. Can I train Artisan Cooking?", "At character level 32, reach level 35 first. Raise your Cooking skill from 224 to 225."],
+  ["Can I get past 225 Cooking at level 32?", "At character level 32, reach level 35 first."],
+])("%s gives the next step supported by the stated details", async (question, guidance) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+  expect(result.evidence[0]?.claim.startsWith(guidance)).toBe(true);
+  expect(result.evidence[0]?.claim).toContain("Clamlette Surprise");
+  if (question.includes("get past")) expect(result.evidence[0]?.claim).not.toContain("already meet");
+});
+
+test.each([
+  "Where do I train Master Cooking in Outland?",
+  "Master Cooking Cookbook",
+  "I'm level 32 and stuck at 225 Cooking in Retail",
+  "I'm level 32 and stuck at 225 Cooking. Where do Giant Eggs drop?",
+  "I'm level 32 or 38 and stuck at 225 Cooking",
+  "I'm level 32 and stuck at 150 Cooking",
+  "I'm level 32 and stuck at 225 Fishing and 200 Cooking",
+  "Cooking level 32 and stuck at 225 Cooking",
+  "I'm level 80 and stuck at 225 Cooking",
+  "I'm level -32 and stuck at 225 Cooking",
+])(
   "Cooking training leaves the query %s to the regular evidence search", async (question) => {
     const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
     expect(result.evidence.some((evidence) => evidence.claim.includes("Clamlette Surprise"))).toBe(false);
