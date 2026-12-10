@@ -14,7 +14,7 @@
  */
 import PROTECTED_PATHS from "../data/protected-paths.json";
 import AD_FREE_PATHS from "../data/ad-free-paths.json";
-import { ITEM_LIST_PATH, databaseKeyQuery } from "./database-cache-key";
+import { ITEM_LIST_PATH, databaseKeyQuery, itemListMove } from "./database-cache-key";
 import { armoryCachedPage, armoryGuildKeyQuery, hasSessionCookie, type ArmoryCachedPage, type CheckedAtLookup, type HideRevisionLookup } from "./armory-cache-key";
 export { ITEM_DETAIL_PARAMS, ITEM_LIST_PARAMS } from "./database-cache-key";
 
@@ -377,6 +377,47 @@ export interface EdgeCacheContext {
 export interface EdgeCacheLookups {
   characterCheckedAt?: CheckedAtLookup;
   hideRevision?: HideRevisionLookup;
+  /** Told once per request what the cache did with it (#1923): the entry logs it for `wrangler tail`. */
+  onOutcome?: (outcome: EdgeOutcome) => void;
+}
+
+/**
+ * What the cache did with one request: served a stored copy (HIT), rendered and stored one (MISS), moved or refused an
+ * item list range from the URL alone (MOVED), or let it through without a lookup or a copy (BYPASS, with the reason).
+ */
+export type EdgeOutcomeKind = "HIT" | "MISS" | "MOVED"
+  | "BYPASS:credential" | "BYPASS:not-cacheable" | "BYPASS:missing-version" | "BYPASS:no-token" | "BYPASS:light-head" | "BYPASS:ttl-0";
+/**
+ * One request's outcome with its path class (a coarse route group, never the path itself) and whether the URL had a
+ * query string. No query value, header or address is kept.
+ */
+export interface EdgeOutcome {
+  kind: EdgeOutcomeKind;
+  pathClass: string;
+  bare: boolean;
+}
+
+/** The route group a path belongs to, for the outcome log: a fixed, small set of names. */
+export function edgePathClass(pathname: string): string {
+  if (HOME_PATH.test(pathname)) return "home";
+  if (isPrivatePath(pathname)) return "private";
+  if (ITEM_LIST_PATH.test(pathname)) return "item-list";
+  if (/^\/database(?:\/|$)/.test(pathname)) return "database";
+  if (armoryCachedPage(pathname)) return "armory";
+  if (/^\/tools\/auctions(?:\/|$)/.test(pathname)) return "auctions";
+  if (DATA_PATH.test(pathname)) return "data";
+  if (ADDON_PATH.test(pathname)) return "addon";
+  if (KNOWLEDGE_PATH.test(pathname)) return "knowledge";
+  return "other";
+}
+
+/** The one log line per request `wrangler tail` pairs with the request's CPU time (#1923, AC-0a). */
+export function edgeOutcomeLine(outcome: EdgeOutcome): string {
+  return `edge-cache ${outcome.kind} ${outcome.pathClass}${outcome.bare ? " bare" : ""}`;
+}
+
+export function logEdgeOutcome(outcome: EdgeOutcome): void {
+  console.log(edgeOutcomeLine(outcome));
 }
 
 
@@ -399,6 +440,29 @@ export function canonicalArmoryRequest(req: Request): Request {
   if (!page) return req;
   url.search = new URLSearchParams(armoryKeyParams(page, url.searchParams)).toString();
   return url.href === req.url ? req : new Request(url, req);
+}
+
+/** How long a browser may keep a level-range move or refusal: it depends on the URL alone. */
+const MOVE_CACHE_CONTROL = "public, max-age=3600";
+
+/**
+ * The answer to an item list URL whose level range no menu links (#1923), from the URL alone: a 301 to the bracket
+ * holding its lower end, or a 404 when no bracket does. Null for any other request. A GET or HEAD only, never a React
+ * Server Components request (the page moves those itself), and never stored: it costs no lookup and no render.
+ */
+export function itemListMoveResponse(req: Request): Response | null {
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  if (RSC_HEADERS.some((h) => req.headers.has(h))) return null;
+  const url = new URL(req.url);
+  if (url.searchParams.has("_rsc")) return null;
+  const move = itemListMove(url.pathname, url.searchParams);
+  if (move === null) return null;
+  if (move === "none") {
+    return new Response(req.method === "HEAD" ? null : "Not found\n", {
+      status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": MOVE_CACHE_CONTROL },
+    });
+  }
+  return new Response(null, { status: 301, headers: { location: new URL(move, url).href, "cache-control": MOVE_CACHE_CONTROL } });
 }
 
 /**
@@ -430,12 +494,29 @@ export async function cachedResponse(
   ctx: EdgeCacheContext,
   lookups: EdgeCacheLookups = {},
 ): Promise<Response> {
+  const first = new URL(request.url);
+  const report = (kind: EdgeOutcomeKind) => {
+    try { lookups.onOutcome?.({ kind, pathClass: edgePathClass(first.pathname), bare: first.search === "" }); } catch { /* a log never fails a request */ }
+  };
+  // An item list range no menu links is moved or refused from the URL alone, before any lookup or render (#1923).
+  const moved = itemListMoveResponse(request);
+  if (moved) {
+    report("MOVED");
+    return moved;
+  }
   request = withoutCredentials(request);
   const head = request.method === "HEAD";
   const get = head ? new Request(request, { method: "GET" }) : request;
   // Refuse credentials and private routes before changing what reaches the handler. HEAD keeps its
   // credentials even on hover-card routes: withoutCredentials only opts GET into that exception.
-  if (!edgeCacheable(get) || !versionsComplete(versions)) return handler(request);
+  if (!edgeCacheable(get)) {
+    report(get.headers.has("cookie") || get.headers.has("authorization") ? "BYPASS:credential" : "BYPASS:not-cacheable");
+    return handler(request);
+  }
+  if (!versionsComplete(versions)) {
+    report("BYPASS:missing-version");
+    return handler(request);
+  }
   request = get;
   // Rewrite a /database or Armory URL to the query the page actually reads, so stored HTML never echoes a scraper's junk.
   request = canonicalArmoryRequest(canonicalDatabaseRequest(request));
@@ -452,6 +533,7 @@ export async function cachedResponse(
       ? (lookups.characterCheckedAt ? await lookups.characterCheckedAt(armory.region, armory.slug).catch(() => null) : null)
       : (lookups.hideRevision ? await lookups.hideRevision().catch(() => null) : null);
     if (!token) {
+      report("BYPASS:no-token");
       const res = await handler(request);
       return head ? new Response(null, res) : res;
     }
@@ -460,6 +542,7 @@ export async function cachedResponse(
   const key = edgeCacheKey(request, version);
   const hit = await store.match(key);
   if (hit) {
+    report("HIT");
     const res = fromCache(hit);
     return head ? new Response(null, res) : res;
   }
@@ -467,10 +550,14 @@ export async function cachedResponse(
   // to render, a crawler's HEAD is answered from the URL alone (see lightHead).
   if (head) {
     const light = lightHead(request);
-    if (light) return light;
+    if (light) {
+      report("BYPASS:light-head");
+      return light;
+    }
   }
   const res = await handler(request);
   const ttl = edgeTtl(res);
+  report(ttl ? "MISS" : "BYPASS:ttl-0");
   // An Armory page that could not read storage is never kept, not even for the degraded minute.
   if (ttl) ctx.waitUntil(copyToStore(res.clone(), ttl, armory ? 0 : DEGRADED_TTL).then((copy) => (copy ? store.put(key, copy) : undefined)));
   return head ? new Response(null, res) : res;

@@ -22,7 +22,8 @@ import Badge, { UNCONFIRMED_TITLE } from "@/components/ui/Badge";
 import { Container, DataTable, DataTitle, FilterBar, filledColumns, QUALITY_TEXT, ResultStrip, qualityOf, type FilterControl, type SparseColumn, stripBelow } from "@/components/ui";
 import type { Crumb } from "@/lib/jsonld";
 import { LAUNCH, LAUNCH_AT, longDate } from "@/data/wow-forever";
-import { Respelled, LEVEL_BRACKETS, NameCell, paged, twinDetails, TwinDetail } from "../list-parts";
+import { Respelled, LEVEL_BRACKETS, NameCell, paged, PER_PAGE, twinDetails, TwinDetail } from "../list-parts";
+import { itemListMove } from "@/lib/database-cache-key";
 
 type Search = Record<string, string | string[] | undefined>;
 
@@ -48,6 +49,42 @@ function resolve(classSlug: string | undefined, subclassKey: string | undefined,
   if (subclassKey !== undefined && !sub) return null;
   const q = categoryQuery(search);
   return q ? { cls, sub, q } : null;
+}
+
+/**
+ * The Worker's level-range rule (#1923, itemListMove), for a request that reaches the page without it (a client
+ * navigation, a server without the Worker): a range no menu links moves for good to the bracket holding its lower end,
+ * or is a 404 when no bracket does. Before any read.
+ */
+function moveRange(classSlug: string | undefined, subclassKey: string | undefined, search: Search): void {
+  const path = ["/database/items", classSlug, classSlug ? subclassKey : undefined].filter(Boolean).join("/");
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) for (const v of typeof value === "string" ? [value] : value ?? []) params.append(key, v);
+  const move = itemListMove(path, params);
+  if (move === "none") notFound();
+  if (move) permanentRedirect(move);
+}
+
+/**
+ * The rows a list may show before any filter that needs a read: the path's class and type, narrowed by a class context.
+ * From the bundled taxonomy alone, so it costs no storage read.
+ */
+function listBase(cls: ItemClass | null, sub: ItemSubclass | null, search: Search) {
+  const read = parseClassContext(search);
+  const context = read.ok ? read.context : null;
+  const usable = context ? classUse(CLIENT_CLASS_GEAR, context.classSlug, context.level) : null;
+  const fits = (row: ItemRow) => !usable || usable(row) !== "no";
+  const base = (cls ? filterItems(T, { classId: cls.id, subclassId: sub?.id }) : T.items).filter(fits);
+  return { usable, fits, base };
+}
+
+/**
+ * A page past the end of the unfiltered list is past the end of any filtered one, so it is a 404 before the names,
+ * the seen items, the item levels or the site assets are read (#1923). A page `paged` would refuse after the filters
+ * is still refused there.
+ */
+function pastTheEnd(cls: ItemClass | null, sub: ItemSubclass | null, q: CategoryQuery, search: Search): boolean {
+  return q.page > 1 && (q.page - 1) * (q.per ?? PER_PAGE) >= listBase(cls, sub, search).base.length;
 }
 
 const subName = (s: ItemSubclass) => s.name ?? `Subclass ${s.id}`;
@@ -84,8 +121,10 @@ function categoryKind(label: string, slot: readonly string[] | undefined): strin
 }
 
 export async function categoryMetadata(classSlug: string | undefined, subclassKey: string | undefined, search: Search): Promise<Metadata> {
+  moveRange(classSlug, subclassKey, search);
   const r = resolve(classSlug, subclassKey, search);
   if (!r) return { robots: { index: false, follow: true } };
+  if (pastTheEnd(r.cls, r.sub, r.q, search)) notFound();
   const plain = isPlain(r.q, search);
   const page = plain ? r.q.page : 1;
   // A later page of the plain list is indexed like page 1: once half the rows it shows have a name. The plain
@@ -148,11 +187,8 @@ const categoryList = cache(async (classSlug: string | undefined, subclassKey: st
   // A class context from a class hub narrows the list to what the class can use by the game files (lib/class-gear.ts):
   // its proficiencies, at its level when the context gives one, and each item's class mask. An item the files say
   // nothing about stays, counted.
-  const read = parseClassContext(search);
-  const context = read.ok ? read.context : null;
-  const usable = context ? classUse(CLIENT_CLASS_GEAR, context.classSlug, context.level) : null;
-  const fits = (row: ItemRow) => !usable || usable(row) !== "no";
-  const base = (cls ? filterItems(T, { classId: cls.id, subclassId: sub?.id }) : T.items).filter(fits);
+  const { usable, fits, base } = listBase(cls, sub, search);
+  if (pastTheEnd(cls, sub, q, search)) notFound();
   // One after the other: the seen items then come from the view the names just read, not from a second read of it.
   const listNames = await loadListNames();
   const seen = await loadListSeen();
@@ -186,6 +222,7 @@ const categoryList = cache(async (classSlug: string | undefined, subclassKey: st
 const listOf = (classSlug: string | undefined, subclassKey: string | undefined, search: Search) => categoryList(classSlug, subclassKey, JSON.stringify(search));
 
 export async function CategoryPage({ classSlug, subclassKey, search }: { classSlug?: string; subclassKey?: string; search: Search }) {
+  moveRange(classSlug, subclassKey, search);
   const r = resolve(classSlug, subclassKey, search);
   if (!r) {
     const moved = classSlug === undefined ? null : legacyHref(classSlug, subclassKey, search);
@@ -333,7 +370,7 @@ export async function CategoryPage({ classSlug, subclassKey, search }: { classSl
       options: [{ label: "Any required level", href: here({ req: undefined }), on: !q.req, reset: true }, ...LEVEL_BRACKETS.map((b) => ({
         label: bracket(b), href: here({ req: b }), on: q.req?.min === b.min && q.req?.max === b.max,
       })),
-      // A range no bracket covers (a class context's "required level 25 or lower", or one typed in) is its own choice.
+      // A class context's "required level 25 or lower" is the one range besides the brackets the list keeps (moveRange); it is its own choice.
       ...(q.req && !LEVEL_BRACKETS.some((b) => b.min === q.req!.min && b.max === q.req!.max) ? [{ label: bracket(q.req), href: here({}), on: true }] : [])],
     },
     {

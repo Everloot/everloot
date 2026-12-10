@@ -251,7 +251,7 @@ const kept = new Map<string, { at: number; value: unknown | null }>();
 const reading = new Map<string, Promise<unknown | null>>();
 const PARSED = "#parsed";
 /** For tests: forget what the private bucket returned. */
-export const forgetPrivateReads = () => { kept.clear(); reading.clear(); };
+export const forgetPrivateReads = () => { kept.clear(); reading.clear(); forgetItemLevels(); };
 
 const WAITED_TOO_LONG = Symbol("waited too long");
 /**
@@ -506,23 +506,49 @@ const shardLevels = new WeakMap<object, Map<number, ItemTipLevels | null>>();
  */
 export async function loadItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<Map<number, ItemTipLevels>> {
   const out = new Map<number, ItemTipLevels>();
-  const read = await readItemShards(assets, ids, store);
-  for (const { body, ids } of read?.shards ?? []) {
-    let known = shardLevels.get(body);
-    if (!known) shardLevels.set(body, known = new Map());
-    for (const id of ids) {
-      let levels = known.get(id);
-      if (levels === undefined) {
-        const raw = body[String(id)];
-        const r = raw === undefined ? null : ItemRecordSchema.safeParse(raw);
-        levels = r?.success ? { level: r.data.l, required: r.data.r, binding: r.data.b } : null;
-        known.set(id, levels);
+  const folder = assets ? buildFolder(assets.base) : null;
+  if (!assets || !store || !folder) return out;
+  // Each item's numbers, kept per build for this instance (#1923): a level filter on an item list asks for every item a
+  // class may list, so without this each uncached list render read the index and every shard again.
+  const key = `${folder}@${assets.version}`;
+  let memo = itemLevelMemo.get(key);
+  if (memo && Date.now() - memo.at >= REVALIDATE_SECONDS * 1000) { itemLevelMemo.delete(key); memo = undefined; }
+  const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
+  const missing = memo ? wanted.filter((id) => !memo!.levels.has(id)) : wanted;
+  if (missing.length) {
+    const read = await readItemShards(assets, missing, store);
+    const found = new Map<number, ItemTipLevels | null>();
+    for (const { body, ids } of read?.shards ?? []) {
+      let known = shardLevels.get(body);
+      if (!known) shardLevels.set(body, known = new Map());
+      for (const id of ids) {
+        let levels = known.get(id);
+        if (levels === undefined) {
+          const raw = body[String(id)];
+          const r = raw === undefined ? null : ItemRecordSchema.safeParse(raw);
+          levels = r?.success ? { level: r.data.l, required: r.data.r, binding: r.data.b } : null;
+          known.set(id, levels);
+        }
+        found.set(id, levels);
       }
-      if (levels) out.set(id, levels);
+    }
+    // Only a whole read of this build's index is kept: a failed or broken read is asked again next time, as before.
+    const whole = read !== null && read.flags.indexed && !read.flags.unreachable && !read.flags.degraded;
+    if (whole) {
+      if (!memo) itemLevelMemo.set(key, memo = { at: Date.now(), levels: new Map() });
+      for (const id of missing) memo.levels.set(id, found.get(id) ?? null);
+    } else {
+      for (const [id, levels] of found) if (levels) out.set(id, levels);
     }
   }
+  if (memo) for (const id of wanted) { const levels = memo.levels.get(id); if (levels) out.set(id, levels); }
   return out;
 }
+
+// loadItemLevels' numbers per build ("folder@version"), each item's (null: no tooltip), kept REVALIDATE_SECONDS.
+const itemLevelMemo = new Map<string, { at: number; levels: Map<number, ItemTipLevels | null> }>();
+/** For tests: forget the item levels kept per build. */
+export const forgetItemLevels = () => { itemLevelMemo.clear(); };
 
 /* ---------- Item names from the game files and the Warcraft Wiki ---------- */
 
