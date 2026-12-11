@@ -64,6 +64,7 @@ local function saveTimer(stored, id, name, seconds, now, fromRecipe)
     readyAt = seconds and (now + math.ceil(seconds)) or (previous and previous.readyAt),
     reportedAt = now,
     unknown = (seconds == nil and not running) or nil,
+    kept = running or nil,
     fromRecipe = fromRecipe or (previous and previous.fromRecipe),
   }
 end
@@ -199,6 +200,8 @@ function C.Rows()
           if not timer.unknown and number(now) and now > 0 and number(timer.readyAt)
             and not (character.key == current and (queued or waiting)) then
             seconds = math.max(0, timer.readyAt - now)
+            -- A time kept through an inconclusive read is no proof of Ready: once it passes, Unknown until a read (#1932).
+            if seconds == 0 and timer.kept then seconds = nil end
           end
           rows[#rows + 1] = {
             id = id, key = character.key, character = name, realm = character.realm, class = character.class,

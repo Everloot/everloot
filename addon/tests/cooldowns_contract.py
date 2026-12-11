@@ -187,6 +187,16 @@ assert(entry('Salt Shaker').state == 'cooling' and entry('Salt Shaker').remainin
 EverlootDB.professionCooldowns[me].saltShaker.unknown = true
 sample('BAG_UPDATE_COOLDOWN')
 assert(entry('Salt Shaker').state == 'cooling', 'a saved time still ahead is shown again')
+-- The kept time passing with no new read: a redraw alone says Unknown, not Ready.
+now = now + 3 * 86400
+tracker.panel.scripts.OnUpdate(tracker.panel, 1)
+assert(entry('Salt Shaker').state == 'unknown', 'a kept time that passed without a read is Unknown: ' .. tostring(entry('Salt Shaker').state))
+-- A successful read of a ready item still says Ready.
+shaker = { 0, 0, 1 }
+sample('BAG_UPDATE_COOLDOWN')
+assert(entry('Salt Shaker').state == 'ready', 'a ready read after the kept time shows Ready')
+shaker = { 600, 3 * 86400, 1 }
+now = now - 3 * 86400
 -- Once the known time has run out, an inconclusive read says Unknown, never Ready.
 now = now + 3 * 86400
 sample('BAG_UPDATE_COOLDOWN')
