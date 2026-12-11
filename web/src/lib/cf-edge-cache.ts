@@ -14,7 +14,10 @@
  */
 import PROTECTED_PATHS from "../data/protected-paths.json";
 import AD_FREE_PATHS from "../data/ad-free-paths.json";
-import { ITEM_LIST_PATH, databaseKeyQuery, itemListMove } from "./database-cache-key";
+import {
+  ITEM_BINDING_SLUGS, ITEM_DETAIL_PARAMS, ITEM_LIST_PARAMS, ITEM_LIST_PATH, ITEM_PROFESSION_SLUGS, ITEM_QUALITY_SLUGS,
+  ITEM_SLOT_SLUGS, ITEM_SORT_KEYS, ITEM_SOURCE_SLUGS, NPC_RANK_SLUGS, NPC_TYPE_SLUGS, databaseKeyQuery, itemListMove,
+} from "./database-cache-key";
 import { armoryCachedPage, armoryGuildKeyQuery, hasSessionCookie, type ArmoryCachedPage, type CheckedAtLookup, type HideRevisionLookup } from "./armory-cache-key";
 export { ITEM_DETAIL_PARAMS, ITEM_LIST_PARAMS } from "./database-cache-key";
 
@@ -404,17 +407,20 @@ export interface EdgeOutcome {
   shape?: EdgeRequestShape;
 }
 
-/** The request's shape: lengths, names and flags only, plus the cache key when there is one. */
+/** The request's shape: lengths, known names and flags only, plus the cache key when there is one. */
 export interface EdgeRequestShape {
   /** Length of the raw query string, "?" included (0 when bare). */
   searchLength: number;
-  /** The raw query's parameter names, sorted and deduplicated; a name that is not a plain word shows as "?". */
+  /**
+   * The raw query's parameter names the site knows (LOGGED_NAMES), sorted and deduplicated; `utm_*` for any
+   * campaign tag, `?N` for N names it does not know, `+` when the scan or the list was cut short.
+   */
   rawNames: string[];
   /** Header facts from the request as it came in: a cookie, a React Server Components request, a no-cache ask, a range. */
   facts: string[];
   /** The Cloudflare data center (three letters) that answered: each one has its own cache. */
   colo?: string;
-  /** The cache key's path and query (see edgeKeyForLog), on a lookup only. */
+  /** The cache key's query, redacted (see edgeKeyForLog), on a lookup only. The path class stands in for the path. */
   key?: string;
   /** A short hash of the whole key URL, on a lookup only: equal hashes are the same entry. */
   keyHash?: string;
@@ -422,17 +428,70 @@ export interface EdgeRequestShape {
 
 /** What happened to the copy a MISS stores, with the key's hash so a tail pairs it with its MISS line. */
 export interface EdgeStoreOutcome {
-  result: "PUT-OK" | "PUT-SKIP:degraded" | `PUT-FAIL:${string}`;
+  /**
+   * PUT-RESOLVED means `cache.put()` fulfilled, which the Cache API also does when it drops the copy: it is an
+   * attempt that did not fail, not proof of storage. A later HIT with the same hash in the same colo is that proof.
+   */
+  result: "PUT-RESOLVED" | "PUT-SKIP:degraded" | `PUT-FAIL:${string}`;
   pathClass: string;
   keyHash: string;
 }
 
+/** At most this many query entries are read for a log line, and at most this many names or pairs are written. */
+const MAX_SCANNED_PARAMS = 32;
 const MAX_LOGGED_NAMES = 12;
 
-/** The raw query's parameter names, never their values: sorted, deduplicated and bounded. */
+/**
+ * Every query parameter name a cached page reads, plus the cache busters and tracking tags the key drops: the only
+ * names a log line writes out. Any other name is counted, never written, since a name is request text too.
+ */
+const LOGGED_NAMES: ReadonlySet<string> = new Set([
+  ...ITEM_LIST_PARAMS, ...ITEM_DETAIL_PARAMS, ...AUCTION_PARAMS, ...CORPUS_PARAMS, ...TRACKING_PARAMS,
+  "_rsc", "refresh", "character", "items", "active", "dir", "p", "boss", "zone", "react", "type", "rank", "rewards",
+  "category", "header", "side", "new",
+]);
+
+/**
+ * The values a log line may write: whole numbers and number ranges, and the fixed slugs the item and NPC filters
+ * accept. Any other value (a search text, a category or header text, a realm, a version) shows as "*".
+ */
+const LOGGED_VALUE_SLUGS: ReadonlySet<string> = new Set([
+  ...ITEM_SLOT_SLUGS, ...ITEM_QUALITY_SLUGS, ...ITEM_SOURCE_SLUGS, ...ITEM_BINDING_SLUGS, ...ITEM_PROFESSION_SLUGS,
+  ...ITEM_SORT_KEYS, ...NPC_TYPE_SLUGS, ...NPC_RANK_SLUGS, "asc", "desc",
+]);
+const LOGGED_NUMBER = /^-?\d{1,9}(?:-\d{1,9})?$/;
+
+/** The name a log line writes: a known name, `utm_*` for a campaign tag, or null for a name it must not write. */
+function loggedName(name: string): string | null {
+  if (LOGGED_NAMES.has(name)) return name;
+  return name.startsWith("utm_") ? "utm_*" : null;
+}
+
+/** A value from the allowlist (a number, a range or known slugs, never `q`), or "*". */
+function loggedValue(name: string, value: string): string {
+  if (name === "q" || value.length > 64) return "*";
+  if (LOGGED_NUMBER.test(value)) return value;
+  const parts = value.split(",");
+  return parts.length <= 8 && parts.every((p) => LOGGED_VALUE_SLUGS.has(p)) ? value : "*";
+}
+
+/** The raw query's known parameter names, never a value or an unknown name: deduplicated, sorted and bounded. */
 function rawQueryNames(params: URLSearchParams): string[] {
-  const names = [...new Set([...params.keys()].map((k) => (/^[A-Za-z0-9_.-]{1,24}$/.test(k) ? k : "?")))].sort();
-  return names.length > MAX_LOGGED_NAMES ? [...names.slice(0, MAX_LOGGED_NAMES), "+"] : names;
+  const known = new Set<string>();
+  let unknown = 0;
+  let scanned = 0;
+  let cut = false;
+  for (const raw of params.keys()) {
+    if (scanned++ === MAX_SCANNED_PARAMS) { cut = true; break; }
+    const name = loggedName(raw);
+    if (name === null) unknown++;
+    else if (known.size < MAX_LOGGED_NAMES || known.has(name)) known.add(name);
+    else cut = true;
+  }
+  const names = [...known].sort();
+  if (unknown) names.push(`?${unknown}`);
+  if (cut) names.push("+");
+  return names;
 }
 
 /** The header facts the outcome line names; each is a fixed word, never a header value. */
@@ -464,17 +523,22 @@ export function shortHash(text: string): string {
 }
 
 /**
- * The cache key for the log: its path and query, with each value written out only where the key holds a bounded,
- * canonical value (a /database or Armory page, whose key keeps only the values the page reads) and never a search
- * text; any other value shows as "*". The path is the public page path.
+ * The cache key's query for the log, never its path (the line's path class names the route; the key hash tells two
+ * paths apart). A known name is written with its value only when the value is on the allowlist (loggedValue), else
+ * as `name=*`; an unknown name is `?=*`. The content version is not written: the hash already differs when it does.
+ * At most MAX_LOGGED_NAMES pairs, then `+`. "-" when the key has no query besides the version.
  */
 export function edgeKeyForLog(key: Request): string {
-  const url = new URL(key.url);
-  const db = databaseKeyQuery(url.pathname, url.searchParams);
-  const bounded = (db !== null && db !== "invalid") || armoryCachedPage(url.pathname) !== null;
-  const pairs = [...url.searchParams].map(([k, v]) =>
-    `${/^[A-Za-z0-9_.-]{1,24}$/.test(k) ? k : "?"}=${k === "__edge_version" || (bounded && k !== "q") ? v : "*"}`);
-  return pairs.length ? `${url.pathname}?${pairs.join("&")}` : url.pathname;
+  const params = new URL(key.url).searchParams;
+  const pairs: string[] = [];
+  let scanned = 0;
+  for (const [raw, value] of params) {
+    if (raw === "__edge_version") continue;
+    if (scanned++ === MAX_SCANNED_PARAMS || pairs.length === MAX_LOGGED_NAMES) { pairs.push("+"); break; }
+    const name = loggedName(raw);
+    pairs.push(name === null ? "?=*" : `${name}=${name === "utm_*" ? "*" : loggedValue(name, value)}`);
+  }
+  return pairs.length ? pairs.join("&") : "-";
 }
 
 /** The route group a path belongs to, for the outcome log: a fixed, small set of names. */
@@ -507,7 +571,7 @@ export function logEdgeOutcome(outcome: EdgeOutcome): void {
   console.log(edgeOutcomeLine(outcome));
 }
 
-/** The line a stored (or not stored) copy writes: `edge-cache PUT-OK item-list #1a2b3c4d`. */
+/** The line a MISS's write attempt logs: `edge-cache PUT-RESOLVED item-list #1a2b3c4d`. */
 export function edgeStoreLine(store: EdgeStoreOutcome): string {
   return `edge-cache ${store.result} ${store.pathClass} #${store.keyHash}`;
 }
@@ -593,7 +657,9 @@ export async function cachedResponse(
   const first = new URL(request.url);
   const pathClass = edgePathClass(first.pathname);
   const incoming = request;
+  // The key and its hash, set once at the lookup: both log lines reuse the one hash.
   let logKey: Request | null = null;
+  let keyHash = "";
   const report = (kind: EdgeOutcomeKind) => {
     if (!lookups.onOutcome) return;
     try {
@@ -605,7 +671,7 @@ export async function cachedResponse(
       const colo = requestColo(incoming);
       if (colo) shape.colo = colo;
       if (logKey) {
-        shape.keyHash = shortHash(logKey.url);
+        shape.keyHash = keyHash;
         shape.key = edgeKeyForLog(logKey);
       }
       lookups.onOutcome({ kind, pathClass, bare: first.search === "", shape });
@@ -657,6 +723,8 @@ export async function cachedResponse(
   }
   const key = edgeCacheKey(request, version);
   logKey = key;
+  // Hashed once, and only when a line will be written.
+  if (lookups.onOutcome || lookups.onStore) keyHash = shortHash(key.url);
   const hit = await store.match(key);
   if (hit) {
     report("HIT");
@@ -677,14 +745,14 @@ export async function cachedResponse(
   report(ttl ? "MISS" : "BYPASS:ttl-0");
   // An Armory page that could not read storage is never kept, not even for the degraded minute.
   // The write runs after the response; its result is logged, and a failure never rejects the waitUntil chain (#1923).
+  // PUT-RESOLVED only says put() fulfilled: the Cache API may still drop the copy (see EdgeStoreOutcome).
   if (ttl) {
-    const keyHash = shortHash(key.url);
     ctx.waitUntil(
       copyToStore(res.clone(), ttl, armory ? 0 : DEGRADED_TTL)
         .then(async (copy) => {
           if (!copy) return reportStore("PUT-SKIP:degraded", keyHash);
           await store.put(key, copy);
-          reportStore("PUT-OK", keyHash);
+          reportStore("PUT-RESOLVED", keyHash);
         })
         .catch((err: unknown) => {
           const name = err instanceof Error && /^[A-Za-z]{1,40}$/.test(err.name) ? err.name : "Error";

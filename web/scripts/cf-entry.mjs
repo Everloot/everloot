@@ -41,8 +41,9 @@ export default {
     // of its kind that may be cached.
     // Each request logs one line with its cache outcome (HIT, MISS, MOVED or BYPASS:<reason>), so a
     // `wrangler tail` sample puts the outcome next to its CPU time. The line carries the request's shape (query length,
-    // parameter names, header facts, data center) and, on a lookup, the cache key's hash and canonical path and query;
-    // each MISS also logs whether its copy was stored (PUT-OK, PUT-SKIP or PUT-FAIL), never a value or an address.
+    // known parameter names, header facts, data center) and, on a lookup, the cache key's hash and its redacted query;
+    // each MISS also logs its write attempt (PUT-RESOLVED, PUT-SKIP or PUT-FAIL). Only allowlisted names and values
+    // are written, never free text, a path or an address.
     return cachedResponse(request, cacheVersions, async (r) => (await openNext()).fetch(r, env, ctx), caches.default, ctx, {
       characterCheckedAt: armoryCheckedAtLookup(env),
       hideRevision: armoryHideRevisionLookup(env),
