@@ -25,6 +25,57 @@ async function seed() {
 
 const base = { capturedAt: "2026-10-09T00:00:00Z" };
 
+test.each([
+  "Do I have to equip the Drakefire Amulet for Onyxia?",
+  "Does the Drakefire Amulet need to be equipped?",
+])("%s gets the inventory rule without a readiness check", async (question) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+  expect(result.evidence).toHaveLength(1);
+  expect(result.evidence[0]).toMatchObject({
+    kind: "curated",
+    claim: expect.stringMatching(/Drakefire Amulet.*bags.*unequipped/),
+    source: { url: expect.stringContaining("news.blizzard.com") },
+  });
+  expect(formatAnswerSources(result, false)).not.toContain("current character check");
+});
+
+test("Artisan Writs use the dated Forever hotfix ahead of archive matches", async () => {
+  const db = await seed();
+  await replaceSourceRows(db, "warcraft-wiki-2023", ["lore_page"], [
+    row("old-writ", "Craftsman's Writ", "Craftsman's Writs are repeatable quests."),
+  ]);
+  const question = "Are Artisan Craftsman's Writs still daily and how much reputation do they give now?";
+  const result = await answerSources(db, { question, limit: 3 }, null, null);
+  expect(result.evidence).toHaveLength(1);
+  expect(result.evidence[0]).toMatchObject({
+    kind: "curated", asOf: "2026-12-08",
+    claim: expect.stringMatching(/one-time.*300 reputation/),
+    source: { url: expect.stringContaining("news.blizzard.com/en-us/article/24315281/") },
+  });
+});
+
+test.each(["blasted lands horde flight path retail", "Where is Onyxia in Retail WoW?"])(
+  "%s gets a version scope reply with no Forever evidence", async (question) => {
+    const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+    expect(result.evidence).toEqual([]);
+    expect(formatAnswerSources(result, false)).toBe("Everloot covers WoW: Forever. This question asks about Retail WoW.");
+  },
+);
+
+test.each(["WoW: Forever vs Retail WoW flight paths", "What is Peacebloom's price at retail?"])(
+  "%s does not establish a Retail-only question", async (question) => {
+    const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+    expect(result.unavailable?.predicate).not.toBe("game version");
+  },
+);
+
+test.each(["Were Artisan Writs daily before the hotfix?", "Where can I farm Artisan Writs for reputation?"])(
+  "%s is outside the current repeatability and reward answer", async (question) => {
+    const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+    expect(result.evidence.some(({ source }) => source.url.includes("24315281"))).toBe(false);
+  },
+);
+
 const foreverFiles = () => readFilesIndex(fileURLToPath(new URL("../../web/src/data/game-data", import.meta.url)));
 
 test.each([

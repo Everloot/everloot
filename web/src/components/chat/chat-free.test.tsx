@@ -102,6 +102,19 @@ describe("Everloot (free) on /chat", () => {
     expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
   });
 
+  test.each([
+    ["Do I have to equip the Drakefire Amulet for Onyxia?", "Keep the Drakefire Amulet in your bags. You can leave it unequipped."],
+    ["Are Artisan Craftsman's Writs still daily and how much reputation do they give now?", "300 reputation"],
+    ["blasted lands horde flight path retail", "Everloot covers WoW: Forever. This question asks about Retail WoW."],
+  ])("%s has a direct reply even with free AI available", async (question, expected) => {
+    api();
+    await render(<ChatClient freeChat={["Groq"]} />);
+    await send(question);
+    expect(text()).toContain(expected);
+    expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
+    if (question.includes("equip")) expect(text()).not.toContain("Which faction are you playing?");
+  });
+
   test("without a key it is the default mode, says what it is and who sees the question, and keeps search selectable", async () => {
     api();
     await render(<ChatClient freeChat={["Groq"]} />);

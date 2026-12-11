@@ -79,6 +79,16 @@ test("search-only Chat uses the map to answer the Blasted Lands Horde question",
   expect(reply.pages).toContain("https://everloot.app/map?zone=1435&x=46.1&y=54.7");
 });
 
+test("the public evidence route returns a scope response instead of Forever data for Retail", async () => {
+  const res = await get("answer_sources", "?question=blasted+lands+horde+flight+path+retail&limit=3");
+  expect(res.status).toBe(200);
+  const body = toolAnswerResponse.parse(await res.json());
+  const answer = z.object(MCP_TOOLS.answer_sources.outputSchema).parse(body.answer);
+  expect(answer.evidence).toEqual([]);
+  expect(answer.unavailable?.predicate).toBe("game version");
+  expect(body.text).toContain("This question asks about Retail WoW.");
+});
+
 test("an upload tool reads the site's store in process and answers under the uploads envelope", async () => {
   const body = toolAnswerResponse.parse(await (await get("item_page", "?itemId=1234")).json());
   const answer = z.object(MCP_TOOLS.item_page.outputSchema).parse(body.answer);
