@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
-import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeOutcomeLine, edgePathClass, itemListMoveResponse, type EdgeOutcome, canonicalArmoryRequest, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
+import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeKeyForLog, edgeOutcomeLine, edgePathClass, edgeStoreLine, shortHash, type EdgeStoreOutcome, itemListMoveResponse, type EdgeOutcome, canonicalArmoryRequest, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
 import { BINDINGS, ITEM_SORTS, QUALITY_SLUGS, SLOT_SLUGS, SOURCES, UNRECORDED, itemFacets, itemsHref } from "./items";
@@ -1524,7 +1524,7 @@ test("each request reports one outcome with its path class and whether the URL w
   await go("https://everloot.app/database/items/armor/cloth?q=secret-text");
   await go("https://everloot.app/account", { headers: { cookie: "evl_session=evl_x" } });
   await go("https://everloot.app/database/npcs", undefined, { ...VERSIONS, data: "" });
-  expect(outcomes).toEqual([
+  expect(outcomes.map(({ kind, pathClass, bare }) => ({ kind, pathClass, bare }))).toEqual([
     { kind: "MISS", pathClass: "item-list", bare: true },
     { kind: "HIT", pathClass: "item-list", bare: true },
     { kind: "MISS", pathClass: "item-list", bare: false },
@@ -1533,16 +1533,162 @@ test("each request reports one outcome with its path class and whether the URL w
     { kind: "BYPASS:missing-version", pathClass: "database", bare: true },
   ]);
   const lines = outcomes.map(edgeOutcomeLine);
-  expect(lines[0]).toBe("edge-cache MISS item-list bare");
-  expect(lines[3]).toBe("edge-cache BYPASS:not-cacheable item-list");
-  expect(lines.join("\n")).not.toMatch(/secret|evl_x|slot|head/);
+  expect(lines[0]).toMatch(/^edge-cache MISS item-list bare qlen=0 names=- hdr=- #[0-9a-f]{8} key=-$/);
+  expect(lines[2]).toMatch(/ key=slot=head$/);
+  expect(lines[3]).toBe("edge-cache BYPASS:not-cacheable item-list qlen=14 names=q hdr=-");
+  // A search text, a cookie value and the page path never reach the line; an allowlisted filter value may.
+  expect(lines.join("\n")).not.toMatch(/secret|evl_x|armor|cloth/);
   // A page that is not kept (no CDN lifetime) says so.
   const plain = await cachedResponse(new Request("https://everloot.app/database/zones"), VERSIONS, async () => new Response("x"), w.counted, w.ctx, { onOutcome: (o) => outcomes.push(o) });
   expect(plain.status).toBe(200);
-  expect(outcomes.at(-1)).toEqual({ kind: "BYPASS:ttl-0", pathClass: "database", bare: true });
+  expect(outcomes.at(-1)).toMatchObject({ kind: "BYPASS:ttl-0", pathClass: "database", bare: true });
   // A logger that throws never fails the request.
   const thrown = await cachedResponse(new Request("https://everloot.app/database/zones"), VERSIONS, async () => new Response("x"), w.counted, w.ctx, { onOutcome: () => { throw new Error("log"); } });
   expect(thrown.status).toBe(200);
+});
+
+test("the outcome shows the request's shape and the key it looked up: parameter names, never a raw value (#1923)", async () => {
+  const w = countingWorld();
+  const outcomes: EdgeOutcome[] = [];
+  const go = (url: string, headers: Record<string, string> = {}) =>
+    cachedResponse(Object.assign(new Request(url, { headers }), { cf: { colo: "MIA" } }), VERSIONS, w.handler, w.counted, w.ctx, { onOutcome: (o) => outcomes.push(o) });
+  const path = "https://everloot.app/database/items/weapons/two-handed-swords";
+  await go(`${path}?class=mage&level=37&utm_source=fake-campaign-x&zz_junk=fake-junk-y`, { cookie: "fake_cookie=fake-cookie-z", "cache-control": "no-cache" });
+  await Promise.all(w.ctx.waits);
+  // Different junk, same page: the same key, so a HIT.
+  await go(`${path}?level=37&class=mage&fbclid=fake-click-w`);
+  const [miss, hit] = outcomes;
+  expect(miss.kind).toBe("MISS");
+  expect(hit.kind).toBe("HIT");
+  // Known names are written; a campaign tag is `utm_*`; an unknown name is only counted.
+  expect(miss.shape).toMatchObject({ rawNames: ["class", "level", "utm_*", "?1"], facts: ["cookie", "no-cache"], colo: "MIA" });
+  expect(miss.shape!.searchLength).toBe(new URL(`${path}?class=mage&level=37&utm_source=fake-campaign-x&zz_junk=fake-junk-y`).search.length);
+  // A number is on the value allowlist; a class name is not, so it shows as *.
+  expect(miss.shape!.key).toBe("class=*&level=37");
+  expect(hit.shape!.keyHash).toBe(miss.shape!.keyHash);
+  expect(hit.shape!.key).toBe(miss.shape!.key);
+  const text = outcomes.map(edgeOutcomeLine).join("\n");
+  expect(text).toContain("names=class,level,utm_*,?1 hdr=cookie,no-cache colo=MIA");
+  expect(text).not.toMatch(/fake-campaign|fake-junk|fake-cookie|fake-click|zz_junk|utm_source|two-handed|weapons|mage/);
+  // An outcome with no lookup has no key.
+  await go("https://everloot.app/account", { cookie: "fake_cookie=fake-cookie-z" });
+  expect(outcomes.at(-1)!.shape!.key).toBeUndefined();
+});
+
+test("the logged key writes no path, no unknown name and only allowlisted values: numbers, ranges and known slugs", () => {
+  const log = (url: string) => edgeKeyForLog(new Request(url));
+  expect(log("https://everloot.app/fake/fake-path-secret?fake_param=fake-secret&__edge_version=v1")).toBe("?=*");
+  expect(log("https://everloot.app/database/items/armor/cloth?q=fake-secret&slot=head")).toBe("q=*&slot=head");
+  // An item list writes the values its own fields accept; `dir` is not an item list field, so it is *.
+  expect(log("https://everloot.app/database/items/armor/cloth?slot=head,feet&quality=epic&level=10-20&sort=ilvl&dir=desc")).toBe("slot=head,feet&quality=epic&level=10-20&sort=ilvl&dir=*");
+  // A free-text filter the key keeps (a quest category, a faction header) and an unknown slug are *.
+  expect(log("https://everloot.app/database/quests?category=fake-category-secret&header=fake-header&slot=fake-slot")).toBe("category=*&header=*&slot=*");
+  expect(log("https://everloot.app/database/items/armor/cloth?__edge_version=v1")).toBe("-");
+  expect(log("https://everloot.app/x?utm_fake=fake-tag")).toBe("utm_*=*");
+  // Bounded: at most 12 pairs, then +.
+  const many = Array.from({ length: 40 }, (_, i) => `page=${i}`).join("&");
+  const out = log(`https://everloot.app/database/zones?${many}`);
+  expect(out.split("&")).toHaveLength(13);
+  expect(out.endsWith("&+")).toBe(true);
+  expect(shortHash("a")).toMatch(/^[0-9a-f]{8}$/);
+  expect(shortHash("a")).not.toBe(shortHash("b"));
+});
+
+test("a key value is written only on a route with a rule for that field: free text is * even when it is all digits (#1923)", () => {
+  const log = (url: string) => edgeKeyForLog(new Request(url));
+  // Free-text filters whose text is shaped like a number or a year.
+  expect(log("https://everloot.app/database/quests?category=12345&header=2024&page=3")).toBe("category=*&header=*&page=*");
+  expect(log("https://everloot.app/database/factions?header=2024")).toBe("header=*");
+  expect(log("https://everloot.app/database/items/armor/cloth?q=12345&category=67890&ilvl=12345")).toBe("q=*&category=*&ilvl=*");
+  // Known names on routes with no value rules: never written, however numeric.
+  expect(log("https://everloot.app/tools/auctions?page=12345&level=60")).toBe("page=*&level=*");
+  expect(log("https://everloot.app/armory/us/fake-realm/guild/fake-guild?level=60&p=2&dir=desc")).toBe("level=*&p=*&dir=*");
+  expect(log("https://everloot.app/database/zones?page=2")).toBe("page=*");
+  // The routes with rules write what their own key builders accept, and nothing else.
+  expect(log("https://everloot.app/database/npcs?type=beast&rank=elite&react=12345&level=10-20&page=2&per=25")).toBe("type=beast&rank=elite&react=*&level=10-20&page=2&per=25");
+  expect(log("https://everloot.app/database/items/12345?drops=all")).toBe("drops=all");
+  expect(log("https://everloot.app/database/items/12345?drops=12345678")).toBe("drops=*");
+  expect(log("https://everloot.app/database/items/armor/cloth?ilvl=60&per=37&sort=-ilvl")).toBe("ilvl=60&per=*&sort=-ilvl");
+});
+
+test("numeric-shaped free text never reaches the outcome line (#1923)", async () => {
+  const w = countingWorld();
+  const outcomes: EdgeOutcome[] = [];
+  await cachedResponse(new Request("https://everloot.app/database/quests?category=12345&header=2024"), VERSIONS, w.handler, w.counted, w.ctx, { onOutcome: (o) => outcomes.push(o) });
+  const [out] = outcomes;
+  expect(out.shape!.key).not.toMatch(/12345|2024/);
+  const line = edgeOutcomeLine(out);
+  expect(line.replace(/#[0-9a-f]{8}/, "")).not.toMatch(/12345|2024/);
+});
+
+test("an oversize query or key is not parsed or hashed for the log: the line says oversize and the cache works as before (#1923)", async () => {
+  const w = countingWorld();
+  const outcomes: EdgeOutcome[] = [];
+  const stores: EdgeStoreOutcome[] = [];
+  const lookups = { onOutcome: (o: EdgeOutcome) => outcomes.push(o), onStore: (s: EdgeStoreOutcome) => stores.push(s) };
+  const junk = Array.from({ length: 300 }, (_, i) => `fake_junk_${i}=fake-value-${i}`).join("&");
+  const url = `https://everloot.app/fake-route?${junk}`;
+  expect(new URL(url).search.length).toBeGreaterThan(2048);
+  const first = await cachedResponse(new Request(url), VERSIONS, w.handler, w.counted, w.ctx, lookups);
+  await Promise.all(w.ctx.waits);
+  const again = await cachedResponse(new Request(url), VERSIONS, w.handler, w.counted, w.ctx, lookups);
+  expect(first.status).toBe(again.status);
+  const [miss, hit] = outcomes;
+  expect(miss.kind).toBe("MISS");
+  expect(hit.kind).toBe("HIT");
+  expect(miss.shape).toMatchObject({ rawNames: ["oversize"], key: "oversize", keyHash: "oversize" });
+  expect(stores).toEqual([{ result: "PUT-RESOLVED", pathClass: "other", keyHash: "oversize" }]);
+  const text = outcomes.map(edgeOutcomeLine).join("\n");
+  expect(text).not.toMatch(/fake_junk|fake-value/);
+  for (const line of text.split("\n")) expect(line.length).toBeLessThan(200);
+  // Just under the bound, the query is still read and its names counted.
+  const near = await cachedResponse(new Request("https://everloot.app/fake-route?fake_a=1&fake_b=2"), VERSIONS, w.handler, w.counted, w.ctx, lookups);
+  expect(near.status).toBe(200);
+  expect(outcomes.at(-1)!.shape!.rawNames).toEqual(["?2"]);
+  expect(outcomes.at(-1)!.shape!.keyHash).toMatch(/^[0-9a-f]{8}$/);
+});
+
+test("redaction holds at the outcome line for 404, TTL-0, text-filter and junk-heavy requests (#1923)", async () => {
+  const w = countingWorld();
+  const outcomes: EdgeOutcome[] = [];
+  const lines = () => outcomes.map(edgeOutcomeLine).join("\n");
+  const run = (url: string, handler: (r: Request) => Promise<Response> = w.handler) =>
+    cachedResponse(new Request(url), VERSIONS, handler, w.counted, w.ctx, { onOutcome: (o) => outcomes.push(o) });
+  // An ordinary route that answers 404, with request text in its path, a name and a value.
+  await run("https://everloot.app/fake-path-secret/more?fake_name_secret=fake-value-secret", async () => new Response("no", { status: 404 }));
+  // A page with no CDN lifetime (TTL 0).
+  await run("https://everloot.app/database/zones?fake_name_secret=fake-value-secret", async () => new Response("x"));
+  // A quest list's free-text category, which its key keeps.
+  await run("https://everloot.app/database/quests?category=fake-category-secret");
+  // Many junk names (a query under the oversize bound): counted, never written, and the scan stops at its bound.
+  await run(`https://everloot.app/database/npcs?${Array.from({ length: 40 }, (_, i) => `fake_junk_${i}=v${i}`).join("&")}`);
+  const text = lines();
+  expect(text).not.toMatch(/fake-path|fake_name|fake-value|fake-category|fake_junk|secret/);
+  expect(text).toContain("names=?32,+");
+  for (const line of text.split("\n")) expect(line.length).toBeLessThan(400);
+});
+
+test("each MISS logs whether its copy was stored, and a failed write is logged instead of rejecting the waitUntil chain (#1923)", async () => {
+  const stores: EdgeStoreOutcome[] = [];
+  const outcomes: EdgeOutcome[] = [];
+  const ok = fakeStore();
+  const ctx = fakeContext();
+  const lookups = { onOutcome: (o: EdgeOutcome) => outcomes.push(o), onStore: (s: EdgeStoreOutcome) => stores.push(s) };
+  await cachedResponse(new Request("https://everloot.app/database/items/armor/cloth"), VERSIONS, async () => cachedPage("<html>ok</html>"), ok, ctx, lookups);
+  await Promise.all(ctx.waits);
+  expect(stores).toEqual([{ result: "PUT-RESOLVED", pathClass: "item-list", keyHash: outcomes[0].shape!.keyHash }]);
+  // The store refuses the write: the chain still settles, and the line names the error type, never its message.
+  const failing = { match: async () => undefined, put: async () => { throw new TypeError("fake failure with fake-detail"); } };
+  const ctx2 = fakeContext();
+  await cachedResponse(new Request("https://everloot.app/database/items/armor/cloth"), VERSIONS, async () => cachedPage("<html>ok</html>"), failing, ctx2, lookups);
+  await expect(Promise.all(ctx2.waits)).resolves.toBeDefined();
+  expect(stores.at(-1)!.result).toBe("PUT-FAIL:TypeError");
+  expect(edgeStoreLine(stores.at(-1)!)).toMatch(/^edge-cache PUT-FAIL:TypeError item-list #[0-9a-f]{8}$/);
+  expect(edgeStoreLine(stores.at(-1)!)).not.toContain("fake-detail");
+  // A logger that throws never fails the write chain.
+  const ctx3 = fakeContext();
+  await cachedResponse(new Request("https://everloot.app/database/items/armor/cloth"), VERSIONS, async () => cachedPage("<html>ok</html>"), fakeStore(), ctx3, { onStore: () => { throw new Error("log"); } });
+  await expect(Promise.all(ctx3.waits)).resolves.toBeDefined();
 });
 
 test("the path classes are a fixed set of names, never the path", () => {
