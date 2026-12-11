@@ -86,6 +86,75 @@ again. If only the CurseForge or Wago job fails, inspect that project's files pa
 an interrupted response can still mean the upload succeeded. Do not recreate an already published
 GitHub release or re-upload an existing CurseForge or Wago file. The CurseForge upload prints the file ID on success.
 
+## Daily addon releases
+
+Eight addon versions (0.3.36 to 0.3.43) went out in six days, each straight to every CurseForge player, and some
+fixes broke other features. From now on the addon follows one routine a day. Times are Arizona time
+(UTC-7 all year, no daylight saving).
+
+1. **Cut-off at 12:00.** Addon fixes merged before 12:00 go into that day's Alpha. Anything merged later waits
+   for the next day's Alpha. At most one Alpha and one public release a day.
+2. **A test with every fix.** Every `fix(addon)` pull request adds or changes a test under `addon/tests/` that
+   fails without the fix. When only the live client can show the bug, the pull request adds a row to the
+   [smoke check](addon-smoke-check.md) instead, and says so under "How you tested it".
+3. **Alpha first.** The day's build goes to testers as a GitHub pre-release (the nightly build, see
+   [Nightly](#nightly)), never to CurseForge or Wago. Testers install it from the pre-release zip or with WowUp.
+4. **24 hours, then public.** An Alpha goes public only when it has been out for 24 hours with no new report
+   against its version, and the [smoke check](addon-smoke-check.md) has passed on it. A new report against
+   the Alpha stops it; the fix goes into a later Alpha and the 24 hours start again from that build.
+5. **The public release is the Alpha that was tested.** Make the release pull request ([Stable release](#stable-release),
+   without the `Release channel: Alpha` line) from the Alpha's commit, not from a newer `main`:
+
+   ```bash
+   git fetch origin
+   git checkout -b release/addon-<version> <alpha commit sha>
+   # bump the version, package, move the changelog entries, as in Stable release
+   ```
+
+   Paste the smoke check record into the pull request. Tag that pull request's head commit, then merge it so
+   `main` carries the new version. A public tag now always means "public": do not tag Alphas any more, because
+   every tag reaches all CurseForge players.
+6. **Version on every report.** A report is triaged only with the addon version it broke on
+   (`/everloot version`, or the bug form's version field). Triage writes `Broke in: <version>` and, when known,
+   `Last good: <version>` in the issue. Each version's release notes link the reports it fixes.
+
+### Rollback
+
+When a public release breaks something players depend on:
+
+1. Edit its GitHub release notes to name the problem and the last good version, so players and testers
+   can see it.
+2. Release the last good addon code under a new, higher version (players' addon managers do not install
+   lower versions):
+
+   ```bash
+   git fetch origin --tags
+   git checkout -b fix/addon-rollback-<new version> origin/main
+   git restore --source addon-v<last good version> --staged --worktree -- addon/   # also removes files added since
+   # set <new version> in addon/Everloot.toc and addon/core.lua, then package and add a changelog section
+   # that says "Rolls back to <last good version> because <problem>"
+   ```
+
+   Open it as `fix(addon): roll back to <last good version>`. It skips the 24-hour Alpha (it is code that
+   was already public), but runs the smoke check before the tag.
+3. Fix the real problem in a normal pull request that goes through the daily routine.
+
+Do not delete a published GitHub release or CurseForge file to roll back; publish the rollback version instead.
+
+### Proposed workflow changes (not in place yet)
+
+These need the maintainer's approval and are not part of this document's routine until they merge:
+
+- **Turn the nightly back on and move it to the cut-off.** The Nightly workflow is switched off in the
+  repository's Actions settings. Turn it on and change its schedule from `17 6 * * *` to `30 19 * * *`
+  (12:30 Arizona), so each Alpha holds exactly what merged before 12:00. Until then, run it by hand after
+  12:00 (Actions, Nightly, Run workflow).
+- **A test-or-smoke-row check.** A pull request check that fails a `fix(addon)` pull request that changes
+  nothing under `addon/tests/` and does not add a row to `docs/addon-smoke-check.md`, with a label
+  (for example `no-test-possible`) a maintainer can set to skip it.
+- **Optional: keep tagged Alphas off CurseForge.** If tagged Alphas come back, the CurseForge upload should
+  skip a version whose notes carry `Release channel: Alpha` (today it uploads it as a normal Release file).
+
 ## Release gates
 
 Some addon code is merged before a release may carry it. Its switch in `addon/core.lua` stays `false` on `main`, so the
