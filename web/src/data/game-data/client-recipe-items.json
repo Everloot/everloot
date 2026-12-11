@@ -4,12 +4,12 @@
  "credit": "Game data © Blizzard Entertainment, Inc., read from the public client; not under Everloot's licence. Column names from WoWDBDefs (https://github.com/wowdev/WoWDBDefs), CC BY-SA 4.0.",
  "build": {
   "product": "wowf",
-  "buildConfig": "666c7832e5a35439957638c4004bca20",
-  "buildId": 71309,
-  "version": "1.60.1.71309"
+  "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
+  "buildId": 71346,
+  "version": "1.60.1.71346"
  },
- "definitions": "7f300e661e8e",
- "extractedAt": "2026-12-05T15:28:15.973Z",
+ "definitions": "dcc52f39eb07",
+ "extractedAt": "2026-12-11T06:55:35.047Z",
  "encryptedBlocksSkipped": {
   "ItemEffect": 12,
   "ItemXItemEffect": 12,

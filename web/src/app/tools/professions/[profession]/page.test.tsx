@@ -118,7 +118,7 @@ test("the game file recipes show in skill brackets, labelled, with the item and 
   store.loadCorpus.mockResolvedValue(empty);
   const html = await renderReference();
   expect(html).toContain("Alchemy profession reference");
-  expect(html).toContain("Found in game files, unconfirmed, build 1.60.1.71309");
+  expect(html).toContain("Found in game files, unconfirmed, build 1.60.1.71346");
   expect(html).toContain('data-skill-group="1"');
   expect(html).toContain("Skill 1–75");
   // The recipe spell links to its spell page, the item it makes to its item page under the name rule.

@@ -1,6 +1,6 @@
 import type { TalentCatalog, TalentEntry } from "./types";
 
-export const HOTFIX_BUILD = "1.60.1.71309";
+export const HOTFIX_BUILD = "1.60.1.71346";
 export const HOTFIX_REVIEW_DATE = "2026-12-03";
 export const HOTFIX_REVIEW_LABEL = "Dec 3, 2026";
 export const BALANCE_HOTFIX_LABEL = "Nov 25";
@@ -55,7 +55,7 @@ const balance: Readonly<Record<number, EntryUpdate>> = {
   104936: { oldSpellId: 408258, hotfix: { ranks: [], previous: { name: "Moonfury", maxRanks: 5 } } },
 };
 
-// Not in the 71309 files: Blizzard's Dec 1 note on how Fingers of Frost rolls.
+// Not in the 71309 or 71346 files: Blizzard's Dec 1 note on how Fingers of Frost rolls.
 const frost: Readonly<Record<number, EntryUpdate>> = {
   105764: { oldSpellId: 400647, hotfix: { append: true, sourceDate: "Dec 1", ranks: ["Blizzard rolls for Fingers of Frost once per wave across all targets hit."] } },
 };
