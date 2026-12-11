@@ -11,6 +11,7 @@ adaptedFrom: []
 sources:
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (Blizzard news)", url: "https://worldofwarcraft.com/en-us/news/24303009", checkedOn: 2026-10-20 }
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/world-of-warcraft-forever-raid-overview%E2%80%94locations-raid-sizes-and-attunement/2387821", checkedOn: 2026-10-20 }
+  - { title: "WoW: Forever Raid Adjustments, December 10 (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/wow-forever-raid-adjustments-%E2%80%93-december-10/2446356", checkedOn: 2026-12-10 }
 status: draft
 reviewed: null
 ---
@@ -48,3 +49,5 @@ The Barrow Deeps is new in WoW: Forever as a raid. Blizzard's raid overview, pub
 names it as one of the first raids, opening on December 9 alongside [[hyjal-summit]] and [[onyxias-lair]].
 Blizzard currently plans for raids to reset weekly. Nothing on this page has been seen in play or recorded on
 Everloot yet; when the entrance turns up in the game files, it is bound here and the bosses and loot fill in.
+
+**Tuning, December 10.** One day after the raids opened, [Blizzard made the Barrow Deeps easier](https://us.forums.blizzard.com/en/wow/t/wow-forever-raid-adjustments-%E2%80%93-december-10/2446356). Every enemy now hits softer in melee, several bosses and their adds have less health, and some trash and boss abilities do less damage. Blizzard says it wants groups that do well in the hardest dungeons to make real progress on their first visit, while the last bosses stay a challenge. Every change is listed on the [changes page](/changes).
