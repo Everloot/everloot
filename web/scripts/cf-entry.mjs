@@ -10,7 +10,7 @@
 // build's own inputs and output. They ship inside the bundle, so they cannot describe another build.
 import cacheVersions from "./cache-versions.json";
 import { runCrons } from "../src/lib/cf-crons.ts";
-import { cachedResponse, logEdgeOutcome } from "../src/lib/cf-edge-cache.ts";
+import { cachedResponse, logEdgeOutcome, logEdgeStore } from "../src/lib/cf-edge-cache.ts";
 import { armoryCheckedAtLookup, armoryHideRevisionLookup } from "../src/lib/armory-cache-key.ts";
 
 export { DOQueueHandler } from "./.build/durable-objects/queue.js";
@@ -40,11 +40,14 @@ export default {
     // revision, each read with one small row lookup (src/lib/armory-cache-key.ts); a lookup is only made for a page
     // of its kind that may be cached.
     // Each request logs one line with its cache outcome (HIT, MISS, MOVED or BYPASS:<reason>), so a
-    // `wrangler tail` sample puts the outcome next to its CPU time.
+    // `wrangler tail` sample puts the outcome next to its CPU time. The line carries the request's shape (query length,
+    // parameter names, header facts, data center) and, on a lookup, the cache key's hash and canonical path and query;
+    // each MISS also logs whether its copy was stored (PUT-OK, PUT-SKIP or PUT-FAIL), never a value or an address.
     return cachedResponse(request, cacheVersions, async (r) => (await openNext()).fetch(r, env, ctx), caches.default, ctx, {
       characterCheckedAt: armoryCheckedAtLookup(env),
       hideRevision: armoryHideRevisionLookup(env),
       onOutcome: logEdgeOutcome,
+      onStore: logEdgeStore,
     });
   },
 

@@ -379,6 +379,8 @@ export interface EdgeCacheLookups {
   hideRevision?: HideRevisionLookup;
   /** Told once per request what the cache did with it (#1923): the entry logs it for `wrangler tail`. */
   onOutcome?: (outcome: EdgeOutcome) => void;
+  /** Told once per MISS whether the copy was stored (#1923): a failed or skipped write is otherwise invisible. */
+  onStore?: (store: EdgeStoreOutcome) => void;
 }
 
 /**
@@ -395,6 +397,84 @@ export interface EdgeOutcome {
   kind: EdgeOutcomeKind;
   pathClass: string;
   bare: boolean;
+  /**
+   * What reached the cache, for one tail sample to show why requests do not share a key (#1923). Never a query value
+   * the page does not bound, a header value or an address.
+   */
+  shape?: EdgeRequestShape;
+}
+
+/** The request's shape: lengths, names and flags only, plus the cache key when there is one. */
+export interface EdgeRequestShape {
+  /** Length of the raw query string, "?" included (0 when bare). */
+  searchLength: number;
+  /** The raw query's parameter names, sorted and deduplicated; a name that is not a plain word shows as "?". */
+  rawNames: string[];
+  /** Header facts from the request as it came in: a cookie, a React Server Components request, a no-cache ask, a range. */
+  facts: string[];
+  /** The Cloudflare data center (three letters) that answered: each one has its own cache. */
+  colo?: string;
+  /** The cache key's path and query (see edgeKeyForLog), on a lookup only. */
+  key?: string;
+  /** A short hash of the whole key URL, on a lookup only: equal hashes are the same entry. */
+  keyHash?: string;
+}
+
+/** What happened to the copy a MISS stores, with the key's hash so a tail pairs it with its MISS line. */
+export interface EdgeStoreOutcome {
+  result: "PUT-OK" | "PUT-SKIP:degraded" | `PUT-FAIL:${string}`;
+  pathClass: string;
+  keyHash: string;
+}
+
+const MAX_LOGGED_NAMES = 12;
+
+/** The raw query's parameter names, never their values: sorted, deduplicated and bounded. */
+function rawQueryNames(params: URLSearchParams): string[] {
+  const names = [...new Set([...params.keys()].map((k) => (/^[A-Za-z0-9_.-]{1,24}$/.test(k) ? k : "?")))].sort();
+  return names.length > MAX_LOGGED_NAMES ? [...names.slice(0, MAX_LOGGED_NAMES), "+"] : names;
+}
+
+/** The header facts the outcome line names; each is a fixed word, never a header value. */
+function requestFacts(req: Request): string[] {
+  const facts: string[] = [];
+  if (req.headers.has("cookie")) facts.push("cookie");
+  if (req.headers.has("authorization")) facts.push("auth");
+  if (RSC_HEADERS.some((h) => req.headers.has(h))) facts.push("rsc");
+  const cc = `${req.headers.get("cache-control") ?? ""},${req.headers.get("pragma") ?? ""}`;
+  if (/\bno-cache\b|\bmax-age=0\b/i.test(cc)) facts.push("no-cache");
+  if (req.headers.has("range")) facts.push("range");
+  if (req.method === "HEAD") facts.push("head");
+  return facts;
+}
+
+function requestColo(req: Request): string | undefined {
+  const colo = (req as Request & { cf?: { colo?: unknown } }).cf?.colo;
+  return typeof colo === "string" && /^[A-Z]{3}$/.test(colo) ? colo : undefined;
+}
+
+/** 32-bit FNV-1a as 8 hex digits: enough to tell keys apart in one tail, and no value can be read back from it. */
+export function shortHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * The cache key for the log: its path and query, with each value written out only where the key holds a bounded,
+ * canonical value (a /database or Armory page, whose key keeps only the values the page reads) and never a search
+ * text; any other value shows as "*". The path is the public page path.
+ */
+export function edgeKeyForLog(key: Request): string {
+  const url = new URL(key.url);
+  const db = databaseKeyQuery(url.pathname, url.searchParams);
+  const bounded = (db !== null && db !== "invalid") || armoryCachedPage(url.pathname) !== null;
+  const pairs = [...url.searchParams].map(([k, v]) =>
+    `${/^[A-Za-z0-9_.-]{1,24}$/.test(k) ? k : "?"}=${k === "__edge_version" || (bounded && k !== "q") ? v : "*"}`);
+  return pairs.length ? `${url.pathname}?${pairs.join("&")}` : url.pathname;
 }
 
 /** The route group a path belongs to, for the outcome log: a fixed, small set of names. */
@@ -413,11 +493,27 @@ export function edgePathClass(pathname: string): string {
 
 /** The one log line per request `wrangler tail` pairs with the request's CPU time (#1923, AC-0a). */
 export function edgeOutcomeLine(outcome: EdgeOutcome): string {
-  return `edge-cache ${outcome.kind} ${outcome.pathClass}${outcome.bare ? " bare" : ""}`;
+  const head = `edge-cache ${outcome.kind} ${outcome.pathClass}${outcome.bare ? " bare" : ""}`;
+  const s = outcome.shape;
+  if (!s) return head;
+  const parts = [head, `qlen=${s.searchLength}`, `names=${s.rawNames.join(",") || "-"}`, `hdr=${s.facts.join(",") || "-"}`];
+  if (s.colo) parts.push(`colo=${s.colo}`);
+  if (s.keyHash) parts.push(`#${s.keyHash}`);
+  if (s.key) parts.push(`key=${s.key}`);
+  return parts.join(" ");
 }
 
 export function logEdgeOutcome(outcome: EdgeOutcome): void {
   console.log(edgeOutcomeLine(outcome));
+}
+
+/** The line a stored (or not stored) copy writes: `edge-cache PUT-OK item-list #1a2b3c4d`. */
+export function edgeStoreLine(store: EdgeStoreOutcome): string {
+  return `edge-cache ${store.result} ${store.pathClass} #${store.keyHash}`;
+}
+
+export function logEdgeStore(store: EdgeStoreOutcome): void {
+  console.log(edgeStoreLine(store));
 }
 
 
@@ -495,8 +591,28 @@ export async function cachedResponse(
   lookups: EdgeCacheLookups = {},
 ): Promise<Response> {
   const first = new URL(request.url);
+  const pathClass = edgePathClass(first.pathname);
+  const incoming = request;
+  let logKey: Request | null = null;
   const report = (kind: EdgeOutcomeKind) => {
-    try { lookups.onOutcome?.({ kind, pathClass: edgePathClass(first.pathname), bare: first.search === "" }); } catch { /* a log never fails a request */ }
+    if (!lookups.onOutcome) return;
+    try {
+      const shape: EdgeRequestShape = {
+        searchLength: first.search.length,
+        rawNames: rawQueryNames(first.searchParams),
+        facts: requestFacts(incoming),
+      };
+      const colo = requestColo(incoming);
+      if (colo) shape.colo = colo;
+      if (logKey) {
+        shape.keyHash = shortHash(logKey.url);
+        shape.key = edgeKeyForLog(logKey);
+      }
+      lookups.onOutcome({ kind, pathClass, bare: first.search === "", shape });
+    } catch { /* a log never fails a request */ }
+  };
+  const reportStore = (result: EdgeStoreOutcome["result"], keyHash: string) => {
+    try { lookups.onStore?.({ result, pathClass, keyHash }); } catch { /* a log never fails a request */ }
   };
   // An item list range no menu links is moved or refused from the URL alone, before any lookup or render (#1923).
   const moved = itemListMoveResponse(request);
@@ -540,6 +656,7 @@ export async function cachedResponse(
     version = `${version}.${armory.kind === "character" ? "c" : "h"}${token}`;
   }
   const key = edgeCacheKey(request, version);
+  logKey = key;
   const hit = await store.match(key);
   if (hit) {
     report("HIT");
@@ -559,7 +676,22 @@ export async function cachedResponse(
   const ttl = edgeTtl(res);
   report(ttl ? "MISS" : "BYPASS:ttl-0");
   // An Armory page that could not read storage is never kept, not even for the degraded minute.
-  if (ttl) ctx.waitUntil(copyToStore(res.clone(), ttl, armory ? 0 : DEGRADED_TTL).then((copy) => (copy ? store.put(key, copy) : undefined)));
+  // The write runs after the response; its result is logged, and a failure never rejects the waitUntil chain (#1923).
+  if (ttl) {
+    const keyHash = shortHash(key.url);
+    ctx.waitUntil(
+      copyToStore(res.clone(), ttl, armory ? 0 : DEGRADED_TTL)
+        .then(async (copy) => {
+          if (!copy) return reportStore("PUT-SKIP:degraded", keyHash);
+          await store.put(key, copy);
+          reportStore("PUT-OK", keyHash);
+        })
+        .catch((err: unknown) => {
+          const name = err instanceof Error && /^[A-Za-z]{1,40}$/.test(err.name) ? err.name : "Error";
+          reportStore(`PUT-FAIL:${name}`, keyHash);
+        }),
+    );
+  }
   return head ? new Response(null, res) : res;
 }
 
