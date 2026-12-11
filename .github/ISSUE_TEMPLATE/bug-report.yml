@@ -95,6 +95,12 @@ body:
     attributes:
       label: How to make it happen again
       placeholder: "1. Open a vendor\n2. ..."
+  - type: input
+    id: addon_version
+    attributes:
+      label: Addon version
+      description: For addon problems, the version /everloot version prints, and the last version that worked if you know it.
+      placeholder: "0.3.43 (worked in 0.3.41)"
   - type: textarea
     id: status
     attributes:
