@@ -1579,7 +1579,8 @@ test("the logged key writes no path, no unknown name and only allowlisted values
   const log = (url: string) => edgeKeyForLog(new Request(url));
   expect(log("https://everloot.app/fake/fake-path-secret?fake_param=fake-secret&__edge_version=v1")).toBe("?=*");
   expect(log("https://everloot.app/database/items/armor/cloth?q=fake-secret&slot=head")).toBe("q=*&slot=head");
-  expect(log("https://everloot.app/database/items/armor/cloth?slot=head,feet&quality=epic&level=10-20&sort=ilvl&dir=desc")).toBe("slot=head,feet&quality=epic&level=10-20&sort=ilvl&dir=desc");
+  // An item list writes the values its own fields accept; `dir` is not an item list field, so it is *.
+  expect(log("https://everloot.app/database/items/armor/cloth?slot=head,feet&quality=epic&level=10-20&sort=ilvl&dir=desc")).toBe("slot=head,feet&quality=epic&level=10-20&sort=ilvl&dir=*");
   // A free-text filter the key keeps (a quest category, a faction header) and an unknown slug are *.
   expect(log("https://everloot.app/database/quests?category=fake-category-secret&header=fake-header&slot=fake-slot")).toBe("category=*&header=*&slot=*");
   expect(log("https://everloot.app/database/items/armor/cloth?__edge_version=v1")).toBe("-");
@@ -1591,6 +1592,60 @@ test("the logged key writes no path, no unknown name and only allowlisted values
   expect(out.endsWith("&+")).toBe(true);
   expect(shortHash("a")).toMatch(/^[0-9a-f]{8}$/);
   expect(shortHash("a")).not.toBe(shortHash("b"));
+});
+
+test("a key value is written only on a route with a rule for that field: free text is * even when it is all digits (#1923)", () => {
+  const log = (url: string) => edgeKeyForLog(new Request(url));
+  // Free-text filters whose text is shaped like a number or a year.
+  expect(log("https://everloot.app/database/quests?category=12345&header=2024&page=3")).toBe("category=*&header=*&page=*");
+  expect(log("https://everloot.app/database/factions?header=2024")).toBe("header=*");
+  expect(log("https://everloot.app/database/items/armor/cloth?q=12345&category=67890&ilvl=12345")).toBe("q=*&category=*&ilvl=*");
+  // Known names on routes with no value rules: never written, however numeric.
+  expect(log("https://everloot.app/tools/auctions?page=12345&level=60")).toBe("page=*&level=*");
+  expect(log("https://everloot.app/armory/us/fake-realm/guild/fake-guild?level=60&p=2&dir=desc")).toBe("level=*&p=*&dir=*");
+  expect(log("https://everloot.app/database/zones?page=2")).toBe("page=*");
+  // The routes with rules write what their own key builders accept, and nothing else.
+  expect(log("https://everloot.app/database/npcs?type=beast&rank=elite&react=12345&level=10-20&page=2&per=25")).toBe("type=beast&rank=elite&react=*&level=10-20&page=2&per=25");
+  expect(log("https://everloot.app/database/items/12345?drops=all")).toBe("drops=all");
+  expect(log("https://everloot.app/database/items/12345?drops=12345678")).toBe("drops=*");
+  expect(log("https://everloot.app/database/items/armor/cloth?ilvl=60&per=37&sort=-ilvl")).toBe("ilvl=60&per=*&sort=-ilvl");
+});
+
+test("numeric-shaped free text never reaches the outcome line (#1923)", async () => {
+  const w = countingWorld();
+  const outcomes: EdgeOutcome[] = [];
+  await cachedResponse(new Request("https://everloot.app/database/quests?category=12345&header=2024"), VERSIONS, w.handler, w.counted, w.ctx, { onOutcome: (o) => outcomes.push(o) });
+  const [out] = outcomes;
+  expect(out.shape!.key).not.toMatch(/12345|2024/);
+  const line = edgeOutcomeLine(out);
+  expect(line.replace(/#[0-9a-f]{8}/, "")).not.toMatch(/12345|2024/);
+});
+
+test("an oversize query or key is not parsed or hashed for the log: the line says oversize and the cache works as before (#1923)", async () => {
+  const w = countingWorld();
+  const outcomes: EdgeOutcome[] = [];
+  const stores: EdgeStoreOutcome[] = [];
+  const lookups = { onOutcome: (o: EdgeOutcome) => outcomes.push(o), onStore: (s: EdgeStoreOutcome) => stores.push(s) };
+  const junk = Array.from({ length: 300 }, (_, i) => `fake_junk_${i}=fake-value-${i}`).join("&");
+  const url = `https://everloot.app/fake-route?${junk}`;
+  expect(new URL(url).search.length).toBeGreaterThan(2048);
+  const first = await cachedResponse(new Request(url), VERSIONS, w.handler, w.counted, w.ctx, lookups);
+  await Promise.all(w.ctx.waits);
+  const again = await cachedResponse(new Request(url), VERSIONS, w.handler, w.counted, w.ctx, lookups);
+  expect(first.status).toBe(again.status);
+  const [miss, hit] = outcomes;
+  expect(miss.kind).toBe("MISS");
+  expect(hit.kind).toBe("HIT");
+  expect(miss.shape).toMatchObject({ rawNames: ["oversize"], key: "oversize", keyHash: "oversize" });
+  expect(stores).toEqual([{ result: "PUT-RESOLVED", pathClass: "other", keyHash: "oversize" }]);
+  const text = outcomes.map(edgeOutcomeLine).join("\n");
+  expect(text).not.toMatch(/fake_junk|fake-value/);
+  for (const line of text.split("\n")) expect(line.length).toBeLessThan(200);
+  // Just under the bound, the query is still read and its names counted.
+  const near = await cachedResponse(new Request("https://everloot.app/fake-route?fake_a=1&fake_b=2"), VERSIONS, w.handler, w.counted, w.ctx, lookups);
+  expect(near.status).toBe(200);
+  expect(outcomes.at(-1)!.shape!.rawNames).toEqual(["?2"]);
+  expect(outcomes.at(-1)!.shape!.keyHash).toMatch(/^[0-9a-f]{8}$/);
 });
 
 test("redaction holds at the outcome line for 404, TTL-0, text-filter and junk-heavy requests (#1923)", async () => {
@@ -1605,8 +1660,8 @@ test("redaction holds at the outcome line for 404, TTL-0, text-filter and junk-h
   await run("https://everloot.app/database/zones?fake_name_secret=fake-value-secret", async () => new Response("x"));
   // A quest list's free-text category, which its key keeps.
   await run("https://everloot.app/database/quests?category=fake-category-secret");
-  // Many junk names: counted, never written, and the scan stops at its bound.
-  await run(`https://everloot.app/database/npcs?${Array.from({ length: 200 }, (_, i) => `fake_junk_${i}=fake-value-${i}`).join("&")}`);
+  // Many junk names (a query under the oversize bound): counted, never written, and the scan stops at its bound.
+  await run(`https://everloot.app/database/npcs?${Array.from({ length: 40 }, (_, i) => `fake_junk_${i}=v${i}`).join("&")}`);
   const text = lines();
   expect(text).not.toMatch(/fake-path|fake_name|fake-value|fake-category|fake_junk|secret/);
   expect(text).toContain("names=?32,+");

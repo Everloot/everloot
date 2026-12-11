@@ -15,8 +15,9 @@
 import PROTECTED_PATHS from "../data/protected-paths.json";
 import AD_FREE_PATHS from "../data/ad-free-paths.json";
 import {
-  ITEM_BINDING_SLUGS, ITEM_DETAIL_PARAMS, ITEM_LIST_PARAMS, ITEM_LIST_PATH, ITEM_PROFESSION_SLUGS, ITEM_QUALITY_SLUGS,
-  ITEM_SLOT_SLUGS, ITEM_SORT_KEYS, ITEM_SOURCE_SLUGS, NPC_RANK_SLUGS, NPC_TYPE_SLUGS, databaseKeyQuery, itemListMove,
+  ITEM_BINDING_SLUGS, ITEM_DETAIL_PARAMS, ITEM_DETAIL_PATH, ITEM_LIST_PARAMS, ITEM_LIST_PATH, ITEM_PROFESSION_SLUGS,
+  ITEM_QUALITY_SLUGS, ITEM_SLOT_SLUGS, ITEM_SORT_KEYS, ITEM_SOURCE_SLUGS, NPC_RANK_SLUGS, NPC_REACTION_KEYS, NPC_SORT_KEYS,
+  NPC_TYPE_SLUGS, databaseKeyQuery, itemListMove,
 } from "./database-cache-key";
 import { armoryCachedPage, armoryGuildKeyQuery, hasSessionCookie, type ArmoryCachedPage, type CheckedAtLookup, type HideRevisionLookup } from "./armory-cache-key";
 export { ITEM_DETAIL_PARAMS, ITEM_LIST_PARAMS } from "./database-cache-key";
@@ -413,7 +414,8 @@ export interface EdgeRequestShape {
   searchLength: number;
   /**
    * The raw query's parameter names the site knows (LOGGED_NAMES), sorted and deduplicated; `utm_*` for any
-   * campaign tag, `?N` for N names it does not know, `+` when the scan or the list was cut short.
+   * campaign tag, `?N` for N names it does not know, `+` when the scan or the list was cut short; ["oversize"] when
+   * the query is too long to read for a log line.
    */
   rawNames: string[];
   /** Header facts from the request as it came in: a cookie, a React Server Components request, a no-cache ask, a range. */
@@ -422,7 +424,7 @@ export interface EdgeRequestShape {
   colo?: string;
   /** The cache key's query, redacted (see edgeKeyForLog), on a lookup only. The path class stands in for the path. */
   key?: string;
-  /** A short hash of the whole key URL, on a lookup only: equal hashes are the same entry. */
+  /** A short hash of the whole key URL, on a lookup only: equal hashes are the same entry ("oversize" for a key too long to hash). */
   keyHash?: string;
 }
 
@@ -430,7 +432,9 @@ export interface EdgeRequestShape {
 export interface EdgeStoreOutcome {
   /**
    * PUT-RESOLVED means `cache.put()` fulfilled, which the Cache API also does when it drops the copy: it is an
-   * attempt that did not fail, not proof of storage. A later HIT with the same hash in the same colo is that proof.
+   * attempt that did not fail, not proof of storage. The check is a lookup with the same hash in the same colo that
+   * comes AFTER this line: a HIT there shows the copy was kept, a MISS that it was not. Misses logged before this
+   * line prove nothing, since concurrent requests can miss before the write lands.
    */
   result: "PUT-RESOLVED" | "PUT-SKIP:degraded" | `PUT-FAIL:${string}`;
   pathClass: string;
@@ -452,14 +456,67 @@ const LOGGED_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The values a log line may write: whole numbers and number ranges, and the fixed slugs the item and NPC filters
- * accept. Any other value (a search text, a category or header text, a realm, a version) shows as "*".
+ * Longer than this, a raw query or a key URL is not parsed or hashed for a log line: the line says "oversize"
+ * instead, so a junk-heavy request costs the diagnostics a length check and nothing more. Cache behavior is unchanged.
  */
-const LOGGED_VALUE_SLUGS: ReadonlySet<string> = new Set([
-  ...ITEM_SLOT_SLUGS, ...ITEM_QUALITY_SLUGS, ...ITEM_SOURCE_SLUGS, ...ITEM_BINDING_SLUGS, ...ITEM_PROFESSION_SLUGS,
-  ...ITEM_SORT_KEYS, ...NPC_TYPE_SLUGS, ...NPC_RANK_SLUGS, "asc", "desc",
-]);
-const LOGGED_NUMBER = /^-?\d{1,9}(?:-\d{1,9})?$/;
+const MAX_LOGGED_QUERY_LENGTH = 1024;
+const MAX_LOGGED_KEY_LENGTH = 2048;
+const OVERSIZE = "oversize";
+
+/** One field's value rule: the value is written only when it passes; otherwise the line writes "*". */
+type ValueRule = (value: string) => boolean;
+const oneOf = (values: readonly string[]): ValueRule => {
+  const set = new Set(values);
+  return (v) => set.has(v);
+};
+const listOf = (values: readonly string[]): ValueRule => {
+  const set = new Set(values);
+  return (v) => {
+    const parts = v.split(",");
+    return parts.length <= 8 && parts.every((p) => set.has(p));
+  };
+};
+const sortOf = (keys: readonly string[]): ValueRule => {
+  const set = new Set(keys);
+  return (v) => set.has(v.startsWith("-") ? v.slice(1) : v);
+};
+const FLAG: ValueRule = (v) => v === "1";
+const PAGE: ValueRule = (v) => /^[1-9]\d{0,4}$/.test(v);
+const PER: ValueRule = (v) => v === "25" || v === "100";
+const LEVEL_RANGE: ValueRule = (v) => /^\d{1,3}(?:-\d{1,3})?$/.test(v);
+
+/**
+ * The routes whose key values may be written, each with an explicit rule per field: the same sets and shapes the
+ * route's own key builder accepts (database-cache-key.ts). A value is written only on a route listed here AND for a
+ * field with a rule AND when the value passes that rule. Free text (`q`, a quest `category`, a faction `header`) has
+ * no rule anywhere, so it is "*" whatever its shape, digits included; so is every field on any other route.
+ */
+const KEY_VALUE_RULES: readonly { path: RegExp; fields: Readonly<Record<string, ValueRule>> }[] = [
+  { path: ITEM_DETAIL_PATH, fields: { drops: (v) => v === "all" || PAGE(v) } },
+  {
+    path: ITEM_LIST_PATH,
+    fields: {
+      slot: listOf(ITEM_SLOT_SLUGS), quality: listOf(ITEM_QUALITY_SLUGS), src: listOf(ITEM_SOURCE_SLUGS),
+      skill: oneOf(ITEM_PROFESSION_SLUGS), bind: oneOf(ITEM_BINDING_SLUGS),
+      crafted: FLAG, reagent: FLAG, set: FLAG, seen: FLAG, dev: FLAG, unnamed: FLAG,
+      ilvl: LEVEL_RANGE, req: LEVEL_RANGE, level: LEVEL_RANGE, sort: sortOf(ITEM_SORT_KEYS), page: PAGE, per: PER,
+    },
+  },
+  {
+    path: /^\/database\/npcs\/?$/,
+    fields: {
+      type: oneOf(NPC_TYPE_SLUGS), rank: oneOf(NPC_RANK_SLUGS), react: oneOf(NPC_REACTION_KEYS as readonly string[]),
+      drops: FLAG, named: FLAG, level: LEVEL_RANGE, zone: (v) => /^[1-9]\d{0,5}$/.test(v),
+      sort: sortOf(NPC_SORT_KEYS as readonly string[]), page: PAGE, per: PER,
+    },
+  },
+];
+
+/** The value rules for a key's path, or null when the route has none (every value is then "*"). */
+function keyValueRules(pathname: string): Readonly<Record<string, ValueRule>> | null {
+  for (const route of KEY_VALUE_RULES) if (route.path.test(pathname)) return route.fields;
+  return null;
+}
 
 /** The name a log line writes: a known name, `utm_*` for a campaign tag, or null for a name it must not write. */
 function loggedName(name: string): string | null {
@@ -467,12 +524,10 @@ function loggedName(name: string): string | null {
   return name.startsWith("utm_") ? "utm_*" : null;
 }
 
-/** A value from the allowlist (a number, a range or known slugs, never `q`), or "*". */
-function loggedValue(name: string, value: string): string {
-  if (name === "q" || value.length > 64) return "*";
-  if (LOGGED_NUMBER.test(value)) return value;
-  const parts = value.split(",");
-  return parts.length <= 8 && parts.every((p) => LOGGED_VALUE_SLUGS.has(p)) ? value : "*";
+/** A value its route's rule for this field accepts, or "*". */
+function loggedValue(rules: Readonly<Record<string, ValueRule>> | null, name: string, value: string): string {
+  const rule = rules && Object.hasOwn(rules, name) ? rules[name] : undefined;
+  return rule && value.length <= 64 && rule(value) ? value : "*";
 }
 
 /** The raw query's known parameter names, never a value or an unknown name: deduplicated, sorted and bounded. */
@@ -524,21 +579,29 @@ export function shortHash(text: string): string {
 
 /**
  * The cache key's query for the log, never its path (the line's path class names the route; the key hash tells two
- * paths apart). A known name is written with its value only when the value is on the allowlist (loggedValue), else
- * as `name=*`; an unknown name is `?=*`. The content version is not written: the hash already differs when it does.
- * At most MAX_LOGGED_NAMES pairs, then `+`. "-" when the key has no query besides the version.
+ * paths apart). A known name is written with its value only when the key's route has a rule for that field and the
+ * value passes it (KEY_VALUE_RULES), else as `name=*`; an unknown name is `?=*`. The content version is not written:
+ * the hash already differs when it does. At most MAX_LOGGED_NAMES pairs, then `+`. "-" when the key has no query
+ * besides the version; "oversize" when the key URL is too long to parse for a log line.
  */
 export function edgeKeyForLog(key: Request): string {
-  const params = new URL(key.url).searchParams;
+  if (key.url.length > MAX_LOGGED_KEY_LENGTH) return OVERSIZE;
+  const url = new URL(key.url);
+  const rules = keyValueRules(url.pathname);
   const pairs: string[] = [];
   let scanned = 0;
-  for (const [raw, value] of params) {
+  for (const [raw, value] of url.searchParams) {
     if (raw === "__edge_version") continue;
     if (scanned++ === MAX_SCANNED_PARAMS || pairs.length === MAX_LOGGED_NAMES) { pairs.push("+"); break; }
     const name = loggedName(raw);
-    pairs.push(name === null ? "?=*" : `${name}=${name === "utm_*" ? "*" : loggedValue(name, value)}`);
+    pairs.push(name === null ? "?=*" : `${name}=${name === "utm_*" ? "*" : loggedValue(rules, name, value)}`);
   }
   return pairs.length ? pairs.join("&") : "-";
+}
+
+/** The key's short hash for the log lines, or "oversize" when the key URL is too long to hash for a log line. */
+function keyHashForLog(key: Request): string {
+  return key.url.length > MAX_LOGGED_KEY_LENGTH ? OVERSIZE : shortHash(key.url);
 }
 
 /** The route group a path belongs to, for the outcome log: a fixed, small set of names. */
@@ -665,7 +728,8 @@ export async function cachedResponse(
     try {
       const shape: EdgeRequestShape = {
         searchLength: first.search.length,
-        rawNames: rawQueryNames(first.searchParams),
+        // An oversize query is not walked for names: its length alone is logged.
+        rawNames: first.search.length > MAX_LOGGED_QUERY_LENGTH ? [OVERSIZE] : rawQueryNames(first.searchParams),
         facts: requestFacts(incoming),
       };
       const colo = requestColo(incoming);
@@ -724,7 +788,7 @@ export async function cachedResponse(
   const key = edgeCacheKey(request, version);
   logKey = key;
   // Hashed once, and only when a line will be written.
-  if (lookups.onOutcome || lookups.onStore) keyHash = shortHash(key.url);
+  if (lookups.onOutcome || lookups.onStore) keyHash = keyHashForLog(key);
   const hit = await store.match(key);
   if (hit) {
     report("HIT");
