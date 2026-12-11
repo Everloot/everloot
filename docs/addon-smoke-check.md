@@ -14,7 +14,7 @@ setting), and use a character that has a profession cooldown and at least one kn
 | 3 | `/everloot status` | Shows that version, every module loaded, nothing marked failed |
 | 4 | `/everloot options` | The options window opens; change one setting, `/reload`, the setting is kept; put it back |
 | 5 | Tracker: `/everloot tracker` (or Window, Professions tab, Show tracker) | The cooldown panel shows; run it again, it hides; again, it shows |
-| 6 | Profession cooldowns | Each cooldown on the character shows with a sensible time left, including the Salt Shaker if the character has one |
+| 6 | Profession cooldowns | Each cooldown on the character shows with a sensible time left. The Salt Shaker (in the bags) shows the same time as its own tooltip, not "Unknown", also after quitting and restarting the game (#1932) |
 | 7 | Salt Shaker in the bank (only if the character has one) | Move it to the bank, close the bank, `/reload`: the Salt Shaker row is still there and still counting down (#1929) |
 | 8 | Salt Shaker gone (only if the character has one) | With the bank open and no Shaker in bags or bank (sell, delete or mail it, or use a character without one), the row goes away |
 | 9 | Flight bar | Take a flight: the bar appears with a time, counts down, and goes away on landing |
