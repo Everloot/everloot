@@ -16,6 +16,9 @@ local MAX_DURATION = 14 * 24 * 60 * 60
 local MAX_RECIPES, CHUNK = 1024, 40
 local queued, waiting = false, true
 local windowOpen, windowRequested, windowRevision = false, false, 0
+-- The bank's contents are only certain while it is open: before the first visit of a session the client may not
+-- know them, so a count of 0 then says nothing about a Salt Shaker kept there.
+local bankOpen = false
 local refreshTracker
 
 local function read(fn, ...)
@@ -149,12 +152,23 @@ local function scan()
       spellTimer(stored, id, now, uptime)
     end
   end
+  -- The Salt Shaker: read from the bags, and counted with the bank so one stored there keeps its timer. It is
+  -- forgotten only while the bank is open and neither the bags nor the bank hold one.
   local count = read(C_Item and C_Item.GetItemCount, SALT_SHAKER, false)
-  if count == 0 then
-    stored.saltShaker = nil
-  elseif number(count) or stored.saltShaker then
+  local withBank = read(C_Item and C_Item.GetItemCount, SALT_SHAKER, true)
+  if number(count) and count > 0 then
     local start, duration, enabled = read(C_Container and C_Container.GetItemCooldown, SALT_SHAKER)
-    saveTimer(stored, "saltShaker", "Salt Shaker", number(count) and remaining(start, duration, enabled, uptime), now)
+    saveTimer(stored, "saltShaker", "Salt Shaker", remaining(start, duration, enabled, uptime), now)
+  elseif count == 0 then
+    if bankOpen and withBank == 0 then
+      stored.saltShaker = nil
+    elseif number(withBank) and withBank > 0 and not stored.saltShaker then
+      -- In the bank, never read in the bags yet: shown, its time unknown until it is.
+      saveTimer(stored, "saltShaker", "Salt Shaker", nil, now)
+    end
+    -- Otherwise a saved timer stays as it was and runs out on its own.
+  elseif stored.saltShaker then
+    saveTimer(stored, "saltShaker", "Salt Shaker", nil, now)
   end
   all[key] = next(stored) and stored or nil
   if windowRequested then
@@ -184,19 +198,22 @@ function C.Rows()
   local now, current = read(GetServerTime), E.CharacterKey()
   for _, character in ipairs(E.Roster.Rows()) do
     local saved = all[character.key]
-    if saved then
-      local name = character.name or "Unknown character"
-      if character.surname then name = name .. " " .. character.surname end
+    if type(saved) == "table" and type(character.key) == "string" then
+      local name = type(character.name) == "string" and character.name or "Unknown character"
+      if type(character.surname) == "string" then name = name .. " " .. character.surname end
+      local realm = type(character.realm) == "string" and character.realm or nil
       for id, timer in pairs(saved) do
-        if type(timer) == "table" and (timer.name or id == "saltShaker") then
+        -- A row this file cannot read (no text for its name) is left out; the others still draw.
+        local label = type(timer) == "table" and (timer.name or (id == "saltShaker" and "Salt Shaker" or nil))
+        if type(label) == "string" and label ~= "" then
           local seconds
           if not timer.unknown and number(now) and now > 0 and number(timer.readyAt)
             and not (character.key == current and (queued or waiting)) then
             seconds = math.max(0, timer.readyAt - now)
           end
           rows[#rows + 1] = {
-            id = id, key = character.key, character = name, realm = character.realm, class = character.class,
-            current = character.key == current, name = timer.name or "Salt Shaker", remaining = seconds,
+            id = id, key = character.key, character = name, realm = realm, class = character.class,
+            current = character.key == current, name = label, remaining = seconds,
             state = seconds == 0 and "ready" or (seconds and "cooling" or "unknown"),
           }
         end
@@ -608,7 +625,7 @@ end
 
 local EVENTS = {
   PLAYER_ENTERING_WORLD = true, SPELLS_CHANGED = true, SPELL_UPDATE_COOLDOWN = true,
-  BAG_UPDATE_DELAYED = true, BAG_UPDATE_COOLDOWN = true,
+  BAG_UPDATE_DELAYED = true, BAG_UPDATE_COOLDOWN = true, PLAYERBANKSLOTS_CHANGED = true,
 }
 local WINDOW_EVENTS = {
   TRADE_SKILL_SHOW = true, TRADE_SKILL_LIST_UPDATE = true, TRADE_SKILL_DATA_SOURCE_CHANGED = true,
@@ -626,7 +643,10 @@ E:RegisterModule("cooldowns", function()
     saved.transmute, saved.mooncloth = nil, nil
   end
   if E.Window and UIParent then buildTracker(E.Window) end
-  local f = E.frame
+  -- Its own event frame: a module hooked into the shared frame ahead of this one that raises an error would end
+  -- that frame's dispatch, and the tracker would miss every event after it.
+  local f = CreateFrame("Frame")
+  C.events = f
   for event in pairs(EVENTS) do pcall(f.RegisterEvent, f, event) end
   for event in pairs(WINDOW_EVENTS) do
     if event ~= "UNIT_SPELLCAST_SUCCEEDED" then pcall(f.RegisterEvent, f, event) end
@@ -634,8 +654,13 @@ E:RegisterModule("cooldowns", function()
   pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player")
   pcall(f.RegisterEvent, f, "TRADE_SKILL_CLOSE")
   pcall(f.RegisterEvent, f, "PLAYER_REGEN_ENABLED")
-  f:HookScript("OnEvent", function(_, event)
-    if event == "TRADE_SKILL_CLOSE" then
+  pcall(f.RegisterEvent, f, "BANKFRAME_OPENED")
+  pcall(f.RegisterEvent, f, "BANKFRAME_CLOSED")
+  f:SetScript("OnEvent", function(_, event)
+    if event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED" then
+      bankOpen = event == "BANKFRAME_OPENED"
+      if bankOpen then queue() end
+    elseif event == "TRADE_SKILL_CLOSE" then
       windowOpen, windowRequested, windowRevision = false, false, windowRevision + 1
     elseif WINDOW_EVENTS[event] then
       if event == "TRADE_SKILL_SHOW" then windowOpen = true end
