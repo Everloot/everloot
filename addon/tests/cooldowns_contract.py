@@ -173,6 +173,32 @@ known[1225469] = nil
 sample('SPELLS_CHANGED')
 assert(not entry('Dedicated Study'), 'a character who no longer has the perk loses the row')
 spells[1225469] = nil
+
+-- The Salt Shaker's multi-day cooldown (#1932). A 3-day cooldown in the bags reads its time.
+shaker = { 450, 3 * 86400, 1 }
+C_Container.GetItemCooldown = function() return shaker[1], shaker[2], shaker[3] end
+sample('BAG_UPDATE_COOLDOWN')
+assert(entry('Salt Shaker').state == 'cooling' and entry('Salt Shaker').remaining == 450 + 3 * 86400 - 500, 'a 3-day shaker cooldown shows its time')
+-- An inconclusive read (start after GetTime()) keeps the known time that is still running.
+shaker = { 600, 3 * 86400, 1 }
+sample('BAG_UPDATE_COOLDOWN')
+assert(entry('Salt Shaker').state == 'cooling' and entry('Salt Shaker').remaining == 450 + 3 * 86400 - 500, 'an inconclusive read keeps the known time: ' .. tostring(entry('Salt Shaker').state))
+-- A timer saved as Unknown by an older build, with a known time still ahead, shows that time again.
+EverlootDB.professionCooldowns[me].saltShaker.unknown = true
+sample('BAG_UPDATE_COOLDOWN')
+assert(entry('Salt Shaker').state == 'cooling', 'a saved time still ahead is shown again')
+-- Once the known time has run out, an inconclusive read says Unknown, never Ready.
+now = now + 3 * 86400
+sample('BAG_UPDATE_COOLDOWN')
+assert(entry('Salt Shaker').state == 'unknown', 'a run-out time with an inconclusive read is Unknown')
+now = now - 3 * 86400
+-- With no earlier timer, an inconclusive read still says Unknown.
+EverlootDB.professionCooldowns[me].saltShaker = nil
+sample('BAG_UPDATE_COOLDOWN')
+assert(entry('Salt Shaker').state == 'unknown', 'no known time and an inconclusive read is Unknown')
+shaker = { 0, 0, 1 }
+sample('BAG_UPDATE_COOLDOWN')
+assert(entry('Salt Shaker').state == 'ready')
 names[1225469] = nil
 
 -- The trade skill list is authoritative and can discover a third recipe without spellbook support.
