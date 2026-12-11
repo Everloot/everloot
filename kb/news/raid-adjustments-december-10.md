@@ -1,13 +1,15 @@
 ---
 slug: raid-adjustments-december-10
 title: "Barrow Deeps and Hyjal Summit get easier: the December 10 raid changes"
-summary: "One day after the WoW: Forever raids opened, Blizzard cut enemy melee damage by 25% in Barrow Deeps and Hyjal Summit and lowered the health of many early and mid bosses. The Hyjal quest The Wild King Must Die gives no rewards yet; Blizzard will grant them later."
+summary: "One day after the WoW: Forever raids opened, Blizzard cut enemy melee damage by 25% in Barrow Deeps and Hyjal Summit and lowered many bosses' health. Also: Warsong Gulch flag captures now give 180 honor, Hunter traps are fixed, and a Hyjal quest gives no rewards yet."
 author: Everloot Team
 published: 2026-12-11
 tags: [hotfix, raid, forever]
 sources:
   - title: "Blizzard forums: WoW: Forever Raid Adjustments, December 10"
     url: https://us.forums.blizzard.com/en/wow/t/wow-forever-raid-adjustments-%E2%80%93-december-10/2446356
+  - title: "Blizzard forums: WoW: Forever Hotfixes, December 10, 2026"
+    url: https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-10-2026/2403040/23
 status: published
 ---
 
@@ -46,5 +48,17 @@ Blizzard says the early bosses did too much damage or had too much health, and h
 ## Known issue: no quest rewards yet
 
 The Hyjal Summit quest "The Wild King Must Die" gives no rewards right now. Blizzard plans to fix it next week and says players who finish the quest before then will get their rewards in a later hotfix. So turn it in anyway.
+
+## Other December 10 hotfixes
+
+The same day, [Blizzard's hotfix post](https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-10-2026/2403040/23) brought a few changes outside the raids:
+
+- **Warsong Gulch:** capturing the flag now gives 180 honor, up from 80. Going for the flag pays off a lot more now.
+- **Hunter traps:** Explosive Trap hits targets reliably again and triggers Entrapment again. Explosive Trap and Frost Trap can now be on the same target from several Hunters at once. If your traps seemed to miss or vanish when another Hunter used theirs, that was a bug.
+- **Upper Blackrock Spire:** the Chromatic Elite Guards now respawn together with General Drakkisath, so plan for them to come back with him. Rend Blackhand, Pyroguard Emberseer and Lord Valthalak now count as Elite.
+- **Ruins of Lordaeron:** Ghoul Plague is weaker. Blizzard gave no number.
+- **Enemies:** the Ashen Acolyte in Felblood Scar no longer only casts Shadow Bolt from long range and can use other spells. The Murloc Tideskimmer in the Riverglades heals less from its potion, which now takes 1.5 seconds to drink.
+- **Items:** Draconic Infused Emblem is now unique-equipped, as intended.
+- **Quests:** in Searing Gorge, "Suntara Stones" and the Singed Letter now go together: delete one and the other goes too. If you already escorted Dorius once, the Singed Letter near where he falls is there without doing the escort again.
 
 Every hotfix lands on the [changes page](/changes) as Blizzard posts it.
