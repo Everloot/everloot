@@ -38,6 +38,8 @@ const mapPins = vi.hoisted(() => ({ writeMapPins: vi.fn(), buildMapPins: vi.fn()
 vi.mock("@/lib/map-pins-store", () => mapPins);
 const mapCells = vi.hoisted(() => ({ writeMapCells: vi.fn(), buildMapCellsFile: vi.fn() }));
 vi.mock("@/lib/map-cells-store", () => mapCells);
+const creatureHeat = vi.hoisted(() => ({ writeCreatureHeat: vi.fn(), buildCreatureHeat: vi.fn() }));
+vi.mock("@/lib/creature-heat-store", () => creatureHeat);
 const activity = vi.hoisted(() => ({ writeDatabaseActivity: vi.fn(), buildDatabaseActivity: vi.fn() }));
 vi.mock("@/lib/database-activity-store", () => ({ writeDatabaseActivity: activity.writeDatabaseActivity }));
 vi.mock("@/lib/database-activity", () => ({ buildDatabaseActivity: activity.buildDatabaseActivity }));
