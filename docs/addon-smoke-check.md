@@ -15,10 +15,12 @@ setting), and use a character that has a profession cooldown and at least one kn
 | 4 | `/everloot options` | The options window opens; change one setting, `/reload`, the setting is kept; put it back |
 | 5 | Tracker: `/everloot tracker` (or Window, Professions tab, Show tracker) | The cooldown panel shows; run it again, it hides; again, it shows |
 | 6 | Profession cooldowns | Each cooldown on the character shows with a sensible time left, including the Salt Shaker if the character has one |
-| 7 | Salt Shaker in the bank (only if the character has one) | Move it to the bank and close the bank: write down whether its timer stays. Known open question, #1929 |
-| 8 | Flight bar | Take a flight: the bar appears with a time, counts down, and goes away on landing |
-| 9 | `/everloot flight off`, then `/everloot flight on` | The bar is hidden while off and back on the next flight |
-| 10 | Log out and back in | Everything above still works; still no Lua errors |
+| 7 | Salt Shaker in the bank (only if the character has one) | Move it to the bank, close the bank, `/reload`: the Salt Shaker row is still there and still counting down (#1929) |
+| 8 | Salt Shaker gone (only if the character has one) | With the bank open and no Shaker in bags or bank (sell, delete or mail it, or use a character without one), the row goes away |
+| 9 | Flight bar | Take a flight: the bar appears with a time, counts down, and goes away on landing |
+| 10 | `/reload` during a flight | The bar comes back and reads "On a flight path"; no Lua error |
+| 11 | `/everloot flight off`, then `/everloot flight on` | The bar is hidden while off and back on the next flight |
+| 12 | Log out and back in | Everything above still works; still no Lua errors |
 
 Every fix that cannot be covered by an addon test adds a row here (see the rule in
 [Daily addon releases](RELEASING.md#daily-addon-releases)). Keep the whole list under ten minutes; drop a row
@@ -37,5 +39,5 @@ Run by: <names or handles>
 Date (UTC): <yyyy-mm-dd hh:mm>
 Result: pass | fail
 Steps that failed, with issue links: <none, or #number per step>
-Step 7 (Salt Shaker in bank): timer stayed | timer cleared | not tested
+Steps 7-8 (Salt Shaker): kept in bank and cleared when gone | failed | not tested
 ```
