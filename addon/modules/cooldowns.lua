@@ -139,9 +139,13 @@ local function scan()
     return
   end
 
-  EverlootDB.professionCooldowns = EverlootDB.professionCooldowns or {}
+  if type(EverlootDB.professionCooldowns) ~= "table" then EverlootDB.professionCooldowns = {} end
   local all = EverlootDB.professionCooldowns
-  local stored = all[key] or {}
+  local stored = type(all[key]) == "table" and all[key] or {}
+  -- A saved timer this file cannot read is dropped first, so it cannot stop the refresh of the healthy ones.
+  for id, timer in pairs(stored) do
+    if type(timer) ~= "table" then stored[id] = nil end
+  end
   for id in pairs(RECIPES) do
     spellTimer(stored, id, now, uptime)
   end
@@ -188,13 +192,13 @@ local function queue()
 end
 
 function C.Forget(key)
-  if EverlootDB and EverlootDB.professionCooldowns then EverlootDB.professionCooldowns[key] = nil end
+  if EverlootDB and type(EverlootDB.professionCooldowns) == "table" then EverlootDB.professionCooldowns[key] = nil end
 end
 
 function C.Rows()
   local rows = {}
   local all = EverlootDB and EverlootDB.professionCooldowns
-  if not all or not E:IsEnabled("roster") then return rows end
+  if type(all) ~= "table" or not E:IsEnabled("roster") then return rows end
   local now, current = read(GetServerTime), E.CharacterKey()
   for _, character in ipairs(E.Roster.Rows()) do
     local saved = all[character.key]
@@ -634,8 +638,10 @@ local WINDOW_EVENTS = {
 
 E:RegisterModule("cooldowns", function()
   if not (C_Timer and C_Timer.After) then return "unavailable: no timer API" end
-  for _, saved in pairs(EverlootDB.professionCooldowns or {}) do
-    if saved.mooncloth and not saved[18560] then
+  local savedAll = EverlootDB.professionCooldowns
+  for _, saved in pairs(type(savedAll) == "table" and savedAll or {}) do
+    if type(saved) ~= "table" then saved = {} end
+    if type(saved.mooncloth) == "table" and not saved[18560] then
       saved.mooncloth.name = "Mooncloth"
       saved[18560] = saved.mooncloth
     end

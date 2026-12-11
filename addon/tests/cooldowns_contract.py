@@ -189,6 +189,21 @@ tracker.panel.scripts.OnUpdate(tracker.panel, 1)
 assert(tracker.summary.name.text == 'Arcanite', 'the tracker still paints its other rows')
 EverlootDB.professionCooldowns[me][4242], EverlootDB.professionCooldowns[me][4243] = nil, nil
 
+-- Damaged saved data next to healthy timers: a timer that is not a table, and roster entries the roster cannot
+-- sort. The refresh still reads the healthy recipe's new time and the tracker still draws (#1929 review).
+EverlootDB.professionCooldowns[me][4244] = true
+EverlootDB.roster['Broken-Forever'] = { name = { 'not text' }, realm = 'Forever' }
+EverlootDB.roster['Flag-Forever'] = true
+spells[17559] = cooldown(500, 2500)
+sample('SPELL_UPDATE_COOLDOWN')
+assert(entry('Transmute: Fire to Earth').remaining == 2500, 'a healthy timer refreshes beside an unreadable one')
+assert(EverlootDB.professionCooldowns[me][4244] == nil, 'the unreadable timer is dropped')
+tracker.panel.scripts.OnUpdate(tracker.panel, 1)
+assert(tracker.summary.name.text == 'Arcanite', 'the tracker still paints beside a damaged roster')
+EverlootDB.roster['Broken-Forever'], EverlootDB.roster['Flag-Forever'] = nil, nil
+spells[17559] = cooldown(500, 2000)
+sample()
+
 -- A module that raises an error on the shared event frame ahead of the tracker does not stop it (#1929).
 table.insert(Everloot.frame.hooks, 1, function() error('another module broke') end)
 expectErrors = true
