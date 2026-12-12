@@ -25,7 +25,7 @@ const EQUIP_QUESTION = new RegExp(
 
 /** Direct public replies checked before generic evidence retrieval or model use. */
 export function foreverAnswer(question: string): ForeverAnswer | null {
-  const q = question.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const q = question.toLowerCase().replace(/[\u2019']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   const retail = /\b(?:wow retail|retail wow|(?:in|on|for) retail)\b|\bretail$/.test(q);
   if (retail && !/\b(?:forever|(?:not (?:in |on |for )?|at )retail|retail (?:vs|versus|price))\b/.test(q)) {
     return { kind: "scope", text: RETAIL_SCOPE };
