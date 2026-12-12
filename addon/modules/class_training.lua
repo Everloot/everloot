@@ -9,7 +9,8 @@
 -- Client calls (all guarded):
 --   GetNumTrainerServices, GetTrainerServiceInfo (name, serviceType, texture, reqLevel, subText, category; the order
 --   Forever's trainer window reads, docs/2026-10-18-addon-0.3.2-beta-checklist.md), GetTrainerServiceSkillReq,
---   GetTrainerServiceCost, GetTrainerServiceLevelReq (when the client has it), IsTradeskillTrainer,
+--   GetTrainerServiceCost, GetTrainerServiceLevelReq (when the client has it), C_Trainer.GetTrainerType (when the
+--   client has it; only General counts, so pet trainers are skipped), IsTradeskillTrainer,
 --   E.TrainerServiceIdentity (professions.lua), IsPlayerSpell / C_SpellBook.IsSpellKnown / IsSpellKnown.
 
 local E = Everloot
@@ -18,7 +19,7 @@ E.ClassTraining = T
 
 local SWITCH = "class_training"
 local MAX_SERVICES = 500
-local SHOWN = 24
+local LIST_WIDTH = 310
 T.NO_DATA = "Visit your class trainer once and Everloot will remember what they teach."
 local STATUSES = { available = true, unavailable = true, used = true }
 
@@ -55,20 +56,47 @@ local function requiredLevel(index, infoLevel)
   return whole(infoLevel) and infoLevel or nil
 end
 
---- Reads the open trainer window. A profession trainer, a profession row, a header and a row without a readable
---- spell ID are skipped; nothing is stored by name.
+--- True only when the client confirms the open window is a class trainer. A pet or profession trainer, and a
+--- classification call that fails, both count as "not confirmed": nothing is stored then.
+--- Forever's own trainer window asks C_Trainer.GetTrainerType (Enum.TrainerType: General 0, Tradeskills 2, Pet 3).
+local function classTrainer()
+  local api = type(C_Trainer) == "table" and C_Trainer.GetTrainerType
+  if type(api) == "function" then
+    local ok, kind = pcall(api)
+    if not ok then return false end
+    kind = E.Readable(kind)
+    local types = type(Enum) == "table" and Enum.TrainerType
+    local general = type(types) == "table" and types.General or 0
+    if kind ~= general then return false end
+  end
+  if type(IsTradeskillTrainer) ~= "function" then return false end
+  local ok, trade = pcall(IsTradeskillTrainer)
+  if not ok then return false end
+  trade = E.Readable(trade)
+  return trade == false or trade == nil or trade == 0
+end
+
+--- The row's profession requirement: false when the client confirms there is none, nil when it can't tell.
+local function noSkillReq(index)
+  if type(GetTrainerServiceSkillReq) ~= "function" then return nil end
+  local ok, skill = pcall(GetTrainerServiceSkillReq, index)
+  if not ok then return nil end
+  return not words(E.Readable(skill), 80)
+end
+
+--- Reads the open trainer window. A pet or profession trainer, an unclassified window, a profession row, a header
+--- and a row without a readable spell ID are skipped; nothing is stored by name.
 function T.Capture()
   if not E:IsEnabled(SWITCH) then return 0 end
-  local trade = read(IsTradeskillTrainer)
-  if trade and trade ~= 0 then return 0 end
+  if not classTrainer() then return 0 end
   local class = playerClass()
   local count = read(GetNumTrainerServices)
   if not class or not whole(count) or count == 0 then return 0 end
+  local me = E.CharacterKey and E.CharacterKey() or nil
   local found = {}
   for i = 1, math.min(count, MAX_SERVICES) do
     local name, serviceType, _, infoLevel, subText = read(GetTrainerServiceInfo, i)
-    local skill = read(GetTrainerServiceSkillReq, i)
-    local identity = words(name, 120) and serviceType ~= "header" and not words(skill, 80)
+    local identity = words(name, 120) and serviceType ~= "header" and noSkillReq(i)
       and E.TrainerServiceIdentity and E.TrainerServiceIdentity(i)
     local spellId = identity and identity.spellId
     if spellId then
@@ -88,20 +116,25 @@ function T.Capture()
   EverlootDB.classTraining[class] = data
   data.spells = data.spells or {}
   data.trainer = trainer
+  -- "used" belongs to the character that saw it: kept per opaque character key, never applied to an alt.
+  data.learned = type(data.learned) == "table" and data.learned or {}
+  local mine = me and (type(data.learned[me]) == "table" and data.learned[me] or {}) or nil
+  if me then data.learned[me] = mine end
   for _, s in ipairs(found) do
     s.trainerNpcId, s.at = trainer.npcId, trainer.at
     data.spells[s.spellId] = s
+    if mine then mine[s.spellId] = s.status == "used" or nil end
   end
   return #found
 end
 
-local function known(spell)
+local function known(spell, learned)
   local yes = read(IsPlayerSpell, spell.spellId)
   if type(yes) ~= "boolean" then yes = read(C_SpellBook and C_SpellBook.IsSpellKnown, spell.spellId) end
   if type(yes) ~= "boolean" then yes = read(IsSpellKnown, spell.spellId) end
   if type(yes) == "boolean" then return yes end
-  -- No call could tell: the trainer window's own "used" status is the only evidence left.
-  return spell.status == "used"
+  -- No call could tell: what a trainer showed this same character as "used" is the only evidence left.
+  return learned ~= nil and learned[spell.spellId] == true
 end
 
 --- The remembered skills at `level` or below that this character doesn't know: { new = {...}, older = {...},
@@ -110,8 +143,10 @@ function T.Due(level)
   local data = T.Data()
   if not data or type(data.spells) ~= "table" or next(data.spells) == nil then return nil end
   local due = { new = {}, older = {}, count = 0, cost = 0, costMissing = false }
+  local me = E.CharacterKey and E.CharacterKey() or nil
+  local learned = me and type(data.learned) == "table" and type(data.learned[me]) == "table" and data.learned[me] or nil
   for _, spell in pairs(data.spells) do
-    if whole(spell.level) and spell.level <= level and not known(spell) then
+    if whole(spell.level) and spell.level <= level and not known(spell, learned) then
       table.insert(spell.level == level and due.new or due.older, spell)
       due.count = due.count + 1
       if spell.cost then due.cost = due.cost + spell.cost else due.costMissing = true end
@@ -142,22 +177,19 @@ function T.Summary(due)
   return string.format("%d skill%s, %s total", due.count, due.count == 1 and "" or "s", total)
 end
 
+--- Every due skill, one per line; the window scrolls, so nothing is cut off.
 local function lines(due, level)
-  local out, shown = {}, 0
+  local out = {}
   local function section(title, list)
     if #list == 0 then return end
     out[#out + 1] = title
     for _, s in ipairs(list) do
-      shown = shown + 1
-      if shown <= SHOWN then
-        out[#out + 1] = "  " .. s.name .. (s.rank and (" (" .. s.rank .. ")") or "") .. ": "
-          .. (s.cost and E.Coins(s.cost) or "cost unknown")
-      end
+      out[#out + 1] = "  " .. s.name .. (s.rank and (" (" .. s.rank .. ")") or "") .. ": "
+        .. (s.cost and E.Coins(s.cost) or "cost unknown")
     end
   end
   section("New at level " .. level, due.new)
   section("Still to train", due.older)
-  if shown > SHOWN then out[#out + 1] = "  and " .. (shown - SHOWN) .. " more" end
   if due.count == 0 then out[#out + 1] = "Nothing left to train at level " .. level .. "." end
   return table.concat(out, "\n")
 end
@@ -189,8 +221,24 @@ local function build()
   frame.title = label(frame, "GameFontNormal", 12, -7, 300)
   frame.title:SetText("Class training")
   frame.summary = label(frame, "GameFontHighlight", 16, -34, 328)
-  frame.list = label(frame, "GameFontHighlightSmall", 16, -58, 328)
+  -- The list scrolls so every due skill is reachable, however many there are.
+  local made, scroll = pcall(CreateFrame, "ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+  if not made or not scroll then scroll = CreateFrame("ScrollFrame", nil, frame) end
+  scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -58)
+  scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -32, 48)
+  local child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(LIST_WIDTH, 1)
+  scroll:SetScrollChild(child)
+  frame.scroll, frame.listChild = scroll, child
+  frame.list = label(child, "GameFontHighlightSmall", 0, 0, LIST_WIDTH)
   frame.hint = label(frame, "GameFontDisableSmall", 16, -380, 328)
+end
+
+local function fitList()
+  local ok, height = pcall(frame.list.GetStringHeight, frame.list)
+  height = ok and type(height) == "number" and height > 0 and height or 1
+  pcall(frame.listChild.SetHeight, frame.listChild, height)
+  if frame.scroll.SetVerticalScroll then pcall(frame.scroll.SetVerticalScroll, frame.scroll, 0) end
 end
 
 --- Opens the window for `level` with what is due; false when this class has nothing remembered.
@@ -200,6 +248,7 @@ function T.Open(level)
   if not frame then build() end
   frame.summary:SetText(T.Summary(due))
   frame.list:SetText(lines(due, level))
+  fitList()
   frame.hint:SetText(T.TrainerHint() or "")
   frame:Show()
   return true
@@ -212,7 +261,8 @@ end
 local pending
 
 local function levelUp(level)
-  if not E:IsEnabled(SWITCH) or not whole(level) then return end
+  -- Off, or a nonsense level: a queued level-up is dropped, never shown later on an unrelated combat end.
+  if not E:IsEnabled(SWITCH) or not whole(level) then pending = nil; return end
   if inCombat() then pending = level; return end
   pending = nil
   local due = T.Due(level)

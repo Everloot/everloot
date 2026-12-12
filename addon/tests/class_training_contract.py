@@ -165,6 +165,54 @@ assert(not opened(), 'nothing due, nothing opens')
 IsPlayerSpell = nil
 local due = Everloot.ClassTraining.Due(24)
 assert(due.count == 2, 'without a known-spell call only spells the trainer marked used count as known')
+-- That "used" belongs to the character who saw it: an alt of the same class who never visited still has it due.
+local guid = UnitGUID
+UnitGUID = function(unit) if unit == 'player' then return 'Player-1-0000A17A' end return guid(unit) end
+assert(Everloot.ClassTraining.Due(24).count == 3, 'another character does not inherit a learned rank')
+UnitGUID = guid
+""")
+finish(lua)
+
+# 3b. Every due skill is reachable: 25 due rows, 25 listed, nothing cut to "and N more".
+lua = world()
+lua.execute("""
+for i = 1, 23 do services[#services + 1] = {'Lesson ' .. i, 'available', 'icon', 10, 'Rank 1', 'Shaman', nil, nil, 100, 5000 + i} end
+fire('TRAINER_SHOW')
+fire('PLAYER_LEVEL_UP', 24)
+local w = window()
+assert(w.summary.text:find('^25 skills'), w.summary.text)
+local list = w.list.text
+local rows = 0
+for line in list:gmatch('[^\\n]+') do if line:find('^  ') then rows = rows + 1 end end
+assert(rows == 25, 'all 25 due skills listed, got ' .. rows)
+assert(not list:find('more', 1, true), 'nothing hidden behind "more"')
+assert(w.scroll and w.listChild, 'the list sits in a scroll frame')
+""")
+finish(lua)
+
+# 2b. Pet trainers and windows the client can't classify store nothing; an unreadable profession check skips the row.
+lua = world()
+lua.execute("""
+Enum = Enum or {}
+Enum.TrainerType = { General = 0, TalentsObsolete = 1, Tradeskills = 2, Pet = 3 }
+trainerType = 3
+C_Trainer = { GetTrainerType = function() return trainerType end }
+fire('TRAINER_SHOW')
+assert(EverlootDB.classTraining == nil, 'a pet trainer stores nothing')
+C_Trainer.GetTrainerType = function() error('not ready') end
+fire('TRAINER_SHOW')
+assert(EverlootDB.classTraining == nil, 'a failed trainer-type read stores nothing')
+C_Trainer.GetTrainerType = function() return trainerType end
+trainerType = 0
+IsTradeskillTrainer = function() error('not ready') end
+fire('TRAINER_SHOW')
+assert(EverlootDB.classTraining == nil, 'a failed profession-trainer read stores nothing')
+IsTradeskillTrainer = function() return tradeskill end
+local skillReq = GetTrainerServiceSkillReq
+GetTrainerServiceSkillReq = function(i) if i == 2 then error('not ready') end return skillReq(i) end
+fire('TRAINER_SHOW')
+local spells = EverlootDB.classTraining.SHAMAN.spells
+assert(spells[915] == nil and spells[913] ~= nil, 'a row whose profession check fails is skipped, the rest kept')
 """)
 finish(lua)
 
@@ -181,6 +229,17 @@ assert(opened(), 'the window opens once combat ends')
 window():Hide()
 fire('PLAYER_REGEN_ENABLED')
 assert(not opened(), 'it opens once per level-up, not on every combat end')
+-- Turned off while a level-up waits: the queued window is dropped, not shown on a later combat end.
+combat = true
+fire('PLAYER_LEVEL_UP', 24)
+EverlootDB.toggles = EverlootDB.toggles or {}
+EverlootDB.toggles.class_training = false
+combat = false
+fire('PLAYER_REGEN_ENABLED')
+assert(not opened(), 'off: nothing opens')
+EverlootDB.toggles.class_training = nil
+fire('PLAYER_REGEN_ENABLED')
+assert(not opened(), 'on again: the stale level-up does not open on an unrelated combat end')
 """)
 finish(lua)
 
