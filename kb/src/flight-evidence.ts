@@ -7,21 +7,24 @@ export const FlightMap = WorldMapData.pick({ schema: true, zones: true, heldBack
 export type FlightMap = Pick<WorldMapData, "schema" | "zones" | "heldBackZones" | "flightNodes">;
 
 const FLIGHT = /\bflight (?:paths?|masters?|points?)\b/;
+const FACTION = /\b(?:alliance|horde)\b/g;
 const LOOKUP_WORDS = new Set("a an any are can closest do does find for have i in is me nearest of on show the there to use what where which".split(" "));
 
 /** Answer a faction flight-point lookup for one named, released Forever zone. */
 export function flightPathClaim(question: string, map: FlightMap): { claim: string; url: string } | undefined {
   const query = allTerms(question).replace(/\b(?:world of warcraft|wow) forever$/, "").trim();
   const flight = query.match(FLIGHT);
-  const sides = query.match(/\b(?:alliance|horde)\b/g);
+  const sides = query.match(FACTION);
   if (!flight || sides?.length !== 1 || !map.flightNodes.some((node) => node.faction)) return;
   const side = sides[0]!;
   const faction = side === "horde" ? "Horde" : "Alliance";
-  const place = query.replace(flight[0], " ").replace(new RegExp(`\\b${side}\\b`), " ");
+  const place = ` ${query.replace(flight[0], " ").replace(FACTION, " ")} `;
   const publicZones = zoneTable(map);
   const destination = publicZones.find((zone) => {
-    const name = new RegExp(`\\b${allTerms(zone.name)}\\b`);
-    return name.test(place) && place.replace(name, " ").trim().split(/\s+/).every((word) => !word || LOOKUP_WORDS.has(word));
+    const name = allTerms(zone.name);
+    const phrase = ` ${name} `;
+    return name.length > 0 && place.includes(phrase)
+      && place.replace(phrase, " ").trim().split(/\s+/).every((word) => !word || LOOKUP_WORDS.has(word));
   });
   if (!destination) return;
 
