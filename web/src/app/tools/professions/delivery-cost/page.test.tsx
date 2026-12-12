@@ -68,7 +68,7 @@ async function crateExample(selection: Record<string, string> = {}, crate = "Ear
 }
 
 test("the crate list comes from the client build and matches the herb crate read from fill spell 1247434", () => {
-  expect(CLIENT_CRATES.build.version).toBe("1.60.1.71309");
+  expect(CLIENT_CRATES.build.version).toBe("1.60.1.71346");
   expect(CLIENT_CRATES.crates["248690"]).toEqual({ spell: 1247434, bundles: [[3357, 20], [3818, 10], [3821, 10], [3358, 10]] });
   expect(CLIENT_CRATES.crates["248682"]).toEqual({ spell: 1247426, bundles: [[2447, 20], [765, 20], [2449, 10], [785, 10], [2450, 10]] });
   expect(Object.keys(CLIENT_CRATES.crates)).toHaveLength(29);

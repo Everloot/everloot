@@ -4,11 +4,11 @@
  "credit": "Game data © Blizzard Entertainment, Inc., read from the public client; not under Everloot's licence. Column names from WoWDBDefs (https://github.com/wowdev/WoWDBDefs), CC BY-SA 4.0.",
  "build": {
   "product": "wowf",
-  "buildId": 71309,
-  "version": "1.60.1.71309",
-  "buildConfig": "666c7832e5a35439957638c4004bca20",
-  "definitions": "aee9d431f4e5",
-  "extractedAt": "2026-12-05T01:41:41.662Z"
+  "buildId": 71346,
+  "version": "1.60.1.71346",
+  "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
+  "definitions": "dcc52f39eb07",
+  "extractedAt": "2026-12-11T06:50:26.064Z"
  },
  "factions": [
   {"id":1,"name":"PLAYER, Human","shown":false},

@@ -26,7 +26,7 @@ which runs when the client build changes. Verify changed node and spell identiti
 client before editing allocation rules. Keep the original generated JSON and share-code build stamp intact.
 The November 25 Balance changes were checked against US client hotfix push 114344, including the two-rank
 limit and the spell replacing Moonfury's entry. The calculator uses short summaries of gameplay hotfixes.
-Build 71309 carries those Balance changes in its own files, so its entries keep only the names the nodes had
+Builds 71309 and 71346 carry those Balance changes in their own files, so their entries keep only the names the nodes had
 before the hotfix (for armory snapshots taken earlier); a same-build note the files lack, such as the December 1
 Fingers of Frost line, stays an overlay.
 

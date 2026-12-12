@@ -935,6 +935,14 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
 
+## [0.3.44] - 2026-12-11
+
+- **Salt Shaker in the bank**: the cooldown tracker keeps the Salt Shaker's time while the shaker sits in your bank. It forgets the timer only when the bank is open and neither your bags nor your bank hold one.
+- **Salt Shaker no longer Unknown**: the tracker no longer shows the Salt Shaker as Unknown while a time it already read is still running. When the game's reading of the item comes back unclear, the tracker keeps the last time it read; if that time runs out before a clear reading, it says Unknown rather than Ready.
+- **Tracker and flight bar keep working**: the cooldown tracker and the flight bar listen for game events on their own, so an error in another part of Everloot no longer hides them, and the tracker skips a saved row it cannot read instead of stopping.
+
+Built for WoW: Forever 1.60.1. These fixes passed the addon's automated tests but have not been checked in the live game, on this archive or any other. The unclear Salt Shaker reading was reproduced in those tests, not in game; whether the game reports long item cooldowns on a different clock is unconfirmed, so that is not changed.
+
 ## [0.3.43] - 2026-12-09
 
 Release channel: Alpha
