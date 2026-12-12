@@ -53,14 +53,21 @@ local function spellKnown(id)
   return read(C_SpellBook and C_SpellBook.IsSpellKnown, id)
 end
 
+-- Item timers whose inconclusive read keeps a time already read and still running: the Salt Shaker's multi-day
+-- cooldown can read inconclusively (start after GetTime()) while its tooltip still has the time (#1932).
+local KEEPS_KNOWN = { saltShaker = true }
+
 local function saveTimer(stored, id, name, seconds, now, fromRecipe)
   local previous = stored[id]
   if seconds == nil and not previous and not name then return end
+  local running = seconds == nil and KEEPS_KNOWN[id] and type(previous) == "table"
+    and number(previous.readyAt) and previous.readyAt > now
   stored[id] = {
     name = name or (previous and previous.name),
     readyAt = seconds and (now + math.ceil(seconds)) or (previous and previous.readyAt),
     reportedAt = now,
-    unknown = seconds == nil or nil,
+    unknown = (seconds == nil and not running) or nil,
+    kept = running or nil,
     fromRecipe = fromRecipe or (previous and previous.fromRecipe),
   }
 end
@@ -214,6 +221,8 @@ function C.Rows()
           if not timer.unknown and number(now) and now > 0 and number(timer.readyAt)
             and not (character.key == current and (queued or waiting)) then
             seconds = math.max(0, timer.readyAt - now)
+            -- A time kept through an inconclusive read is no proof of Ready: once it passes, Unknown until a read (#1932).
+            if seconds == 0 and timer.kept then seconds = nil end
           end
           rows[#rows + 1] = {
             id = id, key = character.key, character = name, realm = realm, class = character.class,
