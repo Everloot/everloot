@@ -27,6 +27,7 @@ modules\recipe_cooldown_data.lua
 modules\crafting_plan.lua
 modules\crafting_history.lua
 modules\professions.lua
+modules\class_training.lua
 modules\cooldowns.lua
 modules\ask.lua
 modules\addons.lua

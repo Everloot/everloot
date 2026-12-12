@@ -214,8 +214,11 @@ for case in main:
             assert actual.count("tooltipVendor") == 1
             # And the likely-sales tooltip line from the player's own scans.
             assert actual.count("tooltipLikelySales") == 1
+            # And class training after a level-up (#1937).
+            assert actual.count("class_training") == 1
             actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "worldpvp", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
-                                                           "nativeCrafting", "sellPrice", "merchantSell", "tooltipVendor", "tooltipLikelySales"}]
+                                                           "nativeCrafting", "sellPrice", "merchantSell", "tooltipVendor", "tooltipLikelySales",
+                                                           "class_training"}]
         if part == "printed":
             # The feature chooser adds /everloot setup to the command list for every install, independently of pull
             # recording. Keep the historical fixture and compare every other word.
@@ -226,8 +229,10 @@ for case in main:
             assert sum("/everloot tracker [on|off], " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
             # So is the report window.
             assert sum("/everloot report, " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
+            # So is the class training window (#1937).
+            assert sum("/everloot training, " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
             actual = [line.replace("/everloot setup, ", "").replace("/everloot flight on|off, ", "").replace("/everloot deals [on|off], ", "")
-                      .replace("/everloot tracker [on|off], ", "").replace("/everloot report, ", "") for line in actual]
+                      .replace("/everloot tracker [on|off], ", "").replace("/everloot report, ", "").replace("/everloot training, ", "") for line in actual]
             # The same change turns player names on in a new install, which says so once at the first load; an
             # upgraded install keeps them off and is not told. Compare every other line.
             notices = [line for line in actual if line.startswith("Everloot: player names on.")]
