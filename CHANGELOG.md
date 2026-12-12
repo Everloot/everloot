@@ -937,8 +937,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ## [0.3.44] - 2026-12-11
 
-Release channel: Alpha
-
 - **Salt Shaker in the bank**: the cooldown tracker keeps the Salt Shaker's time while the shaker sits in your bank. It forgets the timer only when the bank is open and neither your bags nor your bank hold one.
 - **Salt Shaker no longer Unknown**: the tracker no longer shows the Salt Shaker as Unknown while a time it already read is still running. When the game's reading of the item comes back unclear, the tracker keeps the last time it read; if that time runs out before a clear reading, it says Unknown rather than Ready.
 - **Tracker and flight bar keep working**: the cooldown tracker and the flight bar listen for game events on their own, so an error in another part of Everloot no longer hides them, and the tracker skips a saved row it cannot read instead of stopping.

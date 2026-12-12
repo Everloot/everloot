@@ -7,7 +7,7 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.44 Alpha. The cooldown tracker keeps the Salt Shaker's time while it sits in the bank and no
+**Status:** 0.3.44. The cooldown tracker keeps the Salt Shaker's time while it sits in the bank and no
 longer shows it as Unknown after an unclear reading while a known time is still running; the tracker and the
 flight bar keep working when another module errors. The 0.3.43 Shopping list fix stays. These fixes passed the
 automated tests only; live WoW: Forever verification of the exact release archive is pending.
