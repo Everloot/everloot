@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "refreshedAt": "2026-12-05T08:01:55.439Z",
+  "refreshedAt": "2026-12-12T09:45:43.455Z",
   "projects": {
     "everloot": {
       "status": "ok",
-      "fetchedAt": "2026-12-05T08:01:55.439Z",
-      "stars": 3,
+      "fetchedAt": "2026-12-12T09:45:43.455Z",
+      "stars": 4,
       "archived": false,
       "license": "AGPL-3.0",
-      "lastCommit": "2026-12-05T01:54:09Z",
+      "lastCommit": "2026-12-12T09:30:03Z",
       "release": {
-        "tag": "desktop-v0.1.25",
-        "date": "2026-12-03T09:20:57Z",
-        "url": "https://github.com/Everloot/everloot/releases/tag/desktop-v0.1.25"
+        "tag": "addon-v0.3.45",
+        "date": "2026-12-12T09:30:53Z",
+        "url": "https://github.com/Everloot/everloot/releases/tag/addon-v0.3.45"
       },
-      "commits4w": 800,
+      "commits4w": 667,
       "contributors": 2,
-      "openIssues": 23,
-      "closedIssues": 195,
+      "openIssues": 82,
+      "closedIssues": 200,
       "medianFirstResponseHours": null,
       "responseSample": 0,
       "interfaces": [
@@ -26,44 +26,44 @@
     },
     "polestar": {
       "status": "ok",
-      "fetchedAt": "2026-12-05T08:02:03.055Z",
-      "stars": 403,
+      "fetchedAt": "2026-12-12T09:45:53.917Z",
+      "stars": 422,
       "archived": false,
       "license": null,
-      "lastCommit": "2026-12-02T16:33:41Z",
+      "lastCommit": "2026-12-12T08:45:40Z",
       "release": {
-        "tag": "v0.4.4.2",
-        "date": "2026-12-01T13:24:34Z",
-        "url": "https://github.com/fitzforge/polestar/releases/tag/v0.4.4.2"
+        "tag": "v0.4.5.2",
+        "date": "2026-12-11T18:32:51Z",
+        "url": "https://github.com/Polestar-Guides/polestar/releases/tag/v0.4.5.2"
       },
-      "commits4w": 9675,
-      "contributors": 88,
-      "openIssues": 499,
-      "closedIssues": 2291,
+      "commits4w": 8838,
+      "contributors": 106,
+      "openIssues": null,
+      "closedIssues": null,
       "medianFirstResponseHours": null,
-      "responseSample": 0,
+      "responseSample": 1,
       "interfaces": [
         16001
       ]
     },
     "olympus": {
       "status": "ok",
-      "fetchedAt": "2026-12-05T08:02:11.852Z",
+      "fetchedAt": "2026-12-12T09:46:03.650Z",
       "stars": 25,
       "archived": false,
       "license": "MIT",
-      "lastCommit": "2026-11-26T18:02:57Z",
+      "lastCommit": "2026-12-06T22:36:39Z",
       "release": {
-        "tag": "v1.6.4.1",
-        "date": "2026-11-26T19:49:47Z",
-        "url": "https://github.com/dnl-gentile/olympus-addon/releases/tag/v1.6.4.1"
+        "tag": "v1.6.6",
+        "date": "2026-12-06T22:39:56Z",
+        "url": "https://github.com/dnl-gentile/olympus-addon/releases/tag/v1.6.6"
       },
-      "commits4w": 235,
+      "commits4w": 90,
       "contributors": 8,
-      "openIssues": 18,
+      "openIssues": 20,
       "closedIssues": 22,
-      "medianFirstResponseHours": 386.2,
-      "responseSample": 12,
+      "medianFirstResponseHours": 414.4,
+      "responseSample": 13,
       "interfaces": [
         11509,
         11510,
@@ -80,7 +80,7 @@
     },
     "forever-ref": {
       "status": "ok",
-      "fetchedAt": "2026-12-05T08:02:21.819Z",
+      "fetchedAt": "2026-12-12T09:46:14.107Z",
       "stars": 0,
       "archived": false,
       "license": null,
@@ -97,34 +97,6 @@
   },
   "history": {
     "everloot": [
-      {
-        "at": "2026-10-31T21:44:02.895Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-01T22:11:19.794Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-02T21:47:34.987Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-03T19:38:08.940Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-04T19:54:06.083Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-05T20:06:13.107Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-06T19:32:12.706Z",
-        "stars": 0
-      },
       {
         "at": "2026-11-07T21:59:48.565Z",
         "stars": 0
@@ -238,39 +210,39 @@
         "stars": 3
       },
       {
-        "at": "2026-12-05T08:01:55.439Z",
+        "at": "2026-12-05T20:41:48.858Z",
         "stars": 3
+      },
+      {
+        "at": "2026-12-06T20:42:46.642Z",
+        "stars": 3
+      },
+      {
+        "at": "2026-12-07T08:33:56.873Z",
+        "stars": 3
+      },
+      {
+        "at": "2026-12-08T18:46:42.166Z",
+        "stars": 3
+      },
+      {
+        "at": "2026-12-09T11:41:09.285Z",
+        "stars": 3
+      },
+      {
+        "at": "2026-12-10T23:06:30.967Z",
+        "stars": 4
+      },
+      {
+        "at": "2026-12-11T15:23:45.647Z",
+        "stars": 4
+      },
+      {
+        "at": "2026-12-12T09:45:43.455Z",
+        "stars": 4
       }
     ],
     "polestar": [
-      {
-        "at": "2026-10-31T21:44:02.895Z",
-        "stars": 174
-      },
-      {
-        "at": "2026-11-01T22:11:19.794Z",
-        "stars": 178
-      },
-      {
-        "at": "2026-11-02T21:47:34.987Z",
-        "stars": 183
-      },
-      {
-        "at": "2026-11-03T19:38:08.940Z",
-        "stars": 186
-      },
-      {
-        "at": "2026-11-04T19:54:06.083Z",
-        "stars": 189
-      },
-      {
-        "at": "2026-11-05T20:06:13.107Z",
-        "stars": 197
-      },
-      {
-        "at": "2026-11-06T19:32:12.706Z",
-        "stars": 204
-      },
       {
         "at": "2026-11-07T21:59:48.565Z",
         "stars": 214
@@ -384,39 +356,39 @@
         "stars": 403
       },
       {
-        "at": "2026-12-05T08:01:55.439Z",
-        "stars": 403
+        "at": "2026-12-05T20:41:48.858Z",
+        "stars": 407
+      },
+      {
+        "at": "2026-12-06T20:42:46.642Z",
+        "stars": 413
+      },
+      {
+        "at": "2026-12-07T08:33:56.873Z",
+        "stars": 413
+      },
+      {
+        "at": "2026-12-08T18:46:42.166Z",
+        "stars": 417
+      },
+      {
+        "at": "2026-12-09T11:41:09.285Z",
+        "stars": 418
+      },
+      {
+        "at": "2026-12-10T23:06:30.967Z",
+        "stars": 421
+      },
+      {
+        "at": "2026-12-11T15:23:45.647Z",
+        "stars": 421
+      },
+      {
+        "at": "2026-12-12T09:45:43.455Z",
+        "stars": 422
       }
     ],
     "olympus": [
-      {
-        "at": "2026-10-31T21:44:02.895Z",
-        "stars": 21
-      },
-      {
-        "at": "2026-11-01T22:11:19.794Z",
-        "stars": 21
-      },
-      {
-        "at": "2026-11-02T21:47:34.987Z",
-        "stars": 21
-      },
-      {
-        "at": "2026-11-03T19:38:08.940Z",
-        "stars": 21
-      },
-      {
-        "at": "2026-11-04T19:54:06.083Z",
-        "stars": 21
-      },
-      {
-        "at": "2026-11-05T20:06:13.107Z",
-        "stars": 21
-      },
-      {
-        "at": "2026-11-06T19:32:12.706Z",
-        "stars": 21
-      },
       {
         "at": "2026-11-07T21:59:48.565Z",
         "stars": 22
@@ -530,39 +502,39 @@
         "stars": 25
       },
       {
-        "at": "2026-12-05T08:01:55.439Z",
+        "at": "2026-12-05T20:41:48.858Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-06T20:42:46.642Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-07T08:33:56.873Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-08T18:46:42.166Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-09T11:41:09.285Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-10T23:06:30.967Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-11T15:23:45.647Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-12T09:45:43.455Z",
         "stars": 25
       }
     ],
     "forever-ref": [
-      {
-        "at": "2026-10-31T21:44:02.895Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-01T22:11:19.794Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-02T21:47:34.987Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-03T19:38:08.940Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-04T19:54:06.083Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-05T20:06:13.107Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-06T19:32:12.706Z",
-        "stars": 0
-      },
       {
         "at": "2026-11-07T21:59:48.565Z",
         "stars": 0
@@ -676,7 +648,35 @@
         "stars": 0
       },
       {
-        "at": "2026-12-05T08:01:55.439Z",
+        "at": "2026-12-05T20:41:48.858Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-06T20:42:46.642Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-07T08:33:56.873Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-08T18:46:42.166Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-09T11:41:09.285Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-10T23:06:30.967Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-11T15:23:45.647Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-12T09:45:43.455Z",
         "stars": 0
       }
     ]
