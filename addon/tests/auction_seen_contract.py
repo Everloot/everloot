@@ -177,5 +177,54 @@ C_AuctionHouse.GetNumItemSearchResults = function(k) return k == exact and 1 or 
 C_AuctionHouse.GetItemSearchResultInfo = function(k, i) return k == exact and itemRows[i] or nil end
 for _, hook in ipairs(Everloot.frame.hooks or {}) do hook(Everloot.frame, 'ITEM_SEARCH_RESULTS_UPDATED', exact) end
 assert(S.revision > before and EverlootDB.seenAuctions.Forever.Alliance[4][4] == 900, 'the search event folds the result')
+
+-- 11. Who searched (#1938): a search on one character over another's scan names the searcher for the searched item and
+-- the scanner for the rest. A seen row kept before names were kept shows no name.
+local function tipFor(id, realm)
+  local out = {}
+  for _, l in ipairs(Everloot.PriceLines(realm == nil and 'Forever' or realm or nil, id)) do out[#out + 1] = tostring(l.text or l.left or '') end
+  return table.concat(out, '\\n')
+end
+EverlootDB.houseScans = { Forever = { Alliance = { scanId = 's1', at = now, by = 'Scanner' } } }
+Everloot.ownScanCache = nil
+S.cache = nil
+now = now + 30
+UnitName = function(unit) if unit == 'player' then return 'Searcher' end end
+local searched = S.Fold(false, exact)
+assert(searched and searched[7] == 'Searcher', 'the seen row keeps who searched')
+assert(tipFor(4):find('Your search, seen just now · by Searcher: min', 1, true), tipFor(4))
+assert(tipFor(9):find('  1 listed · under 1 h ago · by Scanner · Alliance house', 1, true), 'the scanned item names the scanner: ' .. tipFor(9))
+-- The same sources through the tooltip itself: at the open auction house with no key held the block is compact, and
+-- its one price line keeps whose search or scan it is.
+local function hoverText(id)
+  local out = {}
+  for _, l in ipairs(tooltipFor(id)) do out[#out + 1] = tostring(l.text) end
+  return table.concat(out, '\\n')
+end
+assert(hoverText(4):find('AH low (seen) · by Searcher: ', 1, true), 'the compact quote names the searcher: ' .. hoverText(4))
+assert(hoverText(9):find('AH low (scan) · by Scanner · Alliance house: ', 1, true), 'the compact quote names the scanner: ' .. hoverText(9))
+EverlootDB.seenAuctions.Forever.Alliance[4] = { 4, 1, 1, 900, 900, now }
+S.cache = nil; S.revision = S.revision + 1
+assert(tipFor(4):find('Your search, seen just now: min', 1, true), 'an older seen row shows no name: ' .. tipFor(4))
+assert(hoverText(4):find('AH low (seen): ', 1, true), 'an older seen row keeps the plain compact quote: ' .. hoverText(4))
+UnitName = function() return 'Samplechar' end
+
+-- 12. A scan kept on this character only (the realm was not read, so the lines are asked for with no realm) says so.
+local oldGuid = UnitGUID
+UnitGUID = function(unit) if unit == 'player' then return 'Player-1-0000EV1D' end end
+local key = Everloot.CharacterKey()
+assert(key, 'the test world gives a character key')
+EverlootDB.houseScans, EverlootDB.lastScans = nil, nil
+EverlootDB.seenAuctions = nil
+S.cache = nil; S.revision = S.revision + 1
+Everloot.ownScanCache = nil
+EverlootDB.localAuctionScans = { [key] = { Alliance = { full = { at = now, house = 'Alliance', items = { [9] = { 9, 1, 2, 60, 60 } } } } } }
+local localTip = tipFor(9, false)
+assert(localTip:find('  2 listed · under 1 h ago · this character only', 1, true), 'a character-only scan says so: ' .. localTip)
+local localBuyout
+for _, l in ipairs(Everloot.PriceLines(nil, 9)) do if l.buyout then localBuyout = l.buyout end end
+assert(localBuyout and localBuyout.source == 'this character only', 'the compact quote carries the character-only marker')
+assert(EverlootDB.localAuctionScans[key].Alliance.full.characterOnly == nil, 'the saved scan is not changed')
+UnitGUID = oldGuid
 """)
 print("Auction seen rows contract: PASS")

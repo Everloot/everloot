@@ -27,6 +27,13 @@ end
 local function ownScanBase(realm, house, forDisplay)
   local localScan = E.LocalAuctionScan and E:LocalAuctionScan(house, forDisplay)
   if localScan and realm and (E.LiveRealm() or realm ~= E.CurrentRealm()) then localScan = nil end
+  if localScan then
+    -- A scan kept on this character only (the realm was not read): a copy that says so, the saved one untouched.
+    local copy = {}
+    for k, v in pairs(localScan) do copy[k] = v end
+    copy.characterOnly = true
+    localScan = copy
+  end
   if not realm then return localScan end
   local byHouse = EverlootDB.houseScans and EverlootDB.houseScans[realm]
   local last = (house and byHouse and byHouse[house]) or (EverlootDB.lastScans and EverlootDB.lastScans[realm])
@@ -42,7 +49,7 @@ local function ownScanBase(realm, house, forDisplay)
       end
     end
     if not found then return localScan end
-    cached = { scanId = last.scanId, at = last.at, house = scanHouse, items = items }
+    cached = { scanId = last.scanId, at = last.at, house = scanHouse, items = items, by = last.by }
     E.ownScanCache = cached
   end
   if cached.house and cached.house ~= house then return localScan end
@@ -390,13 +397,15 @@ local function priceLines(realm, itemId, atMerchant)
     -- A search result seen since the scan (auction_seen.lua): this item's newest fact, with its own age.
     local age = E.AuctionSeen and E.AuctionSeen.Age(item) or "seen"
     local label = "Your search, " .. age
+    if type(item[7]) == "string" then label = label .. " · by " .. item[7] end
     if item[3] == 0 then
       add(label .. ": none listed", OWN, label, quiet("none listed"))
     else
       add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]), nil, item[4])
       out[#out].compact = true
       if type(item[4]) == "number" and item[4] > 0 then
-        out[#out].buyout = { label = "AH low (seen)", value = item[4], day = date("!%Y-%m-%d", item[6]) }
+        out[#out].buyout = { label = "AH low (seen)", value = item[4], day = date("!%Y-%m-%d", item[6]),
+          source = type(item[7]) == "string" and ("by " .. item[7]) or nil }
       end
       add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5]), nil, item[5])
       add(string.format("  %s listed", E.ListedCount(item[3])), META)
@@ -410,9 +419,20 @@ local function priceLines(realm, itemId, atMerchant)
     if type(item[4]) == "number" and item[4] > 0 then
       out[#out].buyout = { label = own.partial and "AH low (sample)" or "AH low (scan)", value = item[4], day = date("!%Y-%m-%d", scanAt) }
     end
+    local quote = out[#out].buyout
     if not own.partial then add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5]), nil, item[5]) end
-    add(string.format("  %s %s · %s%s", E.ListedCount(item[3]), own.partial and "sampled" or "listed",
-      hours < 1 and "under 1 h ago" or (hours .. " h ago"),
+    -- Whose scan and which house: the name only when the scan pointer recorded it (never guessed), the house only
+    -- with it, so a scan saved before names were kept reads as it always did.
+    local source = ""
+    if own.characterOnly then
+      source = " · this character only"
+    elseif type(own.by) == "string" then
+      source = " · by " .. own.by .. (own.house and (" · " .. own.house .. " house") or "")
+    end
+    -- The compact auction house tooltip keeps only the quote, so the quote carries its source too.
+    if quote and source ~= "" then quote.source = source:sub(#" · " + 1) end
+    add(string.format("  %s %s · %s%s%s", E.ListedCount(item[3]), own.partial and "sampled" or "listed",
+      hours < 1 and "under 1 h ago" or (hours .. " h ago"), source,
       own.house and "" or " · house not recorded"), META)
   end
   -- The game's own vendor price, for comparison beside an auction price; by itself it is no reason for these lines.
@@ -1015,7 +1035,9 @@ buildLines = function(tooltip, itemId, realm, mode, compactAH, shift, count, sta
     end
     if low then
       local quote = low.buyout
-      table.insert(compact, 1, { text = quote.label .. ": " .. E.Coins(quote.value), left = quote.label, right = low.right,
+      -- Whose scan or search the quote is from, when it was recorded: without it the line reads as it always did.
+      local label = quote.label .. (quote.source and (" · " .. quote.source) or "")
+      table.insert(compact, 1, { text = label .. ": " .. E.Coins(quote.value), left = label, right = low.right,
         r = low.r, g = low.g, b = low.b })
     end
     lines = compact
