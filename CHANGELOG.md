@@ -440,10 +440,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
-- Addon: the Salt Shaker's cooldown is kept while the shaker sits in the bank; it is forgotten only when the open bank and the bags hold none. The cooldown tracker skips a saved row it cannot read instead of stopping, and it and the flight bar listen on their own event frames, so an error in another module no longer hides them (#1929).
 - Site: the public evidence tool answers Onyxia access questions from the raid guide so existing Desktop apps get the entry checklist too.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
-- Addon: the cooldown tracker no longer shows the Salt Shaker as Unknown while a time it already read is still running; one inconclusive read of the item's cooldown kept hiding it (#1932).
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.
 - Site: the Legacy planner's Reset asks for a confirming press, the Changes Author menu counts the cards it would show, the home page's newly confirmed bosses carry the files' names instead of Encounter placeholders, and the lore landing's featured stories are Westfall, the Searing Gorge and Lordaeron.
 - Site: The Changes feed shows rewritten hotfixes once on their update day, counts cards in its filters, and puts the build and hotfix count above the feed on phones.
@@ -936,6 +934,16 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [0.3.44] - 2026-12-11
+
+Release channel: Alpha
+
+- **Salt Shaker in the bank**: the cooldown tracker keeps the Salt Shaker's time while the shaker sits in your bank. It forgets the timer only when the bank is open and neither your bags nor your bank hold one.
+- **Salt Shaker no longer Unknown**: the tracker no longer shows the Salt Shaker as Unknown while a time it already read is still running. When the game's reading of the item comes back unclear, the tracker keeps the last time it read; if that time runs out before a clear reading, it says Unknown rather than Ready.
+- **Tracker and flight bar keep working**: the cooldown tracker and the flight bar listen for game events on their own, so an error in another part of Everloot no longer hides them, and the tracker skips a saved row it cannot read instead of stopping.
+
+Built for WoW: Forever 1.60.1. These fixes passed the addon's automated tests but have not been checked in the live game, on this archive or any other. The unclear Salt Shaker reading was reproduced in those tests, not in game; whether the game reports long item cooldowns on a different clock is unconfirmed, so that is not changed.
 
 ## [0.3.43] - 2026-12-09
 
