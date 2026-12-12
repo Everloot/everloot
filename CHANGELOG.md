@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: Everloot remembers what your class trainer lists when you open their window. After a level-up, once combat ends, a small window shows the skills you can now train and don't know yet, their total cost and where you last saw the trainer. `/everloot training` opens it any time; a Helpers setting turns it off.
 - Site: the Barrow Deeps and Hyjal Summit show Blizzard’s entry facts on the raids card and on their database pages: level, raid size, location, no named attunement (unverified until players enter) and the weekly reset, each linked to its source.
 - Addon: Characters has Details and Progression views with all 20 equipment slots, durability, local stock, quests and saved lockout encounters. Confirmed empty lockout captures replace the previous list.
 - Desktop App: character views show saved details and progression, including the condition of each equipment slot. With both the local capture switch and the website grant enabled, Desktop can send the linked character's bag and bank counts privately.
