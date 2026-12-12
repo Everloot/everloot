@@ -21,9 +21,10 @@ end
 spells = { [17187] = cooldown(490, 600), [17559] = cooldown(490, 900) }
 names = { [17187] = 'Transmute: Arcanite', [17559] = 'Transmute: Fire to Earth', [18560] = 'Mooncloth' }
 C_Spell = { GetSpellCooldown = function(id) return spells[id] end, GetSpellName = function(id) return names[id] end }
-bagCount = 1
-C_Item = { GetItemCount = function() return bagCount end }
-C_Container = { GetItemCooldown = function() return 0, 0, 1 end }
+bagCount, bankCount = 1, 0
+C_Item = { GetItemCount = function(_, includeBank) return bagCount + (includeBank and bankCount or 0) end }
+shaker = { 0, 0, 1 }
+C_Container = { GetItemCooldown = function() return shaker[1], shaker[2], shaker[3] end }
 """
 
 MODULE = "modules/cooldowns.lua"
@@ -150,12 +151,70 @@ combat = false
 sample('PLAYER_REGEN_ENABLED')
 assert(entry('Transmute: Fire to Earth').remaining == 2000)
 
-bagCount = 0
+-- The Salt Shaker (#1929). In the bags, its timer is read from the item's cooldown on every scan.
+shaker = { 450, 3600, 1 }
+sample('BAG_UPDATE_COOLDOWN')
+assert(entry('Salt Shaker').state == 'cooling' and entry('Salt Shaker').remaining == 3550, 'a shaker in the bags refreshes its timer')
+shaker = { 0, 0, 1 }
+sample('BAG_UPDATE_COOLDOWN')
+assert(entry('Salt Shaker').state == 'ready', 'and reads Ready once the item is ready')
+shaker = { 450, 3600, 1 }
+sample('BAG_UPDATE_COOLDOWN')
+-- Put in the bank: the bags count 0, the bank count says where it is, and the timer stays.
+bagCount, bankCount = 0, 1
 sample('BAG_UPDATE_DELAYED')
-assert(not entry('Salt Shaker'), 'a confirmed missing item cannot remain Ready')
+assert(entry('Salt Shaker') and entry('Salt Shaker').remaining == 3550, 'a shaker in the bank keeps its timer')
+-- The bank closed and its contents not known to the client: 0 everywhere is unknown, never gone.
+bankCount = 0
+sample('BAG_UPDATE_DELAYED')
+assert(entry('Salt Shaker') and entry('Salt Shaker').remaining == 3550, 'a count of 0 with the bank closed keeps the timer')
+now = now + 3550
+assert(entry('Salt Shaker').state == 'ready', 'the kept timer runs out on its own')
+now = now - 3550
+-- With the bank open and no shaker in the bags or the bank, it is gone.
+fire('BANKFRAME_OPENED')
+drain()
+assert(not entry('Salt Shaker'), 'the bank open and no shaker anywhere clears the timer')
+fire('BANKFRAME_CLOSED')
 bagCount = 1
+shaker = { 0, 0, 1 }
 sample('BAG_UPDATE_DELAYED')
 assert(entry('Salt Shaker').state == 'ready')
+
+-- A row this file cannot read is left out and the rest of the tracker still draws (#1929).
+EverlootDB.professionCooldowns[me][4242] = { name = 42, readyAt = now + 60 }
+EverlootDB.professionCooldowns[me][4243] = { name = { 'broken' }, readyAt = now + 60 }
+assert(#E.Cooldowns.Rows() == 3, 'the two rows without a readable name are skipped')
+tracker.panel.scripts.OnUpdate(tracker.panel, 1)
+assert(tracker.summary.name.text == 'Arcanite', 'the tracker still paints its other rows')
+EverlootDB.professionCooldowns[me][4242], EverlootDB.professionCooldowns[me][4243] = nil, nil
+
+-- Damaged saved data next to healthy timers: a timer that is not a table, and roster entries the roster cannot
+-- sort. The refresh still reads the healthy recipe's new time and the tracker still draws (#1929 review).
+EverlootDB.professionCooldowns[me][4244] = true
+EverlootDB.roster['Broken-Forever'] = { name = { 'not text' }, realm = 'Forever' }
+EverlootDB.roster['Flag-Forever'] = true
+spells[17559] = cooldown(500, 2500)
+sample('SPELL_UPDATE_COOLDOWN')
+assert(entry('Transmute: Fire to Earth').remaining == 2500, 'a healthy timer refreshes beside an unreadable one')
+assert(EverlootDB.professionCooldowns[me][4244] == nil, 'the unreadable timer is dropped')
+tracker.panel.scripts.OnUpdate(tracker.panel, 1)
+assert(tracker.summary.name.text == 'Arcanite', 'the tracker still paints beside a damaged roster')
+EverlootDB.roster['Broken-Forever'], EverlootDB.roster['Flag-Forever'] = nil, nil
+spells[17559] = cooldown(500, 2000)
+sample()
+
+-- A module that raises an error on the shared event frame ahead of the tracker does not stop it (#1929).
+table.insert(Everloot.frame.hooks, 1, function() error('another module broke') end)
+expectErrors = true
+shaker = { 450, 3600, 1 }
+sample('BAG_UPDATE_COOLDOWN')
+expectErrors = false
+table.remove(Everloot.frame.hooks, 1)
+assert(#fireErrors == 1, 'the broken module did raise')
+assert(entry('Salt Shaker').state == 'cooling', 'the tracker still read the event')
+shaker = { 0, 0, 1 }
+sample('BAG_UPDATE_COOLDOWN')
 
 -- Dedicated Study, the Legacy perk that raises the lowest tradeskill once a day: not a recipe of any trade skill,
 -- so the client's recipe list never names it. It is read like a known spell and shown only to a character who has it.

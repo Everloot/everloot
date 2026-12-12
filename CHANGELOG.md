@@ -440,6 +440,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Addon: the Salt Shaker's cooldown is kept while the shaker sits in the bank; it is forgotten only when the open bank and the bags hold none. The cooldown tracker skips a saved row it cannot read instead of stopping, and it and the flight bar listen on their own event frames, so an error in another module no longer hides them (#1929).
 - Site: the public evidence tool answers Onyxia access questions from the raid guide so existing Desktop apps get the entry checklist too.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.
