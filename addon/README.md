@@ -7,10 +7,10 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.44. The cooldown tracker keeps the Salt Shaker's time while it sits in the bank and no
-longer shows it as Unknown after an unclear reading while a known time is still running; the tracker and the
-flight bar keep working when another module errors. The 0.3.43 Shopping list fix stays. These fixes passed the
-automated tests only; live WoW: Forever verification of the exact release archive is pending.
+**Status:** 0.3.45. After a level-up the addon shows the class trainer skills you can now train, their cost
+and where you last saw the trainer (`/everloot training`), and the price tooltip names the character and
+auction house behind a price. The 0.3.44 Salt Shaker fixes stay. These changes passed the automated tests
+only; live WoW: Forever verification of the exact release archive is pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
