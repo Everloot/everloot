@@ -430,10 +430,12 @@ local function finish()
   end
   -- Own scans are indexed by realm and house: each house is its own market. A scan whose auctioneer could not be read
   -- has no house and is found only through the realm's latest scan, labelled as such.
+  -- `by` is the scanning character's name, for the tooltip only; a pointer saved before it has none.
+  local by = E.CharacterName()
   if s.house then
     EverlootDB.houseScans = EverlootDB.houseScans or {}
     EverlootDB.houseScans[s.realm] = EverlootDB.houseScans[s.realm] or {}
-    EverlootDB.houseScans[s.realm][s.house] = { scanId = scanId, at = s.startedAt }
+    EverlootDB.houseScans[s.realm][s.house] = { scanId = scanId, at = s.startedAt, by = by }
   end
   -- Likely sales between this scan and the one before it (sales_history.lua), while both are still in the file.
   if E.SalesHistory and s.house then pcall(E.SalesHistory.Update, s.realm, s.house) end
@@ -453,7 +455,7 @@ local function finish()
   EverlootDB.scanNames = EverlootDB.scanNames or {}
   EverlootDB.scanNames[s.realm] = names
   EverlootDB.lastScans = EverlootDB.lastScans or {}
-  EverlootDB.lastScans[s.realm] = { scanId = scanId, at = s.startedAt }
+  EverlootDB.lastScans[s.realm] = { scanId = scanId, at = s.startedAt, by = by }
   E.ownScanCache = nil
   if E.RefreshNativeCrafting then pcall(E.RefreshNativeCrafting) end
   return say(string.format("scanned %d items on %s (%d rows skipped, %d not loaded). Upload with the Everloot Desktop App or at everloot.app/upload.",

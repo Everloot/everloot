@@ -37,7 +37,7 @@ local function variant(key)
   end
 end
 
---- This house's seen rows on this realm: { [itemId] = { id, auctions, quantity, min, value, seenAt } }, or nil.
+--- This house's seen rows on this realm: { [itemId] = { id, auctions, quantity, min, value, seenAt, by } }, or nil.
 function S.Store(realm, house, create)
   local db = EverlootDB
   if type(db) ~= "table" or type(realm) ~= "string" or type(house) ~= "string" then return nil end
@@ -129,15 +129,16 @@ local function allowed()
 end
 
 -- Keeps one item's summary of `rows` ({ {unit, count}, ... }; none listed when empty) as this house's newest fact,
--- then tells the profession window, whose cost and profit read it.
+-- then tells the profession window, whose cost and profit read it. The seventh slot is the searching character's name
+-- for the tooltip, nil when the client gives none; rows kept before it have none.
 local function store(realm, house, id, rows)
   local items = S.Store(realm, house, true)
   local row
   if #rows == 0 then
-    row = { id, 0, 0, 0, 0, time() }
+    row = { id, 0, 0, 0, 0, time(), E.CharacterName() }
   else
     local auctions, quantity, minUnit, marketUnit = E.ScanSummary(rows)
-    row = { id, auctions, quantity, minUnit, marketUnit, time() }
+    row = { id, auctions, quantity, minUnit, marketUnit, time(), E.CharacterName() }
   end
   items[id] = row
   evict(items)

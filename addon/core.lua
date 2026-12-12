@@ -59,6 +59,24 @@ function E.CharacterKey()
   return hex8(E.Adler32((EverlootDB.installId or "") .. ":" .. guid)), token, math.min(100, math.floor(level))
 end
 
+--- This character's name without its realm, as the other views show it ("First Surname" when the client gives a
+--- surname), or nil when the client does not give a name. Forever's UnitName returns first name and surname; the
+--- second value counts as a surname by the same letters-only rule as players.lua, so a realm never joins the name.
+--- Local display only (who scanned or searched): it is never written into a record.
+function E.CharacterName()
+  local first, second = playerCall("UnitName")
+  local name = E.Readable(first)
+  if type(name) ~= "string" then return nil end
+  name = name:match("^[^-]+")
+  if not name or #name > 48 then return nil end
+  local surname = E.Readable(second)
+  if type(surname) == "string" and #surname >= 2 and #surname <= 96 and surname:find("^[%a\128-\255]+$")
+    and #(surname:gsub("[\128-\191]", "")) <= 24 then
+    name = name .. " " .. surname
+  end
+  return name
+end
+
 local function realmName(value)
   if type(value) == "string" and #value >= 2 and value:find("%S") then return value end
 end

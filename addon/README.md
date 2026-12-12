@@ -125,6 +125,9 @@ Nothing in the addon calls a buy, bid or post API; `addon/tests/market_contract.
 
 Price tooltips use separate label/value rows with native coin icons. Community market, minimum and historical
 values stay distinct from your own scan; the vendor sell price appears beside them when the client knows it.
+Your scan's detail line names which of your characters made the scan and which auction house it read
+("by Name · Horde house"), or says "this character only" for a scan kept on one character; a search line names
+the character that searched. Scans and searches saved before 0.3.45 show no name.
 The amounts are per unit. The header names your realm in its short form ("Realm 4 PvP" for "CAMWOW US1 Realm 4 PvP"),
 with its ruleset (PvP, PvE, RP, RP-PvP, Hardcore) split off the name in its own colour, as the realm list shows it;
 drop rates and their windows share the value column. While the Detail setting is Compact, or at the auction house
