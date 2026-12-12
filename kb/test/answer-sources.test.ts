@@ -4,6 +4,8 @@ import { openDb } from "../src/db.js";
 import { SOME_WORDS } from "../src/search.js";
 import { replaceSourceRows, type EntityInput } from "../src/entities.js";
 import { parseRecords } from "@everloot/protocol";
+import { fileURLToPath } from "node:url";
+import { buildFilesIndex, readFilesIndex } from "../src/files-evidence.js";
 
 const row = (extId: string, name: string, body: string, extra: Partial<EntityInput> = {}): EntityInput => ({
   kind: "lore_page", extId, name, body, gameVersion: "lore", sourceUrl: `https://example.test/${extId}`, retrievedAt: "2023-11-13", ...extra,
@@ -22,6 +24,122 @@ async function seed() {
 }
 
 const base = { capturedAt: "2026-10-09T00:00:00Z" };
+
+test.each([
+  "Do I have to equip the Drakefire Amulet for Onyxia?",
+  "Does the Drakefire Amulet need to be equipped?",
+])("%s gets the inventory rule without a readiness check", async (question) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+  expect(result.evidence).toHaveLength(1);
+  expect(result.evidence[0]).toMatchObject({
+    kind: "curated",
+    claim: expect.stringMatching(/Drakefire Amulet.*bags.*unequipped/),
+    source: { url: expect.stringContaining("news.blizzard.com") },
+  });
+  expect(formatAnswerSources(result, false)).not.toContain("current character check");
+});
+
+test("Artisan Writs use the dated Forever hotfix ahead of archive matches", async () => {
+  const db = await seed();
+  await replaceSourceRows(db, "warcraft-wiki-2023", ["lore_page"], [
+    row("old-writ", "Craftsman's Writ", "Craftsman's Writs are repeatable quests."),
+  ]);
+  const question = "Are Artisan Craftsman's Writs still daily and how much reputation do they give now?";
+  const result = await answerSources(db, { question, limit: 3 }, null, null);
+  expect(result.evidence).toHaveLength(1);
+  expect(result.evidence[0]).toMatchObject({
+    kind: "curated", asOf: "2026-12-08",
+    claim: expect.stringMatching(/one-time.*300 reputation/),
+    source: { url: expect.stringContaining("news.blizzard.com/en-us/article/24315281/") },
+  });
+});
+
+test.each(["blasted lands horde flight path retail", "Where is Onyxia in Retail WoW?"])(
+  "%s gets a version scope reply with no Forever evidence", async (question) => {
+    const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+    expect(result.evidence).toEqual([]);
+    expect(formatAnswerSources(result, false)).toBe("Everloot covers WoW: Forever. This question asks about Retail WoW.");
+  },
+);
+
+test.each(["WoW: Forever vs Retail WoW flight paths", "What is Peacebloom's price at retail?"])(
+  "%s does not establish a Retail-only question", async (question) => {
+    const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+    expect(result.unavailable?.predicate).not.toBe("game version");
+  },
+);
+
+test.each(["Were Artisan Writs daily before the hotfix?", "Where can I farm Artisan Writs for reputation?"])(
+  "%s is outside the current repeatability and reward answer", async (question) => {
+    const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+    expect(result.evidence.some(({ source }) => source.url.includes("24315281"))).toBe(false);
+  },
+);
+
+const foreverFiles = () => readFilesIndex(fileURLToPath(new URL("../../web/src/data/game-data", import.meta.url)));
+
+test.each([
+  "blasted lands horde flight path",
+  "Does the Blasted Lands have a Horde flight path?",
+  "Where is the closest Horde flight master to the Blasted Lands in WoW: Forever?",
+])("%s answers from the current map and explains the faction restriction", async (question) => {
+  const db = await seed();
+  await replaceSourceRows(db, "warcraft-wiki-2023", ["lore_page"], [
+    row("blasted-lands", "Blasted Lands", "Dreadmaul Hold has a Horde flight path in the Blasted Lands."),
+    row("badlands", "Badlands", "Kargath is a Horde flight path in the Badlands."),
+  ]);
+  const result = await answerSources(db, { question, limit: 3 }, null, null, foreverFiles());
+  expect(result.unavailable).toBeUndefined();
+  expect(result.evidence).toHaveLength(1);
+  expect(result.evidence[0]).toMatchObject({
+    kind: "files",
+    url: "https://everloot.app/map?zone=1435&x=46.1&y=54.7",
+    source: { title: expect.stringMatching(/WoW: Forever game files, build 1\.60\./) },
+  });
+  const shown = formatAnswerSources(result, false);
+  expect(shown).toContain("no Horde flight path in Blasted Lands");
+  expect(shown).toContain("Nethergarde Keep (Alliance only)");
+  expect(shown).toContain("Stonard in Swamp of Sorrows");
+  expect(shown).toContain("https://everloot.app/map?zone=1435&x=46.1&y=54.7");
+  expect(shown).not.toMatch(/Dreadmaul Hold|Kargath/);
+});
+
+test("an Alliance flight question points to the usable local flight master", async () => {
+  const result = await answerSources(await seed(), { question: "alliance flight path in blasted lands", limit: 1 }, null, null, foreverFiles());
+  expect(result.evidence).toHaveLength(1);
+  expect(result.evidence[0]?.claim).toContain("Alliance: use Nethergarde Keep in Blasted Lands");
+  expect(result.evidence[0]?.url).toMatch(/^https:\/\/everloot\.app\/map\?zone=1419&x=/);
+});
+
+test.each([
+  "blasted lands horde flight path retail",
+  "where is horde flight path from badlands to blasted lands",
+  "blasted lands horde flight path vs alliance",
+  "blasted lands horde flight path and quest rewards",
+])("%s keeps the original search for a question outside the faction lookup", async (question) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+  expect(result.evidence.some(({ claim }) => claim.includes("Nethergarde Keep (Alliance only)"))).toBe(false);
+});
+
+test("a nearby suggestion can use a neutral point but excludes unreleased zones and other continents", async () => {
+  const coast = { uiMapId: 1420, name: "Test Coast", continentId: 0, bounds: { top: 8, bottom: -8, left: 8, right: -8 } };
+  const fields = { uiMapId: 1421, name: "Test Fields", continentId: 0, bounds: { top: 30, bottom: 12, left: 8, right: -8 } };
+  const island = { ...coast, uiMapId: 1422, name: "Test Island", continentId: 1 };
+  const hidden = { ...coast, uiMapId: 1500, name: "Hidden Coast" };
+  const files = buildFilesIndex({ map: {
+    schema: "everloot.world-map/1", source: { product: "wowf", version: "1.60.1.1" },
+    zones: [coast, fields, island], heldBackZones: [hidden],
+    flightNodes: [
+      { id: 1, name: "Shared Roost", uiMapId: fields.uiMapId, continentId: 0, faction: "both", worldX: 15, worldY: 0 },
+      { id: 2, name: "Unreleased Roost", uiMapId: hidden.uiMapId, continentId: 0, faction: "horde", worldX: 0, worldY: 0 },
+      { id: 3, name: "Other Continent Roost", uiMapId: island.uiMapId, continentId: 1, faction: "horde", worldX: 0, worldY: 0 },
+    ],
+  } });
+  const result = await answerSources(await seed(), { question: "test coast horde flight path", limit: 3 }, null, null, files);
+  expect(result.evidence[0]?.claim).toContain("Shared Roost in Test Fields");
+  expect(result.evidence[0]?.url).toMatch(/zone=1421/);
+  expect(formatAnswerSources(result, false)).not.toMatch(/Unreleased Roost|Other Continent Roost/);
+});
 
 test.each([
   ["Where do I train Master Cooking in WoW Forever as Horde? I'm at 225 Cooking.", "#training-horde"],
@@ -44,7 +162,48 @@ test.each([
   expect(answer?.claim).toContain("Dirge Quikcleave");
 });
 
-test.each(["Where do I train Master Cooking in Outland?", "Master Cooking Cookbook"])(
+test.each([
+  "I'm level 32 and stuck at 225 Cooking",
+  "Level 32, Cooking 225, why am I stuck?",
+  "Lvl 32 and stuck at Cooking 225 in WoW: Forever as Horde",
+])("%s explains which Artisan requirement the player is missing", async (question) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+  const [answer] = result.evidence;
+  expect(result.evidence).toHaveLength(1);
+  expect(answer).toMatchObject({
+    kind: "curated",
+    claim: expect.stringMatching(/^At character level 32, reach level 35 first\. You already meet the 225 Cooking requirement\./),
+    url: expect.stringContaining("/tools/professions/cooking#training"),
+  });
+  expect(answer?.claim).toContain("Clamlette Surprise");
+  expect(answer?.claim).toContain("build 1.60.");
+});
+
+test.each([
+  ["I'm stuck at 225 Cooking", "You meet the 225 Cooking requirement. Check that your character is at least level 35."],
+  ["Can I train Artisan Cooking at level 35 with 224 Cooking?", "Raise your Cooking skill from 224 to 225 first."],
+  ["Can I train Artisan Cooking at level 35 with 225 Cooking?", "Your reported level and Cooking skill meet the requirements."],
+  ["I'm level 32 with 224 Cooking. Can I train Artisan Cooking?", "At character level 32, reach level 35 first. Raise your Cooking skill from 224 to 225."],
+  ["Can I get past 225 Cooking at level 32?", "At character level 32, reach level 35 first."],
+])("%s gives the next step supported by the stated details", async (question, guidance) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
+  expect(result.evidence[0]?.claim.startsWith(guidance)).toBe(true);
+  expect(result.evidence[0]?.claim).toContain("Clamlette Surprise");
+  if (question.includes("get past")) expect(result.evidence[0]?.claim).not.toContain("already meet");
+});
+
+test.each([
+  "Where do I train Master Cooking in Outland?",
+  "Master Cooking Cookbook",
+  "I'm level 32 and stuck at 225 Cooking in Retail",
+  "I'm level 32 and stuck at 225 Cooking. Where do Giant Eggs drop?",
+  "I'm level 32 or 38 and stuck at 225 Cooking",
+  "I'm level 32 and stuck at 150 Cooking",
+  "I'm level 32 and stuck at 225 Fishing and 200 Cooking",
+  "Cooking level 32 and stuck at 225 Cooking",
+  "I'm level 80 and stuck at 225 Cooking",
+  "I'm level -32 and stuck at 225 Cooking",
+])(
   "Cooking training leaves the query %s to the regular evidence search", async (question) => {
     const result = await answerSources(await seed(), { question, limit: 3 }, null, null);
     expect(result.evidence.some((evidence) => evidence.claim.includes("Clamlette Surprise"))).toBe(false);

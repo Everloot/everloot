@@ -92,6 +92,29 @@ describe("Everloot (free) on /chat", () => {
     expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
   });
 
+  test("Cooking cap guidance identifies the character level blocker before the trip to Gadgetzan", async () => {
+    api();
+    await render(<ChatClient freeChat={["Groq"]} cooking={ARTISAN_COOKING ?? undefined} />);
+    await send("I'm level 32 and stuck at 225 Cooking");
+    expect(text()).toContain("At character level 32, reach level 35 first. You already meet the 225 Cooking requirement.");
+    expect(text().indexOf("reach level 35 first")).toBeLessThan(text().indexOf("Clamlette Surprise"));
+    expect(container.querySelector('a[href="/tools/professions/cooking#training"]')).not.toBeNull();
+    expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
+  });
+
+  test.each([
+    ["Do I have to equip the Drakefire Amulet for Onyxia?", "Keep the Drakefire Amulet in your bags. You can leave it unequipped."],
+    ["Are Artisan Craftsman's Writs still daily and how much reputation do they give now?", "300 reputation"],
+    ["blasted lands horde flight path retail", "Everloot covers WoW: Forever. This question asks about Retail WoW."],
+  ])("%s has a direct reply even with free AI available", async (question, expected) => {
+    api();
+    await render(<ChatClient freeChat={["Groq"]} />);
+    await send(question);
+    expect(text()).toContain(expected);
+    expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
+    if (question.includes("equip")) expect(text()).not.toContain("Which faction are you playing?");
+  });
+
   test("without a key it is the default mode, says what it is and who sees the question, and keeps search selectable", async () => {
     api();
     await render(<ChatClient freeChat={["Groq"]} />);
