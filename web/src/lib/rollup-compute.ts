@@ -57,11 +57,12 @@ const aggregatesFor = cache(async (read: Corpus | undefined): Promise<AggregateS
 const loadAggregates = (read?: Corpus) => aggregatesFor(read);
 
 /** Every stored upload, loot windows pulled out, rolled up. */
-export async function computeRollups(read?: Corpus): Promise<Omit<RollupResult, "sources"> & { stats: CorpusStats }> {
+export async function computeRollups(read?: Corpus): Promise<Omit<RollupResult, "sources"> & { sources?: RollupResult["sources"]; stats: CorpusStats }> {
   const agg = await loadAggregates(read);
   if (!agg) return { rates: [], measuredZeros: [], rejected: [], stats: UNREAD };
   return {
     rates: agg.drops.rates,
+    sources: agg.drops.sources,
     measuredZeros: agg.drops.measuredZeros,
     rejected: agg.drops.rejected,
     stats: {

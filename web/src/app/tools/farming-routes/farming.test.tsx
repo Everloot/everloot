@@ -9,6 +9,10 @@ vi.mock("@/lib/upload-store", async (importOriginal) => ({
 }));
 const farm = vi.hoisted(() => ({ loadStoredFarmAreas: vi.fn() }));
 vi.mock("@/lib/farm-areas-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/farm-areas-store")>()), loadStoredFarmAreas: farm.loadStoredFarmAreas }));
+const marketRead = vi.hoisted(() => ({ quotes: vi.fn(), tips: vi.fn() }));
+vi.mock("@/lib/farm-market", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/farm-market")>()), loadFarmMarket: marketRead.quotes, loadFarmItemTips: marketRead.tips,
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children, "aria-current": current }: { href: string; children: ReactNode; "aria-current"?: "page" }) => <a href={href} aria-current={current}>{children}</a>,
 }));
@@ -174,4 +178,31 @@ test("with the job's stored farm areas the page lists the same zones without rea
   expect(store.loadCorpus).not.toHaveBeenCalled();
   expect(zonesIn(section(stored, "gold"))).toEqual(zonesIn(section(live, "gold")));
   expect(zonesIn(section(stored, "gold")).length).toBeGreaterThan(0);
+});
+
+test("ranks mob returns in the chosen house and keeps the hourly estimate, evidence and demand separate", async () => {
+  const market = { realm: "Forever US PvP", slug: "forever-us-pvp", house: "Horde", key: "forever-us-pvp:horde", label: "Forever US PvP · Horde" };
+  const quote = { unit: 400, quantity: 100, day: "2026-12-12", reporters: 3, ageDays: 1, change1d: 0.1 };
+  const zone = { mapId: 1429, name: "Elwynn Forest", continentId: 1415, continentName: "Eastern Kingdoms" };
+  const mob = (npcId: number, name: string, units: number) => ({
+    npcId, name, levels: { min: 10, max: 11 }, zones: [zone], loot: { windows: 100, reporters: 4, averageCopper: 10, items: [{ itemId: 2589, units }] },
+  });
+  farm.loadStoredFarmAreas.mockResolvedValue({ areas: { gold: [], leather: [], cloth: [] }, mobs: [mob(1, "Low yield", 10), mob(2, "High yield", 50)] });
+  marketRead.quotes.mockResolvedValue({ markets: [market], selected: market, quotes: new Map([[2589, quote]]) });
+  marketRead.tips.mockResolvedValue(new Map([[2589, { name: "Linen Cloth", vendorSellCopper: 10 }]]));
+
+  const page = await html(FarmingPage(search({ market: market.key, paceMin: "50", paceMax: "100" })));
+  expect(page.indexOf(">High yield</a>")).toBeLessThan(page.indexOf(">Low yield</a>"));
+  expect(page).toContain('href="/database/npcs/2?market=forever-us-pvp%3Ahorde#drops"');
+  expect(page).toContain('href="/map?zone=1429"');
+  expect(page).toContain("2 gold");
+  expect(page).toContain("Potential / hour");
+  expect(page).toContain("100 windows · 4 reporters");
+  expect(page).toContain("Items to farm");
+  expect(page).toContain("Demand unknown");
+  expect(marketRead.quotes).toHaveBeenCalledWith(expect.objectContaining({ market: market.key }), [2589]);
+
+  const filtered = await html(FarmingPage(search({ market: market.key, q: "Low yield" })));
+  expect(filtered).toContain(">Low yield</a>");
+  expect(filtered).not.toContain(">High yield</a>");
 });
