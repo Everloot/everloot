@@ -7,12 +7,15 @@ release steps in [`docs/RELEASING.md`](docs/RELEASING.md).
 ## Code Review Rules
 
 ### The addon never plays the character
-- Flag addon code that takes a game action for the player: moving, targeting, casting, training, buying,
-  bidding, posting or selling, or any game action started from a timer or event instead of the player's own click.
-  The addon records what the player sees, shows information and uses only the game's addon API; that promise
-  is what keeps it safe to install.
+- Flag addon code that adds a game action for the player: moving, targeting, casting, training, buying,
+  bidding, posting, selling or moving items. The addon records what the player sees, shows information and uses
+  only the game's addon API; that promise is what keeps it safe to install.
+  Existing exceptions, documented in [`addon/README.md`](addon/README.md): the `/everloot vendor` and
+  `/everloot mail` conveniences, each off until the player turns it on, and the merchant sell button the player
+  presses. A pull request that adds another action needs the maintainer's decision recorded in it. Auction buying,
+  bidding and posting are never allowed.
   Safe path: read, record and show. Filling in a field that the player then submits with Blizzard's own button
-  is the documented pattern (the Sell tab helpers in [`addon/README.md`](addon/README.md)).
+  is the documented pattern (the Sell tab helpers in `addon/README.md`).
 
 ### Version numbers change only in release pull requests
 - Flag a change to the addon version (`## Version:` in `addon/Everloot.toc`, `E.VERSION` in `addon/core.lua`)
