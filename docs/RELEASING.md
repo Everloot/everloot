@@ -6,13 +6,13 @@ package, the MCP server, the knowledge release and the bulk export, each with it
 | What | How it ships | Version |
 |---|---|---|
 | The site (`web/`) | Every merge to `main` that touches `web/`, `kb/` or `packages/protocol` deploys the Cloudflare Worker through `.github/workflows/deploy-worker.yml` once the Release checks pass on that commit (a failed check deploys nothing), then warms and checks every sitemap page. Rollback: `npx wrangler rollback` from `web/`, or re-run the workflow on an older commit | none |
-| The addon, tagged (Alpha or stable) | A `addon-v*` tag runs `.github/workflows/release.yml` and creates a GitHub release | `0.3.x` |
+| The addon, tagged (a regular release by default) | A `addon-v*` tag runs `.github/workflows/release.yml` and creates a GitHub release | `0.3.x` |
 | The addon, nightly | `.github/workflows/nightly.yml` makes a pre-release from `main` when it has changed | `0.3.x-nightly.<date>.<run>` |
 | The desktop app | A `desktop-v*` tag runs `.github/workflows/desktop-release.yml`, which builds Windows, macOS and Linux installers and publishes a GitHub release with `SHA256SUMS` ([`desktop/README.md`](../desktop/README.md#release)) | `0.1.x` |
 | The MCP server | A version bump in three files merges and deploys with the site; a maintainer then publishes that version to the MCP registry by hand ([MCP server](#mcp-server)). `.github/workflows/mcp-image.yml` builds its container image on demand | `0.9.x` |
 
 The site's download link (`web/public/downloads/`) points at the newest tagged-version zip committed to the
-repository. It can be an explicitly labelled Alpha. A nightly never changes it.
+repository. It is a regular release unless the owner asked for an Alpha or Beta. A nightly never changes it.
 
 ## Pull request titles
 
@@ -39,8 +39,9 @@ with its area before it merges.
 3. In `CHANGELOG.md`, move the entries from `[Unreleased]` to a new `## [<version>] - <date>`
    section. The release uses this section as the top of its notes, so write it for players.
 4. Open a pull request titled `chore(addon): release <version>`, wait for checks, merge it.
-   For an Alpha, put the exact line `Release channel: Alpha` in that version's changelog section.
-   The publisher then marks the GitHub release as a pre-release. Keep live-client verification limits in the notes.
+   A release is a regular release by default: leave out any `Release channel:` line. Add `Release channel: Alpha`
+   or `Release channel: Beta` to that version's changelog section only when the owner asks for that release to be an
+   Alpha or a Beta (see [Release channel](#release-channel)). Keep live-client verification limits in the notes either way.
    Before a verified stable release, update the Alpha copy on the home, upload and download pages together.
    Record the live WoW: Forever check for the exact release ZIP in the pull request before setting
    `ADDON_LIVE_VERIFIED` in `web/src/lib/addon-release.ts` to `true`.
@@ -75,6 +76,21 @@ The workflow then:
    unchecked against Wago's own developer documentation, so watch that run and the project's Versions page.
    Once the project id exists, add `## X-Wago-ID: <id>` to `addon/Everloot.toc` in a release pull request (the
    zip is rebuilt from the TOC, so do not add an empty field to an already packaged version).
+
+## Release channel
+
+Tagged addon releases are regular releases. Everloot is past Alpha on CurseForge, and an Alpha or Beta label makes
+the update look unfinished: a GitHub pre-release, a Wago `alpha` or `beta` upload, an "Alpha" CurseForge name. Add a
+`Release channel:` line to the changelog section only when the owner asks for that release to be an Alpha or Beta.
+
+| Changelog line | GitHub release | CurseForge file | Wago stability |
+|---|---|---|---|
+| none (default) | Regular release | "Everloot <version>" | `stable` |
+| `Release channel: Alpha` | Pre-release | "Everloot <version> Alpha" (still a Release file) | `alpha` |
+| `Release channel: Beta` | Regular release | "Everloot <version>" | `beta` |
+
+The line must match exactly; `.github/workflows/release.yml`, `scripts/upload-curseforge.py` and
+`scripts/upload-wago.py` read it from the notes.
 
 WowInterface has no automation yet. Its first listing is made by hand on wowinterface.com; after that, the BigWigs
 packager style of update needs `## X-WoWI-ID: <id>` in the TOC and a `WOWI_API_TOKEN` repository secret, and a
