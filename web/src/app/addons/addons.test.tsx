@@ -144,12 +144,14 @@ test("/addons and the tracker's Rising board print the same change for the same 
   expect(tracker).not.toContain("in 7 days");
 });
 
-test("the page says when the GitHub facts are older than 26 hours, and not before", async () => {
+test("the page says how old the GitHub facts are once they pass 26 hours, and not before", async () => {
   const refreshedAt = Date.parse((await loadEcosystem()).refreshedAt!);
   vi.useFakeTimers({ toFake: ["Date"], now: refreshedAt + 27 * 3_600_000 });
-  expect(await addons()).toMatch(/UTC · older than 26 hours</);
+  expect(await addons()).toMatch(/UTC · 27 hours old</);
+  vi.useFakeTimers({ toFake: ["Date"], now: refreshedAt + 8 * 24 * 3_600_000 });
+  expect(await addons()).toMatch(/UTC · 8 days old</);
   vi.useFakeTimers({ toFake: ["Date"], now: refreshedAt + 25 * 3_600_000 });
-  expect(await addons()).not.toContain("older than");
+  expect(await addons()).not.toMatch(/ old</);
 });
 
 test("without star history the change column and ranking are left out, and the page says so", async () => {
