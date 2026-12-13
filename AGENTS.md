@@ -27,7 +27,11 @@ release steps in [`docs/RELEASING.md`](docs/RELEASING.md).
 ### Game data is labelled and sourced
 - Flag game data published on the site, API or MCP server without the label the data policy requires for it
   (for example *found in game files, unconfirmed* or *unconfirmed, seen by N player(s)*), or shown as confirmed
-  before enough players agree. Also flag text, tables or data copied from Wowhead or other database and guide
-  sites, and any new source that is missing from [`docs/sources/LEDGER.md`](docs/sources/LEDGER.md).
-  Safe path: use the existing labels and agreement thresholds from `docs/DATA_POLICY.md`, link to other sites
-  instead of copying them, and add a new source to the ledger in the same pull request.
+  before enough players agree. Also flag text, tables, data or links from another site that its entry in
+  [`docs/sources/LEDGER.md`](docs/sources/LEDGER.md) and `docs/DATA_POLICY.md` does not allow, and any new
+  source that is missing from the ledger. Each source's entry decides what may be used and whether it may be
+  linked. For example, Warcraft Wiki names may be shown under the labelled wiki-name rules in the data policy;
+  a "link only" site may be linked but nothing from it is stored; a "research only" site such as Icy Veins is
+  neither copied nor linked from the product.
+  Safe path: use the existing labels and agreement thresholds from `docs/DATA_POLICY.md`, follow the source's
+  ledger entry for use and linking, and add a new source to the ledger in the same pull request.
