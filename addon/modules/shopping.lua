@@ -729,9 +729,9 @@ local function readResults()
       end
     end
   end
-  -- A page without the item while the house has more to send: the rest comes on its next event, asked for when the
-  -- throttle allows. The timeout stays the last word.
-  if type(results) == "table" and not matched and full == false then
+  -- An incomplete page without a buyout can still be followed by a priced match. Ask for the rest when the
+  -- throttle allows, within the existing page and time limits.
+  if type(results) == "table" and not min and full == false then
     pending = s
     s.more = true
     requestMore(s)
