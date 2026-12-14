@@ -1102,6 +1102,22 @@ export function createUploadStore(opts: {
     return { generatedAt: parsed.generatedAt ?? "", lastReceivedAt: parsed.lastReceivedAt ?? null };
   }
 
+  /**
+   * When the snapshot was written, from its header alone: no snapshot part is read and no upload is listed.
+   * The guild board's unfiltered page only needs this line, so it never pays for the whole corpus.
+   */
+  async function loadCorpusMark(): Promise<{ dataAsOf: string | null; unreachable: boolean }> {
+    if (unavailable) return { dataAsOf: null, unreachable: true };
+    // Local reads have no snapshot object; their corpus is read live, so its age is the read time.
+    if (!cloud) return { dataAsOf: now().toISOString(), unreachable: false };
+    try {
+      const mark = await readSnapshotMark();
+      return { dataAsOf: mark ? validTime(mark.generatedAt) : null, unreachable: false };
+    } catch {
+      return { dataAsOf: null, unreachable: true };
+    }
+  }
+
   /** One bounded index probe before any corpus replay. A successful run records its corpus generation. */
   async function snapshotWork(): Promise<{ idle: boolean; retryRollups: boolean; dataAsOf: string | null; settledWeek: string | null; heartbeatAt?: string | null }> {
     if (!cloud) throw new Error("snapshots need the cloud store");
@@ -1432,7 +1448,7 @@ export function createUploadStore(opts: {
     completionCached = null; censusCached = null;
   }
 
-  return { putUpload, loadCorpus, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, installCensus, forgetReads };
+  return { putUpload, loadCorpus, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, installCensus, forgetReads };
 }
 
 /** The store the routes and pages use. */
