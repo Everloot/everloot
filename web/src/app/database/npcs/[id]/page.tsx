@@ -8,11 +8,15 @@ import { notFound } from "next/navigation";
 import { hasCard } from "@/lib/tooltip";
 import { agreedNpc, NPC_CREATURE_TYPES, npcNameReporters, npcPage, vendorPage, type NpcPin, type NpcRank, type NpcRole } from "@kb/world-pages";
 import { pendingLine } from "@kb/pending-loot";
+import { auctionCut } from "@kb/auction-fees";
 import { npcLootTable } from "@kb/loot-tables";
 import { computeRollups, loadLootTables, loadWorldFacts } from "@/lib/rollup-compute";
 import { pinLink, WORLD_MAP } from "@/lib/world-map";
 import { publicZones, zoneByMapId, zoneHref } from "@/lib/zones";
 import { killZones } from "@/lib/farming";
+import { farmLootByNpc } from "@/lib/farm-loot";
+import { farmVendorPrices, loadFarmMarket } from "@/lib/farm-market";
+import { farmValue } from "@/lib/farm-value";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Badge, DataTable, SectionHeading, Tabs, type SortDirection } from "@/components/ui";
 import ItemTip from "@/components/game/ItemTip";
@@ -44,6 +48,7 @@ import NpcScreenshotPortrait from "@/components/screenshots/NpcScreenshotPortrai
 import { wrongDataUrl } from "@/lib/report-wrong-data";
 import { bossesOfNpc, bossHref } from "@/lib/bosses";
 import { instanceHref, instanceRows, instanceTitle, loadSightings } from "@/lib/instances";
+import { NpcLootValue } from "../../../tools/farming-routes/loot-value";
 
 export const dynamic = "force-dynamic";
 
@@ -153,15 +158,24 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
     return <ItemTip tip={x?.tip}><EntityLink kind="item" id={id} name={x?.name?.name} quality={x?.quality} icon={x?.tip ? null : x?.icon} unconfirmed={x?.name?.source === "files"} noCard={!x || !lookHasCard(x)} /></ItemTip>;
   };
   const itemName = (itemId: number) => look?.(itemId).name?.name ?? null;
+  const farmLoot = unreachable ? undefined : farmLootByNpc(dropped, rollup.sources ?? []).get(npcId);
+  const valuation = farmLoot ? await (async () => {
+    const ids = farmLoot.items.map((drop) => drop.itemId);
+    const [market, itemTips] = await Promise.all([loadFarmMarket(search ?? {}, ids), loadItemTips(assets, ids)]);
+    return { ...market, value: farmValue(farmLoot, market.quotes, farmVendorPrices(itemTips), auctionCut(market.selected?.house ?? null)) };
+  })() : null;
+  const marketFilter: [string, string | undefined][] = typeof search?.market === "string" ? [["market", search.market]] : [
+    ["realm", typeof search?.realm === "string" ? search.realm : undefined], ["house", typeof search?.house === "string" ? search.house : undefined],
+  ];
   const lootTable = { ...table, rows: sortRows([...table.rows], (r) => drops.key === "item" ? itemName(r.itemId)?.toLowerCase() ?? null : drops.key === "with" ? r.withItem : r.rate, drops.desc, (r) => r.itemId) };
   const dropHref = (key: string, dir: SortDirection) => {
     const sort = sortParam(nextSort(key, dir, DROP_DEFAULT));
-    return `/database/npcs/${npcId}${sort ? `?sort=${sort}` : ""}#drops`;
+    return `${listHref(`/database/npcs/${npcId}`, [["sort", sort], ...marketFilter])}#drops`;
   };
   // A page of a long table keeps its sort; a new sort starts at the first page.
   const dropPageHref = (page: number | "all") => {
     const sort = sortParam(nextSort(drops.key, drops.desc ? "desc" : "asc", DROP_DEFAULT));
-    return `${listHref(`/database/npcs/${npcId}`, [["sort", sort], ["drops", page === 1 ? undefined : String(page)]])}#drops`;
+    return `${listHref(`/database/npcs/${npcId}`, [["sort", sort], ["drops", page === 1 ? undefined : String(page)], ...marketFilter])}#drops`;
   };
   const type = NPC_CREATURE_TYPES.find((type) => type === traits?.creatureType);
   const trail = [
@@ -186,7 +200,7 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   const showScreenshots = screenshotsOn();
   const showCommunity = commentsOn() || showScreenshots;
   // Shareable hashes still override this order in Tabs. Published positions take precedence over pending loot.
-  const firstTab = unreachable || search?.sort || search?.drops ? "drops" : bosses.length ? "boss" : goods.length ? "sells"
+  const firstTab = unreachable || search?.sort || search?.drops || (valuation && marketFilter.some(([, value]) => value)) ? "drops" : bosses.length ? "boss" : goods.length ? "sells"
     : starts.length ? "starts" : ends.length ? "ends" : dropped.length || lootTable.rows.length ? "drops" : pins.length ? "map" : "drops";
   // The page in three lines: where it is, what players reported, and where the name came from.
   const summary = unreachable ? undefined : entitySummary({
@@ -288,6 +302,9 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
                   sortHref={dropHref}
                   pages={{ page: dropPage, href: dropPageHref }}
                 />
+                {farmLoot && valuation && <NpcLootValue value={valuation.value} windows={farmLoot.windows} reporters={farmLoot.reporters}
+                  markets={valuation.markets} market={valuation.selected} item={item}
+                  filters={{ sort: typeof search?.sort === "string" ? search.sort : undefined, drops: typeof search?.drops === "string" ? search.drops : undefined }} />}
                 {pending}
               </>,
           },

@@ -187,6 +187,12 @@ installs report the same one; an object's spawn point needs three installs withi
 0 to 100 map scale), and a place seen by one or two installs is only counted, never drawn. An object's
 name is shown only when three installs report the same one; otherwise it is "Object" and its id.
 
+**Game build and region on loot.** Addons from this change on stamp the game build and the region (US or EU
+only) on each loot event (`clientBuild`, `region` on `loot`), so a drop can be tied to the build it was seen on.
+They go wherever the loot row goes (the public corpus included). Older loot has no per-event build, only its
+capture date: the build an upload reports for the whole file is never copied onto its loot rows. No realm,
+ruleset or other install detail is recorded with them.
+
 **2026-11-19 owner decision: drop tiers.** Drop rates and measured zeros appear from one distinct
 install's reports, labelled *reported by 1 player*, *verified by 2 players* or *confirmed by N players*
 at three or more distinct installs. Three remains the bar for confirmed. A drop source's name appears

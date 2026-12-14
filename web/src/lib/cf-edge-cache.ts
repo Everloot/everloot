@@ -134,6 +134,9 @@ export function edgeCacheable(req: Request): boolean {
   if (isPrivatePath(url.pathname)) return false;
   if (url.searchParams.has("_rsc")) return false;
   if (url.pathname.startsWith("/tools/professions/") && url.searchParams.has("character")) return false;
+  // Market choices on NPC drops and one-off farming searches must reach the page as entered.
+  if (/^\/database\/npcs\/[1-9]\d*\/?$/.test(url.pathname) && ["market", "realm", "house"].some((key) => url.searchParams.has(key))) return false;
+  if (url.pathname === "/tools/farming-routes" && ["q", "paceMin", "paceMax"].some((key) => url.searchParams.get(key)?.trim())) return false;
   // A name search on an item list is one-off text: caching it only fills the cache with keys nobody repeats.
   if (ITEM_LIST_PATH.test(url.pathname) && url.searchParams.getAll("q").some((v) => v.trim() !== "")) return false;
   // A query the page would answer 404 must not share a key with the 200 page it is not, and is never stored.

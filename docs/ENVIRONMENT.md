@@ -186,6 +186,7 @@ the Worker. The browser bundle keeps the `NEXT_PUBLIC_*` values.
 | `ANSWER_EVAL_BASE_URL` | `.github/workflows/build-watch.yml` | That provider's endpoint; has a default | No |
 | `BLIZZARD_AUCTIONS` | `.github/workflows/blizzard-auctions.yml` | The hourly Blizzard auction house pull runs only while this is `on` (and the Battle.net and Supabase secrets exist). GitHub starts scheduled runs late or drops them under load (every 4 to 7 hours in November 2026), so the maintainer also starts it each hour with `workflow_dispatch` from a machine of their own; a second pass in the hour writes nothing for an unchanged house | No |
 | `WAGO_PROJECT_ID` | `.github/workflows/release.yml`, `scripts/upload-wago.py` | The Wago Addons project the release uploads to | With `WAGO_API_TOKEN` |
+| `AUTO_MERGE_AUTHORS` | `.github/workflows/auto-merge.yml` | Space-separated logins whose pull requests may be auto-merged; the default is `CDVolvik`. The shared `github-actions[bot]` account never counts here; it qualifies only on the `data/ecosystem` pull request | No |
 | `STORED_VIEWS_JOB` | `.github/workflows/stored-views.yml` | The stored-views job runs only while this is `on` ([OPERATIONS.md](OPERATIONS.md), "The stored-views job") | No |
 | `NEXT_PUBLIC_*` | `.github/workflows/deploy-worker.yml` | The eleven build-time names above, passed to the build | See above |
 

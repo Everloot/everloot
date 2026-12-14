@@ -69,7 +69,7 @@ test("a page change closes the open menu, so a suggestion picked in it never lea
 test("Tools opens its menu and says so; opening another menu closes it", async () => {
   await act(async () => toolsButton().click());
   expect(toolsButton().getAttribute("aria-expanded")).toBe("true");
-  expect(Array.from(menu()!.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual(["/tools/auctions", "/tools/raid", "/tools/talents", "/tools/item-compare", "/tools/professions", "/tools/legacy", "/tools"]);
+  expect(Array.from(menu()!.querySelectorAll("a")).map((a) => a.getAttribute("href"))).toEqual(["/tools/auctions", "/tools/raid", "/tools/talents", "/tools/item-compare", "/tools/professions", "/tools/farming-routes", "/tools/legacy", "/tools"]);
   const profile = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Profile")!;
   await act(async () => profile.click());
   expect(menu()).toBeNull();
@@ -175,7 +175,8 @@ test("the phone menu lists the same places", async () => {
   const panel = container.querySelector("#site-navigation")!;
   for (const href of ["/database", "/map", "/changes", "/lore", "/database/instances", "/chat", "/docs", "/tools/talents", "/census", "/settings", "/tools/builds", "/tools/alts", "/about"])
     expect(panel.querySelector(`a[href="${href}"]`), href).not.toBeNull();
-  for (const href of ["/upload", "/tools/farming-routes", "/tools/collections"]) expect(panel.querySelector(`a[href="${href}"]`), href).toBeNull();
+  expect(panel.querySelector('a[href="/tools/farming-routes"]')).not.toBeNull();
+  for (const href of ["/upload", "/tools/collections"]) expect(panel.querySelector(`a[href="${href}"]`), href).toBeNull();
   expect(panel.querySelector('form[action="/search"]')).not.toBeNull();
 });
 

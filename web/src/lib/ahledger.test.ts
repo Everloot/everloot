@@ -88,6 +88,7 @@ const ALLOWED = [
   // The margins table the page above draws its rows with (client side, from the same read).
   "web/src/app/tools/auctions/AhledgerCraftingTable.tsx",
   "web/src/app/tools/auctions/AhledgerMarket.tsx",
+  "web/src/app/tools/farming-routes/farm-items.tsx",
   "web/src/app/tools/auctions/page.tsx",
   "web/src/app/tools/professions/[profession]/page.tsx",
   "web/src/app/tools/auctions/item/[itemId]/page.tsx",

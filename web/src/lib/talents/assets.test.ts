@@ -199,6 +199,8 @@ const SHOWS_ART = new Set([
   // An item in another page's drop table (an NPC's, a boss's, an instance's): the name, quality and icon its own page
   // and hover card show, under the same gate.
   "web/src/lib/item-look.ts",
+  // Farming displays item names and uses vendor values from the same tooltips, labelled as game-file estimates.
+  "web/src/app/tools/farming-routes/rankings.tsx",
   // A character page's equipped items: names and icons under the same rule, for the gear the page shows.
   "web/src/lib/showcase-gear-art.ts",
   // Gear Blizzard's armory reports equipped: its tooltips, or the armory's name with the files' icon (docs/DATA_POLICY.md).

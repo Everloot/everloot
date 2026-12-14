@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Card, Container, Contribute, DataTitle, Disclosure, EmptyState, FilterBar, LinkTabs, SectionHeading, type FilterControl } from "@/components/ui";
-import { FARM_CATEGORIES, farmingAreas, inLevels, MOVED_CATEGORIES, type FarmCategory } from "@/lib/farming";
+import { FARM_CATEGORIES, farmingAreas, farmMobs, inLevels, MOVED_CATEGORIES, type FarmCategory } from "@/lib/farming";
 import { computeRollups, loadWorldFacts } from "@/lib/rollup-compute";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { npcRows } from "@/lib/world-lists";
@@ -10,10 +10,11 @@ import { LINK } from "../../database/entity";
 import { LEVEL_BRACKETS, listHref, listMetadata, range, rangeParam, type Search } from "../../database/list-parts";
 import FarmAreaTable from "./area-table";
 import { loadStoredFarmAreas } from "@/lib/farm-areas-store";
+import FarmRankings from "./rankings";
 
 const META = {
   title: "WoW Forever Farming",
-  description: "WoW: Forever gold and reputation farming areas from what players upload, with links to where to gather herbs, ore, leather and cloth.",
+  description: "Compare WoW: Forever mob farms using observed loot and auction prices. Find drops, map locations, and gathering areas for your level.",
   path: "/tools/farming-routes",
 };
 export const dynamic = "force-dynamic";
@@ -41,12 +42,19 @@ function moved(search: Search): string | null {
   return `${listHref(to.path, to.levels ? [[to.levels, rangeParam(level)]] : [])}${to.hash ? `#${to.hash}` : ""}`;
 }
 
-const href = (q: FarmQuery) => listHref(META.path, [["category", q.category], ["level", rangeParam(q.level)]]);
 const filters = (q: FarmQuery) => Number(Boolean(q.category)) + Number(Boolean(q.level));
 
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
-  const q = farmQuery((await props.searchParams) ?? {});
-  return { ...listMetadata(META, Boolean(q) && filters(q!) === 0), keywords: ["wow forever farming", "wow forever gold farm", "wow forever reputation farm"] };
+  const search = (await props.searchParams) ?? {};
+  const q = farmQuery(search);
+  return { ...listMetadata(META, Boolean(q) && filters(q!) === 0 && retained(search).length === 0), keywords: ["wow forever farming", "wow forever gold farm", "wow forever reputation farm"] };
+}
+
+function retained(search: Search): [string, string][] {
+  return ["market", "realm", "house", "zone", "q", "paceMin", "paceMax"].flatMap((key) => {
+    const value = search[key];
+    return typeof value === "string" && value ? [[key, value] as [string, string]] : [];
+  });
 }
 
 /** Where the gathering and the dungeons live now, for the section that points there. */
@@ -73,9 +81,14 @@ export default async function FarmingRoutesPage(props: { searchParams?: Promise<
   const stored = await loadStoredFarmAreas();
   const live = stored ? null : await Promise.all([loadWorldFacts(), computeRollups()]);
   const down = live ? live[0].unreachable : false;
-  const mobs = stored ? stored.areas : farmingAreas(down || !live ? [] : npcRows(live[0], live[1].rates), down || !live ? [] : live[1].rates, down || !live ? [] : live[0].kills);
+  const npcs = !live || down ? [] : npcRows(live[0], live[1].rates);
+  const mobs = stored ? stored.areas : farmingAreas(npcs, live?.[1].rates ?? [], live?.[0].kills);
+  const ranked = stored?.mobs ?? (live && !down ? farmMobs(npcs, live[1].rates, live[1].sources ?? [], live[0].kills) : []);
   const areas: Record<FarmCategory, typeof mobs.gold> = { gold: mobs.gold, reputation: [] };
-  const here = (over: FarmQuery) => href({ ...q, ...over });
+  const here = (over: FarmQuery) => {
+    const next = { ...q, ...over };
+    return listHref(META.path, [["category", next.category], ["level", rangeParam(next.level)], ...retained(search)]);
+  };
 
   const total = FARM_CATEGORIES.reduce((n, c) => n + areas[c.slug].length, 0);
   const tabs = [
@@ -104,6 +117,7 @@ export default async function FarmingRoutesPage(props: { searchParams?: Promise<
           <FilterBar label="Farming filters" controls={controls} active={Number(Boolean(q.level))} clearHref={here({ level: undefined })} />
         </div>
         <div className="mt-4 space-y-6">
+          {q.category !== "reputation" && !down && await FarmRankings({ candidates: ranked, level: q.level, search })}
           {shown.map((c) => {
             const all = areas[c.slug];
             const rows = q.level ? all.filter((a) => inLevels(a, q.level!)) : all;
