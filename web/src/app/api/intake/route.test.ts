@@ -125,6 +125,22 @@ describe("POST /api/intake", () => {
     }, []);
   });
 
+  test("no backfill: a loot record without its own build is stored without one, though the upload has a build", async () => {
+    const POST = await freshPost();
+    const stamped = { ...canonicalLoot, clientBuild: "1.60.2.71000", region: "EU" };
+    const response = await POST(request({ addonVersion: "0.4.0", clientBuild: "1.60.1.70450", records: [loot("install-1234"), stamped] }));
+
+    expect(response.status).toBe(200);
+    expect(store.putUpload).toHaveBeenCalledWith(expect.any(String), "install-1234", {
+      addonVersion: "0.4.0",
+      clientBuild: "1.60.1.70450",
+      records: [canonicalLoot, stamped],
+    }, []);
+    const stored = store.putUpload.mock.calls[0]![2].records;
+    expect(stored[0]).not.toHaveProperty("clientBuild");
+    expect(stored[0]).not.toHaveProperty("region");
+  });
+
   test("a disenchant window with the item it came from is accepted and stored whole", async () => {
     const POST = await freshPost();
     const disenchant = {

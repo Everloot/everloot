@@ -79,6 +79,9 @@ export const npcSighting = base.extend({
   rank: z.enum(NPC_RANKS).optional().describe("`UnitClassification`: normal, elite, rare, rare_elite or boss (`worldboss`). Older addons send none."),
 });
 
+/** The game client's version and build from GetBuildInfo(), e.g. 1.60.1.70450. Addon 0.2.6+. */
+export const CLIENT_BUILD = z.string().max(32).regex(/^\d+(\.\d+)+$/);
+
 export const lootWindow = base.extend({
   kind: z.literal("loot"),
   sourceNpcId: z.number().int().positive().optional(),
@@ -96,6 +99,8 @@ export const lootWindow = base.extend({
   gatherSkill: z.number().int().min(1).max(500).optional().describe("With a gather or skinning window: the player's own rank in the skill the cast used (Herbalism, Mining or Skinning), with the bonus from race and gear added, the value a node's requirement is checked against. Absent when the client could not read it, for other windows and from older addons."),
   instanceMapId: z.number().int().positive().optional().describe("Inside a dungeon or raid: the instance's map id, as the encounter rows give it. Absent outside one and from older addons. A creature with a copy on another map can then be told apart by where its window opened."),
   encounterId: z.number().int().positive().optional().describe("With instanceMapId: the encounter in progress when the window opened, or the one killed in that instance within the two minutes before it, as the encounter rows give it, which ties a boss's loot to its kill. Absent when there was none, after a /reload and from older addons."),
+  clientBuild: CLIENT_BUILD.optional().describe("The game build the window opened on, from GetBuildInfo(), stamped on each loot event by the addon, so one upload can hold windows from more than one build. Absent from older addons and from legacy or converted files; never filled in from the upload's own build."),
+  region: z.enum(["US", "EU"]).optional().describe("The region the window opened in, US or EU only, stamped on each loot event by the addon. Absent from older addons and from legacy or converted files. No realm, ruleset or other install detail goes with it."),
 }).refine((r) => r.sourceNpcId !== undefined || r.sourceObjectId !== undefined || r.sourceItemId !== undefined, {
   message: RULES.loot[0],
 }).refine((r) => (r.mapId === undefined) === (r.x === undefined) && (r.x === undefined) === (r.y === undefined), {
@@ -554,9 +559,6 @@ export const mapBounds = base.extend({
 }).refine((row) => row.left !== row.right && row.top !== row.bottom, {
   message: RULES.map_bounds[0],
 });
-
-/** The game client's version and build from GetBuildInfo(), e.g. 1.60.1.70450. Addon 0.2.6+. */
-export const CLIENT_BUILD = z.string().max(32).regex(/^\d+(\.\d+)+$/);
 
 // --- Addon 0.3.10: the numbers an item's tooltip shows that the game files do not hold ---
 

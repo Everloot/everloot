@@ -92,6 +92,8 @@ export declare const npcSighting: z.ZodObject<{
         rare_elite: "rare_elite";
     }>>;
 }, z.core.$strip>;
+/** The game client's version and build from GetBuildInfo(), e.g. 1.60.1.70450. Addon 0.2.6+. */
+export declare const CLIENT_BUILD: z.ZodString;
 export declare const lootWindow: z.ZodObject<{
     installId: z.ZodString;
     eventId: z.ZodOptional<z.ZodString>;
@@ -132,6 +134,11 @@ export declare const lootWindow: z.ZodObject<{
     gatherSkill: z.ZodOptional<z.ZodNumber>;
     instanceMapId: z.ZodOptional<z.ZodNumber>;
     encounterId: z.ZodOptional<z.ZodNumber>;
+    clientBuild: z.ZodOptional<z.ZodString>;
+    region: z.ZodOptional<z.ZodEnum<{
+        EU: "EU";
+        US: "US";
+    }>>;
 }, z.core.$strip>;
 export declare const questEvent: z.ZodObject<{
     installId: z.ZodString;
@@ -654,8 +661,6 @@ export declare const mapBounds: z.ZodObject<{
     right: z.ZodNumber;
     bottom: z.ZodNumber;
 }, z.core.$strip>;
-/** The game client's version and build from GetBuildInfo(), e.g. 1.60.1.70450. Addon 0.2.6+. */
-export declare const CLIENT_BUILD: z.ZodString;
 /**
  * The tooltip numbers a player can see and the game files do not give: armour, block, the weapon's damage per
  * second, each stat and each resistance. The addon reads them with `GetItemStats` on the plain item (no enchant,
@@ -1097,6 +1102,11 @@ export declare const recordSchemas: {
         gatherSkill: z.ZodOptional<z.ZodNumber>;
         instanceMapId: z.ZodOptional<z.ZodNumber>;
         encounterId: z.ZodOptional<z.ZodNumber>;
+        clientBuild: z.ZodOptional<z.ZodString>;
+        region: z.ZodOptional<z.ZodEnum<{
+            EU: "EU";
+            US: "US";
+        }>>;
     }, z.core.$strip>;
     readonly quest: z.ZodObject<{
         installId: z.ZodString;
@@ -1851,6 +1861,11 @@ export declare const anyRecord: z.ZodDiscriminatedUnion<[z.ZodObject<{
     gatherSkill: z.ZodOptional<z.ZodNumber>;
     instanceMapId: z.ZodOptional<z.ZodNumber>;
     encounterId: z.ZodOptional<z.ZodNumber>;
+    clientBuild: z.ZodOptional<z.ZodString>;
+    region: z.ZodOptional<z.ZodEnum<{
+        EU: "EU";
+        US: "US";
+    }>>;
 }, z.core.$strip>, z.ZodObject<{
     installId: z.ZodString;
     eventId: z.ZodOptional<z.ZodString>;
