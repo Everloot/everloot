@@ -302,6 +302,17 @@ test("#1721: an item detail page still keys on drops, and other /database pages 
   expect(key("https://everloot.app/database?x=1")).toBe(key("https://everloot.app/database"));
 });
 
+test("a chosen NPC market and one-off Farming inputs bypass the shared cache", () => {
+  for (const path of [
+    "/database/npcs/2248?market=forever-us-pvp%3Ahorde",
+    "/database/npcs/2248?realm=forever-us-pvp&house=horde",
+    "/tools/farming-routes?q=cave+yeti",
+    "/tools/farming-routes?paceMin=70&paceMax=100",
+  ]) expect(edgeCacheable(new Request(`https://everloot.app${path}`)), path).toBe(false);
+  expect(edgeCacheable(new Request("https://everloot.app/database/npcs/2248?drops=2"))).toBe(true);
+  expect(edgeCacheable(new Request("https://everloot.app/tools/farming-routes?market=forever-us-pvp%3Ahorde"))).toBe(true);
+});
+
 test("an NPC detail URL that would open the Drops tab still does after the rewrite", () => {
   const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
   const url = (req: Request) => new URL(req.url);

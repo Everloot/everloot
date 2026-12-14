@@ -37,7 +37,7 @@ test("the job writes the file stamped with the snapshot and revision, builds not
   const opts = { added: 0, dataAsOf: "2026-11-22T14:10:12Z" };
   expect(await writeFarmAreas(opts, { cloud, fetch, build })).toMatchObject({ written: true });
   expect(state.stamp).toBe(stampOf("2026-11-22T14:10:12Z", FARM_AREAS_REVISION));
-  expect(parseFarmAreas(state.body!)).toEqual({ dataAsOf: "2026-11-22T14:10:12Z", areas: { gold: [], leather: [], cloth: [] } });
+  expect(parseFarmAreas(state.body!)).toEqual({ dataAsOf: "2026-11-22T14:10:12Z", areas: { gold: [], leather: [], cloth: [] }, mobs: [] });
   expect(await writeFarmAreas(opts, { cloud, fetch, build })).toEqual({ written: false });
   expect(build).toHaveBeenCalledOnce();
   expect(await writeFarmAreas({ ...opts, dataAsOf: "2026-11-22T14:20:12Z" }, { cloud, fetch, build })).toMatchObject({ written: true });

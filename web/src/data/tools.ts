@@ -191,13 +191,12 @@ export const tools: Tool[] = [
   {
     slug: "farming-routes",
     group: "Tools",
-    hidden: true,
-    line: "Gold and reputation farming areas, filled in from what players upload.",
+    line: "Compare mob farms by observed loot and Auction House prices.",
     title: "Forever Farming",
     shortTitle: "Farming",
-    tagline: "Gold and reputation areas from uploads.",
+    tagline: "Compare mob farms on your auction house.",
     description:
-      "Gold and reputation farming areas from what players upload. Gathering is on the profession pages, and dungeons have their own list.",
+      "Rank open-world mob farms from Forever loot observations and community auction prices. Gathering is on the profession pages, and dungeons have their own list.",
     status: "collecting",
     keywords: [
       "wow forever farming",

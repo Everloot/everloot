@@ -3,6 +3,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { WorldFacts } from "@kb/world-pages";
 
 const mocks = vi.hoisted(() => ({ world: vi.fn(), rollup: vi.fn(), items: vi.fn(), wiki: vi.fn(), renders: vi.fn(), sightings: vi.fn(), tips: vi.fn(), loot: vi.fn(), icons: new Map<number, string>(), names: null as unknown }));
+const marketRead = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/farm-market", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/farm-market")>()), loadFarmMarket: marketRead,
+}));
 vi.mock("@/lib/rollup-compute", () => ({
   loadWorldFacts: mocks.world, computeRollups: mocks.rollup, loadItemFacts: mocks.items,
   loadLootTables: async () => ({ tables: { sources: new Map(), leftOut: 0 }, dataAsOf: null }),
@@ -61,6 +65,22 @@ beforeEach(() => {
   mocks.world.mockImplementation(async () => facts);
   mocks.rollup.mockResolvedValue({ rates: [], measuredZeros: [], stats: { unreachable: false } });
   mocks.items.mockResolvedValue({ rates: [], names: [], npcs: [], unreachable: false });
+});
+
+test("the Drops tab shows observed-window value for its selected auction house", async () => {
+  const market = { realm: "Forever US PvP", slug: "forever-us-pvp", house: "Horde", key: "forever-us-pvp:horde", label: "Forever US PvP · Horde" };
+  marketRead.mockResolvedValue({ markets: [market], selected: market, quotes: new Map([[117, {
+    unit: 400, quantity: 100, day: "2026-12-12", reporters: 3, ageDays: 1, change1d: null,
+  }]]) });
+  mocks.rollup.mockResolvedValue({ rates: [{ sourceNpcId: 1125, itemId: 117, kills: 100, drops: 20, units: 50, rate: 0.2, reporters: 4, public: true }],
+    sources: [{ sourceNpcId: 1125, kills: 100, averageCopper: 10 }], measuredZeros: [], stats: { unreachable: false } });
+
+  const out = panel(await html({ market: market.key }), "drops");
+  expect(out).toContain("Estimated loot value");
+  expect(out).toContain("100 recorded loot windows · 4 loot reporters");
+  expect(out).toContain("2 gold");
+  expect(out).toContain("2026-12-12");
+  expect(marketRead).toHaveBeenCalledWith({ market: market.key }, [117]);
 });
 
 test("the tabs with rows link agreed goods and the quests it starts and ends with their evidence; the empty ones are left out", async () => {

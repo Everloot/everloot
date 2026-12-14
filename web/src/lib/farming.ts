@@ -1,7 +1,9 @@
 import { CLIENT_TAXONOMY } from "./items";
 import { agreedGatherKinds, objectSpawns, skillRange, type ObjectSpawnPin, type ObjectSpawnRow, type SkillRange } from "@kb/object-spawns";
-import { INDEPENDENT_INSTALLS } from "@kb/drop-rollup";
+import { INDEPENDENT_INSTALLS, type DropRate, type DropSource } from "@kb/drop-rollup";
 import type { KillPlace } from "@kb/world-pages";
+import { farmLootByNpc } from "./farm-loot";
+import type { FarmLoot } from "./farm-value";
 import type { NpcRow } from "./world-lists";
 import { publicZones, type ZoneSummary } from "./zones";
 
@@ -73,6 +75,26 @@ export function killZones(kills: readonly KillPlace[], zones: readonly ZoneSumma
     out.set(npcId, [...(out.get(npcId) ?? []), byMap.get(mapId)!]);
   }
   return out;
+}
+
+export interface FarmMob {
+  npcId: number;
+  name: string | null;
+  levels: Levels | null;
+  zones: ZoneSummary[];
+  loot: FarmLoot;
+}
+
+export function farmMobs(npcs: readonly NpcRow[], rates: readonly DropRate[], sources: readonly DropSource[], kills: readonly KillPlace[] = []): FarmMob[] {
+  const lootByNpc = farmLootByNpc(rates, sources);
+  const zonesByNpc = killZones(kills, publicZones());
+  return npcs.flatMap((npc) => {
+    const loot = lootByNpc.get(npc.npcId);
+    const zones = zonesByNpc.get(npc.npcId);
+    if (!loot || !zones?.length || (npc.rank !== null && npc.rank !== "normal")) return [];
+    const levels = npc.level === null ? npc.levelRange : { min: npc.level, max: npc.level };
+    return [{ npcId: npc.npcId, name: npc.name, levels, zones, loot }];
+  });
 }
 
 function byZone(npcs: readonly NpcRow[], items: Map<number, Set<number>>, killed: Map<number, ZoneSummary[]>, keep: (items: Set<number>) => boolean): FarmArea[] {
@@ -201,7 +223,7 @@ export function zoneFarmLinks(
 }
 
 /** An area is in a level range when its levels overlap it; an area with no agreed level never is. */
-export const inLevels = (area: FarmArea, range: Levels) => area.levels !== null && area.levels.min <= range.max && area.levels.max >= range.min;
+export const inLevels = (area: Pick<FarmArea, "levels">, range: Levels) => area.levels !== null && area.levels.min <= range.max && area.levels.max >= range.min;
 
 /**
  * The professions whose page has a "where to gather" section, and what backs it: herb or ore spots from gather loot
