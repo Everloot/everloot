@@ -1,10 +1,12 @@
-"""Decide whether a pull request may be auto-merged: every changed file is low risk (docs, tests, copy edits, or the
-ecosystem data file on its rolling pull request) and nothing is deleted or renamed. The blocklist wins over the
-allowlist. Used by .github/workflows/auto-merge.yml, which reads the file list from the API and never checks out the
-pull request's code.
+"""Decide whether a pull request may be auto-merged: its author may use auto-merge, every changed file is low risk
+(docs, tests, copy edits) and nothing is deleted or renamed. The blocklist wins over the allowlist. The rolling
+data/ecosystem pull request is the one exception: it qualifies only when it changes kb/changes/ecosystem.json and
+nothing else, and it is the only pull request the shared Actions bot account may have merged. Used by
+.github/workflows/auto-merge.yml, which reads the file list from the API and never checks out the pull request's code.
 
-Run: python scripts/auto_merge_eligible.py FILES_JSON HEAD_REF
+Run: python scripts/auto_merge_eligible.py FILES_JSON HEAD_REF AUTHOR ALLOWED_AUTHORS
   FILES_JSON is the GitHub "list pull request files" response (one array, or several from --paginate --slurp).
+  ALLOWED_AUTHORS is a space-separated list of logins.
   Prints a JSON object {"eligible": bool, "blocked": [{"file", "reason"}]}."""
 import json
 import re
@@ -12,6 +14,9 @@ import sys
 
 ECOSYSTEM_BRANCH = "data/ecosystem"
 ECOSYSTEM_FILE = "kb/changes/ecosystem.json"
+# The login the ecosystem refresh opens its pull request with when it runs on the default token. Any workflow can act
+# as this account, so it never qualifies through ALLOWED_AUTHORS, only on the rolling data pull request.
+ACTIONS_BOT = "github-actions[bot]"
 
 TESTS = [
     "web/src/**/*.test.ts",
@@ -90,10 +95,13 @@ def blocked_by(path: str) -> str | None:
 def reason(file: dict, head_ref: str) -> str | None:
     """Why one changed file needs a maintainer, or None when it is low risk."""
     path, status = file.get("filename", ""), file.get("status", "")
+    if head_ref == ECOSYSTEM_BRANCH:
+        # The rolling data pull request carries one data file, edited in place, and nothing else.
+        if path == ECOSYSTEM_FILE and status == "modified":
+            return None
+        return f"the {ECOSYSTEM_BRANCH} pull request may only edit {ECOSYSTEM_FILE}"
     if status not in ("added", "modified"):
         return f"status {status or 'unknown'} (only added or modified files qualify)"
-    if path == ECOSYSTEM_FILE and head_ref == ECOSYSTEM_BRANCH:
-        return None
     glob = blocked_by(path)
     if glob:
         return f"on the blocklist ({glob})"
@@ -104,8 +112,18 @@ def reason(file: dict, head_ref: str) -> str | None:
     return "not on the allowlist"
 
 
-def decide(files: list[dict], head_ref: str) -> dict:
+def author_reason(author: str, head_ref: str, allowed: list[str]) -> str | None:
+    """Why this author's pull request needs a maintainer, or None when it may be auto-merged."""
+    if author == ACTIONS_BOT:
+        return None if head_ref == ECOSYSTEM_BRANCH else f"{ACTIONS_BOT} qualifies only on {ECOSYSTEM_BRANCH}"
+    return None if author and author in allowed else f"author {author or 'unknown'} is not on the auto-merge list"
+
+
+def decide(files: list[dict], head_ref: str, author: str, allowed: list[str]) -> dict:
     blocked = [{"file": f.get("filename", ""), "reason": r} for f in files if (r := reason(f, head_ref))]
+    who = author_reason(author, head_ref, allowed)
+    if who:
+        blocked.insert(0, {"file": "(author)", "reason": who})
     return {"eligible": bool(files) and not blocked, "blocked": blocked}
 
 
@@ -116,15 +134,15 @@ def _flatten(data) -> list[dict]:
     return data
 
 
-def main(files_path: str, head_ref: str) -> int:
+def main(files_path: str, head_ref: str, author: str, allowed: str) -> int:
     with open(files_path, encoding="utf-8") as fh:
         files = _flatten(json.load(fh))
-    print(json.dumps(decide(files, head_ref)))
+    print(json.dumps(decide(files, head_ref, author, allowed.split())))
     return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 5:
         print(__doc__, file=sys.stderr)
         sys.exit(2)
-    sys.exit(main(sys.argv[1], sys.argv[2]))
+    sys.exit(main(*sys.argv[1:]))

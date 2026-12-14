@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(__file__))
-from auto_merge_eligible import decide, reason  # noqa: E402
+from auto_merge_eligible import author_reason, decide, reason  # noqa: E402
 
 
 def f(path: str, status: str = "modified") -> dict:
@@ -14,6 +14,8 @@ def f(path: str, status: str = "modified") -> dict:
 
 
 BRANCH = "openbot/docs-fix"
+ECO = "data/ecosystem"
+OWNER = ["CDVolvik"]
 
 # Allowed: docs, tests, copy edits.
 for ok in [
@@ -81,18 +83,34 @@ for bad, why in [
     got = reason(bad, BRANCH)
     assert got and why in got, (bad, got)
 
-# The ecosystem data file qualifies only on its rolling branch.
-assert reason(f("kb/changes/ecosystem.json"), "data/ecosystem") is None
+# The ecosystem data file qualifies only on its rolling branch, edited in place, and alone.
+assert reason(f("kb/changes/ecosystem.json"), ECO) is None
 assert reason(f("kb/changes/ecosystem.json"), BRANCH) is not None
-assert reason(f("kb/changes/ecosystem.json", "removed"), "data/ecosystem") is not None
-assert decide([f("kb/changes/ecosystem.json"), f("kb/src/x.ts")], "data/ecosystem")["eligible"] is False
+assert reason(f("kb/changes/ecosystem.json", "removed"), ECO) is not None
+assert reason(f("kb/changes/ecosystem.json", "added"), ECO) is not None
+for other in (f("kb/src/x.ts"), f("docs/a.md"), f("kb/test/a.test.ts")):
+    assert reason(other, ECO) is not None, other
+    assert decide([f("kb/changes/ecosystem.json"), other], ECO, "github-actions[bot]", OWNER)["eligible"] is False
+assert decide([f("kb/changes/ecosystem.json")], ECO, "github-actions[bot]", OWNER)["eligible"] is True
+assert decide([f("kb/changes/ecosystem.json")], ECO, "CDVolvik", OWNER)["eligible"] is True
+
+# Authors: only the allowed list, and the shared Actions bot only on the rolling data pull request.
+assert author_reason("CDVolvik", BRANCH, OWNER) is None
+assert author_reason("someone", BRANCH, OWNER) is not None
+assert author_reason("", BRANCH, OWNER) is not None
+assert author_reason("github-actions[bot]", BRANCH, OWNER) is not None
+assert author_reason("github-actions[bot]", BRANCH, OWNER + ["github-actions[bot]"]) is not None
+assert author_reason("github-actions[bot]", ECO, OWNER) is None
+d = decide([f("docs/a.md")], BRANCH, "someone", OWNER)
+assert d["eligible"] is False and d["blocked"][0]["file"] == "(author)", d
+assert decide([f("docs/a.md")], BRANCH, "github-actions[bot]", OWNER)["eligible"] is False
 
 # One bad file makes the whole pull request need a maintainer, and it is named.
-d = decide([f("docs/a.md"), f("web/src/app/page.tsx"), f("kb/test/a.test.ts")], BRANCH)
+d = decide([f("docs/a.md"), f("web/src/app/page.tsx"), f("kb/test/a.test.ts")], BRANCH, "CDVolvik", OWNER)
 assert d["eligible"] is False and [b["file"] for b in d["blocked"]] == ["web/src/app/page.tsx"], d
-assert decide([f("docs/a.md"), f("kb/test/a.test.ts")], BRANCH) == {"eligible": True, "blocked": []}
+assert decide([f("docs/a.md"), f("kb/test/a.test.ts")], BRANCH, "CDVolvik", OWNER) == {"eligible": True, "blocked": []}
 # No files is never eligible.
-assert decide([], BRANCH)["eligible"] is False
+assert decide([], BRANCH, "CDVolvik", OWNER)["eligible"] is False
 
 # The command line takes one page or a list of pages (gh api --paginate --slurp).
 here = os.path.dirname(os.path.abspath(__file__))
@@ -100,7 +118,7 @@ for payload in ([f("docs/a.md")], [[f("docs/a.md")], [f("README.md")]], [[f("doc
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tmp:
         json.dump(payload, tmp)
     out = subprocess.run(
-        [sys.executable, os.path.join(here, "auto_merge_eligible.py"), tmp.name, BRANCH],
+        [sys.executable, os.path.join(here, "auto_merge_eligible.py"), tmp.name, BRANCH, "CDVolvik", "CDVolvik other"],
         capture_output=True, text=True, check=True,
     ).stdout
     os.unlink(tmp.name)
