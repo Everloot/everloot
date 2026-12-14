@@ -11,7 +11,7 @@ import { blizzardAuctions } from "./blizzard-auctions/index.js";
 import {
   backfillBluePosts, ingestBluePosts, loadFetchState, loadOverrides, loadStore, saveFetchState, saveStore, type BlueGame, type BlueRegion, type IngestResult,
 } from "./blue-posts.js";
-import { compileWriteups } from "./blue-writeups.js";
+import { compileWriteups, storedOrNewer } from "./blue-writeups.js";
 import { buildTimeline } from "./changes.js";
 import { checkBuilds, loadRegistry, recordBuilds, saveRegistry, versionsUrl } from "./builds.js";
 import { clientCoverage, formatCoverage } from "./client-coverage.js";
@@ -574,7 +574,7 @@ async function main(): Promise<number> {
       const dir = flags.get("dir") || WRITEUPS_DIR;
       const out = flags.get("out") || WRITEUPS_FILE;
       const files = existsSync(dir) ? readdirSync(dir).map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") })) : [];
-      const known = new Set(loadStore(join(CHANGES_DIR, "blue-posts.json")).posts.map((p) => p.id));
+      const known = storedOrNewer(loadStore(join(CHANGES_DIR, "blue-posts.json")).posts.map((p) => p.id));
       const writeups = compileWriteups(files, known);
       const note = (JSON.parse(readFileSync(out, "utf8")) as { note?: string }).note;
       writeFileSync(out, `${JSON.stringify({ note, writeups }, null, 2)}\n`);
