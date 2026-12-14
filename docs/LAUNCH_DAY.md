@@ -170,7 +170,8 @@ For code: `cd kb && npm test -- --maxWorkers=2 && npm run typecheck`; `cd web &&
 ## Verified release state (2026-10-31)
 
 - Build 70707 assets, names and expected coverage are live; the form quota scope is isolated from uploads.
-- The HTTP 5xx/429 monitor is enabled. The latest production smoke passed all 16 checks.
+- The HTTP 5xx/429 monitor is enabled. The latest production smoke passed all 16 checks. (What the 5xx alert counts
+  now: [OPERATIONS.md](OPERATIONS.md#the-http-5xx-alert).)
 - Addon 0.3.14 Alpha is released and uploaded to CurseForge; Desktop App 0.1.10 installers are published.
 - Build-watch test generation (#586) removed the manual build-pinned test edits. The 70707 update (#582)
   merged after retaining those generated-build tests.
