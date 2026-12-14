@@ -15,7 +15,7 @@ import { pinLink, WORLD_MAP } from "@/lib/world-map";
 import { publicZones, zoneByMapId, zoneHref } from "@/lib/zones";
 import { killZones } from "@/lib/farming";
 import { farmLootByNpc } from "@/lib/farm-loot";
-import { farmVendorPrices, loadFarmMarket, loadFarmItemTips } from "@/lib/farm-market";
+import { farmVendorPrices, loadFarmMarket } from "@/lib/farm-market";
 import { farmValue } from "@/lib/farm-value";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Badge, DataTable, SectionHeading, Tabs, type SortDirection } from "@/components/ui";
@@ -161,7 +161,7 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   const farmLoot = unreachable ? undefined : farmLootByNpc(dropped, rollup.sources ?? []).get(npcId);
   const valuation = farmLoot ? await (async () => {
     const ids = farmLoot.items.map((drop) => drop.itemId);
-    const [market, itemTips] = await Promise.all([loadFarmMarket(search ?? {}, ids), loadFarmItemTips(ids, assets)]);
+    const [market, itemTips] = await Promise.all([loadFarmMarket(search ?? {}, ids), loadItemTips(assets, ids)]);
     return { ...market, value: farmValue(farmLoot, market.quotes, farmVendorPrices(itemTips), auctionCut(market.selected?.house ?? null)) };
   })() : null;
   const marketFilter: [string, string | undefined][] = typeof search?.market === "string" ? [["market", search.market]] : [

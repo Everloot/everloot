@@ -76,12 +76,11 @@ test("announced raid preparation leads tangential results but keeps an exact ins
 });
 
 test("tools use their current names and leave device-only lists and hidden tools out of search", async () => {
-  for (const [q, href] of [["Guild board", "/tools/guild-board"], ["Legacy perks", "/tools/legacy"]]) {
+  for (const [q, href] of [["Guild board", "/tools/guild-board"], ["Legacy perks", "/tools/legacy"], ["Forever Farming", "/tools/farming-routes"]]) {
     const results = (await search(q)).find((g) => g.type === "tool")!.results;
     expect(results).toContainEqual(expect.objectContaining({ label: q, href }));
   }
-  // Hidden until polished: Farming, Collections and Upload.
-  for (const q of ["Plans on this device", "Alts on this device", "Collections", "Forever Farming", "Upload Addon Data"]) {
+  for (const q of ["Plans on this device", "Alts on this device", "Collections", "Upload Addon Data"]) {
     expect((await search(q)).find((g) => g.type === "tool")).toBeUndefined();
   }
 });

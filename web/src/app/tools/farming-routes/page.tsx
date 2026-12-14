@@ -14,7 +14,7 @@ import FarmRankings from "./rankings";
 
 const META = {
   title: "WoW Forever Farming",
-  description: "Compare WoW: Forever mob farms by loot and auction value, and find observed gold and gathering areas.",
+  description: "Compare WoW: Forever mob farms using observed loot and auction prices. Find drops, map locations, and gathering areas for your level.",
   path: "/tools/farming-routes",
 };
 export const dynamic = "force-dynamic";

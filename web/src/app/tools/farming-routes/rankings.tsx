@@ -2,7 +2,8 @@ import { auctionCut } from "@kb/auction-fees";
 import Link from "@/components/Link";
 import { Badge, DataTable, SectionHeading, type Column } from "@/components/ui";
 import Coins from "@/components/ui/Coins";
-import { farmVendorPrices, loadFarmItemTips, loadFarmMarket } from "@/lib/farm-market";
+import { farmVendorPrices, loadFarmMarket } from "@/lib/farm-market";
+import { loadItemTips, loadSiteAssets, type ItemTip } from "@/lib/game-assets";
 import { farmValue, farmValuePerHour, MIN_FARM_WINDOWS } from "@/lib/farm-value";
 import { inLevels, type FarmMob, type Levels } from "@/lib/farming";
 import { zoneMapHref } from "@/lib/zones";
@@ -38,7 +39,10 @@ export default async function FarmRankings({ candidates, level, search }: { cand
   </section>;
 
   const ids = [...new Set(possible.flatMap((mob) => mob.loot.items.map((item) => item.itemId)))];
-  const [{ markets, selected, quotes }, tips] = await Promise.all([loadFarmMarket(search, ids), loadFarmItemTips(ids)]);
+  const [{ markets, selected, quotes }, tips] = await Promise.all([
+    loadFarmMarket(search, ids),
+    ids.length > 0 ? loadSiteAssets().then((assets) => loadItemTips(assets, ids)) : new Map<number, ItemTip>(),
+  ]);
   const vendors = farmVendorPrices(tips);
   const mobName = (mob: FarmMob) => mob.name ?? `NPC ${mob.npcId}`;
   const itemName = (id: number) => tips.get(id)?.name ?? `Item ${id}`;

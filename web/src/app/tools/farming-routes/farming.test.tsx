@@ -11,7 +11,10 @@ const farm = vi.hoisted(() => ({ loadStoredFarmAreas: vi.fn() }));
 vi.mock("@/lib/farm-areas-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/farm-areas-store")>()), loadStoredFarmAreas: farm.loadStoredFarmAreas }));
 const marketRead = vi.hoisted(() => ({ quotes: vi.fn(), tips: vi.fn() }));
 vi.mock("@/lib/farm-market", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/farm-market")>()), loadFarmMarket: marketRead.quotes, loadFarmItemTips: marketRead.tips,
+  ...(await importOriginal<typeof import("@/lib/farm-market")>()), loadFarmMarket: marketRead.quotes,
+}));
+vi.mock("@/lib/game-assets", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/game-assets")>()), loadSiteAssets: async () => null, loadItemTips: marketRead.tips,
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children, "aria-current": current }: { href: string; children: ReactNode; "aria-current"?: "page" }) => <a href={href} aria-current={current}>{children}</a>,

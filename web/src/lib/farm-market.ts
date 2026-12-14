@@ -2,7 +2,6 @@ import type { AuctionHouse } from "@everloot/protocol";
 import { marketHouses, marketPrices, parseHouse, type FullPriceRow } from "@kb/market";
 import { houseSlug, realmSlug } from "./auction-house";
 import type { FarmQuote } from "./farm-value";
-import { loadItemTips, loadSiteAssets, type ItemTip, type SiteAssets } from "./game-assets";
 import { realmLabel } from "./realms";
 import { uploadStore } from "./upload-store";
 
@@ -32,11 +31,6 @@ export async function loadFarmMarket(search: Query, ids: readonly number[], now 
   return { markets, selected, quotes };
 }
 
-export function farmVendorPrices(tips: ReadonlyMap<number, ItemTip>): Map<number, number> {
+export function farmVendorPrices(tips: ReadonlyMap<number, { vendorSellCopper?: number }>): Map<number, number> {
   return new Map([...tips].flatMap(([id, tip]) => tip.vendorSellCopper === undefined ? [] : [[id, tip.vendorSellCopper] as const]));
-}
-
-export async function loadFarmItemTips(ids: readonly number[], assets?: SiteAssets | null) {
-  if (ids.length === 0) return new Map<number, ItemTip>();
-  return loadItemTips(assets === undefined ? await loadSiteAssets() : assets, ids);
 }
