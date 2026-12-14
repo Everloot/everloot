@@ -124,6 +124,37 @@ assert(f.title.point[1] == 'TOP' and f.title.point[2] == f.crest and f.title.poi
 assert(f.crest.point[3] - f.crest.width + f.title.point[5] - 18 > -48, 'the crown ends above the views')
 assert(f.subtitle.point[1] == 'TOPLEFT' and f.subtitle.point[2] == 20, 'the page name in the top-left corner')
 
+-- The window follows the game state, including a change made outside Everloot.
+local active, advanced, changes, refuses = false, false, 0, false
+local oldCVar = C_CVar
+C_CVar = { GetCVarBool = function(key) assert(key == 'advancedCombatLogging'); return advanced end }
+LoggingCombat = function(desired)
+  if desired ~= nil then changes = changes + 1; if not refuses then active = desired end end
+  return active
+end
+local log = f.combatLogButton
+assert(type(log) == 'table', 'the Everloot window has a combat log button')
+f.scripts.OnUpdate(f, 1)
+assert(log.text == 'Start combat log' and changes == 0, 'opening and refreshing never starts a log')
+log.scripts.OnClick(log)
+assert(changes == 0 and said('Enable Advanced Combat Logging'), 'explain why the game would write an unsupported log')
+advanced = true
+log.scripts.OnClick(log)
+assert(active and log.text == 'Stop combat log' and changes == 1)
+refuses = true
+log.scripts.OnClick(log)
+assert(active and log.text == 'Stop combat log' and said('did not stop'), 'a rejected toggle stays visibly on')
+refuses = false
+log.scripts.OnClick(log)
+assert(not active and log.text == 'Start combat log' and changes == 3)
+active = true
+f.scripts.OnUpdate(f, 1)
+assert(log.text == 'Stop combat log' and changes == 3, 'the native slash command state appears without a write')
+LoggingCombat = nil
+C_CVar = oldCVar
+f.scripts.OnUpdate(f, 1)
+assert(log.text == 'Combat log unavailable' and changes == 3)
+
 -- The corner grip, as on the game's chat windows: dragging right by a quarter of the window's width makes it a quarter
 -- bigger with the top-left corner held; the size is kept, held to the limits and to the screen, and a right-click
 -- puts it back. The next open uses the kept size.
@@ -407,6 +438,15 @@ assert(rawget(embedded, 'crest') and embedded.title.color[2] > 0.9,
 assert(embedded.scroll.textures and embedded.boxes[1].label.font,
   'embedded Settings keeps the branded surface and fonts')
 assert(#embedded.boxes == #Everloot.Options.ROWS, 'every settings row is available inside the window')
+assert(type(rawget(embedded, 'search')) == 'table' and type(rawget(embedded, 'categories')) == 'table', 'Settings has search and category navigation')
+embedded.categories.tooltips.scripts.OnClick(embedded.categories.tooltips)
+for _, box in ipairs(embedded.boxes) do assert(box.shown == (box.row.group == 'tooltips'), 'the selected category shows only its settings') end
+embedded.search:SetText('Player pages')
+embedded.search.scripts.OnTextChanged(embedded.search)
+for _, box in ipairs(embedded.boxes) do
+  if box.row.key == 'players' then assert(box.shown, 'search finds a setting in another category') end
+  if box.row.key == 'tooltip' then assert(not box.shown, 'search hides unrelated settings') end
+end
 local seen = {}
 for _, box in ipairs(embedded.boxes) do seen[box.row.key] = true end
 for _, row in ipairs(Everloot.Options.ROWS) do assert(seen[row.key], row.key .. ' is reachable') end

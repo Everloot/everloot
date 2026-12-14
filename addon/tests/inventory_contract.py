@@ -108,6 +108,11 @@ slots[0]=1; contents[0]={{itemID=2589,stackCount=2147483648}}; event('BAG_UPDATE
 assert(row.bags.observedAt==1200, 'item count cap preserves previous data')
 MAIL_COUNT=101; MAIL_TOTAL=101; event('MAIL_INBOX_UPDATE')
 assert(row.mail.observedAt==1200, 'mail cap preserves previous data')
+GetServerTime=function() return 1275 end
+contents[0]={{itemID=2589,stackCount=1}}; event('BAG_UPDATE_DELAYED')
+assert(row.bags.observedAt==1275 and row.bags.serverClock==true, 'cloud-eligible stock uses game server time')
+assert(not row.mail.serverClock, 'local mail has no cloud clock marker')
+GetServerTime=nil
 -- New identity resets accessibility even without an explicit close event.
 GUID='Player-2-BBBB'; contents[0]={{itemID=2592,stackCount=1}}; event('PLAYER_ENTERING_WORLD')
 local second=Everloot.CharacterKey()

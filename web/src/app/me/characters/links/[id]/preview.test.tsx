@@ -16,6 +16,9 @@ vi.mock("@/lib/character-facts-names", () => ({ loadFactNames: factNames.load })
 const armory = vi.hoisted(() => ({ character: vi.fn() }));
 vi.mock("@/lib/armory-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/armory-store")>()), armoryStore: () => ({ character: armory.character }) }));
 vi.mock("@/lib/game-assets", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/game-assets")>()), loadSiteAssets: async () => null, loadItemTips: async () => new Map() }));
+vi.mock("@/components/character/OwnerInventory", () => ({ OwnerInventory: () => <section aria-label="Private bags and bank" /> }));
+vi.mock("@/components/character/InventoryConsent", () => ({ InventoryConsent: ({ granted }: { granted: boolean }) =>
+  <button>{granted ? "Stop sync and delete website inventory" : "Enable private bag and bank sync"}</button> }));
 
 import { armoryCharacter } from "@/lib/armory.fixture";
 import Page, { dynamic, metadata } from "./page";
@@ -41,11 +44,34 @@ const OWN = [
   { category: "raids", consented: true, captured_at: "2026-10-31T09:00:00+00:00", data: { lockouts: [{ instance: "Molten Core", difficulty: "40 Player", killed: 6, total: 10, resetAt: "2026-11-03T15:00:00.000Z" }] } },
   { category: "achievements", consented: false, captured_at: null, data: null },
 ];
-const answer = (link: unknown[], own: unknown[] = OWN, armoryLinks: unknown[] = []) => auth.authQuery.mockImplementation(async (path: string) => {
+const answer = (link: unknown[], own: unknown[] = OWN, armoryLinks: unknown[] = [], history: unknown = null) => auth.authQuery.mockImplementation(async (path: string) => {
   if (path.startsWith("character_links?")) return link;
   if (path === "rpc/own_character_facts") return own;
-  if (path === "rpc/armory_own_links") return armoryLinks;
+  if (path === "rpc/armory_own_character") return armoryLinks;
+  if (path === "rpc/own_character_combat_history") return history;
   throw new Error(`unexpected ${path}`);
+});
+
+test("shows a linked owner's private history and controls, and hides entries when the link is frozen", async () => {
+  vi.stubEnv("EVERLOOT_COMBAT_HISTORY", "1");
+  const history = { enabled: true, revision: 1, acceptAfter: null,
+    entries: [
+      { sourceId: "a".repeat(64), kind: "world-pvp-kill", observedAt: "2026-10-31T09:00:00Z", killingBlows: 1 },
+      { sourceId: "b".repeat(64), kind: "boss", observedAt: "2026-10-31T08:00:00Z", encounterId: 14, outcome: "success", elapsedMs: 95_000 },
+    ] };
+  answer([LINK], OWN, [], history);
+  const html = await render();
+  expect(html).toMatch(/href="#combat-history"[^>]*>Combat Log<\/a>/);
+  expect(html).toContain("1m 35s");
+  expect(html).toContain("World PvP killing blow");
+  expect(html).toContain("Pause sync");
+  expect(html).toContain("Delete website history");
+  auth.authQuery.mockClear();
+  answer([{ ...LINK, status: "frozen" }], OWN, [], history);
+  const frozen = await render();
+  expect(frozen).not.toContain("World PvP killing blow");
+  expect(frozen).toContain("Delete website history");
+  expect(auth.authQuery.mock.calls.some(([path]) => path === "rpc/own_character_combat_history")).toBe(false);
 });
 
 beforeEach(() => {
@@ -90,8 +116,13 @@ test("the owner sees every synced section, switched on or not, each kept categor
   const html = await render();
   expect(html).toContain("Thrallina");
   expect(html).toContain("Only you see this preview");
+  expect(html).toContain('href="#details"');
+  expect(html).toContain('href="#progression"');
+  expect(html).toContain("Private bags and bank");
   expect(html).toContain('data-section="raids"');
   expect(html).toContain("Molten Core");
+  expect(html).toContain("6/10 encounters defeated");
+  expect(html).toContain("2026-11-03 15:00 UTC");
   // Nothing synced yet: said so, never a zero.
   expect(html).toContain("Nothing synced for this yet.");
   // The settings list: sync, public and capture per kept category. Retired categories, stored until the migration, never show.
@@ -106,6 +137,26 @@ test("the owner sees every synced section, switched on or not, each kept categor
   expect(html).toContain('href="/characters/forever/forever-pioneer/thrallina"');
   expect(html).not.toMatch(/verified|owner|proven|✓/i);
   for (const secret of [USER.id, "a".repeat(64), "b".repeat(64), "Thrall#1"]) expect(html).not.toContain(secret);
+});
+
+test("shows individual saved encounters and a measured empty capture in the linked profile", async () => {
+  const onyxia = { instance: "Onyxia's Lair", difficulty: "40 Player", killed: 0, total: 1, resetAt: "2026-11-03T15:00:00.000Z", bosses: [{ name: "Onyxia", killed: false }] };
+  const capture = (lockouts: unknown[]) => OWN.map((row) => row.category === "raids" ? { ...row, data: { lockouts } } : row);
+  answer([LINK], capture([onyxia]));
+  expect(await render()).toContain("Onyxia · Remaining");
+  answer([LINK], capture([]));
+  expect(await render()).toContain("No active saved instances.");
+});
+
+test("shows each private equipment slot and keeps measured zero durability", async () => {
+  const slots = Array.from({ length: 20 }, (_, slot) => slot === 1 ? { slot, itemId: 1234, current: 0, maximum: 35 } : { slot });
+  const capture = { category: "equipment_condition", consented: true, captured_at: "2026-10-31T09:00:00Z", data: { slots } };
+  answer([LINK], [...OWN, capture]);
+  const html = await render();
+  expect(html).toContain("0/35 durability");
+  expect(html).toContain("Ammo");
+  expect(html).toContain("Tabard");
+  expect(html).toContain('data-category="equipment_condition" data-sync="on" data-public="off"');
 });
 
 test("the owner sees the Gold section from the addon whether show_gold is on or off", async () => {
@@ -137,11 +188,16 @@ test("with no gold synced the owner's preview says so, never a zero", async () =
 });
 
 test("a frozen link shows no synced section and says why", async () => {
+  vi.stubEnv("EVERLOOT_CHARACTER_INVENTORY", "1");
   answer([{ ...LINK, status: "frozen" }], OWN.map((r) => ({ ...r, captured_at: null, data: null })));
   const html = await render();
   expect(html).toContain("frozen");
+  expect(html).not.toContain('href="#details"');
+  expect(html).not.toContain("Private bags and bank");
+  expect(html).toContain("Stop sync and delete website inventory");
   expect(html).not.toContain('data-section="raids"');
   expect(html).not.toContain("Molten Core");
+  expect(auth.authQuery.mock.calls.some(([path]) => path === "rpc/own_character_facts")).toBe(false);
 });
 
 test("with the armory on, a connected character shows every part of Blizzard's data, labelled and credited", async () => {
@@ -150,11 +206,12 @@ test("with the armory on, a connected character shows every part of Blizzard's d
   armory.character.mockResolvedValue(armoryCharacter({
     fetchedAt: at,
     details: { revision: 1, statistics: { asOf: at, rows: [{ label: "Intellect", value: 69, percent: false }] }, quests: { asOf: at, completed: [1, 2, 3] },
+      activeQuests: { asOf: at, rows: [{ id: 17, name: "A Quest in Progress", status: "in_progress" }] }, mounts: { asOf: at, rows: [] },
       professions: { asOf: at, rows: [{ name: "Leatherworking", rank: 201, max: 225 }, { name: "Mining", rank: 150, max: 225 }] } },
   }));
-  answer([LINK], OWN, [{ link_id: "another-link", region: "us", slug: "someone-else" }, { link_id: LINK_ID, region: "eu", slug: "thrallina-vale" }]);
+  answer([LINK], OWN, [{ region: "eu", slug: "thrallina-vale", character_id: 9001, owner_progress: true }]);
   const html = await render();
-  expect(armory.character).toHaveBeenCalledWith("eu", "thrallina-vale");
+  expect(armory.character).toHaveBeenCalledWith("eu", "thrallina-vale", { includeOwnerProgress: true });
   expect(html).toContain('data-part="armory"');
   expect(html).toContain("From Blizzard&#x27;s API, 2026-10-31");
   expect(html).toContain("Data from Blizzard Entertainment");
@@ -163,9 +220,16 @@ test("with the armory on, a connected character shows every part of Blizzard's d
   // Switched off publicly, still in the owner's preview.
   expect(html).toContain("Intellect");
   expect(html).toContain("Giantstalker");
-  expect(html).toContain("completed quests");
+  const progression = html.slice(html.indexOf('id="progression"'));
+  expect(progression).toContain('aria-label="Progression read times from Blizzard"');
+  expect(progression).toContain("Achievements unavailable");
+  expect(progression).toContain("completed quests");
+  expect(progression).toContain("Onyxia");
+  expect(progression).toContain("A Quest in Progress");
+  expect(progression).toContain("Collected mounts (0)");
+  expect(progression).toContain("None reported in this capture.");
 
-  answer([LINK], OWN, [{ link_id: "another-link", region: "us", slug: "someone-else" }]);
+  answer([LINK], OWN);
   armory.character.mockClear();
   expect(await render()).not.toContain('data-part="armory"');
   expect(armory.character).not.toHaveBeenCalled();

@@ -15,6 +15,7 @@ import {
   NPC_REACTION_KEYS, NPC_SORT_KEYS, OBJECT_SORT_KEYS, QUEST_CHAIN_SORT_KEYS, QUEST_SIDE_KEYS, QUEST_SORT_KEYS,
   SPELL_SORT_KEYS, TITLE_SORT_KEYS, VENDOR_SORT_KEYS, ZONE_SORT_KEYS,
 } from "./database-filters";
+import { itemRangeFate } from "./item-level-brackets";
 
 export {
   ACHIEVEMENT_SORT_KEYS, BOSS_SORT_KEYS, COLLECTIBLE_BASE_SORT_KEYS, COVERAGE_SORT_KEYS, CURRENCY_SORT_KEYS,
@@ -196,9 +197,15 @@ function itemList(params: URLSearchParams): Pairs | "invalid" {
   const bind = one(params, "bind");
   if (bind !== undefined && ITEM_BINDING_SLUGS.includes(bind)) pairs.push(["bind", bind]);
 
+  // Only the brackets the menus link get a key (#1923); any other well-formed range is moved or refused by
+  // itemListMove before a lookup, so it is never stored.
+  const context = parseClassContext(params);
+  const contextLevel = context.ok ? context.context?.level : undefined;
   for (const key of ["ilvl", "req"] as const) {
     const range = optionalRange(one(params, key));
-    if (range) pairs.push(rangePair(key, range));
+    if (!range) continue;
+    if (itemRangeFate(key, range, contextLevel) !== "keep") return "invalid";
+    pairs.push(rangePair(key, range));
   }
 
   const dev = one(params, "dev");
@@ -219,9 +226,36 @@ function itemList(params: URLSearchParams): Pairs | "invalid" {
   if (per !== undefined) pairs.push(["per", String(per)]);
 
   // The class context is read whole or ignored whole (parseClassContext): an unreadable one narrows nothing.
-  const read = parseClassContext(params);
-  if (read.ok && read.context) for (const pair of classContextParams(read.context)) pairs.push(pair);
+  if (context.ok && context.context) for (const pair of classContextParams(context.context)) pairs.push(pair);
   return pairs;
+}
+
+/**
+ * Where an item list URL with a level range no menu links goes (#1923): the same list with each such range replaced by
+ * the bracket holding its lower end, as a path and canonical query; "none" when a range has no bracket (a 404); null
+ * when there is nothing to move (not an item list, no off-bracket range, or a query the page itself answers 404).
+ * Decided from the URL alone, so the Worker answers it before any lookup or game-data read.
+ */
+export function itemListMove(pathname: string, params: URLSearchParams): string | "none" | null {
+  if (!ITEM_LIST_PATH.test(pathname)) return null;
+  const context = parseClassContext(params);
+  const contextLevel = context.ok ? context.context?.level : undefined;
+  const snapped = new URLSearchParams(params);
+  let moved = false;
+  for (const key of ["ilvl", "req"] as const) {
+    const range = optionalRange(one(params, key));
+    if (!range) continue;
+    const fate = itemRangeFate(key, range, contextLevel);
+    if (fate === "keep") continue;
+    if (fate === "none") return "none";
+    snapped.set(key, rangePair(key, fate)[1]);
+    moved = true;
+  }
+  if (!moved) return null;
+  const pairs = itemList(snapped);
+  if (pairs === "invalid") return null;
+  const query = new URLSearchParams(pairs).toString();
+  return query ? `${pathname}?${query}` : pathname;
 }
 
 /** The loot table's `drops` pager: `all` or a page above 1; every other spelling shows page 1 (lootPage). */

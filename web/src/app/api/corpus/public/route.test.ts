@@ -60,6 +60,14 @@ test("with a key every record carries its install's pseudonym, the real id never
   expect(byEvent["e:5"]).not.toBe(byEvent["e:1"]);
 });
 
+test("a stored loot record with its game build and region comes back with both", async () => {
+  const loot = { ...base, eventId: "e:7", kind: "loot", sourceEvidence: "loot-api", sourceNpcId: 6, items: [{ itemId: 2589, count: 1 }], clientBuild: "1.60.1.70450", region: "EU" };
+  store.loadCorpus.mockResolvedValue({ uploads: 1, records: [gold, loot] });
+  const body = await (await GET(req("?kinds=loot"))).json();
+  expect(body.records).toEqual([published(loot)]);
+  expect(body.records[0]).toMatchObject({ clientBuild: "1.60.1.70450", region: "EU" });
+});
+
 test("kinds narrows the body to the record kinds a tool reads", async () => {
   const body = await (await GET(req("?kinds=auction_scan"))).json();
   expect(body).toMatchObject({ ok: true, uploads: 1, kinds: ["auction_scan"] });

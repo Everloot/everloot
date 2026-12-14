@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { AppState, ChatInfo, FileSummary, JobStatus, MarketInfo } from "../src/shared/types";
 import { summarizeCharacters } from "../src/main/characters";
-import { addon, ask, assistantSetup, changes, characters, chat, log, market, overview, restartDialog, settings, updatePopover, upload, welcome, wipeDialog, type View } from "../src/renderer/pages";
+import { addon, ask, assistantSetup, changes, characters, chat, drawerDetails, drawerProgression, log, market, overview, restartDialog, settings, updatePopover, upload, welcome, wipeDialog, type View } from "../src/renderer/pages";
 import { PROVIDER_PRESETS, type ModelChoice } from "../src/shared/providers";
 import { CHARACTERS, PROGRESS } from "./save-fixtures";
 
@@ -144,6 +144,16 @@ describe("welcome", () => {
     expect(statusLines(html)).toEqual(["Installed the Everloot addon 0.3.14. If the game is open, restart it."]);
     expect(html).toMatchSnapshot();
   });
+
+  test("the local answer identifies its mode, keeps the chosen character, and links to the next quest", () => {
+    const characters = summarizeCharacters(`EverlootDB = { version = "0.3.43", installId = "test", records = {},
+      roster = { ["0a1b2c3d"] = { name = "Jaina", realm = "Forever" } } }`);
+    const reply = { ...MESSAGES[1], localOnly: true, model: null, sources: ["https://everloot.app/database/quests/4182"] };
+    const html = chat(view({ chatCharacter: "key:0a1b2c3d", data: { characters, chat: chatInfo({ messages: [reply] }) } }));
+    expect(html).toContain('<option value="key:0a1b2c3d" selected>Jaina · Forever</option>');
+    expect(html).toContain("Answered on this computer");
+    expect(html).toContain('data-open="https://everloot.app/database/quests/4182"');
+  });
 });
 
 describe("overview", () => {
@@ -174,6 +184,29 @@ describe("overview", () => {
     expect(html).toContain('data-page="log">Open the log</button>');
     expect(html).toContain('<b>Upload:</b>');
     expect(html).toContain(">ask why</button>");
+  });
+
+  test("keeps each last successful run visible and links to private sync details", () => {
+    const successAt = "2026-10-20T11:00:00Z";
+    const failedAt = "2026-10-20T11:15:00Z";
+    const s = withEngine({
+      jobs: {
+        upload: { state: "error", message: "upload offline", at: failedAt, lastSuccessAt: successAt },
+        prices: { state: "error", message: "price feed offline", at: failedAt, lastSuccessAt: successAt },
+        ask: idle,
+      },
+    }, appState({
+      account: { signedIn: true, hint: null },
+      links: [{ file: FILE, linked: ["Thrallina"], frozen: [], linkedAt: null, linkError: null, syncedAt: successAt, synced: ["Thrallina"], categories: ["raids"], syncError: "character sync offline" }],
+    }));
+    const html = overview(s, view({ state: s, data: { market: MARKET } }));
+    expect(html).toContain(`Last successful upload ${successAt}`);
+    expect(html).toContain(`Last successful refresh ${successAt}`);
+    expect(html).toContain(`Last character sync ${successAt}`);
+    expect(html).toContain("character sync offline");
+    expect(html).toContain('data-page="characters"');
+    expect(disabled(html, 'data-run="upload"')).toBe(false);
+    expect(disabled(html, 'data-run="prices"')).toBe(false);
   });
 
   test("Upload now is the primary control, off while paused", () => {
@@ -224,6 +257,21 @@ describe("chat", () => {
     expect(html).toMatchSnapshot();
   });
 
+  test("a market answer opens its auction page and keeps other source labels as text", () => {
+    const source = "https://everloot.app/tools/auctions?realm=Forever&item=2589";
+    const message = { ...MESSAGES[1], sources: [source, "Everloot uploads (CC BY-SA 4.0)", "https://example.org/tools/auctions"] };
+    const html = chat(view({ data: { chat: chatInfo({ messages: [message] }) } }));
+    expect(html).toContain('data-open="https://everloot.app/tools/auctions?realm=Forever&amp;item=2589">Auction House</button>');
+    expect(html).toContain("Everloot uploads (CC BY-SA 4.0)");
+    expect(html).not.toContain('data-open="https://example.org/tools/auctions"');
+  });
+
+  test("a database answer opens the Everloot record from its source", () => {
+    const message = { ...MESSAGES[1], sources: ["https://everloot.app/database/items/18563"] };
+    const html = chat(view({ data: { chat: chatInfo({ messages: [message] }) } }));
+    expect(html).toContain('data-open="https://everloot.app/database/items/18563">Everloot page</button>');
+  });
+
   // A saved provider: the model menu keeps the saved pick selected and lists the models fetched from the provider.
   const KIND = PROVIDER_PRESETS[0].kind;
   const LIVE = { [KIND]: [{ id: "m-first", label: "First model" } as ModelChoice, { id: "m-live", label: "Live model" } as ModelChoice] };
@@ -253,6 +301,73 @@ describe("chat", () => {
 });
 
 describe("characters", () => {
+  test("the equipment drawer shows an observed empty slot, zero durability, and unread durability separately", () => {
+    const slots = Array.from({ length: 20 }, (_, slot) => {
+      const data = slot === 1 ? ", itemId = 2265, current = 0, maximum = 20" : slot === 2 ? ", itemId = 3277" : "";
+      return `{ slot = ${slot}${data} }`;
+    }).join(", ");
+    const [row] = summarizeCharacters(`EverlootDB = { version = "0.3.40", installId = "inst-test", records = {},
+      roster = { ["0a1b2c3d"] = { name = "Jaina", realm = "Forever Pioneer", itemLevel = 24.5,
+        equipmentCondition = { observedAt = 1787310000, slots = { ${slots} } } } } }`).characters;
+    const html = drawerDetails(row);
+    expect(html).toContain("24.5");
+    expect(html).toContain("Equipment condition");
+    expect(html).toContain(`datetime="${new Date(1787310000 * 1000).toISOString()}"`);
+    expect(html).toContain('<th scope="row">Ammo</th><td>Empty</td><td>—</td>');
+    expect(html).toContain('<th scope="row">Head</th><td>Item 2265</td><td>0 / 20</td>');
+    expect(html).toContain('<th scope="row">Neck</th><td>Item 3277</td><td>Unavailable</td>');
+  });
+
+  test("the character drawer labels empty inventory separately from an unopened bank and unavailable progress", () => {
+    const row = summarizeCharacters(`EverlootDB = { version = "0.3.40", installId = "inst-test", inventoryCapture = true,
+      roster = { ["0a1b2c3d"] = { name = "Jaina", realm = "Forever Pioneer" } },
+      inventory = { ["0a1b2c3d"] = { bags = { complete = true, observedAt = 1787310000, items = {} } } },
+      records = {} }`).characters[0];
+    expect(drawerDetails(row)).toContain("0 distinct items");
+    expect(drawerDetails(row)).toContain("Bank has not been recorded");
+    expect(drawerProgression(row)).toContain("No progression recorded for this character");
+    const titleOnly = drawerProgression({ ...row, progression: { titles: 0, missingTitles: 3, lockouts: [] } });
+    expect(titleOnly).toContain("0 titles recorded");
+    expect(titleOnly).toContain("Lockouts unavailable");
+  });
+
+  test("lockouts distinguish a dated empty capture, an incomplete group, and legacy reports", () => {
+    const capturedAt = "2026-11-09T12:00:00Z";
+    const lockout = `{ characterKey = "0a1b2c3d", class = "MAGE", level = 60, capturedAt = "2026-11-08T12:00:00Z",
+      instance = "Molten Core", bossesKilledCount = 1, bossesTotal = 10, resetAt = "2026-11-11T12:00:00Z" }`;
+    const render = (count?: number, lockoutAt = "2026-11-08T12:00:00Z") => {
+      const marker = count === undefined ? "" : `lockout_snapshot_owned = { { characterKey = "0a1b2c3d", class = "MAGE",
+        level = 60, capturedAt = "${capturedAt}", lockoutCount = ${count} } },`;
+      const [row] = summarizeCharacters(`EverlootDB = { version = "0.3.40", installId = "inst-test",
+        roster = { ["0a1b2c3d"] = { name = "Jaina", realm = "Forever Pioneer" } },
+        records = { ${marker} lockout_owned = { ${lockout.replace("2026-11-08T12:00:00Z", lockoutAt)} } } }`, Date.parse(capturedAt)).characters;
+      return drawerProgression(row);
+    };
+    expect(render()).toContain("Molten Core");
+    expect(render()).not.toContain("Capture confirmed");
+    expect(render(0)).toContain("No active lockouts");
+    expect(render(0)).toContain('datetime="2026-11-09T12:00:00.000Z"');
+    expect(render(0)).not.toContain("Molten Core");
+    expect(render(2, capturedAt)).toContain("Lockouts unavailable");
+    expect(render(2, capturedAt)).not.toContain("Molten Core");
+    expect(render(1, capturedAt)).toContain("Capture confirmed");
+    expect(render(1, capturedAt)).toContain("Molten Core");
+  });
+
+  test("two validated lockouts retain their instance identities even if their labels match", () => {
+    const capturedAt = "2026-11-09T12:00:00Z";
+    const owner = `characterKey = "0a1b2c3d", class = "MAGE", level = 60, capturedAt = "${capturedAt}"`;
+    const record = (id: number, killed: number) => `{ ${owner}, instanceId = ${id}, instance = "Example raid",
+      difficulty = "Normal", bossesKilledCount = ${killed}, bossesTotal = 10, resetAt = "2026-11-11T12:00:00Z" }`;
+    const [row] = summarizeCharacters(`EverlootDB = { version = "0.3.40", installId = "inst-test",
+      roster = { ["0a1b2c3d"] = { name = "Jaina", realm = "Forever Pioneer" } },
+      records = { lockout_snapshot_owned = { { ${owner}, lockoutCount = 2 } }, lockout_owned = { ${record(1, 1)}, ${record(2, 2)} } } }`, Date.parse(capturedAt)).characters;
+    const html = drawerProgression(row);
+    expect(html.match(/Example raid/g)).toHaveLength(2);
+    expect(html).toContain("1/10");
+    expect(html).toContain("2/10");
+  });
+
   test("loading", () => {
     const s = appState();
     const html = characters(view({ state: s }));

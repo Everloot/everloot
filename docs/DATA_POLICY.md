@@ -187,6 +187,12 @@ installs report the same one; an object's spawn point needs three installs withi
 0 to 100 map scale), and a place seen by one or two installs is only counted, never drawn. An object's
 name is shown only when three installs report the same one; otherwise it is "Object" and its id.
 
+**Game build and region on loot.** Addons from this change on stamp the game build and the region (US or EU
+only) on each loot event (`clientBuild`, `region` on `loot`), so a drop can be tied to the build it was seen on.
+They go wherever the loot row goes (the public corpus included). Older loot has no per-event build, only its
+capture date: the build an upload reports for the whole file is never copied onto its loot rows. No realm,
+ruleset or other install detail is recorded with them.
+
 **2026-11-19 owner decision: drop tiers.** Drop rates and measured zeros appear from one distinct
 install's reports, labelled *reported by 1 player*, *verified by 2 players* or *confirmed by N players*
 at three or more distinct installs. Three remains the bar for confirmed. A drop source's name appears
@@ -240,15 +246,48 @@ complete market snapshot or listing distribution. The fallback records no seller
 The addon's gold-per-hour sessions (`/everloot gph`) are personal: they stay in your SavedVariables
 file, outside the records an upload reads, and are never sent to the site.
 
-`EverlootDB.inventory` is also local-only: explicit consent, off by default, stores item counts and observation
-times for bags, opened bank and opened mail under an opaque character key. It never enters upload records or
-private sync. Turning capture off deletes all inventory; forgetting a character deletes its stock. Partial or
-unreadable observations retain the prior dated snapshot, while a complete empty observation replaces it.
+World PvP history starts on and respects an existing setting. `EverlootDB.worldPvP` keeps up to 200 directly
+credited open-world killing blows per character, keyed by the recording character's GUID. Opponent names stay
+in the local journal. Desktop sends only the linked character's own killing blow, time and retry identifier to
+private history when the service is available. Turning off World PvP history deletes the journal from the active save.
+
+Desktop Reports reads a combat log only after the player selects a file and provides their character GUID.
+It shows recorded players' display names and ability totals in boss encounters and explicitly marked arenas,
+and direct damage exchanges with recorded opponents. The group report stays in memory outside upload, account
+sync, Chat and diagnostics. The private history sender projects only the selected linked character's numeric
+boss and arena summaries. Raw lines, GUIDs, positions, player names from the log and the file path stay local.
+
+When website combat history is available, it starts on for live linked characters. The owner can pause further
+sync or delete the saved history on the private character page. Resuming starts after a new cutoff. A delete
+advances the cutoff so older addon saves and reimported logs cannot restore the deleted rows. Unlinking or
+account deletion removes the history. A key with `read:characters` can read it. It stays outside public pages and rankings.
+
+Characters offers an explicit simulation-profile copy action for the active character. It reads the current
+client build, server time, class, race, level, equipped items and active talents. It writes no SavedVariables,
+and the addon clears the copy box on exit from the view. The export contains neither character names nor GUIDs.
+
+`EverlootDB.inventory` stores item counts and observation times for bags, opened bank and opened mail under
+an opaque character key. Capture requires explicit consent and starts off. Turning capture off deletes local
+inventory, and forgetting a character deletes its local stock. Partial or unreadable observations retain the
+prior dated snapshot, while a complete empty observation replaces it. Inventory stays outside public uploads.
+Mail, macro text and precise character location stay on the computer.
+
+When private inventory sync is enabled on the site, a signed-in owner can separately opt a linked character in
+to bag and bank sync. Desktop checks that grant before sending a freshly captured location. The site keeps
+only the latest complete list of item IDs and quantities and its capture time per location. The owner and a
+plugin given a separate `read:characters` key can read it. Public profiles, cards, rankings and exports do not
+read it. The owner's site switch revokes the grant and deletes both synced locations. Unlinking or deleting the
+owning account also deletes the synced data. A local capture setting and a website sync grant are independent.
+New private stock and equipment uploads use the game's server clock. A capture made with only the computer clock
+remains available locally. Owners can withdraw these grants while a link is frozen.
 
 The addon's window keeps two more tables that are local in the same way. `EverlootDB.ledger` holds your money events,
 your auction sales and each character's closing gold per day, and
-`EverlootDB.roster` holds one row per character you log in with. Neither is a record, neither is read by an
-upload, and neither is sent to the site. A money event keeps `at` (its time), `key` (the opaque character key),
+`EverlootDB.roster` holds one row per character you log in with. Neither is read by a public upload. The private
+character sync sender can project slot condition from a roster row for your linked character. That projection carries
+the time, slot IDs, equipped item IDs and measured current and maximum durability. The owner can turn its separate
+retention switch on. The site checks the character's link proof, keeps the newest capture after the grant, limits reads
+to the owner and authorized `read:characters` tools, and deletes the capture when the switch is turned off. A money event keeps `at` (its time), `key` (the opaque character key),
 `category`, `copper` and, when there is one, `itemName` and `count`, plus `ownAlt` when the gold went to or came from
 one of the player's own characters. An auction sale is read from the mailbox invoice and keeps `itemName`, `count`,
 `unit`, `total` (after the cut), `deposit` and `cut` when the letter carries them, and `status` (`pending` from the
@@ -743,6 +782,9 @@ master, mount, achievement or talent the 2023 wiki and player data do not cover.
   text are in no answer, as for the race traits above.
 - Only for a question that names the thing: one fact per name asked, at most the answer's limit. The bulk
   download and the rest of the API carry none of it.
+  A faction flight-path query can name a released zone. Its single answer uses the map's faction flags and
+  links to the usable flight point. When the map records none for that faction inside the zone, the answer can
+  name the closest usable point on the same continent by straight-line distance to the zone center.
 - Every fact is labelled *found in game files, unconfirmed* and stamped with the build, with the game-data
   credit (WoWDBDefs included) beside it.
 - Held-back zones stay out altogether, and so does anything in them (a flight master there is not named), as
@@ -844,6 +886,15 @@ says. An item page shows "Added in build" and its changes only when it may show 
 item name rule), only from live builds and sections not marked as spoilers, and never "Added in" for an item already
 present in the first build compared, since the files do not say when it arrived. When the item tables skip a different
 number of encrypted blocks than the build before, nothing is listed for that build: an old item could read as new.
+
+*Spells in the build changes.* *Proposed 2026-12-09 in the pull request that adds them (the maintainer review).*
+The same for spells: per build, the ids of the spells added to or removed from the `SpellName` and `Spell` tables and,
+for each changed spell, the names of the parts that changed (name or rank, tooltip text, cast time, duration, cooldown,
+cost, range, level, effect values, reagents, icon, other spell data). Its comparison baseline,
+`web/src/data/game-data/spell-digests.json`, holds a 4-hex-digit hash per part of each spell, never a value, name or
+text. The /changes build card and a spell's page name a changed spell only by the spell page's own name rule, and
+only from live builds and sections not marked as spoilers; when the spell tables skip a different number of encrypted
+blocks than the build before, nothing is listed for that build.
 
 **Blizzard's own posts.** The "what changed" page at `/changes` lists posts by Blizzard staff on
 the WoW forum and by the official World of Warcraft account on Bluesky, and the game builds
@@ -1188,6 +1239,10 @@ player pages and guild pages hold about the character (see "What players see in 
   players' addons saw of the character, then the guild it was seen in, each under its own source line and date.
   Neither adds data to the other, and the share cards draw only on the player's part.
 
+## Local profession cooldown reports on iPhone
+
+An Everloot Desktop export contains the character names and realms found in the local saves, file save time, and the recorded cooldown timers and read dates. It leaves out character keys, install IDs, and the rest of the save file. The player chooses where to save the report and can import it into Everloot for iPhone using Files. Everloot keeps the imported report on the phone, with a control to remove it. The export and import have no server step.
+
 ## Private sync and owner-published sections
 
 In effect from 6 November 2026, accepted by the maintainer that day (`EVERLOOT_PRIVATE_SYNC`, migration
@@ -1436,3 +1491,17 @@ answered:
 - The local answer store keeps the question as it was looked up ("here" as its zone), for follow-ups, and never the
   class or level. Nothing on the site keeps any of them; the question ledger counts tools, as above.
 - Any wider use (collecting them, counting them by class or zone) is not built and needs its own line here first.
+
+An explicit Onyxia access question also checks the current character's Drakefire Amulet, faction and relevant
+attunement step using the same reads as the in-game Attunements view. The dated observation stays in that question's
+local queue. No bag list or full quest log is saved for Ask. The bridge writes the personal result only to the local
+answer store and answer addon. It never sends the observation or the answer to the site or a model, including as
+context for later questions.
+
+With Your characters enabled, the addon also saves the character's Onyxia check and current quest log at logout
+or reload. This local roster snapshot holds active quest IDs and titles, readiness to turn in, and readable objective
+counts. It does not include completed quest history or quest dialogue. Desktop Chat uses the character selected in
+the composer. Its local readiness, quest, gear and crafting questions and replies stay out of model requests and
+public uploads. The crafting answer reads only the selected recipe and its ingredient counts from existing local
+inventory snapshots, which still require the Local inventory snapshots switch. Price estimates read the dated
+public price file already on the computer. Opening a source link takes the player to the corresponding public page.

@@ -153,6 +153,10 @@
           "label": "Leveling route"
         },
         {
+          "slug": "class-training",
+          "label": "Class training"
+        },
+        {
           "slug": "gathering-spots",
           "label": "Gathering spots"
         },
@@ -207,6 +211,14 @@
         {
           "slug": "target-range",
           "label": "Target Range"
+        },
+        {
+          "slug": "dungeon-recording",
+          "label": "Dungeon recording"
+        },
+        {
+          "slug": "world-pvp-history",
+          "label": "World PvP history"
         },
         {
           "slug": "action-bar-cooldown-numbers",

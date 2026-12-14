@@ -124,6 +124,7 @@ describe("consent", () => {
         { category: "raids", sync: false, shown: false, capturedAt: null },
         { category: "achievements", sync: true, shown: true, capturedAt: null },
         { category: "gold", sync: true, shown: false, capturedAt: "2026-11-06T10:00:00.000Z" },
+        { category: "equipment_condition", sync: false, shown: false, capturedAt: null },
       ],
     });
     expect(JSON.stringify(body)).not.toContain(USER.id);

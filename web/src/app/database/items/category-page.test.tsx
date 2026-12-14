@@ -622,3 +622,18 @@ test("rows whose name repeats on the page say what tells them apart beside the n
     facts.names = [];
   }
 });
+
+test("#1923 an off-bracket level range moves to its bracket on the page too (an RSC request), and one no bracket holds is a 404", async () => {
+  await expect(html(SubclassPage(sub("armor", "cloth", { ilvl: "13-27", quality: "epic" })))).rejects.toThrow("NEXT_REDIRECT /database/items/armor/cloth?quality=epic&ilvl=11-20");
+  await expect(subclassMetadata(sub("armor", "cloth", { req: "7" }))).rejects.toThrow("NEXT_REDIRECT /database/items/armor/cloth?req=1-10");
+  await expect(html(SubclassPage(sub("armor", "cloth", { req: "61-70" })))).rejects.toThrow("NEXT_NOT_FOUND");
+  // A bracket renders.
+  expect(await html(SubclassPage(sub("armor", "cloth", { ilvl: "11-20" })))).toContain("<h1");
+});
+
+test("#1923 a page past the end of the list is a 404, even with a level filter, and the last page still renders", async () => {
+  await expect(html(SubclassPage(sub("armor", "cloth", { page: "9999" })))).rejects.toThrow("NEXT_NOT_FOUND");
+  await expect(html(SubclassPage(sub("armor", "cloth", { page: "9999", ilvl: "11-20" })))).rejects.toThrow("NEXT_NOT_FOUND");
+  await expect(subclassMetadata(sub("armor", "cloth", { page: "9999" }))).rejects.toThrow("NEXT_NOT_FOUND");
+  expect(await html(SubclassPage(sub("armor", "cloth", { page: "2" })))).toContain("<h1");
+});

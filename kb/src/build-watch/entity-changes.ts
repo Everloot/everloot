@@ -1,8 +1,8 @@
 /**
  * One entity's changes across builds, read from the build watch's change entries (changes.ts): the rows a database
  * page shows in its Changes section. The entries already hold id-level rows for what the pages read (spell values by
- * spell id, talent nodes with the spells they hold, map zones by map id, items by item id), so this only picks and words
- * them. An item's parts are compared by hash, so a row only says which part changed, never from what to what.
+ * spell id, talent nodes with the spells they hold, map zones by map id, items and spells by id), so this only picks and
+ * words them. An item's or spell's parts are compared by hash, so a row only says which part changed, never from what to what.
  *
  * Spoilers stay out: an entry from a build players cannot play yet, and any item marked as a spoiler, gives no row.
  * The pages have no spoiler switch of their own, so this is the default the /changes timeline shows. Tooltip text is
@@ -60,7 +60,33 @@ function spellRows(e: ChangeEntry, id: number): EntityChangeRow[] {
     for (const x of t.spellValues) if (!x.spoiler && x.spellId === id) rows.push(...x.changes.map(valueRow));
   }
   for (const x of e.raidBuffs?.spellChanges ?? []) if (!x.spoiler && x.spellId === id) rows.push(said(`Raid buff ${x.label}: ${x.change}`));
+  rows.push(...spellPartRows(e, id));
   return rows;
+}
+
+/** What changed about a spell's parts, in words; the spell tables give hashes only, so a part is only said to have changed. */
+const SPELL_PART_WORDS: Record<string, string> = {
+  name: "Name or rank changed", description: "Tooltip text changed", castTime: "Cast time changed", duration: "Duration changed",
+  cooldown: "Cooldown changed", cost: "Cost changed", range: "Range changed", level: "Level changed", effects: "Effect values changed",
+  reagents: "Reagents or tools changed", icon: "Icon changed", misc: "Other spell data changed",
+};
+
+/**
+ * The spell section's rows for one spell. A part the talent section already gives with its numbers (duration, effects,
+ * tooltip text) is left out, so a talent spell's page says each change once.
+ */
+export function spellPartRows(e: ChangeEntry, id: number): EntityChangeRow[] {
+  const sp = e.spells;
+  if (!sp || sp.spoiler) return [];
+  if (sp.removed.includes(id)) return [said("Removed from the game files")];
+  const fields = sp.changed.find((c) => c.id === id)?.fields ?? [];
+  const values = (e.talents?.spellValues ?? []).filter((x) => !x.spoiler && x.spellId === id).flatMap((x) => x.changes.map((c) => c.field));
+  const covered = new Set([
+    ...(values.includes("text") ? ["description"] : []),
+    ...(values.includes("durationMs") ? ["duration"] : []),
+    ...(values.some((f) => f.startsWith("effect ")) ? ["effects"] : []),
+  ]);
+  return fields.filter((f) => !covered.has(f)).map((f) => said(SPELL_PART_WORDS[f] ?? `${f} changed`));
 }
 
 function zoneRows(e: ChangeEntry, id: number): EntityChangeRow[] {

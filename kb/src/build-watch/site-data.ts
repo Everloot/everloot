@@ -14,6 +14,7 @@
  *   web/src/data/game-data/client-class-spells.json  npm run kb -- client-class-spells (the spells on each class's skill lines)
  *   web/src/data/game-data/client-recipes.json     npm run kb -- client-recipes (each profession's recipes)
  *   web/src/data/game-data/client-bags.json        npm run kb -- client-bags (containers and their slot counts)
+ *   web/src/data/game-data/client-crates.json      npm run kb -- client-crates (the bundles that fill each Waylaid Crate)
  *   web/src/data/game-data/client-terrain.json     npm run kb -- client-terrain (terrain types and the gear bound to them)
  *   web/src/data/game-data/client-disenchant.json  npm run kb -- client-disenchant (disenchant bands and the items in each)
  *   web/src/data/game-data/client-factions.json    npm run kb -- client-factions (factions, parents, reputation pane flag)
@@ -28,6 +29,7 @@
  *   web/src/data/game-data/client-places.json      npm run kb -- client-places (subzones and points of interest by zone)
  *   web/src/data/game-data/spell-values.json      the build watch (numbers of the spells talents show)
  *   web/src/data/game-data/item-digests.json      the build watch (a hash per part of each item, to find new and changed items)
+ *   web/src/data/game-data/spell-digests.json     the build watch (a hash per part of each spell, to find new and changed spells)
  *   web/src/data/game-data/changes/<id>.json      the build watch (one changelog entry per build)
  *
  * The same reader serves the committed files (the comparison baseline) and the freshly generated ones.
@@ -220,6 +222,6 @@ export function differingFiles(generated: string, committed: string, files: stri
 export function generatedFiles(root: string): string[] {
   const dir = dataDir(root);
   const talents = existsSync(join(dir, "talents")) ? readdirSync(join(dir, "talents")).filter((f) => f.endsWith(".json")).sort().map((f) => `${GAME_DATA_DIR}/talents/${f}`) : [];
-  const top = ["map.json", "client-layer.json", "races.json", "client-achievements.json", "client-encounters.json", "client-mounts.json", "client-class-gear.json", "client-class-spells.json", "client-recipes.json", "client-bags.json", "client-terrain.json", "client-disenchant.json", "client-factions.json", "client-titles.json", "client-quest-lines.json", "client-quest-starts.json", "client-item-sets.json", "client-spells.json", "client-collections.json", "client-places.json", "client-holidays.json", "client-pet-families.json", "spell-values.json", "client-digests.json", "item-digests.json", ...raidFiles(root)].filter((f) => existsSync(join(dir, f))).map((f) => `${GAME_DATA_DIR}/${f}`);
+  const top = ["map.json", "client-layer.json", "races.json", "client-achievements.json", "client-encounters.json", "client-mounts.json", "client-class-gear.json", "client-class-spells.json", "client-recipes.json", "client-bags.json", "client-crates.json", "client-terrain.json", "client-disenchant.json", "client-factions.json", "client-titles.json", "client-quest-lines.json", "client-quest-starts.json", "client-item-sets.json", "client-spells.json", "client-collections.json", "client-places.json", "client-holidays.json", "client-pet-families.json", "spell-values.json", "client-digests.json", "item-digests.json", "spell-digests.json", ...raidFiles(root)].filter((f) => existsSync(join(dir, f))).map((f) => `${GAME_DATA_DIR}/${f}`);
   return [...talents, ...top, ...[RAID_LUA, DISENCHANT_LUA, FLIGHT_LUA].filter((f) => existsSync(join(root, f)))];
 }

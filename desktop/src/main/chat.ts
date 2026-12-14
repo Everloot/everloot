@@ -4,6 +4,7 @@ import { accountKeyForSite, explainKeyError } from "./account";
 import { readJsonFile } from "./json-file";
 import type { ChatInfo, ChatMessage, ChatProgress, Settings } from "../shared/types";
 import { answer, readProviderEntries } from "./agent";
+import { answerForCharacter, characterQuestion, type CharacterAnswers } from "./character-answers";
 import type { LocalTool } from "./local-tools";
 import { DEFAULT_MODEL, modelsFor, ownProvider, ownProviders, removeProvider, setProvider, useModel } from "./providers";
 import type { ProviderChoice, ProviderKind } from "../shared/providers";
@@ -16,7 +17,7 @@ const MAX_MESSAGES = 100;
  * provider picker's writes to config.json. The local tools, when given, let the model read the
  * player's own characters and scans beside Everloot's data.
  */
-export function createChat(dataFolder: string, current: () => Settings, local: LocalTool[] = []) {
+export function createChat(dataFolder: string, current: () => Settings, local: LocalTool[] = [], personal?: CharacterAnswers) {
   const path = join(dataFolder, "chat.json");
   let messages: ChatMessage[] = [];
   try { if (existsSync(path)) messages = (readJsonFile(path) as ChatMessage[]).slice(-MAX_MESSAGES); } catch { messages = []; }
@@ -63,19 +64,24 @@ export function createChat(dataFolder: string, current: () => Settings, local: L
     removeProvider(kind?: ProviderKind): ChatInfo { removeProvider(dataFolder, kind); return info(); },
     models: (kind: ProviderKind) => modelsFor(dataFolder, kind),
     stop(): void { stopper?.abort(); },
-    async send(text: string, onProgress?: (progress: ChatProgress) => void): Promise<ChatInfo> {
+    async send(text: string, onProgress?: (progress: ChatProgress) => void, characterId?: string): Promise<ChatInfo> {
       const question = text.trim().slice(0, 2000);
       if (!question || busy) return info();
       busy = true; error = null;
       stopper = new AbortController();
-      const history = [...messages];
-      messages.push({ role: "user", text: question, at: new Date().toISOString(), model: null, sources: [], steps: [] });
+      const history = messages.filter((m) => !m.localOnly);
+      const asked: ChatMessage = { role: "user", text: question, at: new Date().toISOString(), model: null, sources: [], steps: [] };
+      const intent = personal && characterQuestion(question);
+      if (intent) asked.localOnly = true;
+      messages.push(asked);
       try {
         // Read only once the agent knows the question is not a price one.
         const entries = () => readProviderEntries(join(dataFolder, "config.json"));
         const s = current();
-        const r = await answer({ mcp: target(), entries, history, question, local, onProgress, signal: stopper.signal, site: s.endpoint, realms: s.market.realms });
-        messages.push({ role: "assistant", text: r.text, at: new Date().toISOString(), model: r.model, sources: r.sources, steps: r.steps, ...(r.stopped ? { stopped: true } : {}) });
+        const localReply = personal && intent && await answerForCharacter(question, intent, characterId, personal);
+        stopper.signal.throwIfAborted();
+        const r = localReply || await answer({ mcp: target(), entries, history, question, local, onProgress, signal: stopper.signal, site: s.endpoint, realms: s.market.realms });
+        messages.push({ role: "assistant", text: r.text, at: new Date().toISOString(), model: r.model, sources: r.sources, steps: r.steps, ...(r.stopped ? { stopped: true } : {}), ...(localReply ? { localOnly: true } : {}) });
       } catch (err) {
         // Stopped before the provider wrote anything (plain search, or still connecting): not an error.
         if (stopper.signal.aborted) messages.push({ role: "assistant", text: "", at: new Date().toISOString(), model: null, sources: [], steps: [], stopped: true });

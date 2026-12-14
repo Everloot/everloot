@@ -63,7 +63,7 @@ const kills: OwnKill[] = EXAMPLE_CHARACTERS.flatMap((c) => c.kills.map((encounte
 })));
 // Every kill was also in a pull summary uploaded by another player's install, from another address, the same minute.
 const pullSummaries: PullWitness[] = kills.map((k) => ({
-  installId: "example-witness", addressHash: "example-address-witness", encounterId: k.encounterId, difficulty: 1, success: true,
+  installId: "example-witness", addressHash: "example-address-witness", instanceMapId: k.instanceMapId, encounterId: k.encounterId, difficulty: 1, success: true,
   capturedAt: KILLED_AT, receivedAt: RECEIVED_AT, members: [characterId(k.installId, k.characterKey)],
 }));
 

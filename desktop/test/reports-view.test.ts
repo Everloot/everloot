@@ -7,7 +7,8 @@ test("missing ledger explains the local recording requirement and offers one act
   expect(html).toContain("Everloot Desktop App");
   expect(html).toContain("addon 0.3.22+");
   expect(html).toContain("records locally");
-  expect(html.match(/<button/g)).toHaveLength(1);
+  expect(html.split("<h2>Local ledger</h2>")[1].match(/<button/g)).toHaveLength(1);
+  expect(html).toContain('id="combatLogForm"');
   expect(html).toContain('data-page="addon"');
 });
 

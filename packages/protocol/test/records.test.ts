@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { ALL_RECORD_KINDS, GUILD_KILL_KINDS, parseRecords, parseUpload, PUBLIC_RECORD_KINDS, sharingCategory, validateUpload } from "../src/index.js";
+import { ALL_RECORD_KINDS, GUILD_KILL_KINDS, lootWindow, parseRecords, parseUpload, PUBLIC_RECORD_KINDS, sharingCategory, validateUpload } from "../src/index.js";
 
 const base = { installId: "test-install-1234", capturedAt: "2026-09-29T12:00:00.000Z", eventId: "evt-1" };
 
@@ -832,5 +832,46 @@ describe("run records off: parsing as before pull timing", () => {
     expect(full.receipt.accepted.map((a) => a.index)).toEqual([0, 1, 5, 6, 7]);
     expect(full.receipt.rejected.map((r) => r.index)).toEqual([2, 3, 4]);
     expect(full.records[1]).toMatchObject({ startedAt: "2026-11-02T12:00:00Z", durationSeconds: 75, runId: "0123456789abcdef" });
+  });
+});
+
+describe("loot: game build and region per event", () => {
+  const loot = { ...base, kind: "loot", sourceEvidence: "loot-api", sourceNpcId: 6, lootType: "kill", items: [{ itemId: 2589, count: 1 }] };
+
+  test("a loot record keeps the build and region the addon stamped on it", () => {
+    const row = { ...loot, clientBuild: "1.60.1.70450", region: "EU" };
+    const { records, receipt } = parseRecords([row]);
+    expect(receipt.rejected).toEqual([]);
+    expect(records).toEqual([row]);
+  });
+
+  test("a loot record with neither still parses, as older addons send it", () => {
+    const { records, receipt } = parseRecords([loot]);
+    expect(receipt.rejected).toEqual([]);
+    expect(records).toEqual([loot]);
+    expect(records[0]).not.toHaveProperty("clientBuild");
+    expect(records[0]).not.toHaveProperty("region");
+  });
+
+  test.each([
+    ["a region other than US or EU", { region: "KR" }, "region"],
+    ["a malformed build", { clientBuild: "1.60.x" }, "clientBuild"],
+    ["a build past its length limit", { clientBuild: `1.${"1".repeat(40)}` }, "clientBuild"],
+  ])("%s is refused with the validation reason", (_, extra, field) => {
+    const row = { ...loot, ...extra };
+    const { records, receipt } = parseRecords([row]);
+    expect(records).toEqual([]);
+    expect(receipt.rejected).toHaveLength(1);
+    expect(receipt.rejected[0]!.reason).toBeTruthy();
+    expect(lootWindow.safeParse(row).error?.issues[0]?.path).toEqual([field]);
+  });
+
+  test("no backfill: the upload's own build never reaches a loot record", () => {
+    const parsed = parseUpload({ addonVersion: "0.4.0", clientBuild: "1.60.1.70450", records: [loot, { ...loot, eventId: "evt-2", clientBuild: "1.60.2.71000", region: "US" }] });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.upload.clientBuild).toBe("1.60.1.70450");
+    expect(parsed.upload.records[0]).not.toHaveProperty("clientBuild");
+    expect(parsed.upload.records[1]).toMatchObject({ clientBuild: "1.60.2.71000", region: "US" });
   });
 });

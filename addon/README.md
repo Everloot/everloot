@@ -7,10 +7,10 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.43 Alpha. A click on a Shopping list result opens the item's own buy page with its listings
-even when the auction house already shows an item's page, and puts the item's name in the Buy search box; the
-0.3.42 fixes (results that wait for the house's whole reply, the flight bar's Frequent Flier perk) stay. Live
-WoW: Forever verification of the exact release archive is pending.
+**Status:** 0.3.45. After a level-up the addon shows the class trainer skills you can now train, their cost
+and where you last saw the trainer (`/everloot training`), and the price tooltip names the character and
+auction house behind a price. The 0.3.44 Salt Shaker fixes stay. These changes passed the automated tests
+only; live WoW: Forever verification of the exact release archive is pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
 
@@ -125,6 +125,9 @@ Nothing in the addon calls a buy, bid or post API; `addon/tests/market_contract.
 
 Price tooltips use separate label/value rows with native coin icons. Community market, minimum and historical
 values stay distinct from your own scan; the vendor sell price appears beside them when the client knows it.
+Your scan's detail line names which of your characters made the scan and which auction house it read
+("by Name · Horde house"), or says "this character only" for a scan kept on one character; a search line names
+the character that searched. Scans and searches saved before 0.3.45 show no name.
 The amounts are per unit. The header names your realm in its short form ("Realm 4 PvP" for "CAMWOW US1 Realm 4 PvP"),
 with its ruleset (PvP, PvE, RP, RP-PvP, Hardcore) split off the name in its own colour, as the realm list shows it;
 drop rates and their windows share the value column. While the Detail setting is Compact, or at the auction house
@@ -306,6 +309,7 @@ page lists each command beside the control that does the same. `scripts/check_co
 | `/everloot completion [on\|off]` | The completion tracker, on in a new install; older installs keep their choice; bare reads now, off deletes every row it wrote. |
 | `/everloot tracker [on\|off]` | The profession cooldown tracker panel under the minimap: bare shows or hides it, `on` and `off` set it. The same as **Cooldown tracker** on the window's Professions page. |
 | `/everloot report` | Opens the **Report a problem** window: the addon version, client build, realm, faction, class and level, which parts loaded and the open page, in a box to copy (never a character name). Paste it into the form at everloot.app/report, which needs no account. The same as the **Report a problem** button on the Settings page and on the Home page. |
+| `/everloot training` | Opens **Class training**: the skills your class trainer listed that this character can train at its level and doesn't know yet, their total cost and the trainer you last saw. Visit your class trainer once first. After a level-up the window opens by itself once combat ends. Turn it off under **Class training after a level-up** on the Helpers settings page. |
 | `/everloot census [on\|off]` | The census, on in a new install; bare says whether it is on and how many rows it holds, off deletes them. |
 | `/everloot players [on\|off]` | The players module, on in a new install; bare says whether it is on and how many characters it holds, off deletes them. |
 | `/everloot pulls [on\|off]` | Boss pull summaries, in the builds that carry them; bare says whether it is on, off deletes every pull. |

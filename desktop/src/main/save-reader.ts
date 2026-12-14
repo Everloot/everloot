@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { LuaParseError, parseEverlootLua, type EverlootFile } from "../../../web/src/lib/sv-parse";
 import type { SaveFacts } from "./save-facts";
+import { recipeEvidence, type RecipeEvidence } from "./character-crafting";
 
 /**
  * The save reader: one worker thread that parses the account files, so a logout on a large save does not freeze the
@@ -15,6 +16,7 @@ export interface WireError { lua: boolean; name: string; message: string; stack?
 
 export type ReaderRequest =
   | { id: number; op: "facts"; file: string }
+  | { id: number; op: "recipe"; file: string; who: Parameters<typeof recipeEvidence>[1]; query: number | string }
   | { id: number; op: "upload"; file: string }
   | { id: number; op: "records"; file: string; key: string; indices: number[] };
 
@@ -133,6 +135,14 @@ export function readFacts(file: string): Promise<{ key: string; facts: SaveFacts
     factsInFlight.set(file, p);
   }
   return p;
+}
+
+export async function readRecipeEvidence(file: string, who: Parameters<typeof recipeEvidence>[1], query: number | string): Promise<RecipeEvidence | null> {
+  try {
+    const result = await ask({ op: "recipe", file, who, query });
+    if (result) return result.ok ? result.value as RecipeEvidence | null : null;
+    return recipeEvidence(readFileSync(file, "utf8"), who, query);
+  } catch { return null; }
 }
 
 /**

@@ -77,12 +77,62 @@ function site(answer: (characters: Sent[]) => Response) {
 const synced = (outcome = "stored") => (characters: Sent[]) => Response.json({
   characters: characters.map((c, index) => ({
     index, result: "synced",
-    categories: Object.fromEntries(c.records.map((r) => [{ lockout_owned: "raids", boss_kill_owned: "boss_kills" }[String(r.kind)] ?? "achievements", outcome])),
+    categories: Object.fromEntries(c.records.map((r) => [{ lockout_owned: "raids", lockout_snapshot_owned: "raids", boss_kill_owned: "boss_kills" }[String(r.kind)] ?? "achievements", outcome])),
   })),
   skipped: 0,
 });
 
 describe("sending linked characters", () => {
+  test("projects only complete per-slot condition for the linked roster entry and deduplicates retries", async () => {
+    const observedAt = Date.parse("2026-11-05T10:00:00Z") / 1_000;
+    const slots = Array.from({ length: 20 }, (_, slot) => slot === 1 ? { slot, itemId: 1234, current: 0, maximum: 35, link: "local item link" } : { slot });
+    const { file, state } = workspace({ character_link: [link("Thrallina", THRALL), link("Jaina", JAINA)] }, {
+      [THRALL]: { name: "Thrallina", realm: "Forever Pioneer", class: "SHAMAN", level: 24, equipmentCondition: { observedAt, slots, serverClock: true } },
+      [JAINA]: { name: "Jaina", realm: "Another Realm", class: "MAGE", level: 24, equipmentCondition: { observedAt, slots, serverClock: true } },
+    });
+    const api = site(() => Response.json({ characters: [{ index: 0, result: "synced", categories: { equipment_condition: "stored" } }] }));
+    const options = { endpoint: SITE, key: KEY, state, fetch: api.send };
+    expect((await sendSync(file, options)).categories).toEqual(["equipment_condition"]);
+    await sendSync(file, options);
+    expect(api.calls).toHaveLength(1);
+    expect(api.calls[0]?.characters).toHaveLength(1);
+    const row = api.calls[0]?.characters[0]?.records[0];
+    expect(row).toMatchObject({ kind: "equipment_condition_owned", capturedAt: "2026-11-05T10:00:00.000Z" });
+    expect((row?.slots as Row[])[0]).toEqual({ slot: 0 });
+    expect((row?.slots as Row[])[1]).toEqual({ slot: 1, itemId: 1234, current: 0, maximum: 35 });
+    expect(row?.slots).toHaveLength(20);
+  });
+
+  test("a newer condition capture can sync immediately after the owner enables it", async () => {
+    const links = { character_link: [link("Thrallina", THRALL)] };
+    const equipmentCondition = { observedAt: 1_800_000_000, serverClock: true, slots: Array.from({ length: 20 }, (_, slot) => ({ slot })) };
+    const { file, state, write } = workspace(links, {
+      [THRALL]: { name: "Thrallina", realm: "Forever Pioneer", class: "SHAMAN", level: 24, equipmentCondition },
+    });
+    let enabled = false;
+    const api = site(() => Response.json({ characters: [{ index: 0, result: "synced", categories: { equipment_condition: enabled ? "stored" : "no_consent" } }] }));
+    const options = { endpoint: SITE, key: KEY, state, fetch: api.send };
+    const before = await sendSync(file, options);
+    expect(before).toMatchObject({ syncOff: [], categories: [] });
+    await sendSync(file, options);
+    expect(api.calls).toHaveLength(1);
+    enabled = true;
+    equipmentCondition.observedAt++;
+    write(links);
+    expect((await sendSync(file, options)).categories).toEqual(["equipment_condition"]);
+    expect(api.calls).toHaveLength(2);
+  });
+
+  test("equipment recorded with only a local clock never enters private sync", async () => {
+    const { file, state } = workspace({ character_link: [link("Thrallina", THRALL)] }, {
+      [THRALL]: { name: "Thrallina", realm: "Forever Pioneer", class: "SHAMAN", level: 24,
+        equipmentCondition: { observedAt: 1_800_000_000, slots: Array.from({ length: 20 }, (_, slot) => ({ slot })) } },
+    });
+    const api = site(synced());
+    await sendSync(file, { endpoint: SITE, key: KEY, state, fetch: api.send });
+    expect(api.calls).toHaveLength(0);
+  });
+
   test("remembers legacy boss-kill receipts and sends changed captures after Dungeon Progress is enabled", async () => {
     const rows = {
       character_link: [link("Thrallina", THRALL)],
@@ -198,6 +248,30 @@ describe("sending linked characters", () => {
     await sendSync(file, { endpoint: SITE, key: KEY, state, fetch: api.send });
     expect(api.calls).toHaveLength(2);
     expect(api.calls[1]!.characters[0]!.records.map((x) => x.kind)).toEqual(["lockout_owned"]);
+  });
+
+  test("sends a linked character's coherent lockouts together, then sends a confirmed empty replacement once", async () => {
+    const at = "2026-11-06T10:00:00Z";
+    const current = { ...lockout(THRALL), capturedAt: at, bossesKilledCount: 1, bossesTotal: 1,
+      bosses: [{ name: "Ragnaros", fileDataId: 1, killed: true }] };
+    const marker = owned(THRALL, { capturedAt: at, lockoutCount: 1 });
+    const stale = { ...lockout(THRALL), instance: "Onyxia's Lair", instanceId: 249 };
+    const rows = { character_link: [link("Thrallina", THRALL)], lockout_owned: [current, stale], lockout_snapshot_owned: [marker] };
+    const { file, state, write } = workspace(rows);
+    const api = site(synced());
+    const options = { endpoint: SITE, key: KEY, state, fetch: api.send };
+    await sendSync(file, options);
+    expect(api.calls[0]?.characters[0]?.records).toEqual([
+      { kind: "lockout_snapshot_owned", installId: INSTALL, ...marker },
+      { kind: "lockout_owned", installId: INSTALL, ...current },
+    ]);
+
+    const empty = { ...marker, capturedAt: "2026-11-06T10:01:00Z", lockoutCount: 0 };
+    write({ ...rows, lockout_snapshot_owned: [empty, marker] });
+    await sendSync(file, options);
+    await sendSync(file, options);
+    expect(api.calls).toHaveLength(2);
+    expect(api.calls[1]?.characters[0]?.records).toEqual([{ kind: "lockout_snapshot_owned", installId: INSTALL, ...empty }]);
   });
 
   test("two files sharing an install id keep each other's answers", async () => {

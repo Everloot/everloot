@@ -361,6 +361,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
         />
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <Link href={realmHouseHref("/tools/professions", {}, slug, slug ? q.house ?? null : null)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Plan profession materials</Link>
+          <Link href={realmHouseHref("/tools/farming-routes", {}, slug, slug ? q.house ?? null : null)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Compare farming spots</Link>
           {slug && stored && <Link href={changesHref({ slug }, q.house)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Market changes this week</Link>}
         </div>
         {!slug && state && (

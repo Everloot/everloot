@@ -108,6 +108,14 @@ export const ItemChanges = z.object({
 });
 export type ItemChanges = z.infer<typeof ItemChanges>;
 
+/**
+ * Spells the build added to or removed from the client's spell tables, and the spells whose parts changed, by id and
+ * the names of the parts that changed (spell-digests.ts SPELL_PARTS). Ids and part names only, never values or text.
+ * `comparedTo` is the build id of the committed spell digests. Laid out like the item section.
+ */
+export const SpellChanges = ItemChanges;
+export type SpellChanges = ItemChanges;
+
 export const ChangeEntry = z.object({
   schema: z.union([z.literal(LEGACY_CHANGE_SCHEMA), z.literal(CHANGE_SCHEMA)]),
   label: z.literal(LABEL),
@@ -137,6 +145,9 @@ export const ChangeEntry = z.object({
   /** Item changes; null when there is nothing to compare with. Absent in entries written before 2026-11-27, an
    *  optional addition, so the schema string stays. */
   items: ItemChanges.nullable().optional(),
+  /** Spell changes; null when there is nothing to compare with. Absent in entries written before 2026-12-09, an
+   *  optional addition, so the schema string stays. */
+  spells: SpellChanges.nullable().optional(),
   warnings: z.array(z.string()),
 }).refine((e) => e.schema !== CHANGE_SCHEMA || e.readSet !== undefined, {
   message: "a /2 entry carries readSet (null when there is nothing to compare with)",
@@ -155,5 +166,7 @@ export function hasChanges(entry: ChangeEntry): boolean {
   const readSetCount = r ? r.addedTables.length + r.removedTables.length + r.changedTables.length : 0;
   const it = entry.items;
   const itemCount = it ? it.added.length + it.removed.length + it.changed.length : 0;
-  return talentCount + (entry.raidBuffs ? entry.raidBuffs.scopeChanges.length + entry.raidBuffs.spellChanges.length : 0) + (entry.mapChanges?.length ?? 0) + readSetCount + itemCount > 0;
+  const sp = entry.spells;
+  const spellCount = sp ? sp.added.length + sp.removed.length + sp.changed.length : 0;
+  return talentCount + (entry.raidBuffs ? entry.raidBuffs.scopeChanges.length + entry.raidBuffs.spellChanges.length : 0) + (entry.mapChanges?.length ?? 0) + readSetCount + itemCount + spellCount > 0;
 }

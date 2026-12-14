@@ -6,6 +6,7 @@ import { OPERATOR } from "@/lib/jsonld";
 import { longDate } from "@/data/wow-forever";
 import { trailFor } from "@/lib/breadcrumbs";
 import { ARMORY_KEPT_DAYS, armoryOn } from "@/lib/armory";
+import { combatHistoryOn } from "@/lib/character-combat-history-store";
 import { pullSummariesOn } from "@/lib/pull-summaries";
 import { Container, PageHeader, Prose, SectionHeading, ReadingLayout, type TocItem } from "@/components/ui";
 
@@ -41,10 +42,11 @@ export default function PrivacyPage() {
   const pulls = pullSummariesOn();
   // The armory item shows only once the armory pages are on (EVERLOOT_ARMORY).
   const armory = armoryOn();
+  const combatHistory = combatHistoryOn();
   // Linked characters, public character pages, the guild item's character page and private sync: 6 November.
   // The census paragraph gained nameplates on 9 November, which dates the page.
   // Private sync narrowed to raids and titles, and Blizzard's data on character pages: 17 November.
-  const updated = "2026-11-18";
+  const updated = combatHistory ? "2026-12-08" : "2026-11-18";
   return (
     <article>
       <Container width="reading">
@@ -223,6 +225,14 @@ export default function PrivacyPage() {
                 it is self-reported and not checked against Blizzard. Turning a category&apos;s sync off deletes what
                 was synced for it at once; unlinking the character or deleting your account deletes all of it.
               </li>
+              {combatHistory && <li id="combat-history">
+                <strong>Private combat and PvP history:</strong> Desktop sends your linked character&apos;s own summary
+                when you open a combat log, and records their outdoor killing blows from the addon save. It includes the
+                time, observed encounter details and your numeric ability totals. The character link controls access.
+                Raw logs, other players&apos; names, character GUIDs and precise positions stay on your computer.
+                You can pause sync or delete the history on the signed-in character page. Deleting your account or unlinking
+                the character removes the saved history. You can give a plugin access with the <em>Read my linked characters</em> key scope.
+              </li>}
               {armory && <li id="character-blizzard">
                 <strong>Blizzard&apos;s data on your character&apos;s page (optional):</strong> when a linked character
                 is connected to its armory profile, its public page can show what Blizzard&apos;s character API

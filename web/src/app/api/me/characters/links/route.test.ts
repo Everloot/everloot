@@ -292,6 +292,7 @@ describe("the owner's list", () => {
       { category: "raids", on: false, capturedAt: null },
       { category: "achievements", on: true, capturedAt: "2026-11-04T10:00:00.000Z" },
       { category: "gold", on: false, capturedAt: null },
+      { category: "equipment_condition", on: false, capturedAt: null },
     ]);
     // A link with no visibility row has every switch off.
     expect(Object.values(body.links[1].page.sections)).toEqual([false, false, false]);

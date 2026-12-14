@@ -107,7 +107,7 @@ export const ARMORY_PATH = "/armory";
 export const ARMORY_HIDE_PATH = "/armory/hide";
 export const ARMORY_SUBMIT_PATH = "/armory/submit";
 export const armoryCharacterPath = (region: string, slug: string) => `/armory/${region}/${encodeURIComponent(slug)}`;
-export const armoryHeadgearPath = (region: string, slug: string) => `${armoryCharacterPath(region, slug)}/headgear`;
+export const armoryGearPath = (region: string, slug: string) => `${armoryCharacterPath(region, slug)}/gear`;
 export const armoryGuildPath = (region: string, slug: string) => `/armory/${region}/guilds/${encodeURIComponent(slug)}`;
 /** The hide form, filled in for one character. */
 export function armoryHidePath(c?: { region: string; name: string; surname: string }): string {

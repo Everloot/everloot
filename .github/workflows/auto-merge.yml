@@ -1,0 +1,193 @@
+name: Auto-merge low-risk pull requests
+# Squash-merges a pull request once "Release checks" passed on its head and every changed file is low risk: docs,
+# tests, edits to existing guide and wiki copy, or, on the rolling data/ecosystem pull request, kb/changes/ecosystem.json
+# alone. The rules and the lists live in scripts/auto_merge_eligible.py; the blocklist wins over the allowlist and no
+# file may be deleted or renamed. A pull request that does not qualify gets one comment naming what needs a maintainer.
+#
+# Exact revision: nothing is armed to merge later. Each run takes the commit "Release checks" just passed on, checks
+# that it is still the pull request's head before and after reading the file list, that the required checks passed on
+# it, and merges with --match-head-commit, so GitHub refuses the merge if anything was pushed in between. A later push
+# starts a new "Release checks" run and a fresh decision.
+#
+# Safety: workflow_run runs this file as it is on main, so a pull request cannot change its own rules. Nothing from
+# the pull request's branch is checked out or run; its file list is read through the API. Forks, drafts, other base
+# branches and authors outside AUTO_MERGE_AUTHORS never reach the write job. The shared Actions bot account qualifies
+# only on data/ecosystem. Only the last job holds a write token. One lock per head branch serialises the check-run and
+# manual triggers for the same pull request.
+#
+# Token: the default GITHUB_TOKEN. GitHub does not start workflow runs from events that token causes, so a merge it
+# makes does not run "Release checks" on main and does not deploy by itself; the change goes live with the next
+# deploy. That is fine for docs and tests. For copy and ecosystem data it means they wait for the next merge or a
+# manual deploy. Repository setting "Allow auto-merge" is the switch: while it is off this workflow neither merges nor
+# comments, it only writes a notice in its own log.
+on:
+  workflow_run:
+    workflows: ["Release checks"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Head branch of the pull request to check again
+        required: true
+permissions: {}
+concurrency:
+  group: auto-merge-${{ github.event.workflow_run.head_repository.full_name || github.repository }}-${{ github.event.workflow_run.head_branch || inputs.branch }}
+  cancel-in-progress: false
+jobs:
+  decide:
+    if: >-
+      github.repository == 'Everloot/everloot' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      pr: ${{ steps.pr.outputs.number }}
+      sha: ${{ steps.pr.outputs.sha }}
+      act: ${{ steps.checks.outputs.act }}
+      eligible: ${{ steps.files.outputs.eligible }}
+      blocked: ${{ steps.files.outputs.blocked }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      BASE: ${{ github.event.repository.default_branch }}
+      ALLOWED: ${{ vars.AUTO_MERGE_AUTHORS || 'CDVolvik' }}
+    steps:
+      - name: Which pull request, and may this workflow touch it
+        id: pr
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch || inputs.branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          echo "act=no" >> "$GITHUB_OUTPUT"
+          number=$(gh pr list --repo "$REPO" --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+          if ! [[ "$number" =~ ^[0-9]+$ ]]; then echo "No open pull request from $BRANCH into $BASE."; exit 0; fi
+          gh api "repos/$REPO/pulls/$number" > pr.json
+          state=$(jq -r .state pr.json); draft=$(jq -r .draft pr.json); head_repo=$(jq -r '.head.repo.full_name // ""' pr.json)
+          base=$(jq -r .base.ref pr.json); sha=$(jq -r .head.sha pr.json); head_ref=$(jq -r .head.ref pr.json)
+          author=$(jq -r .user.login pr.json)
+          why=""
+          [ "$state" = open ] || why="it is $state"
+          [ "$head_repo" = "$REPO" ] || why="it comes from a fork"
+          [ "$base" = "$BASE" ] || why="it targets $base"
+          [ "$draft" = false ] || why="it is a draft"
+          # Authors are checked here, before any write, and again with the files. The shared Actions bot account
+          # counts only on the rolling data pull request, never through the variable.
+          if [ "$author" = 'github-actions[bot]' ]; then
+            [ "$head_ref" = data/ecosystem ] || why="github-actions[bot] qualifies only on data/ecosystem"
+          elif ! echo " $ALLOWED " | grep -qF " $author "; then
+            why="author $author is not on the auto-merge list"
+          fi
+          # A check-run event speaks only for the commit it ran on.
+          if [ -n "$RUN_SHA" ] && [ "$RUN_SHA" != "$sha" ]; then why="its head moved past $RUN_SHA"; fi
+          if [ -n "$why" ]; then echo "#$number skipped: $why."; exit 0; fi
+          echo "#$number at $sha from $head_ref by $author."
+          { echo "act=yes"; echo "number=$number"; echo "sha=$sha"; echo "head_ref=$head_ref"; echo "author=$author"
+            echo "count=$(jq -r .changed_files pr.json)"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.pr.outputs.act == 'yes'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Are the author and all files low risk
+        id: files
+        if: steps.pr.outputs.act == 'yes'
+        env:
+          NUMBER: ${{ steps.pr.outputs.number }}
+          SHA: ${{ steps.pr.outputs.sha }}
+          HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+          AUTHOR: ${{ steps.pr.outputs.author }}
+          COUNT: ${{ steps.pr.outputs.count }}
+        run: |
+          python scripts/test_auto_merge_eligible.py
+          gh api --paginate --slurp "repos/$REPO/pulls/$NUMBER/files?per_page=100" > files.json
+          listed=$(jq '[.[][]] | length' files.json)
+          python scripts/auto_merge_eligible.py files.json "$HEAD_REF" "$AUTHOR" "$ALLOWED" > decision.json
+          cat decision.json
+          eligible=$(jq -r .eligible decision.json)
+          blocked=$(jq -c '[.blocked[] | "`\(.file)`: \(.reason)"]' decision.json)
+          # The API lists at most 3000 files. A list shorter than the pull request is never eligible.
+          if [ "$listed" != "$COUNT" ]; then
+            eligible=false
+            blocked=$(jq -c --arg n "$listed of $COUNT" '. + ["only \($n) files could be listed"]' <<<"$blocked")
+          fi
+          # The list must belong to the commit that was checked; if the head moved, the next check run decides.
+          moved=no
+          if [ "$(gh api "repos/$REPO/pulls/$NUMBER" --jq .head.sha)" != "$SHA" ]; then moved=yes; echo "Head moved while reading files."; fi
+          { echo "eligible=$eligible"; echo "blocked=$blocked"; echo "moved=$moved"; } >> "$GITHUB_OUTPUT"
+      - name: Did the required checks pass on this commit
+        id: checks
+        if: steps.pr.outputs.act == 'yes'
+        env:
+          SHA: ${{ steps.pr.outputs.sha }}
+          MOVED: ${{ steps.files.outputs.moved }}
+          REQUIRED: guards verify
+        run: |
+          act=yes
+          [ "$MOVED" = no ] || act=no
+          for name in $REQUIRED; do
+            ok=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=$name&filter=latest" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success")] | length')
+            if [ "$ok" = 0 ]; then echo "$name has not passed on $SHA."; act=no; fi
+          done
+          echo "act=$act" >> "$GITHUB_OUTPUT"
+
+  apply:
+    # The only job with a write token. It runs no code from the pull request and checks nothing out.
+    needs: decide
+    if: needs.decide.outputs.act == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      BASE: ${{ github.event.repository.default_branch }}
+      NUMBER: ${{ needs.decide.outputs.pr }}
+      SHA: ${{ needs.decide.outputs.sha }}
+      BLOCKED: ${{ needs.decide.outputs.blocked }}
+      MARK: '<!-- auto-merge-eligibility -->'
+    steps:
+      - name: Is the switch on, and is the pull request still the one that was checked
+        id: live
+        run: |
+          echo "go=no" >> "$GITHUB_OUTPUT"
+          # The repository setting Allow auto-merge is the switch for every write below, comments included.
+          if [ "$(gh api "repos/$REPO" --jq .allow_auto_merge)" != true ]; then
+            echo "::notice::Allow auto-merge is off, so #$NUMBER is only reported here. Nothing changed."
+            exit 0
+          fi
+          # The decision may be minutes old: read the pull request again right before writing.
+          gh api "repos/$REPO/pulls/$NUMBER" > pr.json
+          why=""
+          [ "$(jq -r .state pr.json)" = open ] || why="it is no longer open"
+          [ "$(jq -r .draft pr.json)" = false ] || why="it is a draft now"
+          [ "$(jq -r .base.ref pr.json)" = "$BASE" ] || why="it now targets $(jq -r .base.ref pr.json)"
+          [ "$(jq -r '.head.repo.full_name // ""' pr.json)" = "$REPO" ] || why="its head is no longer in this repository"
+          [ "$(jq -r .head.sha pr.json)" = "$SHA" ] || why="its head moved past $SHA"
+          if [ -n "$why" ]; then echo "#$NUMBER left alone: $why."; exit 0; fi
+          echo "go=yes" >> "$GITHUB_OUTPUT"
+      - name: Merge this exact commit
+        if: steps.live.outputs.go == 'yes' && needs.decide.outputs.eligible == 'true'
+        # --match-head-commit makes GitHub refuse the merge if the head moved after the check above.
+        run: |
+          gh pr merge "$NUMBER" --repo "$REPO" --squash --match-head-commit "$SHA"
+          echo "Merged #$NUMBER at $SHA."
+      - name: One comment naming what needs a maintainer
+        if: steps.live.outputs.go == 'yes' && needs.decide.outputs.eligible != 'true'
+        run: |
+          id=$(gh api --paginate "repos/$REPO/issues/$NUMBER/comments" --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARK\"))) | .id" | head -n 1)
+          files=$(jq -r '.[] | "- \(.)"' <<<"$BLOCKED")
+          body=$(printf '%s\nThis pull request needs a maintainer to merge it. Not on the auto-merge list:\n\n%s\n' "$MARK" "$files")
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$REPO/issues/$NUMBER/comments" -f body="$body" > /dev/null
+          fi

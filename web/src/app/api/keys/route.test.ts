@@ -285,6 +285,19 @@ test("sync:own is offered only with private sync on, and only through the form (
   expect(JSON.parse(auth.authQuery.mock.calls.at(-1)![1].body).p_scopes).toEqual(["read:public", "sync:own"]);
 });
 
+test("character readers require their own enabled and explicit scope", async () => {
+  vi.stubEnv("EVERLOOT_CHARACTER_LINKS", "1");
+  vi.stubEnv("EVERLOOT_PRIVATE_SYNC", "1");
+  auth.authQuery.mockResolvedValue([]);
+  expect((await (await GET(call("GET"))).json()).scopes).not.toContain("read:characters");
+  expect((await POST(call("POST", "", { ...FORM, scopes: ["read:characters"] }))).status).toBe(400);
+  vi.stubEnv("EVERLOOT_OWNER_CHARACTER_TOOLS", "1");
+  expect((await (await GET(call("GET"))).json()).scopes).toContain("read:characters");
+  auth.authQuery.mockResolvedValue([{ key_ref: KEY_ID, refusal: null }]);
+  expect((await POST(call("POST", "", { ...FORM, scopes: ["read:characters"] }))).status).toBe(201);
+  expect(JSON.parse(auth.authQuery.mock.calls.at(-1)![1].body).p_scopes).toEqual(["read:public", "read:characters"]);
+});
+
 test("storage trouble is a 503, never a silent success", async () => {
   auth.authQuery.mockRejectedValue(new Error("down"));
   expect((await POST(call("POST", "", {}))).status).toBe(503);

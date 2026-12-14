@@ -4,10 +4,9 @@ import type { CharactersInfo, Job, JobStatus, LogLine, ScanAge, UpdateCheck } fr
 
 /**
  * Tools the chat model can call that read the player's own save files on this computer, beside
- * the MCP server's tools over Everloot's public data. They return text only, nothing leaves the
- * machine through them, and each result ends with a Source line so the page lists it like any
- * other. The reads go through the same functions the Characters and Market pages use. Paths are
- * shown with the user folder hidden, as Copy diagnostics does, since the text goes to the provider.
+ * the MCP server's tools over Everloot's public data. The selected model provider receives the
+ * text used in the answer, with a Source line so the page can attribute it. These tools use the
+ * same reads as the Characters and Market pages, and omit user folder paths and private stock.
  */
 
 export interface LocalTool {
@@ -84,6 +83,37 @@ export function localTools(data: LocalData, now: () => number = Date.now): Local
         });
         for (const p of info.progress) {
           lines.push(`${p.key}: level ${p.level} ${p.class}, ${p.titles} titles`);
+        }
+        return `${lines.join("\n")}\nSource: ${LOCAL_SOURCE}`;
+      },
+    },
+    {
+      name: "my_local_character_details",
+      description: "Read one selected character's local level, XP, primary stats, item-level summary, profession ranks, titles and active raid lockouts. Use exact character and realm names from my_characters. Gear slots and personal stock are outside this local model tool.",
+      inputSchema: {
+        type: "object",
+        properties: { character: { type: "string", maxLength: 48 }, realm: { type: "string", maxLength: 60 } },
+        required: ["character", "realm"], additionalProperties: false,
+      },
+      run: async ({ character, realm }) => {
+        if (typeof character !== "string" || !character.trim() || character.length > 48 ||
+            typeof realm !== "string" || !realm.trim() || realm.length > 60) return "Choose one character and realm first.";
+        const soughtName = character.trim().toLowerCase(), soughtRealm = realm.trim().toLowerCase();
+        const info = await data.characters();
+        const matches = info.characters.filter((c) => c.character.toLowerCase() === soughtName && c.realm.toLowerCase() === soughtRealm);
+        if (matches.length > 1) return `The character is in multiple saves. Open Characters to choose the account file.\nSource: ${LOCAL_SOURCE}`;
+        const selected = matches[0], d = selected?.details;
+        if (!d) return `No local details recorded for that character.\nSource: ${LOCAL_SOURCE}`;
+        const lines = [`${selected.character} of ${selected.realm}: Level ${d.level ?? "unknown"} ${d.className}`];
+        if (d.xp !== null && d.xpMax !== null) lines.push(`Experience: ${d.xp}/${d.xpMax}`);
+        if (d.seenAt) lines.push(`Last seen: ${d.seenAt}`);
+        if (d.itemLevel !== null) lines.push(`${d.itemLevelSource === "occupied" ? "Average worn item level" : "Equipped item level"}: ${d.itemLevel}`);
+        const stats = Object.entries(d.stats);
+        if (stats.length) lines.push(`Stats${d.statsAt ? ` (captured ${d.statsAt})` : ""}: ${stats.map(([name, value]) => `${name} ${value}`).join(", ")}`);
+        if (d.professions?.length) lines.push(`Professions: ${d.professions.map((p) => `${p.name} ${p.rank}/${p.maxRank}`).join(", ")}`);
+        if (selected.progression?.titles != null) lines.push(`Titles recorded: ${selected.progression.titles}`);
+        for (const lockout of selected.progression?.lockouts ?? []) {
+          lines.push(`${lockout.instance}${lockout.difficulty ? ` (${lockout.difficulty})` : ""}: ${lockout.killed}/${lockout.total} bosses, resets ${lockout.resetAt}`);
         }
         return `${lines.join("\n")}\nSource: ${LOCAL_SOURCE}`;
       },

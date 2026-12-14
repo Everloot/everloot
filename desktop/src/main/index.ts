@@ -1,7 +1,7 @@
 import { reportAt } from "./reports";
 import type { ReportQuery } from "../shared/reports";
 import { BrowserWindow, Notification, app, clipboard, dialog, ipcMain, net, powerMonitor, screen, session, shell } from "electron";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { loadProviders } from "../../../companion/src/providers/config";
@@ -9,16 +9,22 @@ import type { AddonInfo, AppState, AskInfo, DataUsage, Job, MarketInfo, PriceLoo
 import { JOBS } from "../shared/types";
 import { reportDiagnostics } from "../shared/diagnostics";
 import { presetFor, type ProviderKind } from "../shared/providers";
-import { accountInfo, signIn, signOut } from "./account";
+import { accountInfo, accountKeyForSite, signIn, signOut } from "./account";
+import { encodeAuctionLedgerReport } from "./auction-ledger-report";
 import { gameRunning, listBackups, restoreBackup } from "./backups";
 import { createBuildsSync } from "./builds";
 import { addonUpdateAction, compareVersions, installAddon, installedAddonVersion, newestAddonRelease, slotAddons } from "./addon";
 import { fetchChanges } from "./changes";
 import { createChat } from "./chat";
+import { ownerCombatEntries, sendCombatHistory } from "./combat-history";
+import { latestCombatLog, readCombatLog } from "./combat-log-import";
+import type { CombatImportReceipt } from "../shared/combat-history";
+import { isCombatLogPlayerGuid } from "../shared/combat-log";
 import { DATA_NOTICE_BYTES, dataUsage, deleteLocalData } from "./data-folder";
 import { localTools } from "./local-tools";
 import { accountOf, createEngine } from "./engine";
 import { connectInBrowser } from "./connect";
+import { cooldownReport, writeCooldownReport } from "./cooldown-report";
 import { allowedExternal } from "./external";
 import { candidateRoots, detectGameFolders, foreverSuggestion, realFs, resolvePickedFolder } from "./game-folder";
 import { newestScans, staleScans, summarizeFiles } from "./inspect";
@@ -26,7 +32,9 @@ import { onReconnect } from "./online";
 import { companionJobs } from "./jobs";
 import { loginItemOptions, startupLoginItemOptions } from "./login-item";
 import { characterRealms, itemIdFrom, listRealms, ownRealms, priceRows, readPricesFile, suggestedRealms } from "./market";
-import { charactersFromFiles, onFacts, peekFacts, readyFacts, saveFacts } from "./save-facts";
+import { writePrivateReport } from "./private-report";
+import { auctionLedgerFromFiles, characterRecipeFromFiles, charactersFromFiles, onFacts, peekFacts, readyFacts, saveFacts } from "./save-facts";
+import { attachDungeonRuns } from "./dungeon-recordings";
 import { useSaveReader } from "./save-reader";
 import { loadSettings, mergeSettings, saveSettings } from "./settings";
 import { allowedPermission, fromAppPage } from "./sender";
@@ -34,6 +42,7 @@ import { createTray } from "./tray";
 import { checkForUpdates, fetchReleases, updateFrom } from "./updates";
 import { downloadUpdate, failedAttempt, forgetAttempt, pruneInstallers, recordAttempt, runInstaller } from "./self-update";
 import { fitWindow, readWindowState, writeWindowState } from "./window-state";
+import { buildSimulationRequest, runLocalSimulation, type SimulationResult } from "./simulation";
 import { siteReadsRuns } from "../../../companion/src/site-collects";
 
 /** The same folder the command line uses (`companion/src/cli.ts` defaultStatePath), so both share sent.json. */
@@ -91,8 +100,13 @@ if (!app.requestSingleInstanceLock()) {
     try { return saveFacts(f).scans; } catch { return []; }
   });
   const knownScans = () => engine.snapshot().files.flatMap((f) => peekFacts(f)?.scans ?? []);
+  const localCharacters = async () => {
+    const files = engine.snapshot().files;
+    await readyFacts(files);
+    return charactersFromFiles(files);
+  };
   const chat = createChat(data, () => settings, localTools({
-    characters: async () => { const files = engine.snapshot().files; await readyFacts(files); return charactersFromFiles(files); },
+    characters: localCharacters,
     scans: async () => { await readyFacts(engine.snapshot().files); return newestScans(allScans()); },
     followed: () => settings.market.realms,
     status: () => {
@@ -105,7 +119,11 @@ if (!app.requestSingleInstanceLock()) {
         errors: e.log.filter((l) => l.level === "error").slice(-5),
       };
     },
-  }));
+  }), {
+    characters: localCharacters,
+    recipe: (id, recipeId) => characterRecipeFromFiles(engine.snapshot().files, id, recipeId),
+    prices: () => { const dir = addonsDir(); return dir ? readPricesFile(dir) : null; },
+  });
   // Saved talent builds into the EverlootBuilds slot addon: after a key is saved, on the Addon page's button, and every 15 minutes.
   const builds = createBuildsSync({
     dataFolder: data,
@@ -299,6 +317,58 @@ if (!app.requestSingleInstanceLock()) {
   handle("detectGameFolders", () => detectGameFolders(candidateRoots({ platform: process.platform, env: process.env, home: homedir() }), realFs));
   handle("pickGameFolder", async () => { const p = await pick({ title: "Pick the game folder that holds WTF", properties: ["openDirectory"] }); return p && resolvePickedFolder(p, realFs); });
   handle("pickTokenFile", () => pick({ title: "Pick the file that holds your MCP token", properties: ["openFile"] }));
+  let readingCombatLog = false;
+  handle("importCombatLog", async (_e, playerGuid: unknown, source: unknown = "file"): Promise<CombatImportReceipt | null> => {
+    if (wiped || readingCombatLog) return null;
+    if (playerGuid !== undefined && !isCombatLogPlayerGuid(playerGuid)) throw new Error("Enter your character GUID from World of Warcraft.");
+    if (source !== "latest" && source !== "file") throw new Error("Choose how to open a combat log.");
+    readingCombatLog = true;
+    try {
+      const { endpoint, gameFolder } = settings;
+      const key = accountKeyForSite(data, endpoint);
+      const current = () => Boolean(!wiped && settings.consentedAt && settings.upload && !engine.snapshot().paused &&
+        settings.endpoint === endpoint && settings.gameFolder === gameFolder && accountKeyForSite(data, endpoint) === key);
+      const logs = gameFolder && join(gameFolder, "Logs");
+      const defaultPath = logs && existsSync(logs) ? logs : undefined;
+      if (source === "latest" && !gameFolder) throw new Error("Choose your game folder in Settings, or open a combat log file manually.");
+      const file = source === "latest" && gameFolder ? await latestCombatLog(gameFolder) : await pick({ title: "Open a Forever combat log", properties: ["openFile"], defaultPath,
+        filters: [{ name: "WoW combat logs", extensions: ["txt"] }] });
+      if (source === "latest" && !file) throw new Error("No game-written combat log was found in your WoW folder. Record a fight first.");
+      if (!file || wiped) return null;
+      const { report: imported, playerGuid: selected } = await readCombatLog(file, playerGuid);
+      if (imported.status !== "ready" || !selected) return { report: imported };
+      const files = engine.snapshot().files;
+      await readyFacts(files);
+      if (wiped) return null;
+      const captures = files.flatMap(file => {
+        try { return [saveFacts(file)]; } catch { return []; }
+      });
+      const report = attachDungeonRuns(imported, selected, captures.flatMap(facts => facts.dungeonRecordings));
+      const entries = ownerCombatEntries(report);
+      if (!entries.length || !key || !current()) return { report };
+      const guid = selected.toUpperCase();
+      const identities = captures.flatMap(facts => facts.combatHistory.filter(row => row.guid === guid).map(row => row.identity));
+      if (!identities.length) return { report, sync: { status: "unlinked", stored: 0 } };
+      for (const identity of identities) {
+        const sync = await sendCombatHistory(identity, entries, { endpoint, key, current });
+        if (sync.status !== "unavailable") return { report, sync };
+      }
+      return { report, sync: { status: "unavailable", stored: 0 } };
+    } finally { readingCombatLog = false; }
+  });
+  let runningSimulation = false;
+  handle("runSimulation", async (_e, profile: unknown, assumptions: unknown): Promise<SimulationResult | null> => {
+    if (wiped || runningSimulation) return null;
+    if (process.platform !== "win32" || process.arch !== "x64") throw new Error("This local benchmark requires Windows x64.");
+    if (typeof profile !== "string" || profile.length > 65_536) throw new Error("Paste a valid Everloot simulation profile.");
+    buildSimulationRequest(profile, assumptions);
+    runningSimulation = true;
+    try {
+      const executable = await pick({ title: "Choose the verified WoWSims CLI", properties: ["openFile"],
+        filters: [{ name: "Windows executable", extensions: ["exe"] }] });
+      return executable && !wiped ? await runLocalSimulation(profile, executable, assumptions) : null;
+    } finally { runningSimulation = false; }
+  });
   handle("runNow", (_e, job: unknown) => { if (JOBS.includes(job as Job)) return engine.runNow(job as Job); });
   handle("setPaused", (_e, paused: unknown) => engine.setPaused(paused === true));
   handle("openDataFolder", () => shell.openPath(data).then(() => undefined));
@@ -586,8 +656,51 @@ if (!app.requestSingleInstanceLock()) {
     return charactersFromFiles(files);
   });
 
+  handle("exportCooldownReport", async () => {
+    const files = engine.snapshot().files;
+    await readyFacts(files);
+    const report = cooldownReport(files.flatMap((file) => {
+      try {
+        const before = statSync(file);
+        const characters = saveFacts(file).cooldowns;
+        const after = statSync(file);
+        return before.mtimeMs === after.mtimeMs && before.size === after.size
+          ? [{ savedAt: Math.floor(after.mtimeMs / 1_000), characters }] : [];
+      } catch { return []; }
+    }), Math.floor(Date.now() / 1_000));
+    if (!report.characters.length) throw new Error("No cooldowns to export. Open a profession in game, then log out or reload to save its report.");
+    const options = {
+      title: "Export cooldown report for iPhone",
+      defaultPath: "everloot-cooldowns.json",
+      filters: [{ name: "Cooldown report", extensions: ["json"] }],
+    };
+    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return false;
+    writeCooldownReport(result.filePath, report);
+    return true;
+  });
+
+  handle("exportAuctionLedger", async () => {
+    const files = engine.snapshot().files;
+    await readyFacts(files);
+    const report = auctionLedgerFromFiles(files, Math.floor(Date.now() / 1_000));
+    if (!report.characters.length) throw new Error("No confirmed Auction House transactions to export. Log out or reload in game to refresh your local save.");
+    const text = encodeAuctionLedgerReport(report);
+    const options = {
+      title: "Export Auction House ledger for iPhone",
+      defaultPath: "everloot-auction-ledger.json",
+      filters: [{ name: "Auction House ledger", extensions: ["json"] }],
+    };
+    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return false;
+    writePrivateReport(result.filePath, text);
+    return true;
+  });
+
   handle("chatInfo", () => chat.info());
-  handle("chatSend", (e, text: unknown) => (typeof text === "string" ? chat.send(text, (p) => { if (!e.sender.isDestroyed()) e.sender.send("chatProgress", p); }) : chat.info()));
+  handle("chatSend", (e, text: unknown, characterId?: unknown) => (typeof text === "string" ? chat.send(text, (p) => {
+    if (!e.sender.isDestroyed()) e.sender.send("chatProgress", p);
+  }, typeof characterId === "string" ? characterId : undefined) : chat.info()));
   handle("chatClear", () => chat.clear());
   handle("chatStop", () => chat.stop());
   handle("chatSetProvider", (_e, raw: unknown) => {

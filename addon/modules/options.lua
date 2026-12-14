@@ -45,6 +45,8 @@ O.ROWS = {
     text = "A button that takes money and items from auction letters only, one at a time. Skips cash on delivery and other letters." },
   { key = "nativeCrafting", group = "helpers", perCharacter = true, live = true, label = "Profit in the profession window",
     text = "Profit tags on recipe rows, an Everloot list beside the profession window that sorts and filters by profit, the cost summary under the selected recipe, and training payback in trainer window hovers. This character only. Off by default while CraftProfit is loaded; your choice here wins. Off while the Everloot window is off (Collect data only). Records nothing; applies at once." },
+  { key = "class_training", group = "helpers", live = true, label = "Class training after a level-up",
+    text = "Remembers what your class trainer lists when you open their window, for your characters of that class. After a level-up, once combat ends, a window lists the skills you can now train and don't know, their total cost and the trainer last seen. /everloot training opens it. Never trains, buys or moves you; records nothing for the site." },
   { key = "census", group = "data", command = "census", label = "Census",
     text = "Race, class, level and faction of your characters and of players near you, nameplates included. Never names, guilds, gear or places. Off deletes its rows." },
   { key = "openworld", group = "data", label = "World",
@@ -56,21 +58,31 @@ O.ROWS = {
   { key = "gold", group = "data", label = "Your gold",
     text = "Your own gold in and out, for gold per hour. Sent only if you share it on the upload page. Also your character's lifetime gold statistics, which never go in an upload; only the Desktop App's private sync sends them, for a character you linked. Off deletes the lifetime statistics." },
   { key = "roster", group = "data", label = "Your characters",
-    text = "Character details, experience, location, gold, professions and cooldowns on this computer. The roster stays in this file. The cooldown tracker panel: Professions page, Cooldown tracker, or /everloot tracker." },
+    text = "Character details, experience, location, gold, professions and cooldowns on this computer. Reload or log out to save quest progress and Onyxia entry for Desktop Chat. The roster stays in this file. Open Cooldown tracker under Professions or use /everloot tracker." },
   { key = "inventoryCapture", group = "data", field = true, defaultOff = true, live = true, label = "Local inventory snapshots",
-    text = "Counts of items in your bags, opened bank and opened mail, with a separate observation time for each. Stays in this file; never uploaded or synced. Off deletes these snapshots." },
+    text = "Saves counts and observation times for your bags, opened bank and opened mail on this computer. No stock goes in public uploads. Bag and bank counts can sync privately through the Desktop App for a linked character after you separately allow it on the website. Mail stays on this computer. Turning this off deletes the local snapshots." },
+  { key = "worldpvp", group = "data", label = "World PvP history",
+    text = "Keeps the last 200 open-world killing blows per character here. Desktop syncs a linked character's own kills to private website history when it is available. Opponent names stay here. Reload to start after changing this setting. Turning it off stops capture and deletes the local journal immediately." },
   { key = "guild", group = "data", label = "Guild",
     text = "Your guild's roster, lockouts and loot. Published only through an officer's upload." },
   { key = "completion", group = "data", command = "completion", label = "Completion tracker",
-    text = "The game's achievement, reputation, title and quest chain lists, read only, and your titles, dungeon and raid lockouts and boss kills. Your achievements, reputation and quests are read from the game for the window, not recorded. The lists and titles leave from the upload page; titles and lockouts also through the Desktop App's private sync, for a character you linked. Lockouts never go in an upload. Your boss kills sync through the Everloot Desktop App's private sync for a linked character and are public on the character page, guild page and rankings. Hiding a character or guild removes it from those views. No other player's name is recorded for your kill history. Off deletes its rows." },
+    text = "The game's achievement, reputation, title and quest chain lists, read only, and your titles, dungeon and raid lockouts and boss kills. Achievements, reputation and quest history are read from the game for the window. Active quest progress belongs to Your characters and stays local. The lists and titles leave from the upload page; titles and lockouts also through the Desktop App's private sync, for a character you linked. Lockouts never go in an upload. Your boss kills sync through the Everloot Desktop App's private sync for a linked character and are public on the character page, guild page and rankings. Hiding a character or guild removes it from those views. No other player's name is recorded for your kill history. Off deletes its rows." },
   { key = "addons", group = "data", command = "addons", label = "Installed addon list",
     text = "Each installed addon's name and version. Sent only from the upload page. Off deletes its rows." },
   { key = "players", group = "data", command = "players", label = "Player pages",
     text = "Name, realm, race, class, level and guild of characters you see, for the site's player pages. On in a new install. Sent from the upload page, or by the Desktop App while its player pages setting is on. Off deletes its rows." },
 }
+if E.DungeonRecording then
+  O.ROWS[#O.ROWS + 1] = { key = "dungeonRecording", group = "general", field = true, live = true,
+    choices = { "ask", "automatic", "off" }, choiceWidth = 94,
+    label = "Dungeon recording", text = "Ask on entry, start automatically with Advanced Combat Logging, or turn entry controls off. You can always start a run from the Everloot window." }
+end
 if E.TargetRange then
   O.ROWS[#O.ROWS + 1] = { key = "targetRange", group = "general", command = "range", field = true, defaultOff = true, live = true,
-    label = "Target Range", text = "Shows yards and the tracked attack by your player frame, plus a range dot next to the selected enemy. Shift-drag the yard badge to move it. Use /everloot range reset to restore it or range spell to choose an attack. Records nothing." }
+    label = "Target Range", text = "Shows yards and tracked attacks, plus a range dot on the enemy. Hover the badge for help. Hold Shift and drag to place it anywhere." }
+  O.ROWS[#O.ROWS + 1] = { key = "targetRangePlacement", group = "general", field = true, live = true,
+    choices = { "player frame", "near chat" }, choiceWidth = 94, apply = E.TargetRange.SetPlacement,
+    label = "Range badge placement", text = "Choose Player frame or Near chat. Near chat uses the space below chat when it fits and above it when it doesn't. Choosing a preset replaces a dragged position." }
   O.ROWS[#O.ROWS + 1] = { key = "targetRangePlateSide", group = "general", field = true, live = true, choices = E.TargetRange.SIDES,
     label = "Range dot on the nameplate",
     text = "Click to choose Left, Right or Top: where the range dot sits on the selected enemy's nameplate. Left keeps it clear of the crowd-control icons the game stacks on the right. Records nothing; applies at once." }
@@ -150,6 +162,9 @@ O.ACTIONS = {
   { action = "disenchant", button = "Open review", label = "Disenchant Review",
     text = "Opens the Disenchant Review window for the items in your bags. The same as /everloot disenchant.",
     run = function() if E.DisenchantReview then E.DisenchantReview.Open() else print("Everloot: Disenchant Review is not available in this client.") end end },
+  { action = "training", button = "Open training", label = "Class training",
+    text = "Lists the skills your class trainer listed that this character can train now and doesn't know, with their total cost. The same as /everloot training.",
+    run = function() if E.ClassTraining then E.ClassTraining.Command() else print("Everloot: class training is not available in this client.") end end },
   { action = "link", button = "Link", label = "Link this character to your everloot.app account", input = "Code from the site, or clear",
     text = "Enter the code the site shows; empty counts the links, clear removes them. The same as /everloot link.",
     run = function(value) if E.Link then E.Link.Command(value or "") else print("Everloot: linking is not available in this client.") end end },
@@ -179,6 +194,7 @@ O.CONTROLS = {
   { command = "where", page = "Settings, Actions", control = "the Where is it box", action = true },
   { command = "bagcheck", page = "Settings, Actions", control = "Check bags and Check bank", action = true },
   { command = "disenchant", page = "Settings, Actions", control = "Open review", action = true },
+  { command = "training", page = "Settings, Actions", control = "Open training", action = true },
   { command = "link", page = "Settings, Actions", control = "the Link box", action = true },
   { command = "ask", page = "Settings, Actions", control = "the Ask box", action = true },
   { command = "selftest", page = "Settings, Actions", control = "Run self-test", action = true },
@@ -196,7 +212,7 @@ O.CONTROLS = {
   { command = "scanprompt", page = "Settings, Auction House", control = "the switch First-visit auction introduction", switch = true },
   { command = "flight", page = "Settings, General", control = "the switch Flight path bar", switch = true },
   { command = "buttons", page = "Settings, General", control = "the switch Addon buttons in the Everloot button", switch = true },
-  { command = "range", page = "Settings, General", control = "the switch Target Range and the choice Range dot on the nameplate", switch = true },
+  { command = "range", page = "Settings, General", control = "Target Range, Range badge placement and Range dot on the nameplate", switch = true },
   { command = "vendor", page = "Settings, Helpers", control = "the switch Sell greys and repair at merchants", switch = true },
   { command = "mail", page = "Settings, Helpers", control = "the switch Collect all at the mailbox", switch = true },
   { command = "census", page = "Settings, Data Sharing", control = "the switch Census", switch = true },
@@ -393,6 +409,7 @@ function O.Set(row, on)
   else
     EverlootDB.toggles[row.key] = on
     if row.key == "gold" and not on and E.Wealth then E.Wealth.Withdraw() end
+    if row.key == "worldpvp" and not on and E.WorldPvP then E.WorldPvP.Withdraw() end
   end
   O.changed = O.changed or not row.live
   O.Refresh()
@@ -567,6 +584,39 @@ local function build(frameName, name, introText, rows, added, branded, actions, 
   reportNote:SetJustifyH("RIGHT")
   reportNote:SetText("Something broken? Report it, no account needed.")
   page.reportNote = reportNote
+  local selected, query, categoryLabels = "general", "", {}
+  if branded then
+    reportNote:Hide()
+    intro:SetPoint("TOPLEFT", page, "TOPLEFT", 142, -46)
+    local searchLabel = pageWords(page, "GameFontHighlight", 12, "muted")
+    searchLabel:SetPoint("TOPLEFT", page, "TOPLEFT", 12, -47)
+    searchLabel:SetText("Search settings")
+    local search = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
+    search:SetSize(116, 22)
+    search:SetPoint("TOPLEFT", searchLabel, "BOTTOMLEFT", 2, -4)
+    search:SetAutoFocus(false)
+    search:SetMaxLetters(64)
+    search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    search:SetScript("OnTextChanged", function(self)
+      query = (self:GetText() or ""):lower():match("^%s*(.-)%s*$")
+      if page.layout then page.scroll:SetVerticalScroll(0); page.layout() end
+    end)
+    page.search, page.categories = search, {}
+    for i, group in ipairs(O.GROUPS) do
+      local category, caption = W.Control(page, group.name, 119, 24)
+      category:SetPoint("TOPLEFT", search, "BOTTOMLEFT", -2, -8 - (i - 1) * 27)
+      category:SetScript("OnClick", function()
+        selected = group.key
+        search:SetText("")
+        search:ClearFocus()
+        query = ""
+        page.scroll:SetVerticalScroll(0)
+        page.layout()
+      end)
+      page.categories[group.key] = category
+      categoryLabels[group.key] = caption
+    end
+  end
   local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -18)
   scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -32, 54)
@@ -581,7 +631,7 @@ local function build(frameName, name, introText, rows, added, branded, actions, 
   for _, row in ipairs(rows) do
     local box = CreateFrame(row.choices and "Button" or "CheckButton", nil, content,
       row.choices and "UIPanelButtonTemplate" or "UICheckButtonTemplate")
-    if row.choices then box:SetSize(70, 24) end
+    if row.choices then box:SetSize(row.choiceWidth or 70, 24) end
     box.row = row
     local label = pageWords(box, "GameFontHighlight", 13, "text")
     label:SetPoint("TOPLEFT", box, "TOPRIGHT", 4, -4)
@@ -594,7 +644,11 @@ local function build(frameName, name, introText, rows, added, branded, actions, 
       if row.choices then
         local value = O.Choice(row)
         for i, choice in ipairs(row.choices) do
-          if choice == value then EverlootDB[row.key] = row.choices[i % #row.choices + 1]; break end
+          if choice == value then
+            local nextChoice = row.choices[i % #row.choices + 1]
+            if row.apply then row.apply(nextChoice) else EverlootDB[row.key] = nextChoice end
+            break
+          end
         end
         O.Refresh()
       else O.Click(row, self:GetChecked() and true or false) end
@@ -658,35 +712,78 @@ local function build(frameName, name, introText, rows, added, branded, actions, 
     page.added = {}
     page.addedRows = {}
   end
+  if branded then
+    page.noResults = pageWords(content, "GameFontHighlight", 13, "muted")
+    page.noResults:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -PAD)
+    page.noResults:SetText("No matching settings.")
+  end
+  local function matches(text)
+    return text:lower():find(query, 1, true) ~= nil
+  end
+  local function displayed(group, row)
+    if not branded then return true end
+    if query == "" then return group == selected end
+    return matches(row.label .. " " .. row.text .. " " .. (row.command or row.action or ""))
+  end
   local function layout(_, width)
     width = math.max(1, width or scroll:GetWidth())
     content:SetWidth(width)
     local y = PAD
+    if branded then
+      for _, group in ipairs(O.GROUPS) do
+        local active = query == "" and group.key == selected
+        categoryLabels[group.key]:SetTextColor(unpack(active and W.COLORS.gold or W.COLORS.text))
+        if active then intro:SetText(group.intro) end
+      end
+      if query ~= "" then intro:SetText("Search results") end
+    end
     for _, box in ipairs(page.boxes) do
-      box:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
-      box.label:SetWidth(math.max(1, width - 2 * PAD - (box.row.choices and 76 or 38)))
-      box.description:SetWidth(math.max(1, width - 2 * PAD - (box.row.choices and 76 or 38)))
-      y = y + math.max(32, 4 + box.label:GetStringHeight() + 2 + box.description:GetStringHeight()) + 12
-      if box.row.key == "tooltip" then
-        local preview = page.tooltipPreview
-        preview:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
-        preview:SetWidth(math.max(1, width - 2 * PAD))
-        y = y + preview:GetStringHeight() + 16
+      local show = displayed(box.row.group, box.row)
+      box:SetShown(show)
+      if box.row.key == "tooltip" then page.tooltipPreview:SetShown(show) end
+      if show then
+        local captionWidth = math.max(1, width - 2 * PAD - (box.row.choices and ((box.row.choiceWidth or 70) + 6) or 38))
+        if branded then
+          box:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, -y)
+          box.label:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y - 4)
+        else
+          box:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+        end
+        box.label:SetWidth(captionWidth)
+        box.description:SetWidth(captionWidth)
+        y = y + math.max(32, 4 + box.label:GetStringHeight() + 2 + box.description:GetStringHeight()) + 12
+        if box.row.key == "tooltip" then
+          local preview = page.tooltipPreview
+          preview:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+          preview:SetWidth(math.max(1, width - 2 * PAD))
+          y = y + preview:GetStringHeight() + 16
+        end
       end
     end
     for _, b in ipairs(page.actions) do
-      b:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
-      b.label:SetWidth(math.max(1, width - 2 * PAD - 128))
-      b.description:SetWidth(math.max(1, width - 2 * PAD - 128))
-      y = y + math.max(26, 4 + b.label:GetStringHeight() + 2 + b.description:GetStringHeight()) + 8
-      if b.input then
-        b.input:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + 8, -y)
-        b.inputHint:SetPoint("LEFT", b.input, "RIGHT", 8, 0)
-        b.inputHint:SetWidth(math.max(1, width - 2 * PAD - 236))
-        y = y + 30
+      local show = displayed("actions", b.row)
+      b:SetShown(show)
+      if b.input then b.input:SetShown(show); b.inputHint:SetShown(show) end
+      if show then
+        b:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
+        b.label:SetWidth(math.max(1, width - 2 * PAD - 128))
+        b.description:SetWidth(math.max(1, width - 2 * PAD - 128))
+        y = y + math.max(26, 4 + b.label:GetStringHeight() + 2 + b.description:GetStringHeight()) + 8
+        if b.input then
+          b.input:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + 8, -y)
+          b.inputHint:SetPoint("LEFT", b.input, "RIGHT", 8, 0)
+          b.inputHint:SetWidth(math.max(1, width - 2 * PAD - 236))
+          y = y + 30
+        end
       end
     end
+    local commandsVisible = not branded or (selected == "commands" and query == "")
     if page.commandLines then
+      page.commandsHeading:SetShown(commandsVisible)
+      page.commandsIntro:SetShown(commandsVisible)
+      for _, line in ipairs(page.commandLines) do line:SetShown(commandsVisible) end
+    end
+    if page.commandLines and commandsVisible then
       page.commandsHeading:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
       y = y + 20
       page.commandsIntro:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
@@ -698,7 +795,12 @@ local function build(frameName, name, introText, rows, added, branded, actions, 
         y = y + math.max(16, line:GetStringHeight()) + 2
       end
     end
+    local addedVisible = not branded or (selected == "data" and query == "")
     if page.addedHeading then
+      page.addedHeading:SetShown(addedVisible)
+      for i = 1, #page.addedRows do page.added[i]:SetShown(addedVisible) end
+    end
+    if page.addedHeading and addedVisible then
       page.addedHeading:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y)
       y = y + 22
       for i = 1, #page.addedRows do
@@ -708,6 +810,7 @@ local function build(frameName, name, introText, rows, added, branded, actions, 
         y = y + math.max(16, line:GetStringHeight())
       end
     end
+    if branded then page.noResults:SetShown(query ~= "" and y == PAD) end
     content:SetHeight(y + PAD)
     scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll(), math.max(0, y - scroll:GetHeight())))
   end

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { loopbackSite } from "../../companion/test/loopback-mcp";
+import { FIXTURE_ANSWER, FIXTURE_URL } from "../../web/src/lib/chat/market-fixture";
 import { createChat } from "../src/main/chat";
 import { companionJobs } from "../src/main/jobs";
 import { defaultSettings } from "../src/main/settings";
@@ -40,6 +41,14 @@ function setup(config: (d: string) => string | null, patch: Partial<ReturnType<t
 }
 
 describe("Desktop Chat send", () => {
+  test("the named Linen Cloth lookup retains the same dated answer and page as website Chat", async () => {
+    const { d, settings } = setup(configs[0][1]);
+    const info = await createChat(d, () => settings).send("What is the price of Linen Cloth on Forever?");
+    expect(info.error).toBeNull();
+    expect(info.messages[1]).toMatchObject({ text: FIXTURE_ANSWER, model: null, sources: [FIXTURE_URL] });
+    expect(createChat(d, () => settings).info().messages[1].sources).toEqual([FIXTURE_URL]);
+  });
+
   test.each(configs)("answers a price from the recorded market, and keeps both messages, with %s", async (_name, config) => {
     const { d, settings } = setup(config);
     const from = site.seen.length;

@@ -17,16 +17,17 @@ export interface ListedLink {
    * private sync is on too (EVERLOOT_PRIVATE_SYNC=1): each category's section switch. `blizzard` only while the armory
    * is on (EVERLOOT_ARMORY=1): the switch behind each part of Blizzard's data on the page.
    */
-  page?: { public: boolean; path: string; label?: { id: string; name: string } | null; sections?: Record<SyncCategory, boolean>; blizzard?: Record<BlizzardPart, boolean> };
+  page?: { public: boolean; path: string; label?: { id: string; name: string } | null; sections?: Partial<Record<SyncCategory, boolean>>; blizzard?: Record<BlizzardPart, boolean> };
   /** Listed only while private sync is on: each category's sync, in page order. */
   sync?: { category: SyncCategory; on: boolean; capturedAt: string | null }[];
 }
 /** SYNC_CATEGORIES in web/src/lib/private-sync.ts, which is server code and cannot be imported here. */
-type SyncCategory = "raids" | "achievements" | "gold";
+type SyncCategory = "raids" | "achievements" | "gold" | "equipment_condition";
 /** Each category's name here, and the visibility switch that shows it (SHOW_SWITCH in private-sync.ts). */
-const CATEGORY: Record<SyncCategory, { name: string; show: string }> = {
+const CATEGORY: Record<SyncCategory, { name: string; show?: string }> = {
   raids: { name: "Raids", show: "show_raids" }, achievements: { name: "Titles", show: "show_collections" },
   gold: { name: "Gold", show: "show_gold" },
+  equipment_condition: { name: "Equipment condition" },
 };
 /** BLIZZARD_SWITCH in web/src/lib/character-armory.ts, which is server code and cannot be imported here. */
 type BlizzardPart = "gear" | "stats" | "talents" | "pvp" | "professions" | "reputations" | "collections" | "history";
@@ -58,7 +59,7 @@ export const PAGE_TEXT = "The public page shows this character's name, level, ra
 export const LABEL_TEXT = "Planned builds: the page can list the shared builds you filed under one of your build labels on My builds. Only the build's name and link show; unshared builds never do.";
 
 /** What private sync does, said above a character's sync switches. */
-export const SYNC_TEXT = "Sync: the Everloot Desktop App sends what you turn on here, with a key made with \"Sync my linked characters\". Every part starts off, and only you see what is synced. Turning a part's sync off deletes what was synced for it.";
+export const SYNC_TEXT = "The Everloot Desktop App uses a key made with \"Sync my linked characters\". Everloot saves the parts you turn on here. Every part starts off. Turning a part's sync off deletes its saved capture.";
 
 /** What showing Blizzard's data does, said above its switches. */
 export const BLIZZARD_TEXT = "From Blizzard's API: the public page can show what Blizzard's character API returns for the armory character this link is connected to, labelled with the time of the read and credited to Blizzard Entertainment. Each part starts off and shows only while the page is public and you show it. Titles and achievements share one switch.";
@@ -321,7 +322,9 @@ export default function LinkedCharacters() {
                   <p className="text-fg-2">
                     {SYNC_TEXT}{link.page?.sections ? " A part shows on the public page only while the page is public, its sync is on and you show it." : ""}
                   </p>
-                  {link.status === "linked" && <a href={`/me/characters/links/${encodeURIComponent(link.id)}`} className={button}>See what&apos;s synced</a>}
+                  <a href={`/me/characters/links/${encodeURIComponent(link.id)}`} className={button}>
+                    {link.status === "linked" ? "Details and progression" : "Manage synced data"}
+                  </a>
                   <ul className="space-y-2">
                     {link.sync.map(({ category, on }) => {
                       const { name, show } = CATEGORY[category];
@@ -329,7 +332,7 @@ export default function LinkedCharacters() {
                       const frozen = link.status !== "linked";
                       const key = `${link.id}:${category}`;
                       const shown = link.page?.sections?.[category];
-                      const why = link.page && !frozen ? notShownBecause(link.page.public, on) : null;
+                      const why = show && link.page && !frozen ? notShownBecause(link.page.public, on) : null;
                       const whyId = `sync-why-${key}`;
                       return (
                         <li key={category} className="space-y-1">
@@ -341,11 +344,11 @@ export default function LinkedCharacters() {
                               className={button}
                               aria-label={`Turn ${on ? "off" : "on"} ${lower} sync for ${link.name}`}
                               onClick={() => (on ? setConfirm(key) : void setSwitch(link, `${key}:sync`, "sync", { [category]: true }, `${name} sync is on for ${link.name}.`))}
-                              disabled={busy !== null || frozen}
+                              disabled={busy !== null || (frozen && !on)}
                             >
                               {busy === `${key}:sync` ? "Saving…" : on ? "Turn off" : "Turn on"}
                             </button>
-                            {shown !== undefined && (
+                            {show && shown !== undefined && (
                               <>
                                 <span className="text-fg-2">Page: {shown && !why && !frozen ? "shown" : "not shown"}</span>
                                 <button
@@ -364,6 +367,7 @@ export default function LinkedCharacters() {
                             )}
                             {why && <span id={whyId} className="text-fg-2">{why}</span>}
                           </div>
+                          {category === "equipment_condition" && <p className="text-fg-2">Keeps the latest slot, item ID and durability for you and plugins with character read access.</p>}
                           {confirm === key && (
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-fg">Turn off {lower} sync? What was synced for it is deleted now.</span>

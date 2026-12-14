@@ -13,6 +13,7 @@ import wowf71037 from "@/data/game-data/changes/wowf-71037.json";
 import wowf71091 from "@/data/game-data/changes/wowf-71091.json";
 import wowf71139 from "@/data/game-data/changes/wowf-71139.json";
 import wowf71309 from "@/data/game-data/changes/wowf-71309.json";
+import wowf71346 from "@/data/game-data/changes/wowf-71346.json";
 import { ChangeEntry } from "@kb/build-watch/changes";
 import { compareGameBuilds, type BuildStep, type ClassTalentChanges, type Limit, type Place, type TalentChange } from "./freshness";
 
@@ -23,14 +24,16 @@ import { compareGameBuilds, type BuildStep, type ClassTalentChanges, type Limit,
 
 /** The build watch's published records, bundled with the pages that read them. A new build's pull request adds
  *  its record to the folder; list it here in the same pull request (freshness.test.ts fails until it is). */
-export const PUBLISHED_CHANGES: readonly unknown[] = [beta70532, wowf70630, wowf70634, wowf70658, wowf70685, wowf70707, wowf70790, wowf70862, wowf70888, wowf70938, wowf70959, wowf71037, wowf71091, wowf71139, wowf71309];
+export const PUBLISHED_CHANGES: readonly unknown[] = [beta70532, wowf70630, wowf70634, wowf70658, wowf70685, wowf70707, wowf70790, wowf70862, wowf70888, wowf70938, wowf70959, wowf71037, wowf71091, wowf71139, wowf71309, wowf71346];
 
-// The warnings the build watch writes (kb/src/build-watch/diff.ts, client-digests.ts and item-digests.ts). Five leave
-// the talent comparison whole: differing table layouts say where a listed change may come from, the client digests and
-// tables are the read set, and the item digests are about items. One says the spell numbers were not compared. Any other warning is read as a comparison
+// The warnings the build watch writes (kb/src/build-watch/diff.ts, client-digests.ts, item-digests.ts and
+// spell-digests.ts). Seven leave the talent comparison whole: differing table layouts say where a listed change may come
+// from, the client digests and tables are the read set, and the item and spell digests are about items and spell parts.
+// One says the spell numbers were not compared. Any other warning is read as a comparison
 // that may be missing, so a new one can never let a record say nothing changed.
 const WHOLE = [/^table definitions differ \(/, /^no committed client digests to compare with\b/, /^client table \S+ was read before and is absent from this build\b/,
-  /^no committed item digests to compare with\b/, /^the item tables skip a different number of encrypted blocks than before\b/];
+  /^no committed item digests to compare with\b/, /^the item tables skip a different number of encrypted blocks than before\b/,
+  /^no committed spell digests to compare with\b/, /^the spell tables skip a different number of encrypted blocks than before\b/];
 const NO_SPELL_VALUES = /^no committed spell values to compare with\b/;
 
 function limitsOf(warnings: string[]): Limit[] {

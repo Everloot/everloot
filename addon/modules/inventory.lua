@@ -1,5 +1,6 @@
--- Local stock only; never E:Store or EverlootDB.records. Capture needs explicit inventoryCapture consent.
--- Shape for later private transport: EverlootDB.inventory[CharacterKey()][location] =
+-- Stock capture stays in SavedVariables outside E:Store and EverlootDB.records. Capture needs inventoryCapture consent.
+-- The Desktop App may sync bag and bank counts after a separate website opt-in. Mail always stays local.
+-- EverlootDB.inventory[CharacterKey()][location] =
 -- { complete = true, observedAt = Unix seconds, items = { [itemID] = total count } }.
 -- Locations are bags, bank and mail, each independently replaced after a COMPLETE readable observation.
 -- An absent location is unknown; an empty items table is observed empty. No names, money, guild banks,
@@ -216,7 +217,9 @@ local function capture(location, read)
   if not key then return end
   local items = read()
   if not items then return end
-  local at = E.Readable(time())
+  local _, serverAt = call(GetServerTime)
+  local serverClock = location ~= "mail" and whole(serverAt, 1, MAX_COUNT)
+  local at = serverClock and serverAt or E.Readable(time())
   if not whole(at, 1, MAX_COUNT) then return end
   local stock = EverlootDB.inventory or {}
   local row = stock[key]
@@ -226,7 +229,7 @@ local function capture(location, read)
     if count >= MAX_CHARACTERS then return end
     row = {}
   end
-  row[location] = { complete = true, observedAt = at, items = items }
+  row[location] = { complete = true, observedAt = at, items = items, serverClock = serverClock and true or nil }
   stock[key] = row
   EverlootDB.inventory = stock
 end
@@ -256,5 +259,5 @@ E:RegisterModule("inventory", function()
       capture("bank", readBank)
     elseif event == "MAIL_INBOX_UPDATE" then capture("mail", readMail) end
   end)
-  return "local inventory capture needs its own consent; bank and mail only while open; never uploaded"
+  return "local capture requires consent, with no public uploads. Bag and bank sync needs separate website consent. Mail stays local."
 end)

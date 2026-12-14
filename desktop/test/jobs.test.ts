@@ -107,7 +107,7 @@ test("an upload keeps the history whole while another account's file has the sam
   } finally { vi.unstubAllGlobals(); }
 });
 
-describe("a price question in /ask", () => {
+describe("the Desktop /ask job", () => {
   const ask = (id: string, question: string, realm?: string) =>
     `{["id"] = "${id}", ["question"] = "${question}", ["askedAt"] = "2026-10-27T00:00:00Z"${realm ? `, ["realm"] = "${realm}"` : ""}},`;
   const savedVariables = (d: string, asks: string) => {
@@ -117,6 +117,21 @@ describe("a price question in /ask", () => {
   };
   const settingsFor = (d: string, realms: string[] = []) => ({ ...defaultSettings(), gameFolder: d, endpoint: "https://everloot.app", market: { realms, dismissed: [] } });
   const written = (d: string) => readFileSync(join(d, "Interface", "AddOns", "EverlootAnswers", "EverlootAnswers.lua"), "utf8");
+
+  test("writes a personal Onyxia answer from the watched save without starting a search engine", async () => {
+    const d = dir();
+    const row = `{["id"] = "ask:1", ["question"] = "Am I ready for Onyxia?", ["askedAt"] = "${new Date().toISOString()}",
+      ["level"] = 60, ["onyxia"] = {["entry"] = "carried", ["faction"] = "Horde"}}`;
+    const file = savedVariables(d, row);
+    const search = vi.spyOn(bridge, "mcpEngine");
+    try {
+      const { deps } = companionJobs(join(d, "data"), () => settingsFor(d));
+      expect(await deps.ask(file)).toMatch(/^answered 1, failed 0/);
+      expect(written(d)).toContain("Your Drakefire Amulet was in your bags");
+      expect(written(d)).toContain("#attunement-horde");
+      expect(search).not.toHaveBeenCalled();
+    } finally { search.mockRestore(); }
+  });
 
   test("is answered from market_value without the search engine or a model, then shown once", async () => {
     const d = dir();

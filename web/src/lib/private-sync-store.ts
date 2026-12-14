@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { hashKey, KEY_PATTERN, presentedKey } from "./api-keys";
 import { fail } from "./character-links-store";
-import { isSyncCategory, privateSyncOn, SHOW_SWITCH, sourceRef, SYNC_CATEGORIES, type Fact, type SyncCategory } from "./private-sync";
+import { completionRef } from "./character-links";
+import { isSyncCategory, privateSyncOn, sectionIsPublic, SHOW_SWITCH, sourceRef, SYNC_CATEGORIES, type Fact, type SyncCategory } from "./private-sync";
 import { authQuery } from "./supabase/server";
 
 // Server side of private sync: every read and write goes through the security definer functions in
@@ -58,7 +59,9 @@ export async function syncCharacterFacts(
         p_user_id: userId, p_ruleset: ruleset, p_realm: realm, p_name: name, p_class: cls,
         // No install: nothing is written, so any well-formed hash does.
         p_source_ref: installId === null ? "0".repeat(64) : sourceRef(installId, secret),
-        p_facts: mine.map((f) => ({ category: f.category, captured_at: f.capturedAt, data: f.data })),
+        p_facts: mine.map((f) => ({ category: f.category, captured_at: f.capturedAt, data: f.data,
+          ...(f.characterKey ? { completion_ref: completionRef(f.installId, f.characterKey, secret) } : {}),
+        })),
       }),
     });
     if (!Array.isArray(rows)) throw new Error("Invalid sync response");
@@ -147,7 +150,7 @@ export async function ownSyncedLink(userId: string, linkId: string): Promise<Own
   return {
     ruleset: r.ruleset, name: r.name, realm: r.realm, race: r.race, class: r.class, faction: r.faction, level: r.level,
     lastUploadAt: r.last_upload_at, status: r.status === "linked" ? "linked" : "frozen", pagePublic: v?.page_public === true,
-    shown: Object.fromEntries(SYNC_CATEGORIES.map((c) => [c, v?.[SHOW_SWITCH[c]] === true])) as Record<SyncCategory, boolean>,
+    shown: Object.fromEntries(SYNC_CATEGORIES.map((c) => [c, sectionIsPublic(c, v)])) as Record<SyncCategory, boolean>,
   };
 }
 

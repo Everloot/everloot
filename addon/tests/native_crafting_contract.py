@@ -816,7 +816,7 @@ assert(not U.failed)
 # one item for money alone, so this install keeps it as a unit price beside its public vendor row.
 lua = fresh("{ installId = 'abcd-1234', records = { vendor = { { vendorNpcId = 1, items = { { itemId = 5, priceCopper = 50 } } } } } }",
             NATIVE_API + "UnitGUID = function() return 'Player-1-0001' end\n"
-            + "GetBuildInfo = function() return '1.60.1', '71309' end\n",
+            + "GetBuildInfo = function() return '1.60.1', '71346' end\n",
             extra=("modules/recipe_cooldown_data.lua", "modules/crafting_plan.lua"))
 lua.execute(PRICES)
 lua.execute("unitEvidence({ [5] = 50 })")
@@ -847,7 +847,7 @@ assert(panel().cost.text == 'Cost per craft: ' .. money(200), 'the summary still
 local said = details()
 assert(said:find('Cheapest route: ' .. money(50) .. ' (buying all: ' .. money(200) .. '), make Raw Brilliant Smallfish: 1 craft',
   1, true), said)
-assert(said:find('Assumes: no cooldown recorded in client data, build 1.60.1.71309', 1, true), said)
+assert(said:find('Assumes: no cooldown recorded in client data, build 1.60.1.71346', 1, true), said)
 assert(said:find('could not be read', 1, true) and said:find('server changes', 1, true) and not said:lower():find('unlimited'), said)
 -- Another build: fail closed, and say why.
 GetBuildInfo = function() return '1.60.2', '72000' end
@@ -858,7 +858,7 @@ assert(said:find('Cheapest route: buy every reagent (' .. money(200) .. ')', 1, 
 assert(said:find('Recipes not used: no cooldown evidence (data for another build)', 1, true), said)
 assert(not said:find('Assumes:', 1, true), said)
 -- A recorded cooldown with no current own-window read is not a route.
-GetBuildInfo = function() return '1.60.1', '71309' end
+GetBuildInfo = function() return '1.60.1', '71346' end
 known(18560)
 Everloot.RefreshNativeCrafting()
 drain()
@@ -871,7 +871,7 @@ assert(not Everloot.Window.failed)
 # tags and sorting stay per one craft; the preview is labelled with its count.
 lua = fresh("{ installId = 'abcd-1234', records = {} }",
             NATIVE_API + "UnitGUID = function() return 'Player-1-0001' end\n"
-            + "GetBuildInfo = function() return '1.60.1', '71309' end\n"
+            + "GetBuildInfo = function() return '1.60.1', '71346' end\n"
             + "NUM_BAG_SLOTS = 4\nbag = { { 1, 1 } }\n"
             + "C_Container = { GetContainerNumSlots = function(b) if b == 0 then return 16 end return 0 end,\n"
             + "  GetContainerItemInfo = function(b, s) local e = b == 0 and bag[s]; if e then return { itemID = e[1], stackCount = e[2] } end end }\n",

@@ -1,11 +1,17 @@
 import { indexLedger, type LedgerIndex } from "./reports";
+import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { asksIn, type Ask } from "../../../companion/src/bridge/asks";
+import { linkedInventory } from "../../../companion/src/inventory-sender";
 import { neutralRealmsIn, realmsIn } from "../../../companion/src/prices";
 import { parseEverlootTable } from "../../../web/src/lib/sv-parse";
 import type { CharactersInfo, FileSummary, ScanAge } from "../shared/types";
+import { auctionLedgerIn, auctionLedgerReport, type AuctionLedgerSnapshot } from "./auction-ledger-report";
 import { charactersAt, collectCharacters, type CharacterBase } from "./characters";
-import { readFacts } from "./save-reader";
+import { cooldownsIn, type CooldownCharacter } from "./cooldown-report";
+import { linkedCombatHistory } from "./combat-history";
+import { dungeonRecordingsIn } from "./dungeon-recordings";
+import { readFacts, readRecipeEvidence } from "./save-reader";
 
 /**
  * What the Upload page shows of the records the upload would send, with the error parseEverlootLua would give
@@ -17,7 +23,14 @@ export type UploadFacts = Pick<FileSummary, "error" | "addonVersion" | "clientBu
  * What the jobs and pages read from an account file besides its upload records, and its characters (null for a file
  * the Characters page skips).
  */
-export interface SaveFacts { reports: LedgerIndex; realms: string[]; neutralRealms: string[]; scans: ScanAge[]; asks: Ask[]; characters: CharacterBase | null; upload: UploadFacts }
+export interface SaveFacts {
+  reports: LedgerIndex; realms: string[]; neutralRealms: string[]; scans: ScanAge[]; asks: Ask[];
+  characters: CharacterBase | null; upload: UploadFacts; inventorySync: ReturnType<typeof linkedInventory>;
+  cooldowns: CooldownCharacter[];
+  auctionLedger: AuctionLedgerSnapshot | null;
+  combatHistory: ReturnType<typeof linkedCombatHistory>;
+  dungeonRecordings: ReturnType<typeof dungeonRecordingsIn>;
+}
 
 /** One parse per file write (size and write time), shared by the prices and ask jobs, the state push and the pages. */
 const memo = new Map<string, { key: string; facts: SaveFacts | Error }>();
@@ -49,7 +62,15 @@ export function saveFacts(file: string): SaveFacts {
 export function factsFrom(text: string): SaveFacts {
   const check = { extra: null as string | null };
   const db = parseEverlootTable(text, check);
-  return { reports: indexLedger(db), realms: realmsIn(db), neutralRealms: [...neutralRealmsIn(db)], scans: scanAgesIn(db), asks: asksIn(db), characters: charactersIn(db), upload: uploadIn(db, check.extra) };
+  const upload = uploadIn(db, check.extra);
+  return {
+    reports: indexLedger(db), realms: realmsIn(db), neutralRealms: [...neutralRealmsIn(db)], scans: scanAgesIn(db),
+    asks: asksIn(db), characters: charactersIn(db), cooldowns: cooldownsIn(db), upload,
+    auctionLedger: check.extra ? null : auctionLedgerIn(db),
+    inventorySync: upload.error ? [] : linkedInventory(db),
+    combatHistory: upload.error ? [] : linkedCombatHistory(db),
+    dungeonRecordings: dungeonRecordingsIn(db),
+  };
 }
 
 /** The last facts read for the file, whichever write they belong to; null before any read, or when it did not parse. Never reads the file. */
@@ -147,18 +168,62 @@ function charactersIn(db: Record<string, unknown>): CharacterBase | null {
       records.push({ installId: db.installId, ...(row as Record<string, unknown>), kind });
     }
   }
-  return collectCharacters(records, { ledger: db.ledger, roster: db.roster });
+  return collectCharacters(records, { ledger: db.ledger, roster: db.roster, inventory: db.inventory, inventoryCapture: db.inventoryCapture });
 }
 
-/** Every account file's characters at `now`, in file order. A file that cannot be read shows on the Upload page. */
-export function charactersFromFiles(files: string[], now = Date.now()): CharactersInfo {
+function savedCharacters(files: string[], now: number) {
   const all: CharactersInfo = { characters: [], progress: [] };
+  const rows: { character: CharactersInfo["characters"][number]; file: string }[] = [];
+  const counts = new Map<string, number>();
   for (const file of files) {
     let base: CharacterBase | null;
     try { base = saveFacts(file).characters; } catch { continue; }
     if (!base) continue;
     const one = charactersAt(base, now);
-    all.characters.push(...one.characters); all.progress.push(...one.progress);
+    for (const character of one.characters) {
+      rows.push({ character, file });
+      counts.set(character.id, (counts.get(character.id) ?? 0) + 1);
+    }
+    all.progress.push(...one.progress);
   }
-  return all;
+  // A copied account can have the same roster key. Give both rows distinct local renderer identities without
+  // handing the renderer an account file path or silently changing which copy an open drawer points at.
+  const sources = rows.map(({ character, file }) => ({ character, file, id: (counts.get(character.id) ?? 0) === 1 ? character.id
+    : `file:${createHash("sha256").update(file).digest("hex").slice(0, 16)}:${character.id}` }));
+  return { sources, progress: all.progress };
+}
+
+/** Every account file's characters at `now`, in file order. A file that cannot be read shows on the Upload page. */
+export function charactersFromFiles(files: string[], now = Date.now()): CharactersInfo {
+  const { sources, progress } = savedCharacters(files, now);
+  return { characters: sources.map(({ character, id }) => id === character.id ? character : { ...character, id }), progress };
+}
+
+export async function characterRecipeFromFiles(files: string[], id: string, query: number | string) {
+  const source = savedCharacters(files, Date.now()).sources.find((row) => row.id === id);
+  if (!source || !source.character.id.startsWith("key:")) return null;
+  return readRecipeEvidence(source.file, { key: source.character.id.slice(4), name: source.character.character, realm: source.character.realm }, query);
+}
+
+/** Use only complete snapshots from the selected installation's account files. */
+export function auctionLedgerFromFiles(files: string[], exportedAt: number) {
+  const sources = files.flatMap((file) => {
+    try {
+      const before = statSync(file);
+      const snapshot = saveFacts(file).auctionLedger;
+      const after = statSync(file);
+      return snapshot && before.mtimeMs === after.mtimeMs && before.size === after.size
+        ? [{ mtimeMs: after.mtimeMs, ...snapshot }] : [];
+    } catch { return []; }
+  });
+  const newest = new Map<string, (typeof sources)[number]>();
+  for (const source of sources.sort((a, b) => b.mtimeMs - a.mtimeMs)) {
+    const earlier = newest.get(source.installId);
+    if (!earlier) {
+      newest.set(source.installId, source);
+    } else if (earlier.mtimeMs === source.mtimeMs && JSON.stringify(earlier.characters) !== JSON.stringify(source.characters)) {
+      throw new Error("Two copies of an account save have the same write time and different auction data. Use the current copy before exporting.");
+    }
+  }
+  return auctionLedgerReport([...newest.values()], exportedAt);
 }

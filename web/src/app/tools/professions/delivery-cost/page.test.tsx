@@ -8,7 +8,16 @@ vi.mock("@/lib/upload-store", () => ({ uploadStore: market }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
+// Names come from the private names file under the item name rule; these stand in for it.
+const names = vi.hoisted(() => ({ loadShownNames: vi.fn() }));
+vi.mock("@/lib/shown-item-names", () => names);
+const fileNames: [number, string, "files" | "wiki"][] = [
+  [248690, "Waylaid Crate: Earthly Expert Herbs", "files"], [248682, "Waylaid Crate: Apprentice Herbs", "files"],
+  [3357, "Liferoot", "wiki"], [3818, "Fadeleaf", "wiki"], [3821, "Goldthorn", "wiki"], [3358, "Khadgar's Whisker", "wiki"],
+  [2447, "Peacebloom", "wiki"], [2450, "Briarthorn", "wiki"],
+];
 
+import { CLIENT_CRATES } from "@/data/game-data/client-crates";
 import DeliveryCostPage from "./page";
 
 const now = new Date("2026-12-09T04:00:00Z");
@@ -30,6 +39,10 @@ beforeEach(() => {
       ...scans("Horde", 3821, 427, 5),
     ], now),
   });
+  names.loadShownNames.mockReset().mockResolvedValue({
+    agreed: new Map(),
+    matched: { names: new Map(fileNames.map(([id, name, source]) => [id, { name, source, color: "", wikiPage: null }])) },
+  });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -43,6 +56,79 @@ test("the empty tool asks for delivery inputs without displaying a guessed cost"
   expect(html).toContain("Delivery cost");
   expect(html).toContain("Calculate costs");
   expect(html).not.toContain("Estimated totals");
+});
+
+async function crateExample(selection: Record<string, string> = {}, crate = "Earthly Expert Herbs") {
+  const html = await render({ ...selection, payout: "750", favor: "15", entry: "1", unit1: "2" });
+  const href = html.match(new RegExp(`href="([^"]+)"[^>]*>${crate}</a>`))?.[1];
+  expect(href).toBeDefined();
+  const url = new URL(href!.replaceAll("&amp;", "&"), "https://everloot.app");
+  expect(url.pathname).toBe("/tools/professions/delivery-cost");
+  return Object.fromEntries(url.searchParams);
+}
+
+test("the crate list comes from the client build and matches the herb crate read from fill spell 1247434", () => {
+  expect(CLIENT_CRATES.build.version).toBe("1.60.1.71346");
+  expect(CLIENT_CRATES.crates["248690"]).toEqual({ spell: 1247434, bundles: [[3357, 20], [3818, 10], [3821, 10], [3358, 10]] });
+  expect(CLIENT_CRATES.crates["248682"]).toEqual({ spell: 1247426, bundles: [[2447, 20], [765, 20], [2449, 10], [785, 10], [2450, 10]] });
+  expect(Object.keys(CLIENT_CRATES.crates)).toHaveLength(29);
+});
+
+test("every crate is offered and a crate with five choices fills five bundle rows", async () => {
+  const html = await render();
+  for (const id of Object.keys(CLIENT_CRATES.crates)) expect(html).toContain(`entryItem=${id}&amp;`);
+  const example = await crateExample({ realm: "forever-pvp", house: "horde" }, "Apprentice Herbs");
+  expect(example).toEqual({
+    realm: "forever-pvp", house: "horde", entryItem: "248682",
+    item1: "2447", quantity1: "20", item2: "765", quantity2: "20", item3: "2449", quantity3: "10", item4: "785", quantity4: "10", item5: "2450", quantity5: "10",
+  });
+  const filled = await render(example);
+  expect(filled).toMatch(/name="item5"[^>]*value="2450"/);
+  expect(filled).toMatch(/Bundle 5 · <span title="Name from the Warcraft Wiki">Briarthorn<\/span>/);
+  expect(filled).toContain("Choose one bundle for Apprentice Herbs");
+  const result = await render({ ...example, calculate: "1", entry: "0", unit5: "30" });
+  expect(row(result, "Briarthorn")).toContain("3s 0c");
+});
+
+test("a crate without a shown name is listed by its item id", async () => {
+  names.loadShownNames.mockResolvedValueOnce({ agreed: new Map(), matched: null });
+  const html = await render();
+  expect(html).toMatch(/entryItem=248683&amp;[^"]*"[^>]*>Item 248683<\/a>/);
+  expect(html).not.toContain("Earthly Expert Herbs");
+});
+
+test("the crate example keeps the selected market and opens four editable alternatives with blank prices and rewards", async () => {
+  const selection = { realm: "forever-pvp", house: "horde" };
+  const example = await crateExample(selection);
+  expect(example).toEqual({ ...selection, entryItem: "248690", item1: "3357", quantity1: "20", item2: "3818", quantity2: "10", item3: "3821", quantity3: "10", item4: "3358", quantity4: "10" });
+  const html = await render(example);
+  expect(html).toMatch(/name="entryItem"[^>]*value="248690"/);
+  expect(html).toMatch(/name="quantity1"[^>]*value="20"/);
+  for (const material of ["Liferoot", "Fadeleaf", "Goldthorn", "Khadgar&#x27;s Whisker"]) expect(html).toContain(material);
+  for (const field of ["entry", "payout", "favor", "unit1", "unit2", "unit3", "unit4"]) {
+    expect(html).toMatch(new RegExp(`name="${field}"[^>]*value=""`));
+  }
+  expect(html).not.toContain("Estimated totals");
+});
+
+test("one crate bundle and one entry cost are charged while rewards stay unknown", async () => {
+  const example = await crateExample({ realm: "forever-pvp", house: "horde" });
+  const html = await render({ ...example, calculate: "1", entry: "100", unit1: "50", unit2: "0", unit3: "25", unit4: "20" });
+  const cheapest = row(html, "Fadeleaf");
+  expect(cheapest).toContain("1s 0c");
+  expect(cheapest).toContain("Your price");
+  expect(cheapest).toContain("Lowest complete cost");
+  expect(cheapest.match(/Unknown/g)).toHaveLength(2);
+  expect(row(html, "Liferoot")).toContain("11s 0c");
+});
+
+test("the crate example keeps unavailable bundles unknown in the selected house", async () => {
+  const example = await crateExample({ realm: "forever-pvp", house: "alliance" });
+  const html = await render({ ...example, calculate: "1", entry: "0" });
+  expect(row(html, "Whisker")).toContain("20s");
+  expect(row(html, "Goldthorn")).toContain("No market value");
+  expect(row(html, "Goldthorn")).toContain("Unknown");
+  expect(html).not.toContain("Lowest complete cost");
 });
 
 test("each bundle is an alternative and the sealed item price is included once", async () => {

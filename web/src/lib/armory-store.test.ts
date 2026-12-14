@@ -18,6 +18,18 @@ test("guild queue fallback matches duplicate and recheck rules independently of 
   ]);
 });
 
+test("the development store also withholds owner progression from an ordinary Armory read", async () => {
+  const store = createMemoryArmoryStore();
+  const asOf = "2026-12-03T08:53:05.000Z";
+  const activeQuests = { asOf, rows: [{ id: 7, status: "in_progress" as const }] };
+  const mounts = { asOf, rows: [{ id: 76 }] };
+  const character = armoryCharacter({ details: { revision: 1, activeQuests, mounts } });
+  store.putCharacter(character);
+  expect((await store.character(character.region, character.slug))?.details).toEqual({ revision: 1 });
+  expect((await store.character(character.region, character.slug, { includeOwnerProgress: true }))?.details)
+    .toEqual({ revision: 1, activeQuests, mounts });
+});
+
 describe("the Supabase store", () => {
   const fake = (answer: unknown) => {
     const query = vi.fn(async (_path: string, _init?: RequestInit) => answer);
@@ -57,6 +69,21 @@ describe("the Supabase store", () => {
       equipment: [{ slot: "HEAD", item_id: 16846, name: "Giantstalker's Helmet", level: 66, quality: "EPIC", inventory_type: "HEAD" }],
       fetched_at: "2026-11-09T10:00:00+00:00", checked_at: "2026-11-09T10:00:00+00:00",
   };
+
+  test("omits active quest rows and owned mounts from the ordinary character DTO", async () => {
+    const asOf = "2026-12-03T08:53:05.000Z";
+    const progress = {
+      revision: 1,
+      quests: { asOf, completed: [42] },
+      activeQuests: { asOf, rows: [{ id: 7, name: "A road ahead", status: "in_progress" }] },
+      mounts: { asOf, rows: [{ id: 76, name: "A mount" }] },
+    };
+    const { store } = fake([{ ...stored, details: progress }]);
+    const expectedPublic = { revision: progress.revision, quests: progress.quests };
+    expect((await store.character("eu", stored.slug))?.details).toEqual(expectedPublic);
+    expect((await store.character("eu", stored.slug, { includeOwnerProgress: true }))?.details).toEqual(progress);
+    expect((await store.character("eu", stored.slug))?.details).toEqual(expectedPublic);
+  });
 
   test("reads every board's rank the database gives, the play history ones too", async () => {
     const { store } = fake([{ metric: "item_level", rank: 2, of: 40 }, { metric: "fish_caught", rank: 1, of: 30 }, { metric: "total_deaths", rank: "5", of: "30" }]);

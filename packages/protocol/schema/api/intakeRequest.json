@@ -297,6 +297,20 @@
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
+              },
+              "clientBuild": {
+                "description": "The game build the window opened on, from GetBuildInfo(), stamped on each loot event by the addon, so one upload can hold windows from more than one build. Absent from older addons and from legacy or converted files; never filled in from the upload's own build.",
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^\\d+(\\.\\d+)+$"
+              },
+              "region": {
+                "description": "The region the window opened in, US or EU only, stamped on each loot event by the addon. Absent from older addons and from legacy or converted files. No realm, ruleset or other install detail goes with it.",
+                "type": "string",
+                "enum": [
+                  "US",
+                  "EU"
+                ]
               }
             },
             "required": [

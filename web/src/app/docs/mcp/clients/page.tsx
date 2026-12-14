@@ -108,6 +108,16 @@ export default function ClientsPage() {
         <CodeGroup title="Client config for the hosted endpoint" tabs={[{ label: "JSON", lang: "json", code: ex.remoteConfig }]} />
       </div>
 
+      <H2 id="linked-characters">Linked characters in clients that support Bearer keys</H2>
+      <P>
+        Where private character tools are enabled, create a key with <em>Read my linked characters</em> in{" "}
+        <Link href="/settings" className={docLink}>Settings</Link>. Keep the key in the client&apos;s secret store and send it in the
+        <C>Authorization: Bearer &lt;key&gt;</C> header to the same endpoint. <C>my_character_details</C> lists your linked characters.
+        Pass a character&apos;s <C>linkId</C> and <C>section: sources</C> to see when each available source was read.
+        Revoke the key from Settings when you no longer want that client to have access.
+      </P>
+      <P>The public URL-only ChatGPT and Claude setup above provides the public game database. Private inventory requires a separate grant for that character.</P>
+
       <H2 id="curl-test">Try it with curl</H2>
       <P>
         The server keeps no session, so one call is enough. The <C>accept</C> header must list both types.

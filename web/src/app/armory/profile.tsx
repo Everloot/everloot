@@ -9,6 +9,7 @@ import { QUALITY_TEXT, type Quality } from "@/components/ui/quality";
 import { QUALITIES } from "@/design/tokens";
 import { qualityColor } from "@/lib/item-names";
 import { itemSetHref, itemSetOf } from "@/lib/item-sets";
+import { classSlugOfName, wornGearSlots } from "@/app/tools/item-compare/gear-slots";
 import { ARMORY_BOARDS, classTokenOfName, metricValue, PLAY_HISTORY_METRICS, rankable, rankText, slotLabel, type ArmoryMetric } from "@/lib/armory";
 import type { ArmoryCharacter } from "@/lib/armory-store";
 import type { ItemTip as Tip } from "@/lib/game-assets";
@@ -32,19 +33,21 @@ const ICON = 40;
  * `center` fills the model's place (the summary on the armory page). The right column mirrors the left on wide screens.
  * `heading={false}` inside a tab, whose label names it already. With `setNames`, worn set pieces are counted above the grid.
  */
-export function Equipment({ character: c, tips, unknownIcon = null, unknown: unknownIds, heading = true, center, fromFiles, setNames, headgearHref }: {
+export function Equipment({ character: c, tips, unknownIcon = null, unknown: unknownIds, heading = true, center, fromFiles, setNames, gearHref }: {
   character: ArmoryCharacter; tips: Map<number, Tip>; unknownIcon?: string | null; unknown?: ReadonlySet<number>; heading?: boolean; center?: ReactNode;
   /** The slots whose level is the game files', not the armory read's (lib/armory-file-levels.ts). */
   fromFiles?: ReadonlySet<string>;
   /** The set names file's name for a set id (lib/game-assets loadItemSetNames); a set without one reads "Item set N". */
   setNames?: (id: number) => string | undefined;
-  /** Only the public Armory profile provides a link that can read this character's Blizzard tooltip. */
-  headgearHref?: string;
+  /** Only the public Armory profile provides a link that can read this character's Blizzard tooltips. */
+  gearHref?: string;
 }) {
   const equipped = new Map(c.equipment.map((item) => [item.slot, item]));
   const comparable = [...equipped.values()].filter((item) => !unknownIds?.has(item.itemId));
-  const mageHead = c.level === 60 && classTokenOfName(c.class) === "MAGE" ? equipped.get("HEAD") : undefined;
-  const finder = mageHead ? headgearHref ?? (unknownIds?.has(mageHead.itemId) ? null : `/tools/item-compare?mode=mage-head&a=${mageHead.itemId}`) : null;
+  // The Armory's gear view covers any class at level 60 with an armor slot equipped; elsewhere, the Mage headgear pilot.
+  const gearView = gearHref && c.level === 60 && classSlugOfName(c.class) && wornGearSlots(c.equipment).length ? gearHref : null;
+  const mageHead = !gearHref && c.level === 60 && classTokenOfName(c.class) === "MAGE" ? equipped.get("HEAD") : undefined;
+  const mageFinder = mageHead && !unknownIds?.has(mageHead.itemId) ? `/tools/item-compare?mode=mage-head&a=${mageHead.itemId}` : null;
   // Each set worn, with its distinct pieces worn out of the pieces the files list, most pieces first.
   const worn = new Map<number, { total: number; pieces: Set<number> }>();
   for (const item of c.equipment) {
@@ -106,7 +109,10 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
         <button type="submit" className="btn">Compare equipped item</button>
       </form>
     )}
-    {finder && <Link href={finder} prefetch={false} className="btn">
+    {gearView && <Link href={gearView} prefetch={false} className="btn">
+      Find gear alternatives
+    </Link>}
+    {mageFinder && <Link href={mageFinder} prefetch={false} className="btn">
       Find Mage headgear
     </Link>}
     {equipped.size ? <>

@@ -146,6 +146,45 @@ const SV = (asks: string) => `EverlootDB = {["version"] = "0.3.4", ["installId"]
 ["asks"] = {${asks}}}`;
 const askRow = (id: string, question: string, extra = "") => `{["id"] = "${id}", ["question"] = "${question}", ["askedAt"] = "2026-10-27T00:00:00Z"${extra}},`;
 
+test("the Desktop Ask bridge answers Onyxia from the saved character observation without sending it to search or a provider", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "everloot-onyxia-"));
+  const captured = '2026-12-10T00:00:00Z';
+  const row = (id: number, question: string, extra = "") => askRow(`ask:${id}`, question, extra)
+    .replace('2026-10-27T00:00:00Z', captured);
+  const context = (entry: string, extra = "") => `, ["level"] = 60, ["onyxia"] = {["faction"] = "Alliance", ["entry"] = "${entry}"${extra}}`;
+  const svFile = join(dir, "Everloot.lua");
+  writeFileSync(svFile, SV(
+    row(0, "Where is Edwin VanCleef?") +
+    row(1, "Am I ready for Onyxia?", context("carried")) +
+    row(2, "Can I enter Onyxia?", context("missing", ', ["questId"] = 4182, ["active"] = true')) +
+    row(3, "My Onyxia attunement", context("unknown")) +
+    row(4, "What does he drop?") +
+    row(5, "Can I enter Onyxia?") +
+    row(6, "Onyxia attunement for Horde", context("carried")) +
+    row(7, "What does Onyxia drop?", context("carried")) +
+    row(8, "Can I enter Onyxia?", context("carried")).replace(captured, "2026-12-09T23:00:00Z"),
+  ));
+  const store = createAnswerStore(join(dir, "answers.json"));
+  const options = { svFile, addonsDir: join(dir, "AddOns"), engine: searchEngine(), store, now: () => new Date(captured) };
+  expect(await answerPending(options)).toEqual({ answered: 9, failed: 0 });
+  const [, ready, missing, unknown, , legacy, , , stale] = store.list();
+  expect(ready?.answer).toContain("in your bags");
+  expect(ready?.source).toContain(new Date(captured).toISOString());
+  expect(missing?.answer).toContain("Dragonkin Menace");
+  expect(missing?.answer).toContain("Helendis Riverhorn");
+  expect(missing?.source).toContain("#attunement-alliance");
+  expect(unknown?.answer).toContain("could not check your bags");
+  expect(legacy?.answer).toBe("Warchief.");
+  expect(stale?.answer).toContain("Ask again");
+  expect(options.engine.answer.mock.calls).toEqual([
+    ["Where is Edwin VanCleef?", undefined], ["What does he drop?", undefined], ["Can I enter Onyxia?", undefined],
+    ["Onyxia attunement for Horde", { player: { level: 60 } }], ["What does Onyxia drop?", { player: { level: 60 } }],
+  ]);
+  const slot = readFileSync(join(options.addonsDir, "EverlootAnswers", "EverlootAnswers.lua"), "utf8");
+  expect(slot).toContain(`["sum"] = ${adler32(missing!.answer)}`);
+  expect(slot).not.toContain('questId');
+});
+
 test("an ask carries the player's realm when it is a realm name; a bad one is dropped and the ask stays", () => {
   const lua = SV(askRow("ask:1", "price 2589", `, ["realm"] = "Dawn's Reach"`) + askRow("ask:2", "price 2589", `, ["realm"] = "Fore;ver"`)
     + askRow("ask:3", "price 2589", `, ["realm"] = 42`) + askRow("ask:4", "Thrall"));

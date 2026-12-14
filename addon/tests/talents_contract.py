@@ -1,4 +1,5 @@
 """Run with: uv run --with lupa --with jsonschema python addon/tests/talents_contract.py"""
+import json
 from pathlib import Path
 from lupa.lua51 import LuaRuntime
 
@@ -124,6 +125,53 @@ assert(a.nodes[2].nodeId == 90002 and a.nodes[2].ranks == 1 and a.nodes[2].choic
 assert(a.exportStatus == 'ok' and a.loadoutString == EXPORT and a.serializationVersion == 2, 'the game export comes with its status')
 assert(b.group == 2 and b.active == false and b.configId == 20 and b.points == 1 and b.specId == nil, 'group 2')
 assert(calls.import == 0 and calls.view == 0 and calls.purchase == 0, 'reading never imports, views or spends')
+""")
+
+# The simulation export is an own-character read, with a strict active trait and equipment snapshot.
+profile_module = root / "modules/simulation_profile.lua"
+if profile_module.exists():
+    lua.execute(profile_module.read_text(encoding="utf-8"))
+lua.execute("""
+GetServerTime = function() return 1796724000 end
+InCombatLockdown = function() return false end
+UnitRace = function(unit) assert(unit == 'player'); return 'Descriptive fixture text', 'Human' end
+GetInventoryItemID = function(unit, slot) assert(unit == 'player'); if slot == 16 then return 12345 end end
+GetInventoryItemLink = function(unit, slot) assert(unit == 'player' and slot == 16); return '|cffaabbcc|Hitem:12345:2504:0:-2|h[Fixture Sword]|h|r' end
+profile, unavailable = Everloot.SimulationProfile.Export()
+assert(next(EverlootDB.records) == nil and EverlootDB.simulationProfile == nil, 'export writes no saved data')
+""")
+profile = json.loads(lua.globals().profile)
+assert profile["clientBuild"] == "1.60.1.70450" and profile["observedAt"] == 1796724000
+assert profile["class"] == "MAGE" and profile["race"] == "Human" and profile["level"] == 45
+assert profile["talents"]["group"] == 1 and profile["talents"]["treeId"] == 786
+assert profile["talents"]["nodes"] == [{"nodeId": 90001, "ranks": 2}, {"nodeId": 90002, "ranks": 1, "choice": 1}]
+assert profile["equipment"][16] == {"slot": 16, "item": "item:12345:2504:0:-2"} and len(profile["equipment"]) == 20
+assert profile["equipment"][17] == {"slot": 17, "item": None}
+assert "scenario" in profile["missingInputs"] and "Fixture Sword" not in lua.globals().profile
+lua.execute("""
+local S = Everloot.SimulationProfile
+local itemLink = GetInventoryItemLink
+GetInventoryItemLink = function() return '|Hitem:54321:2504|h[Stale]|h' end
+assert(S.Export() == nil, 'a mismatched item link must not describe an equipped slot')
+GetInventoryItemLink = itemLink
+local old = NODES[10][90004]
+NODES[10][90004] = nil
+assert(S.Export() == nil, 'an incomplete trait tree must not describe a full loadout')
+NODES[10][90004] = old
+local ranks = NODES[10][90001]
+NODES[10][90001] = { maxRanks = 3 }
+assert(S.Export() == nil, 'an unavailable rank must not become unspent')
+NODES[10][90001] = ranks
+InCombatLockdown = function() return true end
+assert(S.Export() == nil, 'export waits until combat ends')
+InCombatLockdown = function() return false end
+local config = C_ClassTalents.GetActiveConfigID
+C_ClassTalents.GetActiveConfigID = function() return CONFIGS[2] end
+assert(S.Export() == nil, 'the group and active configuration must agree')
+C_ClassTalents.GetActiveConfigID = config
+ACTIVE = 2
+local switched = S.Export()
+assert(switched and switched:find('"group":2', 1, true) and not switched:find('90002', 1, true))
 """)
 
 # --- Before level 40 there is one group ---

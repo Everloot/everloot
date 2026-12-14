@@ -26,6 +26,7 @@ end
 
 local function copyRecipe(professionId, r)
   local out = { recipeId = r.recipeId, professionId = professionId, learned = true }
+  if type(r.name) == "string" and #r.name > 0 and #r.name <= 120 and not r.name:find("[%c|]") then out.name = r.name end
   if whole(r.itemId) and whole(r.minimum) and whole(r.maximum) and r.minimum <= r.maximum then
     out.itemId, out.minimum, out.maximum = r.itemId, r.minimum, r.maximum
   end

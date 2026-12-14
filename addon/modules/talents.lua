@@ -85,7 +85,7 @@ end
 
 --- Every node of the config's tree as the client reports it right now.
 --- Returns { treeID, order = { nodeId... }, nodes = { [nodeId] = { ranks, max, choice, canBuy, entryIDs } } } or nil, reason.
-function T.State(configID)
+function T.State(configID, requireComplete)
   if not T.HasTraitApi() then return nil, "trait API unavailable" end
   local info = call(C_Traits.GetConfigInfo, configID)
   if type(info) ~= "table" then return nil, "no config info" end
@@ -99,19 +99,28 @@ function T.State(configID)
     if type(node) == "table" and type(nodeId) == "number" then
       -- Spent ranks, not granted ones: a free node has activeRank without ranksPurchased.
       local ranks = node.ranksPurchased
+      local choice = choiceIndex(node)
+      if requireComplete then
+        ranks = E.Readable(ranks)
+        if type(ranks) ~= "number" or ranks < 0 or ranks > 50 or ranks ~= math.floor(ranks)
+            or state.nodes[nodeId] or (ranks > 0 and type(node.entryIDs) == "table" and #node.entryIDs > 1 and choice == nil) then
+          return nil, "incomplete talent ranks or choices"
+        end
+      end
       if type(ranks) ~= "number" then ranks = node.currentRank end
       if type(ranks) ~= "number" then ranks = node.activeRank end
       state.order[#state.order + 1] = nodeId
       state.nodes[nodeId] = {
         ranks = math.max(0, math.floor(tonumber(ranks) or 0)),
         max = tonumber(node.maxRanks),
-        choice = choiceIndex(node),
+        choice = choice,
         canBuy = node.canPurchaseRank,
         entryIDs = node.entryIDs,
       }
     end
   end
   if #state.order == 0 then return nil, "no node info" end
+  if requireComplete and #state.order ~= #ids then return nil, "incomplete talent tree" end
   return state
 end
 
@@ -158,10 +167,10 @@ function T.SerializationVersion()
 end
 
 --- One spec group's build as /everloot talents prints it, or nil, reason.
-function T.Snapshot(entry)
+function T.Snapshot(entry, requireComplete)
   local class, level = T.Player()
   if not class then return nil, "no player yet" end
-  local state, reason = T.State(entry.configID)
+  local state, reason = T.State(entry.configID, requireComplete)
   if not state then return nil, reason end
   local nodes, points = {}, 0
   for _, nodeId in ipairs(state.order) do

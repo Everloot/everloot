@@ -4,18 +4,18 @@
  "credit": "Game data © Blizzard Entertainment, Inc., read from the public client; not under Everloot's licence. Column names from WoWDBDefs (https://github.com/wowdev/WoWDBDefs), CC BY-SA 4.0.",
  "build": {
   "product": "wowf",
-  "buildId": 71309,
-  "version": "1.60.1.71309",
-  "buildConfig": "666c7832e5a35439957638c4004bca20",
-  "definitions": "7f300e661e8e",
-  "extractedAt": "2026-12-05T15:26:33.724Z"
+  "buildId": 71346,
+  "version": "1.60.1.71346",
+  "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
+  "definitions": "dcc52f39eb07",
+  "extractedAt": "2026-12-11T06:54:23.974Z"
  },
  "note": "ranks are SkillLineAbility's MinSkillLineRank, TrivialSkillLineRankLow (yellow) and TrivialSkillLineRankHigh (grey), 0 where the files give none; green is not stored",
  "outputSource": {
   "note": "outputs[spellId]: the item the recipe's one base-difficulty (DifficultyID 0) CREATE_ITEM (Effect 24) effect makes. minimum and maximum are its EffectBasePointsF only when that is a positive whole number with Variance, EffectRealPointsPerLevel, EffectPointsPerResource and EffectBonusCoefficient 0, no legacy EffectDieSides, no other scaling, and no disagreeing legacy EffectBasePoints; null means unavailable, not one. A recipe with no base-difficulty create effect, or with several, has no entry. cooldownMs: the larger of RecoveryTime and CategoryRecoveryTime in SpellCooldowns at DifficultyID 0, when positive; null means none recorded in these files, not proof there is none (encrypted blocks and server changes are not in them).",
   "generator": "kb/src/client-recipes.ts",
-  "snapshot": "wowf-71309-666c7832.sqlite",
-  "snapshotSha256": "dee0321203bb9c9aee794bf860fdaea62e75fb7ea8f906b6b38917bd371ef620",
+  "snapshot": "wowf-71346-c92e9262.sqlite",
+  "snapshotSha256": "052e3dafa83277ebf8e4ce2d5ac4c64b44cc298deea9dfb863797e4adc606c85",
   "extractor": "@rhyster/wow-casc-dbc@2.16.21",
   "fields": [
    "SpellID",

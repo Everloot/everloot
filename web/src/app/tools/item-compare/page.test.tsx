@@ -127,6 +127,7 @@ test("two shown items side by side: names, item levels, tooltips and links to th
   expect(html).toContain('href="/database/items/1002"');
   expect(row(html, "Item level")).toMatch(/20.*25/s);
   expect(html.match(/data-tooltip-frame/g)?.length).toBe(2);
+  expect(html).toContain('<section aria-label="How to get it" data-item="1002"');
 });
 
 test("a stat difference only where both items have an agreed number; the rest is unknown", async () => {
@@ -165,6 +166,7 @@ test("an item the name rule holds back shows no name, tooltip or numbers, and no
   expect(html).not.toContain(">60<");
   expect(html).toContain("Item 999");
   expect(asked).not.toContain(999);
+  expect(html).not.toContain('aria-label="How to get it"');
   expect(row(html, "Stamina")).toContain("Unknown");
   expect(html.match(/data-tooltip-frame/g)?.length).toBe(1);
 });

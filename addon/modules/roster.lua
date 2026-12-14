@@ -7,7 +7,7 @@
 --
 -- Calls, each guarded and read through E.Readable; a missing or unreadable value records nothing for that field:
 --   UnitName, GetRealmName, UnitClass, UnitLevel, UnitFactionGroup, GetMoney, GetProfessions, GetProfessionInfo
--- XP, gear summary, combat stats, and guild membership are kept locally for the character view.
+-- XP, gear summary and condition, combat stats, and guild membership are kept for the character view.
 
 local E = Everloot
 local R = {}
@@ -18,6 +18,9 @@ local MAX_TEXT = 64
 --- Bumped by every write to EverlootDB.roster, so a reader that caches by realm membership (the ledger's item history)
 --- sees a change without walking the roster.
 R.revision = 0
+R.playtimeRevision = 0
+local playtime, pendingPlaytime
+local pendingEquipment
 
 --- One guarded call to a global game function: its values, or nothing on a missing function or an error.
 local function call(name, ...)
@@ -104,6 +107,34 @@ end
 -- Slots with combat gear on Forever. The fallback measures occupied slots, excluding shirts and tabards.
 local GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
 
+-- Save one complete slot list only on native equipment events. An unreadable item ID is not an empty slot.
+local function captureEquipment()
+  local key = E:IsEnabled("roster") and E.CharacterKey()
+  local row = key and EverlootDB.roster and EverlootDB.roster[key]
+  if not row or type(GetInventoryItemID) ~= "function" then return end
+  if call("InCombatLockdown") == true then pendingEquipment = key; return end
+  pendingEquipment = nil
+  local slots = {}
+  for slot = 0, 19 do
+    local ok, id = pcall(GetInventoryItemID, "player", slot)
+    if not ok or (issecretvalue and issecretvalue(id)) then return end
+    local entry = { slot = slot }
+    if id ~= nil then
+      if not whole(id) or id < 1 or id > 2000000000 then return end
+      entry.itemId = id
+      local current, maximum = call("GetInventoryItemDurability", slot)
+      if whole(current) and whole(maximum) and maximum >= 1 and maximum <= 1000000 and current <= maximum then
+        entry.current, entry.maximum = current, maximum
+      end
+    end
+    slots[#slots + 1] = entry
+  end
+  local serverAt = whole((call("GetServerTime")))
+  local serverClock = serverAt and serverAt > 0 and serverAt <= 4102444800
+  row.equipmentCondition = { observedAt = serverClock and serverAt or time(), slots = slots, serverClock = serverClock and true or nil }
+  R.revision = R.revision + 1
+end
+
 local function readItemLevel()
   local _, equipped = call("GetAverageItemLevel")
   if numeric(equipped) and equipped > 0 then return equipped, "equipped" end
@@ -123,6 +154,58 @@ local function readItemLevel()
   end
   if count > 0 then return total / count, "occupied" end
   return nil, "empty"
+end
+
+local function questRead(fn, ...)
+  if type(fn) ~= "function" then return end
+  local ok, first, second = pcall(fn, ...)
+  if ok then return E.Readable(first), E.Readable(second) end
+end
+
+function R.QuestLog(includeObjectives)
+  local api = C_QuestLog
+  if type(api) ~= "table" then return nil end
+  local count, expected = questRead(api.GetNumQuestLogEntries)
+  if not whole(count) or count > 1000 then return nil end
+  local rows, complete, seen = {}, true, {}
+  for index = 1, count do
+    local info = questRead(api.GetInfo, index)
+    if type(info) ~= "table" then complete = false
+    elseif E.Readable(info.isHeader) ~= true and E.Readable(info.isHidden) ~= true then
+      local id, title = E.Readable(info.questID), text(E.Readable(info.title))
+      if whole(id) and id > 0 and id <= 2000000000 and title and #title <= 160 and not seen[id] and #rows < 100 then
+        seen[id] = true
+        local ready = questRead(api.ReadyForTurnIn, id)
+        if type(ready) ~= "boolean" then
+          local status = E.Readable(info.isComplete)
+          if status == true or status == 1 then ready = true
+          elseif status == false or status == 0 then ready = false end
+        end
+        local row = { id = id, title = title, ready = ready }
+        if includeObjectives then
+          local objectives = questRead(api.GetQuestObjectives, id)
+          if type(objectives) == "table" and #objectives <= 20 then
+            local saved = {}
+            for _, value in ipairs(objectives) do
+              local obj = E.Readable(value)
+              local label = type(obj) == "table" and text(E.Readable(obj.text))
+              local have = label and E.Readable(obj.numFulfilled)
+              local need = label and E.Readable(obj.numRequired)
+              if label and #label <= 240 then
+                saved[#saved + 1] = { text = label,
+                  have = whole(have) and have <= 1000000 and have or nil,
+                  need = whole(need) and need <= 1000000 and need or nil,
+                  finished = E.Readable(obj.finished) == true }
+              end
+            end
+            if #saved == #objectives then row.objectives = saved end
+          end
+        end
+        rows[#rows + 1] = row
+      else complete = false end
+    end
+  end
+  return rows, complete and (expected == nil or expected == #rows)
 end
 
 local function updateGuild(row)
@@ -192,6 +275,15 @@ function R.Update(includeDetails, keepProfessions, moneyEvent)
   row.level = level
   row.faction = text((call("UnitFactionGroup", "player"))) or row.faction
   row.lastSeen = time()
+  if keepProfessions and E.Attunements then
+    local onyxia = E.Attunements.OnyxiaReadiness()
+    if onyxia then onyxia.observedAt = row.lastSeen end
+    row.onyxia = onyxia
+  end
+  if keepProfessions then
+    local quests, complete = R.QuestLog(true)
+    if quests then row.questLog = { observedAt = row.lastSeen, quests = quests, complete = complete } end
+  end
   if E:IsEnabled("gold") then
     local copper = whole((call("GetMoney")))
     if copper == 0 and not moneyEvent and (whole(row.copper) or 0) > 0 then copper = nil end
@@ -219,20 +311,47 @@ function R.Current()
   return (E.CharacterKey())
 end
 
+--- Ask for the game's asynchronous playtime reply only when the player clicks its local read control.
+function R.RequestPlaytime()
+  local key = R.Current()
+  if not key or not E:IsEnabled("roster") or type(RequestTimePlayed) ~= "function" then return end
+  if InCombatLockdown and call("InCombatLockdown") == true then return end
+  local now = time()
+  if pendingPlaytime and pendingPlaytime.key == key and now - pendingPlaytime.requestedAt < 30 then return end
+  if playtime and playtime.key == key and now - playtime.observedAt < 10 then return end
+  pendingPlaytime = { key = key, requestedAt = now }
+  R.playtimeRevision = R.playtimeRevision + 1
+  if not pcall(RequestTimePlayed) then pendingPlaytime = nil end
+end
+
+--- The latest local reading and whether the client's reply is still pending.
+function R.Playtime()
+  local key = R.Current()
+  if not key or not E:IsEnabled("roster") then return nil, false end
+  return playtime and playtime.key == key and playtime or nil,
+    pendingPlaytime and pendingPlaytime.key == key and time() - pendingPlaytime.requestedAt < 30
+end
+
 --- Every stored character as { key, name, realm, realmId, class, level, faction, professions, lastSeen, copper,
 --- peakCopper }, sorted by realm, then name.
 function R.Rows()
   local out = {}
-  for key, row in pairs(EverlootDB and EverlootDB.roster or {}) do
-    local copy = { key = key }
-    for field, value in pairs(row) do copy[field] = value end
-    copy.professions = copy.professions or {}
-    out[#out + 1] = copy
+  local roster = EverlootDB and EverlootDB.roster
+  -- A saved entry this file cannot read (not a table, or not under a text key) is left out, and the sort compares
+  -- only text, so one damaged character cannot stop the list for every caller.
+  for key, row in pairs(type(roster) == "table" and roster or {}) do
+    if type(key) == "string" and type(row) == "table" then
+      local copy = { key = key }
+      for field, value in pairs(row) do copy[field] = value end
+      copy.professions = copy.professions or {}
+      out[#out + 1] = copy
+    end
   end
+  local function sortText(value) return type(value) == "string" and value or "" end
   table.sort(out, function(a, b)
-    local ra, rb = a.realm or "", b.realm or ""
+    local ra, rb = sortText(a.realm), sortText(b.realm)
     if ra ~= rb then return ra < rb end
-    local na, nb = a.name or "", b.name or ""
+    local na, nb = sortText(a.name), sortText(b.name)
     if na ~= nb then return na < nb end
     return a.key < b.key
   end)
@@ -263,6 +382,7 @@ E:RegisterModule("roster", function()
     PLAYER_MONEY = true, PLAYER_XP_UPDATE = true, UPDATE_EXHAUSTION = true,
     ZONE_CHANGED_NEW_AREA = true, HEARTHSTONE_BOUND = true, PLAYER_EQUIPMENT_CHANGED = true, PLAYER_LOGOUT = true,
     PLAYER_AVG_ITEM_LEVEL_UPDATE = true, PLAYER_GUILD_UPDATE = true, GUILD_ROSTER_UPDATE = true,
+    TIME_PLAYED_MSG = true, UPDATE_INVENTORY_DURABILITY = true, PLAYER_REGEN_ENABLED = true,
   }
   for name in pairs(watched) do
     pcall(function() f:RegisterEvent(name) end)
@@ -271,8 +391,32 @@ E:RegisterModule("roster", function()
     PLAYER_ENTERING_WORLD = true, PLAYER_LEVEL_UP = true, PLAYER_EQUIPMENT_CHANGED = true,
     PLAYER_AVG_ITEM_LEVEL_UPDATE = true, PLAYER_LOGOUT = true,
   }
-  f:HookScript("OnEvent", function(_, event, unit)
+  f:HookScript("OnEvent", function(_, event, unit, second)
     if not watched[event] then return end
+    if event == "PLAYER_REGEN_ENABLED" then
+      if pendingEquipment and pendingEquipment == R.Current() then captureEquipment() end
+      pendingEquipment = nil
+      return
+    end
+    if event == "UPDATE_INVENTORY_DURABILITY" then captureEquipment(); return end
+    if event == "TIME_PLAYED_MSG" then
+      if not pendingPlaytime then return end
+      local key, now = R.Current(), time()
+      local total, level = whole(E.Readable(unit)), whole(E.Readable(second))
+      if E:IsEnabled("roster") and pendingPlaytime.key == key and now - pendingPlaytime.requestedAt < 30
+        and total and total <= 2147483647 and level and level <= total then
+        playtime = { key = key, total = total, level = level, observedAt = now }
+      end
+      pendingPlaytime = nil
+      R.playtimeRevision = R.playtimeRevision + 1
+      return
+    end
+    if event == "PLAYER_LOGOUT" or (event == "PLAYER_ENTERING_WORLD" and
+      ((playtime and playtime.key ~= R.Current()) or (pendingPlaytime and pendingPlaytime.key ~= R.Current()))) then
+      playtime, pendingPlaytime = nil, nil
+      R.playtimeRevision = R.playtimeRevision + 1
+    end
+    if event == "PLAYER_LOGOUT" then pendingEquipment = nil end
     if event == "PLAYER_MONEY" and not E:IsEnabled("gold") then return end
     if event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
       if event == "PLAYER_GUILD_UPDATE" and unit and unit ~= "player" then return end
@@ -282,6 +426,10 @@ E:RegisterModule("roster", function()
       return
     end
     R.Update(detailEvents[event] == true, event == "PLAYER_LOGOUT", event == "PLAYER_MONEY")
+    if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_LOGOUT" then
+      pendingEquipment = nil
+      captureEquipment()
+    end
   end)
   return "ready"
 end)

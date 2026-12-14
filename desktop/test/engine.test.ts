@@ -48,6 +48,24 @@ test("a burst of writes during a save runs one upload after it settles", async (
   expect(deps.upload).toHaveBeenCalledTimes(2); // both account files, once each
 });
 
+test("a failed retry preserves the last successful upload and price refresh dates", async () => {
+  const { deps, settings, engine, flush } = harness(["A/Everloot.lua"]);
+  const successAt = "2026-10-20T11:50:00.000Z";
+  vi.setSystemTime(new Date(successAt));
+  engine.start(settings);
+  await flush();
+
+  const failedAt = "2026-10-20T11:51:00.000Z";
+  vi.setSystemTime(new Date(failedAt));
+  deps.upload.mockRejectedValueOnce(new Error("upload offline"));
+  deps.prices.mockRejectedValueOnce(new Error("prices offline"));
+  await engine.runNow("upload");
+  await engine.runNow("prices");
+  expect(engine.snapshot().jobs.upload).toMatchObject({ state: "error", at: failedAt, lastSuccessAt: successAt });
+  expect(engine.snapshot().jobs.prices).toMatchObject({ state: "error", at: failedAt, lastSuccessAt: successAt });
+  engine.stop();
+});
+
 test("prices refresh on the hour even with no upload", async () => {
   const { deps, settings, engine, flush } = harness();
   engine.start(settings);

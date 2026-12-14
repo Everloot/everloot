@@ -462,6 +462,28 @@ Everloot.Scanning = scanning
 touchedOnly(ALLOWED)
 """)
 
+# A matching row without a buyout can arrive before a priced variant of the same item.
+lua = fresh(FILES)
+lua.execute("""
+Everloot.frame.onEvent(nil, 'ADDON_LOADED', 'Everloot')
+openHouse()
+local S = Everloot.Shopping
+local moreRequests = 0
+C_AuctionHouse.RequestMoreBrowseResults = function() moreRequests = moreRequests + 1 end
+assert(S.Search(2589))
+full = false
+browse = { { itemKey = { itemID = 2589, itemSuffix = 0 }, minPrice = 0, totalQuantity = 1 } }
+shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
+assert(S.Pending() and S.Found(2589) == nil, 'an incomplete unpriced match must not end the search')
+assert(moreRequests == 1, 'the search asks for the next page')
+full = true
+browse[2] = { itemKey = { itemID = 2589, itemSuffix = 7 }, minPrice = 240, totalQuantity = 12 }
+shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_ADDED')
+local result = S.Found(2589)
+assert(result and result.min == 240 and not S.Pending(), 'the next page supplies the buyout')
+""")
+
+
 # --- The panel: the list beside its prices, one search per press, no other house call ---
 def panel_world(files, prices: str | None):
     lua = fresh(files)

@@ -9,6 +9,8 @@ const gameId = z.number().int().positive().max(2_147_483_647);
 // Forever answered about 48 achievements, 18-23 factions and 495-951 completed quests on 2026-11-17.
 // The caps leave room to grow; full lists at the caps stay near 45 KB of the column's 64 KB.
 export const MAX_ACHIEVEMENTS = 100, MAX_REPUTATIONS = 50, MAX_QUESTS = 3000;
+const MAX_ACTIVE_QUESTS = 64, MAX_MOUNTS = 200;
+const namedId = z.object({ id: gameId, name: text.optional() });
 // Forever answered 69 to 90 play-history counts per character on 2026-11-20.
 export const MAX_PLAY_HISTORY = 300;
 /** The play-history counts the armory ranks, by Blizzard statistic id. Generated columns read `ranked` (20261121100000). */
@@ -32,7 +34,13 @@ export const ArmoryDetails = z.object({
   // Completed achievements only; Forever's points are always 0, so they are not kept.
   achievements: z.object({ asOf: date, rows: z.array(z.object({ id: gameId, name: text, completedAt: date })).max(MAX_ACHIEVEMENTS) }).optional(),
   reputations: z.object({ asOf: date, rows: z.array(z.object({ id: gameId, name: text, standing: text, tier: amount.int().optional() })).max(MAX_REPUTATIONS) }).optional(),
-  quests: z.object({ asOf: date, completed: z.array(gameId).max(MAX_QUESTS) }).optional(),
+  quests: z.object({ asOf: date, completed: z.array(gameId).max(MAX_QUESTS), partial: z.literal(true).optional() }).optional(),
+  // The website strips these from its public Armory reads. They describe the owner's current quest log and collection.
+  ownerProgressChecked: z.literal(true).optional(),
+  activeQuests: z.object({
+    asOf: date, rows: z.array(namedId.extend({ status: z.literal("in_progress") })).max(MAX_ACTIVE_QUESTS), partial: z.literal(true).optional(),
+  }).optional().catch(undefined),
+  mounts: z.object({ asOf: date, rows: z.array(namedId).max(MAX_MOUNTS), partial: z.literal(true).optional() }).optional().catch(undefined),
   // A bad stored copy drops only itself, never the other sections.
   playHistory: PlayHistory.optional().catch(undefined),
 });
@@ -60,17 +68,17 @@ function safeMedia(value: string, variant: RegExp): boolean {
   } catch { return false; }
 }
 
-export const DETAIL_KEYS = ["statistics", "specializations", "professions", "media", "achievements", "reputations", "quests", "achievement-statistics", "mounts", "pets"] as const;
+export const DETAIL_KEYS = ["statistics", "specializations", "professions", "media", "achievements", "reputations", "quests", "active-quests", "achievement-statistics", "mounts", "pets"] as const;
 export type DetailKey = typeof DETAIL_KEYS[number];
 /**
  * Follow a profile's advertised link, never a submitted URL or a link to another character.
- * For quests the profile advertises `/quests`; only its fixed `/completed` part is read. Play history has no link of
+ * For quests read the advertised `/quests` for active entries and the fixed `/completed` part for completed IDs. Play history has no link of
  * its own: it is the fixed `/statistics` part of the advertised `/achievements`.
  */
 export function detailPath(profile: unknown, key: DetailKey, region: string, slug: string): string | null {
   const root = obj(profile);
   const collection = key === "mounts" || key === "pets";
-  const field = collection ? "collections" : key === "achievement-statistics" ? "achievements" : key;
+  const field = collection ? "collections" : key === "achievement-statistics" ? "achievements" : key === "active-quests" ? "quests" : key;
   const href = obj(root[field] ?? root[key === "media" ? "character_media" : field]).href;
   if (typeof href !== "string") return null;
   try {
@@ -99,6 +107,25 @@ function uniqueCollectionCount(value: unknown, bucket: "mounts" | "pets", key: "
   if (!Array.isArray(rows)) return undefined;
   const ids = rows.map((row) => id(obj(obj(row)[key]).id));
   return ids.includes(null) ? undefined : new Set(ids).size;
+}
+
+function namedRows(input: unknown[], cap: number) {
+  const found = new Map<number, z.infer<typeof namedId>>();
+  let invalid = false;
+  for (const raw of input) {
+    const row = obj(raw), key = id(row.id), label = name(row.name);
+    if (key === null) {
+      invalid = true;
+      continue;
+    }
+    const previous = found.get(key);
+    if (!previous || (!previous.name && label)) {
+      found.set(key, { id: key, ...(label ? { name: label } : {}) });
+    }
+  }
+  if (invalid && !found.size) return null;
+  const rows = [...found.values()].sort((a, b) => a.id - b.id).slice(0, cap);
+  return { rows, ...(invalid || found.size > cap ? { partial: true as const } : {}) };
 }
 
 export function normalizeDetails(responses: Partial<Record<DetailKey, unknown>>, asOf: string): ProfileDetails {
@@ -162,12 +189,25 @@ export function normalizeDetails(responses: Partial<Record<DetailKey, unknown>>,
     }).slice(0, MAX_REPUTATIONS);
     out.reputations = { asOf, rows };
   }
-  if (Array.isArray(obj(responses.quests).quests)) {
-    const completed = [...new Set(list(obj(responses.quests).quests).flatMap((raw) => {
+  const questRows = obj(responses.quests).quests;
+  if (Array.isArray(questRows)) {
+    const distinct = new Set<number>();
+    let unreadable = false;
+    for (const raw of questRows) {
       const key = id(obj(raw).id);
-      return key === null ? [] : [key];
-    }))].sort((a, b) => a - b).slice(0, MAX_QUESTS);
-    out.quests = { asOf, completed };
+      if (key === null) unreadable = true;
+      else distinct.add(key);
+    }
+    const completed = [...distinct].sort((a, b) => a - b).slice(0, MAX_QUESTS);
+    out.quests = { asOf, completed, ...(unreadable || distinct.size > MAX_QUESTS ? { partial: true } : {}) };
+  }
+  const active = obj(responses["active-quests"]).in_progress;
+  if (Array.isArray(active)) {
+    const section = namedRows(active, MAX_ACTIVE_QUESTS);
+    // The Blizzard endpoint reports bucket membership, not objective completion or a failed/ready-to-turn-in state.
+    if (section) out.activeQuests = {
+      asOf, ...section, rows: section.rows.map((row) => ({ ...row, status: "in_progress" })),
+    };
   }
   const history = obj(responses["achievement-statistics"]);
   if (Array.isArray(history.categories)) {
@@ -203,6 +243,11 @@ export function normalizeDetails(responses: Partial<Record<DetailKey, unknown>>,
   if (mounts !== undefined || pets !== undefined) {
     out.playHistory ??= { asOf, groups: [], ranked: {} };
     out.playHistory.collections = { ...(mounts !== undefined ? { mounts } : {}), ...(pets !== undefined ? { pets } : {}) };
+  }
+  const mounted = obj(responses.mounts).mounts;
+  if (Array.isArray(mounted)) {
+    const section = namedRows(mounted.map((row) => obj(row).mount), MAX_MOUNTS);
+    if (section) out.mounts = { asOf, ...section };
   }
   return out;
 }

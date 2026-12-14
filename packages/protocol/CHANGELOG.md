@@ -7,6 +7,10 @@ required, or tightening a limit is a major release.
 ## [Unreleased]
 
 ### Added
+- 2.7.0 (record protocol 1.19.0): `loot` gains optional `clientBuild` (the game build, the same `x.y.z.w` form as the
+  envelope's) and `region` (`US` or `EU`), stamped per loot event by the addon, so one upload can hold windows from
+  more than one build. Absent from older addons and from legacy or converted files; the upload's own `clientBuild` is
+  never copied into a record. Nothing is tightened.
 - 2.6.0 (record protocol 1.18.0): `quest` gains optional fields. At accept: `objectives` (up to 8 of `{ text, type?,
   needed? }`, the game's own objective lines, 120 characters each) and `giverItemId` (the item the quest was started
   from, when the quest window opened from an item and not an NPC). At turn-in, on a second row for the quest:

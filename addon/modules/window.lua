@@ -4,7 +4,7 @@
 -- time it opens (minimap button or /everloot window), never at
 -- load, and it registers no events: recording runs whether this window exists, works or is turned off.
 -- Every build and refresh runs inside pcall; an error closes this window for the session, not the addon.
--- Display only: it reads, the buttons call the commands the player could type, and nothing here records.
+-- The window reads and displays game state. The combat log button toggles the game's own file writer on click.
 
 local E = Everloot
 local U = { view = "home" }
@@ -576,6 +576,13 @@ local function restorePosition(f)
   f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
 end
 
+local function refreshCombatLog(button)
+  local active = readable(LoggingCombat)
+  local action = E.DungeonRecording and E.DungeonRecording.Action()
+  button:SetText(action or (active == true and "Stop combat log" or active == false and "Start combat log" or "Combat log unavailable"))
+  return active
+end
+
 local function build()
   if U.frame then return U.frame end
   local ok, f = pcall(CreateFrame, "Frame", "EverlootWindow", UIParent, "BackdropTemplate")
@@ -615,6 +622,31 @@ local function build()
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)
   f.close = close
+  local combatLog = U.Control(f, "Combat log unavailable", 152, 22)
+  combatLog:SetPoint("TOPRIGHT", close, "TOPLEFT", -6, -14)
+  combatLog:SetScript("OnClick", function()
+    if E.DungeonRecording and E.DungeonRecording.Click() then refreshCombatLog(combatLog); return end
+    local active = refreshCombatLog(combatLog)
+    if type(active) ~= "boolean" then
+      print("Everloot: the combat log status is unavailable. Try /combatlog in chat.")
+      return
+    end
+    if not active and readable(C_CVar and C_CVar.GetCVarBool, "advancedCombatLogging") == false then
+      print("Everloot: Enable Advanced Combat Logging in Options > Network, then click Start combat log again.")
+      return
+    end
+    local desired = not active
+    readable(LoggingCombat, desired)
+    local updated = refreshCombatLog(combatLog)
+    if updated ~= desired then
+      print("Everloot: the game did not " .. (active and "stop" or "start") .. " combat logging. Try again in a moment.")
+    elseif updated then
+      print("Everloot: Combat logging started. This records a file on this computer.")
+    else
+      print("Everloot: Combat logging stopped. Open the file in Everloot Desktop > Reports.")
+    end
+  end)
+  f.combatLogButton = combatLog
 
   -- The corner grip the game's chat windows have: drag it to make the whole window bigger or smaller, right-click it
   -- for the normal size. The top-left corner stays put, and the size is kept for the next session.
@@ -700,6 +732,7 @@ local function build()
     wait = wait + (dt or 0)
     if wait < 1 then return end
     wait = 0
+    refreshCombatLog(self.combatLogButton)
     local live = (U.view == "characters" or U.view == "attunements") and U.Views[U.view] and U.Views[U.view].refresh
     if U.view == "home" or U.view == "characters" or live then
       local okLive, err = pcall(live or U.RefreshLive, f)
@@ -989,6 +1022,7 @@ function U.Select(key)
   end
   U.view = key
   local f = U.frame
+  refreshCombatLog(f.combatLogButton)
   for k, b in pairs(f.nav) do
     if k == key then b.on:Show(); b.label:SetTextColor(unpack(COLORS.text))
     else b.on:Hide(); b.label:SetTextColor(unpack(COLORS.muted)) end

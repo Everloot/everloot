@@ -25,7 +25,7 @@ export interface AggregateSet {
   records: number;
   windows: number;
   dataAsOf: string | null;
-  drops: { rates: RollupResult["rates"]; measuredZeros: RollupResult["measuredZeros"]; rejected: RollupResult["rejected"] };
+  drops: Omit<RollupResult, "sources"> & { sources?: RollupResult["sources"] };
   items: ItemFacts;
   world: WorldFacts;
   /** Entrances players zoned in from and the encounters inside, and objects seen on the minimap. */

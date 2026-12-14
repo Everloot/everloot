@@ -44,6 +44,9 @@ so `web/scripts/cf-deploy.mjs` passes every var except the `*_DIR` paths to the 
 | `EVERLOOT_DUNGEON_PROGRESS` | `web/src/app/api/progression/dungeons/route.ts` | Desktop download of public dungeon clear summaries by realm. Enable after `20261123110000_dungeon_progress.sql` is applied. Requires Armory and boss-kill sync | Switch |
 | `EVERLOOT_INSTANCE_CLEARS` | `web/src/lib/progression.ts` | Clears by linked characters on instance pages and the `/armory/clears/<instance>` list (needs `EVERLOOT_ARMORY`). Enable after `20261125120000_instance_clears.sql` is applied | Switch |
 | `EVERLOOT_PRIVATE_SYNC` | `web/src/lib/private-sync.ts` | Private sync of a linked character's data | Switch |
+| `EVERLOOT_CHARACTER_INVENTORY` | `web/src/lib/character-inventory-store.ts` | Private opt-in bag and bank counts for linked characters. Requires private sync and the owner inventory migration | Switch |
+| `EVERLOOT_COMBAT_HISTORY` | `web/src/lib/character-combat-history-store.ts` | Private linked-character combat summaries. Requires private sync and the owner combat-history migration | Switch |
+| `EVERLOOT_OWNER_CHARACTER_TOOLS` | `web/src/lib/owner-character-tool.ts` | Owner-only REST and MCP reads for linked characters. Requires private sync | Switch |
 | `EVERLOOT_LEADERBOARDS` | `web/src/lib/leaderboard-switch.ts` | The item level and gear score rankings | Switch |
 | `NEWS_DIR` | `web/src/lib/news.ts` | Where the bundled news posts are inside the Worker | Yes |
 | `GUIDES_DIR` | `web/src/lib/guides.ts` | Where the bundled guides are inside the Worker | Yes |
@@ -183,6 +186,7 @@ the Worker. The browser bundle keeps the `NEXT_PUBLIC_*` values.
 | `ANSWER_EVAL_BASE_URL` | `.github/workflows/build-watch.yml` | That provider's endpoint; has a default | No |
 | `BLIZZARD_AUCTIONS` | `.github/workflows/blizzard-auctions.yml` | The hourly Blizzard auction house pull runs only while this is `on` (and the Battle.net and Supabase secrets exist). GitHub starts scheduled runs late or drops them under load (every 4 to 7 hours in November 2026), so the maintainer also starts it each hour with `workflow_dispatch` from a machine of their own; a second pass in the hour writes nothing for an unchanged house | No |
 | `WAGO_PROJECT_ID` | `.github/workflows/release.yml`, `scripts/upload-wago.py` | The Wago Addons project the release uploads to | With `WAGO_API_TOKEN` |
+| `AUTO_MERGE_AUTHORS` | `.github/workflows/auto-merge.yml` | Space-separated logins whose pull requests may be auto-merged; the default is `CDVolvik`. The shared `github-actions[bot]` account never counts here; it qualifies only on the `data/ecosystem` pull request | No |
 | `STORED_VIEWS_JOB` | `.github/workflows/stored-views.yml` | The stored-views job runs only while this is `on` ([OPERATIONS.md](OPERATIONS.md), "The stored-views job") | No |
 | `NEXT_PUBLIC_*` | `.github/workflows/deploy-worker.yml` | The eleven build-time names above, passed to the build | See above |
 

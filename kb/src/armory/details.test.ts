@@ -32,11 +32,34 @@ test("missing or malformed optional responses cannot manufacture progress or rem
   const d = normalizeDetails({ statistics: { intellect: "69", health: -1 }, specializations: {}, professions: { primaries: [{ profession: { name: "Alchemy" } }] }, media: { assets: [{ key: "avatar", value: "https://evil.test/avatar.jpg" }] } }, at);
   expect(d).toEqual({ revision: 1 });
 });
-test("reads completed quests from the advertised quests link only", () => {
+test("reads active and completed quests from only the advertised quests link", () => {
   const path = "/profile/wow/character/ember-vale/quests";
-  expect(detailPath({ quests: { href: `https://eu.api.blizzard.com${path}?namespace=profile-forever-eu` } }, "quests", "eu", "ember-vale")).toBe(`${path}/completed`);
+  const profile = { quests: { href: `https://eu.api.blizzard.com${path}?namespace=profile-forever-eu` } };
+  expect(detailPath(profile, "quests", "eu", "ember-vale")).toBe(`${path}/completed`);
+  expect(detailPath(profile, "active-quests", "eu", "ember-vale")).toBe(path);
+  expect(detailPath({ quests: { href: `https://evil.test${path}` } }, "active-quests", "eu", "ember-vale")).toBeNull();
   expect(detailPath({ quests: { href: `https://eu.api.blizzard.com${path}/completed` } }, "quests", "eu", "ember-vale")).toBeNull();
   expect(detailPath({}, "quests", "eu", "ember-vale")).toBeNull();
+});
+test("keeps only named and identified quest rows provided by the in-progress list", () => {
+  const d = normalizeDetails({ "active-quests": { in_progress: [
+    { id: 42, name: "A keeper's request", key: { href: "https://api.blizzard.com/source" }, status: "complete" },
+    { id: 7, name: "A road ahead", location: "private" }, { id: 42 }, { id: 24 }, { id: -1, name: "Invalid" },
+  ], completed: { href: "https://example.test" } }, quests: { quests: [{ id: 71 }] } }, at);
+  expect(d.activeQuests).toEqual({ asOf: at, rows: [
+    { id: 7, name: "A road ahead", status: "in_progress" },
+    { id: 24, status: "in_progress" },
+    { id: 42, name: "A keeper's request", status: "in_progress" },
+  ], partial: true });
+  expect(d.quests).toEqual({ asOf: at, completed: [71] });
+  expect(ArmoryDetails.parse(d)).toEqual(d);
+});
+test("only an explicit empty active quest list is known empty", () => {
+  const read = (in_progress: unknown) => normalizeDetails({ "active-quests": { in_progress } }, at).activeQuests;
+  expect(read([])).toEqual({ asOf: at, rows: [] });
+  expect(read([{ id: "7" }])).toBeUndefined();
+  expect(read({ id: 7 })).toBeUndefined();
+  expect(read(undefined)).toBeUndefined();
 });
 test("keeps completed achievements, faction standings and quest ids, never the whole response", () => {
   const d = normalizeDetails({ achievements, reputations, quests: completed }, at);
@@ -69,7 +92,17 @@ test("bounds and de-duplicates long lists", () => {
   const d = normalizeDetails({ quests: { quests: [...ids, { id: 1 }, { id: 1 }, { id: "2" }, { id: 0 }] } }, at);
   expect(d.quests?.completed).toHaveLength(MAX_QUESTS);
   expect(d.quests?.completed.slice(0, 3)).toEqual([1, 2, 3]);
+  expect(d.quests?.partial).toBe(true);
   expect(ArmoryDetails.safeParse({ revision: 1, quests: { asOf: at, completed: Array.from({ length: MAX_QUESTS + 1 }, (_, i) => i + 1) } }).success).toBe(false);
+});
+test("completed quest coverage records dropped unique IDs or unreadable rows while old complete captures still parse", () => {
+  const normalize = (quests: unknown[]) => normalizeDetails({ quests: { quests } }, at);
+  const rows = Array.from({ length: MAX_QUESTS + 1 }, (_, i) => ({ id: i + 1 }));
+  expect(normalize(rows).quests?.partial).toBe(true);
+  expect(normalize([...rows.slice(1), rows[1]]).quests?.partial).toBeUndefined();
+  expect(ArmoryDetails.parse(normalize([{ id: 7 }, { id: "9" }, { id: 7 }])).quests).toEqual({ asOf: at, completed: [7], partial: true });
+  expect(normalize([null]).quests).toEqual({ asOf: at, completed: [], partial: true });
+  expect(ArmoryDetails.parse({ revision: 1, quests: { asOf: at, completed: [7] } }).quests).toEqual({ asOf: at, completed: [7] });
 });
 test("reads play history from the advertised achievements link only", () => {
   const path = "/profile/wow/character/ember-vale/achievements";
@@ -137,5 +170,6 @@ test("profile collections count unique mounts and pet species and keep missing r
   const data = normalizeDetails({ mounts: { mounts: [{ mount: { id: 3 } }, { mount: { id: 3 } }, { mount: { id: 7 } }] }, pets: { pets: [] } },
     "2026-12-03T08:53:05.000Z");
   expect(data.playHistory?.collections).toEqual({ mounts: 2, pets: 0 });
+  expect(data.mounts).toEqual({ asOf: "2026-12-03T08:53:05.000Z", rows: [{ id: 3 }, { id: 7 }] });
   expect(normalizeDetails({ pets: {} }, "2026-12-03T08:53:05.000Z").playHistory).toBeUndefined();
 });

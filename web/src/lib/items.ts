@@ -117,8 +117,8 @@ export const SOURCES = [
 export type SourceSlug = (typeof SOURCES)[number]["slug"];
 const SOURCE_SLUGS: string[] = SOURCES.map((x) => x.slug);
 
-/** The item level menu's brackets; any other range still works typed into the URL. */
-export const ITEM_LEVEL_BRACKETS = [[1, 10], [11, 20], [21, 30], [31, 40], [41, 50], [51, 60], [61, 70], [71, 80], [81, 999]].map(([min, max]) => ({ min, max }));
+/** The item level menu's brackets; any other range moves to the bracket holding its lower end (item-level-brackets.ts). */
+export { ITEM_LEVEL_BRACKETS } from "./item-level-brackets";
 
 /* ---------- What the game files say about each item: crafted, reagent, set piece, profession ---------- */
 

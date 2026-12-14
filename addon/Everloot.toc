@@ -6,7 +6,7 @@
 ## Category: Auction & Economy
 ## X-Website: https://everloot.app
 ## X-Curse-Project-ID: 1762765
-## Version: 0.3.43
+## Version: 0.3.45
 ## X-License: AGPL-3.0
 ## SavedVariables: EverlootDB
 ## OptionalDeps: EverlootAnswers, EverlootPrices, EverlootBuilds, EverlootProgress, EverlootQuestCatalog, EverlootGuildDirectory
@@ -27,11 +27,13 @@ modules\recipe_cooldown_data.lua
 modules\crafting_plan.lua
 modules\crafting_history.lua
 modules\professions.lua
+modules\class_training.lua
 modules\cooldowns.lua
 modules\ask.lua
 modules\addons.lua
 modules\mapbounds.lua
 modules\talents.lua
+modules\simulation_profile.lua
 modules\completion.lua
 modules\attunement_data.lua
 modules\attunements.lua
@@ -42,6 +44,7 @@ modules\census.lua
 modules\players.lua
 modules\player_progress.lua
 modules\pulls.lua
+modules\world_pvp.lua
 modules\link.lua
 modules\selftest.lua
 modules\plan.lua
@@ -62,6 +65,7 @@ modules\auctiontab.lua
 modules\gph.lua
 modules\conveniences.lua
 modules\target_range.lua
+modules\dungeon_recording.lua
 modules\options.lua
 modules\planner.lua
 modules\window.lua

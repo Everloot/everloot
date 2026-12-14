@@ -56,6 +56,15 @@ export interface MarketReply {
   realm: string | null;
 }
 
+/** The public page and lookup details shown with a market reply in both chats. */
+export function marketChatEvidence(reply: MarketReply) {
+  if (reply.kind === "clarify" || reply.itemId === null) return { pages: [], steps: [] };
+  return {
+    pages: reply.source ? [reply.source] : [],
+    steps: [{ tool: "market_value", input: JSON.stringify({ realm: reply.realm, itemId: reply.itemId }), chars: reply.text.length }],
+  };
+}
+
 const ID = /^[1-9]\d{0,9}$/;
 const MAX_SUBJECT = 80;
 const ITEM_MARK = "\u0001";

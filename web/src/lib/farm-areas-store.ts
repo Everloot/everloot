@@ -1,6 +1,6 @@
 import { AwsClient } from "aws4fetch";
 import type { AggregateSet } from "./aggregate-set";
-import { farmingAreas, type FarmArea, type MobFarm } from "./farming";
+import { farmingAreas, farmMobs, type FarmArea, type FarmMob, type MobFarm } from "./farming";
 import { keep } from "./kept";
 import { STAMP, stampOf, storedViewNeedsWrite } from "./stored-view-freshness";
 import type { R2Config } from "./upload-store";
@@ -17,22 +17,33 @@ import { npcRows } from "./world-lists";
 
 export const FARM_AREAS_KEY = "snapshots/farm-areas.json";
 /** The file's shape in its stamp. Change it when the file changes shape, so the next job run rewrites it. */
-export const FARM_AREAS_REVISION = "farm-3";
+export const FARM_AREAS_REVISION = "farm-4";
 const KEEP_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 
-export interface FarmAreasFile { version: 1; revision: string; dataAsOf: string | null; areas: Record<MobFarm, FarmArea[]> }
-export type FarmAreas = Pick<FarmAreasFile, "dataAsOf" | "areas">;
+export interface FarmAreasFile { version: 1; revision: string; dataAsOf: string | null; areas: Record<MobFarm, FarmArea[]>; mobs?: FarmMob[] }
+export type FarmAreas = Pick<FarmAreasFile, "dataAsOf" | "areas" | "mobs">;
 
 /** The areas from the set the job just stored. */
 export function buildFarmAreas(set: AggregateSet): FarmAreasFile {
-  return { version: 1, revision: FARM_AREAS_REVISION, dataAsOf: set.dataAsOf, areas: farmingAreas(npcRows(set.world, set.drops.rates), set.drops.rates, set.world.kills) };
+  const { rates, sources } = set.drops;
+  const npcs = npcRows(set.world, rates);
+  return {
+    version: 1, revision: FARM_AREAS_REVISION, dataAsOf: set.dataAsOf,
+    areas: farmingAreas(npcs, rates, set.world.kills), mobs: farmMobs(npcs, rates, sources ?? [], set.world.kills),
+  };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const isArea = (v: unknown) => isObject(v) && typeof v.key === "string" && isObject(v.zone) && Number.isInteger(v.zone.mapId)
-  && typeof v.zone.name === "string" && Number.isInteger(v.mobs) && Number.isInteger(v.nodes)
-  && (v.levels === null || (isObject(v.levels) && Number.isFinite(v.levels.min) && Number.isFinite(v.levels.max)));
+const isLevels = (v: unknown) => v === null || (isObject(v) && Number.isFinite(v.min) && Number.isFinite(v.max));
+const isZone = (v: unknown) => isObject(v) && Number.isInteger(v.mapId) && typeof v.name === "string";
+const isArea = (v: unknown) => isObject(v) && typeof v.key === "string" && isZone(v.zone)
+  && Number.isInteger(v.mobs) && Number.isInteger(v.nodes) && isLevels(v.levels);
+const isMob = (v: unknown) => isObject(v) && Number.isSafeInteger(v.npcId) && (v.name === null || typeof v.name === "string")
+  && isLevels(v.levels) && Array.isArray(v.zones) && v.zones.length > 0 && v.zones.every(isZone)
+  && isObject(v.loot) && Number.isSafeInteger(v.loot.windows) && Number.isSafeInteger(v.loot.reporters)
+  && (v.loot.averageCopper === null || Number.isFinite(v.loot.averageCopper))
+  && Array.isArray(v.loot.items) && v.loot.items.every((row) => isObject(row) && Number.isSafeInteger(row.itemId) && Number.isSafeInteger(row.units));
 
 /** The file as read, or null for text that is not the file (the pages then use the aggregates). Never throws. */
 export function parseFarmAreas(text: string): FarmAreas | null {
@@ -41,7 +52,8 @@ export function parseFarmAreas(text: string): FarmAreas | null {
   if (!isObject(raw) || raw.version !== 1 || (raw.dataAsOf !== null && typeof raw.dataAsOf !== "string") || !isObject(raw.areas)) return null;
   const areas = raw.areas;
   if (!(["gold", "leather", "cloth"] as const).every((k) => Array.isArray(areas[k]) && (areas[k] as unknown[]).every(isArea))) return null;
-  return { dataAsOf: raw.dataAsOf as string | null, areas: areas as FarmAreasFile["areas"] };
+  const mobs = Array.isArray(raw.mobs) && raw.mobs.every(isMob) ? raw.mobs as FarmMob[] : undefined;
+  return { dataAsOf: raw.dataAsOf as string | null, areas: areas as FarmAreasFile["areas"], ...(mobs ? { mobs } : {}) };
 }
 
 /** The uploads bucket's settings, read here rather than through upload-store so a page that mocks the store still renders. */

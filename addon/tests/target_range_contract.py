@@ -247,6 +247,19 @@ refreshRange('UNIT_PET', 'player')
 assert(frame.point[2] == UIParent, 'pet changes respect a manually placed HUD')
 command('range reset')
 assert(frame.point[2] == PetFrame and EverlootDB.targetRangePosition == nil)
+DEFAULT_CHAT_FRAME = CreateFrame('Frame', nil, UIParent)
+function DEFAULT_CHAT_FRAME:GetBottom() return chatBottom end
+function DEFAULT_CHAT_FRAME:GetEffectiveScale() return 1 end
+chatBottom = 100
+command('range anchor chat')
+assert(frame.point[2] == DEFAULT_CHAT_FRAME and frame.point[1] == 'TOPLEFT' and frame.point[5] <= -24,
+  'place the badge below chat with room for its edit box')
+chatBottom = 15
+tickRange()
+assert(frame.point[2] == DEFAULT_CHAT_FRAME and frame.point[1] == 'BOTTOMLEFT' and frame.point[5] >= 24,
+  'use the space above chat with room for its tabs')
+command('range anchor player')
+assert(frame.point[2] == PetFrame, 'restore the player or pet anchor')
 PetFrame:Hide()
 target = nil
 refreshRange('PLAYER_TARGET_CHANGED')
@@ -308,6 +321,12 @@ assert(not marker.rangeCutout.shown, 'the two tracked attacks reach, so the dot 
 GameTooltip = { lines = {}, SetOwner = function() end, ClearLines = function(self) self.lines = {} end,
   AddLine = function(self, text) self.lines[#self.lines + 1] = text end, Show = function() end, Hide = function() end,
   IsOwned = function() return true end }
+MouseIsOver = function(widget) return widget == frame and hovering end
+hovering = true
+tickRange()
+assert(not frame.mouseEnabled and table.concat(GameTooltip.lines, '|'):find('Shift', 1, true), 'plain hover teaches Shift without grabbing clicks')
+hovering = false
+MouseIsOver = nil
 frame.scripts.OnEnter(frame)
 local inside, outside, section = 0, 0, nil
 for _, line in ipairs(GameTooltip.lines) do

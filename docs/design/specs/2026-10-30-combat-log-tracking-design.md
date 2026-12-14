@@ -1,9 +1,13 @@
 # Combat log tracking: opt-in, instances first, no typing `/combatlog`
 
 **Date:** 2026-10-30
-**Status:** design only. Nothing here is built. Phase 1 waits on the launch-day probes (section 9 of the
-[live client checklist](../../2026-10-28-live-client-capability-checklist.md)), and anything that leaves the
-player's machine waits on a data-policy line Carlos approves.
+**Status:** December 8 local Desktop preview. The player can select their own game-written log in Reports.
+The preview displays recorded participant names and per-ability results locally for PvE bosses and explicitly
+marked arena matches. The original plan below describes automatic logging and future sync.
+Automatic in-game logging still depends on the probes in section 9 of the
+[live client checklist](../../2026-10-28-live-client-capability-checklist.md). The
+[implementation plan](../../superpowers/plans/2026-12-08-pvp-combat-analysis-and-simulation.md) records
+the current import, its limits, and native validation still needed.
 **Builds on:** the gap register's LOG-L01 to LOG-L03 and COMBAT-D01 to COMBAT-D03
 ([register](../../2026-10-28-platform-gap-register.md)), the player pages design
 ([spec](2026-10-20-player-pages-design.md)), the addon's per-module switches (`addon/core.lua`, `options.lua`).
@@ -50,8 +54,8 @@ Note: `COMBAT_LOG_EVENT_UNFILTERED` is restricted in this client branch, and Eve
   battlegrounds and arenas are left alone. Open world is a later, separate switch, built only if players ask.
 - **The raw file never leaves the machine through Everloot.** Not uploaded, not read by the companion's network
   code, not attached to `/ask`, not in support bundles. Players may still use it with other tools themselves.
-- **No other player's name is stored or sent by Everloot.** Local summaries are about the player's own character
-  and the fight as a whole (boss, length, result). Group members are counted, not named.
+- **Display names in the local report stay in memory.** Raw rows and GUIDs are excluded from the report model.
+  Reports clear on request or exit. Sharing or storing named reports requires a separate design.
 - **The player's own logging is respected.** If the player already logs combat (with `/combatlog` or another
   addon), Everloot does not turn it off on leaving an instance. It only undoes what it did itself.
 - **Plain words in game.** One line when the switch turns on, saying what it does and where the file goes. No

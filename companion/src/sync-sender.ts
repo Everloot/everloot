@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseEverlootLua } from "../../web/src/lib/sv-parse";
 import { linkRealmKey } from "../../web/src/lib/character-links";
-import { parseSyncRow, SYNC_CHARACTERS_PER_REQUEST, SYNC_ROWS_PER_REQUEST, type SyncCategory, type SyncRow } from "@everloot/protocol/private-sync";
+import { currentLockoutRows, equipmentConditionOwned, equipmentConditionSnapshot, parseSyncRow, SYNC_CHARACTERS_PER_REQUEST, SYNC_ROWS_PER_REQUEST, type SyncCategory, type SyncRow } from "@everloot/protocol/private-sync";
 import { receiptKeyForSite, type SentState } from "./sent-state";
 
 /**
@@ -11,8 +11,8 @@ import { receiptKeyForSite, type SentState } from "./sent-state";
  * POST /api/me/characters/sync, with the account key, and nowhere else. The upload never carries lockout_owned,
  * boss_kill_owned or wealth_owned (web/src/lib/upload-batches.ts keeps them on the computer); this is the only sender of them.
  *
- * Four categories go: raids (lockout_owned), boss kills (boss_kill_owned), the titles of the achievements category
- * (title_owned) and lifetime gold (wealth_owned), which Blizzard's API does not show. Blizzard's character API supplies the rest (docs/design/specs/2026-11-17-blizzard-api-first.md), so the
+ * Private sync sends lockouts, boss kills, titles, lifetime gold, and slot condition, which Blizzard's API does not show.
+ * Blizzard's character API supplies the rest (docs/design/specs/2026-11-17-blizzard-api-first.md), so the
  * gear, talents, professions, stats, pvp and reputations categories and the achievement rows of the achievements
  * category are no longer sent, even from a file an older addon wrote them into.
  *
@@ -21,7 +21,7 @@ import { receiptKeyForSite, type SentState } from "./sent-state";
  *
  * The site keeps a category only when the account holds that character's live link and turned the category's sync
  * on. Whatever it answers for a capture (kept, already had, older, sync off, not linked), the same capture is not sent
- * again; a changed one is. Gold, which starts off, is the exception: answered "sync off", it is not sent for that
+ * again; a changed one is. Opt-in categories answered "sync off" are not sent for that
  * character for a few hours while the app runs, even when it changed, and nothing is said; then it is asked about again,
  * in case the player turned it on. A request that fails leaves its captures to go next run.
  */
@@ -66,7 +66,10 @@ export const syncReceiptKey = (installId: string, endpoint: string, character: s
 export type SendCategory = SyncCategory | "boss_kills";
 type SendRow = SyncRow | BossKillRow;
 /** The kinds sync sends, each keyed by the completion module's characterKey. */
-const CATEGORY_OF: Record<string, SendCategory> = { boss_kill_owned: "boss_kills", lockout_owned: "raids", title_owned: "achievements", wealth_owned: "gold" };
+const CATEGORY_OF: Record<string, SendCategory> = {
+  boss_kill_owned: "boss_kills", lockout_owned: "raids", lockout_snapshot_owned: "raids", title_owned: "achievements", wealth_owned: "gold",
+  equipment_condition_owned: "equipment_condition",
+};
 
 /** A site that asked to wait, by origin: nothing goes to it before then. Kept while the app runs. */
 const waitUntil = new Map<string, number>();
@@ -85,7 +88,7 @@ const characterId = (name: string, realm: string) => `${name.toLowerCase()}-${li
 const hashOf = (records: readonly SendRow[]) => createHash("sha256").update(JSON.stringify(records)).digest("hex").slice(0, 32);
 
 /** The file's linked characters with their rows by category, in file order. */
-function charactersOf(records: Array<Record<string, unknown>>, roster: unknown): Character[] {
+function charactersOf(records: Array<Record<string, unknown>>, roster: unknown, installId: string): Character[] {
   // The newest link row names each character; its completionKey ties the keyed rows to it.
   const links = new Map<string, { name: string; realm: string; key: string; at: string }>();
   for (const r of records) {
@@ -99,7 +102,7 @@ function charactersOf(records: Array<Record<string, unknown>>, roster: unknown):
   const rows = new Map<string, SendRow[]>();
   for (const r of records) {
     const kind = String(r.kind);
-    if (!Object.hasOwn(CATEGORY_OF, kind)) continue;
+    if (kind === "equipment_condition_owned" || !Object.hasOwn(CATEGORY_OF, kind)) continue;
     const id = typeof r.characterKey === "string" ? byKey.get(r.characterKey) : undefined;
     if (!id || !links.has(id)) continue;
     // Only a row the endpoint reads goes; it gets the row as the schema reads it, with nothing else of the file.
@@ -111,15 +114,22 @@ function charactersOf(records: Array<Record<string, unknown>>, roster: unknown):
   }
   const out: Character[] = [];
   for (const [id, link] of links) {
-    const mine = rows.get(id);
-    if (!mine) continue;
-    const entry = (roster as Record<string, { name?: unknown; realm?: unknown; surname?: unknown }> | null)?.[link.key];
+    const mine = rows.get(id) ?? [];
+    const entry = (roster as Record<string, { name?: unknown; realm?: unknown; surname?: unknown; class?: unknown; level?: unknown; equipmentCondition?: unknown }> | null)?.[link.key];
+    const sameCharacter = entry?.name === link.name && typeof entry.realm === "string" && linkRealmKey(entry.realm) === linkRealmKey(link.realm);
+    const equipment = sameCharacter ? equipmentConditionSnapshot.safeParse(entry.equipmentCondition) : null;
+    if (equipment?.success && equipment.data.serverClock) {
+      const row = equipmentConditionOwned.safeParse({ kind: "equipment_condition_owned", installId, characterKey: link.key,
+        class: entry?.class, level: entry?.level, capturedAt: new Date(equipment.data.observedAt * 1000).toISOString(), slots: equipment.data.slots });
+      if (row.success) mine.push(row.data);
+    }
+    if (!mine.length) continue;
     const candidate = typeof entry?.surname === "string" ? entry.surname.normalize("NFC") : "";
-    const surname = entry?.name === link.name && typeof entry.realm === "string"
-      && linkRealmKey(entry.realm) === linkRealmKey(link.realm) && /^\p{L}{2,24}$/u.test(candidate) ? candidate : undefined;
+    const surname = sameCharacter && /^\p{L}{2,24}$/u.test(candidate) ? candidate : undefined;
     const captures: Capture[] = [];
-    for (const category of ["raids", "achievements", "boss_kills", "gold"] as const) {
-      const records = mine.filter((r) => CATEGORY_OF[r.kind] === category);
+    for (const category of ["raids", "achievements", "boss_kills", "gold", "equipment_condition"] as const) {
+      const records = category === "raids" ? currentLockoutRows(mine.filter((row) => row.kind !== "boss_kill_owned"))
+        : mine.filter((r) => CATEGORY_OF[r.kind] === category);
       if (!records.length) continue;
       captures.push({ category, records, entry: `${category}|${hashOf(records)}${category === "boss_kills" && surname ? `|${surname}` : ""}` });
     }
@@ -183,7 +193,7 @@ export async function sendSync(file: string, options: SyncSendOptions): Promise<
   if (!text.includes("character_link")) return result;
   const parsed = parseEverlootLua(text, true);
   const receiptKey = (c: Character) => syncReceiptKey(parsed.installId, options.endpoint, c.id);
-  const characters = charactersOf(parsed.records, parsed.roster);
+  const characters = charactersOf(parsed.records, parsed.roster, parsed.installId);
   // Only the current capture of each category is remembered; older answers are dropped.
   for (const c of characters) options.state.keepOnly(receiptKey(c), new Set(c.captures.map((x) => x.entry)));
   const held = offUntil.get(options.state) ?? new Map<string, number>();
@@ -238,7 +248,10 @@ export async function sendSync(file: string, options: SyncSendOptions): Promise<
           if (outcome === "stored" || outcome === "duplicate" || outcome === "older") { kept.add(label); keptCategories.add(capture.category); }
           // Sync off is not remembered: the player may turn it on later, and the same capture must go then.
           else if (outcome === "no_consent") {
-            if (OPT_IN.has(capture.category)) held.set(heldKey(group.character, capture.category), now() + CONSENT_RECHECK_MS);
+            if (capture.category === "equipment_condition") {
+              // Its grant requires a fresh capture. Rechecking this snapshot would only defer the next usable one.
+              answered.push(capture.entry);
+            } else if (OPT_IN.has(capture.category)) held.set(heldKey(group.character, capture.category), now() + CONSENT_RECHECK_MS);
             else off.add(label);
             continue;
           }

@@ -115,7 +115,7 @@ const SHOWS_ART = new Set([
   "web/src/app/classes/page.tsx", "web/src/app/classes/[class]/page.tsx", "web/src/app/classes/[class]/spells/page.tsx",
   // Lightweight armory equipment icons and race/class portrait fallback.
   "web/src/app/armory/profile.tsx", "web/src/app/armory/[region]/[slug]/page.tsx",
-  "web/src/app/armory/[region]/[slug]/headgear/page.tsx", // public Armory equipment plus independently visible alternatives
+  "web/src/app/armory/[region]/[slug]/gear/page.tsx", // public Armory equipment plus independently visible alternatives
   // The player directory's 16 px class icons beside each name (one style rule per class).
   "web/src/app/players/page.tsx", "web/src/app/players/class-icons.tsx",
   // Two characters' equipment side by side, with the same icons and tooltips.
@@ -155,6 +155,9 @@ const SHOWS_ART = new Set([
   // The spell page: the spell's icon and its text come from the same manifest as the item's (read in load-spell.ts,
   // which the page's text-only social card shares for the name and the 404).
   "web/src/app/database/spells/[id]/page.tsx", "web/src/app/database/spells/[id]/load-spell.ts",
+  // The spell page's name rule (files, tooltip, then wiki), which the /changes build card shares to name changed spells.
+  // Names only, no art.
+  "web/src/lib/shown-spell-names.ts",
   // The item set page's social card reads the set names under the page's rule. Text only, no art.
   "web/src/app/database/item-sets/[id]/opengraph-image.tsx",
   // The mount, companion pet and currency pages: their icon, by id, from the same manifest.
@@ -196,6 +199,8 @@ const SHOWS_ART = new Set([
   // An item in another page's drop table (an NPC's, a boss's, an instance's): the name, quality and icon its own page
   // and hover card show, under the same gate.
   "web/src/lib/item-look.ts",
+  // Farming displays item names and uses vendor values from the same tooltips, labelled as game-file estimates.
+  "web/src/app/tools/farming-routes/rankings.tsx",
   // A character page's equipped items: names and icons under the same rule, for the gear the page shows.
   "web/src/lib/showcase-gear-art.ts",
   // Gear Blizzard's armory reports equipped: its tooltips, or the armory's name with the files' icon (docs/DATA_POLICY.md).

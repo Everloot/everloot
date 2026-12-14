@@ -85,7 +85,7 @@ export class ArmoryStore {
     });
   }
   character(region: Region, slug: string) {
-    return this.rpc<{ last_modified: string | null; details?: unknown }[]>("armory_character", {
+    return this.rpc<{ last_modified: string | null; character_id?: number; details?: unknown }[]>("armory_character", {
       p_region: region,
       p_slug: slug,
     });

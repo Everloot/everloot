@@ -10,6 +10,7 @@
   "scripts": {
     "kb": "tsx src/cli.ts",
     "test": "vitest run",
+    "replay:rankings": "tsx scripts/replay-character-rankings.ts",
     "typecheck": "tsc --noEmit",
     "export:markdown": "tsx src/exporters/cli.ts",
     "serve:mcp": "tsx src/mcp-http-main.ts"

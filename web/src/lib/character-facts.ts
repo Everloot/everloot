@@ -25,9 +25,25 @@ export interface FactSections {
 // The stored shapes, as private-sync.ts builds them. Read back defensively: a row of any other shape is left out.
 const raidData = z.object({
   lockouts: z.array(z.object({
-    instance: z.string().min(1), difficulty: z.string().nullable(), killed: z.number().int().min(0), total: z.number().int().min(1), resetAt: z.string().datetime({ offset: true }),
+    instance: z.string().min(1), difficulty: z.string().nullable(),
+    instanceId: z.number().int().positive().nullish(), difficultyId: z.number().int().nonnegative().nullish(),
+    killed: z.number().int().min(0), total: z.number().int().min(1), resetAt: z.string().datetime({ offset: true }),
+    bosses: z.array(z.object({
+      name: z.string().min(1).max(120), fileDataId: z.number().int().positive().optional(), killed: z.boolean(),
+    })).max(100).optional().catch(undefined),
   })),
 });
+export type ActiveLockout = z.infer<typeof raidData>["lockouts"][number];
+
+/** A missing or unreadable snapshot differs from an observed snapshot with no active lockouts. */
+export function activeLockouts(data: unknown, now: Date): ActiveLockout[] | null {
+  const parsed = raidData.safeParse(data);
+  if (!parsed.success || parsed.data.lockouts.some(({ killed, total }) => killed > total)) return null;
+  return parsed.data.lockouts.filter(({ resetAt }) => Date.parse(resetAt) > now.getTime())
+    .map((row) => ({ ...row, resetAt: new Date(row.resetAt).toISOString(),
+      bosses: row.bosses?.length === row.total && row.bosses.filter((boss) => boss.killed).length === row.killed ? row.bosses : undefined,
+    }));
+}
 const titleData = z.object({ titleIds: z.array(z.number().int()) });
 const goldData = z.object({ stats: z.record(z.string(), z.number().int().min(0)) });
 
@@ -39,10 +55,8 @@ export function factSections(facts: readonly StoredFact[], names: FactNames, now
   for (const fact of facts) {
     switch (fact.category) {
       case "raids": {
-        const d = raidData.safeParse(fact.data);
-        if (!d.success) break;
-        // A lockout that has reset since the capture is gone this week.
-        const live = d.data.lockouts.filter((l) => Date.parse(l.resetAt) > now.getTime());
+        const live = activeLockouts(fact.data, now);
+        if (!live) break;
         out.raids = shown(fact, {
           lockouts: live.map((l) => ({ instance: l.instance, difficulty: l.difficulty ?? "Raid", killed: l.killed, total: l.total, resets: day(l.resetAt), bosses: [] })),
           guildKills: null,

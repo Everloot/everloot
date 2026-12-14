@@ -309,3 +309,18 @@ describe("one read for characters and guilds (site_people_search)", () => {
     expect(characters.results.map((r) => r.label)).toEqual(["Nera Ashcombe"]);
   });
 });
+
+test("opt-in portraits use the visible Armory match and omit unavailable portraits", async () => {
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  const avatar = { url: "https://render.worldofwarcraft.com/forever-us/character/1/2-avatar.jpg", asOf: "2026-12-09T06:00:00Z" };
+  held.armory!.putCharacter(armoryCharacter({ region: "us", slug: "volvik-morningstar", name: "Volvik", surname: "Morningstar", details: { revision: 1, avatar } }));
+  const character = vi.spyOn(held.armory!, "character");
+  expect((await peopleSearch("Volvik Morningstar")).characters.results.every((row) => !("portrait" in row))).toBe(true);
+  expect(character).not.toHaveBeenCalled();
+
+  const result = await peopleSearch("Volvik Morningstar", undefined, undefined, true);
+  expect(result.characters.results.find((row) => row.href === "/armory/us/volvik-morningstar")).toMatchObject({ portrait: avatar });
+  expect(result.characters.results.find((row) => row.href === "/armory/eu/volvik-morningstar")).not.toHaveProperty("portrait");
+  await held.armory!.hide("us", "volvik-morningstar");
+  expect((await peopleSearch("Volvik Morningstar", undefined, undefined, true)).characters.results.map((row) => row.href)).not.toContain("/armory/us/volvik-morningstar");
+});

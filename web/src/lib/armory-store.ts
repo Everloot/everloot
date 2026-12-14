@@ -9,7 +9,7 @@ import type { CharacterRow, ItemTipLines } from "@kb/armory/parse";
 /**
  * Where the armory rows live: Supabase in production (the functions of 20261109120000_armory.sql, called with the
  * service key through authQuery), and maps in memory in development, which follow the same rules and forget
- * everything on restart. The pages are the only readers: nothing here feeds an API answer, an export or the MCP tools.
+ * everything on restart. Pages and dedicated Armory reads keep this data separate from the addon corpus and its exports.
  * Writes: a hide, a character put in the crawler's queue, and the on-demand lookup's hit and misses (armory-lookup.ts). Every answer is checked against the shape the
  * contract gives; one that does not match is an error, as storage out of reach is, never a page of "undefined".
  */
@@ -26,6 +26,19 @@ export interface ArmoryCharacter {
   equipment: ArmoryItem[]; fetchedAt: string; checkedAt: string;
   details?: ProfileDetails;
   addonSeen?: string | null;
+}
+
+/** Reserved for a server read that already checked the viewer's active character link. */
+export interface ArmoryCharacterRead { includeOwnerProgress: true }
+
+function projectArmoryCharacter(character: ArmoryCharacter | null, options?: ArmoryCharacterRead): ArmoryCharacter | null {
+  const details = character?.details;
+  if (!character || !details || options?.includeOwnerProgress === true || (!details.activeQuests && !details.mounts && !details.ownerProgressChecked)) return character;
+  const publicDetails = { ...details };
+  delete publicDetails.activeQuests;
+  delete publicDetails.mounts;
+  delete publicDetails.ownerProgressChecked;
+  return { ...character, details: publicDetails };
 }
 
 export interface ArmoryGuild {
@@ -97,7 +110,7 @@ export interface ArmoryStore {
   /** Characters matching the directory filters; null until its migration is applied. */
   directory(filter: ArmoryDirectoryFilter): Promise<ArmoryDirectoryPage | null>;
   refresh(region: string, slug: string): Promise<"queued" | "queued-already" | "cooldown" | "unavailable">;
-  character(region: string, slug: string): Promise<ArmoryCharacter | null>;
+  character(region: string, slug: string, options?: ArmoryCharacterRead): Promise<ArmoryCharacter | null>;
   guild(region: string, slug: string): Promise<ArmoryGuild | null>;
   /** The guild's members, with item level and Gear Score for those stored; hidden characters left out. */
   roster(region: string, slug: string): Promise<ArmoryMember[]>;
@@ -296,7 +309,10 @@ export function createCloudArmoryStore(query: Query = authQuery): ArmoryStore {
     async refresh(region, slug) {
       return rpc("armory_refresh", { p_region: region, p_slug: slug }, z.enum(["queued", "queued-already", "cooldown", "unavailable"]));
     },
-    async character(region, slug) { return (await rpc("armory_character", { p_region: region, p_slug: slug }, z.array(CharacterRow)))[0] ?? null; },
+    async character(region, slug, options) {
+      const [character] = await rpc("armory_character", { p_region: region, p_slug: slug }, z.array(CharacterRow));
+      return projectArmoryCharacter(character ?? null, options);
+    },
     async guild(region, slug) { return (await rpc("armory_guild", { p_region: region, p_slug: slug }, z.array(GuildRow)))[0] ?? null; },
     async roster(region, slug) { return rpc("armory_roster", { p_region: region, p_slug: slug }, z.array(MemberRow)); },
     async search(prefix, limit) { return rpc("armory_search", { p_prefix: prefix, p_limit: limit }, z.array(HitRow)); },
@@ -435,7 +451,7 @@ export function createMemoryArmoryStore(now: () => Date = () => new Date()): Mem
       return n;
     },
     queued() { return [...queue.values()]; },
-    async character(region, slug) { return characters.get(key(region, slug)) ?? null; },
+    async character(region, slug, options) { return projectArmoryCharacter(characters.get(key(region, slug)) ?? null, options); },
     async guild(region, slug) { return guilds.get(key(region, slug)) ?? null; },
     async roster(region, slug) {
       return (members.get(key(region, slug)) ?? []).filter((m) => !hides.has(key(region, m.characterSlug))).map((m) => {

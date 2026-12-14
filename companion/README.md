@@ -97,6 +97,10 @@ Write a queued question with `/reload` or logout, let the bridge process it, the
 For an immediate offline answer from the current game files, use `/everloot price` with an item link or id.
 The Desktop App's public-search setup needs no token file; the command above is the CLI's private-server setup.
 
+`/ask Am I ready for Onyxia?` checks the player asking at the time of the question. The answer reports the
+Drakefire Amulet observation and, where known, the current or next attunement quest. The Desktop App answers it
+locally. If more than 30 minutes passed before it could answer, it asks the player to repeat the check in game.
+
 - Every string is a Lua-escaped literal (`src/bridge/lua.ts`); `addon/tests/answers_contract.py`
   loads the golden file in real Lua 5.1 and proves hostile text stays data.
 - Each answer carries an Adler-32 `sum` the addon can verify with Lua 5.1 arithmetic.

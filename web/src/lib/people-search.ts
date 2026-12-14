@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import { safePortrait } from "@kb/armory/details";
 import { className, PLAYER_SEARCH_TAG } from "@/app/players/player-view";
 import { CLASSES } from "@/design/tokens";
 import { ARMORY_RULESETS, armoryCharacterPath, armoryGuildPath, armoryNameQuery, armoryOn, regionLabel } from "./armory";
@@ -88,9 +89,10 @@ function armoryGuildRow(g: ArmoryGuildHit, q: string): PersonResult {
  * (site_people_search); until its migration is applied, or when it fails, the separate reads answer as before, without
  * armory guilds. A lookup that fails leaves its rows out; the others still answer.
  * `lookup` (the /search page's on-demand armory lookup, armory-lookup.ts) runs only when the armory answered and
- * had nobody for the text; its hit, if any, is the armory's one row.
+ * had nobody for the text; its hit, if any, is the armory's one row. Portraits are opt-in and read only for the
+ * visible character matches after capping the result list.
  */
-export async function peopleSearch(raw: string, limit = PEOPLE_LIMIT, lookup?: (text: string) => Promise<ArmoryHit | null>): Promise<PeopleSearch> {
+export async function peopleSearch(raw: string, limit = PEOPLE_LIMIT, lookup?: (text: string) => Promise<ArmoryHit | null>, includePortraits = false): Promise<PeopleSearch> {
   const text = raw.trim().slice(0, 40);
   const q = text.toLowerCase();
   const name = playerPagesOn() ? searchPrefix(text) : null;
@@ -120,7 +122,18 @@ export async function peopleSearch(raw: string, limit = PEOPLE_LIMIT, lookup?: (
   const armory = armoryHits && fullName && armoryHits.map((h) => armoryRow(h, fullName));
   const characterLookups = [players, armory].filter((l): l is PersonResult[] => l !== null);
   const guildLookups = [guilds, armoryGuild && one ? one.guilds.map((g) => armoryGuildRow(g, q)) : null].filter((l): l is PersonResult[] => l !== null);
-  return { characters: characterLookups.length ? group(characterLookups, limit) : EMPTY, guilds: guildLookups.length ? group(guildLookups, limit) : EMPTY };
+  const characters = characterLookups.length ? group(characterLookups, limit) : EMPTY;
+  if (includePortraits && armoryHits?.length) {
+    const matches = new Map(armoryHits.map((hit) => [armoryCharacterPath(hit.region, hit.slug), hit]));
+    const store = armoryStore();
+    characters.results = await Promise.all(characters.results.map(async (row) => {
+      const hit = matches.get(row.href);
+      if (!hit) return row;
+      const avatar = await store.character(hit.region, hit.slug).then((character) => character?.details?.avatar).catch(() => undefined);
+      return avatar && safePortrait(avatar.url) ? { ...row, portrait: { url: avatar.url, asOf: avatar.asOf } } : row;
+    }));
+  }
+  return { characters, guilds: guildLookups.length ? group(guildLookups, limit) : EMPTY };
 }
 
 /** Whether an addon guild is one of the armory guilds the search found. */
