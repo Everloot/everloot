@@ -352,11 +352,12 @@ const CORPUS = {
   "wow-forever-disenchanting-guide-green-armor": "606cb1d312e05a64784d831e844aeb6ead8202fa57a23ad10be3fec07309d475",
   "wow-forever-raid-week-boss-loot-tables": "0e777e73d81b24f8a1bfbb353b6f5f1ab76d3821adb71d6f7d53a736728b0076",
   "wow-forever-raids-live-dec-9-hotfix-recap": "4c1385868c569e34b343041b5cf427cab6583b9e9447767ed268be362c5ddaf6",
-  "wow-forever-most-played-class-race-census": "8980a050678605a82c3ddedfb17b52e85d9a61e596169722bb0b34197ca716c7"
+  "wow-forever-most-played-class-race-census": "8980a050678605a82c3ddedfb17b52e85d9a61e596169722bb0b34197ca716c7",
+  "wow-forever-drakefire-amulet-onyxia-attunement-guide": "f3d9126d1989423bbd1e58d171d651c0bc8c8568ea3b8e961bdf6117863a5d7b"
 };
 
-test("the reviewed 24-post corpus retains its source and hero across news surfaces", async () => {
-  vi.setSystemTime(new Date("2026-12-10T16:31:00Z"));
+test("the reviewed 25-post corpus retains its source and hero across news surfaces", async () => {
+  vi.setSystemTime(new Date("2026-12-12T16:31:00Z"));
   const dir = fileURLToPath(new URL("../../../../kb/news/", import.meta.url));
   vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
   vi.stubEnv("NEXT_PUBLIC_ADSENSE_CLIENT", "ca-pub-test");
@@ -365,7 +366,7 @@ test("the reviewed 24-post corpus retains its source and hero across news surfac
   const posts = publishedPosts(news, new Date());
   const slugs = Object.keys(CORPUS).sort();
   expect(posts.map((p) => p.slug).sort()).toEqual(slugs);
-  expect(posts.filter((p) => p.hero)).toHaveLength(24);
+  expect(posts.filter((p) => p.hero)).toHaveLength(25);
   const { default: NewsArticle, generateStaticParams } = await import("./[slug]/page");
   const { default: NewsHub } = await import("./page");
   const { GET } = await import("./feed.xml/route");
@@ -373,9 +374,9 @@ test("the reviewed 24-post corpus retains its source and hero across news surfac
   const hub = renderToStaticMarkup(await NewsHub());
   const rss = await (await GET()).text();
   const sitemap = newsSitemapPaths(news, new Date()).map((p) => p.path);
-  expect(hub.match(/data-news-post=/g)).toHaveLength(24);
-  expect(rss.match(/<item>/g)).toHaveLength(24);
-  expect(sitemap).toHaveLength(25);
+  expect(hub.match(/data-news-post=/g)).toHaveLength(25);
+  expect(rss.match(/<item>/g)).toHaveLength(25);
+  expect(sitemap).toHaveLength(26);
   expect(hub).not.toContain("data-ad-slot");
   for (const post of posts) {
     const source = readFileSync(join(dir, `${post.slug}.md`), "utf8").replace(/\r\n/g, "\n");
