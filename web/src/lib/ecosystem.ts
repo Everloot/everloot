@@ -12,9 +12,15 @@ export {
 /** The refresh keeps one count per day; past this many hours the addon pages say the GitHub facts are old. */
 export const STALE_AFTER_HOURS = 26;
 
-/** "older than 26 hours" when the snapshot is that old by `now`; null when it is fresh or there is none. */
+/**
+ * How old the snapshot really is once it passes `STALE_AFTER_HOURS` by `now`: "27 hours old" under two days,
+ * "8 days old" from two days. Null when it is fresh or there is none.
+ */
 export function staleNote(refreshedAt: string | null, now: Date = new Date()): string | null {
-  return refreshedAt && now.getTime() - Date.parse(refreshedAt) > STALE_AFTER_HOURS * 3_600_000 ? `older than ${STALE_AFTER_HOURS} hours` : null;
+  if (!refreshedAt) return null;
+  const hours = (now.getTime() - Date.parse(refreshedAt)) / 3_600_000;
+  if (!(hours > STALE_AFTER_HOURS)) return null;
+  return hours < 48 ? `${Math.floor(hours)} hours old` : `${Math.floor(hours / 24)} days old`;
 }
 
 /**

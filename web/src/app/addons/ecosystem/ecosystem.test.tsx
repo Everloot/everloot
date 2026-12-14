@@ -12,7 +12,7 @@ vi.mock("next/link", () => ({
 }));
 
 import EcosystemPage, { metadata } from "./page";
-import { loadEcosystem } from "@/lib/ecosystem";
+import { loadEcosystem, staleNote } from "@/lib/ecosystem";
 import sitemap from "@/lib/site-sitemap";
 
 const popular = (addons: { name: string; installs: number }[]) =>
@@ -36,12 +36,26 @@ test("it names the five boards and says when GitHub was last read", async () => 
   expect(page).toMatch(/GitHub facts refreshed \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
 });
 
-test("it says when the GitHub facts are older than 26 hours, and not before", async () => {
+test("it says how old the GitHub facts are once they pass 26 hours, and not before", async () => {
   const refreshedAt = Date.parse((await loadEcosystem()).refreshedAt!);
   vi.useFakeTimers({ toFake: ["Date"], now: refreshedAt + 27 * 3_600_000 });
-  expect(await html()).toMatch(/UTC · older than 26 hours</);
+  expect(await html()).toMatch(/UTC · 27 hours old</);
+  vi.useFakeTimers({ toFake: ["Date"], now: refreshedAt + 8 * 24 * 3_600_000 });
+  expect(await html()).toMatch(/UTC · 8 days old</);
   vi.useFakeTimers({ toFake: ["Date"], now: refreshedAt + 25 * 3_600_000 });
-  expect(await html()).not.toContain("older than");
+  expect(await html()).not.toMatch(/ old</);
+});
+
+test("staleNote gives the real age past the threshold, and null when fresh or missing", () => {
+  const at = "2026-12-05T14:00:00.000Z";
+  const after = (hours: number) => new Date(Date.parse(at) + hours * 3_600_000);
+  expect(staleNote(at, after(25))).toBeNull();
+  expect(staleNote(at, after(26))).toBeNull();
+  expect(staleNote(at, after(27))).toBe("27 hours old");
+  expect(staleNote(at, after(47.9))).toBe("47 hours old");
+  expect(staleNote(at, after(48))).toBe("2 days old");
+  expect(staleNote(at, after(8 * 24))).toBe("8 days old");
+  expect(staleNote(null, after(8 * 24))).toBeNull();
 });
 
 test("installs are joined from the rollup: shown from three, otherwise 'not counted'", async () => {
