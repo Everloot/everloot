@@ -1,0 +1,156 @@
+name: Auto-merge low-risk pull requests
+# Turns on squash auto-merge for a pull request whose every changed file is low risk: docs, tests, edits to existing
+# guide and wiki copy, or kb/changes/ecosystem.json on the rolling data/ecosystem pull request. The rules and the
+# lists live in scripts/auto_merge_eligible.py; the blocklist wins over the allowlist and no file may be deleted or
+# renamed. Auto-merge only queues the merge: the required checks still have to pass. Every push is checked again, and
+# a push that brings in any other file turns auto-merge off and leaves one comment naming the files.
+#
+# Safety: pull_request_target runs this file as it is on main, so a pull request cannot change its own rules. Nothing
+# from the pull request's branch is checked out or run; its file list is read through the API. Pull requests from
+# forks are never touched. Only the last job holds a write token.
+#
+# Token: the default GITHUB_TOKEN. GitHub does not start workflow runs from events that token causes, so a merge it
+# queued does not run "Release checks" on main and does not deploy by itself; the change goes live with the next
+# deploy. That is fine for docs and tests. For copy and ecosystem data it means they wait for the next merge or a
+# manual deploy. Repository setting "Allow auto-merge" must be on; while it is off this workflow only reports.
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft]
+  # The ecosystem refresh pushes its pull request with a token whose events may not start workflows, so its
+  # completion is the signal to check that pull request.
+  workflow_run:
+    workflows: ["Refresh ecosystem"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to check
+        required: true
+permissions: {}
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number || inputs.pr || 'ecosystem' }}
+  cancel-in-progress: true
+jobs:
+  decide:
+    if: >-
+      github.repository == 'Everloot/everloot' && (github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.pr.outputs.number }}
+      sha: ${{ steps.pr.outputs.sha }}
+      act: ${{ steps.pr.outputs.act }}
+      eligible: ${{ steps.files.outputs.eligible }}
+      blocked: ${{ steps.files.outputs.blocked }}
+    steps:
+      - name: Which pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_PR: ${{ github.event.pull_request.number || inputs.pr }}
+          AUTHORS: ${{ vars.AUTO_MERGE_AUTHORS || 'CDVolvik github-actions[bot]' }}
+        run: |
+          number="$EVENT_PR"
+          if [ -z "$number" ]; then
+            number=$(gh pr list --repo "$REPO" --head data/ecosystem --state open --json number --jq '.[0].number // empty')
+          fi
+          if ! [[ "$number" =~ ^[0-9]+$ ]]; then echo "No pull request to check."; echo "act=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          gh api "repos/$REPO/pulls/$number" > pr.json
+          state=$(jq -r .state pr.json); draft=$(jq -r .draft pr.json); head_repo=$(jq -r '.head.repo.full_name // ""' pr.json)
+          author=$(jq -r .user.login pr.json); base=$(jq -r .base.ref pr.json); sha=$(jq -r .head.sha pr.json)
+          act=yes
+          [ "$state" = open ] || act=no
+          [ "$head_repo" = "$REPO" ] || act=fork
+          [ "$base" = main ] || act=no
+          echo " $AUTHORS " | grep -qF " $author " || act=author
+          [ "$draft" = false ] || act=draft
+          echo "Pull request #$number by $author from $head_repo into $base, draft $draft: $act"
+          { echo "number=$number"; echo "sha=$sha"; echo "act=$act"; echo "head_ref=$(jq -r .head.ref pr.json)"; echo "count=$(jq -r .changed_files pr.json)"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.pr.outputs.act == 'yes'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Are all files low risk
+        id: files
+        if: steps.pr.outputs.act == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+          COUNT: ${{ steps.pr.outputs.count }}
+        run: |
+          python scripts/test_auto_merge_eligible.py
+          gh api --paginate --slurp "repos/$REPO/pulls/$NUMBER/files?per_page=100" > files.json
+          listed=$(jq '[.[][]] | length' files.json)
+          python scripts/auto_merge_eligible.py files.json "$HEAD_REF" > decision.json
+          cat decision.json
+          eligible=$(jq -r .eligible decision.json)
+          # The API lists at most 3000 files. A list shorter than the pull request is never eligible.
+          if [ "$listed" != "$COUNT" ]; then eligible=false; echo "Listed $listed of $COUNT files."; fi
+          blocked=$(jq -c '[.blocked[] | "`\(.file)`: \(.reason)"]' decision.json)
+          if [ "$listed" != "$COUNT" ]; then blocked=$(jq -c --arg n "$listed of $COUNT" '. + ["only \($n) files could be listed"]' <<<"$blocked"); fi
+          { echo "eligible=$eligible"; echo "blocked=$blocked"; } >> "$GITHUB_OUTPUT"
+
+  apply:
+    # The only job with a write token. It runs no code from the pull request and checks nothing out.
+    needs: decide
+    if: needs.decide.outputs.act == 'yes' || needs.decide.outputs.act == 'draft'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ needs.decide.outputs.pr }}
+      SHA: ${{ needs.decide.outputs.sha }}
+      ACT: ${{ needs.decide.outputs.act }}
+      ELIGIBLE: ${{ needs.decide.outputs.eligible }}
+      BLOCKED: ${{ needs.decide.outputs.blocked }}
+      MARK: '<!-- auto-merge-eligibility -->'
+    steps:
+      - name: Turn auto-merge on or off
+        run: |
+          # Only auto-merge this workflow turned on is turned off here; a maintainer's own choice is left alone.
+          by=$(gh pr view "$NUMBER" --repo "$REPO" --json autoMergeRequest --jq '.autoMergeRequest.enabledBy.login // ""')
+          on=false; [ -n "$by" ] && on=true
+          if [ "$ACT" = yes ] && [ "$ELIGIBLE" = true ]; then
+            if [ "$(gh api "repos/$REPO" --jq .allow_auto_merge)" != true ]; then
+              echo "::notice::#$NUMBER qualifies, but the repository setting Allow auto-merge is off. Nothing changed."
+            elif [ "$on" = true ]; then
+              echo "Auto-merge is already on for #$NUMBER."
+            else
+              gh pr merge "$NUMBER" --repo "$REPO" --auto --squash --match-head-commit "$SHA"
+              echo "Auto-merge on for #$NUMBER at $SHA."
+            fi
+          elif [ "$by" = 'github-actions' ] || [ "$by" = 'github-actions[bot]' ]; then
+            gh pr merge "$NUMBER" --repo "$REPO" --disable-auto
+            echo "Auto-merge off for #$NUMBER ($ACT, eligible $ELIGIBLE)."
+          else
+            echo "#$NUMBER does not qualify ($ACT, eligible $ELIGIBLE); auto-merge left as it was (${by:-off})."
+          fi
+      - name: One comment naming the files that need a maintainer
+        if: needs.decide.outputs.act == 'yes'
+        run: |
+          id=$(gh api --paginate "repos/$REPO/issues/$NUMBER/comments" --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARK\"))) | .id" | head -n 1)
+          if [ "$ELIGIBLE" = true ]; then
+            [ -n "$id" ] || exit 0
+            body=$(printf '%s\nEvery changed file now qualifies for auto-merge.\n' "$MARK")
+          else
+            files=$(jq -r '.[] | "- \(.)"' <<<"$BLOCKED")
+            body=$(printf '%s\nThis pull request needs a maintainer to merge it. These files are not on the auto-merge list:\n\n%s\n' "$MARK" "$files")
+          fi
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$REPO/issues/$NUMBER/comments" -f body="$body" > /dev/null
+          fi
