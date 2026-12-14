@@ -25,6 +25,15 @@ Look at these, in this order.
    [WORKFLOWS.md](WORKFLOWS.md) records the same two cases: a failed build or deploy leaves the previous
    commit live; a failed warm step means the new version is live.
 
+### The HTTP 5xx alert
+
+A Cloudflare notification, "Everloot HTTP 5xx error rate", emails a maintainer when too many requests
+to everloot.app end in a 5xx. It lives in the Cloudflare dashboard, not in this repository. Since
+2026-12-09 it counts visitor requests only: the Worker's own cache lookups are left out of both the
+error count and the total, because they can return a 5xx that no visitor sees and kept the rate low
+while the site was fine. It fires when fewer than 98% of visitor requests succeed over 15 minutes
+or an hour, with at least 20 requests, and repeats hourly while that lasts (#1858).
+
 ## A merge deploys
 
 `.github/workflows/deploy-worker.yml` starts when the Release checks workflow completes on a push
