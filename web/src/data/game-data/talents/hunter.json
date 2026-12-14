@@ -3,11 +3,11 @@
  "label": "found in game files, unconfirmed",
  "build": {
   "product": "wowf",
-  "buildId": 71309,
-  "version": "1.60.1.71309",
-  "buildConfig": "666c7832e5a35439957638c4004bca20",
-  "definitions": "aee9d431f4e5",
-  "extractedAt": "2026-12-05T01:41:41.662Z"
+  "buildId": 71346,
+  "version": "1.60.1.71346",
+  "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
+  "definitions": "dcc52f39eb07",
+  "extractedAt": "2026-12-11T06:50:26.064Z"
  },
  "classId": 3,
  "className": "Hunter",
@@ -88,12 +88,11 @@
   ]},
   {"id":11371,"name":"Marksmanship","order":1,"nodes":[
    {"id":104997,"x":5620,"y":5730,"row":6,"col":1,"kind":"single","maxRanks":1,"entries":[{"definitionId":134462,"spellId":1310687,"name":"Sniper Shot","maxRanks":1}],"prereqs":[{"nodeId":105004,"rule":"any"}],"unlock":{"spentRequired":{"amount":30,"scope":"unconfirmed","gateGroupId":11379,"currencyId":3820,"traitTreeId":1091}}},
-   {"id":104998,"x":6220,"y":5130,"row":5,"col":2,"kind":"single","maxRanks":5,"entries":[{"definitionId":134463,"spellId":19507,"name":"Ranged Weapon Specialization","maxRanks":5}],"prereqs":[],"unlock":{"spentRequired":{"amount":25,"scope":"unconfirmed","gateGroupId":11380,"currencyId":3820,"traitTreeId":1091}}},
-   {"id":104999,"x":5020,"y":4530,"row":4,"col":0,"kind":"single","maxRanks":2,"entries":[{"definitionId":134464,"spellId":1223987,"name":"Rapid Recuperation","maxRanks":2}],"prereqs":[{"nodeId":105005,"rule":"any"}],"unlock":{"spentRequired":{"amount":20,"scope":"unconfirmed","gateGroupId":11381,"currencyId":3820,"traitTreeId":1091}}},
-   {"id":105000,"x":6820,"y":4530,"row":4,"col":3,"kind":"single","maxRanks":1,"entries":[{"definitionId":134465,"spellId":19503,"name":"Scatter Shot","maxRanks":1}],"prereqs":[],"unlock":{"spentRequired":{"amount":20,"scope":"unconfirmed","gateGroupId":11381,"currencyId":3820,"traitTreeId":1091}}},
-   {"id":105001,"x":6220,"y":4530,"row":4,"col":2,"kind":"single","maxRanks":3,"entries":[{"definitionId":134466,"spellId":19461,"name":"Barrage","maxRanks":3}],"prereqs":[],"unlock":{"spentRequired":{"amount":20,"scope":"unconfirmed","gateGroupId":11381,"currencyId":3820,"traitTreeId":1091}}},
+   {"id":104998,"x":6220,"y":5130,"row":5,"col":2,"kind":"single","maxRanks":5,"entries":[{"definitionId":134463,"spellId":19507,"name":"Ranged Weapon Specialization","maxRanks":5}],"prereqs":[],"unlock":{"spentRequired":{"amount":25,"scope":"tree","gateGroupId":11380,"currencyId":3820,"traitTreeId":1091,"companionGroupId":12720}}},
+   {"id":104999,"x":5020,"y":4530,"row":4,"col":0,"kind":"single","maxRanks":2,"entries":[{"definitionId":134464,"spellId":1223987,"name":"Rapid Recuperation","maxRanks":2}],"prereqs":[{"nodeId":105005,"rule":"any"}],"unlock":{"spentRequired":{"amount":20,"scope":"tree","gateGroupId":11381,"currencyId":3820,"traitTreeId":1091,"companionGroupId":12721}}},
+   {"id":105000,"x":6820,"y":4530,"row":4,"col":3,"kind":"single","maxRanks":1,"entries":[{"definitionId":134465,"spellId":19503,"name":"Scatter Shot","maxRanks":1}],"prereqs":[],"unlock":{"spentRequired":{"amount":20,"scope":"tree","gateGroupId":11381,"currencyId":3820,"traitTreeId":1091,"companionGroupId":12721}}},
+   {"id":105001,"x":6220,"y":4530,"row":4,"col":2,"kind":"single","maxRanks":3,"entries":[{"definitionId":134466,"spellId":19461,"name":"Barrage","maxRanks":3}],"prereqs":[],"unlock":{"spentRequired":{"amount":20,"scope":"tree","gateGroupId":11381,"currencyId":3820,"traitTreeId":1091,"companionGroupId":12721}}},
    {"id":105002,"x":6220,"y":3930,"row":3,"col":2,"kind":"single","maxRanks":5,"entries":[{"definitionId":134467,"spellId":19485,"name":"Mortal Shots","maxRanks":5}],"prereqs":[{"nodeId":105008,"rule":"any"}],"unlock":{"spentRequired":{"amount":15,"scope":"tree","gateGroupId":11382,"currencyId":3820,"traitTreeId":1091,"companionGroupId":12722}}},
-   {"id":105003,"x":6820,"y":39300,"row":3,"col":3,"kind":"single","maxRanks":5,"entries":[{"definitionId":134468,"spellId":19464,"name":"Improved Serpent Sting","maxRanks":5}],"prereqs":[],"positionRepaired":true,"unlock":{"spentRequired":{"amount":15,"scope":"tree","gateGroupId":11382,"currencyId":3820,"traitTreeId":1091,"companionGroupId":12722}}},
    {"id":105004,"x":5620,"y":3930,"row":3,"col":1,"kind":"single","maxRanks":1,"entries":[{"definitionId":134469,"spellId":1299346,"name":"Trueshot Aura","maxRanks":1}],"prereqs":[],"unlock":{"spentRequired":{"amount":15,"scope":"tree","gateGroupId":11382,"currencyId":3820,"traitTreeId":1091,"companionGroupId":12722}}},
    {"id":105005,"x":5020,"y":3330,"row":2,"col":0,"kind":"single","maxRanks":2,"entries":[{"definitionId":134470,"spellId":415405,"name":"Rapid Killing","maxRanks":2}],"prereqs":[],"unlock":{"spentRequired":{"amount":10,"scope":"tree","gateGroupId":11383,"currencyId":3820,"traitTreeId":1091,"companionGroupId":12723}}},
    {"id":105006,"x":5620,"y":3330,"row":2,"col":1,"kind":"single","maxRanks":5,"entries":[{"definitionId":134471,"spellId":19454,"name":"Improved Arcane Shot","maxRanks":5}],"prereqs":[],"unlock":{"spentRequired":{"amount":10,"scope":"tree","gateGroupId":11383,"currencyId":3820,"traitTreeId":1091,"companionGroupId":12723}}},

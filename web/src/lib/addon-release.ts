@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.43 awaits an in-game check of its exact archive.
+// Release 0.3.45 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.43",
-  text: "This release fixes the Shopping list handoff found in game on 0.3.42: a click on a result now opens the item's own buy page with its listings even when the auction house already shows an item's page (Blizzard's page asks for listings only as it comes into view, so the second result opened in a row came up empty), and puts the item's name in the Buy search box so Back finds it. The 0.3.42 fixes stay: results wait for the house's whole reply before a row reads none, and the flight bar reads Forever's Frequent Flier perk at takeoff.",
+  version: "0.3.45",
+  text: "After a level-up, a small window now shows the class trainer skills you can train and don't know yet, their total cost and where you last saw the trainer; /everloot training opens it any time. The price tooltip and /everloot price also say which of your characters made the scan behind a price and which auction house it came from. The 0.3.44 Salt Shaker fixes stay.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;

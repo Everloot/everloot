@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AccountShell, ShellCharacter } from "@/lib/account-shell-types";
-import { answer, answerFree, FREE_TOOLS, loadTools, marketReply, searchOnly, signedIn, type ChatProgress, type ToolDef } from "@/lib/chat/agent";
+import { answer, answerFree, directForeverReply, FREE_TOOLS, loadTools, marketReply, searchOnly, signedIn, type ChatProgress, type ToolDef } from "@/lib/chat/agent";
 import { dungeonReply } from "@/lib/chat/dungeons";
 import { auctionConversation } from "@/lib/chat/auction-conversation";
 import { changesReply } from "@/lib/chat/changes";
@@ -527,9 +527,9 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     const ctl = new AbortController();
     stop.current = ctl;
     try {
-      const patch = await changesReply(q, ctl.signal);
       const lastSteps = prior.at(-1)?.steps ?? [];
-      const direct = patch ?? attunementReply(q, lastSteps) ?? cookingReply(q, cooking) ?? await buildConversation(q, lastSteps)
+      const direct = directForeverReply(q) ?? await changesReply(q, ctl.signal)
+        ?? attunementReply(q, lastSteps) ?? cookingReply(q, cooking) ?? await buildConversation(q, lastSteps)
         ?? await auctionConversation(q, lastSteps, { characterRealm: character?.realm, signal: ctl.signal })
         ?? await dungeonReply(q, ctl.signal) ?? await marketReply(q, { signal: ctl.signal });
       // An item question also finds its item, for the card under the answer; the model is never told of it.

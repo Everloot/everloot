@@ -1,0 +1,2188 @@
+{
+  "schema": "everloot.game-changes/2",
+  "label": "found in game files, unconfirmed",
+  "id": "wowf-71346",
+  "product": "wowf",
+  "live": true,
+  "spoiler": false,
+  "detectedAt": "2026-12-11T06:50:53.733Z",
+  "build": {
+    "version": "1.60.1.71346",
+    "buildId": 71346,
+    "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4"
+  },
+  "previous": {
+    "version": "1.60.1.71309",
+    "buildId": 71309,
+    "buildConfig": "666c7832e5a35439957638c4004bca20"
+  },
+  "initial": false,
+  "encryptedBlocks": {
+    "total": 381,
+    "tables": [
+      {
+        "table": "Achievement",
+        "blocks": 1
+      },
+      {
+        "table": "AnimKit",
+        "blocks": 1
+      },
+      {
+        "table": "AnimKitSegment",
+        "blocks": 1
+      },
+      {
+        "table": "AreaTable",
+        "blocks": 3
+      },
+      {
+        "table": "BattlePetSpecies",
+        "blocks": 5
+      },
+      {
+        "table": "CharacterLoadout",
+        "blocks": 1
+      },
+      {
+        "table": "Creature",
+        "blocks": 6
+      },
+      {
+        "table": "CreatureDifficulty",
+        "blocks": 6
+      },
+      {
+        "table": "CreatureDisplayInfo",
+        "blocks": 10
+      },
+      {
+        "table": "CreatureDisplayInfoExtra",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureDisplayInfoGeosetData",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureDisplayInfoOption",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureMovementInfo",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureSoundData",
+        "blocks": 8
+      },
+      {
+        "table": "CreatureXDisplayInfo",
+        "blocks": 6
+      },
+      {
+        "table": "Criteria",
+        "blocks": 1
+      },
+      {
+        "table": "Curve",
+        "blocks": 1
+      },
+      {
+        "table": "CurvePoint",
+        "blocks": 1
+      },
+      {
+        "table": "DungeonEncounter",
+        "blocks": 3
+      },
+      {
+        "table": "Emotes",
+        "blocks": 1
+      },
+      {
+        "table": "GameObjectDisplayInfo",
+        "blocks": 2
+      },
+      {
+        "table": "GossipNPCOption",
+        "blocks": 1
+      },
+      {
+        "table": "Item",
+        "blocks": 16
+      },
+      {
+        "table": "ItemAppearance",
+        "blocks": 7
+      },
+      {
+        "table": "ItemDisplayInfo",
+        "blocks": 7
+      },
+      {
+        "table": "ItemDisplayInfoMaterialRes",
+        "blocks": 3
+      },
+      {
+        "table": "ItemEffect",
+        "blocks": 12
+      },
+      {
+        "table": "ItemModifiedAppearance",
+        "blocks": 7
+      },
+      {
+        "table": "ItemNameDescription",
+        "blocks": 1
+      },
+      {
+        "table": "ItemSearchName",
+        "blocks": 7
+      },
+      {
+        "table": "ItemSparse",
+        "blocks": 31
+      },
+      {
+        "table": "ItemXItemEffect",
+        "blocks": 12
+      },
+      {
+        "table": "LFGDungeons",
+        "blocks": 1
+      },
+      {
+        "table": "LoadingScreens",
+        "blocks": 2
+      },
+      {
+        "table": "Lock",
+        "blocks": 1
+      },
+      {
+        "table": "Map",
+        "blocks": 2
+      },
+      {
+        "table": "MapDifficulty",
+        "blocks": 1
+      },
+      {
+        "table": "Mount",
+        "blocks": 3
+      },
+      {
+        "table": "MountXDisplay",
+        "blocks": 3
+      },
+      {
+        "table": "ObjectEffect",
+        "blocks": 2
+      },
+      {
+        "table": "ObjectEffectPackageElem",
+        "blocks": 2
+      },
+      {
+        "table": "QuestV2",
+        "blocks": 5
+      },
+      {
+        "table": "SkillLineAbility",
+        "blocks": 8
+      },
+      {
+        "table": "SoundEnvelope",
+        "blocks": 4
+      },
+      {
+        "table": "SoundKit",
+        "blocks": 8
+      },
+      {
+        "table": "SoundKitAdvanced",
+        "blocks": 8
+      },
+      {
+        "table": "SoundKitChild",
+        "blocks": 2
+      },
+      {
+        "table": "SoundKitEntry",
+        "blocks": 8
+      },
+      {
+        "table": "Spell",
+        "blocks": 29
+      },
+      {
+        "table": "SpellAuraOptions",
+        "blocks": 6
+      },
+      {
+        "table": "SpellCastingRequirements",
+        "blocks": 5
+      },
+      {
+        "table": "SpellCategories",
+        "blocks": 12
+      },
+      {
+        "table": "SpellClassOptions",
+        "blocks": 2
+      },
+      {
+        "table": "SpellCooldowns",
+        "blocks": 9
+      },
+      {
+        "table": "SpellEffect",
+        "blocks": 14
+      },
+      {
+        "table": "SpellEquippedItems",
+        "blocks": 3
+      },
+      {
+        "table": "SpellFocusObject",
+        "blocks": 1
+      },
+      {
+        "table": "SpellInterrupts",
+        "blocks": 12
+      },
+      {
+        "table": "SpellItemEnchantment",
+        "blocks": 1
+      },
+      {
+        "table": "SpellLabel",
+        "blocks": 4
+      },
+      {
+        "table": "SpellLevels",
+        "blocks": 7
+      },
+      {
+        "table": "SpellMisc",
+        "blocks": 14
+      },
+      {
+        "table": "SpellName",
+        "blocks": 14
+      },
+      {
+        "table": "SpellPower",
+        "blocks": 2
+      },
+      {
+        "table": "SpellProceduralEffect",
+        "blocks": 1
+      },
+      {
+        "table": "SpellReagents",
+        "blocks": 4
+      },
+      {
+        "table": "SpellShapeshift",
+        "blocks": 1
+      },
+      {
+        "table": "SpellTargetRestrictions",
+        "blocks": 4
+      },
+      {
+        "table": "SpellTotems",
+        "blocks": 1
+      },
+      {
+        "table": "SummonProperties",
+        "blocks": 3
+      },
+      {
+        "table": "TotemCategory",
+        "blocks": 1
+      },
+      {
+        "table": "Toy",
+        "blocks": 1
+      },
+      {
+        "table": "TransmogSet",
+        "blocks": 2
+      },
+      {
+        "table": "TransmogSetItem",
+        "blocks": 2
+      },
+      {
+        "table": "ZoneLight",
+        "blocks": 1
+      }
+    ]
+  },
+  "source": {
+    "definitions": "dcc52f39eb07",
+    "library": "@rhyster/wow-casc-dbc@2.16.21",
+    "extractedAt": "2026-12-11T06:50:26.064Z"
+  },
+  "catalog": {
+    "classes": 9,
+    "nodes": 467
+  },
+  "talents": {
+    "classesAdded": [],
+    "classesRemoved": [],
+    "added": [],
+    "removed": [
+      {
+        "classId": 3,
+        "className": "Hunter",
+        "tree": "Marksmanship",
+        "nodeId": 105003,
+        "name": "Improved Serpent Sting",
+        "spoiler": false,
+        "spellIds": [
+          19464
+        ],
+        "maxRanks": 5
+      }
+    ],
+    "moved": [],
+    "ranks": [],
+    "gates": [
+      {
+        "classId": 3,
+        "className": "Hunter",
+        "tree": "Marksmanship",
+        "nodeId": 104998,
+        "name": "Ranged Weapon Specialization",
+        "spoiler": false,
+        "spellIds": [
+          19507
+        ],
+        "before": {
+          "spentRequired": {
+            "amount": 25,
+            "scope": "unconfirmed",
+            "gateGroupId": 11380,
+            "currencyId": 3820,
+            "traitTreeId": 1091
+          }
+        },
+        "after": {
+          "spentRequired": {
+            "amount": 25,
+            "scope": "tree",
+            "gateGroupId": 11380,
+            "currencyId": 3820,
+            "traitTreeId": 1091,
+            "companionGroupId": 12720
+          }
+        }
+      },
+      {
+        "classId": 3,
+        "className": "Hunter",
+        "tree": "Marksmanship",
+        "nodeId": 104999,
+        "name": "Rapid Recuperation",
+        "spoiler": false,
+        "spellIds": [
+          1223987
+        ],
+        "before": {
+          "spentRequired": {
+            "amount": 20,
+            "scope": "unconfirmed",
+            "gateGroupId": 11381,
+            "currencyId": 3820,
+            "traitTreeId": 1091
+          }
+        },
+        "after": {
+          "spentRequired": {
+            "amount": 20,
+            "scope": "tree",
+            "gateGroupId": 11381,
+            "currencyId": 3820,
+            "traitTreeId": 1091,
+            "companionGroupId": 12721
+          }
+        }
+      },
+      {
+        "classId": 3,
+        "className": "Hunter",
+        "tree": "Marksmanship",
+        "nodeId": 105000,
+        "name": "Scatter Shot",
+        "spoiler": false,
+        "spellIds": [
+          19503
+        ],
+        "before": {
+          "spentRequired": {
+            "amount": 20,
+            "scope": "unconfirmed",
+            "gateGroupId": 11381,
+            "currencyId": 3820,
+            "traitTreeId": 1091
+          }
+        },
+        "after": {
+          "spentRequired": {
+            "amount": 20,
+            "scope": "tree",
+            "gateGroupId": 11381,
+            "currencyId": 3820,
+            "traitTreeId": 1091,
+            "companionGroupId": 12721
+          }
+        }
+      },
+      {
+        "classId": 3,
+        "className": "Hunter",
+        "tree": "Marksmanship",
+        "nodeId": 105001,
+        "name": "Barrage",
+        "spoiler": false,
+        "spellIds": [
+          19461
+        ],
+        "before": {
+          "spentRequired": {
+            "amount": 20,
+            "scope": "unconfirmed",
+            "gateGroupId": 11381,
+            "currencyId": 3820,
+            "traitTreeId": 1091
+          }
+        },
+        "after": {
+          "spentRequired": {
+            "amount": 20,
+            "scope": "tree",
+            "gateGroupId": 11381,
+            "currencyId": 3820,
+            "traitTreeId": 1091,
+            "companionGroupId": 12721
+          }
+        }
+      }
+    ],
+    "prereqs": [],
+    "replaced": [],
+    "spellValues": [
+      {
+        "classId": 2,
+        "className": "Paladin",
+        "tree": "Protection",
+        "nodeId": 105628,
+        "name": "Holy Shield",
+        "spoiler": false,
+        "spellIds": [
+          20925
+        ],
+        "spellId": 20925,
+        "spellName": "Holy Shield",
+        "changes": [
+          {
+            "field": "effect 2 basePoints",
+            "before": 75,
+            "after": 62
+          }
+        ]
+      },
+      {
+        "classId": 3,
+        "className": "Hunter",
+        "tree": "Beast Mastery",
+        "nodeId": 104966,
+        "name": "Summon Hawk",
+        "spoiler": false,
+        "spellIds": [
+          1293241
+        ],
+        "spellId": 1293241,
+        "spellName": "Summon Hawk",
+        "changes": [
+          {
+            "field": "effect 1 basePoints",
+            "before": 32,
+            "after": 24
+          },
+          {
+            "field": "effect 4 basePoints",
+            "before": 5,
+            "after": 4
+          }
+        ]
+      },
+      {
+        "classId": 3,
+        "className": "Hunter",
+        "tree": "Survival",
+        "nodeId": 104981,
+        "name": "Strider Kick",
+        "spoiler": false,
+        "spellIds": [
+          1317257
+        ],
+        "spellId": 1317257,
+        "spellName": "Strider Kick",
+        "changes": [
+          {
+            "field": "text",
+            "before": "7e90387e337f",
+            "after": "8d5d3caa3340"
+          }
+        ]
+      },
+      {
+        "classId": 3,
+        "className": "Hunter",
+        "tree": "Marksmanship",
+        "nodeId": 105004,
+        "name": "Trueshot Aura",
+        "spoiler": false,
+        "spellIds": [
+          1299346
+        ],
+        "spellId": 1299346,
+        "spellName": "Trueshot Aura",
+        "changes": [
+          {
+            "field": "effect 1 basePoints",
+            "before": 20,
+            "after": 15
+          }
+        ]
+      },
+      {
+        "classId": 3,
+        "className": "Hunter",
+        "tree": "Marksmanship",
+        "nodeId": 105007,
+        "name": "Lone Wolf",
+        "spoiler": false,
+        "spellIds": [
+          415370
+        ],
+        "spellId": 415370,
+        "spellName": "Lone Wolf",
+        "changes": [
+          {
+            "field": "effect 1 basePoints",
+            "before": 20,
+            "after": 15
+          },
+          {
+            "field": "effect 2 basePoints",
+            "before": 20,
+            "after": 15
+          }
+        ]
+      },
+      {
+        "classId": 4,
+        "className": "Rogue",
+        "tree": "Assassination",
+        "nodeId": 105709,
+        "name": "Mutilate",
+        "spoiler": false,
+        "spellIds": [
+          399956
+        ],
+        "spellId": 399956,
+        "spellName": "Mutilate",
+        "changes": [
+          {
+            "field": "effect 4 basePoints",
+            "before": 20,
+            "after": 50
+          }
+        ]
+      },
+      {
+        "classId": 4,
+        "className": "Rogue",
+        "tree": "Subtlety",
+        "nodeId": 105748,
+        "name": "Hemorrhage",
+        "spoiler": false,
+        "spellIds": [
+          16511
+        ],
+        "spellId": 16511,
+        "spellName": "Hemorrhage",
+        "changes": [
+          {
+            "field": "effect 3 basePoints",
+            "before": 15,
+            "after": 40
+          },
+          {
+            "field": "effect 4 basePoints",
+            "before": 100,
+            "after": 145
+          },
+          {
+            "field": "effect 5 basePoints",
+            "before": 145,
+            "after": 210
+          }
+        ]
+      },
+      {
+        "classId": 4,
+        "className": "Rogue",
+        "tree": "Subtlety",
+        "nodeId": 105750,
+        "name": "Boot Knife",
+        "spoiler": false,
+        "spellIds": [
+          1329286
+        ],
+        "spellId": 1329286,
+        "spellName": "Boot Knife",
+        "changes": [
+          {
+            "field": "text",
+            "before": "487b27fd8718",
+            "after": "ce87ec540d0a"
+          },
+          {
+            "field": "effect 3 basePoints",
+            "before": null,
+            "after": -10
+          },
+          {
+            "field": "effect 3 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 7,
+        "className": "Shaman",
+        "tree": "Enhancement",
+        "nodeId": 104741,
+        "name": "Maelstrom Weapon",
+        "spoiler": false,
+        "spellIds": [
+          408498
+        ],
+        "spellId": 408498,
+        "spellName": "Maelstrom Weapon",
+        "changes": [
+          {
+            "field": "text",
+            "before": "4e901707d2c9",
+            "after": "e0e81290ce15"
+          },
+          {
+            "field": "effect 4 basePoints",
+            "before": null,
+            "after": 9
+          },
+          {
+            "field": "effect 4 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 miscValue",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 5 basePoints",
+            "before": null,
+            "after": 15
+          },
+          {
+            "field": "effect 5 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 5 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 5 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 5 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 7,
+        "className": "Shaman",
+        "tree": "Elemental Combat",
+        "nodeId": 104760,
+        "name": "Call of Thunder",
+        "spoiler": false,
+        "spellIds": [
+          16120
+        ],
+        "spellId": 16120,
+        "spellName": "Call of Thunder",
+        "changes": [
+          {
+            "field": "text",
+            "before": "808ce8b2df27",
+            "after": "2bc814607501"
+          },
+          {
+            "field": "effect 2 basePoints",
+            "before": null,
+            "after": -50
+          },
+          {
+            "field": "effect 2 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 2 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 2 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 2 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 11,
+        "className": "Druid",
+        "tree": "Feral Combat",
+        "nodeId": 104949,
+        "name": "Lacerate",
+        "spoiler": false,
+        "spellIds": [
+          1328617
+        ],
+        "spellId": 1328617,
+        "spellName": "Lacerate",
+        "changes": [
+          {
+            "field": "effect 2 basePoints",
+            "before": 10,
+            "after": 20
+          }
+        ]
+      }
+    ],
+    "pointLevels": []
+  },
+  "raidBuffs": {
+    "comparedTo": "1.60.1.71309",
+    "scopeChanges": [],
+    "spellChanges": []
+  },
+  "mapChanges": [],
+  "readSet": {
+    "tables": {
+      "before": 381,
+      "after": 381
+    },
+    "rows": {
+      "before": 1335233,
+      "after": 1335377
+    },
+    "addedTables": [],
+    "removedTables": [],
+    "changedTables": [
+      {
+        "table": "AnimKit",
+        "rowsBefore": 809,
+        "rowsAfter": 813,
+        "changed": true
+      },
+      {
+        "table": "AnimKitSegment",
+        "rowsBefore": 1082,
+        "rowsAfter": 1086,
+        "changed": true
+      },
+      {
+        "table": "ContentTuning",
+        "rowsBefore": 103,
+        "rowsAfter": 104,
+        "changed": true
+      },
+      {
+        "table": "ConversationLine",
+        "rowsBefore": 638,
+        "rowsAfter": 642,
+        "changed": true
+      },
+      {
+        "table": "CreatureDisplayInfo",
+        "rowsBefore": 14210,
+        "rowsAfter": 14211,
+        "changed": true
+      },
+      {
+        "table": "Curve",
+        "rowsBefore": 20333,
+        "rowsAfter": 20337,
+        "changed": true
+      },
+      {
+        "table": "CurvePoint",
+        "rowsBefore": 43176,
+        "rowsAfter": 43196,
+        "changed": true
+      },
+      {
+        "table": "DungeonEncounter",
+        "rowsBefore": 342,
+        "rowsAfter": 346,
+        "changed": true
+      },
+      {
+        "table": "GameObjectDisplayInfo",
+        "rowsBefore": 3267,
+        "rowsAfter": 3269,
+        "changed": true
+      },
+      {
+        "table": "ItemSparse",
+        "rowsBefore": 19377,
+        "rowsAfter": 19377,
+        "changed": true
+      },
+      {
+        "table": "Map",
+        "rowsBefore": 73,
+        "rowsAfter": 75,
+        "changed": true
+      },
+      {
+        "table": "ModifierTree",
+        "rowsBefore": 2883,
+        "rowsAfter": 2895,
+        "changed": true
+      },
+      {
+        "table": "SkillLineAbility",
+        "rowsBefore": 7846,
+        "rowsAfter": 7846,
+        "changed": true
+      },
+      {
+        "table": "SoundKit",
+        "rowsBefore": 23409,
+        "rowsAfter": 23409,
+        "changed": true
+      },
+      {
+        "table": "Spell",
+        "rowsBefore": 32159,
+        "rowsAfter": 32177,
+        "changed": true
+      },
+      {
+        "table": "SpellAuraOptions",
+        "rowsBefore": 12722,
+        "rowsAfter": 12725,
+        "changed": true
+      },
+      {
+        "table": "SpellCategories",
+        "rowsBefore": 10713,
+        "rowsAfter": 10720,
+        "changed": true
+      },
+      {
+        "table": "SpellClassOptions",
+        "rowsBefore": 6111,
+        "rowsAfter": 6112,
+        "changed": true
+      },
+      {
+        "table": "SpellCooldowns",
+        "rowsBefore": 4512,
+        "rowsAfter": 4512,
+        "changed": true
+      },
+      {
+        "table": "SpellEffect",
+        "rowsBefore": 43104,
+        "rowsAfter": 43120,
+        "changed": true
+      },
+      {
+        "table": "SpellInterrupts",
+        "rowsBefore": 9917,
+        "rowsAfter": 9921,
+        "changed": true
+      },
+      {
+        "table": "SpellLevels",
+        "rowsBefore": 13012,
+        "rowsAfter": 13018,
+        "changed": true
+      },
+      {
+        "table": "SpellMisc",
+        "rowsBefore": 32138,
+        "rowsAfter": 32156,
+        "changed": true
+      },
+      {
+        "table": "SpellName",
+        "rowsBefore": 32159,
+        "rowsAfter": 32177,
+        "changed": true
+      },
+      {
+        "table": "SpellTargetRestrictions",
+        "rowsBefore": 4519,
+        "rowsAfter": 4521,
+        "changed": true
+      },
+      {
+        "table": "Toy",
+        "rowsBefore": 21,
+        "rowsAfter": 21,
+        "changed": true
+      },
+      {
+        "table": "TraitDefinitionEffectPoints",
+        "rowsBefore": 668,
+        "rowsAfter": 672,
+        "changed": true
+      },
+      {
+        "table": "TraitNode",
+        "rowsBefore": 559,
+        "rowsAfter": 556,
+        "changed": true
+      },
+      {
+        "table": "TraitNodeGroupXTraitNode",
+        "rowsBefore": 2159,
+        "rowsAfter": 2154,
+        "changed": true
+      },
+      {
+        "table": "TraitNodeXTraitNodeEntry",
+        "rowsBefore": 562,
+        "rowsAfter": 559,
+        "changed": true
+      }
+    ],
+    "layoutChanged": true
+  },
+  "items": {
+    "spoiler": false,
+    "comparedTo": 71309,
+    "added": [],
+    "removed": [],
+    "changed": [
+      {
+        "id": 272000,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 272001,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 272014,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 272015,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 272016,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 273125,
+        "fields": [
+          "sellPrice"
+        ]
+      },
+      {
+        "id": 273127,
+        "fields": [
+          "sellPrice"
+        ]
+      },
+      {
+        "id": 273128,
+        "fields": [
+          "sellPrice"
+        ]
+      },
+      {
+        "id": 273129,
+        "fields": [
+          "sellPrice"
+        ]
+      },
+      {
+        "id": 273130,
+        "fields": [
+          "sellPrice"
+        ]
+      },
+      {
+        "id": 273131,
+        "fields": [
+          "sellPrice"
+        ]
+      }
+    ]
+  },
+  "spells": {
+    "spoiler": false,
+    "comparedTo": 71309,
+    "added": [
+      1333985,
+      1334153,
+      1334241,
+      1334244,
+      1334278,
+      1334308,
+      1334648,
+      1334649,
+      1334651,
+      1334652,
+      1334653,
+      1334683,
+      1334689,
+      1334954,
+      1335243,
+      1335330,
+      1335338,
+      1335423
+    ],
+    "removed": [],
+    "changed": [
+      {
+        "id": 703,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1130,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1510,
+        "fields": [
+          "cooldown",
+          "misc"
+        ]
+      },
+      {
+        "id": 1943,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 2098,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 2818,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 2819,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 3044,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 6760,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 6761,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 6762,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8623,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8624,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8631,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8632,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8633,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8639,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8640,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8680,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8685,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8689,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11273,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11274,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11275,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11289,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11290,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11299,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11300,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11335,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11336,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11337,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11353,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11354,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11406,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14281,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14282,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14283,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14284,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14285,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14286,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14287,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14294,
+        "fields": [
+          "cooldown",
+          "misc"
+        ]
+      },
+      {
+        "id": 14295,
+        "fields": [
+          "cooldown",
+          "misc"
+        ]
+      },
+      {
+        "id": 14323,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14324,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 14325,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 15258,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 16120,
+        "fields": [
+          "description",
+          "effects"
+        ]
+      },
+      {
+        "id": 16166,
+        "fields": [
+          "cooldown"
+        ]
+      },
+      {
+        "id": 16511,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 18392,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 18435,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 18500,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 19506,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20163,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20183,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20231,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20411,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20412,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20413,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20414,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20415,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20416,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20417,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20418,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20419,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20421,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20422,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20423,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20905,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20906,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20925,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20927,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 20928,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 22686,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 25349,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 25780,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 25903,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 25913,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 25914,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 31016,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 399956,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 399960,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 399961,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 408498,
+        "fields": [
+          "description",
+          "effects"
+        ]
+      },
+      {
+        "id": 408505,
+        "fields": [
+          "description",
+          "effects"
+        ]
+      },
+      {
+        "id": 414644,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 415370,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 450804,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 456544,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1213201,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1213288,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1213289,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1213290,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1214218,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1218482,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1219205,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1219356,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1219382,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1219474,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1219540,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1234042,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1234807,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1235826,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1235827,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1239570,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1241582,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1241584,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1241585,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1241586,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1241588,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1241590,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1252559,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1261985,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1263086,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1263129,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1263733,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1263738,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1268774,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1269185,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1269507,
+        "fields": [
+          "icon"
+        ]
+      },
+      {
+        "id": 1269508,
+        "fields": [
+          "effects",
+          "icon"
+        ]
+      },
+      {
+        "id": 1269532,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1269603,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1269624,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1269877,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1269904,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1270178,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1270998,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1271000,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1271001,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1271816,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1271848,
+        "fields": [
+          "effects",
+          "icon"
+        ]
+      },
+      {
+        "id": 1271867,
+        "fields": [
+          "effects",
+          "icon"
+        ]
+      },
+      {
+        "id": 1289531,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1289532,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1293241,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1293525,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1293526,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1293527,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1293644,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1295626,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1296416,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1297431,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1297517,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1297588,
+        "fields": [
+          "effects",
+          "icon",
+          "misc"
+        ]
+      },
+      {
+        "id": 1298630,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1299346,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1299348,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1303979,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1306438,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1311605,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1311647,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1311649,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1311650,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1311654,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1311655,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1311656,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1315237,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1315307,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1315458,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1317257,
+        "fields": [
+          "description",
+          "cooldown",
+          "misc"
+        ]
+      },
+      {
+        "id": 1324200,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1324282,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1324542,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1327506,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1328548,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1328616,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1328617,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1329285,
+        "fields": [
+          "description",
+          "duration",
+          "effects",
+          "icon",
+          "misc"
+        ]
+      },
+      {
+        "id": 1329286,
+        "fields": [
+          "description",
+          "effects"
+        ]
+      },
+      {
+        "id": 1331365,
+        "fields": [
+          "name",
+          "description"
+        ]
+      },
+      {
+        "id": 1334663,
+        "fields": [
+          "name",
+          "effects"
+        ]
+      }
+    ]
+  },
+  "warnings": [
+    "table definitions differ (WoWDBDefs aee9d431f4e5 vs dcc52f39eb07): a change may come from the layouts, not the game"
+  ]
+}

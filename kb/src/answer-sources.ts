@@ -7,9 +7,10 @@ import { allTerms, contentTerms, respell, search, searchSomeWords, SOME_WORDS, t
 import { fromSpanish } from "./spanish.js";
 import { agreedNpcNames, npcPage, WORLD_AGREEMENT, worldFactsFromRecords, type WorldFacts } from "./world-pages.js";
 import type { RecheckScope } from "./coverage.js";
-import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNameWords, type FilesIndex } from "./files-evidence.js";
-import { COOKING_INGREDIENTS, cookingTrainingQuestion, DIRGE } from "./cooking-training.js";
+import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNameWords, flightPathEvidence, type FilesIndex } from "./files-evidence.js";
+import { artisanCookingAnswer, COOKING_INGREDIENTS, DIRGE } from "./cooking-training.js";
 import { ARTISAN_COOKING, COOKING_EVIDENCE_LICENSE } from "./cooking-training-file.js";
+import { foreverAnswer } from "./forever-answer.js";
 import { ONYXIA_ATTUNEMENT_SOURCE, ONYXIA_CHARACTER_CHECK, ONYXIA_ENTRY_CHECKLIST,
   onyxiaAttunementHref, onyxiaAttunementQuestion } from "../../web/src/lib/onyxia-attunement.js";
 
@@ -235,13 +236,24 @@ export async function answerSources(
   db: ReleaseSource, args: { question: string; limit: number }, facts: AnswerSourcesFacts | null, dataAsOf: string | null, files: FilesIndex | null = null,
 ): Promise<AnswerSources> {
   const asked = args.question.trim();
-  const cooking = cookingTrainingQuestion(asked);
-  if (cooking?.artisan && ARTISAN_COOKING) {
+  const direct = foreverAnswer(asked);
+  if (direct?.kind === "scope") return {
+    evidence: [], unavailable: { predicate: "game version", message: direct.text }, furtherReading: [], dataAsOf,
+  };
+  if (direct?.kind === "sourced") {
+    const evidence: Evidence = { kind: "curated", claim: direct.text, source: direct.source,
+      licence: "Blizzard Entertainment, official announcement", asOf: direct.asOf, ...(direct.page ? { url: direct.page } : {}) };
+    return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
+  }
+  const flight = flightPathEvidence(asked, files);
+  if (flight) return { evidence: [flight].slice(0, args.limit), furtherReading: [], dataAsOf };
+  const cooking = ARTISAN_COOKING && artisanCookingAnswer(asked, ARTISAN_COOKING);
+  if (cooking && ARTISAN_COOKING) {
     const { cap, nextCap, quest, source } = ARTISAN_COOKING;
     const ingredients = quest.requirements.map(({ itemId, count }) => `${count} × ${COOKING_INGREDIENTS[itemId] ?? `item ${itemId}`}`).join(", ");
     const evidence: Evidence = {
       kind: "curated",
-      claim: `Artisan Cooking: at character level ${quest.minimumLevel} and ${cap} Cooking, complete ${DIRGE.questName} (quest ${DIRGE.questId}) to raise your cap to ${nextCap}. Bring ${ingredients}. The linked Cooking guide shows where to find ${DIRGE.name}. Quest requirements recorded for build ${quest.build}.`,
+      claim: `${cooking.guidance ? `${cooking.guidance} ` : ""}Artisan Cooking: at character level ${quest.minimumLevel} and ${cap} Cooking, complete ${DIRGE.questName} (quest ${DIRGE.questId}) to raise your cap to ${nextCap}. Bring ${ingredients}. The linked Cooking guide shows where to find ${DIRGE.name}. Quest requirements recorded for build ${quest.build}.`,
       source: { title: "Efficient Games quest requirements", url: source },
       licence: COOKING_EVIDENCE_LICENSE,
       asOf: quest.asOf,
@@ -331,6 +343,7 @@ const KIND_LABEL: Record<EvidenceKind, string> = { observed: "observed in play",
 
 /** `corpus`: true when player observations were read, false when none are connected, "unreachable" when the read failed. */
 export function formatAnswerSources(result: AnswerSources, corpus: boolean | "unreachable"): string {
+  if (result.unavailable?.predicate === "game version") return result.unavailable.message;
   const lines: string[] = [];
   if (result.someWords) lines.push(SOME_WORDS);
   else if (result.respelled?.length) lines.push(respelledLine(result.respelled));

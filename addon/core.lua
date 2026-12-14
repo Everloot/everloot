@@ -7,7 +7,7 @@ local E = Everloot
 -- The game passes the folder name as the first argument of each file; a folder extracted as Everloot-0.3.20 is still this addon.
 local addonName = ... or "Everloot"
 
-E.VERSION = "0.3.43"
+E.VERSION = "0.3.45"
 E.MAX_ROWS_PER_KIND = 2000
 -- Boss pull timing, dungeon and raid runs, and pull summaries (docs/design/specs/2026-11-02-pull-and-run-records-design.md).
 -- Off in every build made from this file, nightlies included: openworld.lua then writes encounter rows as before,
@@ -57,6 +57,24 @@ function E.CharacterKey()
   local level = tonumber(E.Readable((playerCall("UnitLevel"))))
   if not level or level < 1 then return nil, "no level" end
   return hex8(E.Adler32((EverlootDB.installId or "") .. ":" .. guid)), token, math.min(100, math.floor(level))
+end
+
+--- This character's name without its realm, as the other views show it ("First Surname" when the client gives a
+--- surname), or nil when the client does not give a name. Forever's UnitName returns first name and surname; the
+--- second value counts as a surname by the same letters-only rule as players.lua, so a realm never joins the name.
+--- Local display only (who scanned or searched): it is never written into a record.
+function E.CharacterName()
+  local first, second = playerCall("UnitName")
+  local name = E.Readable(first)
+  if type(name) ~= "string" then return nil end
+  name = name:match("^[^-]+")
+  if not name or #name > 48 then return nil end
+  local surname = E.Readable(second)
+  if type(surname) == "string" and #surname >= 2 and #surname <= 96 and surname:find("^[%a\128-\255]+$")
+    and #(surname:gsub("[\128-\191]", "")) <= 24 then
+    name = name .. " " .. surname
+  end
+  return name
 end
 
 local function realmName(value)
@@ -615,6 +633,7 @@ SlashCmdList["EVERLOOT"] = function(msg)
   if inventory and E.Inventory then return E.Inventory.OpenBagCheck(inventory == "" and "bags" or inventory) end
   if msg == "disenchant" and E.DisenchantReview then return E.DisenchantReview.Open() end
   if msg == "report" and E.Report then return E.Report.Open() end
+  if msg == "training" and E.ClassTraining then return E.ClassTraining.Command() end
   local tracker = msg:match("^tracker%f[%s%z]%s*(.-)%s*$")
   if tracker and E.Cooldowns and E.Cooldowns.Command then return E.Cooldowns.Command(tracker) end
   local link = msg:match("^link%f[%s%z]%s*(.-)%s*$")
@@ -733,6 +752,6 @@ SlashCmdList["EVERLOOT"] = function(msg)
       print("Everloot: installed addon list off; all recorded addon rows were deleted from this file. /reload to apply.")
     end
   else
-    print("Everloot commands: /everloot window, /everloot options, /everloot setup, /everloot planner [talents|raid], /everloot buttons on|off, /everloot status, /everloot version, /everloot auctions on|off, /everloot flight on|off, /everloot scan, /everloot scanprompt on|off, /everloot deals [on|off], /everloot vendor on|off, /everloot mail on|off, /everloot price [item], /everloot bagcheck [bags|bank], /everloot where [item link|item id|NPC name], /everloot gph [start|pause|stop|reset|show|hide|cut on|off|history], /everloot addons on|off, /everloot completion [on|off], /everloot tracker [on|off], /everloot report, /everloot census [on|off], /everloot players [on|off], " .. (E.Pulls and "/everloot pulls [on|off], " or "") .. "/everloot link [code|clear], /everloot selftest, /everloot talents, /everloot plan [share code|number|hide|clear], /everloot raid [code], /ask <question>")
+    print("Everloot commands: /everloot window, /everloot options, /everloot setup, /everloot planner [talents|raid], /everloot buttons on|off, /everloot status, /everloot version, /everloot auctions on|off, /everloot flight on|off, /everloot scan, /everloot scanprompt on|off, /everloot deals [on|off], /everloot vendor on|off, /everloot mail on|off, /everloot price [item], /everloot bagcheck [bags|bank], /everloot where [item link|item id|NPC name], /everloot gph [start|pause|stop|reset|show|hide|cut on|off|history], /everloot addons on|off, /everloot completion [on|off], /everloot tracker [on|off], /everloot report, /everloot training, /everloot census [on|off], /everloot players [on|off], " .. (E.Pulls and "/everloot pulls [on|off], " or "") .. "/everloot link [code|clear], /everloot selftest, /everloot talents, /everloot plan [share code|number|hide|clear], /everloot raid [code], /ask <question>")
   end
 end

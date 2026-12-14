@@ -113,3 +113,31 @@ describe("item changes", () => {
     ]);
   });
 });
+
+describe("spell part changes", () => {
+  const base = [node(1, "Mutilate"), node(2, "Evasion")];
+  const section = (buildId: number, over: Partial<NonNullable<ChangeEntry["spells"]>> = {}) =>
+    ({ spoiler: false, comparedTo: buildId - 1, added: [], removed: [], changed: [], ...over });
+
+  it("words the parts that changed and a spell removed from the files, and leaves out spoilers", () => {
+    const e = { ...entry(401, { talents: classes(base) }, { talents: classes(base) }), spells: section(401, { removed: [8], changed: [{ id: 7, fields: ["cooldown", "misc", "somethingNew"] }] }) };
+    expect(entityChanges([e], { kind: "spell", id: 7 })[0]!.rows).toEqual([
+      { label: "Cooldown changed", before: null, after: null },
+      { label: "Other spell data changed", before: null, after: null },
+      { label: "somethingNew changed", before: null, after: null },
+    ]);
+    expect(entityChanges([e], { kind: "spell", id: 8 })[0]!.rows).toEqual([{ label: "Removed from the game files", before: null, after: null }]);
+    expect(entityChanges([{ ...e, spells: { ...e.spells, spoiler: true } }], { kind: "spell", id: 7 })).toEqual([]);
+  });
+
+  it("says each change of a talent spell once: the numbers from the talent section, the other parts from the spell section", () => {
+    const b = entry(402, { talents: classes(base), spellValues: spellValues(401, { 101: { basePoints: 5 } }) },
+      { talents: classes(base), spellValues: spellValues(402, { 101: { basePoints: 8, textHash: "bbbbbbbbbbbb" } }) });
+    const e = { ...b, spells: section(402, { changed: [{ id: 101, fields: ["description", "cost", "effects"] }] }) };
+    expect(entityChanges([e], { kind: "spell", id: 101 })[0]!.rows).toEqual([
+      { label: "Tooltip text changed", before: null, after: null },
+      { label: "Effect 1 base points", before: "5", after: "8" },
+      { label: "Cost changed", before: null, after: null },
+    ]);
+  });
+});

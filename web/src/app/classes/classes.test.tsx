@@ -302,7 +302,7 @@ describe("class hubs", () => {
     expect(warrior).toContain('href="/database/items/armor/plate?class=warrior"');
     expect(visible(warrior)).toMatch(/Plate from level 40/);
     expect(warrior).toContain('data-badge="files"');
-    expect(visible(warrior)).toContain("build 1.60.1.71309");
+    expect(visible(warrior)).toContain("build 1.60.1.71346");
     const mage = section(await hub("mage"), "gear");
     expect(mage).toContain('href="/database/items/armor/cloth?class=mage"');
     expect(mage).toContain('href="/database/items/weapons/staves?class=mage"');

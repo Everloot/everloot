@@ -16,7 +16,7 @@ test("an instance lists the bosses of its first difficulty, not every difficulty
   expect(listed(90).map((e) => e.name)).toEqual(["Grubbis", "Viscous Fallout", "Electrocutioner 6000", "Crowd Pummeler 9-60", "Mekgineer Thermaplugg"]);
   // A list with one set keeps it whole.
   expect(listed(36)).toHaveLength(8);
-  expect(listed(230)).toHaveLength(21);
+  expect(listed(230)).toHaveLength(22);
 });
 
 test("rows bound to no difficulty stay, and no difficulties keeps every row", () => {

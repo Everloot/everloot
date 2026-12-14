@@ -450,10 +450,14 @@ E:RegisterModule("flight", function()
     end
     hookFlightMap()
   end
+  -- Its own event frame: a module hooked into the shared frame ahead of this one that raises an error would end
+  -- that frame's dispatch, and the bar would miss the takeoff.
+  local events = CreateFrame("Frame")
+  F.events = events
   for _, event in ipairs({ "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "TAXIMAP_CLOSED", "PLAYER_LOGOUT", "ADDON_LOADED" }) do
-    pcall(E.frame.RegisterEvent, E.frame, event)
+    pcall(events.RegisterEvent, events, event)
   end
-  E.frame:HookScript("OnEvent", function(_, event, arg)
+  events:SetScript("OnEvent", function(_, event, arg)
     if event == "ADDON_LOADED" then
       if arg == "Blizzard_FlightMap" and type(hooksecurefunc) == "function" then hookFlightMap() end
     elseif event == "PLAYER_LOGOUT" then F.Clear()

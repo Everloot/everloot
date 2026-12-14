@@ -15,15 +15,19 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: the Barrow Deeps and Hyjal Summit show Blizzard’s entry facts on the raids card and on their database pages: level, raid size, location, no named attunement (unverified until players enter) and the weekly reset, each linked to its source.
 - Addon: Characters has Details and Progression views with all 20 equipment slots, durability, local stock, quests and saved lockout encounters. Confirmed empty lockout captures replace the previous list.
 - Desktop App: character views show saved details and progression, including the condition of each equipment slot. With both the local capture switch and the website grant enabled, Desktop can send the linked character's bag and bank counts privately.
 - Site: linked characters have private Details and Progression views with dungeon boss checklists, a tracked attunement score, exact lockout resets, and the active quests and collected mounts Blizzard reports. With the appropriate switches enabled, owners and their scoped tools can see equipment condition and separately opted-in inventory.
+- Site: the delivery-cost calculator lists every Waylaid Crate in the current game files and fills in its material bundles when you pick one. Prices, the coin reward and Favor stay blank for you to enter.
 - Addon: Dungeon recording can ask at entry, start automatically with Advanced Combat Logging, or wait for a click in the Everloot window. The minimap indicator opens run controls. Settings has search and a Near Chat range badge preset.
 - Desktop App: Reports opens the latest combat log, detects a unique recording character, and groups matching boss pulls into saved dungeon runs. The group report stays local.
 - Site: The linked character's private Combat Log shows their own synced boss, arena and World PvP summaries. The owner can pause or delete that history.
+- Site: level-60 Armory characters of any class can find gear alternatives for each equipped armor slot, unranked, beside Blizzard's tooltip of what they wear. Old headgear links open the head slot.
 - Site: compare two items and open a level-60 Mage's equipped headgear beside an eligible alternative from the Armory. Item sources, recipe shopping lists and realm-specific auction prices are available when recorded.
 - Site: compare alternative material bundles and estimate the cost of filling a crate or completing a writ after its reward.
 - Site: open a Forever build in Changes to see its published talent spell values by class.
+- Site: Forever build cards on the Changes page will list the spells a new build changed, starting with the next build after 1.60.1.71309, and each spell's page says which parts changed, such as its cooldown, cost or range.
 - Addon: hover the Golden Scale Gauntlets writ to see its quest status for the current character.
 - Addon and Desktop App: `/ask Am I ready for Onyxia?` checks the asking character's Drakefire Amulet and tracked attunement step. The answer uses the local observation and links to the matching checklist.
 - Desktop App: choose a character in Chat to check Onyxia entry and durability, find quest turn-ins and objective counts, open a comparison for equipped gear, or check crafting shortfalls. These answers use dated saves on your computer and stay out of model requests.
@@ -736,6 +740,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the addon page describes the 0.3.36 release under its heading instead of 0.3.30's, and a test fails when addon/Everloot.toc moves to a version the summary does not describe.
 - Site: a boss tied to its creature by loot timing shows that creature's loot on its Loot tab and NPC page. The drops restart of 2026-11-17 no longer hides the older boss loot windows the tie counted, so Oggleflint no longer reads "Nobody has looted this NPC" beside three installs' kills.
 - Site and tools: the talent calculator applies the Balance hotfix to the 71139 catalog, shows the reviewed Blizzard hotfix date, and flags the reused Moonfury slot for older plans.
+- Site: Chat and the public evidence tool give sourced answers for faction flight paths, the Artisan Cooking unlock, Onyxia's amulet requirement and Craftsman's Writ rewards, and identify questions that explicitly ask about Retail.
+- Addon: Shopping waits for more Auction House results when the first page has no buyout, so a price on a later page can still appear.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.
@@ -930,6 +936,21 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [0.3.45] - 2026-12-12
+
+- **What to train after a level-up**: Everloot remembers what your class trainer lists when you open their window. After a level-up, once combat ends, a small window shows the skills you can now train and don't know yet, their total cost and where you last saw the trainer. `/everloot training` opens it any time, and a Helpers setting turns it off.
+- **Who scanned a price**: the price tooltip and `/everloot price` say which of your characters made the scan or search behind a price and which auction house it came from, for example “by Name · Horde house”. A scan kept on one character only says so. Older scans show as before.
+
+Built for WoW: Forever 1.60.1. These changes passed the addon's automated tests but have not been checked in the live game, on this archive or any other.
+
+## [0.3.44] - 2026-12-11
+
+- **Salt Shaker in the bank**: the cooldown tracker keeps the Salt Shaker's time while the shaker sits in your bank. It forgets the timer only when the bank is open and neither your bags nor your bank hold one.
+- **Salt Shaker no longer Unknown**: the tracker no longer shows the Salt Shaker as Unknown while a time it already read is still running. When the game's reading of the item comes back unclear, the tracker keeps the last time it read; if that time runs out before a clear reading, it says Unknown rather than Ready.
+- **Tracker and flight bar keep working**: the cooldown tracker and the flight bar listen for game events on their own, so an error in another part of Everloot no longer hides them, and the tracker skips a saved row it cannot read instead of stopping.
+
+Built for WoW: Forever 1.60.1. These fixes passed the addon's automated tests but have not been checked in the live game, on this archive or any other. The unclear Salt Shaker reading was reproduced in those tests, not in game; whether the game reports long item cooldowns on a different clock is unconfirmed, so that is not changed.
 
 ## [0.3.43] - 2026-12-09
 

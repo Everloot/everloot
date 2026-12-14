@@ -1088,6 +1088,73 @@ assert(Everloot:OwnScan(realm) == nil, 'the Alliance scan never stands in for th
 UnitExists = nil
 """)
 
+# Whose scan and which house: a full scan keeps the scanning character's name on its scan pointers (not a record), and
+# the tooltip and /everloot price name it with the house on the existing detail line. A pointer saved before names were
+# kept reads exactly as before.
+lua.execute("""
+local realm = 'CAMWOW US1 Realm 9 PVE'
+GetRealmName = function() return realm end
+EverlootPricesDB = nil
+Everloot:ResetPrices()
+UnitExists = function(unit) return unit == 'npc' end
+UnitFactionGroup = function(unit) return 'Horde', 'Horde' end
+-- Forever's UnitName gives first name and surname; both are kept, the realm never is.
+UnitName = function(unit) if unit == 'player' then return 'Firstscan', 'Brightwater' end end
+rows = {}; row(2589, 10, 9000, true)
+timers = {}; now = now + 901
+fire('AUCTION_HOUSE_CLOSED'); fire('AUCTION_HOUSE_SHOW')
+SlashCmdList.EVERLOOT('scan'); fire('REPLICATE_ITEM_LIST_UPDATE'); drain()
+fire('AUCTION_HOUSE_CLOSED')
+assert(EverlootDB.houseScans[realm].Horde.by == 'Firstscan Brightwater' and EverlootDB.lastScans[realm].by == 'Firstscan Brightwater',
+  'both scan pointers keep who scanned, with the surname')
+for _, part in ipairs(EverlootDB.records.auction_snapshot) do
+  assert(part.by == nil and part.character == nil, 'the scan records carry no name')
+end
+local tip = tooltipFor(2589)
+assert(tip:find('  10 listed · under 1 h ago · by Firstscan Brightwater · Horde house', 1, true), 'the detail line names the scanner and house: ' .. tip)
+-- Another character on the same realm and house, with the same first name and another surname, sees the same scan,
+-- named as the first character's.
+UnitName = function(unit) if unit == 'player' then return 'Firstscan', 'Darkwood' end end
+tip = tooltipFor(2589)
+assert(tip:find('under 1 h ago · by Firstscan Brightwater · Horde house', 1, true) and not tip:find('Darkwood', 1, true), tip)
+-- At the auction house with no key held the block is compact, and its one price line still says whose scan it is.
+Everloot.auctionHouseOpen = true
+local savedMarket = Everloot.AuctionMarket
+Everloot.AuctionMarket = savedMarket or { SourceCounts = function() return { npc = 0, vendor = 0, object = 0 } end }
+tip = tooltipFor(2589)
+assert(tip:find('AH low (scan) · by Firstscan Brightwater · Horde house: ', 1, true) and not tip:find(' listed · ', 1, true),
+  'the compact auction house quote keeps its source: ' .. tip)
+Everloot.auctionHouseOpen, Everloot.AuctionMarket = nil, savedMarket
+-- The chat command shows the same lines.
+printed = {}
+Everloot.PriceCommand('2589')
+local said = table.concat(printed, '\\n')
+assert(said:find('10 listed · under 1 h ago · by Firstscan Brightwater · Horde house', 1, true), 'the command matches the tooltip: ' .. said)
+-- A pointer saved before this change: no name, so nothing is guessed and nothing is added.
+EverlootDB.houseScans[realm].Horde.by = nil
+EverlootDB.lastScans[realm].by = nil
+Everloot.ownScanCache = nil
+local detail
+for line in tooltipFor(2589):gmatch('[^\\n]+') do if line:find(' listed · ', 1, true) then detail = line end end
+assert(detail == '  10 listed · under 1 h ago', 'an older pointer reads as before: ' .. tostring(detail))
+Everloot.auctionHouseOpen = true
+Everloot.AuctionMarket = savedMarket or { SourceCounts = function() return { npc = 0, vendor = 0, object = 0 } end }
+tip = tooltipFor(2589)
+assert(tip:find('AH low (scan): ', 1, true), 'the compact quote of an older pointer reads as before: ' .. tip)
+Everloot.auctionHouseOpen, Everloot.AuctionMarket = nil, savedMarket
+-- The name rule: first name and surname, never a realm or a realm suffix.
+local cases = {
+  { { 'Ana', 'Brightwater' }, 'Ana Brightwater' }, { { 'Ana', 'Darkwood' }, 'Ana Darkwood' },
+  { { 'Ana', 'Realm 9 PVE' }, 'Ana' }, { { 'Ana-Realm', nil }, 'Ana' }, { { 'Ana', '' }, 'Ana' }, { { nil, 'Brightwater' }, nil },
+}
+for _, c in ipairs(cases) do
+  UnitName = function(unit) if unit == 'player' then return c[1][1], c[1][2] end end
+  assert(Everloot.CharacterName() == c[2], tostring(c[1][1]) .. '/' .. tostring(c[1][2]) .. ' -> ' .. tostring(Everloot.CharacterName()))
+end
+UnitExists, UnitName = nil, nil
+Everloot.ownScanCache = nil
+""")
+
 # The item-variant requirement stays an executable expected failure: separating suffixes needs a protocol change,
 # which is the owner's call.
 import unittest

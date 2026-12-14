@@ -20,7 +20,7 @@ import { zoneByMapId } from "@/lib/zones";
 const PATH = "/tools/item-compare";
 const MARKET_ID = "gear-market";
 /** Comparison context. The realm and house are the panel's own choice. */
-const CONTEXT = ["mode", "a", "b", "q"] as const;
+const CONTEXT = ["mode", "a", "slot", "b", "q"] as const;
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const NOTE = "text-meta text-fg-2";
 /** Sources listed before the rest are left to the item page. */

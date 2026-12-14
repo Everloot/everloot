@@ -19,7 +19,7 @@ import { FACT_WORD, withReported } from "@/lib/item-names";
 import { itemTooltip } from "@/lib/item-tooltip";
 import { unknownItem } from "@/app/database/unknown";
 import { GearAcquisition } from "./gear-acquisition";
-import { mageHeadgear, MageHeadgearPicker } from "./mage-headgear";
+import { gearAlternatives, GearPicker } from "./gear-finder";
 
 // The items live in the query string, so the page is rendered for each request.
 export const dynamic = "force-dynamic";
@@ -138,7 +138,7 @@ export default async function ItemComparePage(props: { searchParams: Promise<Sea
   const pilot = first(s.mode) === "mage-head";
   const shown = ia !== null && (pilot || ib !== null) ? await loadShownNames() : null;
   const gear = pilot && shown && ia !== null
-    ? await mageHeadgear(ia, ib, first(s.q).slice(0, 60), shown, async (ids) => loadItemLevels(await loadSiteAssets(), ids))
+    ? await gearAlternatives("mage", "head", ia, ib, first(s.q).slice(0, 60), shown, async (ids) => loadItemLevels(await loadSiteAssets(), ids))
     : null;
   const compareB = pilot ? gear?.chosen?.id ?? null : ib;
   const invalid = (rawA !== "" && ia === null) || (rawB !== "" && ib === null);
@@ -156,7 +156,7 @@ export default async function ItemComparePage(props: { searchParams: Promise<Sea
       <PageHeader trail={trail} title={HEADING} lede={lede} />
       {pilot ? <>
         {gear
-          ? <MageHeadgearPicker gear={gear} search={s} />
+          ? <GearPicker gear={gear} search={s} />
           : <p className="text-sm text-fg-2">This headpiece is unavailable for the Mage pilot. <Link href={ia === null ? PATH : `${PATH}?a=${ia}`} className="underline">Open item compare</Link></p>}
         {gear && rawB && !gear.chosen && <p className="text-sm text-fg-2">Choose an eligible Mage headpiece from the results.</p>}
       </> : <>

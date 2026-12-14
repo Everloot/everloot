@@ -3,6 +3,7 @@ import { evidenceLines as selectEvidence, pagesIn, sourcesIn } from "./evidence"
 import { resolveItem } from "./items";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
 import type { ChatProviderPreset } from "./providers";
+import { foreverAnswer } from "@kb/forever-answer";
 
 export { NO_RECORDED_ANSWER, pagesIn, sourcesIn } from "./evidence";
 
@@ -176,11 +177,21 @@ export function evidenceLines(text: string): string {
   return selectEvidence(text, readableTag);
 }
 
+export function directForeverReply(question: string): ChatReply | null {
+  const answer = foreverAnswer(question);
+  if (!answer) return null;
+  const sources = answer.kind === "sourced" ? [answer.source.url] : [];
+  const pages = answer.kind === "sourced" && answer.page ? [answer.page] : [];
+  return { text: answer.text, model: null, sources, pages, steps: [] };
+}
+
 /**
  * No key: answer_sources' evidence for the question, verbatim and labelled (observed, curated, the game files, then the
  * 2023 wiki). Small talk gets the page's own reply, with no lookup.
  */
 export async function searchOnly(question: string, send: typeof fetch = fetch): Promise<ChatReply> {
+  const direct = directForeverReply(question);
+  if (direct) return direct;
   if (smallTalk(question)) return { text: SMALL_TALK_REPLY, model: null, sources: [], pages: [], steps: [] };
   const hits = await callTool("answer_sources", { question, limit: 3 }, send);
   const sources = sourcesIn(hits);

@@ -336,16 +336,22 @@ end
 --- peakCopper }, sorted by realm, then name.
 function R.Rows()
   local out = {}
-  for key, row in pairs(EverlootDB and EverlootDB.roster or {}) do
-    local copy = { key = key }
-    for field, value in pairs(row) do copy[field] = value end
-    copy.professions = copy.professions or {}
-    out[#out + 1] = copy
+  local roster = EverlootDB and EverlootDB.roster
+  -- A saved entry this file cannot read (not a table, or not under a text key) is left out, and the sort compares
+  -- only text, so one damaged character cannot stop the list for every caller.
+  for key, row in pairs(type(roster) == "table" and roster or {}) do
+    if type(key) == "string" and type(row) == "table" then
+      local copy = { key = key }
+      for field, value in pairs(row) do copy[field] = value end
+      copy.professions = copy.professions or {}
+      out[#out + 1] = copy
+    end
   end
+  local function sortText(value) return type(value) == "string" and value or "" end
   table.sort(out, function(a, b)
-    local ra, rb = a.realm or "", b.realm or ""
+    local ra, rb = sortText(a.realm), sortText(b.realm)
     if ra ~= rb then return ra < rb end
-    local na, nb = a.name or "", b.name or ""
+    local na, nb = sortText(a.name), sortText(b.name)
     if na ~= nb then return na < nb end
     return a.key < b.key
   end)

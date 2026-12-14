@@ -33,6 +33,7 @@ Frame.__index = function(self, key)
   return Frame[key] or function() end
 end
 function Frame:SetScript(key, fn) self.scripts[key] = fn end
+function Frame:RegisterEvent(name) local e = rawget(self, 'events') or {}; e[name] = true; self.events = e end
 function Frame:HookScript(key, fn)
   self.hooks[key] = self.hooks[key] or {}; table.insert(self.hooks[key], fn)
 end
@@ -56,10 +57,18 @@ function CreateFrame(kind, name, parent)
   frames[#frames + 1] = f; return f
 end
 UIParent = CreateFrame('Frame'); UIParent.w = 1600
+-- The core frame's script and its hooks are one chain, as in the game: an error ends it. A module's own event
+-- frame gets the event in a dispatch of its own. The chain's error is raised after both.
 function event(name, arg)
   local f = Everloot.frame
-  f.scripts.OnEvent(f, name, arg)
-  for _, fn in ipairs(f.hooks.OnEvent or {}) do fn(f, name, arg) end
+  local ok, err = pcall(function()
+    f.scripts.OnEvent(f, name, arg)
+    for _, fn in ipairs(f.hooks.OnEvent or {}) do fn(f, name, arg) end
+  end)
+  for _, other in ipairs(frames) do
+    if other ~= f and rawget(other, 'events') and other.events[name] and other.scripts.OnEvent then other.scripts.OnEvent(other, name, arg) end
+  end
+  if not ok then error(err, 0) end
 end
 function tick(seconds)
   now = now + seconds
@@ -462,6 +471,31 @@ C_Traits = { GetConfigIDByTreeID = function(tree) return tree == 5 and 9 or nil 
         lua = fresh(extra, saved=TAUGHT)
         lua.execute("depart()")
         assert "about 2:00 left" in lua.eval("Everloot.Flight.frame.label.text")
+
+
+def test_without_the_perk_apis_the_bar_shows_at_the_plain_speed():
+    # #1929: a client without the newer perk APIs, or with them answering nothing, flies at the plain speed.
+    for extra in ["C_Traits = nil; Constants = nil; C_SpellBook = nil; IsPlayerSpell = nil",
+                  "IsPlayerSpell = function() end; C_SpellBook = { IsSpellKnown = function() end }; "
+                  "C_Traits = { GetConfigIDByTreeID = function() end, GetNodeInfo = function() end }; "
+                  "Constants = { LegacyConsts = {} }",
+                  "C_Traits = {}; Constants = {}; C_SpellBook = {}"]:
+        lua = fresh(extra, saved=TAUGHT)
+        lua.execute("depart()")
+        assert lua.eval("Everloot.Flight.frame.shown")
+        assert "about 2:00 left" in lua.eval("Everloot.Flight.frame.label.text")
+
+
+def test_another_modules_error_on_the_shared_frame_does_not_stop_the_bar():
+    # #1929: a module hooked ahead of the flight bar raises on every event. A flight seen only by the loss of
+    # control (a /reload in the air: no route selection) still shows the bar.
+    lua = fresh()
+    lua.execute("local h = Everloot.frame.hooks; h.OnEvent = h.OnEvent or {}; "
+                "table.insert(h.OnEvent, 1, function() error('another module broke') end)")
+    lua.execute("flying = true; ok = pcall(event, 'PLAYER_CONTROL_LOST')")
+    assert lua.eval("ok") is False
+    assert lua.eval("Everloot.Flight.frame ~= nil and Everloot.Flight.frame.shown")
+    assert "On a flight path" in lua.eval("Everloot.Flight.frame.label.text")
 
 
 def test_an_arrival_drops_stored_times_taught_under_other_conditions():

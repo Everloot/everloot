@@ -153,6 +153,10 @@
           "label": "Leveling route"
         },
         {
+          "slug": "class-training",
+          "label": "Class training"
+        },
+        {
           "slug": "gathering-spots",
           "label": "Gathering spots"
         },

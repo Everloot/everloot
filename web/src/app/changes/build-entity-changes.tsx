@@ -5,6 +5,7 @@ import { Disclosure } from "@/components/ui";
 import type { ChangeEntry } from "@/lib/changes";
 import { shownItemName } from "@/lib/items";
 import { loadShownNames } from "@/lib/shown-item-names";
+import { loadShownSpellNames } from "@/lib/shown-spell-names";
 import { PUBLISHED_CHANGES } from "@/lib/talents/freshness-records";
 import { loadSpellTalents } from "@/lib/talents/spell-talents";
 
@@ -13,10 +14,12 @@ type SpellPreview = EntityChangeRow & SpellRef;
 type SpellDetails = SpellRef & { values: EntityChangeRow[] };
 type ClassSpellDetails = { className: string; spells: Map<number, SpellDetails> };
 type ItemChange = { itemId: number; name: string; fields: string[] };
-export type BuildEntityComparison = { previous: string; rows: SpellPreview[]; classes: ClassSpellDetails[]; items: ItemChange[] };
+type SpellChange = SpellRef & { fields: string[] };
+export type BuildEntityComparison = { previous: string; rows: SpellPreview[]; classes: ClassSpellDetails[]; items: ItemChange[]; spells: SpellChange[] };
 
 const PREVIEW_LIMIT = 3;
 const ITEM_LIMIT = 12;
+const SPELL_LIMIT = 12;
 const DISPLAY_EFFECT = /^Effect \d+ (?:base points|period|chain targets|radius \(yards\))$/;
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 
@@ -35,15 +38,17 @@ export async function buildEntityChanges(entries: readonly ChangeEntry[]): Promi
     if (record.product !== "wowf" || !record.live || record.spoiler || record.initial || !record.previous) return [];
     const spells = record.talents?.spellValues ?? [];
     const changedItems = record.items && !record.items.spoiler ? record.items.changed : [];
-    return spells.length || changedItems.length ? [{ record, previous: record.previous.version, spells, changedItems }] : [];
+    const changedSpells = record.spells && !record.spells.spoiler ? record.spells.changed : [];
+    return spells.length || changedItems.length || changedSpells.length ? [{ record, previous: record.previous.version, spells, changedItems, changedSpells }] : [];
   });
   if (!records.length) return result;
 
-  const [publicTalents, shownNames] = await Promise.all([
+  const [publicTalents, shownNames, spellName] = await Promise.all([
     records.some(({ spells }) => spells.length) ? loadSpellTalents() : null,
     records.some(({ changedItems }) => changedItems.length) ? loadShownNames() : null,
+    records.some(({ changedSpells }) => changedSpells.length) ? loadShownSpellNames() : null,
   ]);
-  for (const { record, previous, spells, changedItems } of records) {
+  for (const { record, previous, spells, changedItems, changedSpells } of records) {
     const rows: SpellPreview[] = [];
     const classes = new Map<string, ClassSpellDetails>();
     for (const spell of spells) {
@@ -75,7 +80,15 @@ export async function buildEntityChanges(entries: readonly ChangeEntry[]): Promi
       const [change] = entityChanges([record], { kind: "item", id });
       return change ? [{ itemId: id, name: name.name, fields: change.rows.map(({ label }) => label) }] : [];
     }) : [];
-    if (rows.length || items.length) result.set(record.build.version, { previous, rows, classes: [...classes.values()], items });
+    // Talent spells shown in the preview or the class section above are not listed again.
+    const inTalents = new Set([...rows.map((row) => row.spellId), ...[...classes.values()].flatMap((group) => [...group.spells.keys()])]);
+    const changed = spellName ? changedSpells.flatMap(({ id }) => {
+      const name = inTalents.has(id) ? undefined : spellName(id);
+      if (!name) return [];
+      const [change] = entityChanges([record], { kind: "spell", id });
+      return change ? [{ spellId: id, name, fields: change.rows.map(({ label }) => label) }] : [];
+    }) : [];
+    if (rows.length || items.length || changed.length) result.set(record.build.version, { previous, rows, classes: [...classes.values()], items, spells: changed });
   }
   return result;
 }
@@ -131,6 +144,21 @@ export default function BuildEntityChanges({ comparison }: { comparison: BuildEn
               ))}
             </ul>
             {comparison.items.length > ITEM_LIMIT && <p className="mt-2 text-cell-2 text-muted">Showing {ITEM_LIMIT} of {comparison.items.length} named items.</p>}
+          </Disclosure>
+        </div>
+      )}
+      {comparison.spells.length > 0 && (
+        <div className="mt-3">
+          <Disclosure summary="Changed spells">
+            <ul className="space-y-2 text-cell-2">
+              {comparison.spells.slice(0, SPELL_LIMIT).map(({ spellId, name, fields }) => (
+                <li key={spellId}>
+                  <Link href={`/database/spells/${spellId}#entity-changes`} className={LINK}>{name}</Link>
+                  {" · "}{fields.join(" · ")}
+                </li>
+              ))}
+            </ul>
+            {comparison.spells.length > SPELL_LIMIT && <p className="mt-2 text-cell-2 text-muted">Showing {SPELL_LIMIT} of {comparison.spells.length} named spells.</p>}
           </Disclosure>
         </div>
       )}

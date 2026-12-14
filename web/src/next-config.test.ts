@@ -114,7 +114,9 @@ test("the public pages rendered on every request are kept at the CDN; the pages 
   // The profession pages carry AH Ledger prices, which may be kept no longer than AH Ledger's max-age=300: the shared
   // read's 120 s plus the page's 180 s, and no stale copy.
   const ahledger = "max-age=180";
-  for (const [path, value] of [["/database/items", hour], ["/database/items/2589", hour], ["/map", hour], ["/map/kalimdor", hour], ["/changes", brief], ["/search", brief], ["/tools/professions", ahledger], ["/tools/professions/alchemy", ahledger], ["/tools/professions/blacksmithing", ahledger],["/tools/bags", brief], ["/tools/disenchanting", brief], ["/tools/farming-routes", brief]] as const) {
+  // The item lists' category pages too (#1923): an hour, and a day of stale copy at the CDN. (The Worker's own cache keeps
+  // a copy for the max-age only; it does not serve stale.)
+  for (const [path, value] of [["/database/items", hour], ["/database/items/armor", hour], ["/database/items/armor/cloth", hour], ["/database/items/2589", hour], ["/map", hour], ["/map/kalimdor", hour], ["/changes", brief], ["/search", brief], ["/tools/professions", ahledger], ["/tools/professions/alchemy", ahledger], ["/tools/professions/blacksmithing", ahledger],["/tools/bags", brief], ["/tools/disenchanting", brief], ["/tools/farming-routes", brief]] as const) {
     const got = await headersFor(path);
     expect(got["CDN-Cache-Control"], path).toBe(value);
   }

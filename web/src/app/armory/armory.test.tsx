@@ -110,14 +110,16 @@ test("every page stays out of search engines and carries the credit line", async
 });
 
 describe("the character page", () => {
-  test("the public level-60 Mage profile links its equipment to the ad-free headgear view", async () => {
+  test("a public level-60 profile of any class links its equipment to the ad-free gear view", async () => {
     const character = armoryCharacter({ class: "Mage", classId: 8, level: 60, equipment: [
       { itemId: 22267, name: "Spellweaver's Turban", slot: "HEAD", level: null, quality: "RARE", inventoryType: "HEAD" },
     ] });
     mem.putCharacter(character);
     const out = await html(pages.character(character.region, character.slug));
-    expect(out).toContain('href="/armory/eu/velkara-duskmantle/headgear"');
-    expect(out).toContain("Find Mage headgear");
+    expect(out).toContain('href="/armory/eu/velkara-duskmantle/gear"');
+    expect(out).toContain("Find gear alternatives");
+    mem.putCharacter({ ...character, class: "Hunter", classId: 3 });
+    expect(await html(pages.character(character.region, character.slug))).toContain("Find gear alternatives");
   });
 
   test("puts progression, completion and visual board ranks in the compact profile", async () => {

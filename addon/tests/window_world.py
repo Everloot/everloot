@@ -103,6 +103,16 @@ function fire(event, ...)
     if not expectErrors then error(err, 0) end
     fireErrors[#fireErrors + 1] = tostring(err)
   end
+  -- A module's own event frame gets the event in a dispatch of its own, untouched by the chain above.
+  for _, other in ipairs(created) do
+    if other ~= f and other.events[event] and other.onEvent then
+      local fine, problem = pcall(other.onEvent, other, event, unpack(args, 1, n))
+      if not fine then
+        if not expectErrors then error(problem, 0) end
+        fireErrors[#fireErrors + 1] = tostring(problem)
+      end
+    end
+  end
 end
 
 money = 381240
