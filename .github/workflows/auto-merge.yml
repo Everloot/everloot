@@ -18,7 +18,8 @@ name: Auto-merge low-risk pull requests
 # Token: the default GITHUB_TOKEN. GitHub does not start workflow runs from events that token causes, so a merge it
 # makes does not run "Release checks" on main and does not deploy by itself; the change goes live with the next
 # deploy. That is fine for docs and tests. For copy and ecosystem data it means they wait for the next merge or a
-# manual deploy. Repository setting "Allow auto-merge" is the switch: while it is off this workflow only reports.
+# manual deploy. Repository setting "Allow auto-merge" is the switch: while it is off this workflow neither merges nor
+# comments, it only writes a notice in its own log.
 on:
   workflow_run:
     workflows: ["Release checks"]
@@ -148,22 +149,39 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
+      BASE: ${{ github.event.repository.default_branch }}
       NUMBER: ${{ needs.decide.outputs.pr }}
       SHA: ${{ needs.decide.outputs.sha }}
       BLOCKED: ${{ needs.decide.outputs.blocked }}
       MARK: '<!-- auto-merge-eligibility -->'
     steps:
-      - name: Merge this exact commit
-        if: needs.decide.outputs.eligible == 'true'
+      - name: Is the switch on, and is the pull request still the one that was checked
+        id: live
         run: |
+          echo "go=no" >> "$GITHUB_OUTPUT"
+          # The repository setting Allow auto-merge is the switch for every write below, comments included.
           if [ "$(gh api "repos/$REPO" --jq .allow_auto_merge)" != true ]; then
-            echo "::notice::#$NUMBER qualifies, but the repository setting Allow auto-merge is off. Nothing changed."
+            echo "::notice::Allow auto-merge is off, so #$NUMBER is only reported here. Nothing changed."
             exit 0
           fi
+          # The decision may be minutes old: read the pull request again right before writing.
+          gh api "repos/$REPO/pulls/$NUMBER" > pr.json
+          why=""
+          [ "$(jq -r .state pr.json)" = open ] || why="it is no longer open"
+          [ "$(jq -r .draft pr.json)" = false ] || why="it is a draft now"
+          [ "$(jq -r .base.ref pr.json)" = "$BASE" ] || why="it now targets $(jq -r .base.ref pr.json)"
+          [ "$(jq -r '.head.repo.full_name // ""' pr.json)" = "$REPO" ] || why="its head is no longer in this repository"
+          [ "$(jq -r .head.sha pr.json)" = "$SHA" ] || why="its head moved past $SHA"
+          if [ -n "$why" ]; then echo "#$NUMBER left alone: $why."; exit 0; fi
+          echo "go=yes" >> "$GITHUB_OUTPUT"
+      - name: Merge this exact commit
+        if: steps.live.outputs.go == 'yes' && needs.decide.outputs.eligible == 'true'
+        # --match-head-commit makes GitHub refuse the merge if the head moved after the check above.
+        run: |
           gh pr merge "$NUMBER" --repo "$REPO" --squash --match-head-commit "$SHA"
           echo "Merged #$NUMBER at $SHA."
       - name: One comment naming what needs a maintainer
-        if: needs.decide.outputs.eligible != 'true'
+        if: steps.live.outputs.go == 'yes' && needs.decide.outputs.eligible != 'true'
         run: |
           id=$(gh api --paginate "repos/$REPO/issues/$NUMBER/comments" --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARK\"))) | .id" | head -n 1)
           files=$(jq -r '.[] | "- \(.)"' <<<"$BLOCKED")

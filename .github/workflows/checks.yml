@@ -1,6 +1,9 @@
 name: Release checks
 on:
   pull_request:
+    # The default activities plus ready_for_review, so a pull request marked ready gets a run the auto-merge workflow
+    # can act on.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
