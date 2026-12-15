@@ -4,6 +4,11 @@ import { readFileSync } from "node:fs";
 
 const passes = process.argv.slice(2).map((f) => ({ file: f, ...JSON.parse(readFileSync(f, "utf8")) }));
 if (!passes.length) { console.error("usage: summary.mjs <pass.json>..."); process.exit(2); }
+const bad = passes.filter((p) => p.valid !== true || typeof p.score !== "number");
+if (bad.length) { for (const p of bad) console.error(`[summary] invalid pass, not summarized: ${p.file}`); process.exit(1); }
+const shas = new Set(passes.map((p) => p.sha));
+if (shas.size !== 1) { console.error(`[summary] passes come from different commits: ${[...shas].join(", ")}`); process.exit(1); }
+console.log(`commit ${passes[0].sha}`);
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 const scores = passes.map((p) => p.score);

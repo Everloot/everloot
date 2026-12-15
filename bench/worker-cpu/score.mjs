@@ -49,11 +49,19 @@ async function hit(url) {
   await sleep(SETTLE_MS);
   const after = cpuNs();
   const windowMs = performance.now() - t0;
-  return { status: res.status, bytes: body.byteLength, wallMs: wall, windowMs, cpuNs: Number(after - before), edge: res.headers.get("x-everloot-edge-cache") };
+  return { status: res.status, bytes: body.byteLength, wallMs: wall, windowMs, cpuNs: Number(after - before),
+    edge: res.headers.get("x-everloot-edge-cache"), next: res.headers.get("x-nextjs-cache") };
 }
+// A response served from a cache is not a render; the pass is then invalid.
+const isCacheHit = (r) => /^(HIT|STALE)$/i.test(r.edge ?? "") || /^(HIT|STALE)$/i.test(r.next ?? "");
 
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : 0; };
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+// The golden statuses say what each URL must return; a pass whose responses differ is not scored.
+if (!args.golden) { console.error("[score] --golden <golden dir> is required (statuses.json)"); process.exit(2); }
+const goldenPages = JSON.parse(readFileSync(`${args.golden}/statuses.json`, "utf8")).pages ?? [];
+const expected = new Map(goldenPages.map((p) => [p.url, p.status]));
 
 PIDS = workerdPids();
 console.log(`[score] base ${base}`);
@@ -72,9 +80,16 @@ const rows = [];
 for (const { group, url } of allUrls()) {
   const r = await hit(url);
   const cpuMs = Math.max(0, r.cpuNs - idleNsPerMs * r.windowMs) / 1e6;
-  rows.push({ group, url, status: r.status, bytes: r.bytes, wallMs: +r.wallMs.toFixed(2), cpuMs: +cpuMs.toFixed(3), edge: r.edge });
-  if (r.edge === "HIT") console.log(`[score] WARNING cache HIT on ${url}: the persist folder was not empty`);
+  const problems = [];
+  if (r.status >= 500) problems.push(`server error ${r.status}`);
+  if (!expected.has(url)) problems.push("not in the golden set");
+  else if (expected.get(url) !== r.status) problems.push(`status ${r.status}, golden ${expected.get(url)}`);
+  if (isCacheHit(r)) problems.push(`cache hit (edge ${r.edge}, next ${r.next})`);
+  rows.push({ group, url, status: r.status, bytes: r.bytes, wallMs: +r.wallMs.toFixed(2), cpuMs: +cpuMs.toFixed(3),
+    edge: r.edge, next: r.next, problems });
+  if (problems.length) console.log(`[score] INVALID ${url}: ${problems.join("; ")}`);
 }
+const invalid = rows.filter((r) => r.problems.length);
 
 const groups = GROUPS.map((g) => {
   const gr = rows.filter((r) => r.group === g.name);
@@ -83,15 +98,21 @@ const groups = GROUPS.map((g) => {
   return { name: g.name, weight: g.weight, n: gr.length, cpuMsMean: +mean(gr.map((r) => r.cpuMs)).toFixed(3),
     cpuMsP50: +pct(gr.map((r) => r.cpuMs), 0.5).toFixed(3), wallMsP50: +pct(gr.map((r) => r.wallMs), 0.5).toFixed(2), statuses };
 });
+const valid = invalid.length === 0;
 const score = groups.reduce((s, g) => s + (g.weight / 100) * g.cpuMsMean, 0);
 const result = {
-  at: new Date().toISOString(), base, persist: args.persist ?? null,
-  score: +score.toFixed(3), idleCpuMsPerSec: +(idleNsPerMs / 1e3).toFixed(3),
+  at: new Date().toISOString(), base, persist: args.persist ?? null, sha: args.sha ?? null,
+  valid, invalidRequests: invalid.length,
+  score: valid ? +score.toFixed(3) : null, idleCpuMsPerSec: +(idleNsPerMs / 1e3).toFixed(3),
   wallMsP50: +pct(rows.map((r) => r.wallMs), 0.5).toFixed(2), requests: rows.length,
-  cacheHits: rows.filter((r) => r.edge === "HIT").length, groups, rows,
+  cacheHits: rows.filter(isCacheHit).length, groups, rows,
 };
 if (args.out) writeFileSync(args.out, JSON.stringify(result, null, 2));
 
+if (!valid) {
+  console.log(`[score] pass INVALID: ${invalid.length} of ${rows.length} requests were errors, differed from golden or came from a cache; no score`);
+  process.exit(1);
+}
 console.log(`[score] weighted CPU-ms per render ${result.score}`);
 console.log(`[score] idle CPU-ms per second ${result.idleCpuMsPerSec}`);
 console.log(`[score] wall p50 ms ${result.wallMsP50} over ${result.requests} requests, cache hits ${result.cacheHits}`);

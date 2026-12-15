@@ -1,12 +1,14 @@
-// Golden capture: status code and normalized HTML for every benchmark URL.
+// Golden capture: status code, redirect target and normalized HTML for every benchmark URL.
 //
-//   node golden.mjs capture --base http://127.0.0.1:8787 --dir <golden dir>
+//   node golden.mjs capture --base http://127.0.0.1:8787 --dir <new golden dir> [--sha <commit>]
 //   node golden.mjs compare --base http://127.0.0.1:8787 --dir <golden dir>
 //
-// "capture" writes <dir>/statuses.json and one normalized .html per URL. "compare" fetches again and
-// reports every URL whose status or normalized HTML differs. A later loop uses compare to prove a change
-// kept the pages the same. The golden files stay on the bench machine and are not committed.
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+// "capture" writes <dir>/statuses.json (with the commit it was taken from) and one normalized .html per
+// URL; it fails on any 5xx and refuses a non-empty dir. "compare" first checks that the golden set covers
+// exactly the benchmark URLs, then fetches every URL again and reports each one whose status, redirect
+// target or normalized HTML differs. A later loop uses compare to prove a change kept the pages the same.
+// The golden files stay on the bench machine and are not committed.
+import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { allUrls } from "./urls.mjs";
 import { normalize } from "./normalize.mjs";
@@ -15,44 +17,64 @@ const [mode, ...rest] = process.argv.slice(2);
 const args = Object.fromEntries(rest.reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const base = args.base ?? "http://127.0.0.1:8787";
 const dir = args.dir;
-if (!["capture", "compare"].includes(mode) || !dir) { console.error("usage: golden.mjs capture|compare --dir <dir> [--base <url>]"); process.exit(2); }
+if (!["capture", "compare"].includes(mode) || !dir) { console.error("usage: golden.mjs capture|compare --dir <dir> [--base <url>] [--sha <commit>]"); process.exit(2); }
 
 const file = (url) => `${dir}/${createHash("sha1").update(url).digest("hex").slice(0, 16)}.html`;
+const URLS = allUrls();
 
 async function fetchPage(url) {
   const res = await fetch(base + url, { redirect: "manual" });
   const text = await res.text();
-  const location = res.headers.get("location");
-  return { status: res.status, html: normalize(text), location };
+  return { status: res.status, html: normalize(text), location: res.headers.get("location") };
 }
 
 if (mode === "capture") {
+  if (existsSync(dir) && readdirSync(dir).length) { console.error(`[golden] ${dir} is not empty; capture into a new folder`); process.exit(1); }
   mkdirSync(dir, { recursive: true });
-  const statuses = [];
-  for (const { group, url } of allUrls()) {
+  const pages = [];
+  for (const { group, url } of URLS) {
     const p = await fetchPage(url);
     writeFileSync(file(url), p.html);
-    statuses.push({ group, url, status: p.status, location: p.location });
+    pages.push({ group, url, status: p.status, location: p.location });
   }
-  writeFileSync(`${dir}/statuses.json`, JSON.stringify(statuses, null, 2));
   const counts = {};
-  for (const s of statuses) counts[s.status] = (counts[s.status] ?? 0) + 1;
-  console.log(`[golden] captured ${statuses.length} pages into ${dir}: ${JSON.stringify(counts)}`);
+  for (const s of pages) counts[s.status] = (counts[s.status] ?? 0) + 1;
+  const errors = pages.filter((s) => s.status >= 500);
+  writeFileSync(`${dir}/statuses.json`, JSON.stringify({ sha: args.sha ?? null, at: new Date().toISOString(), base, count: pages.length, pages }, null, 2));
+  console.log(`[golden] captured ${pages.length} pages into ${dir}: ${JSON.stringify(counts)}`);
+  if (errors.length) {
+    for (const e of errors) console.log(`[golden] ERROR ${e.status} ${e.url}`);
+    console.log(`[golden] capture INVALID: ${errors.length} server errors`);
+    process.exit(1);
+  }
 } else {
-  const statuses = JSON.parse(readFileSync(`${dir}/statuses.json`, "utf8"));
+  const golden = JSON.parse(readFileSync(`${dir}/statuses.json`, "utf8"));
+  const pages = golden.pages ?? [];
+  // Coverage: the golden set must be exactly the benchmark URL set, each with its saved HTML.
+  const want = new Set(URLS.map((u) => u.url));
+  const have = new Set(pages.map((p) => p.url));
+  const missing = [...want].filter((u) => !have.has(u));
+  const extra = [...have].filter((u) => !want.has(u));
+  const noHtml = pages.filter((p) => !existsSync(file(p.url))).map((p) => p.url);
+  if (!pages.length || missing.length || extra.length || noHtml.length || have.size !== pages.length) {
+    console.log(`[golden] coverage FAILED: ${pages.length} golden pages for ${want.size} benchmark URLs; missing ${missing.length}, extra ${extra.length}, duplicates ${pages.length - have.size}, without html ${noHtml.length}`);
+    for (const u of [...missing, ...extra, ...noHtml].slice(0, 10)) console.log(`[golden]   ${u}`);
+    process.exit(1);
+  }
+  console.log(`[golden] baseline ${golden.sha ?? "(unknown)"} captured ${golden.at ?? "?"}; coverage ${pages.length}/${want.size}`);
   let diffs = 0;
-  for (const s of statuses) {
+  for (const s of pages) {
     const p = await fetchPage(s.url);
-    const want = existsSync(file(s.url)) ? readFileSync(file(s.url), "utf8") : null;
+    const wantHtml = readFileSync(file(s.url), "utf8");
     const problems = [];
     if (p.status !== s.status) problems.push(`status ${s.status} -> ${p.status}`);
-    if (want !== p.html) {
-      const a = want ?? ""; const b = p.html;
-      let i = 0; while (i < a.length && a[i] === b[i]) i++;
-      problems.push(`html differs at ${i}: ${JSON.stringify(a.slice(i, i + 80))} vs ${JSON.stringify(b.slice(i, i + 80))}`);
+    if ((p.location ?? null) !== (s.location ?? null)) problems.push(`location ${s.location} -> ${p.location}`);
+    if (wantHtml !== p.html) {
+      let i = 0; while (i < wantHtml.length && wantHtml[i] === p.html[i]) i++;
+      problems.push(`html differs at ${i}: ${JSON.stringify(wantHtml.slice(i, i + 80))} vs ${JSON.stringify(p.html.slice(i, i + 80))}`);
     }
     if (problems.length) { diffs++; console.log(`[golden] DIFF ${s.url}: ${problems.join("; ")}`); }
   }
-  console.log(`[golden] compared ${statuses.length} pages: ${statuses.length - diffs} match, ${diffs} differ`);
+  console.log(`[golden] compared ${pages.length} pages: ${pages.length - diffs} match, ${diffs} differ`);
   process.exit(diffs ? 1 : 0);
 }

@@ -1,15 +1,16 @@
 # Worker CPU benchmark kit
 
 A local, repeatable measure of how much CPU the web Worker spends per rendered page. It is used to
-judge render-path changes: run it before and after a change and compare the score.
+judge render-path changes: build a baseline commit and a candidate commit, run both, compare scores.
 
 It runs only on one machine, against local copies of every service. It never touches production,
-production keys or the deployed site, and it does not change any code under `web/`.
+production keys or the deployed site. It never writes to the checkout it reads: each commit is
+cloned into a disposable folder (detached, no remote) and built there.
 
 ## What it measures
 
-- About 200 unique URLs in five weighted groups. Each URL is requested once per pass against an empty
-  cache, so every request is a full render.
+- 200 unique URLs in five weighted groups. Each URL is requested once per pass, against an empty
+  persist folder with no incremental cache, so every measured request is a cold render.
 
   | Group | URLs | Weight |
   |---|---|---|
@@ -20,90 +21,149 @@ production keys or the deployed site, and it does not change any code under `web
   | Other (home, rankings, players, news) | 25 | 10% |
 
 - The **score** is the weighted CPU-ms per render: Σ weight × mean CPU-ms of the group.
-- CPU is read from `/proc/<pid>/task/*/schedstat` for every `workerd` thread (all threads of the
-  Worker runtime) before and after each request. Requests run one at a time with a short settle gap.
+- CPU is read from `/proc/<pid>/task/*/schedstat` for every `workerd` thread before and after each
+  request. Requests run one at a time with a short settle gap.
 - **Idle CPU** is measured over 5 s after 20 warm-up requests (`/armory?warmup=N`, never part of the
-  measured set). It is subtracted from each request in proportion to its time window.
-- The scorer also prints the wall-time p50, edge-cache hits (which should be 0) and a per-group
-  table. It writes `pass.json` and logs the persist folder it used.
+  measured set) and subtracted from each request in proportion to its time window.
+- The scorer prints the weighted score, idle CPU, wall-time p50 and a per-group table, writes
+  `pass.json` (with the commit sha) and logs the persist folder it used.
+
+### When a pass counts
+
+A pass is **invalid**, gets no score and exits non-zero if any measured request:
+
+- answers 5xx,
+- answers a different status than the golden set for that URL, or
+- is served from a cache (`x-nextjs-cache` or `x-everloot-edge-cache` is `HIT` or `STALE`).
+
+`summary.mjs` refuses invalid passes and passes from different commits.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `bench.sh` | Host entry point. It runs `run.sh` in a throwaway `node:24-bookworm-slim` container on the internal Docker network. |
-| `run.sh` | In-container steps: `setup`, `pass <n>`, `golden capture/compare`, `preview`, `probe`. |
+| `bench.sh` | Host entry point: disposable build, then every step in a throwaway container on the internal network. |
+| `run.sh` | In-container steps: `build`, `pass <n>`, `golden capture/compare`, `preview`, `probe`. |
 | `urls.mjs` | URL set, groups and weights, and the warm-up URLs. |
-| `score.mjs` | One measured pass. |
-| `golden.mjs` | Captures and compares status codes plus normalized HTML for every URL. |
+| `score.mjs` | One measured pass, with the validity checks above. |
+| `golden.mjs` | Captures and compares status, redirect target and normalized HTML for every URL. |
 | `normalize.mjs` | The normalizer rules. Each rule is commented so a reviewer can check it hides nothing real. |
+| `normalize.test.mjs` | Checks that the normalizer hides render noise but not ids, links, names or references. |
 | `proxy.mjs` | Maps `SUPABASE_URL/rest/v1/*` onto local PostgREST. |
-| `summary.mjs` | Builds a markdown table of several passes: median score and noise. |
+| `summary.mjs` | Markdown table of several passes: median score and noise. |
 
-## What stays out of git
+## Bench folder (`LOCAL`, never committed)
 
-These live only on the bench machine, in a folder outside any worktree (`LOCAL`):
+| Path | What |
+|---|---|
+| `env/bench.env` | Local values only (below). |
+| `env/image` | The container image, pinned by digest. |
+| `db/roles.sql`, `db/seed.sql` | Role setup and the synthetic seed. |
+| `d1/*.sql` | The sample knowledge release as D1 SQL. |
+| `golden/<sha>/`, `golden/BASELINE` | Golden sets per commit; `BASELINE` names the one passes are checked against. |
+| `build/<sha>/` | Disposable copy and build of one commit. |
+| `runs/<stamp>-<sha>-<step>/` | Logs, persist folders and `pass.json` files. |
 
-- `env/bench.env`: local URLs, a locally signed service JWT and the sample release hash. None of
-  them reach a real service.
-- `db/`: role setup and the synthetic seed SQL.
-- `d1/`: the sample knowledge release as D1 SQL.
-- `golden/`: the baseline status codes and HTML.
-- `runs/`: logs, persist folders and `pass.json` files.
+`bench.env` holds exactly these keys. Values are local; none reaches a real service:
+
+| Key | Value |
+|---|---|
+| `SUPABASE_URL` | `http://127.0.0.1:54321` (the proxy, inside the container) |
+| `SUPABASE_SERVICE_ROLE_KEY` | a `service_role` JWT signed with the local PostgREST secret |
+| `KNOWLEDGE_RELEASE_SHA256` | sha256 of the sample `release.sqlite` |
+| `EVERLOOT_ARMORY` | `1` (roster and character pages on) |
+| `EVERLOOT_ARMORY_LOOKUP` | `0` (no live armory lookups; pages read the seeded rows only) |
+| `NODE_ENV` | `production` |
+
+## Pinned inputs
+
+Record these in the private handoff for every result; a comparison is only valid when they match.
+
+| Input | How it is pinned |
+|---|---|
+| Container image | `node:24-bookworm` by digest, in `LOCAL/env/image` (it has git, which the build's cache-version step needs) |
+| Postgres / PostgREST | `bench-pg` and `bench-rest` by image id |
+| Commit under test | full sha, in every run folder name and in `pass.json` |
+| Dependencies | the commit's own lock files (`npm ci`) |
+| Seed | sha256 of `db/roles.sql` and `db/seed.sql` (fixed random seed; timestamps relative to `now()`) |
+| Knowledge release | sha256 of `release.sqlite` (= `KNOWLEDGE_RELEASE_SHA256`) and of `d1/*.sql` |
+| Golden baseline | `golden/BASELINE` sha and `statuses.json` `at` |
 
 ## One-time setup
 
-1. Build the site from a clean checkout: `npm ci` and `npm run cf:build` in `web/`.
-2. Create the internal network: `docker network create --internal bench-net`. Containers on it have
-   no route to the internet.
-3. Start Postgres 16 (`bench-pg`) on `bench-net`. Create the `anon`, `authenticated`, `service_role`
-   and `authenticator` roles and default grants, then apply every file in `supabase/migrations/` in order.
-4. Seed synthetic armory data through the `armory_upsert_characters` and `armory_upsert_guild` RPCs.
+1. Create the internal network: `docker network create --internal bench-net`. Containers on it have
+   no route out; `bench.sh` refuses to run if it is missing or not internal.
+2. Start Postgres 16 as `bench-pg` on `bench-net`. Apply `db/roles.sql` (the `anon`,
+   `authenticated`, `service_role` and `authenticator` roles and default grants), then every file in
+   `supabase/migrations/` in order.
+3. Apply `db/seed.sql`. It seeds synthetic armory data through the `armory_upsert_characters` and
+   `armory_upsert_guild` RPCs:
    - 6 guilds: 3 US guilds (180, 150 and 120 members) and 3 EU guilds (90, 60 and 40 members).
    - About 80% of members have a stored character row.
-   - Every name is generated from syllables with a fixed seed. Timestamps are relative to `now()`.
-   - No real player data is used.
-5. Start PostgREST (`bench-pg` as database, `anon` as anon role, a local JWT secret) as `bench-rest` on
-   `bench-net`. Sign a `service_role` JWT with that secret for `bench.env`.
-6. Build the sample knowledge release and export it as D1 SQL into `LOCAL/d1/`. Put its sha256 in
-   `bench.env` as `KNOWLEDGE_RELEASE_SHA256`.
-7. Run `./bench.sh setup`. It runs `opennextjs-cloudflare populateCache local` and copies the
-   resulting `.wrangler/state` (prerendered pages) to `LOCAL/base-state`.
+   - Every name is generated from syllables with a fixed seed. No real player data is used.
+4. Start PostgREST as `bench-rest` on `bench-net` (`bench-pg` as database, `anon` as anon role, a
+   local JWT secret). Sign a `service_role` JWT with that secret for `bench.env`.
+5. Build the sample knowledge release once (`npm run sample-release` in `web/` of the baseline
+   commit) and export it as D1 SQL into `LOCAL/d1/` with `node scripts/cf-release-d1.mjs`. Put its
+   sha256 in `bench.env`. Candidates reuse the same files.
+6. Pin the image: write `node:24-bookworm@sha256:<digest>` into `LOCAL/env/image`.
 
 ## Running
 
 ```sh
 export SRC=/path/to/everloot LOCAL=/path/to/bench-local
-./bench.sh probe              # an outside request must fail (network check)
-./bench.sh golden capture     # baseline status codes + normalized HTML
-./bench.sh golden compare     # must report 0 differences
-./bench.sh pass 1             # one measured pass
-./bench.sh sample 3           # probe, setup, golden capture+compare, 3 passes, summary
-./bench.sh preview            # `opennextjs-cloudflare preview` serves a roster page once
+
+# Baseline
+REF=<baseline sha> ./bench.sh build            # clone -> LOCAL/build/<sha>, npm ci, cf:build
+REF=<baseline sha> ./bench.sh probe            # outside canaries must fail
+REF=<baseline sha> ./bench.sh golden capture   # first capture becomes golden/BASELINE
+REF=<baseline sha> ./bench.sh sample 3         # probe, golden compare, 3 passes, summary
+
+# Candidate: same pinned inputs, checked against the baseline golden set
+REF=<candidate sha> ./bench.sh build
+REF=<candidate sha> ./bench.sh sample 3
+
+REF=<sha> ./bench.sh preview                   # `opennextjs-cloudflare preview` serves a roster page once
 ```
+
+- `build` is the only step with outside network: `npm ci` runs on the default Docker network with
+  install scripts off and no bench env. `cf:build` and every later step run on `bench-net`.
+- `build` refuses to overwrite an existing `LOCAL/build/<sha>`; run `teardown` first to rebuild.
 
 ## How each pass is isolated
 
-- Measured passes use `wrangler dev --local` on the built bundle. Each pass gets a fresh, empty
-  `--persist-to` folder.
-- That folder is first filled with a copy of `base-state` (the build's prerendered pages) and the
-  D1 knowledge release. Nothing written by an earlier pass carries over.
-- `populateCache` has no persist-folder option, which is why the kit copies its output.
+- Measured passes use `wrangler dev --local` on the built bundle with a new, empty `--persist-to`
+  folder per pass. Only the D1 knowledge release is loaded into it. There is no incremental cache and
+  no prerendered pages, and nothing from an earlier pass carries over.
 - `preview` is run once to show the stock preview path also works on the same build. The preview CLI
   does not hand `--env-file` to `wrangler dev` (and turns off wrangler's `.env` loading), so `run.sh`
-  passes each bench value as `--var`. Wrangler prints those values in `preview.log`; they are local
-  bench values, and the log stays in `$LOCAL`.
+  passes each bench value as `--var`. Wrangler prints those values in `preview.log`, which stays in
+  `LOCAL`.
+
+## Network check (AC-1)
+
+`probe` fetches two non-production canaries (`https://example.com/` and `http://1.1.1.1/`, the second
+needs no DNS) from inside the bench network. Any answer, even an error status, fails the probe.
+`sample` runs it first and stops if it fails.
+
+## Teardown
+
+```sh
+REF=<sha> ./bench.sh teardown                  # removes LOCAL/build/<sha>
+docker rm -f bench-pg bench-rest               # local database and API (seeded data goes with them)
+docker network rm bench-net
+```
+
+`LOCAL/runs` and `LOCAL/golden` are kept until you remove them by hand.
 
 ## Notes
 
-- **Source mount path.** The OpenNext build embeds absolute paths, for example the `@vercel/og`
-  wasm and font imports in `handler.mjs`. `bench.sh` therefore mounts the checkout at its own host
-  path (`BENCH_SRC`), not at a fixed path.
-- **CA bundle.** `workerd` will not start without system CA certificates, and the slim image has
-  none. `bench.sh` mounts the host's `/etc/ssl/certs` read-only. This does not open any network
-  access.
-- **Run as the host user.** The container runs as the host uid/gid so files in `LOCAL` stay
-  owned by that user.
+- **Build path.** The OpenNext build embeds absolute paths, for example the `@vercel/og` wasm and
+  font imports in `handler.mjs`. The disposable copy is therefore mounted at its own host path.
+- **CA bundle.** `workerd` will not start without system CA certificates. `bench.sh` mounts the host's
+  `/etc/ssl/certs` read-only so every image works the same. This opens no network access.
+- **Run as the host user.** Containers run as the host uid/gid so files in `LOCAL` stay owned by
+  that user.
 
 ## Known gaps
 
