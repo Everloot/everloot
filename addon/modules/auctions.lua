@@ -548,6 +548,7 @@ local function finish()
   local parts = math.ceil(#ids / E.SCAN_PART_ITEMS)
   local scanId
   local written = {}
+  local wasPaused = EverlootDB.paused and EverlootDB.paused.auction_snapshot
   for p = 1, parts do
     local items = {}
     for k = (p - 1) * E.SCAN_PART_ITEMS + 1, math.min(#ids, p * E.SCAN_PART_ITEMS) do
@@ -565,6 +566,8 @@ local function finish()
         local kept = {}
         for _, r in ipairs(EverlootDB.records.auction_snapshot or {}) do if not written[r] then kept[#kept + 1] = r end end
         EverlootDB.records.auction_snapshot = kept
+        -- Parts taken back free their slots: the store is no longer at capacity, so it is paused only if it was before.
+        if p > 1 and EverlootDB.paused then EverlootDB.paused.auction_snapshot = wasPaused or nil end
         say("the late full list could not be stored, so the partial sample is kept.")
         return resumeSample(s)
       end

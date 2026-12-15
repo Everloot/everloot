@@ -392,6 +392,32 @@ assert(not (EverlootDB.lastScans or {}).Forever,'no full scan is recorded')
 """ + SAMPLE_KEPT)
     print('late list kept the sample:', name)
 
+# A later part rejected at capacity is taken back with the parts before it: the slots are free again, so the
+# snapshot store is not left marked paused, status says so, and the next scan saves normally.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE + """
+EverlootDB.records.auction_snapshot={{realm='Elsewhere',scanId='prior'}}
+Everloot.SCAN_PART_ITEMS=1
+""" + SAMPLED + """
+Everloot.MAX_ROWS_PER_KIND=3
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(#EverlootDB.records.auction_snapshot==1 and #EverlootDB.records.auction_scan==2,'parts taken back, sample kept')
+assert(not (EverlootDB.paused or {}).auction_snapshot,'not left paused below capacity')
+assert(not Everloot:Status():find('auction_snapshot: collection paused',1,true),'status does not say paused')
+Everloot.SCAN_PART_ITEMS=3
+Everloot:StartScan(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(#EverlootDB.records.auction_snapshot==2 and EverlootDB.lastScans.Forever,'the next scan saves normally')
+assert(not (EverlootDB.paused or {}).auction_snapshot and not Everloot:Status():find('collection paused',1,true))
+""")
+
+# A store already full before the late list is still reported as paused: nothing was taken back.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE + SAMPLED + """
+EverlootDB.records.auction_snapshot={{},{}}; Everloot.MAX_ROWS_PER_KIND=2
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(EverlootDB.paused.auction_snapshot and Everloot:Status():find('auction_snapshot: collection paused',1,true))
+""")
+
 # The house closes while the late list waits for item data: the sample is still the result.
 lua = runtime("function() call('replicate') end")
 lua.execute(LATE_HOUSE + SAMPLED + """
