@@ -79,14 +79,23 @@ export function requestHeaders(env = process.env) {
   return { "user-agent": "everloot-deploy-warm", ...(check ? { "x-everloot-check": check } : {}) };
 }
 
+/**
+ * A signal that aborts after `timeoutMs`, capped at 30 s. AbortSignal.timeout accepts only integers and throws a
+ * RangeError for anything else, and the time left in the pass is fractional (performance.now()), so it is rounded
+ * down; a value that is not a number falls back to the 30 s cap.
+ */
+export function timeoutSignal(timeoutMs) {
+  return AbortSignal.timeout(Number.isFinite(timeoutMs) ? Math.max(1, Math.min(30_000, Math.floor(timeoutMs))) : 30_000);
+}
+
 async function get(url, timeoutMs = 30_000) {
   const t = performance.now();
   try {
-    const res = await fetch(url, { headers: requestHeaders(), signal: AbortSignal.timeout(Math.max(1, Math.min(30_000, timeoutMs))) });
+    const res = await fetch(url, { headers: requestHeaders(), signal: timeoutSignal(timeoutMs) });
     const body = await res.text();
     return { url, status: res.status, body, ms: performance.now() - t, retryAfter: res.headers.get("retry-after") };
   } catch (e) {
-    return { url, status: 0, error: String(e?.name ?? e), ms: performance.now() - t };
+    return { url, status: 0, error: String(e?.name ?? e), message: String(e?.message ?? ""), ms: performance.now() - t };
   }
 }
 
