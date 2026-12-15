@@ -79,6 +79,7 @@ name the exact domain in the map.
 | Method.gg | method.gg/wow-forever | Talent + Legacy calculators, news | yes | `link?` |
 | Wowhead guides | wowhead.com/forever/guides/classes | Per-class guides | yes | `link` |
 | MythicSim | mythicsim.com/wow-forever | Forever DPS/gear sim (wowsims fork) | yes (beta) | `link?` |
+| WoW-Professions | wow-professions.com/forever | Profession leveling 1-300 (cheapest path, trainer locations) for 14 professions including Lockpicking; Camping and Merchant's Favor guides; leather and cloth farming spots | yes | **research only**; `link?`. Checked 2026-12-15: robots.txt allows ordinary crawlers (blocks some SEO bots); no terms page, footer "© 2026 WoW-Professions", no licence or API; ads with a paid ad-free option. Not a data source without written permission: never copy its routes, rows or text. A maintainer may compare one of our planner routes with it by hand and then fix ours from our own data |
 | Maxroll | maxroll.gg/wow | Retail guides | no (yet) | `link?` |
 | Raidbots / SimulationCraft / Bloodmallet | raidbots.com, simulationcraft.org, bloodmallet.com | Combat sims | **`forever` branch exists** on [simulationcraft/simc](https://github.com/simulationcraft/simc), updated 2026-09-27, still a port (profiles deleted, class modules resetting). Default branch is retail `midnight`. GPL-3.0. Addon is Unlicense. | Run as a separate binary once it sims. Do not vendor into this tree. See `docs/references.md`. |
 | Archon.gg | archon.gg/wow | WCL-driven tier lists | unknown | `link?` |

@@ -96,6 +96,11 @@ speed item list, shared with the maintainer on 2026-11-16 with no author or lice
 of what to look for in the game files; no row, word or value was copied. The terrain table (`client-terrain.json`)
 comes from the game files alone, and where it and the biome list disagree, the site shows the files.
 
+[WoW-Professions](https://www.wow-professions.com/forever), added to the catalogue 2026-12-15 after a team tip. No
+licence or terms page; footer "© 2026 WoW-Professions". Read only as a checklist of guide topics (Lockpicking,
+Camping, Merchant's Favor, farming spots) and to compare a planner route by hand. Nothing from it is stored,
+imported or linked from the product.
+
 Open-source projects read as references, none of their code in this repository:
 
 | Project | Licence | What we took |
