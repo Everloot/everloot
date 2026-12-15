@@ -250,10 +250,9 @@ kind.
   "Explore Riverglades: an achievement, 0 points, 12 criteria; the criteria text is on its page".
   They give no facts about the zones.
 - **Lore claims: 22 pieces per files-only run and 79 per bilingual run.** These are 2023 archive
-  sentences that mention Mount Hyjal as a place or event, for example "Felwood … west of Mount
-  Hyjal and Winterspring" and "the Battle of Mount Hyjal". They are archive lore, which cannot
-  establish current Forever gameplay. They come from questions about other subjects: Felwood,
-  Winterspring, a boss and some mounts.
+  sentences that mention one held-back zone by name. They are archive lore, which cannot establish
+  current Forever gameplay, and they come from questions about other subjects. The sentences are
+  not quoted here until the decision below is made.
 - **Curated claims:** 0.
 
 `docs/DATA_POLICY.md` has no rule on achievement titles, or archive mentions, that name a held-back
@@ -276,8 +275,10 @@ for #1996, so AC-5 is not claimed as fully met.
 
 ## Reproducing this report
 
-Everything runs offline: no model, no network and no environment file. Paths below are relative to
-a checkout, or placeholders in capitals.
+Everything runs offline: no model, no network and no environment file. Run the setup from one
+empty working folder; it records that folder as `ROOT`, and every later step uses absolute paths
+from it, in its own subshell, so the blocks can run in any order from any directory. Placeholders
+are in capitals.
 
 ### Inputs
 
@@ -299,19 +300,21 @@ are rebuilt from the commits, so their hashes can be checked by anyone with the 
 ### Setup: two checkouts and the 11-10 game files
 
 ```sh
-git fetch origin
-git worktree add OLD 2c88dcae6          # the 11-10 code (#1101 merge)
-git worktree add NEW b6e9e787e          # today's main
-for d in OLD NEW; do
+ROOT=$PWD                               # the working folder; everything below lives in it
+git -C PATH/TO/EVERLOOT fetch origin
+git -C PATH/TO/EVERLOOT worktree add $ROOT/OLD 2c88dcae6   # the 11-10 code (#1101 merge)
+git -C PATH/TO/EVERLOOT worktree add $ROOT/NEW b6e9e787e   # today's main
+for d in $ROOT/OLD $ROOT/NEW; do
   (cd $d/packages/protocol && npm ci && npm run build)
   (cd $d/kb && npm ci)
   (cd $d/web && npm ci --ignore-scripts)   # kb imports web code
 done
-mkdir GD1110 && git -C NEW archive 2c88dcae6 web/src/data/game-data | tar -x -C GD1110
-GD1110=$PWD/GD1110/web/src/data/game-data
-git -C NEW rev-parse 2c88dcae6:web/src/data/game-data    # expect 225aef2e…
-R1024=PATH/TO/2026-10-24-everloot-public.sqlite
-R1101=PATH/TO/2026-11-01-everloot-public.sqlite
+mkdir $ROOT/GD1110 && git -C $ROOT/NEW archive 2c88dcae6 web/src/data/game-data | tar -x -C $ROOT/GD1110
+GD1110=$ROOT/GD1110/web/src/data/game-data
+git -C $ROOT/NEW rev-parse 2c88dcae6:web/src/data/game-data    # expect 225aef2e…
+R1024=$(realpath PATH/TO/2026-10-24-everloot-public.sqlite)   # absolute, so it holds after any cd
+R1101=$(realpath PATH/TO/2026-11-01-everloot-public.sqlite)
+export ROOT GD1110 R1024 R1101
 sha256sum $R1024 $R1101                                  # expect 1da67976… and 6bcd2797…
 ```
 
@@ -322,7 +325,7 @@ sha256sum $R1024 $R1101                                  # expect 1da67976… an
 
 ```sh
 unset EVERLOOT_PUBLIC_CORPUS_URL EVERLOOT_UPLOADS
-for d in OLD NEW; do test ! -e $d/kb/.env || { echo "remove $d/kb/.env first"; exit 1; }; done
+for d in $ROOT/OLD $ROOT/NEW; do test ! -e $d/kb/.env || { echo "remove $d/kb/.env first"; exit 1; }; done
 env | grep -E '^EVERLOOT_(PUBLIC_CORPUS_URL|UPLOADS)=' && exit 1
 ```
 
@@ -331,22 +334,22 @@ Every eval JSON must then show `"corpusConnected": false` and `"dataAsOf": null`
 ### Banks and control (11-10 code)
 
 ```sh
-cd OLD/kb
+( cd $ROOT/OLD/kb || exit 1
 npm run kb -- question-bank --files-only --out files-only.jsonl
 npm run kb -- question-bank --db $R1024 --spanish --out bilingual.jsonl
 sha256sum files-only.jsonl bilingual.jsonl               # expect 2bc73249… and f565ae69…
 npm run kb -- question-eval files-only.jsonl --db $R1024 --limit 8 --out ctl-files.md --json ctl-files.json
 npm run kb -- question-eval bilingual.jsonl  --db $R1024 --limit 8 --out ctl-bi.md   --json ctl-bi.json
+)
 ```
 
 The control uses the game files committed at 2c88dcae6, the default `--game-data`.
 
 ### Runs A, B and C (today's code)
 
-Copy `files-only.jsonl` and `bilingual.jsonl` from `OLD/kb` to `NEW/kb` first.
-
 ```sh
-cd NEW/kb
+( cd $ROOT/NEW/kb || exit 1
+cp $ROOT/OLD/kb/files-only.jsonl $ROOT/OLD/kb/bilingual.jsonl .   # the frozen banks from the step above
 # Run A: 11-10 release, 11-10 game files
 npm run kb -- question-eval files-only.jsonl --db $R1024 --game-data $GD1110 --limit 8 --out A-files.md --json A-files.json
 npm run kb -- question-eval bilingual.jsonl  --db $R1024 --game-data $GD1110 --limit 8 --out A-bi.md   --json A-bi.json
@@ -366,6 +369,7 @@ npm run kb -- question-eval today-bilingual.jsonl  --db $R1101 --limit 8 --out C
 # it is byte-identical to files-only.jsonl.
 npm run kb -- question-bank --files-only --game-data $GD1110 --out before-files-only.jsonl
 npm run kb -- question-diff before-files-only.jsonl today-files-only.jsonl --out question-diff.md
+)
 ```
 
 For the rerun check, run the six evals again into new files and compare them: everything but
@@ -378,7 +382,7 @@ that run's `--json` output. `questions.tables[].rowsSha256` hashes the committed
 A regenerated run matches when this prints the committed `resultsSha256`:
 
 ```sh
-node -e 'const r=require("./A-files.json").results;console.log(require("crypto").createHash("sha256").update(JSON.stringify(r)).digest("hex"))'
+node -e 'const r=require(process.argv[1]).results;console.log(require("crypto").createHash("sha256").update(JSON.stringify(r)).digest("hex"))' $ROOT/NEW/kb/A-files.json
 ```
 
 ## Tests
