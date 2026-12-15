@@ -29,8 +29,7 @@ start_proxy() {
 # no prerendered pages: every benchmark request is a cold render (score.mjs rejects any cache hit).
 fresh_state() {
   local p=$1
-  [ ! -e "$p" ] || { echo "persist folder $p already exists" >&2; exit 1; }
-  mkdir -p "$p"
+  mkdir "$p" 2>/dev/null || { echo "persist folder $p already exists or cannot be created" >&2; exit 1; }  # atomic: fails if present
   for f in "$LOCAL"/d1/*.sql; do
     npx wrangler d1 execute KNOWLEDGE_D1 --local --persist-to "$p" --file "$f" -y > /dev/null
   done

@@ -28,11 +28,16 @@ require_internal_net() {
 
 # Mounts. Fixed inputs are read only for the app under test: LOCAL/env (bench.env, image), LOCAL/d1
 # (pinned release SQL) and LOCAL/golden (baseline pages). Each step gets one new writable folder,
-# LOCAL/runs/<stamp>-<sha>-<step>, mounted at /out; nothing else in LOCAL is writable. The disposable copy
+# LOCAL/runs/<stamp>-<sha>-<step>.<random>, created atomically by mktemp so two runs started in the same
+# second never share it, mounted at /out; nothing else in LOCAL is writable. The disposable copy
 # LOCAL/build/<sha> stays writable (it is this commit's own output). The build output embeds absolute paths
 # (e.g. the @vercel/og wasm and font imports in handler.mjs), so the copy is mounted at its own host path.
 RUNS=()
-new_run() { RUN=$LOCAL/runs/$(date -u +%Y%m%dT%H%M%SZ)-$SHA-$1; mkdir -p "$RUN"; RUNS+=("$RUN"); }
+new_run() {
+  mkdir -p "$LOCAL/runs"
+  RUN=$(mktemp -d "$LOCAL/runs/$(date -u +%Y%m%dT%H%M%SZ)-$SHA-$1.XXXXXX") || { echo "cannot create a run folder" >&2; exit 1; }
+  chmod 755 "$RUN"; RUNS+=("$RUN")
+}
 container() { # $@ = run.sh arguments; EXTRA = extra docker args (golden capture only)
   mkdir -p "$LOCAL/golden"
   docker run --rm --network bench-net --user "$(id -u):$(id -g)" \

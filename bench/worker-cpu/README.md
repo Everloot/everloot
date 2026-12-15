@@ -65,7 +65,7 @@ non-200 page.
 | `d1/*.sql` | The sample knowledge release as D1 SQL. |
 | `golden/<sha>/`, `golden/BASELINE` | Golden sets per commit; `BASELINE` names the one passes are checked against. |
 | `build/<sha>/` | Disposable copy and build of one commit. |
-| `runs/<stamp>-<sha>-<step>/` | Logs, persist folders and `pass.json` files. |
+| `runs/<stamp>-<sha>-<step>.<random>/` | Logs, persist folders and `pass.json` files. |
 
 `bench.env` holds exactly these keys. Values are local; none reaches a real service:
 
@@ -136,7 +136,7 @@ REF=<sha> ./bench.sh preview                   # `opennextjs-cloudflare preview`
 ## How each pass is isolated
 
 - **Mounts.** The app under test sees `LOCAL/env`, `LOCAL/d1` and `LOCAL/golden` read only. Each
-  step gets one new writable folder, `LOCAL/runs/<stamp>-<sha>-<step>`, and nothing else in `LOCAL`
+  step gets one new writable folder, `LOCAL/runs/<stamp>-<sha>-<step>.<random>` (made atomically, so runs started together never share it), and nothing else in `LOCAL`
   is writable. `golden capture` is the only step that writes golden pages: it is run by hand, and
   only its destination `LOCAL/golden/<sha>` is writable. `bench.sh` sets `golden/BASELINE` on the
   host after a successful first capture. `npm ci` gets no `LOCAL` mount at all. The disposable copy
