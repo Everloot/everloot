@@ -65,6 +65,30 @@ Run A finds 0 real-answer flips.
 The `results` arrays, totals and per-template rows are identical; only the `ranAt` timestamp
 differs. The JSON baseline records the sha256 of each `results` array.
 
+### Per-question rows
+
+The JSON baseline holds one row per question for every run, under `questions.tables`. The tables
+are the frozen files-only and frozen bilingual banks (control, A and B), and today's two banks (C).
+A row is the question id followed by one cell per run:
+
+- resolution
+- evidence kinds
+- evidence count
+- real answer (0/1)
+- page (0/1)
+- the number of missing key facts
+
+The rows hold no question text, no evidence text and no fact strings. They were screened against
+the same lists as the data-policy check:
+
+- **Achievement text.** Missing-fact strings are left out, because some are zone names that are
+  also the text of an exploration criterion.
+- **Held-back zones.** The only ids that name a held-back zone are the what-is, how-get and
+  criteria questions for the three achievement titles already shown below (`explore-riverglades`,
+  `explore-mount-hyjal`, `explore-shen-dralas`), plus their Spanish copies.
+
+To see which questions changed between two runs, compare their cells for the same id.
+
 ### Run A against the control: other differences
 
 Real answers are unchanged. Every other difference comes from one of these merged changes:
@@ -177,26 +201,66 @@ The protocol was 2.1.0 on 11-10. It is 2.7.0 now.
 
 ## Data-policy check (AC-5)
 
-A read-only audit ran each question again through the same `answerSources` call the eval uses, at
-limit 8, and checked every evidence piece in all six runs:
+Two read-only audits re-ran every question through the same `answerSources` call the eval uses, at
+limit 8, and checked every evidence piece in all six runs. Pieces checked: 8,728 (A files-only),
+22,497 (A bilingual), 8,728 (B files-only), 22,505 (B bilingual), 8,738 (C files-only) and 22,518
+(C bilingual). Each claim is one of three kinds: files, lore or curated.
 
-- **Source.** Every piece cites everloot.app, or the 2023 archive as lore under CC-BY-SA-4.0. Only
-  the curated pieces cite news.blizzard.com. No live warcraft.wiki.gg evidence, wowdb.com or Fandom
-  piece appears. Both release manifests list only the 2023 archive and the curated record, and that
-  archive predates the ai-train signal. **0 pieces come from an ai-train=no source.**
-- **Achievement text.** The audit matched the 152 description and criteria texts of 6 words or more
-  against the piece text. **0 hits.**
-- **Limit.** **0 results have more than 8 pieces.**
-- **Held-back zones.** The audit matched the names of the 7 held-back zones, and of the flight
-  points in them, against the files' claims. **9 pieces per files-only run, and 18 per bilingual
-  run, match.** All of them are achievement titles from the what-is and how-get achievement
-  questions, for example "Explore Riverglades: an achievement, 0 points, 12 criteria; the criteria
-  text is on its page". The other two are "Explore Mount Hyjal" and "Explore Shen'dralas". These
-  pieces give no facts about the zones. `docs/DATA_POLICY.md` has no rule on achievement titles that
-  name a held-back zone.
+**Source (all kinds).**
+- Every piece cites everloot.app, or the 2023 Warcraft Wiki archive as lore under CC-BY-SA-4.0.
+- Only the curated pieces cite news.blizzard.com.
+- No live warcraft.wiki.gg evidence, wowdb.com or Fandom piece appears.
+- Both release manifests list only the 2023 archive and the curated record, and that archive
+  predates the ai-train signal.
+- **0 pieces come from an ai-train=no source.**
 
-  **This is open for a decision, not fixed here:** fixes are out of scope for #1996, so AC-5 is not
-  claimed as fully met.
+**Limit.** **0 results have more than 8 pieces.**
+
+**Achievement descriptions and criteria: what is checked, and how far the claim goes.**
+- **Files claims, by provenance.** Every files claim must equal one of the fact claims
+  `kb/src/files-evidence.ts` builds from names, ids and counts, or the level-list sentence. Those
+  builders never read the description or criteria fields; achievement claims say only "the
+  criteria text is on its page". **0 files claims in any run fall outside these templates.** So
+  no files claim carries description or criteria text, at any length.
+- **Long text, all kinds.** In the first audit, the 152 description and criteria texts of 6 or more
+  words had **0 hits** in claims of any kind.
+- **Short text.** The second audit matched every non-title description and criteria text, at any
+  length, against claims of every kind, as whole words. That is 1,579 texts in the 11-10 files and
+  1,577 now; 1,427 and 1,425 of them are under 6 words. Hits were split in two:
+  - texts that are themselves a known game name (zone, continent, instance, boss, flight point,
+    mount or achievement title);
+  - all other text.
+
+  There are hits, as expected: short criteria are mostly place and creature names, such as
+  "Westfall", "Undead" or "Blackrock Mountain", and the same words appear in names and in the
+  archive.
+  - In files claims these hits are names inside template sentences, as the provenance check shows.
+  - In lore claims they are the 2023 archive's own wording, which mentions the same places. That
+    is not text taken from the game files.
+
+  **What the zero claim covers:** no piece copies achievement description or criteria text out of
+  the game files. It does not say that a short criterion word, such as a zone name, never appears
+  in evidence. It does.
+
+**Held-back zones (all kinds, claims and URLs).** The second audit matched the 7 held-back zone
+names, and the flight points in them, as whole words or URL slugs, against claims and URLs of every
+kind.
+- **Files claims: 9 pieces per files-only run and 18 per bilingual run.** All are the achievement
+  titles "Explore Riverglades", "Explore Mount Hyjal" and "Explore Shen'dralas", for example
+  "Explore Riverglades: an achievement, 0 points, 12 criteria; the criteria text is on its page".
+  They give no facts about the zones.
+- **Lore claims: 22 pieces per files-only run and 79 per bilingual run.** These are 2023 archive
+  sentences that mention Mount Hyjal as a place or event, for example "Felwood … west of Mount
+  Hyjal and Winterspring" and "the Battle of Mount Hyjal". They are archive lore, which cannot
+  establish current Forever gameplay. They come from questions about other subjects: Felwood,
+  Winterspring, a boss and some mounts.
+- **Curated claims:** 0.
+
+`docs/DATA_POLICY.md` has no rule on achievement titles, or archive mentions, that name a held-back
+zone.
+
+**Open for a decision, not fixed here:** this is left for Carlos to decide. Fixes are out of scope
+for #1996, so AC-5 is not claimed as fully met.
 
 ## Bank-refresh verdict
 
@@ -210,39 +274,112 @@ limit 8, and checked every evidence piece in all six runs:
 - The 8 removed talent questions explain all of Run B's 10 lost real answers. Future reports should
   show both banks until a later refresh changes them materially.
 
-## Commands
+## Reproducing this report
 
-Run from `kb/` after `npm ci` in `packages/protocol` (with its build), `kb` and `web`. The 11-10
-code is commit 2c88dcae6. The 11-10 game files are `web/src/data/game-data` from that commit,
-taken with `git archive 2c88dcae6 web/src/data/game-data`. `$GD1110` below is where they were
-extracted. Neither `EVERLOOT_PUBLIC_CORPUS_URL` nor `EVERLOOT_UPLOADS` is set.
+Everything runs offline: no model, no network and no environment file. Paths below are relative to
+a checkout, or placeholders in capitals.
+
+### Inputs
+
+| Input | Where it comes from | sha256 or git id |
+|---|---|---|
+| 2026-10-24 release (`2026-10-24-everloot-public.sqlite`) | the project's approved release store, the same one `web/scripts/fetch-release.mjs` reads; the sha256 matches its `.manifest.json` | `1da67976a3a28f39db8bded69d6eb210d97cc56cc2ba1242dcb75283a061b6c7` |
+| 2026-11-01 release (`2026-11-01-everloot-public.sqlite`) | same store; the sha256 matches its `.manifest.json` | `6bcd27976d32ce83ccd392e3753d41e2951fcd1004c6a67b3014777eb3861a38` |
+| 11-10 game files (build 1.60.1.70862) | `web/src/data/game-data` at commit 2c88dcae6 | git tree `225aef2e063cf0eec96615a740e53b38e57d8e60` |
+| Current game files (build 1.60.1.71346) | `web/src/data/game-data` at commit b6e9e787e | git tree `46d6208b61207f19b93027267f28c58378cf047a` |
+| Frozen files-only bank (2,786) | built below at 2c88dcae6 | `2bc732497ccd1a67201e5481accfcc5bc321bc4319e7e74d2d380f15f1a9e09c` |
+| Frozen bilingual bank (7,448) | built below at 2c88dcae6 | `f565ae69696d5059f7ad289f77268171905584031417e8396ac5eaa4a9ced9e9` |
+| Today's files-only bank (2,792) | built below at b6e9e787e | `25c4cda2fb61ee52233fccd25e0a5c8eba0a2a82cdb9e5ce531f0a2a58f73ec7` |
+| Today's bilingual bank (7,460) | built below at b6e9e787e | `eed26d5f5efc0f3307b408345c56e98acd7e7a30e49b4a13abf02b021dbb925e` |
+
+The releases are not in git (`kb/data/` is ignored). A reader without access to the release store
+cannot run the evals, but can still check a release they receive against the hashes above. The banks
+are rebuilt from the commits, so their hashes can be checked by anyone with the 2026-10-24 release.
+
+### Setup: two checkouts and the 11-10 game files
 
 ```sh
-# Frozen banks, built at commit 2c88dcae6
+git fetch origin
+git worktree add OLD 2c88dcae6          # the 11-10 code (#1101 merge)
+git worktree add NEW b6e9e787e          # today's main
+for d in OLD NEW; do
+  (cd $d/packages/protocol && npm ci && npm run build)
+  (cd $d/kb && npm ci)
+  (cd $d/web && npm ci --ignore-scripts)   # kb imports web code
+done
+mkdir GD1110 && git -C NEW archive 2c88dcae6 web/src/data/game-data | tar -x -C GD1110
+GD1110=$PWD/GD1110/web/src/data/game-data
+git -C NEW rev-parse 2c88dcae6:web/src/data/game-data    # expect 225aef2e…
+R1024=PATH/TO/2026-10-24-everloot-public.sqlite
+R1101=PATH/TO/2026-11-01-everloot-public.sqlite
+sha256sum $R1024 $R1101                                  # expect 1da67976… and 6bcd2797…
+```
+
+### Preflight: no environment file, no corpus
+
+`kb` loads `kb/.env` when the file exists, and it joins observations only when
+`EVERLOOT_PUBLIC_CORPUS_URL` or `EVERLOOT_UPLOADS` is set. Run this in each shell before the evals.
+
+```sh
+unset EVERLOOT_PUBLIC_CORPUS_URL EVERLOOT_UPLOADS
+for d in OLD NEW; do test ! -e $d/kb/.env || { echo "remove $d/kb/.env first"; exit 1; }; done
+env | grep -E '^EVERLOOT_(PUBLIC_CORPUS_URL|UPLOADS)=' && exit 1
+```
+
+Every eval JSON must then show `"corpusConnected": false` and `"dataAsOf": null`.
+
+### Banks and control (11-10 code)
+
+```sh
+cd OLD/kb
 npm run kb -- question-bank --files-only --out files-only.jsonl
-npm run kb -- question-bank --db data/release/2026-10-24-everloot-public.sqlite --spanish --out bilingual.jsonl
+npm run kb -- question-bank --db $R1024 --spanish --out bilingual.jsonl
+sha256sum files-only.jsonl bilingual.jsonl               # expect 2bc73249… and f565ae69…
+npm run kb -- question-eval files-only.jsonl --db $R1024 --limit 8 --out ctl-files.md --json ctl-files.json
+npm run kb -- question-eval bilingual.jsonl  --db $R1024 --limit 8 --out ctl-bi.md   --json ctl-bi.json
+```
 
-# Control: the same two evals at commit 2c88dcae6 (2026-10-24 release, the files at that commit)
+The control uses the game files committed at 2c88dcae6, the default `--game-data`.
 
-# Run A: today's code, 11-10 release, 11-10 game files
-npm run kb -- question-eval files-only.jsonl --db data/release/2026-10-24-everloot-public.sqlite --game-data $GD1110 --limit 8 --out A-files.md --json A-files.json
-npm run kb -- question-eval bilingual.jsonl  --db data/release/2026-10-24-everloot-public.sqlite --game-data $GD1110 --limit 8 --out A-bi.md --json A-bi.json
+### Runs A, B and C (today's code)
 
-# Run B: today's code, today's release, committed game files
-npm run kb -- question-eval files-only.jsonl --db data/release/2026-11-01-everloot-public.sqlite --limit 8 --out B-files.md --json B-files.json
-npm run kb -- question-eval bilingual.jsonl  --db data/release/2026-11-01-everloot-public.sqlite --limit 8 --out B-bi.md --json B-bi.json
+Copy `files-only.jsonl` and `bilingual.jsonl` from `OLD/kb` to `NEW/kb` first.
+
+```sh
+cd NEW/kb
+# Run A: 11-10 release, 11-10 game files
+npm run kb -- question-eval files-only.jsonl --db $R1024 --game-data $GD1110 --limit 8 --out A-files.md --json A-files.json
+npm run kb -- question-eval bilingual.jsonl  --db $R1024 --game-data $GD1110 --limit 8 --out A-bi.md   --json A-bi.json
+
+# Run B: today's release, committed game files (the default --game-data)
+npm run kb -- question-eval files-only.jsonl --db $R1101 --limit 8 --out B-files.md --json B-files.json
+npm run kb -- question-eval bilingual.jsonl  --db $R1101 --limit 8 --out B-bi.md   --json B-bi.json
 
 # Run C: banks generated today, same options
 npm run kb -- question-bank --files-only --out today-files-only.jsonl
-npm run kb -- question-bank --db data/release/2026-11-01-everloot-public.sqlite --spanish --out today-bilingual.jsonl
-npm run kb -- question-eval today-files-only.jsonl --db data/release/2026-11-01-everloot-public.sqlite --limit 8 --out C-files.md --json C-files.json
-npm run kb -- question-eval today-bilingual.jsonl  --db data/release/2026-11-01-everloot-public.sqlite --limit 8 --out C-bi.md --json C-bi.json
+npm run kb -- question-bank --db $R1101 --spanish --out today-bilingual.jsonl
+sha256sum today-files-only.jsonl today-bilingual.jsonl   # expect 25c4cda2… and eed26d5f…
+npm run kb -- question-eval today-files-only.jsonl --db $R1101 --limit 8 --out C-files.md --json C-files.json
+npm run kb -- question-eval today-bilingual.jsonl  --db $R1101 --limit 8 --out C-bi.md   --json C-bi.json
 
-# Question diff between builds
-npm run kb -- question-diff files-only.jsonl today-files-only.jsonl --out question-diff.md
+# Question diff between builds. The before bank is built from the 11-10 files with today's code;
+# it is byte-identical to files-only.jsonl.
+npm run kb -- question-bank --files-only --game-data $GD1110 --out before-files-only.jsonl
+npm run kb -- question-diff before-files-only.jsonl today-files-only.jsonl --out question-diff.md
 ```
 
-Bank sha256 values are in the JSON baseline.
+For the rerun check, run the six evals again into new files and compare them: everything but
+`ranAt` must match.
+
+### Checking a regenerated run against the committed rows
+
+For each run, the JSON baseline holds `resultsSha256`, the sha256 of `JSON.stringify(results)` from
+that run's `--json` output. `questions.tables[].rowsSha256` hashes the committed per-question rows.
+A regenerated run matches when this prints the committed `resultsSha256`:
+
+```sh
+node -e 'const r=require("./A-files.json").results;console.log(require("crypto").createHash("sha256").update(JSON.stringify(r)).digest("hex"))'
+```
 
 ## Tests
 
