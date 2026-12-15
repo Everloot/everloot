@@ -48,6 +48,11 @@ export function rateLimited(results) {
   return { urls: limited.map((r) => r.url), waitMs: waits.length ? Math.max(...waits) * 1000 : 60_000 };
 }
 
+/** What a page answered, for a line of output: its status, else the error name with its message when it has one. */
+function answer(r) {
+  return r.status || (r.message ? `${r.error}: ${r.message}` : r.error);
+}
+
 /**
  * The lines to print and whether the run passed: every page asked must answer 200. Pages left for another deploy
  * by the page or time limit are named apart and do not fail the run.
@@ -62,7 +67,7 @@ export function summarize(results, skipped = []) {
     lines: [
       `${of} pages, ${results.length - bad.length} answered 200, p95 ${Math.round(p95)} ms`,
       ...(skipped.length ? [`  ${skipped.length} not checked (warm limit)`] : []),
-      ...bad.map((r) => `  ${r.status || r.error} ${r.url}`),
+      ...bad.map((r) => `  ${answer(r)} ${r.url}`),
     ],
   };
 }
@@ -159,7 +164,7 @@ export async function warmDeploy({
   if (!served) throw new Error(`${origin} does not serve ${sha} within ${Math.round(maxMs / 1000)} s`);
 
   const sitemap = await ask(`${origin}/sitemap.xml`);
-  if (sitemap.status !== 200) throw new Error(`the sitemap answered ${sitemap.status || sitemap.error}`);
+  if (sitemap.status !== 200) throw new Error(`the sitemap answered ${answer(sitemap)}`);
   const urls = sitemapUrls(sitemap.body);
   if (remaining() <= 0) return { ...summarize([], urls), results: [], skipped: urls, pagesAsked: 0 };
 
