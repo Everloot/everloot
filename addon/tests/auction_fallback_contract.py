@@ -362,6 +362,77 @@ assert(e.outcome=='sample after throttle' and e.sincePrevious==1,'second request
 assert(printed[#printed]:find('Last full scan on this realm: 3 min ago.',1,true),'the late full scan 3 minutes earlier: '..printed[#printed])
 """)
 
+# A late list replaces the sample only once its full scan is saved. Until then the sample, and any earlier sample
+# its first row pushed out, stay in the file.
+SAMPLED = """
+Everloot:StartScan(); tick(91)
+fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED'); tick(1)
+fire('ITEM_SEARCH_RESULTS_UPDATED',key)
+"""
+SAMPLE_KEPT = """
+assert(not Everloot:Scanning(),'the scan ended')
+local rows=EverlootDB.records.auction_scan
+assert(#rows==2 and rows[1].capturedAt=='2026-10-31T00:00:00Z','the two sample rows are kept: '..#rows)
+local e=EverlootDB.scanLog.entries[#EverlootDB.scanLog.entries]
+assert(e.outcome=='sample after timeout' and e.rows==2 and e.waited==90,'logged as the sample it is: '..e.outcome)
+assert(Everloot.auctionSamplePending and Everloot.lastAuctionScanRefresh:find('New prices for 1 item;',1,true))
+"""
+cases = {
+    "rows with no buyout": "C_AuctionHouse.GetReplicateItemInfo=function() return nil end",
+    "snapshot store full": "EverlootDB.records.auction_snapshot={{},{}}; Everloot.MAX_ROWS_PER_KIND=2",
+    "second part rejected": "EverlootDB.records.auction_snapshot={}; Everloot.SCAN_PART_ITEMS=1; Everloot.MAX_ROWS_PER_KIND=1",
+}
+for name, setup in cases.items():
+    lua = runtime("function() call('replicate') end")
+    lua.execute(LATE_HOUSE + SAMPLED + "assert(#EverlootDB.records.auction_scan==2)\n" + setup + """
+local before=#(EverlootDB.records.auction_snapshot or {})
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(#(EverlootDB.records.auction_snapshot or {})==before,'no new or half snapshot is left')
+assert(not (EverlootDB.lastScans or {}).Forever,'no full scan is recorded')
+""" + SAMPLE_KEPT)
+    print('late list kept the sample:', name)
+
+# The house closes while the late list waits for item data: the sample is still the result.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE + SAMPLED + """
+C_AuctionHouse.GetReplicateItemInfo=function() return nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,false end
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(0.5)
+assert(Everloot:Scanning(),'the late list waits for item data')
+fire('AUCTION_HOUSE_CLOSED')
+""" + SAMPLE_KEPT)
+
+# A good late full scan drops only this scan's sample rows: an earlier sample its first row pushed out comes back.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE + """
+EverlootDB.records.auction_scan={
+ {realm='Forever',capturedAt='2026-10-30T00:00:00Z',itemId=1,eventId='previous-a'},
+ {realm='Forever',capturedAt='2026-10-30T01:00:00Z',itemId=1,eventId='previous-b'},
+ {realm='Other',capturedAt='2026-10-29T00:00:00Z',itemId=1,eventId='other-realm'}}
+""" + SAMPLED + """
+assert(#EverlootDB.records.auction_scan==4,'the sample pushed out the oldest earlier sample')
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(#EverlootDB.records.auction_snapshot==1 and EverlootDB.scanLog.entries[1].outcome=='late full')
+local ids={}
+for _,r in ipairs(EverlootDB.records.auction_scan) do ids[r.eventId]=true end
+assert(#EverlootDB.records.auction_scan==3 and ids['previous-a'] and ids['previous-b'] and ids['other-realm'],
+ 'every earlier sample is kept, only this scan\\'s rows left')
+""")
+
+# A damaged log time is skipped in /everloot status, with a clock that rejects it as the real one may.
+lua = runtime()
+lua.execute("""
+date=function(fmt,t)
+ if t and (t~=t or t<0 or t>4102444800) then error('time out of range') end
+ return t and '2026-10-31 00:00' or '2026-10-31T00:00:00Z'
+end
+EverlootDB.scanLog={entries={{at=1000,outcome='full',waited=1,rows=3},{at=1e100,outcome='full'},{at=-5,outcome='stopped'}}}
+local ok,status=pcall(function() return Everloot:Status() end)
+assert(ok,'status survives a damaged log: '..tostring(status))
+local lines={}
+for line in status:gmatch('[^\\n]+') do if line:find('auction scan',1,true) then lines[#lines+1]=line end end
+assert(#lines==1 and lines[1]:find('3 rows stored',1,true),'only the readable entry is shown: '..#lines)
+""")
+
 # AC-4: the scan log keeps the last 10 outcomes, survives a missing or older saved file, is never an upload record,
 # and /everloot status shows the newest 3.
 for saved in ["", "EverlootDB={installId='old',toggles={auctions=true},records={}}",
