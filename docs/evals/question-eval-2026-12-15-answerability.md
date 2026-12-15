@@ -275,10 +275,11 @@ for #1996, so AC-5 is not claimed as fully met.
 
 ## Reproducing this report
 
-Everything runs offline: no model, no network and no environment file. Run the setup from one
-empty working folder; it records that folder as `ROOT`, and every later step uses absolute paths
-from it, in its own subshell, so the blocks can run in any order from any directory. Placeholders
-are in capitals.
+Everything runs offline: no model, no network and no environment file. Placeholders are in
+capitals. Run the blocks below in this order, in one bash shell: setup, preflight, banks and
+control, then runs A, B and C. The setup records the working folder as `ROOT`. Every later block
+uses quoted absolute paths from it, runs in its own subshell with `set -e`, and stops at the first
+failed command, so it works from any directory and with paths that contain spaces.
 
 ### Inputs
 
@@ -300,22 +301,26 @@ are rebuilt from the commits, so their hashes can be checked by anyone with the 
 ### Setup: two checkouts and the 11-10 game files
 
 ```sh
-ROOT=$PWD                               # the working folder; everything below lives in it
-git -C PATH/TO/EVERLOOT fetch origin
-git -C PATH/TO/EVERLOOT worktree add $ROOT/OLD 2c88dcae6   # the 11-10 code (#1101 merge)
-git -C PATH/TO/EVERLOOT worktree add $ROOT/NEW b6e9e787e   # today's main
-for d in $ROOT/OLD $ROOT/NEW; do
-  (cd $d/packages/protocol && npm ci && npm run build)
-  (cd $d/kb && npm ci)
-  (cd $d/web && npm ci --ignore-scripts)   # kb imports web code
-done
-mkdir $ROOT/GD1110 && git -C $ROOT/NEW archive 2c88dcae6 web/src/data/game-data | tar -x -C $ROOT/GD1110
-GD1110=$ROOT/GD1110/web/src/data/game-data
-git -C $ROOT/NEW rev-parse 2c88dcae6:web/src/data/game-data    # expect 225aef2e…
-R1024=$(realpath PATH/TO/2026-10-24-everloot-public.sqlite)   # absolute, so it holds after any cd
-R1101=$(realpath PATH/TO/2026-11-01-everloot-public.sqlite)
+ROOT="$PWD"                             # the working folder; everything below lives in it
+REPO="PATH/TO/EVERLOOT"
+R1024="$(realpath "PATH/TO/2026-10-24-everloot-public.sqlite")"   # absolute, so it holds after any cd
+R1101="$(realpath "PATH/TO/2026-11-01-everloot-public.sqlite")"
+GD1110="$ROOT/GD1110/web/src/data/game-data"
 export ROOT GD1110 R1024 R1101
-sha256sum $R1024 $R1101                                  # expect 1da67976… and 6bcd2797…
+( set -e
+  git -C "$REPO" fetch origin
+  git -C "$REPO" worktree add "$ROOT/OLD" 2c88dcae6      # the 11-10 code (#1101 merge)
+  git -C "$REPO" worktree add "$ROOT/NEW" b6e9e787e      # today's main
+  for d in "$ROOT/OLD" "$ROOT/NEW"; do
+    (cd "$d/packages/protocol" && npm ci && npm run build)
+    (cd "$d/kb" && npm ci)
+    (cd "$d/web" && npm ci --ignore-scripts)             # kb imports web code
+  done
+  mkdir "$ROOT/GD1110"
+  git -C "$ROOT/NEW" archive 2c88dcae6 web/src/data/game-data | tar -x -C "$ROOT/GD1110"
+  git -C "$ROOT/NEW" rev-parse 2c88dcae6:web/src/data/game-data   # expect 225aef2e…
+  sha256sum "$R1024" "$R1101"                            # expect 1da67976… and 6bcd2797…
+)
 ```
 
 ### Preflight: no environment file, no corpus
@@ -325,7 +330,7 @@ sha256sum $R1024 $R1101                                  # expect 1da67976… an
 
 ```sh
 unset EVERLOOT_PUBLIC_CORPUS_URL EVERLOOT_UPLOADS
-for d in $ROOT/OLD $ROOT/NEW; do test ! -e $d/kb/.env || { echo "remove $d/kb/.env first"; exit 1; }; done
+for d in "$ROOT/OLD" "$ROOT/NEW"; do test ! -e "$d/kb/.env" || { echo "remove $d/kb/.env first"; exit 1; }; done
 env | grep -E '^EVERLOOT_(PUBLIC_CORPUS_URL|UPLOADS)=' && exit 1
 ```
 
@@ -334,12 +339,12 @@ Every eval JSON must then show `"corpusConnected": false` and `"dataAsOf": null`
 ### Banks and control (11-10 code)
 
 ```sh
-( cd $ROOT/OLD/kb || exit 1
+( set -e; cd "$ROOT/OLD/kb"
 npm run kb -- question-bank --files-only --out files-only.jsonl
-npm run kb -- question-bank --db $R1024 --spanish --out bilingual.jsonl
+npm run kb -- question-bank --db "$R1024" --spanish --out bilingual.jsonl
 sha256sum files-only.jsonl bilingual.jsonl               # expect 2bc73249… and f565ae69…
-npm run kb -- question-eval files-only.jsonl --db $R1024 --limit 8 --out ctl-files.md --json ctl-files.json
-npm run kb -- question-eval bilingual.jsonl  --db $R1024 --limit 8 --out ctl-bi.md   --json ctl-bi.json
+npm run kb -- question-eval files-only.jsonl --db "$R1024" --limit 8 --out ctl-files.md --json ctl-files.json
+npm run kb -- question-eval bilingual.jsonl  --db "$R1024" --limit 8 --out ctl-bi.md   --json ctl-bi.json
 )
 ```
 
@@ -348,26 +353,27 @@ The control uses the game files committed at 2c88dcae6, the default `--game-data
 ### Runs A, B and C (today's code)
 
 ```sh
-( cd $ROOT/NEW/kb || exit 1
-cp $ROOT/OLD/kb/files-only.jsonl $ROOT/OLD/kb/bilingual.jsonl .   # the frozen banks from the step above
+( set -e; cd "$ROOT/NEW/kb"
+# The frozen banks from the previous block; the block stops here if they are missing.
+cp "$ROOT/OLD/kb/files-only.jsonl" "$ROOT/OLD/kb/bilingual.jsonl" .
 # Run A: 11-10 release, 11-10 game files
-npm run kb -- question-eval files-only.jsonl --db $R1024 --game-data $GD1110 --limit 8 --out A-files.md --json A-files.json
-npm run kb -- question-eval bilingual.jsonl  --db $R1024 --game-data $GD1110 --limit 8 --out A-bi.md   --json A-bi.json
+npm run kb -- question-eval files-only.jsonl --db "$R1024" --game-data "$GD1110" --limit 8 --out A-files.md --json A-files.json
+npm run kb -- question-eval bilingual.jsonl  --db "$R1024" --game-data "$GD1110" --limit 8 --out A-bi.md   --json A-bi.json
 
 # Run B: today's release, committed game files (the default --game-data)
-npm run kb -- question-eval files-only.jsonl --db $R1101 --limit 8 --out B-files.md --json B-files.json
-npm run kb -- question-eval bilingual.jsonl  --db $R1101 --limit 8 --out B-bi.md   --json B-bi.json
+npm run kb -- question-eval files-only.jsonl --db "$R1101" --limit 8 --out B-files.md --json B-files.json
+npm run kb -- question-eval bilingual.jsonl  --db "$R1101" --limit 8 --out B-bi.md   --json B-bi.json
 
 # Run C: banks generated today, same options
 npm run kb -- question-bank --files-only --out today-files-only.jsonl
-npm run kb -- question-bank --db $R1101 --spanish --out today-bilingual.jsonl
+npm run kb -- question-bank --db "$R1101" --spanish --out today-bilingual.jsonl
 sha256sum today-files-only.jsonl today-bilingual.jsonl   # expect 25c4cda2… and eed26d5f…
-npm run kb -- question-eval today-files-only.jsonl --db $R1101 --limit 8 --out C-files.md --json C-files.json
-npm run kb -- question-eval today-bilingual.jsonl  --db $R1101 --limit 8 --out C-bi.md   --json C-bi.json
+npm run kb -- question-eval today-files-only.jsonl --db "$R1101" --limit 8 --out C-files.md --json C-files.json
+npm run kb -- question-eval today-bilingual.jsonl  --db "$R1101" --limit 8 --out C-bi.md   --json C-bi.json
 
 # Question diff between builds. The before bank is built from the 11-10 files with today's code;
 # it is byte-identical to files-only.jsonl.
-npm run kb -- question-bank --files-only --game-data $GD1110 --out before-files-only.jsonl
+npm run kb -- question-bank --files-only --game-data "$GD1110" --out before-files-only.jsonl
 npm run kb -- question-diff before-files-only.jsonl today-files-only.jsonl --out question-diff.md
 )
 ```
@@ -382,7 +388,7 @@ that run's `--json` output. `questions.tables[].rowsSha256` hashes the committed
 A regenerated run matches when this prints the committed `resultsSha256`:
 
 ```sh
-node -e 'const r=require(process.argv[1]).results;console.log(require("crypto").createHash("sha256").update(JSON.stringify(r)).digest("hex"))' $ROOT/NEW/kb/A-files.json
+node -e 'const r=require(process.argv[1]).results;console.log(require("crypto").createHash("sha256").update(JSON.stringify(r)).digest("hex"))' "$ROOT/NEW/kb/A-files.json"
 ```
 
 ## Tests
