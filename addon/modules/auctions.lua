@@ -15,11 +15,80 @@ E.SAMPLES_KEPT = 2        -- partial price samples kept per realm: the newest ea
 E.SCAN_WAIT_SECONDS = 90  -- full listings can arrive more than 30 seconds after the request
 local RETRY_SECONDS = 2   -- one more read for rows whose item data had not loaded
 local FALLBACK_REQUESTS = 40  -- search requests the sample sends at most
+E.SCAN_LOG_KEPT = 10      -- scan outcomes kept in the local scan log
 local scanClock = GetTime or time
 
 local function say(msg)
   print("Everloot: " .. msg)
   return msg
+end
+
+-- The scan log: EverlootDB.scanLog = { entries = { ... }, lastRequestAt = <time of the last full-list request> }.
+-- Local only, for telling a slow house from a request the server ignores: it is not a record, so no upload reads it.
+-- Each entry: at (scan start), outcome, waited (seconds until the list came or the sample began), sincePrevious
+-- (minutes since the previous full-list request in this install, nil for the first) and rows (rows stored).
+-- A missing, older or damaged log reads as empty.
+local LOG_OUTCOMES = { full = true, ["late full"] = true, ["sample after timeout"] = true,
+  ["sample after throttle"] = true, sample = true, stopped = true }
+
+local function scanLog()
+  local log = EverlootDB and EverlootDB.scanLog
+  if type(log) ~= "table" then log = {} end
+  local entries = {}
+  for _, entry in ipairs(type(log.entries) == "table" and log.entries or {}) do
+    if type(entry) == "table" and LOG_OUTCOMES[entry.outcome] and type(entry.at) == "number" then
+      entries[#entries + 1] = entry
+    end
+  end
+  while #entries > E.SCAN_LOG_KEPT do table.remove(entries, 1) end
+  return { entries = entries, lastRequestAt = type(log.lastRequestAt) == "number" and log.lastRequestAt or nil }
+end
+
+local function logScan(s, outcome, rows)
+  if not EverlootDB or s.logged then return end
+  s.logged = true
+  local log = scanLog()
+  local waited = s.waited or (scanClock() - s.requestedAt)
+  log.entries[#log.entries + 1] = { at = s.startedAt, outcome = outcome, waited = math.max(0, math.floor(waited + 0.5)),
+    sincePrevious = s.sincePrevious, rows = rows or 0 }
+  while #log.entries > E.SCAN_LOG_KEPT do table.remove(log.entries, 1) end
+  EverlootDB.scanLog = log
+end
+
+--- The newest `count` scan log entries, newest first, one line each, for /everloot status.
+function E.ScanLogLines(count)
+  local entries = scanLog().entries
+  local lines = {}
+  for i = #entries, math.max(1, #entries - (count or 3) + 1), -1 do
+    local e = entries[i]
+    local since = type(e.sincePrevious) == "number" and string.format("%d min after the previous full-list request", e.sincePrevious)
+      or "no earlier full-list request"
+    lines[#lines + 1] = string.format("auction scan %s: %s, waited %d s, %s, %d rows stored",
+      date("%Y-%m-%d %H:%M", e.at), e.outcome, tonumber(e.waited) or 0, since, tonumber(e.rows) or 0)
+  end
+  return lines
+end
+
+local function ago(at)
+  local minutes = math.max(0, math.floor((time() - at) / 60))
+  if minutes < 1 then return "just now" end
+  if minutes < 60 then return minutes .. " min ago" end
+  if minutes < 48 * 60 then return math.floor(minutes / 60) .. " h ago" end
+  return math.floor(minutes / 1440) .. " days ago"
+end
+
+--- How long ago this realm's (or, unidentified, this character's house's) last full scan was.
+local function lastFullScanText(s)
+  local at
+  if s.realm then
+    local last = EverlootDB.lastScans and EverlootDB.lastScans[s.realm]
+    at = type(last) == "table" and tonumber(last.at)
+  else
+    local houses = EverlootDB.localAuctionScans and EverlootDB.localAuctionScans[s.character]
+    local saved = type(houses) == "table" and houses[s.house or "unknown"]
+    at = type(saved) == "table" and type(saved.full) == "table" and tonumber(saved.full.at)
+  end
+  return at and ("Last full scan on this realm: " .. ago(at) .. ".") or "No full scan on this realm yet."
 end
 
 local function scanIssue(message, chat)
@@ -154,14 +223,26 @@ end
 local function finishFallback(s)
   if scan ~= s then return end
   scan = nil
+  logScan(s, s.fallbackCause and ("sample after " .. s.fallbackCause) or "sample", s.stored)
+  -- After a timeout or throttle, say how many items the sample refreshed and that every other price kept its age.
+  local refreshed = ""
+  if s.fallbackCause then
+    local items = 0
+    for _ in pairs(s.character and s.byItem or s.refreshed or {}) do items = items + 1 end
+    local note = items > 0 and string.format("New prices for %d %s; all other prices were not refreshed and keep their earlier age.",
+      items, items == 1 and "item" or "items") or "No prices were refreshed."
+    E.lastAuctionScanRefresh = note .. " " .. lastFullScanText(s)
+    refreshed = " " .. E.lastAuctionScanRefresh
+  end
   if s.character and s.stored > 0 then
     saveLocalScan(s, true)
-    return say(string.format("sampled %d search rows. This partial sample stays on this character.", s.stored))
+    if s.fallbackCause then E.lastAuctionScanIssue = "Captured a partial sample. " .. s.fullScanIssue end
+    return say(string.format("sampled %d search rows. This partial sample stays on this character.%s", s.stored, refreshed))
   end
   if s.stored > 0 then E.auctionSamplePending = true end
   local message = s.stored > 0 and "Captured a partial sample. " .. s.fullScanIssue or s.fullScanIssue
-  scanIssue(message, string.format("partial price sample: stored %d search rows; this is not a full market scan. %s",
-    s.stored, s.stored > 0 and "Upload with the Everloot Desktop App or at everloot.app/upload." or "The auction house sent no data with usable buyouts. Try again."))
+  scanIssue(message, string.format("partial price sample: stored %d search rows; this is not a full market scan.%s %s",
+    s.stored, refreshed, s.stored > 0 and "Upload with the Everloot Desktop App or at everloot.app/upload." or "The auction house sent no data with usable buyouts. Try again."))
 end
 
 local function nextFallbackItem(s)
@@ -221,6 +302,7 @@ local function storeFallbackItem(s)
       if E:Store("auction_scan", { installId = EverlootDB.installId, capturedAt = s.at,
         realm = s.realm, itemId = key.itemID, count = count, copper = price, priceBasis = "unit" }) then
         s.stored = s.stored + 1
+        s.refreshed[key.itemID] = true
       end
     end)
   end
@@ -270,9 +352,12 @@ local function fallbackResult(s, event, arg)
   end
 end
 
-local function startFallback(s, fullScanIssue)
-  s.waiting = false -- a late REPLICATE_ITEM_LIST_UPDATE cannot take over this scan
-  s.fullScanIssue = fullScanIssue
+--- `cause` is "timeout" or "throttle" when the full list did not come in time: only then may a late full list still
+--- take over the scan (offerFullList). Any other start of the sample (no API, request rejected, unreadable list) has none.
+local function startFallback(s, fullScanIssue, cause)
+  s.waiting = false
+  s.waited = s.waited or (scanClock() - s.requestedAt)
+  s.fullScanIssue, s.fallbackCause = fullScanIssue, cause
   if not (type(C_AuctionHouse.SendBrowseQuery) == "function" and type(C_AuctionHouse.GetBrowseResults) == "function"
     and type(C_AuctionHouse.HasFullBrowseResults) == "function" and type(C_AuctionHouse.RequestMoreBrowseResults) == "function"
     and type(C_AuctionHouse.SendSearchQuery) == "function" and type(C_AuctionHouse.GetItemKeyInfo) == "function"
@@ -282,14 +367,15 @@ local function startFallback(s, fullScanIssue)
     and type(C_AuctionHouse.GetCommoditySearchResultInfo) == "function" and type(C_AuctionHouse.HasFullCommoditySearchResults) == "function"
     and type(C_AuctionHouse.RequestMoreCommoditySearchResults) == "function") then
     scan = nil
+    logScan(s, "stopped", 0)
     return scanIssue(fullScanIssue, "the auction house sent no data; price search is unavailable. " .. fullScanIssue)
   end
-  s.fallback, s.stored, s.requests, s.keys, s.seen = true, 0, 0, {}, {}
+  s.fallback, s.stored, s.requests, s.keys, s.seen, s.refreshed = true, 0, 0, {}, {}, {}
   s.phase, s.pending, s.pages = "browse", "browse", 0
   local fallbackStartedAt = scanClock()
   local elapsed = 0
   local function poll()
-    if scan ~= s then return end
+    if scan ~= s or not s.fallback then return end -- ended, or a late full list took over
     elapsed = math.max(elapsed + 1, scanClock() - fallbackStartedAt)
     if not E.auctionHouseOpen or not E:IsEnabled("auctions") or elapsed >= 90 or s.stored >= 1000 then
       finishFallback(s); return
@@ -397,12 +483,15 @@ end
 local function finish()
   local s = scan
   scan = nil
+  local outcome = s.lateFull and "late full" or "full"
   local ids = {}
   for id in pairs(s.byItem) do ids[#ids + 1] = id end
   if #ids == 0 then
+    logScan(s, outcome, 0)
     return scanIssue("The scan found no buyouts.", "the scan found no buyouts.")
   end
   if s.character then
+    logScan(s, outcome, #ids)
     saveLocalScan(s)
     if E.RefreshNativeCrafting then pcall(E.RefreshNativeCrafting) end
     return say(string.format("scanned %d items. The game did not identify the realm, so this scan stays on this character.", #ids))
@@ -422,6 +511,7 @@ local function finish()
       part = p, parts = parts, items = items,
     }
     if not E:Store("auction_snapshot", row) then
+      logScan(s, "stopped", p - 1)
       return scanIssue("The scan could not be saved.", "the scan could not be stored. Upload your file with the Everloot Desktop App or at everloot.app/upload, then scan again.")
     end
     -- Use the first part's event ID so two scans started in the same second stay distinct.
@@ -457,6 +547,7 @@ local function finish()
   EverlootDB.lastScans = EverlootDB.lastScans or {}
   EverlootDB.lastScans[s.realm] = { scanId = scanId, at = s.startedAt, by = by }
   E.ownScanCache = nil
+  logScan(s, outcome, #ids)
   if E.RefreshNativeCrafting then pcall(E.RefreshNativeCrafting) end
   return say(string.format("scanned %d items on %s (%d rows skipped, %d not loaded). Upload with the Everloot Desktop App or at everloot.app/upload.",
     #ids, s.realm, s.skipped, s.incomplete))
@@ -467,6 +558,7 @@ local function guarded(fn)
   return function()
     local ok, err = pcall(fn)
     if not ok then
+      if scan then logScan(scan, "stopped", 0) end
       scan = nil
       scanIssue("Scan stopped while reading listings.", "the scan stopped on an unexpected row (" .. tostring(err) .. ").")
     end
@@ -508,6 +600,53 @@ local function stepFrom(s)
   return step
 end
 
+--- A late full list replaces the sample of its own scan: the sample's rows are dropped (a character's are only in
+--- memory; a realm's are the auction_scan rows sharing this scan's capturedAt), so they are not kept as a separate sample.
+local function dropSample(s)
+  s.fallback, s.pending, s.awaiting = false, nil, false
+  s.byItem = {}
+  if not s.character and s.stored > 0 then
+    local rows = EverlootDB.records.auction_scan or {}
+    local kept = {}
+    for _, r in ipairs(rows) do
+      if r.realm ~= s.realm or r.capturedAt ~= s.at then kept[#kept + 1] = r end
+    end
+    EverlootDB.records.auction_scan = kept
+    if #kept < #rows and EverlootDB.paused then EverlootDB.paused.auction_scan = nil end
+  end
+  s.stored, s.refreshed = 0, {}
+end
+
+--- Offer scan `s` the house's full list, if WoW has one ready. One entry point for REPLICATE_ITEM_LIST_UPDATE (and
+--- for any later check of the list while the scan waits or samples). While the scan waits, an unreadable list falls
+--- back to the sample and an empty one ends the scan. While it samples after a timeout or throttle, only a readable,
+--- non-empty list counts: it stops the sample and is read as a full scan ("late full"); otherwise the sample carries on.
+--- Returns true when the list was taken.
+local function offerFullList(s)
+  local ok, total = pcall(C_AuctionHouse.GetNumReplicateItems)
+  total = ok and number(total) or nil
+  if s.fallback then
+    if not (s.fallbackCause and total and total > 0) then return false end
+    dropSample(s)
+    s.lateFull, s.waited = true, scanClock() - s.requestedAt
+  elseif not total then
+    startFallback(s, "WoW returned an unreadable full list.")
+    return false
+  elseif total <= 0 then
+    scan = nil
+    s.waited = scanClock() - s.requestedAt
+    logScan(s, "full", 0)
+    scanIssue("WoW returned an empty full list.")
+    return false
+  else
+    s.waited = scanClock() - s.requestedAt
+  end
+  s.waiting = false
+  s.total = math.floor(total)
+  stepFrom(s)()
+  return true
+end
+
 function E:StartScan()
   if not (C_AuctionHouse and C_Timer and C_Timer.After) then return say("full scans need the auction house API.") end
   if not E:IsEnabled("auctions") then return say("auction scans are off. /everloot auctions on, then /reload.") end
@@ -526,18 +665,23 @@ function E:StartScan()
     byItem = {}, names = {}, retry = {}, skipped = 0, incomplete = 0, next = 1, total = 0, retryNext = 1,
   }
   scan = started
-  E.lastAuctionScanIssue = nil
+  E.lastAuctionScanIssue, E.lastAuctionScanRefresh = nil, nil
   if not C_AuctionHouse.ReplicateItems then
     return startFallback(started, "The full scan API is unavailable.")
   end
+  -- The scan log notes how long after the previous full-list request in this install this one was sent.
+  local log = scanLog()
+  started.sincePrevious = log.lastRequestAt and math.max(0, math.floor((started.startedAt - log.lastRequestAt) / 60)) or nil
+  log.lastRequestAt = started.startedAt
+  EverlootDB.scanLog = log
   if not pcall(C_AuctionHouse.ReplicateItems) then
     return startFallback(started, "WoW rejected the full-scan request.")
   end
-  -- If replication never answers, try the bounded partial sample.
+  -- If replication never answers, try the bounded partial sample. A list that arrives later can still take over.
   C_Timer.After(E.SCAN_WAIT_SECONDS, function()
     if scan == started and started.waiting then
       local issue = started.throttleSeen and "WoW reported Auction House throttling." or "The full list timed out."
-      startFallback(started, issue)
+      startFallback(started, issue, started.throttleSeen and "throttle" or "timeout")
     end
   end)
   return say("scanning the auction house. Keep it open until the scan reports.")
@@ -618,10 +762,14 @@ function E:ScanAction()
   return "Scan prices", self:ScanReady() and true or false
 end
 
+--- End the running scan now: a sample keeps what it stored; a full scan not yet read is logged as stopped.
+local function stopScan()
+  local s = scan
+  if s.fallback then finishFallback(s) else scan = nil; logScan(s, "stopped", 0) end
+end
+
 local function onFullScanEvent(event, arg1)
-  if scan and not E:IsEnabled("auctions") then
-    if scan.fallback then finishFallback(scan) else scan = nil end
-  end
+  if scan and not E:IsEnabled("auctions") then stopScan() end
   if event == "AUCTION_HOUSE_SHOW" then
     E.auctionHouseOpen = true
     E.auctionHouseKind = auctioneerHouse()
@@ -632,11 +780,15 @@ local function onFullScanEvent(event, arg1)
     E.auctionHouseOpen = false
     E.auctionHouseKind = nil
     if scan then
-      if scan.fallback then finishFallback(scan) else scan = nil end
+      stopScan()
       scanIssue("Scan stopped because the Auction House closed.", "scan stopped: the auction house closed.")
     end
   elseif event == "ADDON_LOADED" and arg1 == "Blizzard_AuctionHouseUI" then
     addButton()
+  elseif event == "REPLICATE_ITEM_LIST_UPDATE" and scan and (scan.waiting or (scan.fallback and scan.fallbackCause)) then
+    -- Before the sample's own events: a full list that comes after the switch to the sample still wins.
+    -- After the scan has ended (scan is nil) a late list does nothing.
+    offerFullList(scan)
   elseif scan and scan.fallback then
     local s = scan
     local ok = pcall(fallbackResult, s, event, arg1)
@@ -646,17 +798,6 @@ local function onFullScanEvent(event, arg1)
   elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" and scan and scan.waiting then
     -- WoW gives no request ID, so a dropped message is diagnostic and cannot cancel the full scan.
     scan.throttleSeen = true
-  elseif event == "REPLICATE_ITEM_LIST_UPDATE" and scan and scan.waiting then
-    local ok, total = pcall(C_AuctionHouse.GetNumReplicateItems)
-    total = ok and number(total)
-    if not total then startFallback(scan, "WoW returned an unreadable full list."); return end
-    if total <= 0 then
-      scan = nil
-      return scanIssue("WoW returned an empty full list.")
-    end
-    scan.waiting = false
-    scan.total = math.floor(total)
-    stepFrom(scan)()
   end
 end
 

@@ -442,6 +442,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Addon: when the full Auction House list arrives after a scan has switched to a partial sample, the addon now uses it as a full scan instead of dropping it. A sample after a timeout says how many items got new prices and that all other prices were not refreshed, and `/everloot status` shows the last three scan outcomes from a scan log kept only on your computer.
 - Site: the public evidence tool answers Onyxia access questions from the raid guide so existing Desktop apps get the entry checklist too.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.

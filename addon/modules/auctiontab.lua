@@ -92,10 +92,16 @@ local GOLD = { 0.92, 0.77, 0.42 }
 function T.StatusLines()
   local lines = {}
   local sampleFooter = E.auctionSamplePending and "Sample ready to save. Save scan reloads the UI."
+  -- After a sample that followed a timeout or throttle: how many items it refreshed and that the rest kept their age.
+  local refresh = E.lastAuctionScanRefresh
+  local function footer(rest)
+    if refresh then return rest and (refresh .. " " .. rest) or refresh end
+    return rest
+  end
   local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
   if not own then
     lines[1] = E.lastAuctionScanIssue or "No scan on this realm yet."
-    lines[2] = sampleFooter
+    lines[2] = footer(sampleFooter)
     return lines
   end
   local items = 0
@@ -107,8 +113,8 @@ function T.StatusLines()
     and string.format(" %d %s seen since.", own.seen.since, own.seen.since == 1 and "item" or "items") or ""
   lines[1] = E.lastAuctionScanIssue or string.format("%s: %d items, %s.%s", label, items,
     minutes < 1 and "just now" or minutes < 60 and (minutes .. " min ago") or (math.floor(minutes / 60) .. " h ago"), since)
-  lines[2] = sampleFooter or own.at < sessionStart and (own.names and "Saved for this character." or "Saved in your file.")
-    or "Not saved yet. Save scan reloads the UI."
+  lines[2] = footer(sampleFooter or own.at < sessionStart and (own.names and "Saved for this character." or "Saved in your file.")
+    or "Not saved yet. Save scan reloads the UI.")
   return lines
 end
 
