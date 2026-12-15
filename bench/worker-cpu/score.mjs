@@ -1,6 +1,9 @@
 // One measured pass: per-request CPU of the workerd processes, read from Linux schedstat.
 //
-//   node score.mjs --base http://127.0.0.1:8787 --persist <dir> --out <pass.json>
+//   node score.mjs --base http://127.0.0.1:8787 --golden <golden dir> --persist <dir> --out <pass.json>
+//
+// A pass is invalid (no score, exit 1) if any measured URL answers anything but 200, differs from the
+// golden status, or is served from a cache.
 //
 // Requests are sent one at a time, so the CPU the workerd processes use between "before" and "after"
 // belongs to that request (plus idle background work, which is measured first and subtracted).
@@ -81,9 +84,10 @@ for (const { group, url } of allUrls()) {
   const r = await hit(url);
   const cpuMs = Math.max(0, r.cpuNs - idleNsPerMs * r.windowMs) / 1e6;
   const problems = [];
-  if (r.status >= 500) problems.push(`server error ${r.status}`);
+  // Every URL in the current workload is a real page: a 404 (e.g. a broken seed) or redirect is not a render.
+  if (r.status !== 200) problems.push(`status ${r.status}, must be 200`);
   if (!expected.has(url)) problems.push("not in the golden set");
-  else if (expected.get(url) !== r.status) problems.push(`status ${r.status}, golden ${expected.get(url)}`);
+  else if (r.status === 200 && expected.get(url) !== r.status) problems.push(`status ${r.status}, golden ${expected.get(url)}`);
   if (isCacheHit(r)) problems.push(`cache hit (edge ${r.edge}, next ${r.next})`);
   rows.push({ group, url, status: r.status, bytes: r.bytes, wallMs: +r.wallMs.toFixed(2), cpuMs: +cpuMs.toFixed(3),
     edge: r.edge, next: r.next, problems });

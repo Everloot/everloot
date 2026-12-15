@@ -2,25 +2,25 @@
 # Runs inside the bench container (see bench.sh), on the internal Docker network "bench-net" (no route out).
 #   run.sh build            npm run cf:build in the disposable copy, with the bench env only
 #   run.sh pass <n>         one measured pass on a fresh, empty persist folder
-#   run.sh golden capture   capture golden pages for this commit into /local/golden/<sha>
+#   run.sh golden capture   capture golden pages for this commit into /local/golden/<sha> (the only
+#                           writable golden folder; bench.sh sets BASELINE on the host)
 #   run.sh golden compare   compare this commit against the baseline golden (/local/golden/BASELINE)
 #   run.sh preview          AC-1: `opennextjs-cloudflare preview` starts and serves one page
 #   run.sh probe            AC-1: outside requests to non-production canaries must all fail
 # Layout inside the container: $BENCH_SRC = the disposable copy of one commit ($BENCH_SHA), mounted at its
-# host path; /kit = this folder (read only); /local = bench-only files that are never committed (env,
-# pinned D1 SQL, runs, golden HTML).
+# host path; /kit = this folder (read only); /local/env, /local/d1 and /local/golden = fixed bench-only
+# inputs (read only); /out = this step's own run folder, the only writable bench folder.
 set -euo pipefail
 export WRANGLER_SEND_METRICS=false NEXT_TELEMETRY_DISABLED=1 HOME=/tmp CI=1
 WEB=${BENCH_SRC:?BENCH_SRC not set}/web; SHA=${BENCH_SHA:?BENCH_SHA not set}; KIT=/kit; LOCAL=/local
 ENV_FILE=$LOCAL/env/bench.env
 PORT=8787
 cd "$WEB"
-mkdir -p "$LOCAL/runs"
-stamp() { date -u +%Y%m%dT%H%M%SZ; }
+run=${BENCH_RUN:?BENCH_RUN not set}
 
 start_proxy() {
   if ! (exec 3<>/dev/tcp/127.0.0.1/54321) 2>/dev/null; then
-    UPSTREAM=http://bench-rest:3000 PORT=54321 node "$KIT/proxy.mjs" > "$LOCAL/runs/proxy.log" 2>&1 &
+    UPSTREAM=http://bench-rest:3000 PORT=54321 node "$KIT/proxy.mjs" > "$run/proxy.log" 2>&1 &
     sleep 1
   fi
 }
@@ -61,7 +61,6 @@ stop_dev() {
 
 case "${1:-}" in
   build)
-    run="$LOCAL/runs/$(stamp)-$SHA-build"; mkdir -p "$run"
     set -a; . "$ENV_FILE"; set +a   # bench values only; no R2 or production keys, so fetch-release skips
     start_proxy
     echo "[build] $SHA in $BENCH_SRC; log $run/build.log"
@@ -71,7 +70,6 @@ case "${1:-}" in
   pass)
     n=${2:?pass number}
     g=$(golden_dir)
-    run="$LOCAL/runs/$(stamp)-$SHA-pass$n"; mkdir -p "$run"
     persist="$run/persist"
     fresh_state "$persist"
     start_proxy
@@ -84,7 +82,6 @@ case "${1:-}" in
     ;;
   golden)
     mode=${2:?capture or compare}
-    run="$LOCAL/runs/$(stamp)-$SHA-golden-$mode"; mkdir -p "$run"
     if [ "$mode" = capture ]; then dir="$LOCAL/golden/$SHA"; else dir=$(golden_dir); fi
     fresh_state "$run/persist"
     start_proxy
@@ -93,14 +90,9 @@ case "${1:-}" in
     node "$KIT/golden.mjs" "$mode" --base http://127.0.0.1:$PORT --dir "$dir" --sha "$SHA" | tee "$run/golden.log"
     code=${PIPESTATUS[0]}
     stop_dev
-    # The first successful capture becomes the baseline that every later commit is compared against.
-    if [ "$mode" = capture ] && [ "$code" = 0 ] && [ ! -f "$LOCAL/golden/BASELINE" ]; then
-      echo "$SHA" > "$LOCAL/golden/BASELINE"; echo "[golden] baseline set to $SHA"
-    fi
     exit "$code"
     ;;
   preview)
-    run="$LOCAL/runs/$(stamp)-$SHA-preview"; mkdir -p "$run"
     fresh_state "$run/persist"
     start_proxy
     # The preview CLI does not hand --env-file to `wrangler dev` and turns off wrangler's .env loading, so

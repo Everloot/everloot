@@ -26,17 +26,31 @@ require_internal_net() {
     echo "bench-net is missing or not --internal; refusing to run" >&2; exit 1; }
 }
 
-# The build output embeds absolute paths (e.g. the @vercel/og wasm and font imports in handler.mjs), so
-# the disposable copy is mounted at its own host path.
-in_container() {
-  require_internal_net
-  [ -d "$BUILD/web/.open-next" ] || { echo "no build for $SHA; run ./bench.sh build $REF first" >&2; exit 1; }
-  docker run --rm --network bench-net --user "$(id -u):$(id -g)" -e BENCH_SRC="$BUILD" -e BENCH_SHA="$SHA" \
-    -v "$BUILD:$BUILD" -v "$here:/kit:ro" -v "$LOCAL:/local" \
-    -v /etc/ssl/certs:/etc/ssl/certs:ro \
+# Mounts. Fixed inputs are read only for the app under test: LOCAL/env (bench.env, image), LOCAL/d1
+# (pinned release SQL) and LOCAL/golden (baseline pages). Each step gets one new writable folder,
+# LOCAL/runs/<stamp>-<sha>-<step>, mounted at /out; nothing else in LOCAL is writable. The disposable copy
+# LOCAL/build/<sha> stays writable (it is this commit's own output). The build output embeds absolute paths
+# (e.g. the @vercel/og wasm and font imports in handler.mjs), so the copy is mounted at its own host path.
+RUNS=()
+new_run() { RUN=$LOCAL/runs/$(date -u +%Y%m%dT%H%M%SZ)-$SHA-$1; mkdir -p "$RUN"; RUNS+=("$RUN"); }
+container() { # $@ = run.sh arguments; EXTRA = extra docker args (golden capture only)
+  mkdir -p "$LOCAL/golden"
+  docker run --rm --network bench-net --user "$(id -u):$(id -g)" \
+    -e BENCH_SRC="$BUILD" -e BENCH_SHA="$SHA" -e BENCH_RUN=/out ${GOLDEN:+-e GOLDEN="$GOLDEN"} \
+    -v "$BUILD:$BUILD" -v "$here:/kit:ro" \
+    -v "$LOCAL/env:/local/env:ro" -v "$LOCAL/d1:/local/d1:ro" -v "$LOCAL/golden:/local/golden:ro" \
+    "${EXTRA[@]}" -v "$RUN:/out" -v /etc/ssl/certs:/etc/ssl/certs:ro \
     "$IMAGE" bash /kit/run.sh "$@"
 }
+in_container() { # $1 = step label for the run folder, rest = run.sh arguments
+  require_internal_net
+  [ -d "$BUILD/web/.open-next" ] || { echo "no build for $SHA; run ./bench.sh build $REF first" >&2; exit 1; }
+  local step=$1; shift
+  new_run "$step"
+  container "$@"
+}
 
+EXTRA=()
 case "${1:-}" in
   build)
     require_internal_net
@@ -48,8 +62,7 @@ case "${1:-}" in
     git -C "$BUILD" remote remove origin
     git -C "$BUILD" -c advice.detachedHead=false checkout --quiet --detach "$SHA"
     echo "[build] $SHA cloned to $BUILD"
-    # Dependencies: the only step with outside network (npm registry), no bench env, no app code run
-    # beyond npm's own install scripts.
+    # Dependencies: the only step with outside network (npm registry), no bench env and no LOCAL mount.
     # web links packages/protocol (file:) and imports kb/src, so all three lock files are installed.
     # Install scripts are skipped: the Worker bundle only uses JavaScript and the prebuilt workerd/esbuild
     # platform packages, and the native SQLite module (Node-only tooling) would need a compiler.
@@ -59,23 +72,42 @@ case "${1:-}" in
       docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$BUILD:$BUILD" -w "$BUILD/$d" "$IMAGE" \
         npm ci --no-audit --no-fund --loglevel=error --ignore-scripts
     done
-    # Build: internal network, bench env only.
-    docker run --rm --network bench-net --user "$(id -u):$(id -g)" -e BENCH_SRC="$BUILD" -e BENCH_SHA="$SHA" \
-      -v "$BUILD:$BUILD" -v "$here:/kit:ro" -v "$LOCAL:/local" -v /etc/ssl/certs:/etc/ssl/certs:ro \
-      "$IMAGE" bash /kit/run.sh build
+    # Build: internal network, bench env only (read only).
+    new_run build
+    container build
+    ;;
+  golden)
+    if [ "${2:-}" = capture ]; then
+      # Explicit operator step: the only one that writes golden pages. The destination LOCAL/golden/<sha>
+      # is the single writable golden folder; the rest of LOCAL/golden stays read only.
+      dest=$LOCAL/golden/$SHA
+      if [ -e "$dest" ] && [ -n "$(ls -A "$dest")" ]; then echo "[golden] $dest is not empty; refusing" >&2; exit 1; fi
+      mkdir -p "$dest"
+      EXTRA=(-v "$dest:/local/golden/$SHA")
+      set +e; in_container golden-capture golden capture; code=$?; set -e
+      # The first successful capture becomes the baseline (written here, on the host).
+      if [ "$code" = 0 ] && [ ! -f "$LOCAL/golden/BASELINE" ]; then
+        echo "$SHA" > "$LOCAL/golden/BASELINE"; echo "[golden] baseline set to $SHA"
+      fi
+      exit "$code"
+    fi
+    in_container "golden-${2:-}" "$@"
     ;;
   sample)
     n=${2:-3}
-    in_container probe
-    in_container golden compare
-    for i in $(seq 1 "$n"); do in_container pass "$i"; done
-    docker run --rm --network none -v "$here:/kit:ro" -v "$LOCAL:/local:ro" "$IMAGE" node /kit/summary.mjs \
-      $(cd "$LOCAL" && ls -1d runs/*-"$SHA"-pass* | tail -n "$n" | sed 's|^|/local/|; s|$|/pass.json|')
+    in_container probe probe
+    in_container golden-compare golden compare
+    for i in $(seq 1 "$n"); do in_container "pass$i" pass "$i"; done
+    passes=(); for r in "${RUNS[@]}"; do case "$r" in *-pass[0-9]*) passes+=("/local/runs/${r##*/}/pass.json") ;; esac; done
+    docker run --rm --network none -v "$here:/kit:ro" -v "$LOCAL/runs:/local/runs:ro" "$IMAGE" \
+      node /kit/summary.mjs "${passes[@]}"
     ;;
   teardown)
     # Removes this commit's disposable copy only. The containers, network and LOCAL files are removed by
     # hand (README "Teardown"), because they are shared by every commit under test.
     [ -d "$BUILD" ] && rm -rf "$BUILD" && echo "[teardown] removed $BUILD"
     ;;
-  *) in_container "$@" ;;
+  pass) in_container "pass${2:?pass number}" "$@" ;;
+  ""|-h|--help) echo "usage: bench.sh build|golden capture|golden compare|pass <n>|sample <n>|preview|probe|teardown"; exit 2 ;;
+  *) in_container "$1" "$@" ;;
 esac

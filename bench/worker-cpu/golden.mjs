@@ -4,9 +4,10 @@
 //   node golden.mjs compare --base http://127.0.0.1:8787 --dir <golden dir>
 //
 // "capture" writes <dir>/statuses.json (with the commit it was taken from) and one normalized .html per
-// URL; it fails on any 5xx and refuses a non-empty dir. "compare" first checks that the golden set covers
-// exactly the benchmark URLs, then fetches every URL again and reports each one whose status, redirect
-// target or normalized HTML differs. A later loop uses compare to prove a change kept the pages the same.
+// URL; every benchmark URL must answer 200 (a 404 from a broken seed is not a page), and it refuses a
+// non-empty dir. "compare" first checks that the golden set covers exactly the benchmark URLs, all with
+// status 200, then fetches every URL again and reports each one whose status, redirect target or
+// normalized HTML differs. A later loop uses compare to prove a change kept the pages the same.
 // The golden files stay on the bench machine and are not committed.
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -39,12 +40,13 @@ if (mode === "capture") {
   }
   const counts = {};
   for (const s of pages) counts[s.status] = (counts[s.status] ?? 0) + 1;
-  const errors = pages.filter((s) => s.status >= 500);
+  // The current workload is all real pages: anything but 200 (404 from a broken seed, a redirect, 5xx) fails.
+  const errors = pages.filter((s) => s.status !== 200);
   writeFileSync(`${dir}/statuses.json`, JSON.stringify({ sha: args.sha ?? null, at: new Date().toISOString(), base, count: pages.length, pages }, null, 2));
   console.log(`[golden] captured ${pages.length} pages into ${dir}: ${JSON.stringify(counts)}`);
   if (errors.length) {
     for (const e of errors) console.log(`[golden] ERROR ${e.status} ${e.url}`);
-    console.log(`[golden] capture INVALID: ${errors.length} server errors`);
+    console.log(`[golden] capture INVALID: ${errors.length} pages did not answer 200`);
     process.exit(1);
   }
 } else {
@@ -56,9 +58,10 @@ if (mode === "capture") {
   const missing = [...want].filter((u) => !have.has(u));
   const extra = [...have].filter((u) => !want.has(u));
   const noHtml = pages.filter((p) => !existsSync(file(p.url))).map((p) => p.url);
-  if (!pages.length || missing.length || extra.length || noHtml.length || have.size !== pages.length) {
-    console.log(`[golden] coverage FAILED: ${pages.length} golden pages for ${want.size} benchmark URLs; missing ${missing.length}, extra ${extra.length}, duplicates ${pages.length - have.size}, without html ${noHtml.length}`);
-    for (const u of [...missing, ...extra, ...noHtml].slice(0, 10)) console.log(`[golden]   ${u}`);
+  const not200 = pages.filter((p) => p.status !== 200).map((p) => p.url);
+  if (!pages.length || missing.length || extra.length || noHtml.length || not200.length || have.size !== pages.length) {
+    console.log(`[golden] coverage FAILED: ${pages.length} golden pages for ${want.size} benchmark URLs; missing ${missing.length}, extra ${extra.length}, duplicates ${pages.length - have.size}, without html ${noHtml.length}, not 200 ${not200.length}`);
+    for (const u of [...missing, ...extra, ...noHtml, ...not200].slice(0, 10)) console.log(`[golden]   ${u}`);
     process.exit(1);
   }
   console.log(`[golden] baseline ${golden.sha ?? "(unknown)"} captured ${golden.at ?? "?"}; coverage ${pages.length}/${want.size}`);
@@ -67,7 +70,8 @@ if (mode === "capture") {
     const p = await fetchPage(s.url);
     const wantHtml = readFileSync(file(s.url), "utf8");
     const problems = [];
-    if (p.status !== s.status) problems.push(`status ${s.status} -> ${p.status}`);
+    if (p.status !== 200) problems.push(`status ${p.status}, must be 200`);
+    else if (p.status !== s.status) problems.push(`status ${s.status} -> ${p.status}`);
     if ((p.location ?? null) !== (s.location ?? null)) problems.push(`location ${s.location} -> ${p.location}`);
     if (wantHtml !== p.html) {
       let i = 0; while (i < wantHtml.length && wantHtml[i] === p.html[i]) i++;

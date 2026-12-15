@@ -32,11 +32,14 @@ cloned into a disposable folder (detached, no remote) and built there.
 
 A pass is **invalid**, gets no score and exits non-zero if any measured request:
 
-- answers 5xx,
+- answers anything but 200 (every URL in the set is a real page, so a 404 from a broken seed, a
+  redirect or a 5xx is not a render),
 - answers a different status than the golden set for that URL, or
 - is served from a cache (`x-nextjs-cache` or `x-everloot-edge-cache` is `HIT` or `STALE`).
 
-`summary.mjs` refuses invalid passes and passes from different commits.
+`summary.mjs` refuses invalid passes and passes from different commits. `golden capture` fails the
+same way if any URL does not answer 200, and `golden compare` fails on a golden set that holds a
+non-200 page.
 
 ## Files
 
@@ -116,7 +119,7 @@ export SRC=/path/to/everloot LOCAL=/path/to/bench-local
 # Baseline
 REF=<baseline sha> ./bench.sh build            # clone -> LOCAL/build/<sha>, npm ci, cf:build
 REF=<baseline sha> ./bench.sh probe            # outside canaries must fail
-REF=<baseline sha> ./bench.sh golden capture   # first capture becomes golden/BASELINE
+REF=<baseline sha> ./bench.sh golden capture   # operator step; first capture becomes golden/BASELINE
 REF=<baseline sha> ./bench.sh sample 3         # probe, golden compare, 3 passes, summary
 
 # Candidate: same pinned inputs, checked against the baseline golden set
@@ -132,6 +135,12 @@ REF=<sha> ./bench.sh preview                   # `opennextjs-cloudflare preview`
 
 ## How each pass is isolated
 
+- **Mounts.** The app under test sees `LOCAL/env`, `LOCAL/d1` and `LOCAL/golden` read only. Each
+  step gets one new writable folder, `LOCAL/runs/<stamp>-<sha>-<step>`, and nothing else in `LOCAL`
+  is writable. `golden capture` is the only step that writes golden pages: it is run by hand, and
+  only its destination `LOCAL/golden/<sha>` is writable. `bench.sh` sets `golden/BASELINE` on the
+  host after a successful first capture. `npm ci` gets no `LOCAL` mount at all. The disposable copy
+  `LOCAL/build/<sha>` stays writable because it is that commit's own build output.
 - Measured passes use `wrangler dev --local` on the built bundle with a new, empty `--persist-to`
   folder per pass. Only the D1 knowledge release is loaded into it. There is no incremental cache and
   no prerendered pages, and nothing from an earlier pass carries over.
