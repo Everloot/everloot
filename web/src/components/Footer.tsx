@@ -73,6 +73,9 @@ const groupItems = (group: (typeof GROUPS)[number]): Item[] =>
 // Phones: a 44 px tall touch area on every link outside a sentence (a folded group's list, the legal row).
 const itemClass = "inline-flex min-h-11 min-w-6 items-center text-meta text-fg-2 hover:text-accent transition-colors md:min-h-6";
 const legalClass = "inline-flex min-h-11 items-center hover:text-accent transition-colors md:min-h-6";
+// A link inside a line of small print (Credits, the build, the contact address): on phones it is a 44 px tall box,
+// so its line grows to a full touch row; from `md` it stays plain inline text.
+const inlineTapClass = "max-md:inline-flex max-md:min-h-11 max-md:items-center";
 const iconClass = "inline-flex h-11 w-11 items-center justify-center rounded-control text-fg-2 hover:text-accent transition-colors md:h-8 md:w-8";
 
 function FooterLink({ item, className = itemClass }: { item: Item; className?: string }) {
@@ -151,14 +154,14 @@ export default function Footer() {
           <p data-site-dates>
             The beta {betaOver ? "ran" : "runs"} until {longDate(BETA.endsOn)}, and the game <LaunchTense launchedAtRender={hasLaunched(now)} /> {longDate(LAUNCH.date)}.
           </p>
-          <SiteCredit />
+          <SiteCredit linkClassName={inlineTapClass} />
           {/* The header shows the builds only from 1536 px; here they are at every width. */}
           {/* Phones: 10 px more above and below, which the pill's links take as their 44 px touch area. */}
           <GameVersionLabel className="py-2.5 md:py-1" linkClassName="py-3.5 -my-3.5 md:py-0 md:my-0" />
           <p>
             &copy; {year} {OPERATOR}. Code AGPL-3.0.
-            {sha && <> Build <a href={sourceUrl()} rel="noopener" className="font-mono hover:text-accent transition-colors">{sha.slice(0, 7)}</a>.</>}
-            {" "}Contact: <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-accent transition-colors">{CONTACT_EMAIL}</a>
+            {sha && <> Build <a href={sourceUrl()} rel="noopener" className={`${inlineTapClass} font-mono hover:text-accent transition-colors`}>{sha.slice(0, 7)}</a>.</>}
+            {" "}Contact: <a href={`mailto:${CONTACT_EMAIL}`} className={`${inlineTapClass} hover:text-accent transition-colors`}>{CONTACT_EMAIL}</a>
           </p>
         </div>
       </div>
@@ -170,11 +173,11 @@ export default function Footer() {
  * The site-wide credit: it stands in for a per-page credit line (docs/DATA_POLICY.md). The footer carries it, and
  * so does the map's sidebar, because the full-screen map has no footer.
  */
-export function SiteCredit() {
+export function SiteCredit({ linkClassName = "" }: { linkClassName?: string }) {
   return (
     <p data-site-credit>
       Game data and art &copy; Blizzard Entertainment · Everloot data CC BY-SA 4.0 · Item, quest, NPC and spell names from the Warcraft Wiki
-      (CC BY-SA 4.0) · <Link href="/methodology#credits" className="text-fg-2 underline underline-offset-4 hover:text-accent transition-colors">Credits</Link>
+      (CC BY-SA 4.0) · <Link href="/methodology#credits" className={`${linkClassName} text-fg-2 underline underline-offset-4 hover:text-accent transition-colors`.trim()}>Credits</Link>
     </p>
   );
 }

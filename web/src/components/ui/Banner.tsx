@@ -54,7 +54,7 @@ export default function Banner({ image, children, aside, hero = false, short = f
       <div className="relative min-w-0 lg:max-w-[calc(100%-26rem)]">{children}</div>
       {aside && <div className="relative mt-4 lg:absolute lg:bottom-16 lg:right-0 lg:mt-0 lg:w-56">{aside}</div>}
       {image && caption && (
-        <p data-banner-credit className="absolute bottom-1 right-0 text-[10px] leading-none text-muted lg:bottom-2">
+        <p data-banner-credit className="absolute bottom-1 right-0 text-xs leading-none text-muted lg:bottom-2">
           {BANNER_CAPTION}
         </p>
       )}

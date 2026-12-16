@@ -107,7 +107,7 @@ export default async function RaidView({ initialCode, classContext }: { initialC
           </Disclosure>
         </section>
         {/* The banner's credit, at the end of the page rather than between the title and the lede. */}
-        {banner && assets && <p data-banner-credit className="mt-8 text-[10px] leading-none text-muted">{BANNER_CAPTION}</p>}
+        {banner && assets && <p data-banner-credit className="mt-8 text-xs leading-none text-muted">{BANNER_CAPTION}</p>}
       </Container>
     </>
   );
