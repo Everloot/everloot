@@ -1,0 +1,63 @@
+{
+  "art": "https://assets.everloot.app/wowf-71346-c92e9262/loading/131863.webp",
+  "320-before": {
+    "fs": "11px",
+    "w": 139,
+    "h": 17,
+    "rightGap": 4,
+    "bottomGap": 5,
+    "insideArt": true,
+    "artLoaded": true,
+    "artH": 105
+  },
+  "320-after": {
+    "fs": "12px",
+    "w": 151,
+    "h": 16,
+    "rightGap": 4,
+    "bottomGap": 5,
+    "insideArt": true,
+    "artLoaded": true,
+    "artH": 105
+  },
+  "368-before": {
+    "fs": "11px",
+    "w": 139,
+    "h": 17,
+    "rightGap": 4,
+    "bottomGap": 5,
+    "insideArt": true,
+    "artLoaded": true,
+    "artH": 121
+  },
+  "368-after": {
+    "fs": "12px",
+    "w": 151,
+    "h": 16,
+    "rightGap": 4,
+    "bottomGap": 5,
+    "insideArt": true,
+    "artLoaded": true,
+    "artH": 121
+  },
+  "390-before": {
+    "fs": "11px",
+    "w": 139,
+    "h": 17,
+    "rightGap": 4,
+    "bottomGap": 5,
+    "insideArt": true,
+    "artLoaded": true,
+    "artH": 128
+  },
+  "390-after": {
+    "fs": "12px",
+    "w": 151,
+    "h": 16,
+    "rightGap": 4,
+    "bottomGap": 5,
+    "insideArt": true,
+    "artLoaded": true,
+    "artH": 128
+  }
+}
