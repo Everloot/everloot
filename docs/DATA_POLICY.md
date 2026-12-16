@@ -291,6 +291,15 @@ connector can read one item ID for one character pinned to a selected save and i
 counts to its provider. The process has no hosted account grant and reads neither mail nor other character fields
 into the tool result.
 
+When hosted assistant connections are enabled, a player can sign in to Everloot and approve ChatGPT or Claude
+to ask for one item's saved bag and bank counts for one linked character. This approval requires the character's
+separate private inventory sync grant. A successful call returns the item ID, count and capture date for each
+observed location. The connector receives the result and may relay it to the provider's model. The approval
+holds the account, character, registered client and expiry. Everloot stores hashes of the client secret,
+authorization code, access and refresh tokens. Access tokens last up to one hour and refresh tokens rotate within
+the 30-day approval. Disconnecting in Settings, turning off private inventory sync, unlinking the character or
+deleting the account removes the grant. The public MCP and upload permissions are separate.
+
 Desktop Chat can summarize the selected character's local gold balance, paid auction receipts, farming activity and craft margins.
 It estimates reagent cost from the saved community prices and uses actual paid receipts as the sale evidence.
 The addon records a dated fire-resistance value from the character sheet when readable. Desktop uses it for local raid prep.

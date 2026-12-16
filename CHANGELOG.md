@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: an opt-in hosted character connector lets ChatGPT and Claude sign in to Everloot and read dated bag and bank counts for one item on one approved character. Revoke connections from Account settings.
 - Desktop App: look up saved stock by exact item name, check active owned auctions, see the saved hearthstone and zone, and open a known active quest's attunement route. Local raid answers cover Onyxia, the Barrow Deeps and Hyjal Summit.
 - Desktop App: a local stdio MCP connector exposes one item's dated bag and bank counts for one approved character. Combat Reports include the selected player's longest recorded interval between successful casts.
 - Addon: save complete owned auction snapshots locally and opt into a session-only local gold log feed for Desktop Chat.

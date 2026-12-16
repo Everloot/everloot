@@ -5,6 +5,7 @@ import { CodeGroup } from "@/components/docs/DocsClient";
 import DocPage from "@/components/docs/DocPage";
 import { CONNECT_EXAMPLES as ex, MCP_URL, REQUESTS_PER_HOUR } from "@/lib/docs/connect-data";
 import { pageMetadata } from "@/lib/seo";
+import { ASSISTANT_RESOURCE } from "@/lib/assistant-oauth";
 
 export const metadata: Metadata = pageMetadata({
   title: "Connect a client",
@@ -18,8 +19,7 @@ export default function ClientsPage() {
   return (
     <DocPage href="/docs/mcp/clients">
       <P>
-        Every client uses the same hosted endpoint. It needs no sign-in and asks for no key, so there is nothing to set up beyond
-        the URL.
+        The public endpoint answers game questions without an account or key.
       </P>
       <P>
         Once connected, follow the <Link href="/docs/mcp#choose-a-tool" className={docLink}>tool decision tree</Link>:
@@ -31,8 +31,27 @@ export default function ClientsPage() {
         Choose one character and approve inventory access when configuring it.
       </P>
       <div className="mt-6">
-        <CodeGroup title="MCP endpoint" tabs={[{ label: "URL", lang: "text", code: MCP_URL }]} />
+        <CodeGroup title="Public MCP endpoint" tabs={[{ label: "URL", lang: "text", code: MCP_URL }]} />
       </div>
+
+      <H2 id="character-sign-in">Connect your character to ChatGPT or Claude</H2>
+      <P>If Assistant connections appears in your Everloot Integrations settings, you can connect a private character.
+        Enable private bag and bank sync for a linked character in <Link href="/settings#characters" className={docLink}>Everloot Settings</Link>.</P>
+      <CodeGroup title="Private character endpoint" tabs={[{ label: "URL", lang: "text", code: new URL(ASSISTANT_RESOURCE, MCP_URL).href }]} />
+      <Steps>
+        <Step id="character-app" title="Add a custom connector">
+          <P>In ChatGPT, add a custom MCP plugin using OAuth and choose dynamic client registration if prompted.
+            In Claude, add a custom connector using OAuth and select Automatic registration (DCR).</P>
+        </Step>
+        <Step id="character-consent" title="Sign in to Everloot and choose a character">
+          <P>Review the item-count permission, choose one character, and approve. Ask for a specific item ID such as
+            2589. An unobserved bag or bank counts as unknown.</P>
+        </Step>
+        <Step id="character-revoke" title="Disconnect when you want">
+          <P>Use <Link href="/account/assistant" className={docLink}>Assistant connections</Link> in Everloot Settings.
+            Access expires after 30 days. Turning off private inventory sync also disconnects the character.</P>
+        </Step>
+      </Steps>
 
       <H2 id="claude">Claude.ai and Claude Desktop</H2>
       <Steps>
