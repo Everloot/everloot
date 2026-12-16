@@ -5,7 +5,7 @@ import builds from "../../../kb/changes/builds.json";
 import manual from "../../../kb/curated/manual-changes.json";
 import type { BlueStore } from "@kb/blue-posts";
 import { latestForeverBuild } from "./changes-facts";
-import { compareGameBuilds } from "./talents/freshness";
+import { FOREVER_PRODUCTS } from "@kb/ecosystem";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); forgetTimeline(); });
 
@@ -13,10 +13,12 @@ const bundled = () => groupAnnouncements([...buildTimeline((posts as unknown as 
 it("withholds the unverified source seed rather than publishing unsupported claims", () => {
   expect(manual.entries).toEqual([]);
 });
-// The newest WoW: Forever build the build list holds, so a new build changes no line here.
-const newestForever = builds.builds.filter((b) => b.product === "wowf").map((b) => b.version).sort((x, y) => compareGameBuilds(y, x) ?? 0)[0];
-it("retains the newest wowf build as the latest Forever build with live posts and on fallback", async () => {
-  expect(newestForever).toMatch(/^1\.60\.1\.\d+$/);
+// The Forever build Everloot saw most recently, from any Forever product (the beta too), read from the build list,
+// so a new build or patch changes no line here. Same rule as latestForeverBuild: newest first sighting.
+const newestForever = builds.builds.filter((b) => FOREVER_PRODUCTS.has(b.product))
+  .sort((a, b) => b.firstSeen.localeCompare(a.firstSeen))[0]?.version;
+it("retains the most recently seen Forever build as the latest Forever build with live posts and on fallback", async () => {
+  expect(newestForever).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
   vi.stubEnv("R2_ACCOUNT_ID", "");
   const fallback = await loadTimeline();
   expect(latestForeverBuild(fallback)?.version).toBe(newestForever);
