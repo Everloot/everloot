@@ -913,3 +913,47 @@ it("a re-read of a character whose equipment answer has no levels keeps the stor
   expect(row.equipment.every((e) => e.level === 60)).toBe(true);
   expect(row.item_level).toBe(60);
 });
+
+it("a failed purge leaves the run successful: warning, purge_failed and the run record", async () => {
+  const { store, api } = setup();
+  const log = vi.fn();
+  store.purge.mockRejectedValue(new StoreError(500, "armory_purge"));
+  const s = await runCrawl({ region: "eu", budget: 6, store, api, log });
+  expect(s.purge_failed).toBe("Armory RPC armory_purge HTTP 500");
+  expect(s.purged).toBe(0);
+  expect(store.recordRun).toHaveBeenCalledWith("eu", s.calls);
+  const lines = log.mock.calls.map(([line]) => String(line));
+  const warning = lines.indexOf("::warning::armory eu: purge failed (Armory RPC armory_purge HTTP 500)");
+  expect(warning).toBeGreaterThan(-1);
+  // The summary stays the last line, and carries the failure.
+  expect(warning).toBeLessThan(lines.length - 1);
+  expect(JSON.parse(lines.at(-1)!)).toMatchObject({ purge_failed: "Armory RPC armory_purge HTTP 500" });
+  expect(lines.some((line) => line.startsWith("armory fatal:"))).toBe(false);
+});
+
+it("a store failure outside the purge still fails the run, and skips the run record", async () => {
+  const { store, api } = setup();
+  store.take.mockRejectedValue(new StoreError(500, "armory_take"));
+  await expect(runCrawl({ region: "eu", budget: 6, store, api })).rejects.toThrow("Armory RPC armory_take HTTP 500");
+  expect(store.purge).toHaveBeenCalled();
+  expect(store.recordRun).not.toHaveBeenCalled();
+});
+
+it("a failed purge does not hide another failure in the same run", async () => {
+  const { store, api } = setup();
+  const log = vi.fn();
+  store.seedFromPlayers.mockRejectedValue(new StoreError(500, "armory_seed_from_players"));
+  store.purge.mockRejectedValue(new StoreError(500, "armory_purge"));
+  await expect(runCrawl({ region: "eu", budget: 6, store, api, log })).rejects.toThrow(
+    "Armory RPC armory_seed_from_players HTTP 500",
+  );
+  expect(store.recordRun).not.toHaveBeenCalled();
+  expect(log.mock.calls.flat().join("\n")).toContain("::warning::armory eu: purge failed (Armory RPC armory_purge HTTP 500)");
+});
+
+it("a failed run record still fails the run after a failed purge", async () => {
+  const { store, api } = setup();
+  store.purge.mockRejectedValue(new StoreError(500, "armory_purge"));
+  store.recordRun.mockRejectedValue(new StoreError(500, "armory_record_run"));
+  await expect(runCrawl({ region: "eu", budget: 6, store, api })).rejects.toThrow("Armory RPC armory_record_run HTTP 500");
+});

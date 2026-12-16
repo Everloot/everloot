@@ -40,6 +40,8 @@ export interface Summary {
   touch_failed: Record<Kind, number>;
   enqueued: number;
   purged: number;
+  /** Set when the retention purge failed; the run itself still counts, so runs and rank snapshots keep going. */
+  purge_failed?: string;
   /** Runs in a row, this one included, that made no Blizzard call; null when the run was not recorded. */
   zero_runs: number | null;
 }
@@ -453,7 +455,9 @@ export async function runCrawl(cfg: {
     try {
       if (!dryRun) summary.purged = await store.purge();
     } catch (error) {
-      fail(error);
+      // Retention clean-up only: a failed purge must not stop the run record or the rank snapshot after it.
+      summary.purge_failed = reason(error);
+      cfg.log?.(`::warning::armory ${region}: purge failed (${summary.purge_failed})`);
     }
   }
   if (!fatal && !dryRun && !unmigrated) {
