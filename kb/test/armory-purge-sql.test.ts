@@ -358,6 +358,23 @@ test("editors fan-out: a stale guild with more editors than the limit goes alone
   }
 }, 120_000);
 
+test("a stale character's expired sections are not rewritten: it is deleted whole instead", async () => {
+  const db = await fixedDatabase(true);
+  try {
+    // Five stale characters with an expired statistics section and activeQuests, 3 snapshots each (4 rows, limit 2),
+    // so each call deletes one and leaves the others for later calls.
+    await db.exec(`
+      ${character("'old-' || i", "600000 + i", "'gone'")} from generate_series(1, 5) i;
+      update public.armory_characters set addon_seen = null where slug like 'old-%';
+      insert into public.armory_rank_snapshots (region, slug, captured_on, ruleset_id, placements)
+      select 'eu', 'old-' || i, current_date - d, 1, '{}'::jsonb from generate_series(1, 5) i, generate_series(0, 2) d;`);
+    const calls = await drain(db, 2, true, 4);
+    expect(calls.filter((c) => c.writes.armory_characters?.del).length).toBe(5);
+    for (const c of calls) expect(c.writes.armory_characters?.upd ?? 0).toBe(0);
+    expect((await state(db)).characters).toEqual([]);
+  } finally { await db.close(); }
+}, 120_000);
+
 test("a stale parent refreshed between two calls keeps every snapshot and member it still holds", async () => {
   const db = await fixedDatabase();
   try {
@@ -601,7 +618,30 @@ test.skipIf(!RACE_CONTAINER)("a row refreshed or locked by another session while
       `do $$ begin create role ${role}; exception when duplicate_object then null; end $$;`));
     const out = psql("armory_purge_race", [...setup, INDEXES, PURGE_MIGRATION, seedSql(COUNT), RACE_SQL].join(";\n"));
     expect(out).toContain("race ok");
+
+    // Worst case for one hourly call, shaped on production: 2,000 section rewrites on ~5 KB details, 2,000 stale
+    // characters with 6 snapshots each and 2,000 expired members. One armory_purge_batch(2000) call must stay well
+    // inside the API's 8 s statement timeout.
+    const timing = psql("armory_purge_race", `
+      ${character("'section-' || i", "300000 + i", "'stale'")} from generate_series(1, 2500) i;
+      update public.armory_characters set details = jsonb_set(details, '{statistics,rows}', to_jsonb(repeat('x', 5000)))
+        where slug like 'section-%';
+      ${character("'old-' || i", "400000 + i", "'gone'")} from generate_series(1, 2000) i;
+      insert into public.armory_rank_snapshots (region, slug, captured_on, ruleset_id, placements)
+      select 'eu', 'old-' || i, current_date - d, 1, '{}'::jsonb from generate_series(1, 2000) i, generate_series(0, 5) d;
+      insert into public.armory_guilds (region, slug, guild_id, name, faction, ruleset_id, ruleset, fetched_at, checked_at)
+      values ('eu', 'busy-guild', 500000, 'G', 'Alliance', 1, 'PvP', now(), now());
+      insert into public.armory_members (region, guild_slug, character_slug, fetched_at)
+      select 'eu', 'busy-guild', 'old-member-' || i, now() - interval '40 days' from generate_series(1, 2000) i;
+      analyze;
+      create temporary table t0 as select clock_timestamp() as at;
+      select 'removed ' || public.armory_purge_batch(2000);
+      select 'ms ' || round(extract(epoch from clock_timestamp() - at) * 1000) from t0;
+      select 'character indexes ' || count(*) from pg_indexes where schemaname = 'public' and tablename = 'armory_characters';`);
+    const ms = Number(/^ms (\d+)$/m.exec(timing)![1]);
+    console.log(`armory_purge_batch(2000) worst case: ${timing.trim().split("\n").join(", ")}`);
+    expect(ms).toBeLessThan(3000);
   } finally {
     psql("postgres", "drop database if exists armory_purge_race;");
   }
-}, 120_000);
+}, 300_000);

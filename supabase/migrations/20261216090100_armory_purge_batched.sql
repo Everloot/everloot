@@ -34,12 +34,16 @@
 -- unbatched version. Re-run this file right after it to restore the batched purge with all 10 keys.
 -- public.armory_purge() keeps its signature and grants and calls armory_purge_batch(2000). To try another size,
 -- call armory_purge_batch(n) directly; to change the hourly size, replace only the one-line armory_purge() below.
+-- Release note: if the hourly purge still fails with SQLSTATE 57014 (statement timeout) after this is applied, change
+-- that one line to armory_purge_batch(500). A call that always times out never makes progress.
 --
 -- Apply after step 1, as one transaction, so the check below stops the whole file:
 --
 --     psql "$SUPABASE_DB_URL" -1 -v ON_ERROR_STOP=1 -f supabase/migrations/20261216090100_armory_purge_batched.sql
 --
 -- The DO block raises unless all six step 1 indexes are valid; with -1, nothing below it then runs.
+-- Step 1 cannot be pasted into the Supabase SQL editor as one script: it runs a multi-statement script as one
+-- transaction, where CONCURRENTLY fails. Use psql -f, or run its statements one at a time.
 -- The function replacements take a brief lock (lock_timeout 3s); a re-run is safe.
 -- Rollback: apply public.armory_purge() from 20261204120000_armory_rank_snapshot_retention.sql again (or from
 -- 20261207184000_owner_armory_identity.sql where that is applied), then
@@ -86,19 +90,21 @@ begin
   -- Optional sections have independent capture dates; refreshing the base profile must not extend them.
   -- The keys are read from the locked row, so a section the crawler just refreshed is kept. details_oldest covers
   -- the eight base keys and the owner index the other two, so each picked row loses a section and is not picked again.
+  -- A stale character (fetched_at past 30 days) is skipped here: the stale delete below removes it whole, so
+  -- rewriting its details first would be wasted work, and the drained end state is the same.
   update public.armory_characters c set details = c.details
       - array(select e.key from jsonb_each(c.details) e where e.key=any(v_keys) and e.value->>'asOf'<v_cutoff)
       - case when v_owner and least(c.details #>> '{activeQuests,asOf}', c.details #>> '{mounts,asOf}')<v_cutoff
           then array['ownerProgressChecked'] else array[]::text[] end
     from (
-    select region,slug from public.armory_characters where details_oldest<v_cutoff limit p_limit for update skip locked
+    select region,slug from public.armory_characters where details_oldest<v_cutoff and fetched_at>=now()-interval '30 days' limit p_limit for update skip locked
   ) s where c.region=s.region and c.slug=s.slug and c.details_oldest<v_cutoff;
   if v_owner then
     update public.armory_characters c set details = c.details
         - array(select e.key from jsonb_each(c.details) e where e.key=any(v_keys) and e.value->>'asOf'<v_cutoff)
         - array['ownerProgressChecked']
       from (
-      select region,slug from public.armory_characters where least(details #>> '{activeQuests,asOf}', details #>> '{mounts,asOf}')<v_cutoff limit p_limit for update skip locked
+      select region,slug from public.armory_characters where least(details #>> '{activeQuests,asOf}', details #>> '{mounts,asOf}')<v_cutoff and fetched_at>=now()-interval '30 days' limit p_limit for update skip locked
     ) s where c.region=s.region and c.slug=s.slug
       and least(c.details #>> '{activeQuests,asOf}', c.details #>> '{mounts,asOf}')<v_cutoff;
   end if;
