@@ -9,12 +9,13 @@ const option = (value: string, label: string, selected: string) => `<option valu
 
 const combatAmount = (amount: number | null) => amount === null ? "Unknown" : amount.toLocaleString();
 
-function participantName(player: CombatLogParticipant, index: number): string {
+function participantName(player: CombatLogParticipant, index: number, hideNames: boolean): string {
+  if (hideNames) return player.selected ? "Your character" : `Player ${index + 1}`;
   const name = player.name ? esc(player.name) : player.selected ? "Your character" : `Unnamed player ${index + 1}`;
   return player.selected && player.name ? `${name} (you)` : name;
 }
 
-function combatFight(pull: CombatLogSummary): string {
+function combatFight(pull: CombatLogSummary, hideNames: boolean): string {
   const time = pull.startedAt ? `${esc(pull.startedAt.slice(0, 16).replace("T", " "))} UTC · ` : "";
   const selected = pull.participants.find(player => player.selected);
   const observed = pull.kind === "pvp-observation";
@@ -34,9 +35,9 @@ function combatFight(pull: CombatLogSummary): string {
   }
   const span = pull.elapsedMs === null ? "Duration unknown" : `${(pull.elapsedMs / 1000).toFixed(2)} s`;
   const interval = pull.elapsedMs === null ? "Time between first and last recorded hits unknown" : `${span} between first and last recorded hits`;
-  const players = pull.participants.map((player, index) => `<tr><th scope="row">${participantName(player, index)}</th><td>${player.side === "group" ? "Group" : player.side === "opponent" ? "Opponent" : "Unknown"}</td>
+  const players = pull.participants.map((player, index) => `<tr><th scope="row">${participantName(player, index, hideNames)}</th><td>${player.side === "group" ? "Group" : player.side === "opponent" ? "Opponent" : "Unknown"}</td>
     <td>${combatAmount(player.damageDone)}</td>${observed ? "" : `<td>${combatAmount(player.healingDone)}</td>`}<td>${combatAmount(player.damageTaken)}</td>${observed ? "" : `<td>${player.casts}</td><td>${player.interrupts}</td><td>${player.dispels}</td><td>${player.buffs}</td><td>${player.debuffs}</td><td>${player.deaths}</td><td>${player.killingBlows}</td>`}</tr>`).join("");
-  const spells = pull.participants.map((player, index) => player.spells.length ? `<details data-combat-pull="${pull.provenance.endLine}:${index}"><summary>${participantName(player, index)} · Abilities (${player.spells.length})</summary>
+  const spells = pull.participants.map((player, index) => player.spells.length ? `<details data-combat-pull="${pull.provenance.endLine}:${index}"><summary>${participantName(player, index, hideNames)} · Abilities (${player.spells.length})</summary>
     <div class="report-table"><table><thead><tr><th>Ability</th><th>Damage</th><th>Hits</th>${observed ? "" : "<th>Healing</th><th>Casts</th><th>Interrupts</th><th>Dispels</th><th>Buffs</th><th>Debuffs</th>"}</tr></thead>
     <tbody>${player.spells.map(spell => `<tr><th scope="row">${spell.spellId === 0 ? "Melee" : spell.name ? `${esc(spell.name)} (#${spell.spellId})` : `Spell ${spell.spellId}`}</th><td>${combatAmount(spell.damage)}</td><td>${spell.hits}</td>${observed ? "" : `<td>${combatAmount(spell.healing)}</td><td>${spell.casts}</td><td>${spell.interrupts}</td><td>${spell.dispels}</td><td>${spell.buffs}</td><td>${spell.debuffs}</td>`}</tr>`).join("")}</tbody></table></div></details>` : "").join("");
   return `<details data-combat-pull="${pull.provenance.endLine}"><summary>${title} · ${pull.participants.length} recorded players · ${damage}</summary>
@@ -46,7 +47,7 @@ function combatFight(pull: CombatLogSummary): string {
     ${spells}<p class="muted small">${time}Forever ${pull.provenance.clientVersion} · Format ${pull.provenance.formatVersion} · Header on line ${pull.provenance.headerLine} · Log lines ${pull.provenance.startLine}–${pull.provenance.endLine}</p></details>`;
 }
 
-function bossReports(encounters: CombatLogEncounterSummary[], total: number): string {
+function bossReports(encounters: CombatLogEncounterSummary[], total: number, hideNames: boolean): string {
   const runs = new Map<string, { run: NonNullable<CombatLogEncounterSummary["dungeonRun"]>; fights: CombatLogEncounterSummary[] }>();
   const other: CombatLogEncounterSummary[] = [];
   for (const fight of encounters) {
@@ -58,18 +59,18 @@ function bossReports(encounters: CombatLogEncounterSummary[], total: number): st
   }
   const sessions = [...runs.values()].map(({ run, fights }) => {
     const start = new Date(run.startedAt * 1000).toISOString().slice(0, 16).replace("T", " ");
-    return `<details><summary>${esc(run.name)} · ${fights.length} boss ${fights.length === 1 ? "pull" : "pulls"}</summary>
-      <p class="muted small">${start} UTC</p>${fights.slice().reverse().map(combatFight).join("")}</details>`;
+    return `<details data-combat-pull="run:${fights[0].provenance.endLine}"><summary>${esc(run.name)} · ${fights.length} boss ${fights.length === 1 ? "pull" : "pulls"}</summary>
+      <p class="muted small">${start} UTC</p>${fights.slice().reverse().map((fight) => combatFight(fight, hideNames)).join("")}</details>`;
   }).join("");
   return `${sessions ? `<h3>Dungeon runs</h3>${sessions}` : ""}${other.length || !sessions
-    ? `<h3>${sessions ? "Other boss encounters" : `Boss encounters (${encounters.length} of ${total})`}</h3>${other.map(combatFight).join("")}` : ""}`;
+    ? `<h3>${sessions ? "Other boss encounters" : `Boss encounters (${encounters.length} of ${total})`}</h3>${other.map((fight) => combatFight(fight, hideNames)).join("")}` : ""}`;
 }
 
-export function combatReport(report?: CombatLogReport, reading = false, error = ""): string {
+export function combatReport(report?: CombatLogReport, reading = false, error = "", hideNames = false): string {
   const pulls = report?.status === "ready" ? `<p class="muted small">Damage and healing credit goes to the direct player source. Damage excludes overkill and healing excludes overheal. Ability rows show the amounts this file supplied.</p>
-    ${report.totalEncounters ? bossReports(report.encounters, report.totalEncounters) : ""}
-    ${report.totalArenas ? `<h3>Arena matches (${report.arenas.length} of ${report.totalArenas})</h3>${report.arenas.map(combatFight).join("")}` : ""}
-    ${report.totalPvpObservations ? `<h3>Observed PvP damage (${report.pvpObservations.length} of ${report.totalPvpObservations})</h3><p class="muted small">Each entry groups readable hits involving your character and hostile players up to a log boundary, such as a zone change. PvP mode and match result are unknown.</p>${report.pvpObservations.map(combatFight).join("")}` : ""}` : "";
+    ${report.totalEncounters ? bossReports(report.encounters, report.totalEncounters, hideNames) : ""}
+    ${report.totalArenas ? `<h3>Arena matches (${report.arenas.length} of ${report.totalArenas})</h3>${report.arenas.map((fight) => combatFight(fight, hideNames)).join("")}` : ""}
+    ${report.totalPvpObservations ? `<h3>Observed PvP damage (${report.pvpObservations.length} of ${report.totalPvpObservations})</h3><p class="muted small">Each entry groups readable hits involving your character and hostile players up to a log boundary, such as a zone change. PvP mode and match result are unknown.</p>${report.pvpObservations.map((fight) => combatFight(fight, hideNames)).join("")}` : ""}` : "";
   const status = reading ? "Reading the combat log…" : error ? esc(error) : report?.status === "unwritten"
     ? "This combat log is empty. Check that Advanced Combat Logging is enabled, record a fight, then stop combat logging before opening the file again."
     : report?.status === "basic" ? "Advanced Combat Logging was off when WoW started this log. Stop combat logging, enable Advanced Combat Logging under Network, then start a new capture."
@@ -82,6 +83,7 @@ export function combatReport(report?: CombatLogReport, reading = false, error = 
       <button type="submit" class="btn" value="latest" ${reading ? "disabled" : ""}>Open latest combat log</button>
       <button type="submit" class="btn" value="file" ${reading ? "disabled" : ""}>Choose log file</button>
       <label>Character GUID (optional)<input id="combatLogGuid" name="combatLogGuid" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="combatLogHint" ${reading ? "disabled" : ""}></label>
+      ${report?.status === "ready" && !reading ? `<button type="button" class="btn" id="combatLogHideNames" aria-pressed="${hideNames}">Hide player names</button>` : ""}
       ${report && !reading ? '<button type="button" class="btn" id="combatLogClear">Clear results</button>' : ""}
     </form>
     <p id="combatLogHint" class="muted small">Leave the GUID blank for automatic detection. To choose a character, use <code>/dump UnitGUID("player")</code> in WoW out of combat.</p>
@@ -89,8 +91,8 @@ export function combatReport(report?: CombatLogReport, reading = false, error = 
 }
 
 export function reportsView(info: ReportInfo | undefined, q: ReportQuery, rowPage = 0,
-  combat?: { report?: CombatLogReport; reading: boolean; error: string }): string {
-  const head = `<div class="page reports"><div class="head"><h1>Reports</h1></div>${combatReport(combat?.report, combat?.reading, combat?.error)}<h2>Local ledger</h2><p class="muted">Your local ledger in Everloot Desktop App. Nothing from this report is uploaded.</p>`;
+  combat?: { report?: CombatLogReport; reading: boolean; error: string; hideNames?: boolean }): string {
+  const head = `<div class="page reports"><div class="head"><h1>Reports</h1></div>${combatReport(combat?.report, combat?.reading, combat?.error, combat?.hideNames)}<h2>Local ledger</h2><p class="muted">Your local ledger in Everloot Desktop App. Nothing from this report is uploaded.</p>`;
   if (!info) return `${head}<p role="status">Reading the local ledger…</p></div>`;
   const warning = info.unreadable ? '<p role="status">Some account save files could not be read. Open Upload to inspect them.</p>' : "";
   if (!info.hasLedger) return `${head}${warning}${emptyState({ cause: "No local ledger yet", step: "Play with the addon 0.3.22+; it records locally. Log out or /reload to write the save file.", action: { label: "Open Addon", page: "addon" } }, "")}</div>`;

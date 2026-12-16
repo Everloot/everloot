@@ -18,8 +18,9 @@ const sections = z.enum(["details", "progression", "inventory", "combat-history"
 const toolArgs = {
   linkId: z.string().refine(validId).optional().describe("UUID from your list of linked characters. Omit to list."),
   section: sections.optional().describe("One section to read for that character. Defaults to details."),
+  itemId: z.number().int().min(1).max(2_000_000_000).optional().describe("For a selected character's inventory section, count only this item in each saved location."),
 };
-const input = z.strictObject(toolArgs);
+const input = z.strictObject(toolArgs).refine(({ linkId, section, itemId }) => itemId === undefined || !!linkId && section === "inventory");
 
 export const ownerCharacterToolsOn = () => privateSyncOn() && process.env.EVERLOOT_OWNER_CHARACTER_TOOLS === "1";
 
@@ -49,6 +50,15 @@ export async function readCharacterTool(userId: string, args: z.infer<typeof inp
   }
   if (args.section === "inventory") {
     const inventory = await loadOwnerInventory(userId, args.linkId);
+    const itemId = args.itemId;
+    if (itemId !== undefined) {
+      if (!inventory?.grantedAt) return null;
+      const countAt = (location: "bags" | "bank") => {
+        const capture = inventory.locations.find((entry) => entry.location === location);
+        return capture ? { count: capture.items.find((item) => item.itemId === itemId)?.count ?? 0, capturedAt: capture.capturedAt } : null;
+      };
+      return { linkId: args.linkId, source: "addon", itemId, stock: { bags: countAt("bags"), bank: countAt("bank") } };
+    }
     return inventory ? { linkId: args.linkId, source: "addon", inventory } : null;
   }
   if (args.section === "combat-history") {
@@ -87,9 +97,11 @@ export async function ownerCharacterRoute(req: Request) {
       const admitted = await admit(req, "mcp");
       if (admitted instanceof Response) return admitted;
     }
-    const query = new URL(req.url).searchParams;
-    const args = input.safeParse(Object.fromEntries(query));
-    if (!args.success) return fail(400, "Choose a valid linkId and details, progression, inventory, combat-history, or sources.");
+    const query = Object.fromEntries(new URL(req.url).searchParams);
+    const args = input.safeParse(query.itemId === undefined ? query : {
+      ...query, itemId: /^[1-9]\d{0,9}$/.test(query.itemId) ? Number(query.itemId) : NaN,
+    });
+    if (!args.success) return fail(400, "Choose a valid linkId and section. An itemId requires a linked character and the inventory section.");
     const result = await readCharacterTool(account, args.data);
     return result === null ? fail(404, "Not found") : Response.json(result, { headers: NO_STORE });
   } catch {
@@ -111,7 +123,7 @@ export async function ownerCharacterMcpTools(req: Request, body: string): Promis
     name: TOOL, def,
     handler: async (args) => {
       const parsed = input.safeParse(args);
-      if (!parsed.success) throw new Error("Choose a valid linkId and section.");
+      if (!parsed.success) throw new Error("Choose a valid linkId and section. An itemId requires a linked character and the inventory section.");
       const result = await readCharacterTool(owner, parsed.data);
       if (!result) throw new Error("No matching linked character or section.");
       return { text: JSON.stringify(result), structured: result };

@@ -270,6 +270,9 @@ function R.Update(includeDetails, keepProfessions, moneyEvent)
     if itemLevelSource then row.itemLevel, row.itemLevelSource = itemLevel, itemLevel and itemLevelSource end
     local stats = readStats()
     if stats then row.stats, row.statsSeen = stats, time() end
+    local _, effective = call("UnitResistance", "player", 2)
+    local fire = whole(effective)
+    row.fireResistance = fire and fire <= 1000000 and { value = fire, observedAt = time() } or nil
     updateGuild(row)
   end
   row.level = level

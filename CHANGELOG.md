@@ -15,6 +15,10 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Desktop App: select a character in Chat to check saved stock and capture times, see gold and paid auction receipts, rank craft margins using actual sales, or compare recorded farming zones. These answers stay on this computer. Onyxia readiness includes a dated fire-resistance check when available.
+- Desktop App: Combat Reports can hide player names in the local view.
+- Site: Chat and the Desktop guide link to no-account sample answers for crafting and Onyxia. Authorized character MCP tools can return a single item's dated bag and bank counts.
+- Addon: new farming sessions belong to the character who started them. The roster records a dated fire-resistance value for local raid prep.
 - Site: the guild board's unfiltered page reads only the snapshot's timestamp instead of the whole corpus, so opening a cold board no longer waits on every upload; the form now asks for a guild and realm there instead of showing the pending empty-state.
 - Site: the Barrow Deeps and Hyjal Summit show Blizzard’s entry facts on the raids card and on their database pages: level, raid size, location, no named attunement (unverified until players enter) and the weekly reset, each linked to its source.
 - Addon: Characters has Details and Progression views with all 20 equipment slots, durability, local stock, quests and saved lockout encounters. Confirmed empty lockout captures replace the previous list.

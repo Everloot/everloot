@@ -34,7 +34,7 @@ export default function ClientsPage() {
         <Step id="claude-open" title="Open Connectors">
           <P>
             Open <a href="https://claude.ai/customize/connectors" rel="noopener" className={docLink}>Customize, then Connectors</a>.
-            It works on every Claude plan, including Free.
+            Claude Free supports one custom connector. Managed workspaces may require an administrator to add it.
           </P>
         </Step>
         <Step id="claude-add" title="Add a connector by URL">
@@ -70,9 +70,9 @@ export default function ClientsPage() {
       <Steps>
         <Step id="chatgpt-add" title="Add a custom connector">
           <P>
-            In ChatGPT&apos;s settings, under Apps and Connectors, create a connector, name it Everloot and paste the endpoint
-            above. Choose no authentication. Depending on your plan, custom connectors may first need Developer mode turned on
-            in the advanced settings there. OpenAI moves these menus from time to time; its help center has the current path.
+            In an eligible ChatGPT workspace on the web, open Plugins, select the plus button, and choose Add custom MCP server.
+            Name it Everloot, paste the endpoint above, and choose no authentication. Check the current workspace requirements in the{" "}
+            <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt" rel="noopener" className={docLink}>OpenAI help center</a>.
           </P>
         </Step>
         <Step id="chatgpt-use" title="Use it in a chat">
@@ -109,11 +109,14 @@ export default function ClientsPage() {
       </div>
 
       <H2 id="linked-characters">Linked characters in clients that support Bearer keys</H2>
+      <P><Link href="/docs/guides/desktop#try-character-answers" className={docLink}>Try sample character answers</Link> before connecting an account.</P>
       <P>
         Where private character tools are enabled, create a key with <em>Read my linked characters</em> in{" "}
         <Link href="/settings" className={docLink}>Settings</Link>. Keep the key in the client&apos;s secret store and send it in the
         <C>Authorization: Bearer &lt;key&gt;</C> header to the same endpoint. <C>my_character_details</C> lists your linked characters.
         Pass a character&apos;s <C>linkId</C> and <C>section: sources</C> to see when each available source was read.
+        For a one-item stock check, pass <C>section: inventory</C> and the <C>itemId</C>. A missing capture is unknown.
+        A complete capture that lacked the item reports zero.
         Revoke the key from Settings when you no longer want that client to have access.
       </P>
       <P>The public URL-only ChatGPT and Claude setup above provides the public game database. Private inventory requires a separate grant for that character.</P>

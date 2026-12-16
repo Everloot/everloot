@@ -69,6 +69,31 @@ it("omits frozen links from discovery and shows no stock without the owner's sto
   expect(mocks.inventory).toHaveBeenCalledWith("owner-a", id);
 });
 
+it("reports one selected inventory item and distinguishes a captured zero from an unopened bank", async () => {
+  const capturedAt = "2026-12-15T19:00:00Z";
+  mocks.inventory.mockResolvedValue({ grantedAt: capturedAt, locations: [
+    { location: "bags", capturedAt, items: [{ itemId: 777, count: 8 }] },
+  ] });
+  const req = request(true, `?linkId=${id}&section=inventory&itemId=2589`);
+  const expected = {
+    linkId: id, source: "addon", itemId: 2589,
+    stock: { bags: { count: 0, capturedAt }, bank: null },
+  };
+  const response = await ownerCharacterRoute(req);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await response.json()).toEqual(expected);
+  const [tool] = await ownerCharacterMcpTools(req, JSON.stringify({ method: "tools/list" }));
+  const args = { linkId: id, section: "inventory", itemId: 2589 };
+  expect(await tool!.handler(args)).toMatchObject({ structured: expected });
+  expect(await tool!.handler({ linkId: id, section: "inventory" })).toMatchObject({
+    structured: { inventory: { locations: [{ items: [{ itemId: 777, count: 8 }] }] } },
+  });
+  mocks.inventory.mockResolvedValue({ grantedAt: null, locations: [] });
+  expect((await ownerCharacterRoute(req)).status).toBe(404);
+  expect((await ownerCharacterRoute(request(true, `?linkId=${id}&section=sources&itemId=2589`))).status).toBe(400);
+  expect((await ownerCharacterRoute(request(true, `?linkId=${id}&section=inventory&itemId=2e6`))).status).toBe(400);
+});
+
 it("does not register the private tool for anonymous or unscoped clients", async () => {
   const list = JSON.stringify({ method: "tools/list" });
   expect(await ownerCharacterMcpTools(request(false), list)).toEqual([]);

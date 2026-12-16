@@ -35,6 +35,7 @@ UnitXPMax = function() return 1000 end
 GetXPExhaustion = function() return 200 end
 GetRealZoneText = function() return 'Durotar' end
 GetBindLocation = function() return 'Razor Hill' end
+UnitResistance = function(unit, school) assert(unit == 'player' and school == 2); return 14, 0, 0, 0 end
 UnitFactionGroup = function() return 'Horde', 'Horde' end
 money = 1234567
 GetMoney = function() return money end
@@ -75,6 +76,7 @@ local r = rows[1]
 assert(r.key == key and r.name == 'Thrall' and r.realm == 'Test Realm' and r.class == 'SHAMAN' and r.level == 42 and r.faction == 'Horde', 'identity fields')
 assert(r.xp == 300 and r.xpMax == 1000 and r.rested == 200, 'XP progress and rested snapshot')
 assert(r.race == 'Orc' and r.zone == 'Durotar' and r.bind == 'Razor Hill', 'character details')
+assert(r.fireResistance.value == 0 and r.fireResistance.observedAt > 0, 'records the native effective fire value, including zero')
 GetXPExhaustion = function() return nil end
 event('UPDATE_EXHAUSTION')
 assert(R.Rows()[1].rested == 0, 'rested clears when consumed')

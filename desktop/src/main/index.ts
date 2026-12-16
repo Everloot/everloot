@@ -33,7 +33,7 @@ import { companionJobs } from "./jobs";
 import { loginItemOptions, startupLoginItemOptions } from "./login-item";
 import { characterRealms, itemIdFrom, listRealms, ownRealms, priceRows, readPricesFile, suggestedRealms } from "./market";
 import { writePrivateReport } from "./private-report";
-import { auctionLedgerFromFiles, characterRecipeFromFiles, charactersFromFiles, onFacts, peekFacts, readyFacts, saveFacts } from "./save-facts";
+import { auctionLedgerFromFiles, characterActivityFromFiles, characterRecipeFromFiles, charactersFromFiles, onFacts, peekFacts, readyFacts, saveFacts } from "./save-facts";
 import { attachDungeonRuns } from "./dungeon-recordings";
 import { useSaveReader } from "./save-reader";
 import { loadSettings, mergeSettings, saveSettings } from "./settings";
@@ -122,6 +122,7 @@ if (!app.requestSingleInstanceLock()) {
   }), {
     characters: localCharacters,
     recipe: (id, recipeId) => characterRecipeFromFiles(engine.snapshot().files, id, recipeId),
+    activity: (id) => characterActivityFromFiles(engine.snapshot().files, id),
     prices: () => { const dir = addonsDir(); return dir ? readPricesFile(dir) : null; },
   });
   // Saved talent builds into the EverlootBuilds slot addon: after a key is saved, on the Addon page's button, and every 15 minutes.

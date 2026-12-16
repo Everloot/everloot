@@ -201,6 +201,29 @@ SlashCmdList.EVERLOOT('gph reset')
 
 -- Sessions are personal: they are not records, so no uploader reads them.
 assert(EverlootDB.records.gph == nil and EverlootDB.records.gph_session == nil)
+
+-- A switched character must not resume, count loot for, or finish the former player's session.
+local guid = 'Player-4242-1'
+UnitGUID = function() return guid end
+UnitClass = function() return 'Hunter', 'HUNTER' end
+UnitLevel = function() return 60 end
+Everloot:InitModules()
+local farmer = Everloot.CharacterKey()
+SlashCmdList.EVERLOOT('gph start')
+local session = EverlootDB.gph.current
+assert(session.characterKey == farmer)
+now = now + 180
+fire('PLAYER_LOGOUT')
+guid = 'Player-4242-2'
+Everloot:InitModules()
+fire('CHAT_MSG_LOOT', 'You receive loot: ' .. link(2589, 'Linen Cloth') .. 'x75.')
+SlashCmdList.EVERLOOT('gph stop')
+assert(EverlootDB.gph.current == session and session.counts[2589] == nil and session.runningSince == nil)
+guid = 'Player-4242-1'
+Everloot:InitModules()
+assert(session.runningSince == now)
+SlashCmdList.EVERLOOT('gph stop')
+assert(EverlootDB.gph.sessions[#EverlootDB.gph.sessions].characterKey == farmer)
 """)
 
 from protocol_schema import check_all  # noqa: E402

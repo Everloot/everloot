@@ -43,6 +43,18 @@ test("imports a selected file across chunk boundaries and renders only encounter
   const html = combatReport(report);
   expect(html).toContain("Encounter 241");
   expect(html).toContain("Damage unknown");
+  const named = report.status === "ready" ? {
+    ...report, encounters: report.encounters.map((encounter) => ({ ...encounter, participants: [
+      { ...encounter.participants[0], name: "Owner selected name", selected: true },
+      { ...encounter.participants[0], name: "Party member name", selected: false },
+    ] })),
+  } : report;
+  expect(combatReport(named)).toContain("Party member name");
+  const anonymous = combatReport(named, false, "", true);
+  expect(anonymous).toContain("Your character");
+  expect(anonymous).toContain("Player 2");
+  expect(anonymous).toContain("Encounter 241");
+  expect(anonymous).not.toMatch(/Party member name|Owner selected name/);
   const rendered = JSON.stringify(report) + html;
   for (const privateValue of [player, "Fixture Boss", file]) {
     expect(rendered).not.toContain(privateValue);
