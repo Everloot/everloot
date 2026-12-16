@@ -25,6 +25,11 @@ export default function ClientsPage() {
         Once connected, follow the <Link href="/docs/mcp#choose-a-tool" className={docLink}>tool decision tree</Link>:
         question to evidence, name to verified game id, then page tool. The overview includes three sample call journeys.
       </P>
+      <P>
+        For your own saved bag and bank counts, a client that runs local stdio servers can use the{" "}
+        <a href={`${REPO}/tree/main/desktop#local-inventory-for-a-stdio-mcp-client`} className={docLink}>Desktop inventory connector</a>.
+        Choose one character and approve inventory access when configuring it.
+      </P>
       <div className="mt-6">
         <CodeGroup title="MCP endpoint" tabs={[{ label: "URL", lang: "text", code: MCP_URL }]} />
       </div>

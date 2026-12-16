@@ -365,6 +365,7 @@ end
 function R.Forget(key)
   if E.Inventory then E.Inventory.Forget(key) end
   if E.Cooldowns then E.Cooldowns.Forget(key) end
+  if EverlootDB and type(EverlootDB.ownedListings) == "table" then EverlootDB.ownedListings[key] = nil end
   if EverlootDB and EverlootDB.roster then EverlootDB.roster[key] = nil end
   R.revision = R.revision + 1
 end

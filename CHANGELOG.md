@@ -15,6 +15,9 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Desktop App: look up saved stock by exact item name, check active owned auctions, see the saved hearthstone and zone, and open a known active quest's attunement route. Local raid answers cover Onyxia, the Barrow Deeps and Hyjal Summit.
+- Desktop App: a local stdio MCP connector exposes one item's dated bag and bank counts for one approved character. Combat Reports include the selected player's longest recorded interval between successful casts.
+- Addon: save complete owned auction snapshots locally and opt into a session-only local gold log feed for Desktop Chat.
 - Desktop App: select a character in Chat to check saved stock and capture times, see gold and paid auction receipts, rank craft margins using actual sales, or compare recorded farming zones. These answers stay on this computer. Onyxia readiness includes a dated fire-resistance check when available.
 - Desktop App: Combat Reports can hide player names in the local view.
 - Site: Chat and the Desktop guide link to no-account sample answers for crafting and Onyxia. Authorized character MCP tools can return a single item's dated bag and bank counts.

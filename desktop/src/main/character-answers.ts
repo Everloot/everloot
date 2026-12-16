@@ -1,11 +1,16 @@
 import { answerOnyxiaReadiness, isOnyxiaReadinessQuestion } from "../../../companion/src/bridge/raid-readiness";
 import { ONYXIA_ENTRY_CHECKLIST, onyxiaAttunementHref } from "../../../web/src/lib/onyxia-attunement";
 import { evaluateCraft, rankCrafts, realmSlugOf, utcToday, type ItemQuotes } from "../../../web/src/lib/crafting-profit";
+import { ENTRY_UNVERIFIED, FOREVER_RAIDS, foreverRaid, NO_ATTUNEMENT, RAID_PREP, type ForeverRaid } from "../../../web/src/lib/forever-raids";
+import type { ItemRef } from "../../../web/src/lib/chat/items";
 import { equipmentConditionSlotNames } from "../../../packages/protocol/src/equipment-condition";
+import attunementCatalog from "../../../addon/data/attunements.json";
+import type { AttunementChain } from "../../../web/src/lib/attunements";
 import type { CharacterRow, CharactersInfo } from "../shared/types";
 import type { AgentReply } from "./agent";
 import type { CharacterActivity } from "./character-activity";
 import type { RecipeEvidence } from "./character-crafting";
+import type { LiveGold } from "./live-gold";
 import { priceRows, type PricesFile } from "./market";
 import { gold } from "../renderer/format";
 
@@ -13,33 +18,47 @@ export interface CharacterAnswers {
   characters(): CharactersInfo | Promise<CharactersInfo>;
   recipe?(characterId: string, query: number | string): Promise<RecipeEvidence | null>;
   activity?(characterId: string): CharacterActivity | null;
+  resolveItem?(name: string): Promise<ItemRef | null>;
+  liveGold?(): Promise<LiveGold | null>;
   prices?(): PricesFile | null;
   now?: () => Date;
 }
 
 type Intent = { kind: "onyxia" } | { kind: "quests"; ready: boolean; filter?: string }
   | { kind: "gear"; slot: string; item?: number } | { kind: "repairs" }
-  | { kind: "stock"; item: number } | { kind: "sales" } | { kind: "farm"; compare: boolean } | { kind: "sell-crafts" }
+  | { kind: "stock"; item: number | string } | { kind: "sales" } | { kind: "listings" } | { kind: "farm"; compare: boolean } | { kind: "sell-crafts" }
+  | { kind: "raid"; raid: ForeverRaid } | { kind: "all-raids" }
+  | { kind: "travel"; field: "zone" | "hearth" }
   | { kind: "gold" } | { kind: "sources" }
   | { kind: "craft"; query: number | string; crafts: number };
 
 export function characterQuestion(question: string): Intent | null {
   if (isOnyxiaReadinessQuestion(question)) return { kind: "onyxia" };
   const q = question.replace(/^\/ask\s+/i, "").replace(/[?!]+$/, "").trim();
+  if (/^am i ready for (?:all three|the three) raids$/i.test(q)) return { kind: "all-raids" };
+  const raid = foreverRaid(/^(?:am i ready for|can i enter) (.+)$/i.exec(q)?.[1] ?? null);
+  if (raid) return { kind: "raid", raid };
   if (/^(?:which|what) quests? (?:can i turn in|(?:of mine )?(?:are|is) ready to turn in)$/i.test(q)) return { kind: "quests", ready: true };
+  const nextQuest = /^(?:what(?:'s| is) next for|show (?:me )?the route for) quest ([1-9]\d{0,9})$/i.exec(q);
+  if (nextQuest) return { kind: "quests", ready: false, filter: nextQuest[1] };
   const quests = /^(?:(?:show(?: me)? )?my (?:active quests|quest progress)|what(?:'s| is) my quest progress)(?: (?:on|for) (.+))?$/i.exec(q);
   if (quests) return { kind: "quests", ready: false, filter: quests[1]?.trim() };
   const compare = /^compare my (.+?) with (?:item\s+)?([1-9]\d{0,8})$/i.exec(q);
   if (compare) return { kind: "gear", slot: compare[1].toLowerCase(), item: Number(compare[2]) };
   if (/^(?:what|which) (?:of )?my gear needs? repairs?$|^does my gear need repairs?$/i.test(q)) return { kind: "repairs" };
   if (/^(?:show (?:me )?|find (?:me )?)?(?:a )?(?:headgear|head) upgrades? for me$/i.test(q)) return { kind: "gear", slot: "head" };
-  const stock = /^(?:how many (?:of )?item\s+([1-9]\d{0,8}) do i (?:have|own)|(?:check|show(?: me)?) (?:my )?stock (?:of|for) item\s+([1-9]\d{0,8}))$/i.exec(q);
+  const stock = /^(?:how many (?:of )?item\s+([1-9]\d{0,9}) do i (?:have|own)|(?:check|show(?: me)?) (?:my )?stock (?:of|for) item\s+([1-9]\d{0,9}))$/i.exec(q);
   if (stock) return { kind: "stock", item: Number(stock[1] ?? stock[2]) };
+  const namedStock = /^(?:how many ([\p{L}\p{N} .'’()\-]{1,120}) do i have in my (?:bags|bank)|(?:check|show(?: me)?) my stock (?:of|for) ([\p{L}\p{N} .'’()\-]{1,120}))$/iu.exec(q);
+  if (namedStock) return { kind: "stock", item: (namedStock[1] ?? namedStock[2]).trim() };
+  if (/^what auctions do i have listed$|^show (?:me )?my (?:active|owned) auctions$/i.test(q)) return { kind: "listings" };
   if (/^what did i sell (?:this week|in the (?:last|past) 7 days)$|^show (?:me )?my (?:auction )?sales$/i.test(q)) return { kind: "sales" };
   if (/^what should i craft (?:to sell|for gold|to make gold)$/i.test(q)) return { kind: "sell-crafts" };
   if (/^(?:how did my last farming session go|show (?:me )?my (?:last|latest) farming session)$/i.test(q)) return { kind: "farm", compare: false };
   if (/^where did i make the most gold per hour$|^compare my farming zones$/i.test(q)) return { kind: "farm", compare: true };
   if (/^how much gold do i have$|^show (?:me )?my gold balance$/i.test(q)) return { kind: "gold" };
+  if (/^where is my hearthstone (?:set|bound)$|^where did i bind my hearthstone$/i.test(q)) return { kind: "travel", field: "hearth" };
+  if (/^what zone did i log out in$|^where was my character last seen$/i.test(q)) return { kind: "travel", field: "zone" };
   if (/^what character data is saved$|^show my saved data sources$/i.test(q)) return { kind: "sources" };
   const craft = /^(?:can i craft|craft|shopping list for) (?:([1-9]\d{0,2}) (?:batches? of )?)?recipe ([1-9]\d{0,8})$/i.exec(q);
   if (craft) return { kind: "craft", query: Number(craft[2]), crafts: craft[1] ? Number(craft[1]) : 1 };
@@ -79,12 +98,7 @@ function raidAccess(question: string, character: CharacterRow | undefined, now: 
       text += fire && fresh(fire.capturedAt, now)
         ? `\nFire resistance: ${fire.value}. ${checkedAt(fire.capturedAt)} The character-sheet value can include active effects.`
         : "\nNo recent fire-resistance capture. Check the character sheet in game.";
-      const lockouts = character.progression;
-      if (lockouts?.lockoutsCapturedAt && fresh(lockouts.lockoutsCapturedAt, now)) {
-        const raid = lockouts.lockouts.find(({ instance }) => /onyxia/i.test(instance));
-        text += raid ? `\nOnyxia lockout: ${raid.killed}/${raid.total} bosses defeated, resets ${raid.resetAt}.` : "\nThe saved lockouts had no entry named Onyxia.";
-        text += ` ${checkedAt(lockouts.lockoutsCapturedAt)}`;
-      } else text += "\nNo recent lockout check is available.";
+      text += `\n${lockoutAnswer(character, "Onyxia", /onyxia/i, now)}`;
     }
   } else if (!who) {
     text += " Choose a character in Chat to check their last saved Onyxia status.";
@@ -94,6 +108,33 @@ function raidAccess(question: string, character: CharacterRow | undefined, now: 
     text += ` ${who} has no recent Onyxia check. ${refresh}`;
   }
   return reply(text, sources);
+}
+
+function lockoutAnswer(character: CharacterRow, name: string, match: RegExp, now: Date): string {
+  const progression = character.progression;
+  if (!progression?.lockoutsCapturedAt || !fresh(progression.lockoutsCapturedAt, now)) return "No recent lockout check is available.";
+  const lockouts = progression.lockouts.filter(({ instance, resetAt }) => match.test(instance) && Date.parse(resetAt) > now.getTime());
+  const lines = lockouts.length ? lockouts.map((row) => `${name}${row.difficulty ? ` (${row.difficulty})` : ""} lockout: ${row.killed}/${row.total} bosses defeated, resets ${row.resetAt}.`)
+    : [`The saved lockouts had no active entry named ${name}.`];
+  return [...lines, checkedAt(progression.lockoutsCapturedAt)].join("\n");
+}
+
+function otherRaidReadiness(raid: ForeverRaid, character: CharacterRow | undefined, now: Date, includeGear: boolean): AgentReply {
+  const lines = [
+    `${raid.name} · Level ${raid.level} · ${raid.players} players`, raid.location,
+    `${NO_ATTUNEMENT} (${ENTRY_UNVERIFIED}).`,
+  ];
+  if (!character) lines.push(choose);
+  else {
+    const details = character.details;
+    lines.push(nameOf(character));
+    if (details?.level != null && details.seenAt && fresh(details.seenAt, now)) {
+      lines.push(`Saved level ${details.level} ${details.level < raid.level ? "is below" : "meets"} the stated level requirement. ${checkedAt(details.seenAt)}`);
+    } else lines.push(`No recent level check is available. ${refresh}`);
+    lines.push(lockoutAnswer(character, raid.name, raid.catalogName, now));
+    if (includeGear) lines.push(repairSummary(character, now));
+  }
+  return reply(lines.join("\n"), [`https://everloot.app${RAID_PREP}`]);
 }
 
 function questProgress({ ready, filter }: Extract<Intent, { kind: "quests" }>, character: CharacterRow, now: Date): AgentReply {
@@ -117,6 +158,15 @@ function questProgress({ ready, filter }: Extract<Intent, { kind: "quests" }>, c
         const progress = objective.have !== undefined && objective.need !== undefined ? ` (${objective.have}/${objective.need})` : "";
         lines.push(`  ${objective.text}${progress}${objective.finished ? " · Complete" : ""}`);
       }
+    }
+    if (query === String(quest.id) && character.details?.faction) {
+      const faction = character.details.faction;
+      const steps = (attunementCatalog as readonly AttunementChain[])
+        .filter((chain) => (!chain.start?.class || chain.start.class.toLowerCase() === character.details?.className.toLowerCase())
+          && (!chain.start?.faction || chain.start.faction === faction))
+        .flatMap((chain) => chain.routes.filter((route) => route.faction === faction || route.faction === "Both"))
+        .flatMap((route) => route.steps.filter((step) => step.id === quest.id));
+      if (steps.length === 1 && steps[0].instruction) lines.push(`  Everloot’s route for this quest: ${steps[0].instruction}`);
     }
   }
   if (matches.length > shown.length) lines.push(`Showing ${shown.length} of ${matches.length}. Ask for your quest progress by title or ID to narrow the list.`);
@@ -179,6 +229,25 @@ function stockAnswer(character: CharacterRow, item: number, activity: CharacterA
   const quotes = marketQuotes(character, item, now, prices);
   lines.push(...(quotes.length ? quotes : ["No recent saved market quote for this item on the character’s auction houses."]));
   return reply(lines.join("\n"), [`https://everloot.app/database/items/${item}`]);
+}
+
+function ownedListingsAnswer(character: CharacterRow, capture: CharacterActivity["listings"], now: Date): AgentReply {
+  const at = capture && new Date(capture.observedAt * 1000).toISOString();
+  if (!capture || !at || !fresh(at, now)) {
+    return reply(`${nameOf(character)} has no recent complete list of owned auctions. Open Blizzard’s Auctions tab with Everloot’s gold and auction capture enabled, then /reload and ask again.`);
+  }
+  const shown = capture.items.slice(0, 8);
+  return reply([
+    `${nameOf(character)} · Active listings at the last complete check`,
+    `${at} · Visited the ${capture.visitedHouse} auction house.`,
+    ...shown.map(({ itemId, name, quantity, buyout, seconds }) => {
+      const end = seconds === undefined ? undefined : new Date((capture.observedAt + seconds) * 1000);
+      const timer = !end ? "End time unavailable" : end <= now ? "Estimated end passed; check the Auctions tab" : `Estimated end ${end.toISOString()}`;
+      return `• ${name ?? `Item ${itemId}`} ×${quantity} · ${buyout ? `${gold(buyout)} buyout for the lot` : buyout === 0 ? "No buyout" : "Buyout unknown"} · ${timer}`;
+    }),
+    ...(shown.length ? [] : ["WoW reported zero active listings at that check."]),
+    ...(capture.items.length > shown.length ? [`Showing ${shown.length} of ${capture.items.length} lots.`] : []),
+  ].join("\n"), [...new Set(shown.map(({ itemId }) => `https://everloot.app/database/items/${itemId}`))]);
 }
 
 function recentSales(activity: CharacterActivity | null | undefined, now: Date) {
@@ -264,9 +333,14 @@ function farmingAnswer(character: CharacterRow, activity: CharacterActivity | nu
   ].join("\n"));
 }
 
-function goldAnswer(character: CharacterRow, now: Date): AgentReply {
-  const balance = character.history.at(-1);
-  if (!balance || Date.parse(balance.at) > now.getTime()) return reply(`${nameOf(character)} has no dated gold balance saved. ${refresh}`);
+async function goldAnswer(character: CharacterRow, now: Date, live?: CharacterAnswers["liveGold"]): Promise<AgentReply> {
+  const saved = character.history.at(-1);
+  const balance = saved && Date.parse(saved.at) <= now.getTime() ? saved : undefined;
+  const observed = character.id.startsWith("key:") ? await live?.() : null;
+  if (observed && character.id === `key:${observed.key}` && (!balance || Date.parse(observed.capturedAt) > Date.parse(balance.at))) {
+    return reply(`${nameOf(character)} had ${gold(observed.copper)} at ${observed.capturedAt}, from Everloot’s local game log feed.`);
+  }
+  if (!balance) return reply(`${nameOf(character)} has no dated gold balance saved. ${refresh}`);
   return reply(`${nameOf(character)} had ${gold(balance.copper)} at the last saved gold observation, ${balance.at}. Open Characters for the balance history and Reports for the local ledger.`);
 }
 
@@ -336,15 +410,33 @@ export async function answerForCharacter(question: string, intent: Intent, id: s
   const selected = id ? (await data.characters()).characters.find((character) => character.id === id) : undefined;
   const now = data.now?.() ?? new Date();
   if (intent.kind === "onyxia") return raidAccess(question, selected, now);
+  if (intent.kind === "raid") return otherRaidReadiness(intent.raid, selected, now, true);
+  if (intent.kind === "all-raids") {
+    const answers = [raidAccess("Am I ready for Onyxia?", selected, now),
+      ...FOREVER_RAIDS.map((raid) => otherRaidReadiness(raid, selected, now, false))];
+    return reply(answers.map(({ text }) => text).join("\n\n"), [...new Set(answers.flatMap(({ sources }) => sources))]);
+  }
   if (!selected) return reply(choose);
   if (intent.kind === "quests") return questProgress(intent, selected, now);
   if (intent.kind === "repairs") return reply(`${nameOf(selected)}\n${repairSummary(selected, now)}`);
   if (intent.kind === "craft") return craftingPlan(intent, selected, now, data);
-  if (intent.kind === "stock") return stockAnswer(selected, intent.item, data.activity?.(selected.id), now, data.prices?.());
+  if (intent.kind === "stock") {
+    const resolved = typeof intent.item === "number" ? { id: intent.item } : await data.resolveItem?.(intent.item);
+    if (!resolved || !("id" in resolved) || resolved.id > 2_000_000_000) {
+      return reply("I couldn’t resolve a single item. Use the item’s exact name or the item ID from its Everloot database page.");
+    }
+    return stockAnswer(selected, resolved.id, data.activity?.(selected.id), now, data.prices?.());
+  }
   if (intent.kind === "sales") return salesAnswer(selected, data.activity?.(selected.id), now);
+  if (intent.kind === "listings") return ownedListingsAnswer(selected, data.activity?.(selected.id)?.listings, now);
   if (intent.kind === "sell-crafts") return sellingAnswer(selected, data.activity?.(selected.id), now, data.prices?.());
   if (intent.kind === "farm") return farmingAnswer(selected, data.activity?.(selected.id), now, intent.compare);
-  if (intent.kind === "gold") return goldAnswer(selected, now);
+  if (intent.kind === "gold") return goldAnswer(selected, now, data.liveGold);
   if (intent.kind === "sources") return sourcesAnswer(selected);
+  if (intent.kind === "travel") {
+    const place = data.activity?.(selected.id)?.travel?.[intent.field];
+    const label = intent.field === "zone" ? "Last recorded zone" : "Last recorded hearthstone bind";
+    return reply(`${nameOf(selected)} · ${label}: ${place ?? `unavailable. ${refresh}`}`, place ? ["https://everloot.app/map"] : []);
+  }
   return compareGear(intent, selected, now);
 }

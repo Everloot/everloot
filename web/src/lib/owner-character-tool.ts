@@ -4,6 +4,7 @@ import { z } from "zod";
 import { hashKey, KEY_PATTERN, presentedKey } from "./api-keys";
 import { loadOwnerCombatHistory } from "./character-combat-history-store";
 import { loadOwnerInventory } from "./character-inventory-store";
+import { inventoryItemId, itemStock } from "./character-inventory-contract";
 import { fail, linkSession, listLinks, NO_STORE } from "./character-links-store";
 import { admit } from "./data-guard";
 import { loadOwnerCharacterDetails } from "./owner-character-details";
@@ -18,7 +19,7 @@ const sections = z.enum(["details", "progression", "inventory", "combat-history"
 const toolArgs = {
   linkId: z.string().refine(validId).optional().describe("UUID from your list of linked characters. Omit to list."),
   section: sections.optional().describe("One section to read for that character. Defaults to details."),
-  itemId: z.number().int().min(1).max(2_000_000_000).optional().describe("For a selected character's inventory section, count only this item in each saved location."),
+  itemId: inventoryItemId.optional().describe("For a selected character's inventory section, count only this item in each saved location."),
 };
 const input = z.strictObject(toolArgs).refine(({ linkId, section, itemId }) => itemId === undefined || !!linkId && section === "inventory");
 
@@ -53,11 +54,7 @@ export async function readCharacterTool(userId: string, args: z.infer<typeof inp
     const itemId = args.itemId;
     if (itemId !== undefined) {
       if (!inventory?.grantedAt) return null;
-      const countAt = (location: "bags" | "bank") => {
-        const capture = inventory.locations.find((entry) => entry.location === location);
-        return capture ? { count: capture.items.find((item) => item.itemId === itemId)?.count ?? 0, capturedAt: capture.capturedAt } : null;
-      };
-      return { linkId: args.linkId, source: "addon", itemId, stock: { bags: countAt("bags"), bank: countAt("bank") } };
+      return { linkId: args.linkId, source: "addon", itemId, stock: itemStock(inventory.locations, itemId) };
     }
     return inventory ? { linkId: args.linkId, source: "addon", inventory } : null;
   }

@@ -208,6 +208,19 @@ test("reads both sides only inside explicit arena markers and rejects unclosed m
   expect(html).not.toContain("<Outsider>");
 });
 
+test("reports only the selected player's longest interval between completed casts", async () => {
+  const own = `SPELL_CAST_SUCCESS,${self},${boss},133,"Fireball",0x4`;
+  const other = `SPELL_CAST_SUCCESS,${ally},${boss},17,"Heal",0x2`;
+  const file = await fixture([line(0, logHeader), pull[0], line(3, own), line(4, other), line(5, own), line(6, own), pull[2]]);
+  const report = await importCombatLog(file, player);
+  expect(report).toMatchObject({ status: "ready", encounters: [{ ownCastGapMs: 2000 }] });
+  expect(combatReport(report)).toContain("between your recorded successful casts");
+  const outOfOrder = await fixture([line(0, logHeader), pull[0], line(5, own), line(4, own), line(6, own), pull[2]]);
+  const unreliable = await importCombatLog(outOfOrder, player);
+  expect(unreliable.status).toBe("ready");
+  if (unreliable.status === "ready") expect(unreliable.encounters[0].ownCastGapMs).toBeUndefined();
+});
+
 test("reports direct hostile player damage between log boundaries and flushes the last observation at EOF", async () => {
   const file = await fixture([line(0, logHeader),
     line(1, damage(guest, self, player, 80)),

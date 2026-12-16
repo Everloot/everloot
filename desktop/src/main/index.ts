@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { loadProviders } from "../../../companion/src/providers/config";
+import { siteItemSearch } from "../../../companion/src/bridge/engine";
 import type { AddonInfo, AppState, AskInfo, DataUsage, Job, MarketInfo, PriceLookup, Settings } from "../shared/types";
 import { JOBS } from "../shared/types";
 import { reportDiagnostics } from "../shared/diagnostics";
@@ -31,6 +32,7 @@ import { newestScans, staleScans, summarizeFiles } from "./inspect";
 import { onReconnect } from "./online";
 import { companionJobs } from "./jobs";
 import { loginItemOptions, startupLoginItemOptions } from "./login-item";
+import { readLiveGold } from "./live-gold";
 import { characterRealms, itemIdFrom, listRealms, ownRealms, priceRows, readPricesFile, suggestedRealms } from "./market";
 import { writePrivateReport } from "./private-report";
 import { auctionLedgerFromFiles, characterActivityFromFiles, characterRecipeFromFiles, charactersFromFiles, onFacts, peekFacts, readyFacts, saveFacts } from "./save-facts";
@@ -123,6 +125,8 @@ if (!app.requestSingleInstanceLock()) {
     characters: localCharacters,
     recipe: (id, recipeId) => characterRecipeFromFiles(engine.snapshot().files, id, recipeId),
     activity: (id) => characterActivityFromFiles(engine.snapshot().files, id),
+    resolveItem: (name) => siteItemSearch(settings.endpoint)(name, AbortSignal.timeout(8_000)),
+    liveGold: () => settings.gameFolder ? readLiveGold(settings.gameFolder) : Promise.resolve(null),
     prices: () => { const dir = addonsDir(); return dir ? readPricesFile(dir) : null; },
   });
   // Saved talent builds into the EverlootBuilds slot addon: after a key is saved, on the Addon page's button, and every 15 minutes.

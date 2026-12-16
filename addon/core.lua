@@ -633,6 +633,8 @@ SlashCmdList["EVERLOOT"] = function(msg)
   msg = msg and msg:lower():gsub("^%s+", "") or ""
   local gph = msg:match("^gph%f[%s%z]%s*(.-)%s*$")
   if gph and E.GphCommand then return E.GphCommand(gph) end
+  local live = msg:match("^live%-gold%f[%s%z]%s*(.-)%s*$")
+  if live and E.LiveGoldCommand then return E.LiveGoldCommand(live) end
   local inventory = msg:match("^bagcheck%f[%s%z]%s*(.-)%s*$")
   if inventory and E.Inventory then return E.Inventory.OpenBagCheck(inventory == "" and "bags" or inventory) end
   if msg == "disenchant" and E.DisenchantReview then return E.DisenchantReview.Open() end

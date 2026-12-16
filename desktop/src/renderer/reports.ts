@@ -35,6 +35,7 @@ function combatFight(pull: CombatLogSummary, hideNames: boolean): string {
   }
   const span = pull.elapsedMs === null ? "Duration unknown" : `${(pull.elapsedMs / 1000).toFixed(2)} s`;
   const interval = pull.elapsedMs === null ? "Time between first and last recorded hits unknown" : `${span} between first and last recorded hits`;
+  const castGap = pull.ownCastGapMs === undefined ? "" : `<p class="muted small">${(pull.ownCastGapMs / 1000).toFixed(1)} s longest interval between your recorded successful casts. Movement, auto-attacks and encounter downtime can occur during that interval.</p>`;
   const players = pull.participants.map((player, index) => `<tr><th scope="row">${participantName(player, index, hideNames)}</th><td>${player.side === "group" ? "Group" : player.side === "opponent" ? "Opponent" : "Unknown"}</td>
     <td>${combatAmount(player.damageDone)}</td>${observed ? "" : `<td>${combatAmount(player.healingDone)}</td>`}<td>${combatAmount(player.damageTaken)}</td>${observed ? "" : `<td>${player.casts}</td><td>${player.interrupts}</td><td>${player.dispels}</td><td>${player.buffs}</td><td>${player.debuffs}</td><td>${player.deaths}</td><td>${player.killingBlows}</td>`}</tr>`).join("");
   const spells = pull.participants.map((player, index) => player.spells.length ? `<details data-combat-pull="${pull.provenance.endLine}:${index}"><summary>${participantName(player, index, hideNames)} · Abilities (${player.spells.length})</summary>
@@ -42,6 +43,7 @@ function combatFight(pull: CombatLogSummary, hideNames: boolean): string {
     <tbody>${player.spells.map(spell => `<tr><th scope="row">${spell.spellId === 0 ? "Melee" : spell.name ? `${esc(spell.name)} (#${spell.spellId})` : `Spell ${spell.spellId}`}</th><td>${combatAmount(spell.damage)}</td><td>${spell.hits}</td>${observed ? "" : `<td>${combatAmount(spell.healing)}</td><td>${spell.casts}</td><td>${spell.interrupts}</td><td>${spell.dispels}</td><td>${spell.buffs}</td><td>${spell.debuffs}</td>`}</tr>`).join("")}</tbody></table></div></details>` : "").join("");
   return `<details data-combat-pull="${pull.provenance.endLine}"><summary>${title} · ${pull.participants.length} recorded players · ${damage}</summary>
     <p class="muted small">${observed ? interval : `${pull.mapId === null ? "Map unknown" : `Map ${pull.mapId}`}${group} · ${span}`}</p>
+    ${castGap}
     ${pull.detailLimited ? '<p role="status">Some player or spell details exceeded this report’s limits.</p>' : ""}
     <div class="report-table"><table><thead><tr><th>Player</th><th>Side</th><th>Damage</th>${observed ? "" : "<th>Healing</th>"}<th>Damage taken</th>${observed ? "" : "<th>Casts</th><th>Interrupts</th><th>Dispels</th><th>Buffs</th><th>Debuffs</th><th>Deaths</th><th>Killing blows</th>"}</tr></thead><tbody>${players}</tbody></table></div>
     ${spells}<p class="muted small">${time}Forever ${pull.provenance.clientVersion} · Format ${pull.provenance.formatVersion} · Header on line ${pull.provenance.headerLine} · Log lines ${pull.provenance.startLine}–${pull.provenance.endLine}</p></details>`;

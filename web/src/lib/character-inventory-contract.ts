@@ -14,6 +14,18 @@ export const locationCapture = z.strictObject({
   items: z.array(item).max(1000).refine((items) => new Set(items.map(({ itemId }) => itemId)).size === items.length),
 });
 export type LocationCapture = z.infer<typeof locationCapture>;
+export const inventoryItemId = item.shape.itemId;
+
+export const stockLocation = z.strictObject({ count: z.number().int().nonnegative().max(2_147_483_647), capturedAt: timestamp }).nullable();
+
+/** A valid location capture proves zero for an item absent from that complete list. */
+export function itemStock(locations: readonly LocationCapture[], itemId: number) {
+  const countAt = (location: LocationCapture["location"]) => {
+    const capture = locations.find((entry) => entry.location === location);
+    return capture ? { count: capture.items.find((item) => item.itemId === itemId)?.count ?? 0, capturedAt: capture.capturedAt } : null;
+  };
+  return { bags: countAt("bags"), bank: countAt("bank") };
+}
 
 const identity = z.strictObject({
   name: z.string().refine(validPlayerName),
