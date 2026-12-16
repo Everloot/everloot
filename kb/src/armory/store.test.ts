@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { ArmoryStore } from "./store.js";
+import { ArmoryStore, StoreError } from "./store.js";
 it("uses the exact contract names, arguments and service authentication", async () => {
   const fetchImpl = vi.fn().mockImplementation(async () => Response.json(1));
   const store = new ArmoryStore({
@@ -69,5 +69,20 @@ it("does not expose response bodies in RPC errors", async () => {
       .fn()
       .mockResolvedValue(new Response("private data", { status: 500 })),
   });
-  await expect(store.purge()).rejects.toThrow("Armory RPC HTTP 500");
+  await expect(store.purge()).rejects.toThrow(
+    /^Armory RPC armory_purge HTTP 500$/,
+  );
+});
+it("names the function when the network fails", async () => {
+  const store = new ArmoryStore({
+    url: "https://example.test",
+    serviceKey: "test-key",
+    fetchImpl: vi.fn().mockRejectedValue(new TypeError("fetch failed")),
+  });
+  const error = await store.purge().catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(StoreError);
+  expect((error as StoreError).message).toBe(
+    "Armory RPC armory_purge network failure",
+  );
+  expect((error as StoreError).transient).toBe(true);
 });
