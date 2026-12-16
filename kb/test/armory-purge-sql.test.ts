@@ -20,6 +20,8 @@ const INDEXES_IN_A_TRANSACTION = INDEXES.replaceAll(/\bconcurrently /g, "");
  */
 function schema(owner = false): string[] {
   const links = read("migrations/20261021190000_character_links.sql");
+  // The two tables a guild delete cascades to, as created (the guild profile functions are not needed here).
+  const profiles = read("migrations/20261119190000_guild_profiles.sql");
   return [
     // Unrelated prerequisites are minimal stand-ins; the armory SQL is real.
     `create role anon; create role authenticated; create role service_role; create role backup_exporter;
@@ -35,6 +37,8 @@ function schema(owner = false): string[] {
       "20261125110000_armory_roster_last_login", "20261203104500_armory_rank_snapshots",
       "20261204120000_armory_rank_snapshot_retention",
     ].map((migration) => read(`migrations/${migration}.sql`)),
+    profiles.slice(profiles.indexOf("create table if not exists public.guild_profiles"),
+      profiles.indexOf("alter table public.guild_profiles enable")),
     ...(owner ? [OWNER_MIGRATION] : []),
   ];
 }
@@ -99,8 +103,9 @@ const seedSql = (count: number) => `
 const seed = (db: PGlite, count: number) => db.exec(seedSql(count));
 
 /**
- * Fan-out: a stale guild with 12 current members, and a stale character with 12 rank snapshots, 4 of them past the
- * 7-day window. The 12/04 purge removes each in one statement, and counts the 4 snapshots plus the character.
+ * Fan-out: a stale guild with 12 current members, a guild profile and an editor, and a stale character with 12 rank
+ * snapshots, 4 of them past the 7-day window. The 12/04 purge removes each in one statement, and counts the 4
+ * snapshots plus the character.
  */
 const seedFanOut = (db: PGlite) => db.exec(`
   ${character("'big-gone'", "900001", "'gone'")};
@@ -109,7 +114,18 @@ const seedFanOut = (db: PGlite) => db.exec(`
   insert into public.armory_guilds (region, slug, guild_id, name, faction, ruleset_id, ruleset, fetched_at, checked_at)
   values ('eu', 'big-guild', 900001, 'G', 'Alliance', 1, 'PvP', ${T0} - interval '40 days', now());
   insert into public.armory_members (region, guild_slug, character_slug, fetched_at)
-  select 'eu', 'big-guild', 'big-member-' || i, ${T0} - interval '1 day' from generate_series(1, 12) i;`);
+  select 'eu', 'big-guild', 'big-member-' || i, ${T0} - interval '1 day' from generate_series(1, 12) i;
+  insert into public.users (id) values ('00000000-0000-0000-0000-000000000001');
+  insert into public.guild_profiles (region, slug) values ('eu', 'big-guild');
+  insert into public.guild_editors (region, slug, user_id) values ('eu', 'big-guild', '00000000-0000-0000-0000-000000000001');`);
+
+/** In-window snapshots and current members: rows only their parent's delete may remove. */
+const KEPT_CHILDREN = `
+  select 'snapshot' as kind, slug as parent, captured_on::text as child from public.armory_rank_snapshots
+    where captured_on >= (now() at time zone 'UTC')::date - 7
+  union all
+  select 'member', guild_slug, character_slug from public.armory_members where fetched_at >= now() - interval '30 days'
+  order by 1, 2, 3`;
 
 /** Every column the purge can change, in a stable order. */
 async function state(db: PGlite) {
@@ -120,6 +136,8 @@ async function state(db: PGlite) {
     guilds: await rows("select slug from public.armory_guilds order by slug"),
     members: await rows("select guild_slug, character_slug from public.armory_members order by guild_slug, character_slug"),
     queue: await rows("select slug, addon_seen from public.armory_queue order by slug"),
+    profiles: await rows("select slug from public.guild_profiles order by slug"),
+    editors: await rows("select slug, user_id from public.guild_editors order by slug, user_id"),
   };
 }
 
@@ -128,7 +146,8 @@ const purge = async (db: PGlite, limit?: number) =>
 
 type Writes = Record<string, { upd: number; del: number }>;
 
-const TABLES = ["armory_characters", "armory_rank_snapshots", "armory_members", "armory_guilds", "armory_links", "armory_queue"];
+const TABLES = ["armory_characters", "armory_rank_snapshots", "armory_members", "armory_guilds", "armory_links",
+  "armory_queue", "guild_profiles", "guild_editors"];
 
 /**
  * One armory_purge_batch(limit) call in its own transaction, with the rows it updated and deleted per table, cascades
@@ -151,19 +170,30 @@ async function call(db: PGlite, limit: number): Promise<{ n: number; writes: Wri
 }
 /**
  * The most rows one call may update or delete in each table, cascades included (see the step 2 header). A table
- * missing here must not be written at all.
+ * missing here must not be written at all. `largest` is the biggest single parent with its cascade rows, which the
+ * budget lets through alone when it exceeds the limit.
  */
-const bounds = (limit: number, owner: boolean): Writes => ({
-  armory_characters: { upd: (owner ? 3 : 2) * limit, del: limit },
-  armory_rank_snapshots: { upd: 0, del: 2 * limit },
-  armory_members: { upd: 0, del: 2 * limit },
-  armory_guilds: { upd: 0, del: limit },
-  armory_links: { upd: 0, del: limit },
-  armory_queue: { upd: limit, del: limit },
-});
+const bounds = (limit: number, owner: boolean, largest: number): Writes => {
+  const cascade = Math.max(limit, largest);
+  return {
+    armory_characters: { upd: (owner ? 3 : 2) * limit, del: limit },
+    armory_rank_snapshots: { upd: 0, del: limit + cascade },
+    armory_members: { upd: 0, del: limit + cascade },
+    armory_guilds: { upd: 0, del: limit },
+    armory_links: { upd: 0, del: limit },
+    armory_queue: { upd: limit, del: limit },
+    guild_profiles: { upd: 0, del: limit },
+    guild_editors: { upd: 0, del: cascade },
+  };
+};
 
-function expectBounded(writes: Writes, limit: number, owner: boolean) {
-  const max = bounds(limit, owner);
+function expectBounded(writes: Writes, limit: number, owner: boolean, largest: number) {
+  const max = bounds(limit, owner, largest);
+  // Parent plus cascade rows of each parent table stay within the limit, unless one oversized parent went alone.
+  const characters = (writes.armory_characters?.del ?? 0) + (writes.armory_links?.del ?? 0);
+  const guilds = (writes.armory_guilds?.del ?? 0) + (writes.guild_profiles?.del ?? 0) + (writes.guild_editors?.del ?? 0);
+  if ((writes.armory_characters?.del ?? 0) > 1) expect(characters, "character family budget").toBeLessThanOrEqual(limit);
+  if ((writes.armory_guilds?.del ?? 0) > 1) expect(guilds, "guild family budget").toBeLessThanOrEqual(limit);
   for (const [table, w] of Object.entries(writes)) {
     expect(max[table], `unexpected writes to ${table}`).toBeDefined();
     expect(w.upd, `${table} updates`).toBeLessThanOrEqual(max[table].upd);
@@ -172,12 +202,12 @@ function expectBounded(writes: Writes, limit: number, owner: boolean) {
 }
 
 /** Bounded calls until one changes nothing; returns each call's result. Fails if any call exceeds its bound. */
-async function drain(db: PGlite, limit: number, owner = false) {
+async function drain(db: PGlite, limit: number, owner = false, largest = 0) {
   const calls: { n: number; writes: Writes }[] = [];
   for (let i = 0; i < 100; i++) {
     const before = JSON.stringify(await state(db));
     const result = await call(db, limit);
-    expectBounded(result.writes, limit, owner);
+    expectBounded(result.writes, limit, owner, largest);
     calls.push(result);
     if (JSON.stringify(await state(db)) === before) return calls;
   }
@@ -249,7 +279,7 @@ test("armory_purge_batch(2) stays within its per-table bound on every call, and 
   }
 }, 120_000);
 
-test("fan-out: a stale guild with 12 members and a stale character with 12 snapshots are removed a bounded part per call", async () => {
+test("fan-out: a parent larger than the limit goes alone in one call with all of its rows, and kept rows never go early", async () => {
   const live = await database();
   const fixed = await fixedDatabase();
   try {
@@ -260,25 +290,75 @@ test("fan-out: a stale guild with 12 members and a stale character with 12 snaps
     expect(expected).toBe(6);
     expect((await state(live)).members).toEqual([]);
 
-    const calls = await drain(fixed, 2);
-    const members = calls.map((c) => c.writes.armory_members?.del ?? 0);
-    const snapshots = calls.map((c) => c.writes.armory_rank_snapshots?.del ?? 0);
-    expect(Math.max(...members)).toBeLessThanOrEqual(2);
-    // The 7-day trim and the stale-character step each take at most 2.
-    expect(Math.max(...snapshots)).toBeLessThanOrEqual(4);
-    expect(members.reduce((a, b) => a + b)).toBe(12);
-    expect(snapshots.reduce((a, b) => a + b)).toBe(12);
-    // The parents go only once their children are gone, in a later call than the first.
-    const guildCall = calls.findIndex((c) => c.writes.armory_guilds?.del === 1);
-    const characterCall = calls.findIndex((c) => c.writes.armory_characters?.del === 1);
-    expect(guildCall).toBeGreaterThanOrEqual(5);
-    expect(characterCall).toBeGreaterThanOrEqual(2);
+    const kept = async () => (await fixed.query<Record<string, string>>(KEPT_CHILDREN)).rows;
+    // The guild with 12 members, a profile and an editor is 15 rows; the character with 12 snapshots is 13.
+    const calls: { n: number; writes: Writes }[] = [];
+    for (let i = 0; i < 20; i++) {
+      const before = JSON.stringify(await state(fixed));
+      const keptBefore = await kept();
+      const result = await call(fixed, 2);
+      expectBounded(result.writes, 2, false, 15);
+      calls.push(result);
+      // A kept row goes only in the call that deletes its parent.
+      const parentsGone = (result.writes.armory_characters?.del ?? 0) + (result.writes.armory_guilds?.del ?? 0);
+      if (!parentsGone) expect(await kept()).toEqual(keptBefore);
+      if (JSON.stringify(await state(fixed)) === before) break;
+    }
+    const guildCall = calls.find((c) => c.writes.armory_guilds?.del === 1)!;
+    expect(guildCall.writes.armory_members?.del).toBe(12);
+    expect(guildCall.writes.guild_profiles?.del).toBe(1);
+    expect(guildCall.writes.guild_editors?.del).toBe(1);
+    expect(calls.reduce((a, c) => a + (c.writes.armory_members?.del ?? 0), 0)).toBe(12);
+    const characterCall = calls.find((c) => c.writes.armory_characters?.del === 1)!;
+    // The 7-day trim may take up to 2 expired snapshots first; the character takes every snapshot still there.
+    expect(characterCall.writes.armory_rank_snapshots?.del).toBeGreaterThanOrEqual(10);
+    expect(calls.reduce((a, c) => a + (c.writes.armory_rank_snapshots?.del ?? 0), 0)).toBe(12);
     expect(total(calls)).toBe(expected);
     expect(await state(fixed)).toEqual(await state(live));
   } finally {
     await live.close();
     await fixed.close();
   }
+}, 120_000);
+
+test("a stale parent refreshed between two calls keeps every snapshot and member it still holds", async () => {
+  const db = await fixedDatabase();
+  try {
+    // Two stale characters with 8 current snapshots each, and two stale guilds with 12 current members each.
+    await db.exec(`
+      ${character("'family-' || i", "800000 + i", "'gone'")} from generate_series(1, 2) i;
+      insert into public.armory_rank_snapshots (region, slug, captured_on, ruleset_id, placements)
+      select 'eu', 'family-' || i, current_date - d, 1, '{}'::jsonb from generate_series(1, 2) i, generate_series(0, 7) d;
+      insert into public.armory_guilds (region, slug, guild_id, name, faction, ruleset_id, ruleset, fetched_at, checked_at)
+      select 'eu', 'family-guild-' || i, 800000 + i, 'G', 'Alliance', 1, 'PvP', ${T0} - interval '40 days', now()
+      from generate_series(1, 2) i;
+      insert into public.armory_members (region, guild_slug, character_slug, fetched_at)
+      select 'eu', 'family-guild-' || i, 'family-member-' || i || '-' || j, ${T0} - interval '1 day'
+      from generate_series(1, 2) i, generate_series(1, 12) j;`);
+    const kept = async () => (await db.query<{ kind: string; parent: string; child: string }>(KEPT_CHILDREN)).rows;
+    const keptBefore = await kept();
+
+    await call(db, 2);
+    // The crawler's 304 path (armory_touch) refreshes every stale parent this call left.
+    const stale = async (table: string) => (await db.query<{ slug: string }>(
+      `select slug from public.${table} where fetched_at<now()-interval '30 days' order by slug`)).rows.map((r) => r.slug);
+    const characters = await stale("armory_characters");
+    const guilds = await stale("armory_guilds");
+    expect(characters.length).toBeGreaterThan(0);
+    expect(guilds.length).toBeGreaterThan(0);
+    await db.query("select public.armory_touch('eu', 'character', $1)", [characters]);
+    await db.query("select public.armory_touch('eu', 'guild', $1)", [guilds]);
+    await drain(db, 2, false, 13);
+
+    const after = await kept();
+    const of = (rows: typeof keptBefore, kind: string, parents: string[]) =>
+      rows.filter((r) => r.kind === kind && parents.includes(r.parent)).map((r) => `${r.parent}/${r.child}`);
+    expect(of(keptBefore, "snapshot", characters).length).toBeGreaterThan(0);
+    expect(of(keptBefore, "member", guilds).length).toBeGreaterThan(0);
+    // A touch makes a guild's older members current too, so the rows after may be more, never fewer.
+    expect(of(after, "snapshot", characters)).toEqual(expect.arrayContaining(of(keptBefore, "snapshot", characters)));
+    expect(of(after, "member", guilds)).toEqual(expect.arrayContaining(of(keptBefore, "member", guilds)));
+  } finally { await db.close(); }
 }, 120_000);
 
 test("a stale character's expired snapshots are counted once, whether one call or many remove them", async () => {
@@ -290,7 +370,7 @@ test("a stale character's expired snapshots are counted once, whether one call o
     const expected = await purge(live);
     expect(await purge(one, 2000)).toBe(expected);
     expect(await purge(one, 2000)).toBe(0);
-    expect(total(await drain(many, 1))).toBe(expected);
+    expect(total(await drain(many, 1, false, 15))).toBe(expected);
     expect(await state(one)).toEqual(await state(live));
     expect(await state(many)).toEqual(await state(live));
   } finally {
@@ -312,7 +392,7 @@ test("where 20261207184000 is applied first (file order), the 12/07 owner-sectio
     const expected = await purge(live);
     expect(await purge(fixed)).toBe(expected);
     expect(await state(fixed)).toEqual(await state(live));
-    expect(total(await drain(drained, 2, true))).toBe(expected);
+    expect(total(await drain(drained, 2, true, 15))).toBe(expected);
     expect(await state(drained)).toEqual(await state(live));
 
     // 12/07 rules: an expired activeQuests section goes with its marker; a current mounts section stays.
@@ -341,27 +421,63 @@ const PICKERS = [...PURGE_MIGRATION.matchAll(/^\s*(select [^\n]* limit p_limit f
   .map((m) => m[1].replaceAll("p_limit", "2").replaceAll("v_cutoff", "'2026-11-16T00:00:00.000Z'").replaceAll("v_day", "current_date-7"));
 
 test("every picker locks and rechecks its rows: FOR UPDATE SKIP LOCKED, and the outer statement repeats the filter", () => {
-  // addon_seen x2, details, owner details, snapshot trim, stale members, a stale character's snapshots, characters,
-  // a stale guild's members, guilds, queue.
-  expect(PICKERS).toHaveLength(11);
+  // addon_seen x2, details, owner details, snapshot trim, stale members, characters, guilds, queue.
+  expect(PICKERS).toHaveLength(9);
   const selects = [...PURGE_MIGRATION.matchAll(/^\s*select [^\n]* limit p_limit[^\n]*$/gm)];
   expect(selects).toHaveLength(PICKERS.length);
+  // Every cascade row of a parent delete is locked too, never waited on: snapshots, links, members, profiles, editors.
+  const childLocks = [...PURGE_MIGRATION.matchAll(/^\s*select [^\n]* join fit f on [^\n]* for update of \w+ skip locked$/gm)];
+  expect(childLocks).toHaveLength(5);
 });
 
-test("every purge filter reads through an index, with no sequential scan", async () => {
-  // The 12/07 schema has every index, the owner one included.
-  const db = await fixedDatabase(true);
+const isOwnerPicker = (picker: string) => picker.includes("{activeQuests,asOf}");
+
+test.each([
+  ["12/04 only (live schema): the eight pickers it runs", false],
+  ["12/04 + 12/07: all nine, the owner one on armory_owner_details_oldest", true],
+])("every purge filter reads through an index, with no sequential scan: %s", async (_name, owner) => {
+  const db = await fixedDatabase(owner);
   try {
     await seed(db, COUNT);
     await seedFanOut(db);
     await db.exec("analyze; set enable_seqscan = off;");
-    for (const picker of PICKERS) {
+    // Without the 12/07 index the function never runs the owner picker (v_owner is false).
+    const pickers = owner ? PICKERS : PICKERS.filter((picker) => !isOwnerPicker(picker));
+    expect(pickers).toHaveLength(owner ? 9 : 8);
+    for (const picker of pickers) {
       const plan = (await db.query<{ "QUERY PLAN": string }>(`explain ${picker}`)).rows.map((r) => r["QUERY PLAN"]).join("\n");
       expect(plan, picker).not.toMatch(/Seq Scan/);
       expect(plan, picker).toMatch(/Index (Only )?Scan|Bitmap Index Scan/);
+      if (isOwnerPicker(picker)) expect(plan, picker).toMatch(/armory_owner_details_oldest/);
     }
   } finally { await db.close(); }
 }, 60_000);
+
+test("12/07 applied by hand after this file replaces the batched purge; re-running this file restores it with the 12/07 rules", async () => {
+  const live = await database(true);
+  const db = await fixedDatabase(false);
+  const body = async () =>
+    (await db.query<{ src: string }>("select prosrc as src from pg_proc where oid = 'public.armory_purge()'::regprocedure")).rows[0].src;
+  try {
+    expect(await body()).toMatch(/armory_purge_batch\(2000\)/);
+    await db.exec(OWNER_MIGRATION);
+    expect(await body()).not.toMatch(/armory_purge_batch/);
+    await db.exec(PURGE_MIGRATION);
+    expect(await body()).toMatch(/armory_purge_batch\(2000\)/);
+
+    for (const d of [live, db]) {
+      await seed(d, COUNT);
+      await seedFanOut(d);
+    }
+    expect(await purge(db)).toBe(await purge(live));
+    expect(await state(db)).toEqual(await state(live));
+    const stale = (await state(db)).characters.find((c) => c.slug === "stale-1")!.details as Record<string, unknown>;
+    expect(Object.keys(stale).sort()).toEqual(["mounts", "revision", "talents"]);
+  } finally {
+    await live.close();
+    await db.close();
+  }
+}, 180_000);
 
 test("step 1 builds six indexes concurrently, outside any transaction", () => {
   const creates = [...INDEXES.matchAll(/^create index concurrently if not exists (\w+)$/gm)].map((m) => m[1]);
@@ -388,19 +504,25 @@ test("step 2 refuses to run before step 1, and leaves the 12/04 purge in place",
  * has it). Opt-in, never against a shared database:
  *   docker run -d --name armory-race -e POSTGRES_PASSWORD=test postgres:17
  *   ARMORY_PURGE_RACE_CONTAINER=armory-race npx vitest run test/armory-purge-sql.test.ts
- * Session A refreshes a stale character, a stale section and a stale guild, and locks another stale character,
- * without committing; session B runs the purge meanwhile. B must finish without waiting and keep all four; once A
- * commits, the next purge removes the locked character, which is still stale.
+ * Session A refreshes a stale character, a stale section and a stale guild, and locks another stale character, an
+ * expired snapshot of a third and a member of a stale guild, without committing; session B runs the purge meanwhile.
+ * B must finish without waiting or a lock error and keep every one of them whole; once A commits, the next purge
+ * removes the locked parents, which are still stale.
  */
 const RACE_SQL = `
 create extension if not exists dblink;
 select dblink_connect('b', 'dbname=' || current_database() || ' user=postgres');
+insert into public.armory_rank_snapshots (region, slug, captured_on, ruleset_id, placements)
+  values ('eu', 'gone-4', current_date - 9, 1, '{}'::jsonb);
 begin;
 update public.armory_characters set fetched_at = now() where slug = 'gone-1';
 update public.armory_characters set details = jsonb_set(details, '{statistics,asOf}',
   to_jsonb(to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))) where slug = 'stale-1';
 update public.armory_guilds set fetched_at = now() where slug = 'guild-2';
 select 1 from public.armory_characters where slug = 'gone-2' for update;
+-- Child rows only, as the 7-day rank trim holds them: an expired snapshot of gone-4, the current member of guild-4.
+select 1 from public.armory_rank_snapshots where slug = 'gone-4' and captured_on = current_date - 9 for update;
+select 1 from public.armory_members where guild_slug = 'guild-4' for update;
 select dblink_send_query('b', 'select public.armory_purge_batch(1000)');
 select pg_sleep(2);
 do $$ begin
@@ -415,10 +537,15 @@ do $$ begin
   if not exists (select 1 from public.armory_members where guild_slug = 'guild-2') then raise exception 'race: refreshed guild lost its member'; end if;
   if not exists (select 1 from public.armory_characters where slug = 'gone-2') then raise exception 'race: locked character not skipped'; end if;
   if exists (select 1 from public.armory_characters where slug = 'gone-3') then raise exception 'race: unlocked stale character kept'; end if;
+  if (select count(*) from public.armory_rank_snapshots where slug = 'gone-4') <> 2 then raise exception 'race: character with a locked snapshot lost rows'; end if;
+  if not exists (select 1 from public.armory_members where guild_slug = 'guild-4') then raise exception 'race: guild with a locked member lost it'; end if;
+  if not exists (select 1 from public.armory_guilds where slug = 'guild-4') then raise exception 'race: guild with a locked member deleted'; end if;
 end $$;
 select public.armory_purge_batch(1000);
 do $$ begin
   if exists (select 1 from public.armory_characters where slug = 'gone-2') then raise exception 'race: skipped character never picked up'; end if;
+  if exists (select 1 from public.armory_characters where slug = 'gone-4') then raise exception 'race: character with a locked snapshot never picked up'; end if;
+  if exists (select 1 from public.armory_guilds where slug = 'guild-4') then raise exception 'race: guild with a locked member never picked up'; end if;
   if not exists (select 1 from public.armory_characters where slug = 'gone-1') then raise exception 'race: refreshed character deleted later'; end if;
 end $$;
 select 'race ok';`;

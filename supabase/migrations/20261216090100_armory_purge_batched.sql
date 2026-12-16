@@ -8,24 +8,30 @@
 -- same section keys, same count once drained), in bounded steps. Each picker below selects at most p_limit rows by
 -- primary key through the step 1 indexes, locks them (FOR UPDATE SKIP LOCKED) and rechecks them, so a row the crawler
 -- refreshes while the purge runs is left alone, and a row another session holds is skipped and picked by a later call.
--- Children go before their parent, so cascades stay bounded too:
---   - a stale character loses at most p_limit rank snapshots per call, and is deleted only once it has none left; its
---     armory_links row (unique per character) goes with it;
---   - a stale guild loses at most p_limit members per call, and is deleted only once it has none left; its
---     guild_profiles row (one per guild) and that profile's hand-appointed guild_editors go with it.
+-- A stale parent goes in one statement together with every row that cascades from it, as in 12/04, so a parent the
+-- crawler refreshes between two calls never loses a row it still keeps:
+--   - a stale character with its rank snapshots and its armory_links row;
+--   - a stale guild with its members, its guild_profiles row and that profile's guild_editors.
+-- Those cascade rows are locked first (SKIP LOCKED); a parent with any of them held by another session is left for a
+-- later call, so the cascade never waits on a lock. Rows that expire on their own (snapshots past 7 days, members
+-- past 30 days) are still removed in their own bounded steps, whatever their parent.
+-- Cascade budget: parents are taken in key order while each parent plus its cascade rows stay within p_limit. The
+-- first parent always goes, so a parent larger than p_limit (a big guild roster) is removed alone in its own call.
 -- The count is the 12/04 count: expired rank snapshots, characters, guilds and given-up queue rows. A stale
 -- character's expired snapshots are counted when they are deleted, as the 12/04 trim counted them before the cascade.
--- Per call, with p_limit = n: at most 2n character updates (3n where 20261207184000 is applied), n character
--- deletes, 2n snapshot deletes, 2n member deletes, n guild deletes, n queue updates and n queue deletes, plus the
--- one-row cascades above. Repeated calls drain the backlog; the hourly caller already repeats.
+-- Per call, with p_limit = n: at most 2n character updates (3n where 20261207184000 is applied), n queue updates,
+-- n queue deletes, n expired snapshots and n expired members on their own, and for each parent table n parent plus
+-- cascade rows, or one parent with all of its rows when that one is larger than n. Repeated calls drain the
+-- backlog; the hourly caller already repeats.
 --
 -- Section retention follows the schema the function runs on:
 --   - without index armory_owner_details_oldest (the live schema, 20261204120000): the eight 12/04 section keys,
 --     exactly as 12/04 does; activeQuests, mounts and ownerProgressChecked stay;
 --   - with it (20261207184000 applied): the 12/07 rules, ten keys, and ownerProgressChecked goes with an expired
 --     activeQuests or mounts section.
--- Applying 20261207184000 AFTER this file replaces armory_purge() with its own unbounded body: re-run this file
--- after it (a re-run is safe).
+-- The schema is read on every call (to_regclass), and the two rule sets are separate pickers, never one OR filter.
+-- Release note: if 20261207184000 is ever applied by hand after this file, it replaces armory_purge with its
+-- unbatched version. Re-run this file right after it to restore the batched purge with all 10 keys.
 -- public.armory_purge() keeps its signature and grants and calls armory_purge_batch(2000). To try another size,
 -- call armory_purge_batch(n) directly; to change the hourly size, replace only the one-line armory_purge() below.
 --
@@ -106,28 +112,66 @@ begin
     select region,guild_slug,character_slug from public.armory_members where fetched_at<now()-interval '30 days' limit p_limit for update skip locked
   ) s where m.region=s.region and m.guild_slug=s.guild_slug and m.character_slug=s.character_slug
     and m.fetched_at<now()-interval '30 days';
-  -- A stale character's snapshots first, a bounded number per call. Expired ones count, as the 12/04 trim counted
-  -- them before its character delete; the stale character itself stays locked, so a refresh waits for this call.
-  with gone as (
-    delete from public.armory_rank_snapshots r using (
-      select r.region,r.slug,r.captured_on from public.armory_characters c join public.armory_rank_snapshots r on r.region=c.region and r.slug=c.slug where c.fetched_at<now()-interval '30 days' limit p_limit for update of c skip locked
-    ) s where r.region=s.region and r.slug=s.slug and r.captured_on=s.captured_on
-    returning r.captured_on
-  ) select count(*) filter (where captured_on<v_day) into removed from gone;
+  -- A stale character goes in one statement with every row that cascades from it (rank snapshots, its armory_links
+  -- row), as in 12/04: a child is never removed ahead of its parent, so a parent the crawler refreshes between two
+  -- calls keeps all of its rows. Budget: parents in key order while parent plus cascade rows stay within p_limit; the
+  -- first parent always goes, so one larger than p_limit is removed alone in its call. Every cascade row is locked
+  -- first (SKIP LOCKED); a parent with any row held by another session waits for a later call, so the cascade never
+  -- waits on a lock. Expired snapshots count, as the 12/04 trim counted them before its character delete.
+  with p as materialized (
+    select region,slug from public.armory_characters where fetched_at<now()-interval '30 days' limit p_limit for update skip locked
+  ), sized as (
+    select p.region,p.slug,row_number() over w rn,sum(1
+      +(select count(*) from public.armory_rank_snapshots r where r.region=p.region and r.slug=p.slug)
+      +(select count(*) from public.armory_links a where a.region=p.region and a.slug=p.slug)) over w used
+    from p window w as (order by p.region,p.slug)
+  ), fit as materialized (
+    select region,slug from sized where used<=p_limit or rn=1
+  ), snaps as materialized (
+    select r.region,r.slug,r.captured_on from public.armory_rank_snapshots r join fit f on r.region=f.region and r.slug=f.slug for update of r skip locked
+  ), links as materialized (
+    select a.region,a.slug from public.armory_links a join fit f on a.region=f.region and a.slug=f.slug for update of a skip locked
+  ), ready as (
+    select f.region,f.slug,(select count(*) from snaps s where s.region=f.region and s.slug=f.slug and s.captured_on<v_day) expired
+    from fit f
+    where (select count(*) from snaps s where s.region=f.region and s.slug=f.slug)
+        = (select count(*) from public.armory_rank_snapshots r where r.region=f.region and r.slug=f.slug)
+      and (select count(*) from links l where l.region=f.region and l.slug=f.slug)
+        = (select count(*) from public.armory_links a where a.region=f.region and a.slug=f.slug)
+  ), gone as (
+    delete from public.armory_characters c using ready
+    where c.region=ready.region and c.slug=ready.slug and c.fetched_at<now()-interval '30 days'
+    returning ready.expired
+  ) select coalesce(sum(1+expired),0) into removed from gone;
   n:=n+removed;
-  -- Then the stale characters with no snapshot left. Deleting one cascades to its one armory_links row.
-  delete from public.armory_characters c using (
-    select region,slug from public.armory_characters x where fetched_at<now()-interval '30 days' and not exists (select 1 from public.armory_rank_snapshots r where r.region=x.region and r.slug=x.slug) limit p_limit for update skip locked
-  ) s where c.region=s.region and c.slug=s.slug and c.fetched_at<now()-interval '30 days';
-  get diagnostics removed = row_count; n:=n+removed;
-  -- A stale guild's members first, a bounded number per call; members are never counted.
-  delete from public.armory_members m using (
-    select m.region,m.guild_slug,m.character_slug from public.armory_guilds g join public.armory_members m on m.region=g.region and m.guild_slug=g.slug where g.fetched_at<now()-interval '30 days' limit p_limit for update of g skip locked
-  ) s where m.region=s.region and m.guild_slug=s.guild_slug and m.character_slug=s.character_slug;
-  -- Then the stale guilds with no member left. Deleting one cascades to its one guild_profiles row.
-  delete from public.armory_guilds g using (
-    select region,slug from public.armory_guilds x where fetched_at<now()-interval '30 days' and not exists (select 1 from public.armory_members m where m.region=x.region and m.guild_slug=x.slug) limit p_limit for update skip locked
-  ) s where g.region=s.region and g.slug=s.slug and g.fetched_at<now()-interval '30 days';
+  -- A stale guild the same way, with its members, its guild_profiles row and that profile's guild_editors; members
+  -- are never counted.
+  with p as materialized (
+    select region,slug from public.armory_guilds where fetched_at<now()-interval '30 days' limit p_limit for update skip locked
+  ), sized as (
+    select p.region,p.slug,row_number() over w rn,sum(1
+      +(select count(*) from public.armory_members m where m.region=p.region and m.guild_slug=p.slug)
+      +(select count(*) from public.guild_profiles g where g.region=p.region and g.slug=p.slug)
+      +(select count(*) from public.guild_editors e where e.region=p.region and e.slug=p.slug)) over w used
+    from p window w as (order by p.region,p.slug)
+  ), fit as materialized (
+    select region,slug from sized where used<=p_limit or rn=1
+  ), members as materialized (
+    select m.region,m.guild_slug from public.armory_members m join fit f on m.region=f.region and m.guild_slug=f.slug for update of m skip locked
+  ), profiles as materialized (
+    select g.region,g.slug from public.guild_profiles g join fit f on g.region=f.region and g.slug=f.slug for update of g skip locked
+  ), editors as materialized (
+    select e.region,e.slug from public.guild_editors e join fit f on e.region=f.region and e.slug=f.slug for update of e skip locked
+  ), ready as (
+    select f.region,f.slug from fit f
+    where (select count(*) from members m where m.region=f.region and m.guild_slug=f.slug)
+        = (select count(*) from public.armory_members m where m.region=f.region and m.guild_slug=f.slug)
+      and (select count(*) from profiles g where g.region=f.region and g.slug=f.slug)
+        = (select count(*) from public.guild_profiles g where g.region=f.region and g.slug=f.slug)
+      and (select count(*) from editors e where e.region=f.region and e.slug=f.slug)
+        = (select count(*) from public.guild_editors e where e.region=f.region and e.slug=f.slug)
+  ) delete from public.armory_guilds g using ready
+    where g.region=ready.region and g.slug=ready.slug and g.fetched_at<now()-interval '30 days';
   get diagnostics removed = row_count; n:=n+removed;
   delete from public.armory_queue q using (
     select region,kind,slug from public.armory_queue where tries>=3 and added_at<now()-interval '90 days' limit p_limit for update skip locked
