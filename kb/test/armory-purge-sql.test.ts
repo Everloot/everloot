@@ -321,6 +321,43 @@ test("fan-out: a parent larger than the limit goes alone in one call with all of
   }
 }, 120_000);
 
+test("editors fan-out: a stale guild with more editors than the limit goes alone, with its profile and every editor", async () => {
+  const live = await database();
+  const fixed = await fixedDatabase();
+  // A stale guild with a profile and 5 hand-appointed editors (7 rows, limit 2), and two stale guilds with no rows.
+  const seedEditors = (db: PGlite) => db.exec(`
+    insert into public.armory_guilds (region, slug, guild_id, name, faction, ruleset_id, ruleset, fetched_at, checked_at)
+    select 'eu', slug, 700000 + row_number() over (), 'G', 'Alliance', 1, 'PvP', ${T0} - interval '40 days', now()
+    from unnest(array['editor-guild', 'plain-guild-1', 'plain-guild-2']) slug;
+    insert into public.users (id) select ('00000000-0000-0000-0000-00000000070' || i)::uuid from generate_series(1, 5) i;
+    insert into public.guild_profiles (region, slug) values ('eu', 'editor-guild');
+    insert into public.guild_editors (region, slug, user_id)
+    select 'eu', 'editor-guild', ('00000000-0000-0000-0000-00000000070' || i)::uuid from generate_series(1, 5) i;`);
+  try {
+    await seedEditors(live);
+    await seedEditors(fixed);
+    const expected = await purge(live);
+    expect(expected).toBe(3);
+
+    const calls = await drain(fixed, 2, false, 7);
+    // Editors and the profile go only in the call that deletes their guild, and that guild goes alone.
+    for (const c of calls) {
+      if (c.writes.guild_editors || c.writes.guild_profiles) expect(c.writes.armory_guilds?.del).toBe(1);
+    }
+    const editorCall = calls.find((c) => c.writes.guild_editors)!;
+    expect(editorCall.writes.guild_editors.del).toBe(5);
+    expect(editorCall.writes.guild_profiles?.del).toBe(1);
+    expect(calls.reduce((a, c) => a + (c.writes.guild_editors?.del ?? 0), 0)).toBe(5);
+    // The two plain guilds share one call within the limit.
+    expect(calls.some((c) => c.writes.armory_guilds?.del === 2 && !c.writes.guild_editors)).toBe(true);
+    expect(total(calls)).toBe(expected);
+    expect(await state(fixed)).toEqual(await state(live));
+  } finally {
+    await live.close();
+    await fixed.close();
+  }
+}, 120_000);
+
 test("a stale parent refreshed between two calls keeps every snapshot and member it still holds", async () => {
   const db = await fixedDatabase();
   try {
