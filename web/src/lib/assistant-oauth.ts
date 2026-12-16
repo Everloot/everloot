@@ -9,7 +9,6 @@ export const ASSISTANT_ISSUER = "/api/assistant-oauth";
 export const ASSISTANT_CONSENT = "/account/assistant/authorize";
 export const ASSISTANT_SETTINGS = "/account/assistant";
 export const ASSISTANT_RESOURCE_METADATA = `/.well-known/oauth-protected-resource${ASSISTANT_RESOURCE}`;
-export const ACCESS_SECONDS = 3600;
 export const PRIVATE_HEADERS = {
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "no-referrer",
@@ -91,7 +90,7 @@ export async function approveAssistant(clientId: string, userId: string, linkId:
 
 export async function exchangeAssistant(clientId: string, proof: { code: string; verifier: string } | { id: string; refresh: string }) {
   const access = randomToken(), refresh = randomToken();
-  const id = await authQuery<string | null>("rpc/exchange_assistant_grant", {
+  const issued = await authQuery<{ id: string; expires_in: number } | null>("rpc/exchange_assistant_grant", {
     method: "POST", body: JSON.stringify({
       p_client_id: clientId, p_resource: oauthResource(),
       p_code_hash: "code" in proof ? digest(proof.code) : null,
@@ -101,8 +100,8 @@ export async function exchangeAssistant(clientId: string, proof: { code: string;
       p_next_access: digest(access), p_next_refresh: digest(refresh),
     }),
   });
-  return id ? { access_token: `evla_${access}`, refresh_token: `evlr_${id}.${refresh}`,
-    token_type: "Bearer", expires_in: ACCESS_SECONDS, scope: ASSISTANT_SCOPE } : null;
+  return issued ? { access_token: `evla_${access}`, refresh_token: `evlr_${issued.id}.${refresh}`,
+    token_type: "Bearer", expires_in: issued.expires_in, scope: ASSISTANT_SCOPE } : null;
 }
 
 export interface AssistantGrant { id: string; user_id: string; link_id: string }

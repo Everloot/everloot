@@ -5,7 +5,7 @@ import { CodeGroup } from "@/components/docs/DocsClient";
 import DocPage from "@/components/docs/DocPage";
 import { CONNECT_EXAMPLES as ex, MCP_URL, REQUESTS_PER_HOUR } from "@/lib/docs/connect-data";
 import { pageMetadata } from "@/lib/seo";
-import { ASSISTANT_RESOURCE } from "@/lib/assistant-oauth";
+import { oauthResource } from "@/lib/assistant-oauth";
 
 export const metadata: Metadata = pageMetadata({
   title: "Connect a client",
@@ -37,7 +37,7 @@ export default function ClientsPage() {
       <H2 id="character-sign-in">Connect your character to ChatGPT or Claude</H2>
       <P>If Assistant connections appears in your Everloot Integrations settings, you can connect a private character.
         Enable private bag and bank sync for a linked character in <Link href="/settings#characters" className={docLink}>Everloot Settings</Link>.</P>
-      <CodeGroup title="Private character endpoint" tabs={[{ label: "URL", lang: "text", code: new URL(ASSISTANT_RESOURCE, MCP_URL).href }]} />
+      <CodeGroup title="Private character endpoint" tabs={[{ label: "URL", lang: "text", code: oauthResource() }]} />
       <Steps>
         <Step id="character-app" title="Add a custom connector">
           <P>In ChatGPT, add a custom MCP plugin using OAuth and choose dynamic client registration if prompted.

@@ -154,6 +154,7 @@ describe.skipIf(!testRest)("assistant clients through PostgREST", () => {
     const exchanged = await token(postForm("token", trade, tokenHeaders));
     expect(exchanged.status).toBe(200);
     const first = await exchanged.json();
+    expect(first.expires_in).toBe(3600);
     expect((await token(postForm("token", trade, tokenHeaders))).status).toBe(400);
     expect(await (await call("initialize", {
       protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "everloot-local-test", version: "1.0" },

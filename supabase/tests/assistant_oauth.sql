@@ -24,6 +24,7 @@ declare
   resource constant text := 'https://everloot.app/mcp/character';
   client uuid;
   grant_id uuid;
+  issued jsonb;
 begin
   insert into public.assistant_oauth_clients (redirect_uri, auth_method) values ('https://claude.ai/api/mcp/auth_callback', 'none') returning id into client;
   perform pg_temp.check_it(not public.approve_assistant_grant(client,a,l,resource,'code1','challenge'), 'approval needs a private stock grant');
@@ -36,11 +37,13 @@ begin
     'wrong PKCE verifier cannot consume the code');
   perform pg_temp.check_it(public.exchange_assistant_grant(client,'https://other.test/mcp','code1','challenge',null,null,'at1','rt1') is null,
     'the code cannot issue a credential for another resource');
-  grant_id := public.exchange_assistant_grant(client,resource,'code1','challenge',null,null,'at1','rt1');
-  perform pg_temp.check_it(grant_id is not null, 'the right code issues credentials');
+  issued := public.exchange_assistant_grant(client,resource,'code1','challenge',null,null,'at1','rt1');
+  grant_id := (issued ->> 'id')::uuid;
+  perform pg_temp.check_it(grant_id is not null and (issued ->> 'expires_in')::int = 3600,
+    'the right code issues credentials with a one-hour lifetime');
   perform pg_temp.check_it(public.exchange_assistant_grant(client,resource,'code1','challenge',null,null,'bad','bad') is null,
     'the code can be used only once');
-  perform pg_temp.check_it(public.exchange_assistant_grant(client,resource,null,null,grant_id,'rt1','at2','rt2') = grant_id,
+  perform pg_temp.check_it((public.exchange_assistant_grant(client,resource,null,null,grant_id,'rt1','at2','rt2') ->> 'id')::uuid = grant_id,
     'refresh rotates both tokens');
   perform pg_temp.check_it(not exists (select 1 from public.assistant_oauth_grants where access_hash = 'at1'),
     'old access token stops working after refresh');

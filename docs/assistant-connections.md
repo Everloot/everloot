@@ -10,6 +10,7 @@ Apply [the assistant OAuth migration](../supabase/migrations/20261216090000_assi
 existing character links, private sync and character inventory features enabled, set
 `EVERLOOT_ASSISTANT_OAUTH=1`. Set `NEXT_PUBLIC_SITE_URL` to the canonical HTTPS origin for the deployment.
 The same origin serves authorization and MCP metadata, consent, token exchange and the MCP endpoint.
+Use standard HTTPS on port 443 for the public test URL because Claude's hosted connectors require it.
 The existing public connector remains at `/mcp/public`.
 
 Use the OAuth option when adding a custom MCP plugin in ChatGPT. In Claude select OAuth with Automatic

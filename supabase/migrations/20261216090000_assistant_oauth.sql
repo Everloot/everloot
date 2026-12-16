@@ -54,9 +54,10 @@ $$;
 create or replace function public.exchange_assistant_grant(
   p_client_id uuid, p_resource text, p_code_hash text, p_challenge text,
   p_grant_id uuid, p_refresh_hash text, p_next_access text, p_next_refresh text
-) returns uuid language plpgsql security definer set search_path = '' as $$
+) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   grant_row public.assistant_oauth_grants%rowtype;
+  access_deadline timestamptz;
 begin
   if p_code_hash is not null then
     select * into grant_row from public.assistant_oauth_grants
@@ -80,8 +81,10 @@ begin
       access_expires_at = least(expires_at, now() + interval '1 hour'), refresh_hash = p_next_refresh,
       used_refresh_hashes = case when p_refresh_hash is null then used_refresh_hashes
         else array_append(used_refresh_hashes, p_refresh_hash) end
-    where id = grant_row.id;
-  return grant_row.id;
+    where id = grant_row.id
+    returning access_expires_at into access_deadline;
+  return jsonb_build_object('id', grant_row.id, 'expires_in',
+    floor(extract(epoch from access_deadline - now()))::integer);
 end;
 $$;
 
