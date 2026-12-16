@@ -479,10 +479,52 @@ test("every picker locks and rechecks its rows: FOR UPDATE SKIP LOCKED, and the 
   expect(PICKERS).toHaveLength(9);
   const selects = [...PURGE_MIGRATION.matchAll(/^\s*select [^\n]* limit p_limit[^\n]*$/gm)];
   expect(selects).toHaveLength(PICKERS.length);
-  // Every cascade row of a parent delete is locked too, never waited on: snapshots, links, members, profiles, editors.
+  // Every cascade row of a parent delete is locked too, never waited on: snapshots, links, members, editors, and the
+  // guild profile, which is locked with its guild.
   const childLocks = [...PURGE_MIGRATION.matchAll(/^\s*select [^\n]* join fit f on [^\n]* for update of \w+ skip locked$/gm)];
-  expect(childLocks).toHaveLength(5);
+  expect(childLocks).toHaveLength(4);
+  const profileLocks = [...PURGE_MIGRATION.matchAll(/^\s*select [^\n]* from public\.guild_profiles g join p on [^\n]* for update of g skip locked$/gm)];
+  expect(profileLocks).toHaveLength(1);
 });
+
+/** The function body, split into its top-level statements (plpgsql statements end with ";" at the end of a line). */
+const BODY = PURGE_MIGRATION.slice(PURGE_MIGRATION.indexOf("create or replace function public.armory_purge_batch"),
+  PURGE_MIGRATION.indexOf("revoke all on function public.armory_purge_batch"));
+const STATEMENTS = BODY.split(/;\r?\n/).map((s) => s.trim());
+
+test("a parent and its guild profile are locked in one statement, and their cascade rows are read in the next", () => {
+  // Each parent delete reads its children with a snapshot taken after the parent (and the guild profile) is locked,
+  // so a child committed after an earlier snapshot is counted, and a new one waits on the foreign-key lock.
+  for (const [parent, children] of [
+    ["armory_characters", ["armory_rank_snapshots", "armory_links"]],
+    ["armory_guilds", ["armory_members", "guild_editors"]],
+  ] as const) {
+    const lock = STATEMENTS.findIndex((s) => new RegExp(`from public\\.${parent} where fetched_at<now\\(\\)-interval '30 days' limit p_limit for update skip locked`).test(s));
+    const del = STATEMENTS.findIndex((s) => s.includes(`delete from public.${parent} `));
+    expect(lock, parent).toBeGreaterThan(-1);
+    expect(del, parent).toBe(lock + 1);
+    // The lock statement reads no child table; the delete statement takes its parents from the lock statement only.
+    for (const child of children) expect(STATEMENTS[lock], `${parent} lock reads ${child}`).not.toContain(`public.${child}`);
+    expect(STATEMENTS[del]).toContain("unnest(v_regions,v_slugs)");
+    expect(STATEMENTS[del]).not.toMatch(new RegExp(`from public\\.${parent} where`));
+  }
+  // The guild profile is locked with its guild, and the delete counts it against the profiles that statement locked.
+  const guildLock = STATEMENTS.find((s) => s.includes("from public.armory_guilds where fetched_at"))!;
+  expect(guildLock).toMatch(/from public\.guild_profiles g join p on [^\n]* for update of g skip locked/);
+  const guildDelete = STATEMENTS.find((s) => s.includes("delete from public.armory_guilds "))!;
+  expect(guildDelete).toContain("unnest(v_profile_regions,v_profile_slugs)");
+  expect(guildDelete).not.toMatch(/public\.guild_profiles g join fit/);
+});
+
+test("armory_purge_batch refuses to run above READ COMMITTED, where its statements would share one snapshot", async () => {
+  const db = await fixedDatabase();
+  try {
+    await db.exec("begin isolation level repeatable read");
+    await expect(db.query("select public.armory_purge_batch(10)")).rejects.toThrow("run it at READ COMMITTED");
+    await db.exec("rollback");
+    expect(await purge(db, 10)).toBe(0);
+  } finally { await db.close(); }
+}, 60_000);
 
 const isOwnerPicker = (picker: string) => picker.includes("{activeQuests,asOf}");
 
@@ -568,6 +610,10 @@ create extension if not exists dblink;
 select dblink_connect('b', 'dbname=' || current_database() || ' user=postgres');
 insert into public.armory_rank_snapshots (region, slug, captured_on, ruleset_id, placements)
   values ('eu', 'gone-4', current_date - 9, 1, '{}'::jsonb);
+-- A stale guild with a profile and one editor, appointed (committed) before the purge reads its rows.
+insert into public.users (id) values ('00000000-0000-0000-0000-000000000601');
+insert into public.guild_profiles (region, slug) values ('eu', 'guild-6');
+insert into public.guild_editors (region, slug, user_id) values ('eu', 'guild-6', '00000000-0000-0000-0000-000000000601');
 begin;
 update public.armory_characters set fetched_at = now() where slug = 'gone-1';
 update public.armory_characters set details = jsonb_set(details, '{statistics,asOf}',
@@ -577,6 +623,8 @@ select 1 from public.armory_characters where slug = 'gone-2' for update;
 -- Child rows only, as the 7-day rank trim holds them: an expired snapshot of gone-4, the current member of guild-4.
 select 1 from public.armory_rank_snapshots where slug = 'gone-4' and captured_on = current_date - 9 for update;
 select 1 from public.armory_members where guild_slug = 'guild-4' for update;
+-- The editor of guild-6, held by this session as a removal or re-appointment would hold it.
+select 1 from public.guild_editors where slug = 'guild-6' for update;
 select dblink_send_query('b', 'select public.armory_purge_batch(1000)');
 select pg_sleep(2);
 do $$ begin
@@ -594,12 +642,44 @@ do $$ begin
   if (select count(*) from public.armory_rank_snapshots where slug = 'gone-4') <> 2 then raise exception 'race: character with a locked snapshot lost rows'; end if;
   if not exists (select 1 from public.armory_members where guild_slug = 'guild-4') then raise exception 'race: guild with a locked member lost it'; end if;
   if not exists (select 1 from public.armory_guilds where slug = 'guild-4') then raise exception 'race: guild with a locked member deleted'; end if;
+  if not exists (select 1 from public.armory_guilds where slug = 'guild-6') then raise exception 'race: guild with a locked editor deleted'; end if;
+  if not exists (select 1 from public.guild_profiles where slug = 'guild-6') then raise exception 'race: guild with a locked editor lost its profile'; end if;
+  if not exists (select 1 from public.guild_editors where slug = 'guild-6') then raise exception 'race: locked editor deleted'; end if;
+end $$;
+-- An editor appointed while the purge holds a stale guild and its profile waits for the purge, never the other way
+-- round: session d takes the locks of the purge's first statement on a new stale guild and its profile, then c
+-- appoints an editor to it.
+insert into public.armory_guilds (region, slug, guild_id, name, faction, ruleset_id, ruleset, fetched_at, checked_at)
+  values ('eu', 'guild-8', 600008, 'G', 'Alliance', 1, 'PvP', now() - interval '40 days', now())
+  on conflict (region, slug) do update set fetched_at = excluded.fetched_at;
+insert into public.guild_profiles (region, slug) values ('eu', 'guild-8');
+select dblink_connect('c', 'dbname=' || current_database() || ' user=postgres');
+select dblink_connect('d', 'dbname=' || current_database() || ' user=postgres');
+select dblink_exec('d', 'begin');
+select * from dblink('d', $q$
+  with p as materialized (
+    select region,slug from public.armory_guilds where slug = 'guild-8' and fetched_at<now()-interval '30 days' for update skip locked
+  ), lp as materialized (
+    select g.region,g.slug from public.guild_profiles g join p on g.region=p.region and g.slug=p.slug for update of g skip locked
+  ) select (select count(*) from p)::int, (select count(*) from lp)::int$q$) as t(guilds int, profiles int);
+select dblink_send_query('c', $q$insert into public.guild_editors (region, slug, user_id)
+  values ('eu', 'guild-8', '00000000-0000-0000-0000-000000000601')$q$);
+select pg_sleep(1);
+do $$ begin
+  if dblink_is_busy('c') = 0 then raise exception 'race: an editor joined a guild profile the purge holds'; end if;
+end $$;
+select dblink_exec('d', 'rollback');
+select * from dblink_get_result('c') as t(r text);
+do $$ begin
+  if not exists (select 1 from public.guild_editors where slug = 'guild-8') then raise exception 'race: the waiting editor was lost'; end if;
 end $$;
 select public.armory_purge_batch(1000);
 do $$ begin
   if exists (select 1 from public.armory_characters where slug = 'gone-2') then raise exception 'race: skipped character never picked up'; end if;
   if exists (select 1 from public.armory_characters where slug = 'gone-4') then raise exception 'race: character with a locked snapshot never picked up'; end if;
   if exists (select 1 from public.armory_guilds where slug = 'guild-4') then raise exception 'race: guild with a locked member never picked up'; end if;
+  if exists (select 1 from public.armory_guilds where slug = 'guild-6') then raise exception 'race: guild with a locked editor never picked up'; end if;
+  if exists (select 1 from public.guild_editors where slug in ('guild-6', 'guild-8')) then raise exception 'race: editors of stale guilds kept'; end if;
   if not exists (select 1 from public.armory_characters where slug = 'gone-1') then raise exception 'race: refreshed character deleted later'; end if;
 end $$;
 select 'race ok';`;

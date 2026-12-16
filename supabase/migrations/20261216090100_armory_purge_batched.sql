@@ -13,7 +13,8 @@
 --   - a stale character with its rank snapshots and its armory_links row;
 --   - a stale guild with its members, its guild_profiles row and that profile's guild_editors.
 -- Those cascade rows are locked first (SKIP LOCKED); a parent with any of them held by another session is left for a
--- later call, so the cascade never waits on a lock. Rows that expire on their own (snapshots past 7 days, members
+-- later call, so the cascade never waits on a lock. The parents (and a stale guild's profile) are locked in one
+-- statement and their cascade rows read in the next, so no row can join a locked parent unseen. Rows that expire on their own (snapshots past 7 days, members
 -- past 30 days) are still removed in their own bounded steps, whatever their parent.
 -- Cascade budget: parents are taken in key order while each parent plus its cascade rows stay within p_limit. The
 -- first parent always goes, so a parent larger than p_limit (a big guild roster) is removed alone in its own call.
@@ -78,8 +79,14 @@ declare
   -- 20261207184000 adds this index together with its owner-section retention.
   v_owner boolean := to_regclass('public.armory_owner_details_oldest') is not null;
   v_keys text[] := array['statistics','talents','professions','avatar','achievements','reputations','quests','playHistory'];
+  -- Parents (and guild profiles) locked by one statement, for the next statement to size and delete.
+  v_regions text[]; v_slugs text[]; v_profile_regions text[]; v_profile_slugs text[];
 begin
   if p_limit is null or p_limit < 1 then raise exception 'armory_purge_batch: p_limit must be at least 1'; end if;
+  -- The parent deletes below rely on each statement taking a new snapshot, which only READ COMMITTED does.
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'armory_purge_batch: run it at READ COMMITTED, not %', current_setting('transaction_isolation');
+  end if;
   if v_owner then v_keys := v_keys || array['activeQuests','mounts']; end if;
   update public.armory_characters c set addon_seen=null from (
     select region,slug from public.armory_characters where addon_seen<current_date-30 limit p_limit for update skip locked
@@ -124,8 +131,18 @@ begin
   -- first parent always goes, so one larger than p_limit is removed alone in its call. Every cascade row is locked
   -- first (SKIP LOCKED); a parent with any row held by another session waits for a later call, so the cascade never
   -- waits on a lock. Expired snapshots count, as the 12/04 trim counted them before its character delete.
-  with p as materialized (
+  -- Lock order: the parents are locked in a statement of their own, and their rows are read, sized and locked in the
+  -- next one, which takes a new snapshot. A row inserted under a locked parent waits for its foreign-key lock on that
+  -- parent until this call commits, so the second snapshot sees every row the cascade will reach. Read in one
+  -- statement, a row committed after the snapshot and before the parent lock would be missed by the counts and
+  -- reached by the cascade, which could then wait on it. A locked parent that does not fit this call stays locked
+  -- until the call commits and is not changed.
+  select coalesce(array_agg(p.region order by p.region,p.slug),'{}'),coalesce(array_agg(p.slug order by p.region,p.slug),'{}')
+    into v_regions,v_slugs from (
     select region,slug from public.armory_characters where fetched_at<now()-interval '30 days' limit p_limit for update skip locked
+  ) p;
+  with p as materialized (
+    select u.region,u.slug from unnest(v_regions,v_slugs) u(region,slug)
   ), sized as (
     select p.region,p.slug,row_number() over w rn,sum(1
       +(select count(*) from public.armory_rank_snapshots r where r.region=p.region and r.slug=p.slug)
@@ -151,9 +168,19 @@ begin
   ) select coalesce(sum(1+expired),0) into removed from gone;
   n:=n+removed;
   -- A stale guild the same way, with its members, its guild_profiles row and that profile's guild_editors; members
-  -- are never counted.
+  -- are never counted. Editors hang from the profile, not the guild, so the first statement locks each picked guild's
+  -- profile too (SKIP LOCKED): a new editor then waits for its foreign-key lock on that profile until this call
+  -- commits. A guild whose profile the first statement did not lock (held by another session, or committed after its
+  -- snapshot) waits for a later call.
   with p as materialized (
     select region,slug from public.armory_guilds where fetched_at<now()-interval '30 days' limit p_limit for update skip locked
+  ), lp as materialized (
+    select g.region,g.slug from public.guild_profiles g join p on g.region=p.region and g.slug=p.slug for update of g skip locked
+  ) select array(select region from p order by region,slug),array(select slug from p order by region,slug),
+      array(select region from lp order by region,slug),array(select slug from lp order by region,slug)
+    into v_regions,v_slugs,v_profile_regions,v_profile_slugs;
+  with p as materialized (
+    select u.region,u.slug from unnest(v_regions,v_slugs) u(region,slug)
   ), sized as (
     select p.region,p.slug,row_number() over w rn,sum(1
       +(select count(*) from public.armory_members m where m.region=p.region and m.guild_slug=p.slug)
@@ -164,15 +191,13 @@ begin
     select region,slug from sized where used<=p_limit or rn=1
   ), members as materialized (
     select m.region,m.guild_slug from public.armory_members m join fit f on m.region=f.region and m.guild_slug=f.slug for update of m skip locked
-  ), profiles as materialized (
-    select g.region,g.slug from public.guild_profiles g join fit f on g.region=f.region and g.slug=f.slug for update of g skip locked
   ), editors as materialized (
     select e.region,e.slug from public.guild_editors e join fit f on e.region=f.region and e.slug=f.slug for update of e skip locked
   ), ready as (
     select f.region,f.slug from fit f
     where (select count(*) from members m where m.region=f.region and m.guild_slug=f.slug)
         = (select count(*) from public.armory_members m where m.region=f.region and m.guild_slug=f.slug)
-      and (select count(*) from profiles g where g.region=f.region and g.slug=f.slug)
+      and (select count(*) from unnest(v_profile_regions,v_profile_slugs) g(region,slug) where g.region=f.region and g.slug=f.slug)
         = (select count(*) from public.guild_profiles g where g.region=f.region and g.slug=f.slug)
       and (select count(*) from editors e where e.region=f.region and e.slug=f.slug)
         = (select count(*) from public.guild_editors e where e.region=f.region and e.slug=f.slug)
