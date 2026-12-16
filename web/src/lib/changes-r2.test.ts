@@ -14,9 +14,15 @@ it("withholds the unverified source seed rather than publishing unsupported clai
   expect(manual.entries).toEqual([]);
 });
 // The Forever build Everloot saw most recently, from any Forever product (the beta too), read from the build list,
-// so a new build or patch changes no line here. Same rule as latestForeverBuild: newest first sighting.
-const newestForever = builds.builds.filter((b) => FOREVER_PRODUCTS.has(b.product))
-  .sort((a, b) => b.firstSeen.localeCompare(a.firstSeen))[0]?.version;
+// so a new build or patch changes no line here. Same rule as latestForeverBuild: a version counts once, at its first
+// sighting by any Forever product, so the beta listing an older build again does not make that build the latest.
+const firstSighting = new Map<string, string>();
+for (const b of builds.builds) {
+  if (!FOREVER_PRODUCTS.has(b.product)) continue;
+  const seen = firstSighting.get(b.version);
+  if (seen === undefined || b.firstSeen < seen) firstSighting.set(b.version, b.firstSeen);
+}
+const newestForever = [...firstSighting].sort(([, a], [, b]) => b.localeCompare(a))[0]?.[0];
 it("retains the most recently seen Forever build as the latest Forever build with live posts and on fallback", async () => {
   expect(newestForever).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
   vi.stubEnv("R2_ACCOUNT_ID", "");

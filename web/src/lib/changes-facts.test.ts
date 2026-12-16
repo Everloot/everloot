@@ -24,6 +24,15 @@ it("follows the most recent sighting, not the highest version", () => {
   expect(latestForeverBuild(timeline)?.version).toBe("1.60.1.71500");
 });
 
+it("counts a build the beta lists again at its first sighting, not as the latest", () => {
+  const timeline = buildTimeline([], [
+    build("wowf", "1.60.1.71091", "2026-11-24T17:29:28.157Z"),
+    build("wowf", "1.60.1.71139", "2026-11-25T20:06:51.120Z"),
+    build("wow_classic_beta", "1.60.1.71091", "2026-12-01T03:02:14.479Z"),
+  ]);
+  expect(latestForeverBuild(timeline)?.version).toBe("1.60.1.71139");
+});
+
 it("ignores builds of other games", () => {
   const timeline = buildTimeline([], [
     build("wowf", "1.60.1.71427", "2026-12-14T23:15:53.963Z"),
