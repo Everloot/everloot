@@ -384,6 +384,10 @@ function E:Status()
   -- What the last auction house search reply held (modules/shopping.lua), so a "none" in a report can be read.
   local reply = E.Shopping and E.Shopping.LastReply and E.Shopping.LastReply()
   if reply then lines[#lines + 1] = "  " .. reply end
+  -- The last three auction scan outcomes from the local scan log (modules/auctions.lua), so a timeout report can be read.
+  if E.ScanLogLines then
+    for _, line in ipairs(E.ScanLogLines(3)) do lines[#lines + 1] = "  " .. line end
+  end
   -- The realm as the addon files it, the short label the player sees, the server id and where the name came from,
   -- so a report of a character under the wrong realm can be read against the saved file.
   local realm, realmId, source = E.RealmIdentity()

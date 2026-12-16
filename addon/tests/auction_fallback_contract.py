@@ -5,7 +5,7 @@ from lupa.lua51 import LuaRuntime
 ROOT = Path(__file__).parents[1]
 
 
-def runtime(replicate="nil"):
+def runtime(replicate="nil", saved=""):
     lua = LuaRuntime()
     lua.execute('''
 now=1000000; clock=0; timers={}; calls={}; printed={}
@@ -62,6 +62,7 @@ for _,name in ipairs({'PlaceBid','PostItem','PostCommodity','StartCommoditiesPur
 end
 ''')
     lua.execute("C_AuctionHouse.ReplicateItems=" + replicate)
+    lua.execute(saved)
     for file in ["core.lua", "modules/auctions.lua"]:
         lua.execute((ROOT / file).read_text(encoding="utf-8"))
     lua.execute("Everloot.frame.onEvent(nil,'ADDON_LOADED','Everloot'); fire('AUCTION_HOUSE_SHOW')")
@@ -258,5 +259,229 @@ for i=7,9 do assert(rows[i].capturedAt=='2026-10-31T02:00:00Z','the new sample f
 assert(not (EverlootDB.paused and EverlootDB.paused.auction_scan),'a pruned kind is not paused')
 """)
 check_all(lua)
+
+# A fake house whose full list can be read: three items, one listing each.
+LATE_HOUSE = """
+replicateRows={{'Linen Cloth',20,2000,2589},{'Silk Cloth',5,500,4306},{'Wool Cloth',3,300,2592}}
+function serveFullList() C_AuctionHouse.GetNumReplicateItems=function() return #replicateRows end end
+C_AuctionHouse.GetReplicateItemInfo=function(i)
+ local r=replicateRows[i]
+ return r[1],nil,r[2],nil,nil,nil,nil,nil,nil,r[3],nil,nil,nil,nil,nil,nil,r[4],true
+end
+"""
+
+# AC-1: the full list arrives at 95 s, after the 90 s switch to the sample. It stops the sample and is read as a
+# full scan of all its rows; the sample's rows are not kept beside it.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE)
+lua.execute("""
+Everloot:StartScan(); tick(91)
+assert(countCalls('browse')==1 and Everloot:Scanning(),'the sample started after the 90 s wait')
+fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED'); tick(1)
+fire('ITEM_SEARCH_RESULTS_UPDATED',key)
+assert(#EverlootDB.records.auction_scan==2,'the sample stored rows before the list came')
+tick(3)
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(5)
+assert(not Everloot:Scanning(),'the late list was read to the end')
+local snap=EverlootDB.records.auction_snapshot
+assert(snap and #snap==1 and #snap[1].items==3,'a full scan of all three items')
+assert(#(EverlootDB.records.auction_scan or {})==0,'the sample rows of this scan are not kept as a separate sample')
+assert(EverlootDB.lastScans.Forever,'the late list counts as the full scan of this realm')
+assert(not Everloot.auctionSamplePending and not Everloot.lastAuctionScanRefresh,'no sample is left to save or report')
+assert(printed[#printed]:find('scanned 3 items on Forever',1,true),printed[#printed])
+local requests=#calls; tick(120)
+assert(#calls==requests,'the sample sends nothing after the list took over')
+local entries=EverlootDB.scanLog.entries
+assert(#entries==1 and entries[1].outcome=='late full' and entries[1].rows==3 and entries[1].waited==95,
+ 'logged as a late full list after 95 s')
+-- A list that arrives after the scan ended does nothing: no unrequested scan.
+fire('REPLICATE_ITEM_LIST_UPDATE'); tick(5)
+assert(not Everloot:Scanning() and #EverlootDB.records.auction_snapshot==1 and #EverlootDB.scanLog.entries==1)
+""")
+check_all(lua)
+
+# AC-2 and AC-3: no full list ever comes. The sample runs exactly as before (an unreadable or empty late list does
+# not stop it) and its chat line says how many items got new prices and that the rest were not refreshed.
+lua = runtime("function() call('replicate') end")
+lua.execute("""
+Everloot:StartScan(); tick(91)
+fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED'); tick(1)
+fire('REPLICATE_ITEM_LIST_UPDATE')
+assert(Everloot:Scanning(),'an unreadable late list leaves the sample running')
+C_AuctionHouse.GetNumReplicateItems=function() return 0 end
+fire('REPLICATE_ITEM_LIST_UPDATE')
+assert(Everloot:Scanning(),'an empty late list leaves the sample running')
+fire('ITEM_SEARCH_RESULTS_UPDATED',key); tick(1)
+fire('COMMODITY_SEARCH_RESULTS_UPDATED',765); tick(1)
+assert(not Everloot:Scanning() and #EverlootDB.records.auction_scan==3 and not EverlootDB.records.auction_snapshot)
+assert(countCalls('browse')==1 and countCalls('search2589')==1 and countCalls('search765')==1,'same requests as before')
+local line=printed[#printed]
+assert(line:find('stored 3 search rows',1,true),line)
+assert(line:find('New prices for 2 items; all other prices were not refreshed and keep their earlier age.',1,true),line)
+assert(line:find('No full scan on this realm yet.',1,true),line)
+assert(Everloot.lastAuctionScanIssue=='Captured a partial sample. The full list timed out.')
+local e=EverlootDB.scanLog.entries[1]
+assert(e.outcome=='sample after timeout' and e.rows==3 and e.waited==90 and e.sincePrevious==nil,'logged as a sample after timeout')
+""")
+check_all(lua)
+
+# AC-2: the request cap and the 90 s sample limit hold when the sample follows a full-list timeout.
+lua = runtime("function() call('replicate') end")
+lua.execute("""
+browse={}
+for i=1,50 do browse[i]={itemKey={itemID=i,itemLevel=0,itemSuffix=0,battlePetSpeciesID=0}} end
+browseFull=false; itemFull=false
+Everloot:StartScan(); tick(91); fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
+for i=1,100 do
+ tick(1)
+ local c=calls[#calls]
+ if c.name=='moreItem' or c.name:match('^search') then
+  local itemID=tonumber(c.name:match('^search(%d+)'))
+  if itemID then activeKey={itemID=itemID,itemLevel=0,itemSuffix=0,battlePetSpeciesID=0} end
+  fire('ITEM_SEARCH_RESULTS_UPDATED',activeKey)
+ end
+end
+assert(not Everloot:Scanning() and countCalls('replicate')==1 and #calls-1<=40,'request cap ends the sample after a timeout')
+assert(countCalls('search21')==0,'key cap')
+""")
+
+# Throttle: the sample is logged as one after throttling, and a late list still wins.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE)
+lua.execute("""
+Everloot:StartScan(); fire('AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED'); tick(91)
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(5)
+assert(EverlootDB.scanLog.entries[1].outcome=='late full' and #EverlootDB.records.auction_snapshot[1].items==3)
+Everloot:StartScan(); fire('AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED')
+C_AuctionHouse.GetNumReplicateItems=function() error('no list') end
+tick(91); fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED'); tick(1)
+fire('ITEM_SEARCH_RESULTS_UPDATED',key); tick(1)
+fire('COMMODITY_SEARCH_RESULTS_UPDATED',765); tick(1)
+local e=EverlootDB.scanLog.entries[2]
+assert(e.outcome=='sample after throttle' and e.sincePrevious==1,'second request about a minute after the first')
+assert(printed[#printed]:find('Last full scan on this realm: 3 min ago.',1,true),'the late full scan 3 minutes earlier: '..printed[#printed])
+""")
+
+# A late list replaces the sample only once its full scan is saved. Until then the sample, and any earlier sample
+# its first row pushed out, stay in the file.
+SAMPLED = """
+Everloot:StartScan(); tick(91)
+fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED'); tick(1)
+fire('ITEM_SEARCH_RESULTS_UPDATED',key)
+"""
+SAMPLE_KEPT = """
+assert(not Everloot:Scanning(),'the scan ended')
+local rows=EverlootDB.records.auction_scan
+assert(#rows==2 and rows[1].capturedAt=='2026-10-31T00:00:00Z','the two sample rows are kept: '..#rows)
+local e=EverlootDB.scanLog.entries[#EverlootDB.scanLog.entries]
+assert(e.outcome=='sample after timeout' and e.rows==2 and e.waited==90,'logged as the sample it is: '..e.outcome)
+assert(Everloot.auctionSamplePending and Everloot.lastAuctionScanRefresh:find('New prices for 1 item;',1,true))
+"""
+cases = {
+    "rows with no buyout": "C_AuctionHouse.GetReplicateItemInfo=function() return nil end",
+    "snapshot store full": "EverlootDB.records.auction_snapshot={{},{}}; Everloot.MAX_ROWS_PER_KIND=2",
+    "second part rejected": "EverlootDB.records.auction_snapshot={}; Everloot.SCAN_PART_ITEMS=1; Everloot.MAX_ROWS_PER_KIND=1",
+}
+for name, setup in cases.items():
+    lua = runtime("function() call('replicate') end")
+    lua.execute(LATE_HOUSE + SAMPLED + "assert(#EverlootDB.records.auction_scan==2)\n" + setup + """
+local before=#(EverlootDB.records.auction_snapshot or {})
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(#(EverlootDB.records.auction_snapshot or {})==before,'no new or half snapshot is left')
+assert(not (EverlootDB.lastScans or {}).Forever,'no full scan is recorded')
+""" + SAMPLE_KEPT)
+    print('late list kept the sample:', name)
+
+# A later part rejected at capacity is taken back with the parts before it: the slots are free again, so the
+# snapshot store is not left marked paused, status says so, and the next scan saves normally.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE + """
+EverlootDB.records.auction_snapshot={{realm='Elsewhere',scanId='prior'}}
+Everloot.SCAN_PART_ITEMS=1
+""" + SAMPLED + """
+Everloot.MAX_ROWS_PER_KIND=3
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(#EverlootDB.records.auction_snapshot==1 and #EverlootDB.records.auction_scan==2,'parts taken back, sample kept')
+assert(not (EverlootDB.paused or {}).auction_snapshot,'not left paused below capacity')
+assert(not Everloot:Status():find('auction_snapshot: collection paused',1,true),'status does not say paused')
+Everloot.SCAN_PART_ITEMS=3
+Everloot:StartScan(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(#EverlootDB.records.auction_snapshot==2 and EverlootDB.lastScans.Forever,'the next scan saves normally')
+assert(not (EverlootDB.paused or {}).auction_snapshot and not Everloot:Status():find('collection paused',1,true))
+""")
+
+# A store already full before the late list is still reported as paused: nothing was taken back.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE + SAMPLED + """
+EverlootDB.records.auction_snapshot={{},{}}; Everloot.MAX_ROWS_PER_KIND=2
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(EverlootDB.paused.auction_snapshot and Everloot:Status():find('auction_snapshot: collection paused',1,true))
+""")
+
+# The house closes while the late list waits for item data: the sample is still the result.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE + SAMPLED + """
+C_AuctionHouse.GetReplicateItemInfo=function() return nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,false end
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(0.5)
+assert(Everloot:Scanning(),'the late list waits for item data')
+fire('AUCTION_HOUSE_CLOSED')
+""" + SAMPLE_KEPT)
+
+# A good late full scan drops only this scan's sample rows: an earlier sample its first row pushed out comes back.
+lua = runtime("function() call('replicate') end")
+lua.execute(LATE_HOUSE + """
+EverlootDB.records.auction_scan={
+ {realm='Forever',capturedAt='2026-10-30T00:00:00Z',itemId=1,eventId='previous-a'},
+ {realm='Forever',capturedAt='2026-10-30T01:00:00Z',itemId=1,eventId='previous-b'},
+ {realm='Other',capturedAt='2026-10-29T00:00:00Z',itemId=1,eventId='other-realm'}}
+""" + SAMPLED + """
+assert(#EverlootDB.records.auction_scan==4,'the sample pushed out the oldest earlier sample')
+serveFullList(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(10)
+assert(#EverlootDB.records.auction_snapshot==1 and EverlootDB.scanLog.entries[1].outcome=='late full')
+local ids={}
+for _,r in ipairs(EverlootDB.records.auction_scan) do ids[r.eventId]=true end
+assert(#EverlootDB.records.auction_scan==3 and ids['previous-a'] and ids['previous-b'] and ids['other-realm'],
+ 'every earlier sample is kept, only this scan\\'s rows left')
+""")
+
+# A damaged log time is skipped in /everloot status, with a clock that rejects it as the real one may.
+lua = runtime()
+lua.execute("""
+date=function(fmt,t)
+ if t and (t~=t or t<0 or t>4102444800) then error('time out of range') end
+ return t and '2026-10-31 00:00' or '2026-10-31T00:00:00Z'
+end
+EverlootDB.scanLog={entries={{at=1000,outcome='full',waited=1,rows=3},{at=1e100,outcome='full'},{at=-5,outcome='stopped'}}}
+local ok,status=pcall(function() return Everloot:Status() end)
+assert(ok,'status survives a damaged log: '..tostring(status))
+local lines={}
+for line in status:gmatch('[^\\n]+') do if line:find('auction scan',1,true) then lines[#lines+1]=line end end
+assert(#lines==1 and lines[1]:find('3 rows stored',1,true),'only the readable entry is shown: '..#lines)
+""")
+
+# AC-4: the scan log keeps the last 10 outcomes, survives a missing or older saved file, is never an upload record,
+# and /everloot status shows the newest 3.
+for saved in ["", "EverlootDB={installId='old',toggles={auctions=true},records={}}",
+              "EverlootDB={toggles={auctions=true},records={},scanLog={{at=1,outcome='full'}}}",
+              "EverlootDB={toggles={auctions=true},records={},scanLog={entries={'bad',{outcome='full'}},lastRequestAt='x'}}"]:
+    lua = runtime("function() call('replicate') end", saved)
+    lua.execute("""
+assert(not Everloot:Status():find('auction scan',1,true),'no scan, no log lines')
+C_AuctionHouse.GetNumReplicateItems=function() return 0 end
+for i=1,12 do Everloot:StartScan(); fire('REPLICATE_ITEM_LIST_UPDATE'); tick(120) end
+Everloot:StartScan(); fire('AUCTION_HOUSE_CLOSED')
+local entries=EverlootDB.scanLog.entries
+assert(#entries==10,'at most 10 entries: '..#entries)
+assert(entries[10].outcome=='stopped' and entries[9].outcome=='full' and entries[9].sincePrevious==2)
+local lines={}
+for line in Everloot:Status():gmatch('[^\\n]+') do if line:find('auction scan',1,true) then lines[#lines+1]=line end end
+assert(#lines==3,'status shows the last three: '..#lines)
+assert(lines[1]:find('stopped',1,true) and lines[2]:find('full, waited 0 s, 2 min after the previous full-list request, 0 rows stored',1,true),lines[2])
+for kind,rows in pairs(EverlootDB.records) do
+ assert(kind~='scanLog','the log is not a record kind')
+ for _,r in ipairs(rows) do assert(r.outcome==nil and r.sincePrevious==nil,'no log field in an upload row') end
+end
+""")
+    check_all(lua)
 
 print('Lua 5.1 auction fallback: explicit click, actual partial rows, bounded pages/throttle, timeout, cancellation, no trading')
