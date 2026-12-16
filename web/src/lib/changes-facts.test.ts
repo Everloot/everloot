@@ -33,6 +33,13 @@ it("counts a build the beta lists again at its first sighting, not as the latest
   expect(latestForeverBuild(timeline)?.version).toBe("1.60.1.71139");
 });
 
+it("picks the same build whatever the order when two Forever builds are first seen in one poll", () => {
+  const live = build("wowf", "1.60.1.80001", "2026-12-20T08:00:00.000Z");
+  const beta = build("wow_classic_beta", "1.60.2.80002", "2026-12-20T08:00:00.000Z");
+  expect(latestForeverBuild(buildTimeline([], [live, beta]))?.version).toBe("1.60.2.80002");
+  expect(latestForeverBuild(buildTimeline([], [beta, live]))?.version).toBe("1.60.2.80002");
+});
+
 it("ignores builds of other games", () => {
   const timeline = buildTimeline([], [
     build("wowf", "1.60.1.71427", "2026-12-14T23:15:53.963Z"),
