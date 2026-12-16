@@ -11,7 +11,8 @@ import { signInPath } from "@/lib/auth/return-to";
 import { getUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Connect an assistant", robots: { index: false, follow: false }, referrer: "no-referrer" };
+// A native same-origin POST needs a real Origin header. The OAuth callback response separately suppresses its referrer.
+export const metadata: Metadata = { title: "Connect an assistant", robots: { index: false, follow: false }, referrer: "same-origin" };
 
 export default async function AuthorizeAssistant({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!assistantOAuthOn()) notFound();

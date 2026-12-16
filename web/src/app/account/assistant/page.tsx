@@ -9,7 +9,7 @@ import { signInPath } from "@/lib/auth/return-to";
 import { getUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Assistant connections", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Assistant connections", robots: { index: false, follow: false }, referrer: "same-origin" };
 
 export default async function AssistantConnections() {
   if (!assistantOAuthOn()) notFound();
