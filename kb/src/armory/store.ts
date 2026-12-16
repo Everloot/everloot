@@ -7,9 +7,13 @@ export interface QueueRow {
   stored: boolean;
 }
 export class StoreError extends Error {
-  constructor(readonly status: number | null) {
+  /** `rpc` names the failing function in the message, so a run log shows which call broke. */
+  constructor(
+    readonly status: number | null,
+    readonly rpc?: string,
+  ) {
     super(
-      `Armory RPC ${status === null ? "network failure" : `HTTP ${status}`}`,
+      `Armory RPC ${rpc ? `${rpc} ` : ""}${status === null ? "network failure" : `HTTP ${status}`}`,
     );
   }
   get transient(): boolean {
@@ -46,14 +50,14 @@ export class ArmoryStore {
         },
       );
     } catch {
-      throw new StoreError(null);
+      throw new StoreError(null, name);
     }
-    if (!response.ok) throw new StoreError(response.status);
+    if (!response.ok) throw new StoreError(response.status, name);
     let text: string;
     try {
       text = await response.text();
     } catch {
-      throw new StoreError(null);
+      throw new StoreError(null, name);
     }
     return (text ? JSON.parse(text) : null) as T;
   }
