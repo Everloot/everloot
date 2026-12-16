@@ -442,7 +442,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
-- Site: on phones the Credits, build and contact links in the footer’s small print are full-size touch rows, and the “Art © Blizzard Entertainment” caption on banner art is 12 px instead of 10 px.
+- Site: on phones the Credits, build and contact links in the footer’s small print are full-size touch rows, and the “Art © Blizzard Entertainment” caption on banner art and on the home page’s raid card is 12 px instead of 10 or 11 px.
 - Site: the public evidence tool answers Onyxia access questions from the raid guide so existing Desktop apps get the entry checklist too.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.
