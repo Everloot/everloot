@@ -1,0 +1,1468 @@
+{
+  "360": {
+    "bannerCredit": [],
+    "footerH": 1480,
+    "footerTop": 3465,
+    "scrollW": 360,
+    "targets": [
+      {
+        "t": "Glint, the Everloot mascot",
+        "h": 48,
+        "w": 48,
+        "fs": "16px"
+      },
+      {
+        "t": "everloot",
+        "h": 32,
+        "w": 84,
+        "fs": "16px"
+      },
+      {
+        "t": "Discord",
+        "h": 44,
+        "w": 44,
+        "fs": "16px"
+      },
+      {
+        "t": "GitHub",
+        "h": 44,
+        "w": 44,
+        "fs": "16px"
+      },
+      {
+        "t": "Browse",
+        "h": 44,
+        "w": 56,
+        "fs": "12px"
+      },
+      {
+        "t": "Database",
+        "h": 44,
+        "w": 57,
+        "fs": "13px"
+      },
+      {
+        "t": "Wiki",
+        "h": 44,
+        "w": 25,
+        "fs": "13px"
+      },
+      {
+        "t": "Classes",
+        "h": 44,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides",
+        "h": 44,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "World map",
+        "h": 44,
+        "w": 64,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes",
+        "h": 44,
+        "w": 53,
+        "fs": "13px"
+      },
+      {
+        "t": "News",
+        "h": 44,
+        "w": 34,
+        "fs": "13px"
+      },
+      {
+        "t": "Lore archive",
+        "h": 44,
+        "w": 72,
+        "fs": "13px"
+      },
+      {
+        "t": "Addons",
+        "h": 44,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "Data and API",
+        "h": 44,
+        "w": 86,
+        "fs": "12px"
+      },
+      {
+        "t": "Get the addon",
+        "h": 44,
+        "w": 84,
+        "fs": "13px"
+      },
+      {
+        "t": "Docs, API and MCP",
+        "h": 44,
+        "w": 114,
+        "fs": "13px"
+      },
+      {
+        "t": "How we count",
+        "h": 44,
+        "w": 85,
+        "fs": "13px"
+      },
+      {
+        "t": "Data policy",
+        "h": 44,
+        "w": 66,
+        "fs": "13px"
+      },
+      {
+        "t": "Database feed (RSS)",
+        "h": 44,
+        "w": 122,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes feed (RSS)",
+        "h": 44,
+        "w": 118,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides feed (RSS)",
+        "h": 44,
+        "w": 106,
+        "fs": "13px"
+      },
+      {
+        "t": "News feed (RSS)",
+        "h": 44,
+        "w": 99,
+        "fs": "13px"
+      },
+      {
+        "t": "Source",
+        "h": 44,
+        "w": 42,
+        "fs": "13px"
+      },
+      {
+        "t": "Project",
+        "h": 44,
+        "w": 54,
+        "fs": "12px"
+      },
+      {
+        "t": "About",
+        "h": 44,
+        "w": 36,
+        "fs": "13px"
+      },
+      {
+        "t": "Contact",
+        "h": 44,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Report a problem",
+        "h": 44,
+        "w": 103,
+        "fs": "13px"
+      },
+      {
+        "t": "Discord",
+        "h": 44,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "GitHub",
+        "h": 44,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "X",
+        "h": 44,
+        "w": 24,
+        "fs": "13px"
+      },
+      {
+        "t": "Facebook",
+        "h": 44,
+        "w": 59,
+        "fs": "13px"
+      },
+      {
+        "t": "Instagram",
+        "h": 44,
+        "w": 60,
+        "fs": "13px"
+      },
+      {
+        "t": "Pinterest",
+        "h": 44,
+        "w": 54,
+        "fs": "13px"
+      },
+      {
+        "t": "Contributing",
+        "h": 44,
+        "w": 74,
+        "fs": "13px"
+      },
+      {
+        "t": "Security",
+        "h": 44,
+        "w": 49,
+        "fs": "13px"
+      },
+      {
+        "t": "Privacy policy",
+        "h": 44,
+        "w": 76,
+        "fs": "12px"
+      },
+      {
+        "t": "Terms of use",
+        "h": 44,
+        "w": 70,
+        "fs": "12px"
+      },
+      {
+        "t": "Your privacy choices",
+        "h": 44,
+        "w": 112,
+        "fs": "12px"
+      },
+      {
+        "t": "Copyright and takedown",
+        "h": 44,
+        "w": 134,
+        "fs": "12px"
+      },
+      {
+        "t": "Trademarks",
+        "h": 44,
+        "w": 64,
+        "fs": "12px"
+      },
+      {
+        "t": "Accessibility",
+        "h": 44,
+        "w": 69,
+        "fs": "12px"
+      },
+      {
+        "t": "Cookie preferences",
+        "h": 44,
+        "w": 106,
+        "fs": "12px"
+      },
+      {
+        "t": "Report a bug",
+        "h": 44,
+        "w": 99,
+        "fs": "12px"
+      },
+      {
+        "t": "Credits",
+        "h": 44,
+        "w": 39,
+        "fs": "12px"
+      },
+      {
+        "t": "files read 71346",
+        "h": 44,
+        "w": 86,
+        "fs": "12px"
+      },
+      {
+        "t": "newest seen 71427",
+        "h": 44,
+        "w": 104,
+        "fs": "12px"
+      },
+      {
+        "t": "d960855",
+        "h": 44,
+        "w": 50,
+        "fs": "12px"
+      },
+      {
+        "t": "hello@everloot.app",
+        "h": 44,
+        "w": 105,
+        "fs": "12px"
+      }
+    ],
+    "small": [],
+    "errors": []
+  },
+  "390": {
+    "bannerCredit": [],
+    "footerH": 1056,
+    "footerTop": 3377,
+    "scrollW": 390,
+    "targets": [
+      {
+        "t": "Glint, the Everloot mascot",
+        "h": 48,
+        "w": 48,
+        "fs": "16px"
+      },
+      {
+        "t": "everloot",
+        "h": 32,
+        "w": 84,
+        "fs": "16px"
+      },
+      {
+        "t": "Discord",
+        "h": 44,
+        "w": 44,
+        "fs": "16px"
+      },
+      {
+        "t": "GitHub",
+        "h": 44,
+        "w": 44,
+        "fs": "16px"
+      },
+      {
+        "t": "Browse",
+        "h": 44,
+        "w": 56,
+        "fs": "12px"
+      },
+      {
+        "t": "Database",
+        "h": 44,
+        "w": 57,
+        "fs": "13px"
+      },
+      {
+        "t": "Wiki",
+        "h": 44,
+        "w": 25,
+        "fs": "13px"
+      },
+      {
+        "t": "Classes",
+        "h": 44,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides",
+        "h": 44,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "World map",
+        "h": 44,
+        "w": 64,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes",
+        "h": 44,
+        "w": 53,
+        "fs": "13px"
+      },
+      {
+        "t": "News",
+        "h": 44,
+        "w": 34,
+        "fs": "13px"
+      },
+      {
+        "t": "Lore archive",
+        "h": 44,
+        "w": 72,
+        "fs": "13px"
+      },
+      {
+        "t": "Addons",
+        "h": 44,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "Data and API",
+        "h": 44,
+        "w": 86,
+        "fs": "12px"
+      },
+      {
+        "t": "Get the addon",
+        "h": 44,
+        "w": 84,
+        "fs": "13px"
+      },
+      {
+        "t": "Docs, API and MCP",
+        "h": 44,
+        "w": 114,
+        "fs": "13px"
+      },
+      {
+        "t": "How we count",
+        "h": 44,
+        "w": 85,
+        "fs": "13px"
+      },
+      {
+        "t": "Data policy",
+        "h": 44,
+        "w": 66,
+        "fs": "13px"
+      },
+      {
+        "t": "Database feed (RSS)",
+        "h": 44,
+        "w": 122,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes feed (RSS)",
+        "h": 44,
+        "w": 118,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides feed (RSS)",
+        "h": 44,
+        "w": 106,
+        "fs": "13px"
+      },
+      {
+        "t": "News feed (RSS)",
+        "h": 44,
+        "w": 99,
+        "fs": "13px"
+      },
+      {
+        "t": "Source",
+        "h": 44,
+        "w": 42,
+        "fs": "13px"
+      },
+      {
+        "t": "Project",
+        "h": 44,
+        "w": 54,
+        "fs": "12px"
+      },
+      {
+        "t": "About",
+        "h": 44,
+        "w": 36,
+        "fs": "13px"
+      },
+      {
+        "t": "Contact",
+        "h": 44,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Report a problem",
+        "h": 44,
+        "w": 103,
+        "fs": "13px"
+      },
+      {
+        "t": "Discord",
+        "h": 44,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "GitHub",
+        "h": 44,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "X",
+        "h": 44,
+        "w": 24,
+        "fs": "13px"
+      },
+      {
+        "t": "Facebook",
+        "h": 44,
+        "w": 59,
+        "fs": "13px"
+      },
+      {
+        "t": "Instagram",
+        "h": 44,
+        "w": 60,
+        "fs": "13px"
+      },
+      {
+        "t": "Pinterest",
+        "h": 44,
+        "w": 54,
+        "fs": "13px"
+      },
+      {
+        "t": "Contributing",
+        "h": 44,
+        "w": 74,
+        "fs": "13px"
+      },
+      {
+        "t": "Security",
+        "h": 44,
+        "w": 49,
+        "fs": "13px"
+      },
+      {
+        "t": "Privacy policy",
+        "h": 44,
+        "w": 76,
+        "fs": "12px"
+      },
+      {
+        "t": "Terms of use",
+        "h": 44,
+        "w": 70,
+        "fs": "12px"
+      },
+      {
+        "t": "Your privacy choices",
+        "h": 44,
+        "w": 112,
+        "fs": "12px"
+      },
+      {
+        "t": "Copyright and takedown",
+        "h": 44,
+        "w": 134,
+        "fs": "12px"
+      },
+      {
+        "t": "Trademarks",
+        "h": 44,
+        "w": 64,
+        "fs": "12px"
+      },
+      {
+        "t": "Accessibility",
+        "h": 44,
+        "w": 69,
+        "fs": "12px"
+      },
+      {
+        "t": "Cookie preferences",
+        "h": 44,
+        "w": 106,
+        "fs": "12px"
+      },
+      {
+        "t": "Report a bug",
+        "h": 44,
+        "w": 99,
+        "fs": "12px"
+      },
+      {
+        "t": "Credits",
+        "h": 44,
+        "w": 39,
+        "fs": "12px"
+      },
+      {
+        "t": "files read 71346",
+        "h": 44,
+        "w": 86,
+        "fs": "12px"
+      },
+      {
+        "t": "newest seen 71427",
+        "h": 44,
+        "w": 104,
+        "fs": "12px"
+      },
+      {
+        "t": "d960855",
+        "h": 44,
+        "w": 50,
+        "fs": "12px"
+      },
+      {
+        "t": "hello@everloot.app",
+        "h": 44,
+        "w": 105,
+        "fs": "12px"
+      }
+    ],
+    "small": [],
+    "errors": []
+  },
+  "768": {
+    "bannerCredit": [],
+    "footerH": 532,
+    "footerTop": 2649,
+    "scrollW": 768,
+    "targets": [
+      {
+        "t": "Glint, the Everloot mascot",
+        "h": 48,
+        "w": 48,
+        "fs": "16px"
+      },
+      {
+        "t": "everloot",
+        "h": 32,
+        "w": 84,
+        "fs": "16px"
+      },
+      {
+        "t": "Database",
+        "h": 24,
+        "w": 57,
+        "fs": "13px"
+      },
+      {
+        "t": "Wiki",
+        "h": 24,
+        "w": 25,
+        "fs": "13px"
+      },
+      {
+        "t": "Classes",
+        "h": 24,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides",
+        "h": 24,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "World map",
+        "h": 24,
+        "w": 64,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes",
+        "h": 24,
+        "w": 53,
+        "fs": "13px"
+      },
+      {
+        "t": "News",
+        "h": 24,
+        "w": 34,
+        "fs": "13px"
+      },
+      {
+        "t": "Lore archive",
+        "h": 24,
+        "w": 72,
+        "fs": "13px"
+      },
+      {
+        "t": "Addons",
+        "h": 24,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "Get the addon",
+        "h": 24,
+        "w": 84,
+        "fs": "13px"
+      },
+      {
+        "t": "Docs, API and MCP",
+        "h": 24,
+        "w": 114,
+        "fs": "13px"
+      },
+      {
+        "t": "How we count",
+        "h": 24,
+        "w": 85,
+        "fs": "13px"
+      },
+      {
+        "t": "Data policy",
+        "h": 24,
+        "w": 66,
+        "fs": "13px"
+      },
+      {
+        "t": "Database feed (RSS)",
+        "h": 24,
+        "w": 122,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes feed (RSS)",
+        "h": 24,
+        "w": 118,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides feed (RSS)",
+        "h": 24,
+        "w": 106,
+        "fs": "13px"
+      },
+      {
+        "t": "News feed (RSS)",
+        "h": 24,
+        "w": 99,
+        "fs": "13px"
+      },
+      {
+        "t": "Source",
+        "h": 24,
+        "w": 42,
+        "fs": "13px"
+      },
+      {
+        "t": "About",
+        "h": 24,
+        "w": 36,
+        "fs": "13px"
+      },
+      {
+        "t": "Contact",
+        "h": 24,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Report a problem",
+        "h": 24,
+        "w": 103,
+        "fs": "13px"
+      },
+      {
+        "t": "Discord",
+        "h": 24,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "GitHub",
+        "h": 24,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "X",
+        "h": 24,
+        "w": 24,
+        "fs": "13px"
+      },
+      {
+        "t": "Facebook",
+        "h": 24,
+        "w": 59,
+        "fs": "13px"
+      },
+      {
+        "t": "Instagram",
+        "h": 24,
+        "w": 60,
+        "fs": "13px"
+      },
+      {
+        "t": "Pinterest",
+        "h": 24,
+        "w": 54,
+        "fs": "13px"
+      },
+      {
+        "t": "Contributing",
+        "h": 24,
+        "w": 74,
+        "fs": "13px"
+      },
+      {
+        "t": "Security",
+        "h": 24,
+        "w": 49,
+        "fs": "13px"
+      },
+      {
+        "t": "Discord",
+        "h": 32,
+        "w": 32,
+        "fs": "16px"
+      },
+      {
+        "t": "GitHub",
+        "h": 32,
+        "w": 32,
+        "fs": "16px"
+      },
+      {
+        "t": "Privacy policy",
+        "h": 24,
+        "w": 76,
+        "fs": "12px"
+      },
+      {
+        "t": "Terms of use",
+        "h": 24,
+        "w": 70,
+        "fs": "12px"
+      },
+      {
+        "t": "Your privacy choices",
+        "h": 24,
+        "w": 112,
+        "fs": "12px"
+      },
+      {
+        "t": "Copyright and takedown",
+        "h": 24,
+        "w": 134,
+        "fs": "12px"
+      },
+      {
+        "t": "Trademarks",
+        "h": 24,
+        "w": 64,
+        "fs": "12px"
+      },
+      {
+        "t": "Accessibility",
+        "h": 24,
+        "w": 69,
+        "fs": "12px"
+      },
+      {
+        "t": "Cookie preferences",
+        "h": 24,
+        "w": 106,
+        "fs": "12px"
+      },
+      {
+        "t": "Report a bug",
+        "h": 44,
+        "w": 99,
+        "fs": "12px"
+      },
+      {
+        "t": "Credits",
+        "h": 16,
+        "w": 39,
+        "fs": "12px"
+      },
+      {
+        "t": "files read 71346",
+        "h": 16,
+        "w": 86,
+        "fs": "12px"
+      },
+      {
+        "t": "newest seen 71427",
+        "h": 16,
+        "w": 104,
+        "fs": "12px"
+      },
+      {
+        "t": "d960855",
+        "h": 16,
+        "w": 50,
+        "fs": "12px"
+      },
+      {
+        "t": "hello@everloot.app",
+        "h": 16,
+        "w": 105,
+        "fs": "12px"
+      }
+    ],
+    "small": [],
+    "errors": []
+  },
+  "1366": {
+    "bannerCredit": [],
+    "footerH": 289,
+    "footerTop": 2193,
+    "scrollW": 1366,
+    "targets": [
+      {
+        "t": "Glint, the Everloot mascot",
+        "h": 48,
+        "w": 48,
+        "fs": "16px"
+      },
+      {
+        "t": "everloot",
+        "h": 32,
+        "w": 84,
+        "fs": "16px"
+      },
+      {
+        "t": "Database",
+        "h": 24,
+        "w": 57,
+        "fs": "13px"
+      },
+      {
+        "t": "Wiki",
+        "h": 24,
+        "w": 25,
+        "fs": "13px"
+      },
+      {
+        "t": "Classes",
+        "h": 24,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides",
+        "h": 24,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "World map",
+        "h": 24,
+        "w": 64,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes",
+        "h": 24,
+        "w": 53,
+        "fs": "13px"
+      },
+      {
+        "t": "News",
+        "h": 24,
+        "w": 34,
+        "fs": "13px"
+      },
+      {
+        "t": "Lore archive",
+        "h": 24,
+        "w": 72,
+        "fs": "13px"
+      },
+      {
+        "t": "Addons",
+        "h": 24,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "Get the addon",
+        "h": 24,
+        "w": 84,
+        "fs": "13px"
+      },
+      {
+        "t": "Docs, API and MCP",
+        "h": 24,
+        "w": 114,
+        "fs": "13px"
+      },
+      {
+        "t": "How we count",
+        "h": 24,
+        "w": 85,
+        "fs": "13px"
+      },
+      {
+        "t": "Data policy",
+        "h": 24,
+        "w": 66,
+        "fs": "13px"
+      },
+      {
+        "t": "Database feed (RSS)",
+        "h": 24,
+        "w": 122,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes feed (RSS)",
+        "h": 24,
+        "w": 118,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides feed (RSS)",
+        "h": 24,
+        "w": 106,
+        "fs": "13px"
+      },
+      {
+        "t": "News feed (RSS)",
+        "h": 24,
+        "w": 99,
+        "fs": "13px"
+      },
+      {
+        "t": "Source",
+        "h": 24,
+        "w": 42,
+        "fs": "13px"
+      },
+      {
+        "t": "About",
+        "h": 24,
+        "w": 36,
+        "fs": "13px"
+      },
+      {
+        "t": "Contact",
+        "h": 24,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Report a problem",
+        "h": 24,
+        "w": 103,
+        "fs": "13px"
+      },
+      {
+        "t": "Discord",
+        "h": 24,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "GitHub",
+        "h": 24,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "X",
+        "h": 24,
+        "w": 24,
+        "fs": "13px"
+      },
+      {
+        "t": "Facebook",
+        "h": 24,
+        "w": 59,
+        "fs": "13px"
+      },
+      {
+        "t": "Instagram",
+        "h": 24,
+        "w": 60,
+        "fs": "13px"
+      },
+      {
+        "t": "Pinterest",
+        "h": 24,
+        "w": 54,
+        "fs": "13px"
+      },
+      {
+        "t": "Contributing",
+        "h": 24,
+        "w": 74,
+        "fs": "13px"
+      },
+      {
+        "t": "Security",
+        "h": 24,
+        "w": 49,
+        "fs": "13px"
+      },
+      {
+        "t": "Discord",
+        "h": 32,
+        "w": 32,
+        "fs": "16px"
+      },
+      {
+        "t": "GitHub",
+        "h": 32,
+        "w": 32,
+        "fs": "16px"
+      },
+      {
+        "t": "Privacy policy",
+        "h": 24,
+        "w": 76,
+        "fs": "12px"
+      },
+      {
+        "t": "Terms of use",
+        "h": 24,
+        "w": 70,
+        "fs": "12px"
+      },
+      {
+        "t": "Your privacy choices",
+        "h": 24,
+        "w": 112,
+        "fs": "12px"
+      },
+      {
+        "t": "Copyright and takedown",
+        "h": 24,
+        "w": 134,
+        "fs": "12px"
+      },
+      {
+        "t": "Trademarks",
+        "h": 24,
+        "w": 64,
+        "fs": "12px"
+      },
+      {
+        "t": "Accessibility",
+        "h": 24,
+        "w": 69,
+        "fs": "12px"
+      },
+      {
+        "t": "Cookie preferences",
+        "h": 24,
+        "w": 106,
+        "fs": "12px"
+      },
+      {
+        "t": "Report a bug",
+        "h": 44,
+        "w": 99,
+        "fs": "12px"
+      },
+      {
+        "t": "Credits",
+        "h": 16,
+        "w": 39,
+        "fs": "12px"
+      },
+      {
+        "t": "files read 71346",
+        "h": 16,
+        "w": 86,
+        "fs": "12px"
+      },
+      {
+        "t": "newest seen 71427",
+        "h": 16,
+        "w": 104,
+        "fs": "12px"
+      },
+      {
+        "t": "d960855",
+        "h": 16,
+        "w": 50,
+        "fs": "12px"
+      },
+      {
+        "t": "hello@everloot.app",
+        "h": 16,
+        "w": 105,
+        "fs": "12px"
+      }
+    ],
+    "small": [],
+    "errors": []
+  },
+  "1440": {
+    "bannerCredit": [],
+    "footerH": 289,
+    "footerTop": 2193,
+    "scrollW": 1440,
+    "targets": [
+      {
+        "t": "Glint, the Everloot mascot",
+        "h": 48,
+        "w": 48,
+        "fs": "16px"
+      },
+      {
+        "t": "everloot",
+        "h": 32,
+        "w": 84,
+        "fs": "16px"
+      },
+      {
+        "t": "Database",
+        "h": 24,
+        "w": 57,
+        "fs": "13px"
+      },
+      {
+        "t": "Wiki",
+        "h": 24,
+        "w": 25,
+        "fs": "13px"
+      },
+      {
+        "t": "Classes",
+        "h": 24,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides",
+        "h": 24,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "World map",
+        "h": 24,
+        "w": 64,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes",
+        "h": 24,
+        "w": 53,
+        "fs": "13px"
+      },
+      {
+        "t": "News",
+        "h": 24,
+        "w": 34,
+        "fs": "13px"
+      },
+      {
+        "t": "Lore archive",
+        "h": 24,
+        "w": 72,
+        "fs": "13px"
+      },
+      {
+        "t": "Addons",
+        "h": 24,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "Get the addon",
+        "h": 24,
+        "w": 84,
+        "fs": "13px"
+      },
+      {
+        "t": "Docs, API and MCP",
+        "h": 24,
+        "w": 114,
+        "fs": "13px"
+      },
+      {
+        "t": "How we count",
+        "h": 24,
+        "w": 85,
+        "fs": "13px"
+      },
+      {
+        "t": "Data policy",
+        "h": 24,
+        "w": 66,
+        "fs": "13px"
+      },
+      {
+        "t": "Database feed (RSS)",
+        "h": 24,
+        "w": 122,
+        "fs": "13px"
+      },
+      {
+        "t": "Changes feed (RSS)",
+        "h": 24,
+        "w": 118,
+        "fs": "13px"
+      },
+      {
+        "t": "Guides feed (RSS)",
+        "h": 24,
+        "w": 106,
+        "fs": "13px"
+      },
+      {
+        "t": "News feed (RSS)",
+        "h": 24,
+        "w": 99,
+        "fs": "13px"
+      },
+      {
+        "t": "Source",
+        "h": 24,
+        "w": 42,
+        "fs": "13px"
+      },
+      {
+        "t": "About",
+        "h": 24,
+        "w": 36,
+        "fs": "13px"
+      },
+      {
+        "t": "Contact",
+        "h": 24,
+        "w": 47,
+        "fs": "13px"
+      },
+      {
+        "t": "Report a problem",
+        "h": 24,
+        "w": 103,
+        "fs": "13px"
+      },
+      {
+        "t": "Discord",
+        "h": 24,
+        "w": 45,
+        "fs": "13px"
+      },
+      {
+        "t": "GitHub",
+        "h": 24,
+        "w": 41,
+        "fs": "13px"
+      },
+      {
+        "t": "X",
+        "h": 24,
+        "w": 24,
+        "fs": "13px"
+      },
+      {
+        "t": "Facebook",
+        "h": 24,
+        "w": 59,
+        "fs": "13px"
+      },
+      {
+        "t": "Instagram",
+        "h": 24,
+        "w": 60,
+        "fs": "13px"
+      },
+      {
+        "t": "Pinterest",
+        "h": 24,
+        "w": 54,
+        "fs": "13px"
+      },
+      {
+        "t": "Contributing",
+        "h": 24,
+        "w": 74,
+        "fs": "13px"
+      },
+      {
+        "t": "Security",
+        "h": 24,
+        "w": 49,
+        "fs": "13px"
+      },
+      {
+        "t": "Discord",
+        "h": 32,
+        "w": 32,
+        "fs": "16px"
+      },
+      {
+        "t": "GitHub",
+        "h": 32,
+        "w": 32,
+        "fs": "16px"
+      },
+      {
+        "t": "Privacy policy",
+        "h": 24,
+        "w": 76,
+        "fs": "12px"
+      },
+      {
+        "t": "Terms of use",
+        "h": 24,
+        "w": 70,
+        "fs": "12px"
+      },
+      {
+        "t": "Your privacy choices",
+        "h": 24,
+        "w": 112,
+        "fs": "12px"
+      },
+      {
+        "t": "Copyright and takedown",
+        "h": 24,
+        "w": 134,
+        "fs": "12px"
+      },
+      {
+        "t": "Trademarks",
+        "h": 24,
+        "w": 64,
+        "fs": "12px"
+      },
+      {
+        "t": "Accessibility",
+        "h": 24,
+        "w": 69,
+        "fs": "12px"
+      },
+      {
+        "t": "Cookie preferences",
+        "h": 24,
+        "w": 106,
+        "fs": "12px"
+      },
+      {
+        "t": "Report a bug",
+        "h": 44,
+        "w": 99,
+        "fs": "12px"
+      },
+      {
+        "t": "Credits",
+        "h": 16,
+        "w": 39,
+        "fs": "12px"
+      },
+      {
+        "t": "files read 71346",
+        "h": 16,
+        "w": 86,
+        "fs": "12px"
+      },
+      {
+        "t": "newest seen 71427",
+        "h": 16,
+        "w": 104,
+        "fs": "12px"
+      },
+      {
+        "t": "d960855",
+        "h": 16,
+        "w": 50,
+        "fs": "12px"
+      },
+      {
+        "t": "hello@everloot.app",
+        "h": 16,
+        "w": 105,
+        "fs": "12px"
+      }
+    ],
+    "small": [],
+    "errors": []
+  }
+}

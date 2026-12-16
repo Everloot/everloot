@@ -1,0 +1,132 @@
+{
+  "360": {
+    "before": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "10px",
+      "w": 131,
+      "h": 10,
+      "right": 344,
+      "bottomGap": 4,
+      "inView": true,
+      "scrollW": 360,
+      "overlaps": [],
+      "top": 663
+    },
+    "after": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "12px",
+      "w": 157,
+      "h": 12,
+      "right": 344,
+      "bottomGap": 4,
+      "inView": true,
+      "scrollW": 360,
+      "overlaps": [],
+      "top": 661
+    }
+  },
+  "390": {
+    "before": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "10px",
+      "w": 131,
+      "h": 10,
+      "right": 374,
+      "bottomGap": 4,
+      "inView": true,
+      "scrollW": 390,
+      "overlaps": [],
+      "top": 635
+    },
+    "after": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "12px",
+      "w": 157,
+      "h": 12,
+      "right": 374,
+      "bottomGap": 4,
+      "inView": true,
+      "scrollW": 390,
+      "overlaps": [],
+      "top": 633
+    }
+  },
+  "768": {
+    "before": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "10px",
+      "w": 131,
+      "h": 10,
+      "right": 752,
+      "bottomGap": 4,
+      "inView": true,
+      "scrollW": 768,
+      "overlaps": [],
+      "top": 671
+    },
+    "after": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "12px",
+      "w": 157,
+      "h": 12,
+      "right": 752,
+      "bottomGap": 4,
+      "inView": true,
+      "scrollW": 768,
+      "overlaps": [],
+      "top": 669
+    }
+  },
+  "1366": {
+    "before": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "10px",
+      "w": 131,
+      "h": 10,
+      "right": 1342,
+      "bottomGap": 8,
+      "inView": true,
+      "scrollW": 1366,
+      "overlaps": [],
+      "top": 589
+    },
+    "after": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "12px",
+      "w": 157,
+      "h": 12,
+      "right": 1342,
+      "bottomGap": 8,
+      "inView": true,
+      "scrollW": 1366,
+      "overlaps": [],
+      "top": 587
+    }
+  },
+  "1440": {
+    "before": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "10px",
+      "w": 131,
+      "h": 10,
+      "right": 1416,
+      "bottomGap": 8,
+      "inView": true,
+      "scrollW": 1440,
+      "overlaps": [],
+      "top": 589
+    },
+    "after": {
+      "text": "Art © Blizzard Entertainment",
+      "fs": "12px",
+      "w": 157,
+      "h": 12,
+      "right": 1416,
+      "bottomGap": 8,
+      "inView": true,
+      "scrollW": 1440,
+      "overlaps": [],
+      "top": 587
+    }
+  }
+}
