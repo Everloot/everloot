@@ -323,6 +323,10 @@ assert(#EverlootDB.records.auction_scan == 1 and Everloot:OwnScan('Forever') == 
 assert(p.shareButton.enabled, 'a new shared partial sample can be saved even without a full scan')
 assert(p.status.text:find('Captured a partial sample', 1, true), p.status.text)
 assert(p.footer.text:find('ready to save', 1, true), p.footer.text)
+-- After a timeout the tab and the chat line both say how many items got new prices and that the rest did not.
+assert(p.footer.text:find('New prices for 1 item; all other prices were not refreshed and keep their earlier age.', 1, true), p.footer.text)
+assert(p.footer.text:find('No full scan on this realm yet.', 1, true), p.footer.text)
+assert(said('stored 1 search rows') and said('New prices for 1 item; all other prices were not refreshed'), table.concat(printed, ' | '))
 p.shareButton.scripts.OnClick()
 assert(reloads == 1, 'saving a partial sample reloads the UI')
 """)

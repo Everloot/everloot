@@ -7,7 +7,7 @@ local E = Everloot
 -- The game passes the folder name as the first argument of each file; a folder extracted as Everloot-0.3.20 is still this addon.
 local addonName = ... or "Everloot"
 
-E.VERSION = "0.3.45"
+E.VERSION = "0.3.46"
 E.MAX_ROWS_PER_KIND = 2000
 -- Boss pull timing, dungeon and raid runs, and pull summaries (docs/design/specs/2026-11-02-pull-and-run-records-design.md).
 -- Off in every build made from this file, nightlies included: openworld.lua then writes encounter rows as before,
@@ -384,6 +384,10 @@ function E:Status()
   -- What the last auction house search reply held (modules/shopping.lua), so a "none" in a report can be read.
   local reply = E.Shopping and E.Shopping.LastReply and E.Shopping.LastReply()
   if reply then lines[#lines + 1] = "  " .. reply end
+  -- The last three auction scan outcomes from the local scan log (modules/auctions.lua), so a timeout report can be read.
+  if E.ScanLogLines then
+    for _, line in ipairs(E.ScanLogLines(3)) do lines[#lines + 1] = "  " .. line end
+  end
   -- The realm as the addon files it, the short label the player sees, the server id and where the name came from,
   -- so a report of a character under the wrong realm can be read against the saved file.
   local realm, realmId, source = E.RealmIdentity()

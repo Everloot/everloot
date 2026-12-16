@@ -743,7 +743,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a boss tied to its creature by loot timing shows that creature's loot on its Loot tab and NPC page. The drops restart of 2026-11-17 no longer hides the older boss loot windows the tie counted, so Oggleflint no longer reads "Nobody has looted this NPC" beside three installs' kills.
 - Site and tools: the talent calculator applies the Balance hotfix to the 71139 catalog, shows the reviewed Blizzard hotfix date, and flags the reused Moonfury slot for older plans.
 - Site: Chat and the public evidence tool give sourced answers for faction flight paths, the Artisan Cooking unlock, Onyxia's amulet requirement and Craftsman's Writ rewards, and identify questions that explicitly ask about Retail.
-- Addon: Shopping waits for more Auction House results when the first page has no buyout, so a price on a later page can still appear.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.
@@ -938,6 +937,14 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [0.3.46] - 2026-12-16
+
+- **Auction scans that time out**: when the full Auction House list arrives after the scan has already switched to a partial sample, Everloot now keeps it as a full scan instead of dropping it. If only a sample is taken, the scan says how many items got new prices and that all other prices were not refreshed and keep their earlier age.
+- **Scan log**: `/everloot status` shows your last three scan outcomes, from a scan log kept only on your computer.
+- **Shopping**: Shopping keeps looking when the first page of Auction House results has no buyout, so a price on a later page can still appear.
+
+Built for WoW: Forever 1.60.1. These changes passed the addon's automated tests but have not been checked in the live game, on this archive or any other.
 
 ## [0.3.45] - 2026-12-12
 
