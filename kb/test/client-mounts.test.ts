@@ -52,13 +52,13 @@ test("ridingSkillByType: the lowest skill among a type's capabilities; a missing
   expect(ridingSkillByType(() => undefined).size).toBe(0);
 });
 
-test("buildClientMounts: id order, the files' name and spell, riding skill only when asked for, nameless rows skipped", () => {
+test("buildClientMounts keeps a known zero and omits an unknown riding requirement", () => {
   const out = buildClientMounts(build);
   expect(out.schema).toBe("everloot.client-mounts/1");
   expect(out.build).toMatchObject({ product: "test", version: "1.0.0.70630", definitions: "abc1234" });
   expect(Object.keys(out.mounts)).toEqual(["7", "9", "10"]);
   expect(out.mounts["9"]).toEqual({ name: "Synthetic Ram", spellId: 900, ridingSkill: 75 });
-  expect(out.mounts["7"]).toEqual({ name: "Synthetic Horse", spellId: 700 });
+  expect(out.mounts["7"]).toEqual({ name: "Synthetic Horse", spellId: 700, ridingSkill: 0 });
   expect(out.mounts["10"]).toEqual({ name: "Synthetic Wolf", spellId: 1000 });
 });
 

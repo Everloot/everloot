@@ -5,6 +5,7 @@ import mapJson from "@/data/game-data/map.json";
 import achievementsJson from "@/data/game-data/client-achievements.json";
 import encountersJson from "@/data/game-data/client-encounters.json";
 import mountsJson from "@/data/game-data/client-mounts.json";
+import recipesJson from "@/data/game-data/client-recipes.json";
 import druid from "@/data/game-data/talents/druid.json";
 import hunter from "@/data/game-data/talents/hunter.json";
 import mage from "@/data/game-data/talents/mage.json";
@@ -22,6 +23,7 @@ let index: FilesIndex | null = null;
 export function filesIndex(): FilesIndex {
   index ??= buildFilesIndex({
     map: mapJson, encounters: encountersJson, mounts: mountsJson, achievements: achievementsJson,
+    recipes: recipesJson,
     talents: { druid, hunter, mage, paladin, priest, rogue, shaman, warlock, warrior },
   });
   return index;
