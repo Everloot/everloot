@@ -379,6 +379,40 @@ test("asked what an NPC drops, the answer lists drops from loot windows three in
   expect(where.evidence.some((e) => e.claim.includes("dropped from"))).toBe(false);
 });
 
+test("a drop from an NPC needs three installs that saw the item, not three that opened the window, in English and Spanish", async () => {
+  const records: unknown[] = [];
+  for (const [i, install] of ["install-a", "install-b", "install-c"].entries()) {
+    records.push({ ...base, installId: install, eventId: `name-${i}`, kind: "item_seen", itemId: 1234, name: "Peacebloom", quality: "common" });
+    records.push({ ...base, installId: install, eventId: `seen-${i}`, kind: "npc_sighting", npcId: 456, name: "Forest Spider", mapId: 141, x: 40 + i, y: 61, level: 5, reaction: "hostile", positionKind: "npc" });
+    // Each install opens one window; only the first sees Peacebloom in it.
+    records.push({ ...base, installId: install, eventId: `loot-${i}`, kind: "loot", sourceNpcId: 456, sourceEvidence: "loot-api", items: i === 0 ? [{ itemId: 1234, count: 1 }] : [] });
+  }
+  const parsed = parseRecords(records);
+  expect(parsed.receipt.rejected).toEqual([]);
+  const oneSaw = answerSourcesFactsFromRecords(parsed.records);
+  expect(oneSaw.items.rates).toEqual([expect.objectContaining({ sourceNpcId: 456, itemId: 1234, reporters: 3, itemReporters: 1 })]);
+  for (const question of ["what does Forest Spider drop", "¿Qué suelta Forest Spider?"]) {
+    const result = await answerSources(await seed(), { question, limit: 8 }, oneSaw, null);
+    expect(result.evidence.some((e) => e.claim.includes("dropped from"))).toBe(false);
+    expect(result.evidence.map((e) => e.claim)).toContain("Forest Spider is a known NPC; no drop from it has been seen by three installs yet, which is unrecorded, not zero.");
+    expect(result.evidence.some((e) => evidenceAnswers(question, e))).toBe(false);
+  }
+  // Naming the item as well does not let the one-install drop answer for the NPC.
+  for (const question of ["Does Forest Spider drop Peacebloom?", "¿Forest Spider suelta Peacebloom?"]) {
+    const mixed = await answerSources(await seed(), { question, limit: 8 }, oneSaw, null);
+    expect(mixed.evidence.some((e) => e.claim.includes("dropped from"))).toBe(false);
+    expect(mixed.evidence.some((e) => evidenceAnswers(question, e))).toBe(false);
+  }
+  // Asked from the item's side only, the existing tiered drop is unchanged.
+  const itemOnly = await answerSources(await seed(), { question: "What drops Peacebloom?", limit: 8 }, oneSaw, null);
+  expect(itemOnly.evidence.map((e) => e.claim)).toContain("Peacebloom dropped from NPC 456 Forest Spider in 1 of 3 loot windows players opened (33.3%).");
+  // Stored facts built before the per-item count never reach agreement.
+  const stored = { ...oneSaw, items: { ...oneSaw.items, rates: oneSaw.items.rates.map(({ itemReporters: _drop, ...row }) => ({ ...row })) } };
+  const old = await answerSources(await seed(), { question: "what does Forest Spider drop", limit: 8 }, stored, null);
+  expect(old.evidence.some((e) => e.claim.includes("dropped from"))).toBe(false);
+  expect(JSON.stringify([oneSaw.items.names.length, old])).not.toMatch(/install-[abc]/);
+});
+
 test("a position names its zone when the game files have it, and keeps the map id when they do not", async () => {
   const files = { build: "1.60.1.70707", extractedAt: null, facts: [], zones: { 141: "Teldrassil" } };
   const named = await answerSources(await seed(), { question: "Where is the Forest Spider?", limit: 3 }, facts(), null, files);
