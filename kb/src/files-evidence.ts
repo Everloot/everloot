@@ -26,13 +26,15 @@ const PREDICATES: readonly [string, RegExp, RegExp][] = [
   ["riding skill", /\b(?:riding|ride|equitaci[oó]n)\b/i, /\briding skill\s+\d/i],
   ["profession leveling", /\bhow (?:do|can) i level\b|\bc[oó]mo (?:subo|subir)\b/i, /: to gain skill, /i],
   ["profession recipes", /^[¿\s]*(?:what can\s+make|qu[eé] puedo hacer con)\s*[?!.]*$/i, /\brecipes produce items\b/i],
-  ["level", /\b(?:(?:what|which)\s+levels?(?!\s+\d)|(?<!to )levels?\s+(?:of|range|requirement)|de qu[eé] nivel)\b/i, /\blevels?\s+\d/i],
+  // The last form is a bare "VC level": one word (or nothing, once the subject's name is removed) then "level".
+  ["level", /\b(?:(?:what|which)\s+levels?(?!\s+\d)|(?<!to )levels?\s+(?:of|range|requirement)|de qu[eé] nivel)\b|^[¿\s]*(?:\S+\s+)?levels?\s*[?!.]*$/i, /\blevels?\s+\d/i],
   ["drop source", /\b(?:drop|drops|dropped|loot|dropea|suelta)\b/i, /\b(?:dropped from|drops from|loot from|obtained from|reward from)\b/i],
   ["acquisition", /\b(?:obtain|acquire|consigo)\b|how (?:do|can) i get\b(?!\s+(?:to|from|there|back|exalted|honored|revered|friendly)\b)/i, /\b(?:taught by|riding skill|criteria|dropped from|drops from|loot from|obtained from|reward from)\b/i],
   ["vendor", /\b(?:vendor|buy|sells|comprar|vende)\b/i, /\b(?:sold by|sells|vendor)\b.*\d|\b(?:sold by|sells)\s+\p{L}/iu],
   ["price", /\b(?:price|cost|precio|cuesta)\b|\bworth\b(?!\s+it\b)|cu[aá]nto vale|how much (?:is|are)\b/i, /\b(?:price|cost|value)\b[^.]*\d+\s*(?:copper|silver|gold|c\b|s\b|g\b)/i],
   ["bosses", /\b(?:bosses|jefes)\b/i, /\bboss(?:es)?\s*:\s*\p{L}/iu],
-  ["location", /\b(?:where|entrance|d[oó]nde|entrada)\b/i, /\b(?:entered from|was seen (?:in|on)|flight master in|zone of)\b|\b(?:under|located in|in)\s+(?!the game files)\p{Lu}/u],
+  // "how do I get to BWL" asks the way in; acquisition above leaves "get to" out for this.
+  ["location", /\b(?:where|entrance|d[oó]nde|entrada)\b|^[¿\s]*how (?:do|can) i get to\b/i, /\b(?:entered from|was seen (?:in|on)|flight master in|zone of)\b|\b(?:under|located in|in)\s+(?!the game files)\p{Lu}/u],
 ];
 
 /** Remove subject names before interpreting question words (including names containing colons). */
@@ -55,6 +57,8 @@ export function claimAnswers(question: string, claim: string, name: string | nul
   if (/not available from permitted facts|unrecorded|no .* reached|known (?:item|NPC);/i.test(claim)) return false;
   const predicate = PREDICATES.find(([key]) => key === name);
   if (name === "location" && /: a zone\b/.test(claim)) {
+    // A zone's continent says where it is, not the way there.
+    if (/^[¿\s]*how (?:do|can) i get to\b/i.test(question)) return false;
     const words = new Set(allTerms(claimSubject(question, claim)).split(" "));
     const extra = allTerms(question).split(" ").filter((t) => !askingWord(t) && !words.has(t) && !/^(?:dónde|donde|queda|está|esta|es|en|de|la|el)$/.test(t));
     if (extra.length) return false;
