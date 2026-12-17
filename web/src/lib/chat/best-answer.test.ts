@@ -115,7 +115,7 @@ describe("bestReply in the browser", () => {
     const send = vi.fn(async () => ok({ text: "x", model: null, sources: [], pages: [], steps: [] }));
     await bestReply("cheapest daggers on the AH", [], { characterRealm: REALM, signal, send: send as never });
     const url = new URL((send.mock.calls[0] as unknown as [string])[0], "https://example.test");
-    expect(url.pathname).toBe("/api/chat/best");
+    expect(url.pathname).toBe("/chat/best");
     expect(url.searchParams.get("q")).toBe("cheapest daggers on the AH");
     expect(url.searchParams.get("realm")).toBe(REALM);
   });

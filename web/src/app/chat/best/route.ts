@@ -29,12 +29,17 @@ const SOURCES: BestSources = {
   },
 };
 
-/** GET /api/chat/best?q=<question>[&realm=<realm>]: the chat's "best" answer (#2060), or 404 when it is not one. */
+/**
+ * GET /chat/best?q=<question>[&realm=<realm>]: the chat's "best" answer (#2060), or 404 when it is not one.
+ * Part of the chat page, not the API: its answer can name items from the game files and print their item level, which
+ * stay out of the API, the MCP server and the bulk download (docs/DATA_POLICY.md), the way /search/suggest serves the
+ * site's own search boxes. Left out of the API docs and of search engines.
+ */
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const q = params.get("q")?.trim();
   const realm = params.get("realm")?.trim() || null;
-  const headers = { "Cache-Control": "no-store" };
+  const headers = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
   if (!q || q.length > 500 || (realm && realm.length > 60)) return Response.json({ error: "Invalid best question." }, { status: 400, headers });
   const access = await admit(request, "drops", { anonymousAs: "mcp" });
   if (access instanceof Response) return access;

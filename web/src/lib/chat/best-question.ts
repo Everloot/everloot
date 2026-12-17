@@ -35,7 +35,7 @@ export async function bestReply(question: string, previous: readonly ChatStep[],
   const realm = typedRealm ?? (validRealmName(options.characterRealm) ? options.characterRealm.trim() : null);
   const params = new URLSearchParams({ q, ...(realm ? { realm } : {}) });
   const send = options.send ?? fetch;
-  const response = await send(`/api/chat/best?${params}`, { signal: options.signal, credentials: "same-origin" });
+  const response = await send(`/chat/best?${params}`, { signal: options.signal, credentials: "same-origin" });
   if (!response.ok) return null;
   return response.json();
 }
