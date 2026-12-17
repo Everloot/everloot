@@ -324,9 +324,12 @@ test("scopeToGame: wiki instances and zones the files do not name are dropped; k
   expect(names.boss.has("synthetic warden")).toBe(true);
   // Deterministic: the same files and subjects give the same split.
   expect(scopeToGame(subjects, gameDataNames(dir))).toEqual({ kept, dropped });
-  // Without the files nothing can be checked as present, so every wiki instance and zone is dropped and nothing else.
-  const none = scopeToGame(subjects, gameDataNames(mkdtempSync(join(tmpdir(), "kb-bank-scope-empty-"))));
-  expect(none.dropped.map((s) => s.kind)).toEqual(["wiki_instance", "wiki_instance", "wiki_zone", "wiki_zone", "wiki_zone"]);
+  // Without the files nothing can be checked as present: the scope fails instead of dropping every wiki place.
+  const empty = mkdtempSync(join(tmpdir(), "kb-bank-scope-empty-"));
+  expect(() => gameDataNames(empty)).toThrow(/missing .*map\.json, client-places\.json/);
+  writeFileSync(join(empty, "map.json"), JSON.stringify({ zones: [], entrances: [] }));
+  writeFileSync(join(empty, "client-places.json"), JSON.stringify({ subzones: [] }));
+  expect(() => gameDataNames(empty)).toThrow(/entrances and zones/);
 });
 
 test("gameDataSubjects: a statistic the game keeps and a name marked [DNT] are not subjects", () => {

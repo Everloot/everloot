@@ -22,7 +22,13 @@ a question whose evidence answers what was asked (`question-eval`).
 
 Every question the in-game bank keeps gets the same answer as in the current bank (0 answer or evidence changes).
 The scope filter removes questions. It does not recover answers. 24 of the 584 dropped questions (12 per language) had an
-answer, from wiki pages about places that are not in the game.
+answer. All 24 ask about three titles that name a part or a guide of an instance the files do name (Deadmines walkthrough,
+Scarlet Monastery Cathedral, Scarlet Monastery Library). The game-data files answered every one through that instance:
+22 with file and wiki evidence, and the two Cathedral entrance questions (English and Spanish) with file evidence alone.
+They are dropped because the files do not name the part or guide itself.
+
+`--in-game` stops with an error when `map.json` or `client-places.json` is missing, or `map.json` has no entrances or
+zones, rather than dropping every wiki place it cannot check.
 
 ## What counts as in the game
 

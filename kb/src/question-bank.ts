@@ -283,8 +283,12 @@ export const SCOPE_CHECKED: Readonly<Partial<Record<SubjectKind, keyof GameDataN
 const scopeKey = (name: string) => name.trim().toLowerCase().replace(/^the\s+/, "");
 
 export function gameDataNames(gameDataDir: string): GameDataNames {
+  // Without these files nothing can be checked as present, and dropping every wiki place would read as a result.
+  const missing = ["map.json", "client-places.json"].filter((f) => !existsSync(join(gameDataDir, f)));
+  if (missing.length) throw new Error(`--in-game needs the game-data files; missing from ${gameDataDir}: ${missing.join(", ")}`);
   const instance = new Set<string>(); const zone = new Set<string>(); const boss = new Set<string>();
   const map = asRecord(readJson(join(gameDataDir, "map.json")));
+  if (!asArray(map?.entrances).length || !asArray(map?.zones).length) throw new Error(`--in-game needs map.json entrances and zones; ${join(gameDataDir, "map.json")} has none`);
   for (const e of asArray(map?.entrances)) { const name = nameOf(e); if (name) instance.add(scopeKey(name)); }
   const released = new Set<unknown>();
   for (const z of asArray(map?.zones)) { const name = nameOf(z); released.add(asRecord(z)?.uiMapId); if (name) zone.add(scopeKey(name)); }
