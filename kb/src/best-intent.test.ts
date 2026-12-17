@@ -1,0 +1,190 @@
+import { describe, expect, it } from "vitest";
+import { answerBest, BEST_VALUE_FORMULA, bestReplyPasses, categoryIn, MEANING_LINE, NOT_YET_LINE, readBestQuestion, type BestDeps, type BestPrices } from "./best-intent.js";
+import { CLIENT_TAXONOMY } from "./client-layer-file.js";
+import type { Taxonomy } from "./item-taxonomy.js";
+
+// A made-up category with three made-up items: no real names, levels or prices.
+const T: Taxonomy = {
+  classes: [{ id: 2, name: "Weapon", label: "Weapons", slug: "weapons", items: 3 }, { id: 12, name: "Quest", label: "Quest", slug: "quest", items: 0 }],
+  subclasses: [{ classId: 2, id: 15, name: "Daggers", slug: "daggers", items: 3 }],
+  items: [[1001, 2, 15, 13, 2], [1002, 2, 15, 13, 2], [1003, 2, 15, 13, 3]],
+};
+const NAMES: Record<number, string> = { 1001: "Test Dagger A", 1002: "Test Dagger B", 1003: "Test Dagger C" };
+const LEVELS = new Map([[1001, 20], [1002, 30], [1003, 40]]);
+
+function deps(prices: BestPrices | (() => BestPrices), extra: Partial<BestDeps> = {}): BestDeps {
+  return {
+    build: "1.60.1.71346", taxonomy: T,
+    levels: async () => LEVELS,
+    name: (id) => NAMES[id] ?? null,
+    prices: async () => (typeof prices === "function" ? prices() : prices),
+    ...extra,
+  };
+}
+const fresh = (itemId: number, market: number, day = "2026-12-16") => ({ itemId, market, day, ageDays: 1, reporters: 3 });
+const OK: BestPrices = { status: "ok", realm: "Testmoor", houses: [{ house: "Horde", rows: [fresh(1001, 10_000), fresh(1002, 60_000), fresh(1003, 20_000)] }] };
+
+describe("readBestQuestion", () => {
+  it.each([
+    ["what are the best Weapons", "en", []],
+    ["what's the highest item level dagger", "en", ["level"]],
+    ["best daggers for a warrior", "en", ["class"]],
+    ["best warrior build daggers", "en", ["build"]],
+    ["best value daggers on Testmoor", "en", ["value"]],
+    ["which daggers are worth the gold on Testmoor", "en", ["value"]],
+    ["cheapest daggers on the AH on Testmoor", "en", ["cheapest"]],
+    ["best daggers on the AH", "en", ["cheapest"]],
+    ["cuáles son los mejores Weapons", "es", []],
+    ["cuál es el mejor dagger de nivel de objeto", "es", ["level"]],
+    ["las armas más baratas en la subasta en Testmoor", "es", ["cheapest"]],
+    ["qué daggers valen la pena en Testmoor", "es", ["value"]],
+    ["mejor build para guerrero con daggers", "es", ["build"]],
+  ])("%s", (text, lang, meanings) => {
+    const q = readBestQuestion(text, T)!;
+    expect(q.lang).toBe(lang);
+    expect(q.meanings).toEqual(meanings);
+    expect(q.category).not.toBeNull();
+  });
+
+  it("is not a best question without a best word, or when it asks what sells best", () => {
+    expect(readBestQuestion("where do daggers drop", T)).toBeNull();
+    expect(readBestQuestion("what sells best on Testmoor", T)).toBeNull();
+  });
+
+  it("reads the realm and house at the end, not the AH", () => {
+    expect(readBestQuestion("cheapest daggers on the AH on Testmoor for Horde", T)).toMatchObject({ realm: "Testmoor", house: "Horde" });
+    expect(readBestQuestion("cheapest daggers on the AH", T)).toMatchObject({ realm: null, house: null });
+    expect(readBestQuestion("armas más baratas en Testmoor, Horda", T)).toMatchObject({ realm: "Testmoor", house: "Horde" });
+  });
+
+  it("matches everyday category words only as the label is written", () => {
+    expect(categoryIn("what is the best quest for leveling", T)).toBeNull();
+    expect(categoryIn("what are the best Quest", T)?.classId).toBe(12);
+  });
+
+  it("names every item class in the committed client files", () => {
+    for (const c of CLIENT_TAXONOMY.classes) expect(categoryIn(`what are the best ${c.label}`, CLIENT_TAXONOMY)?.classId, c.label).toBe(c.id);
+  });
+});
+
+describe("answerBest", () => {
+  it("asks back on an unclear best, listing every meaning, in both languages", async () => {
+    const en = await answerBest("what are the best Weapons", deps(OK));
+    expect(en).toMatchObject({ kind: "clarify", meaning: null });
+    expect(en!.text).toContain("Highest item level");
+    expect(en!.text).toContain("we don't have class rankings yet");
+    const es = await answerBest("cuáles son los mejores Weapons", deps(OK));
+    expect(es).toMatchObject({ kind: "clarify", lang: "es" });
+    expect(es!.text).toContain("todavía no tenemos rankings por clase");
+  });
+
+  it("lists the highest item levels with the client build and the unconfirmed label", async () => {
+    const r = (await answerBest("highest item level daggers", deps(OK)))!;
+    expect(r.kind).toBe("answer");
+    expect(r.text.split("\n")[0]).toBe(MEANING_LINE.en.level);
+    expect(r.text).toMatch(/1\. Test Dagger C \(item level 40\)\n2\. Test Dagger B \(item level 30\)/);
+    expect(r.text).toContain("From the game files · unconfirmed · client build 1.60.1.71346");
+  });
+
+  it("never lists an item the name rule hides", async () => {
+    const r = (await answerBest("highest item level daggers", deps(OK, { name: (id) => (id === 1003 ? null : NAMES[id]!) })))!;
+    expect(r.text).not.toContain("Test Dagger C");
+  });
+
+  it("says so when item levels cannot be read", async () => {
+    const r = (await answerBest("highest ilvl daggers", deps(OK, { levels: async () => null })))!;
+    expect(r.kind).toBe("unavailable");
+    expect(r.text).not.toMatch(/item level \d/);
+  });
+
+  it("answers class and build questions honestly, with no ranking", async () => {
+    const c = (await answerBest("best daggers for a rogue", deps(OK)))!;
+    expect(c).toMatchObject({ kind: "not-yet", meaning: "class" });
+    expect(c.text).toBe(`${MEANING_LINE.en.class}\n${NOT_YET_LINE.en.class}`);
+    const b = (await answerBest("mejor build de daggers para pícaro", deps(OK)))!;
+    expect(b.text).toBe(`${MEANING_LINE.es.build}\n${NOT_YET_LINE.es.build}`);
+  });
+
+  it("ranks the cheapest by market value with realm, house and scan date", async () => {
+    const r = (await answerBest("cheapest daggers on Testmoor", deps(OK)))!;
+    expect(r.kind).toBe("answer");
+    expect(r.text).toContain("Horde on Testmoor:\n1. Test Dagger A: 1g 0s 0c (scan 2026-12-16)\n2. Test Dagger C: 2g 0s 0c");
+    expect(r.text).toContain("3 installs agree");
+  });
+
+  it("ranks best value by the named formula", async () => {
+    const r = (await answerBest("best value daggers on Testmoor", deps(OK)))!;
+    // A: 20 / 1g = 20; C: 40 / 2g = 20 (ties to the higher level); B: 30 / 6g = 5.
+    expect(r.text).toContain("1. Test Dagger C: item level 40 for 2g 0s 0c (20.0 item levels per gold, scan 2026-12-16)\n2. Test Dagger A");
+    expect(r.text).toContain("unconfirmed");
+    expect(BEST_VALUE_FORMULA.score(40, 20_000)).toBe(20);
+  });
+
+  it("asks for the realm the way the market chat does, and takes a known one", async () => {
+    const ask = (await answerBest("cheapest daggers", deps(OK, { realmChoices: ["Testmoor"] })))!;
+    expect(ask.kind).toBe("ask-realm");
+    expect(ask.text).toContain("Which realm? Prices are per realm");
+    expect(ask.text).toContain("Realms you follow: Testmoor.");
+    expect((await answerBest("cheapest daggers", deps(OK, { realm: "Testmoor" })))!.kind).toBe("answer");
+  });
+
+  it("never shows a stale, thin-agreement or missing price", async () => {
+    const stale: BestPrices = { status: "ok", realm: "Testmoor", houses: [{ house: "Horde", rows: [{ ...fresh(1001, 10_000, "2026-12-01"), ageDays: 16 }] }] };
+    const s = (await answerBest("cheapest daggers on Testmoor", deps(stale)))!;
+    expect(s.kind).toBe("stale");
+    expect(s.text).toContain("newest scan 2026-12-01");
+    expect(s.text).not.toMatch(/\dg \d+s/);
+    const few: BestPrices = { status: "ok", realm: "Testmoor", houses: [{ house: "Horde", rows: [{ ...fresh(1001, 10_000), reporters: 2 }] }] };
+    expect((await answerBest("cheapest daggers on Testmoor", deps(few)))!.kind).toBe("missing");
+    const none: BestPrices = { status: "ok", realm: "Testmoor", houses: [{ house: "Alliance", rows: [] }] };
+    const m = (await answerBest("cheapest daggers on Testmoor for Alliance", deps(none)))!;
+    expect(m.kind).toBe("missing");
+    expect(m.text).toContain("missing data, not a price of zero");
+    expect((await answerBest("cheapest daggers on Testmoor", deps({ status: "unavailable" })))!.kind).toBe("unavailable");
+  });
+
+  it("is not a best answer without a category", async () => {
+    expect(await answerBest("what is the best class", deps(OK))).toBeNull();
+  });
+});
+
+describe("bestReplyPasses", () => {
+  it("passes an ask-back for unclear, the not-yet line for class, and an honest note for prices", async () => {
+    expect(bestReplyPasses(await answerBest("what are the best Weapons", deps(OK)), null)).toBe(true);
+    expect(bestReplyPasses(await answerBest("best Weapons for a mage", deps(OK)), "class")).toBe(true);
+    expect(bestReplyPasses(await answerBest("cheapest Weapons on Testmoor", deps({ status: "unavailable" })), "cheapest")).toBe(true);
+    expect(bestReplyPasses(await answerBest("what are the best Weapons", deps(OK)), "level")).toBe(false);
+  });
+});
+
+describe("the eval bank's best questions", () => {
+  it("routes every category-best and best-* question, EN and ES, to the meaning it was written for", async () => {
+    const { buildQuestionBank, BEST_TEMPLATE_MEANING } = await import("./question-bank.js");
+    const { OFFLINE_BEST_DEPS, bestRows } = await import("./question-eval.js");
+    const subjects = CLIENT_TAXONOMY.classes.map((c) => ({ kind: "item_category" as const, name: c.label, id: c.id }));
+    const bank = buildQuestionBank(subjects, undefined, { spanish: true, bestIntent: true }).filter((q) => BEST_TEMPLATE_MEANING.has(q.template));
+    expect(bank.length).toBe(subjects.length * 8 * 2);
+    const failed: string[] = [];
+    for (const q of bank) {
+      const reply = await answerBest(q.text, OFFLINE_BEST_DEPS);
+      if (!bestReplyPasses(reply, BEST_TEMPLATE_MEANING.get(q.template) ?? null)) failed.push(`${q.text} -> ${reply?.kind ?? "none"}`);
+    }
+    expect(failed).toEqual([]);
+    const rows = bestRows(bank.map((q) => ({ id: q.id, template: q.template, kind: "item_category", resolution: "none", evidence: false, evidenceKinds: [], realAnswer: false, page: null, ...(q.lang ? { lang: q.lang } : {}), best: { intent: BEST_TEMPLATE_MEANING.get(q.template) ?? "unclear", reply: "answer", pass: true } }) as never));
+    expect(rows.map((r) => `${r.intent}:${r.lang}`)).toEqual(["unclear:en", "unclear:es", "level:en", "level:es", "class:en", "class:es", "build:en", "build:es", "value:en", "value:es", "cheapest:en", "cheapest:es"]);
+  });
+});
+
+describe("questions about one item are not a best list", () => {
+  it("leaves an item's own name and a single-item price question to the market chat", () => {
+    expect(readBestQuestion("what's the best price for Linen Cloth on Testmoor?", CLIENT_TAXONOMY)).toBeNull();
+    expect(readBestQuestion("¿cuánto vale el mejor Linen Cloth?", CLIENT_TAXONOMY)).toBeNull();
+    expect(readBestQuestion("cheapest Heavy Leather on Testmoor", CLIENT_TAXONOMY)?.category).toBeNull();
+    expect(readBestQuestion("best Linen Cloth to farm", CLIENT_TAXONOMY)?.category).toBeNull();
+  });
+  it("still reads a category after a meaning, class or question word", () => {
+    expect(readBestQuestion("best leather for a druid", CLIENT_TAXONOMY)?.category?.label).toBe("Leather");
+    expect(readBestQuestion("best warrior daggers", CLIENT_TAXONOMY)?.category?.label).toBe("Daggers");
+    expect(readBestQuestion("las armas más baratas en la subasta", CLIENT_TAXONOMY)?.category?.classId).toBe(2);
+  });
+});
