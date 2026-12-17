@@ -68,6 +68,9 @@ import { runGameNames } from "./game-names.js";
 import { baselineNames, formatNameGaps, playerNames, runNameGaps } from "./name-gaps.js";
 import { parse as parseYaml } from "yaml";
 import { parseArgs } from "./args.js";
+import { loadUploadPayloads } from "./load-uploads.js";
+import { MARKET_WINDOW_DAYS, uploadScans } from "./market.js";
+import { marketScanCounts, scanCountTable } from "./market-scan-counts.js";
 import { buildWatchCommand } from "./build-watch/command.js";
 import { addRecheckScopes, readRecheck, RECHECK_FILE, scopesFromClientDiff } from "./build-watch/recheck.js";
 import { isoWeek, spotCheckConflicts } from "./spot-check.js";
@@ -317,6 +320,10 @@ const USAGE = `usage: npm run kb -- <command> --db <path>
     out of the settled list, and the spot-checked facts that got a conflicting report since their week began,
     added to kb/curated/recheck.json as scopes that raise their zone's rate. The week defaults to the current
     UTC week; the pick is a hash of each fact's key and the week, so a rerun picks the same facts)
+  market-scan-counts <uploads-dir> [--days 14]
+    (full auction scans per market per day from a local folder of upload JSON files: realm, house, day, scans
+    and scanners as a plain table, sorted by realm, house and day. Counts only: no install id, reporter hash or
+    address is printed. Reads only that folder; it never reads production storage)
   open-data <folder> [--records <file>] [--game-data <dir>]
     (the open data export: the published data as NDJSON files under CC BY-SA 4.0, plus the game-file layer
     as Blizzard's (the item layer, the map and every committed catalog under --game-data, by default
@@ -1141,6 +1148,17 @@ async function main(): Promise<number> {
       if (!run.conflicts.length) console.log("no spot-checked fact got a conflicting report");
       else if (flags.has("dry-run")) console.log(`dry run: ${run.conflicts.length} scopes not written`);
       else console.log(addRecheckScopes(root, root, run.conflicts.map((c) => c.scope)) ? `-> ${RECHECK_FILE}` : `${RECHECK_FILE} already holds these scopes`);
+      return 0;
+    }
+    case "market-scan-counts": {
+      const dir = args[0];
+      if (!dir) throw new Error("market-scan-counts: give the folder of upload JSON files");
+      if (!existsSync(dir)) throw new Error(`market-scan-counts: no folder at ${dir}`);
+      const days = Number(flags.get("days") || MARKET_WINDOW_DAYS);
+      if (!Number.isInteger(days) || days < 1 || days > 60) throw new Error("market-scan-counts: --days must be a whole number from 1 to 60");
+      const scans = loadUploadPayloads(dir).flatMap((p) => uploadScans(p.records, p.reporter));
+      const rows = marketScanCounts(scans, new Date(), days);
+      console.log(rows.length ? scanCountTable(rows) : `no full auction scans in the last ${days} days in ${dir}`);
       return 0;
     }
     case "baseline-report": {

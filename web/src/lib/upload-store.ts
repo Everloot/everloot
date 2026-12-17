@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { AwsClient } from "aws4fetch";
 import { CENSUS_KINDS, parseRecords, type IntakeRecord, type StoredCensusRecord, type StoredUpload } from "@everloot/protocol";
 import { mergeCorpus, mergeCorpusBatches, publicRecords, type CorpusState } from "@kb/corpus";
-import { HISTORY_DAYS, MARKET_MAX_BYTES, emptyMarket, foldMarket, marketBytes, trimMarket, uploadScans, type FoldStats, type MarketState } from "@kb/market";
+import { HISTORY_DAYS, MARKET_MAX_BYTES, emptyMarket, foldMarket, marketBytes, marketRealms, trimMarket, uploadScans, type FoldStats, type MarketState } from "@kb/market";
+import { hideRealms, marketScanCounts, type CountedScan, type ScanCountRow } from "@kb/market-scan-counts";
 import { mergeCensusRows } from "@kb/census-rows";
 import { TRUSTED_REPORTER, trustedInstalls } from "@kb/trusted-source";
 import { createSharingStore } from "./sharing-store";
@@ -563,7 +564,7 @@ export function createUploadStore(opts: {
    * read window once more and skips those. `rebuild` starts from empty and folds the whole window in one run.
    * A missed object writes nothing, so the next run reads it again.
    */
-  async function writeMarket(opts: { rebuild?: boolean; idle?: boolean } = {}): Promise<{ added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; skipped?: boolean }> {
+  async function writeMarket(opts: { rebuild?: boolean; idle?: boolean } = {}): Promise<{ added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; scanCounts?: ScanCountRow[]; skipped?: boolean }> {
     if (!cloud) throw new Error("the market rollup needs the cloud store");
     const current = await readMarketSnapshot();
     if (current && (!current.etag || current.etag.startsWith("W/"))) throw new Error("market rollup has no strong ETag: cannot safely update it");
@@ -582,12 +583,15 @@ export function createUploadStore(opts: {
     const fresh = opts.rebuild ? unseen : unseen.slice(0, marketBatch);
     let state = prev?.state ?? emptyMarket();
     let scans = 0;
+    // Only the fields the scan count reads, so the counted copy never holds item rows or reporters.
+    const counted: CountedScan[] = [];
     const stats: FoldStats = { dropped: 0, released: 0 };
     for (let i = 0; i < fresh.length; i += MARKET_FOLD_BATCH) {
       const { payloads, missed } = await readPayloads(fresh.slice(i, i + MARKET_FOLD_BATCH).map((r) => r.object_key));
       if (missed) throw new Error("upload object unreadable");
       const batch = marketScans(payloads);
       scans += batch.length;
+      for (const { installId, capturedAt, realm, house, faction, scanId } of batch) counted.push({ installId, capturedAt, realm, house, faction, scanId });
       state = foldMarket(state, batch, now(), {}, stats, trusted);
     }
     const last = fresh.length > 0 ? fresh[fresh.length - 1].received_at : null;
@@ -619,7 +623,10 @@ export function createUploadStore(opts: {
     });
     if (!put.ok) throw new Error(`market write failed (${put.status})`);
     marketCached = null;
-    return { added: fresh.length, scans, remaining: unseen.length - fresh.length, dropped: stats.dropped, released: stats.released, trimmedDays };
+    // Full scans folded in this run, per market and capture day. The result is logged by a public job, so a
+    // realm the market has not published yet is counted under one hidden row instead of by name.
+    const scanCounts = hideRealms(marketScanCounts(counted, now()), marketRealms(snapshot.state, now()));
+    return { added: fresh.length, scans, remaining: unseen.length - fresh.length, dropped: stats.dropped, released: stats.released, trimmedDays, scanCounts };
   }
 
   /** The rollup as the storage has it now; null when it cannot be read (no rollup yet, unusable, or storage out of reach). */

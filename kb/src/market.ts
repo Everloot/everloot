@@ -185,15 +185,17 @@ const scanRecord = z.object({
   faction: z.enum(["Alliance", "Horde"]).optional(),
   house: z.enum(AUCTION_HOUSES).optional(),
   reporter: z.string().regex(/^[a-f0-9]{16}$/).optional(),
+  // Kept only so the parts of one full scan count once (market-scan-counts.ts); a bad value is dropped, never the record.
+  scanId: z.string().max(96).optional().catch(undefined),
   items: z.array(z.unknown()).max(1000),
 });
-type ScanRecord = z.infer<typeof scanRecord>;
+export type ScanRecord = z.infer<typeof scanRecord>;
 
 /**
  * The house a scan counts for: the one it read, else its scanner's faction (a faction can only use its
  * own faction's house and the neutral ones, and most scans happen in a capital). Null for older scans.
  */
-function houseOf(row: ScanRecord): AuctionHouse | null {
+export function scanHouse(row: Pick<ScanRecord, "house" | "faction">): AuctionHouse | null {
   return row.house ?? row.faction ?? null;
 }
 
@@ -369,7 +371,7 @@ export function foldMarket(previous: MarketState, records: readonly unknown[], n
     if (inHistory(n, now)) scans.push({ row: parsed.data, at, day: dayString(n) });
   }
   for (const { row, at, day } of scans) {
-    const house = houseOf(row);
+    const house = scanHouse(row);
     const map = house ? (state.houses ??= {}) : state.realms;
     const key = house ? houseKey(row.realm, house) : realmKey(row.realm);
     for (let i = 0; i < row.items.length; i++) {

@@ -142,6 +142,17 @@ test("a market backlog marks the run pending, so an idle next run still folds it
   expect(store.writeCronRun).toHaveBeenCalledWith(true, undefined, null);
 });
 
+test("the run's market result carries the scan counts per market and day, as counts only", async () => {
+  const scanCounts = [
+    { day: "2026-10-20", realm: "(realms without public prices)", house: "Horde", scans: 3, scanners: 2 },
+    { day: "2026-10-20", realm: "Forever", house: "Alliance", scans: 5, scanners: 4 },
+  ];
+  store.writeMarket.mockResolvedValue({ added: 8, scans: 9, remaining: 0, dropped: 0, released: 0, trimmedDays: 0, scanCounts });
+  const body = await (await GET(req())).json();
+  expect(body).toMatchObject({ ok: true, market: { added: 8, scans: 9, scanCounts } });
+  for (const row of body.market.scanCounts) expect(Object.keys(row).sort()).toEqual(["day", "house", "realm", "scanners", "scans"]);
+});
+
 test("an explicit rebuild bypasses idle and a failed run never advances the heartbeat", async () => {
   store.snapshotWork.mockResolvedValue({ idle: true, retryRollups: false });
   store.writeMarket.mockRejectedValue(new Error("down"));
