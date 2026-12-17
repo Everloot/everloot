@@ -111,3 +111,19 @@ test("one claim per key: a second claim waits, and a released claim with no buil
   expect(Date.now() - started).toBeLessThan(1_000);
   expect(await claimBuild(null, "k")).toBe(false);
 });
+
+test("a wait follows a held claim past the old 3-second bound, and a claim still held at its end is busy, not a read", async () => {
+  const { store } = memory();
+  expect(await claimBuild(store, "slow")).toBe(true);
+  const started = Date.now();
+  const waited = waitForBuild(store, "slow", 5_000);
+  await new Promise((resolve) => setTimeout(resolve, 3_500));
+  await writeBuild(store, "slow", {}, ["1"], same, null);
+  await releaseBuild(store, "slow");
+  expect(await waited).toMatchObject({ total: 1 });
+  expect(Date.now() - started).toBeGreaterThanOrEqual(3_500);
+  // A claim that is never released: the wait ends busy, so the caller does not read the corpus itself.
+  expect(await claimBuild(store, "stuck")).toBe(true);
+  expect(await waitForBuild(store, "stuck", 400)).toBe("busy");
+  await releaseBuild(store, "stuck");
+}, 10_000);

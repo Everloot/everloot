@@ -32,8 +32,12 @@ export const MAX_CHUNKS = 400;
 export const BUILD_TTL_SECONDS = 3600;
 /** Seconds a build lease holds: it only has to outlast one build, and a builder that dies frees it by itself. */
 export const LEASE_SECONDS = 30;
-/** How long, in total, a request waits for another request's build before reading the corpus itself. */
-export const WAIT_MS = 3000;
+/**
+ * The longest a request waits for another request's build. A build that is still running holds its lease, so the wait
+ * follows the lease: a slow but healthy build is waited for, not read again per page. Past this, the build is answered
+ * as busy (see waitForBuild), never with a second full read.
+ */
+export const WAIT_MS = LEASE_SECONDS * 1000;
 const POLL_MS = 150;
 
 /** Whether `records` records fit in one stored build; checked before any record is serialised. */
@@ -165,10 +169,13 @@ export async function releaseBuild(store: EdgeCacheStore | null, digest: string)
 }
 
 /**
- * Waits up to WAIT_MS for a build another request is writing: its manifest once it is there, null as soon as no claim
- * holds it (the builder stored nothing) or the wait runs out, and the caller then reads the corpus itself.
+ * Waits for a build another request is writing, for as long as a claim holds it (at most `waitMs`):
+ * - its manifest once it is there;
+ * - null as soon as no claim holds it and no build was stored (the builder failed or stored nothing, or its lease
+ *   expired): the caller then reads the corpus itself;
+ * - "busy" when a claim still holds it after `waitMs`: the caller answers 503 with Retry-After instead of reading.
  */
-export async function waitForBuild(store: EdgeCacheStore | null, digest: string, waitMs = WAIT_MS): Promise<Manifest | null> {
+export async function waitForBuild(store: EdgeCacheStore | null, digest: string, waitMs = WAIT_MS): Promise<Manifest | null | "busy"> {
   if (!store) return null;
   const end = Date.now() + waitMs;
   while (Date.now() < end) {
@@ -177,7 +184,7 @@ export async function waitForBuild(store: EdgeCacheStore | null, digest: string,
     if (m) return m;
     if (!building.has(digest) && !(await leaseHeld(store, digest))) return readManifest(store, digest);
   }
-  return null;
+  return (await readManifest(store, digest)) ?? "busy";
 }
 
 async function leaseHeld(store: EdgeCacheStore, digest: string): Promise<boolean> {

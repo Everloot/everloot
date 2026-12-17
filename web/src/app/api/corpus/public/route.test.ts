@@ -21,7 +21,7 @@ import { newKey } from "@/lib/api-keys";
 import { corpusPublicResponse, parseRecords } from "@everloot/protocol";
 import { publicInstallId } from "@/lib/public-install";
 import { cachedResponse } from "@/lib/cf-edge-cache";
-import { CHUNK_RECORDS, MAX_CHUNKS } from "@/lib/corpus-pages";
+import { CHUNK_RECORDS, MAX_CHUNKS, WAIT_MS } from "@/lib/corpus-pages";
 
 const base = { installId: "install-1", capturedAt: "2026-10-09T00:00:00.000Z" };
 const gold = { ...base, eventId: "e:1", kind: "gold_snapshot", character: "Thrall", realm: "Forever", currentCopper: 1, peakCopper: 1 };
@@ -519,6 +519,46 @@ test("concurrent cold pages of one key read the corpus once and store one build"
   expect((await c.json()).records.map((r: { eventId: string }) => r.eventId)).toEqual(["b:4499"]);
   expect(built().filter((k) => k.endsWith("/manifest"))).toHaveLength(1);
   expect(built().filter((k) => /\/[a-f0-9]{16}\/\d+$/.test(k))).toHaveLength(3);
+});
+
+test("pages that arrive during a slow healthy build wait for it instead of each reading the corpus", async () => {
+  // The first read takes longer than the old 3-second wait (an uncached read is about 4 seconds of CPU, #1919).
+  store.loadCorpus.mockImplementation(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 3_500));
+    return { uploads: 9, records: big };
+  });
+  const serve = edge();
+  const first = serve(req("?offset=0&limit=3"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const [a, b, c] = await Promise.all([first, serve(req("?offset=2500&limit=3")), serve(req("?offset=4499&limit=3"))]);
+  expect(store.loadCorpus).toHaveBeenCalledTimes(1);
+  expect((await a.json()).records.map((r: { eventId: string }) => r.eventId)).toEqual(["b:0", "b:1", "b:2"]);
+  expect(b.headers.get("x-everloot-corpus-cache")).toBe("HIT");
+  expect((await b.json()).records.map((r: { eventId: string }) => r.eventId)).toEqual(["b:2500", "b:2501", "b:2502"]);
+  expect(c.headers.get("x-everloot-corpus-cache")).toBe("HIT");
+  expect((await c.json()).records.map((r: { eventId: string }) => r.eventId)).toEqual(["b:4499"]);
+}, 15_000);
+
+test("a page whose build is still claimed after the whole wait is answered busy, not with a corpus read", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+  try {
+    let finish: () => void = () => {};
+    store.loadCorpus.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ uploads: 9, records: big }); }));
+    const serve = edge();
+    const first = serve(req("?offset=0&limit=3"));
+    await vi.advanceTimersByTimeAsync(10);
+    const second = serve(req("?offset=2500&limit=3"));
+    await vi.advanceTimersByTimeAsync(WAIT_MS + 1_000);
+    const busy = await second;
+    expect(busy.status).toBe(503);
+    expect(busy.headers.get("retry-after")).toBe("5");
+    expect(busy.headers.get("cache-control")).toBe("no-store");
+    expect(store.loadCorpus).toHaveBeenCalledTimes(1);
+    finish();
+    expect((await first).status).toBe(200);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a corpus too large to store is served from the corpus and nothing is stored", async () => {

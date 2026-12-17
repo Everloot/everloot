@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
  */
 
 const NO_STORE = { "Cache-Control": "no-store", "CDN-Cache-Control": "private, no-store" };
+/** Seconds a caller is asked to wait when another request's build still holds its claim after the full wait. */
+const BUSY_RETRY_SECONDS = 5;
 
 /**
  * `?kinds=a,b` returns only those record kinds, so an MCP tool fetches what it reads, not the whole corpus.
@@ -78,11 +80,17 @@ export async function GET(req: Request) {
   };
   const hit = digest ? await fromBuild(await readManifest(store, digest)) : null;
   if (hit) return hit;
-  // One request builds a missing key; others that arrive meanwhile wait for its build (bounded) instead of each
-  // reading and serialising the whole corpus. A wait that ends with no build reads the corpus without storing it.
+  // One request builds a missing key; others that arrive meanwhile wait for its build for as long as its claim holds,
+  // however slow, instead of each reading and serialising the whole corpus. A claim freed with no build reads the
+  // corpus without storing it; a claim still held at the end of the wait is answered busy, never with a second read.
   let claimed = digest ? await claimBuild(store, digest) : false;
   if (digest && !claimed) {
-    const waited = await fromBuild(await waitForBuild(store, digest));
+    const result = await waitForBuild(store, digest);
+    if (result === "busy") {
+      return NextResponse.json({ ok: false, error: "Public corpus is being prepared. Retry shortly." },
+        { status: 503, headers: { ...NO_STORE, "Retry-After": String(BUSY_RETRY_SECONDS) } });
+    }
+    const waited = await fromBuild(result);
     if (waited) return waited;
   }
 
