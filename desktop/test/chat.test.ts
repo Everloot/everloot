@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -6,7 +6,8 @@ import { ACCOUNT_KEY_FILE, writeKeyOrigin } from "../src/main/account";
 import { answer } from "../src/main/agent";
 import { createChat } from "../src/main/chat";
 import { defaultSettings } from "../src/main/settings";
-import { characterRecipeFromFiles, charactersFromFiles } from "../src/main/save-facts";
+import { readLiveGold } from "../src/main/live-gold";
+import { characterActivityFromFiles, characterRecipeFromFiles, charactersFromFiles } from "../src/main/save-facts";
 import type { Settings } from "../src/shared/types";
 
 vi.mock("../src/main/agent", async (importOriginal) => ({ ...(await importOriginal<object>()), answer: vi.fn() }));
@@ -64,7 +65,7 @@ test("Desktop Chat answers Onyxia for the chosen save character and keeps the ex
   const now = new Date("2026-12-09T20:00:00Z");
   const at = now.getTime() / 1000;
   writeFileSync(file, `EverlootDB = { version = "0.3.43", installId = "test", records = {}, roster = {
-    ["11111111"] = { name = "Aly", realm = "Forever", level = 60, onyxia = { entry = "carried", faction = "Alliance", observedAt = ${at} } },
+    ["11111111"] = { name = "Aly", realm = "Forever", level = 60, lastSeen = ${at}, fireResistance = { value = 0, observedAt = ${at} }, onyxia = { entry = "carried", faction = "Alliance", observedAt = ${at} } },
     ["22222222"] = { name = "Thrallina", realm = "Forever", level = 60, onyxia = { entry = "missing", faction = "Horde", observedAt = ${at}, questId = 98325 } },
     ["33333333"] = { name = "Old", realm = "Forever", level = 60, onyxia = { entry = "carried", faction = "Alliance", observedAt = ${at - 1860} } },
   } }`);
@@ -74,16 +75,24 @@ test("Desktop Chat answers Onyxia for the chosen save character and keeps the ex
   const ally = (await chat.send(prompt, undefined, "key:11111111")).messages.at(-1)!;
   expect(ally.text).toContain("Aly of Forever");
   expect(ally.text).toContain("was in your bags");
+  expect(ally.text).toContain("Fire resistance: 0");
   expect(ally.sources).toContain("https://everloot.app/database/instances/249-onyxia-s-lair#attunement-alliance");
   const horde = (await chat.send(prompt, undefined, "key:22222222")).messages.at(-1)!;
   expect(horde.text).toContain("was missing");
   expect(horde.text).toContain("Blood and Thunder");
+  expect(horde.text).toContain("No recent fire-resistance capture");
   expect(horde.sources).toContain("https://everloot.app/database/quests/98325");
   const stale = (await chat.send(prompt, undefined, "key:33333333")).messages.at(-1)!;
   expect(stale.text).toContain("/reload");
   expect(stale.text).not.toContain("was in your bags");
   const unknown = (await chat.send(prompt, undefined, "key:missing")).messages.at(-1)!;
   expect(unknown.text).toContain("Choose a character");
+  const raids = (await chat.send("Am I ready for all three raids?", undefined, "key:11111111")).messages.at(-1)!;
+  expect(raids.text).toContain("The Barrow Deeps · Level 60 · 10 players");
+  expect(raids.text).toContain("Hyjal Summit · Level 60 · 20 players");
+  expect(raids.text).toContain("Saved level 60 meets the stated level requirement");
+  expect(raids.text).toContain("No attunement named by Blizzard (unverified until players enter)");
+  expect(raids.text).toContain("was in your bags");
   expect(mockAnswer).not.toHaveBeenCalled();
 
   mockAnswer.mockResolvedValueOnce(reply("Public loot answer"));
@@ -98,18 +107,26 @@ test("Desktop Chat uses saved quest counters and hands off a worn-item compariso
   const at = now.getTime() / 1000;
   const gear = Array.from({ length: 20 }, (_, slot) => `{ slot = ${slot}${slot === 1 ? ", itemId = 123, current = 0, maximum = 40" : ""} }`).join(", ");
   writeFileSync(file, `EverlootDB = { version = "0.3.43", installId = "test", records = {}, roster = {
-    ["11111111"] = { name = "Aly", realm = "Forever", level = 60, className = "Mage",
+    ["11111111"] = { name = "Aly", realm = "Forever", level = 60, className = "Mage", faction = "Alliance",
+      zone = "Westfall", bind = "Stormwind",
       equipmentCondition = { observedAt = ${at}, slots = { ${gear} } },
       questLog = { observedAt = ${at}, complete = true, quests = {
         { id = 34, title = "Welcome", ready = true, objectives = {} },
         { id = 35, title = "Records", ready = false, objectives = {{ text = "Recover field notes", have = 2, need = 5, finished = false }} },
+        { id = 4183, title = "The True Masters", ready = false, objectives = {} },
       } },
     },
   } }`);
-  const chat = createChat(d, () => settings(), [], { characters: () => charactersFromFiles([file]), now: () => now });
+  const chat = createChat(d, () => settings(), [], {
+    characters: () => charactersFromFiles([file]), activity: (id) => characterActivityFromFiles([file], id), now: () => now,
+  });
   const ask = async (q: string) => (await chat.send(q, undefined, "key:11111111")).messages.at(-1)!;
   expect(await ask("Which quests can I turn in?")).toMatchObject({ text: expect.stringContaining("Welcome · Ready to turn in"), sources: ["https://everloot.app/database/quests/34"] });
   expect((await ask("Show my quest progress for Records")).text).toContain("Recover field notes (2/5)");
+  expect((await ask("What's next for quest 4183?")).text).toContain("Take Helendis’s message to Magistrate Solomon in Lakeshire");
+  expect((await ask("What's next for quest 4184?")).text).toContain("No saved quest matches");
+  expect((await ask("Where is my hearthstone bound?")).text).toContain("Last recorded hearthstone bind: Stormwind");
+  expect((await ask("Where was my character last seen?")).text).toContain("Last recorded zone: Westfall");
   expect((await ask("Does my gear need repairs?")).text).toContain("Head: 0/40 · Broken");
   expect((await ask("Compare my head with item 2589")).sources).toContain("https://everloot.app/tools/item-compare?a=123&b=2589");
   expect((await ask("Find a head upgrade for me")).sources).toContain("https://everloot.app/tools/item-compare?a=123&mode=mage-head&realm=Forever");
@@ -157,6 +174,110 @@ test("Desktop craft planning scopes learned recipes and stock to the selected ac
   expect(result.text).not.toMatch(/Horde AH|Neutral AH/);
   expect((await ask(other.id)).text).toContain("15 in bags · still need 0");
   expect((await chat.send("Can I craft Simple Linen Pants?", undefined, one.id)).messages.at(-1)?.text).toContain("Simple Linen Pants was recorded as learned");
+  expect(mockAnswer).not.toHaveBeenCalled();
+});
+
+test("Desktop Chat answers stock, sales and farming from the chosen account without sending them to the model", async () => {
+  const folder = dir(), first = join(folder, "Everloot.lua"), copy = join(folder, "Everloot-copy.lua");
+  const now = new Date("2026-12-15T20:00:00Z"), at = now.getTime() / 1000;
+  const save = (stock: number, inventoryCapture: boolean) => `EverlootDB = { version = "0.3.46", installId = "test", records = {},
+    roster = { ["11111111"] = { name = "Aly", realm = "Forever", faction = "Alliance" } },
+    inventoryCapture = ${inventoryCapture}, inventory = { ["11111111"] = {
+      bags = { complete = true, observedAt = ${at}, items = { [2589] = ${stock} } },
+      bank = { complete = true, observedAt = ${at - 3600}, items = {} },
+      mail = { complete = true, observedAt = ${at}, items = { [2589] = 99 } } } },
+    craftingKnown = { ["11111111"] = { [1] = { updatedAt = ${at}, recipes = {
+      [123] = { recipeId = 123, name = "Test linen craft", learned = true, itemId = 2589, minimum = 1, maximum = 2,
+        reagents = {{ itemId = 2672, count = 2 }} },
+      [321] = { recipeId = 321, name = "Cooldown-only craft", learned = true, cooldownLimited = true, itemId = 2589, minimum = 1, maximum = 1,
+        reagents = {{ itemId = 2672, count = 1 }} },
+    } } } },
+    ownedListings = { ["11111111"] = { observedAt = ${at - 120}, visitedHouse = "Neutral", items = ${inventoryCapture
+      ? '{{ itemId = 2589, name = "Linen Cloth", quantity = 5, buyout = 1000, seconds = 60 }}' : '{}'} } },
+    ledger = { sales = { { key = "11111111", itemId = 2589, itemName = "Linen Cloth", status = "paid", count = 2, total = 1200, at = ${at} },
+      { key = "22222222", itemName = "Other character’s sale", status = "paid", count = 20, total = 80000, at = ${at} },
+      { key = "11111111", itemName = "Pending sale", status = "pending", count = 1, total = 3, at = ${at} } } },
+    gph = { sessions = { { v = 1, characterKey = "11111111", character = "Aly", realm = "Forever", zone = "Westfall", zones = { "Westfall" },
+      startedAt = "2026-12-15T18:30:00Z", endedAt = "2026-12-15T19:00:00Z", seconds = 1800,
+      money = { loot = 3000, quest = 0, vendor = 500 }, itemValue = 7000, total = 10000 },
+      { v = 1, character = "Aly", realm = "Forever", zone = "Unverified old session",
+        startedAt = "2026-12-15T18:30:00Z", endedAt = "2026-12-15T19:00:00Z", seconds = 1800,
+        money = { loot = 99999, quest = 0, vendor = 0 }, itemValue = 0, total = 99999 } } }
+  }`;
+  writeFileSync(first, save(5, true));
+  writeFileSync(copy, save(29, false));
+  const files = [first, copy];
+  const characters = () => charactersFromFiles(files);
+  const [one, other] = characters().characters;
+  const resolveItem = vi.fn(async (name: string) => name === "Linen Cloth" ? { id: 2589 } : { query: name });
+  const chat = createChat(folder, () => settings(), [], {
+    characters, now: () => now, activity: (id) => characterActivityFromFiles(files, id),
+    resolveItem,
+    prices: () => ({ realms: ["Alliance", "Horde", "Neutral"].map((house) => ({ realm: "forever", house, dataAsOf: "2026-12-15", items: 1 })),
+      rows: new Map([["forever|alliance", ";2589,5000,4000,5100,8,2026-12-15,3;2672,100,90,120,8,2026-12-15,3;"], ["forever|horde", ";2589,30,20,50,7,2026-12-15,3;"],
+        ["forever|neutral", ";2589,9000,8000,10000,5,2026-12-15,3;"]]) }),
+  });
+  const ask = async (question: string, id = one.id) => (await chat.send(question, undefined, id)).messages.at(-1)!;
+  const stock = await ask("How many of item 2589 do I have?");
+  expect(stock).toMatchObject({ localOnly: true });
+  expect(stock.text).toContain("Bags: 5");
+  expect(stock.text).toContain("Bank: 0");
+  expect(stock.text).toContain("last saved count");
+  expect(stock.text).toContain("Alliance AH from 2026-12-15");
+  expect(stock.text).toContain("Neutral AH from 2026-12-15");
+  expect(stock.text).not.toMatch(/Horde AH|99|29/);
+  expect((await ask("How many of item 2589 do I have?", other.id)).text).toContain("Bags: unknown");
+  expect((await ask("How many Linen Cloth do I have in my bags?")).text).toContain("Bags: 5");
+  expect(resolveItem.mock.calls).toEqual([["Linen Cloth"]]);
+  expect((await ask("Show my stock for Cloth")).text).toContain("couldn’t resolve a single item");
+  const listings = await ask("What auctions do I have listed?");
+  expect(listings).toMatchObject({ localOnly: true });
+  expect(listings.text).toContain("Visited the Neutral auction house");
+  expect(listings.text).toContain("Linen Cloth ×5 · 10s 0c buyout for the lot");
+  expect(listings.text).toContain("Estimated end passed");
+  expect((await ask("Show my active auctions", other.id)).text).toContain("reported zero active listings at that check");
+  const sales = await ask("What did I sell this week?");
+  expect(sales.text).toContain("Linen Cloth ×2");
+  expect(sales.text).not.toMatch(/Other character’s sale|Pending sale/);
+  const suggestions = await ask("What should I craft to sell?");
+  expect(suggestions.text).toContain("Test linen craft · 4s 0c estimated margin per craft · 2 units sold");
+  expect(suggestions.text).not.toContain("Cooldown-only craft");
+  const farm = await ask("How did my last farming session go?");
+  expect(farm.text).toContain("Westfall");
+  expect(farm.text).toContain("2g 0s per hour estimated");
+  expect(farm.text).not.toContain("Unverified old session");
+  expect((await ask("Where did I make the most gold per hour?")).text).toContain("Westfall · 2g 0s per hour estimated · 1 session, 30 min");
+  expect((await ask("What character data is saved?")).text).toContain("Bags · 2026-12-15T20:00:00.000Z");
+  expect(mockAnswer).not.toHaveBeenCalled();
+  mockAnswer.mockResolvedValueOnce(reply("Public search result"));
+  await chat.send("Where is Stormwind?");
+  expect(mockAnswer.mock.calls[0][0].history).toEqual([]);
+});
+
+test("Desktop Chat falls back to the saved balance for a stale, stopped, partial or different character's log", async () => {
+  const folder = dir();
+  mkdirSync(join(folder, "Logs"));
+  const log = join(folder, "Logs", "General.log");
+  const now = new Date("2026-12-15T20:00:00Z"), at = now.getTime() / 1000;
+  const chat = createChat(folder, () => settings(), [], {
+    now: () => now, liveGold: () => readLiveGold(folder, now.getTime()),
+    characters: () => ({ characters: [{ id: "key:11111111", character: "Aly", realm: "Forever",
+      history: [{ at: "2026-12-15T19:59:00Z", copper: 10000 }] } as ReturnType<typeof charactersFromFiles>["characters"][number]], progress: [] }),
+  });
+  const ask = async () => (await chat.send("How much gold do I have?", undefined, "key:11111111")).messages.at(-1)!;
+  const marker = `[N][Lua] EVL-FEED/1 11111111 ${at - 1} 42000\r\n`;
+  writeFileSync(log, marker);
+  expect((await ask()).text).toContain("4g 20s");
+  for (const next of [
+    `[N][Lua] EVL-FEED/1 11111111 ${at - 26} 99\n`,
+    `[N][Lua] EVL-FEED/1 11111111 ${at + 1} 99\n`,
+    marker + `EVL-FEED/1 22222222 ${at} 99000\n`,
+    marker + `EVL-FEED/1 11111111 ${at} -\n`,
+    marker + `EVL-FEED/1 11111111 ${at}`,
+  ]) {
+    writeFileSync(log, next);
+    expect((await ask()).text).toContain("last saved gold observation");
+  }
   expect(mockAnswer).not.toHaveBeenCalled();
 });
 

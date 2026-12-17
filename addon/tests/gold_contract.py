@@ -86,6 +86,31 @@ def runtime(before_load=""):
     return lua
 
 
+live = runtime()
+live.execute("""
+local log, ticker = {}, nil
+C_Log = { LogMessage = function(line) log[#log + 1] = line end }
+C_Timer.NewTicker = function(seconds, callback)
+ assert(seconds == 10)
+ ticker = { callback = callback, Cancel = function(self) self.cancelled = true end }
+ return ticker
+end
+event('PLAYER_ENTERING_WORLD')
+assert(#log == 0, 'the local feed is opt-in per game session')
+local key = Everloot.CharacterKey()
+SlashCmdList.EVERLOOT('live-gold on')
+assert(log[1]:match('^EVL%-FEED/1 ' .. key .. ' %d+ 1000$'), 'record only the opaque key, time, and balance')
+money = 0
+ticker.callback()
+assert(log[2]:match(' %d+ 0$'), 'zero is a measured balance')
+SlashCmdList.EVERLOOT('live-gold off')
+assert(ticker.cancelled and log[3]:match(' %d+ %-$'), 'turning it off stops the ticker and closes the feed')
+SlashCmdList.EVERLOOT('live-gold on')
+event('PLAYER_LOGOUT')
+assert(ticker.cancelled and log[#log]:match(' %d+ %-$'), 'logout also closes the feed')
+""")
+
+
 lua = runtime()
 lua.execute("""
 local function events(category)

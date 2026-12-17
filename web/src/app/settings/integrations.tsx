@@ -12,6 +12,7 @@ import { timeAgo } from "@/lib/time";
 import ProviderLogo, { hasProviderLogo } from "@/components/ProviderLogo";
 import SocialSignIn from "@/components/SocialSignIn";
 import { PROVIDER_NAMES, type SocialProvider } from "@/lib/auth/social";
+import { ASSISTANT_SETTINGS, assistantOAuthOn } from "@/lib/assistant-oauth";
 
 const subheading = "text-meta font-semibold text-fg-2";
 const action = "btn min-h-11 px-3 text-sm";
@@ -103,14 +104,16 @@ function KeyEntry({ k, now }: { k: KeyRow; now: number }) {
   );
 }
 
-/** Claude and ChatGPT use the public MCP server without a key, so the account holds nothing about them to show. */
+/** These cards describe the public connector. Private connections are managed from their own screen. */
 function AssistantEntry({ letters, name, id, children }: { letters: string; name: string; id: string; children: ReactNode }) {
+  const privateConnections = assistantOAuthOn();
   return (
     <Entry letters={letters} name={name} action={<HowTo name={name}>{children}<p><Link href={`/docs/mcp/clients#${id}`} className={link}>Full steps in the docs</Link></p></HowTo>}>
-      <Status state="off">Not tracked</Status>
+      <Status state="off">{privateConnections ? "Public connector" : "Not tracked"}</Status>
       <p className="text-fg-2">
-        {name} reaches Everloot&apos;s MCP server without a key, so your account keeps no record of it and cannot show
-        whether it is connected. To disconnect it, remove the connector in {name}.
+        {privateConnections
+          ? `${name} reaches Everloot's public MCP server without a key. To disconnect the public connector, remove it in ${name}.`
+          : `${name} reaches Everloot's MCP server without a key, so your account keeps no record of it and cannot show whether it is connected. To disconnect it, remove the connector in ${name}.`}
       </p>
     </Entry>
   );
@@ -122,8 +125,8 @@ const Endpoint = () => <p>The address: <code className="font-mono text-fg [overf
  * Integrations on /settings. Connected is only what the server knows for this account: the sign-ins (Battle.net has
  * no unlink, so nothing to press) and each live key, with when it was last used and Disconnect, which is the key
  * list's own Revoke. A key with the name the Desktop App's connect page gives is the "Desktop App key": a name is not
- * proof the app is installed. Claude and ChatGPT keep nothing per account, so they say so (Not tracked) rather than
- * claim a state. A key given to either shows with the other keys. The Desktop App can still be downloaded when its
+ * proof the app is installed. The public Claude and ChatGPT connectors are anonymous. A key given to either
+ * shows with the other keys. The Desktop App can still be downloaded when its
  * account connection is disabled.
  */
 export default function Integrations({ methods, name, overview, availableLogins = [], now = Date.now() }: {
@@ -173,6 +176,9 @@ export default function Integrations({ methods, name, overview, availableLogins 
 
       <div className="space-y-2 text-sm">
         <h3 id="apps-heading" tabIndex={-1} className={subheading}>Apps and assistants</h3>
+        {assistantOAuthOn() && (
+          <p className="text-fg-2"><Link href={ASSISTANT_SETTINGS} className={link}>Manage ChatGPT and Claude character connections</Link></p>
+        )}
         <ul aria-labelledby="apps-heading" className={grid}>
           {desktopKeys.map((k) => <KeyEntry key={k.id} k={k} now={now} />)}
           {desktopKeys.length === 0 && (

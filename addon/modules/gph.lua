@@ -29,7 +29,17 @@ local function data()
   return db
 end
 
-local function current() return data().current end
+local ownerKey
+local function current()
+  local db = EverlootDB and EverlootDB.gph
+  local session = type(db) == "table" and db.current or nil
+  if session and session.characterKey then
+    ownerKey = ownerKey or E.CharacterKey()
+    if session.characterKey ~= ownerKey then return nil end
+  end
+  return session
+end
+G.Current = current
 
 local function playerMoney()
   if not GetMoney then return nil end
@@ -165,8 +175,10 @@ end
 local function newSession()
   local name = UnitName and E.Readable(UnitName("player"))
   local realm = E.CurrentRealm()
+  ownerKey = E.CharacterKey()
   local s = {
     v = 1,
+    characterKey = ownerKey,
     character = type(name) == "string" and name or nil,
     realm = type(realm) == "string" and realm or nil,
     startedAt = date("!%Y-%m-%dT%H:%M:%SZ"),
@@ -215,7 +227,7 @@ end
 --- Close the session into the saved history: items frozen with the value and source they had now.
 local function finish()
   local db = data()
-  local s = db.current
+  local s = current()
   if not s then return nil end
   local sum = G.Summary(s, db.cut)
   local items = {}
@@ -223,7 +235,7 @@ local function finish()
     items[#items + 1] = { itemId = item[1], count = item[2], unit = item[3], source = item[4] }
   end
   local saved = {
-    v = 1, character = s.character, realm = s.realm, zone = s.zone, zones = s.zones,
+    v = 1, characterKey = s.characterKey, character = s.character, realm = s.realm, zone = s.zone, zones = s.zones,
     startedAt = s.startedAt, endedAt = date("!%Y-%m-%dT%H:%M:%SZ"), seconds = sum.seconds,
     money = s.money, items = items, itemValue = sum.itemValue, total = sum.total, perHour = sum.perHour,
     cut = db.cut and G.AH_CUT or 0,
@@ -243,8 +255,9 @@ local SOURCE_LABEL = { market = "market", scan = "your scan", vendor = "vendor",
 --- What the window shows (and /everloot gph show prints without a window).
 function G.Lines()
   local db = data()
-  local s = db.current
+  local s = current()
   if not s then
+    if db.current then return { "Switch to the character that started the farming session to continue it." } end
     local last = db.sessions[#db.sessions]
     local lines = { "No session running. /everloot gph start begins one." }
     if last then
@@ -348,9 +361,12 @@ end
 function E.GphCommand(arg)
   local word = (arg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local db = data()
-  local s = db.current
+  local s = current()
   if word == "" or word == "show" then return show() end
   if word == "hide" then if panel then panel:Hide() end return end
+  if db.current and not s and (word == "start" or word == "resume" or word == "stop" or word == "reset" or word == "pause") then
+    return say("switch to the character that started the farming session to manage it.")
+  end
   if word == "start" or word == "resume" then
     if s and s.runningSince then say("gold per hour is already running.")
     elseif s then resume(s); say("gold per hour resumed.")
@@ -390,7 +406,28 @@ function E.GphCommand(arg)
   end
 end
 
+local function resumeSavedSession()
+  local s = current()
+  if not s then return end
+  if s.resumeOnLogin then
+    s.resumeOnLogin = nil
+    s.runningSince = time()
+  elseif s.runningSince then
+    -- The game closed without a logout: the time since is unknown, so the session waits, paused.
+    s.runningSince = nil
+    say("your gold per hour session was paused when the game closed. /everloot gph start resumes it.")
+  end
+end
+
 local function onEvent(event, ...)
+  if event == "PLAYER_ENTERING_WORLD" then
+    if not ownerKey then
+      ownerKey = E.CharacterKey()
+      local s = ownerKey and current()
+      if s and s.characterKey then resumeSavedSession() end
+    end
+    return
+  end
   if event == "PLAYER_LOGOUT" then
     -- A reload or logout pauses the clock; the session resumes when the player is back.
     local s = current()
@@ -429,22 +466,14 @@ local function onEvent(event, ...)
 end
 
 E:RegisterModule("gph", function()
-  local s = current()
-  if s then
-    if s.resumeOnLogin then
-      s.resumeOnLogin = nil
-      s.runningSince = time()
-    elseif s.runningSince then
-      -- The game closed without a logout: the time since is unknown, so the session waits, paused.
-      s.runningSince = nil
-      say("your gold per hour session was paused when the game closed. /everloot gph start resumes it.")
-    end
-  end
+  data()
+  ownerKey = E.CharacterKey()
+  resumeSavedSession()
   lastMoney = playerMoney()
   if not E.gphHooked then
     local f = E.frame
     for _, name in ipairs({ "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "QUEST_TURNED_IN", "PLAYER_MONEY", "MERCHANT_SHOW", "MERCHANT_CLOSED",
-      "LOOT_OPENED", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "PLAYER_LOGOUT" }) do
+      "LOOT_OPENED", "LOOT_CLOSED", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT" }) do
       pcall(f.RegisterEvent, f, name)
     end
     f:HookScript("OnEvent", function(_, event, ...)

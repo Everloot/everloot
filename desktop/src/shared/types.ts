@@ -247,6 +247,7 @@ export interface CharacterDetails {
   itemLevel: number | null;
   itemLevelSource: "equipped" | "occupied" | null;
   equipmentCondition?: CharacterEquipmentCondition;
+  fireResistance?: { value: number; capturedAt: string };
   onyxia?: import("../../../companion/src/bridge/raid-readiness").OnyxiaObservation & { capturedAt: string };
   questLog?: CharacterQuestLog;
   seenAt: string | null;

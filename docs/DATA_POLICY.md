@@ -244,7 +244,9 @@ listing prices and quantities as partial observations. Browse-summary minimums a
 complete market snapshot or listing distribution. The fallback records no seller or buyer information.
 
 The addon's gold-per-hour sessions (`/everloot gph`) are personal: they stay in your SavedVariables
-file, outside the records an upload reads, and are never sent to the site.
+file, outside the records an upload reads, and are never sent to the site. New sessions carry the same opaque
+character key used by the local roster. Desktop Chat can review the selected character's finished session on the
+computer. Older sessions without that key are still available in the in-game history.
 
 World PvP history starts on and respects an existing setting. `EverlootDB.worldPvP` keeps up to 200 directly
 credited open-world killing blows per character, keyed by the recording character's GUID. Opponent names stay
@@ -254,8 +256,9 @@ private history when the service is available. Turning off World PvP history del
 Desktop Reports reads a combat log only after the player selects a file and provides their character GUID.
 It shows recorded players' display names and ability totals in boss encounters and explicitly marked arenas,
 and direct damage exchanges with recorded opponents. The group report stays in memory outside upload, account
-sync, Chat and diagnostics. The private history sender projects only the selected linked character's numeric
-boss and arena summaries. Raw lines, GUIDs, positions, player names from the log and the file path stay local.
+sync, Chat and diagnostics. Its local display can hide participant names. The private history sender projects
+only the selected linked character's numeric boss and arena summaries. Raw lines, GUIDs, positions, player
+names from the log and the file path stay local.
 
 When website combat history is available, it starts on for live linked characters. The owner can pause further
 sync or delete the saved history on the private character page. Resuming starts after a new cutoff. A delete
@@ -279,7 +282,37 @@ plugin given a separate `read:characters` key can read it. Public profiles, card
 read it. The owner's site switch revokes the grant and deletes both synced locations. Unlinking or deleting the
 owning account also deletes the synced data. A local capture setting and a website sync grant are independent.
 New private stock and equipment uploads use the game's server clock. A capture made with only the computer clock
-remains available locally. Owners can withdraw these grants while a link is frozen.
+remains available locally. Owners can withdraw these grants while a link is frozen. The authorized character tool
+can return counts and capture times for one requested item instead of sending the full bag and bank lists to the
+client. Desktop's local stock answers use the existing capture switch and keep their results out of provider requests.
+For a named stock question Desktop sends only the item name to the configured Everloot search. A local stdio
+connector can read one item ID for one character pinned to a selected save and installation with explicit
+`--allow-inventory` consent. It returns dated bag and bank counts to that assistant client, which can pass those
+counts to its provider. The process has no hosted account grant and reads neither mail nor other character fields
+into the tool result.
+
+When hosted assistant connections are enabled, a player can sign in to Everloot and approve ChatGPT or Claude
+to ask for one item's saved bag and bank counts for one linked character. This approval requires the character's
+separate private inventory sync grant. A successful call returns the item ID, count and capture date for each
+observed location. The connector receives the result and may relay it to the provider's model. The approval
+holds the account, character, registered client and expiry. Everloot stores hashes of the client secret,
+authorization code, access and refresh tokens. Access tokens last up to one hour and refresh tokens rotate within
+the 30-day approval. Disconnecting in Settings, turning off private inventory sync, unlinking the character or
+deleting the account removes the grant. The public MCP and upload permissions are separate.
+
+Desktop Chat can summarize the selected character's local gold balance, paid auction receipts, farming activity and craft margins.
+It estimates reagent cost from the saved community prices and uses actual paid receipts as the sale evidence.
+The addon records a dated fire-resistance value from the character sheet when readable. Desktop uses it for local raid prep.
+These Chat questions and answers stay off model requests. The new fire-resistance field stays in the local roster.
+Zone and hearthstone answers use the roster's saved place names. Owned auction snapshots stay under the local
+`ownedListings` table, outside the upload records. The addon only records the player's active lots when Gold and
+Auction scans are on and the client delivers a complete owned list. The saved house describes the visit. Desktop
+does not use the list to infer sales or canceled and expired lots. Combat Reports can show the selected player's
+longest dated interval between successful casts. The interval stays in the local report.
+
+The session-only `/everloot live-gold on` command writes an opaque roster key, time and copper balance to the
+local WoW General log. Desktop reads a fresh matching entry on demand for its gold question. Without a usable
+entry Desktop reads the SavedVariables balance. The General log stays on the computer and WoW manages its retention.
 
 The addon's window keeps two more tables that are local in the same way. `EverlootDB.ledger` holds your money events,
 your auction sales and each character's closing gold per day, and

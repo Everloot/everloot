@@ -91,6 +91,9 @@ export function combatLogParticipants(selectedGuid: string, arena: boolean) {
   let detailLimited = false;
   const ownSummons = new Set<string>();
   let petDamage: number | null | undefined;
+  let lastOwnCast: number | undefined;
+  let ownCastGapMs: number | undefined;
+  let untimedOwnCast = false;
 
   function addPetDamage(amount: number | null) {
     if (petDamage === null) return;
@@ -152,7 +155,7 @@ export function combatLogParticipants(selectedGuid: string, arena: boolean) {
     return row;
   }
 
-  function push(event: string, fields: string) {
+  function push(event: string, fields: string, at?: number | null) {
     if (event === "COMBATANT_INFO") {
       const guid = fields.slice(0, fields.indexOf(","));
       if (isCombatLogPlayerGuid(guid)) observe(guid, guid.toUpperCase() === selectedKey ? "group" : "unknown", null);
@@ -234,6 +237,13 @@ export function combatLogParticipants(selectedGuid: string, arena: boolean) {
       const counterKey = counter ?? (fieldsAfterUnits[3] === "BUFF" ? "buffs" : fieldsAfterUnits[3] === "DEBUFF" ? "debuffs" : null);
       if (!counterKey || ((counter === "interrupts" || counter === "dispels") && !integer(fieldsAfterUnits[3]))) return;
       source[counterKey]++;
+      if (counterKey === "casts" && source.selected) {
+        if (at == null || (lastOwnCast !== undefined && at < lastOwnCast)) untimedOwnCast = true;
+        else {
+          if (lastOwnCast !== undefined) ownCastGapMs = Math.max(ownCastGapMs ?? 0, at - lastOwnCast);
+          lastOwnCast = at;
+        }
+      }
       const row = spell(source, id, label);
       if (row) row[counterKey]++;
     }
@@ -270,7 +280,7 @@ export function combatLogParticipants(selectedGuid: string, arena: boolean) {
       spells: [...spells.values()].sort((a, b) => b.damage - a.damage || b.healing - a.healing || b.casts - a.casts || a.spellId - b.spellId),
     })).sort((a, b) => Number(b.selected) - Number(a.selected) || sideOrder[a.side] - sideOrder[b.side] ||
       (b.damageDone ?? -1) - (a.damageDone ?? -1) || (b.healingDone ?? -1) - (a.healingDone ?? -1));
-    return { participants, detailLimited, selected, petDamage };
+    return { participants, detailLimited, selected, petDamage, ownCastGapMs: untimedOwnCast ? undefined : ownCastGapMs };
   }
 
   return { push, pushObservedPlayerDamage, summary };

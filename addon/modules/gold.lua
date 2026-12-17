@@ -46,8 +46,43 @@ local UPLOADED = { loot = true, quest = true, vendor = true, auction = true, fli
 local function playerMoney()
   if not GetMoney then return nil end
   local ok, copper = pcall(GetMoney)
+  copper = ok and E.Readable(copper)
   if not ok or type(copper) ~= "number" or copper < 0 or copper ~= math.floor(copper) then return nil end
   return copper
+end
+
+-- Session-only pilot for the Desktop gold answer. The game decides when its log reaches disk.
+local liveGoldTicker
+local function writeLiveGold(closed)
+  local key = E.CharacterKey()
+  local copper = E:IsEnabled("gold") and not closed and playerMoney() or nil
+  if not key or not C_Log or type(C_Log.LogMessage) ~= "function" then return false end
+  return pcall(C_Log.LogMessage, ("EVL-FEED/1 %s %d %s"):format(key, time(), copper or "-"))
+end
+
+local function stopLiveGold()
+  if not liveGoldTicker then return end
+  liveGoldTicker:Cancel()
+  liveGoldTicker = nil
+  writeLiveGold(true)
+end
+
+function E.LiveGoldCommand(action)
+  if action == "off" then
+    stopLiveGold()
+    print("Everloot: local live gold is off.")
+  elseif action == "on" then
+    if liveGoldTicker then return print("Everloot: local live gold is already on for this session.") end
+    if not E:IsEnabled("gold") or not C_Timer or type(C_Timer.NewTicker) ~= "function" or not writeLiveGold(false) then
+      return print("Everloot: local live gold is unavailable. Enable Gold and log in to a supported client.")
+    end
+    liveGoldTicker = C_Timer.NewTicker(10, function()
+      if E:IsEnabled("gold") then writeLiveGold(false) else stopLiveGold() end
+    end)
+    print("Everloot: local live gold is on until logout or reload. Your balance goes into this computer's WoW log.")
+  else
+    print("Everloot: /everloot live-gold on | off. Status: " .. (liveGoldTicker and "on for this session" or "off"))
+  end
 end
 
 -- The realm is the client's own name, or the one this install remembered for the server id when the client hands
@@ -412,6 +447,7 @@ E:RegisterModule("gold", function()
   if type(EverlootDB.goldPeak) == "number" and EverlootDB.goldPeak >= 0 then peak = EverlootDB.goldPeak end
   local f = E.frame
   f:RegisterEvent("PLAYER_ENTERING_WORLD")
+  f:RegisterEvent("PLAYER_LOGOUT")
   f:RegisterEvent("LOOT_OPENED")
   soldPattern = soldNoticePattern()
   if soldPattern then pcall(function() f:RegisterEvent("CHAT_MSG_SYSTEM") end) end
@@ -438,7 +474,9 @@ E:RegisterModule("gold", function()
     end
   end
   f:HookScript("OnEvent", function(_, event, ...)
-    if event == "PLAYER_ENTERING_WORLD" then
+    if event == "PLAYER_LOGOUT" then
+      stopLiveGold()
+    elseif event == "PLAYER_ENTERING_WORLD" then
       lastMoney = playerMoney()
       writeSnapshot(true)
       closeDay(lastMoney)

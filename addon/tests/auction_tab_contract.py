@@ -1234,6 +1234,23 @@ assert(p.rows[2].action:GetWidth() < p.rows[3].action:GetWidth(),
 assert(p.rows[3].action.detail.shown and p.rows[3].action.detail.text:find('30 min', 1, true),
   'price and expiry are aligned separately from the item name')
 assert(p.rows[4].label.text:find('Matches lowest competing ask', 1, true), 'active listing compares with the current house')
+local ownerKey = E.CharacterKey()
+fire('OWNED_AUCTIONS_UPDATED')
+local owned = EverlootDB.ownedListings[ownerKey]
+assert(owned.visitedHouse == 'Horde' and #owned.items == 1 and owned.items[1].itemId == 2589
+  and owned.items[1].buyout == 150 and owned.items[1].seconds == 1800, 'only active native lots stay in the local save')
+local nativeOwned = C_AuctionHouse.GetOwnedAuctions
+C_AuctionHouse.GetOwnedAuctions = function() return { { itemKey = linenKey, quantity = 5 } } end
+fire('OWNED_AUCTIONS_UPDATED')
+assert(EverlootDB.ownedListings[ownerKey] == owned, 'an unreadable owned row cannot replace the complete snapshot')
+C_AuctionHouse.GetOwnedAuctions = function() return {} end
+C_AuctionHouse.HasFullOwnedAuctionResults = function() return false end
+fire('OWNED_AUCTIONS_UPDATED')
+assert(EverlootDB.ownedListings[ownerKey] == owned, 'an incomplete list cannot report owned listings as empty')
+C_AuctionHouse.HasFullOwnedAuctionResults = function() return true end
+fire('OWNED_AUCTIONS_UPDATED')
+assert(#EverlootDB.ownedListings[ownerKey].items == 0, 'a complete empty result replaces old listings')
+C_AuctionHouse.GetOwnedAuctions = nativeOwned
 p.rows[2].action.scripts.OnClick()
 assert(AuctionHouseFrame.displayMode == 3 and not p.shown, 'owned listing management hands off to Blizzard')
 

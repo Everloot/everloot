@@ -78,6 +78,49 @@ answers, another `/reload` loads it. `/everloot price` gives immediate cached pr
 No model key is needed for these price lookups. Assistant setup adds an optional model for other questions;
 website and desktop provider credentials remain separate.
 
+### Saved answers for one character
+
+Choose the character in Chat. Try `Am I ready for all three raids?`, `How many Linen Cloth do I have in my bags?`,
+`What auctions do I have listed?`, `What's next for quest 4183?` or `Where is my hearthstone bound?`.
+Named stock questions send the item name to the configured Everloot search. Local character results stay in Chat.
+Quest route notes use a matching active quest ID in Everloot's attunement catalog. Before asking about auctions, open
+Blizzard's Auctions tab with Everloot Gold and Auction scans enabled, then `/reload` to save the last complete list.
+Its remaining times are estimates from the observation. Use paid receipts to check sales.
+
+To try a fresher answer to `How much gold do I have?`, use `/everloot live-gold on` in game. The addon writes the
+character's opaque key, observation time and balance to the game's local General log once every 10 seconds when the
+logging API is available. WoW controls when the log reaches disk. Chat requires a matching log entry at most 25
+seconds old and otherwise uses the saved balance. Turn it off with `/everloot live-gold off`, log out, or reload.
+
+### Local inventory for a stdio MCP client
+
+Build Desktop, then point a client that supports local stdio MCP servers at `dist/character-mcp.cjs` with Node.js 22
+or later. A packaged Desktop build also ships the script as `resources/app.asar.unpacked/dist/character-mcp.cjs`
+(under `Contents/Resources` on macOS). Enable Local inventory snapshots in game, open the bank if you want its
+count, and `/reload`. Use the exact name and realm from that account's save. Example client configuration:
+
+```json
+{
+  "mcpServers": {
+    "everloot-character": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/character-mcp.cjs",
+        "--save", "/absolute/path/to/WTF/Account/YOUR_ACCOUNT/SavedVariables/Everloot.lua",
+        "--character", "Aly",
+        "--realm", "Forever",
+        "--allow-inventory"
+      ]
+    }
+  }
+}
+```
+
+`my_item_stock` returns dated bag and bank counts for one item ID from that character. An unopened location
+is unknown. The process rereads the approved save on each call and stops returning counts if capture is off
+or the save no longer matches. Remove the MCP server from the client to withdraw its access. The client receives
+each stock result and may relay it to its model provider under that client's settings.
+
 The tray menu shows each job's last result, a reminder when a realm's last full scan is older
 than a day, the newer app release when there is one, and Upload now, Refresh prices now, Pause and Quit.
 Closing the window keeps the app in the tray. The window opens where you left it, at the same
