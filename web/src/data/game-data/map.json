@@ -10,7 +10,7 @@
     "version": "1.60.1.71346",
     "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
     "definitions": "dcc52f39eb07",
-    "extractedAt": "2026-12-11T06:50:26.064Z",
+    "extractedAt": "2026-12-11T06:54:23.974Z",
     "tables": [
       {
         "table": "Map",
@@ -1025,6 +1025,8 @@
       "continentId": 1,
       "worldX": -4753.3,
       "worldY": -3752.4,
+      "minLevel": 60,
+      "maxLevel": 60,
       "uiMapId": 1445,
       "difficultyIds": [
         9,

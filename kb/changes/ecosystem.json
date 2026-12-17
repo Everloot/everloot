@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "refreshedAt": "2026-12-15T14:09:43.604Z",
+  "refreshedAt": "2026-12-17T06:07:00.923Z",
   "projects": {
     "everloot": {
       "status": "ok",
-      "fetchedAt": "2026-12-15T14:09:43.605Z",
+      "fetchedAt": "2026-12-17T06:07:00.923Z",
       "stars": 4,
       "archived": false,
       "license": "AGPL-3.0",
-      "lastCommit": "2026-12-15T09:41:27Z",
+      "lastCommit": "2026-12-16T23:39:21Z",
       "release": {
-        "tag": "addon-v0.3.45",
-        "date": "2026-12-12T09:30:53Z",
-        "url": "https://github.com/Everloot/everloot/releases/tag/addon-v0.3.45"
+        "tag": "addon-v0.3.46",
+        "date": "2026-12-16T05:00:34Z",
+        "url": "https://github.com/Everloot/everloot/releases/tag/addon-v0.3.46"
       },
-      "commits4w": 611,
+      "commits4w": 555,
       "contributors": 2,
-      "openIssues": 109,
-      "closedIssues": 206,
+      "openIssues": 116,
+      "closedIssues": 209,
       "medianFirstResponseHours": null,
       "responseSample": 0,
       "interfaces": [
@@ -26,18 +26,18 @@
     },
     "polestar": {
       "status": "ok",
-      "fetchedAt": "2026-12-15T14:09:55.217Z",
-      "stars": 432,
+      "fetchedAt": "2026-12-17T06:07:12.251Z",
+      "stars": 436,
       "archived": false,
       "license": null,
-      "lastCommit": "2026-12-15T11:43:06Z",
+      "lastCommit": "2026-12-17T02:01:07Z",
       "release": {
-        "tag": "client-v0.1.11",
-        "date": "2026-12-14T19:15:16Z",
-        "url": "https://github.com/Polestar-Guides/polestar/releases/tag/client-v0.1.11"
+        "tag": "v0.5.0.3",
+        "date": "2026-12-16T14:41:08Z",
+        "url": "https://github.com/Polestar-Guides/polestar/releases/tag/v0.5.0.3"
       },
-      "commits4w": 8424,
-      "contributors": 114,
+      "commits4w": 8252,
+      "contributors": 116,
       "openIssues": null,
       "closedIssues": null,
       "medianFirstResponseHours": null,
@@ -48,7 +48,7 @@
     },
     "olympus": {
       "status": "ok",
-      "fetchedAt": "2026-12-15T14:10:09.740Z",
+      "fetchedAt": "2026-12-17T06:07:22.602Z",
       "stars": 25,
       "archived": false,
       "license": "MIT",
@@ -58,11 +58,11 @@
         "date": "2026-12-06T22:39:56Z",
         "url": "https://github.com/dnl-gentile/olympus-addon/releases/tag/v1.6.6"
       },
-      "commits4w": 88,
+      "commits4w": 87,
       "contributors": 8,
       "openIssues": 20,
       "closedIssues": 22,
-      "medianFirstResponseHours": 473.3,
+      "medianFirstResponseHours": 513.3,
       "responseSample": 15,
       "interfaces": [
         11509,
@@ -80,13 +80,13 @@
     },
     "forever-ref": {
       "status": "ok",
-      "fetchedAt": "2026-12-15T14:10:33.516Z",
+      "fetchedAt": "2026-12-17T06:07:33.327Z",
       "stars": 0,
       "archived": false,
       "license": null,
-      "lastCommit": "2026-11-30T19:15:02Z",
+      "lastCommit": "2026-12-16T02:20:54Z",
       "release": null,
-      "commits4w": 1,
+      "commits4w": 2,
       "contributors": 2,
       "openIssues": 0,
       "closedIssues": 1,
@@ -97,14 +97,6 @@
   },
   "history": {
     "everloot": [
-      {
-        "at": "2026-11-10T19:52:17.702Z",
-        "stars": 1
-      },
-      {
-        "at": "2026-11-11T19:43:39.443Z",
-        "stars": 1
-      },
       {
         "at": "2026-11-12T20:06:34.792Z",
         "stars": 1
@@ -240,17 +232,17 @@
       {
         "at": "2026-12-15T14:09:43.604Z",
         "stars": 4
+      },
+      {
+        "at": "2026-12-16T21:14:22.127Z",
+        "stars": 4
+      },
+      {
+        "at": "2026-12-17T06:07:00.923Z",
+        "stars": 4
       }
     ],
     "polestar": [
-      {
-        "at": "2026-11-10T19:52:17.702Z",
-        "stars": 257
-      },
-      {
-        "at": "2026-11-11T19:43:39.443Z",
-        "stars": 267
-      },
       {
         "at": "2026-11-12T20:06:34.792Z",
         "stars": 278
@@ -386,17 +378,17 @@
       {
         "at": "2026-12-15T14:09:43.604Z",
         "stars": 432
+      },
+      {
+        "at": "2026-12-16T21:14:22.127Z",
+        "stars": 436
+      },
+      {
+        "at": "2026-12-17T06:07:00.923Z",
+        "stars": 436
       }
     ],
     "olympus": [
-      {
-        "at": "2026-11-10T19:52:17.702Z",
-        "stars": 23
-      },
-      {
-        "at": "2026-11-11T19:43:39.443Z",
-        "stars": 24
-      },
       {
         "at": "2026-11-12T20:06:34.792Z",
         "stars": 24
@@ -531,19 +523,19 @@
       },
       {
         "at": "2026-12-15T14:09:43.604Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-16T21:14:22.127Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-17T06:07:00.923Z",
         "stars": 25
       }
     ],
     "forever-ref": [
       {
-        "at": "2026-11-10T19:52:17.702Z",
-        "stars": 0
-      },
-      {
-        "at": "2026-11-11T19:43:39.443Z",
-        "stars": 0
-      },
-      {
         "at": "2026-11-12T20:06:34.792Z",
         "stars": 0
       },
@@ -677,6 +669,14 @@
       },
       {
         "at": "2026-12-15T14:09:43.604Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-16T21:14:22.127Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-17T06:07:00.923Z",
         "stars": 0
       }
     ]

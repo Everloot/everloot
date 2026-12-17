@@ -7,10 +7,11 @@ import { allTerms, contentTerms, respell, search, searchSomeWords, SOME_WORDS, t
 import { fromSpanish } from "./spanish.js";
 import { agreedNpcNames, npcPage, WORLD_AGREEMENT, worldFactsFromRecords, type WorldFacts } from "./world-pages.js";
 import type { RecheckScope } from "./coverage.js";
-import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNameWords, flightPathEvidence, type FilesIndex } from "./files-evidence.js";
+import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNameWords, flightPathEvidence, professionEvidence, type FilesIndex } from "./files-evidence.js";
 import { artisanCookingAnswer, COOKING_INGREDIENTS, DIRGE } from "./cooking-training.js";
 import { ARTISAN_COOKING, COOKING_EVIDENCE_LICENSE } from "./cooking-training-file.js";
 import { foreverAnswer } from "./forever-answer.js";
+import { instanceAlias } from "./name-aliases.js";
 import { ONYXIA_ATTUNEMENT_SOURCE, ONYXIA_CHARACTER_CHECK, ONYXIA_ENTRY_CHECKLIST,
   onyxiaAttunementHref, onyxiaAttunementQuestion } from "../../web/src/lib/onyxia-attunement.js";
 
@@ -261,6 +262,11 @@ export async function answerSources(
     };
     return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
   }
+  const alias = instanceAlias(asked);
+  const shorthand: Evidence[] = alias ? [{
+    kind: "curated", claim: alias.claim, asOf: null, licence: LICENCE,
+    source: { title: "Everloot instance aliases", url: "https://github.com/Everloot/everloot/blob/main/kb/src/name-aliases.ts" },
+  }] : [];
   const onyxia = onyxiaAttunementQuestion(asked);
   if (onyxia) {
     const evidence: Evidence = {
@@ -271,8 +277,10 @@ export async function answerSources(
       asOf: null,
       url: `${SITE}${onyxiaAttunementHref(onyxia.faction)}`,
     };
-    return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
+    return { evidence: [evidence, ...shorthand].slice(0, args.limit), furtherReading: [], dataAsOf };
   }
+  const profession = professionEvidence(asked, files);
+  if (profession) return { evidence: [profession].slice(0, args.limit), furtherReading: [], dataAsOf };
   const { hits: found, some, text: question, respelled, trainers } = await knowledgeHits(db, asked, args.limit, filesNameWords(files));
   // Players' and the files' names are matched in the question as asked and, when it was read another way, as read:
   // a name the 2023 pages lack is spelled right as typed.
@@ -309,7 +317,7 @@ export async function answerSources(
   const answers = pieces.filter((e) => e.role === "answer").map(plain);
   const fromFiles = pieces.filter((e) => e.role === undefined).map(plain);
   const places = pieces.filter((e) => e.role === "place").map(plain);
-  const named = observed.length + answers.length + fromFiles.length + gaps.length;
+  const named = observed.length + answers.length + fromFiles.length + gaps.length + shorthand.length;
   // Once an observed or files fact answers what was asked of a name ("Where is the Deadmines entrance?": the files'
   // entrance), wiki pages that only share the question's words (a kobold "found within the entrance section") stay out;
   // a page the question names stays as context.
@@ -318,7 +326,7 @@ export async function answerSources(
   const fill = new Set(answers.length ? [] : [...curated, ...context].sort((a, b) => Number(evidenceAnswers(asked, b, predicate)) - Number(evidenceAnswers(asked, a, predicate))).slice(0, Math.max(0, args.limit - named)));
   const room = Math.max(0, args.limit - named - fill.size);
   const evidence = [
-    ...observed, ...curated.filter((e) => fill.has(e)), ...answers, ...fromFiles, ...context.filter((e) => fill.has(e)), ...places.slice(0, room), ...gaps,
+    ...observed, ...curated.filter((e) => fill.has(e)), ...answers, ...shorthand, ...fromFiles, ...context.filter((e) => fill.has(e)), ...places.slice(0, room), ...gaps,
   ];
   if (predicate) evidence.sort((a, b) => Number(evidenceAnswers(asked, b, predicate)) - Number(evidenceAnswers(asked, a, predicate)));
   evidence.splice(args.limit);

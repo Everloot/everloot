@@ -7,8 +7,7 @@
  */
 import { allTerms } from "./search.js";
 
-/** alias → the record's name. Keep each alias a whole token: no spaces, letters and digits only. */
-export const NAME_ALIASES: Readonly<Record<string, string>> = {
+const INSTANCE_NAMES: Readonly<Record<string, string>> = {
   // Dungeons
   rfc: "Ragefire Chasm", vc: "Deadmines", dm: "Deadmines", wc: "Wailing Caverns", sfk: "Shadowfang Keep",
   bfd: "Blackfathom Deeps", stocks: "Stormwind Stockade", stockade: "Stormwind Stockade", gnomer: "Gnomeregan",
@@ -18,6 +17,11 @@ export const NAME_ALIASES: Readonly<Record<string, string>> = {
   // Raids
   mc: "Molten Core", ony: "Onyxia's Lair", bwl: "Blackwing Lair", zg: "Zul'Gurub", aq20: "Ruins of Ahn'Qiraj",
   aq40: "Temple of Ahn'Qiraj", aq: "Ahn'Qiraj", naxx: "Naxxramas",
+};
+
+/** alias → the record's name. Keep each alias a whole token: no spaces, letters and digits only. */
+export const NAME_ALIASES: Readonly<Record<string, string>> = {
+  ...INSTANCE_NAMES,
   // Cities
   sw: "Stormwind City", if: "Ironforge", org: "Orgrimmar", tb: "Thunder Bluff", uc: "Undercity", darn: "Darnassus",
   // Zones and battlegrounds
@@ -33,6 +37,17 @@ const TWO_WORD_ALIASES: readonly { first: string; second: RegExp; name: string }
 ];
 
 const TOKEN = /[\p{L}\p{N}]+/gu;
+
+/** The existing instance shorthand as a fact, independent of any gameplay question attached to it. */
+export function instanceAlias(question: string): { name: string; claim: string } | undefined {
+  const match = /^(?:(?:where is|how (?:do|can) i get to) )?([a-z0-9]+)(?: (entrance|bosses|attunement|level|key|east|west|north|tribute|live))?$/.exec(allTerms(question));
+  if (!match || !Object.hasOwn(INSTANCE_NAMES, match[1]!)) return;
+  const alias = match[1]!;
+  const qualifier = match[2];
+  const wing = TWO_WORD_ALIASES.find((a) => a.first === alias && qualifier && a.second.test(qualifier));
+  const name = wing?.name ?? INSTANCE_NAMES[alias]!;
+  return { name, claim: `${alias.toUpperCase()}${wing ? ` ${qualifier}` : ""} is shorthand for ${name}.` };
+}
 
 /**
  * The text with every alias replaced by its record name, and the names that were put in. Alias matching is

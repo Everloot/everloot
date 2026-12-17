@@ -751,6 +751,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: a boss tied to its creature by loot timing shows that creature's loot on its Loot tab and NPC page. The drops restart of 2026-11-17 no longer hides the older boss loot windows the tie counted, so Oggleflint no longer reads "Nobody has looted this NPC" beside three installs' kills.
 - Site and tools: the talent calculator applies the Balance hotfix to the 71139 catalog, shows the reviewed Blizzard hotfix date, and flags the reused Moonfury slot for older plans.
 - Site: Chat and the public evidence tool give sourced answers for faction flight paths, the Artisan Cooking unlock, Onyxia's amulet requirement and Craftsman's Writ rewards, and identify questions that explicitly ask about Retail.
+- Knowledge base: Chat and the public evidence tool answer named flight destinations, profession questions, and Onyxia's raid level. They explain dungeon shorthand and report a recorded zero riding-skill requirement for mount types that have one.
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.

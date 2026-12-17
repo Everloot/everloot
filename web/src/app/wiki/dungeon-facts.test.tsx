@@ -42,6 +42,10 @@ test("difficulty and group capacity come from the files and stay unconfirmed, ev
   expect(html).not.toContain("Confirmed difficulty");
 });
 
+test("an instance with no recorded level omits the level row", () => {
+  expect(renderToStaticMarkup(<DungeonGlance facts={facts} />)).not.toContain(">Level</dt>");
+});
+
 test("empty recorded sections explain missing evidence and link to upload without claiming no quests or drops", () => {
   const html = renderToStaticMarkup(<DungeonRecordedFacts records={{ loot: [], quests: [], unavailable: false }} />);
   expect(html).toContain("Unrecorded does not mean a boss drops nothing");
