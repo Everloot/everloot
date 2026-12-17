@@ -51,12 +51,15 @@ export class PartialFailure extends Error {
 }
 
 /**
- * A lone failed house fails the pass when its newest stored document is older than this, standing in for "failed about
- * three hourly passes in a row" without a stored failure counter. The stored time is Blizzard's Last-Modified, not
- * our fetch time, so it trails the last successful pass by Blizzard's publish lag: observed in December 2026, US houses
- * publish about 59 minutes before the pass reads them and EU houses about 28. After two failed passes the newest time
- * is at most about 2h59m old; after three it is at least about 3h28m. 3h15m sits between, so a house trips on its
- * third failed pass in a row and never on its second. A skipped Blizzard publish can make it trip one pass early.
+ * A freshness rule: a lone failed house fails the pass when its newest stored document is older than this. It stands
+ * in for "failed about three hourly passes in a row" without a stored failure counter, and it is only that close
+ * when passes run about an hour apart. The stored time is Blizzard's Last-Modified, not our fetch time, so it trails
+ * the last successful pass by Blizzard's publish lag: observed in December 2026, about 59 minutes for US houses and
+ * about 28 for EU. With hourly passes, the newest time is at most about 2h59m old after two failed passes and at
+ * least about 3h28m after three, so 3h15m usually trips on the third. Uneven timing moves that: a delayed pass or a
+ * skipped Blizzard publish can trip it on the first or second failure, and failed passes run close together (an
+ * extra manual run beside the hourly one) can stay under it on the third. It also lines up with the site, which
+ * marks prices over 3 hours old.
  */
 export const REPEATED_FAILURE_MS = (3 * 60 + 15) * 60_000;
 
@@ -153,7 +156,9 @@ export async function runAuctions(job: AuctionJob): Promise<JobResult> {
       return result;
     }
     const held = stamps.get(houseId);
-    const newest = Math.max(Date.parse(held?.items ?? ""), Date.parse(held?.commodities ?? ""));
+    // Either document's time can be missing on its own; the newest one that is there counts.
+    const times = [held?.items, held?.commodities].map((t) => Date.parse(t ?? "")).filter(Number.isFinite);
+    const newest = times.length ? Math.max(...times) : NaN;
     if (!Number.isFinite(newest)) {
       job.log(`house ${houseId} (${name}) has no stored document in the last 30 days`);
       throw new PartialFailure(result);
