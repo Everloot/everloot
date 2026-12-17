@@ -161,18 +161,28 @@ export function settledKeys(list: SettledList): Set<string> {
 }
 
 /**
+ * True for a row the settled list of `build` cannot speak for, so neither an uploader may skip it nor the intake count
+ * it as a repeat: a row stamped with another build (loot rows carry `clientBuild`), or a row stamped with a region
+ * (loot rows carry `region`). The list is per build and region-blind: it cannot say a source is settled for US and EU
+ * separately, so a region-stamped row is always sent and stored in full. Rows without stamps (older addons, converted
+ * files) are weighed by the file's build as before.
+ */
+export function beyondSettled(record: Readonly<Record<string, unknown>>, build: string): boolean {
+  if (typeof record.clientBuild === "string" && record.clientBuild !== build) return true;
+  return typeof record.region === "string";
+}
+
+/**
  * The uploaders' filter for one file: true for a row whose fact is settled for the file's build. Undefined (skip
  * nothing) without a list, for a file without a build, or for a list of another build: nothing is skipped until the
- * server has looked at the build being played. A row stamped with its own build (loot rows carry `clientBuild`) is
- * weighed by that build, not the file's: a row from another build is never skipped, since the list says nothing
- * about it.
+ * server has looked at the build being played. A row the list cannot speak for (`beyondSettled`) is never skipped.
  */
 export function settledSkip(list: SettledList | null | undefined, clientBuild: unknown): ((record: Readonly<Record<string, unknown>>) => boolean) | undefined {
   if (!list || typeof clientBuild !== "string" || list.build !== clientBuild) return undefined;
   const keys = settledKeys(list);
   if (!keys.size) return undefined;
   return (record) => {
-    if (typeof record.clientBuild === "string" && record.clientBuild !== list.build) return false;
+    if (beyondSettled(record, list.build)) return false;
     const key = factKey(record);
     return key !== null && keys.has(key);
   };

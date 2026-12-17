@@ -631,13 +631,17 @@ describe("settled facts", () => {
     }
   });
 
-  test("a settled-source loot row stamped with another build reaches intake with its stamp; one stamped with the list's build is skipped", async () => {
-    const stamped = (n: number, build: string) => ({ kind: "loot", lua: `${loot(n).lua}, ["clientBuild"] = "${build}", ["region"] = "EU"` });
-    const { file, state } = workspace(withBuild(luaFile([stamped(1, "1.60.0.70000"), stamped(2, BUILD)])));
+  test("settled-source loot rows stamped with another build or a region reach intake with their stamps; unstamped ones are skipped", async () => {
+    const stamped = (n: number, build: string, region?: string) =>
+      ({ kind: "loot", lua: `${loot(n).lua}, ["clientBuild"] = "${build}"${region ? `, ["region"] = "${region}"` : ""}` });
+    const rows = [stamped(1, "1.60.0.70000", "EU"), stamped(2, BUILD, "EU"), stamped(3, BUILD, "US"), stamped(4, BUILD), loot(5)];
+    const { file, state } = workspace(withBuild(luaFile(rows)));
     const fake = intake();
     const r = await uploadFile(file, { endpoint: "https://everloot.app", fetch: fake.send, state, settled: list });
-    expect(r).toMatchObject({ sent: 1, skipped: 1 });
+    expect(r).toMatchObject({ sent: 3, skipped: 2 });
     const sent = fake.bodies.flatMap((b) => b.records) as Record<string, unknown>[];
-    expect(sent.map((x) => [x.eventId, x.clientBuild, x.region])).toEqual([["epoch:1", "1.60.0.70000", "EU"]]);
+    expect(sent.map((x) => [x.eventId, x.clientBuild, x.region])).toEqual([
+      ["epoch:1", "1.60.0.70000", "EU"], ["epoch:2", BUILD, "EU"], ["epoch:3", BUILD, "US"],
+    ]);
   });
 });
