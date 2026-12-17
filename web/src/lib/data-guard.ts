@@ -134,16 +134,22 @@ export function pageRequest(req: Request, pageMax: number | null): { offset: num
 
 /** The page's slice and its links. `next` repeats the request's own parameters with the next offset. */
 export function pageOf<T>(req: Request, items: readonly T[], at: { offset: number; limit: number | null }): { items: T[]; page: Page } {
-  const limit = at.limit ?? Math.max(items.length - at.offset, 0);
-  const slice = items.slice(at.offset, at.offset + limit);
+  const page = pageMeta(req, items.length, at);
+  return { items: items.slice(at.offset, at.offset + page.limit), page };
+}
+
+/** The same page as pageOf over a list of `total` items, without the list (a stored build knows only its count). */
+export function pageMeta(req: Request, total: number, at: { offset: number; limit: number | null }): Page {
+  const limit = at.limit ?? Math.max(total - at.offset, 0);
+  const count = Math.max(0, Math.min(total, at.offset + limit) - at.offset);
   let next: string | null = null;
-  if (at.offset + slice.length < items.length && limit > 0) {
+  if (at.offset + count < total && limit > 0) {
     const url = new URL(req.url);
     url.searchParams.set("offset", String(at.offset + limit));
     if (at.limit !== null) url.searchParams.set("limit", String(limit));
     next = url.toString();
   }
-  return { items: slice, page: { offset: at.offset, limit, total: items.length, next } };
+  return { offset: at.offset, limit, total, next };
 }
 
 export function badPage(): Response {

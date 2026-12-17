@@ -339,6 +339,30 @@ describe("corpus snapshot", () => {
     }
   });
 
+  test("the stamp names the snapshot without reading it, and a read corpus carries the tag it was read under", async () => {
+    const { state, fn } = snapshotStore();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    try {
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 1000 });
+      expect(await store.loadCorpusStamp()).toBe('"v1"');
+      expect(state.gets).toEqual([null]);
+      expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+      state.etag = '"v2"';
+      // The isolate still holds the v1 copy: its tag stays v1 while the stamp already names v2, so nothing is filed under v2.
+      expect(await store.loadCorpusStamp()).toBe('"v2"');
+      expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+      clock.mockReturnValue(1000);
+      expect((await store.loadCorpusTagged()).tag).toBe('"v2"');
+      state.etag = 'W/"v3"';
+      expect(await store.loadCorpusStamp()).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+    const down = createUploadStore({ cloud, localDir: "unused", fetch: (async () => new Response("down", { status: 503 })) as unknown as typeof fetch, now });
+    expect(await down.loadCorpusStamp()).toBeNull();
+    expect(await down.loadCorpusTagged()).toEqual({ corpus: { uploads: 0, records: [], unreachable: true }, tag: null });
+  });
+
   test("while one request reads a newer corpus, the others answer from the copy held instead of reading a second one", async () => {
     const { state, fn } = snapshotStore();
     const clock = vi.spyOn(Date, "now").mockReturnValue(0);

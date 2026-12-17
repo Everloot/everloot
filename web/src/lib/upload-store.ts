@@ -50,6 +50,8 @@ export interface Corpus {
 /** `etag` is the snapshot object's, so a later read asks R2 whether it changed instead of downloading it again. */
 interface RawCorpus { uploads: number; state: CorpusState; unreachable?: boolean; dataAsOf: string | null; etag?: string }
 
+const strongTag = (etag: string | undefined): string | null => (etag && !etag.startsWith("W/") ? etag : null);
+
 function validTime(value: string): string | null {
   return value && Number.isFinite(Date.parse(value)) ? value : null;
 }
@@ -1319,6 +1321,14 @@ export function createUploadStore(opts: {
   let publicOf: { state: CorpusState; records: IntakeRecord[] } | null = null;
 
   async function loadCorpus(): Promise<Corpus> {
+    return (await loadCorpusTagged()).corpus;
+  }
+
+  /**
+   * The public corpus and the strong ETag of the snapshot it was read from. `tag` is null for a live read (no
+   * snapshot), a local store, a weak ETag or a failed read, so nothing can be filed under a state it was not built from.
+   */
+  async function loadCorpusTagged(): Promise<{ corpus: Corpus; tag: string | null }> {
     try {
       if (unavailable) throw new Error("Production storage is not configured");
       const corpus = await rawCorpus();
@@ -1329,13 +1339,31 @@ export function createUploadStore(opts: {
         records = publicOf.records;
       }
       return {
-        uploads: corpus.uploads,
-        records,
-        ...(corpus.state.legacyRecords ? { legacyRecords: corpus.state.legacyRecords } : {}),
-        dataAsOf: corpus.dataAsOf,
+        corpus: {
+          uploads: corpus.uploads,
+          records,
+          ...(corpus.state.legacyRecords ? { legacyRecords: corpus.state.legacyRecords } : {}),
+          dataAsOf: corpus.dataAsOf,
+        },
+        tag: strongTag(corpus.etag),
       };
     } catch {
-      return { uploads: 0, records: [], unreachable: true };
+      return { corpus: { uploads: 0, records: [], unreachable: true }, tag: null };
+    }
+  }
+
+  /**
+   * The snapshot's current strong ETag, from a HEAD request: no part list or event is read. Null with no snapshot,
+   * a local store, a weak ETag or a failed request. It names the corpus state without loading it (#1919).
+   */
+  async function loadCorpusStamp(): Promise<string | null> {
+    if (unavailable || !cloud) return null;
+    try {
+      const res = await r2Fetch(SNAPSHOT_KEY, { method: "HEAD", headers: { "accept-encoding": "identity" } });
+      await res.body?.cancel();
+      return res.ok ? strongTag(res.headers.get("etag") ?? undefined) : null;
+    } catch {
+      return null;
     }
   }
 
@@ -1448,7 +1476,7 @@ export function createUploadStore(opts: {
     completionCached = null; censusCached = null;
   }
 
-  return { putUpload, loadCorpus, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, installCensus, forgetReads };
+  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, installCensus, forgetReads };
 }
 
 /** The store the routes and pages use. */

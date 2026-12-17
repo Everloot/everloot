@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), api: vi.fn() }));
-vi.mock("@/lib/upload-store", () => ({ uploadStore: { loadCorpus: store.loadCorpus } }));
+// `loadCorpus` counts full corpus reads; `stamp` is the snapshot ETag a HEAD sees and `tag` the one the read corpus
+// came from (the same unless a test makes the isolate's copy older); `authorityMark` is the grants/suppressions mark.
+const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), api: vi.fn(), stamp: vi.fn(), tag: vi.fn(), authorityMark: vi.fn() }));
+vi.mock("@/lib/upload-store", () => ({
+  uploadStore: {
+    loadCorpus: store.loadCorpus,
+    loadCorpusTagged: async () => ({ corpus: await store.loadCorpus(), tag: store.tag() }),
+    loadCorpusStamp: store.stamp,
+  },
+  sharingStore: { authorityMark: store.authorityMark },
+}));
 vi.mock("@/lib/intake-quota", () => ({ intakeQuota: { api: store.api } }));
 
 import { GET } from "./route";
@@ -21,6 +30,9 @@ const published = ({ installId: _, ...rest }: Record<string, unknown>) => rest;
 beforeEach(() => {
   store.loadCorpus.mockReset().mockResolvedValue({ uploads: 1, records: [gold, scan] });
   store.api.mockReset().mockResolvedValue({ allowed: true, retryAfter: 0 });
+  store.stamp.mockReset().mockResolvedValue('"state-1"');
+  store.tag.mockReset().mockImplementation(() => '"state-1"');
+  store.authorityMark.mockReset().mockResolvedValue({ key: "authority-1", until: null });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -211,8 +223,9 @@ test("the body is the protocol's corpusPublicResponse", async () => {
 });
 
 // Exercise the route against the Worker's Cache API, with admission on every call.
+const entries = new Map<string, Response>();
 function edge() {
-  const entries = new Map<string, Response>();
+  entries.clear();
   vi.stubGlobal("caches", { default: {
     match: async (key: Request) => entries.get(key.url)?.clone(),
     put: async (key: Request, value: Response) => { entries.set(key.url, value); },
@@ -237,17 +250,18 @@ test("the same query renders once and its cached answer equals the original", as
   expect(store.loadCorpus).toHaveBeenCalledTimes(1);
 });
 
-test("normalized kinds and numeric pagination share a key; different pages and kinds do not", async () => {
+test("normalized kinds share a build; other pages of it are read from the build, another kinds set builds its own", async () => {
   const serve = edge();
   const first = await serve(req("?kinds=loot,auction_scan&offset=00&limit=01"));
   const second = await serve(req("?limit=1&kinds=auction_scan,loot&offset=0"));
   expect(second.headers.get("x-everloot-corpus-cache")).toBe("HIT");
   expect(await second.json()).toEqual(await first.json());
   expect(store.loadCorpus).toHaveBeenCalledTimes(1);
-  await serve(req("?kinds=auction_scan&offset=0&limit=1"));
   await serve(req("?kinds=auction_scan,loot&offset=1&limit=1"));
   await serve(req("?kinds=auction_scan,loot&offset=0&limit=2"));
-  expect(store.loadCorpus).toHaveBeenCalledTimes(4);
+  expect(store.loadCorpus).toHaveBeenCalledTimes(1);
+  await serve(req("?kinds=auction_scan&offset=0&limit=1"));
+  expect(store.loadCorpus).toHaveBeenCalledTimes(2);
 });
 
 test.each(["?kinds=private", "?limit=0", "?offset=-1"])("bad query %s is never cached", async (query) => {
@@ -288,14 +302,23 @@ test("quota-controlled responses reuse public data but a route-cache hit still p
   expect(store.api).toHaveBeenCalledTimes(2);
 });
 
-test.each(["cookie", "authorization"])("a request with %s bypasses a warmed public copy and stays no-store", async (header) => {
+test.each(["cookie", "authorization"])("a request with %s reads the same public build but its answer stays no-store", async (header) => {
   const serve = edge();
-  await serve(req());
+  const shared = await (await serve(req())).text();
   const res = await serve(new Request(req(), { headers: { [header]: "private" } }));
   expect(res.headers.get("cache-control")).toBe("no-store");
   expect(res.headers.get("cdn-cache-control")).toBe("private, no-store");
-  expect(res.headers.get("x-everloot-corpus-cache")).toBeNull();
-  expect(store.loadCorpus).toHaveBeenCalledTimes(2);
+  expect(await res.text()).toBe(shared);
+  expect(store.loadCorpus).toHaveBeenCalledTimes(1);
+});
+
+test("a keyed or cookie caller with nothing built reads the corpus, and what it builds is the public build", async () => {
+  const serve = edge();
+  const res = await serve(new Request(req(), { headers: { cookie: "session" } }));
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  const anonymous = await serve(req());
+  expect(anonymous.headers.get("x-everloot-corpus-cache")).toBe("HIT");
+  expect(await anonymous.text()).toBe(await res.text());
 });
 
 
@@ -339,6 +362,101 @@ test("a new deploy or pseudonym secret never serves the old stored answer", asyn
   vi.stubEnv("EVERLOOT_COMMIT_SHA", "second");
   await serve(req());
   expect(store.loadCorpus).toHaveBeenCalledTimes(3);
+});
+
+// #1919: pages built once per corpus state.
+const big = Array.from({ length: 4500 }, (_, i) => ({ ...base, installId: `install-${i % 7}`, eventId: `b:${i}`, kind: "loot", sourceNpcId: i, items: [{ itemId: i, count: 1 }] }));
+const pages = ["", "?kinds=loot", "?offset=0&limit=1", "?offset=1990&limit=20", "?offset=3999&limit=2", "?offset=4490&limit=50", "?offset=9000&limit=5", "?kinds=gold_snapshot,loot&offset=2000&limit=7"];
+
+test("a page read from the build is byte-for-byte the page the corpus read writes", async () => {
+  vi.stubEnv("EVERLOOT_CHARACTER_KEY", "k".repeat(32));
+  store.loadCorpus.mockResolvedValue({ uploads: 9, records: [gold, ...big, scan], dataAsOf: "2026-12-01T00:00:00.000Z" });
+  const fresh: string[] = [];
+  for (const query of pages) fresh.push(await (await GET(req(query))).text());
+  const serve = edge();
+  for (const query of pages) await serve(req(query));
+  for (const [i, query] of pages.entries()) {
+    const res = await serve(req(query));
+    expect(res.headers.get("x-everloot-corpus-cache"), query).toBe("HIT");
+    expect(await res.text(), query).toBe(fresh[i]);
+  }
+});
+
+test("a deep page after the build reads neither the corpus nor more than its own chunks", async () => {
+  store.loadCorpus.mockResolvedValue({ uploads: 9, records: big });
+  const serve = edge();
+  await serve(req("?offset=0&limit=1"));
+  expect(store.loadCorpus).toHaveBeenCalledTimes(1);
+  const match = vi.spyOn((globalThis as unknown as { caches: { default: { match: (k: Request) => Promise<Response | undefined> } } }).caches.default, "match");
+  const body = await (await serve(req("?offset=4400&limit=50"))).json();
+  expect(body.records.map((r: { eventId: string }) => r.eventId)).toEqual(big.slice(4400, 4450).map((r) => r.eventId));
+  expect(store.loadCorpus).toHaveBeenCalledTimes(1);
+  expect(match.mock.calls.map(([k]) => new URL(k.url).pathname.split("/").pop())).toEqual(["manifest", "2"]);
+});
+
+test("a new corpus state, a new authority mark or a past grant expiry is never answered from the older build", async () => {
+  const serve = edge();
+  await serve(req());
+  await serve(req());
+  expect(store.loadCorpus).toHaveBeenCalledTimes(1);
+  store.stamp.mockResolvedValue('"state-2"');
+  store.tag.mockImplementation(() => '"state-2"');
+  store.loadCorpus.mockResolvedValue({ uploads: 2, records: [scan] });
+  expect((await (await serve(req())).json()).records).toEqual([published(scan)]);
+  expect(store.loadCorpus).toHaveBeenCalledTimes(2);
+  store.authorityMark.mockResolvedValue({ key: "authority-2", until: Date.now() + 60_000 });
+  await serve(req());
+  expect(store.loadCorpus).toHaveBeenCalledTimes(3);
+  expect((await serve(req())).headers.get("x-everloot-corpus-cache")).toBe("HIT");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(Date.now() + 120_000);
+    expect((await serve(req())).headers.get("x-everloot-corpus-cache")).toBeNull();
+    expect(store.loadCorpus).toHaveBeenCalledTimes(4);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("an isolate holding an older corpus than the snapshot stamp builds nothing", async () => {
+  store.tag.mockImplementation(() => '"state-0"');
+  const serve = edge();
+  await serve(req());
+  await serve(req());
+  expect(store.loadCorpus).toHaveBeenCalledTimes(2);
+  expect(entries.size).toBe(0);
+});
+
+test("with no stamp or no authority mark nothing is built and the corpus is read as before", async () => {
+  const serve = edge();
+  store.stamp.mockResolvedValue(null);
+  expect((await serve(req())).status).toBe(200);
+  store.stamp.mockResolvedValue('"state-1"');
+  store.authorityMark.mockRejectedValue(new Error("authority unavailable"));
+  expect((await serve(req())).status).toBe(200);
+  expect(entries.size).toBe(0);
+  expect(store.loadCorpus).toHaveBeenCalledTimes(2);
+});
+
+test("a lost chunk falls back to the corpus read and rebuilds", async () => {
+  store.loadCorpus.mockResolvedValue({ uploads: 9, records: big });
+  const serve = edge();
+  await serve(req("?offset=0&limit=1"));
+  const chunk = [...entries.keys()].find((k) => k.endsWith("/1"))!;
+  entries.delete(chunk);
+  const res = await serve(req("?offset=2500&limit=3"));
+  expect(res.headers.get("x-everloot-corpus-cache")).toBeNull();
+  expect((await res.json()).records.map((r: { eventId: string }) => r.eventId)).toEqual(["b:2500", "b:2501", "b:2502"]);
+  expect(store.loadCorpus).toHaveBeenCalledTimes(2);
+  expect(entries.has(chunk)).toBe(true);
+});
+
+test("a 503 or a 400 stores nothing", async () => {
+  const serve = edge();
+  store.loadCorpus.mockResolvedValueOnce({ uploads: 0, records: [], unreachable: true });
+  expect((await serve(req())).status).toBe(503);
+  expect((await serve(req("?limit=0"))).status).toBe(400);
+  expect(entries.size).toBe(0);
 });
 
 test("a Cache API failure falls back to the fresh public answer", async () => {

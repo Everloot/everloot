@@ -130,9 +130,20 @@ export function createSharingStore(opts: { cloud: CloudConfig | null; localDir: 
     published = { state, authority: key, until, records };
     return records;
   }
+  /**
+   * A digest of the current publication authority (grants and suppressions) and when its first live grant expires
+   * (null: none does). Public pages built under one mark are served only while the mark is unchanged and before
+   * `until`, so a revoke, an opt-out or an expiry is never answered from an older build (#1919).
+   */
+  async function authorityMark(): Promise<{ key: string; until: number | null }> {
+    const authority = await loadState();
+    const at = now().getTime();
+    const until = authority.grants.reduce((first, g) => { const t = Date.parse(g.expiresAt); return t > at && t < first ? t : first; }, Infinity);
+    return { key: hash(JSON.stringify(authority)), until: Number.isFinite(until) ? until : null };
+  }
   /** Drop the public copy: it holds the whole corpus state and its records. The snapshot cron calls it between steps (#1354). */
   function forgetPublished(): void {
     published = null;
   }
-  return { issue, lookup, loadState, revoke, optOut, publish, forgetPublished };
+  return { issue, lookup, loadState, revoke, optOut, publish, forgetPublished, authorityMark };
 }

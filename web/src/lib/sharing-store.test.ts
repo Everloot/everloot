@@ -121,3 +121,18 @@ test("a corpus that names nobody is published once per state, without reading au
   expect(again).not.toBe(first);
   expect(again).toEqual(first);
 });
+test("the authority mark changes with every grant, revoke and opt-out, and names the first live expiry", async () => {
+  const store = createSharingStore({ cloud: null, localDir: mkdtempSync(join(tmpdir(), "everloot-mark-")), now });
+  const empty = await store.authorityMark();
+  expect(empty.until).toBeNull();
+  const { token } = await store.issue(grantInput);
+  const granted = await store.authorityMark();
+  expect(granted.key).not.toBe(empty.key);
+  expect(granted.until).toBe(Date.parse(grantInput.expiresAt));
+  expect((await store.authorityMark()).key).toBe(granted.key);
+  await store.optOut(token);
+  const optedOut = await store.authorityMark();
+  expect(optedOut.key).not.toBe(granted.key);
+  await store.revoke(token);
+  expect((await store.authorityMark()).key).not.toBe(optedOut.key);
+});
