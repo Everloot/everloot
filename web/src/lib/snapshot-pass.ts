@@ -1,9 +1,10 @@
 import { sharingStore, uploadStore } from "@/lib/upload-store";
 import { releaseKept } from "@/lib/stored-views-run";
+import type { ScanCountRow } from "@kb/market-scan-counts";
 
 export type SnapshotWork = Awaited<ReturnType<typeof uploadStore.snapshotWork>>;
 export type SnapshotResult = { added: number; skipped?: boolean; dataAsOf: string | null; uploads?: number };
-export type MarketResult = { added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number };
+export type MarketResult = { added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; scanCounts?: ScanCountRow[] };
 export type CompletionResult = { added: number; remaining: number; trimmed: number; rebuilding: boolean };
 export type CensusResult = { added: number; rows: number; remaining: number; skipped?: boolean };
 
