@@ -268,6 +268,50 @@ export function wikiSubjects(db: DB, perKind: number): Subject[] {
   return out;
 }
 
+/**
+ * The names the committed game files carry for the wiki kinds they can check. An instance is in the game when
+ * `map.json` names its entrance; a zone when `map.json` names it as a released zone or `client-places.json` names
+ * it as a subzone of one. The files name NPCs only as encounter bosses and carry no item names or quest titles, so
+ * those kinds cannot be checked here: an unknown subject is not an out-of-scope one, and they are kept.
+ */
+export interface GameDataNames { instance: ReadonlySet<string>; zone: ReadonlySet<string>; boss: ReadonlySet<string> }
+
+/** The wiki kinds the files can scope, and the name set each is checked against. */
+export const SCOPE_CHECKED: Readonly<Partial<Record<SubjectKind, keyof GameDataNames>>> = { wiki_instance: "instance", wiki_zone: "zone" };
+
+// Case and a leading "The" do not make two places: "The Deadmines" and "Deadmines" are one name.
+const scopeKey = (name: string) => name.trim().toLowerCase().replace(/^the\s+/, "");
+
+export function gameDataNames(gameDataDir: string): GameDataNames {
+  const instance = new Set<string>(); const zone = new Set<string>(); const boss = new Set<string>();
+  const map = asRecord(readJson(join(gameDataDir, "map.json")));
+  for (const e of asArray(map?.entrances)) { const name = nameOf(e); if (name) instance.add(scopeKey(name)); }
+  const released = new Set<unknown>();
+  for (const z of asArray(map?.zones)) { const name = nameOf(z); released.add(asRecord(z)?.uiMapId); if (name) zone.add(scopeKey(name)); }
+  // A subzone counts only inside a released zone: held-back zones are not the game players meet yet.
+  const places = asRecord(readJson(join(gameDataDir, "client-places.json")));
+  for (const s of asArray(places?.subzones)) { const name = nameOf(s); if (name && released.has(asRecord(s)?.uiMapId)) zone.add(scopeKey(name)); }
+  const encounters = asRecord(asRecord(readJson(join(gameDataDir, "client-encounters.json")))?.instances);
+  for (const list of Object.values(encounters ?? {})) for (const b of asArray(list)) { const name = nameOf(b); if (name) boss.add(scopeKey(name)); }
+  return { instance, zone, boss };
+}
+
+/** Whether the files name a subject: true or false for a kind they can check, undefined for one they cannot. */
+export function inGameFiles(subject: Subject, names: GameDataNames): boolean | undefined {
+  const set = SCOPE_CHECKED[subject.kind];
+  return set ? names[set].has(scopeKey(subject.name)) : undefined;
+}
+
+/**
+ * The subjects scoped to the game: a wiki instance or zone the files do not name is dropped; every other
+ * subject is kept, in its order, so the same input gives the same bank.
+ */
+export function scopeToGame(subjects: readonly Subject[], names: GameDataNames): { kept: Subject[]; dropped: Subject[] } {
+  const kept: Subject[] = []; const dropped: Subject[] = [];
+  for (const s of subjects) (inGameFiles(s, names) === false ? dropped : kept).push(s);
+  return { kept, dropped };
+}
+
 // Accents fold to their letter first, so "qué es" is "que-es", not "qu-es".
 const slug = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
