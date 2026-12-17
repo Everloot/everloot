@@ -234,11 +234,21 @@ describe("questions about one item are not a best list", () => {
     expect(readBestQuestion(q, CLIENT_TAXONOMY)).toBeNull();
     const bows: BestDeps = { ...deps(OK), taxonomy: CLIENT_TAXONOMY };
     expect(await answerBest(q, bows)).toBeNull();
-    expect(readBestQuestion("cheapest Bow of Searing Arrows on Testmoor", CLIENT_TAXONOMY)?.category).toBeNull();
+    expect(readBestQuestion("cheapest Bow of Searing Arrows on Testmoor", CLIENT_TAXONOMY)).toBeNull();
     expect(readBestQuestion("¿cuál es el precio de Arco de Flechas Abrasadoras en Testmoor?", CLIENT_TAXONOMY)).toBeNull();
+    for (const es of [
+      "¿Cuál es el Arco de Flechas Abrasadoras más barato en Testmoor?",
+      "¿Cuál es el precio más bajo del Arco de Flechas Abrasadoras en Testmoor?",
+    ]) {
+      expect(readBestQuestion(es, CLIENT_TAXONOMY), es).toBeNull();
+      expect(await answerBest(es, bows), es).toBeNull();
+    }
     // The category itself still routes to the list.
     expect(readBestQuestion("What is the lowest price for bows on Testmoor?", CLIENT_TAXONOMY)?.category?.label).toBe("Bows");
     expect(readBestQuestion("best bows of the patch", CLIENT_TAXONOMY)?.category?.label).toBe("Bows");
+    expect(readBestQuestion("¿Cuál es el arco más barato en Testmoor?", CLIENT_TAXONOMY)?.category?.label).toBe("Bows");
+    expect(readBestQuestion("los mejores arcos de la Horda", CLIENT_TAXONOMY)?.category?.label).toBe("Bows");
+    expect(readBestQuestion("los mejores arcos de nivel 60", CLIENT_TAXONOMY)?.category?.label).toBe("Bows");
   });
   it("a price question about a category is a best list, not one item's price", async () => {
     const daggers = (await answerBest("cheapest price for daggers on Testmoor", deps(OK)))!;

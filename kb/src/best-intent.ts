@@ -192,20 +192,44 @@ const BEFORE_CATEGORY = new RegExp(`^(?:${[
 ].join("|")})$`);
 
 /**
- * "Bow of Searing Arrows": a category word followed by "of" and a name is the start of one item's name, not the
- * category. "Best daggers of the patch" still reads as a category.
+ * "Bow of Searing Arrows", "Arco de Flechas Abrasadoras": a category word followed by "of" / "de" and a name is the
+ * start of one item's name, not the category. "Best daggers of the patch", "arcos de la Horda" and "arcos de nivel
+ * 60" still read as a category. ("del" is "de el", so "arcos del parche" stays a category too.)
  */
-const ITEM_NAME_TAIL = /^\s+of\s+(?!(?:the|all|each|any|my|your|a|an)(?:$|[^\p{L}\p{N}]))[\p{L}\p{N}]/iu;
+const ITEM_NAME_TAIL = new RegExp(
+  `^\\s+(?:of\\s+(?!(?:${[
+    "the|all|each|any|my|your|a|an|level",
+  ].join("|")})(?:$|[^\\p{L}\\p{N}]))|de\\s+(?!(?:${[
+    "el|la|los|las|lo|un|una|unos|unas|mi|mis|tu|tus|su|sus|todo|toda|todos|todas|cada|nivel|hoy|ahora",
+    "alianza|horda|neutral|subasta",
+  ].join("|")})(?:$|[^\\p{L}\\p{N}])))[\\p{L}\\p{N}]`,
+  "iu",
+);
 
-/** The item class or subclass a question names, plural or not ("Dagger", "daggers"), or null. */
-export function categoryIn(text: string, t: Taxonomy): BestCategory | null {
+const escName = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/s$/, "");
+const nameMatches = (n: CategoryName, source: string) =>
+  source.matchAll(new RegExp(`(^|[^\\p{L}\\p{N}])(?:${escName(n.exact ?? n.key)})(?:e?s)?(?=$|[^\\p{L}\\p{N}])`, "gu"));
+
+/** True when a category word starts one item's name ("Bow of Searing Arrows", "Arco de Flechas Abrasadoras"). */
+function namesOneItem(text: string, t: Taxonomy): boolean {
   const f = fold(text);
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/s$/, "");
+  return categoryNames(t).some((n) => {
+    const source = n.exact ? text : f;
+    for (const m of nameMatches(n, source)) if (ITEM_NAME_TAIL.test(source.slice(m.index! + m[0].length))) return true;
+    return false;
+  });
+}
+
+/**
+ * The item class or subclass a question names, plural or not ("Dagger", "daggers"), or null. A question that names
+ * one item ("Arco de Flechas Abrasadoras") names no category, not even one inside the item's name ("Flechas").
+ */
+export function categoryIn(text: string, t: Taxonomy): BestCategory | null {
+  if (namesOneItem(text, t)) return null;
+  const f = fold(text);
   for (const n of categoryNames(t)) {
     const source = n.exact ? text : f;
-    const re = new RegExp(`(^|[^\\p{L}\\p{N}])(?:${esc(n.exact ?? n.key)})(?:e?s)?(?=$|[^\\p{L}\\p{N}])`, "gu");
-    for (const m of source.matchAll(re)) {
-      if (ITEM_NAME_TAIL.test(source.slice(m.index! + m[0].length))) continue;
+    for (const m of nameMatches(n, source)) {
       const before = fold(source.slice(0, m.index! + m[1]!.length)).split(" ").filter(Boolean).at(-1);
       if (before === undefined || BEFORE_CATEGORY.test(before) || BEST_MEANINGS.some((m) => MEANING_WORDS[m].test(before))) return n.category;
     }
@@ -272,7 +296,8 @@ function asksOneItem(f: string, t: Taxonomy): boolean {
 export function readBestQuestion(text: string, t: Taxonomy): BestQuestion | null {
   if (typeof text !== "string" || text.length > 500) return null;
   const f = fold(text);
-  if (!TRIGGER.test(f) || SELLING.test(f) || asksOneItem(f, t)) return null;
+  // A named item ("el Arco de Flechas Abrasadoras más barato") is the item price path's question, in any wording.
+  if (!TRIGGER.test(f) || SELLING.test(f) || asksOneItem(f, t) || namesOneItem(text, t)) return null;
   const lang: BestLang = /[¿¡áéíóúñ]/i.test(text) || SPANISH.test(f) && !/\b(?:what|which|the|on|for|is|are)\b/.test(f) ? "es" : "en";
   const { realm, house } = realmIn(text);
   // The realm's own words are not meanings: "Shadow" in a realm name is not the Shadow spec.
