@@ -15,7 +15,15 @@ vi.mock("next/link", () => ({
 vi.mock("next/script", () => ({ default: () => null }));
 
 const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), api: vi.fn() }));
-vi.mock("@/lib/upload-store", () => ({ uploadStore: { loadCorpus: store.loadCorpus } }));
+// No snapshot stamp, so every page reads the corpus: the samples see each new dataAsOf as it changes.
+vi.mock("@/lib/upload-store", () => ({
+  uploadStore: {
+    loadCorpus: store.loadCorpus,
+    loadCorpusTagged: async () => ({ corpus: await store.loadCorpus(), tag: null }),
+    loadCorpusStamp: async () => null,
+  },
+  sharingStore: { authorityMark: async () => ({ key: "none", until: null }), markOf: () => null },
+}));
 vi.mock("@/lib/intake-quota", () => ({ intakeQuota: { api: store.api } }));
 
 import { CREDIT_LINE, GAME_DATA_CREDIT, LOOT_TYPES, parseRecords } from "@everloot/protocol";

@@ -339,6 +339,54 @@ describe("corpus snapshot", () => {
     }
   });
 
+  test("the stamp names the snapshot without reading it, and a read corpus carries the tag it was read under", async () => {
+    const { state, fn } = snapshotStore();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    try {
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 1000 });
+      expect(await store.loadCorpusStamp()).toBe('"v1"');
+      expect(state.gets).toEqual([null]);
+      expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+      state.etag = '"v2"';
+      // The isolate still holds the v1 copy: its tag stays v1 while the stamp already names v2, so nothing is filed under v2.
+      expect(await store.loadCorpusStamp()).toBe('"v2"');
+      expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+      clock.mockReturnValue(1000);
+      expect((await store.loadCorpusTagged()).tag).toBe('"v2"');
+      state.etag = 'W/"v3"';
+      expect(await store.loadCorpusStamp()).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+    const down = createUploadStore({ cloud, localDir: "unused", fetch: (async () => new Response("down", { status: 503 })) as unknown as typeof fetch, now });
+    expect(await down.loadCorpusStamp()).toBeNull();
+    expect(await down.loadCorpusTagged()).toEqual({ corpus: { uploads: 0, records: [], unreachable: true }, tag: null });
+  });
+
+  test("a warm copy older than the stamp the caller names is read again at once, not served until it expires", async () => {
+    const { state, fn } = snapshotStore();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    try {
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+      const first = await store.loadCorpusTagged('"v1"');
+      expect(first.tag).toBe('"v1"');
+      expect(await store.loadCorpusTagged('"v1"')).toMatchObject({ tag: '"v1"' });
+      expect(state.gets).toEqual([null]);
+      state.etag = '"v2"'; state.generatedAt = "2026-10-04T11:10:00.000Z";
+      // Still inside cacheMs: without a stamp the held copy answers; with the newer stamp it is read again.
+      expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+      const fresh = await store.loadCorpusTagged('"v2"');
+      expect(fresh.tag).toBe('"v2"');
+      expect(fresh.corpus.dataAsOf).toBe("2026-10-04T11:10:00.000Z");
+      expect(fresh.corpus.records).toEqual([lootRow()]);
+      expect(state.gets).toEqual([null, '"v1"']);
+      expect((await store.loadCorpusTagged('"v2"')).corpus.dataAsOf).toBe("2026-10-04T11:10:00.000Z");
+      expect(state.gets).toHaveLength(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test("while one request reads a newer corpus, the others answer from the copy held instead of reading a second one", async () => {
     const { state, fn } = snapshotStore();
     const clock = vi.spyOn(Date, "now").mockReturnValue(0);
