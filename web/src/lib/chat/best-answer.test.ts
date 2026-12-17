@@ -74,10 +74,12 @@ describe("the chat's best answer from the stores", () => {
     expect(reply!.text).toContain("3 or more installs agree on");
   });
 
-  test("best value ranks by item level per gold at market value", async () => {
+  test("best value ranks by item level per gold at the newest solid day's median", async () => {
     const reply = await bestAnswer("best value daggers on Testmoor for Horde", null, sources());
     expect(reply!.text).toMatch(/1\. Test Dagger [AC]: item level \d+ for .* item levels per gold/);
     expect(reply!.text).toContain("From the game files · unconfirmed");
+    expect(reply!.text).toContain("Median of the newest solid day");
+    expect(reply!.text).not.toMatch(/market value/i);
   });
 
   test("a scan older than the stale cut-off is said, never shown as a price", async () => {

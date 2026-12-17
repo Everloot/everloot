@@ -5,8 +5,10 @@
  *   1. level     the highest item level, from the game files (unconfirmed, with the client build)
  *   2. class     best for a class or spec; we have no class rankings yet, and say so
  *   3. build     the current build, talents or patch picks; we have none yet, and say so
- *   4. value     item level per gold at our market value for the realm and house (BEST_VALUE_FORMULA)
- *   5. cheapest  the lowest current market value in the category, per realm and house, with the scan date
+ *   4. value     item level per gold at the day price for the realm and house (BEST_VALUE_FORMULA)
+ *   5. cheapest  the lowest current day price in the category, per realm and house, with the scan date
+ * The day price is the median of the newest eligible solid day: a day AUCTION_AGREEMENT installs agree on, not thin
+ * and not an outlier. It is not the site's market value, which is a weighted mean across days (kb/src/market.ts).
  * One clear meaning gets the answer and one line naming the meaning. No clear meaning, or several, gets one
  * short question back listing them. Prices are player data: only days 3 installs agree on, never filled in
  * when stale or missing.
@@ -24,17 +26,18 @@ export type BestLang = "en" | "es";
 /**
  * Best value, as a formula the owner reviews (#2060, step 7). One number per item:
  *
- *   item level per gold = item level / (market value in copper / 10,000)
+ *   item level per gold = item level / (day price in copper / 10,000)
  *
  * - Item level is the game files' (unconfirmed), never a guess; an item without one is left out.
- * - Market value is the realm and house's public market value (3 installs agree), never the minimum listing, so
- *   one cheap outlier cannot top the list. A day older than STALE_DAYS, or no market value, is left out.
+ * - Day price is the median of the newest eligible solid day for the realm and house (3 installs agree, thin days
+ *   and outliers dropped), never the minimum listing, so one cheap listing cannot top the list. It is not the
+ *   site's market value (a weighted mean across days). A day older than STALE_DAYS, or no solid day, is left out.
  * - Higher is better. Ties go to the higher item level, then the lower item id, so the order is stable.
  * It says nothing about stats, class fit or whether the item is an upgrade for the player.
  */
 export const BEST_VALUE_FORMULA = {
   label: "item level per gold",
-  text: "item level / (market value in copper / 10,000)",
+  text: "item level / (newest eligible solid day's median in copper / 10,000)",
   score: (itemLevel: number, marketCopper: number): number => itemLevel / (marketCopper / 10_000),
 } as const;
 
@@ -188,6 +191,12 @@ const BEFORE_CATEGORY = new RegExp(`^(?:${[
   "alliance|horde|alianza|horda|neutral|ah|subasta",
 ].join("|")})$`);
 
+/**
+ * "Bow of Searing Arrows": a category word followed by "of" and a name is the start of one item's name, not the
+ * category. "Best daggers of the patch" still reads as a category.
+ */
+const ITEM_NAME_TAIL = /^\s+of\s+(?!(?:the|all|each|any|my|your|a|an)(?:$|[^\p{L}\p{N}]))[\p{L}\p{N}]/iu;
+
 /** The item class or subclass a question names, plural or not ("Dagger", "daggers"), or null. */
 export function categoryIn(text: string, t: Taxonomy): BestCategory | null {
   const f = fold(text);
@@ -196,6 +205,7 @@ export function categoryIn(text: string, t: Taxonomy): BestCategory | null {
     const source = n.exact ? text : f;
     const re = new RegExp(`(^|[^\\p{L}\\p{N}])(?:${esc(n.exact ?? n.key)})(?:e?s)?(?=$|[^\\p{L}\\p{N}])`, "gu");
     for (const m of source.matchAll(re)) {
+      if (ITEM_NAME_TAIL.test(source.slice(m.index! + m[0].length))) continue;
       const before = fold(source.slice(0, m.index! + m[1]!.length)).split(" ").filter(Boolean).at(-1);
       if (before === undefined || BEFORE_CATEGORY.test(before) || BEST_MEANINGS.some((m) => MEANING_WORDS[m].test(before))) return n.category;
     }
@@ -232,15 +242,27 @@ export function mayBeBestQuestion(text: string): boolean {
 
 const LEAD_WORDS = /^(?:(?:the|a|an|any|all|are|is|do|does|cost|costs|best|cheapest|los|las|el|la|unos|unas|son|es|cuestan|cuesta|mejor|mejores|mas barat[oa]s?)\s+)+/;
 /**
+ * What may follow a category after price words: the end, punctuation, a realm or house word, or a joining word.
+ * Anything else ("Bow of Searing Arrows", "Arco de ...") makes the category word part of one item's name.
+ */
+const CATEGORY_END = [
+  "on|in|at|for|from|under|below|over|with|and|or|now|right now|today",
+  "en|para|por|con|y|o|hoy|ahora",
+  "alliance|horde|alianza|horda|neutral|ah|auction|auctions|subasta",
+].join("|");
+
+/**
  * "The best price for Linen Cloth" asks one item's price (the market chat's question); "the cheapest price for
- * daggers" names a category, so it stays a "best" question. Only a category right after the price words counts.
+ * daggers" names a category, so it stays a "best" question. Only a category right after the price words, and
+ * followed by an allowed ending (CATEGORY_END), counts: "the lowest price for Bow of Searing Arrows" is one item.
  */
 function asksOneItem(f: string, t: Taxonomy): boolean {
   const m = ONE_ITEM.exec(f);
   if (!m) return false;
   const after = f.slice(m.index + m[0].length).trim().replace(LEAD_WORDS, "");
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/s$/, "");
-  return !categoryNames(t).some((n) => !n.exact && new RegExp(`^${esc(n.key)}(?:e?s)?(?=$|[^\\p{L}\\p{N}])`, "u").test(after));
+  return !categoryNames(t).some((n) => !n.exact
+    && new RegExp(`^${esc(n.key)}(?:e?s)?(?=\\s*(?:$|[?.!,;:]|(?:${CATEGORY_END})(?:$|[^\\p{L}\\p{N}])))`, "u").test(after));
 }
 
 /**
@@ -271,8 +293,9 @@ export function readBestQuestion(text: string, t: Taxonomy): BestQuestion | null
 export const clearMeaning = (q: BestQuestion): BestMeaning | null => (q.meanings.length === 1 ? q.meanings[0]! : null);
 
 /**
- * One price row as the route builds it, from days AUCTION_AGREEMENT installs agree on only: the newest such day's
- * market value in copper (null when every such day was thin), that day, its age and how many installs agree on it.
+ * One price row as the route builds it, from days AUCTION_AGREEMENT installs agree on only: the newest solid such
+ * day's median in copper (null when every such day was thin or an outlier), that day, its age and how many installs
+ * agree on it. Not the site's market value, which is a weighted mean across days.
  */
 export interface BestPriceRow { itemId: number; market: number | null; day: string; ageDays: number; reporters: number }
 export type BestPrices =
@@ -370,8 +393,8 @@ function askRealm(q: BestQuestion, meaning: BestMeaning, deps: BestDeps): BestRe
 
 const filesLabel = (lang: BestLang, build: string) => (lang === "es" ? `De los archivos del juego · sin confirmar · build del cliente ${build}` : `From the game files · unconfirmed · client build ${build}`);
 const pricesLabel = (lang: BestLang) => (lang === "es"
-  ? `Valor de mercado del día más nuevo en que ${AUCTION_AGREEMENT} o más instalaciones coinciden, de escaneos de jugadores. Precios pedidos, no ventas ni una cotización en vivo.`
-  : `Market value of the newest day ${AUCTION_AGREEMENT} or more installs agree on, from player scans. Asking prices, not sales or a live quote.`);
+  ? `Mediana del día sólido más nuevo en que ${AUCTION_AGREEMENT} o más instalaciones coinciden (sin días con pocas unidades ni valores atípicos), de escaneos de jugadores. Precios pedidos, no ventas ni una cotización en vivo.`
+  : `Median of the newest solid day ${AUCTION_AGREEMENT} or more installs agree on (thin days and outliers dropped), from player scans. Asking prices, not sales or a live quote.`);
 
 async function levelAnswer(q: BestQuestion, c: BestCategory, deps: BestDeps): Promise<BestReply> {
   const L = q.lang;
@@ -436,7 +459,7 @@ async function priceAnswer(q: BestQuestion, meaning: "value" | "cheapest", c: Be
       // Say which case it is: a current price with no item level, an old price, only thin days, or nothing.
       if (current.length) {
         lines.push(L === "es"
-          ? `${where}: hay precios de hoy (escaneo ${newestDay(current)}), pero ninguno de esos objetos tiene nivel de objeto en los archivos del juego, así que no hay valor que calcular.`
+          ? `${where}: hay precios recientes (escaneo ${newestDay(current)}), pero ninguno de esos objetos tiene nivel de objeto en los archivos del juego, así que no hay valor que calcular.`
           : `${where}: there are current prices (scan ${newestDay(current)}), but none of those items has an item level in the game files, so there is no value to work out.`);
       } else if (withPrice.length) {
         stale++;
@@ -445,8 +468,8 @@ async function priceAnswer(q: BestQuestion, meaning: "value" | "cheapest", c: Be
           : `${where}: prices are stale (the newest day ${AUCTION_AGREEMENT} installs agree on is ${newestDay(withPrice)}), so no price is shown.`);
       } else if (kept.length) {
         lines.push(L === "es"
-          ? `${where}: solo hay escaneos con muy pocas unidades listadas (el más nuevo es del ${newestDay(kept)}), así que no hay valor de mercado. Eso es falta de datos, no un precio.`
-          : `${where}: only thin scans, with very few units listed (newest ${newestDay(kept)}), so there is no market value. That is missing data, not a price.`);
+          ? `${where}: solo hay escaneos con muy pocas unidades listadas (el más nuevo es del ${newestDay(kept)}), así que no hay día sólido del que sacar un precio. Eso es falta de datos, no un precio.`
+          : `${where}: only thin scans, with very few units listed (newest ${newestDay(kept)}), so there is no solid day to price from. That is missing data, not a price.`);
       } else if (q.house !== null) {
         lines.push(L === "es" ? `${where}: todavía no hay precios públicos de ${cat}. Eso es falta de datos, no un precio de cero.` : `${where}: no public prices for ${cat} yet. That is missing data, not a price of zero.`);
       }

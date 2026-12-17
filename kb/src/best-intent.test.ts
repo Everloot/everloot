@@ -105,11 +105,12 @@ describe("answerBest", () => {
     expect(b.text).toBe(`${MEANING_LINE.es.build}\n${NOT_YET_LINE.es.build}`);
   });
 
-  it("ranks the cheapest by market value with realm, house and scan date", async () => {
+  it("ranks the cheapest by the newest solid day's median, with realm, house and scan date", async () => {
     const r = (await answerBest("cheapest daggers on Testmoor", deps(OK)))!;
     expect(r.kind).toBe("answer");
     expect(r.text).toContain("Horde on Testmoor:\n1. Test Dagger A: 1g 0s 0c (scan 2026-12-16, 3 installs)\n2. Test Dagger C: 2g 0s 0c");
-    expect(r.text).toContain("newest day 3 or more installs agree on");
+    expect(r.text).toContain("Median of the newest solid day 3 or more installs agree on (thin days and outliers dropped)");
+    expect(r.text).not.toMatch(/market value/i);
   });
 
   it("ranks best value by the named formula", async () => {
@@ -151,9 +152,11 @@ describe("answerBest", () => {
     const thin: BestPrices = { status: "ok", realm: "Testmoor", houses: [{ house: "Horde", rows: [{ ...fresh(1001, 0), market: null }] }] };
     const t = (await answerBest("cheapest daggers on Testmoor", deps(thin)))!;
     expect(t.kind).toBe("missing");
-    expect(t.text).toContain("only thin scans, with very few units listed (newest 2026-12-16)");
+    expect(t.text).toContain("only thin scans, with very few units listed (newest 2026-12-16), so there is no solid day to price from");
     expect(t.text).not.toContain("stale");
     const es = (await answerBest("dagas que valen la pena en Testmoor", deps(OK, { levels: async () => new Map() })))!;
+    expect(es.text).toContain("hay precios recientes (escaneo 2026-12-16)");
+    expect(es.text).not.toContain("precios de hoy");
     expect(es.text).toContain("ninguno de esos objetos tiene nivel de objeto");
   });
 
@@ -226,7 +229,20 @@ describe("questions about one item are not a best list", () => {
     expect(readBestQuestion("cheapest Heavy Leather on Testmoor", CLIENT_TAXONOMY)?.category).toBeNull();
     expect(readBestQuestion("best Linen Cloth to farm", CLIENT_TAXONOMY)?.category).toBeNull();
   });
-  it("a price question about a category is a best list, not one item's price", () => {
+  it("a named item that starts with a category word is one item, not the category", async () => {
+    const q = "What is the lowest price for Bow of Searing Arrows on Testmoor?";
+    expect(readBestQuestion(q, CLIENT_TAXONOMY)).toBeNull();
+    const bows: BestDeps = { ...deps(OK), taxonomy: CLIENT_TAXONOMY };
+    expect(await answerBest(q, bows)).toBeNull();
+    expect(readBestQuestion("cheapest Bow of Searing Arrows on Testmoor", CLIENT_TAXONOMY)?.category).toBeNull();
+    expect(readBestQuestion("¿cuál es el precio de Arco de Flechas Abrasadoras en Testmoor?", CLIENT_TAXONOMY)).toBeNull();
+    // The category itself still routes to the list.
+    expect(readBestQuestion("What is the lowest price for bows on Testmoor?", CLIENT_TAXONOMY)?.category?.label).toBe("Bows");
+    expect(readBestQuestion("best bows of the patch", CLIENT_TAXONOMY)?.category?.label).toBe("Bows");
+  });
+  it("a price question about a category is a best list, not one item's price", async () => {
+    const daggers = (await answerBest("cheapest price for daggers on Testmoor", deps(OK)))!;
+    expect(daggers).toMatchObject({ kind: "answer", meaning: "cheapest", category: { label: "Daggers" } });
     expect(readBestQuestion("What's the cheapest price for daggers on Testmoor?", CLIENT_TAXONOMY)).toMatchObject({ meanings: ["cheapest"], realm: "Testmoor", category: { label: "Daggers" } });
     expect(readBestQuestion("¿Cuál es el precio más bajo de las dagas en Testmoor?", CLIENT_TAXONOMY)?.category?.label).toBe("Daggers");
     expect(readBestQuestion("how much are the cheapest daggers on Testmoor", CLIENT_TAXONOMY)?.category?.label).toBe("Daggers");
