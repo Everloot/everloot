@@ -4,16 +4,14 @@ This report answers #1997 from the #1996 baseline. It reads one committed eval a
 miss exactly one cause; it does not call a model, use the network, or read an environment file.
 Baseline: `docs/evals/question-eval-2026-12-17-answerability.json` (sha256 `cfb02d199328a37f4cc9ba034041128818f1206553c64ad94dc52524035567e5`).
 
-**Headline.** On the December 17 data (run C), the files-only bank answers 2,143 of 2,792 questions
-(76.76%). The bilingual bank answers 4,482 of 7,460 (60.08%). That 16.7-point gap is not a Spanish
-gap: of 3,692 paired questions, **0** answer in one language and miss in the other. The bilingual
-bank's wiki sample is mostly outside the game: 53 of 60 `wiki_instance` ids and 57 of 60 `wiki_zone`
-ids do not match the committed files, and those subjects account for 311 of 315 misses in those
-shapes. Only 34 of 360 instance/zone questions are in scope, and 30 of those 34 answer. The real
-files-only gaps are drops (316), criteria (149, policy), boss locations (76), zone levels (46),
-topics (34), categories (17), aliases (9) and instance levels (2). Flight, profession and mount
-questions no longer miss after #2018; before it, on the December 15 data, the same banks answered
-2,053 and 4,302.
+**Headline.** The files-only bank answers 2,143 of 2,792 questions (76.76%). The bilingual bank
+answers 4,482 of 7,460 (60.08%). That 16.7-point gap is not a Spanish gap: of 3,692 paired
+questions, **0** answer in one language and miss in the other. The bilingual bank's wiki sample is
+mostly outside the game: 53 of 60 `wiki_instance` ids and 57 of 60 `wiki_zone` ids do not match the
+committed files, and those subjects account for 311 of 315 misses in those shapes. Only 34 of 360
+instance/zone questions are in scope, and 30 of those 34 answer. The real files-only gaps are drops
+(316), criteria (149, policy), boss locations (76), zone levels (46), topics (34), categories (17),
+aliases (9) and instance levels (2).
 
 ## What changed from the frozen bank
 
@@ -278,20 +276,3 @@ node kb/scripts/question-gaps.mjs \
   --out docs/evals/question-gaps-2026-12-17.md \
   --date 2026-12-17
 ```
-
-The script still prints three passages as fixed text from the December 15 run: the headline
-paragraph, the bilingual rate named after the scope table, and the baseline path in this command.
-`question-gaps-2026-12-17.patch` holds exactly those corrections, so these steps rebuild this file
-byte for byte (every table is the script's output):
-
-```sh
-node kb/scripts/question-gaps.mjs \
-  --baseline docs/evals/question-eval-2026-12-17-answerability.json \
-  --out docs/evals/question-gaps-2026-12-17.md \
-  --date 2026-12-17
-git apply docs/evals/question-gaps-2026-12-17.patch
-git diff --exit-code docs/evals/question-gaps-2026-12-17.md
-```
-
-Two runs of the script give the same output, and the last command exits 0 when the rebuilt file
-matches this one.
