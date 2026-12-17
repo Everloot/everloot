@@ -349,6 +349,36 @@ test("a known NPC name gives its agreed position; a name that only part of a wor
   expect(result.evidence.some((e) => e.claim.includes("Peacebloom"))).toBe(false);
 });
 
+test("asked what an NPC drops, the answer lists drops from loot windows three installs opened, with the install count", async () => {
+  const records: unknown[] = [];
+  for (const [i, install] of ["install-a", "install-b", "install-c"].entries()) {
+    records.push({ ...base, installId: install, eventId: `name-${i}`, kind: "item_seen", itemId: 1234, name: "Peacebloom", quality: "common" });
+    records.push({ ...base, installId: install, eventId: `seen-${i}`, kind: "npc_sighting", npcId: 456, name: "Forest Spider", mapId: 141, x: 40 + i, y: 61, level: 5, reaction: "hostile", positionKind: "npc" });
+    records.push({ ...base, installId: install, eventId: `lurker-${i}`, kind: "npc_sighting", npcId: 789, name: "Webwood Lurker", mapId: 141, x: 50, y: 50 + i, level: 7, reaction: "hostile", positionKind: "npc" });
+    for (let k = 0; k < 4; k++) {
+      records.push({ ...base, installId: install, eventId: `loot-${i}-${k}`, kind: "loot", sourceNpcId: 456, sourceEvidence: "loot-api", items: k === 0 ? [{ itemId: 1234, count: 1 }] : [] });
+    }
+    // Only two installs opened a Webwood Lurker's loot window, so its rate has not reached agreement.
+    if (i < 2) records.push({ ...base, installId: install, eventId: `lurker-loot-${i}`, kind: "loot", sourceNpcId: 789, sourceEvidence: "loot-api", items: [{ itemId: 1234, count: 1 }] });
+  }
+  const parsed = parseRecords(records);
+  expect(parsed.receipt.rejected).toEqual([]);
+  const twoNpcs = answerSourcesFactsFromRecords(parsed.records);
+  for (const question of ["what does Forest Spider drop", "What loot does the Forest Spider have?"]) {
+    const result = await answerSources(await seed(), { question, limit: 8 }, twoNpcs, "2026-10-18T10:00:00Z");
+    const drops = result.evidence.filter((e) => e.kind === "observed" && e.claim.includes("dropped from"));
+    expect(drops.map((e) => e.claim)).toEqual(["Peacebloom dropped from Forest Spider in 3 of 12 loot windows players opened (25%), reported by 3 installs."]);
+    expect(drops[0]).toMatchObject({ support: 3, source: { url: "https://everloot.app/database/npcs/456" } });
+    expect(evidenceAnswers(question, drops[0]!)).toBe(true);
+    expect(JSON.stringify(result)).not.toMatch(/install-[abc]/);
+  }
+  const lurker = await answerSources(await seed(), { question: "what does Webwood Lurker drop", limit: 8 }, twoNpcs, null);
+  expect(lurker.evidence.some((e) => e.claim.includes("dropped from Webwood Lurker"))).toBe(false);
+  // Not asked about drops: no drop claims.
+  const where = await answerSources(await seed(), { question: "Where is the Forest Spider?", limit: 8 }, twoNpcs, null);
+  expect(where.evidence.some((e) => e.claim.includes("dropped from"))).toBe(false);
+});
+
 test("a position names its zone when the game files have it, and keeps the map id when they do not", async () => {
   const files = { build: "1.60.1.70707", extractedAt: null, facts: [], zones: { 141: "Teldrassil" } };
   const named = await answerSources(await seed(), { question: "Where is the Forest Spider?", limit: 3 }, facts(), null, files);

@@ -1,6 +1,6 @@
 import { LICENCE, SITE } from "@everloot/protocol";
 import { itemFactsFromRecords } from "./drop-rollup.js";
-import { itemPage, ITEM_AGREEMENT, type ItemFacts } from "./item-page.js";
+import { agreedItemNames, itemPage, ITEM_AGREEMENT, type ItemFacts } from "./item-page.js";
 import { loreUrls, moreLine } from "./page-urls.js";
 import type { ReleaseSource } from "./release-db.js";
 import { allTerms, contentTerms, respell, search, searchSomeWords, SOME_WORDS, type Respelling, type SearchHit } from "./search.js";
@@ -143,10 +143,27 @@ function observedEvidence(
     }
   }
   const npcNames = agreedNpcNames(facts.world);
+  let itemNamesById: Map<number, string> | undefined;
   for (const [npcId, name] of npcNames) {
     if (!mentions(question, name)) continue;
     const page = npcPage(npcId, facts.world);
     const url = `${SITE}/database/npcs/${npcId}`;
+    // What this NPC drops, asked from the NPC's side: only rates from loot windows that three installs opened (the
+    // rollup's public rows), for items whose name three installs agree on. Counts only; an item the question already
+    // names has its own claim above.
+    if (requestedPredicate(question, [name]) === "drop source") {
+      itemNamesById ??= agreedItemNames(facts.items);
+      const rows = facts.items.rates
+        .filter((row) => row.sourceNpcId === npcId && row.reporters >= ITEM_AGREEMENT && itemNamesById!.has(row.itemId))
+        .filter((row) => !mentions(question, itemNamesById!.get(row.itemId)!))
+        .sort((a, b) => b.kills - a.kills || b.rate - a.rate || a.itemId - b.itemId);
+      for (const row of rows.slice(0, 5)) {
+        out.push({
+          claim: `${itemNamesById.get(row.itemId)} dropped from ${name} in ${row.drops} of ${row.kills} loot windows players opened (${pct(row.rate)}), reported by ${row.reporters} installs.`,
+          kind: "observed", source: { title: `${name} on Everloot`, url }, licence: LICENCE, asOf: dataAsOf, support: row.reporters,
+        });
+      }
+    }
     for (const pin of page.pins.slice(0, 3)) {
       out.push({
         claim: zones[pin.mapId] ? `${name} was seen in ${zones[pin.mapId]} at ${pin.x}, ${pin.y}.` : `${name} was seen on map ${pin.mapId} at ${pin.x}, ${pin.y}.`,
