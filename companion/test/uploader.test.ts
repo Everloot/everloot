@@ -630,4 +630,14 @@ describe("settled facts", () => {
       expect(await uploadFile(file, { endpoint: "https://everloot.app", fetch: intake().send, state, settled: given })).toMatchObject({ sent: 1, skipped: 0 });
     }
   });
+
+  test("a settled-source loot row stamped with another build reaches intake with its stamp; one stamped with the list's build is skipped", async () => {
+    const stamped = (n: number, build: string) => ({ kind: "loot", lua: `${loot(n).lua}, ["clientBuild"] = "${build}", ["region"] = "EU"` });
+    const { file, state } = workspace(withBuild(luaFile([stamped(1, "1.60.0.70000"), stamped(2, BUILD)])));
+    const fake = intake();
+    const r = await uploadFile(file, { endpoint: "https://everloot.app", fetch: fake.send, state, settled: list });
+    expect(r).toMatchObject({ sent: 1, skipped: 1 });
+    const sent = fake.bodies.flatMap((b) => b.records) as Record<string, unknown>[];
+    expect(sent.map((x) => [x.eventId, x.clientBuild, x.region])).toEqual([["epoch:1", "1.60.0.70000", "EU"]]);
+  });
 });

@@ -163,13 +163,19 @@ export function settledKeys(list: SettledList): Set<string> {
 /**
  * The uploaders' filter for one file: true for a row whose fact is settled for the file's build. Undefined (skip
  * nothing) without a list, for a file without a build, or for a list of another build: nothing is skipped until the
- * server has looked at the build being played.
+ * server has looked at the build being played. A row stamped with its own build (loot rows carry `clientBuild`) is
+ * weighed by that build, not the file's: a row from another build is never skipped, since the list says nothing
+ * about it.
  */
 export function settledSkip(list: SettledList | null | undefined, clientBuild: unknown): ((record: Readonly<Record<string, unknown>>) => boolean) | undefined {
   if (!list || typeof clientBuild !== "string" || list.build !== clientBuild) return undefined;
   const keys = settledKeys(list);
   if (!keys.size) return undefined;
-  return (record) => { const key = factKey(record); return key !== null && keys.has(key); };
+  return (record) => {
+    if (typeof record.clientBuild === "string" && record.clientBuild !== list.build) return false;
+    const key = factKey(record);
+    return key !== null && keys.has(key);
+  };
 }
 
 export function parseSettledList(raw: unknown): SettledList | null {

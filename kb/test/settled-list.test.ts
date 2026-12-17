@@ -124,6 +124,16 @@ test("the uploaders skip a row only for the list's own build, by NPC and map tog
   expect(settledSkip(emptySettledList(BUILD), BUILD)).toBeUndefined();
 });
 
+test("a row stamped with another build is never skipped, even when the file's build matches the list", () => {
+  const list = { ...emptySettledList(BUILD), dataAsOf: day(30), loot: { npc: encodeIds([42]), obj: [] } };
+  const skip = settledSkip(list, BUILD)!;
+  const row = { kind: "loot", sourceNpcId: 42 };
+  expect(skip(row)).toBe(true);
+  expect(skip({ ...row, clientBuild: BUILD, region: "EU" })).toBe(true);
+  expect(skip({ ...row, clientBuild: "1.60.0.70000", region: "EU" })).toBe(false);
+  expect(skip({ ...row, clientBuild: "1.61.0.71000", region: "US" })).toBe(false);
+});
+
 test("a row that matches every settled value is a repeat; one that differs in any field is not", () => {
   const { values } = computeSettled(input([...npcs(5, 1), ...quests(5, 10), ...vendors(5, 50, [{ itemId: 159, priceCopper: 25 }])]));
   const sighting = npcs(1, 1, { from: 20 })[0]!;

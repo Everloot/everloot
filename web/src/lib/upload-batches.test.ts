@@ -2,6 +2,7 @@ import { parseEverlootLua } from "./sv-parse";
 import { readFileSync } from "node:fs";
 import { parseRecords, recordSchemas } from "@everloot/protocol";
 import { expect, test, vi } from "vitest";
+import { emptySettledList, encodeIds, settledSkip } from "@kb/settled-list";
 import { censusCharacters, censusSummary, LOCAL_ONLY_KINDS, prepareUpload, sendBatches } from "./upload-batches";
 const row = (i: number) => ({ kind: "loot", installId: "install-batches", eventId: `epoch:${i}`, capturedAt: "2026-10-07T00:00:00Z", sourceNpcId: 1, items: [] });
 
@@ -228,6 +229,17 @@ test("skip leaves settled rows out of the batches and returns their event ids; n
   expect(session.counts).toEqual({ npc_sighting: 1, loot: 1 });
   expect(session.held.legacy).toBe(1);
   expect(prepareUpload({ addonVersion: "0.2.6", records }, {}, []).skipped).toEqual([]);
+});
+
+test("with the real settled filter, a settled-source loot row stamped with another build is sent with its stamp", () => {
+  const BUILD = "1.60.1.70450";
+  const list = { ...emptySettledList(BUILD), dataAsOf: "2026-10-20T00:00:00.000Z", loot: { npc: encodeIds([42]), obj: [] } };
+  const stamped = (i: number, clientBuild: string) => ({ ...row(i), sourceNpcId: 42, clientBuild, region: "EU" });
+  // As the upload page does it: the filter for the file's build, then the batches.
+  const session = prepareUpload({ addonVersion: "0.3.50", clientBuild: BUILD, records: [stamped(1, "1.60.0.70000"), stamped(2, BUILD)] }, {}, [], undefined, settledSkip(list, BUILD));
+  expect(session.skipped).toEqual(["epoch:2"]);
+  const sent = session.batches.flatMap((b) => JSON.parse(b).records) as Record<string, unknown>[];
+  expect(sent.map((r) => [r.eventId, r.clientBuild, r.region])).toEqual([["epoch:1", "1.60.0.70000", "EU"]]);
 });
 
 // The rows and main's answer for them (packages/protocol/test/fixtures): `run-records-off.main.json` is what main's own
