@@ -1,0 +1,3482 @@
+{
+  "schema": "everloot.game-changes/2",
+  "label": "found in game files, unconfirmed",
+  "id": "wowf-71427",
+  "product": "wowf",
+  "live": true,
+  "spoiler": false,
+  "detectedAt": "2026-12-14T23:15:22.288Z",
+  "build": {
+    "version": "1.60.1.71427",
+    "buildId": 71427,
+    "buildConfig": "8ef148828ac83e009f604e5db1c4eddb"
+  },
+  "previous": {
+    "version": "1.60.1.71346",
+    "buildId": 71346,
+    "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4"
+  },
+  "initial": false,
+  "encryptedBlocks": {
+    "total": 381,
+    "tables": [
+      {
+        "table": "Achievement",
+        "blocks": 1
+      },
+      {
+        "table": "AnimKit",
+        "blocks": 1
+      },
+      {
+        "table": "AnimKitSegment",
+        "blocks": 1
+      },
+      {
+        "table": "AreaTable",
+        "blocks": 3
+      },
+      {
+        "table": "BattlePetSpecies",
+        "blocks": 5
+      },
+      {
+        "table": "CharacterLoadout",
+        "blocks": 1
+      },
+      {
+        "table": "Creature",
+        "blocks": 6
+      },
+      {
+        "table": "CreatureDifficulty",
+        "blocks": 6
+      },
+      {
+        "table": "CreatureDisplayInfo",
+        "blocks": 10
+      },
+      {
+        "table": "CreatureDisplayInfoExtra",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureDisplayInfoGeosetData",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureDisplayInfoOption",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureMovementInfo",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureSoundData",
+        "blocks": 8
+      },
+      {
+        "table": "CreatureXDisplayInfo",
+        "blocks": 6
+      },
+      {
+        "table": "Criteria",
+        "blocks": 1
+      },
+      {
+        "table": "Curve",
+        "blocks": 1
+      },
+      {
+        "table": "CurvePoint",
+        "blocks": 1
+      },
+      {
+        "table": "DungeonEncounter",
+        "blocks": 3
+      },
+      {
+        "table": "Emotes",
+        "blocks": 1
+      },
+      {
+        "table": "GameObjectDisplayInfo",
+        "blocks": 2
+      },
+      {
+        "table": "GossipNPCOption",
+        "blocks": 1
+      },
+      {
+        "table": "Item",
+        "blocks": 16
+      },
+      {
+        "table": "ItemAppearance",
+        "blocks": 7
+      },
+      {
+        "table": "ItemDisplayInfo",
+        "blocks": 7
+      },
+      {
+        "table": "ItemDisplayInfoMaterialRes",
+        "blocks": 3
+      },
+      {
+        "table": "ItemEffect",
+        "blocks": 12
+      },
+      {
+        "table": "ItemModifiedAppearance",
+        "blocks": 7
+      },
+      {
+        "table": "ItemNameDescription",
+        "blocks": 1
+      },
+      {
+        "table": "ItemSearchName",
+        "blocks": 7
+      },
+      {
+        "table": "ItemSparse",
+        "blocks": 31
+      },
+      {
+        "table": "ItemXItemEffect",
+        "blocks": 12
+      },
+      {
+        "table": "LFGDungeons",
+        "blocks": 1
+      },
+      {
+        "table": "LoadingScreens",
+        "blocks": 2
+      },
+      {
+        "table": "Lock",
+        "blocks": 1
+      },
+      {
+        "table": "Map",
+        "blocks": 2
+      },
+      {
+        "table": "MapDifficulty",
+        "blocks": 1
+      },
+      {
+        "table": "Mount",
+        "blocks": 3
+      },
+      {
+        "table": "MountXDisplay",
+        "blocks": 3
+      },
+      {
+        "table": "ObjectEffect",
+        "blocks": 2
+      },
+      {
+        "table": "ObjectEffectPackageElem",
+        "blocks": 2
+      },
+      {
+        "table": "QuestV2",
+        "blocks": 5
+      },
+      {
+        "table": "SkillLineAbility",
+        "blocks": 8
+      },
+      {
+        "table": "SoundEnvelope",
+        "blocks": 4
+      },
+      {
+        "table": "SoundKit",
+        "blocks": 8
+      },
+      {
+        "table": "SoundKitAdvanced",
+        "blocks": 8
+      },
+      {
+        "table": "SoundKitChild",
+        "blocks": 2
+      },
+      {
+        "table": "SoundKitEntry",
+        "blocks": 8
+      },
+      {
+        "table": "Spell",
+        "blocks": 29
+      },
+      {
+        "table": "SpellAuraOptions",
+        "blocks": 6
+      },
+      {
+        "table": "SpellCastingRequirements",
+        "blocks": 5
+      },
+      {
+        "table": "SpellCategories",
+        "blocks": 12
+      },
+      {
+        "table": "SpellClassOptions",
+        "blocks": 2
+      },
+      {
+        "table": "SpellCooldowns",
+        "blocks": 9
+      },
+      {
+        "table": "SpellEffect",
+        "blocks": 14
+      },
+      {
+        "table": "SpellEquippedItems",
+        "blocks": 3
+      },
+      {
+        "table": "SpellFocusObject",
+        "blocks": 1
+      },
+      {
+        "table": "SpellInterrupts",
+        "blocks": 12
+      },
+      {
+        "table": "SpellItemEnchantment",
+        "blocks": 1
+      },
+      {
+        "table": "SpellLabel",
+        "blocks": 4
+      },
+      {
+        "table": "SpellLevels",
+        "blocks": 7
+      },
+      {
+        "table": "SpellMisc",
+        "blocks": 14
+      },
+      {
+        "table": "SpellName",
+        "blocks": 14
+      },
+      {
+        "table": "SpellPower",
+        "blocks": 2
+      },
+      {
+        "table": "SpellProceduralEffect",
+        "blocks": 1
+      },
+      {
+        "table": "SpellReagents",
+        "blocks": 4
+      },
+      {
+        "table": "SpellShapeshift",
+        "blocks": 1
+      },
+      {
+        "table": "SpellTargetRestrictions",
+        "blocks": 4
+      },
+      {
+        "table": "SpellTotems",
+        "blocks": 1
+      },
+      {
+        "table": "SummonProperties",
+        "blocks": 3
+      },
+      {
+        "table": "TotemCategory",
+        "blocks": 1
+      },
+      {
+        "table": "Toy",
+        "blocks": 1
+      },
+      {
+        "table": "TransmogSet",
+        "blocks": 2
+      },
+      {
+        "table": "TransmogSetItem",
+        "blocks": 2
+      },
+      {
+        "table": "ZoneLight",
+        "blocks": 1
+      }
+    ]
+  },
+  "source": {
+    "definitions": "3408a807c8e0",
+    "library": "@rhyster/wow-casc-dbc@2.16.21",
+    "extractedAt": "2026-12-14T23:14:56.814Z"
+  },
+  "catalog": {
+    "classes": 9,
+    "nodes": 467
+  },
+  "talents": {
+    "classesAdded": [],
+    "classesRemoved": [],
+    "added": [],
+    "removed": [],
+    "moved": [],
+    "ranks": [],
+    "gates": [],
+    "prereqs": [],
+    "replaced": [],
+    "spellValues": [],
+    "pointLevels": []
+  },
+  "raidBuffs": {
+    "comparedTo": "1.60.1.71346",
+    "scopeChanges": [],
+    "spellChanges": []
+  },
+  "mapChanges": [],
+  "readSet": {
+    "tables": {
+      "before": 381,
+      "after": 381
+    },
+    "rows": {
+      "before": 1335377,
+      "after": 1335563
+    },
+    "addedTables": [],
+    "removedTables": [],
+    "changedTables": [
+      {
+        "table": "Achievement",
+        "rowsBefore": 438,
+        "rowsAfter": 438,
+        "changed": true
+      },
+      {
+        "table": "AnimKit",
+        "rowsBefore": 813,
+        "rowsAfter": 820,
+        "changed": true
+      },
+      {
+        "table": "AnimKitSegment",
+        "rowsBefore": 1086,
+        "rowsAfter": 1094,
+        "changed": true
+      },
+      {
+        "table": "AreaGroupMember",
+        "rowsBefore": 666,
+        "rowsAfter": 668,
+        "changed": true
+      },
+      {
+        "table": "ContentTuning",
+        "rowsBefore": 104,
+        "rowsAfter": 104,
+        "changed": true
+      },
+      {
+        "table": "CreatureDisplayInfo",
+        "rowsBefore": 14211,
+        "rowsAfter": 14212,
+        "changed": true
+      },
+      {
+        "table": "Criteria",
+        "rowsBefore": 3341,
+        "rowsAfter": 3347,
+        "changed": true
+      },
+      {
+        "table": "CriteriaTree",
+        "rowsBefore": 6797,
+        "rowsAfter": 6799,
+        "changed": true
+      },
+      {
+        "table": "GameObjectDisplayInfo",
+        "rowsBefore": 3269,
+        "rowsAfter": 3271,
+        "changed": true
+      },
+      {
+        "table": "ItemSearchName",
+        "rowsBefore": 6709,
+        "rowsAfter": 6709,
+        "changed": true
+      },
+      {
+        "table": "ItemSetSpell",
+        "rowsBefore": 1505,
+        "rowsAfter": 1516,
+        "changed": true
+      },
+      {
+        "table": "ItemSparse",
+        "rowsBefore": 19377,
+        "rowsAfter": 19377,
+        "changed": true
+      },
+      {
+        "table": "MapDifficulty",
+        "rowsBefore": 142,
+        "rowsAfter": 142,
+        "changed": true
+      },
+      {
+        "table": "ModifierTree",
+        "rowsBefore": 2895,
+        "rowsAfter": 2900,
+        "changed": true
+      },
+      {
+        "table": "QuestV2",
+        "rowsBefore": 6615,
+        "rowsAfter": 6619,
+        "changed": true
+      },
+      {
+        "table": "SoundKit",
+        "rowsBefore": 23409,
+        "rowsAfter": 23412,
+        "changed": true
+      },
+      {
+        "table": "SoundKitAdvanced",
+        "rowsBefore": 16492,
+        "rowsAfter": 16495,
+        "changed": true
+      },
+      {
+        "table": "SoundKitChild",
+        "rowsBefore": 2965,
+        "rowsAfter": 2967,
+        "changed": true
+      },
+      {
+        "table": "SoundKitEntry",
+        "rowsBefore": 91287,
+        "rowsAfter": 91308,
+        "changed": true
+      },
+      {
+        "table": "Spell",
+        "rowsBefore": 32177,
+        "rowsAfter": 32197,
+        "changed": true
+      },
+      {
+        "table": "SpellAuraOptions",
+        "rowsBefore": 12725,
+        "rowsAfter": 12717,
+        "changed": true
+      },
+      {
+        "table": "SpellCategories",
+        "rowsBefore": 10720,
+        "rowsAfter": 10725,
+        "changed": true
+      },
+      {
+        "table": "SpellClassOptions",
+        "rowsBefore": 6112,
+        "rowsAfter": 6114,
+        "changed": true
+      },
+      {
+        "table": "SpellCooldowns",
+        "rowsBefore": 4512,
+        "rowsAfter": 4515,
+        "changed": true
+      },
+      {
+        "table": "SpellDuration",
+        "rowsBefore": 136,
+        "rowsAfter": 137,
+        "changed": true
+      },
+      {
+        "table": "SpellEffect",
+        "rowsBefore": 43120,
+        "rowsAfter": 43150,
+        "changed": true
+      },
+      {
+        "table": "SpellInterrupts",
+        "rowsBefore": 9921,
+        "rowsAfter": 9925,
+        "changed": true
+      },
+      {
+        "table": "SpellLabel",
+        "rowsBefore": 4686,
+        "rowsAfter": 4689,
+        "changed": true
+      },
+      {
+        "table": "SpellLevels",
+        "rowsBefore": 13018,
+        "rowsAfter": 13023,
+        "changed": true
+      },
+      {
+        "table": "SpellMisc",
+        "rowsBefore": 32156,
+        "rowsAfter": 32176,
+        "changed": true
+      },
+      {
+        "table": "SpellName",
+        "rowsBefore": 32177,
+        "rowsAfter": 32197,
+        "changed": true
+      },
+      {
+        "table": "SpellProceduralEffect",
+        "rowsBefore": 998,
+        "rowsAfter": 1000,
+        "changed": true
+      },
+      {
+        "table": "SpellReagents",
+        "rowsBefore": 3299,
+        "rowsAfter": 3299,
+        "changed": true
+      },
+      {
+        "table": "SpellTargetRestrictions",
+        "rowsBefore": 4521,
+        "rowsAfter": 4523,
+        "changed": true
+      }
+    ],
+    "layoutChanged": true
+  },
+  "items": {
+    "spoiler": false,
+    "comparedTo": 71346,
+    "added": [],
+    "removed": [],
+    "changed": [
+      {
+        "id": 10443,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 15741,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 18652,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 264056,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264057,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264058,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264059,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264060,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264061,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264062,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264063,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264064,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264065,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264066,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264067,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264068,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264069,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264070,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264071,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264072,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264073,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264074,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264075,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264076,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264077,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264078,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264079,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264080,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264081,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264082,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264083,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264084,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264085,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264086,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264087,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264088,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264089,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264090,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264091,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264092,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264093,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264094,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264095,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264096,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264097,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264098,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264099,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264100,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264101,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264102,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264103,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264104,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264105,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264106,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264107,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264108,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264109,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264110,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264111,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264112,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264113,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264114,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264115,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264116,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264117,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264118,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264119,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264120,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264121,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264122,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264123,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264124,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264125,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264126,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264127,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264128,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264129,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264130,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264131,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264132,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264133,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264134,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264135,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264136,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264137,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264138,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264139,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264140,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264141,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264142,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264143,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264144,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264145,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264146,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264147,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264148,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264149,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264150,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264151,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264152,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264153,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264154,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264155,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264156,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264157,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264158,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264159,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 264160,
+        "fields": [
+          "requiredLevel"
+        ]
+      },
+      {
+        "id": 268484,
+        "fields": [
+          "sellPrice"
+        ]
+      },
+      {
+        "id": 274041,
+        "fields": [
+          "binding"
+        ]
+      },
+      {
+        "id": 279271,
+        "fields": [
+          "sellPrice"
+        ]
+      }
+    ]
+  },
+  "spells": {
+    "spoiler": false,
+    "comparedTo": 71346,
+    "added": [
+      1334566,
+      1334570,
+      1334675,
+      1334692,
+      1334709,
+      1334724,
+      1334727,
+      1335345,
+      1335346,
+      1335347,
+      1335354,
+      1335469,
+      1335496,
+      1335551,
+      1335552,
+      1335595,
+      1335626,
+      1335799,
+      1335843,
+      1335846
+    ],
+    "removed": [],
+    "changed": [
+      {
+        "id": 75,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 136,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 755,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1454,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 1455,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 1456,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 3111,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 3661,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 3662,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 3698,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 3699,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 3700,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 5720,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 5723,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 5785,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 6262,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 6263,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 8070,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11657,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11687,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 11688,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 11689,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 11693,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11694,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11695,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 11732,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 13234,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 13542,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 13543,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 13544,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 13744,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 13810,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 13812,
+        "fields": [
+          "duration",
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 13813,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 13820,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 13930,
+        "fields": [
+          "duration",
+          "effects"
+        ]
+      },
+      {
+        "id": 14314,
+        "fields": [
+          "duration",
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 14315,
+        "fields": [
+          "duration",
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 14316,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 14317,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 15229,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 15388,
+        "fields": [
+          "duration",
+          "effects"
+        ]
+      },
+      {
+        "id": 15700,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 15701,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 17288,
+        "fields": [
+          "level",
+          "misc"
+        ]
+      },
+      {
+        "id": 18405,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 18805,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 18957,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 19199,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 19437,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 21955,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 23064,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23468,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23469,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23470,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23471,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23472,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23473,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23474,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23475,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23476,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23477,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23506,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 23991,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 24905,
+        "fields": [
+          "level"
+        ]
+      },
+      {
+        "id": 25695,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 25746,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 25747,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 25750,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 26260,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 29432,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 415429,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 416189,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1213622,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1213626,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1247526,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1248607,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1248640,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1248805,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249006,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249015,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249019,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249057,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249058,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249059,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249060,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249061,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249064,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249069,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249128,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249152,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1249154,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252298,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252303,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252308,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252310,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252311,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252312,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252313,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252314,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252317,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252318,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252319,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252320,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252321,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252322,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252323,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252324,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252325,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252326,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252327,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252328,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252329,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252330,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252331,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252332,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252333,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252334,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252344,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252345,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252346,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252362,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252363,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1252368,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1254984,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1254985,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1254988,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1254989,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1254996,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1254997,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255002,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255003,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255006,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255007,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255032,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255033,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255037,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255038,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255044,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255045,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255051,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255052,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255056,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255057,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255066,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255068,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255069,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255083,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255084,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255089,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255098,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255099,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255105,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255106,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255111,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255117,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255118,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255126,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1255127,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257369,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257376,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257377,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257378,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257379,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257380,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257381,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257382,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257383,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257384,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257385,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257386,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257387,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257388,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257389,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257390,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257391,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257392,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257393,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257394,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257395,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257396,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257397,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257398,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257399,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257400,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257401,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257402,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257403,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257404,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257405,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257406,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257407,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257408,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257409,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257410,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257411,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257413,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257414,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257415,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257416,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257417,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257418,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257419,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257420,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257421,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257422,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257423,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257424,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257426,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257427,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257428,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257429,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257430,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257431,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257436,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257437,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257438,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257439,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257440,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257441,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257443,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257444,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257445,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257446,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257447,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257448,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257449,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257450,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257451,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257452,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257453,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257454,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257455,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257456,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257457,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257458,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257459,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257460,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257461,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257465,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257466,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257467,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257468,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257469,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257470,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257471,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257473,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257474,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257475,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257476,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257477,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257478,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257479,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257480,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257481,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257482,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257483,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257484,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1257495,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1260189,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1260198,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1260201,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1261985,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1263086,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1263733,
+        "fields": [
+          "description",
+          "icon",
+          "misc"
+        ]
+      },
+      {
+        "id": 1266935,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1266938,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1266940,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1269045,
+        "fields": [
+          "castTime",
+          "misc"
+        ]
+      },
+      {
+        "id": 1269047,
+        "fields": [
+          "castTime",
+          "misc"
+        ]
+      },
+      {
+        "id": 1269185,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1269404,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1269546,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1269554,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1270187,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1270260,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1270262,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1270650,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1271000,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1271047,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1271091,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1271100,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1271351,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1271352,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1271412,
+        "fields": [
+          "duration"
+        ]
+      },
+      {
+        "id": 1271848,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1272441,
+        "fields": [
+          "castTime"
+        ]
+      },
+      {
+        "id": 1272606,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1272771,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1272962,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1272973,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1272982,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 1280468,
+        "fields": [
+          "duration",
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1280471,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1280564,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1280634,
+        "fields": [
+          "description",
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1281781,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1284381,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1286114,
+        "fields": [
+          "duration",
+          "effects"
+        ]
+      },
+      {
+        "id": 1287976,
+        "fields": [
+          "name",
+          "description",
+          "effects",
+          "icon",
+          "misc"
+        ]
+      },
+      {
+        "id": 1288388,
+        "fields": [
+          "duration",
+          "effects"
+        ]
+      },
+      {
+        "id": 1288391,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1288471,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1288961,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1288972,
+        "fields": [
+          "duration",
+          "level",
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1289053,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1289130,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1289133,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1289140,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1289141,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1289144,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1289238,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1289375,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1289434,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1289435,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1289447,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1289448,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1290040,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1293991,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1294122,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1294189,
+        "fields": [
+          "description",
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1294213,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1294269,
+        "fields": [
+          "description",
+          "duration",
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1294270,
+        "fields": [
+          "description",
+          "misc"
+        ]
+      },
+      {
+        "id": 1294273,
+        "fields": [
+          "duration",
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1294725,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1294848,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1295688,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1296072,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1296959,
+        "fields": [
+          "icon",
+          "misc"
+        ]
+      },
+      {
+        "id": 1297001,
+        "fields": [
+          "icon",
+          "misc"
+        ]
+      },
+      {
+        "id": 1297431,
+        "fields": [
+          "description",
+          "icon",
+          "misc"
+        ]
+      },
+      {
+        "id": 1300821,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1301242,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1301252,
+        "fields": [
+          "name",
+          "description",
+          "effects"
+        ]
+      },
+      {
+        "id": 1301706,
+        "fields": [
+          "name",
+          "description",
+          "effects"
+        ]
+      },
+      {
+        "id": 1306679,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1306811,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1308183,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1309283,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1314412,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1315237,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1316595,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1316596,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1316597,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1316598,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1317270,
+        "fields": [
+          "reagents"
+        ]
+      },
+      {
+        "id": 1317424,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1319260,
+        "fields": [
+          "effects",
+          "misc"
+        ]
+      },
+      {
+        "id": 1320922,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1324684,
+        "fields": [
+          "misc"
+        ]
+      },
+      {
+        "id": 1330887,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1331079,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1334651,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1334683,
+        "fields": [
+          "description"
+        ]
+      },
+      {
+        "id": 1334689,
+        "fields": [
+          "effects"
+        ]
+      },
+      {
+        "id": 1335243,
+        "fields": [
+          "duration"
+        ]
+      }
+    ]
+  },
+  "warnings": [
+    "table definitions differ (WoWDBDefs dcc52f39eb07 vs 3408a807c8e0): a change may come from the layouts, not the game"
+  ]
+}

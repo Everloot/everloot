@@ -3,11 +3,11 @@
  "label": "found in game files, unconfirmed",
  "build": {
   "product": "wowf",
-  "buildId": 71346,
-  "version": "1.60.1.71346",
-  "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
-  "definitions": "dcc52f39eb07",
-  "extractedAt": "2026-12-11T06:50:26.064Z"
+  "buildId": 71427,
+  "version": "1.60.1.71427",
+  "buildConfig": "8ef148828ac83e009f604e5db1c4eddb",
+  "definitions": "3408a807c8e0",
+  "extractedAt": "2026-12-14T23:14:56.814Z"
  },
  "classId": 11,
  "className": "Druid",

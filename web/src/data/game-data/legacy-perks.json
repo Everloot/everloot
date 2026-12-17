@@ -4,11 +4,11 @@
   "credit": "Game data © Blizzard Entertainment, Inc., read from the public client; not under Everloot's licence. Column names from WoWDBDefs (https://github.com/wowdev/WoWDBDefs), CC BY-SA 4.0.",
   "build": {
     "product": "wowf",
-    "buildId": 71346,
-    "version": "1.60.1.71346",
-    "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
-    "definitions": "dcc52f39eb07",
-    "extractedAt": "2026-12-11T06:54:23.974Z"
+    "buildId": 71427,
+    "version": "1.60.1.71427",
+    "buildConfig": "8ef148828ac83e009f604e5db1c4eddb",
+    "definitions": "3408a807c8e0",
+    "extractedAt": "2026-12-15T14:12:06.958Z"
   },
   "traitSystemId": 45,
   "currencies": [
@@ -885,8 +885,8 @@
   "tables": [
     {
       "table": "SpellName",
-      "rows": 32177,
-      "hash": "61be943ef946",
+      "rows": 32197,
+      "hash": "5bec0c06a7a7",
       "encryptedBlocks": 14
     },
     {
