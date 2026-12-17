@@ -6,7 +6,7 @@ item's dated bag and bank counts. Access can be revoked in Settings → Integrat
 
 ## Enable in a test deployment
 
-Apply [the assistant OAuth migration](../supabase/migrations/20261216090000_assistant_oauth.sql). With the
+Apply [the assistant OAuth migration](../supabase/migrations/20261217090000_assistant_oauth.sql). With the
 existing character links, private sync and character inventory features enabled, set
 `EVERLOOT_ASSISTANT_OAUTH=1`. Set `NEXT_PUBLIC_SITE_URL` to the canonical HTTPS origin for the deployment.
 The same origin serves authorization and MCP metadata, consent, token exchange and the MCP endpoint.
