@@ -97,6 +97,19 @@ test("anonymousAs: a keyless caller spends the MCP's quota and page, a key is st
   expect(quota.mcp).toHaveBeenCalledTimes(2);
 });
 
+test("limitWhenOpen: a keyless caller spends the quota with the guard off too, checked before the open return", async () => {
+  const quota = quotaMock();
+  expect(await admit(req(), "drops", { env: OFF, quota, anonymousAs: "mcp", limitWhenOpen: true })).toEqual({ tier: "open", pageMax: null });
+  expect(quota.mcp).toHaveBeenCalledTimes(1);
+  quota.mcp.mockResolvedValueOnce({ allowed: false, retryAfter: 30 });
+  const limited = await admit(req(), "drops", { env: OFF, quota, anonymousAs: "mcp", limitWhenOpen: true }) as Response;
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("retry-after")).toBe("30");
+  expect(await admit(req(), "drops", { env: ON, quota, anonymousAs: "mcp", limitWhenOpen: true })).toEqual({ tier: "anonymous", pageMax: null });
+  expect(quota.mcp).toHaveBeenCalledTimes(3);
+  expect(quota.api).not.toHaveBeenCalled();
+});
+
 test("the guild directory counts keyless callers in its own bucket, with the guard on or off", async () => {
   const quota = quotaMock();
   for (const env of [ON, OFF]) {
