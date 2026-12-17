@@ -242,7 +242,7 @@ proof the subject is absent from Forever.
 Removing the out-of-scope instance/zone questions (326 English, 326 Spanish) leaves
 3426 English questions at 65.21% and 3382 Spanish at
 65.58%. That is the floor of the correction: the NPC, item and quest shapes are
-not scope-checked. The headline 57.67% is a bank property, not a player-facing answer rate.
+not scope-checked. The bilingual 60.08% in the headline is a bank property, not a player-facing answer rate.
 
 **Recommendation:** scope the wiki subjects to subjects present in the Forever files (or the
 Classic categories) before using the bank as a training target. Filtering is a bank-quality fix, not
@@ -279,6 +279,19 @@ node kb/scripts/question-gaps.mjs \
   --date 2026-12-17
 ```
 
-Two runs of this command give the same file. It matches this report except two blocks the script
-still prints as fixed text from the December 15 run: the headline paragraph and the baseline path in
-this command. Both were corrected here by hand; every table is the script's output.
+The script still prints three passages as fixed text from the December 15 run: the headline
+paragraph, the bilingual rate named after the scope table, and the baseline path in this command.
+`question-gaps-2026-12-17.patch` holds exactly those corrections, so these steps rebuild this file
+byte for byte (every table is the script's output):
+
+```sh
+node kb/scripts/question-gaps.mjs \
+  --baseline docs/evals/question-eval-2026-12-17-answerability.json \
+  --out docs/evals/question-gaps-2026-12-17.md \
+  --date 2026-12-17
+git apply docs/evals/question-gaps-2026-12-17.patch
+git diff --exit-code docs/evals/question-gaps-2026-12-17.md
+```
+
+Two runs of the script give the same output, and the last command exits 0 when the rebuilt file
+matches this one.

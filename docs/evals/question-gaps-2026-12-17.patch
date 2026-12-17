@@ -1,0 +1,63 @@
+diff --git a/docs/evals/question-gaps-2026-12-17.md b/docs/evals/question-gaps-2026-12-17.md
+--- a/docs/evals/question-gaps-2026-12-17.md
++++ b/docs/evals/question-gaps-2026-12-17.md
+@@ -4,14 +4,16 @@ This report answers #1997 from the #1996 baseline. It reads one committed eval a
+ miss exactly one cause; it does not call a model, use the network, or read an environment file.
+ Baseline: `docs/evals/question-eval-2026-12-17-answerability.json` (sha256 `cfb02d199328a37f4cc9ba034041128818f1206553c64ad94dc52524035567e5`).
+ 
+-**Headline.** The files-only bank answers 2,053 of 2,792 questions (73.53%). The bilingual bank
+-answers 4,302 of 7,460 (57.67%). That 15.9-point gap is not a Spanish gap: of 3,692 paired
+-questions, **0** answer in one language and miss in the other. The bilingual bank's wiki sample is
+-mostly outside the game: 53 of 60 `wiki_instance` ids and 57 of 60 `wiki_zone` ids do not match the
+-committed files, and those subjects account for 311 of 315 misses in those shapes. Only 34 of 360
+-instance/zone questions are in scope, and 30 of those 34 answer. The real files-only gaps are drops
+-(316), criteria (149, policy), boss locations (76), flight (59), zone levels (46), topics (34),
+-professions (24), categories (17), aliases (9), mounts (6) and instance levels (3).
++**Headline.** On the December 17 data (run C), the files-only bank answers 2,143 of 2,792 questions
++(76.76%). The bilingual bank answers 4,482 of 7,460 (60.08%). That 16.7-point gap is not a Spanish
++gap: of 3,692 paired questions, **0** answer in one language and miss in the other. The bilingual
++bank's wiki sample is mostly outside the game: 53 of 60 `wiki_instance` ids and 57 of 60 `wiki_zone`
++ids do not match the committed files, and those subjects account for 311 of 315 misses in those
++shapes. Only 34 of 360 instance/zone questions are in scope, and 30 of those 34 answer. The real
++files-only gaps are drops (316), criteria (149, policy), boss locations (76), zone levels (46),
++topics (34), categories (17), aliases (9) and instance levels (2). Flight, profession and mount
++questions no longer miss after #2018; before it, on the December 15 data, the same banks answered
++2,053 and 4,302.
+ 
+ ## What changed from the frozen bank
+ 
+@@ -240,7 +242,7 @@ proof the subject is absent from Forever.
+ Removing the out-of-scope instance/zone questions (326 English, 326 Spanish) leaves
+ 3426 English questions at 65.21% and 3382 Spanish at
+ 65.58%. That is the floor of the correction: the NPC, item and quest shapes are
+-not scope-checked. The headline 57.67% is a bank property, not a player-facing answer rate.
++not scope-checked. The bilingual 60.08% in the headline is a bank property, not a player-facing answer rate.
+ 
+ **Recommendation:** scope the wiki subjects to subjects present in the Forever files (or the
+ Classic categories) before using the bank as a training target. Filtering is a bank-quality fix, not
+@@ -272,7 +274,24 @@ an answer fix: it removes questions, it does not recover answers.
+ 
+ ```sh
+ node kb/scripts/question-gaps.mjs \
+-  --baseline docs/evals/question-eval-2026-12-15-answerability.json \
++  --baseline docs/evals/question-eval-2026-12-17-answerability.json \
+   --out docs/evals/question-gaps-2026-12-17.md \
+   --date 2026-12-17
+ ```
++
++The script still prints three passages as fixed text from the December 15 run: the headline
++paragraph, the bilingual rate named after the scope table, and the baseline path in this command.
++`question-gaps-2026-12-17.patch` holds exactly those corrections, so these steps rebuild this file
++byte for byte (every table is the script's output):
++
++```sh
++node kb/scripts/question-gaps.mjs \
++  --baseline docs/evals/question-eval-2026-12-17-answerability.json \
++  --out docs/evals/question-gaps-2026-12-17.md \
++  --date 2026-12-17
++git apply docs/evals/question-gaps-2026-12-17.patch
++git diff --exit-code docs/evals/question-gaps-2026-12-17.md
++```
++
++Two runs of the script give the same output, and the last command exits 0 when the rebuilt file
++matches this one.
