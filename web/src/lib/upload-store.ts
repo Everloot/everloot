@@ -1303,15 +1303,21 @@ export function createUploadStore(opts: {
   }, { ttlMs: cacheMs, share: false });
   let refreshing: { since: number } | null = null;
 
-  async function rawCorpus(): Promise<RawCorpus> {
+  /**
+   * `expect`: the snapshot's current strong ETag, when the caller already read it (loadCorpusStamp). A kept copy with
+   * another tag is known to be out of date, so it is read again at once (with its ETag), fresh or not, and is never
+   * answered while another request refreshes: the caller must not serve an older snapshot than the stamp it read (#1919).
+   */
+  async function rawCorpus(expect?: string | null): Promise<RawCorpus> {
     const fresh = corpusKept.fresh();
-    if (fresh) return fresh.value;
+    const behind = (kept: { value: RawCorpus } | null) => !!expect && !!kept && strongTag(kept.value.etag) !== expect;
+    if (fresh && !behind(fresh)) return fresh.value;
     const last = corpusKept.last();
-    if (last && refreshing && Date.now() - refreshing.since < CORPUS_REFRESH_HOLD_MS) return last.value;
+    if (last && !behind(last) && refreshing && Date.now() - refreshing.since < CORPUS_REFRESH_HOLD_MS) return last.value;
     const mine = { since: Date.now() };
     refreshing = mine;
     try {
-      return await corpusKept.get();
+      return await (behind(last) ? corpusKept.reload() : corpusKept.get());
     } finally {
       if (refreshing === mine) refreshing = null;
     }
@@ -1327,11 +1333,12 @@ export function createUploadStore(opts: {
   /**
    * The public corpus and the strong ETag of the snapshot it was read from. `tag` is null for a live read (no
    * snapshot), a local store, a weak ETag or a failed read, so nothing can be filed under a state it was not built from.
+   * `expect` (the stamp the caller read) makes a kept copy with another tag be read again first.
    */
-  async function loadCorpusTagged(): Promise<{ corpus: Corpus; tag: string | null }> {
+  async function loadCorpusTagged(expect?: string | null): Promise<{ corpus: Corpus; tag: string | null }> {
     try {
       if (unavailable) throw new Error("Production storage is not configured");
-      const corpus = await rawCorpus();
+      const corpus = await rawCorpus(expect);
       let records: IntakeRecord[];
       if (opts.publication) records = await opts.publication(corpus.state);
       else {

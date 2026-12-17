@@ -22,7 +22,7 @@ vi.mock("@/lib/upload-store", () => ({
     loadCorpusTagged: async () => ({ corpus: await store.loadCorpus(), tag: null }),
     loadCorpusStamp: async () => null,
   },
-  sharingStore: { authorityMark: async () => ({ key: "none", until: null }) },
+  sharingStore: { authorityMark: async () => ({ key: "none", until: null }), markOf: () => null },
 }));
 vi.mock("@/lib/intake-quota", () => ({ intakeQuota: { api: store.api } }));
 

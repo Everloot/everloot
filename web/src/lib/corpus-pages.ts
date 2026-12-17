@@ -8,15 +8,19 @@
  *
  * Key of a build: a SHA-256 over everything its bytes depend on:
  * - the corpus snapshot's strong ETag (`stamp`): a new snapshot is a new key at once;
- * - the publication authority mark (grants and suppressions): a revoke or an opt-out is a new key at once, and a
- *   manifest is not used past its first live grant's expiry (`until`);
+ * - the publication authority mark (grants, suppressions and the grants live at that moment): a revoke, an opt-out or
+ *   an expiry is a new key at once, and a manifest is not used past its first live grant's expiry (`until`);
  * - the `kinds` set, the deployed commit and the pseudonym secret's id: a deploy or a new secret is a new key.
  * The host is one no route serves, so a key can never be a page URL (the same rule as game-data-edge-cache.ts).
  *
+ * Each write is its own generation: its chunks sit under a random `gen` the manifest names, so a manifest only ever
+ * reads the chunks written with it, never those of a slower or later write under the same key.
+ *
  * Nothing here throws. A missing manifest or chunk, a bad manifest or a failing cache answers null, and the route reads
- * the corpus as before. Only a 200 built from the same snapshot the stamp names is ever stored.
+ * the corpus as before. Only a 200 built from the same snapshot the stamp names, under the authority mark the request
+ * read, is ever stored.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { EdgeCacheStore } from "./cf-edge-cache";
 
 export const PAGES_ORIGIN = "https://corpus-pages.everloot.internal";
@@ -26,6 +30,14 @@ export const CHUNK_RECORDS = 2000;
 export const MAX_CHUNKS = 400;
 /** Seconds a build stays in the cache. A new state is a new key, so this only bounds what an idle key keeps. */
 export const BUILD_TTL_SECONDS = 3600;
+/** Seconds a build lease holds: it only has to outlast one build, and a builder that dies frees it by itself. */
+export const LEASE_SECONDS = 30;
+/** How long, in total, a request waits for another request's build before reading the corpus itself. */
+export const WAIT_MS = 3000;
+const POLL_MS = 150;
+
+/** Whether `records` records fit in one stored build; checked before any record is serialised. */
+export const fitsBuild = (records: number) => Math.ceil(records / CHUNK_RECORDS) <= MAX_CHUNKS;
 
 export interface BuildId {
   stamp: string;
@@ -38,12 +50,12 @@ export interface BuildId {
 /** The corpus fields of the body, in the order the body has them; `records` stays as a placeholder for its position. */
 export type Head = Record<string, unknown>;
 
-interface Manifest { v: 1; total: number; chunk: number; chunks: number; head: Head; until: number | null }
+interface Manifest { v: 2; gen: string; total: number; chunk: number; chunks: number; head: Head; until: number | null }
 
 export const buildDigest = (id: BuildId) =>
   createHash("sha256").update(JSON.stringify([id.stamp, id.authority, [...id.kinds], id.commit, id.secretId])).digest("hex");
 
-const keyOf = (digest: string, part: string) => new Request(`${PAGES_ORIGIN}/v1/${digest}/${part}`, { method: "GET" });
+const keyOf = (digest: string, part: string) => new Request(`${PAGES_ORIGIN}/v2/${digest}/${part}`, { method: "GET" });
 
 /** The Worker's default cache, or null outside a Worker (tests stub `caches`). */
 export function pagesStore(): EdgeCacheStore | null {
@@ -57,7 +69,7 @@ export async function readManifest(store: EdgeCacheStore | null, digest: string,
     const hit = await store.match(keyOf(digest, "manifest"));
     if (!hit) return null;
     const m = JSON.parse(await hit.text()) as Partial<Manifest>;
-    const valid = m.v === 1 && Number.isInteger(m.total) && Number.isInteger(m.chunk) && Number.isInteger(m.chunks) &&
+    const valid = m.v === 2 && typeof m.gen === "string" && /^[a-f0-9]{16}$/.test(m.gen) && Number.isInteger(m.total) && Number.isInteger(m.chunk) && Number.isInteger(m.chunks) &&
       (m.chunk ?? 0) > 0 && typeof m.head === "object" && m.head !== null && (m.until === null || typeof m.until === "number");
     if (!valid) return null;
     if (m.until !== null && (m.until as number) <= now) return null;
@@ -75,7 +87,7 @@ export async function readRecords(store: EdgeCacheStore | null, digest: string, 
   const last = Math.floor((end - 1) / m.chunk);
   try {
     const texts = await Promise.all(Array.from({ length: last - first + 1 }, async (_, i) => {
-      const hit = await store.match(keyOf(digest, String(first + i)));
+      const hit = await store.match(keyOf(digest, `${m.gen}/${first + i}`));
       return hit ? hit.text() : null;
     }));
     const out: string[] = [];
@@ -95,21 +107,83 @@ export async function readRecords(store: EdgeCacheStore | null, digest: string, 
 }
 
 /**
- * Stores a build: the chunks first, the manifest last, so a manifest is only ever found after its chunks were written.
- * `lines` are the published records, one JSON text each (JSON.stringify never writes a raw newline).
+ * Stores a build as a new generation: its chunks first, under a fresh `gen`, and the manifest naming that `gen` last,
+ * so a manifest is only ever found after its own chunks were written. Each record is serialised by `line` (one JSON
+ * text, which never holds a raw newline) only when its chunk is written; a build too large to store serialises nothing.
  */
-export async function writeBuild(store: EdgeCacheStore | null, digest: string, head: Head, lines: readonly string[], until: number | null): Promise<boolean> {
-  if (!store) return false;
-  const chunks = Math.ceil(lines.length / CHUNK_RECORDS);
-  if (chunks > MAX_CHUNKS) return false;
+export async function writeBuild<T>(store: EdgeCacheStore | null, digest: string, head: Head, records: readonly T[],
+  line: (record: T) => string, until: number | null): Promise<boolean> {
+  if (!store || !fitsBuild(records.length)) return false;
+  const chunks = Math.ceil(records.length / CHUNK_RECORDS);
+  const gen = randomBytes(8).toString("hex");
   const headers = { "content-type": "text/plain; charset=utf-8", "cache-control": `public, max-age=${BUILD_TTL_SECONDS}` };
   try {
     for (let i = 0; i < chunks; i++) {
-      await store.put(keyOf(digest, String(i)), new Response(lines.slice(i * CHUNK_RECORDS, (i + 1) * CHUNK_RECORDS).join("\n"), { headers }));
+      const text = records.slice(i * CHUNK_RECORDS, (i + 1) * CHUNK_RECORDS).map(line).join("\n");
+      await store.put(keyOf(digest, `${gen}/${i}`), new Response(text, { headers }));
     }
-    const manifest: Manifest = { v: 1, total: lines.length, chunk: CHUNK_RECORDS, chunks, head, until };
+    const manifest: Manifest = { v: 2, gen, total: records.length, chunk: CHUNK_RECORDS, chunks, head, until };
     await store.put(keyOf(digest, "manifest"), new Response(JSON.stringify(manifest), { headers: { ...headers, "content-type": "application/json" } }));
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/*
+ * One build per key at a time. Within one isolate a plain set holds the keys being built: a second request never awaits
+ * the first one's promise (a Worker cancels I/O one request awaits for another), it polls the Cache API instead. Across
+ * isolates of one data center a lease entry does the same, but a Cache API put is not atomic: two isolates that look at
+ * once can both build, and each data center has its own cache, so each builds once. What can repeat is a whole build
+ * (one corpus read, one publication pass, one set of writes) per isolate that misses the lease, never per page.
+ */
+const building = new Set<string>();
+const leaseHeaders = { "content-type": "text/plain", "cache-control": `public, max-age=${LEASE_SECONDS}` };
+
+/** Claims the build of `digest` for this request; false when one is already running here or, as far as the lease shows, elsewhere. */
+export async function claimBuild(store: EdgeCacheStore | null, digest: string): Promise<boolean> {
+  if (!store || building.has(digest)) return false;
+  building.add(digest);
+  try {
+    const lease = await store.match(keyOf(digest, "lease"));
+    if (lease && (await lease.text()) === "1") {
+      building.delete(digest);
+      return false;
+    }
+    await store.put(keyOf(digest, "lease"), new Response("1", { headers: leaseHeaders }));
+  } catch { /* a failing cache only loses the lease; the build itself will not be stored either */ }
+  return true;
+}
+
+/** Frees a claim, whether its build was stored or not, so waiting requests stop waiting. */
+export async function releaseBuild(store: EdgeCacheStore | null, digest: string): Promise<void> {
+  building.delete(digest);
+  if (!store) return;
+  try {
+    await store.put(keyOf(digest, "lease"), new Response("0", { headers: leaseHeaders }));
+  } catch { /* the lease then frees itself after LEASE_SECONDS */ }
+}
+
+/**
+ * Waits up to WAIT_MS for a build another request is writing: its manifest once it is there, null as soon as no claim
+ * holds it (the builder stored nothing) or the wait runs out, and the caller then reads the corpus itself.
+ */
+export async function waitForBuild(store: EdgeCacheStore | null, digest: string, waitMs = WAIT_MS): Promise<Manifest | null> {
+  if (!store) return null;
+  const end = Date.now() + waitMs;
+  while (Date.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    const m = await readManifest(store, digest);
+    if (m) return m;
+    if (!building.has(digest) && !(await leaseHeld(store, digest))) return readManifest(store, digest);
+  }
+  return null;
+}
+
+async function leaseHeld(store: EdgeCacheStore, digest: string): Promise<boolean> {
+  try {
+    const lease = await store.match(keyOf(digest, "lease"));
+    return !!lease && (await lease.text()) === "1";
   } catch {
     return false;
   }

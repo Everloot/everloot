@@ -136,6 +136,7 @@ export function edgeCacheable(req: Request): boolean {
   if (RSC_HEADERS.some((h) => req.headers.has(h))) return false;
   const url = new URL(req.url);
   if (isPrivatePath(url.pathname)) return false;
+  if (url.pathname === CORPUS_PATH) return false;
   if (url.searchParams.has("_rsc")) return false;
   if (url.pathname.startsWith("/tools/professions/") && url.searchParams.has("character")) return false;
   // Market choices on NPC drops and one-off farming searches must reach the page as entered.
@@ -163,28 +164,11 @@ function armoryPageLoad(req: Request, url: URL): boolean {
 }
 
 /**
- * The public corpus feed (app/api/corpus/public/route.ts) reads `kinds`, `offset` and `limit`; the route trims,
- * dedupes and sorts `kinds` and reads the first value of each name. Any other parameter is ignored, so it is dropped
- * from the key. Numeric pagination is canonicalised so `offset=00` and `offset=0` share one entry.
+ * The public corpus feed (app/api/corpus/public/route.ts) is never answered from here: each call must pass admission
+ * and be answered under the publication authority of that moment, so a stored answer could skip the quota or outlive
+ * a revoke. The route keeps its own per-state build instead (lib/corpus-pages.ts, #1919).
  */
 const CORPUS_PATH = "/api/corpus/public";
-const CORPUS_PARAMS = ["kinds", "offset", "limit"] as const;
-
-/** The corpus key's parameters, canonicalised the way the route reads them (first value only, kinds sorted/deduped). */
-function corpusKeyParams(params: URLSearchParams): [string, string][] {
-  const kept: [string, string][] = [];
-  for (const name of CORPUS_PARAMS) {
-    const raw = params.get(name);
-    if (raw === null) continue;
-    if (name === "kinds") {
-      kept.push([name, [...new Set(raw.split(",").map((k) => k.trim()).filter(Boolean))].sort().join(",")]);
-    } else {
-      // pageRequest (lib/data-guard.ts) accepts whole digits only; a leading zero is the same number.
-      kept.push([name, /^\d{1,9}$/.test(raw) ? String(Number(raw)) : raw]);
-    }
-  }
-  return kept;
-}
 
 /**
  * The query parameters the browse page and a realm's page read: `ahQuery` in app/tools/auctions/browse.ts, plus
@@ -265,8 +249,7 @@ const CASELESS_Q: ReadonlySet<string> = new Set(["/api/suggest", "/search", "/se
  * whose content changed. Parameters the page never reads (tracking tags, cache busters bots add, this cache's own
  * markers) are dropped and the rest ordered by name on every route, so they cannot mint an unbounded number of
  * misses; the /database pages keep only the parameters and values they read (a query the page would answer 404 is
- * never stored), the Auction House pages keep only the parameters they read, and the
- * corpus feed keeps only `kinds`/`offset`/`limit`, canonicalised as its route reads them. Meaningful values stay,
+ * never stored), and the Auction House pages keep only the parameters they read. Meaningful values stay,
  * and different ones are different keys. The market prices answer does not change with the order of `items` or the
  * case of `house`, so those two are normalised. The values of one repeated name keep the order they came in: a page
  * reads the first of them, so `?realm=a&realm=b` and `?realm=b&realm=a` are different pages and must not share a key.
@@ -275,16 +258,14 @@ export function edgeCacheKey(req: Request, version: string): Request {
   const url = new URL(req.url);
   const db = databaseKeyQuery(url.pathname, url.searchParams);
   const armory = armoryCachedPage(url.pathname);
-  const kept = url.pathname === CORPUS_PATH
-    ? corpusKeyParams(url.searchParams)
-    : armory
-      ? armoryKeyParams(armory, url.searchParams)
-      : db !== null
-      // An invalid query is not stored; the uncacheable raw key is only used if a caller asked for one.
-      ? (db === "invalid" ? [...url.searchParams].filter(([k]) => !isTracking(k)) : db)
-      : AUCTION_PATH.test(url.pathname)
-        ? [...url.searchParams].filter(([k]) => auctionKeyParams(url.pathname).has(k))
-        : [...url.searchParams].filter(([k]) => !isTracking(k));
+  const kept = armory
+    ? armoryKeyParams(armory, url.searchParams)
+    : db !== null
+    // An invalid query is not stored; the uncacheable raw key is only used if a caller asked for one.
+    ? (db === "invalid" ? [...url.searchParams].filter(([k]) => !isTracking(k)) : db)
+    : AUCTION_PATH.test(url.pathname)
+      ? [...url.searchParams].filter(([k]) => auctionKeyParams(url.pathname).has(k))
+      : [...url.searchParams].filter(([k]) => !isTracking(k));
   // Array.prototype.sort is stable: equal names stay in request order.
   kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   // Search and the suggest boxes answer `Thunder` and `thunder ` alike (they match in lower case), so they share a key.
@@ -453,7 +434,7 @@ const MAX_LOGGED_NAMES = 12;
  * names a log line writes out. Any other name is counted, never written, since a name is request text too.
  */
 const LOGGED_NAMES: ReadonlySet<string> = new Set([
-  ...ITEM_LIST_PARAMS, ...ITEM_DETAIL_PARAMS, ...AUCTION_PARAMS, ...CORPUS_PARAMS, ...TRACKING_PARAMS,
+  ...ITEM_LIST_PARAMS, ...ITEM_DETAIL_PARAMS, ...AUCTION_PARAMS, ...TRACKING_PARAMS,
   "_rsc", "refresh", "character", "items", "active", "dir", "p", "boss", "zone", "react", "type", "rank", "rewards",
   "category", "header", "side", "new",
 ]);

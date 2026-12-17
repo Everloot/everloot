@@ -113,12 +113,12 @@ export function createSharingStore(opts: { cloud: CloudConfig | null; localDir: 
    * the same, and no grant has expired since, is the copy handed out again instead of a new array per request (#1354).
    * Callers treat the array as read-only.
    */
-  let published: { state: CorpusState; authority: string | null; until: number; records: IntakeRecord[] } | null = null;
+  let published: { state: CorpusState; authority: string | null; mark: string | null; until: number; records: IntakeRecord[] } | null = null;
   async function publish(state: CorpusState): Promise<IntakeRecord[]> {
     const same = published?.state === state ? published : null;
     const named = same ? same.authority !== null : state.events.some((event) => namedRecord(event.record));
     if (!named) {
-      if (!same) published = { state, authority: null, until: Infinity, records: publicRecords(state) };
+      if (!same) published = { state, authority: null, mark: null, until: Infinity, records: publicRecords(state) };
       return published!.records;
     }
     const authority = await loadState();
@@ -126,24 +126,38 @@ export function createSharingStore(opts: { cloud: CloudConfig | null; localDir: 
     const key = JSON.stringify(authority);
     if (same && same.authority === key && at < same.until) return same.records;
     const records = publicRecords(state, (row, hashes) => authorizeRecord(row, hashes, authority, new Date(at)));
-    const until = authority.grants.reduce((first, g) => { const t = Date.parse(g.expiresAt); return t > at && t < first ? t : first; }, Infinity);
-    published = { state, authority: key, until, records };
+    const mark = markAt(authority, at);
+    published = { state, authority: key, mark: mark.key, until: mark.until, records };
     return records;
   }
   /**
-   * A digest of the current publication authority (grants and suppressions) and when its first live grant expires
-   * (null: none does). Public pages built under one mark are served only while the mark is unchanged and before
-   * `until`, so a revoke, an opt-out or an expiry is never answered from an older build (#1919).
+   * The authority one set of records was checked against, from the records `publish` returned (#1919): its mark
+   * key, null when the records name nobody (no grant can change them), undefined when they are not the last copy.
+   */
+  function markOf(records: readonly IntakeRecord[]): string | null | undefined {
+    if (!published || published.records !== records) return undefined;
+    return published.mark;
+  }
+  /**
+   * A digest of the current publication authority (grants and suppressions) together with the grants live at this
+   * moment, and when the first live grant expires (null: none does). An expiry changes the live set, so it is a new
+   * mark even though no row changed: a build is only ever filed under the authority and validity its records were
+   * rendered with, and a revoke, an opt-out or an expiry is never answered from an older build (#1919).
    */
   async function authorityMark(): Promise<{ key: string; until: number | null }> {
-    const authority = await loadState();
-    const at = now().getTime();
-    const until = authority.grants.reduce((first, g) => { const t = Date.parse(g.expiresAt); return t > at && t < first ? t : first; }, Infinity);
-    return { key: hash(JSON.stringify(authority)), until: Number.isFinite(until) ? until : null };
+    const mark = markAt(await loadState(), now().getTime());
+    return { key: mark.key, until: Number.isFinite(mark.until) ? mark.until : null };
   }
   /** Drop the public copy: it holds the whole corpus state and its records. The snapshot cron calls it between steps (#1354). */
   function forgetPublished(): void {
     published = null;
   }
-  return { issue, lookup, loadState, revoke, optOut, publish, forgetPublished, authorityMark };
+  return { issue, lookup, loadState, revoke, optOut, publish, forgetPublished, authorityMark, markOf };
+}
+
+/** The mark of one authority at one moment: its rows, the grants live then, and the first live grant's expiry. */
+function markAt(authority: PublicationState, at: number): { key: string; until: number } {
+  const live = authority.grants.filter((g) => !g.revokedAt && Date.parse(g.expiresAt) > at).map((g) => g.tokenHash).sort();
+  const until = authority.grants.reduce((first, g) => { const t = Date.parse(g.expiresAt); return t > at && t < first ? t : first; }, Infinity);
+  return { key: hash(JSON.stringify([authority, live])), until };
 }
