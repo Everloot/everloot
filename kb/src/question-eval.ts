@@ -10,6 +10,7 @@ import type { Question, SubjectKind } from "./question-bank.js";
 import { sameTitle } from "./name-aliases.js";
 import type { ReleaseSource } from "./release-db.js";
 import { getByName, search, searchSomeWords } from "./search.js";
+import { topicAnswer } from "./topic-answers.js";
 
 /** How the subject's name met a record: by its exact title, through search on the question, or not at all. */
 export type Resolution = "exact" | "search" | "none" | "n/a";
@@ -89,7 +90,9 @@ export function carries(text: string, fact: string): boolean {
 export async function evaluateQuestion(db: ReleaseSource, q: Question, facts: AnswerSourcesFacts | null, dataAsOf: string | null, files: FilesIndex | null = null, limit = 8): Promise<QuestionResult> {
   const result = await answerSources(db, { question: q.text, limit }, facts, dataAsOf, files);
   const evidence = result.evidence.filter((e) => !/not available from permitted facts/i.test(e.claim));
-  const answering = evidence.filter((e) => evidenceAnswers(q.text, e));
+  // A curated answer written for this very question answers it; the generic predicate check cannot see that.
+  const topic = topicAnswer(q.text);
+  const answering = evidence.filter((e) => evidenceAnswers(q.text, e) || (topic !== null && e.kind === "curated" && e.claim === topic.text));
   const kinds = [...new Set(evidence.map((e) => e.kind))];
   const said = answering.map((e) => e.claim).join("\n");
   const missingFacts = q.answer?.facts.filter((f) => !carries(said, f));
