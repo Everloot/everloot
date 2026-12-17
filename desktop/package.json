@@ -54,6 +54,7 @@
       "dist/**",
       "package.json"
     ],
+    "asarUnpack": ["dist/character-mcp.cjs"],
     "directories": {
       "buildResources": "build",
       "output": "release"

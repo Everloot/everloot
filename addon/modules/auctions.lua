@@ -827,6 +827,8 @@ local function onFullScanEvent(event, arg1)
     E.auctionHouseOpen = true
     E.auctionHouseKind = auctioneerHouse()
     addButton()
+  elseif event == "OWNED_AUCTIONS_UPDATED" then
+    if E.AuctionMarket then E.AuctionMarket.ObserveOwned() end
   elseif event == "AUCTION_HOUSE_CLOSED" then
     if E.AuctionTab then E.AuctionTab.Hide() end
     if E.AuctionTab and E.AuctionTab.HouseClosed then E.AuctionTab.HouseClosed() end
@@ -886,7 +888,7 @@ E:RegisterModule("auctionhouse", function()
   local f = E.frame
   if not fullScanApi() then error("auction house API unavailable", 0) end
   if not E.fullScanHooked then
-    for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "ADDON_LOADED", "REPLICATE_ITEM_LIST_UPDATE",
+    for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "OWNED_AUCTIONS_UPDATED", "ADDON_LOADED", "REPLICATE_ITEM_LIST_UPDATE",
       "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED",
       "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_BROWSE_FAILURE",
       "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED", "COMMODITY_SEARCH_RESULTS_UPDATED",

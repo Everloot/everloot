@@ -11,6 +11,7 @@ adaptedFrom: []
 sources:
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (Blizzard news)", url: "https://worldofwarcraft.com/en-us/news/24303009", checkedOn: 2026-10-20 }
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/world-of-warcraft-forever-raid-overview%E2%80%94locations-raid-sizes-and-attunement/2387821", checkedOn: 2026-10-20 }
+  - { title: "WoW: Forever Hotfixes, December 14, 2026 (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-14-2026/2403040/25", checkedOn: 2026-12-14 }
 status: draft
 reviewed: null
 ---
@@ -48,3 +49,9 @@ The Barrow Deeps is new in WoW: Forever as a raid. Blizzard's raid overview, pub
 names it as one of the first raids, opening on December 9 alongside [[hyjal-summit]] and [[onyxias-lair]].
 Blizzard currently plans for raids to reset weekly. Nothing on this page has been seen in play or recorded on
 Everloot yet; when the entrance turns up in the game files, it is bound here and the bosses and loot fill in.
+
+Blizzard's hotfixes of December 14, 2026:
+
+- Well of Sorrow: fixed an issue that stopped spells from being cast while Power Overwhelming and Clearcasting were both active.
+- Power Overwhelming can no longer be brought outside of raid instances.
+- Blizzard modestly improved most gear rewards from this raid's encounters. The post gives no numbers.

@@ -43,6 +43,18 @@ test("imports a selected file across chunk boundaries and renders only encounter
   const html = combatReport(report);
   expect(html).toContain("Encounter 241");
   expect(html).toContain("Damage unknown");
+  const named = report.status === "ready" ? {
+    ...report, encounters: report.encounters.map((encounter) => ({ ...encounter, participants: [
+      { ...encounter.participants[0], name: "Owner selected name", selected: true },
+      { ...encounter.participants[0], name: "Party member name", selected: false },
+    ] })),
+  } : report;
+  expect(combatReport(named)).toContain("Party member name");
+  const anonymous = combatReport(named, false, "", true);
+  expect(anonymous).toContain("Your character");
+  expect(anonymous).toContain("Player 2");
+  expect(anonymous).toContain("Encounter 241");
+  expect(anonymous).not.toMatch(/Party member name|Owner selected name/);
   const rendered = JSON.stringify(report) + html;
   for (const privateValue of [player, "Fixture Boss", file]) {
     expect(rendered).not.toContain(privateValue);
@@ -194,6 +206,19 @@ test("reads both sides only inside explicit arena markers and rejects unclosed m
   expect(html).toContain("Arena");
   expect(html).toContain("&lt;Outsider&gt;");
   expect(html).not.toContain("<Outsider>");
+});
+
+test("reports only the selected player's longest interval between completed casts", async () => {
+  const own = `SPELL_CAST_SUCCESS,${self},${boss},133,"Fireball",0x4`;
+  const other = `SPELL_CAST_SUCCESS,${ally},${boss},17,"Heal",0x2`;
+  const file = await fixture([line(0, logHeader), pull[0], line(3, own), line(4, other), line(5, own), line(6, own), pull[2]]);
+  const report = await importCombatLog(file, player);
+  expect(report).toMatchObject({ status: "ready", encounters: [{ ownCastGapMs: 2000 }] });
+  expect(combatReport(report)).toContain("between your recorded successful casts");
+  const outOfOrder = await fixture([line(0, logHeader), pull[0], line(5, own), line(4, own), line(6, own), pull[2]]);
+  const unreliable = await importCombatLog(outOfOrder, player);
+  expect(unreliable.status).toBe("ready");
+  if (unreliable.status === "ready") expect(unreliable.encounters[0].ownCastGapMs).toBeUndefined();
 });
 
 test("reports direct hostile player damage between log boundaries and flushes the last observation at EOF", async () => {

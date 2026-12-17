@@ -11,6 +11,7 @@ adaptedFrom: []
 sources:
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (Blizzard news)", url: "https://worldofwarcraft.com/en-us/news/24303009", checkedOn: 2026-10-20 }
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/world-of-warcraft-forever-raid-overview%E2%80%94locations-raid-sizes-and-attunement/2387821", checkedOn: 2026-10-20 }
+  - { title: "WoW: Forever Hotfixes, December 14, 2026 (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-14-2026/2403040/25", checkedOn: 2026-12-14 }
 status: draft
 reviewed: null
 ---
@@ -47,3 +48,7 @@ opening on December 9 with the Barrow Deeps and Hyjal Summit. Blizzard's own adv
 before going in and to be ready to move as the fight changes. The amulet only has to be in a player's bags, not
 worn. Blizzard currently plans for raids to reset weekly. The entrance is in the current beta build's game files;
 the fight and its loot fill in from those files and from what players record.
+
+Blizzard's hotfixes of December 14, 2026:
+
+- Blizzard modestly improved most gear rewards from this raid's encounters. The post gives no numbers.

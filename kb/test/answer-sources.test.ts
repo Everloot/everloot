@@ -78,6 +78,73 @@ test.each(["Were Artisan Writs daily before the hotfix?", "Where can I farm Arti
 
 const foreverFiles = () => readFilesIndex(fileURLToPath(new URL("../../web/src/data/game-data", import.meta.url)));
 
+test.each(["How do I fly to Lakeshire?", "¿Cómo vuelo a Lakeshire?"])("%s finds the named destination", async (question) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+  expect(result.evidence).toHaveLength(1);
+  const [answer] = result.evidence;
+  expect(answer).toMatchObject({
+    claim: expect.stringMatching(/Lakeshire.*flight master in Redridge Mountains.*Alliance/),
+    url: expect.stringMatching(/\/map\?zone=1433&x=/),
+    source: { title: expect.stringMatching(/found in game files, unconfirmed/i) },
+  });
+  expect(evidenceAnswers(question, answer!)).toBe(true);
+});
+
+test("a destination flight lookup combines the faction entries at Booty Bay", async () => {
+  const result = await answerSources(await seed(), { question: "How do I fly to Booty Bay?", limit: 3 }, null, null, foreverFiles());
+  expect(result.evidence).toHaveLength(1);
+  expect(result.evidence[0]).toMatchObject({ claim: expect.stringContaining("Alliance and Horde"), url: "https://everloot.app/map?zone=1434" });
+});
+
+test.each([
+  "How do I fly to Summit of Eternity?",
+  "How do I fly to Lakeshire from Stormwind?",
+])("%s has no direct destination claim", async (question) => {
+  const { evidence } = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+  expect(evidence.some((e) => evidenceAnswers(question, e))).toBe(false);
+  expect(evidence.map((e) => e.claim).join(" ")).not.toContain("Summit of Eternity");
+});
+
+test.each([
+  ["How do I level Alchemy?", /Alchemy.*recipe spell 2329.*yellow at 55 and grey at 95/, "/alchemy", "files"],
+  ["¿Cómo subo Mining?", /Mining.*mine deposits at your current skill/, "/mining/gathering", "curated"],
+  ["What can Alchemy make?", /Alchemy.*recipes produce items.*2454/, "/alchemy", "files"],
+  ["¿Qué puedo hacer con Fishing?", /Fishing.*recipes produce items.*279967/, "/fishing", "files"],
+])("%s answers with the named profession's published facts", async (question, claim, page, kind) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+  expect(result.unavailable).toBeUndefined();
+  const [answer] = result.evidence;
+  expect(answer).toMatchObject({ kind, claim: expect.stringMatching(claim), url: `https://everloot.app/tools/professions${page}` });
+  expect(evidenceAnswers(question, answer!)).toBe(true);
+});
+
+test("profession facts do not answer a different recipe or gold question", async () => {
+  const result = await answerSources(await seed(), { question: "What can Alchemy make the most gold with?", limit: 3 }, null, null, foreverFiles());
+  expect(result.evidence.some((e) => /recipes produce items/.test(e.claim))).toBe(false);
+});
+
+test.each(["What riding skill does Translocation need?", "¿Cuánto riding necesito para Translocation?"])("%s keeps the mount type's explicit zero", async (question) => {
+  const { evidence } = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+  const answer = evidence.find((e) => e.claim.startsWith("Translocation:"));
+  expect(answer?.claim).toContain("riding skill 0 for this mount type");
+  expect(evidenceAnswers(question, answer!)).toBe(true);
+});
+
+test.each(["What level is Onyxia's Lair?", "¿De qué nivel es Onyxia's Lair?"])("%s answers with the raid's recorded tuning level", async (question) => {
+  const { evidence } = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+  const answer = evidence.find((e) => e.claim.startsWith("Onyxia's Lair:"));
+  expect(answer).toMatchObject({ kind: "files", claim: expect.stringContaining("a raid, level 60"), url: expect.stringContaining("/instances/249-") });
+  expect(evidenceAnswers(question, answer!)).toBe(true);
+});
+
+test.each(["Ruins of Ahn'Qiraj", "Ahn'Qiraj Temple"])("a level question identifies %s without guessing its level", async (name) => {
+  const question = `What level is ${name}?`;
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
+  expect(result.evidence.some((e) => e.claim.startsWith(`${name}: a raid`))).toBe(true);
+  expect(result.evidence.some((e) => evidenceAnswers(question, e))).toBe(false);
+  expect(result.unavailable?.predicate).toBe("level");
+});
+
 test.each([
   "blasted lands horde flight path",
   "Does the Blasted Lands have a Horde flight path?",

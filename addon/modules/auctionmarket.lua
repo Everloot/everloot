@@ -421,11 +421,13 @@ function M.PostingDepth(location)
   return depthForKey(read(C_AuctionHouse.GetItemKeyFromItem, location))
 end
 
-function M.Owned()
+function M.Owned(captureOnly)
   if not C_AuctionHouse then return end
   local rows = read(C_AuctionHouse.GetOwnedAuctions)
   if type(rows) ~= "table" then return nil end
-  local auctions = {}
+  local auctions, intact = {}, true
+  local active = Enum and Enum.AuctionStatus and Enum.AuctionStatus.Active or 0
+  if captureOnly and #rows > 500 then return nil end
   for _, row in ipairs(rows) do
     row = E.Readable(row)
     local key = type(row) == "table" and E.Readable(row.itemKey)
@@ -433,19 +435,42 @@ function M.Owned()
     local quantity = id and number(row.quantity)
     local status = id and number(row.status)
     -- AuctionStatus.Active is zero in Forever; sold rows can still be present in the native list.
-    local active = Enum and Enum.AuctionStatus and Enum.AuctionStatus.Active or 0
+    if type(status) ~= "number" or (status == active and
+      (not id or id < 1 or id > 2000000000 or id % 1 ~= 0 or not quantity or quantity < 1 or quantity % 1 ~= 0)) then intact = false end
     if id and id > 0 and quantity and quantity > 0 and status == active then
       local price, seconds = number(row.buyoutAmount), number(row.timeLeftSeconds)
+      if captureOnly then
+        if price and (price < 0 or price > 9007199254740991 or price % 1 ~= 0) then price = nil end
+        if seconds and (seconds < 0 or seconds > 7 * 86400 or seconds % 1 ~= 0) then seconds = nil end
+      end
       local unit = price and price / quantity
       auctions[#auctions + 1] = { id = id, name = M.Name(id), quantity = quantity, buyout = price,
-        seconds = seconds, competition = unit and unit > 0 and depthForKey(key) or nil, unit = unit }
+        seconds = seconds, competition = not captureOnly and unit and unit > 0 and depthForKey(key) or nil, unit = unit }
     end
   end
   table.sort(auctions, function(a, b)
     if a.seconds ~= b.seconds then return (a.seconds or math.huge) < (b.seconds or math.huge) end
     return a.name < b.name
   end)
-  return auctions, read(C_AuctionHouse.HasFullOwnedAuctionResults)
+  return auctions, read(C_AuctionHouse.HasFullOwnedAuctionResults), intact
+end
+
+--- Save the list WoW already delivered. The visited house describes the observation, not the origin of each lot.
+function M.ObserveOwned()
+  local house = E.auctionHouseKind
+  if not EverlootDB or not E.auctionHouseOpen or (house ~= "Alliance" and house ~= "Horde" and house ~= "Neutral")
+    or not E:IsEnabled("auctions") or not E:IsEnabled("gold") then return end
+  local owner = E.CharacterKey()
+  if not owner then return end
+  local rows, complete, intact = M.Owned(true)
+  if not rows or complete ~= true or not intact then return end
+  local items = {}
+  for _, row in ipairs(rows) do
+    items[#items + 1] = { itemId = row.id, name = row.name, quantity = row.quantity,
+      buyout = row.buyout, seconds = row.seconds }
+  end
+  EverlootDB.ownedListings = EverlootDB.ownedListings or {}
+  EverlootDB.ownedListings[owner] = { observedAt = time(), visitedHouse = house, items = items }
 end
 
 function M.RefreshOwned()

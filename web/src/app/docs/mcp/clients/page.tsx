@@ -5,6 +5,7 @@ import { CodeGroup } from "@/components/docs/DocsClient";
 import DocPage from "@/components/docs/DocPage";
 import { CONNECT_EXAMPLES as ex, MCP_URL, REQUESTS_PER_HOUR } from "@/lib/docs/connect-data";
 import { pageMetadata } from "@/lib/seo";
+import { oauthResource } from "@/lib/assistant-oauth";
 
 export const metadata: Metadata = pageMetadata({
   title: "Connect a client",
@@ -18,23 +19,46 @@ export default function ClientsPage() {
   return (
     <DocPage href="/docs/mcp/clients">
       <P>
-        Every client uses the same hosted endpoint. It needs no sign-in and asks for no key, so there is nothing to set up beyond
-        the URL.
+        The public endpoint answers game questions without an account or key.
       </P>
       <P>
         Once connected, follow the <Link href="/docs/mcp#choose-a-tool" className={docLink}>tool decision tree</Link>:
         question to evidence, name to verified game id, then page tool. The overview includes three sample call journeys.
       </P>
+      <P>
+        For your own saved bag and bank counts, a client that runs local stdio servers can use the{" "}
+        <a href={`${REPO}/tree/main/desktop#local-inventory-for-a-stdio-mcp-client`} className={docLink}>Desktop inventory connector</a>.
+        Choose one character and approve inventory access when configuring it.
+      </P>
       <div className="mt-6">
-        <CodeGroup title="MCP endpoint" tabs={[{ label: "URL", lang: "text", code: MCP_URL }]} />
+        <CodeGroup title="Public MCP endpoint" tabs={[{ label: "URL", lang: "text", code: MCP_URL }]} />
       </div>
+
+      <H2 id="character-sign-in">Connect your character to ChatGPT or Claude</H2>
+      <P>If Assistant connections appears in your Everloot Integrations settings, you can connect a private character.
+        Enable private bag and bank sync for a linked character in <Link href="/settings#characters" className={docLink}>Everloot Settings</Link>.</P>
+      <CodeGroup title="Private character endpoint" tabs={[{ label: "URL", lang: "text", code: oauthResource() }]} />
+      <Steps>
+        <Step id="character-app" title="Add a custom connector">
+          <P>In ChatGPT, add a custom MCP plugin using OAuth and choose dynamic client registration if prompted.
+            In Claude, add a custom connector using OAuth and select Automatic registration (DCR).</P>
+        </Step>
+        <Step id="character-consent" title="Sign in to Everloot and choose a character">
+          <P>Review the item-count permission, choose one character, and approve. Ask for a specific item ID such as
+            2589. An unobserved bag or bank counts as unknown.</P>
+        </Step>
+        <Step id="character-revoke" title="Disconnect when you want">
+          <P>Use <Link href="/account/assistant" className={docLink}>Assistant connections</Link> in Everloot Settings.
+            Access expires after 30 days. Turning off private inventory sync also disconnects the character.</P>
+        </Step>
+      </Steps>
 
       <H2 id="claude">Claude.ai and Claude Desktop</H2>
       <Steps>
         <Step id="claude-open" title="Open Connectors">
           <P>
             Open <a href="https://claude.ai/customize/connectors" rel="noopener" className={docLink}>Customize, then Connectors</a>.
-            It works on every Claude plan, including Free.
+            Claude Free supports one custom connector. Managed workspaces may require an administrator to add it.
           </P>
         </Step>
         <Step id="claude-add" title="Add a connector by URL">
@@ -70,9 +94,9 @@ export default function ClientsPage() {
       <Steps>
         <Step id="chatgpt-add" title="Add a custom connector">
           <P>
-            In ChatGPT&apos;s settings, under Apps and Connectors, create a connector, name it Everloot and paste the endpoint
-            above. Choose no authentication. Depending on your plan, custom connectors may first need Developer mode turned on
-            in the advanced settings there. OpenAI moves these menus from time to time; its help center has the current path.
+            In an eligible ChatGPT workspace on the web, open Plugins, select the plus button, and choose Add custom MCP server.
+            Name it Everloot, paste the endpoint above, and choose no authentication. Check the current workspace requirements in the{" "}
+            <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt" rel="noopener" className={docLink}>OpenAI help center</a>.
           </P>
         </Step>
         <Step id="chatgpt-use" title="Use it in a chat">
@@ -109,11 +133,14 @@ export default function ClientsPage() {
       </div>
 
       <H2 id="linked-characters">Linked characters in clients that support Bearer keys</H2>
+      <P><Link href="/docs/guides/desktop#try-character-answers" className={docLink}>Try sample character answers</Link> before connecting an account.</P>
       <P>
         Where private character tools are enabled, create a key with <em>Read my linked characters</em> in{" "}
         <Link href="/settings" className={docLink}>Settings</Link>. Keep the key in the client&apos;s secret store and send it in the
         <C>Authorization: Bearer &lt;key&gt;</C> header to the same endpoint. <C>my_character_details</C> lists your linked characters.
         Pass a character&apos;s <C>linkId</C> and <C>section: sources</C> to see when each available source was read.
+        For a one-item stock check, pass <C>section: inventory</C> and the <C>itemId</C>. A missing capture is unknown.
+        A complete capture that lacked the item reports zero.
         Revoke the key from Settings when you no longer want that client to have access.
       </P>
       <P>The public URL-only ChatGPT and Claude setup above provides the public game database. Private inventory requires a separate grant for that character.</P>

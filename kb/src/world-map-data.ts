@@ -18,8 +18,8 @@
  *   stand-in nodes (some hop to another continent), not at a dock, so they are left out for now.
  * - MapDifficulty, ContentTuning, LFGDungeons: the level of each dungeon and raid. MapDifficulty names an instance's
  *   ContentTuning row by `MapID`; ContentTuning holds `MinLevelSquish` and `MaxLevelSquish`. For an instance with no
- *   tuning in MapDifficulty (the raids), the LFGDungeons row with exactly the instance's name gives its tuning
- *   (LFGDungeons has no `MapID` in this build). An instance the files give no level for has none here.
+ *   tuning in MapDifficulty (the raids), the LFGDungeons row with the instance's name gives its tuning
+ *   (LFGDungeons has no usable `MapID` in this build). The files call Onyxia's Lair "Onyxia" there.
  * - Difficulty: the build's own difficulty names and group sizes, by id ("Normal", "40 Player"); MapDifficulty
  *   joins each instance map to the difficulties it has. Both default to empty in older committed files.
  * - AreaTable `FactionGroupMask`, of the area a zone's whole-map assignment shows: whose territory the zone is
@@ -183,8 +183,8 @@ export function zoneOfNamedArea(instance: Record<string, unknown>, continentId: 
 
 /**
  * The level range of each instance map (by map id) the game files give: its ContentTuning row, named by MapDifficulty
- * or, failing that, by the LFGDungeons row with exactly the map's name. A map whose rows name different ranges, or whose
- * range is not 1 to 255, has none.
+ * or, failing that, by the LFGDungeons row with the map's name (including the known Onyxia name difference).
+ * A map whose rows name different ranges, or whose range is not 1 to 255, has none.
  */
 export function instanceLevels(maps: Rows, difficulties: Rows | undefined, tuning: Rows | undefined, lfg: Rows | undefined): Map<number, { min: number; max: number }> {
   const out = new Map<number, { min: number; max: number }>();
@@ -202,9 +202,12 @@ export function instanceLevels(maps: Rows, difficulties: Rows | undefined, tunin
   const byName = new Map<string, unknown[]>();
   for (const l of lfg?.values() ?? []) if (l.ContentTuningID && typeof l.Name_lang === "string") byName.set(l.Name_lang.trim(), [...(byName.get(l.Name_lang.trim()) ?? []), l.ContentTuningID]);
   for (const m of maps.values()) {
+    const mapId = Number(m.ID);
     const name = typeof m.MapName_lang === "string" ? m.MapName_lang.trim() : "";
-    const range = rangeOf(byMap.get(Number(m.ID)) ?? []) ?? (name ? rangeOf(byName.get(name) ?? []) : null);
-    if (range) out.set(Number(m.ID), range);
+    // Map 249 is published as Onyxia's Lair, but the client calls the level-60 raid "Onyxia" in LFGDungeons.
+    const alternate = mapId === 249 && name === "Onyxia's Lair" ? byName.get("Onyxia") : undefined;
+    const range = rangeOf(byMap.get(mapId) ?? []) ?? rangeOf(byName.get(name) ?? alternate ?? []);
+    if (range) out.set(mapId, range);
   }
   return out;
 }

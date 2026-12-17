@@ -296,6 +296,7 @@ page lists each command beside the control that does the same. `scripts/check_co
 | `/everloot status` | Prints the version, each module and how many rows it holds, any paused collection, and a realm line: the realm as the addon files it, how it is shown, the server id and where the name came from. |
 | `/everloot version` | Prints the addon version. |
 | `/everloot auctions on\|off` | Auction scans, on in a new install; `/reload` to apply. Off keeps the Everloot tab for lookups and lists; only scanning stops. |
+| `/everloot live-gold on\|off` | Try a local balance feed for Desktop Chat for this session. Requires Gold and the game's logging API. Defaults to off after logout or reload. |
 | `/everloot flight on\|off` | The flight path bar, on by default; off hides it immediately, on after a reload. Confirmed arrivals teach the median of the last three times per route and realm, kept locally. Before a route's first arrival, the time is InFlight's measured time for the whole route (`modules/flight_times.lua`, MIT, 880 routes), else the sum of its hops' lengths in the game files (`modules/flight_data.lua`) at 30 yards a second, the speed those measured times give. Forever's Frequent Flier perk (flights 20% faster) is read at takeoff: the bar and the tooltips scale for the character flying, and the times a character with the perk teaches are kept at the plain speed, so the realm's other characters are not told a short time. Past its estimate the bar says how long over it is. On a confirmed landing the crest fills green for a moment; the flight map's destination tooltips show the same time. |
 | `/everloot scan` | At the auction house, starts a full scan, like the **Scan prices** button; at most one every 15 minutes. |
 | `/everloot scanprompt on\|off` | The once-per-install chat introduction at the auction house; the button and `/everloot scan` still work with it off. |
@@ -408,6 +409,10 @@ The running session is `EverlootDB.gph.current` (item counts in `counts`, by ite
 holds the cut setting.
 
 ### Lifetime gold
+
+With Gold and Auction scans enabled, opening Blizzard's Auctions tab lets the addon save the latest complete
+list of active owned lots for Desktop Chat. The list stays on this computer. It includes the visit's house, item,
+quantity, buyout and estimated time left when WoW provides them. The game writes the save at logout or `/reload`.
 
 With the gold switch on, the addon reads fifteen of the Statistics window's Wealth and auction entries for the
 character you are logged in with: total gold acquired, looted, from quests, from vendors and from auctions, most gold

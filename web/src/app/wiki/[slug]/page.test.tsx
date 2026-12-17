@@ -234,11 +234,10 @@ test("Before you go is labelled as advice, not data, and a link in it to a draft
   expect(html.match(/Advice in Everloot/g)).toHaveLength(1);
 });
 
-test("a raid page shows the same facts, and a level the game files do not give has no row, not a dash or a zero", async () => {
-  // The committed build places Onyxia's Lair in Dustwallow Marsh but gives it no level.
+test("Onyxia's raid page shows its level and entrance from the game files", async () => {
   const html = await render("test-raid");
   const glance = section(html, "at-a-glance");
-  expect(glance).not.toContain(">Level</dt>");
+  expect(glance).toMatch(/>Level<\/dt><dd[^>]*>60 <span data-badge="files"/);
   expect(glance).toMatch(/<dt[^>]*>Entrance<\/dt><dd[^>]*>[\s\S]*>Dustwallow Marsh<\/a>/);
   expect(glance).toContain("Difficulties in the files");
   expect(glance).toContain('<a href="/database/instances/249-onyxia-s-lair"');

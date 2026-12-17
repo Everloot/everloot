@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "@/components/Link";
 import GameIcon from "@/components/game/GameIcon";
 import Glint from "@/components/glint/Glint";
 
@@ -35,6 +36,9 @@ export function ChatWelcome() {
       <Glint size={56} still className="shrink-0" />
       <h2 className="text-2xl font-semibold tracking-tight text-fg sm:text-4xl">Ask about WoW: Forever</h2>
       <p className="max-w-96 text-sm text-fg-2 sm:text-base">Find items, quests, builds, realm prices and patch changes with links to sources.</p>
+      <Link href="/docs/guides/desktop#try-character-answers" className="min-h-11 content-center text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg">
+        Try sample character answers
+      </Link>
     </div>
   );
 }
