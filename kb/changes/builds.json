@@ -378,7 +378,7 @@
         "us"
       ],
       "firstSeen": "2026-12-05T01:42:06.650Z",
-      "lastSeen": "2026-12-14T23:15:53.963Z",
+      "lastSeen": "2026-12-17T14:13:25.542Z",
       "status": "queued"
     },
     {
@@ -412,7 +412,23 @@
         "us"
       ],
       "firstSeen": "2026-12-14T23:15:53.963Z",
-      "lastSeen": "2026-12-14T23:15:53.963Z",
+      "lastSeen": "2026-12-17T14:13:25.542Z",
+      "status": "queued"
+    },
+    {
+      "key": "wow_classic_beta:98ba3fcec234f806d9f5cf631c85dd4f",
+      "product": "wow_classic_beta",
+      "buildConfig": "98ba3fcec234f806d9f5cf631c85dd4f",
+      "buildId": 71347,
+      "version": "1.60.2.71347",
+      "regions": [
+        "eu",
+        "kr",
+        "tw",
+        "us"
+      ],
+      "firstSeen": "2026-12-16T07:58:04.669Z",
+      "lastSeen": "2026-12-17T14:13:25.542Z",
       "status": "queued"
     }
   ]
