@@ -571,7 +571,11 @@ test("a chat whose save failed stays recoverable after leaving it, and Retry sav
   await render();
   failNext = { path: "/api/me/chat/conversations", status: 503, times: 2 };
   await ask("Plan a level 40 Fury warrior");
-  expect(text()).toContain("Not saved.");
+  await vi.waitFor(async () => {
+    await settle();
+    expect(text()).toContain("31 points");
+    expect(text()).toContain("Not saved.");
+  }, { timeout: 5_000 });
   await click("New chat");
   expect(text()).toContain("Not saved: Plan a level 40 Fury warrior");
   await click("Open unsaved chat Plan a level 40 Fury warrior");

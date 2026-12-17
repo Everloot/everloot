@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AccountShell, ShellCharacter } from "@/lib/account-shell-types";
-import { answer, answerFree, directForeverReply, FREE_TOOLS, loadTools, marketReply, searchOnly, signedIn, type ChatProgress, type ToolDef } from "@/lib/chat/agent";
+import { answer, answerFree, directForeverReply, FREE_TOOLS, loadTools, marketReply, searchOnly, signedIn, TOOL_POLICY, type ChatProgress, type ToolDef } from "@/lib/chat/agent";
 import { dungeonReply } from "@/lib/chat/dungeons";
 import { auctionConversation } from "@/lib/chat/auction-conversation";
 import { changesReply } from "@/lib/chat/changes";
@@ -29,7 +29,7 @@ import { ChatSuggestions, ChatWelcome, WELCOME, type ChatIcons } from "./ChatWel
 import Composer, { type ChatMode } from "./Composer";
 import ConversationRail from "./ConversationRail";
 import AnswerText from "./AnswerText";
-import { AssistantMessage, UserMessage } from "./Message";
+import { AssistantMessage, GlintTurn, UserMessage } from "./Message";
 import ProjectView, { type AttachedNote } from "./ProjectView";
 import SaveToProject, { type SaveRequest } from "./SaveToProject";
 import { useWorkspace } from "./useWorkspace";
@@ -155,6 +155,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   /** Everything the departing account loaded or started goes before the next account's records are read. */
   function forgetAccount() {
     stop.current?.abort();
+    clearAnswer();
     opening.current++;
     generation.current++;
     saves.current = Promise.resolve();
@@ -497,11 +498,29 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     if (c.conversation.id === currentId) newChat();
   }
 
-  async function ask(question: string, character: ShellCharacter | null = latest.current.context) {
+  function clearAnswer() {
+    stop.current = null;
+    latest.current.busy = false;
+    setBusy(false);
+    setLive(null);
+  }
+
+  function stopAnswer() {
+    if (!stop.current) return;
+    stop.current.abort();
+    clearAnswer();
+    setError("Stopped.");
+    box.current?.focus();
+  }
+
+  async function ask(question: string, character: ShellCharacter | null = latest.current.context, options: {
+    from?: ChatMessage; mode?: ChatMode;
+  } = {}) {
     const q = question.trim().slice(0, 2000);
     if (!q || latest.current.busy || !latest.current.known) return;
     opening.current++;
-    const { providers: saved, own: mine, currentId: id, note: attached, mode: chosenMode } = latest.current;
+    const { providers: saved, own: mine, currentId: id, note: attached } = latest.current;
+    const chosenMode = options.mode ?? latest.current.mode;
     const active = chosenMode === "provider" ? saved[0] : undefined;
     // The same question again, after a turn that failed or was stopped left it unanswered, takes its place: one copy.
     const last = messagesRef.current.at(-1);
@@ -526,12 +545,16 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     requestAnimationFrame(() => thread.current?.scrollTo?.({ top: thread.current.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" }));
     const ctl = new AbortController();
     stop.current = ctl;
+    const onProgress = (progress: ChatProgress) => {
+      if (stop.current === ctl && !ctl.signal.aborted) setLive(progress);
+    };
     try {
-      const lastSteps = prior.at(-1)?.steps ?? [];
+      const lastSteps = (options.from ?? prior.at(-1))?.steps ?? [];
       const direct = directForeverReply(q) ?? await changesReply(q, ctl.signal)
         ?? attunementReply(q, lastSteps) ?? cookingReply(q, cooking) ?? await buildConversation(q, lastSteps)
         ?? await auctionConversation(q, lastSteps, { characterRealm: character?.realm, signal: ctl.signal })
         ?? await dungeonReply(q, ctl.signal) ?? await marketReply(q, { signal: ctl.signal });
+      ctl.signal.throwIfAborted();
       // An item question also finds its item, for the card under the answer; the model is never told of it.
       const name = direct ? null : itemQuery(q);
       let r;
@@ -539,38 +562,46 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
       if (direct) {
         r = direct;
       } else if (!active && !(freeOn && chosenMode !== "search")) {
+        onProgress({ text: "", tool: "answer_sources" });
         item = name ? await resolveItem(name, ctl.signal) : null;
-        r = item && "id" in item ? { text: ITEM_FOUND, model: null, sources: [], pages: [], steps: [] } : await searchOnly(q);
+        r = item && "id" in item ? { text: ITEM_FOUND, model: null, sources: [], pages: [], steps: [] } : await searchOnly(q, fetch, ctl.signal);
       } else if (!active) {
         // Everloot (free): the same loop through this site's proxy. It never gets my_builds, which reads the account.
         const lookup = name ? resolveItem(name, ctl.signal).catch(() => null) : Promise.resolve(null);
-        freeTools.current ??= await loadTools(fetch, false, FREE_TOOLS);
+        freeTools.current ??= await loadTools(fetch, false, FREE_TOOLS, ctl.signal);
         r = await answerFree({
-          history, question: [q, contextLine, noteLine].filter(Boolean).join("\n\n"), tools: freeTools.current, onProgress: setLive, signal: ctl.signal,
+          history, question: [q, contextLine, noteLine].filter(Boolean).join("\n\n"), tools: freeTools.current, onProgress, signal: ctl.signal,
         }, q);
         item = await lookup;
       } else {
         const lookup = name ? resolveItem(name, ctl.signal).catch(() => null) : Promise.resolve(null);
-        tools.current ??= await loadTools(fetch, savedBuilds && latest.current.signed === true);
+        tools.current ??= await loadTools(fetch, savedBuilds && latest.current.signed === true, undefined, ctl.signal);
         r = await answer({
           provider: chatProvider(active.kind)!, model: active.model, key: active.key, history,
-          question: [q, contextLine, noteLine].filter(Boolean).join("\n\n"), tools: tools.current, onProgress: setLive, signal: ctl.signal,
+          question: [q, contextLine, noteLine].filter(Boolean).join("\n\n"), tools: tools.current, onProgress, signal: ctl.signal,
         });
         item = await lookup;
       }
       ctl.signal.throwIfAborted();
       commit(id, [...asked, { role: "assistant", text: r.text, at: new Date().toISOString(), model: r.model, sources: r.sources, pages: r.pages, steps: r.steps, ...(item ? { item } : {}) }]);
     } catch (err) {
-      if (id === latest.current.currentId) setError(ctl.signal.aborted ? "Stopped." : err instanceof Error ? err.message : String(err));
+      if (stop.current === ctl) {
+        ctl.abort();
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setBusy(false); setLive(null); stop.current = null;
-      latest.current.busy = false;
-      box.current?.focus();
+      if (stop.current === ctl) {
+        clearAnswer();
+        box.current?.focus();
+      }
     }
   }
 
   // An answer the player leaves behind is stopped, so it writes nothing after the page is gone.
-  useEffect(() => () => stop.current?.abort(), []);
+  useEffect(() => () => {
+    stop.current?.abort();
+    stop.current = null;
+  }, []);
 
   /** The item picked from an answer's choices replaces them, kept by id like any other. */
   function choose(i: number, item: number) {
@@ -704,8 +735,8 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   }
 
   // Ctrl/Cmd+Shift+O starts a new chat, Shift+Esc goes back to the question box, Esc stops an answer.
-  const keys = useRef({ newChat: () => newChat(), stop: () => stop.current?.abort() });
-  keys.current = { newChat: () => newChat(), stop: () => stop.current?.abort() };
+  const keys = useRef({ newChat: () => newChat(), stop: stopAnswer });
+  keys.current = { newChat: () => newChat(), stop: stopAnswer };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); keys.current.newChat(); return; }
@@ -734,6 +765,10 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   const others = drafts.filter((u) => u.input.id !== currentId);
   const unknown = workspace && ws.account === undefined;
   const chatError = error && <p role="alert" className="text-sm text-danger">{error}</p>;
+  const currentTool = live?.tool;
+  const activity = currentTool === "answer_sources" ? "Checking Everloot sources…"
+    : currentTool ? `Checking ${TOOL_POLICY.find(({ tools }) => tools.includes(currentTool))?.label ?? "Everloot"}…`
+    : live?.text ? "Writing the answer…" : "Answering…";
 
   const rail = !workspace
     ? (
@@ -755,7 +790,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
       {railOpen && rail}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-1 sm:px-5">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-line px-3 py-1 sm:px-5">
           <button ref={railToggle} type="button" className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 text-sm text-fg-2 transition-colors hover:bg-panel hover:text-fg" aria-expanded={railOpen} aria-controls={railOpen ? "chat-rail" : undefined} onClick={() => {
             if (railOpen) closeRail();
             else { focusRail.current = true; setRailOpen(true); }
@@ -826,7 +861,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
           </div>
         ) : (
           <>
-            <p role="status" className="sr-only">{busy ? (live?.tool ? `Looking up ${live.tool}` : "Answering") : ""}</p>
+            <p role="status" className="sr-only">{busy ? activity : ""}</p>
             {/* Auto margins center the empty chat when there is room and collapse when it needs to scroll. */}
             <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain ${empty ? "gap-4 py-5 sm:gap-5" : ""}`}>
               {empty ? (
@@ -834,41 +869,40 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                   <ChatWelcome />
                 </Container>
               ) : (
-                <div ref={thread} className="min-h-24 flex-1 overflow-y-auto overscroll-contain"
+                <div ref={thread} className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
                   onScroll={(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80; }}>
                   <Container width="reading" className="mx-auto px-4 py-6">
                     <div role="log" aria-label="Conversation" aria-relevant="additions" className="space-y-6">
                       {messages.map((m, i) => m.role === "user"
                         ? <UserMessage key={i} m={m} />
-                        : <AssistantMessage key={i} m={m} onChoose={(item) => choose(i, item)} onFollowUp={(question) => void ask(question)} followUpsDisabled={busy || unknown}
+                        : <AssistantMessage key={i} m={m} onChoose={(item) => choose(i, item)} onFollowUp={(question) => void ask(question, undefined, { from: m })} followUpsDisabled={busy || unknown}
                             {...(inAccount && !busy ? {
                               onSave: (text: string) => setSaving({ kind: "answer", title: messages[i - 1]?.text ?? "Saved answer", text, sources: m.sources }),
                               onSaveItem: (id: number) => setSaving({ kind: "page", href: `/database/items/${id}`, title: `/database/items/${id}` }),
                             } : {})} />)}
-                      {busy && (live?.text
-                        ? (
-                          <div aria-busy="true">
-                            <AnswerText text={live.text} />
-                            <span aria-hidden="true" className="text-accent">▍</span>
-                          </div>
-                        )
-                        : (
-                          // Before the first words arrive: three still lines where the answer will be, and what is happening.
-                          <div aria-busy="true" data-answer-pending className="space-y-2">
-                            <div aria-hidden="true" className="space-y-2">
-                              <div className="h-3 w-4/5 rounded-full bg-line" />
-                              <div className="h-3 w-full rounded-full bg-line" />
-                              <div className="h-3 w-3/5 rounded-full bg-line" />
+                      {busy && <GlintTurn>
+                        <div aria-busy="true">
+                          <p aria-hidden="true" className="mb-2 flex items-center gap-2 text-xs text-fg-2">
+                            <span className="size-1.5 rounded-full bg-accent" />{activity}
+                          </p>
+                          {live?.text ? <AnswerText text={live.text} /> : (
+                            <div aria-hidden="true" data-answer-pending className="max-w-sm space-y-2">
+                              <div className="h-2 w-full rounded-full bg-line" />
+                              <div className="h-2 w-3/5 rounded-full bg-line" />
                             </div>
-                            {!live?.tool && <p className="text-xs text-muted">Answering…</p>}
-                          </div>
-                        ))}
+                          )}
+                        </div>
+                      </GlintTurn>}
                     </div>
-                    {busy && live?.tool && <p className="mt-2 text-xs text-muted">Looking up {live.tool}…</p>}
                     {chatError && <div className="mt-4">{chatError}</div>}
                     {/* A question left unanswered by a failed or stopped turn can be sent again as it was. */}
                     {error && !busy && !full && unanswered && (
-                      <button type="button" className="btn mt-2 min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>Retry</button>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" className="btn min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>Retry</button>
+                        {error !== "Stopped." && ((mode === "provider" && providers.length > 0) || (freeOn && mode !== "search")) && (
+                          <button type="button" className="ctl min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered, undefined, { mode: "search" })}>Use Everloot search</button>
+                        )}
+                      </div>
                     )}
                     {full && <button type="button" className="btn mt-2 min-h-9 px-3 text-sm" disabled={busy} onClick={() => newChat()}>Start a new chat</button>}
                   </Container>
@@ -887,7 +921,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                     ? <>{ws.error} <button type="button" className="min-h-9 underline underline-offset-4 hover:text-accent" onClick={ws.recheck}>Try again</button></>
                     : "Checking whether you are signed in…"}
                 </div>
-              ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={() => stop.current?.abort()} empty={empty} busy={busy}
+              ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={stopAnswer} empty={empty} busy={busy}
                 providers={providers} onPickModel={(kind, model) => { try { setProviders(pickModel(providerStorage(), kind, model)); chooseMode("provider"); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
                 free={freeChat} mode={mode} onMode={chooseMode} onProvidersChange={setProviders}
                 characters={own.characters} context={context} onContext={(c) => { setContext(c); box.current?.focus(); }}

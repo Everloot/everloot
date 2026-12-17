@@ -1,7 +1,8 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
+import Glint from "@/components/glint/Glint";
 import Card from "@/components/ui/Card";
 import CopyButton from "@/components/ui/CopyButton";
-import { answerOrigin, NO_SOURCED_ANSWER, sourceLink } from "@/lib/chat/agent";
+import { answerOrigin, NO_RECORDED_ANSWER, NO_SOURCED_ANSWER, sourceLink } from "@/lib/chat/agent";
 import { dungeonFollowUps } from "@/lib/chat/dungeons";
 import { auctionFollowUps } from "@/lib/chat/auction-conversation";
 import { changeFollowUps } from "@/lib/chat/changes";
@@ -30,6 +31,18 @@ export function UserMessage({ m }: { m: ChatMessage }) {
   );
 }
 
+export function GlintTurn({ children }: { children: ReactNode }) {
+  return (
+    <div className="min-w-0 space-y-2 border-l border-line pl-3 sm:pl-4">
+      <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+        <span className="grid size-8 place-items-center rounded-full border border-line bg-panel"><Glint size={24} still /></span>
+        Glint
+      </div>
+      <div className="min-w-0 space-y-3">{children}</div>
+    </div>
+  );
+}
+
 /**
  * An answer, its item, its origin (From Everloot with the pages, From the model), the model and a copy button. With
  * the workspace on, `onSave` gets the text selected inside the answer (or all of it) and `onSaveItem` its item.
@@ -45,7 +58,8 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
   const origin = answerOrigin(m);
   // Without a model an item answer is the database's card alone.
   const everloot = origin.everloot || (!m.model && m.item !== undefined && "id" in m.item);
-  const pages = m.pages ?? [];
+  const pages = [...new Set(m.pages)];
+  const related = !m.model && m.text.includes(NO_RECORDED_ANSWER);
   const auctionChoices = auctionFollowUps(m.steps);
   const changeChoices = changeFollowUps(m.steps);
   const buildChoices = buildFollowUps(m.steps);
@@ -53,51 +67,49 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
   const followUps = [auctionChoices, changeChoices, buildChoices, attunementChoices].find((choices) => choices.length) ?? dungeonFollowUps(m.steps);
   const followUpLabel = auctionChoices.length ? "Auction options" : changeChoices.length ? "Game update follow-ups"
     : buildChoices.length ? "Talent plan follow-ups" : attunementChoices.length ? "Attunement routes" : "Dungeon follow-ups";
-  const cited = m.sources.flatMap((s) => {
+  const cited = new Map(m.sources.flatMap((s) => {
     const l = sourceLink(s);
-    return l && !pages.includes(l.href) ? [l] : [];
-  });
+    return l && !pages.includes(l.href) ? [[l.href, l] as const] : [];
+  }));
+  const sourceCount = pages.length + cited.size;
   return (
-    <div className="space-y-2">
+    <GlintTurn>
       {/* A model's answer is drawn as Markdown with its first sentence as the summary; search hits are drawn the same
           way without one, so their "- " pieces are a list, not bullets as text. */}
       <div ref={body}>
         <AnswerText text={shownText(m)} summary={Boolean(m.model)} />
       </div>
+      {m.text.endsWith(NO_SOURCED_ANSWER) && <p className="text-sm text-muted">Try the exact item, quest or NPC name. For prices, add your realm.</p>}
       {m.item && <ItemResult item={m.item} onChoose={onChoose} onSave={onSaveItem} />}
-      {onFollowUp && followUps.length > 0 && <div className="space-y-1 py-2">
-        {!auctionChoices.length && <p className="text-xs text-muted">What would you like to see next?</p>}
-        <ul aria-label={followUpLabel} className="flex flex-wrap gap-2">
-          {followUps.map(({ label, question }) => <li key={label}>
-            <button type="button" className="inline-flex min-h-11 items-center rounded-full border border-line bg-panel px-3 text-sm text-fg-2 hover:border-edge hover:text-fg disabled:opacity-60"
-              disabled={followUpsDisabled} onClick={() => onFollowUp(question)}>{label}</button>
-          </li>)}
-        </ul>
-      </div>}
       {everloot && (
-        <div className="space-y-2 text-xs text-fg-2">
-          <span className="inline-block rounded-full border border-accent px-2 text-accent">From Everloot</span>
-          {/* The pages behind the answer as cards: what each is, and its path. Cited sources open in a new tab. */}
-          {(pages.length > 0 || cited.length > 0) && (
-            <ul aria-label="Sources" className="grid gap-2 sm:grid-cols-2">
-              {pages.map((p) => (
-                <li key={p} className="flex">
-                  <a href={p} className={`${card} w-full`}>
-                    <span className="font-mono text-muted">{pageKind(pagePath(p))}</span>{" "}
-                    <span className="break-all text-fg">{pagePath(p)}</span>
-                  </a>
-                </li>
-              ))}
-              {cited.map((c) => (
-                <li key={c.href} className="flex">
-                  <a href={c.href} target="_blank" rel="noopener noreferrer" className={`${card} w-full`}>
-                    <span className="font-mono text-muted">Cited<span className="sr-only"> (opens in a new tab)</span></span>{" "}
-                    <span className="break-all text-fg">{c.label}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
+        <div className="text-xs text-fg-2">
+          {sourceCount > 0 ? (
+            <details className="group rounded-control border border-line bg-panel px-3">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control [&::-webkit-details-marker]:hidden">
+                <span className="font-semibold text-fg">{related ? "Related sources" : "Sources"} ({sourceCount})</span>
+                {!related && <span className="text-muted">From Everloot</span>}
+                <span aria-hidden="true" className="ml-auto group-open:rotate-90">›</span>
+              </summary>
+              <ul aria-label={related ? "Related sources" : "Sources"} className={`grid gap-2 pb-3 ${sourceCount > 1 ? "sm:grid-cols-2" : ""}`}>
+                {pages.map((p) => (
+                  <li key={p} className="flex">
+                    <a href={p} className={`${card} w-full`}>
+                      <span className="font-mono text-muted">{pageKind(pagePath(p))}</span>{" "}
+                      <span className="break-all text-fg">{pagePath(p)}</span>
+                    </a>
+                  </li>
+                ))}
+                {[...cited.values()].map((c) => (
+                  <li key={c.href} className="flex">
+                    <a href={c.href} target="_blank" rel="noopener noreferrer" className={`${card} w-full`}>
+                      <span className="font-mono text-muted">Cited<span className="sr-only"> (opens in a new tab)</span></span>{" "}
+                      <span className="break-all text-fg">{c.label}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : <span className="text-accent">From Everloot</span>}
         </div>
       )}
       {origin.model && (
@@ -105,6 +117,14 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
           <span className="rounded-full border border-edge px-2">From the model</span>
           <span className="text-muted">{origin.everloot ? "Part of this is the model's own knowledge, not Everloot's data." : "Everloot had nothing on this, so the model answered from what it knows."}</span>
         </div>
+      )}
+      {onFollowUp && followUps.length > 0 && (
+        <ul aria-label={followUpLabel} className="flex flex-wrap gap-2">
+          {followUps.map(({ label, question }) => <li key={label}>
+            <button type="button" className="inline-flex min-h-11 items-center rounded-control border border-line bg-panel px-3 text-sm text-fg-2 hover:border-edge hover:text-fg disabled:opacity-60"
+              disabled={followUpsDisabled} onClick={() => onFollowUp(question)}>{label}</button>
+          </li>)}
+        </ul>
       )}
       <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted">
         <span>{m.model ?? "Everloot search"}</span>
@@ -121,6 +141,6 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
           </button>
         )}
       </div>
-    </div>
+    </GlintTurn>
   );
 }

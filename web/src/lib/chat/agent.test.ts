@@ -35,6 +35,7 @@ function site(calls: string[]) {
 }
 
 const TOOLS: ToolDef[] = [{ name: "search_knowledge", description: "Search", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } }];
+const EVIDENCE_TOOL: ToolDef = { name: "answer_sources", description: "Find labelled evidence", inputSchema: { type: "object" } };
 
 test("a visitor sees answer_sources' labelled pieces and their links, not the notes for AI clients", () => {
   expect(evidenceLines(EVIDENCE)).toBe([
@@ -95,9 +96,47 @@ test("Where is Hogger? without a key: the lookup's tool notes and errors never r
   expect(r.text).not.toMatch(TOOL_TEXT);
   expect(r.text.startsWith(NO_RECORDED_ANSWER)).toBe(true);
   expect(r.pages).toEqual(["https://everloot.app/lore/118664-hogger"]);
-  // A failed lookup is the plain no-answer line, never the error.
+  // An outage is recoverable in chat and does not expose the upstream error.
   const failed = vi.fn(async () => new Response(JSON.stringify({ error: "D1_ERROR: too many terms in compound SELECT" }), { status: 500 }));
-  expect((await searchOnly("Where is Hogger?", failed as never)).text).toBe(NO_SOURCED_ANSWER);
+  await expect(searchOnly("Where is Hogger?", failed as never)).rejects.toThrow("Everloot search is temporarily unavailable.");
+});
+
+test("stopping an answer aborts the in-flight Everloot tool and skips the next provider request", async () => {
+  const ctl = new AbortController();
+  const send = vi.fn(async () => sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "search_knowledge", arguments: '{"query":"Hogger"}' } }] } }] }]));
+  const site = vi.fn(async (_url: string, init?: RequestInit) => {
+    ctl.abort();
+    expect(init?.signal).toBe(ctl.signal);
+    return Response.json({ text: HIT });
+  });
+  await expect(answer({ provider: chatProvider("openrouter")!, model: "test", key: "key", history: [],
+    question: "Where is Hogger?", tools: TOOLS, send: send as never, site: site as never, signal: ctl.signal,
+  })).rejects.toMatchObject({ name: "AbortError" });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(site).toHaveBeenCalledTimes(1);
+});
+
+test("a provider that finishes with empty text still shows the evidence its lookup returned", async () => {
+  const send = vi.fn()
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "answer_sources", arguments: '{"question":"Who is Leeroy Jenkins?"}' } }] } }] }]))
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: {}, finish_reason: "stop" }] }]));
+  const reply = await answer({ provider: FREE_PROVIDER, model: "test", key: "", history: [], question: "Who is Leeroy Jenkins?",
+    tools: [EVIDENCE_TOOL], send: send as never, site: site([]),
+  });
+  expect(reply.text).toContain(MODEL_STOPPED);
+  expect(reply.text).toContain("Warcraft Wiki 2023, may differ in WoW: Forever");
+  expect(reply.pages).toEqual(["https://everloot.app/lore/1-leeroy-jenkins"]);
+});
+
+test("the free model can only run tools offered for the turn", async () => {
+  const calls: string[] = [];
+  const send = vi.fn()
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "my_builds", arguments: "{}" } }] } }] }]))
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { content: "Which build are you using?" } }] }]));
+  const reply = await answerFree({ question: "Can you check my build?", history: [], tools: [EVIDENCE_TOOL], send: send as never, site: site(calls) }, "Can you check my build?");
+  expect(calls).toEqual([]);
+  expect(reply.steps).toEqual([]);
+  expect(reply.text).toBe("Which build are you using?");
 });
 
 test("sources are the distinct Source lines in order", () => {
@@ -271,7 +310,7 @@ test("when the model stops after answer_sources, what it found is shown without 
     ? sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "answer_sources", arguments: "{\"question\":\"Where is Hogger?\"}" } }] } }] }])
     : new Response(JSON.stringify({ error: { message: "upstream relay failed" } }), { status: 502 }));
   const tools = vi.fn(async () => new Response(JSON.stringify({ text: HOGGER }), { status: 200 })) as unknown as typeof fetch;
-  const r = await answer({ provider: chatProvider("openrouter")!, model: "m", key: "k", history: [], question: "Where is Hogger?", tools: TOOLS, send: send as never, site: tools });
+  const r = await answer({ provider: chatProvider("openrouter")!, model: "m", key: "k", history: [], question: "Where is Hogger?", tools: [EVIDENCE_TOOL], send: send as never, site: tools });
   expect(r.text).toContain(MODEL_STOPPED);
   expect(r.text).toContain("Hogger, chieftain of the Riverpaw pack");
   expect(r.text).not.toMatch(TOOL_TEXT);
@@ -450,6 +489,7 @@ describe("the free model (Everloot free)", () => {
   });
 
   test("the free tools are Everloot chat tools, fewer than all of them, and never the account's own", () => {
+    expect(FREE_TOOLS).toContain("answer_sources");
     for (const t of FREE_TOOLS) expect(CHAT_TOOLS as readonly string[]).toContain(t);
     expect(FREE_TOOLS.length).toBeLessThan(CHAT_TOOLS.length);
     expect(FREE_TOOLS as readonly string[]).not.toContain("my_builds");
@@ -473,6 +513,19 @@ describe("the free model (Everloot free)", () => {
     expect(r.text.split("\n")[0]).toBe(FREE_FALLBACK);
     expect(r.text).toContain("Leeroy Jenkins is a valiant human paladin.");
     expect(r.sources).toHaveLength(1);
+  });
+
+  test("an empty free AI reply falls back to search with the original question and reports the lookup", async () => {
+    const calls: string[] = [];
+    const send = vi.fn(async () => sse([{ choices: [{ delta: {}, finish_reason: "stop" }] }]));
+    const onProgress = vi.fn();
+    const reply = await answerFree({ history: [], question: "Who is Leeroy?\n\nMy note", tools: TOOLS, send: send as never,
+      site: site(calls), onProgress,
+    }, "Who is Leeroy?");
+    expect(calls).toEqual(["/api/tools/answer_sources?question=Who+is+Leeroy%3F&limit=3"]);
+    expect(reply.text).toContain(FREE_FALLBACK);
+    expect(reply.text).toContain("Leeroy Jenkins is a valiant human paladin");
+    expect(onProgress).toHaveBeenCalledWith({ text: "", tool: "answer_sources" });
   });
 
   test("an unavailable or failing proxy falls back the same way; a stop by the player does not", async () => {

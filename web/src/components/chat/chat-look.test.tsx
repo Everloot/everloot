@@ -48,6 +48,7 @@ test("an answer's pages are source cards that say what each page is; cited sourc
       sources: ["https://warcraft.wiki.gg/wiki/Linen_Cloth (CC-BY-SA-4.0, retrieved 2023-11-13)"],
     }} />,
   );
+  expect(html).toMatch(/<details[^>]*><summary[^>]*><span[^>]*>Sources \(3\)<\/span>/);
   const list = html.match(/<ul aria-label="Sources"[\s\S]*?<\/ul>/)?.[0] ?? "";
   expect(list).toMatch(/<a href="https:\/\/everloot.app\/database\/item\/2589"[^>]*><span[^>]*>Item<\/span> <span[^>]*>\/database\/item\/2589<\/span>/);
   expect(list).toContain(">NPC<");
