@@ -302,6 +302,17 @@ local function budgetCount(kind, store, budget)
   return entry
 end
 
+-- Loot rows carry the game build and the region they were seen on. Only US and EU are stamped; any other region,
+-- an error or a missing API leaves that field out. Nothing else (realm, ruleset) is added.
+local lootRegions = { [1] = "US", [3] = "EU" }
+
+local function stampLoot(row)
+  local build = EverlootDB.clientBuild
+  if type(build) == "string" then row.clientBuild = build end
+  local region = lootRegions[auctionIdentityValue(GetCurrentRegion)]
+  if region then row.region = region end
+end
+
 --- Preserve retained rows. At capacity, pause this kind instead of silently discarding data.
 --- A `budget` ({ name, of = function(row) return its budget's name end }) gives one share of a kind its own
 --- cap, so a busy share cannot fill the kind for the others; at capacity only that share pauses.
@@ -329,6 +340,7 @@ function E:Store(kind, row, cap, budget)
   EverlootDB.nextEvent = EverlootDB.nextEvent + 1
   row.eventId = EverlootDB.eventEpoch .. ":" .. string.format("%.0f", EverlootDB.nextEvent)
   row.kindLoggedAt = date("!%Y-%m-%dT%H:%M:%SZ")
+  if kind == "loot" then stampLoot(row) end
   store[#store + 1] = row
   if share then share.n = share.n + 1 end
   return true
