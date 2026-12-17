@@ -357,7 +357,34 @@ const CORPUS = {
   "wow-forever-raid-nerfs-loot-buffs-healer-tuning": "579d429df12c60364441adf7d2e89b71bb31a47d7a764bb0500f378694efafa0"
 };
 
-test("the reviewed 26-post corpus retains its source and hero across news surfaces", async () => {
+// The hash of a post's source with its hero block left out, as pinned in CORPUS.
+const corpusHash = (dir: string, slug: string) => {
+  const source = readFileSync(join(dir, `${slug}.md`), "utf8").replace(/\r\n/g, "\n");
+  return createHash("sha256").update(source.replace(/^hero:\n(?:  .*\n)+/m, "")).digest("hex");
+};
+
+// What an author must change in CORPUS when the published posts and the pin disagree, or "" when they agree.
+function corpusReminder(published: string[], pinned: string[], hash: (slug: string) => string): string {
+  const added = published.filter((slug) => !pinned.includes(slug)).sort();
+  const removed = pinned.filter((slug) => !published.includes(slug)).sort();
+  if (!added.length && !removed.length) return "";
+  return [
+    "The published news posts no longer match CORPUS in web/src/app/news/page.test.tsx.",
+    ...(added.length ? ["Add these lines to CORPUS once the post is reviewed:", ...added.map((slug) => `  "${slug}": "${hash(slug)}",`)] : []),
+    ...(removed.length ? ["Remove these lines from CORPUS (no longer published):", ...removed.map((slug) => `  "${slug}"`)] : []),
+    "The post counts in this test follow CORPUS; nothing else to bump.",
+  ].join("\n");
+}
+
+test("a post missing from CORPUS fails with the exact line to add", () => {
+  const message = corpusReminder(["a", "new-post"], ["a", "gone"], (slug) => `hash-of-${slug}`);
+  expect(message).toContain('  "new-post": "hash-of-new-post",');
+  expect(message).toContain('  "gone"');
+  expect(message).toContain("web/src/app/news/page.test.tsx");
+  expect(corpusReminder(["a"], ["a"], () => "x")).toBe("");
+});
+
+test("the reviewed news corpus retains its source and hero across news surfaces", async () => {
   vi.setSystemTime(new Date("2026-12-15T16:31:00Z"));
   const dir = fileURLToPath(new URL("../../../../kb/news/", import.meta.url));
   vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
@@ -366,8 +393,10 @@ test("the reviewed 26-post corpus retains its source and hero across news surfac
   const news = loadNews(dir);
   const posts = publishedPosts(news, new Date());
   const slugs = Object.keys(CORPUS).sort();
+  const count = slugs.length;
+  expect(corpusReminder(posts.map((p) => p.slug), slugs, (slug) => corpusHash(dir, slug))).toBe("");
   expect(posts.map((p) => p.slug).sort()).toEqual(slugs);
-  expect(posts.filter((p) => p.hero)).toHaveLength(26);
+  expect(posts.filter((p) => p.hero)).toHaveLength(count);
   const { default: NewsArticle, generateStaticParams } = await import("./[slug]/page");
   const { default: NewsHub } = await import("./page");
   const { GET } = await import("./feed.xml/route");
@@ -375,14 +404,12 @@ test("the reviewed 26-post corpus retains its source and hero across news surfac
   const hub = renderToStaticMarkup(await NewsHub());
   const rss = await (await GET()).text();
   const sitemap = newsSitemapPaths(news, new Date()).map((p) => p.path);
-  expect(hub.match(/data-news-post=/g)).toHaveLength(26);
-  expect(rss.match(/<item>/g)).toHaveLength(26);
-  expect(sitemap).toHaveLength(27);
+  expect(hub.match(/data-news-post=/g)).toHaveLength(count);
+  expect(rss.match(/<item>/g)).toHaveLength(count);
+  expect(sitemap).toHaveLength(count + 1); // the posts plus /news itself
   expect(hub).not.toContain("data-ad-slot");
   for (const post of posts) {
-    const source = readFileSync(join(dir, `${post.slug}.md`), "utf8").replace(/\r\n/g, "\n");
-    const withoutHero = source.replace(/^hero:\n(?:  .*\n)+/m, "");
-    expect(createHash("sha256").update(withoutHero).digest("hex"), post.slug).toBe(CORPUS[post.slug as keyof typeof CORPUS]);
+    expect(corpusHash(dir, post.slug), `kb/news/${post.slug}.md changed since its review; once re-reviewed, set its CORPUS hash to the received value`).toBe(CORPUS[post.slug as keyof typeof CORPUS]);
     const href = `/news/${post.slug}`;
     expect(hub).toContain(`href="${href}"`);
     expect(rss).toContain(`<link>https://everloot.app${href}</link>`);
