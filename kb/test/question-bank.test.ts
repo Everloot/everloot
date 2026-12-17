@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { evidenceAnswers, answerSources } from "../src/answer-sources.js";
 import { openDb } from "../src/db.js";
 import { createToolHandlers } from "../src/mcp-server.js";
+import { buildFilesIndex } from "../src/files-evidence.js";
 import { emptyMarket, foldMarket } from "../src/market.js";
 import { replaceSourceRows, type EntityInput } from "../src/entities.js";
 import { buildQuestionBank, gameDataSubjects, INSTANCE_ALIASES, parseQuestionBank, serializeQuestionBank, TEMPLATES, TEMPLATES_ES, TOPICS, TOPICS_ES, wikiSubjects, type Subject } from "../src/question-bank.js";
@@ -217,6 +218,29 @@ test("resolve: exact title first, then a search hit carrying the name, else none
   expect(await resolve(db, bank.find((q) => q.template === "topic")!)).toBe("n/a");
   // An alias resolves only when search on the alias text finds the instance: "VC level" does not say Stockade.
   expect(await resolve(db, { id: "x", text: "stockade under the keep", template: "alias", subject: { kind: "alias", name: "Synthetic Stockade" }, expects: { resolve: true, evidence: true } })).toBe("search");
+});
+
+test("resolve: a boss the game files list resolves by that name, with or without a wiki page under it", async () => {
+  const db = await seed();
+  // The wiki's page is "Synthetic Warden"; the files call the boss "Archmage Synthetic Warden" (a longer encounter name),
+  // and "Crypt Keeper" sits on encounter map 2875, which has no entrance and no name in the files.
+  const files = buildFilesIndex({
+    map: { source: { version: "1.0.0.1" }, zones: [], entrances: [{ mapId: 34, name: "Synthetic Stockade", raid: false, uiMapId: 1 }] },
+    encounters: { instances: { "34": [{ id: 1, name: "Archmage Synthetic Warden" }], "2875": [{ id: 2, name: "Crypt Keeper" }, { id: 3, name: "Crypt Keeper", difficultyId: 198 }] } },
+  });
+  expect(files.bosses).toEqual(["Archmage Synthetic Warden", "Crypt Keeper"]);
+  const bank = buildQuestionBank([{ kind: "boss", name: "Archmage Synthetic Warden", id: "34:1" }, { kind: "boss", name: "Crypt Keeper", id: "2875:2" }, { kind: "boss", name: "Nobody Here", id: "34:9" }], undefined, { spanish: true });
+  const at = (id: string) => bank.find((q) => q.id === id)!;
+  for (const id of ["drops:boss:archmage-synthetic-warden", "where-is:boss:crypt-keeper", "es:drops:boss:crypt-keeper"]) {
+    expect(await resolve(db, at(id)), id).toBe("none");
+    expect(await resolve(db, at(id), files), id).toBe("exact");
+  }
+  // Only the files' own boss names count: a name the files do not list stays unresolved.
+  expect(await resolve(db, at("drops:boss:nobody-here"), files)).toBe("none");
+  // The name list feeds the resolver only: a boss with no instance name gets no evidence from it.
+  const result = await evaluateQuestion(db, at("drops:boss:crypt-keeper"), null, null, files);
+  expect(result).toMatchObject({ resolution: "exact", evidence: 0, realAnswer: false });
+  db.close();
 });
 
 test("evaluateBank: totals, per-template and per-kind rows, the unresolved names and the questions with no evidence; the report reads as markdown", async () => {
