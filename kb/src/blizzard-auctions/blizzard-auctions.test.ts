@@ -237,6 +237,14 @@ it("fails the pass when the one failed house's newest stored document is past th
   const past = await run(at(196), at(200));
   expect(past.outcome).toBeInstanceOf(PartialFailure);
   expect(past.log).toContain("house 113 (Horde Auction House) newest stored document is 196 minutes old, past the repeated-failure limit of 195");
+  // Either document's time can be missing on its own: the one that is there decides, both ways.
+  for (const [items, commodities] of [[at(60), null], [null, at(60)]] as const) {
+    const one = await run(items, commodities);
+    expect(one.outcome).toMatchObject({ failed: 1 });
+    expect(one.log.at(-1)).toBe("::warning::house 113 (Horde Auction House) skipped this pass: Blizzard API HTTP 500");
+  }
+  for (const [items, commodities] of [[at(196), null], [null, at(196)]] as const)
+    expect((await run(items, commodities)).outcome).toBeInstanceOf(PartialFailure);
   // Nothing stored in the 30 days kept: the house has no prices at all, which is past any limit.
   const never = await run(null, null);
   expect(never.outcome).toBeInstanceOf(PartialFailure);
