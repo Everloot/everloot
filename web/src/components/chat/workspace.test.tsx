@@ -180,6 +180,11 @@ afterEach(async () => {
 });
 
 const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+/** Keeps settling until `done` holds or `ms` pass, so a slow runner still sees the finished answer; the assertion after it decides. */
+async function until(done: () => boolean, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!done() && Date.now() < end) await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+}
 const render = async (props: { workspace?: boolean; savedBuilds?: boolean } = { workspace: true }, openRail = true) => {
   await act(async () => root.render(<ChatClient {...props} />));
   await settle();
@@ -248,10 +253,12 @@ test("flag off: Chat stays in the browser and never calls the private workspace"
 test("Fury leveling uses the talent calculator in free search and follows the weapon choice in chat", async () => {
   await render({});
   await ask("Plan a level 40 Fury warrior");
+  await until(() => text().includes("Level 40 Fury Warrior · Dual-wield"));
   expect(text()).toContain("Level 40 Fury Warrior · Dual-wield");
   expect(text()).toContain("Bloodthirst");
   expect(container.querySelector('a[href^="/tools/talents/warrior#plan="]')?.getAttribute("href")).toContain("&order=");
   await click("Two-handed route");
+  await until(() => text().includes("Level 40 Fury Warrior · Two-handed"));
   expect(text()).toContain("Level 40 Fury Warrior · Two-handed");
   expect(calls.some((call) => call.url.startsWith("/api/tools/"))).toBe(false);
 });

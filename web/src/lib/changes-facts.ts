@@ -1,7 +1,10 @@
 import type { ChangeEntry } from "./changes";
 import { utcDay } from "./time";
 
-/** The newest WoW: Forever build Everloot has seen, or null when none is recorded. Entries are newest first. */
+/**
+ * The WoW: Forever build Everloot saw most recently (any Forever product, the beta too), or null when none is recorded.
+ * Entries are newest first, so this follows when a build was first seen, not its version or build number.
+ */
 export function latestForeverBuild(entries: ChangeEntry[]): ChangeEntry | null {
   return entries.find((e) => e.type === "build" && e.game === "forever") ?? null;
 }
