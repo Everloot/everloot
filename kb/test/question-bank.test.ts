@@ -9,7 +9,31 @@ import { emptyMarket, foldMarket } from "../src/market.js";
 import { replaceSourceRows, type EntityInput } from "../src/entities.js";
 import { buildQuestionBank, gameDataSubjects, INSTANCE_ALIASES, parseQuestionBank, serializeQuestionBank, TEMPLATES, TEMPLATES_ES, TOPICS, TOPICS_ES, wikiSubjects, type Subject } from "../src/question-bank.js";
 import type { AnswerKey } from "../src/answer-key.js";
-import { carries, evaluateBank, formatEvalReport, resolve } from "../src/question-eval.js";
+import { carries, evaluateBank, evaluateQuestion, formatEvalReport, resolve } from "../src/question-eval.js";
+
+test.each([
+  ["how-do-i-get-to-bwl", "BWL", "Blackwing Lair"],
+  ["dm-east", "DM east", "Dire Maul"],
+  ["ubrs-key", "UBRS", "Blackrock Spire"],
+  ["naxx-bosses", "NAXX", "Naxxramas"],
+])("%s exposes the resolved shorthand without inventing a gameplay fact", async (slug, alias, name) => {
+  const db = openDb(":memory:");
+  const q = buildQuestionBank([]).find((row) => row.id === `alias:alias:${slug}`)!;
+  const { evidence } = await answerSources(db, { question: q.text, limit: 3 }, null, null);
+  const meaning = evidence.find((e) => e.claim === `${alias} is shorthand for ${name}.`);
+  expect(meaning).toBeDefined();
+  expect(evidenceAnswers(q.text, meaning!)).toBe(false);
+  expect((await evaluateQuestion(db, q, null, null)).realAnswer).toBe(false);
+  expect((await evaluateQuestion(db, { ...q, subject: { ...q.subject, name: "A different raid" } }, null, null)).realAnswer).toBe(false);
+  db.close();
+});
+
+test("an instance shorthand in a different gameplay question does not add an alias claim", async () => {
+  const db = openDb(":memory:");
+  const { evidence } = await answerSources(db, { question: "What does UBRS drop?", limit: 3 }, null, null);
+  expect(evidence.some((e) => e.claim.includes("is shorthand for"))).toBe(false);
+  db.close();
+});
 
 test("answerability requires the requested predicate, not a name, id or unrelated number", () => {
   const evidence = (claim: string, kind: "files" | "lore" | "observed" = "files") => ({ claim, kind, source: { title: "Synthetic Forest", url: "https://example.test" }, licence: "test", asOf: null });

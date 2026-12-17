@@ -9,7 +9,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { GAME_DATA_CREDIT, SITE, TALENT_CLASSES } from "@everloot/protocol";
+import { GAME_DATA_CREDIT, LICENCE, SITE, TALENT_CLASSES } from "@everloot/protocol";
 import { CLIENT_LABEL } from "./edges.js";
 import { FlightMap, flightPathClaim } from "./flight-evidence.js";
 import { slugify } from "./lore-slug.js";
@@ -20,10 +20,12 @@ export type FilesFactKind = "instance" | "boss" | "zone" | "flight" | "mount" | 
 
 /** Requested gameplay predicates. A subject mention or an arbitrary number is not an answer. */
 const PREDICATES: readonly [string, RegExp, RegExp][] = [
+  ["flight destination", /^[¿\s]*(?:how (?:do|can) i fly to|c[oó]mo (?:vuelo|volar) a)\b/i, /: destination flight master in\b/i],
   ["history", /\b(?:(?:price|auction|market)\s+(?:history|historical|trend)|(?:history|historical|trend|historial)\s+(?:of\s+)?(?:price|prices|auction|market|precio|precios))\b/i, /\b(?:history|trend)\b[^.]*\d{4}-\d{2}-\d{2}/i],
   ["class", /\b(?:which class|clase)\b/i, /\b\p{L}+(?: \p{L}+)? talent\b/iu],
   ["riding skill", /\b(?:riding|ride|equitaci[oó]n)\b/i, /\briding skill\s+\d/i],
-  ["profession leveling", /\bhow (?:do|can) i level\b|\bc[oó]mo (?:subo|subir)\b/i, /(?!)/],
+  ["profession leveling", /\bhow (?:do|can) i level\b|\bc[oó]mo (?:subo|subir)\b/i, /: to gain skill, /i],
+  ["profession recipes", /^[¿\s]*(?:what can\s+make|qu[eé] puedo hacer con)\s*[?!.]*$/i, /\brecipes produce items\b/i],
   ["level", /\b(?:(?:what|which)\s+levels?(?!\s+\d)|(?<!to )levels?\s+(?:of|range|requirement)|de qu[eé] nivel)\b/i, /\blevels?\s+\d/i],
   ["drop source", /\b(?:drop|drops|dropped|loot|dropea|suelta)\b/i, /\b(?:dropped from|drops from|loot from|obtained from|reward from)\b/i],
   ["acquisition", /\b(?:obtain|acquire|consigo)\b|how (?:do|can) i get\b(?!\s+(?:to|from|there|back|exalted|honored|revered|friendly)\b)/i, /\b(?:taught by|riding skill|criteria|dropped from|drops from|loot from|obtained from|reward from)\b/i],
@@ -80,6 +82,10 @@ export interface FilesIndex {
   /** Each dungeon and raid with the level its entrance gives, for "what dungeon at level 30". */
   instances?: readonly { name: string; level: number; raid: boolean }[];
   flightMap?: FlightMap;
+  professions?: readonly {
+    name: string; items: number[]; build: string; asOf: string | null;
+    starter?: { spellId: number; min: number; yellow: number; grey: number };
+  }[];
 }
 
 /** The committed game-data files, already parsed; each optional, so the index grows as files land. */
@@ -88,6 +94,7 @@ export interface GameDataFiles {
   encounters?: unknown;
   mounts?: unknown;
   achievements?: unknown;
+  recipes?: unknown;
   /** One catalog per class, keyed by its slug. */
   talents?: Readonly<Record<string, unknown>>;
 }
@@ -97,6 +104,32 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const segment = (id: number, name: string) => { const words = slugify(name); return words ? `${id}-${words}` : String(id); };
+
+const GATHERING: Readonly<Record<string, string>> = {
+  Herbalism: "gather herbs you can pick at your current skill, then move to harder herbs as your skill rises.",
+  Mining: "mine deposits at your current skill, then move to harder deposits as your skill rises.",
+  Skinning: "skin creatures you can handle at your current skill, then move to higher-level creatures as your skill rises.",
+  Fishing: "fish in waters suited to your current skill. Use the guide's locations to choose where to fish.",
+};
+
+function buildProfessions(files: GameDataFiles): NonNullable<FilesIndex["professions"]> {
+  const recipes = rec(files.recipes);
+  const build = str(rec(recipes?.build)?.version);
+  if (!build) return [];
+  const asOf = str(rec(recipes?.build)?.extractedAt) || null;
+  return arr(recipes?.professions).flatMap((p) => {
+    const profession = rec(p);
+    const name = str(profession?.name);
+    if (!name) return [];
+    const rows = arr(profession?.recipes).map(arr);
+    const items = [...new Set(rows.map((row) => num(row[1])))].filter((item): item is number => item !== undefined && item > 0);
+    const starter = rows.flatMap(([rawSpell, , rawMin, rawYellow, rawGrey]) => {
+      const spellId = num(rawSpell); const min = num(rawMin); const yellow = num(rawYellow); const grey = num(rawGrey);
+      return spellId && min && yellow && grey && min < yellow && grey >= yellow ? [{ spellId, min, yellow, grey }] : [];
+    }).sort((a, b) => a.min - b.min)[0];
+    return [{ name, items, build, asOf, ...(starter ? { starter } : {}) }];
+  });
+}
 
 /** Builds the index from the parsed files. Facts are in file order, so the index is the same on every run. */
 export function buildFilesIndex(files: GameDataFiles): FilesIndex {
@@ -163,9 +196,10 @@ export function buildFilesIndex(files: GameDataFiles): FilesIndex {
     const r = rec(m); const name = str(r?.name);
     if (!name) continue;
     const riding = num(r?.ridingSkill); const spell = num(r?.spellId);
+    const skill = riding === 0 ? ", riding skill 0 for this mount type (no type-level requirement)" : riding ? `, riding skill ${riding}` : "";
     facts.push({
       kind: "mount", name,
-      claim: `${name}: a mount (id ${id})${riding ? `, riding skill ${riding}` : ""}${spell ? `, taught by spell ${spell}` : ""}, in the game files.`,
+      claim: `${name}: a mount (id ${id})${skill}${spell ? `, taught by spell ${spell}` : ""}, in the game files.`,
       url: `${SITE}/tools/collections?view=mounts`,
     });
   }
@@ -201,7 +235,8 @@ export function buildFilesIndex(files: GameDataFiles): FilesIndex {
     }
   }
   const flightMap = mapSource?.product === "wowf" && str(mapSource.version) ? FlightMap.safeParse(map) : undefined;
-  return { build, extractedAt, facts, zones: Object.fromEntries(zoneName), instances, ...(flightMap?.success ? { flightMap: flightMap.data } : {}) };
+  const professions = buildProfessions(files);
+  return { build, extractedAt, facts, zones: Object.fromEntries(zoneName), instances, ...(professions.length ? { professions } : {}), ...(flightMap?.success ? { flightMap: flightMap.data } : {}) };
 }
 
 const readJson = (path: string): unknown => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined);
@@ -216,6 +251,7 @@ export function readFilesIndex(gameDataDir: string): FilesIndex {
     encounters: readJson(join(gameDataDir, "client-encounters.json")),
     mounts: readJson(join(gameDataDir, "client-mounts.json")),
     achievements: readJson(join(gameDataDir, "client-achievements.json")),
+    recipes: readJson(join(gameDataDir, "client-recipes.json")),
     talents,
   });
 }
@@ -258,8 +294,31 @@ export interface FilesEvidence {
   role?: "answer" | "place";
 }
 
-function filesSource(index: FilesIndex): FilesEvidence["source"] {
+function filesSource(index: Pick<FilesIndex, "build">): FilesEvidence["source"] {
   return { title: `WoW: Forever game files, build ${index.build || "unrecorded"} (${CLIENT_LABEL})`, url: `${SITE}/database/download` };
+}
+
+export function professionEvidence(question: string, index: FilesIndex | null): Omit<FilesEvidence, "kind" | "role"> & { kind: "files" | "curated" } | undefined {
+  const query = allTerms(question);
+  const level = /^(?:how (?:do|can) i level|c[oó]mo (?:subo|subir)) (.+)$/.exec(query);
+  const makes = /^what can (.+) make$|^qu[eé] puedo hacer con (.+)$/.exec(query);
+  const name = level?.[1] ?? makes?.[1] ?? makes?.[2];
+  if (!name) return;
+  const profession = index?.professions?.find((p) => allTerms(p.name) === name);
+  if (!profession) return;
+  const { starter, items } = profession;
+  const url = `${SITE}/tools/professions/${slugify(profession.name)}`;
+  const gathering = Object.hasOwn(GATHERING, profession.name) ? GATHERING[profession.name] : undefined;
+  if (level && gathering) {
+    const guide = `${url}/gathering`;
+    return { kind: "curated", claim: `${profession.name}: To gain skill, ${gathering}`, url: guide,
+      source: { title: profession.name, url: guide }, licence: LICENCE, asOf: null };
+  }
+  const claim = level
+    ? starter && `To gain skill, craft recipes that can still give skill-ups. The files list recipe spell ${starter.spellId} from skill ${starter.min}, yellow at ${starter.yellow} and grey at ${starter.grey}. Use the guide to pick a recipe for your current skill.`
+    : items.length && `Its recipes produce items such as ${items.slice(0, 3).join(", ")} (item IDs). See the profession page for recipe names, ranks and materials.`;
+  if (!claim) return;
+  return { kind: "files", claim: `${profession.name}: ${claim}`, url, source: filesSource(profession), licence: GAME_DATA_CREDIT, asOf: profession.asOf };
 }
 
 export function flightPathEvidence(question: string, index: FilesIndex | null): FilesEvidence | undefined {

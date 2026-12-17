@@ -10,9 +10,34 @@ const FLIGHT = /\bflight (?:paths?|masters?|points?)\b/;
 const FACTION = /\b(?:alliance|horde)\b/g;
 const LOOKUP_WORDS = new Set("a an any are can closest do does find for have i in is me nearest of on show the there to use what where which".split(" "));
 
-/** Answer a faction flight-point lookup for one named, released Forever zone. */
+const nodeName = (name: string) => name.split(",")[0]!.trim();
+
+function flightMapLink(zones: ReturnType<typeof zoneTable>, mapId: number, node: FlightMap["flightNodes"][number]): string {
+  const point = worldToZone(zones, mapId, node);
+  const url = `${SITE}/map?zone=${mapId}`;
+  return point ? `${url}&x=${Math.round(point.x * 1000) / 10}&y=${Math.round(point.y * 1000) / 10}` : url;
+}
+
+/** Look up a named flight master, or a faction's flight points for one released zone. */
 export function flightPathClaim(question: string, map: FlightMap): { claim: string; url: string } | undefined {
   const query = allTerms(question).replace(/\b(?:world of warcraft|wow) forever$/, "").trim();
+  const hidden = map.heldBackZones.map((zone) => zone.name.toLowerCase());
+  const hiddenNode = (node: FlightMap["flightNodes"][number]) => hidden.some((name) => node.name.toLowerCase().includes(name));
+  const destinationName = /^(?:how (?:do|can) i fly to|c[oó]mo (?:vuelo|volar) a) (.+)$/.exec(query)?.[1];
+  if (destinationName) {
+    const nodes = map.flightNodes.filter((node) => !hiddenNode(node) && allTerms(nodeName(node.name)) === destinationName);
+    const [node] = nodes;
+    if (!node || nodes.some((n) => n.uiMapId !== node.uiMapId)) return;
+    const zones = zoneTable(map);
+    const zone = zones.find((z) => z.mapId === node.uiMapId);
+    if (!zone) return;
+    const sides = ["alliance", "horde"].filter((side) => nodes.some((n) => n.faction === side || n.faction === "both"));
+    const faction = sides.map((side) => side === "horde" ? "Horde" : "Alliance").join(" and ");
+    return {
+      claim: `${nodeName(node.name)}: destination flight master in ${zone.name}${faction ? `, listed for ${faction}` : ""}. Use this flight point if you've unlocked it and your flight map offers it.`,
+      url: nodes.length === 1 ? flightMapLink(zones, zone.mapId, node) : `${SITE}/map?zone=${zone.mapId}`,
+    };
+  }
   const flight = query.match(FLIGHT);
   const sides = query.match(FACTION);
   if (!flight || sides?.length !== 1 || !map.flightNodes.some((node) => node.faction)) return;
@@ -30,21 +55,16 @@ export function flightPathClaim(question: string, map: FlightMap): { claim: stri
 
   const zones = zoneTable({ zones: [...map.zones, ...map.heldBackZones] });
   const visible = new Set(publicZones.map((zone) => zone.mapId));
-  const hidden = map.heldBackZones.map((zone) => zone.name.toLowerCase());
   const flights = map.flightNodes.flatMap((node) => {
-    if (node.continentId !== destination.continentId || hidden.some((name) => node.name.toLowerCase().includes(name))) return [];
+    if (node.continentId !== destination.continentId || hiddenNode(node)) return [];
     const zone = zoneAt(zones, node, node.uiMapId);
     if (!zone || !visible.has(zone.mapId)) return [];
-    return [{ ...node, zone, name: node.name.split(",")[0]!.trim() }];
+    return [{ ...node, zone, name: nodeName(node.name) }];
   });
   const local = flights.filter((node) => node.zone.mapId === destination.mapId);
   const usable = flights.filter((node) => node.faction === side || node.faction === "both");
   const localUsable = usable.filter((node) => node.zone.mapId === destination.mapId);
-  const mapLink = (node: typeof flights[number]) => {
-    const point = worldToZone(zones, node.zone.mapId, node);
-    const url = `${SITE}/map?zone=${node.zone.mapId}`;
-    return point ? `${url}&x=${Math.round(point.x * 1000) / 10}&y=${Math.round(point.y * 1000) / 10}` : url;
-  };
+  const mapLink = (node: typeof flights[number]) => flightMapLink(zones, node.zone.mapId, node);
   if (localUsable.length) {
     const names = [...new Set(localUsable.map((node) => node.name))];
     return {
