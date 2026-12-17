@@ -18,7 +18,7 @@ import { isRecorderInstall } from "@kb/recorder-installs";
 import { isSampleInstall } from "@kb/sample-installs";
 import { RECORDER_KINDS, RECORDER_SOURCE, recorderCharacter } from "@/lib/polestar-recorder";
 import { settledForIntake, settledTally, settledTallyOn } from "@/lib/settled-store";
-import { matchSettled } from "@kb/settled-list";
+import { beyondSettled, matchSettled } from "@kb/settled-list";
 import { outcomeReason, recordIntakeTelemetry, type IntakeTelemetry } from "@/lib/ops/telemetry";
 
 /**
@@ -250,7 +250,7 @@ async function handleIntake(req: Request, telemetry: Omit<IntakeTelemetry, "reas
       authorized.push(kept); accepted.push(receipt.accepted[i]);
       continue;
     }
-    const fact = settled && !category ? matchSettled(settled.values, row) : null;
+    const fact = settled && !category && !beyondSettled(row, settled.build) ? matchSettled(settled.values, row) : null;
     if (fact) {
       tallied.push({ row, fact }); accepted.push(receipt.accepted[i]);
       continue;
