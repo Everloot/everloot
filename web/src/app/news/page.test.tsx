@@ -384,17 +384,46 @@ test("a post missing from CORPUS fails with the exact line to add", () => {
   expect(corpusReminder(["a"], ["a"], () => "x")).toBe("");
 });
 
-test("the reviewed news corpus retains its source and hero across news surfaces", async () => {
+// Every post marked published, due or still scheduled, against the pin; and a clock at which all of them are due,
+// so a post dated after the last review cannot slip past the guard by not being shown yet.
+async function corpusCheck(dir: string, pinned: string[]) {
+  const { loadNews } = await import("@/lib/news");
+  const { publishInstant } = await import("@kb/news/post");
+  const marked = [...loadNews(dir).values()].filter((p) => p.status === "published");
+  const reminder = corpusReminder(marked.map((p) => p.slug), pinned, (slug) => corpusHash(dir, slug));
+  const clock = new Date(Math.max(Date.parse("2026-12-15T16:31:00Z"), ...marked.map((p) => publishInstant(p.published) + 60_000)));
+  return { reminder, clock };
+}
+
+test("a published post dated after the last review still needs its CORPUS line", async () => {
   vi.setSystemTime(new Date("2026-12-15T16:31:00Z"));
+  const dir = mkdtempSync(join(tmpdir(), "news-corpus-"));
+  const post = (slug: string, published: string, status: string) => writeFileSync(join(dir, `${slug}.md`), ["---", `slug: ${slug}`, `title: ${slug}`,
+    "summary: A summary long enough to read as one.", "author: Everloot Team", `published: ${published}`, `status: ${status}`, "---", "", "Body."].join("\n"));
+  post("reviewed", "2026-10-23", "published");
+  post("later", "2027-01-20", "published");
+  post("wip", "2026-10-24", "draft");
+  vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
+  const { loadNews, publishedPosts } = await import("@/lib/news");
+  expect(publishedPosts(loadNews(dir), new Date()).map((p) => p.slug)).toEqual(["reviewed"]); // not shown yet at the old frozen time
+  const { reminder, clock } = await corpusCheck(dir, ["reviewed"]);
+  expect(reminder).toContain(`  "later": "${corpusHash(dir, "later")}",`);
+  expect(reminder).not.toContain("wip");
+  expect(publishedPosts(loadNews(dir), clock).map((p) => p.slug).sort()).toEqual(["later", "reviewed"]);
+});
+
+test("the reviewed news corpus retains its source and hero across news surfaces", async () => {
   const dir = fileURLToPath(new URL("../../../../kb/news/", import.meta.url));
+  const slugs = Object.keys(CORPUS).sort();
+  const { reminder, clock } = await corpusCheck(dir, slugs);
+  expect(reminder).toBe("");
+  vi.setSystemTime(clock);
   vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
   vi.stubEnv("NEXT_PUBLIC_ADSENSE_CLIENT", "ca-pub-test");
   const { loadNews, publishedPosts, newsSitemapPaths, bodyForPage } = await import("@/lib/news");
   const news = loadNews(dir);
   const posts = publishedPosts(news, new Date());
-  const slugs = Object.keys(CORPUS).sort();
   const count = slugs.length;
-  expect(corpusReminder(posts.map((p) => p.slug), slugs, (slug) => corpusHash(dir, slug))).toBe("");
   expect(posts.map((p) => p.slug).sort()).toEqual(slugs);
   expect(posts.filter((p) => p.hero)).toHaveLength(count);
   const { default: NewsArticle, generateStaticParams } = await import("./[slug]/page");
