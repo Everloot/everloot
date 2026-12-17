@@ -379,6 +379,30 @@ test("asked what an NPC drops, the answer lists drops from loot windows three in
   expect(where.evidence.some((e) => e.claim.includes("dropped from"))).toBe(false);
 });
 
+test("an accepted drop credits the installs that saw the item, not every window opener, in English and Spanish", async () => {
+  const records: unknown[] = [];
+  for (const [i, install] of ["install-a", "install-b", "install-c", "install-d"].entries()) {
+    records.push({ ...base, installId: install, eventId: `name-${i}`, kind: "item_seen", itemId: 1234, name: "Peacebloom", quality: "common" });
+    records.push({ ...base, installId: install, eventId: `seen-${i}`, kind: "npc_sighting", npcId: 456, name: "Forest Spider", mapId: 141, x: 40 + i, y: 61, level: 5, reaction: "hostile", positionKind: "npc" });
+    // Four installs open a window; three of them see Peacebloom in it.
+    records.push({ ...base, installId: install, eventId: `loot-${i}`, kind: "loot", sourceNpcId: 456, sourceEvidence: "loot-api", items: i < 3 ? [{ itemId: 1234, count: 1 }] : [] });
+  }
+  const parsed = parseRecords(records);
+  expect(parsed.receipt.rejected).toEqual([]);
+  const threeSaw = answerSourcesFactsFromRecords(parsed.records);
+  expect(threeSaw.items.rates).toEqual([expect.objectContaining({ sourceNpcId: 456, itemId: 1234, reporters: 4, itemReporters: 3 })]);
+  for (const question of ["what does Forest Spider drop", "¿Qué suelta Forest Spider?", "Does Forest Spider drop Peacebloom?", "¿Forest Spider suelta Peacebloom?"]) {
+    const result = await answerSources(await seed(), { question, limit: 8 }, threeSaw, null);
+    const drops = result.evidence.filter((e) => e.claim.includes("dropped from"));
+    expect(drops.length).toBeGreaterThan(0);
+    expect(drops.every((e) => e.support === 3)).toBe(true);
+    const dropLines = formatAnswerSources(result, true).split("\n").filter((line) => line.includes("dropped from"));
+    expect(dropLines.length).toBeGreaterThan(0);
+    expect(dropLines.every((line) => line.includes("[observed in play, 3 installs]"))).toBe(true);
+    expect(drops.some((e) => evidenceAnswers(question, e))).toBe(true);
+  }
+});
+
 test("a drop from an NPC needs three installs that saw the item, not three that opened the window, in English and Spanish", async () => {
   const records: unknown[] = [];
   for (const [i, install] of ["install-a", "install-b", "install-c"].entries()) {

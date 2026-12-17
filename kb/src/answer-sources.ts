@@ -131,15 +131,18 @@ function observedEvidence(
     const page = itemPage(itemId, facts.items);
     const url = `${SITE}/database/items/${itemId}`;
     // A question that also names the drop's NPC asks what that NPC drops: that claim needs three installs that saw
-    // this item from it, as on the NPC's side below. Drops from sources the question does not name keep their tiers.
-    const drops = page.drops.filter((drop) => {
+    // this item from it, as on the NPC's side below, and credits only those installs. Drops from sources the question
+    // does not name keep their tiers and their window-opener count.
+    const drops = page.drops.flatMap((drop) => {
       const npcName = drop.sourceNpcId === undefined ? undefined : npcNames.get(drop.sourceNpcId);
-      return npcName === undefined || !mentions(question, npcName) || itemObservers(facts.items, drop.sourceNpcId!, itemId) >= ITEM_AGREEMENT;
+      if (npcName === undefined || !mentions(question, npcName)) return [{ drop, support: drop.reporters }];
+      const observers = itemObservers(facts.items, drop.sourceNpcId!, itemId);
+      return observers >= ITEM_AGREEMENT ? [{ drop, support: observers }] : [];
     });
-    for (const drop of drops.slice(0, 5)) {
+    for (const { drop, support } of drops.slice(0, 5)) {
       out.push({
         claim: `${name} dropped from ${drop.source} in ${drop.drops} of ${drop.kills} loot windows players opened (${pct(drop.rate)}).`,
-        kind: "observed", source: { title: `${name} on Everloot`, url }, licence: LICENCE, asOf: dataAsOf, support: drop.reporters,
+        kind: "observed", source: { title: `${name} on Everloot`, url }, licence: LICENCE, asOf: dataAsOf, support,
       });
     }
     if (page.drops.length === 0) {
