@@ -1,10 +1,10 @@
 import type { TalentCatalog, TalentEntry } from "./types";
 
 export const HOTFIX_BUILD = "1.60.1.71346";
-export const HOTFIX_REVIEW_DATE = "2026-12-03";
-export const HOTFIX_REVIEW_LABEL = "Dec 3, 2026";
+export const HOTFIX_REVIEW_DATE = "2026-12-14";
+export const HOTFIX_REVIEW_LABEL = "Dec 14, 2026";
 export const BALANCE_HOTFIX_LABEL = "Nov 25";
-export const BLIZZARD_HOTFIXES = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-3-2026/2403040";
+export const BLIZZARD_HOTFIXES = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-14-2026/2403040/25";
 
 type EntryUpdate = {
   oldSpellId: number;
@@ -23,7 +23,10 @@ export const CLASS_HOTFIX_NOTES: Readonly<Record<string, readonly ClassNote[]>> 
     { date: "2026-11-25", text: "Balance has Starlight Wrath, Moon and Stars, two ranks of Improved Starfire and Dreamstate in the old Moonfury slot. Eclipse and Moonkin Form gained effects. Genesis now benefits Hurricane and Tranquility as intended." },
   ],
   hunter: [{ date: "2026-11-25", text: "The Summoned Hawks received targeting, dismissal and critical strike fixes." }],
-  mage: [{ date: "2026-12-01", text: "Blizzard checks Fingers of Frost once per wave. Clearcasting rolls from Blizzard, the Arcane Blast bonus to Frostfire Bolt and back-to-back Pyroblast’s Heating Up stacks also received fixes." }],
+  mage: [
+    { date: "2026-12-14", text: "Winter’s Chill’s chance to apply with Frostbolt depends on that Frostbolt’s cast time compared with the maximum Frostbolt cast time. On average, any rank of Frostbolt reaches 5 stacks as fast as 5 maximum-rank Frostbolts." },
+    { date: "2026-12-01", text: "Blizzard checks Fingers of Frost once per wave. Clearcasting rolls from Blizzard, the Arcane Blast bonus to Frostfire Bolt and back-to-back Pyroblast’s Heating Up stacks also received fixes." },
+  ],
   paladin: [
     { date: "2026-12-03", text: "Eye for an Eye retaliates against the attacker and skips critical heal-over-time ticks. Sanctified Judgements no longer grants excess mana with Benediction." },
     { date: "2026-11-25", text: "Oath of Light lasts 60 minutes. Judgement refresh and Exorcism critical strikes received fixes." },
