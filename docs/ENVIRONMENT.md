@@ -45,6 +45,7 @@ so `web/scripts/cf-deploy.mjs` passes every var except the `*_DIR` paths to the 
 | `EVERLOOT_INSTANCE_CLEARS` | `web/src/lib/progression.ts` | Clears by linked characters on instance pages and the `/armory/clears/<instance>` list (needs `EVERLOOT_ARMORY`). Enable after `20261125120000_instance_clears.sql` is applied | Switch |
 | `EVERLOOT_PRIVATE_SYNC` | `web/src/lib/private-sync.ts` | Private sync of a linked character's data | Switch |
 | `EVERLOOT_CHARACTER_INVENTORY` | `web/src/lib/character-inventory-store.ts` | Private opt-in bag and bank counts for linked characters. Requires private sync and the owner inventory migration | Switch |
+| `EVERLOOT_ASSISTANT_OAUTH` | `web/src/lib/assistant-oauth.ts` | ChatGPT and Claude sign-in to read one approved character's item stock. Requires `EVERLOOT_CHARACTER_INVENTORY` and the assistant OAuth migration; see `docs/assistant-connections.md` | Switch |
 | `EVERLOOT_COMBAT_HISTORY` | `web/src/lib/character-combat-history-store.ts` | Private linked-character combat summaries. Requires private sync and the owner combat-history migration | Switch |
 | `EVERLOOT_OWNER_CHARACTER_TOOLS` | `web/src/lib/owner-character-tool.ts` | Owner-only REST and MCP reads for linked characters. Requires private sync | Switch |
 | `EVERLOOT_LEADERBOARDS` | `web/src/lib/leaderboard-switch.ts` | The item level and gear score rankings | Switch |
@@ -209,6 +210,7 @@ needed to work on most pages. The Worker names above also go here when a local r
 | `EVERLOOT_API_KEY` | `kb/src/mcp-server.ts` | A player's own API key, sent by the local MCP server | No |
 | `QUOTA_TEST_DATABASE_URL` | `web/src/lib/auth/auth.pg.test.ts` and the other `*.pg.test.ts`, `*.rest.test.ts` files | A throwaway database for the database-backed tests; they skip without it | Tests |
 | `PULL_TEST_DATABASE_URL` | `web/src/lib/pull-store.pg.test.ts` | The same, for the pull summaries test | Tests |
+| `ASSISTANT_OAUTH_TEST_REST` | `web/src/lib/assistant-oauth.test.ts` | A local REST endpoint with the assistant OAuth migration applied, for the end-to-end sign-in tests; they skip without it | Tests |
 | `LOCAL_REST_URL` | `web/src/lib/guide-submissions.rest.test.ts` and the other `*.rest.test.ts` files | A local REST endpoint for the row-level security tests | Tests |
 | `LOCAL_REST_JWT_SECRET` | the same files | Signs the tokens those tests send | Tests |
 
