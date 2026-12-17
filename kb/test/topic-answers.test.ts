@@ -40,6 +40,10 @@ test.each([
   "how many players are on the realm",
   "what is Everloot's API",
   "does Everloot read my mind",
+  // General data questions go to the normal search, not the character-data answer.
+  "Does Everloot collect my information?",
+  "Can Everloot upload my data?",
+  "¿Everloot sube mis datos?",
 ])("%s has no curated topic answer", (question) => {
   expect(topicAnswer(question)).toBeNull();
 });
@@ -54,6 +58,18 @@ test("every curated topic links an Everloot page and a source, in both languages
   }
   expect(topicAnswer("when does Forever launch")!.text).toContain("November 4, 2026, at 3:00 p.m. PST");
   expect(topicAnswer("cuándo sale Forever")!.text).toContain("4 de noviembre de 2026");
+  // The preview is the website upload page's; the Desktop App path is stated separately, in both languages.
+  for (const [question, preview, desktop, never] of [
+    ["does Everloot read my character data", "on the website's upload page you preview everything", "optional Desktop App can upload after you log out", "the Desktop App never sends it"],
+    ["Everloot lee los datos de mi personaje", "en la página de subida del sitio ves todo antes de enviarlo", "la Desktop App, que es opcional, puede subirlo cuando cierras sesión", "la Desktop App nunca los envía"],
+  ] as const) {
+    const text = topicAnswer(question)!.text;
+    for (const part of [preview, desktop, never]) expect(text).toContain(part);
+  }
+  for (const question of ["how does the Everloot addon work", "cómo funciona el addon de Everloot"]) {
+    expect(topicAnswer(question)!.text).toMatch(/upload page|página de subida/);
+    expect(topicAnswer(question)!.text).toContain("Desktop App");
+  }
   // A dated number says when it was true.
   expect(topicAnswer("which faction has more players")).toMatchObject({ asOf: "2026-12-10" });
 });

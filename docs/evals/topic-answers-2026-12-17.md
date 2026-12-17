@@ -36,6 +36,11 @@ a question whose evidence answers what was asked (`question-eval`). Before is `o
 | everloot-lee-los-datos-de-mi-personaje | Spanish | `/docs/guides/privacy` |
 | which-faction-has-more-players | English | `/news/wow-forever-most-played-class-race-census` (dated 2026-12-10) |
 
+The addon and privacy answers keep the pages' distinction: the preview is on the website's upload page, and the
+optional Desktop App can upload after you log out and shows what leaves your computer. It never sends named data, and
+it syncs a linked character's own boss kills. The character-data answer matches only questions about reading or seeing
+character data. General questions such as "does Everloot collect my information" go to the normal search.
+
 The launch date comes from the site's launch data, so the answer and the `/wow-forever` page cannot disagree. The
 faction answer gives the census numbers with their week and install count, and says they are not a server
 population, as the post does.
@@ -86,8 +91,8 @@ No entry is added where no Everloot page states the answer. Each of these needs 
 | what-happened-to-onyxia | English | Only draft pages. |
 | why-is-stratholme-in-ruins | English | Only draft pages. |
 
-The site has no Spanish copy. The Spanish answers are translations of the English page text and link to the
-English page.
+The site has no Spanish copy. The Spanish answers are written in Spanish from the same page facts, keep the same
+sources, and link to the English page.
 
 ## How a match is credited
 
