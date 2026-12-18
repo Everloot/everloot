@@ -49,7 +49,12 @@ function migrations(skip: string[] = []): { name: string; sql: string }[] {
 
 type Coverage = { table: string; reads: boolean; rls: boolean; policy: boolean; writes: boolean };
 
-async function coverage(skip: string[] = []): Promise<Coverage[]> {
+/**
+ * `policy` is true only for the canonical read-all policy: permissive, FOR SELECT, TO backup_exporter, USING (true),
+ * and no restrictive policy that applies to backup_exporter (directly or through PUBLIC). A policy with the right name
+ * that filters rows would leave the backup silently incomplete.
+ */
+async function coverage(skip: string[] = [], after = ""): Promise<Coverage[]> {
   const db = new PGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role; create role backup_exporter;");
@@ -60,13 +65,17 @@ async function coverage(skip: string[] = []): Promise<Coverage[]> {
         throw new Error(`${name}: ${(error as Error).message}`);
       }
     }
+    if (after) await db.exec(after);
     const { rows } = await db.query<Coverage>(`
       select c.relname as table,
         has_table_privilege('backup_exporter', c.oid, 'SELECT') as reads,
         c.relrowsecurity as rls,
         exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
-          and p.policyname = 'backup_exporter_select' and p.cmd = 'SELECT'
-          and p.roles = array['backup_exporter']::name[]) as policy,
+          and p.policyname = 'backup_exporter_select' and p.permissive = 'PERMISSIVE' and p.cmd = 'SELECT'
+          and p.roles = array['backup_exporter']::name[] and p.qual = 'true')
+        and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
+          and p.permissive = 'RESTRICTIVE' and p.cmd in ('SELECT', 'ALL')
+          and (p.roles && array['backup_exporter', 'public']::name[])) as policy,
         has_table_privilege('backup_exporter', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') as writes
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public' and c.relkind in ('r', 'p')
@@ -87,13 +96,18 @@ function problems(tables: Coverage[]): string[] {
     const covered = t.reads && (t.policy || !t.rls);
     if (t.table in EXCLUDED && t.reads) {
       out.push(`${t.table}: excluded (${EXCLUDED[t.table]}) but backup_exporter can read it`);
-    } else if (covered && t.table in PENDING_OWNER_DECISION) {
-      out.push(`: now in the backup; remove it from PENDING_OWNER_DECISION`);
+    } else if (t.table in PENDING_OWNER_DECISION && t.reads) {
+      out.push(
+        `${t.table}: pending owner decision, but backup_exporter can now read it. Record the decision: move it out of ` +
+          `PENDING_OWNER_DECISION (backed up with the read-all policy) or into EXCLUDED with a reason, in the same PR.`,
+      );
     } else if (!covered && !(t.table in listed)) {
       out.push(
-        `${t.table}: not in the nightly backup. Add a migration that grants SELECT to backup_exporter and creates the ` +
-          `backup_exporter_select policy (see 20261218120000_character_inventory_backup_grant.sql), or add the table ` +
-          `to EXCLUDED in kb/test/backup-coverage-sql.test.ts with a reason.`,
+        `${t.table}: not in the nightly backup` + (t.reads ? " (SELECT is granted but the read-all policy is missing, " +
+          "filtered or restricted, so the dump would miss rows)" : "") + `. Add a migration that grants SELECT to ` +
+          `backup_exporter and creates the permissive backup_exporter_select policy FOR SELECT USING (true) (see ` +
+          `20261218120000_character_inventory_backup_grant.sql), or add the table to EXCLUDED in ` +
+          `kb/test/backup-coverage-sql.test.ts with a reason.`,
       );
     }
   }
@@ -123,5 +137,29 @@ test("the guard names the character inventory tables when their backup grant is 
   expect(problems(await coverage(["20261218120000_character_inventory_backup_grant.sql"]))).toEqual([
     expect.stringMatching(/^character_inventory_grants: not in the nightly backup\. Add a migration that grants SELECT/),
     expect.stringMatching(/^character_inventory_locations: not in the nightly backup\. Add a migration that grants SELECT/),
+  ]);
+}, 120_000);
+
+test("a backup_exporter_select policy that filters rows does not count as covered", async () => {
+  const filtered = `
+    drop policy backup_exporter_select on public.character_inventory_grants;
+    create policy backup_exporter_select on public.character_inventory_grants for select to backup_exporter using (enabled);
+    drop policy backup_exporter_select on public.character_inventory_locations;
+    create policy backup_exporter_select on public.character_inventory_locations as restrictive
+      for select to backup_exporter using (true);`;
+  const restricted = `
+    create policy hide_some on public.character_inventory_grants as restrictive for all to public using (enabled);`;
+  const missesRows = (table: string) =>
+    expect.stringMatching(new RegExp(`^${table}: not in the nightly backup \\(SELECT is granted but the read-all policy`));
+  expect(problems(await coverage([], filtered))).toEqual([
+    missesRows("character_inventory_grants"),
+    missesRows("character_inventory_locations"),
+  ]);
+  expect(problems(await coverage([], restricted))).toEqual([missesRows("character_inventory_grants")]);
+}, 120_000);
+
+test("a pending table fails on any new SELECT grant, naming the table", async () => {
+  expect(problems(await coverage([], "grant select on public.guild_profiles to backup_exporter;"))).toEqual([
+    expect.stringMatching(/^guild_profiles: pending owner decision, but backup_exporter can now read it\./),
   ]);
 }, 120_000);
