@@ -6,11 +6,11 @@
     "licence": "Blizzard game data, not under our licence",
     "licenceUrl": "https://github.com/Everloot/everloot/blob/main/docs/DATA_POLICY.md",
     "product": "wowf",
-    "buildId": 71346,
-    "version": "1.60.1.71346",
-    "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
-    "definitions": "dcc52f39eb07",
-    "extractedAt": "2026-12-11T06:54:23.974Z",
+    "buildId": 71542,
+    "version": "1.60.1.71542",
+    "buildConfig": "8974db196b2e67b4609f41ce1a88f552",
+    "definitions": "353aa96a5099",
+    "extractedAt": "2026-12-18T02:03:52.873Z",
     "tables": [
       {
         "table": "Map",
@@ -1025,9 +1025,9 @@
       "continentId": 1,
       "worldX": -4753.3,
       "worldY": -3752.4,
+      "uiMapId": 1445,
       "minLevel": 60,
       "maxLevel": 60,
-      "uiMapId": 1445,
       "difficultyIds": [
         9,
         186

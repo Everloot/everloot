@@ -3,11 +3,11 @@
  "label": "found in game files, unconfirmed",
  "build": {
   "product": "wowf",
-  "buildId": 71346,
-  "version": "1.60.1.71346",
-  "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
-  "definitions": "dcc52f39eb07",
-  "extractedAt": "2026-12-11T06:50:26.064Z"
+  "buildId": 71542,
+  "version": "1.60.1.71542",
+  "buildConfig": "8974db196b2e67b4609f41ce1a88f552",
+  "definitions": "353aa96a5099",
+  "extractedAt": "2026-12-18T02:03:52.873Z"
  },
  "classId": 1,
  "className": "Warrior",
@@ -125,7 +125,7 @@
    {"id":105975,"x":9080,"y":2730,"row":1,"col":0,"kind":"single","maxRanks":5,"entries":[{"definitionId":135506,"spellId":12297,"name":"Anticipation","maxRanks":5}],"prereqs":[],"unlock":{"spentRequired":{"amount":5,"scope":"tree","gateGroupId":11669,"currencyId":3820,"traitTreeId":1117,"companionGroupId":12835}}},
    {"id":105976,"x":9680,"y":2130,"row":0,"col":1,"kind":"single","maxRanks":5,"entries":[{"definitionId":135507,"spellId":12298,"name":"Shield Specialization","maxRanks":5}],"prereqs":[],"unlock":{}},
    {"id":110856,"x":10880,"y":3330,"row":2,"col":3,"kind":"single","maxRanks":3,"entries":[{"definitionId":142602,"spellId":12792,"name":"Defiance","maxRanks":3}],"prereqs":[],"unlock":{"spentRequired":{"amount":10,"scope":"tree","gateGroupId":11668,"currencyId":3820,"traitTreeId":1117,"companionGroupId":12834}}},
-   {"id":113570,"x":10280,"y":2130,"row":0,"col":2,"kind":"single","maxRanks":5,"entries":[{"definitionId":145864,"spellId":12962,"name":"Iron Will","maxRanks":5}],"prereqs":[],"unlock":{}}
+   {"id":113570,"x":10280,"y":2130,"row":0,"col":2,"kind":"single","maxRanks":3,"entries":[{"definitionId":145864,"spellId":12962,"name":"Iron Will","maxRanks":3}],"prereqs":[],"unlock":{}}
   ]}
  ]
 }
