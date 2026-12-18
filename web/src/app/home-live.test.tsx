@@ -174,7 +174,7 @@ test.each(["newest", "ladder", "week"] as const)("when the %s read fails, only t
 test("the live panels link no armory page: the landing page carries an ad slot", async () => {
   const html = await render();
   const live = ["live-newest", "live-ladder", "live-week"].map((id) => panel(html, id)).join("");
-  expect(live).not.toMatch(/href="\/(armory|characters|players|blizzard-auctions)/);
+  expect(live).not.toMatch(/href="\/(armory|characters|players|blizzard-auctions|realm-auctions)/);
 });
 
 // The build renders "/" with no storage settings, and that render is the page served until it goes stale; a failed

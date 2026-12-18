@@ -58,12 +58,12 @@ test("the item page, which carries ads, reads no Blizzard data and only links to
   expect(html.indexOf('role="tablist"')).toBeGreaterThan(-1);
   expect(html.indexOf("data-market-box")).toBeGreaterThan(html.indexOf('role="tablist"'));
   expect(html).not.toMatch(/31337|31,337|42424|42,424|Alliance, house 110|Data from Blizzard|data-blizzard-auctions/);
-  const link = new JSDOM(html).window.document.querySelector('a[href="/blizzard-auctions/2589"]')!;
-  expect(link.textContent).toBe("Blizzard auction house data for this item");
+  const link = new JSDOM(html).window.document.querySelector('a[href="/realm-auctions/2589"]')!;
+  expect(link.textContent).toBe("Realm auction house data for this item");
   // A plain link: next/link would prefetch the Blizzard page's data into this document.
   expect(link.hasAttribute("data-next-link")).toBe(false);
   // The Blackwater comparison, filtered to this item, the same plain way.
-  const compare = new JSDOM(html).window.document.querySelector('a[href="/blizzard-auctions/cross-house?q=2589"]')!;
+  const compare = new JSDOM(html).window.document.querySelector('a[href="/realm-auctions/cross-house?q=2589"]')!;
   expect(compare.textContent).toBe("Compare with Blackwater after the cut");
   expect(compare.hasAttribute("data-next-link")).toBe(false);
 });

@@ -6,6 +6,7 @@ import type { BlizzardHouseItem } from "@/lib/blizzard-auctions";
 import { trailFor } from "@/lib/breadcrumbs";
 import Page, { dynamic, metadata } from "./page";
 import { BlizzardHistory } from "./[id]/history";
+import CrossHousePage, { metadata as crossHouseMetadata } from "./cross-house/page";
 
 const store = vi.hoisted(() => ({ load: vi.fn(), degraded: false }));
 vi.mock("@/lib/blizzard-auctions", () => ({ loadBlizzardHouseItems: store.load }));
@@ -22,27 +23,27 @@ test("browse has labelled filters, bounded server pages, house labels, publish t
   const doc = await render();
   expect(store.load).toHaveBeenCalledWith("us", 110);
   expect(doc.querySelectorAll("tbody tr")).toHaveLength(50);
-  expect(doc.querySelector('a[href="/blizzard-auctions/1?region=us&house=110"]')).not.toBeNull();
+  expect(doc.querySelector('a[href="/realm-auctions/1?region=us&house=110"]')).not.toBeNull();
   expect(doc.querySelectorAll("label")).toHaveLength(5);
   expect(doc.querySelector('select[name="house"]')!.textContent).toContain("Roleplay PvP, Horde");
   expect(doc.querySelector("time")!.getAttribute("datetime")).toBe(row(1).snapshotAt);
-  expect(doc.body.textContent).toContain("Data from Blizzard Entertainment");
+  expect(doc.body.textContent).toContain("Data from Blizzard Entertainment. Not affiliated with or endorsed by Blizzard.");
   expect(doc.querySelector('nav[aria-label="Auction results pages"]')!.textContent).toContain("Page 1 of 2");
   const next = doc.querySelector('nav a')!.getAttribute("href")!;
   const second = await render(Object.fromEntries(new URL(next, "https://example.test").searchParams));
   expect(second.querySelectorAll("tbody tr")).toHaveLength(5);
-  expect(second.querySelector('a[href="/blizzard-auctions/51?region=us&house=110"]')).not.toBeNull();
+  expect(second.querySelector('a[href="/realm-auctions/51?region=us&house=110"]')).not.toBeNull();
 });
 
 test("search and all numeric sorts run before pagination, with URL state retained", async () => {
   for (const sort of ["minUnit", "quantity", "auctions"]) {
     const doc = await render({ region: "eu", house: "124", sort, dir: "desc" });
-    expect(doc.querySelector("tbody a")!.getAttribute("href")).toBe("/blizzard-auctions/55?region=eu&house=124");
+    expect(doc.querySelector("tbody a")!.getAttribute("href")).toBe("/realm-auctions/55?region=eu&house=124");
     expect(doc.querySelector("nav a")!.getAttribute("href")).toContain(`sort=${sort}`);
     expect(store.load).toHaveBeenLastCalledWith("eu", 124);
   }
   const typical = await render({ sort: "typicalUnit" });
-  expect(typical.querySelector("tbody a")!.getAttribute("href")).toBe("/blizzard-auctions/55?region=us&house=110");
+  expect(typical.querySelector("tbody a")!.getAttribute("href")).toBe("/realm-auctions/55?region=us&house=110");
   const filtered = await render({ q: "iTeM 55", page: "999" });
   expect(filtered.querySelectorAll("tbody tr")).toHaveLength(1);
   expect(filtered.querySelector("tbody a")!.textContent).toBe("Item 55");
@@ -53,7 +54,7 @@ test("search and all numeric sorts run before pagination, with URL state retaine
 
 test("an official item opens on the region and house the player selected", async () => {
   const doc = await render({ region: "eu", house: "124", q: "55" });
-  expect(doc.querySelector("tbody a")?.getAttribute("href")).toBe("/blizzard-auctions/55?region=eu&house=124");
+  expect(doc.querySelector("tbody a")?.getAttribute("href")).toBe("/realm-auctions/55?region=eu&house=124");
 });
 
 test("a linked set of loot items is bounded and remains selected when changing market", async () => {
@@ -74,7 +75,7 @@ test("missing migration and failed reads never become empty prices; names can de
     expect(doc.body.textContent).not.toContain("No current");
   }
   store.load.mockResolvedValue({ ok: true, rows: [] });
-  expect((await render()).body.textContent).toContain("No current Blizzard");
+  expect((await render()).body.textContent).toContain("No current realm auction house data");
   expect((await render({ q: "999" })).body.textContent).toContain("No items match");
   store.degraded = true;
   expect((await render()).body.textContent).toContain("Name search may be incomplete");
@@ -91,18 +92,25 @@ test("history shows daily min and typical per house and kind, without filling mi
   for (const reason of ["unavailable", "failed"] as const) {
     const html = renderToStaticMarkup(<BlizzardHistory read={{ ok: false, reason }} />);
     expect(html).toContain(reason === "unavailable" ? "not available yet" : "could not be read");
-    expect(html).not.toContain("No Blizzard");
+    expect(html).not.toContain("No realm");
   }
 });
 
 test("browse is dynamic, noindex, has one layout-owned breadcrumb and only page readers", async () => {
   expect(dynamic).toBe("force-dynamic");
   expect(metadata.robots).toEqual({ index: false, follow: false });
-  expect(trailFor("/blizzard-auctions")!.map((c) => c.path)).toEqual(["/", "/blizzard-auctions"]);
+  expect(trailFor("/realm-auctions")!.map((c) => c.path)).toEqual(["/", "/realm-auctions"]);
   const html = (await render()).documentElement.outerHTML;
   expect(html).not.toMatch(/BreadcrumbList|adsbygoogle|googlesyndication|posthog/);
   // The link sits in the all-realms page's links row, under the title (browse-view.tsx).
   const tools = readFileSync(new URL("../tools/auctions/browse-view.tsx", import.meta.url), "utf8");
-  expect(tools).toContain('href="/blizzard-auctions"');
+  expect(tools).toContain('href="/realm-auctions"');
   expect(tools).not.toMatch(/loadBlizzard|from ["'].*blizzard-auctions/);
+});
+
+test("browse and the Blackwater comparison credit Blizzard as the source, say they are not affiliated, and keep Blizzard out of titles", async () => {
+  const credit = "Data from Blizzard Entertainment. Not affiliated with or endorsed by Blizzard.";
+  const cross = new JSDOM(renderToStaticMarkup(await CrossHousePage({ searchParams: Promise.resolve({}) }))).window.document;
+  for (const doc of [await render(), cross]) expect(doc.body.textContent).toContain(credit);
+  for (const meta of [metadata, crossHouseMetadata]) expect(`${meta.title} ${meta.description}`).not.toMatch(/blizzard/i);
 });

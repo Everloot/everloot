@@ -154,6 +154,11 @@ const nextConfig = {
       { source: "/characters", destination: "/players", permanent: true },
       // The notice for a version without a snapshot lives at its prefix, not at its internal route.
       { source: `/game-version/:id(${Object.keys(versions.prefixes).join("|")})`, destination: "/:id", permanent: true },
+      // The auction pages moved to /realm-auctions: every old address, under each version prefix too, answers 308
+      // with the same item, sub-page and query. The old path keeps its private-page rules until nothing links it.
+      ...["", ...Object.values(versions.prefixes)].map((prefix) => ({
+        source: `${prefix}/blizzard-auctions/:path*`, destination: `${prefix}/realm-auctions/:path*`, permanent: true,
+      })),
     ];
   },
   // Security headers on every route. The full CSP is report-only: it lists what the site loads (the analytics
@@ -163,7 +168,7 @@ const nextConfig = {
   async headers() {
     // How long the CDN keeps each public page: src/lib/cache-policy.js, one row per route group with its reason.
     // These pages read no cookies, so the CDN can serve them. Next overwrites Cache-Control on dynamic pages, so the
-    // CDN-specific header is used. The private row is the Blizzard auction page (app/blizzard-auctions), also under
+    // CDN-specific header is used. The private row is the Blizzard auction page (app/realm-auctions), also under
     // the served version's prefix: the edge cache skips it by route as well (lib/cf-edge-cache.ts), and robots.txt
     // keeps crawlers off it. The entity row comes last, so its detail pages win over the lists' `:path*` sources.
     const cacheRules = Object.values(CACHE_POLICY).flatMap((row) => row.noStore

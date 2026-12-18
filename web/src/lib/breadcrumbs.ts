@@ -7,7 +7,7 @@ import { DISENCHANT_OR_SELL_HREF, DISENCHANT_OR_SELL_TITLE } from "@/app/guides/
  * tool's trail still goes from Home straight to the tool. Pages without an entry have no breadcrumb.
  */
 const NAMES: Record<string, string> = {
-  "/blizzard-auctions": "Blizzard auction house data",
+  "/realm-auctions": "Realm auction house data",
   "/database/objects": "Objects",
   "/database/items": "Items",
   "/guides": "Guides",

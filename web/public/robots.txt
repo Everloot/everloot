@@ -11,6 +11,7 @@ Disallow: /database/items/*?page=*&*
 
 # Blizzard API auction data: not for search, and each read costs a storage call.
 Disallow: /blizzard-auctions
+Disallow: /realm-auctions
 
 # AI search and user-requested fetches follow the public rules above.
 # Training crawlers are blocked, matching the Cloudflare training policy.
@@ -33,6 +34,7 @@ Disallow: /
 User-agent: Mediapartners-Google
 Disallow: /lore
 Disallow: /blizzard-auctions
+Disallow: /realm-auctions
 
 Sitemap: https://everloot.app/sitemap.xml
 Sitemap: https://everloot.app/database-sitemap.xml

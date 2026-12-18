@@ -38,7 +38,7 @@ afterEach(() => vi.unstubAllEnvs());
 test("the section names its source and the oldest snapshot time, and each row keeps its own time", () => {
   const doc = dom(renderToStaticMarkup(<BlizzardAuctions read={{ ok: true, rows }} />));
   const heading = doc.querySelector("h2")!;
-  expect(heading.textContent).toBe("Blizzard auction house data, as of 13 Nov 2026, 12:20 UTC");
+  expect(heading.textContent).toBe("Realm auction house data, as of 13 Nov 2026, 12:20 UTC");
   expect(heading.querySelector("time")!.getAttribute("datetime")).toBe("2026-11-13T12:20:05.000Z");
   const trs = [...doc.querySelectorAll("tbody tr")];
   expect(trs.map((tr) => tr.textContent)).toEqual([
@@ -67,9 +67,9 @@ test("a failed read says it could not be read, apart from an item with no data y
   const unread = dom(renderToStaticMarkup(<BlizzardAuctions read={{ ok: false }} />));
   const empty = dom(renderToStaticMarkup(<BlizzardAuctions read={{ ok: true, rows: [] }} />));
   expect(unread.querySelector("[data-blizzard-auctions]")!.getAttribute("data-blizzard-auctions")).toBe("unread");
-  expect(unread.querySelector("h2")!.textContent).toBe("Blizzard auction house data could not be read");
+  expect(unread.querySelector("h2")!.textContent).toBe("Realm auction house data could not be read");
   expect(empty.querySelector("[data-blizzard-auctions]")!.getAttribute("data-blizzard-auctions")).toBe("empty");
-  expect(empty.querySelector("h2")!.textContent).toBe("No Blizzard auction house data for this item yet");
+  expect(empty.querySelector("h2")!.textContent).toBe("No realm auction house data for this item yet");
   for (const doc of [unread, empty]) expect(doc.querySelector("table")).toBeNull();
 });
 
@@ -77,11 +77,11 @@ test("the page credits Blizzard, names the item, links back with a plain link an
   const html = await render();
   expect(blizzard.load).toHaveBeenCalledWith(2589);
   const doc = dom(html);
-  expect(doc.querySelector("h1")!.textContent).toBe("Linen Cloth: Blizzard auction house data");
-  expect(doc.body.textContent).toContain("Data from Blizzard Entertainment");
+  expect(doc.querySelector("h1")!.textContent).toBe("Linen Cloth: Realm auction house data");
+  expect(doc.body.textContent).toContain("Data from Blizzard Entertainment. Not affiliated with or endorsed by Blizzard.");
   expect(doc.querySelector('[data-blizzard-auctions="rows"]')).not.toBeNull();
   expect(doc.querySelector('a[href="/database/items/2589"]')!.textContent).toBe("Back to the item page");
-  expect(doc.querySelector('a[href="/blizzard-auctions"]')).not.toBeNull();
+  expect(doc.querySelector('a[href="/realm-auctions"]')).not.toBeNull();
   expect(blizzard.history).toHaveBeenCalledWith(2589);
   expect(html).not.toMatch(/adsbygoogle|googlesyndication/);
   expect(doc.querySelector('aside[aria-label="Advertisement"]')).toBeNull();
@@ -89,7 +89,7 @@ test("the page credits Blizzard, names the item, links back with a plain link an
   for (const read of [{ ok: false }, { ok: true, rows: [] }]) {
     blizzard.load.mockResolvedValue(read);
     const other = await render();
-    expect(other).toContain("Data from Blizzard Entertainment");
+    expect(other).toContain("Data from Blizzard Entertainment. Not affiliated with or endorsed by Blizzard.");
     expect(other).not.toMatch(/adsbygoogle|googlesyndication/);
   }
   await expect(render("weapons")).rejects.toThrow("NOT_FOUND");
@@ -100,10 +100,10 @@ test("the page is rendered per request, kept out of search, and its title names 
   expect(dynamic).toBe("force-dynamic");
   const metadata = await generateMetadata({ params: Promise.resolve({ id: "2589" }) });
   expect(metadata.robots).toEqual({ index: false, follow: false });
-  expect(metadata.title).toBe("Linen Cloth: Blizzard auction house data");
-  expect((await generateMetadata({ params: Promise.resolve({ id: "77" }) })).title).toBe("Item 77: Blizzard auction house data");
+  expect(metadata.title).toBe("Linen Cloth: Realm auction house data");
+  expect((await generateMetadata({ params: Promise.resolve({ id: "77" }) })).title).toBe("Item 77: Realm auction house data");
   // An id the page refuses gets the plain title, never a read.
-  expect((await generateMetadata({ params: Promise.resolve({ id: "0" }) })).title).toBe("Blizzard auction house data");
+  expect((await generateMetadata({ params: Promise.resolve({ id: "0" }) })).title).toBe("Realm auction house data");
 });
 
 test("nothing in the route's tree can place an ad", () => {
