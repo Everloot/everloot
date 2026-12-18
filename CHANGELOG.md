@@ -454,6 +454,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: Glint gives a direct unknown drop-rate answer when the evidence contains no rate for the requested drop.
+- Site and MCP: recipe thresholds use the stored profession snapshot so a lookup no longer replays all player uploads.
 - Site: the public evidence tool answers Onyxia access questions from the raid guide so existing Desktop apps get the entry checklist too.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.

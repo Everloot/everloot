@@ -141,6 +141,29 @@ const HOGGER = [
 /** Words only the tools' notes to a model use: a visitor's answer never holds them. */
 const TOOL_TEXT = /answer_sources|search_knowledge|get_entity|permitted evidence|context only|Tool error/;
 
+test("an unrecorded drop rate stays unknown without showing unrelated archive results", async () => {
+  const question = "What is the confirmed drop percentage from Hogger for an item called Azure Clockwork Kodo in WoW: Forever?";
+  const site = vi.fn(async () => Response.json({
+    text: HOGGER.replace("requested location", "requested drop source"),
+    answer: { evidence: [{ kind: "lore" }], unavailable: { predicate: "drop source", message: "No permitted evidence for the requested drop source." } },
+  }));
+  const send = vi.fn(async () => sse([{ choices: [{ delta: {}, finish_reason: "stop" }] }]));
+  const readers = [
+    () => searchOnly(question, site as never),
+    () => answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site: site as never, send: send as never }, question),
+    () => answer({ provider: chatProvider("openrouter")!, model: "m", key: "k", question, evidenceQuestion: question,
+      history: [], tools: [EVIDENCE_TOOL], site: site as never, send: send as never }),
+  ];
+  for (const read of readers) {
+    expect(await read()).toMatchObject({
+      text: "The drop rate for that item from the source you asked about is unknown in Everloot's public data.",
+      sources: [], pages: [], model: null,
+    });
+  }
+  expect(site).toHaveBeenCalledTimes(3);
+  expect(send).not.toHaveBeenCalled();
+});
+
 test("each piece's source reads as a label a visitor understands, not the bracketed tag the tools give a model", () => {
   const tagged = [
     "- [game files, found in game files and unconfirmed] Deadmines: a dungeon, level 16, entered from Westfall at 38.2, 77.5.",

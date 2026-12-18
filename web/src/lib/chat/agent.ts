@@ -208,12 +208,27 @@ export async function searchOnly(question: string, send: typeof fetch = fetch, s
   const direct = directForeverReply(question);
   if (direct) return direct;
   if (smallTalk(question)) return { text: SMALL_TALK_REPLY, model: null, sources: [], pages: [], steps: [] };
-  const hits = await callTool("answer_sources", { question, limit: 3 }, send, signal);
-  if (hits.startsWith("Tool error:")) throw new Error("Everloot search is temporarily unavailable.");
-  return searchReply(question, hits);
+  const result = await readTool("answer_sources", { question, limit: 3 }, send, signal);
+  if (result.text.startsWith("Tool error:")) throw new Error("Everloot search is temporarily unavailable.");
+  return searchReply(question, result);
 }
 
-function searchReply(question: string, hits: string): ChatReply {
+const DROP_RATE_QUESTION = /\bdrop (?:rate|chance|percentage|percent)\b|\b(?:chance|odds|probability|percent(?:age)?)\b[^.!?\n]*\bdrops?\b|\b(?:tasa|probabilidad|porcentaje)\b[^.!?\n]*\b(?:ca[ií]da|suelte|soltar|bot[ií]n|drop)\b/i;
+const RECORDED_DATA = /\b(?:confirmed|verified|recorded|observed)\b/i;
+
+function missingDropRate(question: string, result: ToolResult): ChatReply | null {
+  const answer = result.answer as AnswerSources | undefined;
+  if (!DROP_RATE_QUESTION.test(question) || answer?.unavailable?.predicate !== "drop source" || !answer.evidence?.every(({ kind }) => kind === "lore")) return null;
+  return {
+    text: "The drop rate for that item from the source you asked about is unknown in Everloot's public data.",
+    model: null, sources: [], pages: [], steps: [{ tool: "answer_sources", input: question, chars: result.text.length }],
+  };
+}
+
+function searchReply(question: string, result: ToolResult): ChatReply {
+  const missing = missingDropRate(question, result);
+  if (missing) return missing;
+  const hits = result.text;
   const sources = sourcesIn(hits);
   const steps = [{ tool: "answer_sources", input: question, chars: hits.length }];
   if (!sources.length) return { text: NO_SOURCED_ANSWER, model: null, sources: [], pages: [], steps };
@@ -385,7 +400,7 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
   const personal = o.question.trim() !== o.evidenceQuestion?.trim() || /\b(?:my|our)\b/i.test(question);
   const limits = o.limits ?? LIMITS;
   if (hasAnswer || missing) {
-    const askForRecordedData = /\b(?:confirmed|verified|recorded|observed)\b/i.test(question);
+    const askForRecordedData = RECORDED_DATA.test(question);
     const writeNow = !personal && (hasAnswer || (missing && askForRecordedData));
     const evidence = result.text.split("\nFurther reading")[0]!.slice(0, limits.chars);
     if (hasAnswer) collectTool(tool.name, { question, limit: 3 }, result.text, found);
@@ -410,15 +425,25 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
 }
 
 async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Promise<ChatReply> {
+  o.signal?.throwIfAborted();
+  const missingRate = checked ? missingDropRate(checked.question, checked.result) : null;
+  if (missingRate && o.history.length === 0 && o.question.trim() === o.evidenceQuestion?.trim() && RECORDED_DATA.test(o.question)) {
+    return missingRate;
+  }
   const found = newFound();
   try {
     const options = evidenceOptions(o, checked, found);
     const result = await (o.provider.api === "anthropic" ? anthropicLoop(options, found) : openAiLoop(options, found));
     o.signal?.throwIfAborted();
-    if (result.text === NO_SOURCED_ANSWER && found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
+    if (result.text === NO_SOURCED_ANSWER) {
+      if (missingRate) return missingRate;
+      if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
+    }
     return result;
   } catch (err) {
-    if (o.signal?.aborted || found.outputs.length === 0) throw err;
+    if (o.signal?.aborted) throw err;
+    if (missingRate) return missingRate;
+    if (found.outputs.length === 0) throw err;
     return foundSoFar(found, err instanceof Error ? err.message : String(err));
   }
 }
@@ -463,7 +488,7 @@ export async function answerFree(o: Omit<AnswerOptions, "provider" | "model" | "
     if (o.signal?.aborted) throw err;
   }
   if (!checked) o.onProgress?.({ text: "", tool: "answer_sources" });
-  const found = directForeverReply(search) ?? (checked ? searchReply(checked.question, checked.result.text) : await searchOnly(search, o.site ?? fetch, o.signal));
+  const found = directForeverReply(search) ?? (checked ? searchReply(checked.question, checked.result) : await searchOnly(search, o.site ?? fetch, o.signal));
   return { ...found, text: `${FREE_FALLBACK}\n\n${found.text}` };
 }
 
