@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CRAFT_GAP_BAR, CRAFT_SIGN_BAR, PRICE_GAP_BAR, marginAgreement, median, passes, priceAgreement } from "../src/market-compare.js";
+import { CRAFT_GAP_BAR, CRAFT_SIGN_BAR, PRICE_GAP_BAR, marginAgreement, marginCall, median, passes, priceAgreement } from "../src/market-compare.js";
 
 // Every number here is invented.
 const prices = (entries: [number, number][]) => new Map(entries);
@@ -53,10 +53,20 @@ describe("marginAgreement", () => {
     expect(score).toEqual({ itemsCompared: 1, signAgreement: 1, medianGap: 0 });
   });
 
-  test("a gain against a loss disagrees; zero counts as no gain", () => {
-    const score = marginAgreement(margins([[1, 10], [2, 0], [3, -10]]), refs([[1, -10, 100], [2, -1, 100], [3, -10, 100]]));
-    expect(score).toEqual({ itemsCompared: 3, signAgreement: 2 / 3, medianGap: 0.01 });
+  test("profit, break-even and loss are three calls: break-even against a 1-copper loss disagrees", () => {
+    // The case from review: break-even here, a loss of 1 there, on a 100-copper result.
+    const one = marginAgreement(margins([[2, 0]]), refs([[2, -1, 100]]));
+    expect(one).toEqual({ itemsCompared: 1, signAgreement: 0, medianGap: 0.01 });
+    expect(passes("crafting", one)).toBe(false);
+    expect(marginAgreement(margins([[2, 0]]), refs([[2, 1, 100]]))).toMatchObject({ signAgreement: 0 });
+
+    const score = marginAgreement(margins([[1, 10], [2, 0], [3, -10], [4, 0]]), refs([[1, -10, 100], [2, -1, 100], [3, -10, 100], [4, 0, 100]]));
+    expect(score).toEqual({ itemsCompared: 4, signAgreement: 0.5, medianGap: 0.005 });
     expect(passes("crafting", score)).toBe(false);
+  });
+
+  test("marginCall names each call", () => {
+    expect([5, 0, -0, -5].map(marginCall)).toEqual([1, 0, 0, -1]);
   });
 
   test("no overlap gives no score and says why", () => {

@@ -11,7 +11,7 @@ export type CompareFeature = "prices" | "crafting";
 
 /** Prices pass when the median gap on shared items is at most this share of the other source's price. */
 export const PRICE_GAP_BAR = 0.1;
-/** Crafting passes when the profit-or-loss call agrees on at least this share of shared recipes ... */
+/** Crafting passes when the profit, break-even or loss call agrees on at least this share of shared recipes ... */
 export const CRAFT_SIGN_BAR = 0.85;
 /** ... and the median profit gap is at most this share of the other source's result value. */
 export const CRAFT_GAP_BAR = 0.15;
@@ -49,12 +49,12 @@ export function priceAgreement(ours: ReadonlyMap<number, number>, theirs: Readon
   return { itemsCompared: gaps.length, medianGap: median(gaps) };
 }
 
-/** A gain is a profit above zero; zero or below is no gain. */
-const gains = (profit: number) => profit > 0;
+/** A recipe's call: 1 a profit, 0 break-even, -1 a loss. Three calls, so break-even never matches a loss. */
+export const marginCall = (profit: number): -1 | 0 | 1 => (profit > 0 ? 1 : profit < 0 ? -1 : 0);
 
 /**
- * Per recipe both price: whether both call it a gain or both call it no gain, and |ours - theirs| / their result
- * value. A recipe counts only when both profits are finite and their result value is above zero.
+ * Per recipe both price: whether both make the same call (profit, break-even or loss), and |ours - theirs| / their
+ * result value. A recipe counts only when both profits are finite and their result value is above zero.
  */
 export function marginAgreement(ours: ReadonlyMap<number, MarginSide>, theirs: ReadonlyMap<number, MarginReference>): MarginScore {
   let agree = 0;
@@ -62,7 +62,7 @@ export function marginAgreement(ours: ReadonlyMap<number, MarginSide>, theirs: R
   for (const [id, mine] of ours) {
     const other = theirs.get(id);
     if (!other || !finite(mine.profit) || !finite(other.profit) || !finite(other.price) || other.price <= 0) continue;
-    if (gains(mine.profit) === gains(other.profit)) agree += 1;
+    if (marginCall(mine.profit) === marginCall(other.profit)) agree += 1;
     gaps.push(Math.abs(mine.profit - other.profit) / other.price);
   }
   if (!gaps.length) return { itemsCompared: 0, reason: ours.size && theirs.size ? "no recipe is priced on both sides" : "one side prices no recipes" };

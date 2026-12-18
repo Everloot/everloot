@@ -10,9 +10,10 @@
  * when AHLEDGER_API_KEY is set; without it the script says so and makes no request. Requests go one at a time, at most
  * MAX_ITEMS items per tooltip call and at most 60 calls a minute. Nothing AH Ledger answers is written, cached or
  * logged: each answer is reduced to the score in memory, and the output is one JSON line per run with only
- * OUTPUT_KEYS. No schedule runs this; it reads no storage and writes only the --out file, when given.
+ * OUTPUT_KEYS, our realm's name included. No schedule runs this; it reads no storage and only adds lines to the --out
+ * file, when given.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import type { AuctionHouse } from "@everloot/protocol";
 import { marketPrices, realmMarket, type MarketState } from "@kb/market";
@@ -22,8 +23,11 @@ import { professionRanking, quotesFromPriceRows, utcToday } from "../src/lib/cra
 import { CLIENT_PROFESSIONS, recipeItemIds } from "../src/lib/professions";
 import { realmRegion, realmRuleset } from "../src/lib/realms";
 
-/** The only keys an output line may carry: where, what and when, and the scores. */
-export const OUTPUT_KEYS = ["market", "house", "feature", "date", "itemsCompared", "medianGap", "signAgreement", "pass", "reason"] as const;
+/**
+ * The only keys an output line may carry: where, what and when, and the scores. `realm` is our realm, kept on every
+ * line, scored or skipped: several of our realms can share one provider market, and their lines must stay apart.
+ */
+export const OUTPUT_KEYS = ["realm", "market", "house", "feature", "date", "itemsCompared", "medianGap", "signAgreement", "pass", "reason"] as const;
 export type OutputLine = Partial<Record<(typeof OUTPUT_KEYS)[number], string | number | boolean | null>>;
 
 /** At most 60 calls a minute: one call starts no sooner than this after the last one started. */
@@ -60,7 +64,7 @@ export interface CompareDeps {
   env: Record<string, string | undefined>;
   fetch: typeof fetch;
   readFile: (path: string) => Promise<string>;
-  /** Writes the output lines (to the --out file, or standard output). */
+  /** Writes the output lines: added to the end of the --out file (one run per realm builds one file), or standard output. */
   write: (text: string, out?: string) => Promise<void>;
   /** Messages for the person running it; never an AH Ledger answer. */
   say: (message: string) => void;
@@ -103,7 +107,7 @@ function pacedFetch(deps: CompareDeps, key: string) {
 
 const round = (n: number) => Math.round(n * 10_000) / 10_000;
 
-function line(base: { market: string | null; house: AuctionHouse; feature: CompareFeature; date: string }, score: PriceScore | MarginScore): OutputLine {
+function line(base: { realm: string; market: string | null; house: AuctionHouse; feature: CompareFeature; date: string }, score: PriceScore | MarginScore): OutputLine {
   if ("reason" in score) return { ...base, itemsCompared: 0, reason: score.reason, pass: false };
   return { ...base, itemsCompared: score.itemsCompared, ...("signAgreement" in score ? { signAgreement: round(score.signAgreement) } : {}), medianGap: round(score.medianGap), pass: passes(base.feature, score) };
 }
@@ -150,7 +154,7 @@ export async function runCompare(args: CompareArgs, deps: CompareDeps): Promise<
   if (!state) { deps.say("The market rollup file is not a market rollup (MarketState version 3)."); return 1; }
 
   const emit = async (out: OutputLine) => { await deps.write(`${JSON.stringify(out)}\n`, args.out); return 0; };
-  const skip = (reason: string) => emit({ market: null, house: args.house, feature: args.feature, date, itemsCompared: 0, reason, pass: false });
+  const skip = (reason: string) => emit({ realm: args.realm, market: null, house: args.house, feature: args.feature, date, itemsCompared: 0, reason, pass: false });
   if (args.house === "Neutral") return skip("the Neutral house has no AH Ledger market");
   const region = realmRegion(args.realm);
   if (!region) return skip("the realm's region is unknown");
@@ -163,7 +167,7 @@ export async function runCompare(args: CompareArgs, deps: CompareDeps): Promise<
   try {
     const score = args.feature === "prices" ? await priceScore(state, args, now, ask, market) : await craftScore(state, args, now, ask, market);
     if ("error" in score) { deps.say(score.error); return 1; }
-    return await emit(line({ market, house: args.house, feature: args.feature, date }, score));
+    return await emit(line({ realm: args.realm, market, house: args.house, feature: args.feature, date }, score));
   } catch (e) {
     deps.say(e instanceof Error && e.message.startsWith("AH Ledger answered") ? e.message : "AH Ledger could not be read; nothing was compared.");
     return 1;
@@ -181,7 +185,7 @@ async function main(): Promise<void> {
     env: process.env,
     fetch,
     readFile: (path) => readFile(path, "utf8"),
-    write: async (text, out) => { if (out) await writeFile(out, text); else process.stdout.write(text); },
+    write: async (text, out) => { if (out) await appendFile(out, text); else process.stdout.write(text); },
     say: (message) => console.error(`market-compare: ${message}`),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     clock: Date.now,
