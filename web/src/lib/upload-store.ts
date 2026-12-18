@@ -290,6 +290,21 @@ const SCAN_TALLY_CATCH_UP_MS = 45_000;
  */
 const SCAN_TALLY_READ_DAYS = 16;
 
+/**
+ * A receive time as the database holds it, to the microsecond: a key that sorts and compares like the timestamp.
+ * `Date.parse` keeps only milliseconds, so two uploads a few microseconds apart would read as one instant. The key
+ * is the UTC second plus all six fraction digits (`2026-10-04T01:00:00.123100`); a value it cannot read is returned
+ * as it is, which still matches itself.
+ */
+export function receivedKey(at: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,6})\d*)?(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(at.trim());
+  if (!m) return at;
+  const zone = !m[4] || m[4].toUpperCase() === "Z" ? "Z" : /^[+-]\d{2}$/.test(m[4]) ? `${m[4]}:00` : m[4].replace(/^([+-]\d{2}):?(\d{2})$/, "$1:$2");
+  const second = Date.parse(`${m[1]}T${m[2]}${zone}`);
+  if (!Number.isFinite(second)) return at;
+  return `${new Date(second).toISOString().slice(0, 19)}.${(m[3] ?? "").padEnd(6, "0")}`;
+}
+
 /** Whether two upload cursors name the same place: the same last receive time and the same ids at it. */
 function sameCursor(a: TallyCursor | undefined, b: TallyCursor): boolean {
   const x = a ?? { lastReceivedAt: null, lastIds: [] };
@@ -672,9 +687,11 @@ export function createUploadStore(opts: {
     if (target.lastReceivedAt === null) return { cursor: target, read: 0, remaining: 0 };
     const deadline = Date.now() + budgetMs;
     const start = new Date(now().getTime() - SCAN_TALLY_READ_DAYS * 86_400_000).toISOString();
-    const since = from?.lastReceivedAt && Date.parse(from.lastReceivedAt) > Date.parse(start) ? from.lastReceivedAt : start;
-    const end = Date.parse(target.lastReceivedAt);
-    const fromAt = from?.lastReceivedAt ? Date.parse(from.lastReceivedAt) : NaN;
+    // Receive times are compared to the microsecond (receivedKey), as the database orders them: two uploads in the
+    // same millisecond are still two instants, and only the ids at the cursor's own instant are skipped or held back.
+    const since = from?.lastReceivedAt && receivedKey(from.lastReceivedAt) > receivedKey(start) ? from.lastReceivedAt : start;
+    const end = receivedKey(target.lastReceivedAt);
+    const fromAt = from?.lastReceivedAt ? receivedKey(from.lastReceivedAt) : undefined;
     // The ids sharing the tally's cursor are listed again and skipped, so the page leaves room for them.
     const limit = SCAN_TALLY_CATCH_UP_UPLOADS + (from?.lastIds.length ?? 0) + 1;
     const left = deadline - Date.now();
@@ -688,7 +705,7 @@ export function createUploadStore(opts: {
     const page = (await res.json()) as IndexRow[];
     const more = page.length >= limit;
     const due = page.filter((r) => {
-      const at = Date.parse(r.received_at);
+      const at = receivedKey(r.received_at);
       if (at === fromAt && from!.lastIds.includes(r.id)) return false;
       return at < end || (at === end && target.lastIds.includes(r.id));
     });
@@ -707,8 +724,9 @@ export function createUploadStore(opts: {
     if (remaining === 0) return { cursor: target, read, remaining };
     if (read === 0) return { cursor: from ?? { lastReceivedAt: null, lastIds: [] }, read, remaining };
     const lastAt = take[read - 1].received_at;
-    const ids = take.slice(0, read).filter((r) => r.received_at === lastAt).map((r) => r.id);
-    const lastIds = from?.lastReceivedAt === lastAt ? [...new Set([...from.lastIds, ...ids])] : ids;
+    const lastKey = receivedKey(lastAt);
+    const ids = take.slice(0, read).filter((r) => receivedKey(r.received_at) === lastKey).map((r) => r.id);
+    const lastIds = fromAt === lastKey ? [...new Set([...from!.lastIds, ...ids])] : ids;
     return { cursor: { lastReceivedAt: lastAt, lastIds }, read, remaining };
   }
 
