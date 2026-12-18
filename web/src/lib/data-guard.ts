@@ -60,16 +60,17 @@ const KEY_HOWTO = `get a free key at ${KEY_URL} and send it as "Authorization: B
  * fails closed, as the existing endpoints do. `anonymousAs` counts a keyless caller as another surface
  * while the guard is on (/api/tools answers the MCP's questions, so it spends the MCP's quota); a key is
  * still counted under `surface`. `anonymousAs: "guild-directory"` counts a keyless caller in that endpoint's own bucket
- * whether or not the guard is on.
+ * whether or not the guard is on. `limitWhenOpen` does the same for `anonymousAs`: the quota is checked before the
+ * guard-off return, so a route the chat page calls (/chat/best) is never unmetered.
  */
 export async function admit(
   req: Request, surface: Surface,
-  deps: { env?: Record<string, string | undefined>; fetch?: typeof fetch; quota?: Pick<typeof intakeQuota, "api" | "mcp" | "market" | "guildDirectory">; anonymousAs?: "mcp" | "guild-directory" } = {},
+  deps: { env?: Record<string, string | undefined>; fetch?: typeof fetch; quota?: Pick<typeof intakeQuota, "api" | "mcp" | "market" | "guildDirectory">; anonymousAs?: "mcp" | "guild-directory"; limitWhenOpen?: boolean } = {},
 ): Promise<Admitted | Response> {
   const env = deps.env ?? process.env;
   const quota = deps.quota ?? intakeQuota;
   const on = guardOn(env);
-  const anonymous = deps.anonymousAs === "guild-directory" ? deps.anonymousAs : on && deps.anonymousAs ? deps.anonymousAs : surface;
+  const anonymous = deps.anonymousAs === "guild-directory" || deps.limitWhenOpen ? deps.anonymousAs ?? surface : on && deps.anonymousAs ? deps.anonymousAs : surface;
   try {
     const token = on ? presentedKey(req) : null;
     if (token) {

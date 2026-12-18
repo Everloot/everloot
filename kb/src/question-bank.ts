@@ -9,6 +9,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AnswerKey, Answer } from "./answer-key.js";
+import { spanishCategory, type BestMeaning } from "./best-intent.js";
 import type { DB } from "./db.js";
 
 /** What a question is about. The knowledge kinds the release holds, plus the kinds only the game-data files name. */
@@ -97,6 +98,25 @@ export const TEMPLATES_ES: Readonly<Record<string, (name: string) => string>> = 
   "category-best": (n) => `cuáles son los mejores ${n}`,
   "flight-to": (n) => `cómo vuelo a ${n}`,
 };
+
+/**
+ * "Best" asked for each thing it can mean (#2060), per item category, in English and Spanish. Kept out of the
+ * default bank, like the cross-tool cases, so the historical banks stay comparable: `bestIntent` adds them. The
+ * template id carries the meaning the question was written for; `category-best` itself is the unclear one.
+ * Realm names here are only words in a question: the offline eval reads no market.
+ */
+export const BEST_TEMPLATES: readonly { id: string; meaning: BestMeaning | null; en: (name: string) => string; es: (name: string, fem: boolean) => string }[] = [
+  { id: "best-unclear", meaning: null, en: (n) => `what's the best ${n}?`, es: (n, f) => `¿cuáles son ${f ? "las" : "los"} mejores ${n}?` },
+  { id: "best-level", meaning: "level", en: (n) => `what are the highest item level ${n}`, es: (n, f) => `cuáles son ${f ? "las" : "los"} ${n} con el nivel de objeto más alto` },
+  { id: "best-class", meaning: "class", en: (n) => `what are the best ${n} for a warrior`, es: (n, f) => `cuáles son ${f ? "las" : "los"} mejores ${n} para guerrero` },
+  { id: "best-build", meaning: "build", en: (n) => `what are the best ${n} for the current build`, es: (n, f) => `cuáles son ${f ? "las" : "los"} mejores ${n} para el build actual` },
+  { id: "best-value", meaning: "value", en: (n) => `what are the best value ${n} on US1 Realm 4 PvP`, es: (n) => `qué ${n} valen la pena en US1 Realm 4 PvP` },
+  { id: "best-cheapest", meaning: "cheapest", en: (n) => `what are the cheapest ${n} on the AH on US1 Realm 4 PvP for Horde`, es: (n, f) => `cuáles son ${f ? "las" : "los"} ${n} más barat${f ? "as" : "os"} en la subasta en US1 Realm 4 PvP, Horda` },
+  { id: "best-cheapest-no-realm", meaning: "cheapest", en: (n) => `what are the cheapest ${n} on the AH`, es: (n, f) => `cuáles son ${f ? "las" : "los"} ${n} más barat${f ? "as" : "os"} en la subasta` },
+];
+
+/** The meaning a "best" template was written for: null is an unclear "best" (category-best included). */
+export const BEST_TEMPLATE_MEANING: ReadonlyMap<string, BestMeaning | null> = new Map([["category-best", null], ...BEST_TEMPLATES.map((t) => [t.id, t.meaning] as const)]);
 
 /**
  * How players shorten instance names. Each alias expects to resolve to the instance named beside it, by the
@@ -276,7 +296,7 @@ const slug = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCas
  * `spanish`, each also asked in Spanish after the English ones, ids prefixed `es:`; off by default, so the
  * build-watch diff lists each changed answer once.
  */
-export function buildQuestionBank(subjects: readonly Subject[], key?: AnswerKey, options: { spanish?: boolean; crossTool?: boolean } = {}): Question[] {
+export function buildQuestionBank(subjects: readonly Subject[], key?: AnswerKey, options: { spanish?: boolean; crossTool?: boolean; bestIntent?: boolean } = {}): Question[] {
   const out: Question[] = [];
   const seen = new Set<string>();
   const add = (q: Question) => { if (!seen.has(q.id)) { seen.add(q.id); out.push(q); } };
@@ -294,6 +314,13 @@ export function buildQuestionBank(subjects: readonly Subject[], key?: AnswerKey,
       }
     }
     if (!es) for (const a of INSTANCE_ALIASES) add({ id: `alias:alias:${slug(a.alias)}`, text: a.alias, template: "alias", subject: { kind: "alias", name: a.name }, expects: { resolve: true, evidence: true } });
+    if (options.bestIntent) for (const t of BEST_TEMPLATES) for (const s of subjects) {
+      if (s.kind !== "item_category") continue;
+      // Spanish questions use the Spanish word where we have one ("dagas"), else the English label as players type it.
+      const spanish = es && typeof s.id === "number" ? spanishCategory(s.id, s.name) : null;
+      const text = es ? t.es(spanish?.name ?? s.name, spanish?.fem ?? false) : t.en(s.name);
+      add({ id: `${es ? "es:" : ""}${t.id}:${s.kind}:${slug(s.name)}`, text, template: t.id, subject: s, expects: { resolve: false, evidence: false }, ...(es ? { lang } : {}) });
+    }
     for (const t of es ? TOPICS_ES : TOPICS) add({ id: `${es ? "es:" : ""}topic:topic:${slug(t.text)}`, text: t.text, template: "topic", subject: { kind: "topic", name: t.topic }, expects: { resolve: false, evidence: true }, ...(es ? { lang } : {}) });
   }
   if (options.crossTool) for (const q of CROSS_TOOL_QUESTIONS) add(q);

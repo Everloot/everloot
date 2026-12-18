@@ -5,8 +5,10 @@
  * check for retrieval changes (docs/design/specs/2026-10-27-question-bank-design.md).
  */
 import { answerSources, evidenceAnswers, type AnswerSourcesFacts, type EvidenceKind } from "./answer-sources.js";
+import { answerBest, bestReplyPasses, type BestDeps, type BestMeaning, type BestReplyKind } from "./best-intent.js";
+import { CLIENT_LAYER, CLIENT_TAXONOMY } from "./client-layer-file.js";
 import type { FilesIndex } from "./files-evidence.js";
-import type { Question, SubjectKind } from "./question-bank.js";
+import { BEST_TEMPLATE_MEANING, type Question, type SubjectKind } from "./question-bank.js";
 import { sameTitle } from "./name-aliases.js";
 import type { ReleaseSource } from "./release-db.js";
 import { getByName, search, searchSomeWords } from "./search.js";
@@ -30,6 +32,32 @@ export interface QuestionResult {
   missingFacts?: string[];
   /** Set for a question asked in Spanish. */
   lang?: "es";
+  /**
+   * A "best" question (#2060): the meaning it was written for ("unclear" for a plain "best"), what the best router
+   * answered, and whether that passes: the ask-back for unclear, the honest not-yet line for class and build, the
+   * meaning line plus data or an honest unavailable, stale, missing or ask-realm note for level, value and cheapest.
+   */
+  best?: { intent: BestMeaning | "unclear"; reply: BestReplyKind | "none"; pass: boolean };
+}
+
+/**
+ * What the offline eval can read for a "best" answer: the committed client taxonomy and build, and nothing else.
+ * Item levels live in the private store and prices in the market, so those read as unavailable here: the eval
+ * scores that the meaning is read and the answer is honest, not the live lists.
+ */
+export const OFFLINE_BEST_DEPS: BestDeps = {
+  build: CLIENT_LAYER.build.version,
+  taxonomy: CLIENT_TAXONOMY,
+  levels: async () => null,
+  name: () => null,
+  prices: async () => ({ status: "unavailable" }),
+};
+
+async function scoreBest(q: Question, deps: BestDeps): Promise<QuestionResult["best"]> {
+  if (!BEST_TEMPLATE_MEANING.has(q.template)) return undefined;
+  const expected = BEST_TEMPLATE_MEANING.get(q.template) ?? null;
+  const reply = await answerBest(q.text, deps);
+  return { intent: expected ?? "unclear", reply: reply?.kind ?? "none", pass: bestReplyPasses(reply, expected) };
 }
 
 export interface EvalRow { label: string; questions: number; exact: number; search: number; none: number; withEvidence: number; withObserved: number; withFiles: number; withLore: number; withRealAnswer: number; withPage: number; withKey: number; keyFound: number }
@@ -86,13 +114,14 @@ export function carries(text: string, fact: string): boolean {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}${plural}(?![\\p{L}\\p{N}])`, "iu").test(plainQuotes(text));
 }
 
-export async function evaluateQuestion(db: ReleaseSource, q: Question, facts: AnswerSourcesFacts | null, dataAsOf: string | null, files: FilesIndex | null = null, limit = 8): Promise<QuestionResult> {
+export async function evaluateQuestion(db: ReleaseSource, q: Question, facts: AnswerSourcesFacts | null, dataAsOf: string | null, files: FilesIndex | null = null, limit = 8, bestDeps: BestDeps = OFFLINE_BEST_DEPS): Promise<QuestionResult> {
   const result = await answerSources(db, { question: q.text, limit }, facts, dataAsOf, files);
   const evidence = result.evidence.filter((e) => !/not available from permitted facts/i.test(e.claim));
   const answering = evidence.filter((e) => evidenceAnswers(q.text, e));
   const kinds = [...new Set(evidence.map((e) => e.kind))];
   const said = answering.map((e) => e.claim).join("\n");
   const missingFacts = q.answer?.facts.filter((f) => !carries(said, f));
+  const best = await scoreBest(q, bestDeps);
   return {
     id: q.id, template: q.template, kind: q.subject.kind,
     resolution: await resolve(db, q),
@@ -101,6 +130,7 @@ export async function evaluateQuestion(db: ReleaseSource, q: Question, facts: An
     page: result.evidence.some((e) => Boolean(e.url)),
     ...(missingFacts ? { missingFacts } : {}),
     ...(q.lang ? { lang: q.lang } : {}),
+    ...(best ? { best } : {}),
   };
 }
 
@@ -158,6 +188,38 @@ export async function evaluateBank(
   };
 }
 
+/** Per meaning and language: how many "best" questions the router handled honestly, and how many with a list. */
+export function bestRows(results: readonly QuestionResult[]): { intent: string; lang: string; questions: number; pass: number; withList: number; replies: Record<string, number> }[] {
+  const rows = new Map<string, { intent: string; lang: string; questions: number; pass: number; withList: number; replies: Record<string, number> }>();
+  for (const r of results) {
+    if (!r.best) continue;
+    const key = `${r.best.intent}|${r.lang ?? "en"}`;
+    const row = rows.get(key) ?? { intent: r.best.intent, lang: r.lang ?? "en", questions: 0, pass: 0, withList: 0, replies: {} };
+    row.questions++;
+    if (r.best.pass) row.pass++;
+    if (r.best.reply === "answer") row.withList++;
+    row.replies[r.best.reply] = (row.replies[r.best.reply] ?? 0) + 1;
+    rows.set(key, row);
+  }
+  const order = ["unclear", "level", "class", "build", "value", "cheapest"];
+  return [...rows.values()].sort((a, b) => order.indexOf(a.intent) - order.indexOf(b.intent) || a.lang.localeCompare(b.lang));
+}
+
+function bestSection(results: readonly QuestionResult[]): string[] {
+  const rows = bestRows(results);
+  if (!rows.length) return [];
+  return [
+    "## \"Best\" questions by meaning",
+    "",
+    "Scored by the best router (#2060) with what this offline eval can read: the client taxonomy and build, no item levels and no market, so level, value and cheapest pass on an honest note, not a list. Real answer above is unchanged.",
+    "",
+    "| meaning | language | questions | handled | with a list | replies |",
+    "|---|---|---|---|---|---|",
+    ...rows.map((r) => `| ${r.intent} | ${r.lang} | ${r.questions} | ${r.pass} | ${r.withList} | ${Object.entries(r.replies).map(([k, n]) => `${k} ${n}`).join(", ")} |`),
+    "",
+  ];
+}
+
 const pct = (n: number, of: number) => (of === 0 ? "–" : `${Math.round((100 * n) / of)}%`);
 const rowLine = (r: EvalRow) => {
   const resolvable = r.exact + r.search + r.none; // the rows that expected a resolution
@@ -199,6 +261,7 @@ export function formatEvalReport(report: EvalReport): string {
     "",
     ...(report.keyMissing.length ? report.keyMissing.map((k) => `- **${k.template}** (${k.count}): ${k.examples.map((e) => `"${e.text}" lacks ${e.missing.join(", ")}`).join("; ")}${k.count > k.examples.length ? "; …" : ""}`) : ["- none"]),
     "",
+    ...bestSection(report.results),
   ];
   return lines.join("\n");
 }

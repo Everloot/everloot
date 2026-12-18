@@ -13,6 +13,10 @@
  *     --out docs/evals/question-gaps-2026-12-16.md \
  *     --date 2026-12-16
  *
+ * Optional: --best <question-eval.json> adds the "best" split (#2060): the category-best and best-* questions of
+ * an eval run with --best-intent, per meaning and language, and how many the best router handled. Without it the
+ * report is unchanged.
+ *
  * No network, no model, no environment file. Reads JSON and the committed map.json only.
  */
 import { createHash } from "node:crypto";
@@ -35,6 +39,7 @@ const baselineLabel = arg(
 const outPath = resolve(arg("out", join(root, "docs/evals/question-gaps-2026-12-16.md")));
 const date = arg("date", new Date().toISOString().slice(0, 10));
 const gameDataDir = resolve(arg("game-data", join(root, "web/src/data/game-data")));
+const bestPath = arg("best", null);
 
 if (!existsSync(baselinePath)) {
   console.error(`baseline not found: ${baselinePath}`);
@@ -787,9 +792,52 @@ node kb/scripts/question-gaps.mjs \\
 \`\`\`
 `;
 
+/**
+ * The "best" split (#2060). The meaning each template was written for; keep in step with BEST_TEMPLATE_MEANING in
+ * kb/src/question-bank.ts. "unclear" is a plain "best" that must get one follow-up, never a silent pick.
+ */
+const BEST_INTENT = {
+  "category-best": "unclear", "best-unclear": "unclear", "best-level": "level", "best-class": "class",
+  "best-build": "build", "best-value": "value", "best-cheapest": "cheapest", "best-cheapest-no-realm": "cheapest",
+};
+const BEST_ORDER = ["unclear", "level", "class", "build", "value", "cheapest"];
+function bestSplit(file) {
+  const run = JSON.parse(readFileSync(resolve(file), "utf8"));
+  const results = Array.isArray(run) ? run : run.results;
+  if (!Array.isArray(results)) throw new Error(`no results in ${file}`);
+  const rows = new Map();
+  for (const r of results) {
+    const intent = BEST_INTENT[r.template];
+    if (!intent) continue;
+    const lang = r.lang ?? "en";
+    const key = `${intent}|${lang}`;
+    const row = rows.get(key) ?? { intent, lang, q: 0, handled: 0, list: 0, real: 0, scored: 0 };
+    row.q++;
+    if (r.realAnswer) row.real++;
+    if (r.best) { row.scored++; if (r.best.pass) row.handled++; if (r.best.reply === "answer") row.list++; }
+    rows.set(key, row);
+  }
+  const sorted = [...rows.values()].sort((a, b) => BEST_ORDER.indexOf(a.intent) - BEST_ORDER.indexOf(b.intent) || a.lang.localeCompare(b.lang));
+  if (!sorted.length) throw new Error(`no best questions in ${file}`);
+  const unscored = sorted.reduce((n, r) => n + r.q - r.scored, 0);
+  return `
+## "Best" questions by meaning (#2060)
+
+From \`${basename(file)}\`. "Handled" means the best router gave the reply the meaning needs: one follow-up for an
+unclear question, the honest not-yet line for class and build, and for level, value and cheapest the meaning line
+with a list or an honest unavailable, stale, missing or ask-realm note. "With a list" counts replies that carried
+data; an offline run has no item levels and no market, so it is 0 there by design.${unscored ? ` ${unscored} questions carry no best score (a run without the router).` : ""}
+
+| meaning | language | questions | handled | with a list | real answer |
+|---|---|---:|---:|---:|---:|
+${sorted.map((r) => `| ${r.intent} | ${r.lang} | ${r.q} | ${r.handled} | ${r.list} | ${r.real} |`).join("\n")}
+`;
+}
+const bestMd = bestPath ? bestSplit(bestPath) : "";
+
 // Write from Node, not PowerShell, so the report is one file with no BOM surprises.
 mkdirSync(dirname(outPath), { recursive: true });
-writeFileSync(outPath, md, "utf8");
+writeFileSync(outPath, md + bestMd, "utf8");
 console.log(
   `wrote ${outPath}\n` +
     `C files ${cFilesEn.real}/${cFilesEn.q}; C bilingual ${cBilingualEn.real}/${cBilingualEn.q} EN and ${cBilingualEs.real}/${cBilingualEs.q} ES\n` +

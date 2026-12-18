@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AccountShell, ShellCharacter } from "@/lib/account-shell-types";
 import { answer, answerFree, directForeverReply, FREE_TOOLS, loadTools, marketReply, searchOnly, signedIn, type ChatProgress, type ToolDef } from "@/lib/chat/agent";
 import { dungeonReply } from "@/lib/chat/dungeons";
+import { bestReply } from "@/lib/chat/best-question";
 import { auctionConversation } from "@/lib/chat/auction-conversation";
 import { changesReply } from "@/lib/chat/changes";
 import { buildConversation } from "@/lib/chat/build-questions";
@@ -531,7 +532,9 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
       const direct = directForeverReply(q) ?? await changesReply(q, ctl.signal)
         ?? attunementReply(q, lastSteps) ?? cookingReply(q, cooking) ?? await buildConversation(q, lastSteps)
         ?? await auctionConversation(q, lastSteps, { characterRealm: character?.realm, signal: ctl.signal })
-        ?? await dungeonReply(q, ctl.signal) ?? await marketReply(q, { signal: ctl.signal });
+        ?? await dungeonReply(q, ctl.signal)
+        ?? await bestReply(q, lastSteps, { characterRealm: character?.realm, signal: ctl.signal })
+        ?? await marketReply(q, { signal: ctl.signal });
       // An item question also finds its item, for the card under the answer; the model is never told of it.
       const name = direct ? null : itemQuery(q);
       let r;

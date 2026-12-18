@@ -186,6 +186,9 @@ const SHOWS_ART = new Set([
   "web/src/app/chat/page.tsx",
   // Chat's dungeon answer links only to released loading art and the existing interior maps tab.
   "web/src/lib/chat/dungeon-answer.ts",
+  // Chat's "best" answer (#2060): the item level from the files for items a list already names, labelled unconfirmed
+  // with the build. Part of the chat page (/chat/best), never the API; no art, icon or tooltip.
+  "web/src/app/chat/best/route.ts",
   // The item names shown from the game files and the Warcraft Wiki: read for the item pages, and by the sitemap
   // only to know whether a category has enough names to list.
   "web/src/lib/shown-item-names.ts", "web/src/lib/site-sitemap.ts", "web/scripts/upload-item-names.mjs",
