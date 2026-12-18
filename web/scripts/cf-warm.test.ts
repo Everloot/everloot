@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MAX_MS, MAX_PAGES, rateLimited, releasePages, requestHeaders, sitemapUrls, summarize, warm, warmDeploy } from "./cf-warm.mjs";
+import { MAX_MS, MAX_PAGES, rateLimited, releasePages, requestHeaders, sitemapUrls, summarize, timeoutSignal, warm, warmDeploy } from "./cf-warm.mjs";
 
 test("with EVERLOOT_EDGE_CHECK set, every request carries it as x-everloot-check; without it, only the user agent", () => {
   expect(requestHeaders({ EVERLOOT_EDGE_CHECK: "s3cret" })).toEqual({ "user-agent": "everloot-deploy-warm", "x-everloot-check": "s3cret" });
@@ -240,4 +240,23 @@ test("the lore pages count against the page limit: the sample gets what is left"
   expect(asked).toContain(`${ORIGIN}/lore`);
   expect(asked).toContain(`${ORIGIN}/lore/zones/elwynn`);
   expect(out.skipped).toEqual([`${ORIGIN}/map`, `${ORIGIN}/database`]);
+});
+
+test("the request timeout is a whole number of milliseconds: AbortSignal.timeout throws a RangeError for a fraction or NaN", () => {
+  // The time left in a pass is maxMs - (performance.now() - started), which is fractional once under 30 s remain.
+  expect(() => AbortSignal.timeout(12_345.678)).toThrow(RangeError);
+  expect(() => timeoutSignal(12_345.678)).not.toThrow();
+  expect(() => timeoutSignal(0.3)).not.toThrow();
+  expect(() => timeoutSignal(Number.NaN)).not.toThrow();
+  expect(() => timeoutSignal(Infinity)).not.toThrow();
+  expect(() => timeoutSignal(30_000)).not.toThrow();
+  expect(() => timeoutSignal(-5)).not.toThrow();
+  expect(timeoutSignal(12_345.678).aborted).toBe(false);
+});
+
+test("a failed page's error message is printed after its name, and in the sitemap failure; no message, no colon", async () => {
+  const failed = summarize([{ url: "https://everloot.app/x", status: 0, error: "RangeError", message: "out of range", ms: 1 }, { url: "https://everloot.app/y", status: 0, error: "TimeoutError", message: "", ms: 1 }]);
+  expect(failed.lines.slice(1)).toEqual(["  RangeError: out of range https://everloot.app/x", "  TimeoutError https://everloot.app/y"]);
+  const get = async (url: string) => (url.endsWith("/sitemap.xml") ? { url, status: 0, error: "TypeError", message: "fetch failed", ms: 1 } : { url, status: 200, body: "abc", ms: 1 });
+  await expect(warmDeploy({ origin: "https://everloot.app", sha: "abc", get, sleep: async () => {} })).rejects.toThrow("the sitemap answered TypeError: fetch failed");
 });
