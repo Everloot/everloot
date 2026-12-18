@@ -78,27 +78,35 @@ test.each(["Were Artisan Writs daily before the hotfix?", "Where can I farm Arti
 
 const foreverFiles = () => readFilesIndex(fileURLToPath(new URL("../../web/src/data/game-data", import.meta.url)));
 
-test.each(["How do I fly to Lakeshire?", "¿Cómo vuelo a Lakeshire?"])("%s finds the named destination", async (question) => {
+test.each([
+  ["How do I fly to Lakeshire?", /Lakeshire.*flight master in Redridge Mountains.*Alliance/],
+  ["¿Cómo vuelo a Lakeshire?", /Lakeshire.*punto de vuelo en Redridge Mountains.*la Alianza.*desbloqueaste.*Versión de WoW: Forever/],
+  ["Como volar a Lakeshire", /Lakeshire.*punto de vuelo en Redridge Mountains.*la Alianza/],
+])("%s finds the named destination in the language of the question", async (question, claim) => {
   const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
   expect(result.evidence).toHaveLength(1);
   const [answer] = result.evidence;
   expect(answer).toMatchObject({
-    claim: expect.stringMatching(/Lakeshire.*flight master in Redridge Mountains.*Alliance/),
+    claim: expect.stringMatching(claim),
     url: expect.stringMatching(/\/map\?zone=1433&x=/),
     source: { title: expect.stringMatching(/found in game files, unconfirmed/i) },
   });
   expect(evidenceAnswers(question, answer!)).toBe(true);
 });
 
-test("a destination flight lookup combines the faction entries at Booty Bay", async () => {
-  const result = await answerSources(await seed(), { question: "How do I fly to Booty Bay?", limit: 3 }, null, null, foreverFiles());
+test.each([
+  ["How do I fly to Booty Bay?", "Alliance and Horde"],
+  ["¿Cómo vuelo a Booty Bay?", "la Alianza y la Horda"],
+])("%s combines the faction entries at Booty Bay", async (question, factions) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
   expect(result.evidence).toHaveLength(1);
-  expect(result.evidence[0]).toMatchObject({ claim: expect.stringContaining("Alliance and Horde"), url: "https://everloot.app/map?zone=1434" });
+  expect(result.evidence[0]).toMatchObject({ claim: expect.stringContaining(factions), url: "https://everloot.app/map?zone=1434" });
 });
 
 test.each([
   "How do I fly to Summit of Eternity?",
   "How do I fly to Lakeshire from Stormwind?",
+  "¿Cómo vuelo a Lakeshire desde Stormwind?",
 ])("%s has no direct destination claim", async (question) => {
   const { evidence } = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
   expect(evidence.some((e) => evidenceAnswers(question, e))).toBe(false);
