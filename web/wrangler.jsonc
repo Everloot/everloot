@@ -102,6 +102,13 @@
     // Battle.net client (BNET_CLIENT_ID/SECRET, shared with sign-in); 20/h per address, 300/h site-wide (owner, 2026-11-18).
     "EVERLOOT_ARMORY_LOOKUP": "1",
     "EVERLOOT_PRIVATE_SYNC": "1",
+    // Owners can grant private bag and bank counts per linked character, and "Read my linked characters" keys and their
+    // MCP tools read the owner projection. Needs 20261207180000_owner_character_inventory.sql (applied 2026-12-17).
+    "EVERLOOT_CHARACTER_INVENTORY": "1",
+    "EVERLOOT_OWNER_CHARACTER_TOOLS": "1",
+    // ChatGPT and Claude sign in at /mcp/character to read one approved character's item stock (docs/assistant-connections.md).
+    // Needs the inventory switch and 20261217090000_assistant_oauth.sql (applied 2026-12-17).
+    "EVERLOOT_ASSISTANT_OAUTH": "1",
     "EVERLOOT_BOSS_KILL_SYNC": "1",
     "EVERLOOT_DUNGEON_PROGRESS": "1",
     "EVERLOOT_INSTANCE_CLEARS": "1",
