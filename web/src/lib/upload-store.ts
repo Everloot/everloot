@@ -4,7 +4,9 @@ import { AwsClient } from "aws4fetch";
 import { CENSUS_KINDS, parseRecords, type IntakeRecord, type StoredCensusRecord, type StoredUpload } from "@everloot/protocol";
 import { mergeCorpus, mergeCorpusBatches, publicRecords, type CorpusState } from "@kb/corpus";
 import { HISTORY_DAYS, MARKET_MAX_BYTES, emptyMarket, foldMarket, marketBytes, marketRealms, trimMarket, uploadScans, type FoldStats, type MarketState } from "@kb/market";
-import { hideRealms, marketScanCounts, type CountedScan, type ScanCountRow } from "@kb/market-scan-counts";
+import {
+  emptyTally, hideRealms, parseTally, pendingScans, tallyRows, tallyScans, type ScanCountRow, type ScanTally,
+} from "@kb/market-scan-counts";
 import { mergeCensusRows } from "@kb/census-rows";
 import { TRUSTED_REPORTER, trustedInstalls } from "@kb/trusted-source";
 import { createSharingStore } from "./sharing-store";
@@ -260,6 +262,17 @@ const SNAPSHOT_PART_CHARS = 2_000_000;
  */
 const CORPUS_REFRESH_HOLD_MS = 60_000;
 const MARKET_KEY = "snapshots/market.json";
+/** The scan-count tally (kb/src/market-scan-counts.ts): its own object, so it never takes room from the market rollup. */
+const SCAN_TALLY_KEY = "snapshots/market-scan-tally.json";
+/** A stored tally larger than this is not read: the next run starts the count again. MAX_TALLY_SCANS keeps it far below. */
+const SCAN_TALLY_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The scan-count tally after a market run, for the cron log and alerts: `scans` entries kept (at most
+ * MAX_TALLY_SCANS), `pending` scans still missing parts, this run's `completed`, `bad` (mismatched parts) and
+ * `dropped` (cap reached, oldest first), the stored size in `bytes`, and `error` when the tally was not read or saved.
+ */
+export type ScanTallyResult = { scans: number; pending: number; completed: number; bad: number; dropped: number; bytes: number; error?: string };
 const COMPLETION_KEY = "snapshots/completion.json";
 const CENSUS_KEY = "snapshots/census.json";
 /** A rebuild is folded here over several runs and swapped into COMPLETION_KEY when done, so pages never read a partial one. */
@@ -539,6 +552,20 @@ export function createUploadStore(opts: {
    * shape the code does not know, or over the size limit): a rebuild may then replace it, a normal
    * run may not.
    */
+  /**
+   * The stored scan-count tally and its ETag: `tally` is null for one this code cannot read (wrong shape or over the
+   * size limit), which the next write replaces. Null when there is none yet.
+   */
+  async function readScanTally(): Promise<{ tally: ScanTally | null; etag?: string } | null> {
+    const res = await r2Fetch(SCAN_TALLY_KEY, { method: "GET", headers: { "accept-encoding": "identity" } });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`scan tally read failed (${res.status})`);
+    const etag = res.headers.get("etag") ?? undefined;
+    const text = await res.text();
+    if (Buffer.byteLength(text) > SCAN_TALLY_MAX_BYTES) return { tally: null, etag };
+    try { return { tally: parseTally(JSON.parse(text)), etag }; } catch { return { tally: null, etag }; }
+  }
+
   async function readMarketSnapshot(timeoutMs?: number): Promise<{ snapshot: MarketSnapshot | null; etag?: string } | null> {
     const res = await r2Fetch(MARKET_KEY, { method: "GET", headers: { "accept-encoding": "identity" } }, timeoutMs);
     if (res.status === 404) return null;
@@ -564,7 +591,7 @@ export function createUploadStore(opts: {
    * read window once more and skips those. `rebuild` starts from empty and folds the whole window in one run.
    * A missed object writes nothing, so the next run reads it again.
    */
-  async function writeMarket(opts: { rebuild?: boolean; idle?: boolean } = {}): Promise<{ added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; scanCounts?: ScanCountRow[]; skipped?: boolean }> {
+  async function writeMarket(opts: { rebuild?: boolean; idle?: boolean } = {}): Promise<{ added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; scanCounts?: ScanCountRow[]; scanTally?: ScanTallyResult; skipped?: boolean }> {
     if (!cloud) throw new Error("the market rollup needs the cloud store");
     const current = await readMarketSnapshot();
     if (current && (!current.etag || current.etag.startsWith("W/"))) throw new Error("market rollup has no strong ETag: cannot safely update it");
@@ -583,15 +610,27 @@ export function createUploadStore(opts: {
     const fresh = opts.rebuild ? unseen : unseen.slice(0, marketBatch);
     let state = prev?.state ?? emptyMarket();
     let scans = 0;
-    // Only the fields the scan count reads, so the counted copy never holds item rows or reporters.
-    const counted: CountedScan[] = [];
     const stats: FoldStats = { dropped: 0, released: 0 };
+    // The scan count's tally: parts of one scan can arrive in different uploads and runs, so they wait here until the
+    // scan is complete. Counting never stops the market rollup: a tally that cannot be read is reported and skipped.
+    let tallyError: string | undefined;
+    let tallyRead: Awaited<ReturnType<typeof readScanTally>> = null;
+    try { tallyRead = await readScanTally(); } catch (error) { tallyError = error instanceof Error ? error.message : "scan tally read failed"; }
+    if (tallyRead && (!tallyRead.etag || tallyRead.etag.startsWith("W/"))) tallyError = "scan tally has no strong ETag";
+    let tally: ScanTally = opts.rebuild || !tallyRead?.tally ? emptyTally() : tallyRead.tally;
+    const tallyStats = { completed: 0, bad: 0, dropped: 0 };
     for (let i = 0; i < fresh.length; i += MARKET_FOLD_BATCH) {
       const { payloads, missed } = await readPayloads(fresh.slice(i, i + MARKET_FOLD_BATCH).map((r) => r.object_key));
       if (missed) throw new Error("upload object unreadable");
       const batch = marketScans(payloads);
       scans += batch.length;
-      for (const { installId, capturedAt, realm, house, faction, scanId } of batch) counted.push({ installId, capturedAt, realm, house, faction, scanId });
+      if (!tallyError) {
+        const step = tallyScans(tally, batch, now());
+        tally = step.tally;
+        tallyStats.completed += step.stats.completed;
+        tallyStats.bad += step.stats.bad;
+        tallyStats.dropped += step.stats.dropped;
+      }
       state = foldMarket(state, batch, now(), {}, stats, trusted);
     }
     const last = fresh.length > 0 ? fresh[fresh.length - 1].received_at : null;
@@ -623,10 +662,36 @@ export function createUploadStore(opts: {
     });
     if (!put.ok) throw new Error(`market write failed (${put.status})`);
     marketCached = null;
-    // Full scans folded in this run, per market and capture day. The result is logged by a public job, so a
-    // realm the market has not published yet is counted under one hidden row instead of by name.
-    const scanCounts = hideRealms(marketScanCounts(counted, now()), marketRealms(snapshot.state, now()));
-    return { added: fresh.length, scans, remaining: unseen.length - fresh.length, dropped: stats.dropped, released: stats.released, trimmedDays, scanCounts };
+    const result = { added: fresh.length, scans, remaining: unseen.length - fresh.length, dropped: stats.dropped, released: stats.released, trimmedDays };
+    // The tally is saved only after the market, so a failed market write never counts scans the market will fold
+    // again. A failed tally write keeps the market and reports it: those scans go uncounted, never counted twice.
+    let tallyBytes = 0;
+    if (!tallyError) {
+      const tallyBody = JSON.stringify(tally);
+      tallyBytes = Buffer.byteLength(tallyBody);
+      if (tallyBytes > SCAN_TALLY_MAX_BYTES) tallyError = "scan tally would exceed its size limit; not written";
+      else {
+        try {
+          const tallyPut = await r2Fetch(SCAN_TALLY_KEY, {
+            method: "PUT",
+            body: tallyBody,
+            headers: { "content-type": "application/json", ...(tallyRead ? { "if-match": tallyRead.etag! } : { "if-none-match": "*" }) },
+          });
+          if (!tallyPut.ok) tallyError = `scan tally write failed (${tallyPut.status})`;
+        } catch {
+          tallyError = "scan tally write failed";
+        }
+      }
+    }
+    const scanTally: ScanTallyResult = {
+      scans: Object.keys(tally.scans).length, pending: pendingScans(tally), ...tallyStats, bytes: tallyBytes,
+      ...(tallyError ? { error: tallyError } : {}),
+    };
+    if (tallyError) return { ...result, scanTally };
+    // Complete full scans per market and capture day, the last 14 days through today. The result is logged by a
+    // public job, so a realm the market has not published yet is counted under one hidden row instead of by name.
+    const scanCounts = hideRealms(tallyRows(tally, now()), marketRealms(snapshot.state, now()));
+    return { ...result, scanCounts, scanTally };
   }
 
   /** The rollup as the storage has it now; null when it cannot be read (no rollup yet, unusable, or storage out of reach). */

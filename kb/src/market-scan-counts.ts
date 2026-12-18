@@ -2,14 +2,21 @@
  * How many full auction scans reach each market (realm + auction house) per day: the first measure for #2065,
  * which says whether player uploads cover enough markets for any player-based number to be worth building.
  *
- * Counts only. A scan is one install's full scan of one house (`scanId`), however many parts it was split into, as
- * `uploadScans` accepts them. Its day is the day it was captured (UTC), not the day its upload arrived. `scanners` is
- * how many distinct installs scanned that market that day, as a number: no install id, reporter hash, address or
- * player name leaves this module. A scan that names neither its house nor its scanner's faction (older addons) is
- * counted under `unknown`, never merged into a house. Prices from a player's own searches are a different record
- * kind that stays on the player's computer, so nothing here can count them.
+ * Counts only. A scan is one install's full scan of one house. The addon writes it as `parts` records that share a
+ * `scanId`, a capture time and the part total, and the parts can reach the site in different uploads, folded by
+ * different cron runs. So the parts are kept in a tally (ScanTally) until every one has arrived, and a scan counts
+ * once, when it is complete: a missing part keeps it out, a repeated part changes nothing, and parts that disagree on
+ * the capture time or the part total mark it bad (the addon's own reader refuses those too). A record from an older
+ * addon without a scan id or parts is a whole scan on its own. Its day is the day it was captured (UTC), not the day
+ * its upload arrived. `scanners` is how many distinct installs scanned that market that day, as a number: the tally
+ * keeps only hashes of the install and scan ids, and no install id, reporter hash, address or player name leaves this
+ * module. A scan that names neither its house nor its scanner's faction (older addons) is counted under `unknown`,
+ * never merged into a house. Prices from a player's own searches are a different record kind that stays on the
+ * player's computer, so nothing here can count them.
  */
-import type { AuctionHouse } from "@everloot/protocol";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { AUCTION_HOUSES, type AuctionHouse } from "@everloot/protocol";
 import { MARKET_WINDOW_DAYS, realmKey, scanHouse, type ScanRecord } from "./market.js";
 
 const DAY_MS = 86_400_000;
@@ -23,47 +30,155 @@ export interface ScanCountRow {
   scanners: number;
 }
 
-/** The fields of an accepted scan this module reads. */
-export type CountedScan = Pick<ScanRecord, "installId" | "capturedAt" | "realm" | "house" | "faction" | "scanId">;
+/** The fields of an accepted scan record this module reads. */
+export type CountedScan = Pick<ScanRecord, "installId" | "capturedAt" | "realm" | "house" | "faction" | "scanId" | "part" | "parts">;
 
 /** The realm label that stands for every realm `hideRealms` keeps out of a result. */
 export const HIDDEN_REALMS = "(realms without public prices)";
 
+/**
+ * Scans the tally keeps at most, complete or waiting for parts. Past it the oldest captures go first and are counted
+ * in `dropped`. At about 150 bytes a scan (a waiting scan of 1000 parts adds 250), that is a few MB at worst.
+ */
+export const MAX_TALLY_SCANS = 10_000;
+
 const HOUSE_ORDER: readonly (AuctionHouse | "unknown")[] = ["Alliance", "Horde", "Neutral", "unknown"];
 
+const tallyEntry = z.object({
+  /** Capture time, ISO: every part carries the same one. */
+  at: z.string().datetime({ offset: true }),
+  realm: z.string().min(1).max(64),
+  house: z.enum([...AUCTION_HOUSES, "unknown"]),
+  /** Hash of the install id, for the distinct-scanner count only. */
+  install: z.string().regex(/^[a-f0-9]{16}$/),
+  parts: z.number().int().min(1).max(1000),
+  /** Parts seen so far, a hex bit mask (bit n-1 for part n). Gone once the scan is complete. */
+  seen: z.string().regex(/^[a-f0-9]{1,250}$/).optional(),
+  done: z.literal(true).optional(),
+  bad: z.literal(true).optional(),
+});
+const tallySchema = z.object({ version: z.literal(1), scans: z.record(z.string().regex(/^[a-f0-9]{24}$/), tallyEntry) });
+
+/** Scans by hashed install + scan id, kept for the count window. Stored as JSON; `parseTally` reads it back. */
+export type ScanTally = z.infer<typeof tallySchema>;
+type TallyEntry = z.infer<typeof tallyEntry>;
+
+/** What one `tallyScans` call did. */
+export interface TallyStats {
+  /** Scans that became complete in this call: they count from now on. */
+  completed: number;
+  /** Scans marked bad in this call: parts that disagree on capture time or part total. */
+  bad: number;
+  /** Scans let go to stay under MAX_TALLY_SCANS. */
+  dropped: number;
+}
+
+export const emptyTally = (): ScanTally => ({ version: 1, scans: {} });
+
+/** A stored tally, or null for one this code cannot read (start again from empty). */
+export function parseTally(value: unknown): ScanTally | null {
+  const parsed = tallySchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+const hash = (text: string, length: number) => createHash("sha256").update(text).digest("hex").slice(0, length);
+const dayNumber = (iso: string) => Math.floor(Date.parse(iso) / DAY_MS);
+
+function setBit(mask: string, part: number, parts: number): string {
+  const digits = mask.padEnd(Math.ceil(parts / 4), "0").split("");
+  const i = Math.floor((part - 1) / 4);
+  digits[i] = (parseInt(digits[i]!, 16) | (1 << ((part - 1) % 4))).toString(16);
+  return digits.join("");
+}
+
+function bitCount(mask: string): number {
+  let n = 0;
+  for (const digit of mask) for (let v = parseInt(digit, 16); v; v >>= 1) n += v & 1;
+  return n;
+}
+
 /**
- * Scans per market per day over the last `days` UTC days (today and the `days - 1` before it; tomorrow too, as the
- * market fold allows for client clocks). Sorted by realm, house, day.
+ * Add scan records to a tally: each part marks its scan, and a scan whose every part has arrived becomes complete.
+ * Scans captured outside the count window (`days` days through tomorrow, as client clocks drift) are left out and
+ * dropped from the tally as they age out. Returns a new tally; the one passed in is not changed.
  */
-export function marketScanCounts(scans: readonly CountedScan[], now: Date, days = MARKET_WINDOW_DAYS): ScanCountRow[] {
+export function tallyScans(
+  previous: ScanTally, records: readonly CountedScan[], now: Date, days = MARKET_WINDOW_DAYS, limit = MAX_TALLY_SCANS,
+): { tally: ScanTally; stats: TallyStats } {
   const today = Math.floor(now.getTime() / DAY_MS);
-  // One full scan arrives as up to 100 parts: they share the install and the scan id, and count once, on the day
-  // its first part was captured. A scan without a scan id is one per record.
-  const first = new Map<string, { scan: CountedScan; at: number }>();
-  scans.forEach((scan, index) => {
-    const at = Date.parse(scan.capturedAt);
-    if (!Number.isFinite(at)) return;
-    const key = scan.scanId ? `${scan.installId}\u0000${scan.scanId}` : `record\u0000${index}`;
-    const kept = first.get(key);
-    if (!kept || at < kept.at) first.set(key, { scan, at });
-  });
+  const inWindow = (n: number) => n > today - days && n <= today + 1;
+  const scans: Record<string, TallyEntry> = {};
+  for (const [key, entry] of Object.entries(previous.scans)) if (inWindow(dayNumber(entry.at))) scans[key] = entry;
+  const stats: TallyStats = { completed: 0, bad: 0, dropped: 0 };
+  for (const record of records) {
+    const at = Date.parse(record.capturedAt);
+    if (!Number.isFinite(at) || !inWindow(Math.floor(at / DAY_MS))) continue;
+    const whole = !record.scanId && record.part === undefined && record.parts === undefined;
+    const parts = record.parts ?? 1;
+    const part = record.part ?? 1;
+    const identity = record.scanId ?? `${record.capturedAt}\u0000${realmKey(record.realm)}\u0000${scanHouse(record) ?? "unknown"}`;
+    const key = hash(`${record.installId}\u0000${identity}`, 24);
+    const atIso = new Date(at).toISOString();
+    const prev = scans[key];
+    // A counted scan stays counted, and a bad one stays out: a late or repeated part changes neither.
+    if (prev?.bad || prev?.done) continue;
+    if (prev && (prev.at !== atIso || prev.parts !== parts)) {
+      scans[key] = { ...prev, seen: undefined, bad: true };
+      stats.bad += 1;
+      continue;
+    }
+    if (part > parts) continue;
+    const base: TallyEntry = prev ?? {
+      at: atIso, realm: record.realm.trim().slice(0, 64), house: scanHouse(record) ?? "unknown", install: hash(`install\u0000${record.installId}`, 16), parts,
+    };
+    const seen = whole ? "1" : setBit(base.seen ?? "", part, parts);
+    if (bitCount(seen) >= parts) {
+      scans[key] = { ...base, seen: undefined, done: true };
+      stats.completed += 1;
+    } else {
+      scans[key] = { ...base, seen };
+    }
+  }
+  const keys = Object.keys(scans);
+  if (keys.length > limit) {
+    keys.sort((a, b) => Date.parse(scans[a]!.at) - Date.parse(scans[b]!.at) || a.localeCompare(b));
+    for (const key of keys.slice(0, keys.length - limit)) delete scans[key];
+    stats.dropped = keys.length - limit;
+  }
+  return { tally: { version: 1, scans }, stats };
+}
+
+/** Scans in the tally still waiting for parts. */
+export const pendingScans = (tally: ScanTally) => Object.values(tally.scans).filter((s) => !s.done && !s.bad).length;
+
+/**
+ * Complete scans per market per day over the last `days` UTC days: today and the `days - 1` before it. A scan dated
+ * ahead of the server clock waits in the tally and is reported once its day arrives. Sorted by realm, house, day.
+ */
+export function tallyRows(tally: ScanTally, now: Date, days = MARKET_WINDOW_DAYS): ScanCountRow[] {
+  const today = Math.floor(now.getTime() / DAY_MS);
   const markets = new Map<string, { row: ScanCountRow; installs: Set<string> }>();
   const names = new Map<string, string>();
-  for (const { scan, at } of first.values()) {
-    const n = Math.floor(at / DAY_MS);
-    if (n <= today - days || n > today + 1) continue;
+  for (const scan of Object.values(tally.scans)) {
+    if (!scan.done || scan.bad) continue;
+    const n = dayNumber(scan.at);
+    if (n <= today - days || n > today) continue;
     const realm = realmKey(scan.realm);
-    if (!names.has(realm)) names.set(realm, scan.realm.trim());
-    const house = scanHouse(scan) ?? "unknown";
+    if (!names.has(realm)) names.set(realm, scan.realm);
     const day = new Date(n * DAY_MS).toISOString().slice(0, 10);
-    const key = `${realm}\u0000${house}\u0000${day}`;
-    const entry = markets.get(key) ?? { row: { day, realm, house, scans: 0, scanners: 0 }, installs: new Set<string>() };
+    const key = `${realm}\u0000${scan.house}\u0000${day}`;
+    const entry = markets.get(key) ?? { row: { day, realm, house: scan.house, scans: 0, scanners: 0 }, installs: new Set<string>() };
     entry.row.scans += 1;
-    entry.installs.add(scan.installId);
+    entry.installs.add(scan.install);
     markets.set(key, entry);
   }
   const rows = [...markets.values()].map(({ row, installs }) => ({ ...row, realm: names.get(row.realm)!, scanners: installs.size }));
   return sortRows(rows);
+}
+
+/** Complete scans per market per day from one set of records, as one tally would count them (the CLI's table). */
+export function marketScanCounts(scans: readonly CountedScan[], now: Date, days = MARKET_WINDOW_DAYS): ScanCountRow[] {
+  return tallyRows(tallyScans(emptyTally(), scans, now, days, Number.POSITIVE_INFINITY).tally, now, days);
 }
 
 /**

@@ -187,6 +187,9 @@ const scanRecord = z.object({
   reporter: z.string().regex(/^[a-f0-9]{16}$/).optional(),
   // Kept only so the parts of one full scan count once (market-scan-counts.ts); a bad value is dropped, never the record.
   scanId: z.string().max(96).optional().catch(undefined),
+  // Which part of how many (the addon splits one full scan into parts); read by the same count, dropped when bad.
+  part: z.number().int().min(1).max(1000).optional().catch(undefined),
+  parts: z.number().int().min(1).max(1000).optional().catch(undefined),
   items: z.array(z.unknown()).max(1000),
 });
 export type ScanRecord = z.infer<typeof scanRecord>;
