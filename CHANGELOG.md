@@ -389,6 +389,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Changed
 - Site: private character inventory, the owner character tools and ChatGPT and Claude sign-in are switched on. Owners choose which linked characters share bag and bank counts, "Read my linked characters" keys can be made, and an assistant reads stock only for the character the owner approves.
+- Site: Glint checks Everloot evidence before requesting an AI answer and can use the public map, entity relationships and recipe thresholds when it needs a more specific source.
 - Site: Glint shows lookup progress in plain language and groups the sources beneath each answer. Stop releases the composer immediately. If a model fails, retry or use Everloot search for that turn.
 - Site: Free AI can look up labelled Everloot evidence. If a model finishes with an empty answer after finding evidence, Glint shows what the lookup found.
 - Site: the /database pages key the edge cache on the filter values they actually read: a scraper's unique query string, a tracking tag or an unknown filter value now folds onto the page it renders instead of minting an entry and re-rendering it, and a query the page answers 404 for is never cached. An unknown filter value or an invalid class context no longer shows its error note on the /database lists, because those queries now fold onto the clean page.

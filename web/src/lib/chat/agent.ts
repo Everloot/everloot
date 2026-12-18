@@ -3,6 +3,7 @@ import { evidenceLines as selectEvidence, pagesIn, sourcesIn } from "./evidence"
 import { resolveItem } from "./items";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
 import type { ChatProviderPreset } from "./providers";
+import type { AnswerSources } from "@kb/answer-sources";
 import { foreverAnswer } from "@kb/forever-answer";
 
 export { NO_RECORDED_ANSWER, pagesIn, sourcesIn } from "./evidence";
@@ -116,22 +117,28 @@ export async function loadTools(send: typeof fetch = fetch, account = false, nam
  * One tool call through this site's HTTP API. A failure comes back as text for the model to read. The call is
  * same-origin, so a signed-in visitor's session cookie goes with it (my_builds reads it); a provider key never does.
  */
-export async function callTool(name: string, input: Record<string, unknown>, send: typeof fetch = fetch, signal?: AbortSignal): Promise<string> {
+type ToolResult = { text: string; answer?: unknown };
+
+async function readTool(name: string, input: Record<string, unknown>, send: typeof fetch, signal?: AbortSignal): Promise<ToolResult> {
   signal?.throwIfAborted();
   // my_builds is checked by the site: without a session it answers with the refusal.
-  if (!(CHAT_TOOLS as readonly string[]).includes(name) && name !== MY_BUILDS) return `Tool error: there is no tool named ${name}.`;
+  if (!(CHAT_TOOLS as readonly string[]).includes(name) && name !== MY_BUILDS) return { text: `Tool error: there is no tool named ${name}.` };
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(input)) if (v !== undefined && v !== null && typeof v !== "object") query.set(k, String(v));
   try {
     const res = await send(`/api/tools/${name}?${query}`, { headers: { accept: "application/json" }, credentials: "same-origin", signal });
-    const body = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+    const body = (await res.json().catch(() => ({}))) as Partial<ToolResult> & { error?: string };
     signal?.throwIfAborted();
-    if (!res.ok) return `Tool error: ${body.error ?? `HTTP ${res.status}`}`;
-    return body.text ?? "";
+    if (!res.ok) return { text: `Tool error: ${body.error ?? `HTTP ${res.status}`}` };
+    return { text: body.text ?? "", answer: body.answer };
   } catch (err) {
     signal?.throwIfAborted();
-    return `Tool error: ${err instanceof Error ? err.message : String(err)}`;
+    return { text: `Tool error: ${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+export async function callTool(name: string, input: Record<string, unknown>, send: typeof fetch = fetch, signal?: AbortSignal): Promise<string> {
+  return (await readTool(name, input, send, signal)).text;
 }
 
 /**
@@ -203,6 +210,10 @@ export async function searchOnly(question: string, send: typeof fetch = fetch, s
   if (smallTalk(question)) return { text: SMALL_TALK_REPLY, model: null, sources: [], pages: [], steps: [] };
   const hits = await callTool("answer_sources", { question, limit: 3 }, send, signal);
   if (hits.startsWith("Tool error:")) throw new Error("Everloot search is temporarily unavailable.");
+  return searchReply(question, hits);
+}
+
+function searchReply(question: string, hits: string): ChatReply {
   const sources = sourcesIn(hits);
   const steps = [{ tool: "answer_sources", input: question, chars: hits.length }];
   if (!sources.length) return { text: NO_SOURCED_ANSWER, model: null, sources: [], pages: [], steps };
@@ -269,6 +280,8 @@ export interface AnswerOptions {
   key: string;
   history: ChatTurn[];
   question: string;
+  /** The text the player typed, before attachments or earlier turns are added. */
+  evidenceQuestion?: string;
   tools: ToolDef[];
   onProgress?: (progress: ChatProgress) => void;
   /** The provider's fetch; tests pass a fake. */
@@ -291,13 +304,17 @@ async function runTool(o: AnswerOptions, name: string, input: Record<string, unk
   o.signal?.throwIfAborted();
   if (!o.tools.some((tool) => tool.name === name)) return `Tool error: ${name} is unavailable on this turn.`;
   const out = await callTool(name, input, o.site ?? fetch, o.signal);
+  collectTool(name, input, out, found);
+  return out.slice(0, (o.limits ?? LIMITS).chars);
+}
+
+function collectTool(name: string, input: Record<string, unknown>, out: string, found: Found) {
   for (const s of sourcesIn(out)) if (!found.sources.includes(s)) found.sources.push(s);
   for (const p of pagesIn(out)) if (!found.pages.includes(p)) found.pages.push(p);
   found.steps.push({ tool: name, input: JSON.stringify(input).slice(0, 200), chars: out.length });
   // The fallback is read by the visitor: answer_sources' notes to the model stay out of it, as in Everloot search.
   const evidence = name === "answer_sources" ? evidenceLines(out) : out.trim();
   if (evidence && !out.startsWith("Tool error:")) found.outputs.push(evidence.slice(0, FALLBACK_CHARS));
-  return out.slice(0, (o.limits ?? LIMITS).chars);
 }
 
 /** The earlier turns the model is sent: the last few, each cut to the limit. */
@@ -335,9 +352,68 @@ function foundSoFar(found: Found, reason: string): ChatReply {
  * before any lookup, or a stop by the player, is thrown as before.
  */
 export async function answer(o: AnswerOptions): Promise<ChatReply> {
+  return runAnswer(o, await checkPublicEvidence(o));
+}
+
+interface PublicEvidence {
+  question: string;
+  result: ToolResult;
+  tool: ToolDef;
+}
+
+/** Check the public corpus with this turn's typed text. Attachments and history stay with the provider. */
+async function checkPublicEvidence(o: AnswerOptions): Promise<PublicEvidence | null> {
+  const question = o.evidenceQuestion?.trim().slice(0, 500);
+  const tool = o.tools.find((entry) => entry.name === "answer_sources");
+  if (!question || !tool || smallTalk(question)) return null;
+  o.onProgress?.({ text: "", tool: tool.name });
+  const result = await readTool(tool.name, { question, limit: 3 }, o.site ?? fetch, o.signal);
+  o.onProgress?.({ text: "", tool: null });
+  return result.text && !result.text.startsWith("Tool error:") ? { question, result, tool } : null;
+}
+
+function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found: Found): AnswerOptions {
+  // Keep the general free request within the proxy's smaller provider budget.
+  const defaultTools = o.provider.kind === FREE_PROVIDER.kind
+    ? o.tools.filter(({ name }) => !FREE_SUPPLEMENTAL_TOOLS.some((tool) => tool === name)) : o.tools;
+  if (!checked) return { ...o, tools: defaultTools };
+  const { question, result, tool } = checked;
+  const answer = result.answer as AnswerSources | undefined;
+  const current = answer?.evidence?.some(({ kind }) => kind === "observed" || kind === "curated" || kind === "files");
+  const hasAnswer = current && !answer?.unavailable && !answer?.someWords;
+  const missing = answer?.unavailable;
+  const personal = o.question.trim() !== o.evidenceQuestion?.trim() || /\b(?:my|our)\b/i.test(question);
+  const limits = o.limits ?? LIMITS;
+  if (hasAnswer || missing) {
+    const askForRecordedData = /\b(?:confirmed|verified|recorded|observed)\b/i.test(question);
+    const writeNow = !personal && (hasAnswer || (missing && askForRecordedData));
+    const evidence = result.text.split("\nFurther reading")[0]!.slice(0, limits.chars);
+    if (hasAnswer) collectTool(tool.name, { question, limit: 3 }, result.text, found);
+    const instruction = writeNow
+      ? "Answer directly in the language of the question using the checked Everloot evidence below. Preserve its source and uncertainty. When the requested fact is missing, explain what is unrecorded for the named subject."
+      : "Everloot checked the public evidence below. Use it for the facts it supports. For other details, use the available tools only when needed.";
+    const supplement = missing?.predicate === "location" ? "world_map_near" : missing?.predicate === "profession leveling" ? "recipe_thresholds" : null;
+    const focused = missing && o.tools.filter(({ name }) => name === tool.name || name === supplement || missing.message.includes(name));
+    return {
+      ...o, question: `${o.question}\n\n${instruction}\n\nEverloot evidence:\n${evidence}`,
+      tools: writeNow ? [] : !personal && focused && focused.length > 1 ? focused : defaultTools,
+      limits: writeNow ? { ...limits, rounds: 0 } : limits,
+    };
+  }
+  if (!personal && o.history.length > 0 && /\b(?:it|that|there|those|them|this)\b/i.test(question)) {
+    return {
+      ...o, tools: [tool], limits: { ...limits, rounds: 1 },
+      question: `${o.question}\n\nIf the earlier turns identify the subject, use answer_sources with the complete public game question, replacing references with the game name. Keep private character details and notes out of the lookup. If the subject is unclear, ask one question.`,
+    };
+  }
+  return { ...o, tools: defaultTools };
+}
+
+async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Promise<ChatReply> {
   const found = newFound();
   try {
-    const result = await (o.provider.api === "anthropic" ? anthropicLoop(o, found) : openAiLoop(o, found));
+    const options = evidenceOptions(o, checked, found);
+    const result = await (o.provider.api === "anthropic" ? anthropicLoop(options, found) : openAiLoop(options, found));
     o.signal?.throwIfAborted();
     if (result.text === NO_SOURCED_ANSWER && found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
     return result;
@@ -353,6 +429,9 @@ export async function answer(o: AnswerOptions): Promise<ChatReply> {
  */
 export const FREE_PROVIDER: AnswerOptions["provider"] = { kind: "everloot-free", name: "Everloot (free)", api: "openai", baseUrl: "/api/chat/free", headers: {} };
 
+/** Public readers offered only when the evidence check finds a gap they cover. */
+export const FREE_SUPPLEMENTAL_TOOLS = ["get_entity", "entity_relations", "recipe_thresholds", "world_map_near"] as const;
+
 /**
  * The tools the free model is offered. A free tier counts tokens a minute and a day, and every tool's definition
  * goes with every call, so the free model gets the ones most questions need rather than all of CHAT_TOOLS.
@@ -360,6 +439,7 @@ export const FREE_PROVIDER: AnswerOptions["provider"] = { kind: "everloot-free",
 export const FREE_TOOLS = [
   "answer_sources", "search_knowledge", "get_by_name", "item_page", "npc_page", "quest_page", "vendor_page",
   "profession_path", "talent_tree", "class_races", "market_value", "recent_changes",
+  ...FREE_SUPPLEMENTAL_TOOLS,
 ] as const satisfies readonly (typeof CHAT_TOOLS)[number][];
 
 /** A free answer's reach: fewer rounds, shorter tool results and fewer earlier turns, so one fits a free tier's minute. */
@@ -373,15 +453,17 @@ export const FREE_FALLBACK = "Everloot used search when free AI could not answer
  * Everloot search for `search`, the question as typed, with one line saying why. A stop by the player is thrown.
  */
 export async function answerFree(o: Omit<AnswerOptions, "provider" | "model" | "key" | "limits">, search: string): Promise<ChatReply> {
+  // The proxy picks the model. Only the original question goes into the initial public lookup.
+  const options = { ...o, evidenceQuestion: search, provider: FREE_PROVIDER, model: "everloot-free", key: "", limits: FREE_BUDGET };
+  const checked = await checkPublicEvidence(options);
   try {
-    // The proxy picks the model; this name is only a placeholder.
-    const reply = await answer({ ...o, provider: FREE_PROVIDER, model: "everloot-free", key: "", limits: FREE_BUDGET });
+    const reply = await runAnswer(options, checked);
     if (reply.text !== NO_SOURCED_ANSWER) return reply;
   } catch (err) {
     if (o.signal?.aborted) throw err;
   }
-  o.onProgress?.({ text: "", tool: "answer_sources" });
-  const found = await searchOnly(search, o.site ?? fetch, o.signal);
+  if (!checked) o.onProgress?.({ text: "", tool: "answer_sources" });
+  const found = directForeverReply(search) ?? (checked ? searchReply(checked.question, checked.result.text) : await searchOnly(search, o.site ?? fetch, o.signal));
   return { ...found, text: `${FREE_FALLBACK}\n\n${found.text}` };
 }
 
@@ -407,7 +489,7 @@ async function anthropicLoop(o: AnswerOptions, found: Found): Promise<ChatReply>
         // Anthropic asks a page to say it knows the key is in the browser; here that is the point.
         "anthropic-dangerous-direct-browser-access": "true",
       },
-      body: JSON.stringify({ model: o.model, max_tokens: maxTokens, system: SYSTEM, tools, messages, stream: true }),
+      body: JSON.stringify({ model: o.model, max_tokens: maxTokens, system: SYSTEM, ...(round < rounds && tools.length ? { tools } : {}), messages, stream: true }),
       signal: o.signal,
     });
     if (!res.ok || !res.body) throw await failure(res, "Anthropic");
@@ -493,7 +575,7 @@ async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
       res = await sendTwice(send, `${o.provider.baseUrl}/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json", ...(o.key ? { authorization: `Bearer ${o.key}` } : {}), ...o.provider.headers },
-        body: JSON.stringify({ model: o.model, max_tokens: maxTokens, messages, tools, stream: true }),
+        body: JSON.stringify({ model: o.model, max_tokens: maxTokens, messages, ...(round < rounds && tools.length ? { tools } : {}), stream: true }),
         signal: o.signal,
       });
     } catch (err) {

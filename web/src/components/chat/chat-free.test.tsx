@@ -2,7 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { FREE_FALLBACK, FREE_TOOLS } from "@/lib/chat/agent";
+import { FREE_FALLBACK, FREE_SUPPLEMENTAL_TOOLS, FREE_TOOLS } from "@/lib/chat/agent";
 import { ARTISAN_COOKING } from "@kb/cooking-training-file";
 import ChatClient from "./ChatClient";
 
@@ -138,7 +138,7 @@ describe("Everloot (free) on /chat", () => {
     const proxied = calls.filter((c) => c.url === FREE);
     expect(proxied).toHaveLength(2);
     const body = JSON.parse(String(proxied[0].init!.body)) as { tools: { function: { name: string } }[] };
-    expect(body.tools.map((t) => t.function.name)).toEqual([...FREE_TOOLS]);
+    expect(body.tools.map((t) => t.function.name)).toEqual(FREE_TOOLS.filter((name) => !FREE_SUPPLEMENTAL_TOOLS.some((tool) => tool === name)));
     expect(calls.filter((c) => c.url.startsWith("/schema/mcp/"))).toHaveLength(FREE_TOOLS.length);
     expect(calls.some((c) => c.url.startsWith("/api/tools/get_by_name"))).toBe(true);
     expect(text()).toContain("Humanoids drop it.");

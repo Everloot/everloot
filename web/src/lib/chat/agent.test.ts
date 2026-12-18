@@ -37,6 +37,86 @@ function site(calls: string[]) {
 const TOOLS: ToolDef[] = [{ name: "search_knowledge", description: "Search", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } }];
 const EVIDENCE_TOOL: ToolDef = { name: "answer_sources", description: "Find labelled evidence", inputSchema: { type: "object" } };
 
+const FLIGHT_EVIDENCE = [
+  "- [game files, found in game files and unconfirmed] There is no Horde flight path in Blasted Lands. The closest is Stonard in Swamp of Sorrows.",
+  "  Source: https://everloot.app/database/download (game files, build 1.60.1.71346)",
+  "  More: https://everloot.app/map?zone=1435",
+].join("\n");
+
+test("public current-world evidence is read before the provider and gets the turn straight to a sourced answer", async () => {
+  const events: string[] = [];
+  const question = "blasted lands horde flight path";
+  const site = vi.fn(async (url: string) => {
+    events.push(url);
+    return Response.json({ text: FLIGHT_EVIDENCE, answer: { evidence: [{ kind: "files" }] } });
+  });
+  const send = vi.fn(async (_url: string, init: RequestInit) => {
+    events.push("provider");
+    const body = JSON.parse(String(init.body));
+    expect(body.messages.at(-1).content).toContain("Stonard in Swamp of Sorrows");
+    expect(body.tools ?? []).toEqual([]);
+    return sse([{ choices: [{ delta: { content: "The game files point to Stonard in Swamp of Sorrows." } }] }]);
+  });
+  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL, ...TOOLS], send: send as never, site: site as never }, question);
+  expect(events).toEqual(["/api/tools/answer_sources?question=blasted+lands+horde+flight+path&limit=3", "provider"]);
+  expect(reply.text).toContain("Stonard");
+  expect(reply.pages).toEqual(["https://everloot.app/map?zone=1435"]);
+});
+
+test("evidence lookup uses only the typed question when the model receives an attached note and conversation history", async () => {
+  const calls: string[] = [];
+  const question = "Where is the closest Horde flight point to Blasted Lands?";
+  const send = vi.fn(async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    expect(body.messages.at(-1).content).toContain("private project note");
+    expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toContain("search_knowledge");
+    return sse([{ choices: [{ delta: { content: "Stonard." } }] }]);
+  });
+  await answerFree({ question: `${question}\n\nprivate project note`, history: [{ role: "user", text: "private history" }], tools: [EVIDENCE_TOOL, ...TOOLS],
+    site: site(calls), send: send as never,
+  }, question);
+  expect(calls).toEqual([`/api/tools/answer_sources?${new URLSearchParams({ question, limit: "3" })}`]);
+});
+
+test("a follow-up can resolve a game name from history and gets a final writing turn after the evidence check", async () => {
+  const calls: string[] = [];
+  const question = "Do I have to equip it?";
+  const site = vi.fn(async (url: string) => {
+    calls.push(new URL(url, "https://everloot.app").searchParams.get("question")!);
+    return Response.json({ text: calls.length === 1 ? "No evidence found for that question." : "- [curated] Keep the Drakefire Amulet in your bags.\n  Source: https://everloot.app/guides/onyxia" });
+  });
+  const send = vi.fn(async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    if (body.tools) {
+      expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual(["answer_sources"]);
+      return sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "answer_sources", arguments: '{"question":"Do I have to equip the Drakefire Amulet?"}' } }] } }] }]);
+    }
+    expect(body.messages.at(-1).content).toContain("Keep the Drakefire Amulet in your bags.");
+    return sse([{ choices: [{ delta: { content: "Carry the Drakefire Amulet in your bags." } }] }]);
+  });
+  const r = await answerFree({ question, history: [{ role: "assistant", text: "The Drakefire Amulet is required to enter Onyxia’s Lair." }],
+    tools: [EVIDENCE_TOOL, ...TOOLS], send: send as never, site: site as never,
+  }, question);
+  expect(calls).toEqual([question, "Do I have to equip the Drakefire Amulet?"]);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(r.text).toContain("Carry the Drakefire Amulet");
+});
+
+test("an incomplete vendor lookup offers the site's relationship and vendor tools for the missing fact", async () => {
+  const question = "Where can I buy Silk Cloth?";
+  const message = "Observed sellers come from entity_relations; read their goods with vendor_page.";
+  const send = vi.fn(async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual(["answer_sources", "entity_relations", "vendor_page"]);
+    return sse([{ choices: [{ delta: { content: "I couldn't verify a vendor for Silk Cloth." } }] }]);
+  });
+  const site = vi.fn(async () => Response.json({ text: message, answer: { evidence: [], unavailable: { predicate: "vendor", message } } }));
+  const tools = [EVIDENCE_TOOL, ...TOOLS, ...["entity_relations", "vendor_page"].map((name) => ({ ...EVIDENCE_TOOL, name }))];
+  const r = await answerFree({ question, history: [], tools, send: send as never, site: site as never }, question);
+  expect(r.text).toContain("couldn't verify a vendor");
+  expect(site).toHaveBeenCalledTimes(1);
+});
+
 test("a visitor sees answer_sources' labelled pieces and their links, not the notes for AI clients", () => {
   expect(evidenceLines(EVIDENCE)).toBe([
     "- **Warcraft Wiki 2023, may differ in WoW: Forever:** Leeroy Jenkins is a valiant human paladin.",
@@ -134,7 +214,7 @@ test("the free model can only run tools offered for the turn", async () => {
     .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "my_builds", arguments: "{}" } }] } }] }]))
     .mockResolvedValueOnce(sse([{ choices: [{ delta: { content: "Which build are you using?" } }] }]));
   const reply = await answerFree({ question: "Can you check my build?", history: [], tools: [EVIDENCE_TOOL], send: send as never, site: site(calls) }, "Can you check my build?");
-  expect(calls).toEqual([]);
+  expect(calls).toEqual(["/api/tools/answer_sources?question=Can+you+check+my+build%3F&limit=3"]);
   expect(reply.steps).toEqual([]);
   expect(reply.text).toBe("Which build are you using?");
 });

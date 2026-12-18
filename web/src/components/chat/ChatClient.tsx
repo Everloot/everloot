@@ -578,7 +578,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
         tools.current ??= await loadTools(fetch, savedBuilds && latest.current.signed === true, undefined, ctl.signal);
         r = await answer({
           provider: chatProvider(active.kind)!, model: active.model, key: active.key, history,
-          question: [q, contextLine, noteLine].filter(Boolean).join("\n\n"), tools: tools.current, onProgress, signal: ctl.signal,
+          question: [q, contextLine, noteLine].filter(Boolean).join("\n\n"), evidenceQuestion: q, tools: tools.current, onProgress, signal: ctl.signal,
         });
         item = await lookup;
       }
