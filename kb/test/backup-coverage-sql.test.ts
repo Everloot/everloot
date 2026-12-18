@@ -93,7 +93,8 @@ function problems(tables: Coverage[]): string[] {
   const out: string[] = [];
   for (const t of tables) {
     if (t.writes) out.push(`${t.table}: backup_exporter can write it; it must be SELECT only`);
-    const covered = t.reads && (t.policy || !t.rls);
+    // Both, even with row level security off: a table that turns RLS on later would otherwise drop out of the dump.
+    const covered = t.reads && t.policy;
     if (t.table in EXCLUDED && t.reads) {
       out.push(`${t.table}: excluded (${EXCLUDED[t.table]}) but backup_exporter can read it`);
     } else if (t.table in PENDING_OWNER_DECISION && t.reads) {
@@ -156,6 +157,17 @@ test("a backup_exporter_select policy that filters rows does not count as covere
     missesRows("character_inventory_locations"),
   ]);
   expect(problems(await coverage([], restricted))).toEqual([missesRows("character_inventory_grants")]);
+}, 120_000);
+
+test("a table without row level security still needs the read-all policy, not SELECT alone", async () => {
+  const noRls = `create table public.backup_guard_no_rls (id int primary key);
+    grant select on public.backup_guard_no_rls to backup_exporter;`;
+  expect(problems(await coverage([], noRls))).toEqual([
+    expect.stringMatching(/^backup_guard_no_rls: not in the nightly backup \(SELECT is granted but the read-all policy/),
+  ]);
+  const withPolicy = `${noRls}
+    create policy backup_exporter_select on public.backup_guard_no_rls for select to backup_exporter using (true);`;
+  expect(problems(await coverage([], withPolicy))).toEqual([]);
 }, 120_000);
 
 test("a pending table fails on any new SELECT grant, naming the table", async () => {
