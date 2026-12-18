@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { HIDDEN_REALMS } from "@kb/market-scan-counts";
-import { cloudConfig, createUploadStore, type CloudConfig } from "./upload-store.js";
+import { cloudConfig, createUploadStore, receivedKey, type CloudConfig } from "./upload-store.js";
 
 const cloud: CloudConfig = {
   r2AccountId: "acct",
@@ -1172,6 +1172,41 @@ describe("market rollup", () => {
       expect(result).toMatchObject({ added: 2, remaining: 1, scanCounts: hidden(2), scanTally: { catchUp: { read: 2, remaining: 0 } } });
       expect(reads(f.calls, "b2")).toBe(0);
       expect(JSON.parse(tallyBody(f.calls)).cursor).toEqual({ lastReceivedAt: at(1), lastIds: ["b"] });
+    });
+
+    test("catch-up keeps microsecond receive times apart: an upload just before the market's place in the same millisecond is read", async () => {
+      // b and c arrive 800 microseconds apart, inside one millisecond: Date.parse gives both the same value. The
+      // market's place is c; b is strictly before it and already folded, so the catch-up must read it.
+      const rows = [
+        ["a", "2026-10-04T00:00:00+00:00"],
+        ["b", "2026-10-04T23:00:00.1231+00:00"],
+        ["c", "2026-10-04T23:00:00.1239+00:00"],
+      ].map(([id, received_at]) => ({ id, object_key: `uploads/${id}.json`, received_at }));
+      expect(Date.parse(rows[1]!.received_at)).toBe(Date.parse(rows[2]!.received_at));
+      const installs: Record<string, string> = { a: "install-1", b: "install-2", c: "install-3" };
+      const f = fakeFetch([
+        [MARKET, "GET", () => Response.json({ version: 3, generatedAt: "x", state: { version: 3, realms: {} }, seenUploadIds: ["gone"] })],
+        [INDEX, "GET", () => Response.json(rows)],
+        ...rows.map((r): Route => [`${R2}${r.object_key}`, "GET", () => Response.json({ records: [scan(installs[r.id]!, 100)] })]),
+        [MARKET, "PUT", () => new Response(null, { status: 200 })],
+        tallyPut,
+      ]);
+      const result = await createUploadStore({ cloud, localDir: "unused", fetch: f.fn, now }).writeMarket();
+      expect(JSON.parse(marketBody(f.calls))).toMatchObject({ lastReceivedAt: rows[2]!.received_at, lastIds: ["c"] });
+      // Three scanners make the realm public, so the count carries its name; all three scans are counted.
+      expect(result).toMatchObject({ added: 3, scanCounts: [{ realm: "Forever", scans: 3, scanners: 3 }], scanTally: { catchUp: { read: 3, remaining: 0 } } });
+      // One read by the market fold and one by the catch-up: b is not dropped.
+      expect(reads(f.calls, "b")).toBe(2);
+    });
+
+    test("receive times compare to the microsecond, whatever the zone spelling", () => {
+      expect(receivedKey("2026-10-04T23:00:00.1231+00:00")).toBe("2026-10-04T23:00:00.123100");
+      expect(receivedKey("2026-10-04T23:00:00.1231+00:00")).not.toBe(receivedKey("2026-10-04T23:00:00.1239+00:00"));
+      expect(receivedKey("2026-10-04T23:00:00.1231+00:00") < receivedKey("2026-10-04T23:00:00.1239+00:00")).toBe(true);
+      expect(receivedKey("2026-10-04T23:00:00.123100Z")).toBe(receivedKey("2026-10-04 23:00:00.1231+00"));
+      expect(receivedKey("2026-10-05T01:00:00.5+02:00")).toBe("2026-10-04T23:00:00.500000");
+      expect(receivedKey("2026-10-04T23:00:00+00:00")).toBe("2026-10-04T23:00:00.000000");
+      expect(receivedKey("not a time")).toBe("not a time");
     });
 
     test("catch-up keeps to its time budget: one bounded index page, and no read once the budget is spent", async () => {
