@@ -73,9 +73,11 @@ export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork): Pro
   // The heartbeat: the corpus and the rollups are current. Everything after it is a stored view or file rewritten
   // whenever its stamp is not the snapshot's; /api/health says whether this pipeline runs, not whether every view did.
   // A rollup with uploads left over is pending: the next run folds them even when no new upload arrived. The settled
-  // week the heartbeat carried is kept as it was; the settled list's own stamp now carries its week.
+  // week the heartbeat carried is kept as it was; the settled list's own stamp now carries its week. A scan tally left
+  // behind the market (a catch-up left over, or a tally read or write that failed) is pending work too.
   await uploadStore.writeCronRun(
-    completion.remaining > 0 || completion.rebuilding || (market.remaining ?? 0) > 0 || (census?.remaining ?? 0) > 0,
+    completion.remaining > 0 || completion.rebuilding || (market.remaining ?? 0) > 0 || (census?.remaining ?? 0) > 0 ||
+      market.scanTally?.unfinished === true,
     result.dataAsOf,
     work.settledWeek ?? null,
   );

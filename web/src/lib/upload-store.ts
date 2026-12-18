@@ -278,6 +278,13 @@ const SCAN_TALLY_TIMEOUT_MS = 10_000;
  */
 const SCAN_TALLY_CATCH_UP_UPLOADS = 500;
 /**
+ * The catch-up's whole time budget per run, from its start: the index listing and every upload read share it, each
+ * call bounded by what is left, and no read starts past it. Whatever is left over waits for the next run, which the
+ * heartbeat marks pending (`unfinished`). Well inside the cron route's 300 s beside the market fold and the completion
+ * rollup's own 150 s.
+ */
+const SCAN_TALLY_CATCH_UP_MS = 45_000;
+/**
  * How far back a tally without a cursor reads: the 14-day count window plus a day for scans dated ahead and a day
  * of margin. An upload received before that holds only scans captured before it, already outside the window.
  */
@@ -321,11 +328,14 @@ async function readCapped(res: Response, maxBytes: number): Promise<string | nul
  * `dropped` (cap reached, oldest first), the stored size in `bytes`, and `error` when the tally was not read or saved.
  * `catchUp` is set on a run that found the tally behind the market (a failed tally read or write earlier, or no tally
  * yet): `read` uploads read again this run, `remaining` still to read. Counts are reported only while `remaining` is
- * 0 and there is no `error`: a tally that is behind would publish a partial window.
+ * 0 and there is no `error`: a tally that is behind would publish a partial window. `unfinished` says the next run
+ * has tally work even with no new upload (a catch-up left over, or a read, write or catch-up that failed and can pass
+ * on a retry): the heartbeat marks the run pending for it, so an idle run does not skip it for the rest of the day. A
+ * tally over its size limit or without a strong ETag is not retried that way: a retry would fail the same.
  */
 export type ScanTallyResult = {
   scans: number; pending: number; completed: number; bad: number; dropped: number; bytes: number;
-  catchUp?: { read: number; remaining: number }; error?: string;
+  catchUp?: { read: number; remaining: number }; error?: string; unfinished?: boolean;
 };
 const COMPLETION_KEY = "snapshots/completion.json";
 const CENSUS_KEY = "snapshots/census.json";
@@ -388,6 +398,8 @@ export function createUploadStore(opts: {
   /** Time and catalog/owned rows one completion run may spend before it saves and stops (checked between batches). */
   completionBudgetMs?: number;
   completionRowBudget?: number;
+  /** Time the scan tally's catch-up may spend per run (SCAN_TALLY_CATCH_UP_MS). Tests set 0. */
+  tallyCatchUpMs?: number;
   /** Recheck current publication authority on EVERY read, including cache hits. */
   publication?: (state: CorpusState) => Promise<IntakeRecord[]>;
   /** Everloot's own install ids, public on their own in the market and census (kb/src/trusted-source.ts). Defaults to EVERLOOT_TRUSTED_INSTALLS. */
@@ -410,6 +422,7 @@ export function createUploadStore(opts: {
   const completionBatch = opts.completionBatch ?? COMPLETION_UPLOADS_PER_RUN;
   const completionBudgetMs = opts.completionBudgetMs ?? 150_000;
   const completionRowBudget = opts.completionRowBudget ?? 500_000;
+  const tallyCatchUpMs = opts.tallyCatchUpMs ?? SCAN_TALLY_CATCH_UP_MS;
   const trusted = opts.trusted ?? trustedInstalls(process.env.EVERLOOT_TRUSTED_INSTALLS);
 
   const cloud = opts.cloud;
@@ -556,14 +569,19 @@ export function createUploadStore(opts: {
     return rows;
   }
 
-  /** Upload objects by key. A corrupt object reads as null; an unreachable one sets `missed`. */
-  async function readPayloads(keys: string[]): Promise<{ payloads: unknown[]; missed: boolean }> {
+  /**
+   * Upload objects by key. A corrupt object reads as null; an unreachable one sets `missed`. With a `deadline`
+   * (epoch ms) no read starts past it and each is bounded by the time left; the keys not read set `missed`.
+   */
+  async function readPayloads(keys: string[], deadline?: number): Promise<{ payloads: unknown[]; missed: boolean }> {
     const payloads: unknown[] = [];
     let missed = false;
     for (let i = 0; i < keys.length; i += PARALLEL_READS) {
+      const left = deadline === undefined ? R2_READ_TIMEOUT_MS : Math.min(R2_READ_TIMEOUT_MS, deadline - Date.now());
+      if (left <= 0) return { payloads, missed: true };
       const batch = await Promise.all(keys.slice(i, i + PARALLEL_READS).map(async (key) => {
         try {
-          const res = await r2Fetch(key, { method: "GET" });
+          const res = await r2Fetch(key, { method: "GET" }, left);
           if (!res.ok) return { payload: null, missed: true };
           try {
             return { payload: JSON.parse(await res.text()) as unknown, missed: false };
@@ -643,28 +661,49 @@ export function createUploadStore(opts: {
   /**
    * Bring a tally that fell behind the market back level: read again, in arrival order, the uploads after the
    * tally's cursor up to the market's, at most SCAN_TALLY_CATCH_UP_UPLOADS per run, passing their scans to `count`.
-   * A tally without a cursor starts SCAN_TALLY_READ_DAYS back. Reading an upload the tally already holds changes
-   * nothing, so an upload received in the same millisecond as the market's cursor but after it is only counted early.
-   * Returns the tally's new cursor: the market's once nothing is left, else the last upload read.
+   * A tally without a cursor starts SCAN_TALLY_READ_DAYS back. At the target's own time only the target's ids are
+   * due: an upload received in that instant but not folded by the market yet is counted when the market folds it.
+   * The run is bounded: one index page of at most SCAN_TALLY_CATCH_UP_UPLOADS due rows (plus the ids sharing the
+   * cursor), and the listing and every read share `budgetMs`. Returns the tally's new cursor: the target once nothing
+   * is left, else the last upload read. `remaining` is exact when the page held everything due, else a lower bound
+   * (at least 1), which is all the heartbeat needs.
    */
-  async function catchUpTally(from: TallyCursor | undefined, target: TallyCursor, count: (batch: ReturnType<typeof marketScans>) => void) {
+  async function catchUpTally(from: TallyCursor | undefined, target: TallyCursor, count: (batch: ReturnType<typeof marketScans>) => void, budgetMs: number) {
     if (target.lastReceivedAt === null) return { cursor: target, read: 0, remaining: 0 };
+    const deadline = Date.now() + budgetMs;
     const start = new Date(now().getTime() - SCAN_TALLY_READ_DAYS * 86_400_000).toISOString();
     const since = from?.lastReceivedAt && Date.parse(from.lastReceivedAt) > Date.parse(start) ? from.lastReceivedAt : start;
     const end = Date.parse(target.lastReceivedAt);
-    const due = (await listIndex(since)).filter((r) =>
-      !(from?.lastReceivedAt === r.received_at && from.lastIds.includes(r.id)) && Date.parse(r.received_at) <= end);
+    const fromAt = from?.lastReceivedAt ? Date.parse(from.lastReceivedAt) : NaN;
+    // The ids sharing the tally's cursor are listed again and skipped, so the page leaves room for them.
+    const limit = SCAN_TALLY_CATCH_UP_UPLOADS + (from?.lastIds.length ?? 0) + 1;
+    const left = deadline - Date.now();
+    if (left <= 0) return { cursor: from ?? { lastReceivedAt: null, lastIds: [] }, read: 0, remaining: 1 };
+    const res = await doFetch(
+      rest(`uploads?select=id,object_key,received_at&order=received_at.asc,id.asc&limit=${limit}` +
+        `&received_at=gte.${encodeURIComponent(since)}&received_at=lte.${encodeURIComponent(target.lastReceivedAt)}`),
+      { headers: restHeaders(), signal: AbortSignal.timeout(Math.min(R2_READ_TIMEOUT_MS, left)) },
+    );
+    if (!res.ok) throw new Error(`upload index read failed (${res.status})`);
+    const page = (await res.json()) as IndexRow[];
+    const more = page.length >= limit;
+    const due = page.filter((r) => {
+      const at = Date.parse(r.received_at);
+      if (at === fromAt && from!.lastIds.includes(r.id)) return false;
+      return at < end || (at === end && target.lastIds.includes(r.id));
+    });
     const take = due.slice(0, SCAN_TALLY_CATCH_UP_UPLOADS);
     let read = 0;
     for (let i = 0; i < take.length; i += MARKET_FOLD_BATCH) {
       const rows = take.slice(i, i + MARKET_FOLD_BATCH);
-      const { payloads, missed } = await readPayloads(rows.map((r) => r.object_key));
+      const { payloads, missed } = await readPayloads(rows.map((r) => r.object_key), deadline);
       count(marketScans(payloads));
-      // An unreadable upload stops here; the cursor stays before its batch, so the next run reads it again.
+      // An unreadable upload, or the budget spent, stops here; the cursor stays before this batch, so the next run
+      // reads it again (a scan already held is not counted twice).
       if (missed) break;
       read += rows.length;
     }
-    const remaining = due.length - read;
+    const remaining = due.length - read + (more && read === due.length ? 1 : 0);
     if (remaining === 0) return { cursor: target, read, remaining };
     if (read === 0) return { cursor: from ?? { lastReceivedAt: null, lastIds: [] }, read, remaining };
     const lastAt = take[read - 1].received_at;
@@ -709,8 +748,10 @@ export function createUploadStore(opts: {
     // gap is closed. The gap never grows: new uploads are counted as they fold, and a gap left over is saved with the
     // tally, so the next run reads only what is still missing.
     let tallyError: string | undefined;
+    // Set for a tally failure a later run can pass: the heartbeat then marks the run pending (ScanTallyResult).
+    let retry = false;
     let tallyRead: Awaited<ReturnType<typeof readScanTally>> = null;
-    try { tallyRead = await readScanTally(); } catch (error) { tallyError = error instanceof Error ? error.message : "scan tally read failed"; }
+    try { tallyRead = await readScanTally(); } catch (error) { tallyError = error instanceof Error ? error.message : "scan tally read failed"; retry = true; }
     if (tallyRead && (!tallyRead.etag || tallyRead.etag.startsWith("W/"))) tallyError = "scan tally has no strong ETag";
     let tally: ScanTally = opts.rebuild || !tallyRead?.tally ? emptyTally() : tallyRead.tally;
     const prevCursor: TallyCursor = { lastReceivedAt: prev?.lastReceivedAt ?? null, lastIds: prev?.lastIds ?? [] };
@@ -763,6 +804,13 @@ export function createUploadStore(opts: {
     });
     if (!put.ok) throw new Error(`market write failed (${put.status})`);
     marketCached = null;
+    // The market is saved. What the counts still need from it is which realms it publishes; the state itself and its
+    // body are let go here, so a catch-up never holds upload reads beside the whole rollup.
+    const published = marketRealms(snapshot.state, now());
+    state = emptyMarket();
+    snapshot.state = state;
+    if (prev) prev.state = state;
+    body = "";
     const result = { added: fresh.length, scans, remaining: unseen.length - fresh.length, dropped: stats.dropped, released: stats.released, trimmedDays };
     // The tally is saved only after the market. A failed tally write keeps the market and reports it; the tally's
     // cursor stays where it was, so the next run finds it behind and reads those uploads again.
@@ -778,12 +826,13 @@ export function createUploadStore(opts: {
         // The gap ends where the market stood before this run (or where the last run's gap ended); a market from
         // before the watermark gives no such place, so its tally reads up to the new cursor instead.
         const target = legacy.size ? marketCursor : gapTo ?? prevCursor;
-        const caught = await catchUpTally(tally.cursor, target, countScans);
+        const caught = await catchUpTally(tally.cursor, target, countScans, tallyCatchUpMs);
         // Left over: the uploads up to `target`. Those after it, to the market's new place, are counted already.
         tally = caught.remaining === 0 ? place(marketCursor) : place(caught.cursor, { to: target, ahead: marketCursor });
         catchUp = { read: caught.read, remaining: caught.remaining };
       } catch (error) {
         tallyError = `scan tally catch-up failed${error instanceof Error ? `: ${error.message}` : ""}`;
+        retry = true;
       }
     }
     let tallyBytes = 0;
@@ -802,18 +851,21 @@ export function createUploadStore(opts: {
         } catch {
           tallyError = "scan tally write failed";
         }
+        if (tallyError) retry = true;
       }
     }
+    const unfinished = retry || (catchUp?.remaining ?? 0) > 0;
     const scanTally: ScanTallyResult = {
       scans: Object.keys(tally.scans).length, pending: pendingScans(tally), ...tallyStats, bytes: tallyBytes,
       ...(catchUp ? { catchUp } : {}),
       ...(tallyError ? { error: tallyError } : {}),
+      ...(unfinished ? { unfinished } : {}),
     };
     // No counts from a tally that is not saved or not yet level with the market: they would cover only part of the window.
     if (tallyError || (catchUp && catchUp.remaining > 0)) return { ...result, scanTally };
     // Complete full scans per market and capture day, the last 14 days through today. The result is logged by a
     // public job, so a realm the market has not published yet is counted under one hidden row instead of by name.
-    const scanCounts = hideRealms(tallyRows(tally, now()), marketRealms(snapshot.state, now()));
+    const scanCounts = hideRealms(tallyRows(tally, now()), published);
     return { ...result, scanCounts, scanTally };
   }
 
