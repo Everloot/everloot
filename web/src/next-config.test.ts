@@ -132,7 +132,8 @@ test("the public pages rendered on every request are kept at the CDN; the pages 
     expect((await headersFor(`/database/${type}/123`))["CDN-Cache-Control"], type).toBe(hour);
   }
   // /rankings shows Blizzard's boards, so its tree is ad-free and never shared, its census pages included.
-  for (const path of ["/chat", "/account", "/settings", "/sign-in", "/api/tools/search_knowledge", "/changes/feed.xml", "/tools/profession-planner", "/tools/collections", "/rankings", "/rankings/classes"]) {
+  // The public corpus feed sends its own no-store: every call is admitted and answered under that moment's authority (#1919).
+  for (const path of ["/chat", "/account", "/settings", "/sign-in", "/api/tools/search_knowledge", "/api/corpus/public", "/changes/feed.xml", "/tools/profession-planner", "/tools/collections", "/rankings", "/rankings/classes"]) {
     expect(await headersFor(path), path).not.toHaveProperty("CDN-Cache-Control");
   }
 });
@@ -171,7 +172,6 @@ test("only the public pages rendered per request are marked for the shared CDN c
     "/armory/:region(us|eu)/guilds/:slug",
     "/census",
     "/changes",
-    "/api/corpus/public",
     "/database",
     "/database/achievements/:path*",
     "/database/coverage/:path*",

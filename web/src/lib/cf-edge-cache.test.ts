@@ -174,25 +174,10 @@ test("an item detail page keys only on the drops page it reads; a scraper's junk
   expect(key("https://everloot.app/database/items/weapons?x=1")).toBe(key("https://everloot.app/database/items/weapons"));
 });
 
-test("the corpus feed keeps only kinds/offset/limit, canonicalised the way its route reads them", () => {
-  const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
-  const plain = key("https://everloot.app/api/corpus/public");
-  // A caller's tag, a cache buster or any other parameter the route never reads is not part of the entry.
-  expect(key("https://everloot.app/api/corpus/public?utm_source=x&x=1")).toBe(plain);
-  // Kinds are trimmed, deduplicated and sorted; numeric pagination drops leading zeros.
-  expect(key("https://everloot.app/api/corpus/public?kinds=loot,auction_scan&offset=00&limit=01"))
-    .toBe(key("https://everloot.app/api/corpus/public?limit=1&kinds=auction_scan,loot&offset=0"));
-  expect(key("https://everloot.app/api/corpus/public?kinds=%20loot%20,loot&limit=1")).toBe(key("https://everloot.app/api/corpus/public?kinds=loot&limit=1"));
-  // Only the first repeated value is read, so it is the one in the key.
-  expect(key("https://everloot.app/api/corpus/public?kinds=a&kinds=b")).toBe(key("https://everloot.app/api/corpus/public?kinds=a"));
-  expect(key("https://everloot.app/api/corpus/public?offset=1&offset=2")).toBe(key("https://everloot.app/api/corpus/public?offset=1"));
-  // Meaningful values stay apart, and an empty value is a different (400) request, never the whole corpus.
-  expect(key("https://everloot.app/api/corpus/public?kinds=a,b")).not.toBe(key("https://everloot.app/api/corpus/public?kinds=a"));
-  expect(key("https://everloot.app/api/corpus/public?offset=1")).not.toBe(key("https://everloot.app/api/corpus/public?offset=0"));
-  expect(key("https://everloot.app/api/corpus/public?kinds=")).not.toBe(plain);
-  expect(key("https://everloot.app/api/corpus/public?offset=")).not.toBe(plain);
-  // The route's kind allow-list is case-sensitive, so two spellings are two answers.
-  expect(key("https://everloot.app/api/corpus/public?kinds=LOOT")).not.toBe(key("https://everloot.app/api/corpus/public?kinds=loot"));
+test("the corpus feed is never answered from the shared cache, with or without parameters (#1919)", () => {
+  for (const u of ["https://everloot.app/api/corpus/public", "https://everloot.app/api/corpus/public?kinds=loot&offset=0&limit=1"]) {
+    expect(edgeCacheable(new Request(u)), u).toBe(false);
+  }
 });
 
 test("every parameter the item lists' own links write survives the key", () => {
@@ -376,11 +361,10 @@ test("each /database list's own href builder only emits params the cache key kee
 });
 
 
-test("/api, /mcp and the corpus feed are unchanged by the database key, and RSC / _rsc still bypass it", () => {
+test("/api and /mcp are unchanged by the database key, and RSC / _rsc still bypass it", () => {
   const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
   // A parameter an API route actually reads stays in the key; junk is already handled per-route, not by the database allow-list.
   expect(key("https://everloot.app/api/market/prices?house=horde&items=1,2&x=1")).not.toBe(key("https://everloot.app/api/market/prices?house=horde&items=1,2"));
-  expect(key("https://everloot.app/api/corpus/public?kinds=loot&offset=0")).toBe(key("https://everloot.app/api/corpus/public?kinds=loot&offset=00&x=1"));
   // /mcp is not a database route, so a query the addon (or anyone) sends is left in the key, not stripped by this allow-list.
   expect(key("https://everloot.app/mcp?x=1")).not.toBe(key("https://everloot.app/mcp"));
   const db = "https://everloot.app/database/items/weapons/one-handed-swords";
@@ -569,37 +553,24 @@ test("a second request is a HIT without rendering; an unrelated deploy keeps it 
   expect(store.entries.size).toBe(2);
 });
 
-test("the corpus feed answers equivalent anonymous queries from one edge copy; a cookie or key still bypasses it", async () => {
+test("the corpus feed reaches its route on every call and is never stored, even if an answer claims a CDN lifetime (#1919)", async () => {
   const store = fakeStore();
   const ctx = fakeContext();
   let rendered = 0;
   const handler = async () => {
     rendered++;
     return new Response(JSON.stringify({ ok: true, n: rendered }), {
-      headers: {
-        "content-type": "application/json",
-        "cache-control": "public, max-age=60",
-        "cdn-cache-control": "max-age=300, stale-while-revalidate=3600",
-      },
+      headers: { "content-type": "application/json", "cdn-cache-control": "max-age=300, stale-while-revalidate=3600" },
     });
   };
-  const first = await cachedResponse(new Request("https://everloot.app/api/corpus/public?kinds=loot,auction_scan&offset=00&limit=01&x=1"), VERSIONS, handler, store, ctx);
-  await Promise.all(ctx.waits);
-  const firstBody = await first.text();
-  const second = await cachedResponse(new Request("https://everloot.app/api/corpus/public?offset=0&limit=1&kinds=auction_scan,loot&utm_source=x"), VERSIONS, handler, store, ctx);
-  expect(rendered).toBe(1);
-  expect(second.headers.get("x-everloot-edge-cache")).toBe("HIT");
-  expect(await second.text()).toBe(firstBody);
-  // A page that is not the same (another kind) is its own entry.
-  await cachedResponse(new Request("https://everloot.app/api/corpus/public?kinds=loot&limit=1"), VERSIONS, handler, store, ctx);
-  await Promise.all(ctx.waits);
-  expect(rendered).toBe(2);
-  // A cookie or an API key is never answered from the shared copy.
-  for (const header of ["cookie", "authorization"]) {
-    const res = await cachedResponse(new Request("https://everloot.app/api/corpus/public?kinds=loot&limit=1", { headers: { [header]: "private" } }), VERSIONS, handler, store, ctx);
-    expect(res.headers.get("x-everloot-edge-cache"), header).toBeNull();
+  for (let i = 1; i <= 3; i++) {
+    const res = await cachedResponse(new Request("https://everloot.app/api/corpus/public?kinds=loot&limit=1"), VERSIONS, handler, store, ctx);
+    await Promise.all(ctx.waits);
+    expect(res.headers.get("x-everloot-edge-cache")).toBeNull();
+    expect(await res.json()).toEqual({ ok: true, n: i });
   }
-  expect(rendered).toBe(4);
+  expect(rendered).toBe(3);
+  expect(store.entries.size).toBe(0);
 });
 
 test("a route that reads the session keeps its cookie, bypasses the cache and stores nothing", async () => {

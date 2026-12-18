@@ -5,7 +5,6 @@ import builds from "../../../kb/changes/builds.json";
 import manual from "../../../kb/curated/manual-changes.json";
 import type { BlueStore } from "@kb/blue-posts";
 import { latestForeverBuild } from "./changes-facts";
-import { compareGameBuilds } from "./talents/freshness";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); forgetTimeline(); });
 
@@ -13,10 +12,11 @@ const bundled = () => groupAnnouncements([...buildTimeline((posts as unknown as 
 it("withholds the unverified source seed rather than publishing unsupported claims", () => {
   expect(manual.entries).toEqual([]);
 });
-// The newest WoW: Forever build the build list holds, so a new build changes no line here.
-const newestForever = builds.builds.filter((b) => b.product === "wowf").map((b) => b.version).sort((x, y) => compareGameBuilds(y, x) ?? 0)[0];
-it("retains the newest wowf build as the latest Forever build with live posts and on fallback", async () => {
-  expect(newestForever).toMatch(/^1\.60\.1\.\d+$/);
+// The latest Forever build of the build list's own timeline (each version at its first sighting by any Forever
+// product, ties in one poll broken as the timeline breaks them), so a new build, patch or re-listing changes no line here.
+const newestForever = buildTimeline([], builds.builds).find((e) => e.type === "build" && e.game === "forever")?.version;
+it("retains the most recently seen Forever build as the latest Forever build with live posts and on fallback", async () => {
+  expect(newestForever).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
   vi.stubEnv("R2_ACCOUNT_ID", "");
   const fallback = await loadTimeline();
   expect(latestForeverBuild(fallback)?.version).toBe(newestForever);
