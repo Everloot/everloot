@@ -84,22 +84,23 @@ export interface EconomySummary {
   items: number;
   /** Copper: the sum over items of market value × units listed on the item's newest public day. */
   listedGold: number;
-  /** Null without a full prior week of stored days. */
+  /** Null unless each day of the prior week (13 to 7 days ago) has stored public data. */
   weekOverWeek: WeekOverWeek | null;
 }
 
 /**
  * One house's economy: what everything listed is worth at its typical price, and how that moved against the week
  * before. A day's listed gold is the sum over items of that day's public market value × units; outlier days the
- * market value trims are left out. The prior week counts as full only when the house's stored days reach back to its
- * first day and at least one day inside it has scans, so a market that started this week gets null, not a jump.
+ * market value trims are left out. The prior week (13 to 7 days ago) counts as full only when each of its 7 days has
+ * stored public data, so a market that started this week, or one with a gap last week, gets null, not a jump. Both
+ * weeks end today: a day ahead of the server clock stays out of the report.
  */
 export function economySummary(state: MarketState, realm: string, house: AuctionHouse | null, now: Date): EconomySummary {
   const values = realmMarket(state, realm, now, house);
   let listedGold = 0;
   let items = 0;
   const daily = new Map<number, number>();
-  let oldest: number | null = null;
+  const covered = new Set<number>();
   for (const value of values) {
     if (value.market !== null) {
       listedGold += value.market * value.quantity;
@@ -110,23 +111,22 @@ export function economySummary(state: MarketState, realm: string, house: Auction
     for (const p of points) {
       const n = dayNumber(p.day);
       if (n === null) continue;
-      oldest = oldest === null ? n : Math.min(oldest, n);
+      covered.add(n);
       if (trimmed.has(p)) continue;
       daily.set(n, (daily.get(n) ?? 0) + p.market * p.quantity);
     }
   }
-  return { items, listedGold, weekOverWeek: weekOverWeek(daily, oldest, dayOf(now)) };
+  return { items, listedGold, weekOverWeek: weekOverWeek(daily, covered, dayOf(now)) };
 }
 
-function weekOverWeek(daily: ReadonlyMap<number, number>, oldest: number | null, today: number): WeekOverWeek | null {
+function weekOverWeek(daily: ReadonlyMap<number, number>, covered: ReadonlySet<number>, today: number): WeekOverWeek | null {
   const lastWeekStart = today - 13;
-  if (oldest === null || oldest > lastWeekStart) return null;
+  for (let n = lastWeekStart; n <= today - 7; n += 1) if (!covered.has(n)) return null;
   const mean = (from: number, to: number) => {
     const days = [...daily].filter(([n]) => n >= from && n <= to).map(([, gold]) => gold);
     return days.length ? days.reduce((a, b) => a + b, 0) / days.length : null;
   };
-  // A day a little ahead of the server clock (client drift) counts in this week, as the market value does.
-  const thisWeek = mean(today - 6, today + 1);
+  const thisWeek = mean(today - 6, today);
   const lastWeek = mean(lastWeekStart, today - 7);
   if (thisWeek === null || lastWeek === null || lastWeek <= 0) return null;
   const change = (thisWeek - lastWeek) / lastWeek;
@@ -146,13 +146,14 @@ export interface Range7d {
 
 /**
  * The lowest and highest daily minimum over the last 7 days (today and the 6 before) from an item's public days, as
- * itemMarket gives them. Thin days stay out, as they do for the market value. Null with fewer than 2 such days.
+ * itemMarket gives them. Thin days stay out, as they do for the market value, and so does a day ahead of the server
+ * clock. Null with fewer than 2 such days.
  */
 export function range7d(points: readonly PublicDay[], now: Date): Range7d | null {
   const today = dayOf(now);
   const days = points.filter((p) => {
     const n = dayNumber(p.day);
-    return !p.thin && n !== null && n > today - 7 && n <= today + 1;
+    return !p.thin && n !== null && n > today - 7 && n <= today;
   });
   if (days.length < 2) return null;
   let low = days[0]!;

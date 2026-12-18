@@ -100,22 +100,39 @@ test("listed gold is the sum of market value × units listed, worked by hand", (
   expect(economySummary(state, "Forever", "Horde", NOW)).toEqual({ items: 2, listedGold: 25_000, weekOverWeek: null });
 });
 
+const goldItem = (market: number) => [{ item: 1, min: market - 10, market, quantity: 50 }];
+/** Each day from `from` to `to` days ago (inclusive), all at one market value. */
+const span = (from: number, to: number, market: number): Array<[number, Row[]]> =>
+  Array.from({ length: from - to + 1 }, (_, i): [number, Row[]] => [from - i, goldItem(market)]);
+const wow = (days: Array<[number, Row[]]>) => economySummary(fold(days), "Forever", "Horde", NOW).weekOverWeek;
+
 test("week over week is null without a full prior week", () => {
-  const item = (market: number) => [{ item: 1, min: market - 10, market, quantity: 50 }];
-  expect(economySummary(fold([[0, item(200)]]), "Forever", "Horde", NOW).weekOverWeek).toBeNull();
+  expect(wow([[0, goldItem(200)]])).toBeNull();
   // Stored days start inside the prior week: it is not full.
-  expect(economySummary(fold([[10, item(100)], [0, item(200)]]), "Forever", "Horde", NOW).weekOverWeek).toBeNull();
-  // The history reaches back far enough but nothing was scanned this week.
-  expect(economySummary(fold([[13, item(100)], [8, item(100)]]), "Forever", "Horde", NOW).weekOverWeek).toBeNull();
+  expect(wow([...span(10, 7, 100), [0, goldItem(200)]])).toBeNull();
+  // The prior week reaches back far enough but has a gap: 13 and 8 days ago only.
+  expect(wow([[13, goldItem(100)], [8, goldItem(100)], [0, goldItem(200)]])).toBeNull();
+  // One missing day (10 days ago) in an otherwise full prior week.
+  expect(wow([...span(13, 11, 100), ...span(9, 7, 100), [0, goldItem(200)]])).toBeNull();
+  // A full prior week but nothing scanned this week.
+  expect(wow(span(13, 7, 100))).toBeNull();
 });
 
-test("week over week rises and falls with the listed gold", () => {
-  const item = (market: number) => [{ item: 1, min: market - 10, market, quantity: 50 }];
-  const rising = economySummary(fold([[13, item(100)], [9, item(100)], [2, item(200)], [0, item(200)]]), "Forever", "Horde", NOW);
-  expect(rising.weekOverWeek).toEqual({ thisWeek: 10_000, lastWeek: 5000, change: 1, direction: "up" });
-  const falling = economySummary(fold([[13, item(200)], [0, item(100)]]), "Forever", "Horde", NOW);
-  expect(falling.weekOverWeek).toEqual({ thisWeek: 5000, lastWeek: 10_000, change: -0.5, direction: "down" });
-  expect(economySummary(fold([[13, item(100)], [0, item(100)]]), "Forever", "Horde", NOW).weekOverWeek?.direction).toBe("flat");
+test("week over week rises and falls with the listed gold over a full prior week", () => {
+  expect(wow([...span(13, 7, 100), [2, goldItem(110)], [0, goldItem(110)]])).toEqual({
+    thisWeek: 5500, lastWeek: 5000, change: 0.1, direction: "up",
+  });
+  const falling = wow([...span(13, 7, 100), [2, goldItem(90)], [0, goldItem(90)]]);
+  expect(falling).toMatchObject({ thisWeek: 4500, lastWeek: 5000, direction: "down" });
+  expect(falling?.change).toBeCloseTo(-0.1);
+  expect(wow([...span(13, 7, 100), [0, goldItem(100)]])?.direction).toBe("flat");
+});
+
+test("a day ahead of the server clock stays out of this week", () => {
+  // Tomorrow is the only day after the prior week: this week has no data.
+  expect(wow([...span(13, 7, 100), [-1, goldItem(200)]])).toBeNull();
+  // With today present, tomorrow's higher value does not move the mean.
+  expect(wow([...span(13, 7, 100), [0, goldItem(100)], [-1, goldItem(110)]])?.direction).toBe("flat");
 });
 
 // ---- 7-day low / high ----
@@ -140,6 +157,14 @@ test("fewer than 2 days give null", () => {
   expect(range7d([], NOW)).toBeNull();
   expect(range7d([point(0, 100)], NOW)).toBeNull();
   expect(range7d([point(0, 100), point(1, 50, true), point(8, 70)], NOW)).toBeNull();
+});
+
+test("a day ahead of the server clock stays out of the 7-day range", () => {
+  // Today plus tomorrow is one usable day, not two.
+  expect(range7d([point(0, 100), point(-1, 50)], NOW)).toBeNull();
+  expect(range7d([point(3, 300), point(0, 100), point(-1, 50)], NOW)).toEqual({
+    low: 100, lowDay: ago(0), high: 300, highDay: ago(3), days: 2,
+  });
 });
 
 test("itemRange7d reads an item's public days in one house", () => {
