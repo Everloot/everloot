@@ -897,6 +897,8 @@ function professionSkillLineId(profession: string): number | undefined {
 
 /** The readers a host lends the tools: the site's store in process, or nothing for a standalone server. */
 export interface ToolOptions { answerSources?: AnswerSourcesLoader; catalog?: CatalogLoader; corpus?: CorpusLoader; market?: MarketLoader; auctionHistory?: AuctionHistoryLoader; gameData?: GameDataLoader; completion?: CompletionLoader; changes?: ChangesLoader; ecosystem?: EcosystemLoader; census?: CensusLoader; coverage?: CoverageLoader; settledSummary?: SettledSummaryLoader; guilds?: GuildReader; recheck?: readonly RecheckScope[];
+  /** A host's stored recipe facts. When configured, a miss is unavailable and never replays the corpus. */
+  recipeThresholds?: () => Promise<{ facts: ReturnType<typeof recipeFactsFromRecords>; dataAsOf: string | null } | null>;
   /** Everloot's own install ids (trusted-source.ts): a browsing day one of them scanned is public under 3, as in the market rollup. */
   trusted?: ReadonlySet<string>;
   /** Per-tool facts the host worked out ahead of time (StoredFactsLoader): read before `corpus` by the page tools. */
@@ -1060,16 +1062,21 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
         return { text: formatProfessionPath(page), page, url };
       });
     },
-    recipe_thresholds: (args) => {
+    recipe_thresholds: async (args) => {
       const profession = professionArg(args.profession);
-      return readPageIn("recipe_thresholds", (facts: ReturnType<typeof recipeFactsFromRecords>) => {
+      const render = (facts: ReturnType<typeof recipeFactsFromRecords>) => {
         const page = recipeThresholdsStructured(args, facts.observations, facts.prices, facts.vendorPrices);
         return {
           text: handleRecipeThresholds(args, facts.observations, facts.prices, facts.vendorPrices),
           page,
           url: page.ranges.length ? professionsUrl(profession, undefined, undefined, professionSkillLineId(profession)) : undefined,
         };
-      });
+      };
+      if (!options.recipeThresholds) return readPageIn("recipe_thresholds", render);
+      const read = await options.recipeThresholds().catch(() => null);
+      if (read) return pageAnswer(render(read.facts), read.dataAsOf);
+      const reason = "Recipe observations are temporarily unavailable.";
+      return { text: reason, structured: { connected: false, dataAsOf: null, reason } };
     },
     item_page: async (args) => {
       const answer = await readPageIn("item_page", (facts: ReturnType<typeof itemToolFactsFromRecords>, dataAsOf) => {

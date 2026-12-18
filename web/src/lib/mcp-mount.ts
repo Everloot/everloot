@@ -11,6 +11,7 @@ import { storedAuctionHistory } from "./auction-history-store";
 import { loadEcosystem } from "./ecosystem";
 import { filesIndex } from "./files-index";
 import { guildReader, guildsOn } from "./guilds";
+import { loadStoredProfessions } from "./profession-store";
 import { accountMcpTools } from "./my-builds-tool";
 import { ownerCharacterMcpTools } from "./owner-character-tool";
 import { getRelease } from "./release";
@@ -47,8 +48,8 @@ async function storedSet(): Promise<AggregateSet | null> {
  * A page tool's facts as the stored set already holds them: the value its fact builder (kb mcp-server.ts
  * TOOL_FACT_BUILDERS) makes from the corpus, assembled from the set's tables, which the cron built from the same
  * anonymous rows with the same scopes (aggregate-set.ts). Null for a tool whose facts are not in the set
- * (world_map_near, collection_gap, profession_path, recipe_thresholds, auction_history, gold_ledger, guild_board, answer_sources):
- * those read the corpus as before. mcp-stored-facts.test.ts holds each one equal to the corpus build.
+ * (world_map_near, collection_gap, profession_path, recipe_thresholds, auction_history, gold_ledger, guild_board, answer_sources).
+ * Tool-specific readers may supply a different stored view. mcp-stored-facts.test.ts holds the mappings equal to the corpus build.
  */
 export function storedToolFacts(set: AggregateSet, tool: ToolName): unknown {
   switch (tool) {
@@ -104,6 +105,11 @@ export function toolLoaders(): ToolOptions {
     },
     // auction_history reads the cron's stored days (auction-history-store.ts); with no file it reads the corpus above.
     auctionHistory: (realm, itemId) => storedAuctionHistory(realm, itemId),
+    // The profession view already holds the observations and prices this tool reads.
+    recipeThresholds: async () => {
+      const view = await loadStoredProfessions();
+      return view ? { facts: view.facts, dataAsOf: view.dataAsOf } : null;
+    },
     // Everloot's own installs: a browsing day one of them scanned is public under 3 when auction_history reads the corpus.
     trusted: trustedInstalls(process.env.EVERLOOT_TRUSTED_INSTALLS),
     completion: (installId) => loadCompletion(installId),

@@ -1476,6 +1476,13 @@ not stored. The job stays off until the maintainer sets the repository variable 
 the question nowhere but this site. A player may add a model with their own key; that key stays in their
 browser tab and the page talks to their provider directly.
 
+- **Glint checks Everloot first.** For an AI answer, the text the player typed goes to Everloot's `answer_sources`
+  lookup before the first model request. That lookup combines qualifying player reports, approved Forever game
+  files, reviewed guides and official updates. Warcraft Wiki archive entries carry their historical label. When a
+  fact needs more evidence, Glint can use Everloot's public item and quest relationships, entity records, maps,
+  profession thresholds and other published tools. These readers share the same game version and source rules
+  as the site and MCP. Character attachments, notes and earlier turns stay out of the initial lookup.
+
 - **Everloot (free).** When the site offers it, a visitor with no key of their own gets a built-in model on
   providers' free tiers: Groq first, then Cloudflare Workers AI when Groq is busy or at its limit, before
   any of the answer has been sent. The question, the earlier turns of that chat and what Everloot's tools

@@ -54,7 +54,7 @@ export function ChatSuggestions({ icons = {}, disabled, onAsk }: {
       {WELCOME.map((s) => (
         <li key={s.text}>
           <button type="button" title={s.text} disabled={disabled} onClick={() => onAsk(s.text)}
-            className="flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left text-meta text-fg-2 transition-colors hover:bg-panel hover:text-fg disabled:opacity-60 sm:px-3">
+            className="flex min-h-11 w-full items-center gap-2 rounded-control border border-line bg-panel px-2 py-1 text-left text-meta text-fg-2 transition-colors hover:border-edge hover:text-fg disabled:opacity-60 sm:px-3">
             <Icon glyph={s.glyph} src={s.icon ? icons[s.icon] : undefined} />
             <span>{s.label}</span>
           </button>

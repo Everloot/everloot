@@ -357,6 +357,73 @@ describe("the chat page", () => {
     expect(text()).not.toContain("From Everloot");
   });
 
+  test("stopping a search lets the next turn finish even when the old request responds late", async () => {
+    api({ signed: false });
+    const site = fetch;
+    let release: (reply: Response) => void = () => {};
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (input.startsWith("/api/tools/answer_sources") && input.includes("Hogger")) {
+        signal = init?.signal;
+        return new Promise<Response>((resolve) => { release = resolve; });
+      }
+      return site(input, init);
+    }));
+    await render(<ChatClient />);
+    await act(async () => setValue(textarea(), "Where is Hogger?"));
+    await act(async () => textarea().form!.requestSubmit());
+    await settle();
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("Checking Everloot sources…");
+    expect(text()).not.toContain("answer_sources");
+    await click(button("Stop"));
+    expect(signal?.aborted).toBe(true);
+    expect(button("Stop")).toBeUndefined();
+
+    await act(async () => setValue(textarea(), "What does Leeroy Jenkins do?"));
+    await act(async () => textarea().form!.requestSubmit());
+    await settle();
+    expect(text()).toContain("Dropped by humanoids.");
+    await act(async () => release(Response.json({ text: EVIDENCE.replace("Dropped by humanoids.", "Late answer.") })));
+    await settle();
+    expect(text()).not.toContain("Late answer.");
+    expect(text()).not.toContain("Stopped.");
+  });
+
+  test("a provider failure offers a one-turn Everloot search and keeps the selected model", async () => {
+    api({ signed: false });
+    saveKey();
+    const site = fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (input === "https://openrouter.ai/api/v1/chat/completions") return new Response(null, { status: 429 });
+      return site(input, init);
+    }));
+    await render(<ChatClient />);
+    const model = () => container.querySelector<HTMLSelectElement>('select[aria-label="Model"]')?.value;
+    const selected = model();
+    await act(async () => setValue(textarea(), "What does Leeroy Jenkins do?"));
+    await act(async () => textarea().form!.requestSubmit());
+    await settle();
+    await click(button("Use Everloot search"));
+    expect(model()).toBe(selected);
+    expect(text()).toContain("Dropped by humanoids.");
+    expect(text().split("What does Leeroy Jenkins do?").length - 1).toBe(1);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  test("a follow-up on an earlier talent plan uses that plan's level", async () => {
+    api({ signed: false });
+    await render(<ChatClient />);
+    for (const question of ["Plan a level 40 Fury warrior", "Plan a level 30 Fury warrior"]) {
+      await act(async () => setValue(textarea(), question));
+      await act(async () => textarea().form!.requestSubmit());
+      await settle();
+    }
+    const firstPlan = container.querySelector('[aria-label="Talent plan follow-ups"]');
+    await click(firstPlan?.querySelector("button") ?? undefined);
+    expect(text()).toContain("Level 40 Fury Warrior · Two-handed");
+    expect(text()).not.toContain("Level 30 Fury Warrior · Two-handed");
+  });
+
   test("while the answer is pending a still skeleton shows; a failed turn offers Retry, which sends the same question once more", async () => {
     api();
     saveKey();
