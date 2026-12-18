@@ -378,7 +378,7 @@
         "us"
       ],
       "firstSeen": "2026-12-05T01:42:06.650Z",
-      "lastSeen": "2026-12-17T14:13:25.542Z",
+      "lastSeen": "2026-12-18T02:05:00.589Z",
       "status": "queued"
     },
     {
@@ -428,7 +428,24 @@
         "us"
       ],
       "firstSeen": "2026-12-16T07:58:04.669Z",
-      "lastSeen": "2026-12-17T14:13:25.542Z",
+      "lastSeen": "2026-12-18T02:05:00.589Z",
+      "status": "queued"
+    },
+    {
+      "key": "wowf:8974db196b2e67b4609f41ce1a88f552",
+      "product": "wowf",
+      "buildConfig": "8974db196b2e67b4609f41ce1a88f552",
+      "buildId": 71542,
+      "version": "1.60.1.71542",
+      "regions": [
+        "cn",
+        "eu",
+        "kr",
+        "tw",
+        "us"
+      ],
+      "firstSeen": "2026-12-18T02:05:00.589Z",
+      "lastSeen": "2026-12-18T02:05:00.589Z",
       "status": "queued"
     }
   ]
