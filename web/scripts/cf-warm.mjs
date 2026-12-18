@@ -5,8 +5,8 @@
  * not a crawl: at most MAX_PAGES unique pages and MAX_MS milliseconds in total (the commit wait, the sitemap and
  * retries share the budget), however large the sitemap is. A 429 is the edge
  * asking the runner to slow down, not a broken page, and a network error on one request is the runner's connection,
- * not the page: those pages are asked for again, fewer at a time, after the wait the answer names (a minute when it
- * names none), twice before they count as failures. Other data centres still fill on their first visit.
+ * not the page: those pages are asked for again, fewer at a time, after the wait the answer names (a minute after a
+ * 429 that names none, a few seconds when the pages only went unanswered), twice before they count as failures. Other data centres still fill on their first visit.
  * The lore pages open the knowledge release on the request path, which a cold isolate hashes whole, so they are
  * asked for first, one at a time, before the sample; a 500 there is the cold render outrunning the Worker's CPU
  * budget under load and is asked once more after a short wait before it counts. A 503 on any page is the Worker
@@ -24,6 +24,8 @@ const CONCURRENCY = 4;
 const RELEASE_RETRY_MS = 5_000;
 /** How long to wait before asking a page that answered 503 once more. */
 const UNAVAILABLE_RETRY_MS = 5_000;
+/** How long to wait before asking again a page whose request got no answer (a network error or a timeout). */
+const TRANSIENT_RETRY_MS = 5_000;
 
 /** The page addresses a sitemap lists, in order, without repeats. */
 export function sitemapUrls(xml) {
@@ -40,12 +42,16 @@ export function releasePages(urls) {
 
 /**
  * The pages a pass left rate-limited or unanswered (a network error, status 0), and how long to wait before asking
- * again: the longest Retry-After, else a minute.
+ * again: the longest Retry-After; else a minute when the edge said 429; else, when every page was only unanswered,
+ * a short wait (TRANSIENT_RETRY_MS), so a dropped connection late in the pass is asked again within the budget
+ * instead of waiting a minute it does not have.
  */
 export function rateLimited(results) {
   const limited = results.filter((r) => r.status === 429 || r.status === 0);
   const waits = limited.map((r) => Number(r.retryAfter)).filter((n) => Number.isFinite(n) && n > 0);
-  return { urls: limited.map((r) => r.url), waitMs: waits.length ? Math.max(...waits) * 1000 : 60_000 };
+  const onlyUnanswered = limited.length > 0 && limited.every((r) => r.status === 0);
+  const waitMs = waits.length ? Math.max(...waits) * 1000 : onlyUnanswered ? TRANSIENT_RETRY_MS : 60_000;
+  return { urls: limited.map((r) => r.url), waitMs };
 }
 
 /**
@@ -79,14 +85,33 @@ export function requestHeaders(env = process.env) {
   return { "user-agent": "everloot-deploy-warm", ...(check ? { "x-everloot-check": check } : {}) };
 }
 
+/**
+ * The timeout one request may take, as AbortSignal.timeout accepts it: a whole number of milliseconds from 1 to
+ * 30 s. The budget left is a fraction (it comes from performance.now()), and Node throws a RangeError for any delay
+ * that is not an integer, so near the deadline every request failed before it was sent.
+ */
+export function requestTimeout(timeoutMs) {
+  if (!Number.isFinite(timeoutMs)) return 30_000;
+  return Math.max(1, Math.min(30_000, Math.floor(timeoutMs)));
+}
+
+/** What a request that threw left behind, name and message, so the summary says what failed. */
+export function describeError(e) {
+  if (e && typeof e === "object" && "name" in e) {
+    const message = String(e.message ?? "").trim();
+    return message ? `${e.name}: ${message}` : String(e.name);
+  }
+  return String(e);
+}
+
 async function get(url, timeoutMs = 30_000) {
   const t = performance.now();
   try {
-    const res = await fetch(url, { headers: requestHeaders(), signal: AbortSignal.timeout(Math.max(1, Math.min(30_000, timeoutMs))) });
+    const res = await fetch(url, { headers: requestHeaders(), signal: AbortSignal.timeout(requestTimeout(timeoutMs)) });
     const body = await res.text();
     return { url, status: res.status, body, ms: performance.now() - t, retryAfter: res.headers.get("retry-after") };
   } catch (e) {
-    return { url, status: 0, error: String(e?.name ?? e), ms: performance.now() - t };
+    return { url, status: 0, error: describeError(e), ms: performance.now() - t };
   }
 }
 

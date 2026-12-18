@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MAX_MS, MAX_PAGES, rateLimited, releasePages, requestHeaders, sitemapUrls, summarize, warm, warmDeploy } from "./cf-warm.mjs";
+import { MAX_MS, MAX_PAGES, describeError, rateLimited, releasePages, requestHeaders, requestTimeout, sitemapUrls, summarize, warm, warmDeploy } from "./cf-warm.mjs";
 
 test("with EVERLOOT_EDGE_CHECK set, every request carries it as x-everloot-check; without it, only the user agent", () => {
   expect(requestHeaders({ EVERLOOT_EDGE_CHECK: "s3cret" })).toEqual({ "user-agent": "everloot-deploy-warm", "x-everloot-check": "s3cret" });
@@ -230,6 +230,101 @@ test("a page that answers 503 twice fails the run, named as before, and is not a
   expect(out.ok).toBe(false);
   expect(out.lines).toEqual(["3 pages, 2 answered 200, p95 1 ms", `  503 ${ORIGIN}/database/coverage`]);
   expect(asked.filter((u) => u === `${ORIGIN}/database/coverage`)).toHaveLength(2);
+});
+
+test("a deadline-edge timeout never throws: the budget left is a fraction, AbortSignal.timeout takes whole milliseconds", () => {
+  // The cause of the RangeError on #2081's deploy: Node rejects a delay that is not an integer.
+  expect(() => AbortSignal.timeout(12_345.678)).toThrow(RangeError);
+  for (const left of [12_345.678, 29_999.5, 0.4, 0, -3, Number.NaN, Number.POSITIVE_INFINITY, 45_000]) {
+    const ms = requestTimeout(left);
+    expect(Number.isInteger(ms)).toBe(true);
+    expect(ms).toBeGreaterThanOrEqual(1);
+    expect(ms).toBeLessThanOrEqual(30_000);
+    expect(() => AbortSignal.timeout(ms)).not.toThrow();
+  }
+  expect(requestTimeout(12_345.678)).toBe(12_345);
+  expect(requestTimeout(45_000)).toBe(30_000);
+});
+
+test("a request that threw keeps its error name and message, and the summary prints both", () => {
+  let thrown: unknown;
+  try { AbortSignal.timeout(0.5); } catch (e) { thrown = e; }
+  const error = describeError(thrown);
+  expect(error).toMatch(/^RangeError: The value of "delay" is out of range/);
+  expect(describeError(new TypeError("fetch failed"))).toBe("TypeError: fetch failed");
+  expect(describeError(Object.assign(new Error(""), { name: "TimeoutError" }))).toBe("TimeoutError");
+  expect(describeError("boom")).toBe("boom");
+  const { lines } = summarize([{ url: `${ORIGIN}/x`, status: 0, error, ms: 1 }]);
+  expect(lines[1]).toBe(`  ${error} ${ORIGIN}/x`);
+});
+
+test("pages that only went unanswered are asked again after a short wait; a 429 without Retry-After still waits a minute", () => {
+  const lost = { url: `${ORIGIN}/database/mounts`, status: 0, error: "TypeError: fetch failed", ms: 9 };
+  const limited = { url: `${ORIGIN}/database/titles/2-b`, status: 429, ms: 5, retryAfter: null };
+  expect(rateLimited([lost])).toEqual({ urls: [lost.url], waitMs: 5_000 });
+  expect(rateLimited([lost, limited])).toEqual({ urls: [lost.url, limited.url], waitMs: 60_000 });
+});
+
+/** A clock that moves only when a page is asked or the pass sleeps, with fractions like performance.now(). */
+function clocked(page: (url: string, n: number) => { status: number; error?: string }, slowMs = 90_000) {
+  let clock = 0.37;
+  const asked: string[] = [];
+  const timeouts: number[] = [];
+  const get = async (url: string, timeoutMs?: number) => {
+    asked.push(url);
+    timeouts.push(timeoutMs ?? 30_000);
+    if (url.includes("deploy-check")) { clock += 1.21; return { url, status: 200, body: SHA, ms: 1 }; }
+    if (url === `${ORIGIN}/sitemap.xml`) { clock += 1.13; return { url, status: 200, body: sitemap("/", "/database/mounts", "/map"), ms: 1 }; }
+    clock += url === `${ORIGIN}/` ? slowMs : 100.29;
+    const answer = page(url, asked.filter((u) => u === url).length);
+    return { url, status: answer.status, error: answer.error, body: "", ms: 1, retryAfter: null };
+  };
+  const sleep = async (ms: number) => { clock += ms; };
+  return { asked, timeouts, get, sleep, now: () => clock };
+}
+
+test("#2081's sequence: a 503, then an error on the re-ask with under a minute left, then 200 passes the run", async () => {
+  const rangeError = 'RangeError: The value of "delay" is out of range. It must be an integer. Received 24698.1';
+  const run = clocked((url, n) => {
+    if (!url.endsWith("/database/mounts")) return { status: 200 };
+    if (n === 1) return { status: 503 };
+    if (n === 2) return { status: 0, error: rangeError };
+    return { status: 200 };
+  });
+  const logged: string[] = [];
+  const out = await warmDeploy({ origin: ORIGIN, sha: SHA, get: run.get, now: run.now, sleep: run.sleep, log: (l: string) => { logged.push(l); } });
+  expect(out.ok).toBe(true);
+  expect(out.lines).toEqual(["3 pages, 3 answered 200, p95 1 ms"]);
+  expect(run.asked.filter((u) => u === `${ORIGIN}/database/mounts`)).toHaveLength(3);
+  expect(logged).toEqual(["1 pages answered 503; asking again in 5 s", "1 pages answered 429 or not at all; asking again in 5 s"]);
+  expect(run.now()).toBeLessThan(MAX_MS);
+  // Every timeout the pass handed out, fractions of the budget included, is one AbortSignal.timeout accepts.
+  for (const t of run.timeouts) expect(() => AbortSignal.timeout(requestTimeout(t))).not.toThrow();
+  expect(run.timeouts.some((t) => !Number.isInteger(t))).toBe(true);
+});
+
+test("a page that never answers after its 503 still fails the run, named by its error message, within the budget", async () => {
+  const run = clocked((url, n) => {
+    if (!url.endsWith("/database/mounts")) return { status: 200 };
+    return n === 1 ? { status: 503 } : { status: 0, error: "TypeError: fetch failed" };
+  });
+  const out = await warmDeploy({ origin: ORIGIN, sha: SHA, get: run.get, now: run.now, sleep: run.sleep, log: () => {} });
+  expect(out.ok).toBe(false);
+  expect(out.lines).toEqual(["3 pages, 2 answered 200, p95 1 ms", `  TypeError: fetch failed ${ORIGIN}/database/mounts`]);
+  // The pass, the 503 re-ask and two short re-asks: bounded, never past the deadline.
+  expect(run.asked.filter((u) => u === `${ORIGIN}/database/mounts`)).toHaveLength(4);
+  expect(run.now()).toBeLessThan(MAX_MS);
+});
+
+test("with too little time left for the short wait, an unanswered page is not asked again and fails", async () => {
+  const run = clocked((url, n) => {
+    if (!url.endsWith("/database/mounts")) return { status: 200 };
+    return n === 1 ? { status: 503 } : { status: 0, error: "TimeoutError: The operation was aborted due to timeout" };
+  }, 112_000);
+  const out = await warmDeploy({ origin: ORIGIN, sha: SHA, get: run.get, now: run.now, sleep: run.sleep, log: () => {} });
+  expect(out.ok).toBe(false);
+  expect(out.lines[1]).toBe(`  TimeoutError: The operation was aborted due to timeout ${ORIGIN}/database/mounts`);
+  expect(run.asked.filter((u) => u === `${ORIGIN}/database/mounts`)).toHaveLength(2);
 });
 
 test("the lore pages count against the page limit: the sample gets what is left", async () => {
