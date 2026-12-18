@@ -46,6 +46,15 @@ test("carries the game-files label, the build stamp and Blizzard's credit", asyn
   expect(html).toContain("Blizzard Entertainment");
 });
 
+test("shows Blizzard's dated Conqueror of the Deeps fix with its link", async () => {
+  const html = await page();
+  const note = html.slice(html.indexOf("<p data-legacy-hotfix"), html.indexOf("</p>", html.indexOf("<p data-legacy-hotfix")));
+  expect(note).toContain('<time dateTime="2026-12-17">Dec 17, 2026</time>');
+  expect(note).toContain("Conqueror of the Deeps");
+  expect(note).toContain("the Legacy Point comes only with your next full clear");
+  expect(note).toContain('href="https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-17-2026/2403040/28"');
+});
+
 test("shows the cost, cap and gates as advisory alongside an interactive planner", async () => {
   const html = await page();
   expect(html).toContain("Cost per rank: 1 (unconfirmed).");

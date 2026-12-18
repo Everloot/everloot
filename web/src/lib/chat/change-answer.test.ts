@@ -16,9 +16,10 @@ test("the build question distinguishes the file comparison, dated gameplay hotfi
   expect(reply.text).toContain("Blizzard hotfixes");
   // Notes reviewed after the day asked about are not shown yet; on or after the review day they are.
   expect(reply.sources).not.toContain(BLIZZARD_HOTFIXES);
-  const reviewed = changeAnswer(topic!, [], true, new Date("2026-12-15T12:00:00Z"));
-  expect(reviewed.text).toContain("Dec 14, 2026");
-  expect(reviewed.text).toContain("Winter’s Chill");
+  const reviewed = changeAnswer(topic!, [], true, new Date("2026-12-18T12:00:00Z"));
+  expect(reviewed.text).toContain("Dec 17, 2026");
+  expect(reviewed.text).toContain("Arcane Wrath");
+  expect(reviewed.text).toContain("Rain of Fire");
   expect(reviewed.sources).toContain(BLIZZARD_HOTFIXES);
   expect(reply.text).toContain("Dec 9, 2026");
   expect(reply.text).toContain("Blizzard feed could not refresh");
