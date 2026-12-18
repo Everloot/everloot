@@ -43,6 +43,8 @@ export interface Keeper<T, A> {
   last(): Kept<T> | null;
   /** Keep a value the caller already holds (a store that just wrote it), as if a read starting at `now` had returned it. */
   set(fresh: Fresh<T>, now?: number): void;
+  /** A new read now, fresh entry or not: for a caller that knows the kept value is out of date. */
+  reload(arg: A, now?: number): Promise<T>;
   /** Forget the entry and any read in flight (tests, and forgetAllKept). */
   forget(): void;
 }
@@ -97,6 +99,9 @@ export function keep<T, A = void>(load: (arg: A, last: Kept<T> | null, now: numb
     last: () => kept,
     set(fresh, now = Date.now()) {
       kept = { value: fresh.value, at: now, until: now + (fresh.keepMs ?? opts.ttlMs) };
+    },
+    reload(arg, now = Date.now()) {
+      return read(arg, now);
     },
     forget() { kept = null; pending = null; },
   };
