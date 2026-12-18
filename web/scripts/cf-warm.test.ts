@@ -1,5 +1,10 @@
-import { expect, test } from "vitest";
-import { MAX_MS, MAX_PAGES, describeError, rateLimited, releasePages, requestHeaders, requestTimeout, sitemapUrls, summarize, warm, warmDeploy } from "./cf-warm.mjs";
+import { afterEach, expect, test, vi } from "vitest";
+import { MAX_MS, MAX_PAGES, describeError, rateLimited, releasePages, requestHeaders, requestTimeout, secretValues, sitemapUrls, summarize, warm, warmDeploy } from "./cf-warm.mjs";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 test("with EVERLOOT_EDGE_CHECK set, every request carries it as x-everloot-check; without it, only the user agent", () => {
   expect(requestHeaders({ EVERLOOT_EDGE_CHECK: "s3cret" })).toEqual({ "user-agent": "everloot-deploy-warm", "x-everloot-check": "s3cret" });
@@ -263,6 +268,72 @@ test("pages that only went unanswered are asked again after a short wait; a 429 
   const limited = { url: `${ORIGIN}/database/titles/2-b`, status: 429, ms: 5, retryAfter: null };
   expect(rateLimited([lost])).toEqual({ urls: [lost.url], waitMs: 5_000 });
   expect(rateLimited([lost, limited])).toEqual({ urls: [lost.url, limited.url], waitMs: 60_000 });
+  // The short wait is once per page: a page that already had it waits the minute.
+  expect(rateLimited([lost], new Set([lost.url]))).toEqual({ urls: [lost.url], waitMs: 60_000 });
+  expect(rateLimited([lost], new Set([`${ORIGIN}/other`]))).toEqual({ urls: [lost.url], waitMs: 5_000 });
+});
+
+/** A made-up edge-check value with a newline inside, which the header check rejects and quotes. Not a credential. */
+const FIXTURE_SECRET = "synthetic-check-4b1e\nfixture-9d27";
+
+/** The error the runtime's own header check throws for that value, with no request sent. */
+function headerError(): unknown {
+  try {
+    new Headers(requestHeaders({ EVERLOOT_EDGE_CHECK: FIXTURE_SECRET }));
+  } catch (e) {
+    return e;
+  }
+  throw new Error("expected the header check to reject the fixture");
+}
+
+test("a header error never prints the edge-check value; the rest of the diagnosis stays", () => {
+  const e = headerError();
+  const raw = `${(e as Error).name}: ${(e as Error).message}`;
+  // The precondition the scrub exists for: the runtime quotes the value.
+  expect(raw.includes("synthetic-check-4b1e") || raw.includes(JSON.stringify(FIXTURE_SECRET).slice(1, -1))).toBe(true);
+  const printed = describeError(e, secretValues({ EVERLOOT_EDGE_CHECK: FIXTURE_SECRET }));
+  expect(printed).not.toContain("synthetic-check-4b1e");
+  expect(printed).not.toContain("fixture-9d27");
+  expect(printed).toContain("[redacted]");
+  expect(printed.startsWith(`${(e as Error).name}: `)).toBe(true);
+  expect(describeError(new TypeError("fetch failed"), secretValues({}))).toBe("TypeError: fetch failed");
+});
+
+test("with the real request path, the value is absent from the page summary and from a sitemap failure", async () => {
+  vi.stubEnv("EVERLOOT_EDGE_CHECK", FIXTURE_SECRET);
+  const thrown = headerError();
+  const fake = (failOn: string) => async (input: string | URL) => {
+    const url = String(input);
+    if (url.includes(failOn)) throw thrown;
+    if (url.includes("deploy-check")) return new Response(SHA);
+    if (url.endsWith("/sitemap.xml")) return new Response(sitemap("/", "/database/mounts"));
+    return new Response("ok");
+  };
+  const leaks = (text: string) => text.includes("synthetic-check-4b1e") || text.includes("fixture-9d27");
+
+  vi.stubGlobal("fetch", fake("/database/mounts"));
+  const out = await warmDeploy({ origin: ORIGIN, sha: SHA, sleep: async () => {}, log: () => {} });
+  expect(out.ok).toBe(false);
+  expect(out.lines[1]).toMatch(/\[redacted\].* https:\/\/everloot\.app\/database\/mounts$/s);
+  expect(leaks(out.lines.join("\n"))).toBe(false);
+  expect(leaks(JSON.stringify(out.results))).toBe(false);
+
+  vi.stubGlobal("fetch", fake("/sitemap.xml"));
+  const failure = await warmDeploy({ origin: ORIGIN, sha: SHA, sleep: async () => {}, log: () => {} }).catch((e: Error) => e);
+  expect(failure).toBeInstanceOf(Error);
+  expect((failure as Error).message).toMatch(/^the sitemap answered .*\[redacted\]/s);
+  expect(leaks((failure as Error).message)).toBe(false);
+});
+
+test("an unanswered page gets the short wait once; the second round waits like a 429 and the ceiling holds", async () => {
+  const run = clocked((url) => (url.endsWith("/database/mounts") ? { status: 0, error: "TypeError: fetch failed" } : { status: 200 }), 1_000);
+  const logged: string[] = [];
+  const out = await warmDeploy({ origin: ORIGIN, sha: SHA, get: run.get, now: run.now, sleep: run.sleep, log: (l: string) => { logged.push(l); } });
+  expect(out.ok).toBe(false);
+  // Plenty of budget left, so both rounds run: 5 s once, then the minute.
+  expect(logged).toEqual(["1 pages answered 429 or not at all; asking again in 5 s", "1 pages answered 429 or not at all; asking again in 60 s"]);
+  expect(run.asked.filter((u) => u === `${ORIGIN}/database/mounts`)).toHaveLength(3);
+  expect(run.now()).toBeLessThan(MAX_MS);
 });
 
 /** A clock that moves only when a page is asked or the pass sleeps, with fractions like performance.now(). */
@@ -311,8 +382,8 @@ test("a page that never answers after its 503 still fails the run, named by its 
   const out = await warmDeploy({ origin: ORIGIN, sha: SHA, get: run.get, now: run.now, sleep: run.sleep, log: () => {} });
   expect(out.ok).toBe(false);
   expect(out.lines).toEqual(["3 pages, 2 answered 200, p95 1 ms", `  TypeError: fetch failed ${ORIGIN}/database/mounts`]);
-  // The pass, the 503 re-ask and two short re-asks: bounded, never past the deadline.
-  expect(run.asked.filter((u) => u === `${ORIGIN}/database/mounts`)).toHaveLength(4);
+  // The pass, the 503 re-ask and one short re-ask; the minute wait does not fit: bounded, never past the deadline.
+  expect(run.asked.filter((u) => u === `${ORIGIN}/database/mounts`)).toHaveLength(3);
   expect(run.now()).toBeLessThan(MAX_MS);
 });
 

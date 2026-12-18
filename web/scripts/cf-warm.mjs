@@ -6,7 +6,8 @@
  * retries share the budget), however large the sitemap is. A 429 is the edge
  * asking the runner to slow down, not a broken page, and a network error on one request is the runner's connection,
  * not the page: those pages are asked for again, fewer at a time, after the wait the answer names (a minute after a
- * 429 that names none, a few seconds when the pages only went unanswered), twice before they count as failures. Other data centres still fill on their first visit.
+ * 429 that names none, a few seconds once when the pages only went unanswered), twice before they count as failures.
+ * Error messages are printed with the edge-check secret scrubbed. Other data centres still fill on their first visit.
  * The lore pages open the knowledge release on the request path, which a cold isolate hashes whole, so they are
  * asked for first, one at a time, before the sample; a 500 there is the cold render outrunning the Worker's CPU
  * budget under load and is asked once more after a short wait before it counts. A 503 on any page is the Worker
@@ -44,12 +45,14 @@ export function releasePages(urls) {
  * The pages a pass left rate-limited or unanswered (a network error, status 0), and how long to wait before asking
  * again: the longest Retry-After; else a minute when the edge said 429; else, when every page was only unanswered,
  * a short wait (TRANSIENT_RETRY_MS), so a dropped connection late in the pass is asked again within the budget
- * instead of waiting a minute it does not have.
+ * instead of waiting a minute it does not have. The short wait is given once per page: a page in `shortRetried`
+ * (it already had one) brings back the minute.
+ * @param {Set<string>} [shortRetried]
  */
-export function rateLimited(results) {
+export function rateLimited(results, shortRetried = new Set()) {
   const limited = results.filter((r) => r.status === 429 || r.status === 0);
   const waits = limited.map((r) => Number(r.retryAfter)).filter((n) => Number.isFinite(n) && n > 0);
-  const onlyUnanswered = limited.length > 0 && limited.every((r) => r.status === 0);
+  const onlyUnanswered = limited.length > 0 && limited.every((r) => r.status === 0 && !shortRetried.has(r.url));
   const waitMs = waits.length ? Math.max(...waits) * 1000 : onlyUnanswered ? TRANSIENT_RETRY_MS : 60_000;
   return { urls: limited.map((r) => r.url), waitMs };
 }
@@ -95,13 +98,31 @@ export function requestTimeout(timeoutMs) {
   return Math.max(1, Math.min(30_000, Math.floor(timeoutMs)));
 }
 
-/** What a request that threw left behind, name and message, so the summary says what failed. */
-export function describeError(e) {
+/**
+ * The values a printed error must never carry: the edge-check secret as stored, trimmed, and as JSON would escape
+ * it. A runtime that rejects a header value can quote it in its error message, and these lines go to public logs.
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function secretValues(env = process.env) {
+  const raw = env.EVERLOOT_EDGE_CHECK ?? "";
+  const values = [raw, raw.trim(), JSON.stringify(raw).slice(1, -1), JSON.stringify(raw.trim()).slice(1, -1)];
+  return [...new Set(values.filter((v) => v.length > 0))].sort((a, b) => b.length - a.length);
+}
+
+/**
+ * What a request that threw left behind, name and message, so the summary says what failed, with every secret
+ * value replaced by [redacted] and the message cut to 300 characters.
+ */
+export function describeError(e, secrets = secretValues()) {
+  let text;
   if (e && typeof e === "object" && "name" in e) {
     const message = String(e.message ?? "").trim();
-    return message ? `${e.name}: ${message}` : String(e.name);
+    text = message ? `${e.name}: ${message}` : String(e.name);
+  } else {
+    text = String(e);
   }
-  return String(e);
+  for (const s of secrets) if (s) text = text.split(s).join("[redacted]");
+  return text.slice(0, 300);
 }
 
 async function get(url, timeoutMs = 30_000) {
@@ -202,9 +223,13 @@ export async function warmDeploy({
     results = results.map((r) => byUrl.get(r.url) ?? r);
   }
   // Twice, not five times: a rate-limited page that survives two waits is not made better by a longer crawl.
+  // The short wait for unanswered pages is given once per page; a second round waits as long as a 429 does.
+  const shortRetried = new Set();
   for (let round = 0; round < 2; round++) {
-    const { urls: again, waitMs } = rateLimited(results);
+    const { urls: again, waitMs } = rateLimited(results, shortRetried);
     if (again.length === 0 || waitMs >= remaining()) break;
+    // Only unanswered pages (status 0, no Retry-After) can have been given the short wait.
+    if (results.every((r) => !again.includes(r.url) || r.status === 0)) for (const u of again) shortRetried.add(u);
     log(`${again.length} pages answered 429 or not at all; asking again in ${Math.round(waitMs / 1000)} s`);
     await sleep(waitMs);
     if (remaining() <= 0) break;
