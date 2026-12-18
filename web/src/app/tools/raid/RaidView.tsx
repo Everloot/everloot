@@ -15,6 +15,7 @@ export const TITLE = "WoW Forever Raid Buff Planner";
 // The page's lead line carries no "unconfirmed" sentence (owner rule, 2026-10-20); the meta description keeps it.
 const lede = "Fill a 10, 20 or 40 player WoW: Forever raid with classes and talent trees to see which buffs and debuffs each group gets.";
 export const description = `${lede} Rules are unconfirmed.`;
+const DEC_17_HOTFIXES = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-17-2026/2403040/28";
 
 const PROOF: Record<string, string> = {
   "talent spell": "a talent has the effect's spell",
@@ -46,6 +47,10 @@ export default async function RaidView({ initialCode, classContext }: { initialC
       />
       <Container>
         <p className="mb-4 text-sm text-fg-2">For the raids themselves, entrances and bosses, see <Link prefetch={false} href="/database/instances?type=raid" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">the raid list</Link>.</p>
+        <p data-raid-hotfix className="mb-4 text-sm text-fg-2">
+          <time dateTime="2026-12-17">Dec 17, 2026</time>: Leader of the Pack and Moonkin Aura no longer stack with the Camp Chair buff.{" "}
+          <a href={DEC_17_HOTFIXES} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Blizzard hotfix notes</a>
+        </p>
         <RaidBuilder art={art} initialCode={initialCode} classContext={classContext} />
         <AdSlot slot="belowTool" />
 

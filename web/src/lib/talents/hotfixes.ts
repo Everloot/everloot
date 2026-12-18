@@ -1,10 +1,10 @@
 import type { TalentCatalog, TalentEntry } from "./types";
 
 export const HOTFIX_BUILD = "1.60.1.71346";
-export const HOTFIX_REVIEW_DATE = "2026-12-14";
-export const HOTFIX_REVIEW_LABEL = "Dec 14, 2026";
+export const HOTFIX_REVIEW_DATE = "2026-12-17";
+export const HOTFIX_REVIEW_LABEL = "Dec 17, 2026";
 export const BALANCE_HOTFIX_LABEL = "Nov 25";
-export const BLIZZARD_HOTFIXES = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-14-2026/2403040/25";
+export const BLIZZARD_HOTFIXES = "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-17-2026/2403040/28";
 
 type EntryUpdate = {
   oldSpellId: number;
@@ -24,6 +24,7 @@ export const CLASS_HOTFIX_NOTES: Readonly<Record<string, readonly ClassNote[]>> 
   ],
   hunter: [{ date: "2026-11-25", text: "The Summoned Hawks received targeting, dismissal and critical strike fixes." }],
   mage: [
+    { date: "2026-12-17", text: "Arcane Wrath now correctly benefits from the Gnome racial Eureka! and the Arcane Subtlety talent. Counterspell now correctly benefits from the Arcane Subtlety talent." },
     { date: "2026-12-14", text: "Winter’s Chill’s chance to apply with Frostbolt depends on that Frostbolt’s cast time compared with the maximum Frostbolt cast time. On average, any rank of Frostbolt reaches 5 stacks as fast as 5 maximum-rank Frostbolts." },
     { date: "2026-12-01", text: "Blizzard checks Fingers of Frost once per wave. Clearcasting rolls from Blizzard, the Arcane Blast bonus to Frostfire Bolt and back-to-back Pyroblast’s Heating Up stacks also received fixes." },
   ],
@@ -41,6 +42,7 @@ export const CLASS_HOTFIX_NOTES: Readonly<Record<string, readonly ClassNote[]>> 
     { date: "2026-11-25", text: "Chain Lightning consumes Clearcasting when used at five Maelstrom Weapon stacks." },
   ],
   warlock: [
+    { date: "2026-12-17", text: "Rain of Fire’s channel no longer benefits from Haste." },
     { date: "2026-12-03", text: "Demon Skin and Demon Armor persist when crossing instance boundaries with Demonic Aegis." },
     { date: "2026-12-01", text: "Demonic Sacrifice persists when logging in with a Demonic Pact pet active. Wrack’s action-bar behavior and Bane of Havoc when a target dies or despawns received fixes." },
   ],

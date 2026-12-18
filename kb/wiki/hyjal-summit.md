@@ -12,6 +12,7 @@ sources:
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (Blizzard news)", url: "https://worldofwarcraft.com/en-us/news/24303009", checkedOn: 2026-10-20 }
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/world-of-warcraft-forever-raid-overview%E2%80%94locations-raid-sizes-and-attunement/2387821", checkedOn: 2026-10-20 }
   - { title: "WoW: Forever Hotfixes, December 14, 2026 (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-14-2026/2403040/25", checkedOn: 2026-12-14 }
+  - { title: "WoW: Forever Hotfixes, December 17, 2026 (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-17-2026/2403040/28", checkedOn: 2026-12-17 }
 status: draft
 reviewed: null
 ---
@@ -51,3 +52,12 @@ Blizzard's hotfixes of December 14, 2026:
 
 - The Underdusk Frenzies have significantly less melee power.
 - Blizzard modestly improved most gear rewards from this raid's encounters. The post gives no numbers.
+
+Blizzard's hotfixes of December 17, 2026:
+
+- Nythus: Blizzard reverted the December 16 change to Crushing Brambles damage because it did not work as intended.
+- Elder Minderel: Healing Ala'ro now begins the encounter.
+- The Council of Thorns now resets when players leave the Emerald Antechamber, and Anara Chillwind resets when players leave her encounter space.
+- The Wild King: Blizzard corrected its December 16 note on the boss's health cut. In Blizzard's words:
+
+> "Yesterday, we indicated that a hotfix reduced the Wild King's health by 60%. This was a typo and the reduction of 40% was what was intended."

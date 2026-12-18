@@ -12,6 +12,7 @@ sources:
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (Blizzard news)", url: "https://worldofwarcraft.com/en-us/news/24303009", checkedOn: 2026-10-20 }
   - { title: "World of Warcraft: Forever Raid Overview: Locations, Raid Sizes, and Attunement (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/world-of-warcraft-forever-raid-overview%E2%80%94locations-raid-sizes-and-attunement/2387821", checkedOn: 2026-10-20 }
   - { title: "WoW: Forever Hotfixes, December 14, 2026 (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-14-2026/2403040/25", checkedOn: 2026-12-14 }
+  - { title: "WoW: Forever Hotfixes, December 17, 2026 (forum post)", url: "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-17-2026/2403040/28", checkedOn: 2026-12-17 }
 status: draft
 reviewed: null
 ---
@@ -55,3 +56,8 @@ Blizzard's hotfixes of December 14, 2026:
 - Well of Sorrow: fixed an issue that stopped spells from being cast while Power Overwhelming and Clearcasting were both active.
 - Power Overwhelming can no longer be brought outside of raid instances.
 - Blizzard modestly improved most gear rewards from this raid's encounters. The post gives no numbers.
+
+Blizzard's hotfixes of December 17, 2026:
+
+- Players who die inside the raid can speak with a ghostly Fallen Warden near the Winterspring entrance, in ghost form, to send their spirit to the Mount Hyjal entrance.
+- Conqueror of the Deeps credit is now granted for killing Del'lynar Songwood and Sonya Darkhallow. Earlier clears count, but the Legacy Point comes only with the next full clear of the Barrow Deeps.

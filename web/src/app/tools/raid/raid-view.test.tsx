@@ -20,6 +20,16 @@ test("the art credit comes at the end of the page, after the lede and the questi
   expect(credit).toBeGreaterThan(html.indexOf("Can the addon fill in my raid?"));
 });
 
+test("shows Blizzard's dated Camp Chair stacking fix with its link", async () => {
+  const { default: RaidView } = await import("./RaidView");
+  const html = renderToStaticMarkup(await RaidView());
+  const start = html.indexOf("<p data-raid-hotfix");
+  const note = html.slice(start, html.indexOf("</p>", start));
+  expect(note).toContain('<time dateTime="2026-12-17">Dec 17, 2026</time>');
+  expect(note).toContain("Leader of the Pack and Moonkin Aura no longer stack with the Camp Chair buff.");
+  expect(note).toContain('href="https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-17-2026/2403040/28"');
+});
+
 test("the banner is not inside the page's column, so its full-width art lines up with the window", async () => {
   // The banner's art is centred on its parent and as wide as the window: that only fills the window when the parent is
   // <main>, not the left-aligned column, which left a black strip on the right of a wide screen.
