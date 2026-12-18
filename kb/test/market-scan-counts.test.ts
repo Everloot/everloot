@@ -96,6 +96,32 @@ test("parts that disagree on capture time or part total make the scan bad: never
   expect(pendingScans(totalClash.tally)).toBe(0);
 });
 
+test("parts that are each valid but name another house or realm make the scan bad: never counted", () => {
+  // Each record alone is a well-formed part of a 2-part scan; together they describe two markets.
+  const houseClash = tally([part(1, { parts: 2 }), part(2, { parts: 2, house: "Alliance" })]);
+  expect(uploadScans([part(1, { parts: 2 }), part(2, { parts: 2, house: "Alliance" })])).toHaveLength(2);
+  expect(houseClash.stats).toMatchObject({ bad: 1, completed: 0 });
+  expect(tallyRows(houseClash.tally, NOW)).toEqual([]);
+  const realmClash = tally([part(1), part(2, { realm: "Other Realm" }), part(3)]);
+  expect(realmClash.stats).toMatchObject({ bad: 1, completed: 0 });
+  expect(tallyRows(realmClash.tally, NOW)).toEqual([]);
+  // The realm's spelling alone is the same market.
+  expect(tally([part(1), part(2, { realm: " forever " }), part(3)]).stats).toMatchObject({ bad: 0, completed: 1 });
+});
+
+test("the tally keeps its upload cursor through a tally step and a save", () => {
+  const cursor = { lastReceivedAt: "2026-10-20T11:00:00.000Z", lastIds: ["upload-1"] };
+  const gap = { to: { lastReceivedAt: "2026-10-20T11:30:00.000Z", lastIds: ["upload-2"] }, ahead: { lastReceivedAt: null, lastIds: [] } };
+  const step = tally([part(1)], { ...emptyTally(), cursor, gap });
+  expect(step.tally).toMatchObject({ cursor, gap });
+  expect(parseTally(JSON.parse(JSON.stringify(step.tally)))).toMatchObject({ cursor, gap });
+  // A cursor or gap this code cannot read is dropped, not the tally.
+  const junk = parseTally({ ...step.tally, cursor: { lastReceivedAt: 5 }, gap: { to: "x" } });
+  expect(junk?.cursor).toBeUndefined();
+  expect(junk?.gap).toBeUndefined();
+  expect(pendingScans(junk!)).toBe(1);
+});
+
 test("the tally keeps at most its limit, dropping the oldest captures first", () => {
   const records = uploadScans([
     scan("install-a", "2026-10-18T09:00:00Z"),

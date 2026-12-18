@@ -6,7 +6,8 @@
  * `scanId`, a capture time and the part total, and the parts can reach the site in different uploads, folded by
  * different cron runs. So the parts are kept in a tally (ScanTally) until every one has arrived, and a scan counts
  * once, when it is complete: a missing part keeps it out, a repeated part changes nothing, and parts that disagree on
- * the capture time or the part total mark it bad (the addon's own reader refuses those too). A record from an older
+ * the capture time, the part total, the realm or the house mark it bad (the addon's own reader refuses the first two
+ * too). A record from an older
  * addon without a scan id or parts is a whole scan on its own. Its day is the day it was captured (UTC), not the day
  * its upload arrived. `scanners` is how many distinct installs scanned that market that day, as a number: the tally
  * keeps only hashes of the install and scan ids, and no install id, reporter hash, address or player name leaves this
@@ -57,17 +58,40 @@ const tallyEntry = z.object({
   done: z.literal(true).optional(),
   bad: z.literal(true).optional(),
 });
-const tallySchema = z.object({ version: z.literal(1), scans: z.record(z.string().regex(/^[a-f0-9]{24}$/), tallyEntry) });
+/**
+ * A place in the upload stream, in the same form as the market rollup's watermark: the newest receive time and the
+ * upload ids at that time. Reading an upload twice changes nothing (a repeated part is a no-op), so going back is safe.
+ */
+const tallyCursor = z.object({
+  lastReceivedAt: z.string().datetime({ offset: true }).nullable(),
+  lastIds: z.array(z.string().min(1).max(128)).max(20_000),
+});
+const tallySchema = z.object({
+  version: z.literal(1),
+  scans: z.record(z.string().regex(/^[a-f0-9]{24}$/), tallyEntry),
+  /**
+   * Every upload up to here has been read. The caller keeps it level with the rollup's watermark, and reads again
+   * from it after a run that could not save the tally. A cursor this code cannot read is treated as none: the caller
+   * then reads the whole count window again.
+   */
+  cursor: tallyCursor.optional().catch(undefined),
+  /**
+   * While the tally catches up: the uploads after `cursor` up to `to` are still to be read; those after `to` up to
+   * `ahead` (the rollup's watermark when this tally was saved) have been. Unreadable: dropped, and read again.
+   */
+  gap: z.object({ to: tallyCursor, ahead: tallyCursor }).optional().catch(undefined),
+});
 
 /** Scans by hashed install + scan id, kept for the count window. Stored as JSON; `parseTally` reads it back. */
 export type ScanTally = z.infer<typeof tallySchema>;
+export type TallyCursor = z.infer<typeof tallyCursor>;
 type TallyEntry = z.infer<typeof tallyEntry>;
 
 /** What one `tallyScans` call did. */
 export interface TallyStats {
   /** Scans that became complete in this call: they count from now on. */
   completed: number;
-  /** Scans marked bad in this call: parts that disagree on capture time or part total. */
+  /** Scans marked bad in this call: parts that disagree on capture time, part total, realm or house. */
   bad: number;
   /** Scans let go to stay under MAX_TALLY_SCANS. */
   dropped: number;
@@ -120,16 +144,18 @@ export function tallyScans(
     const key = hash(`${record.installId}\u0000${identity}`, 24);
     const atIso = new Date(at).toISOString();
     const prev = scans[key];
+    const house = scanHouse(record) ?? "unknown";
     // A counted scan stays counted, and a bad one stays out: a late or repeated part changes neither.
     if (prev?.bad || prev?.done) continue;
-    if (prev && (prev.at !== atIso || prev.parts !== parts)) {
+    // Every part must describe the same scan of the same market, or none of it counts.
+    if (prev && (prev.at !== atIso || prev.parts !== parts || realmKey(prev.realm) !== realmKey(record.realm) || prev.house !== house)) {
       scans[key] = { ...prev, seen: undefined, bad: true };
       stats.bad += 1;
       continue;
     }
     if (part > parts) continue;
     const base: TallyEntry = prev ?? {
-      at: atIso, realm: record.realm.trim().slice(0, 64), house: scanHouse(record) ?? "unknown", install: hash(`install\u0000${record.installId}`, 16), parts,
+      at: atIso, realm: record.realm.trim().slice(0, 64), house, install: hash(`install\u0000${record.installId}`, 16), parts,
     };
     const seen = whole ? "1" : setBit(base.seen ?? "", part, parts);
     if (bitCount(seen) >= parts) {
@@ -145,7 +171,7 @@ export function tallyScans(
     for (const key of keys.slice(0, keys.length - limit)) delete scans[key];
     stats.dropped = keys.length - limit;
   }
-  return { tally: { version: 1, scans }, stats };
+  return { tally: { ...previous, version: 1, scans }, stats };
 }
 
 /** Scans in the tally still waiting for parts. */
