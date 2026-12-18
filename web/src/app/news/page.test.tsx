@@ -355,10 +355,11 @@ const CORPUS = {
   "wow-forever-most-played-class-race-census": "8980a050678605a82c3ddedfb17b52e85d9a61e596169722bb0b34197ca716c7",
   "wow-forever-drakefire-amulet-onyxia-attunement-guide": "f3d9126d1989423bbd1e58d171d651c0bc8c8568ea3b8e961bdf6117863a5d7b",
   "wow-forever-raid-nerfs-loot-buffs-healer-tuning": "579d429df12c60364441adf7d2e89b71bb31a47d7a764bb0500f378694efafa0",
+  "wow-forever-hotfixes-december-14": "813b33f8fbf8638fefe0c07499c07677d76b7fef5de9864fa207358e24d9680c",
   "wow-forever-mining-guide-pyrite-drop-rates": "3b457c09b6af53e522d0c60ae318b392eead62b23b49e50a5251fc3af697fc7f"
 };
 
-test("the reviewed 27-post corpus retains its source and hero across news surfaces", async () => {
+test("the reviewed 28-post corpus retains its source and hero across news surfaces", async () => {
   vi.setSystemTime(new Date("2026-12-17T16:31:00Z"));
   const dir = fileURLToPath(new URL("../../../../kb/news/", import.meta.url));
   vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
@@ -376,9 +377,9 @@ test("the reviewed 27-post corpus retains its source and hero across news surfac
   const hub = renderToStaticMarkup(await NewsHub());
   const rss = await (await GET()).text();
   const sitemap = newsSitemapPaths(news, new Date()).map((p) => p.path);
-  expect(hub.match(/data-news-post=/g)).toHaveLength(27);
-  expect(rss.match(/<item>/g)).toHaveLength(27);
-  expect(sitemap).toHaveLength(28);
+  expect(hub.match(/data-news-post=/g)).toHaveLength(28);
+  expect(rss.match(/<item>/g)).toHaveLength(28);
+  expect(sitemap).toHaveLength(29);
   expect(hub).not.toContain("data-ad-slot");
   for (const post of posts) {
     const source = readFileSync(join(dir, `${post.slug}.md`), "utf8").replace(/\r\n/g, "\n");
