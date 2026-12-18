@@ -1,0 +1,1071 @@
+{
+  "schema": "everloot.game-changes/2",
+  "label": "found in game files, unconfirmed",
+  "id": "wowf-71542",
+  "product": "wowf",
+  "live": true,
+  "spoiler": false,
+  "detectedAt": "2026-12-18T02:04:18.706Z",
+  "build": {
+    "version": "1.60.1.71542",
+    "buildId": 71542,
+    "buildConfig": "8974db196b2e67b4609f41ce1a88f552"
+  },
+  "previous": {
+    "version": "1.60.1.71346",
+    "buildId": 71346,
+    "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4"
+  },
+  "initial": false,
+  "encryptedBlocks": {
+    "total": 405,
+    "tables": [
+      {
+        "table": "Achievement",
+        "blocks": 1
+      },
+      {
+        "table": "AnimKit",
+        "blocks": 1
+      },
+      {
+        "table": "AnimKitSegment",
+        "blocks": 1
+      },
+      {
+        "table": "AreaTable",
+        "blocks": 3
+      },
+      {
+        "table": "BattlePetSpecies",
+        "blocks": 6
+      },
+      {
+        "table": "CharacterLoadout",
+        "blocks": 1
+      },
+      {
+        "table": "Creature",
+        "blocks": 7
+      },
+      {
+        "table": "CreatureDifficulty",
+        "blocks": 7
+      },
+      {
+        "table": "CreatureDisplayInfo",
+        "blocks": 11
+      },
+      {
+        "table": "CreatureDisplayInfoExtra",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureDisplayInfoGeosetData",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureDisplayInfoOption",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureMovementInfo",
+        "blocks": 1
+      },
+      {
+        "table": "CreatureSoundData",
+        "blocks": 9
+      },
+      {
+        "table": "CreatureXDisplayInfo",
+        "blocks": 7
+      },
+      {
+        "table": "Criteria",
+        "blocks": 1
+      },
+      {
+        "table": "Curve",
+        "blocks": 1
+      },
+      {
+        "table": "CurvePoint",
+        "blocks": 1
+      },
+      {
+        "table": "DungeonEncounter",
+        "blocks": 3
+      },
+      {
+        "table": "Emotes",
+        "blocks": 1
+      },
+      {
+        "table": "GameObjectDisplayInfo",
+        "blocks": 2
+      },
+      {
+        "table": "GossipNPCOption",
+        "blocks": 1
+      },
+      {
+        "table": "Item",
+        "blocks": 17
+      },
+      {
+        "table": "ItemAppearance",
+        "blocks": 7
+      },
+      {
+        "table": "ItemDisplayInfo",
+        "blocks": 7
+      },
+      {
+        "table": "ItemDisplayInfoMaterialRes",
+        "blocks": 3
+      },
+      {
+        "table": "ItemEffect",
+        "blocks": 13
+      },
+      {
+        "table": "ItemModifiedAppearance",
+        "blocks": 7
+      },
+      {
+        "table": "ItemNameDescription",
+        "blocks": 1
+      },
+      {
+        "table": "ItemSearchName",
+        "blocks": 7
+      },
+      {
+        "table": "ItemSparse",
+        "blocks": 33
+      },
+      {
+        "table": "ItemXItemEffect",
+        "blocks": 13
+      },
+      {
+        "table": "LFGDungeons",
+        "blocks": 1
+      },
+      {
+        "table": "LoadingScreens",
+        "blocks": 2
+      },
+      {
+        "table": "Lock",
+        "blocks": 1
+      },
+      {
+        "table": "Map",
+        "blocks": 2
+      },
+      {
+        "table": "MapDifficulty",
+        "blocks": 1
+      },
+      {
+        "table": "Mount",
+        "blocks": 3
+      },
+      {
+        "table": "MountXDisplay",
+        "blocks": 3
+      },
+      {
+        "table": "ObjectEffect",
+        "blocks": 2
+      },
+      {
+        "table": "ObjectEffectPackageElem",
+        "blocks": 2
+      },
+      {
+        "table": "QuestV2",
+        "blocks": 5
+      },
+      {
+        "table": "SkillLineAbility",
+        "blocks": 9
+      },
+      {
+        "table": "SoundEnvelope",
+        "blocks": 4
+      },
+      {
+        "table": "SoundKit",
+        "blocks": 9
+      },
+      {
+        "table": "SoundKitAdvanced",
+        "blocks": 9
+      },
+      {
+        "table": "SoundKitChild",
+        "blocks": 3
+      },
+      {
+        "table": "SoundKitEntry",
+        "blocks": 9
+      },
+      {
+        "table": "Spell",
+        "blocks": 31
+      },
+      {
+        "table": "SpellAuraOptions",
+        "blocks": 6
+      },
+      {
+        "table": "SpellCastingRequirements",
+        "blocks": 5
+      },
+      {
+        "table": "SpellCategories",
+        "blocks": 13
+      },
+      {
+        "table": "SpellClassOptions",
+        "blocks": 2
+      },
+      {
+        "table": "SpellCooldowns",
+        "blocks": 10
+      },
+      {
+        "table": "SpellEffect",
+        "blocks": 15
+      },
+      {
+        "table": "SpellEquippedItems",
+        "blocks": 3
+      },
+      {
+        "table": "SpellFocusObject",
+        "blocks": 1
+      },
+      {
+        "table": "SpellInterrupts",
+        "blocks": 13
+      },
+      {
+        "table": "SpellItemEnchantment",
+        "blocks": 1
+      },
+      {
+        "table": "SpellLabel",
+        "blocks": 4
+      },
+      {
+        "table": "SpellLevels",
+        "blocks": 7
+      },
+      {
+        "table": "SpellMisc",
+        "blocks": 15
+      },
+      {
+        "table": "SpellName",
+        "blocks": 15
+      },
+      {
+        "table": "SpellPower",
+        "blocks": 2
+      },
+      {
+        "table": "SpellProceduralEffect",
+        "blocks": 1
+      },
+      {
+        "table": "SpellReagents",
+        "blocks": 4
+      },
+      {
+        "table": "SpellShapeshift",
+        "blocks": 1
+      },
+      {
+        "table": "SpellTargetRestrictions",
+        "blocks": 4
+      },
+      {
+        "table": "SpellTotems",
+        "blocks": 1
+      },
+      {
+        "table": "SummonProperties",
+        "blocks": 3
+      },
+      {
+        "table": "TotemCategory",
+        "blocks": 1
+      },
+      {
+        "table": "Toy",
+        "blocks": 1
+      },
+      {
+        "table": "TransmogSet",
+        "blocks": 2
+      },
+      {
+        "table": "TransmogSetItem",
+        "blocks": 2
+      },
+      {
+        "table": "ZoneLight",
+        "blocks": 1
+      }
+    ]
+  },
+  "source": {
+    "definitions": "353aa96a5099",
+    "library": "@rhyster/wow-casc-dbc@2.16.21",
+    "extractedAt": "2026-12-18T02:03:52.873Z"
+  },
+  "catalog": {
+    "classes": 9,
+    "nodes": 467
+  },
+  "talents": {
+    "classesAdded": [],
+    "classesRemoved": [],
+    "added": [],
+    "removed": [],
+    "moved": [],
+    "ranks": [
+      {
+        "classId": 1,
+        "className": "Warrior",
+        "tree": "Protection",
+        "nodeId": 113570,
+        "name": "Iron Will",
+        "spoiler": false,
+        "spellIds": [
+          12962
+        ],
+        "before": 5,
+        "after": 3
+      }
+    ],
+    "gates": [],
+    "prereqs": [],
+    "replaced": [],
+    "spellValues": [
+      {
+        "classId": 1,
+        "className": "Warrior",
+        "tree": "Fury",
+        "nodeId": 105931,
+        "name": "Enrage",
+        "spoiler": false,
+        "spellIds": [
+          12317
+        ],
+        "spellId": 12317,
+        "spellName": "Enrage",
+        "changes": [
+          {
+            "field": "text",
+            "before": "380479e74929",
+            "after": "4711ae6498eb"
+          },
+          {
+            "field": "effect 2 basePoints",
+            "before": null,
+            "after": 30
+          },
+          {
+            "field": "effect 2 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 2 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 2 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 2 miscValue",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 basePoints",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 1,
+        "className": "Warrior",
+        "tree": "Arms",
+        "nodeId": 105941,
+        "name": "Mortal Strike",
+        "spoiler": false,
+        "spellIds": [
+          12294
+        ],
+        "spellId": 12294,
+        "spellName": "Mortal Strike",
+        "changes": [
+          {
+            "field": "text",
+            "before": "85e90429f747",
+            "after": "3430f4391534"
+          },
+          {
+            "field": "effect 3 basePoints",
+            "before": null,
+            "after": 150
+          },
+          {
+            "field": "effect 3 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 1,
+        "className": "Warrior",
+        "tree": "Arms",
+        "nodeId": 105949,
+        "name": "Spearing Strike",
+        "spoiler": false,
+        "spellIds": [
+          1310222
+        ],
+        "spellId": 1310222,
+        "spellName": "Spearing Strike",
+        "changes": [
+          {
+            "field": "text",
+            "before": "45ccc429cfa9",
+            "after": "fcbc9becaec8"
+          },
+          {
+            "field": "effect 4 basePoints",
+            "before": null,
+            "after": 150
+          },
+          {
+            "field": "effect 4 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 2,
+        "className": "Paladin",
+        "tree": "Holy",
+        "nodeId": 110873,
+        "name": "Infusion of Light",
+        "spoiler": false,
+        "spellIds": [
+          426065
+        ],
+        "spellId": 426065,
+        "spellName": "Infusion of Light",
+        "changes": [
+          {
+            "field": "text",
+            "before": "7f9b0a66f9b8",
+            "after": "958a5a6e7a7f"
+          }
+        ]
+      },
+      {
+        "classId": 5,
+        "className": "Priest",
+        "tree": "Discipline",
+        "nodeId": 105836,
+        "name": "Power Infusion",
+        "spoiler": false,
+        "spellIds": [
+          10060
+        ],
+        "spellId": 10060,
+        "spellName": "Power Infusion",
+        "changes": [
+          {
+            "field": "text",
+            "before": "7af9c2573b2b",
+            "after": "52d88802fb64"
+          },
+          {
+            "field": "effect 3 basePoints",
+            "before": null,
+            "after": 20
+          },
+          {
+            "field": "effect 3 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 miscValue",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 basePoints",
+            "before": null,
+            "after": 20
+          },
+          {
+            "field": "effect 4 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 4 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 5,
+        "className": "Priest",
+        "tree": "Discipline",
+        "nodeId": 105839,
+        "name": "Soul Warding",
+        "spoiler": false,
+        "spellIds": [
+          402000
+        ],
+        "spellId": 402000,
+        "spellName": "Soul Warding",
+        "changes": [
+          {
+            "field": "effect 2 basePoints",
+            "before": -15,
+            "after": -60
+          }
+        ]
+      },
+      {
+        "classId": 7,
+        "className": "Shaman",
+        "tree": "Restoration",
+        "nodeId": 104724,
+        "name": "Riptide",
+        "spoiler": false,
+        "spellIds": [
+          408521
+        ],
+        "spellId": 408521,
+        "spellName": "Riptide",
+        "changes": [
+          {
+            "field": "effect 3 basePoints",
+            "before": 25,
+            "after": 50
+          }
+        ]
+      },
+      {
+        "classId": 7,
+        "className": "Shaman",
+        "tree": "Restoration",
+        "nodeId": 104725,
+        "name": "Purification",
+        "spoiler": false,
+        "spellIds": [
+          16178
+        ],
+        "spellId": 16178,
+        "spellName": "Purification",
+        "changes": [
+          {
+            "field": "text",
+            "before": "368528e87fd2",
+            "after": "64cdeffe2c86"
+          },
+          {
+            "field": "effect 3 basePoints",
+            "before": null,
+            "after": -500
+          },
+          {
+            "field": "effect 3 dieSides",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 periodMs",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 chainTargets",
+            "before": null,
+            "after": 0
+          },
+          {
+            "field": "effect 3 miscValue",
+            "before": null,
+            "after": 0
+          }
+        ]
+      },
+      {
+        "classId": 8,
+        "className": "Mage",
+        "tree": "Frost",
+        "nodeId": 105762,
+        "name": "Ice Barrier",
+        "spoiler": false,
+        "spellIds": [
+          11426
+        ],
+        "spellId": 11426,
+        "spellName": "Ice Barrier",
+        "changes": [
+          {
+            "field": "effect 1 basePoints",
+            "before": 431,
+            "after": 517
+          }
+        ]
+      },
+      {
+        "classId": 8,
+        "className": "Mage",
+        "tree": "Frost",
+        "nodeId": 105763,
+        "name": "Winter's Chill",
+        "spoiler": false,
+        "spellIds": [
+          11180
+        ],
+        "spellId": 11180,
+        "spellName": "Winter's Chill",
+        "changes": [
+          {
+            "field": "text",
+            "before": "7d3c03f40d80",
+            "after": "529b8c312f75"
+          }
+        ]
+      }
+    ],
+    "pointLevels": []
+  },
+  "raidBuffs": {
+    "comparedTo": "1.60.1.71346",
+    "scopeChanges": [],
+    "spellChanges": []
+  },
+  "mapChanges": [],
+  "readSet": {
+    "tables": {
+      "before": 381,
+      "after": 381
+    },
+    "rows": {
+      "before": 1335377,
+      "after": 1335636
+    },
+    "addedTables": [],
+    "removedTables": [],
+    "changedTables": [
+      {
+        "table": "Achievement",
+        "rowsBefore": 438,
+        "rowsAfter": 438,
+        "changed": true
+      },
+      {
+        "table": "AnimKit",
+        "rowsBefore": 813,
+        "rowsAfter": 820,
+        "changed": true
+      },
+      {
+        "table": "AnimKitSegment",
+        "rowsBefore": 1086,
+        "rowsAfter": 1094,
+        "changed": true
+      },
+      {
+        "table": "AreaGroupMember",
+        "rowsBefore": 666,
+        "rowsAfter": 668,
+        "changed": true
+      },
+      {
+        "table": "BattlePetSpecies",
+        "rowsBefore": 117,
+        "rowsAfter": 117,
+        "changed": true
+      },
+      {
+        "table": "ContentTuning",
+        "rowsBefore": 104,
+        "rowsAfter": 104,
+        "changed": true
+      },
+      {
+        "table": "Creature",
+        "rowsBefore": 179,
+        "rowsAfter": 180,
+        "changed": true
+      },
+      {
+        "table": "CreatureDifficulty",
+        "rowsBefore": 179,
+        "rowsAfter": 180,
+        "changed": true
+      },
+      {
+        "table": "CreatureDisplayInfo",
+        "rowsBefore": 14211,
+        "rowsAfter": 14212,
+        "changed": true
+      },
+      {
+        "table": "CreatureModelData",
+        "rowsBefore": 1198,
+        "rowsAfter": 1199,
+        "changed": true
+      },
+      {
+        "table": "CreatureXDisplayInfo",
+        "rowsBefore": 185,
+        "rowsAfter": 186,
+        "changed": true
+      },
+      {
+        "table": "Criteria",
+        "rowsBefore": 3341,
+        "rowsAfter": 3347,
+        "changed": true
+      },
+      {
+        "table": "CriteriaTree",
+        "rowsBefore": 6797,
+        "rowsAfter": 6799,
+        "changed": true
+      },
+      {
+        "table": "Curve",
+        "rowsBefore": 20337,
+        "rowsAfter": 20342,
+        "changed": true
+      },
+      {
+        "table": "CurvePoint",
+        "rowsBefore": 43196,
+        "rowsAfter": 43219,
+        "changed": true
+      },
+      {
+        "table": "GameObjectDisplayInfo",
+        "rowsBefore": 3269,
+        "rowsAfter": 3271,
+        "changed": true
+      },
+      {
+        "table": "Item",
+        "rowsBefore": 31984,
+        "rowsAfter": 31986,
+        "changed": true
+      },
+      {
+        "table": "ItemModifiedAppearance",
+        "rowsBefore": 16898,
+        "rowsAfter": 16898,
+        "changed": true
+      },
+      {
+        "table": "ItemSearchName",
+        "rowsBefore": 6709,
+        "rowsAfter": 6711,
+        "changed": true
+      },
+      {
+        "table": "ItemSetSpell",
+        "rowsBefore": 1505,
+        "rowsAfter": 1516,
+        "changed": true
+      },
+      {
+        "table": "ItemSparse",
+        "rowsBefore": 19377,
+        "rowsAfter": 19381,
+        "changed": true
+      },
+      {
+        "table": "MailTemplate",
+        "rowsBefore": 112,
+        "rowsAfter": 114,
+        "changed": true
+      },
+      {
+        "table": "Map",
+        "rowsBefore": 75,
+        "rowsAfter": 75,
+        "changed": true
+      },
+      {
+        "table": "MapDifficulty",
+        "rowsBefore": 142,
+        "rowsAfter": 142,
+        "changed": true
+      },
+      {
+        "table": "ModelFileData",
+        "rowsBefore": 121133,
+        "rowsAfter": 121134,
+        "changed": true
+      },
+      {
+        "table": "ModifierTree",
+        "rowsBefore": 2895,
+        "rowsAfter": 2900,
+        "changed": true
+      },
+      {
+        "table": "QuestV2",
+        "rowsBefore": 6615,
+        "rowsAfter": 6623,
+        "changed": true
+      },
+      {
+        "table": "SkillLineAbility",
+        "rowsBefore": 7846,
+        "rowsAfter": 7846,
+        "changed": true
+      },
+      {
+        "table": "SoundKit",
+        "rowsBefore": 23409,
+        "rowsAfter": 23413,
+        "changed": true
+      },
+      {
+        "table": "SoundKitAdvanced",
+        "rowsBefore": 16492,
+        "rowsAfter": 16496,
+        "changed": true
+      },
+      {
+        "table": "SoundKitChild",
+        "rowsBefore": 2965,
+        "rowsAfter": 2967,
+        "changed": true
+      },
+      {
+        "table": "SoundKitEntry",
+        "rowsBefore": 91287,
+        "rowsAfter": 91310,
+        "changed": true
+      },
+      {
+        "table": "Spell",
+        "rowsBefore": 32177,
+        "rowsAfter": 32201,
+        "changed": true
+      },
+      {
+        "table": "SpellAuraOptions",
+        "rowsBefore": 12725,
+        "rowsAfter": 12698,
+        "changed": true
+      },
+      {
+        "table": "SpellCategories",
+        "rowsBefore": 10720,
+        "rowsAfter": 10726,
+        "changed": true
+      },
+      {
+        "table": "SpellClassOptions",
+        "rowsBefore": 6112,
+        "rowsAfter": 6115,
+        "changed": true
+      },
+      {
+        "table": "SpellCooldowns",
+        "rowsBefore": 4512,
+        "rowsAfter": 4515,
+        "changed": true
+      },
+      {
+        "table": "SpellDuration",
+        "rowsBefore": 136,
+        "rowsAfter": 137,
+        "changed": true
+      },
+      {
+        "table": "SpellEffect",
+        "rowsBefore": 43120,
+        "rowsAfter": 43166,
+        "changed": true
+      },
+      {
+        "table": "SpellInterrupts",
+        "rowsBefore": 9921,
+        "rowsAfter": 9925,
+        "changed": true
+      },
+      {
+        "table": "SpellItemEnchantment",
+        "rowsBefore": 2219,
+        "rowsAfter": 2219,
+        "changed": true
+      },
+      {
+        "table": "SpellLabel",
+        "rowsBefore": 4686,
+        "rowsAfter": 4695,
+        "changed": true
+      },
+      {
+        "table": "SpellLevels",
+        "rowsBefore": 13018,
+        "rowsAfter": 13024,
+        "changed": true
+      },
+      {
+        "table": "SpellMisc",
+        "rowsBefore": 32156,
+        "rowsAfter": 32180,
+        "changed": true
+      },
+      {
+        "table": "SpellName",
+        "rowsBefore": 32177,
+        "rowsAfter": 32201,
+        "changed": true
+      },
+      {
+        "table": "SpellPower",
+        "rowsBefore": 3482,
+        "rowsAfter": 3482,
+        "changed": true
+      },
+      {
+        "table": "SpellProceduralEffect",
+        "rowsBefore": 998,
+        "rowsAfter": 1000,
+        "changed": true
+      },
+      {
+        "table": "SpellReagents",
+        "rowsBefore": 3299,
+        "rowsAfter": 3299,
+        "changed": true
+      },
+      {
+        "table": "SpellTargetRestrictions",
+        "rowsBefore": 4521,
+        "rowsAfter": 4523,
+        "changed": true
+      },
+      {
+        "table": "TraitDefinitionEffectPoints",
+        "rowsBefore": 672,
+        "rowsAfter": 676,
+        "changed": true
+      },
+      {
+        "table": "TraitNodeEntry",
+        "rowsBefore": 666,
+        "rowsAfter": 666,
+        "changed": true
+      }
+    ],
+    "layoutChanged": true
+  },
+  "items": null,
+  "spells": null,
+  "warnings": [
+    "table definitions differ (WoWDBDefs dcc52f39eb07 vs 353aa96a5099): a change may come from the layouts, not the game",
+    "the item tables skip a different number of encrypted blocks than before (Item, ItemSparse), so new and changed items are not listed",
+    "the spell tables skip a different number of encrypted blocks than before (SpellName, Spell), so new and changed spells are not listed"
+  ]
+}
