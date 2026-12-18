@@ -35,7 +35,7 @@ export default function AuthShell({ art, title, lede, children, footer }: {
           <>
             <BannerArt art={art} eager position={ART_POSITION} sizes="(min-width: 640px) 448px, 100vw" />
             <div aria-hidden="true" className="absolute inset-0 bg-canvas/70" />
-            <p data-auth-credit className="absolute right-2 top-2 rounded-control bg-canvas/80 px-1.5 py-0.5 text-[10px] leading-none text-muted">
+            <p data-auth-credit className="absolute right-2 top-2 rounded-control bg-canvas/80 px-1.5 py-0.5 text-xs leading-none text-muted">
               {BANNER_CAPTION}
             </p>
           </>

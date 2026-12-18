@@ -171,3 +171,21 @@ test("on phones every footer link outside a sentence takes a 44 px tall touch ar
   // The build pill keeps its height: its links take the touch area as padding cancelled by an equal negative margin.
   for (const c of classOf(/<a [^>]*>(?:files read|newest seen) [^<]*<\/a>/g)) expect(c).toEqual(expect.arrayContaining(["py-3.5", "-my-3.5", "md:py-0", "md:my-0"]));
 });
+
+test("on phones the links inside the small print (Credits, the build, the contact address) are 44 px rows too; desktop keeps them inline", () => {
+  vi.stubEnv("EVERLOOT_COMMIT_SHA", "abc1234def5678");
+  const markup = html();
+  const links = [/<a [^>]*>Credits<\/a>/, /<a [^>]*>abc1234<\/a>/, /<a href="mailto:[^"]*"[^>]*>/].map((re) => markup.match(re)?.[0] ?? "");
+  for (const link of links) {
+    const c = link.match(/class="([^"]*)"/)?.[1].split(" ") ?? [];
+    expect(c, link).toEqual(expect.arrayContaining(["max-md:inline-flex", "max-md:min-h-11", "max-md:items-center"]));
+    expect(c.some((name) => /^(?:md:|lg:)?(?:inline-flex|min-h-)/.test(name)), link).toBe(false);
+  }
+});
+
+test("the credit line elsewhere (the map's sidebar) keeps its plain inline link", async () => {
+  const { SiteCredit } = await import("./Footer");
+  const link = renderToStaticMarkup(<SiteCredit />).match(/<a [^>]*>Credits<\/a>/)?.[0] ?? "";
+  expect(link).toContain('class="text-fg-2 underline');
+  expect(link).not.toContain("min-h-11");
+});

@@ -15,7 +15,7 @@ export default function RaidBrief({ art }: { art: LoadingArt | null }) {
     <Card as="section" aria-labelledby="home-raid" padding="none">
       {art && <div className="relative aspect-[3/1] overflow-hidden border-b border-line bg-canvas">
         <BannerArt art={art} position="62% 37%" sizes="(min-width: 1024px) 23rem, (min-width: 640px) 50vw, 100vw" />
-        <span className="absolute bottom-1 right-1 rounded-sm bg-canvas px-1 text-caption text-fg-2">{BANNER_CAPTION}</span>
+        <span className="absolute bottom-1 right-1 rounded-sm bg-canvas px-1 text-xs text-fg-2">{BANNER_CAPTION}</span>
       </div>}
       <div className="space-y-2 p-4">
         <h2 id="home-raid" className="text-lg font-semibold text-fg">Onyxia’s Lair</h2>
