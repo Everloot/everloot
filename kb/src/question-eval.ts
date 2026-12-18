@@ -62,11 +62,14 @@ const sameName = sameTitle;
 /**
  * The subject's name resolved exactly, or a search on the question text returns a record carrying that name.
  * An alias is scored on its text alone: the question is whether "MC" leads to Molten Core, not whether Molten
- * Core has a page.
+ * Core has a page. A boss is exact too when the game files list it by that name: the files name it
+ * "Archmage Arugal" where the 2023 wiki's page is "Arugal", and a boss on a map the files give no name has no
+ * page at all, yet both are the files' own subjects.
  */
-export async function resolve(db: ReleaseSource, q: Question): Promise<Resolution> {
+export async function resolve(db: ReleaseSource, q: Question, files: FilesIndex | null = null): Promise<Resolution> {
   if (!q.expects.resolve) return "n/a";
   if (q.template !== "alias" && (await getByName(db, q.subject.name)).length > 0) return "exact";
+  if (q.subject.kind === "boss" && files?.bosses?.some((name) => sameName(name, q.subject.name))) return "exact";
   // The same two steps search_knowledge takes: pages with every asked word, else pages with some of them.
   const hits = await search(db, q.text, 5);
   return (hits.length ? hits : await searchSomeWords(db, q.text, 5)).some((h) => sameName(h.name, q.subject.name)) ? "search" : "none";
@@ -95,7 +98,7 @@ export async function evaluateQuestion(db: ReleaseSource, q: Question, facts: An
   const missingFacts = q.answer?.facts.filter((f) => !carries(said, f));
   return {
     id: q.id, template: q.template, kind: q.subject.kind,
-    resolution: await resolve(db, q),
+    resolution: await resolve(db, q, files),
     evidence: evidence.length, evidenceKinds: kinds,
     realAnswer: answering.length > 0 && (!missingFacts || missingFacts.length === 0),
     page: result.evidence.some((e) => Boolean(e.url)),
