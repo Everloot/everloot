@@ -15,6 +15,11 @@ E.MAX_ROWS_PER_KIND = 2000
 -- (addon/tests/pulls_contract.py compares them with main's). The release that ships them sets this to true
 -- (docs/RELEASING.md, "Release gates").
 E.RUN_RECORDS = false
+-- Problem reports written in the game and sent with the next upload (modules/report.lua), and the Settings switch for
+-- the chat line after an error. Off in every build made from this file, nightlies included: the report window keeps
+-- only Copy details and the form address, as before, and Settings has no new switch. The release that ships them sets
+-- this to true once the site takes the reports (docs/RELEASING.md, "Release gates").
+E.GAME_REPORTS = false
 
 -- Same Adler-32 the companion writes into its slot addons; Lua 5.1 arithmetic only.
 function E.Adler32(s)
@@ -380,9 +385,22 @@ function E.Scrub(text)
   return text
 end
 
+--- Where an error happened, and nothing else: the Everloot file and line ("Everloot/modules/sales.lua:12"), or
+--- "details left out". The message itself can quote a value, another player or a folder, so it is never kept.
+function E.ErrorPlace(text)
+  text = E.Scrub(text):gsub("\\", "/")
+  local place = text:match("(Everloot[%w%._%-]*/[%w%._/%-]-%.lua:%d+)")
+  if place then
+    -- The folder may carry a version (Everloot-0.3.20); the file is what matters.
+    return (place:gsub("^Everloot[^/]*/", "Everloot/"))
+  end
+  return "details left out"
+end
+
 --- The chat line after an error, when the player turned it on in Settings (off by default): at most once a session
---- and once a day.
+--- and once a day. Only in the builds that carry in-game reports (E.GAME_REPORTS).
 function E.Nudge()
+  if not E.GAME_REPORTS then return false end
   if nudgedThisSession or type(EverlootDB) ~= "table" or EverlootDB.reportNudge ~= true then return false end
   local now = time()
   local last = EverlootDB.reportNudgedAt
@@ -393,10 +411,11 @@ function E.Nudge()
   return true
 end
 
---- Keeps one caught error (where it happened and the scrubbed text) in the ring of the last E.ERRORS_KEPT. `quiet`
---- keeps it without the chat line: a module that stops at start-up is often a client without its game system.
+--- Keeps one caught error (the module and the file and line, never the message) in the ring of the last
+--- E.ERRORS_KEPT. `quiet` keeps it without the chat line: a module that stops at start-up is often a client without
+--- its game system.
 function E.NoteError(where, err, quiet)
-  errors[#errors + 1] = date("!%H:%M:%S") .. " " .. tostring(where) .. ": " .. E.Scrub(err)
+  errors[#errors + 1] = date("!%H:%M:%S") .. " " .. tostring(where) .. ": " .. E.ErrorPlace(err)
   while #errors > E.ERRORS_KEPT do table.remove(errors, 1) end
   if not quiet then pcall(E.Nudge) end
 end
@@ -429,6 +448,20 @@ function E:InitModules()
       m.note = "off by toggle"
     end
   end
+end
+
+--- Each module's name and one of on, off, could not start, pending: for a problem report. Never the module's note,
+--- which is free text (an error, a server reply, what the last window held).
+function E.ModuleStates()
+  local list = {}
+  for _, m in ipairs(modules) do
+    local state = "pending"
+    if m.ok then state = "on"
+    elseif m.note == "off by toggle" then state = "off"
+    elseif m.note ~= "pending" then state = "could not start" end
+    list[#list + 1] = { name = m.name, state = state }
+  end
+  return list
 end
 
 -- Counted in /everloot status only in the builds that write them.
@@ -526,6 +559,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if E.Pulls and EverlootDB.toggles.pulls == nil then EverlootDB.toggles.pulls = true end
     if not EverlootDB.installId then EverlootDB.installId = newInstallId() end
     E.DropRetired()
+    -- Waiting problem reports older than 30 days go at every load, so the file the game saves never keeps them.
+    if E.Report and E.Report.Prune then pcall(E.Report.Prune) end
     EverlootDB.version = E.VERSION
     EverlootDB.clientBuild = clientBuild()
     E:InitModules()

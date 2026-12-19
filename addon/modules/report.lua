@@ -1,11 +1,13 @@
 -- Report a problem: a small window where the player writes what happened, picks the part of Everloot it was in, and
 -- presses Send with my next upload. The report waits in the saved file (EverlootDB.records.bug_report) with the block
--- the team needs to look into it (the addon version, the client build, the realm, faction, class and level, which
--- parts loaded and their notes, the open window page, the window's error and the last errors Everloot caught) until
--- the Desktop App or the website upload page sends it, privately, to the Everloot team. The game sends nothing by
--- itself. Players who never upload keep the old way: Copy details, then paste the block at everloot.app/report.
--- Never a character name, never the install id. Opened by the Report a problem buttons (Settings page, Home page)
--- and /everloot report.
+-- the team needs to look into it (the addon version, the client build, the realm, faction, class and level, each
+-- part's name and whether it is on, the open window page, and the file and line of the last errors Everloot caught)
+-- until the Desktop App or the website upload page sends it, privately, to the Everloot team, who may file it as a
+-- public GitHub issue (the window says so before anything is saved). The game sends nothing by itself. Players who
+-- never upload keep the old way: Copy details, then paste the block at everloot.app/report. Never a character name,
+-- never the install id, never /everloot status or an error's message. Writing and sending wait on E.GAME_REPORTS
+-- (core.lua); off, the window is the copy-only one it was. Opened by the Report a problem buttons (Settings page,
+-- Home page) and /everloot report.
 local E = Everloot
 local R = {}
 E.Report = R
@@ -17,7 +19,7 @@ R.KIND = "bug_report"
 -- the saved file, so the addon drops them itself; the report id keeps a copy sent twice from being stored twice.
 R.MIN_WHAT, R.MAX_WHAT, R.MAX_STEPS, R.MAX_BLOCK = 20, 4000, 4000, 8000
 R.MAX_WAITING, R.KEEP_DAYS = 5, 30
-local WIDTH, HEIGHT = 520, 600
+local WIDTH, HEIGHT, COPY_HEIGHT = 520, 600, 380
 
 -- The tools the site's report form lists for the addon (web/src/data/report-tools.json, area "addon"), then
 -- "Something else". report_contract.py keeps the two lists the same.
@@ -140,20 +142,15 @@ function R.Block()
   local W = E.Window
   if W then
     if W.frame and W.frame.IsShown and W.frame:IsShown() and W.view then lines[#lines + 1] = "Window open on " .. tostring(W.view) end
-    if W.failed then lines[#lines + 1] = "Window error: " .. tostring(W.failed) end
+    -- Only that it failed: where is in Last errors; the message is never copied.
+    if W.failed then lines[#lines + 1] = "Window closed after an error" end
   end
-  local status = E.Status and E:Status()
-  if type(status) == "string" then
-    -- Every line but the first: the first carries the install id, which stays in the file.
-    local first = true
-    local modules = {}
-    for line in (status .. "\n"):gmatch("(.-)\n") do
-      if first then first = false elseif line ~= "" then modules[#modules + 1] = line end
-    end
-    if #modules > 0 then
-      lines[#lines + 1] = "Modules:"
-      for _, line in ipairs(modules) do lines[#lines + 1] = line end
-    end
+  -- Each module's name and state only, never /everloot status (its first line is the install id, and a module's
+  -- note is free text).
+  local modules = E.ModuleStates and E.ModuleStates() or {}
+  if #modules > 0 then
+    lines[#lines + 1] = "Modules:"
+    for _, m in ipairs(modules) do lines[#lines + 1] = "  " .. m.name .. ": " .. m.state end
   end
   local errors = E.Errors and E.Errors() or {}
   if #errors > 0 then
@@ -161,7 +158,7 @@ function R.Block()
     for _, line in ipairs(errors) do lines[#lines + 1] = "  " .. line end
   end
   local text = table.concat(lines, "\n")
-  -- Scrubbed as a whole: a module note can quote an error, and an error can name a folder or the character.
+  -- Scrubbed line by line as well, in case the realm or the window page ever carries a folder or the character's name.
   if E.Scrub then
     local out = {}
     for line in (text .. "\n"):gmatch("(.-)\n") do out[#out + 1] = (E.Scrub(line)) end
@@ -210,6 +207,7 @@ end
 
 --- Saves one report for the next upload. Returns true, or nil and what to fix, in the player's words.
 function R.Queue(what, tool, steps)
+  if not E.GAME_REPORTS then return nil, "This build cannot send reports yet. Copy details still works." end
   what, steps = trim(what), trim(steps)
   if #what < R.MIN_WHAT then return nil, "Say what happened in at least " .. R.MIN_WHAT .. " characters." end
   if #what > R.MAX_WHAT then return nil, "Keep what happened under " .. R.MAX_WHAT .. " characters." end
@@ -266,7 +264,7 @@ local function matches(filter)
 end
 
 function R.SetTool(slug)
-  if not R.frame or not R.ToolLabel(slug) then return false end
+  if not R.frame or not R.frame.toolName or not R.ToolLabel(slug) then return false end
   R.frame.tool = slug
   R.frame.toolName:SetText("Part: " .. R.ToolLabel(slug))
   return true
@@ -274,7 +272,7 @@ end
 
 function R.StepTool(step)
   local f = R.frame
-  if not f then return end
+  if not f or not f.toolName then return end
   local found = matches(textOf(f.filter))
   if #found == 0 then f.toolName:SetText("Part: no match, clear the search"); return end
   local at = 0
@@ -298,9 +296,13 @@ end
 
 local function build()
   local U = E.Window
+  -- Builds without in-game reports (E.GAME_REPORTS off) keep the window as it was: the block, Copy details and the
+  -- form address, nothing to write and nothing saved.
+  local writes = E.GAME_REPORTS
   local made, f = pcall(CreateFrame, "Frame", "EverlootReportFrame", UIParent, "BackdropTemplate")
   if not made or not f then f = CreateFrame("Frame", "EverlootReportFrame", UIParent) end
-  f:SetSize(WIDTH, HEIGHT)
+  f.writes = writes
+  f:SetSize(WIDTH, writes and HEIGHT or COPY_HEIGHT)
   f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
   f:SetFrameStrata("DIALOG")
   f:SetMovable(true)
@@ -322,8 +324,14 @@ local function build()
   f.caption:SetPoint("RIGHT", f, "RIGHT", -14, 0)
   f.caption:SetJustifyH("LEFT")
   if f.caption.SetWordWrap then f.caption:SetWordWrap(true) end
-  f.caption:SetText("No account needed. Say what happened and press Send with my next upload: it goes privately to the Everloot team with your next Desktop App or website upload, never shown on the site. Nothing is sent from the game. Or press Copy details and paste the block into the form at " .. R.URL .. ".")
+  if writes then
+    -- Said before anything is saved: the team may make a report public.
+    f.caption:SetText("No account needed. Say what happened and press Send with my next upload: it goes privately to the Everloot team with your next Desktop App or website upload. If the team files it, it becomes a public issue on Everloot's GitHub with what you wrote and the details below. Nothing is sent from the game. Or press Copy details and paste the block into the form at " .. R.URL .. ".")
+  else
+    f.caption:SetText("No account needed. Press Copy details, then paste the block into the form at " .. R.URL .. " and say what happened. Nothing is sent from the game.")
+  end
 
+  if writes then
   f.whatLabel = words(f, 12, "muted")
   f.whatLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -78)
   f.whatLabel:SetText("What happened (at least " .. R.MIN_WHAT .. " characters):")
@@ -362,9 +370,10 @@ local function build()
   f.filter:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -242)
   if U and U.Surface then U.Surface(f.filter) end
   f.filter:SetScript("OnTextChanged", function(_, byUser) if byUser then R.StepTool(1) end end)
+  end
 
   local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -274)
+  scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 14, writes and -274 or -78)
   scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -34, 120)
   if U and U.Surface then U.Surface(scroll) end
   f.block = editBox(scroll, true, true)
@@ -394,21 +403,21 @@ local function build()
     b:SetScript("OnClick", onClick)
     return b
   end
-  f.send = button("Send with my next upload", 178, 14, function()
+  if writes then f.send = button("Send with my next upload", 178, 14, function()
     local ok, why = R.Queue(textOf(f.what), f.tool, textOf(f.steps))
     if not ok then f.sent:SetText(why); return end
     f.what:SetText("")
     f.steps:SetText("")
     f.what:ClearFocus()
     sayWaiting(f, "Saved. It goes out with your next Desktop App or website upload.")
-    print("Everloot: report saved. It goes privately to the Everloot team with your next Desktop App or website upload.")
-  end)
-  f.copy = button("Copy details", 104, 196, function()
+    print("Everloot: report saved. It goes privately to the Everloot team with your next Desktop App or website upload; if the team files it, it becomes a public issue on Everloot's GitHub.")
+  end) end
+  f.copy = button("Copy details", 104, writes and 196 or 14, function()
     f.block:SetFocus()
     f.block:HighlightText()
     print("Everloot: the details are selected; press Ctrl+C to copy them, then paste them at " .. R.URL .. ".")
   end)
-  f.open = button("Open " .. R.URL, 150, 304, function()
+  f.open = button("Open " .. R.URL, 150, writes and 304 or 122, function()
     f.url:SetFocus()
     f.url:HighlightText()
     print("Everloot: the address is selected; press Ctrl+C, paste it in your browser and fill in the form.")
@@ -427,8 +436,10 @@ function R.Open()
     R.frame = frame
   end
   fillBox(R.frame.block, R.Block())
-  R.SetTool(likelyTool())
-  sayWaiting(R.frame)
+  if R.frame.writes then
+    R.SetTool(likelyTool())
+    sayWaiting(R.frame)
+  end
   R.frame:Show()
   return true
 end
