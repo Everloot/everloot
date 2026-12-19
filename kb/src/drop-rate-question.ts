@@ -6,15 +6,15 @@ export function dropRatePair(question: string): { item: string; source: string }
   const text = question.trim().replace(/^[¿¡\s]+|[?.!\s]+$/g, "").replace(/\s+(?:in|en)\s+(?:wow|world of warcraft):\s*forever$/i, "");
   const lead = spanish
     ? /^(?:cu[aá]l es (?:la|el) )?(?:tasa|probabilidad|porcentaje)(?: confirmad[oa]| verificad[oa]| registrad[oa]| observad[oa])? de ca[ií]da (?:para|de) (.+)$/i.exec(text)
-    : /^(?:what(?:['’]s| is) )?(?:the )?(?:(?:confirmed|verified|recorded|observed) )?drop (?:rate|chance|percentage|percent) (for|from|of) (.+)$/i.exec(text);
+    : /^(?:what(?:['\u2019]s| is) )?(?:the )?(?:(?:confirmed|verified|recorded|observed) )?drop (?:rate|chance|percentage|percent) (for|from|of) (.+)$/i.exec(text);
   if (!lead) return null;
   const sourceFirst = !spanish && lead[1]!.toLowerCase() === "from";
   // Bare "de" can be part of a Spanish item name.
   const parts = spanish ? lead[1]!.split(/\s+(?:que suelta|del jefe|de la jefa)\s+/i) : lead[2]!.split(sourceFirst ? /\s+for\s+/i : /\s+from\s+/i);
   if (parts.length !== 2) return null;
-  const item = parts[sourceFirst ? 1 : 0]!.replace(/^(?:an? item (?:called|named)|un objeto llamado)\s+/i, "").replace(/^["“«]|["”»]$/g, "");
-  const source = parts[sourceFirst ? 0 : 1]!.replace(/^["“«]|["”»]$/g, "");
-  const explicitName = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} '‘’-]{0,79}$/u;
+  const item = parts[sourceFirst ? 1 : 0]!.replace(/^(?:an? item (?:called|named)|un objeto llamado)\s+/i, "").replace(/^["\u201c«]|["\u201d»]$/g, "");
+  const source = parts[sourceFirst ? 0 : 1]!.replace(/^["\u201c«]|["\u201d»]$/g, "");
+  const explicitName = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} '\u2018\u2019-]{0,79}$/u;
   const ambiguous = /\b(?:and|or|vs|versus|y|o)\b|\b(?:in|en) (?:wow|retail|classic|dragonflight)\b|^(?:it|this|that|him|her|them|there|ese|esa|ello|él|ella|ellos|ellas|any item|loot)$/i;
   return [item, source].every((name) => explicitName.test(name) && !ambiguous.test(name)) ? { item, source } : null;
 }

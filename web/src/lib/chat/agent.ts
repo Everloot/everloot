@@ -385,7 +385,7 @@ function clarifyTravel(o: Pick<AnswerOptions, "question" | "evidenceQuestion" | 
   const typed = (o.evidenceQuestion ?? o.question).trim();
   if (o.history.length > 0 || typed !== o.question.trim()) return null;
   const spanish = readsAsSpanish(typed);
-  const originStatement = (spanish ? /^estoy en ([^,.!?\n]+)[,.]\s*/i : /^i(?:['’]m| am) in ([^,.!?\n]+)[,.]\s*/i).exec(typed);
+  const originStatement = (spanish ? /^estoy en ([^,.!?\n]+)[,.]\s*/i : /^i(?:['\u2019]m| am) in ([^,.!?\n]+)[,.]\s*/i).exec(typed);
   if (originStatement && /\b(?:and|want|need|y|quiero|necesito)\b/i.test(originStatement[1]!)) return null;
   const question = typed.slice(originStatement?.[0].length ?? 0).replace(/^[¿\s]+|[?.!\s]+$/g, "");
   const lead = spanish

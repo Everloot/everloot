@@ -117,7 +117,7 @@ function dropEvidence(itemId: number, name: string, drop: ItemDrop, asOf: string
 }
 
 function observedDropRate(facts: ItemFacts, item: string, source: string, asOf: string | null): Evidence[] {
-  const nameKey = (name: string) => clean(name).replace(/[‘’]/g, "'").replace(/\s+/g, " ");
+  const nameKey = (name: string) => clean(name).replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ");
   const requestedItem = nameKey(item);
   const requestedSource = nameKey(source);
   const evidence: Evidence[] = [];
