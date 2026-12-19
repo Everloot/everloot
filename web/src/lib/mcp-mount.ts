@@ -1,5 +1,5 @@
 import { createMcpHttpHandler } from "@kb/mcp-http-server";
-import type { ToolName, ToolOptions } from "@kb/mcp-server";
+import type { ExtraTool, ToolName, ToolOptions } from "@kb/mcp-server";
 import type { AggregateSet } from "./aggregate-set";
 import { loadStoredAggregates } from "./aggregate-store";
 import { catalogIndex } from "./catalog-index";
@@ -127,18 +127,34 @@ export function toolLoaders(): ToolOptions {
   };
 }
 
-export function createMount(options: { path: string; bearer: boolean }) {
+export interface MountOptions {
+  path: string;
+  bearer: boolean;
+  /**
+   * A signed-in connector's own tools for this request, in place of the key-based account tools. Its answers are
+   * private: they are never cached, so one account's answer can never reach another.
+   */
+  privateTools?: (req: Request) => readonly ExtraTool[];
+  /** Browser origins this mount accepts, instead of ALLOWED_ORIGINS. */
+  origins?: string[];
+  metrics?: "mcp" | "mcp_public" | "mcp_character";
+  /** Answers while the knowledge release cannot open, so private tools keep working without the public ones. */
+  fallback?: (req: Request) => Promise<Response>;
+}
+
+export function createMount(options: MountOptions) {
   let handler: ((req: Request) => Promise<Response>) | null = null;
+  const down = (req: Request, error: string) => options.fallback ? options.fallback(req) : Promise.resolve(unavailable(error));
   return async function mount(req: Request): Promise<Response> {
     const token = process.env.EVERLOOT_MCP_TOKEN?.trim();
     if (options.bearer && !token) return unavailable("MCP is not configured");
-    if (process.env.EVERLOOT_UPLOADS) return unavailable("MCP is not configured");
+    if (process.env.EVERLOOT_UPLOADS) return down(req, "MCP is not configured");
     const corpus = process.env.EVERLOOT_PUBLIC_CORPUS_URL?.trim();
-    if (corpus && corpus !== APPROVED_CORPUS) return unavailable("MCP is not configured");
+    if (corpus && corpus !== APPROVED_CORPUS) return down(req, "MCP is not configured");
     if (!handler) {
       // Opened once per instance and shared with the lore pages; a failed open is retried on the next request.
       const release = await getRelease();
-      if (!release) return unavailable("Knowledge release unavailable");
+      if (!release) return down(req, "Knowledge release unavailable");
       try {
         handler = createMcpHttpHandler({
           db: release.db,
@@ -147,14 +163,17 @@ export function createMount(options: { path: string; bearer: boolean }) {
           maxRequestBodyBytes: 1_048_576,
           // The public mount is limited per IP before it gets here; this is a per-instance backstop.
           rateLimitPerMinute: options.bearer ? 60 : 600,
-          allowedOrigins: process.env.ALLOWED_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean) ?? DEFAULT_ORIGINS,
+          allowedOrigins: options.origins ?? process.env.ALLOWED_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean) ?? DEFAULT_ORIGINS,
           ...toolLoaders(),
-          // my_builds, for a player's own key only; the keyless tool list stays the protocol's.
-          extraTools: async (request, body) => [
-            ...await accountMcpTools(request, body),
-            ...(!options.bearer ? await ownerCharacterMcpTools(request, body) : []),
-          ],
-          ...(!options.bearer ? { cacheResponse: publicMcpCache(async () => {
+          // my_builds, for a player's own key only; the keyless tool list stays the protocol's. A signed-in connector
+          // brings its own tools and never reads an account key from its Authorization header.
+          extraTools: options.privateTools
+            ? async (request) => options.privateTools!(request)
+            : async (request, body) => [
+              ...await accountMcpTools(request, body),
+              ...(!options.bearer ? await ownerCharacterMcpTools(request, body) : []),
+            ],
+          ...(!options.bearer && !options.privateTools ? { cacheResponse: publicMcpCache(async () => {
             const commit = process.env.EVERLOOT_COMMIT_SHA;
             const facts = await toolLoaders().answerSources!();
             return commit && facts?.dataAsOf
@@ -163,7 +182,7 @@ export function createMount(options: { path: string; bearer: boolean }) {
         });
       } catch (err) {
         console.error("[mcp] knowledge release unavailable", err);
-        return unavailable("Knowledge release unavailable");
+        return down(req, "Knowledge release unavailable");
       }
     }
     // Counting is opt-in. Only then is a clone of a small, declared-size body read, so the handler still
@@ -176,7 +195,7 @@ export function createMount(options: { path: string; bearer: boolean }) {
     const response = await handler(req);
     // Only calls the handler accepted count: unauthenticated, invalid or rate-limited ones return non-2xx.
     if (body !== null && response.status >= 200 && response.status < 300) {
-      recordUsage(mcpToolMetrics(body, options.bearer ? "mcp" : "mcp_public"));
+      recordUsage(mcpToolMetrics(body, options.metrics ?? (options.bearer ? "mcp" : "mcp_public")));
       // The question ledger also reads the answer, for whether each lookup found anything (a JSON answer only).
       if (response.headers.get("content-type")?.includes("application/json")) {
         try { recordUsage(mcpLedgerMetrics(body, await response.clone().text())); } catch {}

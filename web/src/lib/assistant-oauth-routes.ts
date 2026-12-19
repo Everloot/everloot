@@ -2,10 +2,10 @@ import { intakeQuota } from "./intake-quota";
 import { validId } from "./saved-builds";
 import { getUser, siteUrl } from "./supabase/server";
 import {
-  ASSISTANT_CONSENT, ASSISTANT_SCOPE, ASSISTANT_SETTINGS, PKCE_VERIFIER, PRIVATE_HEADERS, TOKEN,
-  approveAssistant, assistantName, assistantOAuthOn, authenticatedAssistant, exchangeAssistant, oauthIssuer,
-  oauthResource, parseRefresh, randomToken, registerAssistant, registeredClient, revokeAssistantGrant, revokeAssistantToken,
-  type AssistantClient,
+  ASSISTANT_CONSENT, ASSISTANT_SETTINGS, CHARACTER_SCOPE, COMBAT_SCOPE, INVENTORY_SCOPE, PKCE_VERIFIER, PRIVATE_HEADERS, TOKEN,
+  approvableScopes, approveAssistant, assistantCharacters, assistantName, assistantOAuthOn, authenticatedAssistant,
+  exchangeAssistant, oauthIssuer, oauthResource, parseRefresh, randomToken, registerAssistant, registeredClient,
+  requestedScopes, revokeAssistantGrant, revokeAssistantToken, supportedScopes, type AssistantClient, type AssistantScope,
 } from "./assistant-oauth";
 
 export function oauthError(error: string, status = 400, headers?: Record<string, string>) {
@@ -66,17 +66,20 @@ export async function registerRoute(req: Request) {
       client_id: registered.id, redirect_uris: [callback], token_endpoint_auth_method: method,
       ...(registered.secret ? { client_secret: registered.secret, client_secret_expires_at: 0 } : {}),
       grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
-      scope: `${ASSISTANT_SCOPE} offline_access`,
+      scope: supportedScopes().join(" "),
     }, { status: 201, headers: PRIVATE_HEADERS });
   } catch { return oauthError("temporarily_unavailable", 503); }
 }
 
-export function consentParams(data: { client_id?: unknown; code_challenge?: unknown; state?: unknown }) {
-  const { client_id, code_challenge, state } = data;
+export function consentParams(data: { client_id?: unknown; code_challenge?: unknown; state?: unknown; scopes?: unknown }) {
+  const { client_id, code_challenge, state, scopes } = data;
   if (typeof client_id !== "string" || !validId(client_id) ||
       typeof code_challenge !== "string" || !TOKEN.test(code_challenge) ||
       (state !== undefined && (typeof state !== "string" || state.length > 320 || /[\p{Cc}\p{Cf}]/u.test(state)))) return null;
-  return { client_id, code_challenge, ...(typeof state === "string" ? { state } : {}) };
+  // The parts the client asked for, as offered now. A flow started before parts existed asks for item counts.
+  const offered = approvableScopes();
+  const asked = Array.isArray(scopes) ? offered.filter((scope) => scopes.includes(scope)) : [INVENTORY_SCOPE];
+  return { client_id, code_challenge, scopes: asked.length ? asked : offered, ...(typeof state === "string" ? { state } : {}) };
 }
 
 export function consentCookieName(flow: unknown) {
@@ -109,11 +112,10 @@ export async function authorizeRoute(req: Request) {
     if (limited) return limited;
     const client = await registeredClient(params.client_id);
     if (!client || client.redirect_uri !== query.get("redirect_uri")) return oauthError("invalid_client");
-    if ((query.get("scope") ?? ASSISTANT_SCOPE).trim().split(/\s+/).some((s) => s !== ASSISTANT_SCOPE && s !== "offline_access")) {
-      return consentResponse(client, params.state, { error: "invalid_scope" });
-    }
+    const scopes = requestedScopes(query.get("scope"));
+    if (!scopes) return consentResponse(client, params.state, { error: "invalid_scope" });
     const flow = randomToken();
-    const pending = Buffer.from(JSON.stringify({ ...params, expiresAt: Date.now() + 900_000 })).toString("base64url");
+    const pending = Buffer.from(JSON.stringify({ ...params, scopes, expiresAt: Date.now() + 900_000 })).toString("base64url");
     const cookie = consentCookie(consentCookieName(flow)!, pending, 900);
     return redirect(new URL(`${ASSISTANT_CONSENT}?flow=${flow}`, siteUrl()), cookie);
   } catch { return oauthError("temporarily_unavailable", 503); }
@@ -143,9 +145,34 @@ export async function consentRoute(req: Request) {
     const action = body.get("decision"), linkId = body.get("link");
     if (action === "deny") return consentResponse(client, params.state, { error: "access_denied" }, cookieName);
     if (action !== "allow" || !linkId || !validId(linkId)) return oauthError("invalid_request");
-    const code = await approveAssistant(client.id, user.id, linkId, params.code_challenge);
+    const parts = chosenParts(body);
+    if (!parts) return oauthError("invalid_request");
+    const again = (problem: ConsentProblem) =>
+      redirect(new URL(`${ASSISTANT_CONSENT}?flow=${body.get("flow")}&problem=${problem}`, siteUrl()));
+    if (parts.length === 0) return again("nothing");
+    const character = (await assistantCharacters(user.id)).find(({ id }) => id === linkId);
+    if (!character) return again("character");
+    if (parts.includes(INVENTORY_SCOPE) && !character.inventory) return again("inventory");
+    const code = await approveAssistant(client.id, user.id, linkId, params.code_challenge, parts);
     return consentResponse(client, params.state, code ? { code } : { error: "access_denied" }, cookieName);
   } catch { return oauthError("temporarily_unavailable", 503); }
+}
+
+/** Why the consent page asks again: no part chosen, a character that is not the signer's, or bags and bank sync off. */
+export type ConsentProblem = "nothing" | "character" | "inventory";
+const PART_FIELDS: Array<[string, AssistantScope]> = [["character", CHARACTER_SCOPE], ["inventory", INVENTORY_SCOPE], ["combat", COMBAT_SCOPE]];
+
+/** The parts ticked on the consent form, each field "1" when present. Null for a part this server does not offer now. */
+export function chosenParts(body: URLSearchParams): AssistantScope[] | null {
+  const offered = approvableScopes();
+  const parts: AssistantScope[] = [];
+  for (const [field, scope] of PART_FIELDS) {
+    const value = body.get(field);
+    if (value === null) continue;
+    if (value !== "1" || !offered.includes(scope)) return null;
+    parts.push(scope);
+  }
+  return parts;
 }
 
 export async function tokenRoute(req: Request) {

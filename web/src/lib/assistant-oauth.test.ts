@@ -12,6 +12,7 @@ import { POST as token } from "@/app/api/assistant-oauth/token/route";
 import { POST as mcp } from "@/app/mcp/character/route";
 import AuthorizationScreen from "@/app/account/assistant/authorize/page";
 import ConnectionsScreen from "@/app/account/assistant/page";
+import { authQuery } from "./supabase/server";
 
 const fixture = vi.hoisted(() => ({
   user: null as { id: string; name: string } | null,
@@ -23,7 +24,7 @@ vi.mock("./supabase/server", async (original) => ({
   ...await original<typeof import("./supabase/server")>(), getUser: async () => fixture.user,
 }));
 vi.mock("./intake-quota", () => ({
-  intakeQuota: { mcp: async () => ({ allowed: true }), form: async () => ({ allowed: true }) },
+  intakeQuota: { mcp: async () => ({ allowed: true }), mcpGrant: async () => ({ allowed: true }), form: async () => ({ allowed: true }) },
 }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => ({ name, value: fixture.cookies.get(name) }) }),
@@ -44,6 +45,14 @@ const postForm = (action: string, data: Record<string, string>, headers: Record<
 const call = (method: string, params: object = {}, bearer?: string) => mcp(jsonPost(resource, {
   jsonrpc: "2.0", id: 1, method, params,
 }, { accept: "application/json, text/event-stream", ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }));
+/** A consent checkbox that renders ticked, in whatever attribute order React writes. */
+const ticked = (screen: string, field: string) =>
+  [...screen.matchAll(/<input [^>]*>/g)].some(([tag]) => tag.includes(`name="${field}"`) && tag.includes('checked=""'));
+const toolNames = async (bearer: string) =>
+  ((await (await call("tools/list", {}, bearer)).json()).result.tools as Array<{ name: string }>).map(({ name }) => name);
+const privateTools = async (bearer: string) => (await toolNames(bearer)).filter((name) => name.startsWith("my_"));
+const toolResult = async (bearer: string, name: string, args: object = {}) =>
+  (await (await call("tools/call", { name, arguments: args }, bearer)).json()).result;
 
 beforeEach(() => {
   fixture.user = null;
@@ -53,6 +62,7 @@ beforeEach(() => {
   vi.stubEnv("EVERLOOT_PRIVATE_SYNC", "1");
   vi.stubEnv("EVERLOOT_CHARACTER_INVENTORY", "1");
   vi.stubEnv("EVERLOOT_ASSISTANT_OAUTH", "1");
+  vi.stubEnv("EVERLOOT_MCP_PUBLIC", "1");
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -60,12 +70,17 @@ test("the private endpoint challenges with resource-specific discovery and stays
   const denied = await call("tools/list");
   expect(denied.status).toBe(401);
   expect(denied.headers.get("WWW-Authenticate")).toBe(
-    `Bearer resource_metadata="${site}/.well-known/oauth-protected-resource/mcp/character", scope="read:stock"`);
-  expect(await resourceMetadata().json()).toMatchObject({ resource, authorization_servers: [issuer] });
+    `Bearer resource_metadata="${site}/.well-known/oauth-protected-resource/mcp/character", scope="read:character read:inventory"`);
+  expect(await resourceMetadata().json()).toMatchObject({
+    resource, authorization_servers: [issuer], scopes_supported: ["read:character", "read:inventory", "read:stock"],
+  });
   expect(await authorizationMetadata().json()).toMatchObject({
     issuer, authorization_endpoint: `${issuer}/authorize`, registration_endpoint: `${issuer}/register`,
     code_challenge_methods_supported: ["S256"], authorization_response_iss_parameter_supported: true,
+    scopes_supported: ["read:character", "read:inventory", "read:stock", "offline_access"],
   });
+  vi.stubEnv("EVERLOOT_COMBAT_HISTORY", "1");
+  expect((await call("tools/list")).headers.get("WWW-Authenticate")).toContain('scope="read:character read:inventory read:combat"');
   expect((await call("tools/list", {}, "evl_" + "a".repeat(64))).status).toBe(401);
   vi.stubEnv("EVERLOOT_ASSISTANT_OAUTH", "");
   expect((await call("tools/list")).status).toBe(404);
@@ -130,7 +145,7 @@ describe.skipIf(!testRest)("assistant clients through PostgREST", () => {
     const separator = cookie.indexOf("=");
     fixture.cookies.set(cookie.slice(0, separator), cookie.slice(separator + 1));
     const headers = { origin: site, cookie };
-    const fields = { ...Object.fromEntries(screen.searchParams), account: fixture.account.id, decision: "allow", link };
+    const fields = { ...Object.fromEntries(screen.searchParams), account: fixture.account.id, decision: "allow", link, inventory: "1" };
     expect((await consent(postForm("consent", fields, { origin: site }))).status).toBe(400);
     expect((await consent(postForm("consent", fields, headers))).status).toBe(401);
     fixture.user = fixture.other;
@@ -139,8 +154,14 @@ describe.skipIf(!testRest)("assistant clients through PostgREST", () => {
     const approvalScreen = renderToStaticMarkup(await AuthorizationScreen({ searchParams: Promise.resolve(Object.fromEntries(screen.searchParams)) }));
     expect(approvalScreen).toContain(`value="${link}"`);
     expect(approvalScreen).not.toContain(otherLink);
+    // The first connector asked for item counts: Bags and bank is ticked and the sheet is not.
+    expect(ticked(approvalScreen, "inventory")).toBe(true);
+    expect(ticked(approvalScreen, "character")).toBe(false);
     const denied = await consent(postForm("consent", { ...fields, link: otherLink }, headers));
-    expect(new URL(denied.headers.get("Location")!).searchParams.get("error")).toBe("access_denied");
+    // Another account's character goes back to the consent page, never to the assistant with a code.
+    const deniedAt = new URL(denied.headers.get("Location")!);
+    expect(deniedAt.pathname).toBe("/account/assistant/authorize");
+    expect(deniedAt.searchParams.get("problem")).toBe("character");
     const approved = await consent(postForm("consent", fields, headers));
     expect(approved.status).toBe(303);
     const returned = new URL(approved.headers.get("Location")!);
@@ -155,12 +176,13 @@ describe.skipIf(!testRest)("assistant clients through PostgREST", () => {
     expect(exchanged.status).toBe(200);
     const first = await exchanged.json();
     expect(first.expires_in).toBe(3600);
+    expect(first.scope).toBe("read:inventory");
     expect((await token(postForm("token", trade, tokenHeaders))).status).toBe(400);
     expect(await (await call("initialize", {
       protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "everloot-local-test", version: "1.0" },
-    }, first.access_token)).json()).toMatchObject({ result: { serverInfo: { name: "everloot-character-stock" } } });
-    const list = await (await call("tools/list", {}, first.access_token)).json();
-    expect(list.result.tools.map(({ name }: { name: string }) => name)).toEqual(["my_item_stock"]);
+    }, first.access_token)).json()).toMatchObject({ result: { serverInfo: { name: expect.any(String) } } });
+    expect(await privateTools(first.access_token)).toEqual(["my_inventory", "my_item_stock"]);
+    expect((await toolResult(first.access_token, "my_inventory")).content[0].text).toContain('"notCaptured":["bank"]');
     const counted = await (await call("tools/call", { name: "my_item_stock", arguments: { itemId: 2589 } }, first.access_token)).json();
     expect(counted.result.structuredContent).toMatchObject({ itemId: 2589, available: true, stock: { bags: { count: 5 }, bank: null } });
     const tampered = await (await call("tools/call", { name: "my_item_stock", arguments: { itemId: 2589, linkId: otherLink } }, first.access_token)).json();
@@ -186,5 +208,72 @@ describe.skipIf(!testRest)("assistant clients through PostgREST", () => {
       expect((await disconnect(postForm("disconnect", { grant }, { origin: site }))).status).toBe(303);
     }
     expect((await call("tools/list", {}, second.access_token)).status).toBe(401);
+  });
+
+  test("the player chooses the parts; turning off bag and bank sync removes only that part", async () => {
+    fixture.user = fixture.other;
+    const consentOf = (name: string) => authQuery<string>("rpc/set_character_inventory_consent", {
+      method: "POST", body: JSON.stringify({ p_user_id: fixture.other.id, p_link_id: otherLink, p_granted: name === "on" }),
+    });
+    expect(await consentOf("on")).toBe("done");
+    const registered = await (await register(jsonPost(`${issuer}/register`, { redirect_uris: [claude], token_endpoint_auth_method: "none" }))).json();
+    const verifier = "w".repeat(43), challenge = createHash("sha256").update(verifier).digest("base64url");
+    const begin = async () => {
+      const start = await authorize(new Request(`${issuer}/authorize?${new URLSearchParams({
+        client_id: registered.client_id, redirect_uri: claude, response_type: "code", code_challenge: challenge,
+        code_challenge_method: "S256", resource,
+      })}`));
+      const cookie = start.headers.get("Set-Cookie")!.split(";")[0];
+      const separator = cookie.indexOf("=");
+      fixture.cookies.set(cookie.slice(0, separator), cookie.slice(separator + 1));
+      const flow = new URL(start.headers.get("Location")!).searchParams.get("flow")!;
+      const screen = renderToStaticMarkup(await AuthorizationScreen({ searchParams: Promise.resolve({ flow }) }));
+      return { flow, screen, approve: (parts: Record<string, string>) => consent(postForm("consent",
+        { flow, account: fixture.other.id, decision: "allow", link: otherLink, ...parts }, { origin: site, cookie })) };
+    };
+    const exchange = async (approved: Response) => {
+      const code = new URL(approved.headers.get("Location")!).searchParams.get("code");
+      expect(code).toBeTruthy();
+      return (await token(postForm("token", { client_id: registered.client_id, code: code!, code_verifier: verifier,
+        grant_type: "authorization_code", resource, redirect_uri: claude }))).json();
+    };
+
+    const first = await begin();
+    // No scope asked for: both parts are ticked.
+    expect(ticked(first.screen, "character")).toBe(true);
+    expect(ticked(first.screen, "inventory")).toBe(true);
+    const nothing = await first.approve({});
+    expect(new URL(nothing.headers.get("Location")!).searchParams.get("problem")).toBe("nothing");
+    expect((await first.approve({ combat: "1" })).status).toBe(400);
+    const both = await exchange(await first.approve({ character: "1", inventory: "1" }));
+    expect(both.scope).toBe("read:character read:inventory");
+    expect(await privateTools(both.access_token)).toEqual(["my_character", "my_inventory", "my_item_stock"]);
+    const sheet = await toolResult(both.access_token, "my_character");
+    expect(JSON.parse(sheet.content[0].text)).toMatchObject({ character: { id: otherLink, name: "Sanna" } });
+    expect(JSON.parse((await toolResult(both.access_token, "my_inventory")).content[0].text)).toMatchObject({ available: true });
+    if (process.env.KB_SNAPSHOT_PATH) {
+      // With a knowledge release, the same signed-in connection also answers every public tool.
+      const all = await toolNames(both.access_token);
+      expect(all).toEqual(expect.arrayContaining(["search_knowledge", "item_page", "my_character"]));
+      expect(all.indexOf("my_character")).toBeGreaterThan(all.indexOf("search_knowledge"));
+      expect((await toolResult(both.access_token, "search_knowledge", { query: "Thrall" })).isError).toBeFalsy();
+    }
+
+    expect(await consentOf("off")).toBe("done");
+    expect(await privateTools(both.access_token)).toEqual(["my_character"]);
+    const again = await begin();
+    expect(again.screen).toContain("bag and bank sync off");
+    const refused = await again.approve({ character: "1", inventory: "1" });
+    expect(new URL(refused.headers.get("Location")!).searchParams.get("problem")).toBe("inventory");
+    const sheetOnly = await exchange(await again.approve({ character: "1" }));
+    expect(sheetOnly.scope).toBe("read:character");
+    const sources = JSON.parse((await toolResult(sheetOnly.access_token, "my_character", { section: "sources" })).content[0].text);
+    expect(sources.sources).not.toHaveProperty("bagsCheckedAt");
+    const missing = await (await call("tools/call", { name: "my_inventory", arguments: {} }, sheetOnly.access_token)).json();
+    expect(missing.error ?? missing.result?.isError).toBeTruthy();
+    // Reconnecting the same assistant to the same character replaced the earlier approval.
+    expect((await call("tools/list", {}, both.access_token)).status).toBe(401);
+    expect(renderToStaticMarkup(await ConnectionsScreen())).toContain("Character sheet · expires");
+    expect(await consentOf("on")).toBe("done");
   });
 });

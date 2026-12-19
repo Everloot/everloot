@@ -58,6 +58,19 @@ test("in development the mcp scope keeps its own 200-per-IP allowance apart from
   expect((await quota.request(local)).allowed).toBe(true);
 });
 
+test("a signed-in assistant connection spends its own bucket, apart from its address and other connections", async () => {
+  const quota = createIntakeQuota({ env: { NODE_ENV: "test", EVERLOOT_MCP_QUOTA_SCOPE: "mcp" }, now: () => 0 });
+  const local = new Request("http://localhost/mcp/character");
+  for (let i = 0; i < 200; i++) expect((await quota.mcpGrant("grant-a")).allowed).toBe(true);
+  expect((await quota.mcpGrant("grant-a")).allowed).toBe(false);
+  expect((await quota.mcpGrant("grant-b")).allowed).toBe(true);
+  expect((await quota.mcp(local)).allowed).toBe(true);
+  const fetch = vi.fn().mockImplementation(async () => new Response(JSON.stringify([{ allowed: true, retry_after: 0 }])));
+  await createIntakeQuota({ env: { ...env, EVERLOOT_MCP_QUOTA_SCOPE: "mcp" }, fetch }).mcpGrant("40000000-0000-4000-8000-00000000aa11");
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ p_scope: "mcp", p_key: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  expect(fetch.mock.calls[0][1].body).not.toContain("40000000");
+});
+
 test("forms keep the request scope until the form scope migration is applied and flagged, then use their own", async () => {
   const fetch = vi.fn().mockImplementation(async () => new Response(JSON.stringify([{ allowed: true, retry_after: 0 }])));
   await createIntakeQuota({ env, fetch }).form(request());
