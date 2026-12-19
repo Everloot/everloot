@@ -100,10 +100,10 @@ Rows: 75.
 | `ref.liquid_armory` | liquidarmory.com | page shape: trinkets per class, loot table, seasonal overview. |
 | `ref.warcraft_tools` | warcraft.tools | page shape: is the name free, what is the item worth, all alts on one page. Their Forever door is not built. |
 | `ref.wow_gg` | wow.gg | page shape: a markdown twin per page. Our bridge is our MCP server, not their chat. |
-| `ref.wowhead` | wowhead.com | page shape for an item. Link only. A person may check one row by hand in a browser; no bulk reads or XML endpoint. |
+| `ref.wowhead` | wowhead.com | page shape for an item. See the source ledger for link permissions. A person may check one row by hand in a browser; no bulk reads or XML endpoint. |
 | `ref.wowforevertalent` | wowforevertalent.com | the gap standard: unrecorded is not zero. Their rows stay theirs. |
 | `ref.foreverdiff` | foreverdiff.com | blocked. Client-extracted tables. Never fetch or compare against it. |
-| `ref.icy_veins` | icy-veins.com | page shape: class grid and a news rail. Link only. |
+| `ref.icy_veins` | icy-veins.com | page shape: class grid and a news rail. Research only. |
 | `ref.raider` | raider.io/search | page shape: one search box. Not a score. |
 | `ref.wowprogress` | wowprogress.com | page shape: guild progress. Link only until terms are read. |
 | `ref.warcraftlogs` | warcraftlogs.com | explain-a-pull waits on their terms and on Forever log support. |

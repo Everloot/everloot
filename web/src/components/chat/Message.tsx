@@ -2,7 +2,8 @@ import { useRef, type ReactNode } from "react";
 import Glint from "@/components/glint/Glint";
 import Card from "@/components/ui/Card";
 import CopyButton from "@/components/ui/CopyButton";
-import { answerOrigin, NO_RECORDED_ANSWER, NO_SOURCED_ANSWER, sourceLink } from "@/lib/chat/agent";
+import { answerOrigin, NO_SOURCED_ANSWER, sourceLink } from "@/lib/chat/agent";
+import { NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES } from "@/lib/chat/evidence";
 import { dungeonFollowUps } from "@/lib/chat/dungeons";
 import { auctionFollowUps } from "@/lib/chat/auction-conversation";
 import { changeFollowUps } from "@/lib/chat/changes";
@@ -59,7 +60,7 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
   // Without a model an item answer is the database's card alone.
   const everloot = origin.everloot || (!m.model && m.item !== undefined && "id" in m.item);
   const pages = [...new Set(m.pages)];
-  const related = !m.model && m.text.includes(NO_RECORDED_ANSWER);
+  const related = !m.model && [NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES].some((notice) => m.text.includes(notice));
   const auctionChoices = auctionFollowUps(m.steps);
   const changeChoices = changeFollowUps(m.steps);
   const buildChoices = buildFollowUps(m.steps);

@@ -55,6 +55,19 @@ test("an answer's pages are source cards that say what each page is; cited sourc
   expect(list).toMatch(/target="_blank" rel="noopener noreferrer"[^>]*><span[^>]*>Cited<span class="sr-only"> \(opens in a new tab\)<\/span>/);
 });
 
+test.each([
+  "Everloot's data has no recorded answer to that yet. Related pages:",
+  "Los datos de Everloot aún no registran una respuesta a esa pregunta. Páginas relacionadas:",
+])("an unrecorded answer presents the archive as a related source", (notice) => {
+  const html = renderToStaticMarkup(<AssistantMessage m={{
+    role: "assistant", at: "", model: null, steps: [], sources: [], pages: ["https://everloot.app/lore/tallowfang"],
+    text: `Search fallback.\n\n${notice}\n- **Warcraft Wiki 2023:** Tallowfang was a level 28 creature.`,
+  }} />);
+  expect(html).toContain("Related sources (1)");
+  expect(html).toContain('aria-label="Related sources"');
+  expect(html).not.toContain("From Everloot");
+});
+
 test("an answer without a model draws the lookup's pieces as a list, not as Markdown bullets", () => {
   const html = renderToStaticMarkup(
     <AssistantMessage m={{
