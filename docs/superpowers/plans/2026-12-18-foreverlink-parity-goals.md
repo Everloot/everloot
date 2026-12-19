@@ -34,10 +34,17 @@ Done when:
 - [ ] Decision for Carlos: should turning off combat history also remove `read:combat` from grants, like bags and bank?
       Today it stops new entries only, the same as the key-based owner tool. Combat history is off in production.
 
-## G2. Selling advice for assistants
+## G2. Selling advice for assistants (built; stacked draft PR on G1)
 
 Done when an assistant can ask what to sell, where, and at what price from Everloot's market history across houses,
 combining the player's saved stock with dated quotes. Answers state their dates and sample sizes, and never invent volume.
+
+- [x] `my_sell_advice` (bags and bank part): saved stock ranked by the best public value in the houses the character can
+      sell in, with each house's scan day, reporters and units listed; unpriced items counted, never zero.
+- [x] Public auction values only. Vendor sell price and binding are game-file facts the MCP may not read, so the tool
+      points to `item_page` for those.
+- [ ] Later: craft-or-sell for learned recipes when the owner projection carries recipes, and realized sale prices once
+      owned-auction outcomes are validated in game (G3/G4).
 
 ## G3. Character fields ForeverLink reads and Everloot does not
 
@@ -68,4 +75,5 @@ Publish a support claim only after its setup has been tested.
   names its character. A signed-in connection has its own quota, so shared provider addresses do not block each other.
   Verified: 81 migrations and 6 SQL tests on a fresh Postgres 17, the OAuth flow tests against PostgREST with and without
   a knowledge snapshot, the full web and kb suites, guards, and an independent security review (no critical or important
-  findings; its four minor findings were fixed).
+  findings; its four minor findings were fixed). Draft PR #2100, all 9 checks green.
+- 2026-12-18: G2 built on `t3/assistant-sell-advice`, stacked on G1.

@@ -8,8 +8,13 @@ the player picks the character and the parts an assistant may read. Each part is
 | Part | Scope | Tools | Needs |
 | --- | --- | --- | --- |
 | Character sheet | `read:character` | `my_character` (details, progression, sources) | A linked character |
-| Bags and bank | `read:inventory` | `my_inventory`, `my_item_stock` | Bag and bank sync on for that character |
+| Bags and bank | `read:inventory` | `my_inventory`, `my_sell_advice`, `my_item_stock` | Bag and bank sync on for that character |
 | Combat and PvP history | `read:combat` | `my_combat_history` | `EVERLOOT_COMBAT_HISTORY` on |
+
+`my_sell_advice` ranks the saved bags and bank by public auction value on the character's realm, in the houses that
+character can sell in (its faction's and the neutral one). It uses only public full-scan values with their days,
+reporters and units listed. It reads no game-file facts such as sell price or binding, which the MCP may not read
+(`docs/DATA_POLICY.md`), and it never estimates sales. Items with no public value are counted as unpriced.
 
 Grants made before parts existed keep `read:stock`, which lists `my_item_stock` only. Private tools refuse arguments
 they do not name, and every answer names its character. Private answers are never cached. While the knowledge release

@@ -154,12 +154,12 @@ export async function exchangeAssistant(clientId: string, proof: { code: string;
 export interface AssistantGrant {
   id: string; user_id: string; link_id: string; scopes: string[];
   /** The approved character, so every answer says whose data it is. */
-  character_links: { name: string; realm: string } | null;
+  character_links: { name: string; realm: string; faction: string | null } | null;
 }
 export async function assistantGrant(token: string): Promise<AssistantGrant | null> {
   if (!/^evla_[\w-]{43}$/.test(token)) return null;
   const params = new URLSearchParams({
-    select: "id,user_id,link_id,scopes,character_links(name,realm)", access_hash: `eq.${digest(token.slice(5))}`, resource: `eq.${oauthResource()}`,
+    select: "id,user_id,link_id,scopes,character_links(name,realm,faction)", access_hash: `eq.${digest(token.slice(5))}`, resource: `eq.${oauthResource()}`,
     access_expires_at: `gt.${new Date().toISOString()}`, expires_at: `gt.${new Date().toISOString()}`, limit: "1",
   });
   const [grant] = await authQuery<AssistantGrant[]>(`assistant_oauth_grants?${params}`);

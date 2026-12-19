@@ -47,8 +47,8 @@ export default function ClientsPage() {
         </Step>
         <Step id="character-consent" title="Sign in to Everloot and choose a character">
           <P>Choose one character and tick what to share: its character sheet (gear, talents, professions, gold, quests,
-            attunements, lockouts and more), its bags and bank, or both. Then ask things like “what is in my bank?” or
-            “which attunement steps are left?”. Anything never captured shows as unknown, not zero.</P>
+            attunements, lockouts and more), its bags and bank, or both. Then ask things like “what is in my bank?”,
+            “what should I sell?” or “which attunement steps are left?”. Anything never captured shows as unknown, not zero.</P>
         </Step>
         <Step id="character-revoke" title="Disconnect when you want">
           <P>Use <Link href="/account/assistant" className={docLink}>Assistant connections</Link> in Everloot Settings.
