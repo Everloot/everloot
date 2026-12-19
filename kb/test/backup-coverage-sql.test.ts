@@ -172,6 +172,19 @@ test("the remaining-tables backup grant applies twice and stays covered", async 
   expect(problems(await coverage([], again))).toEqual([]);
 }, 120_000);
 
+test("the remaining-tables backup grant skips tables a lagging database does not have yet", async () => {
+  // Production on 2026-12-19 had not applied the migrations that create these six.
+  const lagging = [
+    "character_combat_history", "character_combat_history_settings", "ops_daily_totals", "ops_install_days",
+    "ops_state", "ops_upload_attributions",
+  ];
+  const grant = readFileSync(new URL(REMAINING, MIGRATIONS), "utf8");
+  const drop = lagging.map((t) => `drop table if exists public.${t} cascade;`).join("\n");
+  const tables = await coverage([REMAINING], `${drop}\n${grant}`);
+  expect(tables.map((t) => t.table)).not.toEqual(expect.arrayContaining(lagging.slice(0, 1)));
+  expect(problems(tables)).toEqual([]);
+}, 120_000);
+
 test("the guard names all eleven decided tables when their backup grant is missing", async () => {
   const missing = (table: string) =>
     expect.stringMatching(new RegExp(`^${table}: not in the nightly backup\\. Add a migration that grants SELECT`));
