@@ -358,11 +358,72 @@ function E:SetNote(name, note)
   end
 end
 
+-- The last errors from Everloot's own code, this session only, for a problem report (modules/report.lua). Never the
+-- game's global error handler: other addons rely on it, so only errors Everloot itself catches come here (a module
+-- that failed to start, the window's own error, and any call a module wraps in E.Guard).
+E.ERRORS_KEPT = 5
+local errors = {}
+local nudgedThisSession = false
+
+local function escapePattern(text) return (text:gsub("%p", "%%%0")) end
+
+--- Error text with folder paths cut down to the addon's own files and the character's name taken out, at most 300
+--- characters. The addon folder may carry a version (Everloot-0.3.20), so everything up to AddOns\ goes.
+function E.Scrub(text)
+  text = tostring(text or "")
+  text = text:gsub("[^%s\"'%[]*[Aa][Dd][Dd][Oo][Nn][Ss][/\\]", "")
+  text = text:gsub("%a:[/\\][^%s\"']*[/\\]", "")
+  text = text:gsub("/[Uu]sers/[^%s\"']*/", ""):gsub("/home/[^%s\"']*/", "")
+  local name = E.Readable(playerCall("UnitName"))
+  if type(name) == "string" and #name >= 2 then text = text:gsub(escapePattern(name), "<character>") end
+  if #text > 300 then text = text:sub(1, 297) .. "..." end
+  return text
+end
+
+--- The chat line after an error, when the player turned it on in Settings (off by default): at most once a session
+--- and once a day.
+function E.Nudge()
+  if nudgedThisSession or type(EverlootDB) ~= "table" or EverlootDB.reportNudge ~= true then return false end
+  local now = time()
+  local last = EverlootDB.reportNudgedAt
+  if type(last) == "number" and now >= last and now - last < 86400 then return false end
+  nudgedThisSession = true
+  EverlootDB.reportNudgedAt = now
+  print("Everloot: something in Everloot broke. /everloot report to tell us.")
+  return true
+end
+
+--- Keeps one caught error (where it happened and the scrubbed text) in the ring of the last E.ERRORS_KEPT. `quiet`
+--- keeps it without the chat line: a module that stops at start-up is often a client without its game system.
+function E.NoteError(where, err, quiet)
+  errors[#errors + 1] = date("!%H:%M:%S") .. " " .. tostring(where) .. ": " .. E.Scrub(err)
+  while #errors > E.ERRORS_KEPT do table.remove(errors, 1) end
+  if not quiet then pcall(E.Nudge) end
+end
+
+--- The kept errors, oldest first; a copy.
+function E.Errors()
+  local copy = {}
+  for i, line in ipairs(errors) do copy[i] = line end
+  return copy
+end
+
+local function guarded(where, ok, ...)
+  if not ok then E.NoteError(where, (...)) end
+  return ok, ...
+end
+
+--- pcall(fn, ...) that keeps the error in the ring: a module wraps a handler in it to have its errors in a report.
+function E.Guard(where, fn, ...)
+  return guarded(where, pcall(fn, ...))
+end
+
 function E:InitModules()
   for _, m in ipairs(modules) do
     if self:IsEnabled(m.toggle or m.name) then
       local ok, note = pcall(m.init, self)
       m.ok = ok
+      if not ok then E.NoteError(m.name, note, true) end
       m.note = ok and (note or "ready") or ("disabled: " .. tostring(note))
     else
       m.note = "off by toggle"

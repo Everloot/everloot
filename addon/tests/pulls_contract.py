@@ -216,9 +216,11 @@ for case in main:
             assert actual.count("tooltipLikelySales") == 1
             # And class training after a level-up (#1937).
             assert actual.count("class_training") == 1
+            # And the error chat line after a report-worthy error, off by default (in-game problem reports).
+            assert actual.count("reportNudge") == 1
             actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "worldpvp", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
                                                            "nativeCrafting", "sellPrice", "merchantSell", "tooltipVendor", "tooltipLikelySales",
-                                                           "class_training"}]
+                                                           "class_training", "reportNudge"}]
         if part == "printed":
             # The feature chooser adds /everloot setup to the command list for every install, independently of pull
             # recording. Keep the historical fixture and compare every other word.
