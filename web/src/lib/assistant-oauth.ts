@@ -1,9 +1,15 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { combatHistoryOn } from "./character-combat-history-store";
 import { inventoryOn } from "./character-inventory-store";
 import { validId } from "./saved-builds";
 import { authQuery, siteUrl } from "./supabase/server";
 
+/** The first connector's scope: one item's counts. New approvals use the parts below; old grants keep this one. */
 export const ASSISTANT_SCOPE = "read:stock";
+export const CHARACTER_SCOPE = "read:character";
+export const INVENTORY_SCOPE = "read:inventory";
+export const COMBAT_SCOPE = "read:combat";
+export type AssistantScope = typeof ASSISTANT_SCOPE | typeof CHARACTER_SCOPE | typeof INVENTORY_SCOPE | typeof COMBAT_SCOPE;
 export const ASSISTANT_RESOURCE = "/mcp/character";
 export const ASSISTANT_ISSUER = "/api/assistant-oauth";
 export const ASSISTANT_CONSENT = "/account/assistant/authorize";
@@ -16,6 +22,47 @@ export const PRIVATE_HEADERS = {
 };
 
 export const assistantOAuthOn = () => inventoryOn() && process.env.EVERLOOT_ASSISTANT_OAUTH === "1";
+
+/** The parts a player can approve now, in the order the consent page lists them. Combat only while its feature is on. */
+export function approvableScopes(): AssistantScope[] {
+  const scopes: AssistantScope[] = [CHARACTER_SCOPE, INVENTORY_SCOPE];
+  if (combatHistoryOn()) scopes.push(COMBAT_SCOPE);
+  return scopes;
+}
+
+/** Every scope a client may name: the approvable parts, the first connector's item counts and offline access. */
+export function supportedScopes(): string[] {
+  return [...approvableScopes(), ASSISTANT_SCOPE, "offline_access"];
+}
+
+const KNOWN_SCOPES: readonly string[] = [CHARACTER_SCOPE, INVENTORY_SCOPE, COMBAT_SCOPE, ASSISTANT_SCOPE, "offline_access"];
+
+/**
+ * The parts a client asked for. Null when it names a scope Everloot never offers. A known part that is off right now
+ * (combat history) is left out, so a client that saved it can still connect. No scope, or only offline access, asks
+ * for every approvable part. Item counts alone ask for bags and bank.
+ */
+export function requestedScopes(raw: string | null): AssistantScope[] | null {
+  const names = (raw ?? "").trim().split(/\s+/).filter(Boolean);
+  if (names.length > 8 || names.some((name) => !KNOWN_SCOPES.includes(name))) return null;
+  const asked = new Set(names.map((name) => name === ASSISTANT_SCOPE ? INVENTORY_SCOPE : name));
+  const parts = approvableScopes().filter((scope) => asked.has(scope));
+  return parts.length ? parts : approvableScopes();
+}
+
+const PART_NAMES: Array<[string, string]> = [
+  [CHARACTER_SCOPE, "Character sheet"], [INVENTORY_SCOPE, "Bags and bank"], [ASSISTANT_SCOPE, "Item counts"],
+  [COMBAT_SCOPE, "Combat and PvP history"],
+];
+/** What a connection may read, in the consent page's order, for the settings page. */
+export function grantedParts(scopes: readonly string[]) {
+  return PART_NAMES.filter(([scope]) => scopes.includes(scope)).map(([, name]) => name).join(" · ");
+}
+
+/** A tool's part is granted. Bags and bank include the first connector's item counts. */
+export function hasScope(granted: readonly string[], scope: AssistantScope) {
+  return granted.includes(scope) || (scope === ASSISTANT_SCOPE && granted.includes(INVENTORY_SCOPE));
+}
 export const oauthIssuer = () => `${siteUrl()}${ASSISTANT_ISSUER}`;
 export const oauthResource = () => `${siteUrl()}${ASSISTANT_RESOURCE}`;
 export const randomToken = () => randomBytes(32).toString("base64url");
@@ -77,12 +124,12 @@ export async function authenticatedAssistant(req: Request, params: URLSearchPara
     timingSafeEqual(Buffer.from(digest(secret), "hex"), Buffer.from(client.secret_hash, "hex")) ? client : null;
 }
 
-export async function approveAssistant(clientId: string, userId: string, linkId: string, challenge: string) {
+export async function approveAssistant(clientId: string, userId: string, linkId: string, challenge: string, scopes: readonly AssistantScope[]) {
   const code = randomToken();
-  const approved = await authQuery<boolean>("rpc/approve_assistant_grant", {
+  const approved = await authQuery<boolean>("rpc/approve_assistant_access", {
     method: "POST", body: JSON.stringify({
       p_client_id: clientId, p_user_id: userId, p_link_id: linkId, p_resource: oauthResource(),
-      p_code_hash: digest(code), p_challenge: challenge,
+      p_code_hash: digest(code), p_challenge: challenge, p_scopes: scopes,
     }),
   });
   return approved === true ? code : null;
@@ -90,7 +137,7 @@ export async function approveAssistant(clientId: string, userId: string, linkId:
 
 export async function exchangeAssistant(clientId: string, proof: { code: string; verifier: string } | { id: string; refresh: string }) {
   const access = randomToken(), refresh = randomToken();
-  const issued = await authQuery<{ id: string; expires_in: number } | null>("rpc/exchange_assistant_grant", {
+  const issued = await authQuery<{ id: string; expires_in: number; scope?: string } | null>("rpc/exchange_assistant_grant", {
     method: "POST", body: JSON.stringify({
       p_client_id: clientId, p_resource: oauthResource(),
       p_code_hash: "code" in proof ? digest(proof.code) : null,
@@ -101,14 +148,18 @@ export async function exchangeAssistant(clientId: string, proof: { code: string;
     }),
   });
   return issued ? { access_token: `evla_${access}`, refresh_token: `evlr_${issued.id}.${refresh}`,
-    token_type: "Bearer", expires_in: issued.expires_in, scope: ASSISTANT_SCOPE } : null;
+    token_type: "Bearer", expires_in: issued.expires_in, scope: issued.scope || ASSISTANT_SCOPE } : null;
 }
 
-export interface AssistantGrant { id: string; user_id: string; link_id: string }
+export interface AssistantGrant {
+  id: string; user_id: string; link_id: string; scopes: string[];
+  /** The approved character, so every answer says whose data it is. */
+  character_links: { name: string; realm: string } | null;
+}
 export async function assistantGrant(token: string): Promise<AssistantGrant | null> {
   if (!/^evla_[\w-]{43}$/.test(token)) return null;
   const params = new URLSearchParams({
-    select: "id,user_id,link_id", access_hash: `eq.${digest(token.slice(5))}`, resource: `eq.${oauthResource()}`,
+    select: "id,user_id,link_id,scopes,character_links(name,realm)", access_hash: `eq.${digest(token.slice(5))}`, resource: `eq.${oauthResource()}`,
     access_expires_at: `gt.${new Date().toISOString()}`, expires_at: `gt.${new Date().toISOString()}`, limit: "1",
   });
   const [grant] = await authQuery<AssistantGrant[]>(`assistant_oauth_grants?${params}`);
@@ -130,10 +181,12 @@ export async function revokeAssistantToken(clientId: string, token: string) {
   });
 }
 
-export interface ListedAssistant { id: string; link_id: string; expires_at: string; assistant_oauth_clients: { redirect_uri: string } }
+export interface ListedAssistant {
+  id: string; link_id: string; expires_at: string; scopes: string[]; assistant_oauth_clients: { redirect_uri: string };
+}
 export function listAssistants(userId: string) {
   const params = new URLSearchParams({
-    select: "id,link_id,expires_at,assistant_oauth_clients(redirect_uri)", user_id: `eq.${userId}`,
+    select: "id,link_id,expires_at,scopes,assistant_oauth_clients(redirect_uri)", user_id: `eq.${userId}`,
     expires_at: `gt.${new Date().toISOString()}`, access_hash: "not.is.null", order: "created_at.desc",
   });
   return authQuery<ListedAssistant[]>(`assistant_oauth_grants?${params}`);
@@ -144,8 +197,9 @@ export async function revokeAssistantGrant(userId: string, grantId: string) {
   await authQuery(`assistant_oauth_grants?${params}`, { method: "DELETE", headers: { prefer: "return=minimal" } });
 }
 
-export function stockCharacters(userId: string) {
-  return authQuery<Array<{ id: string; name: string; realm: string }>>("rpc/assistant_stock_characters", {
+/** The owner's linked characters, and whether each one's bag and bank sync is on. */
+export function assistantCharacters(userId: string) {
+  return authQuery<Array<{ id: string; name: string; realm: string; inventory: boolean }>>("rpc/assistant_characters", {
     method: "POST", body: JSON.stringify({ p_user_id: userId }),
   });
 }

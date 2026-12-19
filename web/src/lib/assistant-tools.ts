@@ -1,0 +1,120 @@
+import type { McpToolDef } from "@everloot/protocol";
+import type { ExtraTool } from "@kb/mcp-server";
+import { z } from "zod";
+import {
+  ASSISTANT_SCOPE, CHARACTER_SCOPE, COMBAT_SCOPE, INVENTORY_SCOPE, hasScope, type AssistantGrant,
+} from "./assistant-oauth";
+import { decodeCombatHistoryCursor } from "./character-combat-history-contract";
+import { combatHistoryOn, loadOwnerCombatHistory } from "./character-combat-history-store";
+import { inventoryItemId, itemStock, stockLocation } from "./character-inventory-contract";
+import { loadOwnerInventory } from "./character-inventory-store";
+import { readCharacterTool } from "./owner-character-tool";
+
+/**
+ * The approved character's tools on the signed-in assistant connector (/mcp/character), one per part the player
+ * approved. Each reads only the grant's own account and character; the public knowledge tools sit beside them.
+ */
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+const UNLINKED = "This character is no longer linked to the Everloot account. Reconnect the assistant in Everloot.";
+const SYNC_OFF = "Bag and bank sync is off for this character. The player can turn it on in Everloot settings.";
+
+const characterArgs = {
+  section: z.enum(["details", "progression", "sources"]).optional()
+    .describe("details (default): gear, talents, professions, stats, PvP and saved gold. progression: quests, attunements, reputations, achievements, mounts, lockouts, boss kills and scores. sources: when each part was last captured."),
+};
+const inventoryArgs = { itemId: inventoryItemId.optional().describe("Count only this item ID in bags and bank. Omit for the full saved contents.") };
+const stockArgs = { itemId: inventoryItemId };
+const combatArgs = { before: z.string().max(200).optional().describe("The next value from a previous page, for older entries.") };
+
+const characterDef: McpToolDef = {
+  title: "My character",
+  description: "Read the approved WoW: Forever character's saved sheet from Everloot: gear, talents, professions, stats, PvP and gold (details), quests, attunements, reputations, achievements, mounts, lockouts and boss kills (progression), or capture dates (sources). Every part carries its source and capture time; a missing part was never captured, not zero. Resolve item, quest or zone names with the knowledge tools such as item_page.",
+  inputSchema: characterArgs,
+  annotations: READ_ONLY,
+};
+const inventoryDef: McpToolDef = {
+  title: "My bags and bank",
+  description: "Read the approved character's saved bag and bank contents as item IDs and counts, each location with its capture time, or count one item. A location never captured is unknown, not empty; an item absent from a captured location has a count of 0. Resolve names with item_page.",
+  inputSchema: inventoryArgs,
+  annotations: READ_ONLY,
+};
+const stockDef: McpToolDef = {
+  title: "My character’s item count",
+  description: "Check dated bag and bank counts for one item ID on the approved WoW: Forever character. An unobserved location is unknown.",
+  inputSchema: stockArgs,
+  outputSchema: {
+    character: z.strictObject({ name: z.string(), realm: z.string() }).nullable(),
+    itemId: inventoryItemId, available: z.boolean(), stock: z.strictObject({ bags: stockLocation, bank: stockLocation }),
+  },
+  annotations: READ_ONLY,
+};
+const combatDef: McpToolDef = {
+  title: "My combat and PvP history",
+  description: "Read the approved character's recent private combat and PvP entries Everloot saved, newest first, a page at a time. Pass next as before for older entries. Group members' names are not included.",
+  inputSchema: combatArgs,
+  annotations: READ_ONLY,
+};
+
+export function assistantTools(grant: AssistantGrant): ExtraTool[] {
+  const { user_id: userId, link_id: linkId, scopes } = grant;
+  // Every answer names its character, so an assistant never reports one character's data as another's.
+  const character = grant.character_links ? { name: grant.character_links.name, realm: grant.character_links.realm } : null;
+  const answer = (result: object) => {
+    const named = "character" in result ? result : { character, ...result };
+    return { text: JSON.stringify(named), structured: named };
+  };
+  const tools: ExtraTool[] = [];
+  if (hasScope(scopes, CHARACTER_SCOPE)) tools.push({
+    name: "my_character", def: characterDef, strict: true,
+    handler: async (args) => {
+      const { section = "details" } = z.strictObject(characterArgs).parse(args ?? {});
+      const result = await readCharacterTool(userId, { linkId, section });
+      if (!result) throw new Error(UNLINKED);
+      if ("sources" in result && result.sources) {
+        // Capture dates of parts this grant cannot read stay out, so the sheet does not reveal them.
+        const { bagsCheckedAt, bankCheckedAt, latestCombatAt, ...sources } = result.sources;
+        return answer({ ...result, sources: {
+          ...sources,
+          ...(hasScope(scopes, INVENTORY_SCOPE) ? { bagsCheckedAt, bankCheckedAt } : {}),
+          ...(hasScope(scopes, COMBAT_SCOPE) && combatHistoryOn() ? { latestCombatAt } : {}),
+        } });
+      }
+      return answer(result);
+    },
+  });
+  if (hasScope(scopes, INVENTORY_SCOPE)) tools.push({
+    name: "my_inventory", def: inventoryDef, strict: true,
+    handler: async (args) => {
+      const { itemId } = z.strictObject(inventoryArgs).parse(args ?? {});
+      const inventory = await loadOwnerInventory(userId, linkId);
+      if (!inventory?.grantedAt) return answer({ available: false, reason: SYNC_OFF });
+      if (itemId !== undefined) return answer({ available: true, itemId, stock: itemStock(inventory.locations, itemId) });
+      const captured = new Set(inventory.locations.map(({ location }) => location));
+      return answer({
+        available: true,
+        locations: inventory.locations,
+        notCaptured: (["bags", "bank"] as const).filter((location) => !captured.has(location)),
+      });
+    },
+  });
+  if (hasScope(scopes, ASSISTANT_SCOPE)) tools.push({
+    name: "my_item_stock", def: stockDef, strict: true,
+    handler: async (args) => {
+      const { itemId } = z.strictObject(stockArgs).parse(args ?? {});
+      const inventory = await loadOwnerInventory(userId, linkId);
+      return answer({ itemId, available: Boolean(inventory?.grantedAt), stock: itemStock(inventory?.grantedAt ? inventory.locations : [], itemId) });
+    },
+  });
+  if (hasScope(scopes, COMBAT_SCOPE) && combatHistoryOn()) tools.push({
+    name: "my_combat_history", def: combatDef, strict: true,
+    handler: async (args) => {
+      const { before } = z.strictObject(combatArgs).parse(args ?? {});
+      const cursor = before === undefined ? undefined : decodeCombatHistoryCursor(before);
+      if (cursor === null) throw new Error("Pass the next value from the previous page as before.");
+      const history = await loadOwnerCombatHistory(userId, linkId, cursor);
+      if (!history) throw new Error(UNLINKED);
+      return answer(history);
+    },
+  });
+  return tools;
+}

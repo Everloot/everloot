@@ -1257,7 +1257,8 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
  * A tool the host adds for one request only, outside the protocol's table: the site's account tools, which read a
  * player's own data with their key. A server made without any lists exactly MCP_TOOL_NAMES.
  */
-export interface ExtraTool { name: string; def: McpToolDef; handler: (args: unknown) => ToolAnswer | Promise<ToolAnswer> }
+/** A host's own tool. strict refuses arguments the schema does not name, instead of dropping them. */
+export interface ExtraTool { name: string; def: McpToolDef; handler: (args: unknown) => ToolAnswer | Promise<ToolAnswer>; strict?: boolean }
 
 export function createKnowledgeServer(db: ReleaseSource, options: ToolOptions = {}, extraTools: readonly ExtraTool[] = []): McpServer {
   const server = new McpServer(
@@ -1265,10 +1266,10 @@ export function createKnowledgeServer(db: ReleaseSource, options: ToolOptions = 
     { instructions: SERVER_INSTRUCTIONS },
   );
   const handlers = createToolHandlers(db, options);
-  const register = (name: string, def: McpToolDef, handler: (args: unknown) => Answer | Promise<Answer>) => server.registerTool(
+  const register = (name: string, def: McpToolDef, handler: (args: unknown) => Answer | Promise<Answer>, strict = false) => server.registerTool(
     name,
     // The four hints come with the definition (the protocol's table, or an account tool's), so the schema files say the same.
-    { title: def.title, description: def.description, inputSchema: def.inputSchema, ...(def.outputSchema ? { outputSchema: def.outputSchema } : {}), annotations: { ...def.annotations, title: def.title } },
+    { title: def.title, description: def.description, inputSchema: strict ? z.strictObject(def.inputSchema) : def.inputSchema, ...(def.outputSchema ? { outputSchema: def.outputSchema } : {}), annotations: { ...def.annotations, title: def.title } },
     async (args: unknown) => {
       const answer = await handler(args);
       const text = typeof answer === "string" ? answer : answer.text;
@@ -1279,7 +1280,7 @@ export function createKnowledgeServer(db: ReleaseSource, options: ToolOptions = 
   );
   for (const name of registeredToolNames(options)) register(name, MCP_TOOLS[name], handlers[name] as (a: unknown) => Answer | Promise<Answer>);
   // After the public tools, so a clash with one of their names throws instead of replacing it.
-  for (const extra of extraTools) register(extra.name, extra.def, extra.handler);
+  for (const extra of extraTools) register(extra.name, extra.def, extra.handler, extra.strict);
   for (const uri of MCP_RESOURCE_URIS) {
     const def = MCP_RESOURCES[uri];
     server.registerResource(def.name, uri, { title: def.title, description: def.description, mimeType: def.mimeType }, () => {

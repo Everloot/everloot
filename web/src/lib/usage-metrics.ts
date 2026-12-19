@@ -14,7 +14,7 @@ export const MCP_TOOLS: readonly string[] = MCP_TOOL_NAMES;
 export const MAX_BUMPS_PER_REQUEST = 5;
 
 /** Tool names from a JSON-RPC body. Unknown names collapse to "other" so a caller cannot invent metric names. */
-export function mcpToolMetrics(body: string, mount: "mcp" | "mcp_public"): string[] {
+export function mcpToolMetrics(body: string, mount: "mcp" | "mcp_public" | "mcp_character"): string[] {
   let parsed: unknown;
   try { parsed = JSON.parse(body); } catch { return []; }
   const messages = Array.isArray(parsed) ? parsed.slice(0, MAX_BUMPS_PER_REQUEST) : [parsed];
