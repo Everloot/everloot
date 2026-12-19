@@ -129,11 +129,13 @@ export function gameReportProblem(report: GameReport): string | null {
 }
 
 /**
- * A one-way hash of the install id, keyed by the service secret, used only to count the daily cap and to store a
- * re-sent report once. The install id itself is never written to the reports table.
+ * A one-way hash of the install id, used only to count the daily cap and to store a re-sent report once. The install
+ * id itself is never written to the reports table. It is not keyed by the service credential, so rotating that
+ * credential keeps every install's cap and duplicate check; the install id is a random value the addon made, so the
+ * hash names no person and cannot be reversed without the id.
  */
-export async function installHash(installId: string, secret: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${secret}:report:${installId}`));
+export async function installHash(installId: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(`everloot:game-report:${installId}`));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
 }
 
@@ -150,7 +152,7 @@ export async function storeGameReport(report: GameReport, installId: string, env
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(8000),
       headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({
-        p_install_hash: await installHash(installId, key), p_client_report_id: report.reportId, p_area: report.area,
+        p_install_hash: await installHash(installId), p_client_report_id: report.reportId, p_area: report.area,
         p_tool: report.tool, p_what: report.what.trim(), p_steps: (report.steps ?? "").trim(),
         p_status_block: (report.block ?? "").replace(/\r\n?/g, "\n").trim(),
       }),

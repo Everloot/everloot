@@ -334,6 +334,9 @@ async function handleIntake(req: Request, telemetry: Omit<IntakeTelemetry, "reas
     receipt.rejected.push({ index: entry.index, reason: result === "capped"
       ? "An install may send at most 5 reports a day; this one stays for tomorrow." : "This report could not be stored. It is kept and sent again later." });
   }
+  // An upload whose every kept row was a report the store refused is refused as a whole, with each row's reason:
+  // nothing was stored, so it must not answer ok with a fresh upload id.
+  if (!receipt.accepted.length) return NextResponse.json({ ok: false, ...receipt }, { status: 422 });
   // Nothing else to keep: report, player and pull rows live in their tables, and tallied rows are counted.
   if (!authorized.length) return NextResponse.json({ ok: true, uploadId, persisted: true, ...(tallied.length ? { settled: tallied.length } : {}), ...receipt });
   // The market and the completion lists count installs behind one address once; only a keyed hash of the

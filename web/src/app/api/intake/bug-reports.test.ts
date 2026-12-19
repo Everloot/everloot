@@ -96,6 +96,33 @@ test("past the daily cap a report is rejected and stays with the uploader", asyn
   expect(body.rejected).toEqual([{ index: 1, reason: "An install may send at most 5 reports a day; this one stays for tomorrow." }]);
 });
 
+test("an upload whose every report hit the daily cap is refused, with each row's reason", async () => {
+  answers = ["capped", "capped"];
+  const { status, body } = await post([report(1), report(2)]);
+  expect(status).toBe(422);
+  expect(body).toMatchObject({ ok: false, accepted: [] });
+  expect(body).not.toHaveProperty("uploadId");
+  expect(body.rejected.map((r: { index: number }) => r.index)).toEqual([0, 1]);
+  expect(body.rejected[0].reason).toContain("at most 5 reports a day");
+});
+
+test("an upload whose every report the store failed is refused, not answered ok", async () => {
+  answers = [new Response("{}", { status: 404 })];
+  const { status, body } = await post([report(1)]);
+  expect(status).toBe(422);
+  expect(body).toMatchObject({ ok: false, accepted: [], rejected: [{ index: 0, reason: "This report could not be stored. It is kept and sent again later." }] });
+  expect(body).not.toHaveProperty("persisted");
+  expect(store.putUpload).not.toHaveBeenCalled();
+});
+
+test("the install hash does not change with the service credential", async () => {
+  await post([report(1)]);
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "rotated-service-key");
+  await post([report(2)]);
+  const [first, second] = sent();
+  expect(first.body.p_install_hash).toBe(second.body.p_install_hash);
+});
+
 test("a store failure rejects only the report; the rest of the upload is kept", async () => {
   answers = [new Response("{}", { status: 404 })];
   const { status, body } = await post([loot, report(1)]);
