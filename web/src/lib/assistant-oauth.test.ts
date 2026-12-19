@@ -181,7 +181,7 @@ describe.skipIf(!testRest)("assistant clients through PostgREST", () => {
     expect(await (await call("initialize", {
       protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "everloot-local-test", version: "1.0" },
     }, first.access_token)).json()).toMatchObject({ result: { serverInfo: { name: expect.any(String) } } });
-    expect(await privateTools(first.access_token)).toEqual(["my_inventory", "my_item_stock"]);
+    expect(await privateTools(first.access_token)).toEqual(["my_inventory", "my_sell_advice", "my_item_stock"]);
     expect((await toolResult(first.access_token, "my_inventory")).content[0].text).toContain('"notCaptured":["bank"]');
     const counted = await (await call("tools/call", { name: "my_item_stock", arguments: { itemId: 2589 } }, first.access_token)).json();
     expect(counted.result.structuredContent).toMatchObject({ itemId: 2589, available: true, stock: { bags: { count: 5 }, bank: null } });
@@ -247,7 +247,10 @@ describe.skipIf(!testRest)("assistant clients through PostgREST", () => {
     expect((await first.approve({ combat: "1" })).status).toBe(400);
     const both = await exchange(await first.approve({ character: "1", inventory: "1" }));
     expect(both.scope).toBe("read:character read:inventory");
-    expect(await privateTools(both.access_token)).toEqual(["my_character", "my_inventory", "my_item_stock"]);
+    expect(await privateTools(both.access_token)).toEqual(["my_character", "my_inventory", "my_sell_advice", "my_item_stock"]);
+    const advice = JSON.parse((await toolResult(both.access_token, "my_sell_advice")).content[0].text);
+    expect(advice).toMatchObject({ character: { name: "Sanna", realm: "Forever" }, available: true });
+    expect(advice.market?.houses ?? null).toEqual(advice.connected ? ["Alliance", "Neutral"] : null);
     const sheet = await toolResult(both.access_token, "my_character");
     expect(JSON.parse(sheet.content[0].text)).toMatchObject({ character: { id: otherLink, name: "Sanna" } });
     expect(JSON.parse((await toolResult(both.access_token, "my_inventory")).content[0].text)).toMatchObject({ available: true });

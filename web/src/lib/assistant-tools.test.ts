@@ -7,7 +7,9 @@ const reads = vi.hoisted(() => ({
   character: vi.fn(),
   inventory: vi.fn(),
   combat: vi.fn(),
+  market: vi.fn(),
 }));
+vi.mock("./upload-store", () => ({ uploadStore: { loadMarket: reads.market } }));
 vi.mock("./owner-character-tool", () => ({ readCharacterTool: reads.character }));
 vi.mock("./character-inventory-store", async (original) => ({
   ...await original<typeof import("./character-inventory-store")>(), loadOwnerInventory: reads.inventory,
@@ -20,7 +22,7 @@ const user = "00000000-0000-4000-8000-00000000aa11";
 const link = "30000000-0000-4000-8000-00000000aa11";
 const ilyra = { name: "Ilyra", realm: "Forever" };
 const grant = (scopes: string[]) => ({
-  id: "40000000-0000-4000-8000-00000000aa11", user_id: user, link_id: link, scopes, character_links: ilyra,
+  id: "40000000-0000-4000-8000-00000000aa11", user_id: user, link_id: link, scopes, character_links: { ...ilyra, faction: "Alliance" },
 });
 const names = (scopes: string[]) => assistantTools(grant(scopes)).map(({ name }) => name);
 const run = async (scopes: string[], name: string, args: unknown = {}) => {
@@ -37,6 +39,7 @@ beforeEach(() => {
   reads.character.mockReset();
   reads.inventory.mockReset();
   reads.combat.mockReset();
+  reads.market.mockReset();
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -86,7 +89,7 @@ test("private tools refuse arguments they do not name", () => {
 test("only the approved parts become tools, and an old item-count grant keeps its one tool", () => {
   expect(names(["read:stock"])).toEqual(["my_item_stock"]);
   expect(names(["read:character"])).toEqual(["my_character"]);
-  expect(names(["read:character", "read:inventory"])).toEqual(["my_character", "my_inventory", "my_item_stock"]);
+  expect(names(["read:character", "read:inventory"])).toEqual(["my_character", "my_inventory", "my_sell_advice", "my_item_stock"]);
   expect(names(["read:combat"])).toEqual([]);
   vi.stubEnv("EVERLOOT_COMBAT_HISTORY", "1");
   expect(names(["read:combat"])).toEqual(["my_combat_history"]);
@@ -120,6 +123,22 @@ test("bags and bank show saved contents, name the uncaptured location, and say w
   expect(await run(["read:stock"], "my_item_stock", { itemId: 2589 })).toEqual({
     character: ilyra, itemId: 2589, available: false, stock: { bags: null, bank: null },
   });
+});
+
+test("sell advice values the saved stock on the character's own realm and faction, or says why it cannot", async () => {
+  reads.inventory.mockResolvedValue({ grantedAt: "2026-12-18T09:00:00.000Z", locations: [bags] });
+  reads.market.mockResolvedValue({ state: null, dataAsOf: null });
+  expect(await run(["read:inventory"], "my_sell_advice")).toMatchObject({ character: ilyra, available: true, connected: false });
+  const { emptyMarket } = await import("@kb/market");
+  reads.market.mockResolvedValue({ state: emptyMarket(), dataAsOf: "2026-12-18T11:00:00.000Z" });
+  const advice = await run(["read:inventory"], "my_sell_advice", { place: "bags", limit: 5 });
+  expect(advice).toMatchObject({
+    available: true, connected: true, capturedAt: { bags: bags.capturedAt },
+    market: { realm: "Forever", realmStatus: "unknown", houses: ["Alliance", "Neutral"], faction: "Alliance" },
+  });
+  await expect(run(["read:inventory"], "my_sell_advice", { limit: 51 })).rejects.toThrow();
+  reads.inventory.mockResolvedValue({ grantedAt: null, locations: [] });
+  expect(await run(["read:inventory"], "my_sell_advice")).toMatchObject({ available: false });
 });
 
 test("combat history pages with the cursor it returned and refuses a made-up one", async () => {

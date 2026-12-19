@@ -9,6 +9,8 @@ import { combatHistoryOn, loadOwnerCombatHistory } from "./character-combat-hist
 import { inventoryItemId, itemStock, stockLocation } from "./character-inventory-contract";
 import { loadOwnerInventory } from "./character-inventory-store";
 import { readCharacterTool } from "./owner-character-tool";
+import { SELL_ADVICE_LIMIT, sellAdvice } from "./assistant-sell-advice";
+import { uploadStore } from "./upload-store";
 
 /**
  * The approved character's tools on the signed-in assistant connector (/mcp/character), one per part the player
@@ -24,6 +26,11 @@ const characterArgs = {
 };
 const inventoryArgs = { itemId: inventoryItemId.optional().describe("Count only this item ID in bags and bank. Omit for the full saved contents.") };
 const stockArgs = { itemId: inventoryItemId };
+const sellArgs = {
+  place: z.enum(["bags", "bank", "both"]).optional().describe("Which saved location to value. Defaults to both."),
+  limit: z.number().int().min(1).max(SELL_ADVICE_LIMIT).optional().describe(`How many items to list, highest value first. Defaults to 20, at most ${SELL_ADVICE_LIMIT}.`),
+  realm: z.string().trim().min(2).max(60).optional().describe("A different Forever realm to value on. Omit for the character's own realm."),
+};
 const combatArgs = { before: z.string().max(200).optional().describe("The next value from a previous page, for older entries.") };
 
 const characterDef: McpToolDef = {
@@ -46,6 +53,12 @@ const stockDef: McpToolDef = {
     character: z.strictObject({ name: z.string(), realm: z.string() }).nullable(),
     itemId: inventoryItemId, available: z.boolean(), stock: z.strictObject({ bags: stockLocation, bank: stockLocation }),
   },
+  annotations: READ_ONLY,
+};
+const sellDef: McpToolDef = {
+  title: "What should I sell",
+  description: "Rank the approved character's saved bags and bank by what they are worth on its realm's auction houses: for each item, the count, the best house this character can sell in (its faction's or the neutral one) with the per-unit market value in copper, and each house's public scan day, reporters and units listed. Values are medians of public scan days before the auction house cut, not a promise of a sale, and units listed are not sales. Items with no public value are counted under unpriced, never valued as zero. Resolve names with item_page and history with auction_history.",
+  inputSchema: sellArgs,
   annotations: READ_ONLY,
 };
 const combatDef: McpToolDef = {
@@ -95,6 +108,20 @@ export function assistantTools(grant: AssistantGrant): ExtraTool[] {
         locations: inventory.locations,
         notCaptured: (["bags", "bank"] as const).filter((location) => !captured.has(location)),
       });
+    },
+  });
+  if (hasScope(scopes, INVENTORY_SCOPE)) tools.push({
+    name: "my_sell_advice", def: sellDef, strict: true,
+    handler: async (args) => {
+      const { place = "both", limit = 20, realm } = z.strictObject(sellArgs).parse(args ?? {});
+      const inventory = await loadOwnerInventory(userId, linkId);
+      if (!inventory?.grantedAt) return answer({ available: false, reason: SYNC_OFF });
+      const loaded = await uploadStore.loadMarket().catch(() => null);
+      return answer({ available: true, ...sellAdvice({
+        locations: inventory.locations, market: loaded?.state ? { state: loaded.state, dataAsOf: loaded.dataAsOf ?? null } : null,
+        realm: realm ?? grant.character_links?.realm ?? "", faction: grant.character_links?.faction ?? null,
+        place, limit, now: new Date(),
+      }) });
     },
   });
   if (hasScope(scopes, ASSISTANT_SCOPE)) tools.push({
