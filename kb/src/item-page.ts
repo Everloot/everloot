@@ -18,6 +18,8 @@ export type DropRateRow = {
   drops: number;
   rate: number;
   reporters: number;
+  /** Installs that saw this item from this source; absent in facts built before it was counted. */
+  itemReporters?: number;
   public: boolean;
 };
 
