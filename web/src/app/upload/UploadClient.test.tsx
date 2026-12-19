@@ -278,6 +278,22 @@ test("a later receipt that says the site no longer takes reports holds them agai
   expect(sendButton("Send problem reports").disabled).toBe(true);
 });
 
+test("a receipt without the flag, as from a site rolled back to before reports, undoes an earlier yes", async () => {
+  localStorage.clear();
+  await loadRows([lootRow]);
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "a", bugReports: true, accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  await click("Send upload");
+  await loadRows([lootRow, reportRow]);
+  // The shape the intake answered with before in-game reports: no bugReports at all.
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "b", accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  await click("Send upload");
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(kindsSent(1)).toEqual(["loot"]);
+  expect(container.textContent).toContain("They stay in your file, are not marked sent, and go with a later upload.");
+  await loadRows([reportRow]);
+  expect(sendButton("Send problem reports").disabled).toBe(true);
+});
+
 test("a report-only send the site refuses stays pending and can be retried", async () => {
   localStorage.clear();
   await loadRows([lootRow]);

@@ -34,11 +34,15 @@ const reportKey = (row: ReportRow) => JSON.stringify([String(row.installId), Str
 function siteTakesReports(): boolean {
   try { return localStorage.getItem(SITE_TAKES_REPORTS) === "1"; } catch { return false; }
 }
-/** Keeps the newest answer: a receipt that says no (the site turned reports off) undoes an earlier yes. */
+/**
+ * Keeps the newest receipt's answer. Only an explicit `bugReports: true` is a yes: a receipt without the flag (a site
+ * from before in-game reports, or one rolled back to it) is a no and undoes an earlier yes.
+ */
 function rememberSiteTakesReports(receipts: readonly object[]) {
-  const answers = receipts.map((receipt) => (receipt as { bugReports?: unknown }).bugReports).filter((answer): answer is boolean => typeof answer === "boolean");
-  if (!answers.length) return;
-  try { localStorage.setItem(SITE_TAKES_REPORTS, answers.at(-1) ? "1" : "0"); } catch { /* storage off: this file's receipts still count */ }
+  const latest = receipts.at(-1);
+  if (!latest) return;
+  try { localStorage.setItem(SITE_TAKES_REPORTS, (latest as { bugReports?: unknown }).bugReports === true ? "1" : "0"); }
+  catch { /* storage off: nothing is remembered, so reports wait */ }
 }
 function sentReports(): Set<string> {
   try {
@@ -279,8 +283,8 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
               <span className="mx-auto inline-flex size-12 items-center justify-center rounded-control border border-line bg-panel text-accent">
                 <DocsIcon name="upload" className="size-6" />
               </span>
-              <p className="mt-3 text-lg font-semibold text-fg [overflow-wrap:anywhere]" aria-live="polite">{loading ? `Reading ${fileName}Ã¢â‚¬Â¦` : "Drop your addon file here"}</p>
-              <p id="upload-formats" className="mt-1 text-meta text-fg-2">Everloot.lua, Polestar_Recorder.lua, or JSON Ã‚Â· Up to 20 MB</p>
+              <p className="mt-3 text-lg font-semibold text-fg [overflow-wrap:anywhere]" aria-live="polite">{loading ? `Reading ${fileName}…` : "Drop your addon file here"}</p>
+              <p id="upload-formats" className="mt-1 text-meta text-fg-2">Everloot.lua, Polestar_Recorder.lua, or JSON · Up to 20 MB</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {chooseFile}
                 <button type="button" className={outlineButton} disabled={busy} onClick={sample}>Load sample</button>
@@ -363,14 +367,14 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
         <div className="border-t border-line pt-3">
           <button type="button" disabled={busy || isSample || (reportsOnly ? !reportsWelcome || !pendingReports.length : !prepared.value.batches.length || complete)}
             onClick={() => void send()} className={button}>
-            {isSample ? "Samples are not sent" : sending ? "SendingÃ¢â‚¬Â¦" : reportsOnly ? "Send problem reports"
+            {isSample ? "Samples are not sent" : sending ? "Sending…" : reportsOnly ? "Send problem reports"
               : complete ? rejected ? "Upload processed" : "Upload complete" : session?.next ? "Resume upload" : "Send upload"}
           </button>
         </div>
       </Card>}
       {session && <div role="status"><Card as="section" aria-labelledby="upload-receipt" className="text-sm text-fg-2">
         <SectionHeading id="upload-receipt">Upload receipt</SectionHeading>
-        <p className="font-semibold text-fg">{complete ? rejected ? "Upload processed with rejections. Keep your file." : "Upload processed." : error ? "Upload paused. Keep your file." : "UploadingÃ¢â‚¬Â¦"}</p>
+        <p className="font-semibold text-fg">{complete ? rejected ? "Upload processed with rejections. Keep your file." : "Upload processed." : error ? "Upload paused. Keep your file." : "Uploading…"}</p>
         <p className="mt-2">{session.next} of {session.batches.length} batches processed; {accepted} records saved{rejected ? `, ${rejected} records rejected` : ""}.</p>
         <progress aria-label="Processed upload batches" value={session.next} max={session.batches.length} className="mt-3 w-full accent-accent" />
         {error && <p className="mt-2">Retry resumes at the first unresolved batch. Previously processed batches are retained.</p>}
@@ -398,7 +402,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
           {complete && contributionChoice?.completionKeys.length > 0 && contributionOptions.links.length > 0 && <fieldset disabled={contributionBusy || busy} className="space-y-3">
             <label className="block">Your public linked character
               <select className={input + " mt-1"} value={contributionLink} onChange={e => { setContributionLink(e.target.value); setContributionConsent(false); }}>
-                {contributionOptions.links.map(link => <option key={link.id} value={link.id}>{link.name} Ã‚Â· {realmLabel(link.realm)}</option>)}
+                {contributionOptions.links.map(link => <option key={link.id} value={link.id}>{link.name} · {realmLabel(link.realm)}</option>)}
               </select>
             </label>
             <label className="flex items-start gap-3"><input aria-label="Share contribution character" type="checkbox" checked={contributionConsent} onChange={e => setContributionConsent(e.target.checked)} />
