@@ -20,21 +20,21 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@rhyster/wow-casc-dbc": "2.16.21",
     "better-sqlite3": "^13.2.0",
-    "js-yaml": "^4.1.0",
-    "sax": "^1.6.1",
+    "js-yaml": "^4.3.3",
+    "sax": "^1.6.2",
     "wtf_wikipedia": "^10.4.2",
     "yaml": "^2.9.1",
     "zod": "^4.6.7",
     "zstd-napi": "^0.0.13"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite": "0.6.3",
     "@types/better-sqlite3": "^9.6.0",
     "@types/js-yaml": "^4.0.9",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@types/sax": "^1.2.7",
     "luaparse": "^0.3.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
