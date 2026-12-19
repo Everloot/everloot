@@ -35,7 +35,7 @@ A window tells us whether an item was in the loot, not how many you got. So read
 
 ## Everloot data: what each vein gave
 
-**[Copper Vein](/database/objects/1731)** (needs Mining 1): 153 loots, 7 installs
+[Copper Vein](/database/objects/1731) (needs Mining 1): 153 loots, 7 installs
 
 - [Copper Ore](/database/items/2770): every loot
 - [Rough Stone](/database/items/2835): 74 of 153, 48% (41–56%)
@@ -43,21 +43,21 @@ A window tells us whether an item was in the loot, not how many you got. So read
 - [Malachite](/database/items/774): 2, 1.3%
 - [Tigerseye](/database/items/818) and [Shadowgem](/database/items/1210): 1 each
 
-**[Tin Vein](/database/objects/1732)** (needs Mining 65): 129 loots, 5 installs
+[Tin Vein](/database/objects/1732) (needs Mining 65): 129 loots, 5 installs
 
 - [Tin Ore](/database/items/2771): 128 of 129
 - [Coarse Stone](/database/items/2836): 58, 45% (37–54%)
 - [Pyrite](/database/items/249391): 2, 1.6% (0.4–5.5%)
 - [Shadowgem](/database/items/1210) and [Lesser Moonstone](/database/items/1705): 1 each
 
-**[Iron Deposit](/database/objects/1735)** (needs Mining 125): 207 loots, 7 installs
+[Iron Deposit](/database/objects/1735) (needs Mining 125): 207 loots, 7 installs
 
 - [Iron Ore](/database/items/2772): every loot
 - [Heavy Stone](/database/items/2838): 77, 37% (31–44%)
 - [Pyrite](/database/items/249391) and [Jade](/database/items/1529): 4 each, 1.9% (0.8–4.9%)
 - [Lesser Moonstone](/database/items/1705) and [Citrine](/database/items/3864): 1 each
 
-**[Mithril Deposit](/database/objects/2040)** (needs Mining 175): 174 loots, 5 installs
+[Mithril Deposit](/database/objects/2040) (needs Mining 175): 174 loots, 5 installs
 
 - [Mithril Ore](/database/items/3858): 173 of 174
 - [Solid Stone](/database/items/7912): 60, 34% (28–42%)
