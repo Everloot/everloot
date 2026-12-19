@@ -18,24 +18,13 @@ const EXCLUDED: Record<string, string> = {
   settled_fact_voters: "privacy: who voted on which fact",
   blizzard_auction_houses: "Blizzard terms: auction data may not be kept past 30 days, and backups outlive that",
   blizzard_auction_prices: "Blizzard terms: auction data may not be kept past 30 days, and backups outlive that",
+  assistant_oauth_clients: "sign-in secrets/tokens, owner decision 2026-12-18",
+  assistant_oauth_grants: "sign-in secrets/tokens, owner decision 2026-12-18",
 };
 
-// Not covered by any migration today. Each one needs the owner to choose: grant + policy, or a permanent exclusion.
-const PENDING_OWNER_DECISION: Record<string, string> = {
-  armory_lookup_misses: "pending owner decision",
-  assistant_oauth_clients: "pending owner decision",
-  assistant_oauth_grants: "pending owner decision",
-  character_combat_history: "pending owner decision",
-  character_combat_history_settings: "pending owner decision",
-  data_revisions: "pending owner decision",
-  guild_editors: "pending owner decision",
-  guild_profiles: "pending owner decision",
-  ops_daily_totals: "pending owner decision",
-  ops_install_days: "pending owner decision",
-  ops_state: "pending owner decision",
-  ops_upload_attributions: "pending owner decision",
-  player_reports: "pending owner decision",
-};
+// Not covered by any migration and not yet decided. Each one needs the owner to choose: grant + policy, or a permanent
+// exclusion. Empty since the owner decision of 2026-12-18 (20261218130000_remaining_tables_backup_grant.sql).
+const PENDING_OWNER_DECISION: Record<string, string> = {};
 
 const MIGRATIONS = new URL("../../supabase/migrations/", import.meta.url);
 
@@ -170,8 +159,27 @@ test("a table without row level security still needs the read-all policy, not SE
   expect(problems(await coverage([], withPolicy))).toEqual([]);
 }, 120_000);
 
-test("a pending table fails on any new SELECT grant, naming the table", async () => {
-  expect(problems(await coverage([], "grant select on public.guild_profiles to backup_exporter;"))).toEqual([
-    expect.stringMatching(/^guild_profiles: pending owner decision, but backup_exporter can now read it\./),
+test("an excluded sign-in table fails on any new SELECT grant, naming the table", async () => {
+  expect(problems(await coverage([], "grant select on public.assistant_oauth_grants to backup_exporter;"))).toEqual([
+    expect.stringMatching(/^assistant_oauth_grants: excluded \(sign-in secrets\/tokens, owner decision 2026-12-18\) but/),
   ]);
+}, 120_000);
+
+const REMAINING = "20261218130000_remaining_tables_backup_grant.sql";
+
+test("the remaining-tables backup grant applies twice and stays covered", async () => {
+  const again = readFileSync(new URL(REMAINING, MIGRATIONS), "utf8");
+  expect(problems(await coverage([], again))).toEqual([]);
+}, 120_000);
+
+test("the guard names all eleven decided tables when their backup grant is missing", async () => {
+  const missing = (table: string) =>
+    expect.stringMatching(new RegExp(`^${table}: not in the nightly backup\\. Add a migration that grants SELECT`));
+  expect(problems(await coverage([REMAINING]))).toEqual(
+    [
+      "armory_lookup_misses", "character_combat_history", "character_combat_history_settings", "data_revisions",
+      "guild_editors", "guild_profiles", "ops_daily_totals", "ops_install_days", "ops_state",
+      "ops_upload_attributions", "player_reports",
+    ].map(missing),
+  );
 }, 120_000);
