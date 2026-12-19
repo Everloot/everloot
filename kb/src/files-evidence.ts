@@ -20,7 +20,7 @@ export type FilesFactKind = "instance" | "boss" | "zone" | "flight" | "mount" | 
 
 /** Requested gameplay predicates. A subject mention or an arbitrary number is not an answer. */
 const PREDICATES: readonly [string, RegExp, RegExp][] = [
-  ["flight destination", /^[¿\s]*(?:how (?:do|can) i fly to|c[oó]mo (?:vuelo|volar) a)\b/i, /: destination flight master in\b/i],
+  ["flight destination", /^[¿\s]*(?:how (?:do|can) i fly to|c[oó]mo (?:vuelo|volar) a)\b/i, /: (?:destination flight master in|punto de vuelo en)\b/i],
   ["history", /\b(?:(?:price|auction|market)\s+(?:history|historical|trend)|(?:history|historical|trend|historial)\s+(?:of\s+)?(?:price|prices|auction|market|precio|precios))\b/i, /\b(?:history|trend)\b[^.]*\d{4}-\d{2}-\d{2}/i],
   ["class", /\b(?:which class|clase)\b/i, /\b\p{L}+(?: \p{L}+)? talent\b/iu],
   ["riding skill", /\b(?:riding|ride|equitaci[oó]n)\b/i, /\briding skill\s+\d/i],
@@ -325,8 +325,10 @@ export function flightPathEvidence(question: string, index: FilesIndex | null): 
   if (!index?.flightMap) return;
   const answer = flightPathClaim(question, index.flightMap);
   if (answer) return {
-    ...answer,
-    claim: index.build ? `${answer.claim} From WoW: Forever build ${index.build}.` : answer.claim,
+    url: answer.url,
+    claim: !index.build ? answer.claim : answer.language === "es"
+      ? `${answer.claim} Versión de WoW: Forever ${index.build}.`
+      : `${answer.claim} From WoW: Forever build ${index.build}.`,
     kind: "files",
     source: filesSource(index),
     licence: GAME_DATA_CREDIT,

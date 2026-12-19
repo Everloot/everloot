@@ -63,6 +63,31 @@ test("public current-world evidence is read before the provider and gets the tur
   expect(reply.pages).toEqual(["https://everloot.app/map?zone=1435"]);
 });
 
+test.each(["empty response", "provider unavailable"])("Spanish flight evidence stays in Spanish on %s and in search", async (failure) => {
+  const question = "¿Cómo vuelo a Lakeshire?";
+  const text = [
+    "- [game files, found in game files and unconfirmed] Lakeshire: punto de vuelo en Redridge Mountains para la Alianza.",
+    "  Source: https://everloot.app/database/download",
+    "  More: https://everloot.app/map?zone=1433&x=25.3&y=59",
+  ].join("\n");
+  const site = vi.fn<typeof fetch>(async () => Response.json({ text, answer: { evidence: [{ kind: "files" }] } }));
+  const send = vi.fn<typeof fetch>(async () => failure === "empty response"
+    ? sse([{ choices: [{ delta: {}, finish_reason: "stop" }] }]) : new Response(null, { status: 429 }));
+  const free = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  const search = await searchOnly(question, site);
+  expect(free.text).toMatch(/^El modelo no llegó a responder\./);
+  for (const reply of [free, search]) {
+    expect(reply.text).toContain("**Archivos del juego, sin confirmar:** Lakeshire: punto de vuelo en Redridge Mountains para la Alianza.");
+    expect(reply).toMatchObject({
+      model: null,
+      sources: ["https://everloot.app/database/download"],
+      pages: ["https://everloot.app/map?zone=1433&x=25.3&y=59"],
+    });
+  }
+  expect(site).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
 test("evidence lookup uses only the typed question when the model receives an attached note and conversation history", async () => {
   const calls: string[] = [];
   const question = "Where is the closest Horde flight point to Blasted Lands?";

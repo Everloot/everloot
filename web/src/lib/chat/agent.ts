@@ -5,6 +5,7 @@ import { answerMarketQuestion, marketChatEvidence } from "./market-question";
 import type { ChatProviderPreset } from "./providers";
 import type { AnswerSources } from "@kb/answer-sources";
 import { foreverAnswer } from "@kb/forever-answer";
+import { readsAsSpanish } from "@kb/spanish";
 
 export { NO_RECORDED_ANSWER, pagesIn, sourcesIn } from "./evidence";
 
@@ -169,15 +170,16 @@ export const RANKING_NOTE =
  * A piece's bracketed source tag (kb/src/answer-sources.ts KIND_LABEL, written for a model) as a bold label a visitor
  * reads: "[game files, found in game files and unconfirmed]" is "Game files, unconfirmed:".
  */
-function readableTag(line: string): string {
+function readableTag(line: string, spanish: boolean): string {
   const m = /^- \[([^\]]+)\] /.exec(line);
   if (!m) return line;
   const tag = m[1]!;
   const observed = /^observed in play(, \d+ installs?)?$/.exec(tag);
-  const label = observed ? `Seen in play${observed[1] ?? ""}`
+  const count = observed?.[1] ?? "";
+  const label = observed ? spanish ? `Observado en juego${count.replace(/\binstalls\b/, "instalaciones").replace(/\binstall\b/, "instalación")}` : `Seen in play${count}`
     : tag === "curated" ? "Everloot"
-    : tag.startsWith("game files") ? "Game files, unconfirmed"
-    : tag.startsWith("lore ") ? "Warcraft Wiki 2023, may differ in WoW: Forever"
+    : tag.startsWith("game files") ? (spanish ? "Archivos del juego, sin confirmar" : "Game files, unconfirmed")
+    : tag.startsWith("lore ") ? (spanish ? "Warcraft Wiki 2023, puede diferir de WoW: Forever" : "Warcraft Wiki 2023, may differ in WoW: Forever")
     : tag;
   return `- **${label}:** ${line.slice(m[0].length)}`;
 }
@@ -187,8 +189,8 @@ function readableTag(line: string): string {
  * Source and More lines. The notes after them are for AI clients (the observed layer's state, links to read, the data's age),
  * and so is a first line naming tools: when nothing answers the question, the visitor reads NO_RECORDED_ANSWER instead.
  */
-export function evidenceLines(text: string): string {
-  return selectEvidence(text, readableTag);
+export function evidenceLines(text: string, spanish = false): string {
+  return selectEvidence(text, (line) => readableTag(line, spanish));
 }
 
 export function directForeverReply(question: string): ChatReply | null {
@@ -232,7 +234,7 @@ function searchReply(question: string, result: ToolResult): ChatReply {
   const sources = sourcesIn(hits);
   const steps = [{ tool: "answer_sources", input: question, chars: hits.length }];
   if (!sources.length) return { text: NO_SOURCED_ANSWER, model: null, sources: [], pages: [], steps };
-  const shown = evidenceLines(hits);
+  const shown = evidenceLines(hits, readsAsSpanish(question));
   const text = asksForRanking(question) ? `${RANKING_NOTE}\n\n${shown}` : shown;
   return { text, model: null, sources, pages: pagesIn(hits), steps };
 }
@@ -328,7 +330,7 @@ function collectTool(name: string, input: Record<string, unknown>, out: string, 
   for (const p of pagesIn(out)) if (!found.pages.includes(p)) found.pages.push(p);
   found.steps.push({ tool: name, input: JSON.stringify(input).slice(0, 200), chars: out.length });
   // The fallback is read by the visitor: answer_sources' notes to the model stay out of it, as in Everloot search.
-  const evidence = name === "answer_sources" ? evidenceLines(out) : out.trim();
+  const evidence = name === "answer_sources" ? evidenceLines(out, typeof input.question === "string" && readsAsSpanish(input.question)) : out.trim();
   if (evidence && !out.startsWith("Tool error:")) found.outputs.push(evidence.slice(0, FALLBACK_CHARS));
 }
 
@@ -356,8 +358,10 @@ async function sendTwice(send: typeof fetch, url: string, init: RequestInit): Pr
 export const MODEL_STOPPED = "The model stopped before writing an answer";
 
 /** What the tools found, in place of the answer the model did not write. */
-function foundSoFar(found: Found, reason: string): ChatReply {
-  const text = `${MODEL_STOPPED} (${reason}). What Everloot found:\n\n${found.outputs.join("\n\n").trim()}`;
+function foundSoFar(found: Found, reason: string, spanish: boolean): ChatReply {
+  const intro = spanish ? "El modelo no llegó a responder. Esto es lo que encontró Everloot:"
+    : `${MODEL_STOPPED} (${reason}). What Everloot found:`;
+  const text = `${intro}\n\n${found.outputs.join("\n\n").trim()}`;
   return { text, model: null, steps: found.steps, sources: found.sources, pages: found.pages };
 }
 
@@ -426,6 +430,7 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
 
 async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Promise<ChatReply> {
   o.signal?.throwIfAborted();
+  const spanish = readsAsSpanish(o.evidenceQuestion ?? o.question);
   const missingRate = checked ? missingDropRate(checked.question, checked.result) : null;
   if (missingRate && o.history.length === 0 && o.question.trim() === o.evidenceQuestion?.trim() && RECORDED_DATA.test(o.question)) {
     return missingRate;
@@ -437,14 +442,14 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
     o.signal?.throwIfAborted();
     if (result.text === NO_SOURCED_ANSWER) {
       if (missingRate) return missingRate;
-      if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
+      if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned", spanish);
     }
     return result;
   } catch (err) {
     if (o.signal?.aborted) throw err;
     if (missingRate) return missingRate;
     if (found.outputs.length === 0) throw err;
-    return foundSoFar(found, err instanceof Error ? err.message : String(err));
+    return foundSoFar(found, err instanceof Error ? err.message : String(err), spanish);
   }
 }
 
@@ -489,7 +494,8 @@ export async function answerFree(o: Omit<AnswerOptions, "provider" | "model" | "
   }
   if (!checked) o.onProgress?.({ text: "", tool: "answer_sources" });
   const found = directForeverReply(search) ?? (checked ? searchReply(checked.question, checked.result) : await searchOnly(search, o.site ?? fetch, o.signal));
-  return { ...found, text: `${FREE_FALLBACK}\n\n${found.text}` };
+  const intro = readsAsSpanish(search) ? "Everloot mostró los resultados de búsqueda porque el modelo gratuito no pudo responder." : FREE_FALLBACK;
+  return { ...found, text: `${intro}\n\n${found.text}` };
 }
 
 type AnthropicBlock ={ type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown };
