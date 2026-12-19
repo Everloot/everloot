@@ -10,6 +10,12 @@
 -- No BYPASSRLS, no LOGIN, no default privileges, no row is read or changed. Does nothing where the role does not
 -- exist. Safe to apply twice.
 --
+-- A table that does not exist yet is skipped with a NOTICE, not an error. Production on 2026-12-19 lacked the six
+-- tables from 20261112184615_operations_attribution.sql, 20261112185248_operations_activity.sql and
+-- 20261208120000_owner_combat_history.sql, which are dated earlier but were not applied there. Those migrations do not
+-- grant backup_exporter themselves, so apply this file again after they land (it is safe twice); until then the
+-- nightly backup reports a closed table as failed rather than skipping it.
+--
 -- Rollback (by hand; drops no table or row): for each table t in the list below,
 --   drop policy if exists backup_exporter_select on public.<t>;
 --   revoke select on public.<t> from backup_exporter;
@@ -23,6 +29,10 @@ begin
       'guild_editors', 'guild_profiles', 'ops_daily_totals', 'ops_install_days', 'ops_state',
       'ops_upload_attributions', 'player_reports'
     ] loop
+      if to_regclass(format('public.%I', t)) is null then
+        raise notice 'backup_exporter grant skipped for public.%: table does not exist yet', t;
+        continue;
+      end if;
       execute format('grant select on public.%I to backup_exporter', t);
       execute format('drop policy if exists backup_exporter_select on public.%I', t);
       execute format('create policy backup_exporter_select on public.%I for select to backup_exporter using (true)', t);
@@ -30,7 +40,8 @@ begin
   end if;
 end $$;
 
--- Readback after apply (every row t, 11 rows):
+-- Readback after apply (every row t, 11 rows; where a table is missing, drop it from the list first, because
+-- has_table_privilege errors on a missing table):
 --   select t, has_table_privilege('backup_exporter', 'public.' || t, 'SELECT') as exporter_reads,
 --     not has_table_privilege('backup_exporter', 'public.' || t, 'INSERT,UPDATE,DELETE,TRUNCATE') as exporter_cannot_write,
 --     exists (select 1 from pg_policies where schemaname = 'public' and tablename = t
