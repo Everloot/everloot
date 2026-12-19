@@ -21,14 +21,15 @@ export function pagesIn(text: string): string[] {
 }
 
 export const NO_RECORDED_ANSWER = "Everloot's data has no recorded answer to that yet. Related pages:";
+export const NO_RECORDED_ANSWER_ES = "Los datos de Everloot aún no registran una respuesta a esa pregunta. Páginas relacionadas:";
 
 const VISITOR_NOTICE = /^(?:No page has every word|Read ".+" as ")/;
 const UNAVAILABLE_NOTE = /^answer_sources has no permitted evidence\b/;
 
 /** Keep evidence and visitor notices. Callers format each line for their own UI. */
-export function evidenceLines(text: string, formatLine = (line: string) => line): string {
+export function evidenceLines(text: string, formatLine = (line: string) => line, unavailableNotice = NO_RECORDED_ANSWER): string {
   const lines = text.split("\n");
   const kept = lines.filter((line, index) => /^(?:- |\s+\S)/.test(line) || (index === 0 && VISITOR_NOTICE.test(line))).map(formatLine);
-  if (UNAVAILABLE_NOTE.test(lines[0] ?? "") && kept.length) kept.unshift(NO_RECORDED_ANSWER);
+  if (UNAVAILABLE_NOTE.test(lines[0] ?? "") && kept.length) kept.unshift(unavailableNotice);
   return kept.join("\n").trim();
 }

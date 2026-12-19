@@ -454,6 +454,15 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site and MCP: Glint checks explicit drop-rate questions against the named item and source.
+- Site: Glint keeps the game-file source date separate from the player-data refresh date in flight replies.
+- Site: Glint explains missing records in Spanish when showing related archive pages and keeps archived levels separate from recorded levels.
+- Site and MCP: further reading in answer sources follows the source ledger and points to Warcraft Wiki.
+- Site: Glint repeats an explicitly named item and source when their drop rate is unrecorded.
+- Site: Glint keeps the unconfirmed label when a reply relies entirely on checked game-file evidence.
+- Site: Glint asks for the missing starting point or destination when a travel question leaves it unclear.
+- Site and MCP: drop evidence shows the player-report confidence tier and distinguishes an unrecorded rate from zero.
+- Site: Glint shows the evidence it found when a model reaches its reply limit partway through an answer.
 - Site: Glint keeps flight destination answers in Spanish if the model cannot reply.
 - Site: Glint gives a direct unknown drop-rate answer when the evidence contains no rate for the requested drop.
 - Site and MCP: recipe thresholds use the stored profession snapshot so a lookup no longer replays all player uploads.

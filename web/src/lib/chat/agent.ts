@@ -1,9 +1,10 @@
 import { MY_BUILDS, MY_BUILDS_LINE, SLUG_PATTERN } from "../saved-builds";
-import { evidenceLines as selectEvidence, pagesIn, sourcesIn } from "./evidence";
+import { evidenceLines as selectEvidence, NO_RECORDED_ANSWER_ES, pagesIn, sourcesIn } from "./evidence";
 import { resolveItem } from "./items";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
 import type { ChatProviderPreset } from "./providers";
 import type { AnswerSources } from "@kb/answer-sources";
+import { dropRatePair } from "@kb/drop-rate-question";
 import { foreverAnswer } from "@kb/forever-answer";
 import { readsAsSpanish } from "@kb/spanish";
 
@@ -166,6 +167,8 @@ export function asksForRanking(question: string): boolean {
 export const RANKING_NOTE =
   "Everloot lists facts, not rankings: here is what its data has to compare. Add a model key on Account, Chat keys and a model weighs it for you.";
 
+const gameFilesLabel = (spanish: boolean) => spanish ? "Archivos del juego, sin confirmar" : "Game files, unconfirmed";
+
 /**
  * A piece's bracketed source tag (kb/src/answer-sources.ts KIND_LABEL, written for a model) as a bold label a visitor
  * reads: "[game files, found in game files and unconfirmed]" is "Game files, unconfirmed:".
@@ -178,7 +181,7 @@ function readableTag(line: string, spanish: boolean): string {
   const count = observed?.[1] ?? "";
   const label = observed ? spanish ? `Observado en juego${count.replace(/\binstalls\b/, "instalaciones").replace(/\binstall\b/, "instalación")}` : `Seen in play${count}`
     : tag === "curated" ? "Everloot"
-    : tag.startsWith("game files") ? (spanish ? "Archivos del juego, sin confirmar" : "Game files, unconfirmed")
+    : tag.startsWith("game files") ? gameFilesLabel(spanish)
     : tag.startsWith("lore ") ? (spanish ? "Warcraft Wiki 2023, puede diferir de WoW: Forever" : "Warcraft Wiki 2023, may differ in WoW: Forever")
     : tag;
   return `- **${label}:** ${line.slice(m[0].length)}`;
@@ -190,7 +193,7 @@ function readableTag(line: string, spanish: boolean): string {
  * and so is a first line naming tools: when nothing answers the question, the visitor reads NO_RECORDED_ANSWER instead.
  */
 export function evidenceLines(text: string, spanish = false): string {
-  return selectEvidence(text, (line) => readableTag(line, spanish));
+  return selectEvidence(text, (line) => readableTag(line, spanish), spanish ? NO_RECORDED_ANSWER_ES : undefined);
 }
 
 export function directForeverReply(question: string): ChatReply | null {
@@ -217,12 +220,24 @@ export async function searchOnly(question: string, send: typeof fetch = fetch, s
 
 const DROP_RATE_QUESTION = /\bdrop (?:rate|chance|percentage|percent)\b|\b(?:chance|odds|probability|percent(?:age)?)\b[^.!?\n]*\bdrops?\b|\b(?:tasa|probabilidad|porcentaje)\b[^.!?\n]*\b(?:ca[ií]da|suelte|soltar|bot[ií]n|drop)\b/i;
 const RECORDED_DATA = /\b(?:confirmed|verified|recorded|observed)\b/i;
+const SPANISH_RECORDED_DATA = /\b(?:confirmad|verificad|registrad|observad)[oa]s?\b/i;
+
+function asksForRecordedData(question: string, spanish: boolean): boolean {
+  return RECORDED_DATA.test(question) || (spanish && SPANISH_RECORDED_DATA.test(question));
+}
 
 function missingDropRate(question: string, result: ToolResult): ChatReply | null {
   const answer = result.answer as AnswerSources | undefined;
   if (!DROP_RATE_QUESTION.test(question) || answer?.unavailable?.predicate !== "drop source" || !answer.evidence?.every(({ kind }) => kind === "lore")) return null;
+  const spanish = readsAsSpanish(question);
+  const pair = dropRatePair(question);
+  const text = spanish
+    ? pair ? `Los datos públicos de Everloot no registran la tasa de caída de «${pair.item}» de «${pair.source}».`
+      : "Los datos públicos de Everloot no registran una tasa de caída para esa consulta."
+    : pair ? `Everloot's public data has no recorded drop rate for “${pair.item}” from “${pair.source}”.`
+      : "Everloot's public data has no recorded drop rate for that question.";
   return {
-    text: "The drop rate for that item from the source you asked about is unknown in Everloot's public data.",
+    text,
     model: null, sources: [], pages: [], steps: [{ tool: "answer_sources", input: question, chars: result.text.length }],
   };
 }
@@ -310,9 +325,9 @@ export interface AnswerOptions {
 }
 
 /** What an answer's tool calls found so far, with each tool's output kept for the fallback. */
-type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & { outputs: string[] };
+type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & { outputs: string[]; gameFilesOnly: boolean };
 
-const newFound = (): Found => ({ steps: [], sources: [], pages: [], outputs: [] });
+const newFound = (): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false });
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
 
@@ -365,13 +380,46 @@ function foundSoFar(found: Found, reason: string, spanish: boolean): ChatReply {
   return { text, model: null, steps: found.steps, sources: found.sources, pages: found.pages };
 }
 
+function clarifyTravel(o: Pick<AnswerOptions, "question" | "evidenceQuestion" | "history">): ChatReply | null {
+  // Leave references from previous turns and attachments for the existing contextual answer flow.
+  const typed = (o.evidenceQuestion ?? o.question).trim();
+  if (o.history.length > 0 || typed !== o.question.trim()) return null;
+  const spanish = readsAsSpanish(typed);
+  const originStatement = (spanish ? /^estoy en ([^,.!?\n]+)[,.]\s*/i : /^i(?:['’]m| am) in ([^,.!?\n]+)[,.]\s*/i).exec(typed);
+  if (originStatement && /\b(?:and|want|need|y|quiero|necesito)\b/i.test(originStatement[1]!)) return null;
+  const question = typed.slice(originStatement?.[0].length ?? 0).replace(/^[¿\s]+|[?.!\s]+$/g, "");
+  const lead = spanish
+    ? /^(?:me puedes decir )?(?:c[oó]mo (?:llego|puedo llegar)|qu[eé] (?:ruta|camino) (?:debo|puedo) tomar para llegar)\s+/i
+    : /^(?:can you (?:please )?tell me )?(?:how (?:do|can|should) i (?:get|travel)|(?:which|what) (?:route|way|path) (?:(?:should|can) i|i (?:should|can)) take to get)\s+/i;
+  const prefix = lead.exec(question);
+  if (!prefix || /[.!?\n]/.test(question)) return null;
+  const endpoints = question.slice(prefix[0].length).split(spanish ? /\s+desde\s+/i : /\s+from\s+/i);
+  const [destination, origin = originStatement?.[1]] = endpoints;
+  if (!destination || endpoints.length > 2) return null;
+  const there = spanish ? /^(?:a )?(?:all[aá]|all[ií]|ah[ií])$/i : /^(?:to )?there$/i;
+  const missingDestination = there.test(destination);
+  const here = (spanish ? /^(?:aqu[ií]|ac[aá]|d[oó]nde estoy)$/i : /^(?:here|where i am)$/i).test(origin ?? "");
+  const missingOrigin = !origin || ((here || there.test(origin)) && !originStatement);
+  // A named destination can still be a profession, quest or route guide unless the player asks from "here".
+  const namedDestination = destination.replace(spanish ? /^a (?:la |el )?/i : /^to (?:the )?/i, "");
+  const progression = /^(?:apprentice|journeyman|expert|artisan|master|level|rank|skill|friendly|honored|revered|exalted|aprendiz|oficial|experto|artesano|maestro|nivel|rango|habilidad|amistoso|honorable|venerado|exaltado)\b|\d/i;
+  const looksLikePlace = namedDestination !== destination && /^\p{Lu}/u.test(namedDestination) && !progression.test(namedDestination);
+  if (!missingDestination && (!missingOrigin || !here || !looksLikePlace)) return null;
+  const prompts = spanish
+    ? { both: "¿Desde dónde sales y a dónde quieres llegar?", destination: "¿A dónde quieres llegar?", origin: "¿Desde dónde sales?" }
+    : { both: "Where are you starting from, and where do you want to go?", destination: "Where do you want to go?", origin: "Where are you starting from?" };
+  const text = !missingDestination ? prompts.origin : missingOrigin ? prompts.both : prompts.destination;
+  return { text, model: null, sources: [], pages: [], steps: [] };
+}
+
 /**
  * The model answers with Everloot's tools: Anthropic's Messages API or any OpenAI-compatible one, streamed. When
  * the provider fails after the tools have answered, the reply is what they found rather than nothing; a failure
  * before any lookup, or a stop by the player, is thrown as before.
  */
 export async function answer(o: AnswerOptions): Promise<ChatReply> {
-  return runAnswer(o, await checkPublicEvidence(o));
+  o.signal?.throwIfAborted();
+  return clarifyTravel(o) ?? runAnswer(o, await checkPublicEvidence(o));
 }
 
 interface PublicEvidence {
@@ -404,10 +452,18 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
   const personal = o.question.trim() !== o.evidenceQuestion?.trim() || /\b(?:my|our)\b/i.test(question);
   const limits = o.limits ?? LIMITS;
   if (hasAnswer || missing) {
-    const askForRecordedData = RECORDED_DATA.test(question);
-    const writeNow = !personal && (hasAnswer || (missing && askForRecordedData));
-    const evidence = result.text.split("\nFurther reading")[0]!.slice(0, limits.chars);
-    if (hasAnswer) collectTool(tool.name, { question, limit: 3 }, result.text, found);
+    // Apply the Spanish recorded-data guard to level gaps. Spanish location gaps still have a dedicated map lookup.
+    const spanishLevel = missing?.predicate === "level" && readsAsSpanish(question);
+    const writeNow = !personal && (hasAnswer || (missing && asksForRecordedData(question, spanishLevel)));
+    const onlyGameFiles = hasAnswer && answer?.evidence.every(({ kind }) => kind === "files");
+    const checkedText = result.text.split("\nFurther reading")[0]!;
+    // The corpus refresh date applies to player observations. Each file source carries its own date.
+    const evidence = (onlyGameFiles ? checkedText.replace(/\nData as of [^\n]*/g, "") : checkedText).slice(0, limits.chars);
+    if (hasAnswer) {
+      collectTool(tool.name, { question, limit: 3 }, result.text, found);
+      // Only label answers written directly from an exclusively game-file evidence check.
+      found.gameFilesOnly = Boolean(writeNow && found.sources.length && onlyGameFiles);
+    }
     const instruction = writeNow
       ? "Answer directly in the language of the question using the checked Everloot evidence below. Preserve its source and uncertainty. When the requested fact is missing, explain what is unrecorded for the named subject."
       : "Everloot checked the public evidence below. Use it for the facts it supports. For other details, use the available tools only when needed.";
@@ -432,7 +488,8 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
   o.signal?.throwIfAborted();
   const spanish = readsAsSpanish(o.evidenceQuestion ?? o.question);
   const missingRate = checked ? missingDropRate(checked.question, checked.result) : null;
-  if (missingRate && o.history.length === 0 && o.question.trim() === o.evidenceQuestion?.trim() && RECORDED_DATA.test(o.question)) {
+  if (missingRate && o.history.length === 0 && o.question.trim() === o.evidenceQuestion?.trim()
+    && (asksForRecordedData(o.question, spanish) || dropRatePair(o.question))) {
     return missingRate;
   }
   const found = newFound();
@@ -443,6 +500,12 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
     if (result.text === NO_SOURCED_ANSWER) {
       if (missingRate) return missingRate;
       if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned", spanish);
+      return result;
+    }
+    if (found.gameFilesOnly && !result.text.includes(UNSOURCED)) {
+      const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
+        : /\bunconfirmed\b|\bnot (?:yet )?(?:independently )?(?:confirmed|verified)\b/i;
+      if (!uncertainty.test(result.text)) return { ...result, text: `**${gameFilesLabel(spanish)}.**\n\n${result.text}` };
     }
     return result;
   } catch (err) {
@@ -483,8 +546,11 @@ export const FREE_FALLBACK = "Everloot used search when free AI could not answer
  * Everloot search for `search`, the question as typed, with one line saying why. A stop by the player is thrown.
  */
 export async function answerFree(o: Omit<AnswerOptions, "provider" | "model" | "key" | "limits">, search: string): Promise<ChatReply> {
+  o.signal?.throwIfAborted();
   // The proxy picks the model. Only the original question goes into the initial public lookup.
   const options = { ...o, evidenceQuestion: search, provider: FREE_PROVIDER, model: "everloot-free", key: "", limits: FREE_BUDGET };
+  const clarification = clarifyTravel(options);
+  if (clarification) return clarification;
   const checked = await checkPublicEvidence(options);
   try {
     const reply = await runAnswer(options, checked);
@@ -542,6 +608,7 @@ async function anthropicLoop(o: AnswerOptions, found: Found): Promise<ChatReply>
       }
       if (ev.type === "message_delta") stop = ((ev.delta as { stop_reason?: string })?.stop_reason) ?? stop;
     }
+    if (stop === "max_tokens" && found.outputs.length > 0) throw new Error("the model reached its output limit");
     const content: AnthropicBlock[] = blocks.filter(Boolean).map((b) => {
       if (b.type === "text") return { type: "text", text: b.text };
       let input: unknown = {};
@@ -566,15 +633,18 @@ interface OaiToolCall { id: string; type: "function"; function: { name: string; 
 interface OaiMessage { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: OaiToolCall[]; tool_call_id?: string }
 
 /** A streamed chat completion read back into one message; tool calls arrive in pieces keyed by index. */
-export async function readOpenAiStream(stream: ReadableStream<Uint8Array>, onText: (text: string) => void): Promise<{ model?: string; message: OaiMessage }> {
+export async function readOpenAiStream(stream: ReadableStream<Uint8Array>, onText: (text: string) => void): Promise<{ model?: string; finishReason?: string; message: OaiMessage }> {
   let text = "";
   let model: string | undefined;
+  let finishReason: string | undefined;
   const calls: OaiToolCall[] = [];
   for await (const chunk of sseData(stream)) {
     const err = chunk.error as { message?: string } | undefined;
     if (err?.message) throw new Error(err.message);
     model ??= typeof chunk.model === "string" ? chunk.model : undefined;
-    const delta = (chunk.choices as { delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[] | undefined)?.[0]?.delta;
+    const choice = (chunk.choices as { finish_reason?: string | null; delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[] | undefined)?.[0];
+    finishReason = choice?.finish_reason ?? finishReason;
+    const delta = choice?.delta;
     if (delta?.content) { text += delta.content; onText(text); }
     for (const piece of delta?.tool_calls ?? []) {
       // Without an index (some local servers) each piece is a whole call.
@@ -585,7 +655,7 @@ export async function readOpenAiStream(stream: ReadableStream<Uint8Array>, onTex
     }
   }
   const toolCalls = calls.filter(Boolean);
-  return { model, message: { role: "assistant", content: text || null, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) } };
+  return { model, finishReason, message: { role: "assistant", content: text || null, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) } };
 }
 
 async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
@@ -615,19 +685,24 @@ async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
     if (!res.ok || !res.body) throw await failure(res, label);
     if (proxied) via = res.headers.get("x-everloot-provider") ?? via;
     let turn: OaiMessage;
+    let finishReason: string | null | undefined;
     if ((res.headers.get("content-type") ?? "").includes("text/event-stream")) {
       try {
         const r = await readOpenAiStream(res.body, (text) => o.onProgress?.({ text, tool: null }));
         model = r.model ?? model;
+        finishReason = r.finishReason;
         turn = r.message;
       } catch (err) { throw new Error(`${label}: ${err instanceof Error ? err.message : String(err)}`); }
     } else {
       // A server that ignores stream answers with one JSON body.
-      const body = (await res.json().catch(() => ({}))) as { model?: string; error?: { message?: string }; choices?: { message?: OaiMessage }[] };
+      const body = (await res.json().catch(() => ({}))) as { model?: string; error?: { message?: string }; choices?: { message?: OaiMessage; finish_reason?: string | null }[] };
       if (!body.choices && body.error?.message) throw new Error(`${label}: ${body.error.message}`);
       model = body.model ?? model;
-      turn = body.choices?.[0]?.message ?? { role: "assistant", content: null };
+      const choice = body.choices?.[0];
+      turn = choice?.message ?? { role: "assistant", content: null };
+      finishReason = choice?.finish_reason;
     }
+    if (finishReason === "length" && found.outputs.length > 0) throw new Error("the model reached its output limit");
     const calls = turn.tool_calls ?? [];
     const text = (turn.content ?? "").trim();
     if (calls.length === 0 || round === rounds) return reply(text || NO_SOURCED_ANSWER, named(), found);

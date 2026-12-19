@@ -1,6 +1,7 @@
 import { LICENCE, SITE } from "@everloot/protocol";
-import { itemFactsFromRecords } from "./drop-rollup.js";
-import { itemPage, ITEM_AGREEMENT, type ItemFacts } from "./item-page.js";
+import { dropTierLabel, itemFactsFromRecords } from "./drop-rollup.js";
+import { dropRatePair } from "./drop-rate-question.js";
+import { agreedItemNames, itemPage, ITEM_AGREEMENT, type ItemDrop, type ItemFacts } from "./item-page.js";
 import { loreUrls, moreLine } from "./page-urls.js";
 import type { ReleaseSource } from "./release-db.js";
 import { allTerms, contentTerms, respell, search, searchSomeWords, SOME_WORDS, type Respelling, type SearchHit } from "./search.js";
@@ -107,6 +108,32 @@ function loreEvidence(hit: SearchHit, url: string | undefined): Evidence {
 
 const pct = (rate: number) => `${Math.round(rate * 1000) / 10}%`;
 
+function dropEvidence(itemId: number, name: string, drop: ItemDrop, asOf: string | null): Evidence {
+  const url = `${SITE}/database/items/${itemId}`;
+  return {
+    claim: `${name} dropped from ${drop.source} in ${drop.drops} of ${drop.kills} loot windows players opened (${pct(drop.rate)}, ${dropTierLabel(drop.reporters)}).`,
+    kind: "observed", source: { title: `${name} on Everloot`, url }, licence: LICENCE, asOf, support: drop.reporters, url,
+  };
+}
+
+function observedDropRate(facts: ItemFacts, item: string, source: string, asOf: string | null): Evidence[] {
+  const nameKey = (name: string) => clean(name).replace(/[‘’]/g, "'").replace(/\s+/g, " ");
+  const requestedItem = nameKey(item);
+  const requestedSource = nameKey(source);
+  const evidence: Evidence[] = [];
+  for (const [id, name] of agreedItemNames(facts)) {
+    if (nameKey(name) !== requestedItem && `item ${id}` !== requestedItem) continue;
+    for (const drop of itemPage(id, facts).drops) {
+      const sourceId = drop.sourceNpcId === undefined ? `object ${drop.sourceObjectId}` : `npc ${drop.sourceNpcId}`;
+      const sourceLabel = nameKey(drop.source);
+      if (requestedSource === sourceLabel || requestedSource === sourceId || `${sourceId} ${requestedSource}` === sourceLabel) {
+        evidence.push(dropEvidence(id, name, drop, asOf));
+      }
+    }
+  }
+  return evidence;
+}
+
 /** Archive gameplay statements cannot establish Forever predicates. */
 export function evidenceAnswers(question: string, evidence: Evidence, predicate: string | null = requestedPredicate(question, [evidence.source.title, claimSubject(question, evidence.claim)]) ?? null): boolean {
   if (/not available from permitted facts/i.test(evidence.claim)) return false;
@@ -130,15 +157,12 @@ function observedEvidence(
     const page = itemPage(itemId, facts.items);
     const url = `${SITE}/database/items/${itemId}`;
     for (const drop of page.drops.slice(0, 5)) {
-      out.push({
-        claim: `${name} dropped from ${drop.source} in ${drop.drops} of ${drop.kills} loot windows players opened (${pct(drop.rate)}).`,
-        kind: "observed", source: { title: `${name} on Everloot`, url }, licence: LICENCE, asOf: dataAsOf, support: drop.reporters,
-      });
+      out.push(dropEvidence(itemId, name, drop, dataAsOf));
     }
     if (page.drops.length === 0) {
       gaps.push({
-        claim: `${name} is a known item; no drop source has reached three installs yet, which is unrecorded, not zero.`,
-        kind: "observed", source: { title: `${name} on Everloot`, url }, licence: LICENCE, asOf: dataAsOf, support: ITEM_AGREEMENT,
+        claim: `${name} is a known item; its observed drop rate is unrecorded, not zero.`,
+        kind: "observed", source: { title: `${name} on Everloot`, url }, licence: LICENCE, asOf: dataAsOf,
       });
     }
   }
@@ -165,15 +189,11 @@ function observedEvidence(
   return { found: out.map(withPage), gaps: gaps.map(withPage) };
 }
 
-/** Search links on other sites, built from the question. Links only: nothing is fetched. */
+/** A search link to the live Warcraft Wiki, built from the question. */
 export function furtherReading(question: string): FurtherReading[] {
   const q = encodeURIComponent(question.trim().slice(0, 100));
   if (!q) return [];
-  return [
-    { site: "Warcraft Wiki", url: `https://warcraft.wiki.gg/index.php?search=${q}` },
-    { site: "Wowhead", url: `https://www.wowhead.com/search?q=${q}` },
-    { site: "Icy Veins", url: `https://www.icy-veins.com/search/?q=${q}` },
-  ];
+  return [{ site: "Warcraft Wiki", url: `https://warcraft.wiki.gg/index.php?search=${q}` }];
 }
 
 /**
@@ -245,6 +265,12 @@ export async function answerSources(
     const evidence: Evidence = { kind: "curated", claim: direct.text, source: direct.source,
       licence: "Blizzard Entertainment, official announcement", asOf: direct.asOf, ...(direct.page ? { url: direct.page } : {}) };
     return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
+  }
+  const pair = dropRatePair(asked);
+  if (pair && facts) {
+    const evidence = observedDropRate(facts.items, pair.item, pair.source, dataAsOf).slice(0, args.limit);
+    const unavailable = evidence.length ? undefined : { predicate: "drop source", message: unavailableMessage("drop source") };
+    return { evidence, ...(unavailable ? { unavailable } : {}), furtherReading: [], dataAsOf };
   }
   const flight = flightPathEvidence(asked, files);
   if (flight) return { evidence: [flight].slice(0, args.limit), furtherReading: [], dataAsOf };
@@ -360,7 +386,7 @@ export function formatAnswerSources(result: AnswerSources, corpus: boolean | "un
   if (result.evidence.some((e) => e.kind === "lore")) lines.push("Archive lore is historical context, not confirmation of Forever gameplay. Do not infer recorded gameplay facts from it. Game-file facts remain unconfirmed; missing observations remain unrecorded.");
   const pages = new Set<string>();
   for (const e of result.evidence) {
-    const support = e.support !== undefined ? `, ${e.support} installs` : "";
+    const support = e.support !== undefined ? `, ${e.support} ${e.support === 1 ? "install" : "installs"}` : "";
     lines.push(`- [${KIND_LABEL[e.kind]}${support}] ${e.claim}\n  Source: ${e.source.url} (${e.licence}${e.asOf ? `, as of ${e.asOf.slice(0, 10)}` : ""})`);
     // A lore piece's source is the wiki; its page on the site is listed beside it, once per page (the bosses of one
     // instance share its page). An observed piece's source already is its page.

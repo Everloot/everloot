@@ -26,8 +26,8 @@ Each piece of evidence carries:
 | `asOf` | The date the source was read or the observation's last report |
 | `support` | For observations: how many installs reported it |
 
-It also returns `furtherReading`: search links on other sites (Warcraft Wiki, Wowhead, Icy Veins),
-built from the question's names. Links only: nothing is fetched from those sites.
+It also returns `furtherReading` with a live Warcraft Wiki search link built from the question's names.
+The tool links to the live wiki without fetching it.
 
 ## How it finds evidence
 
