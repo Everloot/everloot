@@ -89,6 +89,7 @@ one is not recorded here.
 | `EVERLOOT_OPS_WORKER_NAME` | `web/src/lib/ops/collector.ts` | Target of Worker CPU estimates | For CPU estimates |
 | `SUPABASE_URL` | `web/src/lib/supabase/server.ts` and every store | The storage project every storage-backed page uses | Yes |
 | `SUPABASE_SERVICE_ROLE_KEY` | `web/src/lib/supabase/server.ts` and every store | Server-side access to that project | Yes |
+| `GAME_REPORT_HASH_KEY` | `web/src/lib/player-reports.ts` (`storeGameReport`) | Server-held key for the HMAC of an install id that counts the in-game report cap and duplicates; its own secret so rotating the Supabase key keeps both. Changing it resets every install's daily count | For in-game reports (without it they are refused and stay queued in the addon) |
 | `R2_ACCOUNT_ID` | `web/src/lib/upload-store.ts` and the other bucket stores | The object storage account for uploads | Yes |
 | `R2_ACCESS_KEY_ID` | `web/src/lib/upload-store.ts` and the other bucket stores | Credential for that storage | Yes |
 | `R2_SECRET_ACCESS_KEY` | `web/src/lib/upload-store.ts` and the other bucket stores | Credential for that storage | Yes |

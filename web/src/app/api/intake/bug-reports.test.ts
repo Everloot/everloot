@@ -54,6 +54,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", rpc);
   vi.stubEnv("SUPABASE_URL", "https://db.example.test");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-service-key");
+  vi.stubEnv("GAME_REPORT_HASH_KEY", "test-hash-key");
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -115,12 +116,27 @@ test("an upload whose every report the store failed is refused, not answered ok"
   expect(store.putUpload).not.toHaveBeenCalled();
 });
 
-test("the install hash does not change with the service credential", async () => {
+test("the install hash is keyed by its own server key: a credential rotation keeps it, another key changes it", async () => {
   await post([report(1)]);
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "rotated-service-key");
   await post([report(2)]);
-  const [first, second] = sent();
-  expect(first.body.p_install_hash).toBe(second.body.p_install_hash);
+  vi.stubEnv("GAME_REPORT_HASH_KEY", "another-hash-key");
+  await post([report(3)]);
+  const [first, second, third] = sent();
+  expect(first.body.p_install_hash).toMatch(/^[0-9a-f]{32}$/);
+  expect(second.body.p_install_hash).toBe(first.body.p_install_hash);
+  expect(third.body.p_install_hash).not.toBe(first.body.p_install_hash);
+  // The plain install id never reaches the store, nor an unkeyed hash of it.
+  for (const call of [first, second, third]) expect(JSON.stringify(call.body)).not.toContain("install-");
+});
+
+test("without the hash key, production refuses the report and keeps it queued; nothing reaches the store", async () => {
+  vi.stubEnv("GAME_REPORT_HASH_KEY", "");
+  vi.stubEnv("NODE_ENV", "production");
+  const { status, body } = await post([loot, report(1)]);
+  expect(status).toBe(200);
+  expect(body.rejected).toEqual([{ index: 1, reason: "This report could not be stored. It is kept and sent again later." }]);
+  expect(rpc).not.toHaveBeenCalled();
 });
 
 test("a store failure rejects only the report; the rest of the upload is kept", async () => {
