@@ -108,3 +108,55 @@ export async function storePlayerReport(report: PlayerReport, req: Request, env:
     return response.status >= 400 && response.status < 500 ? "refused" : "failed";
   } catch { return "failed"; }
 }
+
+/** A report the addon queued and an uploader sent in an upload (`bug_report`): the fields the RPC takes. */
+export interface GameReport {
+  reportId: string;
+  area: Area;
+  tool: string;
+  what: string;
+  steps?: string;
+  block?: string;
+}
+
+export type GameStoreResult = "stored" | "duplicate" | "capped" | "unconfigured" | "failed";
+
+/** Why a game report the protocol accepted is still refused, or null: the same tool list and length as the form. */
+export function gameReportProblem(report: GameReport): string | null {
+  if (!toolSlugs(report.area).has(report.tool)) return "This report names a tool the report form does not offer.";
+  if (report.what.trim().length < WHAT_MIN) return `Say what happened in at least ${WHAT_MIN} characters.`;
+  return null;
+}
+
+/**
+ * A one-way hash of the install id, keyed by the service secret, used only to count the daily cap and to store a
+ * re-sent report once. The install id itself is never written to the reports table.
+ */
+export async function installHash(installId: string, secret: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${secret}:report:${installId}`));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
+/**
+ * Stores a game report through `submit_game_report`, which holds it for triage on /ops/reports and keeps at most
+ * 5 per install a day. "unconfigured" outside production without Supabase; never throws.
+ */
+export async function storeGameReport(report: GameReport, installId: string, env: Record<string, string | undefined> = process.env, fetchImpl: typeof fetch = fetch): Promise<GameStoreResult> {
+  const url = env.SUPABASE_URL?.trim();
+  const key = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) return env.NODE_ENV === "production" ? "failed" : "unconfigured";
+  try {
+    const response = await fetchImpl(`${url.replace(/\/$/, "")}/rest/v1/rpc/submit_game_report`, {
+      method: "POST", cache: "no-store", signal: AbortSignal.timeout(8000),
+      headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        p_install_hash: await installHash(installId, key), p_client_report_id: report.reportId, p_area: report.area,
+        p_tool: report.tool, p_what: report.what.trim(), p_steps: (report.steps ?? "").trim(),
+        p_status_block: (report.block ?? "").replace(/\r\n?/g, "\n").trim(),
+      }),
+    });
+    if (!response.ok) return "failed";
+    const answer = await response.json().catch(() => null);
+    return answer === "stored" || answer === "duplicate" || answer === "capped" ? answer : "failed";
+  } catch { return "failed"; }
+}

@@ -69,6 +69,11 @@
       "description": "The site reads `instance_run`, `pull_summary` and the encounter timing fields. Absent while it does not; an uploader then keeps those rows.",
       "type": "boolean",
       "const": true
+    },
+    "bugReports": {
+      "description": "The site reads `bug_report` rows. Absent while it does not; an uploader then keeps its reports.",
+      "type": "boolean",
+      "const": true
     }
   },
   "required": [

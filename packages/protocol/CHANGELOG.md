@@ -7,6 +7,12 @@ required, or tightening a limit is a major release.
 ## [Unreleased]
 
 ### Added
+- 2.8.0 (record protocol 1.20.0): a new private kind, `bug_report` (`BUG_REPORT_KINDS`): a report a player wrote in
+  game, with `reportId` (8 to 64 letters, digits and hyphens), `area` (`addon`, `site`, `desktop` or `data`), `tool`
+  (a report form slug), `what` (20 to 4000 characters), and optional `steps` (up to 4000) and `block` (up to 8000).
+  Not a public corpus kind and never kept in a stored upload. `UPLOAD_LIMITS.reportsPerUpload` is 3. Intake receipts
+  gain optional `bugReports: true`, sent by a site that reads the kind; an uploader sends reports only after seeing
+  it. Nothing is tightened.
 - 2.7.0 (record protocol 1.19.0): `loot` gains optional `clientBuild` (the game build, the same `x.y.z.w` form as the
   envelope's) and `region` (`US` or `EU`), stamped per loot event by the addon, so one upload can hold windows from
   more than one build. Absent from older addons and from legacy or converted files; the upload's own `clientBuild` is
