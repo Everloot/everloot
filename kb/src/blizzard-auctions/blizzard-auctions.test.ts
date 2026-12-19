@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { ApiError, ForeverApi, type ApiResult } from "../armory/api.js";
 import { StoreError } from "../armory/store.js";
-import { PartialFailure, runAuctions } from "./job.js";
+import { PartialFailure, REPEATED_FAILURE_MS, runAuctions } from "./job.js";
 import { AuctionStore, type JobStore } from "./store.js";
 import { listings, summarize } from "./summary.js";
 
@@ -165,15 +165,20 @@ it("stops at the call budget and still purges", async () => {
   expect(log).toContain("budget of 4 calls spent; the rest waits for the next pass");
 });
 
-it("skips a house on a transient Blizzard error, finishes the others and the purge, then reports the partial failure", async () => {
+// The failed house's documents were stored on the last pass, well inside the repeated-failure limit.
+const fresh = (...ids: number[]): JobStore["stamps"] => async () =>
+  new Map(ids.map((id) => [id, { items: "2026-11-13T12:22:00.000Z", commodities: "2026-11-13T12:22:05.000Z" }]));
+
+it("skips a house on a transient Blizzard error, finishes the others and the purge, then warns and succeeds", async () => {
   const api = fakeApi({ "/data/wow/ruleset/1/auctions/113": async () => { throw new ApiError(503, "api"); } });
-  const store = fakeStore(async (_r, house) => (house.house_id === 116 ? null : 1));
+  const store = fakeStore(async (_r, house) => (house.house_id === 116 ? null : 1), fresh(113));
   const log: string[] = [];
-  const failure = await runAuctions({ region: "us", budget: 100, api, store, log: (l) => log.push(l), now }).catch((e: unknown) => e);
-  expect(failure).toBeInstanceOf(PartialFailure);
-  expect((failure as PartialFailure).result).toMatchObject({ houses: 2, written: 2, unchanged: 2, failed: 1, purged: 7 });
+  const result = await runAuctions({ region: "us", budget: 100, api, store, log: (l) => log.push(l), now });
+  expect(result).toMatchObject({ houses: 2, written: 2, unchanged: 2, failed: 1, purged: 7 });
   expect(store.purge).toHaveBeenCalledTimes(1);
   expect(log).toContain("house 113: Blizzard API HTTP 503, skipped this pass");
+  expect(log).toContain("us: 8 Blizzard API calls of 100; 2 houses, 2 item rows, 2 unchanged, 1 failed; 7 rows past 30 days purged");
+  expect(log.at(-1)).toBe("::warning::house 113 (Horde Auction House) skipped this pass: Blizzard API HTTP 503");
 
   const broken = fakeApi({ "/data/wow/ruleset/index": async () => { throw new ApiError(401, "oauth"); } });
   const after = fakeStore();
@@ -186,18 +191,92 @@ it("isolates a house whose storage write fails on a 503 or lock timeout; a missi
   const store = fakeStore(async (_r, house, rows) => {
     if (house.house_id === 110) throw new StoreError(503);
     return rows.length;
-  });
-  const failure = await runAuctions({ region: "us", budget: 100, api, store, log: () => {}, now }).catch((e: unknown) => e);
-  expect(failure).toBeInstanceOf(PartialFailure);
+  }, fresh(110));
+  const log: string[] = [];
+  const result = await runAuctions({ region: "us", budget: 100, api, store, log: (l) => log.push(l), now });
   // 113 and 116 were still read and stored after 110 failed.
   expect(store.put.mock.calls.map(([, h]) => h.house_id)).toEqual([110, 113, 113, 116, 116]);
-  expect((failure as PartialFailure).result).toMatchObject({ houses: 2, written: 2, failed: 1 });
+  expect(result).toMatchObject({ houses: 2, written: 2, failed: 1 });
+  expect(log.at(-1)).toMatch(/^::warning::house 110 \(Alliance Auction House\) skipped this pass: /);
   expect(store.purge).toHaveBeenCalledTimes(1);
 
   const missing = fakeStore(async () => { throw new StoreError(404); });
   await expect(runAuctions({ region: "us", budget: 100, api: fakeApi(), store: missing, log: () => {}, now })).rejects.toThrow("HTTP 404");
   expect(missing.put).toHaveBeenCalledTimes(1);
   expect(missing.purge).toHaveBeenCalledTimes(1);
+});
+
+it("fails the pass when two or more houses fail, however fresh their stored documents", async () => {
+  const api = fakeApi({
+    "/data/wow/ruleset/1/auctions/110": async () => { throw new ApiError(500, "api"); },
+    "/data/wow/ruleset/1/auctions/113": async () => { throw new ApiError(503, "api"); },
+  });
+  const store = fakeStore(undefined, fresh(110, 113));
+  const log: string[] = [];
+  const failure = await runAuctions({ region: "us", budget: 100, api, store, log: (l) => log.push(l), now }).catch((e: unknown) => e);
+  expect(failure).toBeInstanceOf(PartialFailure);
+  expect((failure as PartialFailure).result).toMatchObject({ houses: 1, failed: 2, purged: 7 });
+  expect(log.at(-1)).toBe("us: 7 Blizzard API calls of 100; 1 houses, 2 item rows, 0 unchanged, 2 failed; 7 rows past 30 days purged");
+  expect(log.some((l) => l.startsWith("::warning::"))).toBe(false);
+});
+
+it("fails the pass when the one failed house's newest stored document is past the repeated-failure limit", async () => {
+  const api = fakeApi({ "/data/wow/ruleset/1/auctions/113": async () => { throw new ApiError(500, "api"); } });
+  const at = (minutesAgo: number) => new Date(now().getTime() - minutesAgo * 60_000).toISOString();
+  const run = async (items: string | null, commodities: string | null) => {
+    const store = fakeStore(undefined, async () => new Map([[113, { items, commodities }]]));
+    const log: string[] = [];
+    const outcome = await runAuctions({ region: "us", budget: 100, api, store, log: (l) => log.push(l), now }).catch((e: unknown) => e);
+    return { outcome, log };
+  };
+  expect(REPEATED_FAILURE_MS).toBe(195 * 60_000);
+  // The newer of the two documents counts: an old items document beside a recent commodities one is still recent.
+  const inside = await run(at(400), at(194));
+  expect(inside.outcome).toMatchObject({ failed: 1 });
+  expect(inside.log.at(-1)).toBe("::warning::house 113 (Horde Auction House) skipped this pass: Blizzard API HTTP 500");
+  const past = await run(at(196), at(200));
+  expect(past.outcome).toBeInstanceOf(PartialFailure);
+  expect(past.log).toContain("house 113 (Horde Auction House) newest stored document is 196 minutes old, past the repeated-failure limit of 195");
+  // Either document's time can be missing on its own: the one that is there decides, both ways.
+  for (const [items, commodities] of [[at(60), null], [null, at(60)]] as const) {
+    const one = await run(items, commodities);
+    expect(one.outcome).toMatchObject({ failed: 1 });
+    expect(one.log.at(-1)).toBe("::warning::house 113 (Horde Auction House) skipped this pass: Blizzard API HTTP 500");
+  }
+  for (const [items, commodities] of [[at(196), null], [null, at(196)]] as const)
+    expect((await run(items, commodities)).outcome).toBeInstanceOf(PartialFailure);
+  // Nothing stored in the 30 days kept: the house has no prices at all, which is past any limit.
+  const never = await run(null, null);
+  expect(never.outcome).toBeInstanceOf(PartialFailure);
+  expect(never.log).toContain("house 113 (Horde Auction House) has no stored document in the last 30 days");
+});
+
+it("only warns about a lone failed house when the stored times cannot be read, and says why", async () => {
+  const api = fakeApi({ "/data/wow/ruleset/1/auctions/113": async () => { throw new ApiError(500, "api"); } });
+  const store = fakeStore(undefined, async () => { throw new StoreError(500); });
+  const log: string[] = [];
+  const result = await runAuctions({ region: "us", budget: 100, api, store, log: (l) => log.push(l), now });
+  expect(result).toMatchObject({ failed: 1 });
+  expect(log.at(-1)).toBe("::warning::house 113 (Horde Auction House) skipped this pass: Blizzard API HTTP 500. Stored document times were unavailable, so repeated failures cannot be checked; warning only");
+  // Two failures still fail without the stored times.
+  const two = fakeApi({
+    "/data/wow/ruleset/1/auctions/110": async () => { throw new ApiError(500, "api"); },
+    "/data/wow/ruleset/1/auctions/113": async () => { throw new ApiError(500, "api"); },
+  });
+  await expect(runAuctions({ region: "us", budget: 100, api: two, store, log: () => {}, now })).rejects.toBeInstanceOf(PartialFailure);
+});
+
+it("does not count a house that answers with no listings as a failure", async () => {
+  const empty = { auctions: [] };
+  const api = fakeApi({
+    "/data/wow/ruleset/1/auctions/113": async () => ok(empty),
+    "/data/wow/ruleset/1/auctions/113/commodities": async () => ok(empty),
+  });
+  const log: string[] = [];
+  const result = await runAuctions({ region: "us", budget: 100, api, store: fakeStore(), log: (l) => log.push(l), now });
+  expect(result).toMatchObject({ houses: 3, failed: 0 });
+  expect(log).toContain("house 113 (Horde Auction House) items: 0 items as of 2026-11-13T12:22:32.000Z");
+  expect(log.some((l) => l.startsWith("::warning::"))).toBe(false);
 });
 
 it("calls Blizzard in the dynamic Forever namespace", async () => {
