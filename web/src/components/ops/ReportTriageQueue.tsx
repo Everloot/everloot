@@ -1,19 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { TRIAGE_ROUTE, type HeldReport, type TriageDecision } from "@/lib/ops/game-reports";
 
 const QUIET = "btn min-h-11 px-4 text-sm";
 const DONE: Record<TriageDecision, string> = { file: "Filed: the filing job will open its issue.", dismiss: "Dismissed: it stays private." };
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
 
-/** The held reports, each with its text and the two decisions. A decided report stays in the list with its outcome. */
+/**
+ * The held reports, each with its text and the two decisions. A decided report stays in the list with its outcome.
+ * Each report has its own pending mark, set before the request goes: while one decision for a report is on its way, no
+ * other decision for that report is sent, whatever happens on other rows (filing opens a public issue).
+ */
 export default function ReportTriageQueue({ initial }: { initial: HeldReport[] }) {
   const [notes, setNotes] = useState<Record<string, { kind: "ok" | "error"; text: string }>>({});
-  const [busy, setBusy] = useState<string | null>(null);
+  const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
+  const sending = useRef(new Set<string>());
 
   async function decide(report: HeldReport, decision: TriageDecision) {
-    setBusy(report.id);
+    // The ref answers at once, before React renders the disabled buttons: a second click on this row is dropped here.
+    if (sending.current.has(report.id) || notes[report.id]?.kind === "ok") return;
+    sending.current.add(report.id);
+    setPending(new Set(sending.current));
     try {
       const response = await fetch(TRIAGE_ROUTE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: report.id, decision }) });
       const answer = await response.json().catch(() => ({})) as { decision?: TriageDecision; error?: string };
@@ -22,7 +30,8 @@ export default function ReportTriageQueue({ initial }: { initial: HeldReport[] }
     } catch {
       setNotes((n) => ({ ...n, [report.id]: { kind: "error", text: "That did not work. Try again." } }));
     } finally {
-      setBusy(null);
+      sending.current.delete(report.id);
+      setPending(new Set(sending.current));
     }
   }
 
@@ -39,8 +48,8 @@ export default function ReportTriageQueue({ initial }: { initial: HeldReport[] }
             {report.steps ? <><p className="mt-3 text-sm text-muted">Steps</p><p className="whitespace-pre-wrap text-sm">{report.steps}</p></> : null}
             {report.statusBlock ? <pre className="mt-3 overflow-x-auto text-xs">{report.statusBlock}</pre> : null}
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button type="button" className={QUIET} disabled={decided || busy === report.id} onClick={() => decide(report, "file")}>File as an issue</button>
-              <button type="button" className={QUIET} disabled={decided || busy === report.id} onClick={() => decide(report, "dismiss")}>Dismiss</button>
+              <button type="button" className={QUIET} disabled={decided || pending.has(report.id)} onClick={() => decide(report, "file")}>File as an issue</button>
+              <button type="button" className={QUIET} disabled={decided || pending.has(report.id)} onClick={() => decide(report, "dismiss")}>Dismiss</button>
               {note ? <span role={note.kind === "error" ? "alert" : "status"} className="text-sm text-fg">{note.text}</span> : null}
             </div>
           </li>
