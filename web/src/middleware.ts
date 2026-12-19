@@ -81,6 +81,7 @@ export const config = {
     "/", "/ops/:path*", "/api/ops/:path*",
     "/tools/auctions/activity", "/beta/tools/auctions/activity", "/ptr/tools/auctions/activity",
     "/blizzard-auctions/:path*", "/beta/blizzard-auctions/:path*", "/ptr/blizzard-auctions/:path*",
+    "/realm-auctions/:path*", "/beta/realm-auctions/:path*", "/ptr/realm-auctions/:path*",
     "/armory/:path*", "/beta/armory/:path*", "/ptr/armory/:path*",
     "/players/:path*", "/beta/players/:path*", "/ptr/players/:path*",
     "/guilds/:path*", "/beta/guilds/:path*", "/ptr/guilds/:path*",

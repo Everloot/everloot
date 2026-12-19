@@ -544,7 +544,7 @@ test("a realm item page's AH Ledger panels open on the page's own ruleset, regio
 });
 
 test("with no scan for 3 days, every page that names the newest scan says scans are paused and links Blizzard's prices", async () => {
-  const notice = /<p[^>]*role="status"[^>]*>Community scans are paused: the game stopped reporting realm names, so the addon holds scans back\. Current Blizzard prices are on <a href="\/blizzard-auctions"[^>]*>Blizzard auctions<\/a>\.<\/p>/;
+  const notice = /<p[^>]*role="status"[^>]*>Community scans are paused: the game stopped reporting realm names, so the addon holds scans back\. Current realm auction prices are on <a href="\/realm-auctions"[^>]*>Realm auctions<\/a>\.<\/p>/;
   const pages = async () => [
     await hub({}),
     await realmHtml("forever"),

@@ -332,7 +332,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
         {!slug && (
           <nav aria-label="Auction House tools" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line text-control">
             <span aria-current="page" className="inline-flex min-h-9 items-center border-b-2 border-accent font-medium text-fg">Addon prices</span>
-            <Link href="/blizzard-auctions" className="inline-flex min-h-9 items-center text-fg-2 hover:text-fg">Blizzard prices</Link>
+            <Link href="/realm-auctions" className="inline-flex min-h-9 items-center text-fg-2 hover:text-fg">Realm auction prices</Link>
             <Link href={AUCTION_ACTIVITY} className="inline-flex min-h-9 items-center text-fg-2 hover:text-fg">My auction sales</Link>
             <Link href="#ah-contribute" className="inline-flex min-h-9 items-center text-fg-2 hover:text-fg">Share a scan</Link>
           </nav>
@@ -402,7 +402,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
         <div className="mt-8 space-y-4">
           {!slug && (
             <nav aria-label="Market reports and tools" className="flex flex-wrap gap-x-4 gap-y-2 text-cell text-fg-2 [&_a]:underline [&_a]:decoration-edge [&_a]:underline-offset-4 [&_a:hover]:text-fg">
-              <a href="/blizzard-auctions/cross-house">Compare Blackwater prices</a>
+              <a href="/realm-auctions/cross-house">Compare Blackwater prices</a>
               <Link href="/tools/auctions/report">Community market report</Link>
               <a href="#market-deals">AH Ledger deals</a>
               <Link href="/tools/disenchanting">Disenchanting</Link>

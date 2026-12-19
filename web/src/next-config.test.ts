@@ -40,7 +40,7 @@ test("the old gold-per-hour page answers 301 with the addon page's section about
   expect(redirects).toContainEqual({ source: "/lore/forever-launch-date", destination: "/wow-forever", permanent: true });
   // /characters/<ruleset>/... are the character pages; the bare path is the player search, not a 404.
   expect(redirects).toContainEqual({ source: "/characters", destination: "/players", permanent: true });
-  expect(redirects).toHaveLength(12);
+  expect(redirects).toHaveLength(13 + Object.keys(PREFIXES).length);
 });
 
 test("www.everloot.app answers 301 with the same path on the apex, and only that host does", async () => {
@@ -329,5 +329,31 @@ test("auction browse and item pages are shared for five minutes, deeper paths ar
   // The feed and the cards set their own lifetimes at three segments, where the auction rows do not reach.
   for (const path of ["/tools/auctions/report/2026-11-17/card.png", "/tools/auctions/forever/2589/extra"]) {
     expect(await headersFor(path), path).not.toHaveProperty("CDN-Cache-Control");
+  }
+});
+
+test("every old auction-page address answers 308 with the same page under /realm-auctions, prefixes included", async () => {
+  const redirects = await nextConfig.redirects!();
+  for (const prefix of ["", ...Object.values(PREFIXES)]) {
+    const rule = redirects.find((r) => r.source === `${prefix}/blizzard-auctions/:path*`)!;
+    expect(rule, prefix).toEqual({ source: `${prefix}/blizzard-auctions/:path*`, destination: `${prefix}/realm-auctions/:path*`, permanent: true });
+    const match = getPathMatch(rule.source);
+    for (const rest of ["", "/2589", "/cross-house"]) {
+      expect(match(`${prefix}/blizzard-auctions${rest}`), `${prefix}${rest}`).toEqual(rest ? { path: [rest.slice(1)] } : {});
+    }
+    expect(match(`${prefix}/realm-auctions/2589`)).toBe(false);
+  }
+});
+
+test("the new auction path gets exactly the private headers the old one had", async () => {
+  const headers = await nextConfig.headers!();
+  const prefix = PREFIXES[SERVED.id] ?? "";
+  const sent = (path: string) => headers.filter((entry) => getPathMatch(entry.source)(path)).flatMap((entry) => entry.headers);
+  for (const rest of ["", "/2589", "/cross-house"]) {
+    for (const p of ["", prefix]) {
+      const old = sent(`${p}/blizzard-auctions${rest}`);
+      expect(old).toContainEqual({ key: "CDN-Cache-Control", value: "private, no-store" });
+      expect(sent(`${p}/realm-auctions${rest}`), `${p}${rest}`).toEqual(old);
+    }
   }
 });

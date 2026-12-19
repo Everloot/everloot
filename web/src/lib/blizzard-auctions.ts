@@ -4,7 +4,7 @@ import { z } from "zod";
  * Blizzard auction house prices and daily history, read through the dedicated SQL functions with the service key
  * (supabase/migrations/20261113120000_blizzard_auctions.sql and 20261115160000_blizzard_auction_browse.sql).
  *
- * Blizzard Developer API Terms: only the Blizzard auction pages (app/blizzard-auctions) may read this. Each is an
+ * Blizzard Developer API Terms: only the Blizzard auction pages (app/realm-auctions) may read this. Each is an
  * ad-free page (data/ad-free-paths.json): AdSense loads on every other public page, the item pages included, so no
  * page with ads may read this. Nothing here may feed an API route, an export or open data, the MCP tools, chat
  * answers, a sitemap or the addon price file (blizzard-auctions.test.ts checks which files use it). Never mixed

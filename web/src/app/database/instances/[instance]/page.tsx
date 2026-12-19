@@ -341,7 +341,7 @@ export default async function InstancePage(props: Props) {
               ...lootBosses.map(b => ({ href: lootHref(b.encounterId), label: b.name, current: b === selectedBoss })),
             ]} />
             {auctionItems.length > 0 && <div className="flex flex-wrap items-center gap-2">
-              <a className="btn" href={`/blizzard-auctions?${new URLSearchParams({ items: auctionItems.join(",") })}`}>Price tradeable drops</a>
+              <a className="btn" href={`/realm-auctions?${new URLSearchParams({ items: auctionItems.join(",") })}`}>Price tradeable drops</a>
               <span className="text-meta text-fg-2">Choose an auction house to see quotes for observed loot with a tradeable binding in the game files.</span>
             </div>}
             <InstanceLootPanel

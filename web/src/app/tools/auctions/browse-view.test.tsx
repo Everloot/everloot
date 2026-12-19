@@ -199,18 +199,18 @@ test("a 7-day cell with no change to show says why on hover, on keyboard focus a
 test("auction lookup and scan workflows lead, with market reports and tools after results", async () => {
   const html = await hub({});
   const title = html.indexOf("<h1");
-  const blizzard = html.indexOf('href="/blizzard-auctions"');
+  const blizzard = html.indexOf('href="/realm-auctions"');
   expect(title).toBeGreaterThanOrEqual(0);
-  expect(html.split('href="/blizzard-auctions"')).toHaveLength(2);
+  expect(html.split('href="/realm-auctions"')).toHaveLength(2);
   expect(blizzard).toBeGreaterThan(html.indexOf("</header>"));
   const tools = html.match(/<nav aria-label="Auction House tools"[\s\S]*?<\/nav>/)?.[0];
-  expect(tools).toContain('href="/blizzard-auctions"');
+  expect(tools).toContain('href="/realm-auctions"');
   expect(tools).toContain('href="/tools/auctions/activity"');
   expect(tools).toContain('href="#ah-contribute"');
   expect(html.indexOf('aria-label="Auction item lookup"')).toBeLessThan(html.indexOf("Rulesets and scan coverage"));
   const reports = html.match(/<nav aria-label="Market reports and tools"[\s\S]*?<\/nav>/)?.[0];
   expect(reports).toContain('href="/tools/auctions/report"');
-  expect(reports).toContain('href="/blizzard-auctions/cross-house"');
+  expect(reports).toContain('href="/realm-auctions/cross-house"');
   expect(reports).toContain('href="#market-deals"');
   expect(reports).toContain('href="/tools/disenchanting"');
   expect(html).not.toContain('href="/tools/bags"');

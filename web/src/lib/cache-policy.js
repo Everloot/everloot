@@ -25,7 +25,7 @@ const CACHE_POLICY = {
     noStore: true,
     reason: "Blizzard's auction data may not outlive 30 days and a failed read must not be served, so nothing shared keeps the page.",
     // Also under the served version's prefix (next.config.js servedSources).
-    sources: ["/blizzard-auctions/:path*"],
+    sources: ["/blizzard-auctions/:path*", "/realm-auctions/:path*"],
   },
   search: {
     maxAge: 300,

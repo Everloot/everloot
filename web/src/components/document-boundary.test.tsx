@@ -154,14 +154,14 @@ test("Alts on this device loads no ads, analytics or consent banner, and a move 
 });
 
 test("the Blizzard auction page loads no ads or analytics, and a move to it from any page with ads reloads first", async () => {
-  for (const path of ["/blizzard-auctions/2589", ...underServed("/blizzard-auctions/2589")]) {
+  for (const path of ["/blizzard-auctions/2589", ...underServed("/blizzard-auctions/2589"), "/realm-auctions/2589", ...underServed("/realm-auctions/2589")]) {
     at(path, path);
     const host = await mount(<OptionalScripts><span>scripts</span></OptionalScripts>);
     expect(host.textContent, path).toBe("");
     act(() => root?.unmount());
   }
   // From the item page (AdSense loaded) to the Blizzard page, from a protected page to it, and back to the item page.
-  const moves = [["/database/items/2589", "/blizzard-auctions/2589"], ["/", "/blizzard-auctions/2589"], ["/chat", "/blizzard-auctions/2589"], ["/blizzard-auctions/2589", "/database/items/2589"]] as const;
+  const moves = [["/database/items/2589", "/blizzard-auctions/2589"], ["/", "/blizzard-auctions/2589"], ["/chat", "/blizzard-auctions/2589"], ["/blizzard-auctions/2589", "/database/items/2589"], ["/database/items/2589", "/realm-auctions/2589"], ["/realm-auctions/2589", "/database/items/2589"]] as const;
   for (const [loadedAt, now] of moves) {
     at(loadedAt, now);
     const host = await mount(<DocumentBoundary><Page /></DocumentBoundary>);

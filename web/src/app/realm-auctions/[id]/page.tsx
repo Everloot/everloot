@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ region?: string | string[]; house?: string | string[] }> };
 
-const TITLE = "Blizzard auction house data";
+const TITLE = "Realm auction house data";
 const validId = (id: string) => /^[1-9]\d{0,8}$/.test(id);
 /** The item's shown name, as the heading uses it; "Item N" without one. */
 const itemName = async (itemId: number) => {
@@ -37,7 +37,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { id } = await props.params;
   return {
     title: validId(id) ? `${await itemName(Number(id))}: ${TITLE}` : TITLE,
-    description: "An item's auction house prices from Blizzard's API, with the time Blizzard published them.",
+    description: "An item's auction house prices on each realm house, with the time each snapshot was published.",
     robots: { index: false, follow: false },
   };
 }
@@ -50,7 +50,7 @@ export default async function BlizzardAuctionPage(props: Props) {
   const market = blizzardMarket(search?.region, search?.house);
   const scope = market ? `${market.region.toUpperCase()} · ${houseLabel(market.house, "")}` : undefined;
   const picked = market && read.ok ? read.rows.find((row) => row.region === market.region && row.houseId === market.house) : undefined;
-  const browseHref = market ? `/blizzard-auctions?${blizzardMarketQuery(market)}` : "/blizzard-auctions";
+  const browseHref = market ? `/realm-auctions?${blizzardMarketQuery(market)}` : "/realm-auctions";
   const scopedHistory = market && history.ok ? { ...history, rows: history.rows.filter((row) => row.region === market.region && row.houseId === market.house) } : history;
   return (
     <Container>
@@ -72,19 +72,19 @@ export default async function BlizzardAuctionPage(props: Props) {
             {Date.now() - Date.parse(picked.snapshotAt) > 3 * 3_600_000 && <span className="text-warning"> · Over 3 hours old</span>}
           </p>
         </> : <p role="status">{read.ok ? "No Blizzard quote for this item in the selected market." : "The selected market could not be read."}</p>}
-        <form method="get" action={`/blizzard-auctions/${id}`} className="flex flex-wrap items-end gap-2">
+        <form method="get" action={`/realm-auctions/${id}`} className="flex flex-wrap items-end gap-2">
           <label className="text-meta">Region <select className="ctl" name="region" defaultValue={market.region}><option value="us">US</option><option value="eu">EU</option></select></label>
           <label className="text-meta">House <select className="ctl" name="house" defaultValue={market.house}>{[...BLIZZARD_HOUSES.keys()].map((house) => <option key={house} value={house}>{houseLabel(house, "")}</option>)}</select></label>
           <button type="submit" className="btn">Change market</button>
         </form>
       </Card>}
-      <p className="mt-4 text-meta"><a href={browseHref} className="text-fg underline underline-offset-4">Browse Blizzard auction house data</a></p>
+      <p className="mt-4 text-meta"><a href={browseHref} className="text-fg underline underline-offset-4">Browse realm auction house data</a></p>
       {market ? <>
         <BlizzardHistory read={scopedHistory} scope={scope} />
-        <p className="mt-4 text-meta"><a href={`/blizzard-auctions/${id}`} className="text-fg underline underline-offset-4">Compare history across all houses</a></p>
+        <p className="mt-4 text-meta"><a href={`/realm-auctions/${id}`} className="text-fg underline underline-offset-4">Compare history across all houses</a></p>
         <BlizzardAuctions read={read} itemId={itemId} />
       </> : <><BlizzardAuctions read={read} itemId={itemId} /><BlizzardHistory read={history} /></>}
-      <p className="mt-2 text-meta text-fg-2">Data from Blizzard Entertainment</p>
+      <p className="mt-2 text-meta text-fg-2">Data from Blizzard Entertainment. Not affiliated with or endorsed by Blizzard.</p>
     </Container>
   );
 }

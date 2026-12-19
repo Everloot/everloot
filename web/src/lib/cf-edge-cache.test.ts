@@ -644,7 +644,7 @@ test("the session, account and cart routes are private by route, however they ar
 });
 
 test("the Blizzard auction page never reaches the shared cache: a copy would outlive the data's 30 days", async () => {
-  for (const path of ["/blizzard-auctions/2589", "/Blizzard-Auctions/2589", "/%62lizzard-auctions/2589"]) {
+  for (const path of ["/blizzard-auctions/2589", "/Blizzard-Auctions/2589", "/%62lizzard-auctions/2589", "/realm-auctions/2589", "/Realm-Auctions/2589", "/%72ealm-auctions/2589", "/realm-auctions/cross-house"]) {
     expect(isPrivatePath(path), path).toBe(true);
     expect(edgeCacheable(new Request(`https://everloot.app${path}`)), path).toBe(false);
   }
@@ -658,6 +658,7 @@ test("the Blizzard auction page never reaches the shared cache: a copy would out
   expect(store.match).not.toHaveBeenCalled();
   expect(ctx.waitUntil).not.toHaveBeenCalled();
   expect(isPrivatePath("/blizzard-auctionsx")).toBe(false);
+  expect(isPrivatePath("/realm-auctionsx")).toBe(false);
 });
 
 test("a session or cart route is never looked up in or stored in the shared cache, even with a public-looking response and a planted copy", async () => {
@@ -872,7 +873,7 @@ test("a route that reads a session, one install or a rate-limited lookup keeps i
     "https://everloot.app/tools/collections", "https://everloot.app/tools/gold-ledger", "https://everloot.app/tools/alts",
     // A protected page inside the public catalog or auction tree keeps its credentials even though its siblings drop theirs.
     "https://everloot.app/tools/bags/value", "https://everloot.app/tools/auctions/activity",
-    "https://everloot.app/blizzard-auctions", "https://everloot.app/rankings", "https://everloot.app/players",
+    "https://everloot.app/blizzard-auctions", "https://everloot.app/realm-auctions", "https://everloot.app/rankings", "https://everloot.app/players",
     "https://everloot.app/card/item/2589/extra", "https://everloot.app/%63ard/item/2589", "https://everloot.app/card/item/02589",
   ]) {
     const req = new Request(url, { headers: cookie });
@@ -915,7 +916,7 @@ test.each([
 
 test.each([
   // Pages that read a cookie, a session or one install's data, or are private.
-  "/tools/collections", "/tools/gold-ledger", "/tools/alts", "/blizzard-auctions", "/me",
+  "/tools/collections", "/tools/gold-ledger", "/tools/alts", "/blizzard-auctions", "/realm-auctions", "/me",
   // Spellings the auction pages redirect or refuse: they keep their credentials and bypass the cache.
   "/tools/auctions/", "/tools/auctions/CamWow-US1", "/tools/auctions/realm/02589", "/tools/auctions/realm/2589/extra", "/tools/auctionsx",
   "/tools/auctions/CamWow-US1/changes", "/tools/auctions/realm/changes/extra", "/tools/auctions/report/changes",
@@ -1403,7 +1404,7 @@ test("#1832 AC-5: only the two Armory page shapes leave the private list; every 
     "/armory/us/guilds/star-watch/", "/armory/us/guilds/star-watch/edit", "/armory/us/guilds/Star-Watch", "/armory/rankings/item-level",
     "/armory/clears/molten-core", "/armory/compare", "/armory/hide", "/armory/submit", "/armory/guilds/submit",
     "/players", "/players/x", "/guilds", "/guilds/x", "/rankings", "/rankings/classes", "/characters", "/characters/pvp/x",
-    "/blizzard-auctions", "/blizzard-auctions/2589", "/me/characters/links", "/me/characters/lifetime",
+    "/blizzard-auctions", "/blizzard-auctions/2589", "/realm-auctions", "/realm-auctions/2589", "/me/characters/links", "/me/characters/lifetime",
   ]) {
     expect(isPrivatePath(path), path).toBe(true);
     expect(edgeCacheable(new Request(`${ARMORY}${path}`)), path).toBe(false);

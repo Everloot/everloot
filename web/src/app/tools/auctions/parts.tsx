@@ -113,8 +113,8 @@ export function ScansPausedNotice({ className }: { className?: string }) {
   return (
     <Card className={className}>
       <p className="text-fg-2" role="status">
-        Community scans are paused: the game stopped reporting realm names, so the addon holds scans back. Current Blizzard prices are on{" "}
-        <a href="/blizzard-auctions" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Blizzard auctions</a>.
+        Community scans are paused: the game stopped reporting realm names, so the addon holds scans back. Current realm auction prices are on{" "}
+        <a href="/realm-auctions" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Realm auctions</a>.
       </p>
     </Card>
   );
