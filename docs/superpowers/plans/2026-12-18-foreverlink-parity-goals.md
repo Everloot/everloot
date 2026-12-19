@@ -52,6 +52,33 @@ Key bindings, pet and demon spells, battleground results and rank progress, part
 and zone exploration. Each field first needs the Forever API checked from the client's own UI files, then an in-game probe
 by Carlos, then capture, the owner projection and a connector section.
 
+API check, 2026-12-19, from the Forever CDN build 71542 (generated API docs plus Blizzard's own UI code for the camelot
+game type; no game login):
+
+| Field | Forever evidence | Everloot today | Capture rule |
+| --- | --- | --- | --- |
+| Key bindings | `Blizzard_Settings_Shared/Blizzard_Keybindings.lua` (all game types) calls `GetBinding`, `GetBindingKey`, `GetBindingAction`; `C_KeyBindings` documented | Not read | Bound keys per action only. Keep local to Desktop unless the player shares a part. |
+| Pet and demon spells | `C_SpellBook.HasPetSpells() -> numPetSpells, petNameToken`, `GetSpellBookItemInfo(slot, Enum.SpellBookSpellBank.Pet)` | Not read | Spell ids and ranks of the player's own pet. |
+| Pet training and loyalty | `C_PetInfo.GetPetTrainingPoints() -> total, used`, `GetPetLoyalty() -> name`, `GetPetHappiness() -> happiness, damage %, loyalty rate` | Not read | Own pet only. |
+| Battleground results | `Blizzard_PVPMatch` loads `Camelot/PVPMatchResults.lua`, which calls `C_PvP.GetActiveMatchWinner`, `IsMatchComplete`, `GetTeamInfo`; `C_PvP.GetScoreInfoByPlayerGuid(guid)` documented; `PVP_MATCH_COMPLETE` event | Lifetime honorable kills only | The player's own score row (`UnitGUID("player")`) and the winner. Never other players' names. |
+| Rank progress | `PVPRankFrame` loads for camelot (rank = `C_MajorFactions` faction 2800 renown, read 2026-11-06) | Armory rank and kills | Already partly covered through the Armory. |
+| Party status | `GetNumGroupMembers`, `IsInRaid`, `C_PartyInfo` documented | Read for census, raid and guild | Counts and the player's own role only, no names. |
+| Achievement criteria | Camelot shows achievements as Legacy Challenges (gated on the legacy renown track); the mainline window calls `GetAchievementCriteriaInfo` | `completion.lua` reads criteria for catalog achievements | Extend to unfinished Legacy Challenge criteria. |
+| Zone exploration | `C_MapExplorationInfo.GetExploredMapTextures(uiMapID)`, `GetExploredAreaIDsAtPosition`; `MAP_EXPLORATION_UPDATED` event | Not read | Explored overlay counts per map. |
+
+In-game probe for Carlos (each line is read-only; paste one at a time into chat and send a screenshot of the output):
+
+1. `/run for _,a in ipairs({"MOVEFORWARD","JUMP","ACTIONBUTTON1","ACTIONBUTTON12","MULTIACTIONBAR1BUTTON1"}) do print(a, GetBindingKey(a)) end`
+2. With a pet out: `/run local n,t=C_SpellBook.HasPetSpells() print("pet spells",n,t) for i=1,math.min(n or 0,6) do local s=C_SpellBook.GetSpellBookItemInfo(i,Enum.SpellBookSpellBank.Pet) print(i,s and s.name,s and s.spellID) end`
+3. With a hunter pet out: `/run print("training",C_PetInfo.GetPetTrainingPoints()) print("loyalty",C_PetInfo.GetPetLoyalty()) print("happiness",C_PetInfo.GetPetHappiness())`
+4. `/run local m=C_Map.GetBestMapForUnit("player") local t=C_MapExplorationInfo.GetExploredMapTextures(m) print("map",m,"explored overlays",t and #t)`
+5. At the end of a battleground, before leaving: `/run local s=C_PvP.GetScoreInfoByPlayerGuid(UnitGUID("player")) print(C_PvP.IsMatchComplete(),C_PvP.GetActiveMatchWinner(),s and s.killingBlows,s and s.honorableKills,s and s.deaths,s and s.honorGained)`
+6. In a group: `/run print(IsInGroup(),IsInRaid(),GetNumGroupMembers(),UnitIsGroupLeader("player"),UnitGroupRolesAssigned("player"))`
+7. `/run print("legacy renown",C_MajorFactions.GetCurrentRenownLevel(Constants.LegacyConsts.LEGACY_REWARD_TRACK_FACTION_ID))`
+
+Next after the probe: build each confirmed field as its own addon PR (capture plus contract test, off until the player
+turns it on), then Desktop and the owner projection, then a connector section.
+
 ## G4. Fresher data while playing
 
 Measure the live-gold pilot in game (freshness, log growth, CPU, character switches). Extend the same local path to
@@ -76,4 +103,5 @@ Publish a support claim only after its setup has been tested.
   Verified: 81 migrations and 6 SQL tests on a fresh Postgres 17, the OAuth flow tests against PostgREST with and without
   a knowledge snapshot, the full web and kb suites, guards, and an independent security review (no critical or important
   findings; its four minor findings were fixed). Draft PR #2100, all 9 checks green.
-- 2026-12-18: G2 built on `t3/assistant-sell-advice`, stacked on G1.
+- 2026-12-18: G2 built on `t3/assistant-sell-advice`, stacked on G1. Draft PR #2101, checks green.
+- 2026-12-19: G3 API check done from the CDN (build 71542); the in-game probe list is waiting on Carlos.
