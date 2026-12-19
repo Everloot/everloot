@@ -151,11 +151,11 @@ describe("uploading", () => {
     const api = gatedIntake(() => true);
     expect(await uploadFile(file, { endpoint: "https://everloot.example", fetch: api.send, state, pulls: true })).toMatchObject({ sent: 1, heldRuns: 2, heldAddons: 0 });
     expect(kinds(api.bodies[0])).toEqual(["loot"]);
-    // A file with none of them never creates the record either.
+    // A file with none of them learns nothing about runs: the record says only what the receipt said about reports.
     const plain = workspace(luaFile([loot(1)]));
     const collects = createSiteCollects(join(plain.dir, "state", "site-collects.json"));
-    await uploadFile(plain.file, { endpoint: "https://everloot.example", fetch: gatedIntake(() => false).send, state: plain.state, pulls: true, collects });
-    expect(() => readFileSync(join(plain.dir, "state", "site-collects.json"))).toThrow();
+    await uploadFile(plain.file, { endpoint: "https://everloot.example", fetch: gatedIntake(() => true).send, state: plain.state, pulls: true, collects });
+    expect(JSON.parse(readFileSync(join(plain.dir, "state", "site-collects.json"), "utf8"))).toMatchObject({ "https://everloot.example": { collects: false, reports: false } });
   });
 
   const report = { kind: "bug_report", lua: `["eventId"] = "report:0001", ["capturedAt"] = "2026-12-19T12:00:00Z", ["reportId"] = "0123456789abcdef", ["area"] = "addon", ["tool"] = "everloot-window", ["what"] = "The window closed by itself after a scan."` };
@@ -195,6 +195,33 @@ describe("uploading", () => {
     expect(api.bodies.map(kinds)).toEqual([["loot"], ["loot"], ["bug_report"]]);
   });
 
+  test("an ordinary upload teaches the reports answer, so a later report-only file goes at once", async () => {
+    const w = workspace(luaFile([loot(1)]));
+    const path = join(w.dir, "state", "site-collects.json");
+    const api = reportIntake(() => true);
+    const go = () => uploadFile(w.file, { endpoint: "https://everloot.example", fetch: api.send, state: w.state, collects: createSiteCollects(path) });
+    expect(await go()).toMatchObject({ sent: 1, heldReports: 0 });
+    expect(createSiteCollects(path).get("https://everloot.example")?.reports).toBe(true);
+    // The player writes a report and plays nothing else: the report is the only unsent row, and it goes.
+    writeFileSync(w.file, luaFile([loot(1), report]));
+    expect(await go()).toMatchObject({ sent: 1, heldReports: 0 });
+    expect(api.bodies.map(kinds)).toEqual([["loot"], ["bug_report"]]);
+  });
+
+  test("first use with only a report: it waits, and nothing is sent just to ask", async () => {
+    const w = workspace(luaFile([report]));
+    const path = join(w.dir, "state", "site-collects.json");
+    const api = reportIntake(() => true);
+    const go = () => uploadFile(w.file, { endpoint: "https://everloot.example", fetch: api.send, state: w.state, collects: createSiteCollects(path) });
+    expect(await go()).toMatchObject({ sent: 0, batches: 0, heldReports: 1 });
+    expect(api.bodies).toEqual([]);
+    // The next upload with another row learns the answer; the run after sends the report.
+    writeFileSync(w.file, luaFile([loot(1), report]));
+    expect(await go()).toMatchObject({ sent: 1, heldReports: 1 });
+    expect(await go()).toMatchObject({ sent: 1, heldReports: 0 });
+    expect(api.bodies.map(kinds)).toEqual([["loot"], ["bug_report"]]);
+  });
+
   test("a report the site turns away (the daily cap) stays and goes again; the run answer is kept beside it", async () => {
     const w = workspace(luaFile([loot(1), report]));
     const path = join(w.dir, "state", "site-collects.json");
@@ -227,7 +254,7 @@ describe("uploading", () => {
       const go = () => uploadFile(file, { endpoint: "https://everloot.example", fetch: api.send, state, pulls: true, collects: createSiteCollects(path) });
       // The site has never answered: the loot goes alone, and its receipt says the site does not read them.
       expect(await go()).toMatchObject({ sent: 1, rejected: 0, heldRuns: 2 });
-      expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ "https://everloot.example": { collects: false, at: Date.parse("2026-11-02T13:00:00Z") } });
+      expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ "https://everloot.example": { collects: false, at: Date.parse("2026-11-02T13:00:00Z"), reports: false } });
       // A week of play with a site that keeps saying no: each day's new loot goes, the held rows never do.
       for (let day = 2; day <= 8; day++) {
         vi.setSystemTime(new Date(Date.parse("2026-11-02T13:00:00Z") + (day - 1) * 86_400_000));

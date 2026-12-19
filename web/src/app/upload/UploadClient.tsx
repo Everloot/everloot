@@ -9,6 +9,7 @@ import { censusSummary, prepareUpload, sendBatches, type SharingChoices, type Up
 import { recordKindLabel } from "@/lib/record-kind-labels";
 import { contributionFiles } from "@/lib/ops/attribution-input";
 import { realmLabel } from "@/lib/realms";
+import { BUG_REPORT_KINDS } from "@everloot/protocol";
 import type { SharingCategory } from "@kb/publication";
 import { parseSettledList, settledSkip, type SettledList } from "@kb/settled-list";
 import Card from "@/components/ui/Card";
@@ -16,10 +17,25 @@ import Disclosure from "@/components/ui/Disclosure";
 import SectionHeading from "@/components/ui/SectionHeading";
 
 /**
- * In-game reports (`bug_report`) go from this page without waiting for a receipt: the page and the intake it sends to
- * are the same deploy, so the intake always reads them. The Desktop App and the companion wait for `bugReports: true`.
+ * In-game reports (`bug_report`) go only after the rest of the file, and only when one of its receipts said
+ * `bugReports: true`. Reports the site accepted are remembered in this browser, so a reload or a second pick of the
+ * file does not send them again; refused ones (the daily cap, a store that was down) stay and go with a later upload.
  */
-const SITE_READS_REPORTS = true;
+const SENT_REPORTS = "everloot.sentReports";
+const SENT_REPORTS_KEPT = 500;
+type ReportRow = { kind?: unknown; installId?: unknown; eventId?: unknown };
+const isReport = (row: unknown) => BUG_REPORT_KINDS.includes(String((row as ReportRow | null)?.kind));
+const reportKey = (row: ReportRow) => `${String(row.installId)}:${String(row.eventId)}`;
+function sentReports(): Set<string> {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(SENT_REPORTS) ?? "[]");
+    return new Set(Array.isArray(list) ? list.filter((key): key is string => typeof key === "string") : []);
+  } catch { return new Set(); }
+}
+function keepSentReports(keys: string[]) {
+  if (!keys.length) return;
+  try { localStorage.setItem(SENT_REPORTS, JSON.stringify([...new Set([...sentReports(), ...keys])].slice(-SENT_REPORTS_KEPT))); } catch { /* storage off: they may go again */ }
+}
 
 const categories: { key: SharingCategory; label: string }[] = [
   { key: "guild", label: "Guild roster, attendance, progression and loot" },
@@ -79,12 +95,21 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
   const prepared = useMemo(() => {
     if (!payload) return { value: null, error: null };
     const skip = settledSkip(settled, (payload as { clientBuild?: unknown }).clientBuild);
-    try { return { value: prepareUpload(payload, choices, tokens.split(/\s+/).filter(Boolean), undefined, skip, { runRecords: pullSummaries, bugReports: SITE_READS_REPORTS }), error: null }; }
+    try { return { value: prepareUpload(payload, choices, tokens.split(/\s+/).filter(Boolean), undefined, skip, { runRecords: pullSummaries }), error: null }; }
     catch (e) { return { value: null, error: e instanceof Error ? e.message : "Could not prepare this file." }; }
   }, [payload, choices, tokens, settled, pullSummaries]);
+  const [reportStatus, setReportStatus] = useState("");
+  const [reportsTick, setReportsTick] = useState(0);
+  // The file's in-game reports this browser has not seen accepted yet.
+  const pendingReports = useMemo(() => {
+    const rows = (payload as { records?: unknown } | null)?.records;
+    if (isSample || !Array.isArray(rows) || reportsTick < 0) return [];
+    const sent = sentReports();
+    return rows.filter((row): row is ReportRow => isReport(row) && !sent.has(reportKey(row as ReportRow)));
+  }, [payload, isSample, reportsTick]);
   const busy = sending || loading || contributionBusy;
   function resetSession() {
-    saved.current = null; setSession(null); setError(null);
+    saved.current = null; setSession(null); setError(null); setReportStatus("");
     setContributionConsent(false); setContributionFile(0); setContributionStatus("");
   }
   async function loadFile(file: File) {
@@ -101,7 +126,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
         const parsed = parseEverlootLua(text);
         value = { addonVersion: parsed.version, clientBuild: parsed.clientBuild, records: parsed.records };
       } else value = JSON.parse(text);
-      prepareUpload(value, {}, [], undefined, undefined, { runRecords: pullSummaries, bugReports: SITE_READS_REPORTS });
+      prepareUpload(value, {}, [], undefined, undefined, { runRecords: pullSummaries });
       const list = await loadSettled((value as { clientBuild?: unknown } | null)?.clientBuild);
       if (loadId.current === id) { setSettled(list); setPayload(value); }
     } catch (e) { if (loadId.current === id) setError(e instanceof Error ? e.message : "Could not read this file."); }
@@ -122,10 +147,37 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
     saved.current = active; setSession(active); setSending(true); setError(null);
     try {
       await sendBatches(active, fetch, () => refresh((n) => n + 1));
-      if (active.next === active.batches.length) track("upload_done", { batches: active.batches.length });
+      if (active.next === active.batches.length) {
+        track("upload_done", { batches: active.batches.length });
+        await sendReports(active);
+      }
     }
     catch (e) { setError(e instanceof Error ? e.message : "Network error. Keep your file and retry."); }
     finally { setSending(false); refresh((n) => n + 1); }
+  }
+  /** After the rest of the file: the reports go only if a receipt said the site reads them. */
+  async function sendReports(done: UploadSession) {
+    if (!pendingReports.length) return;
+    if (!done.receipts.some((receipt) => (receipt as { bugReports?: unknown }).bugReports === true)) {
+      setReportStatus("The site does not take problem reports yet. They stay in your file and go with a later upload.");
+      return;
+    }
+    const envelope = payload as { addonVersion?: unknown; clientBuild?: unknown };
+    const reports = prepareUpload({ addonVersion: envelope.addonVersion, clientBuild: envelope.clientBuild, records: pendingReports }, {}, [], undefined, undefined,
+      { runRecords: pullSummaries, bugReports: true });
+    let failed = false;
+    try { await sendBatches(reports, fetch); } catch { failed = true; }
+    const accepted: string[] = [];
+    reports.receipts.forEach((receipt, batch) => {
+      const rows = JSON.parse(reports.batches[batch]).records as ReportRow[];
+      const refused = new Set((receipt.rejected ?? []).map((row) => row.index));
+      for (const row of receipt.accepted ?? []) if (rows[row.index] && !refused.has(row.index)) accepted.push(reportKey(rows[row.index]));
+    });
+    keepSentReports(accepted);
+    setReportsTick((n) => n + 1);
+    const waiting = pendingReports.length - accepted.length;
+    setReportStatus(`${accepted.length} ${accepted.length === 1 ? "problem report" : "problem reports"} sent privately to the Everloot team.`
+      + (waiting ? ` ${waiting} could not be taken now${failed ? " (network error)" : ""}; ${waiting === 1 ? "it stays" : "they stay"} in your file and ${waiting === 1 ? "goes" : "go"} with a later upload.` : ""));
   }
   async function withdraw(action: "revoke" | "opt-out") {
     setWithdrawing(true); setWithdrawStatus("");
@@ -261,7 +313,10 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
           Skipped {prepared.value.skipped.length.toLocaleString("en-US")} already settled: {prepared.value.skipped.length === 1 ? "this row repeats a fact" : "these rows repeat facts"} at least five installs agree on, with no other report for 14 days, so Everloot does not need {prepared.value.skipped.length === 1 ? "it" : "them"} again. {prepared.value.skipped.length === 1 ? "It stays" : "They stay"} in your file.
         </p>}
         <p className="mt-3 text-sm text-fg-2">{prepared.value.held.legacy} legacy records without event IDs, {prepared.value.held.named} unchecked named records, and {prepared.value.held.invalid} invalid records stay out of this upload. Keep your original file.</p>
-        {(prepared.value.counts.bug_report ?? 0) > 0 && <p className="mt-1 text-sm text-fg-2">Problem reports you wrote in the game: {prepared.value.counts.bug_report}. They go privately to the Everloot team for review and are never shown on the site.</p>}
+        {pendingReports.length > 0 && <p className="mt-1 text-sm text-fg-2">
+          Problem reports you wrote in the game: {pendingReports.length}. They go after the rest of this upload, privately to the Everloot team for review, and are never shown on this site. A report the team files becomes a public issue on Everloot&apos;s GitHub, with what you wrote and its details block.
+          {!prepared.value.batches.length && " This file has nothing else to send, so they wait for a later upload with other records."}
+        </p>}
         {prepared.value.held.links > 0 && <p className="mt-1 text-sm text-fg-2">Character link codes never go in an upload. The Everloot Desktop App, signed in to your account, sends them to your account.</p>}
         {prepared.value.held.local > 0 && <p className="mt-1 text-sm text-fg-2">Your professions, talents, character stats, PvP standing, raid lockouts and boss kills never go in an upload. They stay in your file. The Everloot Desktop App can sync your raid lockouts to your account.</p>}
         <p className="mt-2 text-sm text-fg-2">{prepared.value.batches.length} {prepared.value.batches.length === 1 ? "batch" : "batches"}. A storage receipt confirms saved records. A batch whose every record is rejected is processed without saving its records, so later batches can continue. Named choices are checked against the grant on the server.</p>
@@ -293,6 +348,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
         <p className="mt-2">{session.next} of {session.batches.length} batches processed; {accepted} records saved{rejected ? `, ${rejected} records rejected` : ""}.</p>
         <progress aria-label="Processed upload batches" value={session.next} max={session.batches.length} className="mt-3 w-full accent-accent" />
         {error && <p className="mt-2">Retry resumes at the first unresolved batch. Previously processed batches are retained.</p>}
+        {reportStatus && <p className="mt-2">{reportStatus}</p>}
         {!!rejected && <p className="mt-2">Rejected records were not saved. Keep your original file and check the reasons below before uploading them again.</p>}
         {!!rejected && <ul className="mt-2">{session.receipts.flatMap((receipt, batch) => (receipt.rejected ?? []).map((item) =>
           <li key={`${batch}-${item.index}`}>Batch {batch + 1}, record {item.index}: {item.reason}</li>))}</ul>}

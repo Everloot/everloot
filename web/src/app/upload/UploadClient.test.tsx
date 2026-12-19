@@ -181,20 +181,65 @@ test("the preview counts boss pulls, says what they hold and how to stop them, o
   expect(container.querySelector('a[href="/players/opt-out"]')?.textContent).toBe("hide a character");
 });
 
-test("an in-game report goes from this page, says it stays private, and is sent with the rest", async () => {
-  const at = "2026-12-19T12:00:00Z";
-  const text = JSON.stringify({ addonVersion: "0.3.17", records: [
-    { kind: "loot", installId: "upload-ui-report", eventId: "epoch:1", capturedAt: at, sourceNpcId: 1, items: [] },
-    { kind: "bug_report", installId: "upload-ui-report", eventId: "report:1", capturedAt: at, reportId: "0123456789abcdef", area: "addon", tool: "everloot-window",
-      what: "The window closed by itself after a scan." },
-  ] });
+const reportAt = "2026-12-19T12:00:00Z";
+const lootRow = { kind: "loot", installId: "upload-ui-report", eventId: "epoch:1", capturedAt: reportAt, sourceNpcId: 1, items: [] };
+const reportRow = { kind: "bug_report", installId: "upload-ui-report", eventId: "report:1", capturedAt: reportAt, reportId: "0123456789abcdef", area: "addon",
+  tool: "everloot-window", what: "The window closed by itself after a scan." };
+async function loadRows(records: unknown[]) {
+  const text = JSON.stringify({ addonVersion: "0.3.17", records });
   const file = new File([text], "Everloot.json");
   Object.defineProperty(file, "text", { value: async () => text });
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, "files", { value: [file], configurable: true });
   await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
-  expect(container.textContent).toContain("Problem reports you wrote in the game: 1. They go privately to the Everloot team for review and are never shown on the site.");
-  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "saved", bugReports: true, accepted: [{ index: 0, kind: "loot" }, { index: 1, kind: "bug_report" }], rejected: [] }));
+}
+const kindsSent = (call: number) => JSON.parse(String(send.mock.calls[call]![1]!.body)).records.map((r: { kind: string }) => r.kind);
+
+test("an in-game report waits for a receipt that says the site reads them, goes once, and is remembered", async () => {
+  localStorage.clear();
+  await loadRows([lootRow, reportRow]);
+  expect(container.textContent).toContain("Problem reports you wrote in the game: 1. They go after the rest of this upload, privately to the Everloot team for review, and are never shown on this site.");
+  expect(container.textContent).toContain("A report the team files becomes a public issue on Everloot's GitHub");
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "a", bugReports: true, accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "b", bugReports: true, accepted: [{ index: 0, kind: "bug_report" }], rejected: [] }));
   await click("Send upload");
-  expect(JSON.parse(String(send.mock.calls[0]![1]!.body)).records.map((r: { kind: string }) => r.kind)).toEqual(["loot", "bug_report"]);
+  expect(kindsSent(0)).toEqual(["loot"]);
+  expect(kindsSent(1)).toEqual(["bug_report"]);
+  expect(container.textContent).toContain("1 problem report sent privately to the Everloot team.");
+  // A second pick of the same file (or a reload) does not send it again.
+  await loadRows([lootRow, reportRow]);
+  expect(container.textContent).not.toContain("Problem reports you wrote in the game");
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "c", bugReports: true, accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  await click("Send upload");
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(kindsSent(2)).toEqual(["loot"]);
+});
+
+test("an in-game report is not sent to a site whose receipt does not say it reads them", async () => {
+  localStorage.clear();
+  await loadRows([lootRow, reportRow]);
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "a", accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  await click("Send upload");
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(kindsSent(0)).toEqual(["loot"]);
+  expect(container.textContent).toContain("The site does not take problem reports yet. They stay in your file and go with a later upload.");
+});
+
+test("a refused in-game report is not remembered and goes again with a later upload", async () => {
+  localStorage.clear();
+  await loadRows([lootRow, reportRow]);
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "a", bugReports: true, accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  send.mockResolvedValueOnce(Response.json({ ok: false, bugReports: true, accepted: [], rejected: [{ index: 0, reason: "daily report limit reached" }] }, { status: 422 }));
+  await click("Send upload");
+  expect(kindsSent(1)).toEqual(["bug_report"]);
+  expect(container.textContent).toContain("0 problem reports sent privately to the Everloot team. 1 could not be taken now; it stays in your file and goes with a later upload.");
+  await loadRows([lootRow, reportRow]);
+  expect(container.textContent).toContain("Problem reports you wrote in the game: 1.");
+});
+
+test("a file with only an in-game report says it waits for an upload with other records", async () => {
+  localStorage.clear();
+  await loadRows([reportRow]);
+  expect(container.textContent).toContain("This file has nothing else to send, so they wait for a later upload with other records.");
+  expect(send).not.toHaveBeenCalled();
 });

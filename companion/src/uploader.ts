@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { BUG_REPORT_KINDS, RUN_RECORD_KINDS, UPLOAD_LIMITS, type RecordKind } from "@everloot/protocol";
+import { RUN_RECORD_KINDS, UPLOAD_LIMITS, type RecordKind } from "@everloot/protocol";
 import { parseEverlootLua, type EverlootFile } from "../../web/src/lib/sv-parse";
 import { prepareUpload, sendBatches, type BatchReceipt } from "../../web/src/lib/upload-batches";
 import { settledSkip, type SettledList } from "../../kb/src/settled-list";
@@ -28,7 +28,7 @@ export interface UploadOptions {
    * site with them on says `runRecords: true`, so the answer is learnt from the other rows' batches: the rows go only
    * once a site's last receipt said so, and until then stay unsent here, not marked sent, and the file is read as that
    * site reads it, as before them. Without it they are never sent. In-game reports (`BUG_REPORT_KINDS`) work the same
-   * way: they go only once the site's last receipt for a file with reports said `bugReports: true`.
+   * way: they go only once the site's last receipt said `bugReports: true`; every receipt is read for it.
    */
   collects?: SiteCollects;
   /**
@@ -216,8 +216,9 @@ export async function uploadFile(file: string, options: UploadOptions): Promise<
   const heldRun = (r: Record<string, unknown>) => !reads && isRun(r) && !heldPull(r);
   const heldRuns = unsent.filter(heldRun).length;
   // In-game reports go only to a site whose last receipt said it reads them; the batch builder holds them otherwise.
+  // A file whose only unsent rows are reports, before any receipt from the site, keeps them for the next upload that
+  // has other rows: nothing is sent just to ask (no request without records).
   const readsReports = options.collects?.get(origin)?.reports === true;
-  const isReport = (r: Record<string, unknown>) => BUG_REPORT_KINDS.includes(String(r.kind));
   const records = unsent.filter((r) => r.kind !== ADDON_LIST && !heldPull(r) && !heldRun(r) && !heldPlayer(r) && !held(r));
   const list = typeof options.settled === "function" ? await options.settled(parsed.clientBuild) : options.settled;
   const session = prepareUpload({ addonVersion: parsed.version, clientBuild: parsed.clientBuild, records }, {}, [], undefined, settledSkip(list, parsed.clientBuild),
@@ -231,13 +232,13 @@ export async function uploadFile(file: string, options: UploadOptions): Promise<
   // Every receipt says whether the site reads runs and pull summaries; the last one is kept, but only for a file that
   // has them, so an install whose addon never writes them never gets the file.
   const learning = unsent.some(isRun);
-  // The same for in-game reports: learnt only while the file has some, so their rows wait for the next upload.
-  const learningReports = unsent.some(isReport);
+  // In-game reports are learnt from every valid receipt, a file without reports included, so a report written later
+  // goes with the first upload after it, even when it is the only row left to send.
   let said: boolean | undefined;
   let saidReports: boolean | undefined;
   const learn = (receipt: BatchReceipt) => {
     if (learning) said = (receipt as { runRecords?: unknown }).runRecords === true;
-    if (learningReports) saidReports = (receipt as { bugReports?: unknown }).bugReports === true;
+    saidReports = (receipt as { bugReports?: unknown }).bugReports === true;
   };
   const progress = () => {
     // Only the rows the receipt names as accepted are sent. A rejected row, or an index that names no row, stays
