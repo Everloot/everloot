@@ -1,5 +1,5 @@
 -- Everloot: rollback for migrations/20261219140000_player_reports_game_source.sql. Never applied automatically;
--- run it by hand, with the owner's yes, like the migration itself. It may run more than once.
+-- run it by hand, with the owner's yes, like the migration itself, as one file (psql -f). It may run more than once.
 --
 -- Safe at any time. Step 1 stops new game reports and triage at once. A game report that is waiting or was
 -- dismissed is never released to the filing job by this rollback: the filing read keeps its filter for as long as a
@@ -8,6 +8,13 @@
 -- Step 2 reverses the table change only when no game report was ever stored. Once game rows exist, the columns and
 -- the filtered filing read stay, form reports keep filing exactly as before, and the step only reports that it kept
 -- them. Removing game rows to allow the full reversal is a deletion and needs its own owner approval.
+
+-- One transaction. The lock comes first: SHARE ROW EXCLUSIVE waits for every report write already in flight (form or
+-- game) to commit, and holds off new ones and triage updates until the commit, so the zero-game check and the
+-- reversal see the same rows. Readers are not blocked until the column drop. Writers wait for the few milliseconds
+-- the rollback takes; a form report sent meanwhile is stored right after it.
+begin;
+lock table public.player_reports in share row exclusive mode;
 
 -- Step 1: no new game reports, no triage decisions.
 drop function if exists public.submit_game_report(text, text, text, text, text, text, text);
@@ -58,3 +65,5 @@ begin
     drop column if exists triage,
     drop column if exists triaged_at;
 end $$;
+
+commit;

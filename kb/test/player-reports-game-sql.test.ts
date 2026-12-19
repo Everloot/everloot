@@ -32,8 +32,8 @@ const unfiled = async () => (await db.query<{ id: string; source: string }>("sel
 const gameId = async (clientId: string) =>
   (await db.query<{ id: string }>("select id from player_reports where client_report_id = $1", [clientId])).rows[0]!.id;
 
-// A form row stored before the change, read before and after the migration, before any test truncates the table.
-const COLUMNS = "id, created_at, area, tool, what, steps, status_block, page, email, ip_hash, user_agent, filed_at";
+// A form row stored before the change, read whole before and after the migration, before any test truncates the table.
+const NEW_COLUMNS = "array['source','install_hash','client_report_id','triage','triaged_at']";
 let preId: string;
 let preRow: Record<string, unknown>;
 let postRow: Record<string, unknown>;
@@ -50,11 +50,12 @@ async function fresh() {
 beforeAll(async () => {
   db = await fresh();
   preId = await sendForm();
-  preRow = (await db.query<Record<string, unknown>>(`select ${COLUMNS} from player_reports where id = $1`, [preId])).rows[0]!;
+  preRow = (await db.query<{ row: Record<string, unknown> }>("select to_jsonb(r) as row from player_reports r where id = $1", [preId])).rows[0]!.row;
   await db.exec(game);
   // The migration applies twice without error, like the others.
   await db.exec(game);
-  postRow = (await db.query<Record<string, unknown>>(`select ${COLUMNS} from player_reports where id = $1`, [preId])).rows[0]!;
+  postRow = (await db.query<{ row: Record<string, unknown> }>(
+    `select to_jsonb(r) - ${NEW_COLUMNS} as row from player_reports r where id = $1`, [preId])).rows[0]!.row;
   postExtra = (await db.query<Record<string, unknown>>(
     "select source, install_hash, client_report_id, triage, triaged_at from player_reports where id = $1", [preId])).rows[0]!;
   postUnfiled = await unfiled();
@@ -62,7 +63,8 @@ beforeAll(async () => {
 afterAll(async () => { await db.close(); });
 beforeEach(async () => { await db.exec("truncate player_reports"); });
 
-test("the form row stored before the migration keeps its id and fields and still files", () => {
+test("the form row stored before the migration keeps its id and every field and still files", () => {
+  expect(Object.keys(preRow)).toContain("issue_number");
   expect(postRow).toEqual(preRow);
   expect(postExtra).toEqual({ source: "form", install_hash: "", client_report_id: null, triage: null, triaged_at: null });
   expect(postUnfiled).toEqual([{ id: preId, source: "form" }]);
@@ -173,6 +175,13 @@ describe("the rollback", () => {
       await d.exec(game);
       expect(await columns(d)).toHaveLength(5);
     } finally { await d.close(); }
+  });
+
+  test("the rollback is one transaction that takes the write lock before it reads", () => {
+    const lines = rollback.split("\n").filter((l) => l.trim() && !l.trim().startsWith("--"));
+    expect(lines[0]).toBe("begin;");
+    expect(lines[1]).toBe("lock table public.player_reports in share row exclusive mode;");
+    expect(lines.at(-1)).toBe("commit;");
   });
 
   test("once game reports exist it stops intake and triage but keeps held and dismissed reports out of filing", async () => {
