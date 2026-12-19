@@ -385,14 +385,42 @@ function E.Scrub(text)
   return text
 end
 
---- Where an error happened, and nothing else: the Everloot file and line ("Everloot/modules/sales.lua:12"), or
---- "details left out". The message itself can quote a value, another player or a folder, so it is never kept.
+--- The files Everloot ships, as Everloot.toc lists them (report_contract.py checks the two match). An error's place
+--- is kept only when it names one of these.
+E.SHIPPED_FILES = {}
+for _, file in ipairs({
+  "core.lua", "modules/openworld.lua", "modules/itemfacts.lua", "modules/guild.lua", "modules/auctions.lua",
+  "modules/gold.lua", "modules/wealth.lua", "modules/roster.lua", "modules/ledger.lua", "modules/inventory.lua",
+  "modules/recipe_cooldown_data.lua", "modules/crafting_plan.lua", "modules/crafting_history.lua",
+  "modules/professions.lua", "modules/class_training.lua", "modules/cooldowns.lua", "modules/ask.lua",
+  "modules/addons.lua", "modules/mapbounds.lua", "modules/talents.lua", "modules/simulation_profile.lua",
+  "modules/completion.lua", "modules/attunement_data.lua", "modules/attunements.lua", "modules/owned.lua",
+  "modules/instance_data.lua", "modules/boss_kills.lua", "modules/census.lua", "modules/players.lua",
+  "modules/player_progress.lua", "modules/pulls.lua", "modules/world_pvp.lua", "modules/link.lua",
+  "modules/selftest.lua", "modules/plan.lua", "modules/raid_data.lua", "modules/raid.lua", "modules/prices.lua",
+  "modules/drops.lua", "modules/disenchant_data.lua", "modules/disenchant.lua", "modules/sellcheck.lua",
+  "modules/disenchant_review.lua", "modules/shopping.lua", "modules/auctionmarket.lua", "modules/auction_seen.lua",
+  "modules/sales_history.lua", "modules/sell_presets.lua", "modules/auctiontab.lua", "modules/gph.lua",
+  "modules/conveniences.lua", "modules/target_range.lua", "modules/dungeon_recording.lua", "modules/options.lua",
+  "modules/planner.lua", "modules/window.lua", "modules/crafting_sources.lua", "modules/crafting.lua",
+  "modules/view_gold.lua", "modules/view_characters.lua", "modules/view_guilds.lua", "modules/view_collection.lua",
+  "modules/view_attunements.lua", "modules/profession_leveling_data.lua", "modules/profession_leveling.lua",
+  "modules/view_profession_leveling.lua", "modules/view_professions.lua", "modules/native_crafting.lua",
+  "modules/native_recipes.lua", "modules/minimap.lua", "modules/flight_data.lua", "modules/flight_times.lua",
+  "modules/flight.lua", "modules/drawer.lua", "modules/report.lua",
+}) do E.SHIPPED_FILES[file] = true end
+
+--- Where an error happened, and nothing else: "Everloot/modules/ledger.lua:12", or "details left out". Only the
+--- place Lua writes at the very start of the message counts, in Everloot's own folder (a version may follow its
+--- name), for a file Everloot ships. Anything file-shaped later in the message is the message, which can quote a value,
+--- another player or a folder, so it is never kept.
 function E.ErrorPlace(text)
-  text = E.Scrub(text):gsub("\\", "/")
-  local place = text:match("(Everloot[%w%._%-]*/[%w%._/%-]-%.lua:%d+)")
-  if place then
-    -- The folder may carry a version (Everloot-0.3.20); the file is what matters.
-    return (place:gsub("^Everloot[^/]*/", "Everloot/"))
+  -- A full path may lead (C:/Games/World of Warcraft/...); only the part after Everloot's folder is kept.
+  text = tostring(text or ""):gsub("\\", "/"):gsub("^%s*%a:/", "")
+  local path, line = text:match("^%s*([^:]-%.lua):(%d+):")
+  if path and #line <= 6 then
+    local file = path:match("^Everloot[%-%d%.]*/(.+)$") or path:match("/Everloot[%-%d%.]*/(.+)$")
+    if file and E.SHIPPED_FILES[file] then return "Everloot/" .. file .. ":" .. line end
   end
   return "details left out"
 end

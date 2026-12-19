@@ -23,6 +23,10 @@ root = Path(__file__).parents[1]
 toc = (root / "Everloot.toc").read_text(encoding="utf-8")
 assert "modules\\report.lua" in toc, "the report window is in the TOC"
 assert toc.index("modules\\window.lua") < toc.index("modules\\report.lua"), "it loads after the window, whose look it borrows"
+toc_files = {line.strip().replace("\\", "/") for line in toc.splitlines() if line.strip() and not line.startswith("#")}
+core_text = (root / "core.lua").read_text(encoding="utf-8")
+listed = set(re.findall(r'"([\w/]+\.lua)"', core_text[core_text.index("E.SHIPPED_FILES = {}"):core_text.index("function E.ErrorPlace")]))
+assert listed == toc_files, f"E.SHIPPED_FILES matches Everloot.toc: missing {sorted(toc_files - listed)}, extra {sorted(listed - toc_files)}"
 source = (root / "modules" / "report.lua").read_text(encoding="utf-8")
 code = "\n".join(line.split("--")[0] for line in source.splitlines())
 for word in ["RegisterEvent", "SendAddonMessage", "UnitName", "UnitGUID", "installId", "seterrorhandler"]:
@@ -164,7 +168,7 @@ f.filter.text = ''
 
 -- An error Everloot caught goes in the block, without the folder or the character's name.
 local before = #E.Errors()
-local ok = E.Guard('sales', function() error('Interface/AddOns/Everloot-0.3.20/modules/sales.lua:12: Samplechar has no row', 0) end)
+local ok = E.Guard('sales', function() error('Interface/AddOns/Everloot-0.3.20/modules/sales_history.lua:12: Samplechar has no row', 0) end)
 assert(ok == false, 'Guard returns the pcall result')
 local a, b, c = E.Guard('fine', function() return 1, nil, 3 end)
 assert(a == true and b == 1 and c == nil, 'Guard passes the results through')
@@ -176,6 +180,9 @@ E:SetNote('options', 'reply from C:\\Users\\Bob\\secret for Samplechar')
 EverlootDB.paused = { census = true }
 local noLocation = E.Guard('ask', function() error('Bob whispered something private', 0) end)
 assert(noLocation == false)
+-- A place is kept only at the start of the message, in Everloot's folder, for a file Everloot ships.
+E.Guard('mail', function() error('Interface/AddOns/Everloot/modules/Bobsecret.lua:3: boom', 0) end)
+E.Guard('relay', function() error('relayed: Interface/AddOns/Everloot/modules/ledger.lua:9: from Bob', 0) end)
 
 f.what.text = 'The ledger shows no sales after I sold three items.'
 f.steps.text = 'Sell an item, open the ledger.'
@@ -190,17 +197,21 @@ assert(row.reportId:find('^[A-Za-z0-9-]+$') and #row.reportId >= 8 and #row.repo
 assert(row.eventId and row.capturedAt, 'stored like every row')
 assert(row.installId == nil, 'the uploader adds the install id, the row does not carry it')
 assert(row.block:find('Everloot ' .. E.VERSION, 1, true) == 1, 'the block')
-assert(row.block:find('Last errors:', 1, true) and row.block:find('sales: Everloot/modules/sales.lua:12\\n', 1, true), row.block)
+assert(row.block:find('Last errors:', 1, true) and row.block:find('sales: Everloot/modules/sales_history.lua:12\\n', 1, true), row.block)
 assert(row.block:find('ask: details left out', 1, true), 'an error without an Everloot file and line keeps nothing: ' .. row.block)
-for _, word in ipairs({ 'Samplechar', 'abcd-1234', 'AddOns', 'has no row', 'Bob', 'secret', 'whispered', 'reply from', 'paused' }) do
+assert(row.block:find('mail: details left out', 1, true), 'a file Everloot does not ship is left out: ' .. row.block)
+assert(row.block:find('relay: details left out', 1, true), 'a place inside the message is left out: ' .. row.block)
+for _, word in ipairs({ 'Samplechar', 'abcd-1234', 'AddOns', 'has no row', 'Bob', 'secret', 'whispered', 'reply from', 'paused', 'ledger.lua', 'relayed', 'boom' }) do
   assert(not row.block:find(word, 1, true), 'the queued block holds no ' .. word .. ': ' .. row.block)
 end
 assert(row.block:find('\\n  options: on', 1, true), 'the module is listed by name and state')
 assert(f.what.text == '' and f.steps.text == '', 'the boxes are cleared')
-assert(f.sent.text:find('Saved. It goes out with your next Desktop App or website upload.', 1, true) and f.sent.text:find('1 report waits', 1, true), f.sent.text)
+assert(f.sent.text:find('Saved. It goes out with your next Desktop App or website upload.', 1, true) and f.sent.text:find('1 saved report.', 1, true), f.sent.text)
 -- Copy details holds the same block, with the same limits.
 SlashCmdList.EVERLOOT('report')
-for _, word in ipairs({ 'Samplechar', 'abcd-1234', 'has no row', 'Bob', 'secret', 'whispered', 'paused' }) do
+assert(f.block.text:find('sales: Everloot/modules/sales_history.lua:12\\n', 1, true), 'the shipped place is copied: ' .. f.block.text)
+assert(f.block.text:find('mail: details left out', 1, true) and f.block.text:find('relay: details left out', 1, true), f.block.text)
+for _, word in ipairs({ 'Samplechar', 'abcd-1234', 'has no row', 'Bob', 'secret', 'whispered', 'paused', 'ledger.lua', 'relayed', 'boom' }) do
   assert(not f.block.text:find(word, 1, true), 'the copied block holds no ' .. word .. ': ' .. f.block.text)
 end
 EverlootDB.paused = nil

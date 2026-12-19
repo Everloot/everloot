@@ -290,7 +290,8 @@ end
 
 local function sayWaiting(f, extra)
   local n = R.Waiting()
-  local text = n == 1 and "1 report waits for your next upload." or (n .. " reports wait for your next upload.")
+  -- Saved, not sent: the addon cannot read an upload's receipt, so it counts what the file holds.
+  local text = n == 1 and "1 saved report." or (n .. " saved reports.")
   f.sent:SetText(extra and (extra .. " " .. (n > 0 and text or "")) or (n > 0 and text or ""))
 end
 
