@@ -40,7 +40,7 @@ import { writeClientLayer } from "./client-layer.js";
 import { writeRaceTable } from "./client-races.js";
 import { evaluateWritten, formatAnswerEval, openAiCompatible, sampleKeyed } from "./answer-eval.js";
 import { diffAnswerKeys, formatAnswerDiff, gameDataAnswerKey } from "./answer-key.js";
-import { buildQuestionBank, gameDataSubjects, parseQuestionBank, serializeQuestionBank, wikiSubjects } from "./question-bank.js";
+import { buildQuestionBank, gameDataNames, gameDataSubjects, parseQuestionBank, scopeToGame, serializeQuestionBank, wikiSubjects } from "./question-bank.js";
 import { evaluateBank, formatEvalReport } from "./question-eval.js";
 import { readFilesIndex } from "./files-evidence.js";
 import { diffSnapshots } from "./client-diff.js";
@@ -196,12 +196,13 @@ const USAGE = `usage: npm run kb -- <command> --db <path>
     build, which the knowledge base already reads and which candidates remain, grouped by site domain.
     Root-listing lookups only, no file content and no keys. Writes <out>/<product>-<build>-<config>-scan.json
     and -scan.md; the report feeds the coverage backlog in docs/2026-10-18-database-taxonomy-research.md)
-  question-bank --db <public release> | --files-only [--game-data ../web/src/data/game-data] [--per-kind 60] [--spanish] [--cross-tool] [--out data/question-bank/bank.jsonl]
+  question-bank --db <public release> | --files-only [--game-data ../web/src/data/game-data] [--per-kind 60] [--spanish] [--cross-tool] [--in-game] [--out data/question-bank/bank.jsonl]
     (the questions players are likely to ask, generated from the game-data files, the release's page titles and a
     hand-written long tail; one JSON line each, with the facts a correct answer carries where the game-data files
     hold them. --files-only leaves out the release's titles and needs no --db: the questions the files answer and
     the long tail, enough for question-diff. --spanish adds each question asked in Spanish, the names left in
-    English as the English client shows them. Nothing is fetched. See docs/design/specs/2026-10-27-question-bank-design.md)
+    English as the English client shows them. --in-game drops the release's instance and zone titles the game-data
+    files do not name. Nothing is fetched. See docs/design/specs/2026-10-27-question-bank-design.md)
   question-diff <before.jsonl> <after.jsonl> [--out <report.md>] [--max-rows 40]
     (two banks' answers compared by question: which a new build changed, added or removed, with the build each
     came from, at most --max-rows rows per list. Generate the "before" bank from the older game-data files)
@@ -683,7 +684,11 @@ async function main(): Promise<number> {
       const gameData = flags.get("game-data") || "../web/src/data/game-data";
       const perKind = Number(flags.get("per-kind") || 60);
       const out = flags.get("out") || "data/question-bank/bank.jsonl";
-      const subjects = [...gameDataSubjects(gameData), ...(release ? wikiSubjects(release, perKind) : [])];
+      const all = [...gameDataSubjects(gameData), ...(release ? wikiSubjects(release, perKind) : [])];
+      // --in-game drops the wiki instances and zones the game files do not name; without it the bank is unchanged.
+      const scoped = flags.has("in-game") ? scopeToGame(all, gameDataNames(gameData)) : { kept: all, dropped: [] };
+      const subjects = scoped.kept;
+      if (scoped.dropped.length) console.log(`${scoped.dropped.length} wiki subjects dropped as not in the game files`);
       const bank = buildQuestionBank(subjects, gameDataAnswerKey(gameData), { spanish: flags.has("spanish"), crossTool: flags.has("cross-tool") });
       mkdirSync(dirname(out), { recursive: true });
       writeFileSync(out, serializeQuestionBank(bank));

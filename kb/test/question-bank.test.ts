@@ -7,7 +7,7 @@ import { openDb } from "../src/db.js";
 import { createToolHandlers } from "../src/mcp-server.js";
 import { emptyMarket, foldMarket } from "../src/market.js";
 import { replaceSourceRows, type EntityInput } from "../src/entities.js";
-import { buildQuestionBank, gameDataSubjects, INSTANCE_ALIASES, parseQuestionBank, serializeQuestionBank, TEMPLATES, TEMPLATES_ES, TOPICS, TOPICS_ES, wikiSubjects, type Subject } from "../src/question-bank.js";
+import { buildQuestionBank, gameDataNames, gameDataSubjects, inGameFiles, INSTANCE_ALIASES, scopeToGame, parseQuestionBank, serializeQuestionBank, TEMPLATES, TEMPLATES_ES, TOPICS, TOPICS_ES, wikiSubjects, type Subject } from "../src/question-bank.js";
 import type { AnswerKey } from "../src/answer-key.js";
 import { carries, evaluateBank, evaluateQuestion, formatEvalReport, resolve } from "../src/question-eval.js";
 
@@ -289,6 +289,47 @@ test("evaluateBank: a limit asks answer_sources for that many pieces, and the re
   expect(Math.max(...narrow.results.map((r) => r.evidence))).toBeLessThanOrEqual(Math.max(...wide.results.map((r) => r.evidence)));
   expect(formatEvalReport(narrow)).toContain("Release `test.sqlite`, answer_sources limit 1.");
   expect(formatEvalReport(wide)).toContain("Release `test.sqlite`. Player observations");
+});
+
+test("scopeToGame: wiki instances and zones the files do not name are dropped; kinds the files cannot check are kept, in order", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kb-bank-scope-"));
+  writeFileSync(join(dir, "map.json"), JSON.stringify({
+    zones: [{ uiMapId: 1, name: "Synthetic Forest" }],
+    heldBackZones: [{ uiMapId: 9 }],
+    entrances: [{ mapId: 34, name: "The Synthetic Stockade", uiMapId: 1 }],
+  }));
+  writeFileSync(join(dir, "client-places.json"), JSON.stringify({ subzones: [
+    { id: 5, name: "Synthetic Crossing", uiMapId: 1 },
+    { id: 6, name: "Held Back Hollow", uiMapId: 9 },
+  ] }));
+  writeFileSync(join(dir, "client-encounters.json"), JSON.stringify({ instances: { "34": [{ id: 1, name: "Synthetic Warden" }] } }));
+  const names = gameDataNames(dir);
+  const subjects: Subject[] = [
+    { kind: "wiki_instance", name: "Synthetic Stockade", id: 1 },     // the files say "The Synthetic Stockade"
+    { kind: "wiki_instance", name: "25-player Heroic mode", id: 2 },  // a wiki page, not a place in the game
+    { kind: "wiki_zone", name: "synthetic forest", id: 3 },
+    { kind: "wiki_zone", name: "Synthetic Crossing", id: 4 },         // a subzone of a released zone
+    { kind: "wiki_zone", name: "Held Back Hollow", id: 5 },           // a subzone of a held-back zone
+    { kind: "wiki_npc", name: "Somebody Unnamed", id: 6 },
+    { kind: "wiki_item", name: "Some Wiki Item", id: 7 },
+    { kind: "wiki_quest", name: "Some Wiki Quest", id: 8 },
+    { kind: "zone", name: "Synthetic Forest", id: 1 },
+  ];
+  const { kept, dropped } = scopeToGame(subjects, names);
+  expect(dropped.map((s) => s.id)).toEqual([2, 5]);
+  expect(kept.map((s) => s.id)).toEqual([1, 3, 4, 6, 7, 8, 1]);
+  // The files cannot name a wiki NPC, item or quest: not checked is not out of scope.
+  expect(inGameFiles(subjects[5]!, names)).toBeUndefined();
+  expect(inGameFiles(subjects[6]!, names)).toBeUndefined();
+  expect(names.boss.has("synthetic warden")).toBe(true);
+  // Deterministic: the same files and subjects give the same split.
+  expect(scopeToGame(subjects, gameDataNames(dir))).toEqual({ kept, dropped });
+  // Without the files nothing can be checked as present: the scope fails instead of dropping every wiki place.
+  const empty = mkdtempSync(join(tmpdir(), "kb-bank-scope-empty-"));
+  expect(() => gameDataNames(empty)).toThrow(/missing .*map\.json, client-places\.json/);
+  writeFileSync(join(empty, "map.json"), JSON.stringify({ zones: [], entrances: [] }));
+  writeFileSync(join(empty, "client-places.json"), JSON.stringify({ subzones: [] }));
+  expect(() => gameDataNames(empty)).toThrow(/entrances and zones/);
 });
 
 test("gameDataSubjects: a statistic the game keeps and a name marked [DNT] are not subjects", () => {
