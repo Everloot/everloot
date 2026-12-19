@@ -17,15 +17,29 @@ import Disclosure from "@/components/ui/Disclosure";
 import SectionHeading from "@/components/ui/SectionHeading";
 
 /**
- * In-game reports (`bug_report`) go only after the rest of the file, and only when one of its receipts said
- * `bugReports: true`. Reports the site accepted are remembered in this browser, so a reload or a second pick of the
- * file does not send them again; refused ones (the daily cap, a store that was down) stay and go with a later upload.
+ * In-game reports (`bug_report`) go only after the rest of the file, and only once a receipt said `bugReports: true`.
+ * This browser remembers the latest receipt's answer, so a later file with nothing but reports can send them; until a
+ * receipt confirms it, they wait in the file. Reports the site accepted are remembered too, so a reload or a second
+ * pick of the file does not send them again; refused ones (the daily cap, a store that was down) stay and go later.
  */
 const SENT_REPORTS = "everloot.sentReports";
 const SENT_REPORTS_KEPT = 500;
+const SITE_TAKES_REPORTS = "everloot.siteTakesReports";
+const reportsWait = "This browser sends problem reports only after an upload's receipt shows the site takes them. To send one now, use Copy details in the game's report window and paste it at everloot.app/report.";
 type ReportRow = { kind?: unknown; installId?: unknown; eventId?: unknown };
 const isReport = (row: unknown) => BUG_REPORT_KINDS.includes(String((row as ReportRow | null)?.kind));
-const reportKey = (row: ReportRow) => `${String(row.installId)}:${String(row.eventId)}`;
+// A JSON pair, not a joined string: install "a:b" with event "c" and install "a" with event "b:c" stay two reports.
+const reportKey = (row: ReportRow) => JSON.stringify([String(row.installId), String(row.eventId)]);
+/** True when the latest receipt this browser saw said the site takes problem reports. */
+function siteTakesReports(): boolean {
+  try { return localStorage.getItem(SITE_TAKES_REPORTS) === "1"; } catch { return false; }
+}
+/** Keeps the newest answer: a receipt that says no (the site turned reports off) undoes an earlier yes. */
+function rememberSiteTakesReports(receipts: readonly object[]) {
+  const answers = receipts.map((receipt) => (receipt as { bugReports?: unknown }).bugReports).filter((answer): answer is boolean => typeof answer === "boolean");
+  if (!answers.length) return;
+  try { localStorage.setItem(SITE_TAKES_REPORTS, answers.at(-1) ? "1" : "0"); } catch { /* storage off: this file's receipts still count */ }
+}
 function sentReports(): Set<string> {
   try {
     const list: unknown = JSON.parse(localStorage.getItem(SENT_REPORTS) ?? "[]");
@@ -107,6 +121,8 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
     const sent = sentReports();
     return rows.filter((row): row is ReportRow => isReport(row) && !sent.has(reportKey(row as ReportRow)));
   }, [payload, isSample, reportsTick]);
+  // Read on every render: another tab or an earlier file may have changed it.
+  const reportsWelcome = reportsTick >= 0 && siteTakesReports();
   const busy = sending || loading || contributionBusy;
   function resetSession() {
     saved.current = null; setSession(null); setError(null); setReportStatus("");
@@ -146,20 +162,23 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
     const active = saved.current ?? prepared.value;
     saved.current = active; setSession(active); setSending(true); setError(null);
     try {
-      await sendBatches(active, fetch, () => refresh((n) => n + 1));
+      if (active.batches.length) {
+        try { await sendBatches(active, fetch, () => refresh((n) => n + 1)); }
+        finally { rememberSiteTakesReports(active.receipts); setReportsTick((n) => n + 1); }
+      }
       if (active.next === active.batches.length) {
-        track("upload_done", { batches: active.batches.length });
-        await sendReports(active);
+        if (active.batches.length) track("upload_done", { batches: active.batches.length });
+        await sendReports();
       }
     }
     catch (e) { setError(e instanceof Error ? e.message : "Network error. Keep your file and retry."); }
     finally { setSending(false); refresh((n) => n + 1); }
   }
-  /** After the rest of the file: the reports go only if a receipt said the site reads them. */
-  async function sendReports(done: UploadSession) {
+  /** After the rest of the file: the reports go only if the latest receipt this browser saw said the site reads them. */
+  async function sendReports() {
     if (!pendingReports.length) return;
-    if (!done.receipts.some((receipt) => (receipt as { bugReports?: unknown }).bugReports === true)) {
-      setReportStatus("The site does not take problem reports yet. They stay in your file and go with a later upload.");
+    if (!siteTakesReports()) {
+      setReportStatus(`${reportsWait} They stay in your file, are not marked sent, and go with a later upload.`);
       return;
     }
     const envelope = payload as { addonVersion?: unknown; clientBuild?: unknown };
@@ -174,6 +193,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
       for (const row of receipt.accepted ?? []) if (rows[row.index] && !refused.has(row.index)) accepted.push(reportKey(rows[row.index]));
     });
     keepSentReports(accepted);
+    rememberSiteTakesReports(reports.receipts);
     setReportsTick((n) => n + 1);
     const waiting = pendingReports.length - accepted.length;
     setReportStatus(`${accepted.length} ${accepted.length === 1 ? "problem report" : "problem reports"} sent privately to the Everloot team.`
@@ -218,6 +238,8 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
   const savedObservations = session?.receipts.some((receipt) => receipt.accepted?.some((row) => coverageKinds.has(row.kind)));
   const complete = !!session && session.next === session.batches.length;
   const reviewing = !!prepared.value;
+  // A file with nothing but in-game reports: they can go on their own once a receipt confirmed the site takes them.
+  const reportsOnly = !!prepared.value && !prepared.value.batches.length && (pendingReports.length > 0 || !!reportStatus);
   const stage = sending || complete ? 2 : reviewing ? 1 : 0;
   const contributionChoices = session ? contributionFiles(session, payload) : [];
   const contributionChoice = contributionChoices[contributionFile];
@@ -257,8 +279,8 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
               <span className="mx-auto inline-flex size-12 items-center justify-center rounded-control border border-line bg-panel text-accent">
                 <DocsIcon name="upload" className="size-6" />
               </span>
-              <p className="mt-3 text-lg font-semibold text-fg [overflow-wrap:anywhere]" aria-live="polite">{loading ? `Reading ${fileName}…` : "Drop your addon file here"}</p>
-              <p id="upload-formats" className="mt-1 text-meta text-fg-2">Everloot.lua, Polestar_Recorder.lua, or JSON · Up to 20 MB</p>
+              <p className="mt-3 text-lg font-semibold text-fg [overflow-wrap:anywhere]" aria-live="polite">{loading ? `Reading ${fileName}Ã¢â‚¬Â¦` : "Drop your addon file here"}</p>
+              <p id="upload-formats" className="mt-1 text-meta text-fg-2">Everloot.lua, Polestar_Recorder.lua, or JSON Ã‚Â· Up to 20 MB</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {chooseFile}
                 <button type="button" className={outlineButton} disabled={busy} onClick={sample}>Load sample</button>
@@ -315,7 +337,9 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
         <p className="mt-3 text-sm text-fg-2">{prepared.value.held.legacy} legacy records without event IDs, {prepared.value.held.named} unchecked named records, and {prepared.value.held.invalid} invalid records stay out of this upload. Keep your original file.</p>
         {pendingReports.length > 0 && <p className="mt-1 text-sm text-fg-2">
           Problem reports you wrote in the game: {pendingReports.length}. They go after the rest of this upload, privately to the Everloot team for review, and are never shown on this site. A report the team files becomes a public issue on Everloot&apos;s GitHub, with what you wrote and its details block.
-          {!prepared.value.batches.length && " This file has nothing else to send, so they wait for a later upload with other records."}
+          {!prepared.value.batches.length && (reportsWelcome
+            ? " This file has nothing else to send, so they go on their own."
+            : ` This file has nothing else to send, so they wait for a later upload with other records. ${reportsWait}`)}
         </p>}
         {prepared.value.held.links > 0 && <p className="mt-1 text-sm text-fg-2">Character link codes never go in an upload. The Everloot Desktop App, signed in to your account, sends them to your account.</p>}
         {prepared.value.held.local > 0 && <p className="mt-1 text-sm text-fg-2">Your professions, talents, character stats, PvP standing, raid lockouts and boss kills never go in an upload. They stay in your file. The Everloot Desktop App can sync your raid lockouts to your account.</p>}
@@ -337,14 +361,16 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
           </fieldset>
         </Disclosure>
         <div className="border-t border-line pt-3">
-          <button type="button" disabled={busy || isSample || !prepared.value.batches.length || complete} onClick={() => void send()} className={button}>
-            {isSample ? "Samples are not sent" : sending ? "Sending…" : complete ? rejected ? "Upload processed" : "Upload complete" : session?.next ? "Resume upload" : "Send upload"}
+          <button type="button" disabled={busy || isSample || (reportsOnly ? !reportsWelcome || !pendingReports.length : !prepared.value.batches.length || complete)}
+            onClick={() => void send()} className={button}>
+            {isSample ? "Samples are not sent" : sending ? "SendingÃ¢â‚¬Â¦" : reportsOnly ? "Send problem reports"
+              : complete ? rejected ? "Upload processed" : "Upload complete" : session?.next ? "Resume upload" : "Send upload"}
           </button>
         </div>
       </Card>}
       {session && <div role="status"><Card as="section" aria-labelledby="upload-receipt" className="text-sm text-fg-2">
         <SectionHeading id="upload-receipt">Upload receipt</SectionHeading>
-        <p className="font-semibold text-fg">{complete ? rejected ? "Upload processed with rejections. Keep your file." : "Upload processed." : error ? "Upload paused. Keep your file." : "Uploading…"}</p>
+        <p className="font-semibold text-fg">{complete ? rejected ? "Upload processed with rejections. Keep your file." : "Upload processed." : error ? "Upload paused. Keep your file." : "UploadingÃ¢â‚¬Â¦"}</p>
         <p className="mt-2">{session.next} of {session.batches.length} batches processed; {accepted} records saved{rejected ? `, ${rejected} records rejected` : ""}.</p>
         <progress aria-label="Processed upload batches" value={session.next} max={session.batches.length} className="mt-3 w-full accent-accent" />
         {error && <p className="mt-2">Retry resumes at the first unresolved batch. Previously processed batches are retained.</p>}
@@ -372,7 +398,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
           {complete && contributionChoice?.completionKeys.length > 0 && contributionOptions.links.length > 0 && <fieldset disabled={contributionBusy || busy} className="space-y-3">
             <label className="block">Your public linked character
               <select className={input + " mt-1"} value={contributionLink} onChange={e => { setContributionLink(e.target.value); setContributionConsent(false); }}>
-                {contributionOptions.links.map(link => <option key={link.id} value={link.id}>{link.name} · {realmLabel(link.realm)}</option>)}
+                {contributionOptions.links.map(link => <option key={link.id} value={link.id}>{link.name} Ã‚Â· {realmLabel(link.realm)}</option>)}
               </select>
             </label>
             <label className="flex items-start gap-3"><input aria-label="Share contribution character" type="checkbox" checked={contributionConsent} onChange={e => setContributionConsent(e.target.checked)} />

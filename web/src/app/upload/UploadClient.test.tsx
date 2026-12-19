@@ -222,7 +222,7 @@ test("an in-game report is not sent to a site whose receipt does not say it read
   await click("Send upload");
   expect(send).toHaveBeenCalledTimes(1);
   expect(kindsSent(0)).toEqual(["loot"]);
-  expect(container.textContent).toContain("The site does not take problem reports yet. They stay in your file and go with a later upload.");
+  expect(container.textContent).toContain("This browser sends problem reports only after an upload's receipt shows the site takes them. To send one now, use Copy details in the game's report window and paste it at everloot.app/report. They stay in your file, are not marked sent, and go with a later upload.");
 });
 
 test("a refused in-game report is not remembered and goes again with a later upload", async () => {
@@ -241,5 +241,73 @@ test("a file with only an in-game report says it waits for an upload with other 
   localStorage.clear();
   await loadRows([reportRow]);
   expect(container.textContent).toContain("This file has nothing else to send, so they wait for a later upload with other records.");
+  expect(container.textContent).toContain("To send one now, use Copy details in the game's report window and paste it at everloot.app/report.");
+  expect(sendButton("Send problem reports").disabled).toBe(true);
   expect(send).not.toHaveBeenCalled();
+});
+
+const sendButton = (label: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === label)!;
+
+test("after an earlier receipt confirmed the site takes reports, a file with only reports sends them on their own", async () => {
+  localStorage.clear();
+  await loadRows([lootRow]);
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "a", bugReports: true, accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  await click("Send upload");
+  await loadRows([reportRow]);
+  expect(container.textContent).toContain("This file has nothing else to send, so they go on their own.");
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "b", bugReports: true, accepted: [{ index: 0, kind: "bug_report" }], rejected: [] }));
+  await click("Send problem reports");
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(kindsSent(1)).toEqual(["bug_report"]);
+  expect(container.textContent).toContain("1 problem report sent privately to the Everloot team.");
+  expect(sendButton("Send problem reports").disabled).toBe(true);
+});
+
+test("a later receipt that says the site no longer takes reports holds them again", async () => {
+  localStorage.clear();
+  await loadRows([lootRow]);
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "a", bugReports: true, accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  await click("Send upload");
+  await loadRows([lootRow, reportRow]);
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "b", bugReports: false, accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  await click("Send upload");
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(container.textContent).toContain("They stay in your file, are not marked sent, and go with a later upload.");
+  await loadRows([reportRow]);
+  expect(container.textContent).toContain("so they wait for a later upload with other records.");
+  expect(sendButton("Send problem reports").disabled).toBe(true);
+});
+
+test("a report-only send the site refuses stays pending and can be retried", async () => {
+  localStorage.clear();
+  await loadRows([lootRow]);
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "a", bugReports: true, accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  await click("Send upload");
+  await loadRows([reportRow]);
+  send.mockResolvedValueOnce(Response.json({ ok: false, bugReports: true, accepted: [], rejected: [{ index: 0, reason: "daily report limit reached" }] }, { status: 422 }));
+  await click("Send problem reports");
+  expect(container.textContent).toContain("0 problem reports sent privately to the Everloot team. 1 could not be taken now");
+  expect(sendButton("Send problem reports").disabled).toBe(false);
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "c", bugReports: true, accepted: [{ index: 0, kind: "bug_report" }], rejected: [] }));
+  await click("Send problem reports");
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(kindsSent(2)).toEqual(["bug_report"]);
+  expect(container.textContent).toContain("1 problem report sent privately to the Everloot team.");
+});
+
+test("a sent report is remembered by its install and event as a pair, so ids with colons never hide another report", async () => {
+  localStorage.clear();
+  const first = { ...reportRow, installId: "install-1:abc", eventId: "report:1" };
+  const second = { ...reportRow, installId: "install-1", eventId: "abc:report:1" };
+  await loadRows([lootRow, first]);
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "a", bugReports: true, accepted: [{ index: 0, kind: "loot" }], rejected: [] }));
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "b", bugReports: true, accepted: [{ index: 0, kind: "bug_report" }], rejected: [] }));
+  await click("Send upload");
+  expect(container.textContent).toContain("1 problem report sent privately to the Everloot team.");
+  await loadRows([first, second]);
+  expect(container.textContent).toContain("Problem reports you wrote in the game: 1.");
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "c", bugReports: true, accepted: [{ index: 0, kind: "bug_report" }], rejected: [] }));
+  await click("Send problem reports");
+  const sent = JSON.parse(String(send.mock.calls[2]![1]!.body)).records as { installId: string; eventId: string }[];
+  expect(sent.map((row) => [row.installId, row.eventId])).toEqual([["install-1", "abc:report:1"]]);
 });
