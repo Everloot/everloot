@@ -158,6 +158,64 @@ describe("uploading", () => {
     expect(() => readFileSync(join(plain.dir, "state", "site-collects.json"))).toThrow();
   });
 
+  const report = { kind: "bug_report", lua: `["eventId"] = "report:0001", ["capturedAt"] = "2026-12-19T12:00:00Z", ["reportId"] = "0123456789abcdef", ["area"] = "addon", ["tool"] = "everloot-window", ["what"] = "The window closed by itself after a scan."` };
+  /** An intake that reads in-game reports only while `on()`: its receipts then say `bugReports: true`. */
+  function reportIntake(on: () => boolean) {
+    const bodies: { records: { eventId: string; kind: string }[] }[] = [];
+    const send = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { records: { eventId: string; kind: string }[] };
+      bodies.push(body);
+      const accepted: { index: number; kind: string }[] = [], rejected: { index: number; reason: string }[] = [];
+      body.records.forEach((r, index) => (on() || r.kind !== "bug_report" ? accepted.push({ index, kind: r.kind }) : rejected.push({ index, reason: `unknown kind: ${r.kind}` })));
+      if (!accepted.length) return Response.json({ ok: false, accepted, rejected, ...(on() ? { bugReports: true } : {}) }, { status: 422 });
+      return Response.json({ ok: true, persisted: true, uploadId: `u-${bodies.length}`, accepted, rejected, ...(on() ? { bugReports: true } : {}) });
+    });
+    return { send: send as unknown as typeof fetch, bodies };
+  }
+
+  test("an in-game report waits until a receipt said the site reads reports, then goes once", async () => {
+    const w = workspace(luaFile([loot(1), report]));
+    const path = join(w.dir, "state", "site-collects.json");
+    let reads = false;
+    const api = reportIntake(() => reads);
+    const go = () => uploadFile(w.file, { endpoint: "https://everloot.example", fetch: api.send, state: w.state, collects: createSiteCollects(path) });
+    // A site that does not read them yet: the report stays here, unsent, and the answer is kept.
+    expect(await go()).toMatchObject({ sent: 1, heldReports: 1, heldAddons: 0, rejected: 0 });
+    expect(api.bodies.map(kinds)).toEqual([["loot"]]);
+    expect(createSiteCollects(path).get("https://everloot.example")).toMatchObject({ collects: false, reports: false });
+    // Still held while the site says nothing; nothing is sent (the loot is done).
+    expect(await go()).toMatchObject({ sent: 0, batches: 0, heldReports: 1 });
+    // The site starts reading them: a file with a new row learns it, and the next run sends the report once.
+    reads = true;
+    writeFileSync(w.file, luaFile([loot(1), loot(2), report]));
+    expect(await go()).toMatchObject({ sent: 1, heldReports: 1 });
+    expect(createSiteCollects(path).get("https://everloot.example")?.reports).toBe(true);
+    expect(await go()).toMatchObject({ sent: 1, heldReports: 0 });
+    expect(await go()).toMatchObject({ sent: 0, batches: 0 });
+    expect(api.bodies.map(kinds)).toEqual([["loot"], ["loot"], ["bug_report"]]);
+  });
+
+  test("a report the site turns away (the daily cap) stays and goes again; the run answer is kept beside it", async () => {
+    const w = workspace(luaFile([loot(1), report]));
+    const path = join(w.dir, "state", "site-collects.json");
+    createSiteCollects(path).set("https://everloot.example", { collects: true, at: 1, reports: true });
+    let capped = true;
+    const send = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { records: { kind: string }[] };
+      const accepted: { index: number; kind: string }[] = [], rejected: { index: number; reason: string }[] = [];
+      body.records.forEach((r, index) => (capped && r.kind === "bug_report" ? rejected.push({ index, reason: "An install may send at most 5 reports a day; this one stays for tomorrow." }) : accepted.push({ index, kind: r.kind })));
+      if (!accepted.length) return Response.json({ ok: false, accepted, rejected, bugReports: true }, { status: 422 });
+      return Response.json({ ok: true, persisted: true, uploadId: "u", accepted, rejected, bugReports: true });
+    }) as unknown as typeof fetch;
+    const go = () => uploadFile(w.file, { endpoint: "https://everloot.example", fetch: send, state: w.state, collects: createSiteCollects(path) });
+    expect(await go()).toMatchObject({ sent: 1, rejected: 1, heldReports: 0 });
+    capped = false;
+    expect(await go()).toMatchObject({ sent: 1, rejected: 0 });
+    expect(await go()).toMatchObject({ sent: 0, batches: 0 });
+    // Learning about reports did not wipe what the site said about runs.
+    expect(createSiteCollects(path).get("https://everloot.example")).toMatchObject({ collects: true, reports: true });
+  });
+
   test("runs and pull summaries wait here, unsent, until a receipt for the other rows says the site reads them", async () => {
     vi.useFakeTimers({ now: new Date("2026-11-02T13:00:00Z"), toFake: ["Date"] });
     try {

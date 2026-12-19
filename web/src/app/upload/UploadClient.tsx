@@ -15,6 +15,12 @@ import Card from "@/components/ui/Card";
 import Disclosure from "@/components/ui/Disclosure";
 import SectionHeading from "@/components/ui/SectionHeading";
 
+/**
+ * In-game reports (`bug_report`) go from this page without waiting for a receipt: the page and the intake it sends to
+ * are the same deploy, so the intake always reads them. The Desktop App and the companion wait for `bugReports: true`.
+ */
+const SITE_READS_REPORTS = true;
+
 const categories: { key: SharingCategory; label: string }[] = [
   { key: "guild", label: "Guild roster, attendance, progression and loot" },
   { key: "gear", label: "My character's gear" },
@@ -73,7 +79,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
   const prepared = useMemo(() => {
     if (!payload) return { value: null, error: null };
     const skip = settledSkip(settled, (payload as { clientBuild?: unknown }).clientBuild);
-    try { return { value: prepareUpload(payload, choices, tokens.split(/\s+/).filter(Boolean), undefined, skip, { runRecords: pullSummaries }), error: null }; }
+    try { return { value: prepareUpload(payload, choices, tokens.split(/\s+/).filter(Boolean), undefined, skip, { runRecords: pullSummaries, bugReports: SITE_READS_REPORTS }), error: null }; }
     catch (e) { return { value: null, error: e instanceof Error ? e.message : "Could not prepare this file." }; }
   }, [payload, choices, tokens, settled, pullSummaries]);
   const busy = sending || loading || contributionBusy;
@@ -95,7 +101,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
         const parsed = parseEverlootLua(text);
         value = { addonVersion: parsed.version, clientBuild: parsed.clientBuild, records: parsed.records };
       } else value = JSON.parse(text);
-      prepareUpload(value, {}, [], undefined, undefined, { runRecords: pullSummaries });
+      prepareUpload(value, {}, [], undefined, undefined, { runRecords: pullSummaries, bugReports: SITE_READS_REPORTS });
       const list = await loadSettled((value as { clientBuild?: unknown } | null)?.clientBuild);
       if (loadId.current === id) { setSettled(list); setPayload(value); }
     } catch (e) { if (loadId.current === id) setError(e instanceof Error ? e.message : "Could not read this file."); }
@@ -255,6 +261,7 @@ export default function UploadClient({ playerPages = false, pullSummaries = fals
           Skipped {prepared.value.skipped.length.toLocaleString("en-US")} already settled: {prepared.value.skipped.length === 1 ? "this row repeats a fact" : "these rows repeat facts"} at least five installs agree on, with no other report for 14 days, so Everloot does not need {prepared.value.skipped.length === 1 ? "it" : "them"} again. {prepared.value.skipped.length === 1 ? "It stays" : "They stay"} in your file.
         </p>}
         <p className="mt-3 text-sm text-fg-2">{prepared.value.held.legacy} legacy records without event IDs, {prepared.value.held.named} unchecked named records, and {prepared.value.held.invalid} invalid records stay out of this upload. Keep your original file.</p>
+        {(prepared.value.counts.bug_report ?? 0) > 0 && <p className="mt-1 text-sm text-fg-2">Problem reports you wrote in the game: {prepared.value.counts.bug_report}. They go privately to the Everloot team for review and are never shown on the site.</p>}
         {prepared.value.held.links > 0 && <p className="mt-1 text-sm text-fg-2">Character link codes never go in an upload. The Everloot Desktop App, signed in to your account, sends them to your account.</p>}
         {prepared.value.held.local > 0 && <p className="mt-1 text-sm text-fg-2">Your professions, talents, character stats, PvP standing, raid lockouts and boss kills never go in an upload. They stay in your file. The Everloot Desktop App can sync your raid lockouts to your account.</p>}
         <p className="mt-2 text-sm text-fg-2">{prepared.value.batches.length} {prepared.value.batches.length === 1 ? "batch" : "batches"}. A storage receipt confirms saved records. A batch whose every record is rejected is processed without saving its records, so later batches can continue. Named choices are checked against the grant on the server.</p>

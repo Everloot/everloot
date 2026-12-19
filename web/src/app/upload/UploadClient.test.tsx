@@ -180,3 +180,21 @@ test("the preview counts boss pulls, says what they hold and how to stop them, o
   expect(container.textContent).toContain("Everloot keeps them privately for a year");
   expect(container.querySelector('a[href="/players/opt-out"]')?.textContent).toBe("hide a character");
 });
+
+test("an in-game report goes from this page, says it stays private, and is sent with the rest", async () => {
+  const at = "2026-12-19T12:00:00Z";
+  const text = JSON.stringify({ addonVersion: "0.3.17", records: [
+    { kind: "loot", installId: "upload-ui-report", eventId: "epoch:1", capturedAt: at, sourceNpcId: 1, items: [] },
+    { kind: "bug_report", installId: "upload-ui-report", eventId: "report:1", capturedAt: at, reportId: "0123456789abcdef", area: "addon", tool: "everloot-window",
+      what: "The window closed by itself after a scan." },
+  ] });
+  const file = new File([text], "Everloot.json");
+  Object.defineProperty(file, "text", { value: async () => text });
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, "files", { value: [file], configurable: true });
+  await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+  expect(container.textContent).toContain("Problem reports you wrote in the game: 1. They go privately to the Everloot team for review and are never shown on the site.");
+  send.mockResolvedValueOnce(Response.json({ ok: true, persisted: true, uploadId: "saved", bugReports: true, accepted: [{ index: 0, kind: "loot" }, { index: 1, kind: "bug_report" }], rejected: [] }));
+  await click("Send upload");
+  expect(JSON.parse(String(send.mock.calls[0]![1]!.body)).records.map((r: { kind: string }) => r.kind)).toEqual(["loot", "bug_report"]);
+});
