@@ -1,12 +1,13 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 
 /** Game reports on top of the player_reports table: stored once, capped per install, held until triage files them. */
 let db: PGlite;
 const read = (name: string) => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8");
 const base = read("20261206120000_player_reports.sql");
 const game = read("20261219140000_player_reports_game_source.sql");
+const rollback = readFileSync(new URL("../../supabase/rollbacks/20261219140000_player_reports_game_source.sql", import.meta.url), "utf8");
 const WHAT = "The scan button stays grey after the auction house window opens.";
 const INSTALL = "a".repeat(32);
 
@@ -31,19 +32,43 @@ const unfiled = async () => (await db.query<{ id: string; source: string }>("sel
 const gameId = async (clientId: string) =>
   (await db.query<{ id: string }>("select id from player_reports where client_report_id = $1", [clientId])).rows[0]!.id;
 
+// A form row stored before the change, read before and after the migration, before any test truncates the table.
+const COLUMNS = "id, created_at, area, tool, what, steps, status_block, page, email, ip_hash, user_agent, filed_at";
+let preId: string;
+let preRow: Record<string, unknown>;
+let postRow: Record<string, unknown>;
+let postExtra: Record<string, unknown>;
+let postUnfiled: { id: string; source: string }[];
+
+async function fresh() {
+  const next = new PGlite();
+  await next.exec("create role anon; create role authenticated; create role service_role;");
+  await next.exec(base);
+  return next;
+}
+
 beforeAll(async () => {
-  db = new PGlite();
-  await db.exec("create role anon; create role authenticated; create role service_role;");
-  await db.exec(base);
-  await sendForm(); // a form row from before the change keeps filing
+  db = await fresh();
+  preId = await sendForm();
+  preRow = (await db.query<Record<string, unknown>>(`select ${COLUMNS} from player_reports where id = $1`, [preId])).rows[0]!;
   await db.exec(game);
   // The migration applies twice without error, like the others.
   await db.exec(game);
+  postRow = (await db.query<Record<string, unknown>>(`select ${COLUMNS} from player_reports where id = $1`, [preId])).rows[0]!;
+  postExtra = (await db.query<Record<string, unknown>>(
+    "select source, install_hash, client_report_id, triage, triaged_at from player_reports where id = $1", [preId])).rows[0]!;
+  postUnfiled = await unfiled();
 });
 afterAll(async () => { await db.close(); });
 beforeEach(async () => { await db.exec("truncate player_reports"); });
 
-test("a form report from before the change is a form report and still files", async () => {
+test("the form row stored before the migration keeps its id and fields and still files", () => {
+  expect(postRow).toEqual(preRow);
+  expect(postExtra).toEqual({ source: "form", install_hash: "", client_report_id: null, triage: null, triaged_at: null });
+  expect(postUnfiled).toEqual([{ id: preId, source: "form" }]);
+});
+
+test("a form report sent after the change is a form report and still files", async () => {
   const id = await sendForm();
   const row = (await db.query<{ source: string; install_hash: string; client_report_id: string | null; triage: string | null }>(
     "select source, install_hash, client_report_id, triage from player_reports where id = $1", [id])).rows[0]!;
@@ -120,4 +145,59 @@ test("only the service role may run the functions", async () => {
     expect(grantees, name).not.toContain("PUBLIC");
     expect(grantees, name).toContain("service_role");
   }
+});
+
+describe("the rollback", () => {
+  const columns = async (d: PGlite) => (await d.query<{ column_name: string }>(
+    "select column_name from information_schema.columns where table_name = 'player_reports' and column_name in ('source','install_hash','client_report_id','triage','triaged_at') order by column_name",
+  )).rows.map((r) => r.column_name);
+  const functions = async (d: PGlite) => (await d.query<{ proname: string }>(
+    "select proname from pg_proc where proname in ('submit_game_report','game_reports_to_triage','triage_game_report','unfiled_player_reports') order by proname",
+  )).rows.map((r) => r.proname);
+
+  test("with no game reports it fully reverses the change, the old filing read files the form row, and it re-runs", async () => {
+    const d = await fresh();
+    try {
+      const form = (await d.query<{ id: string }>(
+        "select public.submit_player_report('site','something-else',$1,'','','/items','', 'hash', 'Mozilla/5.0') as id",
+        ["The item page shows the wrong vendor price for linen cloth."])).rows[0]!.id;
+      await d.exec(game);
+      await d.exec(rollback);
+      await d.exec(rollback);
+      expect(await columns(d)).toEqual([]);
+      expect(await functions(d)).toEqual(["unfiled_player_reports"]);
+      const rows = (await d.query<Record<string, unknown>>("select * from public.unfiled_player_reports(20)")).rows;
+      expect(rows.map((r) => r.id)).toEqual([form]);
+      expect(Object.keys(rows[0]!)).toEqual(["id", "created_at", "area", "tool", "what", "steps", "status_block", "page"]);
+      // The migration applies again after a rollback.
+      await d.exec(game);
+      expect(await columns(d)).toHaveLength(5);
+    } finally { await d.close(); }
+  });
+
+  test("once game reports exist it stops intake and triage but keeps held and dismissed reports out of filing", async () => {
+    const d = await fresh();
+    try {
+      const form = (await d.query<{ id: string }>(
+        "select public.submit_player_report('site','something-else',$1,'','','/items','', 'hash', 'Mozilla/5.0') as id",
+        ["The item page shows the wrong vendor price for linen cloth."])).rows[0]!.id;
+      await d.exec(game);
+      const send = (id: string) => d.query("select public.submit_game_report($1,$2,'addon','something-else',$3,'','')", [INSTALL, id, WHAT]);
+      await send("r-held-0001");
+      await send("r-file-0001");
+      await send("r-dism-0001");
+      const idOf = async (c: string) => (await d.query<{ id: string }>("select id from player_reports where client_report_id = $1", [c])).rows[0]!.id;
+      const toFile = await idOf("r-file-0001");
+      await d.query("select public.triage_game_report($1, 'file')", [toFile]);
+      await d.query("select public.triage_game_report($1, 'dismiss')", [await idOf("r-dism-0001")]);
+
+      await d.exec(rollback);
+      await d.exec(rollback);
+      expect(await columns(d)).toHaveLength(5);
+      expect(await functions(d)).toEqual(["unfiled_player_reports"]);
+      const rows = (await d.query<{ id: string; source: string }>("select id, source from public.unfiled_player_reports(20)")).rows;
+      expect(rows).toEqual([{ id: form, source: "form" }, { id: toFile, source: "game" }]);
+      expect((await d.query("select count(*)::int as n from player_reports where source = 'game'")).rows[0]).toEqual({ n: 3 });
+    } finally { await d.close(); }
+  });
 });

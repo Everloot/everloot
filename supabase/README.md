@@ -46,4 +46,5 @@ connections, after applying every migration to a disposable local Postgres named
 |---|---|
 | `migrations/` | Users, sessions, profiles, characters, suppressions, revoked guilds and tokens; uploads and waitlist, verified publication, intake quotas, MCP quota scope, usage counters, API keys and bulk-read limits; Better Auth accounts (`auth_session`, `auth_account`, `auth_verification`, `auth_rate_limit`) |
 | `tests/` | SQL tests |
+| `rollbacks/` | Hand-run rollbacks for a migration that needs more than a revert; each says when it is safe |
 | `certs/` | The Supabase root certificate for maintenance connections |
