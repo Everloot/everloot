@@ -258,6 +258,16 @@ test("a failed later page makes the answer unavailable", async () => {
 test("a batch read waits longer for a page and asks once more after a timeout or a server error; an answer does not", async () => {
   vi.stubEnv("EVERLOOT_PUBLIC_CORPUS_URL", "https://everloot.example/api/corpus/public");
   const timedOut = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+  // A 200 whose body sends the start of a page, then fails as an expired wait does.
+  const stalledBody = async () => {
+    let pulls = 0;
+    return new Response(new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (pulls++ === 0) c.enqueue(new TextEncoder().encode('{"ok":true,"records":[{"eventId":"partial"'));
+        else c.error(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
   const waits = vi.spyOn(AbortSignal, "timeout");
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
@@ -269,6 +279,12 @@ test("a batch read waits longer for a page and asks once more after a timeout or
     expect(BATCH_PACE.pageTimeoutMs).toBeGreaterThan(10_000);
 
     send = vi.fn().mockResolvedValueOnce(Response.json({ ok: false }, { status: 503 })).mockResolvedValueOnce(pageOf(1, "2026-10-09T10:00:00.000Z", null));
+    vi.stubGlobal("fetch", send);
+    expect((await readCorpusRecords(["gold_snapshot"], BATCH_PACE))?.records).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(2);
+
+    // Headers arrive, then the body stalls past the wait: the page is asked again and the part read is dropped.
+    send = vi.fn().mockImplementationOnce(stalledBody).mockResolvedValueOnce(pageOf(1, "2026-10-09T10:00:00.000Z", null));
     vi.stubGlobal("fetch", send);
     expect((await readCorpusRecords(["gold_snapshot"], BATCH_PACE))?.records).toHaveLength(1);
     expect(send).toHaveBeenCalledTimes(2);
@@ -291,6 +307,10 @@ test("a batch read waits longer for a page and asks once more after a timeout or
     expect(await fromUploads(() => "renderer must not run")).toBe(UNAVAILABLE_TEXT);
     expect(send).toHaveBeenCalledTimes(1);
     expect(waits).toHaveBeenLastCalledWith(10_000);
+    send = vi.fn().mockImplementationOnce(stalledBody).mockResolvedValueOnce(pageOf(1, "2026-10-09T10:00:00.000Z", null));
+    vi.stubGlobal("fetch", send);
+    expect(await fromUploads(() => "renderer must not run")).toBe(UNAVAILABLE_TEXT);
+    expect(send).toHaveBeenCalledTimes(1);
   } finally { waits.mockRestore(); warn.mockRestore(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
 });
 

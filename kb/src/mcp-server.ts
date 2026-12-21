@@ -401,15 +401,41 @@ const ANSWER_PACE: CorpusReadPace = { pageTimeoutMs: 10_000, pageRetries: 0 };
  */
 export const BATCH_PACE: CorpusReadPace = { pageTimeoutMs: 45_000, pageRetries: 1 };
 
-async function fetchPage(url: string, init: RequestInit, pace: CorpusReadPace): Promise<Response> {
+/** A page that no second try can fix (too large, no body): fails the read at once. */
+class PageRefused extends Error {}
+
+/**
+ * One page, body included: the wait covers the headers and the whole body, so a page whose body stalls is asked
+ * again like one whose headers never came. Only a complete body is returned; a part read before a failure is dropped.
+ * `room`: the bytes the whole read may still take. `text` is null for a non-2xx answer.
+ */
+async function fetchPage(url: string, init: RequestInit, pace: CorpusReadPace, room: number): Promise<{ status: number; text: string | null; bytes: number }> {
   for (let attempt = 0; ; attempt++) {
     const last = attempt >= pace.pageRetries;
     try {
       const response = await fetch(url, { ...init, signal: AbortSignal.timeout(pace.pageTimeoutMs) });
-      if (response.status < 500 || last) return response;
-      await response.body?.cancel();
+      if (response.status >= 500 && !last) { await response.body?.cancel(); continue; }
+      if (!response.ok) { await response.body?.cancel(); return { status: response.status, text: null, bytes: 0 }; }
+      if (Number(response.headers.get("content-length")) > MAX_PAGE_BYTES) {
+        await response.body?.cancel();
+        throw new PageRefused("Public corpus too large or unavailable");
+      }
+      const reader = response.body?.getReader();
+      if (!reader) throw new PageRefused("Public corpus has no body");
+      const chunks: Uint8Array[] = [];
+      let bytes = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value.byteLength;
+          if (bytes > MAX_PAGE_BYTES || bytes > room) { await reader.cancel(); throw new PageRefused("Public corpus too large"); }
+          chunks.push(value);
+        }
+      } finally { reader.releaseLock(); }
+      return { status: response.status, text: Buffer.concat(chunks).toString("utf8"), bytes };
     } catch (err) {
-      if (last) throw err;
+      if (err instanceof PageRefused || last) throw err;
     }
   }
 }
@@ -428,24 +454,11 @@ async function readCorpusPages(url: string, key: string | undefined, pace: Corpu
   let next: string | null = url;
   for (let page = 0; next; page++) {
     if (page >= MAX_CORPUS_PAGES) throw new Error("Public corpus has too many pages");
-    const response = await fetchPage(next, init, pace);
-    if (response.status === 429 && !key) throw new Error(`Public corpus rate limited after ${page} pages; set EVERLOOT_API_KEY to read it in larger pages`);
-    if (!response.ok || Number(response.headers.get("content-length")) > MAX_PAGE_BYTES) throw new Error("Public corpus too large or unavailable");
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("Public corpus has no body");
-    const chunks: Uint8Array[] = [];
-    let pageSize = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        pageSize += value.byteLength;
-        size += value.byteLength;
-        if (pageSize > MAX_PAGE_BYTES || size > MAX_CORPUS_BYTES) { await reader.cancel(); throw new Error("Public corpus too large"); }
-        chunks.push(value);
-      }
-    } finally { reader.releaseLock(); }
-    const corpus = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { ok?: boolean; records?: unknown; dataAsOf?: unknown; next?: unknown };
+    const { status, text, bytes } = await fetchPage(next, init, pace, MAX_CORPUS_BYTES - size);
+    if (status === 429 && !key) throw new Error(`Public corpus rate limited after ${page} pages; set EVERLOOT_API_KEY to read it in larger pages`);
+    if (text === null) throw new Error("Public corpus too large or unavailable");
+    size += bytes;
+    const corpus = JSON.parse(text) as { ok?: boolean; records?: unknown; dataAsOf?: unknown; next?: unknown };
     if (corpus.ok !== true || !Array.isArray(corpus.records)) throw new Error("Invalid public corpus");
     if (page === 0) dataAsOf = corpus.dataAsOf;
     else if (corpus.dataAsOf !== dataAsOf) throw new SnapshotMoved("Public corpus changed while paging");
