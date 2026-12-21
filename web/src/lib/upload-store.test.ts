@@ -463,6 +463,76 @@ describe("corpus snapshot", () => {
     expect(calls).toBe(2);
   });
 
+  /** A corpus GET per call, in order: each answer may wait on a gate, fail, or never settle. */
+  function scripted(answers: Array<{ tag?: string; gate?: Promise<void>; status?: number; hang?: true }>) {
+    const calls: number[] = [];
+    const fn = (async () => {
+      calls.push(calls.length + 1);
+      const answer = answers[Math.min(calls.length, answers.length) - 1];
+      if (answer.hang) return new Promise<Response>(() => {});
+      if (answer.gate) await answer.gate;
+      if (answer.status) return new Response("down", { status: answer.status });
+      return Response.json({ generatedAt: "2026-10-04T11:00:00.000Z", uploads: 1, records: [lootRow()], lastReceivedAt: null, lastIds: [] }, { headers: { etag: answer.tag ?? '"v1"' } });
+    }) as unknown as typeof fetch;
+    return { calls, fn };
+  }
+  function gated() {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    return { gate, release };
+  }
+
+  test("when the shared first read fails, its waiters join one replacement read instead of each reading", async () => {
+    const { gate, release } = gated();
+    const { calls, fn } = scripted([{ gate, status: 503 }, { tag: '"v1"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+    const leader = store.loadCorpus().catch(() => null);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const waiters = [store.loadCorpus(), store.loadCorpus(), store.loadCorpus()];
+    release();
+    for (const corpus of await Promise.all(waiters)) expect(corpus.records).toEqual([lootRow()]);
+    await leader;
+    // Before: each waiter started its own replacement (4 reads).
+    expect(calls).toHaveLength(2);
+  });
+
+  test("when the shared first read never settles, the first waiter to give up reads and the rest join it", async () => {
+    const { calls, fn } = scripted([{ hang: true }, { tag: '"v1"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+    void store.loadCorpus();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const waiters = [store.loadCorpus(), store.loadCorpus(), store.loadCorpus()];
+    for (const corpus of await Promise.all(waiters)) expect(corpus.records).toEqual([lootRow()]);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("waiters that named a newer stamp than the shared first read returned share one read for it", async () => {
+    const { gate, release } = gated();
+    const { calls, fn } = scripted([{ gate, tag: '"v1"' }, { tag: '"v2"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+    const first = store.loadCorpusTagged();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const newer = [store.loadCorpusTagged('"v2"'), store.loadCorpusTagged('"v2"'), store.loadCorpusTagged('"v2"')];
+    release();
+    expect((await first).tag).toBe('"v1"');
+    for (const read of await Promise.all(newer)) expect(read.tag).toBe('"v2"');
+    expect(calls).toHaveLength(2);
+  });
+
+  test("a slow first read that finishes after a newer replacement does not put the older copy back", async () => {
+    const { gate, release } = gated();
+    const { calls, fn } = scripted([{ gate, tag: '"v1"' }, { tag: '"v2"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+    const slow = store.loadCorpusTagged();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect((await store.loadCorpusTagged('"v2"')).tag).toBe('"v2"');
+    release();
+    expect((await slow).tag).toBe('"v1"');
+    // Before: the v1 read finishing last replaced the kept v2, so a caller without a stamp was served v1.
+    expect((await store.loadCorpusTagged()).tag).toBe('"v2"');
+    expect(calls).toHaveLength(2);
+  });
+
   test("with no copy held, a failed read is unreachable, never an empty corpus", async () => {
     const fn = (async () => new Response("down", { status: 503 })) as unknown as typeof fetch;
     const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 1000 });

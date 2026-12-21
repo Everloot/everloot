@@ -1305,8 +1305,11 @@ export function createUploadStore(opts: {
     return { value: corpus };
   }, { ttlMs: cacheMs, share: false });
   let refreshing: { since: number } | null = null;
-  /** The read of an instance that holds no copy yet, which the requests arriving meanwhile wait on (see rawCorpus). */
-  let coldRead: { since: number; promise: Promise<RawCorpus> } | null = null;
+  /**
+   * Reads other requests wait on (see rawCorpus): "cold" for an instance that holds no copy yet, and one per stamp for
+   * a held copy known to be older than that stamp.
+   */
+  const joinable = new Map<string, { since: number; promise: Promise<RawCorpus> }>();
 
   /** `promise`'s value, or null when it fails or has not settled within `ms` (a read whose request was canceled never does). */
   async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
@@ -1332,21 +1335,26 @@ export function createUploadStore(opts: {
     // No copy held yet (a new instance, as after a deploy): there is nothing to answer from while another request reads,
     // and each parsed corpus is tens of MB, so requests reading at once ran the instance out of memory. The requests that
     // arrive meanwhile wait for that one read, as pages share the market rollup's read (loadMarket); one whose read was
-    // canceled never settles, so each waits at most corpusWaitMs and then reads on its own.
-    const cold = coldRead;
-    if (!last && cold && Date.now() - cold.since < CORPUS_REFRESH_HOLD_MS) {
-      const shared = await within(cold.promise, corpusWaitMs);
-      if (shared && !(expect && strongTag(shared.etag) !== expect)) return shared;
-      // Older than the stamp this caller read: a copy is held now, so this reads again with its ETag.
-      if (shared) return rawCorpus(expect);
+    // canceled never settles, so each waits at most corpusWaitMs; then the first to give up reads and the rest join it.
+    // A held copy older than this caller's stamp: the requests naming that stamp share one read with its ETag.
+    const key = !last ? "cold" : behind(last) ? `stamp:${expect}` : null;
+    const current = key ? joinable.get(key) : undefined;
+    if (key && current && Date.now() - current.since < CORPUS_REFRESH_HOLD_MS) {
+      const shared = await within(current.promise, corpusWaitMs);
+      // A stamp read answers its waiters whatever it found, as a caller's own read would.
+      if (shared && (key !== "cold" || !(expect && strongTag(shared.etag) !== expect))) return shared;
+      // Older than the stamp this caller read (a copy is held now, so this joins or starts the stamp read), or another
+      // waiter already started the replacement for a read that failed or never settled: join that instead.
+      if (shared || joinable.get(key) !== current) return rawCorpus(expect);
+      // Failed or never settled, and no replacement yet: this caller's read is the one the rest join.
     }
     const mine = { since: Date.now() };
     refreshing = mine;
     const read = behind(last) ? corpusKept.reload() : corpusKept.get();
-    if (!last) {
+    if (key) {
       const run = { since: mine.since, promise: read };
-      coldRead = run;
-      read.then(() => {}, () => {}).finally(() => { if (coldRead === run) coldRead = null; });
+      joinable.set(key, run);
+      read.then(() => {}, () => {}).finally(() => { if (joinable.get(key) === run) joinable.delete(key); });
     }
     try {
       return await read;
@@ -1510,7 +1518,7 @@ export function createUploadStore(opts: {
    * calls it between its steps; each kept copy is tens of MB that would otherwise sit beside the next step (#1354).
    */
   function forgetReads(): void {
-    corpusKept.forget(); refreshing = null; publicOf = null;
+    corpusKept.forget(); refreshing = null; publicOf = null; joinable.clear();
     marketCached = null; marketRead = null;
     completionCached = null; censusCached = null;
   }
