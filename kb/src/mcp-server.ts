@@ -391,12 +391,35 @@ const MAX_CORPUS_BYTES = 128_000_000;
 /** A page from a newer snapshot than the first page: start again, the corpus moved on mid-read. */
 class SnapshotMoved extends Error {}
 
+/** How long a corpus read waits for each page, and how many more times it asks for a page that timed out or failed on the server. */
+export type CorpusReadPace = { pageTimeoutMs: number; pageRetries: number };
+/** Answers someone is waiting on: a short wait, no retry. */
+const ANSWER_PACE: CorpusReadPace = { pageTimeoutMs: 10_000, pageRetries: 0 };
+/**
+ * Batch jobs (the CLI's reports and the weekly spot check): the site's first read of the corpus after a deploy can
+ * take longer than an answer may wait, so a page gets a longer wait and one more try. A rate limit is never retried.
+ */
+export const BATCH_PACE: CorpusReadPace = { pageTimeoutMs: 45_000, pageRetries: 1 };
+
+async function fetchPage(url: string, init: RequestInit, pace: CorpusReadPace): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const last = attempt >= pace.pageRetries;
+    try {
+      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(pace.pageTimeoutMs) });
+      if (response.status < 500 || last) return response;
+      await response.body?.cancel();
+    } catch (err) {
+      if (last) throw err;
+    }
+  }
+}
+
 /**
  * Every page of the feed at `url`. The site pages it when its data guard is on: follow `next`
  * within one byte ceiling. A `next` that cannot be followed (another origin, a bad URL), or a page
  * that fails, fails the whole read, so an answer is never built on part of the corpus.
  */
-async function readCorpusPages(url: string, key: string | undefined): Promise<{ records: unknown[]; dataAsOf: unknown }> {
+async function readCorpusPages(url: string, key: string | undefined, pace: CorpusReadPace): Promise<{ records: unknown[]; dataAsOf: unknown }> {
   const init: RequestInit = { cache: "no-store", ...(key ? { headers: { authorization: `Bearer ${key}` } } : {}) };
   const origin = new URL(url).origin;
   const records: unknown[] = [];
@@ -405,7 +428,7 @@ async function readCorpusPages(url: string, key: string | undefined): Promise<{ 
   let next: string | null = url;
   for (let page = 0; next; page++) {
     if (page >= MAX_CORPUS_PAGES) throw new Error("Public corpus has too many pages");
-    const response = await fetch(next, { ...init, signal: AbortSignal.timeout(10_000) });
+    const response = await fetchPage(next, init, pace);
     if (response.status === 429 && !key) throw new Error(`Public corpus rate limited after ${page} pages; set EVERLOOT_API_KEY to read it in larger pages`);
     if (!response.ok || Number(response.headers.get("content-length")) > MAX_PAGE_BYTES) throw new Error("Public corpus too large or unavailable");
     const reader = response.body?.getReader();
@@ -447,7 +470,7 @@ export function cachePublicCorpus(ms: number): void {
   corpusCache.clear();
 }
 
-async function fetchPublicCorpus(url: string): Promise<{ records: unknown[]; dataAsOf: unknown } | null> {
+async function fetchPublicCorpus(url: string, pace: CorpusReadPace = ANSWER_PACE): Promise<{ records: unknown[]; dataAsOf: unknown } | null> {
   const key = process.env.EVERLOOT_API_KEY?.trim();
   const cacheKey = `${key ? "key" : "anon"} ${url}`;
   const cached = corpusCache.get(cacheKey);
@@ -457,7 +480,7 @@ async function fetchPublicCorpus(url: string): Promise<{ records: unknown[]; dat
     // One retry when the snapshot moved on mid-read; a second move fails rather than mixing snapshots.
     for (let attempt = 0; !read; attempt++) {
       try {
-        read = await readCorpusPages(url, key);
+        read = await readCorpusPages(url, key, pace);
       } catch (err) {
         if (!(err instanceof SnapshotMoved) || attempt >= 1) throw err;
       }
@@ -587,10 +610,10 @@ export async function readTooledFacts<T>(
  * The public records of `kinds` and the corpus time, from the same sources as the tools (the public URL, then
  * local files), for a maintainer report. Null when no source is connected or the read failed.
  */
-export async function readCorpusRecords(kinds: readonly string[]): Promise<{ records: unknown[]; dataAsOf: string | null } | null> {
+export async function readCorpusRecords(kinds: readonly string[], pace: CorpusReadPace = ANSWER_PACE): Promise<{ records: unknown[]; dataAsOf: string | null } | null> {
   const base = process.env.EVERLOOT_PUBLIC_CORPUS_URL?.trim();
   if (base) {
-    const corpus = await fetchPublicCorpus(`${base}${base.includes("?") ? "&" : "?"}kinds=${kinds.join(",")}`);
+    const corpus = await fetchPublicCorpus(`${base}${base.includes("?") ? "&" : "?"}kinds=${kinds.join(",")}`, pace);
     return corpus ? { records: corpus.records, dataAsOf: typeof corpus.dataAsOf === "string" ? corpus.dataAsOf : null } : null;
   }
   const dir = process.env.EVERLOOT_UPLOADS?.trim();
