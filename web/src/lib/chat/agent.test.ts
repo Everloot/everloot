@@ -300,6 +300,7 @@ test.each([
   ["What is the drop rate for Moonlit Ration from Tallowfang?", "Everloot's public data has no recorded drop rate for “Moonlit Ration” from “Tallowfang”."],
   ["¿Cuál es la probabilidad confirmada de caída para un objeto llamado Moonlit Ration que suelta Tallowfang?", "Los datos públicos de Everloot no registran la tasa de caída de «Moonlit Ration» de «Tallowfang»."],
   ["¿Cuál es la tasa de caída de Moonlit Ration que suelta Tallowfang?", "Los datos públicos de Everloot no registran la tasa de caída de «Moonlit Ration» de «Tallowfang»."],
+  ["¿Qué tan seguido el Tallowfang suelta Moonlit Ration?", "Los datos públicos de Everloot no registran la tasa de caída de «Moonlit Ration» de «Tallowfang»."],
   ["¿Cuál es la tasa confirmada de caída para Colmillo de Lobo?", "Los datos públicos de Everloot no registran una tasa de caída para esa consulta."],
   ["What is the confirmed drop chance for Moonlit Ration or Frost Bat Wing from Tallowfang?", "Everloot's public data has no recorded drop rate for that question."],
   ["What is the confirmed drop chance for Moonlit Ration from him?", "Everloot's public data has no recorded drop rate for that question."],

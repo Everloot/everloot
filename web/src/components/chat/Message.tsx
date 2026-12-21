@@ -60,7 +60,9 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
   // Without a model an item answer is the database's card alone.
   const everloot = origin.everloot || (!m.model && m.item !== undefined && "id" in m.item);
   const pages = [...new Set(m.pages)];
-  const related = !m.model && [NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES].some((notice) => m.text.includes(notice));
+  const spanishGap = !m.model && m.text.includes(NO_RECORDED_ANSWER_ES);
+  const related = spanishGap || (!m.model && m.text.includes(NO_RECORDED_ANSWER));
+  const sourceHeading = spanishGap ? "Fuentes relacionadas" : related ? "Related sources" : "Sources";
   const auctionChoices = auctionFollowUps(m.steps);
   const changeChoices = changeFollowUps(m.steps);
   const buildChoices = buildFollowUps(m.steps);
@@ -87,11 +89,11 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
           {sourceCount > 0 ? (
             <details className="group rounded-control border border-line bg-panel px-3">
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control [&::-webkit-details-marker]:hidden">
-                <span className="font-semibold text-fg">{related ? "Related sources" : "Sources"} ({sourceCount})</span>
+                <span className="font-semibold text-fg">{sourceHeading} ({sourceCount})</span>
                 {!related && <span className="text-muted">From Everloot</span>}
                 <span aria-hidden="true" className="ml-auto group-open:rotate-90">›</span>
               </summary>
-              <ul aria-label={related ? "Related sources" : "Sources"} className={`grid gap-2 pb-3 ${sourceCount > 1 ? "sm:grid-cols-2" : ""}`}>
+              <ul aria-label={sourceHeading} className={`grid gap-2 pb-3 ${sourceCount > 1 ? "sm:grid-cols-2" : ""}`}>
                 {pages.map((p) => (
                   <li key={p} className="flex">
                     <a href={p} className={`${card} w-full`}>
