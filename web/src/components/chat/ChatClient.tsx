@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AccountShell, ShellCharacter } from "@/lib/account-shell-types";
-import { answer, answerFree, directForeverReply, FREE_TOOLS, loadTools, marketReply, searchOnly, signedIn, TOOL_POLICY, type ChatProgress, type ToolDef } from "@/lib/chat/agent";
+import { answer, answerFree, directForeverReply, FREE_TOOLS, loadTools, marketReply, searchOnly, signedIn, TOOL_POLICY, type ChatProgress, type ChatReply, type ToolDef } from "@/lib/chat/agent";
 import { dungeonReply } from "@/lib/chat/dungeons";
 import { auctionConversation } from "@/lib/chat/auction-conversation";
 import { changesReply } from "@/lib/chat/changes";
@@ -557,7 +557,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
       ctl.signal.throwIfAborted();
       // An item question also finds its item, for the card under the answer; the model is never told of it.
       const name = direct ? null : itemQuery(q);
-      let r;
+      let r: ChatReply;
       let item: ItemRef | null = null;
       if (direct) {
         r = direct;
@@ -583,7 +583,10 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
         item = await lookup;
       }
       ctl.signal.throwIfAborted();
-      commit(id, [...asked, { role: "assistant", text: r.text, at: new Date().toISOString(), model: r.model, sources: r.sources, pages: r.pages, steps: r.steps, ...(item ? { item } : {}) }]);
+      commit(id, [...asked, {
+        role: "assistant", text: r.text, at: new Date().toISOString(), model: r.model, sources: r.sources, pages: r.pages, steps: r.steps,
+        ...(item ? { item } : {}), ...(r.sourceGrouping ? { sourceGrouping: r.sourceGrouping } : {}),
+      }]);
     } catch (err) {
       if (stop.current === ctl) {
         ctl.abort();

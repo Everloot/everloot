@@ -457,6 +457,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: Glint separates historical links from current game evidence in source-only lookups, with English or Spanish source headings.
 - Site and MCP: Glint keeps Spanish questions phrased as “¿Qué tan seguido … suelta …?” tied to the named loot source.
 - Site: Glint shows the related sources heading in Spanish when a Spanish lookup finds historical references for an unrecorded answer.
 - Site and MCP: Glint checks explicit drop-rate questions against the named item and source.

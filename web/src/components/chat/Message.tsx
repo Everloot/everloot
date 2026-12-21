@@ -75,6 +75,13 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
     return l && !pages.includes(l.href) ? [[l.href, l] as const] : [];
   }));
   const sourceCount = pages.length + cited.size;
+  const grouping = !m.model && !related ? m.sourceGrouping : undefined;
+  const relatedLinks = new Set(grouping?.related);
+  const spanishSources = grouping?.language === "es";
+  const panels = grouping ? [
+    { heading: spanishSources ? "Fuentes" : "Sources", related: false },
+    { heading: spanishSources ? "Fuentes relacionadas" : "Related sources", related: true },
+  ] : [{ heading: sourceHeading, related }];
   return (
     <GlintTurn>
       {/* A model's answer is drawn as Markdown with its first sentence as the summary; search hits are drawn the same
@@ -85,34 +92,40 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
       {m.text.endsWith(NO_SOURCED_ANSWER) && <p className="text-sm text-muted">Try the exact item, quest or NPC name. For prices, add your realm.</p>}
       {m.item && <ItemResult item={m.item} onChoose={onChoose} onSave={onSaveItem} />}
       {everloot && (
-        <div className="text-xs text-fg-2">
-          {sourceCount > 0 ? (
-            <details className="group rounded-control border border-line bg-panel px-3">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control [&::-webkit-details-marker]:hidden">
-                <span className="font-semibold text-fg">{sourceHeading} ({sourceCount})</span>
-                {!related && <span className="text-muted">From Everloot</span>}
-                <span aria-hidden="true" className="ml-auto group-open:rotate-90">›</span>
-              </summary>
-              <ul aria-label={sourceHeading} className={`grid gap-2 pb-3 ${sourceCount > 1 ? "sm:grid-cols-2" : ""}`}>
-                {pages.map((p) => (
-                  <li key={p} className="flex">
-                    <a href={p} className={`${card} w-full`}>
-                      <span className="font-mono text-muted">{pageKind(pagePath(p))}</span>{" "}
-                      <span className="break-all text-fg">{pagePath(p)}</span>
-                    </a>
-                  </li>
-                ))}
-                {[...cited.values()].map((c) => (
-                  <li key={c.href} className="flex">
-                    <a href={c.href} target="_blank" rel="noopener noreferrer" className={`${card} w-full`}>
-                      <span className="font-mono text-muted">Cited<span className="sr-only"> (opens in a new tab)</span></span>{" "}
-                      <span className="break-all text-fg">{c.label}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : <span className="text-accent">From Everloot</span>}
+        <div className="space-y-2 text-xs text-fg-2">
+          {sourceCount > 0 ? panels.map((panel) => {
+            const inPanel = (url: string) => !grouping || relatedLinks.has(url) === panel.related;
+            const shownPages = pages.filter(inPanel);
+            const shownCitations = [...cited.values()].filter(({ href }) => inPanel(href));
+            const count = shownPages.length + shownCitations.length;
+            return count > 0 && (
+              <details key={panel.heading} className="group rounded-control border border-line bg-panel px-3">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control [&::-webkit-details-marker]:hidden">
+                  <span className="font-semibold text-fg">{panel.heading} ({count})</span>
+                  {!panel.related && <span className="text-muted">{spanishSources ? "De Everloot" : "From Everloot"}</span>}
+                  <span aria-hidden="true" className="ml-auto group-open:rotate-90">›</span>
+                </summary>
+                <ul aria-label={panel.heading} className={`grid gap-2 pb-3 ${count > 1 ? "sm:grid-cols-2" : ""}`}>
+                  {shownPages.map((p) => (
+                    <li key={p} className="flex">
+                      <a href={p} className={`${card} w-full`}>
+                        <span className="font-mono text-muted">{pageKind(pagePath(p))}</span>{" "}
+                        <span className="break-all text-fg">{pagePath(p)}</span>
+                      </a>
+                    </li>
+                  ))}
+                  {shownCitations.map((c) => (
+                    <li key={c.href} className="flex">
+                      <a href={c.href} target="_blank" rel="noopener noreferrer" className={`${card} w-full`}>
+                        <span className="font-mono text-muted">Cited<span className="sr-only"> (opens in a new tab)</span></span>{" "}
+                        <span className="break-all text-fg">{c.label}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          }) : <span className="text-accent">From Everloot</span>}
         </div>
       )}
       {origin.model && (

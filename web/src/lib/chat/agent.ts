@@ -1,5 +1,5 @@
 import { MY_BUILDS, MY_BUILDS_LINE, SLUG_PATTERN } from "../saved-builds";
-import { evidenceLines as selectEvidence, NO_RECORDED_ANSWER_ES, pagesIn, sourcesIn } from "./evidence";
+import { evidenceLines as selectEvidence, NO_RECORDED_ANSWER_ES, pagesIn, readSourceGrouping, sourceHref, sourcesIn, type SourceGrouping } from "./evidence";
 import { resolveItem } from "./items";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
 import type { ChatProviderPreset } from "./providers";
@@ -22,7 +22,7 @@ export interface ChatStep { tool: string; input: string; chars: number }
 export interface ChatProgress { text: string; tool: string | null }
 export interface ChatTurn { role: "user" | "assistant"; text: string }
 /** `pages`: the everloot.app pages the tools pointed to ("More:" lines); `sources`: their "Source:" lines. */
-export interface ChatReply { text: string; model: string | null; sources: string[]; pages: string[]; steps: ChatStep[] }
+export interface ChatReply { text: string; model: string | null; sources: string[]; pages: string[]; steps: ChatStep[]; sourceGrouping?: SourceGrouping }
 export interface ToolDef { name: string; description: string; inputSchema: Record<string, unknown> }
 
 /** Everloot's read-only tools the chat offers: each takes plain strings and numbers, so a query string carries it. */
@@ -71,11 +71,11 @@ const MAX_ROUNDS = 8;
 
 /** A source line's link and a short label for it, without the licence and retrieval note; null when it has no link. */
 export function sourceLink(source: string): { href: string; label: string } | null {
-  const m = /^(https:\/\/\S+)/.exec(source.trim());
-  if (!m) return null;
-  let label = m[1].replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, "");
+  const href = sourceHref(source);
+  if (!href) return null;
+  let label = href.replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, "");
   try { label = decodeURIComponent(label); } catch { /* keep it encoded */ }
-  return { href: m[1], label };
+  return { href, label };
 }
 
 /**
@@ -215,7 +215,32 @@ export async function searchOnly(question: string, send: typeof fetch = fetch, s
   if (smallTalk(question)) return { text: SMALL_TALK_REPLY, model: null, sources: [], pages: [], steps: [] };
   const result = await readTool("answer_sources", { question, limit: 3 }, send, signal);
   if (result.text.startsWith("Tool error:")) throw new Error("Everloot search is temporarily unavailable.");
-  return searchReply(question, result);
+  const reply = searchReply(question, result);
+  const sourceGrouping = lookupSourceGrouping(question, result.answer, reply);
+  return sourceGrouping ? { ...reply, sourceGrouping } : reply;
+}
+
+const CURRENT_LOOKUP = /\b(?:now|current(?:ly)?|today|game files|actual(?:mente)?|hoy|archivos del juego)\b/i;
+const HISTORICAL_LOOKUP = /\b(?:wiki|lore|archives?|archived|historical|historia|hist[oó]ric[oa]s?|originally|originalmente|2023)\b|\barchivos?\b(?!\s+del juego)/i;
+
+/** For a current lookup, move archive URLs that the evidence already cites to the related list. */
+function lookupSourceGrouping(question: string, payload: unknown, reply: ChatReply): SourceGrouping | undefined {
+  if (!CURRENT_LOOKUP.test(question) || HISTORICAL_LOOKUP.test(question)) return;
+  const answer = payload as AnswerSources | null | undefined;
+  if (!Array.isArray(answer?.evidence) || answer.unavailable || answer.someWords) return;
+  const primary = new Set<string>();
+  const archive = new Set<string>();
+  for (const piece of answer.evidence) {
+    if (!piece || typeof piece.source?.url !== "string" || (piece.url !== undefined && typeof piece.url !== "string")) return;
+    if (!(["observed", "curated", "files", "lore"] as const).includes(piece.kind)) return;
+    const links = piece.kind === "lore" ? archive : primary;
+    links.add(piece.source.url);
+    if (piece.url) links.add(piece.url);
+  }
+  const rendered = new Set([...reply.pages, ...reply.sources.map(sourceHref)]);
+  if (![...primary].some((url) => rendered.has(url))) return;
+  const related = [...archive].filter((url) => rendered.has(url) && !primary.has(url));
+  return readSourceGrouping({ related, language: readsAsSpanish(question) ? "es" : "en" }, reply.sources, reply.pages);
 }
 
 const DROP_RATE_QUESTION = /\bdrop (?:rate|chance|percentage|percent)\b|\b(?:chance|odds|probability|percent(?:age)?)\b[^.!?\n]*\bdrops?\b|\b(?:tasa|probabilidad|porcentaje)\b[^.!?\n]*\b(?:ca[ií]da|suelte|soltar|bot[ií]n|drop)\b/i;

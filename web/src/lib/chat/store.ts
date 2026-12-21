@@ -1,4 +1,5 @@
 import type { ChatStep } from "./agent";
+import { readSourceGrouping, type SourceGrouping } from "./evidence";
 import { itemRef, type ItemRef } from "./items";
 import { chatProvider, MODEL_ID, type ChatProviderKind } from "./providers";
 
@@ -20,6 +21,7 @@ export interface ChatMessage {
   sources: string[];
   /** The everloot.app pages the tools pointed to. Absent in messages saved before it existed. */
   pages?: string[];
+  sourceGrouping?: SourceGrouping;
   steps: ChatStep[];
   /** A user message's attached context ("I'm playing Jaina, a Mage."), sent to the model after the question. */
   context?: string;
@@ -132,7 +134,13 @@ function messagesIn(list: unknown): ChatMessage[] {
   if (!Array.isArray(list)) return [];
   return (list as ChatMessage[])
     .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
-    .map((m) => withItem({ ...m, sources: Array.isArray(m.sources) ? m.sources : [], steps: Array.isArray(m.steps) ? m.steps : [], model: m.model ?? null }))
+    .map(({ sourceGrouping, ...m }) => {
+      const sources = Array.isArray(m.sources) ? m.sources : [];
+      const pages = Array.isArray(m.pages) ? m.pages : undefined;
+      const grouping = m.role === "assistant" && !m.model ? readSourceGrouping(sourceGrouping, sources, pages) : undefined;
+      return withItem({ ...m, sources, pages, steps: Array.isArray(m.steps) ? m.steps : [], model: m.model ?? null,
+        ...(grouping ? { sourceGrouping: grouping } : {}) });
+    })
     .slice(-MAX_MESSAGES);
 }
 
