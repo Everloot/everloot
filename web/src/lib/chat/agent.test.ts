@@ -418,6 +418,63 @@ test.each([
 });
 
 test.each([
+  ["What level is the Villaeste blacksmith now?", NO_RECORDED_ANSWER, "The blacksmith is currently level 28."],
+  ["¿Qué nivel tiene actualmente el herrero de Villaeste?", "Los datos de Everloot aún no registran una respuesta a esa pregunta.", "El herrero es de nivel 28 actualmente."],
+])("%s does not stream a historical level as the present level", async (question, notice, incorrect) => {
+  const message = "answer_sources has no permitted evidence for the requested level. Subject matches are context only.";
+  const site = vi.fn<typeof fetch>(async () => Response.json({
+    text: [message,
+      "- [game files, found in game files and unconfirmed] Villaeste blacksmith: a vendor.",
+      "  Source: https://everloot.app/database/download",
+      "- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] The blacksmith was level 28.",
+      "  Source: https://warcraft.wiki.gg/wiki/Synthetic_Blacksmith (CC BY-SA 4.0, as of 2023-11-13)",
+    ].join("\n"), answer: { evidence: [{ kind: "files" }, { kind: "lore" }], unavailable: { predicate: "level", message } },
+  }));
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: incorrect }, finish_reason: "stop" }] }]));
+  const onProgress = vi.fn();
+  const options = { question, history: [], tools: [EVIDENCE_TOOL, { ...EVIDENCE_TOOL, name: "npc_page" }], site, send, onProgress };
+  const replies = [await answerFree(options, question), await answer({ ...options, provider: chatProvider("openrouter")!, model: "m", key: "k", evidenceQuestion: question })];
+  for (const reply of replies) {
+    expect(reply.text.startsWith(notice)).toBe(true);
+    expect(reply.text.split("\n").filter((line) => line.includes("28"))).toEqual([expect.stringMatching(/^- \*\*Warcraft Wiki 2023/)]);
+    expect(reply.model).toBeNull();
+    expect(reply.sources).toHaveLength(2);
+  }
+  expect(site).toHaveBeenCalledTimes(2);
+  expect(send).not.toHaveBeenCalled();
+  expect(onProgress.mock.calls.every(([progress]) => !progress.text)).toBe(true);
+});
+
+test.each([
+  ["What level is the Villaeste blacksmith now?", "files", "Villaeste blacksmith: level 11."],
+  ["¿Qué nivel tenía el herrero de Villaeste según la Warcraft Wiki de 2023?", "lore", "En el archivo de 2023, el herrero era de nivel 28."],
+])("%s still uses the model when its current or historical level is available", async (question, kind, claim) => {
+  const tag = kind === "files" ? "game files, found in game files and unconfirmed" : "lore (Warcraft Wiki 2023, may differ in WoW: Forever)";
+  const site = vi.fn<typeof fetch>(async () => Response.json({
+    text: `- [${tag}] ${claim}\n  Source: https://everloot.app/database/download`, answer: { evidence: [{ kind }] },
+  }));
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: claim }, finish_reason: "stop" }] }]));
+  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(send).toHaveBeenCalledOnce();
+  expect(reply.model).not.toBeNull();
+  expect(reply.text).toContain(claim);
+});
+
+test("a current-level question with earlier turns keeps the conversational model path", async () => {
+  const question = "What level is the Villaeste blacksmith now?";
+  const message = "answer_sources has no permitted evidence for the requested level. Subject matches are context only.";
+  const site = vi.fn<typeof fetch>(async () => Response.json({
+    text: `${message}\n- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] The blacksmith was level 28.\n  Source: https://warcraft.wiki.gg/wiki/Synthetic_Blacksmith`,
+    answer: { evidence: [{ kind: "lore" }], unavailable: { predicate: "level", message } },
+  }));
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "The current level is unrecorded." }, finish_reason: "stop" }] }]));
+  const reply = await answerFree({ question, history: [{ role: "user", text: "I mean the village blacksmith." }], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(send).toHaveBeenCalledOnce();
+  expect(reply.model).not.toBeNull();
+  expect(reply.text).toBe("The current level is unrecorded.");
+});
+
+test.each([
   ["What level is Tallowfang in Everloot's recorded data?", NO_RECORDED_ANSWER],
   ["¿De qué nivel es Tallowfang según los datos registrados?", "Los datos de Everloot aún no registran una respuesta a esa pregunta. Páginas relacionadas:"],
 ])("%s requests a direct answer for the checked data gap", async (question, notice) => {
