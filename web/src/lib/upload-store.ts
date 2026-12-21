@@ -253,11 +253,13 @@ const SNAPSHOT_KEY = "snapshots/corpus.json";
 const SNAPSHOT_PARTS_PREFIX = "snapshots/corpus/";
 const SNAPSHOT_PART_CHARS = 2_000_000;
 /**
- * While one request of an instance reads a newer corpus, the others answer from the copy it already holds instead of
- * parsing a second one beside it (#1354). Past this long the read is taken for lost (a cancelled request) and the next
- * caller reads again.
+ * Each corpus read's limit: while one request of an instance reads, the others answer from the copy it already holds,
+ * or wait for that read, instead of parsing a second one beside it (#1354, #2123). Past this long the read is aborted
+ * (a cancelled request's read never settles) and its slot is free for the next.
  */
 const CORPUS_REFRESH_HOLD_MS = 60_000;
+/** Corpus reads one instance runs at once (#2123): each parsed copy is tens of MB. */
+const CORPUS_READ_SLOTS = 1;
 const MARKET_KEY = "snapshots/market.json";
 const COMPLETION_KEY = "snapshots/completion.json";
 const CENSUS_KEY = "snapshots/census.json";
@@ -313,8 +315,10 @@ export function createUploadStore(opts: {
   marketReadMs?: number;
   marketStaleMs?: number;
   marketRetryMs?: number;
-  /** How long a request on an instance with no corpus copy yet waits for another request's read of it; defaults to CORPUS_REFRESH_HOLD_MS. Tests shorten it. */
+  /** Each corpus read's limit, which also bounds how long others wait on it; defaults to CORPUS_REFRESH_HOLD_MS. Tests shorten it. */
   corpusWaitMs?: number;
+  /** Corpus reads the instance runs at once; defaults to CORPUS_READ_SLOTS. */
+  corpusReadSlots?: number;
   /** Uploads one market run folds at most; the next run continues from where it stopped. */
   marketBatch?: number;
   /** Uploads one completion run folds at most; the next run continues from where it stopped. */
@@ -1050,9 +1054,11 @@ export function createUploadStore(opts: {
   }
 
   /** The snapshot, or "unchanged" when `etag` is given and still the object's: nothing is downloaded or parsed then. */
-  async function readSnapshotIfChanged(etag?: string): Promise<Snapshot | null | "unchanged"> {
+  async function readSnapshotIfChanged(etag?: string, cancel?: AbortSignal): Promise<Snapshot | null | "unchanged"> {
+    // `cancel` ends the whole read (rawCorpus's per-read limit): each GET still keeps its own R2 limit beside it.
+    const signal = cancel ? () => AbortSignal.any([cancel, AbortSignal.timeout(R2_READ_TIMEOUT_MS)]) : () => undefined;
     // Compression can turn the object's strong ETag into a weak response validator.
-    const res = await r2Fetch(SNAPSHOT_KEY, { method: "GET", headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } });
+    const res = await r2Fetch(SNAPSHOT_KEY, { method: "GET", signal: signal(), headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } });
     if (etag && res.status === 304) return "unchanged";
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`snapshot read failed (${res.status})`);
@@ -1068,7 +1074,8 @@ export function createUploadStore(opts: {
           typeof parsed.state !== "object" || parsed.state === null) throw new Error("snapshot part list is invalid");
       const events: CorpusState["events"] = [];
       for (const key of parsed.parts) {
-        const part = await r2Fetch(key, { method: "GET", headers: { "accept-encoding": "identity" } });
+        cancel?.throwIfAborted();
+        const part = await r2Fetch(key, { method: "GET", signal: signal(), headers: { "accept-encoding": "identity" } });
         if (!part.ok) throw new Error(`snapshot part read failed (${part.status})`);
         let list: unknown;
         try { list = JSON.parse(await part.text()); } catch { throw new Error("snapshot part is not JSON"); }
@@ -1203,14 +1210,16 @@ export function createUploadStore(opts: {
     return mergeCorpusBatches(start, batches);
   }
 
-  async function readCloud(last: RawCorpus | null): Promise<RawCorpus> {
-    const snapshot = await readSnapshotIfChanged(last?.etag);
+  async function readCloud(last: RawCorpus | null, cancel?: AbortSignal): Promise<RawCorpus> {
+    const snapshot = await readSnapshotIfChanged(last?.etag, cancel);
+    cancel?.throwIfAborted();
     // Unchanged: the same state object, so the public records and every rollup kept for it stay valid.
     if (snapshot === "unchanged") return last!;
     if (snapshot) return { uploads: snapshot.uploads, state: stateOf(snapshot), dataAsOf: validTime(snapshot.generatedAt), etag: snapshot.etag };
     const readAt = now().toISOString();
     const keys = (await listIndex()).map((r) => r.object_key);
     const read = await readObjects(keys);
+    cancel?.throwIfAborted();
     if (read.missed) throw new Error("upload object unreadable");
     return { uploads: keys.length, state: read.state, dataAsOf: readAt };
   }
@@ -1299,15 +1308,26 @@ export function createUploadStore(opts: {
    * One corpus per instance, kept `cacheMs`. Each request reads on its own (`share: false`, release.ts says why), but
    * an expired copy is re-read with its ETag, so an unchanged snapshot is neither downloaded nor parsed again.
    */
-  const corpusKept = keep<RawCorpus>(async (_, last) => {
-    const corpus = cloud ? await readCloud(last?.value ?? null) : await readLocal();
+  const corpusKept = keep<RawCorpus, AbortSignal | undefined>(async (cancel, last) => {
+    const corpus = cloud ? await readCloud(last?.value ?? null, cancel) : await readLocal();
     if (corpus.unreachable) throw new Error("corpus unreachable");
     return { value: corpus };
   }, { ttlMs: cacheMs, share: false });
-  let refreshing: { since: number } | null = null;
+
   /**
-   * Reads other requests wait on (see rawCorpus): "cold" for an instance that holds no copy yet, and one per stamp for
-   * a held copy known to be older than that stamp.
+   * The corpus read gate. Each parsed corpus is tens of MB, so an instance runs at most `corpusReadSlots` reads at once
+   * (#2123): requests reading at the same time after a deploy ran it out of memory. Each read has its own limit,
+   * corpusWaitMs: then it is aborted (its R2 GETs stop) and its slot is free again, so a read whose request was canceled,
+   * which never settles, holds the slot only that long. Requests never start a read past the cap: they join the read
+   * for what they need, answer from a held copy, or wait for a slot within their own budget.
+   */
+  const corpusReadSlots = Math.max(1, opts.corpusReadSlots ?? CORPUS_READ_SLOTS);
+  let corpusReadsRunning = 0;
+  const signalled = () => { let resolve!: () => void; const promise = new Promise<void>((r) => { resolve = r; }); return { promise, resolve }; };
+  let slotFreed = signalled();
+  /**
+   * Reads other requests join (see rawCorpus): "cold" for an instance that holds no copy yet, and one per stamp for a
+   * held copy known to be older than that stamp. An entry leaves when its read settles or reaches its limit.
    */
   const joinable = new Map<string, { since: number; promise: Promise<RawCorpus> }>();
 
@@ -1315,60 +1335,75 @@ export function createUploadStore(opts: {
   async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await Promise.race([promise.catch(() => null), new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); })]);
+      return await Promise.race([promise.catch(() => null), new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, ms)); })]);
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** Start one corpus read in a free slot. The promise rejects when the read fails or reaches its limit. */
+  function startCorpusRead(key: string | null, reload: boolean): Promise<RawCorpus> {
+    corpusReadsRunning++;
+    const controller = new AbortController();
+    const since = Date.now();
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (key && joinable.get(key) === run) joinable.delete(key);
+      corpusReadsRunning--;
+      const freed = slotFreed;
+      slotFreed = signalled();
+      freed.resolve();
+    };
+    const limit = new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true }));
+    limit.catch(() => {});
+    const timer = setTimeout(() => { controller.abort(new Error("corpus read timed out")); end(); }, corpusWaitMs);
+    const read = reload ? corpusKept.reload(controller.signal) : corpusKept.get(controller.signal);
+    const promise = Promise.race([read, limit]);
+    const run = { since, promise };
+    if (key) joinable.set(key, run);
+    read.then(end, end);
+    return promise;
   }
 
   /**
    * `expect`: the snapshot's current strong ETag, when the caller already read it (loadCorpusStamp). A kept copy with
    * another tag is known to be out of date, so it is read again at once (with its ETag), fresh or not, and is never
    * answered while another request refreshes: the caller must not serve an older snapshot than the stamp it read (#1919).
-   * `wait`: this caller's budget for other requests' reads, set once on the first call. Until `until` it joins the
-   * current read (each join at most corpusWaitMs). Past it, it joins one more read, the replacement a peer started as
-   * their waits ran out together, so waiters whose time ends at once still share one read instead of each starting a
-   * full one; if that read stalls too, it reads on its own. Total wait: at most 3 x corpusWaitMs.
+   * Each caller has a fixed budget, 3 x corpusWaitMs, to wait on other requests' reads and for a slot; a read it starts
+   * itself is bounded by that read's own limit. Past the budget it fails (an unreachable corpus) rather than read past
+   * the cap: a few late answers are cheaper than an instance out of memory, which fails every request on it.
    */
-  async function rawCorpus(expect?: string | null, wait = { until: Date.now() + 2 * corpusWaitMs, late: false }): Promise<RawCorpus> {
-    const fresh = corpusKept.fresh();
+  async function rawCorpus(expect?: string | null): Promise<RawCorpus> {
+    const until = Date.now() + 3 * corpusWaitMs;
     const behind = (kept: { value: RawCorpus } | null) => !!expect && !!kept && strongTag(kept.value.etag) !== expect;
-    if (fresh && !behind(fresh)) return fresh.value;
-    const last = corpusKept.last();
-    if (last && !behind(last) && refreshing && Date.now() - refreshing.since < CORPUS_REFRESH_HOLD_MS) return last.value;
-    // No copy held yet (a new instance, as after a deploy): there is nothing to answer from while another request reads,
-    // and each parsed corpus is tens of MB, so requests reading at once ran the instance out of memory. The requests that
-    // arrive meanwhile wait for that one read, as pages share the market rollup's read (loadMarket); one whose read was
-    // canceled never settles, so each waits at most corpusWaitMs; then the first to give up reads and the rest join it,
-    // within the caller's fixed budget (`wait`).
-    // A held copy older than this caller's stamp: the requests naming that stamp share one read with its ETag.
-    const key = !last ? "cold" : behind(last) ? `stamp:${expect}` : null;
-    const current = key ? joinable.get(key) : undefined;
-    const left = wait.until - Date.now();
-    const room = left > 0 ? Math.min(corpusWaitMs, left) : wait.late ? 0 : corpusWaitMs;
-    if (key && current && room > 0 && Date.now() - current.since < CORPUS_REFRESH_HOLD_MS) {
-      if (left <= 0) wait.late = true;
-      const shared = await within(current.promise, room);
-      // A stamp read answers its waiters whatever it found, as a caller's own read would.
-      if (shared && (key !== "cold" || !(expect && strongTag(shared.etag) !== expect))) return shared;
-      // Older than the stamp this caller read (a copy is held now, so this joins or starts the stamp read), or another
-      // waiter already started the replacement for a read that failed or never settled: join that instead.
-      if (shared || joinable.get(key) !== current) return rawCorpus(expect, wait);
-      // Failed or never settled, and no replacement yet: this caller's read is the one the rest join.
+    for (;;) {
+      const fresh = corpusKept.fresh();
+      if (fresh && !behind(fresh)) return fresh.value;
+      const last = corpusKept.last();
+      // An expired copy that is not behind this caller's stamp answers while another read runs, instead of a second one.
+      if (last && !behind(last) && corpusReadsRunning > 0) return last.value;
+      // No copy held yet (a new instance, as after a deploy), or one older than this caller's stamp: the requests that
+      // need the same read share it, as pages share the market rollup's read (loadMarket).
+      const key = !last ? "cold" : behind(last) ? `stamp:${expect}` : null;
+      const current = key ? joinable.get(key) : undefined;
+      const left = until - Date.now();
+      if (current && Date.now() - current.since < corpusWaitMs) {
+        if (left <= 0) break;
+        const shared = await within(current.promise, Math.min(left, current.since + corpusWaitMs - Date.now()));
+        // A stamp read answers its waiters whatever it found, as a caller's own read would. A cold read older than this
+        // caller's stamp is held now, so the next pass joins or starts the stamp read.
+        if (shared && (key !== "cold" || !(expect && strongTag(shared.etag) !== expect))) return shared;
+        continue;
+      }
+      if (corpusReadsRunning < corpusReadSlots) return startCorpusRead(key, behind(last));
+      // Every slot is taken by a read this caller cannot use: wait for one to end, within the budget.
+      if (left <= 0) break;
+      await within(slotFreed.promise, left);
     }
-    const mine = { since: Date.now() };
-    refreshing = mine;
-    const read = behind(last) ? corpusKept.reload() : corpusKept.get();
-    if (key) {
-      const run = { since: mine.since, promise: read };
-      joinable.set(key, run);
-      read.then(() => {}, () => {}).finally(() => { if (joinable.get(key) === run) joinable.delete(key); });
-    }
-    try {
-      return await read;
-    } finally {
-      if (refreshing === mine) refreshing = null;
-    }
+    throw new Error("corpus reads busy");
   }
 
   /** The public records of one state, built once for it; the publication hook decides its own reuse. */
@@ -1526,7 +1561,7 @@ export function createUploadStore(opts: {
    * calls it between its steps; each kept copy is tens of MB that would otherwise sit beside the next step (#1354).
    */
   function forgetReads(): void {
-    corpusKept.forget(); refreshing = null; publicOf = null; joinable.clear();
+    corpusKept.forget(); publicOf = null; joinable.clear();
     marketCached = null; marketRead = null;
     completionCached = null; censusCached = null;
   }

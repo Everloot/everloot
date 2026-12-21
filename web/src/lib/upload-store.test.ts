@@ -466,15 +466,26 @@ describe("corpus snapshot", () => {
   /** A corpus GET per call, in order: each answer may wait on a gate, fail, or never settle. */
   function scripted(answers: Array<{ tag?: string; gate?: Promise<void>; status?: number; hang?: true }>) {
     const calls: number[] = [];
-    const fn = (async () => {
+    /** Each GET's signal, and whether it has settled: a read is running while neither has happened. */
+    const gets: Array<{ signal: AbortSignal | null; settled: boolean }> = [];
+    let peak = 0;
+    const running = () => gets.filter((g) => !g.settled && !g.signal?.aborted).length;
+    const fn = (async (input: RequestInfo | URL) => {
       calls.push(calls.length + 1);
+      const get = { signal: input instanceof Request ? input.signal : null, settled: false };
+      gets.push(get);
+      peak = Math.max(peak, running());
       const answer = answers[Math.min(calls.length, answers.length) - 1];
+      // A canceled request's read: it never settles, and ignores the abort too (the worst case for the gate).
       if (answer.hang) return new Promise<Response>(() => {});
+      try { return await answerOf(answer); } finally { get.settled = true; }
+    }) as unknown as typeof fetch;
+    async function answerOf(answer: { tag?: string; gate?: Promise<void>; status?: number }): Promise<Response> {
       if (answer.gate) await answer.gate;
       if (answer.status) return new Response("down", { status: answer.status });
       return Response.json({ generatedAt: "2026-10-04T11:00:00.000Z", uploads: 1, records: [lootRow()], lastReceivedAt: null, lastIds: [] }, { headers: { etag: answer.tag ?? '"v1"' } });
-    }) as unknown as typeof fetch;
-    return { calls, fn };
+    }
+    return { calls, fn, gets, peak: () => peak };
   }
   function gated() {
     let release!: () => void;
@@ -509,53 +520,79 @@ describe("corpus snapshot", () => {
   /**
    * 1 leader + 4 waiters on a cold isolate, with fake setTimeout/Date and corpusWaitMs 30; reads answer from `answers` in
    * order. Each read signs its request before it fetches (real async work), so `until` lets that run without moving the
-   * fake clock (vi.waitFor would advance it).
+   * fake clock (vi.waitFor would advance it). `at(ms)` reports the GETs so far, how many callers got the corpus and how
+   * many got an unreachable one.
    */
-  async function stalledReads(answers: Parameters<typeof scripted>[0], steps: (at: (ms: number) => Promise<{ reads: number; done: number }>) => Promise<void>) {
+  async function stalledReads(answers: Parameters<typeof scripted>[0], steps: (at: (ms: number) => Promise<{ reads: number; served: number; failed: number }>, script: ReturnType<typeof scripted>) => Promise<void>) {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
-      const { calls, fn } = scripted(answers);
-      const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+      const script = scripted(answers);
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: script.fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
       const settle = async (rounds = 20) => { for (let i = 0; i < rounds; i++) await new Promise((r) => setImmediate(r)); };
-      const until = async (ok: () => boolean) => { for (let i = 0; i < 2000 && !ok(); i++) await settle(1); await settle(); };
-      void store.loadCorpus();
-      await until(() => calls.length >= 1);
-      let done = 0;
-      for (let i = 0; i < 4; i++) void store.loadCorpus().then(() => { done++; });
+      const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await settle(1); await settle(); };
+      let served = 0;
+      let failed = 0;
+      const count = (p: Promise<{ unreachable?: boolean }>) => void p.then((c) => { if (c.unreachable) failed++; else served++; });
+      count(store.loadCorpus());
+      await until(() => script.calls.length >= 1);
+      for (let i = 0; i < 4; i++) count(store.loadCorpus());
       await settle();
       let clock = 0;
       await steps(async (ms) => {
         await vi.advanceTimersByTimeAsync(ms - clock);
         clock = ms;
-        const before = calls.length;
-        await until(() => calls.length > before);
-        return { reads: calls.length, done };
-      });
+        const before = script.calls.length;
+        await until(() => script.calls.length > before);
+        return { reads: script.calls.length, served, failed };
+      }, script);
     } finally {
       vi.useRealTimers();
     }
   }
 
-  test("waiters whose wait runs out together share one new read instead of each starting a full one", async () => {
-    await stalledReads([{ hang: true }, { hang: true }, { tag: '"v1"' }], async (at) => {
-      // The first read stalls: the first waiter to give up reads again and the other three join it.
-      expect(await at(30)).toEqual({ reads: 2, done: 0 });
-      // That one stalls too and the other three waiters' budgets end at once: one of them reads, the other two join it,
-      // and all three are answered (the waiter that started the stalled read waits on its own read, as any request
-      // reading for itself does). Before: each of the three started its own full read (5 reads on the instance).
-      expect(await at(60)).toEqual({ reads: 3, done: 3 });
+  test("when reads stall in a row, one read runs at a time: each stalled read is aborted at its limit before the next starts", async () => {
+    await stalledReads([{ hang: true }, { hang: true }, { tag: '"v1"' }], async (at, script) => {
+      expect(await at(29)).toEqual({ reads: 1, served: 0, failed: 0 });
+      // The first read reaches its limit: it is aborted, and one waiter's read replaces it while the rest join that one.
+      expect(await at(30)).toEqual({ reads: 2, served: 0, failed: 1 });
+      // The second stalls too: aborted, one replacement, and every caller still waiting gets its answer from it.
+      expect(await at(60)).toEqual({ reads: 3, served: 3, failed: 2 });
+      // Before: waiters whose waits ended together each started a full read beside the stalled ones (4 at once).
+      expect(script.peak()).toBe(1);
+      expect(script.gets.slice(0, 2).map((g) => g.signal?.aborted)).toEqual([true, true]);
     });
   });
 
-  test("however many reads stall in a row, each caller waits a fixed total before reading on its own", async () => {
-    await stalledReads([{ hang: true }, { hang: true }, { hang: true }, { tag: '"v1"' }], async (at) => {
-      expect(await at(30)).toEqual({ reads: 2, done: 0 });
-      expect(await at(60)).toEqual({ reads: 3, done: 0 });
-      // Three stalled reads in a row: the 3 x corpusWaitMs bound wins over sharing, so the two waiters still waiting on
-      // others each read at 90 ms and are answered (the two that started stalled reads wait on their own).
-      // Before round 2, each new replacement restarted every waiter's 30 ms wait, with no total bound.
-      expect(await at(90)).toEqual({ reads: 5, done: 2 });
+  test("however many reads stall, no caller starts a read past the cap, and each gives up after a fixed total wait", async () => {
+    await stalledReads([{ hang: true }], async (at, script) => {
+      expect(await at(30)).toEqual({ reads: 2, served: 0, failed: 1 });
+      expect(await at(60)).toEqual({ reads: 3, served: 0, failed: 2 });
+      // 3 x corpusWaitMs: the slot is free, so one last waiter reads; the other has used its budget and gives up (an
+      // unreachable corpus) instead of reading beside it.
+      expect(await at(90)).toEqual({ reads: 4, served: 0, failed: 4 });
+      // That read is bounded by its own limit too.
+      expect(await at(120)).toEqual({ reads: 4, served: 0, failed: 5 });
+      expect(script.peak()).toBe(1);
+      expect(script.gets.every((g) => g.signal?.aborted)).toBe(true);
     });
+  });
+
+  test("a read for another stamp waits for the running one to end instead of reading beside it", async () => {
+    const { gate, release } = gated();
+    const script = scripted([{ tag: '"v1"' }, { gate, tag: '"v2"' }, { tag: '"v3"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: script.fn, now, cacheMs: 60_000 });
+    expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+    const v2 = store.loadCorpusTagged('"v2"');
+    await vi.waitFor(() => expect(script.calls).toHaveLength(2));
+    const v3 = store.loadCorpusTagged('"v3"');
+    await new Promise((r) => setTimeout(r, 20));
+    // The cap is one read: the v3 caller waits for the slot instead of parsing a second copy beside the v2 read.
+    expect(script.calls).toHaveLength(2);
+    release();
+    expect((await v2).tag).toBe('"v2"');
+    expect((await v3).tag).toBe('"v3"');
+    expect(script.calls).toHaveLength(3);
+    expect(script.peak()).toBe(1);
   });
 
   test("waiters that named a newer stamp than the shared first read returned share one read for it", async () => {
@@ -578,8 +615,11 @@ describe("corpus snapshot", () => {
     const slow = store.loadCorpusTagged();
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     expect((await store.loadCorpusTagged('"v2"')).tag).toBe('"v2"');
+    // The v1 read reached its limit and was aborted, so its own caller has no corpus. A fetch that ignores the abort
+    // still finishes later:
+    expect((await slow).tag).toBeNull();
     release();
-    expect((await slow).tag).toBe('"v1"');
+    await new Promise((r) => setTimeout(r, 20));
     // Before: the v1 read finishing last replaced the kept v2, so a caller without a stamp was served v1.
     expect((await store.loadCorpusTagged()).tag).toBe('"v2"');
     expect(calls).toHaveLength(2);
