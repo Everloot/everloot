@@ -506,6 +506,38 @@ describe("corpus snapshot", () => {
     expect(calls).toHaveLength(2);
   });
 
+  test("with several reads in a row never settling, each caller's total wait is capped while waiters still share each replacement", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const { calls, fn } = scripted([{ hang: true }, { hang: true }, { hang: true }, { hang: true }, { tag: '"v1"' }]);
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+      // Each read signs its request before it fetches (real async work), so this lets real work run without moving the
+      // fake clock (vi.waitFor would advance it).
+      const settle = async (rounds = 20) => { for (let i = 0; i < rounds; i++) await new Promise((r) => setImmediate(r)); };
+      const until = async (ok: () => boolean) => { for (let i = 0; i < 5000 && !ok(); i++) await settle(1); await settle(); };
+      void store.loadCorpus();
+      await until(() => calls.length >= 1);
+      expect(calls).toHaveLength(1);
+      let done = 0;
+      for (let i = 0; i < 4; i++) void store.loadCorpus().then(() => { done++; });
+      await settle();
+      expect(calls).toHaveLength(1);
+      // The first waiter to give up reads again; the other three join that one replacement instead of each reading.
+      await vi.advanceTimersByTimeAsync(30);
+      await until(() => calls.length >= 2);
+      expect(calls).toHaveLength(2);
+      // The replacement stalls too. Each waiter's total wait (2 x corpusWaitMs) is now spent, so each reads on its own:
+      // the last one is answered at 60 ms. Before, every new replacement gave every waiter a fresh 30 ms wait, so the
+      // last caller sat through four windows (120 ms).
+      await vi.advanceTimersByTimeAsync(30);
+      await until(() => calls.length >= 5 && done >= 1);
+      expect(calls).toHaveLength(5);
+      expect(done).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("waiters that named a newer stamp than the shared first read returned share one read for it", async () => {
     const { gate, release } = gated();
     const { calls, fn } = scripted([{ gate, tag: '"v1"' }, { tag: '"v2"' }]);
