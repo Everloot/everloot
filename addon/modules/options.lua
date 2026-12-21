@@ -91,6 +91,11 @@ if cooldownNumbers() ~= nil and type(C_CVar.SetCVar) == "function" then
   O.ROWS[#O.ROWS + 1] = { key = "actionCooldownNumbers", group = "general", live = true,
     label = "Action bar cooldown numbers", text = "Show time remaining on action bar icons. Uses the game's Show Numbers for Cooldowns setting and applies immediately." }
 end
+-- Only in the builds that carry in-game problem reports (E.GAME_REPORTS in core.lua).
+if E.GAME_REPORTS then
+  O.ROWS[#O.ROWS + 1] = { key = "reportNudge", group = "general", field = true, defaultOff = true, live = true, label = "Say when Everloot hits an error",
+    text = "After an error in Everloot's own code, one chat line pointing to /everloot report, at most once a day. Off by default. Records nothing; applies at once." }
+end
 -- Only in the builds that carry the pulls module (E.RUN_RECORDS in core.lua).
 if E.Pulls then
   O.ROWS[#O.ROWS + 1] = { key = "pulls", group = "data", command = "pulls", label = "Boss pulls",

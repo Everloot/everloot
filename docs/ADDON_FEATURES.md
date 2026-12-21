@@ -23,7 +23,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Minimap button | Minimap; switch "Minimap button" | `minimap.lua` | 0.3.11 | no | Minimap & travel |
 | /everloot setup | `/everloot setup`, or Settings, Actions, **Run setup again**; asked once per install | `options.lua` | 0.3.24 | no | Get started |
 | /everloot options | `/everloot options` (also `settings`, `config`), Esc > Options > AddOns > Everloot, minimap right-click, the window's Settings tab; its Actions page holds a button for every command that has no switch and its Commands page lists each command beside its control | `options.lua` | 0.3.7 | no | Get started |
-| Report a problem | The Report a problem button on the Settings page and on the window's Home page, or `/everloot report` | `report.lua` | 0.3.39 | no | Get started |
+| Report a problem | The Report a problem button on the Settings page and on the window's Home page, or `/everloot report`; unreleased, behind `E.GAME_REPORTS`: **Send with my next upload** and switch "Say when Everloot hits an error" | `report.lua`, `core.lua` | 0.3.39 (copy details); Unreleased (in-game reports) | in-game reports go with an upload | Get started |
 | Home | Window tab Home | `window.lua` | 0.3.22 | no | Characters & guilds |
 | Characters | Window tab Characters | `view_characters.lua` | 0.3.35 | for community data (dungeon progress) | Characters & guilds |
 | Character Wealth | Window tab Characters, Wealth with “Your gold” on | `view_characters.lua`, `wealth.lua` | Unreleased | no | Characters & guilds |

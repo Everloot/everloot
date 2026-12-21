@@ -151,14 +151,17 @@ AFTER = ["modules/crafting_sources.lua", "modules/crafting.lua", "modules/view_g
          "modules/view_professions.lua", "modules/minimap.lua"]
 
 
-def fresh(saved: str = "nil", api: str = "", window: bool = True, extra: tuple = ()):
-    """`extra` are more files loaded after BEFORE, such as the recording modules a view reads."""
+def fresh(saved: str = "nil", api: str = "", window: bool = True, extra: tuple = (), after_core: str = ""):
+    """`extra` are more files loaded after BEFORE, such as the recording modules a view reads. `after_core` runs right
+    after core.lua, before any module: a release switch set as the release's core.lua would set it."""
     lua = LuaRuntime()
     lua.execute(WORLD)
     lua.execute(api)
     lua.execute(f"EverlootDB = {saved}")
     for file in [*BEFORE, *extra]:
         lua.execute((root / file).read_text(encoding="utf-8"))
+        if file == "core.lua" and after_core:
+            lua.execute(after_core)
     # Every global that exists before the window's file runs; the window may add its own frame name only.
     lua.execute("globalsBefore = {}; for k in pairs(_G) do globalsBefore[k] = true end")
     if window:

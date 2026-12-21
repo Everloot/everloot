@@ -22,4 +22,6 @@ export declare const UPLOAD_LIMITS: {
     readonly censusSelfPerDay: 50;
     /** `player_seen` rows one upload may carry; the rest are refused. The addon keeps at most this many. */
     readonly playersPerUpload: 1000;
+    /** `bug_report` rows one upload may carry; the rest are refused and stay in the file for the next upload. */
+    readonly reportsPerUpload: 3;
 };

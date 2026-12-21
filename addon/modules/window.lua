@@ -1059,6 +1059,7 @@ end
 --- An error inside the window: it closes and stays closed this session, and /everloot status says why.
 function U.Fail(err)
   U.failed = tostring(err)
+  if E.NoteError then E.NoteError("window", U.failed) end
   if U.frame then pcall(U.frame.Hide, U.frame) end
   E:SetNote("window", "error, closed until /reload: " .. U.failed)
   print("Everloot: the window hit an error and closed until /reload. Recording is not affected. /everloot status says more.")

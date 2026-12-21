@@ -15,6 +15,11 @@ E.MAX_ROWS_PER_KIND = 2000
 -- (addon/tests/pulls_contract.py compares them with main's). The release that ships them sets this to true
 -- (docs/RELEASING.md, "Release gates").
 E.RUN_RECORDS = false
+-- Problem reports written in the game and sent with the next upload (modules/report.lua), and the Settings switch for
+-- the chat line after an error. Off in every build made from this file, nightlies included: the report window keeps
+-- only Copy details and the form address, as before, and Settings has no new switch. The release that ships them sets
+-- this to true once the site takes the reports (docs/RELEASING.md, "Release gates").
+E.GAME_REPORTS = false
 
 -- Same Adler-32 the companion writes into its slot addons; Lua 5.1 arithmetic only.
 function E.Adler32(s)
@@ -358,16 +363,133 @@ function E:SetNote(name, note)
   end
 end
 
+-- The last errors from Everloot's own code, this session only, for a problem report (modules/report.lua). Never the
+-- game's global error handler: other addons rely on it, so only errors Everloot itself catches come here (a module
+-- that failed to start, the window's own error, and any call a module wraps in E.Guard).
+E.ERRORS_KEPT = 5
+local errors = {}
+local nudgedThisSession = false
+
+local function escapePattern(text) return (text:gsub("%p", "%%%0")) end
+
+--- Error text with folder paths cut down to the addon's own files and the character's name taken out, at most 300
+--- characters. The addon folder may carry a version (Everloot-0.3.20), so everything up to AddOns\ goes.
+function E.Scrub(text)
+  text = tostring(text or "")
+  text = text:gsub("[^%s\"'%[]*[Aa][Dd][Dd][Oo][Nn][Ss][/\\]", "")
+  text = text:gsub("%a:[/\\][^%s\"']*[/\\]", "")
+  text = text:gsub("/[Uu]sers/[^%s\"']*/", ""):gsub("/home/[^%s\"']*/", "")
+  local name = E.Readable(playerCall("UnitName"))
+  if type(name) == "string" and #name >= 2 then text = text:gsub(escapePattern(name), "<character>") end
+  if #text > 300 then text = text:sub(1, 297) .. "..." end
+  return text
+end
+
+--- The files Everloot ships, as Everloot.toc lists them (report_contract.py checks the two match). An error's place
+--- is kept only when it names one of these.
+E.SHIPPED_FILES = {}
+for _, file in ipairs({
+  "core.lua", "modules/openworld.lua", "modules/itemfacts.lua", "modules/guild.lua", "modules/auctions.lua",
+  "modules/gold.lua", "modules/wealth.lua", "modules/roster.lua", "modules/ledger.lua", "modules/inventory.lua",
+  "modules/recipe_cooldown_data.lua", "modules/crafting_plan.lua", "modules/crafting_history.lua",
+  "modules/professions.lua", "modules/class_training.lua", "modules/cooldowns.lua", "modules/ask.lua",
+  "modules/addons.lua", "modules/mapbounds.lua", "modules/talents.lua", "modules/simulation_profile.lua",
+  "modules/completion.lua", "modules/attunement_data.lua", "modules/attunements.lua", "modules/owned.lua",
+  "modules/instance_data.lua", "modules/boss_kills.lua", "modules/census.lua", "modules/players.lua",
+  "modules/player_progress.lua", "modules/pulls.lua", "modules/world_pvp.lua", "modules/link.lua",
+  "modules/selftest.lua", "modules/plan.lua", "modules/raid_data.lua", "modules/raid.lua", "modules/prices.lua",
+  "modules/drops.lua", "modules/disenchant_data.lua", "modules/disenchant.lua", "modules/sellcheck.lua",
+  "modules/disenchant_review.lua", "modules/shopping.lua", "modules/auctionmarket.lua", "modules/auction_seen.lua",
+  "modules/sales_history.lua", "modules/sell_presets.lua", "modules/auctiontab.lua", "modules/gph.lua",
+  "modules/conveniences.lua", "modules/target_range.lua", "modules/dungeon_recording.lua", "modules/options.lua",
+  "modules/planner.lua", "modules/window.lua", "modules/crafting_sources.lua", "modules/crafting.lua",
+  "modules/view_gold.lua", "modules/view_characters.lua", "modules/view_guilds.lua", "modules/view_collection.lua",
+  "modules/view_attunements.lua", "modules/profession_leveling_data.lua", "modules/profession_leveling.lua",
+  "modules/view_profession_leveling.lua", "modules/view_professions.lua", "modules/native_crafting.lua",
+  "modules/native_recipes.lua", "modules/minimap.lua", "modules/flight_data.lua", "modules/flight_times.lua",
+  "modules/flight.lua", "modules/drawer.lua", "modules/report.lua",
+}) do E.SHIPPED_FILES[file] = true end
+
+--- Where an error happened, and nothing else: "Everloot/modules/ledger.lua:12", or "details left out". Only the
+--- place Lua writes at the very start of the message counts, in Everloot's own folder (a version may follow its
+--- name), for a file Everloot ships. Anything file-shaped later in the message is the message, which can quote a value,
+--- another player or a folder, so it is never kept.
+function E.ErrorPlace(text)
+  -- A full path may lead (C:/Games/World of Warcraft/...); only the part after Everloot's folder is kept.
+  text = tostring(text or ""):gsub("\\", "/"):gsub("^%s*%a:/", "")
+  local path, line = text:match("^%s*([^:]-%.lua):(%d+):")
+  if path and #line <= 6 then
+    local file = path:match("^Everloot[%-%d%.]*/(.+)$") or path:match("/Everloot[%-%d%.]*/(.+)$")
+    if file and E.SHIPPED_FILES[file] then return "Everloot/" .. file .. ":" .. line end
+  end
+  return "details left out"
+end
+
+--- The chat line after an error, when the player turned it on in Settings (off by default): at most once a session
+--- and once a day. Only in the builds that carry in-game reports (E.GAME_REPORTS).
+function E.Nudge()
+  if not E.GAME_REPORTS then return false end
+  if nudgedThisSession or type(EverlootDB) ~= "table" or EverlootDB.reportNudge ~= true then return false end
+  local now = time()
+  local last = EverlootDB.reportNudgedAt
+  if type(last) == "number" and now >= last and now - last < 86400 then return false end
+  nudgedThisSession = true
+  EverlootDB.reportNudgedAt = now
+  print("Everloot: something in Everloot broke. /everloot report to tell us.")
+  return true
+end
+
+--- Keeps one caught error (the module and the file and line, never the message) in the ring of the last
+--- E.ERRORS_KEPT. `quiet` keeps it without the chat line: a module that stops at start-up is often a client without
+--- its game system.
+function E.NoteError(where, err, quiet)
+  errors[#errors + 1] = date("!%H:%M:%S") .. " " .. tostring(where) .. ": " .. E.ErrorPlace(err)
+  while #errors > E.ERRORS_KEPT do table.remove(errors, 1) end
+  if not quiet then pcall(E.Nudge) end
+end
+
+--- The kept errors, oldest first; a copy.
+function E.Errors()
+  local copy = {}
+  for i, line in ipairs(errors) do copy[i] = line end
+  return copy
+end
+
+local function guarded(where, ok, ...)
+  if not ok then E.NoteError(where, (...)) end
+  return ok, ...
+end
+
+--- pcall(fn, ...) that keeps the error in the ring: a module wraps a handler in it to have its errors in a report.
+function E.Guard(where, fn, ...)
+  return guarded(where, pcall(fn, ...))
+end
+
 function E:InitModules()
   for _, m in ipairs(modules) do
     if self:IsEnabled(m.toggle or m.name) then
       local ok, note = pcall(m.init, self)
       m.ok = ok
+      if not ok then E.NoteError(m.name, note, true) end
       m.note = ok and (note or "ready") or ("disabled: " .. tostring(note))
     else
       m.note = "off by toggle"
     end
   end
+end
+
+--- Each module's name and one of on, off, could not start, pending: for a problem report. Never the module's note,
+--- which is free text (an error, a server reply, what the last window held).
+function E.ModuleStates()
+  local list = {}
+  for _, m in ipairs(modules) do
+    local state = "pending"
+    if m.ok then state = "on"
+    elseif m.note == "off by toggle" then state = "off"
+    elseif m.note ~= "pending" then state = "could not start" end
+    list[#list + 1] = { name = m.name, state = state }
+  end
+  return list
 end
 
 -- Counted in /everloot status only in the builds that write them.
@@ -465,6 +587,8 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     if E.Pulls and EverlootDB.toggles.pulls == nil then EverlootDB.toggles.pulls = true end
     if not EverlootDB.installId then EverlootDB.installId = newInstallId() end
     E.DropRetired()
+    -- Waiting problem reports older than 30 days go at every load, so the file the game saves never keeps them.
+    if E.Report and E.Report.Prune then pcall(E.Report.Prune) end
     EverlootDB.version = E.VERSION
     EverlootDB.clientBuild = clientBuild()
     E:InitModules()
