@@ -13,7 +13,7 @@ SQL and anything players see need Carlos's go for that change.
 - Record the state here after each step: done, evidence, and what is next.
 - Follow `docs/DATA_POLICY.md`, `docs/sources/LEDGER.md` and `AGENTS.md` (the addon never plays the character).
 
-## G1. One assistant connector for everything (built; draft PR, awaiting acceptance)
+## G1. One assistant connector for everything (live since 2026-12-19; awaiting Carlos's sign-in check)
 
 ChatGPT and Claude sign in once at `/mcp/character` and get the public knowledge tools plus the approved character's
 private data, each part chosen by the player.
@@ -29,12 +29,14 @@ Done when:
 - [x] The settings page shows each connection's character and parts.
 - [x] SQL tests and the REST-backed OAuth test cover every scope, revocation and isolation.
 - [x] Docs: `docs/assistant-connections.md`, the MCP clients page and CHANGELOG.
-- [ ] Production: apply `20261218160000_assistant_oauth_scopes.sql` before the deploy (Carlos's go), then merge.
+- [x] Production: `20261218160000_assistant_oauth_scopes.sql` applied 2026-12-19 with Carlos's go and checked by
+      readback, then PR #2100 merged and deployed. Live discovery offers `read:character` and `read:inventory`.
 - [ ] Live acceptance in ChatGPT and Claude (G6).
-- [ ] Decision for Carlos: should turning off combat history also remove `read:combat` from grants, like bags and bank?
-      Today it stops new entries only, the same as the key-based owner tool. Combat history is off in production.
+- [x] Paused combat history: the combat part stays on the grant, but assistants see that it is paused and the character
+      sheet leaves out the last combat date until the player resumes it (needs no SQL). Removing the part for good, as
+      bags and bank do, stays open for Carlos if he prefers it. Combat history is off in production.
 
-## G2. Selling advice for assistants (built; stacked draft PR on G1)
+## G2. Selling advice for assistants (live since 2026-12-19)
 
 Done when an assistant can ask what to sell, where, and at what price from Everloot's market history across houses,
 combining the player's saved stock with dated quotes. Answers state their dates and sample sizes, and never invent volume.
@@ -105,3 +107,9 @@ Publish a support claim only after its setup has been tested.
   findings; its four minor findings were fixed). Draft PR #2100, all 9 checks green.
 - 2026-12-18: G2 built on `t3/assistant-sell-advice`, stacked on G1. Draft PR #2101, checks green.
 - 2026-12-19: G3 API check done from the CDN (build 71542); the in-game probe list is waiting on Carlos.
+- 2026-12-19: with Carlos's go, the parts migration was applied to production and checked by readback. PR #2100 merged
+  as 426f8a701 and PR #2101 as 96937a7; both deployed. Before merging, main with #2101 passed the full web and kb suites,
+  6 SQL tests on 81 fresh migrations and the PostgREST flow with and without a snapshot. Live: discovery offers
+  `read:character read:inventory` (and the old `read:stock`), the 401 challenge asks for both, and `/mcp/public` lists 32 tools.
+- 2026-12-21: assistants respect a paused combat history (closeout PR). Open: Carlos's ChatGPT and Claude sign-in (G6),
+  the G3 in-game probe, the G4 measurement, and the G5 scope.

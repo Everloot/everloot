@@ -300,8 +300,10 @@ only, with Actions read and write and nothing else. So does the first snapshot r
 so the auction reports and a view a failed job run left behind wait at most an hour. A dispatched
 run starts within seconds; the schedule stays as the backstop. The run's answer says `viewsJob`:
 `sent`, `off` (no token, or nothing to start it for) or `failed` (logged; the run still answers 200).
-The current token was made on 2026-11-22 and expires on 2026-12-22 at 06:42 UTC. To renew it: Settings > Developer settings > Fine-grained tokens, resource owner
-Everloot, then `npx wrangler secret put EVERLOOT_VIEWS_DISPATCH_TOKEN --name everloot-cron`. An
+The current token, "everloot-cron views dispatch 2026-11-22", was regenerated on 2026-12-21 for 90 days and expires on
+2027-03-21 at 08:50 UTC. To renew it: Settings > Developer settings > Fine-grained tokens, open that token and choose
+Regenerate token (it keeps the Everloot owner, the one repository and Actions read and write), then
+`npx wrangler secret put EVERLOOT_VIEWS_DISPATCH_TOKEN --name everloot-cron`. An
 expired token makes each dispatch answer `failed`; the cron Worker keeps working.
 
 **Watching it.** Each dispatch is recorded in `cron/views-dispatch.json`: when it was sent, GitHub's
