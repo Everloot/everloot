@@ -478,13 +478,17 @@ export function createUploadStore(opts: {
     return { uploads: local.files, state, dataAsOf: now().toISOString() };
   }
 
-  async function listIndex(since?: string, installId?: string, max = Infinity): Promise<IndexRow[]> {
+  /** An R2 GET's signal for a read that `cancel` may end: the read's own limit beside the GET's usual one. */
+  const cancelable = (cancel: AbortSignal | undefined, ms = R2_READ_TIMEOUT_MS) => cancel ? AbortSignal.any([cancel, AbortSignal.timeout(ms)]) : undefined;
+
+  async function listIndex(since?: string, installId?: string, max = Infinity, cancel?: AbortSignal): Promise<IndexRow[]> {
     const filter = (since ? `&received_at=gte.${encodeURIComponent(since)}` : "") + (installId ? `&install_id=eq.${encodeURIComponent(installId)}` : "");
     const rows: IndexRow[] = [];
     for (let offset = 0; ; offset += PAGE) {
+      cancel?.throwIfAborted();
       const res = await doFetch(
         rest(`uploads?select=id,object_key,received_at&order=received_at.asc,id.asc&limit=${PAGE}&offset=${offset}${filter}`),
-        { headers: restHeaders() },
+        { headers: restHeaders(), ...(cancel ? { signal: cancel } : {}) },
       );
       if (!res.ok) throw new Error(`upload index read failed (${res.status})`);
       const page = (await res.json()) as IndexRow[];
@@ -496,13 +500,15 @@ export function createUploadStore(opts: {
   }
 
   /** Upload objects by key. A corrupt object reads as null; an unreachable one sets `missed`. */
-  async function readPayloads(keys: string[]): Promise<{ payloads: unknown[]; missed: boolean }> {
+  async function readPayloads(keys: string[], cancel?: AbortSignal): Promise<{ payloads: unknown[]; missed: boolean }> {
     const payloads: unknown[] = [];
     let missed = false;
     for (let i = 0; i < keys.length; i += PARALLEL_READS) {
+      // A canceled read starts no further batch; the batch in flight is aborted through its GETs' signals.
+      cancel?.throwIfAborted();
       const batch = await Promise.all(keys.slice(i, i + PARALLEL_READS).map(async (key) => {
         try {
-          const res = await r2Fetch(key, { method: "GET" });
+          const res = await r2Fetch(key, { method: "GET", signal: cancelable(cancel) });
           if (!res.ok) return { payload: null, missed: true };
           try {
             return { payload: JSON.parse(await res.text()) as unknown, missed: false };
@@ -513,6 +519,7 @@ export function createUploadStore(opts: {
           return { payload: null, missed: true };
         }
       }));
+      cancel?.throwIfAborted();
       for (const row of batch) {
         if (row.missed) missed = true;
         else payloads.push(row.payload);
@@ -521,8 +528,8 @@ export function createUploadStore(opts: {
     return { payloads, missed };
   }
 
-  async function readObjects(keys: string[], previous?: CorpusState): Promise<{ state: CorpusState; missed: boolean }> {
-    const { payloads, missed } = await readPayloads(keys);
+  async function readObjects(keys: string[], previous?: CorpusState, cancel?: AbortSignal): Promise<{ state: CorpusState; missed: boolean }> {
+    const { payloads, missed } = await readPayloads(keys, cancel);
     const batches = payloads.map((p) => ({ raw: rawRecordsOf(p), grants: grantsOf(p) }));
     return { state: mergeCorpusBatches(previous ?? mergeCorpus(undefined, []), batches), missed };
   }
@@ -1056,7 +1063,7 @@ export function createUploadStore(opts: {
   /** The snapshot, or "unchanged" when `etag` is given and still the object's: nothing is downloaded or parsed then. */
   async function readSnapshotIfChanged(etag?: string, cancel?: AbortSignal): Promise<Snapshot | null | "unchanged"> {
     // `cancel` ends the whole read (rawCorpus's per-read limit): each GET still keeps its own R2 limit beside it.
-    const signal = cancel ? () => AbortSignal.any([cancel, AbortSignal.timeout(R2_READ_TIMEOUT_MS)]) : () => undefined;
+    const signal = () => cancelable(cancel);
     // Compression can turn the object's strong ETag into a weak response validator.
     const res = await r2Fetch(SNAPSHOT_KEY, { method: "GET", signal: signal(), headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } });
     if (etag && res.status === 304) return "unchanged";
@@ -1217,8 +1224,8 @@ export function createUploadStore(opts: {
     if (snapshot === "unchanged") return last!;
     if (snapshot) return { uploads: snapshot.uploads, state: stateOf(snapshot), dataAsOf: validTime(snapshot.generatedAt), etag: snapshot.etag };
     const readAt = now().toISOString();
-    const keys = (await listIndex()).map((r) => r.object_key);
-    const read = await readObjects(keys);
+    const keys = (await listIndex(undefined, undefined, Infinity, cancel)).map((r) => r.object_key);
+    const read = await readObjects(keys, undefined, cancel);
     cancel?.throwIfAborted();
     if (read.missed) throw new Error("upload object unreadable");
     return { uploads: keys.length, state: read.state, dataAsOf: readAt };

@@ -470,8 +470,12 @@ describe("corpus snapshot", () => {
     const gets: Array<{ signal: AbortSignal | null; settled: boolean }> = [];
     let peak = 0;
     const running = () => gets.filter((g) => !g.settled && !g.signal?.aborted).length;
+    /** Resolves once `n` GETs have reached the network (signing is real async work, so tests wait on this, not a poll). */
+    const waits: Array<{ n: number; resolve: () => void }> = [];
+    const reached = (n: number) => new Promise<void>((resolve) => { if (calls.length >= n) resolve(); else waits.push({ n, resolve }); });
     const fn = (async (input: RequestInfo | URL) => {
       calls.push(calls.length + 1);
+      for (const w of waits.filter((w) => calls.length >= w.n)) { waits.splice(waits.indexOf(w), 1); w.resolve(); }
       const get = { signal: input instanceof Request ? input.signal : null, settled: false };
       gets.push(get);
       peak = Math.max(peak, running());
@@ -485,7 +489,7 @@ describe("corpus snapshot", () => {
       if (answer.status) return new Response("down", { status: answer.status });
       return Response.json({ generatedAt: "2026-10-04T11:00:00.000Z", uploads: 1, records: [lootRow()], lastReceivedAt: null, lastIds: [] }, { headers: { etag: answer.tag ?? '"v1"' } });
     }
-    return { calls, fn, gets, peak: () => peak };
+    return { calls, fn, gets, reached, peak: () => peak };
   }
   function gated() {
     let release!: () => void;
@@ -519,30 +523,29 @@ describe("corpus snapshot", () => {
 
   /**
    * 1 leader + 4 waiters on a cold isolate, with fake setTimeout/Date and corpusWaitMs 30; reads answer from `answers` in
-   * order. Each read signs its request before it fetches (real async work), so `until` lets that run without moving the
-   * fake clock (vi.waitFor would advance it). `at(ms)` reports the GETs so far, how many callers got the corpus and how
-   * many got an unreachable one.
+   * order. Each read signs its request before it fetches (real async work), so `at(ms, reads)` waits until that many GETs
+   * reached the network (an explicit gate, not a poll: the clock is fake), lets the callers settle, and reports the GETs
+   * so far, how many callers got the corpus and how many got an unreachable one.
    */
-  async function stalledReads(answers: Parameters<typeof scripted>[0], steps: (at: (ms: number) => Promise<{ reads: number; served: number; failed: number }>, script: ReturnType<typeof scripted>) => Promise<void>) {
+  async function stalledReads(answers: Parameters<typeof scripted>[0], steps: (at: (ms: number, reads: number) => Promise<{ reads: number; served: number; failed: number }>, script: ReturnType<typeof scripted>) => Promise<void>) {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const script = scripted(answers);
       const store = createUploadStore({ cloud, localDir: "unused", fetch: script.fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
       const settle = async (rounds = 20) => { for (let i = 0; i < rounds; i++) await new Promise((r) => setImmediate(r)); };
-      const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await settle(1); await settle(); };
       let served = 0;
       let failed = 0;
       const count = (p: Promise<{ unreachable?: boolean }>) => void p.then((c) => { if (c.unreachable) failed++; else served++; });
       count(store.loadCorpus());
-      await until(() => script.calls.length >= 1);
+      await script.reached(1);
       for (let i = 0; i < 4; i++) count(store.loadCorpus());
       await settle();
       let clock = 0;
-      await steps(async (ms) => {
+      await steps(async (ms, reads) => {
         await vi.advanceTimersByTimeAsync(ms - clock);
         clock = ms;
-        const before = script.calls.length;
-        await until(() => script.calls.length > before);
+        await script.reached(reads);
+        await settle();
         return { reads: script.calls.length, served, failed };
       }, script);
     } finally {
@@ -552,11 +555,11 @@ describe("corpus snapshot", () => {
 
   test("when reads stall in a row, one read runs at a time: each stalled read is aborted at its limit before the next starts", async () => {
     await stalledReads([{ hang: true }, { hang: true }, { tag: '"v1"' }], async (at, script) => {
-      expect(await at(29)).toEqual({ reads: 1, served: 0, failed: 0 });
+      expect(await at(29, 1)).toEqual({ reads: 1, served: 0, failed: 0 });
       // The first read reaches its limit: it is aborted, and one waiter's read replaces it while the rest join that one.
-      expect(await at(30)).toEqual({ reads: 2, served: 0, failed: 1 });
+      expect(await at(30, 2)).toEqual({ reads: 2, served: 0, failed: 1 });
       // The second stalls too: aborted, one replacement, and every caller still waiting gets its answer from it.
-      expect(await at(60)).toEqual({ reads: 3, served: 3, failed: 2 });
+      expect(await at(60, 3)).toEqual({ reads: 3, served: 3, failed: 2 });
       // Before: waiters whose waits ended together each started a full read beside the stalled ones (4 at once).
       expect(script.peak()).toBe(1);
       expect(script.gets.slice(0, 2).map((g) => g.signal?.aborted)).toEqual([true, true]);
@@ -565,13 +568,13 @@ describe("corpus snapshot", () => {
 
   test("however many reads stall, no caller starts a read past the cap, and each gives up after a fixed total wait", async () => {
     await stalledReads([{ hang: true }], async (at, script) => {
-      expect(await at(30)).toEqual({ reads: 2, served: 0, failed: 1 });
-      expect(await at(60)).toEqual({ reads: 3, served: 0, failed: 2 });
+      expect(await at(30, 2)).toEqual({ reads: 2, served: 0, failed: 1 });
+      expect(await at(60, 3)).toEqual({ reads: 3, served: 0, failed: 2 });
       // 3 x corpusWaitMs: the slot is free, so one last waiter reads; the other has used its budget and gives up (an
       // unreachable corpus) instead of reading beside it.
-      expect(await at(90)).toEqual({ reads: 4, served: 0, failed: 4 });
+      expect(await at(90, 4)).toEqual({ reads: 4, served: 0, failed: 4 });
       // That read is bounded by its own limit too.
-      expect(await at(120)).toEqual({ reads: 4, served: 0, failed: 5 });
+      expect(await at(120, 4)).toEqual({ reads: 4, served: 0, failed: 5 });
       expect(script.peak()).toBe(1);
       expect(script.gets.every((g) => g.signal?.aborted)).toBe(true);
     });
@@ -593,6 +596,48 @@ describe("corpus snapshot", () => {
     expect((await v3).tag).toBe('"v3"');
     expect(script.calls).toHaveLength(3);
     expect(script.peak()).toBe(1);
+  });
+
+  test("with no snapshot, a stalled full scan is aborted at its limit: its uploads stop and the next scan runs alone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // 40 indexed uploads: 3 batches. Every upload GET stalls until its signal aborts, then fails as a canceled fetch does.
+      const index = Array.from({ length: 40 }, (_, i) => ({ id: `u${i}`, object_key: `uploads/u${i}.json`, received_at: "2026-10-04T07:00:00+00:00" }));
+      const uploads: Array<{ signal: AbortSignal | null; settled: boolean }> = [];
+      const waits: Array<{ n: number; resolve: () => void }> = [];
+      const reached = (n: number) => new Promise<void>((resolve) => { if (uploads.length >= n) resolve(); else waits.push({ n, resolve }); });
+      const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const req = input instanceof Request ? input : new Request(input, init);
+        if (req.url.startsWith(SNAP)) return new Response("missing", { status: 404 });
+        if (req.url.startsWith(INDEX)) return Response.json(index);
+        const get = { signal: req.signal, settled: false };
+        uploads.push(get);
+        for (const w of waits.filter((w) => uploads.length >= w.n)) { waits.splice(waits.indexOf(w), 1); w.resolve(); }
+        return new Promise<Response>((_, reject) => {
+          req.signal.addEventListener("abort", () => { get.settled = true; reject(req.signal.reason); });
+        });
+      }) as unknown as typeof fetch;
+      const live = () => uploads.filter((g) => !g.settled && !g.signal?.aborted).length;
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+      const first = store.loadCorpus();
+      await reached(16);
+      const second = store.loadCorpus();
+      await vi.advanceTimersByTimeAsync(30);
+      expect(await first).toMatchObject({ unreachable: true });
+      // The first scan's batch was aborted and it started no second batch; the waiter's own scan is the only one live.
+      await reached(32);
+      for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+      expect(uploads.slice(0, 16).every((g) => g.signal?.aborted)).toBe(true);
+      expect(uploads).toHaveLength(32);
+      // Before: the expired scan's GETs carried no signal and kept running beside the new scan's (32 live at once).
+      expect(live()).toBe(16);
+      await vi.advanceTimersByTimeAsync(30);
+      expect(await second).toMatchObject({ unreachable: true });
+      expect(live()).toBe(0);
+      expect(uploads).toHaveLength(32);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("waiters that named a newer stamp than the shared first read returned share one read for it", async () => {
