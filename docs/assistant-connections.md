@@ -21,8 +21,10 @@ they do not name, and every answer names its character. Private answers are neve
 cannot open, the connector still serves the private tools alone.
 
 Turning off bag and bank sync removes only that part from each grant for the character; a grant with nothing left is
-deleted. A character frozen because another account claimed it loses every grant. Access can be revoked in Settings →
-Integrations → Assistant connections.
+deleted. Pausing combat history keeps the combat part on the grant, but `my_combat_history` answers that it is paused
+and the character sheet leaves out the last combat date until the player resumes it. Deleting combat history removes
+the saved entries for every reader. A character frozen because another account claimed it loses every grant. Access
+can be revoked in Settings → Integrations → Assistant connections.
 
 ## Enable in a test deployment
 

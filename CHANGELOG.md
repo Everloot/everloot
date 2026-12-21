@@ -390,6 +390,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC drops and Farming show loot values for your auction house. Compare open-world mobs and their best drops by observed yield, check available demand estimates, and enter your pace to project an hourly return.
 
 ### Changed
+- Site: while a player has paused combat history for a character, ChatGPT and Claude connections see that it is paused instead of the saved entries, and the character sheet leaves out the last combat date until it is resumed.
 - Site: private character inventory, the owner character tools and ChatGPT and Claude sign-in are switched on. Owners choose which linked characters share bag and bank counts, "Read my linked characters" keys can be made, and an assistant reads stock only for the character the owner approves.
 - Site: Glint checks Everloot evidence before requesting an AI answer and can use the public map, entity relationships and recipe thresholds when it needs a more specific source.
 - Site: Glint shows lookup progress in plain language and groups the sources beneath each answer. Stop releases the composer immediately. If a model fails, retry or use Everloot search for that turn.

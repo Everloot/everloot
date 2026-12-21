@@ -148,3 +148,22 @@ test("combat history pages with the cursor it returned and refuses a made-up one
   expect(reads.combat).toHaveBeenCalledWith(user, link, undefined);
   await expect(run(["read:combat"], "my_combat_history", { before: "not-a-cursor" })).rejects.toThrow(/next value/);
 });
+
+test("a paused combat history is hidden from assistants, entries and last date alike, until the player resumes it", async () => {
+  vi.stubEnv("EVERLOOT_COMBAT_HISTORY", "1");
+  const entry = { sourceId: "s1", observedAt: "2026-12-18T12:00:00.000Z" };
+  reads.combat.mockResolvedValue({ enabled: false, revision: 2, acceptAfter: null, entries: [entry], next: null });
+  const paused = await run(["read:combat"], "my_combat_history");
+  expect(paused).toEqual({ character: ilyra, available: false, reason: expect.stringMatching(/paused combat history/) });
+  expect(JSON.stringify(paused)).not.toContain("s1");
+  reads.character.mockResolvedValue({ character: { id: link }, sources: {
+    armoryFetchedAt: "a", equipmentCheckedAt: "b", lockoutsCheckedAt: "c", bagsCheckedAt: "d", bankCheckedAt: null, latestCombatAt: entry.observedAt,
+  } });
+  expect((await run(["read:character", "read:combat"], "my_character", { section: "sources" })).sources).not.toHaveProperty("latestCombatAt");
+  reads.combat.mockRejectedValue(new Error("down"));
+  expect((await run(["read:character", "read:combat"], "my_character", { section: "sources" })).sources).not.toHaveProperty("latestCombatAt");
+  reads.combat.mockResolvedValue({ enabled: true, revision: 3, acceptAfter: null, entries: [entry], next: null });
+  expect((await run(["read:character", "read:combat"], "my_character", { section: "sources" })).sources)
+    .toMatchObject({ latestCombatAt: entry.observedAt });
+  expect(await run(["read:combat"], "my_combat_history")).toMatchObject({ enabled: true, entries: [entry] });
+});

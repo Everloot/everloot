@@ -19,6 +19,7 @@ import { uploadStore } from "./upload-store";
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 const UNLINKED = "This character is no longer linked to the Everloot account. Reconnect the assistant in Everloot.";
 const SYNC_OFF = "Bag and bank sync is off for this character. The player can turn it on in Everloot settings.";
+const COMBAT_OFF = "The player paused combat history for this character. Saved entries stay private until they turn it back on in Everloot.";
 
 const characterArgs = {
   section: z.enum(["details", "progression", "sources"]).optional()
@@ -76,6 +77,11 @@ export function assistantTools(grant: AssistantGrant): ExtraTool[] {
     const named = "character" in result ? result : { character, ...result };
     return { text: JSON.stringify(named), structured: named };
   };
+  // A paused combat history stays out of assistants' reach until the player turns it back on, including its last date.
+  const combatShared = async () => {
+    if (!hasScope(scopes, COMBAT_SCOPE) || !combatHistoryOn()) return false;
+    try { return (await loadOwnerCombatHistory(userId, linkId))?.enabled === true; } catch { return false; }
+  };
   const tools: ExtraTool[] = [];
   if (hasScope(scopes, CHARACTER_SCOPE)) tools.push({
     name: "my_character", def: characterDef, strict: true,
@@ -89,7 +95,7 @@ export function assistantTools(grant: AssistantGrant): ExtraTool[] {
         return answer({ ...result, sources: {
           ...sources,
           ...(hasScope(scopes, INVENTORY_SCOPE) ? { bagsCheckedAt, bankCheckedAt } : {}),
-          ...(hasScope(scopes, COMBAT_SCOPE) && combatHistoryOn() ? { latestCombatAt } : {}),
+          ...(await combatShared() ? { latestCombatAt } : {}),
         } });
       }
       return answer(result);
@@ -140,6 +146,7 @@ export function assistantTools(grant: AssistantGrant): ExtraTool[] {
       if (cursor === null) throw new Error("Pass the next value from the previous page as before.");
       const history = await loadOwnerCombatHistory(userId, linkId, cursor);
       if (!history) throw new Error(UNLINKED);
+      if (!history.enabled) return answer({ available: false, reason: COMBAT_OFF });
       return answer(history);
     },
   });
