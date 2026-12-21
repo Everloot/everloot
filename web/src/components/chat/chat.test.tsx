@@ -3,6 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AccountShell } from "@/lib/account-shell-types";
+import { loadConversations } from "@/lib/chat/store";
 import { REPORT_BUG_EVENT } from "@/components/BugReport";
 import ChatClient, { SUGGESTIONS } from "./ChatClient";
 import ChatKeys from "./ChatKeys";
@@ -301,6 +302,32 @@ describe("the chat page", () => {
     expect(text()).toContain("Everloot search");
     expect(text()).not.toMatch(/Source: |More: /);
     expect(text()).not.toContain("Credit observed facts as");
+  });
+
+  test("Send groups a current Spanish lookup's sources and saves the grouping", async () => {
+    api({ signed: false });
+    const site = fetch;
+    const current = "https://everloot.app/database/npcs/800011";
+    const archive = "https://everloot.app/lore/synthetic-blacksmith";
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (!input.startsWith("/api/tools/answer_sources")) return site(input, init);
+      return Response.json({
+        text: [
+          "- [game files, found in game files and unconfirmed] Herrero de Villaeste: nivel 11.",
+          `  Source: ${current}`,
+          "- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] The Villaeste blacksmith was level 28.",
+          `  Source: ${archive}`,
+        ].join("\n"),
+        answer: { evidence: [{ kind: "files", source: { url: current } }, { kind: "lore", source: { url: archive } }] },
+      });
+    }));
+    await render(<ChatClient />);
+    await act(async () => setValue(textarea(), "¿Qué nivel tiene el herrero de Villaeste según los archivos del juego?"));
+    await act(async () => textarea().form!.requestSubmit());
+    await settle();
+    expect(container.querySelector('ul[aria-label="Fuentes"] a')?.getAttribute("href")).toBe(current);
+    expect(container.querySelector('ul[aria-label="Fuentes relacionadas"] a')?.getAttribute("href")).toBe(archive);
+    expect(loadConversations(localStorage)[0]?.messages.at(-1)?.sourceGrouping).toEqual({ related: [archive], language: "es" });
   });
 
   test("the question box comes before suggestions and keeps focus and the next draft through send and stop", async () => {

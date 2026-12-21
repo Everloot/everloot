@@ -10,6 +10,22 @@ export function sourcesIn(text: string): string[] {
 
 export const isEverlootPage = (url: string): boolean => /^https:\/\/(?:www\.)?everloot\.app\/\S*$/.test(url);
 
+export function sourceHref(source: string): string | null {
+  return /^(https:\/\/\S+)/.exec(source.trim())?.[1] ?? null;
+}
+
+/** Presentation metadata for a source-only reply. URLs also appear in its existing pages or sources. */
+export interface SourceGrouping { related: string[]; language: "en" | "es" }
+
+export function readSourceGrouping(value: unknown, sources: readonly string[], pages: readonly string[] = []): SourceGrouping | undefined {
+  if (!value || typeof value !== "object") return;
+  const { related, language } = value as Partial<SourceGrouping>;
+  if (!Array.isArray(related) || !related.length || (language !== "en" && language !== "es")) return;
+  const available = new Set([...pages, ...sources.flatMap((source) => typeof source === "string" ? sourceHref(source) ?? [] : [])]);
+  if (related.length >= available.size || related.some((href) => typeof href !== "string" || !href.startsWith("https://") || !available.has(href))) return;
+  return { related: [...new Set(related)], language };
+}
+
 /** Public Everloot pages supplied by the tool, in order. */
 export function pagesIn(text: string): string[] {
   const out = new Set<string>();
