@@ -506,36 +506,56 @@ describe("corpus snapshot", () => {
     expect(calls).toHaveLength(2);
   });
 
-  test("with several reads in a row never settling, each caller's total wait is capped while waiters still share each replacement", async () => {
+  /**
+   * 1 leader + 4 waiters on a cold isolate, with fake setTimeout/Date and corpusWaitMs 30; reads answer from `answers` in
+   * order. Each read signs its request before it fetches (real async work), so `until` lets that run without moving the
+   * fake clock (vi.waitFor would advance it).
+   */
+  async function stalledReads(answers: Parameters<typeof scripted>[0], steps: (at: (ms: number) => Promise<{ reads: number; done: number }>) => Promise<void>) {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
-      const { calls, fn } = scripted([{ hang: true }, { hang: true }, { hang: true }, { hang: true }, { tag: '"v1"' }]);
+      const { calls, fn } = scripted(answers);
       const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
-      // Each read signs its request before it fetches (real async work), so this lets real work run without moving the
-      // fake clock (vi.waitFor would advance it).
       const settle = async (rounds = 20) => { for (let i = 0; i < rounds; i++) await new Promise((r) => setImmediate(r)); };
-      const until = async (ok: () => boolean) => { for (let i = 0; i < 5000 && !ok(); i++) await settle(1); await settle(); };
+      const until = async (ok: () => boolean) => { for (let i = 0; i < 2000 && !ok(); i++) await settle(1); await settle(); };
       void store.loadCorpus();
       await until(() => calls.length >= 1);
-      expect(calls).toHaveLength(1);
       let done = 0;
       for (let i = 0; i < 4; i++) void store.loadCorpus().then(() => { done++; });
       await settle();
-      expect(calls).toHaveLength(1);
-      // The first waiter to give up reads again; the other three join that one replacement instead of each reading.
-      await vi.advanceTimersByTimeAsync(30);
-      await until(() => calls.length >= 2);
-      expect(calls).toHaveLength(2);
-      // The replacement stalls too. Each waiter's total wait (2 x corpusWaitMs) is now spent, so each reads on its own:
-      // the last one is answered at 60 ms. Before, every new replacement gave every waiter a fresh 30 ms wait, so the
-      // last caller sat through four windows (120 ms).
-      await vi.advanceTimersByTimeAsync(30);
-      await until(() => calls.length >= 5 && done >= 1);
-      expect(calls).toHaveLength(5);
-      expect(done).toBe(1);
+      let clock = 0;
+      await steps(async (ms) => {
+        await vi.advanceTimersByTimeAsync(ms - clock);
+        clock = ms;
+        const before = calls.length;
+        await until(() => calls.length > before);
+        return { reads: calls.length, done };
+      });
     } finally {
       vi.useRealTimers();
     }
+  }
+
+  test("waiters whose wait runs out together share one new read instead of each starting a full one", async () => {
+    await stalledReads([{ hang: true }, { hang: true }, { tag: '"v1"' }], async (at) => {
+      // The first read stalls: the first waiter to give up reads again and the other three join it.
+      expect(await at(30)).toEqual({ reads: 2, done: 0 });
+      // That one stalls too and the other three waiters' budgets end at once: one of them reads, the other two join it,
+      // and all three are answered (the waiter that started the stalled read waits on its own read, as any request
+      // reading for itself does). Before: each of the three started its own full read (5 reads on the instance).
+      expect(await at(60)).toEqual({ reads: 3, done: 3 });
+    });
+  });
+
+  test("however many reads stall in a row, each caller waits a fixed total before reading on its own", async () => {
+    await stalledReads([{ hang: true }, { hang: true }, { hang: true }, { tag: '"v1"' }], async (at) => {
+      expect(await at(30)).toEqual({ reads: 2, done: 0 });
+      expect(await at(60)).toEqual({ reads: 3, done: 0 });
+      // Three stalled reads in a row: the 3 x corpusWaitMs bound wins over sharing, so the two waiters still waiting on
+      // others each read at 90 ms and are answered (the two that started stalled reads wait on their own).
+      // Before round 2, each new replacement restarted every waiter's 30 ms wait, with no total bound.
+      expect(await at(90)).toEqual({ reads: 5, done: 2 });
+    });
   });
 
   test("waiters that named a newer stamp than the shared first read returned share one read for it", async () => {

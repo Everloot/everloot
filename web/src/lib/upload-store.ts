@@ -1325,10 +1325,12 @@ export function createUploadStore(opts: {
    * `expect`: the snapshot's current strong ETag, when the caller already read it (loadCorpusStamp). A kept copy with
    * another tag is known to be out of date, so it is read again at once (with its ETag), fresh or not, and is never
    * answered while another request refreshes: the caller must not serve an older snapshot than the stamp it read (#1919).
-   * `waitUntil`: when this caller stops waiting on other requests' reads and reads on its own. It is set once, on the
-   * first call, so a caller that joins replacement after replacement still waits at most 2 x corpusWaitMs in total.
+   * `wait`: this caller's budget for other requests' reads, set once on the first call. Until `until` it joins the
+   * current read (each join at most corpusWaitMs). Past it, it joins one more read, the replacement a peer started as
+   * their waits ran out together, so waiters whose time ends at once still share one read instead of each starting a
+   * full one; if that read stalls too, it reads on its own. Total wait: at most 3 x corpusWaitMs.
    */
-  async function rawCorpus(expect?: string | null, waitUntil = Date.now() + 2 * corpusWaitMs): Promise<RawCorpus> {
+  async function rawCorpus(expect?: string | null, wait = { until: Date.now() + 2 * corpusWaitMs, late: false }): Promise<RawCorpus> {
     const fresh = corpusKept.fresh();
     const behind = (kept: { value: RawCorpus } | null) => !!expect && !!kept && strongTag(kept.value.etag) !== expect;
     if (fresh && !behind(fresh)) return fresh.value;
@@ -1338,18 +1340,20 @@ export function createUploadStore(opts: {
     // and each parsed corpus is tens of MB, so requests reading at once ran the instance out of memory. The requests that
     // arrive meanwhile wait for that one read, as pages share the market rollup's read (loadMarket); one whose read was
     // canceled never settles, so each waits at most corpusWaitMs; then the first to give up reads and the rest join it,
-    // each until its own waitUntil, after which it reads on its own.
+    // within the caller's fixed budget (`wait`).
     // A held copy older than this caller's stamp: the requests naming that stamp share one read with its ETag.
     const key = !last ? "cold" : behind(last) ? `stamp:${expect}` : null;
     const current = key ? joinable.get(key) : undefined;
-    const room = Math.min(corpusWaitMs, waitUntil - Date.now());
+    const left = wait.until - Date.now();
+    const room = left > 0 ? Math.min(corpusWaitMs, left) : wait.late ? 0 : corpusWaitMs;
     if (key && current && room > 0 && Date.now() - current.since < CORPUS_REFRESH_HOLD_MS) {
+      if (left <= 0) wait.late = true;
       const shared = await within(current.promise, room);
       // A stamp read answers its waiters whatever it found, as a caller's own read would.
       if (shared && (key !== "cold" || !(expect && strongTag(shared.etag) !== expect))) return shared;
       // Older than the stamp this caller read (a copy is held now, so this joins or starts the stamp read), or another
       // waiter already started the replacement for a read that failed or never settled: join that instead.
-      if (shared || joinable.get(key) !== current) return rawCorpus(expect, waitUntil);
+      if (shared || joinable.get(key) !== current) return rawCorpus(expect, wait);
       // Failed or never settled, and no replacement yet: this caller's read is the one the rest join.
     }
     const mine = { since: Date.now() };
