@@ -1,8 +1,8 @@
 """Run with: uv run --with lupa --with jsonschema python addon/tests/loot_build_contract.py
 
-Every loot row carries the game build it was seen on (`clientBuild`, from GetBuildInfo at load) and the region
-(`region`, from GetCurrentRegion: 1 is US, 3 is EU). Any other region, an error or a missing API leaves the field
-out. Every loot path is stamped (kill, empty kill, gathering, fishing, item containers); no other kind is, and
+Every loot row carries the game build it was seen on (`clientBuild`, from GetBuildInfo when the row is stamped) and the region
+(`region`, from GetCurrentRegion: 1 is US, 3 is EU). Any other region, a value that is not a whole number, an error
+or a missing API leaves the field out. Every loot path is stamped (kill, empty kill, gathering, fishing, item containers); no other kind is, and
 nothing else (realm, ruleset) is added. The region ids are from Blizzard's documentation and were not checked on
 the Forever client.
 """
@@ -110,7 +110,19 @@ assert(last().sourceNpcId == 303 and last().region == nil, 'an error')
 GetCurrentRegion = nil
 window('Creature-0-1-2-3-304-0000000001', 2589)
 assert(last().sourceNpcId == 304 and last().region == nil, 'no region API')
+GetCurrentRegion = function() return '3' end
+window('Creature-0-1-2-3-305-0000000001', 2589)
+assert(last().sourceNpcId == 305 and last().region == nil, 'a region that is not a number')
+GetCurrentRegion = function() return 1.5 end
+window('Creature-0-1-2-3-306-0000000001', 2589)
+assert(last().sourceNpcId == 306 and last().region == nil, 'a region that is not a whole number')
 GetCurrentRegion = function() return 1 end
+
+-- The build is read when the row is stamped: a client update after load stamps the new build.
+GetBuildInfo = function() return '1.60.1', '71542' end
+window('Creature-0-1-2-3-307-0000000001', 2589)
+assert(last().sourceNpcId == 307 and last().clientBuild == '1.60.1.71542' and last().region == 'US', 'build after update')
+GetBuildInfo = function() return '1.60.1', '70450' end
 
 -- Nothing else is added to a loot row, and no other kind is stamped.
 for _, row in ipairs(rows()) do assert(row.realm == nil and row.ruleset == nil) end
@@ -118,9 +130,9 @@ assert(Everloot:Store('quest', { questId = 1, action = 'accept' }))
 local quest = EverlootDB.records.quest[1]
 assert(quest.clientBuild == nil and quest.region == nil, 'a quest row is not stamped')
 EverlootDB.records.quest = nil
-assert(#rows() == 10, #rows())
+assert(#rows() == 13, #rows())
 """)
-assert check_all(lua) == {"loot": 10}, check_all(lua)
+assert check_all(lua) == {"loot": 13}, check_all(lua)
 
 # A client with no GetBuildInfo: the build is left out, the region is still stamped.
 lua = runtime(False)

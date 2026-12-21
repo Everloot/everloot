@@ -307,9 +307,11 @@ end
 local lootRegions = { [1] = "US", [3] = "EU" }
 
 local function stampLoot(row)
-  local build = EverlootDB.clientBuild
+  -- Read the build when the row is stamped, so a row never carries a build from before a client update.
+  local build = clientBuild() or EverlootDB.clientBuild
   if type(build) == "string" then row.clientBuild = build end
-  local region = lootRegions[auctionIdentityValue(GetCurrentRegion)]
+  local id = auctionIdentityValue(GetCurrentRegion)
+  local region = type(id) == "number" and id % 1 == 0 and lootRegions[id] or nil
   if region then row.region = region end
 end
 
