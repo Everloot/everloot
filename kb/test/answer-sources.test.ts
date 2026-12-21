@@ -377,9 +377,12 @@ test.each([
   ["¿Cuál es la tasa de caída de Synthetic Keeper's Cloth que suelta Synthetic Moss Keeper's Guard?", true],
   ["What is the drop rate for Synthetic Keeper’s  Cloth from Synthetic Moss Keeper’s Guard?", true],
   ["¿Cuál es la tasa de caída de Synthetic Keeper’s Cloth que suelta Synthetic Moss  Keeper’s Guard?", true],
+  ["¿Qué tan seguido el Synthetic Moss Keeper’s Guard suelta Synthetic Keeper’s Cloth?", true],
+  ["Que tan seguido la Synthetic Moss Keeper’s Guard  suelta Synthetic Keeper’s Cloth", true],
   ["What is the drop rate for Item 800001 from NPC 800002?", true],
   ["What is the drop rate of Synthetic Keeper's Cloth from Moss Keeper's Guard?", false],
   ["¿Cuál es la tasa de caída para Synthetic Keeper's Cloth que suelta Synthetic Reed Keeper?", false],
+  ["¿Qué tan seguido el Synthetic Reed Keeper suelta Synthetic Keeper’s Cloth?", false],
 ])("%s only uses the requested loot source", async (question, matched) => {
   const db = openDb(":memory:");
   const item = { itemId: 800001, name: "Synthetic Keeper's Cloth" };

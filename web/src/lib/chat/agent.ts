@@ -228,9 +228,10 @@ function asksForRecordedData(question: string, spanish: boolean): boolean {
 
 function missingDropRate(question: string, result: ToolResult): ChatReply | null {
   const answer = result.answer as AnswerSources | undefined;
-  if (!DROP_RATE_QUESTION.test(question) || answer?.unavailable?.predicate !== "drop source" || !answer.evidence?.every(({ kind }) => kind === "lore")) return null;
-  const spanish = readsAsSpanish(question);
+  if (answer?.unavailable?.predicate !== "drop source" || !answer.evidence?.every(({ kind }) => kind === "lore")) return null;
   const pair = dropRatePair(question);
+  if (!pair && !DROP_RATE_QUESTION.test(question)) return null;
+  const spanish = readsAsSpanish(question);
   const text = spanish
     ? pair ? `Los datos públicos de Everloot no registran la tasa de caída de «${pair.item}» de «${pair.source}».`
       : "Los datos públicos de Everloot no registran una tasa de caída para esa consulta."

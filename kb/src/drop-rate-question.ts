@@ -4,13 +4,16 @@ import { readsAsSpanish } from "./spanish.js";
 export function dropRatePair(question: string): { item: string; source: string } | null {
   const spanish = readsAsSpanish(question);
   const text = question.trim().replace(/^[¿¡\s]+|[?.!\s]+$/g, "").replace(/\s+(?:in|en)\s+(?:wow|world of warcraft):\s*forever$/i, "");
-  const lead = spanish
+  const spanishSourceLead = spanish ? /^qu[eé] tan seguido (?:el |la )?(.+)$/i.exec(text) : null;
+  const lead = spanishSourceLead ?? (spanish
     ? /^(?:cu[aá]l es (?:la|el) )?(?:tasa|probabilidad|porcentaje)(?: confirmad[oa]| verificad[oa]| registrad[oa]| observad[oa])? de ca[ií]da (?:para|de) (.+)$/i.exec(text)
-    : /^(?:what(?:['\u2019]s| is) )?(?:the )?(?:(?:confirmed|verified|recorded|observed) )?drop (?:rate|chance|percentage|percent) (for|from|of) (.+)$/i.exec(text);
+    : /^(?:what(?:['\u2019]s| is) )?(?:the )?(?:(?:confirmed|verified|recorded|observed) )?drop (?:rate|chance|percentage|percent) (for|from|of) (.+)$/i.exec(text));
   if (!lead) return null;
-  const sourceFirst = !spanish && lead[1]!.toLowerCase() === "from";
+  const sourceFirst = spanishSourceLead !== null || (!spanish && lead[1]!.toLowerCase() === "from");
   // Bare "de" can be part of a Spanish item name.
-  const parts = spanish ? lead[1]!.split(/\s+(?:que suelta|del jefe|de la jefa)\s+/i) : lead[2]!.split(sourceFirst ? /\s+for\s+/i : /\s+from\s+/i);
+  const parts = spanish
+    ? lead[1]!.split(sourceFirst ? /\s+suelta\s+/i : /\s+(?:que suelta|del jefe|de la jefa)\s+/i)
+    : lead[2]!.split(sourceFirst ? /\s+for\s+/i : /\s+from\s+/i);
   if (parts.length !== 2) return null;
   const item = parts[sourceFirst ? 1 : 0]!.replace(/^(?:an? item (?:called|named)|un objeto llamado)\s+/i, "").replace(/^["\u201c«]|["\u201d»]$/g, "");
   const source = parts[sourceFirst ? 0 : 1]!.replace(/^["\u201c«]|["\u201d»]$/g, "");
