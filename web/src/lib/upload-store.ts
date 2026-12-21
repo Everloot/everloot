@@ -313,6 +313,8 @@ export function createUploadStore(opts: {
   marketReadMs?: number;
   marketStaleMs?: number;
   marketRetryMs?: number;
+  /** How long a request on an instance with no corpus copy yet waits for another request's read of it; defaults to CORPUS_REFRESH_HOLD_MS. Tests shorten it. */
+  corpusWaitMs?: number;
   /** Uploads one market run folds at most; the next run continues from where it stopped. */
   marketBatch?: number;
   /** Uploads one completion run folds at most; the next run continues from where it stopped. */
@@ -337,6 +339,7 @@ export function createUploadStore(opts: {
   const marketReadMs = opts.marketReadMs ?? MARKET_PAGE_READ_MS;
   const marketStaleMs = opts.marketStaleMs ?? MARKET_STALE_MS;
   const marketRetryMs = opts.marketRetryMs ?? MARKET_RETRY_MS;
+  const corpusWaitMs = opts.corpusWaitMs ?? CORPUS_REFRESH_HOLD_MS;
   const marketBatch = opts.marketBatch ?? MARKET_UPLOADS_PER_RUN;
   const completionMaxBytes = opts.completionMaxBytes ?? COMPLETION_MAX_BYTES;
   const completionBatch = opts.completionBatch ?? COMPLETION_UPLOADS_PER_RUN;
@@ -1302,6 +1305,18 @@ export function createUploadStore(opts: {
     return { value: corpus };
   }, { ttlMs: cacheMs, share: false });
   let refreshing: { since: number } | null = null;
+  /** The read of an instance that holds no copy yet, which the requests arriving meanwhile wait on (see rawCorpus). */
+  let coldRead: { since: number; promise: Promise<RawCorpus> } | null = null;
+
+  /** `promise`'s value, or null when it fails or has not settled within `ms` (a read whose request was canceled never does). */
+  async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([promise.catch(() => null), new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   /**
    * `expect`: the snapshot's current strong ETag, when the caller already read it (loadCorpusStamp). A kept copy with
@@ -1314,10 +1329,27 @@ export function createUploadStore(opts: {
     if (fresh && !behind(fresh)) return fresh.value;
     const last = corpusKept.last();
     if (last && !behind(last) && refreshing && Date.now() - refreshing.since < CORPUS_REFRESH_HOLD_MS) return last.value;
+    // No copy held yet (a new instance, as after a deploy): there is nothing to answer from while another request reads,
+    // and each parsed corpus is tens of MB, so requests reading at once ran the instance out of memory. The requests that
+    // arrive meanwhile wait for that one read, as pages share the market rollup's read (loadMarket); one whose read was
+    // canceled never settles, so each waits at most corpusWaitMs and then reads on its own.
+    const cold = coldRead;
+    if (!last && cold && Date.now() - cold.since < CORPUS_REFRESH_HOLD_MS) {
+      const shared = await within(cold.promise, corpusWaitMs);
+      if (shared && !(expect && strongTag(shared.etag) !== expect)) return shared;
+      // Older than the stamp this caller read: a copy is held now, so this reads again with its ETag.
+      if (shared) return rawCorpus(expect);
+    }
     const mine = { since: Date.now() };
     refreshing = mine;
+    const read = behind(last) ? corpusKept.reload() : corpusKept.get();
+    if (!last) {
+      const run = { since: mine.since, promise: read };
+      coldRead = run;
+      read.then(() => {}, () => {}).finally(() => { if (coldRead === run) coldRead = null; });
+    }
     try {
-      return await (behind(last) ? corpusKept.reload() : corpusKept.get());
+      return await read;
     } finally {
       if (refreshing === mine) refreshing = null;
     }

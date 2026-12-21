@@ -411,6 +411,58 @@ describe("corpus snapshot", () => {
     }
   });
 
+  test("with no copy held yet, requests that arrive during the first read wait for it instead of each parsing their own copy", async () => {
+    const { state, fn } = snapshotStore();
+    let release!: () => void;
+    state.gate = new Promise((r) => { release = r; });
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+    const reads = [store.loadCorpus(), store.loadCorpusTagged().then((r) => r.corpus), store.loadCorpus()];
+    await vi.waitFor(() => expect(state.gets).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    // Before: every one of them sent its own GET and parsed its own copy beside the others.
+    expect(state.gets).toHaveLength(1);
+    release();
+    const [a, b, c] = await Promise.all(reads);
+    expect(a.records).toEqual([lootRow()]);
+    expect(b.records).toBe(a.records);
+    expect(c.records).toBe(a.records);
+    expect(state.gets).toEqual([null]);
+  });
+
+  test("a request waiting on another's first read that never settles (a canceled request) reads on its own after the wait", async () => {
+    let calls = 0;
+    const fn = (async () => {
+      calls++;
+      if (calls === 1) return new Promise<Response>(() => {});
+      return Response.json({ generatedAt: "2026-10-04T11:00:00.000Z", uploads: 1, records: [lootRow()], lastReceivedAt: null, lastIds: [] }, { headers: { etag: '"v1"' } });
+    }) as unknown as typeof fetch;
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+    void store.loadCorpus();
+    await vi.waitFor(() => expect(calls).toBe(1));
+    const waited = await store.loadCorpus();
+    expect(waited.records).toEqual([lootRow()]);
+    expect(calls).toBe(2);
+  });
+
+  test("a waiter that named a newer stamp than the shared first read returned reads again", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let calls = 0;
+    const fn = (async () => {
+      const tag = ++calls === 1 ? '"v1"' : '"v2"';
+      if (calls === 1) await gate;
+      return Response.json({ generatedAt: "2026-10-04T11:00:00.000Z", uploads: 1, records: [lootRow()], lastReceivedAt: null, lastIds: [] }, { headers: { etag: tag } });
+    }) as unknown as typeof fetch;
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+    const first = store.loadCorpusTagged();
+    await vi.waitFor(() => expect(calls).toBe(1));
+    const newer = store.loadCorpusTagged('"v2"');
+    release();
+    expect((await first).tag).toBe('"v1"');
+    expect((await newer).tag).toBe('"v2"');
+    expect(calls).toBe(2);
+  });
+
   test("with no copy held, a failed read is unreachable, never an empty corpus", async () => {
     const fn = (async () => new Response("down", { status: 503 })) as unknown as typeof fetch;
     const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 1000 });
