@@ -46,7 +46,7 @@ const TOPICS: readonly Topic[] = [
     ask: { en: new RegExp(`^(?:what is|whats) ${FOREVER}$`), es: new RegExp(`^que es ${FOREVER}$`) },
     text: {
       en: "WoW: Forever is short for World of Warcraft: Forever, the Blizzard release Everloot follows. Anything official about it is Blizzard’s to say, and Everloot’s WoW: Forever page links what they have said.",
-      es: "WoW: Forever es World of Warcraft: Forever, el lanzamiento de Blizzard que sigue Everloot. Lo oficial sobre el juego le toca decirlo a Blizzard, y la página de WoW: Forever en Everloot enlaza lo que han publicado.",
+      es: "WoW: Forever es la forma corta de World of Warcraft: Forever, el lanzamiento de Blizzard al que Everloot le da seguimiento. Lo oficial sobre el juego lo dice Blizzard, y la página de WoW: Forever en Everloot enlaza lo que han anunciado.",
     },
     source: own("What is WoW: Forever?", "/wow-forever"), licence: LICENCE, asOf: null, page: page("/wow-forever"),
   },
@@ -68,7 +68,7 @@ const TOPICS: readonly Topic[] = [
     ask: { en: /^(?:what is|whats) everloot$/, es: /^que es everloot$/ },
     text: {
       en: "Everloot is a database and a set of tools for WoW: Forever. Drop rates, spawn points, quests and guild progression come from players who run the Everloot addon and choose to upload what it recorded. You don’t need an account to browse.",
-      es: "Everloot es una base de datos y un conjunto de herramientas para WoW: Forever. Las probabilidades de botín, los puntos de aparición, las misiones y el progreso de las hermandades vienen de jugadores que usan el addon de Everloot y deciden subir lo que grabó. No necesitas cuenta para navegar.",
+      es: "Everloot es una base de datos y un conjunto de herramientas para WoW: Forever. Las probabilidades de botín, los puntos de aparición, las misiones y el progreso de las hermandades salen de jugadores que usan el addon de Everloot y deciden subir lo que este registró. Para navegar no necesitas cuenta.",
     },
     source: own("About Everloot", "/about"), licence: LICENCE, asOf: null, page: page("/about"),
   },
@@ -76,20 +76,20 @@ const TOPICS: readonly Topic[] = [
     id: "how-does-the-everloot-addon-work",
     ask: { en: /^how (?:does|do) (?:the )?everloot(?: addon)? work$/, es: /^como funciona (?:el )?(?:addon de )?everloot$/ },
     text: {
-      en: "The Everloot addon notes what happens around you while you play: drops, vendors, auction prices you browse, recipes, trainers, gold in and out. It saves them to a file on your computer, and nothing leaves your machine until you upload. You choose when to upload, and you see a preview of everything before it is sent.",
-      es: "El addon de Everloot anota lo que pasa a tu alrededor mientras juegas: botín, vendedores, los precios de subasta que miras, recetas, entrenadores y el oro que entra y sale. Lo guarda en un archivo en tu computadora y nada sale de ella hasta que lo subes. Tú decides cuándo subirlo y ves una vista previa de todo antes de enviarlo.",
+      en: "The Everloot addon notes what happens around you while you play: drops, vendors, auction prices you browse, recipes, trainers, gold in and out. It saves them to a file on your computer, and nothing leaves your machine until you upload. You choose when to upload. On the website's upload page you see a preview of everything before it is sent; the optional Desktop App can upload after you log out, and it shows what leaves your computer.",
+      es: "Mientras juegas, el addon de Everloot apunta lo que pasa a tu alrededor: el botín, los vendedores, los precios de subasta que consultas, las recetas, los entrenadores y el oro que ganas y gastas. Todo queda en un archivo en tu computadora y nada sale de ahí hasta que lo subes. Tú decides cuándo. En la página de subida del sitio ves todo lo que se va a enviar antes de mandarlo; la Desktop App, que es opcional, puede subirlo cuando cierras sesión y te muestra lo que sale de tu computadora.",
     },
     source: own("How It Works", "/docs/how-it-works"), licence: LICENCE, asOf: null, page: page("/docs/how-it-works"),
   },
   {
     id: "does-everloot-read-my-character-data",
     ask: {
-      en: /^(?:does|do|can|will) everloot (?:read|see|collect|upload|take|access) my (?:character )?(?:data|info|information)$/,
-      es: /^(?:everloot (?:lee|ve|recoge|sube)|(?:lee|ve|recoge|sube) everloot) (?:los )?datos de mi personaje$/,
+      en: /^(?:does|will) everloot (?:read|see|access) my characters? (?:data|info|information)$/,
+      es: /^(?:everloot (?:lee|ve)|(?:lee|ve) everloot) (?:los )?datos de mi personaje$/,
     },
     text: {
-      en: "The addon saves what it records to a file on your computer, and nothing is sent until you upload and check the preview. An upload carries those records and a random install id, with no account and no character login. Named data (guild, gear, gold, collection) is sent only if you tick it and have a verified sharing grant.",
-      es: "El addon guarda lo que registra en un archivo en tu computadora y no se envía nada hasta que lo subes y revisas la vista previa. Una subida lleva esos registros y un id de instalación aleatorio, sin cuenta ni inicio de sesión del personaje. Los datos con nombre (hermandad, equipo, oro, colección) solo se envían si los marcas y tienes un permiso verificado para compartirlos.",
+      en: "The addon saves what it records to a file on your computer. An upload is those records plus a random install id, with no account and no character login. You choose when to upload: on the website's upload page you preview everything before it is sent, and the optional Desktop App can upload after you log out and shows what leaves your computer. Named data (guild, gear, gold, collection) is sent only if you tick it and have a verified sharing grant; the Desktop App never sends it. For a character you link, the Desktop App syncs your own boss kills, with no separate boss-kill consent.",
+      es: "El addon guarda lo que apunta en un archivo en tu computadora. Cuando subes, se envían esos registros y un identificador de instalación aleatorio; no se envía tu cuenta ni el acceso a tu personaje. Tú decides cuándo subir: en la página de subida del sitio ves todo antes de enviarlo, y la Desktop App, que es opcional, puede subirlo cuando cierras sesión y te muestra lo que sale de tu computadora. Los datos que llevan el nombre de tu personaje (hermandad, equipo, oro y colección) solo se envían si marcas esa opción y tienes un permiso verificado para compartirlos; la Desktop App nunca los envía. Si vinculas un personaje, la Desktop App sincroniza los jefes que tú derrotas, sin pedirte un permiso aparte para eso.",
     },
     source: own("Privacy and your data", "/docs/guides/privacy"), licence: LICENCE, asOf: null, page: page("/docs/guides/privacy"),
   },
