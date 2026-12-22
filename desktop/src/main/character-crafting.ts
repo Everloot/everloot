@@ -53,6 +53,22 @@ export function soldCraftsIn(db: Record<string, unknown>, key: string, sold: Set
   });
 }
 
+/** Every learned recipe of one character that makes an item, with its saved materials and whether the game limits it. */
+export function learnedCraftsIn(db: Record<string, unknown>, key: string) {
+  return recipeObservations(db, key).flatMap((observation) => {
+    const { recipe } = observation;
+    if (!whole(recipe.itemId, 2_000_000_000)) return [];
+    return [{ ...recipeMaterials(observation), cooldown: recipe.cooldownLimited === true, unavailable: recipe.available === false }];
+  });
+}
+
+/** A merchant price this character saw for one unit, kept only when the save's client build matches the quote's. */
+export function vendorQuoteIn(db: Record<string, unknown>, key: string, itemId: number) {
+  const quote = record(record(record(db.vendorUnitPrices)?.[key])?.[itemId]);
+  return typeof db.clientBuild === "string" && quote?.build === db.clientBuild && whole(quote.copper, 2_147_483_647)
+    && whole(quote.at, 4_102_444_800) ? { itemId, copper: quote.copper, observedAt: quote.at } : null;
+}
+
 /** Only one character's one recipe and the matching opted-in bag and bank counts leave the save reader. */
 export function recipeEvidence(text: string, who: CraftingIdentity, query: number | string): RecipeEvidence | null {
   const db = parseEverlootTable(text);
@@ -64,12 +80,7 @@ export function recipeEvidence(text: string, who: CraftingIdentity, query: numbe
   const { itemId, reagents } = material;
   const stock = db.inventoryCapture === true ? savedInventory(record(db.inventory)?.[who.key]) : [];
   const relevant = reagents ? new Set(reagents.map(({ itemId }) => itemId)) : new Set<number>();
-  const vendorPrices = record(record(db.vendorUnitPrices)?.[who.key]);
-  const vendors = [...relevant].flatMap((itemId) => {
-    const quote = record(vendorPrices?.[itemId]);
-    return typeof db.clientBuild === "string" && quote?.build === db.clientBuild && whole(quote.copper, 2_147_483_647)
-      && whole(quote.at, 4_102_444_800) ? [{ itemId, copper: quote.copper, observedAt: quote.at }] : [];
-  });
+  const vendors = [...relevant].flatMap((itemId) => vendorQuoteIn(db, who.key, itemId) ?? []);
   const sales = record(db.ledger)?.sales;
   const receipts = itemId && Array.isArray(sales) ? sales.slice(-2000).flatMap((value) => {
     const sale = record(value);
