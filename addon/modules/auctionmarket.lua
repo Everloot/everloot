@@ -85,8 +85,9 @@ function M.Details(id, days)
     if chart and chart.count > 0 then
       title.chart = chart
       if listed then
-        lines[#lines + 1] = text("White marks: days with an official post. The list covers " .. listed.from .. " to " .. listed.through
-          .. ". A mark shows only the post's date, not a reason for a price.")
+        lines[#lines + 1] = text("White marks: days in Blizzard's hotfix list, checked " .. listed.from .. " to " .. listed.through
+          .. ". Other official posts are not checked, so a day without a mark may still have one."
+          .. " A mark shows only the post's date, not a reason for a price.")
       end
     elseif historyStatus ~= "verifying" then
       lines[#lines + 1] = text("No price to show for the last " .. days .. " days.")

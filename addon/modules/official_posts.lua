@@ -1,4 +1,4 @@
--- Days with an official Blizzard post, for the mark under an item's price chart. Every row was opened and read on the
+-- Days in Blizzard's hotfix article (no other post is checked yet), for the mark under an item's price chart. Every row was opened and read on the
 -- page it links to; the date is the one that page gives, and the label is our own list of the areas it covers, not
 -- Blizzard's title or text. A post nobody opened and checked is left out. A mark dates a post; it never explains a price.
 -- To add rows: open the post on Blizzard's site, take its date from there, then move `through` to the last day checked.
