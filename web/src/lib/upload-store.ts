@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { AwsClient } from "aws4fetch";
 import { CENSUS_KINDS, parseRecords, type IntakeRecord, type StoredCensusRecord, type StoredUpload } from "@everloot/protocol";
 import { mergeCorpus, mergeCorpusBatches, publicRecords, type CorpusState } from "@kb/corpus";
-import { HISTORY_DAYS, MARKET_MAX_BYTES, emptyMarket, foldMarket, marketBytes, trimMarket, uploadScans, type FoldStats, type MarketState } from "@kb/market";
+import { jsonBuffer, jsonBytes } from "@kb/json-parts";
+import { HISTORY_DAYS, MARKET_MAX_BYTES, emptyMarket, foldMarket, foldMarketInPlace, marketBytes, trimMarketInPlace, uploadScans, type FoldStats, type MarketState } from "@kb/market";
 import { mergeCensusRows } from "@kb/census-rows";
 import { TRUSTED_REPORTER, trustedInstalls } from "@kb/trusted-source";
 import { createSharingStore } from "./sharing-store";
@@ -188,6 +189,8 @@ interface MarketSnapshot {
 const MARKET_READ_DAYS = HISTORY_DAYS + 2;
 /** Upload objects read and folded at a time, so a rebuild never holds every payload at once. */
 const MARKET_FOLD_BATCH = 64;
+/** Levels of market.json above one item (snapshot, state, bucket map, bucket, items): it is written out an item at a time. */
+const MARKET_BODY_LEVELS = 5;
 /** Uploads one market cron run folds at most; a backlog is folded over several runs, each saving its place. */
 const MARKET_UPLOADS_PER_RUN = 1500;
 /** Uploads one completion cron run folds; a first run or a rebuild takes several runs and saves after each. */
@@ -556,6 +559,23 @@ export function createUploadStore(opts: {
   }
 
   /**
+   * market.json's body, never as one string. The fold's caps bound the open scans; the closed history is bounded here,
+   * oldest days first, so prices keep coming at the cost of history. Only a state that cannot be trimmed enough is
+   * refused. Trims `snapshot.state` in place.
+   */
+  function marketBody(snapshot: MarketSnapshot): { body: Uint8Array<ArrayBuffer>; trimmedDays: number } {
+    let bytes = jsonBytes(snapshot, MARKET_BODY_LEVELS);
+    let trimmedDays = 0;
+    if (bytes > marketMaxBytes) {
+      const overhead = bytes - marketBytes(snapshot.state);
+      trimmedDays = trimMarketInPlace(snapshot.state, marketMaxBytes - overhead);
+      bytes = jsonBytes(snapshot, MARKET_BODY_LEVELS);
+      if (bytes > marketMaxBytes) throw new Error("market rollup would exceed its size limit; not written");
+    }
+    return { body: jsonBuffer(snapshot, MARKET_BODY_LEVELS, bytes), trimmedDays };
+  }
+
+  /**
    * Fold full scans from uploads not yet seen into the market rollup (cron). The rollup keeps a watermark
    * (`lastReceivedAt` and the ids sharing it), so a run lists only the uploads received since the last one, folds
    * at most `marketBatch` of them in arrival order and saves its place; `remaining` says how many wait for the
@@ -565,10 +585,12 @@ export function createUploadStore(opts: {
    */
   async function writeMarket(opts: { rebuild?: boolean; idle?: boolean } = {}): Promise<{ added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; skipped?: boolean }> {
     if (!cloud) throw new Error("the market rollup needs the cloud store");
-    const current = await readMarketSnapshot();
+    let current = await readMarketSnapshot();
     if (current && (!current.etag || current.etag.startsWith("W/"))) throw new Error("market rollup has no strong ETag: cannot safely update it");
     if (current && !current.snapshot && !opts.rebuild) throw new Error("market rollup is invalid: rebuild it with ?rebuild=1");
-    const prev = opts.rebuild ? null : current?.snapshot ?? null;
+    const etag = current?.etag;
+    let prev = opts.rebuild ? null : current?.snapshot ?? null;
+    current = null;
     if (opts.idle && !opts.rebuild && prev && validTime(prev.generatedAt) &&
         new Date(prev.generatedAt).toISOString().slice(0, 10) === now().toISOString().slice(0, 10)) {
       return { added: 0, scans: 0, skipped: true };
@@ -577,10 +599,14 @@ export function createUploadStore(opts: {
     // From the watermark when there is one inside the window; an upload older than the window holds only pruned days.
     const since = prev?.lastReceivedAt && Date.parse(prev.lastReceivedAt) > Date.parse(windowStart) ? prev.lastReceivedAt : windowStart;
     const legacy = new Set(prev?.seenUploadIds ?? []);
+    const cursor = { at: prev?.lastReceivedAt ?? null, ids: prev?.lastIds ?? [] };
     const rows = await listIndex(since);
-    const unseen = rows.filter((r) => !legacy.has(r.id) && !(prev?.lastReceivedAt && r.received_at === prev.lastReceivedAt && prev.lastIds.includes(r.id)));
+    const unseen = rows.filter((r) => !legacy.has(r.id) && !(cursor.at && r.received_at === cursor.at && cursor.ids.includes(r.id)));
     const fresh = opts.rebuild ? unseen : unseen.slice(0, marketBatch);
-    let state = prev?.state ?? emptyMarket();
+    // This run owns the state it just read, so it is folded in place: a copy per batch of a full rollup outgrew the
+    // Worker's 128 MB (#2085). Nothing is written unless every step succeeds.
+    let state: MarketState | null = prev?.state ?? emptyMarket();
+    prev = null;
     let scans = 0;
     const stats: FoldStats = { dropped: 0, released: 0 };
     for (let i = 0; i < fresh.length; i += MARKET_FOLD_BATCH) {
@@ -588,34 +614,25 @@ export function createUploadStore(opts: {
       if (missed) throw new Error("upload object unreadable");
       const batch = marketScans(payloads);
       scans += batch.length;
-      state = foldMarket(state, batch, now(), {}, stats, trusted);
+      foldMarketInPlace(state, batch, now(), {}, stats, trusted);
     }
+    // With no new scans the fold still closes and prunes days as time passes.
+    if (!fresh.length) foldMarketInPlace(state, [], now(), {}, undefined, trusted);
     const last = fresh.length > 0 ? fresh[fresh.length - 1].received_at : null;
-    const sameTime = (ids: string[]) => (last !== null && prev?.lastReceivedAt === last ? [...new Set([...prev.lastIds, ...ids])] : ids);
-    const snapshot: MarketSnapshot = {
+    const sameTime = (ids: string[]) => (last !== null && cursor.at === last ? [...new Set([...cursor.ids, ...ids])] : ids);
+    const { body, trimmedDays } = marketBody({
       version: 3,
       generatedAt: now().toISOString(),
-      // With no new scans the fold still closes and prunes days as time passes.
-      state: fresh.length ? state : foldMarket(state, [], now(), {}, undefined, trusted),
-      lastReceivedAt: last ?? prev?.lastReceivedAt ?? null,
-      lastIds: last !== null ? sameTime(fresh.filter((r) => r.received_at === last).map((r) => r.id)) : prev?.lastIds ?? [],
-    };
-    let body = JSON.stringify(snapshot);
-    let trimmedDays = 0;
-    // The fold's caps bound the open scans; the closed history is bounded here, oldest days first, so prices
-    // keep coming at the cost of history. Only a state that cannot be trimmed enough is refused.
-    if (Buffer.byteLength(body) > marketMaxBytes) {
-      const overhead = Buffer.byteLength(body) - marketBytes(snapshot.state);
-      const trimmed = trimMarket(snapshot.state, marketMaxBytes - overhead);
-      snapshot.state = trimmed.state;
-      trimmedDays = trimmed.trimmedDays;
-      body = JSON.stringify(snapshot);
-      if (Buffer.byteLength(body) > marketMaxBytes) throw new Error("market rollup would exceed its size limit; not written");
-    }
+      state,
+      lastReceivedAt: last ?? cursor.at,
+      lastIds: last !== null ? sameTime(fresh.filter((r) => r.received_at === last).map((r) => r.id)) : cursor.ids,
+    });
+    // The body is all the write needs: let the parsed state go before the request is built.
+    state = null;
     const put = await r2Fetch(MARKET_KEY, {
       method: "PUT",
       body,
-      headers: { "content-type": "application/json", ...(current ? { "if-match": current.etag! } : { "if-none-match": "*" }) },
+      headers: { "content-type": "application/json", ...(etag ? { "if-match": etag } : { "if-none-match": "*" }) },
     });
     if (!put.ok) throw new Error(`market write failed (${put.status})`);
     marketCached = null;
