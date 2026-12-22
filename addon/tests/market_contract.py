@@ -780,7 +780,7 @@ for source in sorted(root.rglob("*.lua")):
     # shopping_buy.lua (issue #2142) is the one file with an exception, for these four calls only and behind
     # E.SHOPPING_BUY; shopping_buy_contract.py holds it to one of each, inside the player's click.
     banned = names
-    if source.name == "shopping_buy.lua":
+    if source == root / "modules" / "shopping_buy.lua":
         allowed = {"StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase", "PlaceBid"}
         banned = "|".join(n for n in names.split("|") if n not in allowed)
     called = re.search(rf"\b({banned})\s*\(|pcall\(\s*(?:C_AuctionHouse\.)?({banned})\b", code)

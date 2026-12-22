@@ -746,7 +746,7 @@ for source in sorted(root.rglob("*.lua")):
     # shopping_buy.lua (issue #2142) may call these four and nothing else, never through a string or an alias;
     # shopping_buy_contract.py holds it to one of each, inside the player's click.
     called = names
-    if source.name == "shopping_buy.lua":
+    if source == root / "modules" / "shopping_buy.lua":
         allowed = {"StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase", "PlaceBid"}
         called = "|".join(n for n in names.split("|") if n not in allowed)
     checks = {

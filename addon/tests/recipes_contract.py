@@ -669,7 +669,7 @@ for source in sorted(root.rglob("*.lua")):
         text = re.sub(rf"pcall\(\s*C_TradeSkillUI\.{allowed}\b|C_TradeSkillUI\.{allowed}\b", "", text)
     # shopping_buy.lua (issue #2142) may make these three auction calls; shopping_buy_contract.py holds it to one of
     # each, inside the player's click, behind E.SHOPPING_BUY.
-    if source.name == "shopping_buy.lua":
+    if source == root / "modules" / "shopping_buy.lua":
         text = re.sub(r"pcall\(C_AuctionHouse\.(?:StartCommoditiesPurchase|ConfirmCommoditiesPurchase|PlaceBid)\b", "", text)
     called = re.search(rf"\b({actions})\s*\(|pcall\(\s*(?:[A-Za-z_]+\.)?({actions})\b", text)
     assert not called, f"{source.name} calls a craft, learn, train, buy or post API: {called.group(0)}"

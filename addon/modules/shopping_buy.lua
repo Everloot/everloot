@@ -4,12 +4,17 @@
 -- asked for. addon/tests/shopping_buy_contract.py holds it to one of each, and every other file to none.
 --
 -- The rules here:
---   * Each purchase call sits inside the click of one button that has no global name and only answers while the mouse
---     is on it, so no slash command, macro, key binding, timer or event reaches it. Nothing in E.ShoppingBuy buys.
+--   * Each purchase call sits inside the click of one button that has no global name and only answers a press that began
+--     on it with the mouse button really held down (IsMouseButtonDown). A click made in code never has that, wherever
+--     the mouse is, so no slash command, macro, key binding, timer or event buys. Nothing in E.ShoppingBuy buys.
 --   * An item without a most-to-pay price is never bought. The price each is checked against it right before the call.
 --   * A material's price is asked for, shown and confirmed. It ends after B.QUOTE_SECONDS, when the game says so, when
 --     the house closes, when the page is left, and when the item, quantity or most-to-pay price changes.
+--   * The game's price answer names neither item nor quantity. So one question is open at a time, whoever asked it, a new
+--     one waits until the last is answered however long that takes, and a price that does not fit the quantity is refused.
 --   * One purchase at a time. A purchase counts only when the game confirms it, and only then does the list want less.
+--     A material's confirmation names nothing either: the purchase stays open until its own answer, also after the house
+--     closes, and when one confirmed elsewhere could be meant instead, the list is left alone.
 --   * The gold ledger (gold.lua) already watches these calls, so nothing is recorded here.
 --
 -- Off unless E.SHOPPING_BUY is true (core.lua): the file then stops here and the Shopping page is as it was.
@@ -25,8 +30,10 @@ B.QUOTE_SECONDS = 20 -- the longest a material's price can be confirmed after it
 local card                 -- the panel over the results
 local open                 -- { itemId, name, list, commodity }: the item the panel is for
 local ask                  -- { itemId, quantity, max, unit?, total?, ends? }: a material price asked for, or shown once it has a total
-local owed                 -- when a price was asked for that the game has not answered yet
-local buying               -- { itemId, name, list, quantity, total, at, auctionID? }: the purchase waiting for the game's word
+local owed = 0             -- prices asked for, here or elsewhere, that the game has not answered yet
+local dropped              -- true while the unanswered one is ours and no longer wanted: it is cancelled once answered
+local others = 0           -- material purchases confirmed elsewhere that the game has not answered yet
+local buying               -- { itemId, name, list, quantity, total, at, auctionID?, why?, unsure? }: the purchase waiting for the game's word
 local tried = {}           -- [auctionID] = purchase: listings bought whose word may still come
 local versions = {}        -- [itemId] = { { key, min } }: the item's versions in this visit's search results
 local version, listings, chosen = 1, nil, nil -- the gear version shown, its listings, and the one on the panel
@@ -92,14 +99,25 @@ local function poor(total)
   if money < total then return "You do not have enough gold: this costs " .. S.Money(total) .. ". Nothing was bought." end
 end
 
--- Ends a price that was asked for, through the game's own cancel.
-local function endPrice(why)
-  if not ask then return end
-  ask = nil
+local function cancelPrice()
   ours = true
   pcall(C_AuctionHouse.CancelCommoditiesPurchase)
   ours = false
+end
+
+-- Ends a price that was asked for, through the game's own cancel. One without an answer yet is cancelled when that comes:
+-- cancelled now, its answer might never come, and nothing could tell a late one from the next question's.
+local function endPrice(why)
+  if not ask then return end
+  if ask.total or owed == 0 then cancelPrice() else dropped = true end
+  ask = nil
   if why then note = why end
+end
+
+-- The game answered a price question. Only the last one open can be ours: none is asked over another.
+local function answered()
+  owed = math.max(0, owed - 1)
+  if dropped then dropped = nil; cancelPrice() end
 end
 
 local function quantityTyped()
@@ -214,8 +232,10 @@ local function draw()
   local said = note
   if buying then
     said = "Waiting for the auction house to confirm " .. buying.quantity .. " " .. S.Shown(buying.name) .. "."
+    if buying.why then said = buying.why .. " " .. said end
     if time() - buying.at >= S.WAIT then
-      said = said .. " If this does not end, close and reopen the auction house and check your mail before you buy again."
+      said = said .. " If this does not end, check your mail, then " .. (buying.auctionID and "close and reopen the auction house"
+        or "type /reload") .. " before you buy again."
     end
   end
   card.note:SetText(said)
@@ -265,16 +285,17 @@ local function getPrice()
   local quantity, found = quantityTyped(), S.Found(item.itemId)
   local why = (not item.max and NO_MAX) or closedOrBusy()
     or (not quantity and ("Type how many to buy, from 1 to " .. S.MAX_WANT .. "."))
-    or (owed and time() - owed < S.WAIT and "The auction house is still answering your last price. Try again in a moment.")
+    or (owed > 0 and "The auction house is still answering the last price. Try again in a moment. If it never does, type /reload.")
     or (not found and "Search this item first, then press Get price.")
     or (not found.min and "None were listed at your last search. Nothing was bought.")
     or overMax(item, found.min)
   if why then note = why; return end
-  ask, owed, note = { itemId = item.itemId, quantity = quantity, max = item.max, at = time() }, time(), "Asking the auction house for the price..."
+  ask = { itemId = item.itemId, quantity = quantity, max = item.max, at = time() }
+  owed, note = 1, "Asking the auction house for the price..."
   ours = true
   local ok = pcall(C_AuctionHouse.StartCommoditiesPurchase, item.itemId, quantity)
   ours = false
-  if not ok then owed = nil; endPrice("The game did not accept that. Nothing was bought.") end
+  if not ok then owed = 0; endPrice("The game did not accept that. Nothing was bought.") end
 end
 
 local function confirm()
@@ -282,7 +303,7 @@ local function confirm()
   check()
   if not ask then return end
   local item = current()
-  local why = closedOrBusy()
+  local why = closedOrBusy() or (others > 0 and "The auction house is still working on another purchase. Try again in a moment.")
   if why then note = why; return end
   why = poor(ask.total) or overMax(item, math.max(ask.unit, math.ceil(ask.total / ask.quantity)))
   if why then return endPrice(why) end
@@ -292,8 +313,8 @@ local function confirm()
   local ok = pcall(C_AuctionHouse.ConfirmCommoditiesPurchase, buying.itemId, buying.quantity)
   ours = false
   if not ok then
-    ask, buying, shown = {}, nil, {}
-    endPrice("The game did not accept that. Nothing was bought.")
+    buying, shown, note = nil, {}, "The game did not accept that. Nothing was bought."
+    cancelPrice()
   end
 end
 
@@ -383,7 +404,7 @@ end
 local on = {}
 
 function on.COMMODITY_PRICE_UPDATED(unit, total)
-  owed = nil
+  answered()
   if not ask then return end
   unit, total = whole(unit, 1), whole(total, 1)
   if ask.total then
@@ -392,6 +413,10 @@ function on.COMMODITY_PRICE_UPDATED(unit, total)
   end
   if not (unit and total) then
     return endPrice("The price could not be read. Nothing was bought. Press Get price again.")
+  end
+  -- The price each is the total shared over the quantity. One that is not was given for another quantity.
+  if math.abs(unit - total / ask.quantity) >= 1 then
+    return endPrice("The price does not fit the quantity. Nothing was bought. Press Get price again.")
   end
   local item = current()
   -- The house's price each, or the average the total comes to when that is more.
@@ -403,20 +428,30 @@ function on.COMMODITY_PRICE_UPDATED(unit, total)
 end
 
 function on.COMMODITY_PRICE_UNAVAILABLE()
-  owed = nil
+  answered()
   shown = ask and {} or shown
   endPrice("There are not that many listed any more. Nothing was bought.")
 end
 
-function on.COMMODITY_PURCHASE_SUCCEEDED()
-  if not buying or buying.auctionID then return end
+-- The material purchase the game's answer is about: nil when it was one confirmed elsewhere, or could have been.
+local function answeredPurchase()
+  if others > 0 then others = others - 1; return nil end
   local p = buying
+  if not p or p.auctionID then return nil end
+  if not p.unsure then return p end
+  buying, shown = nil, {}
+  note = "Another purchase was confirmed at the same time, so your list was not changed. Check your mail."
+end
+
+function on.COMMODITY_PURCHASE_SUCCEEDED()
+  local p = answeredPurchase()
+  if not p then return end
   buying = nil
   bought(p)
 end
 
 function on.COMMODITY_PURCHASE_FAILED()
-  if buying and not buying.auctionID then
+  if answeredPurchase() then
     note, shown = (buying.why or "The auction house refused the purchase.") .. " Nothing was bought.", {}
     buying = nil
   elseif ask then
@@ -436,13 +471,16 @@ function on.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID)
   bought(p)
 end
 
-function on.AUCTION_HOUSE_SHOW_ERROR(code)
+-- The error may name the auction it is about. Only one that names the listing being bought ends that purchase.
+function on.AUCTION_HOUSE_SHOW_ERROR(code, auctionID)
+  auctionID = whole(auctionID, 1)
   local why = ERRORS[whole(code) or -1] or "The auction house reported an error."
-  if buying and buying.auctionID then
+  if auctionID and not (buying and buying.auctionID == auctionID) then return end
+  if auctionID then
     -- The listing stays in `tried`: should the game confirm it after all, it still counts.
     buying, note = nil, why .. " Nothing was bought."
   elseif buying then
-    -- A material purchase ends only with its own answer, which follows: this error may be about something else.
+    -- This error may be about something else: the purchase waits for its own answer.
     buying.why = why
   elseif ask then
     shown = {}
@@ -487,8 +525,9 @@ on.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED = browse
 on.AUCTION_HOUSE_BROWSE_RESULTS_ADDED = browse
 
 function on.AUCTION_HOUSE_SHOW()
-  -- What the last visit left unanswered is over.
-  buying, owed = nil, nil
+  -- A listing's answer names it, so it still counts from `tried` when it comes late. A material's names nothing: that
+  -- purchase, and a price without an answer, stay open over visits.
+  if buying and buying.auctionID then buying = nil end
 end
 
 function on.AUCTION_HOUSE_CLOSED()
@@ -503,12 +542,19 @@ B.frame:SetScript("OnEvent", function(_, event, ...)
   draw()
 end)
 
--- A price asked for elsewhere (Blizzard's own Buy page) replaces the one asked for here.
+-- Prices asked for and purchases confirmed elsewhere (Blizzard's own Buy page) get the same nameless answers. A price
+-- asked for there replaces the one asked for here.
 if hooksecurefunc and type(C_AuctionHouse) == "table" then
   pcall(hooksecurefunc, C_AuctionHouse, "StartCommoditiesPurchase", function()
-    if ours or not ask then return end
-    ask, shown, note = nil, {}, "Another price was asked for. Press Get price again."
+    if ours then return end
+    owed, dropped = owed + 1, nil
+    if ask then ask, shown, note = nil, {}, "Another price was asked for. Press Get price again." end
     draw()
+  end)
+  pcall(hooksecurefunc, C_AuctionHouse, "ConfirmCommoditiesPurchase", function()
+    if ours then return end
+    others = others + 1
+    if buying and not buying.auctionID then buying.unsure = true end
   end)
 end
 
@@ -522,15 +568,30 @@ local function text(parent, font, x, y, width)
   return s
 end
 
+-- Whether the player holds the left mouse button down right now, as the game reports the mouse itself.
+local mouseDown = IsMouseButtonDown
+local function held()
+  local ok, down = pcall(mouseDown, "LeftButton")
+  return ok and E.Readable(down) == true
+end
+
 -- A button without a global name. One that asks the game for a purchase (`buys`) also ignores a press made in code
--- (button:Click() from a macro or another addon): the mouse has to be on it.
+-- (button:Click() from a macro or another addon), with the mouse on it or not: the press has to begin on the button with
+-- the mouse button held down, and each such press is good for one click.
 local function button(parent, label, width, x, y, onClick, buys)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   b:SetSize(width, 20)
   b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
   b:SetText(label)
+  local pressed
+  if buys then
+    b:HookScript("OnMouseDown", function(_, which) pressed = which == "LeftButton" and b:IsMouseOver() and held() end)
+    for _, script in ipairs({ "OnLeave", "OnHide", "OnDisable" }) do b:HookScript(script, function() pressed = nil end) end
+  end
   b:SetScript("OnClick", function()
-    if buys and not b:IsMouseOver() then return end
+    local real = pressed and b:IsMouseOver()
+    pressed = nil
+    if buys and not real then return end
     onClick()
     draw()
   end)
