@@ -199,6 +199,11 @@ local function currentRead(reason, detail)
   return reason == "charges" or reason == "ready" or detail == "cooling" or detail == "no charges"
 end
 
+--- The group a recipe with a cooldown shares its crafts with, or nil without one, and whether a CP.Capacity answer came
+--- from a current read. Resolve and shuffles.lua share crafts by the same two rules.
+function CP.Group(r, limited) return showsLimit(r, limited) and groupOf(r, limited) or nil end
+CP.CurrentRead = currentRead
+
 local function itemName(id, context)
   local named = context and context.Name and context:Name(id)
   if type(named) == "string" and named ~= "" then return named end
