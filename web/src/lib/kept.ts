@@ -10,7 +10,8 @@
  *   Off where a Worker would cancel one request's work awaited by another (release.ts says why).
  * - `staleWhileRefresh` (default off) answers with the expired value at once and reads again in the background.
  *
- * A `load` that throws keeps nothing and rethrows; the last entry stays for the next `load` to see. The stores
+ * A `load` that throws keeps nothing and rethrows; the last entry stays for the next `load` to see. A read that
+ * finishes after a later-started read or a `set` has kept its value returns its own value but keeps nothing. The stores
  * that must never throw catch inside their `load`.
  */
 
@@ -69,11 +70,19 @@ export function keep<T, A = void>(load: (arg: A, last: Kept<T> | null, now: numb
   const share = opts.share ?? true;
   let kept: Kept<T> | null = null;
   let pending: Promise<T> | null = null;
-  keepers.add({ forget: () => { kept = null; pending = null; } });
+  // Each read and set takes the next number; the entry kept is from the latest one to finish among those started after
+  // it, so a slow read that started before a newer read or set never puts its older value back over theirs.
+  let started = 0;
+  let keptNo = 0;
+  keepers.add({ forget: () => { kept = null; pending = null; keptNo = 0; } });
 
   const read = (arg: A, now: number): Promise<T> => {
+    const no = ++started;
     const run = load(arg, kept, now).then((fresh) => {
-      kept = { value: fresh.value, at: now, until: now + (fresh.keepMs ?? opts.ttlMs) };
+      if (no > keptNo) {
+        kept = { value: fresh.value, at: now, until: now + (fresh.keepMs ?? opts.ttlMs) };
+        keptNo = no;
+      }
       return fresh.value;
     });
     if (!share) return run;
@@ -99,10 +108,11 @@ export function keep<T, A = void>(load: (arg: A, last: Kept<T> | null, now: numb
     last: () => kept,
     set(fresh, now = Date.now()) {
       kept = { value: fresh.value, at: now, until: now + (fresh.keepMs ?? opts.ttlMs) };
+      keptNo = ++started;
     },
     reload(arg, now = Date.now()) {
       return read(arg, now);
     },
-    forget() { kept = null; pending = null; },
+    forget() { kept = null; pending = null; keptNo = 0; },
   };
 }
