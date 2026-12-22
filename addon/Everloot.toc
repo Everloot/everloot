@@ -51,6 +51,8 @@ modules\plan.lua
 modules\raid_data.lua
 modules\raid.lua
 modules\prices.lua
+modules\price_chart.lua
+modules\official_posts.lua
 modules\drops.lua
 modules\disenchant_data.lua
 modules\disenchant.lua

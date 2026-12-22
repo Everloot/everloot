@@ -355,6 +355,10 @@ local function layoutResults(panel)
       row.bar:SetSize(math.max(1, inner * row.fraction), 4)
       if row.fraction > 0 then row.bar:Show(); y = y + 8 else row.bar:Hide() end
     end
+    if row.chartModel then
+      row.chart:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, -y - 6)
+      y = y + 6 + E.PriceChart.Draw(row.chart, row.chartModel, inner)
+    end
   end
   y = y + PAD
   content:SetHeight(y)
@@ -448,6 +452,9 @@ local function render(panel, result)
       local row = rows[used] or newRow(panel.content)
       rows[used], row.pair = row, pair
       row.fraction = line.bar or 0
+      row.chartModel = line.chart
+      if line.chart then row.chart = row.chart or E.PriceChart.New(panel.content)
+      elseif row.chart then E.PriceChart.Clear(row.chart) end
       if line.bar and not row.bar then
         row.bar = panel.content:CreateTexture(nil, "ARTWORK")
         row.bar:SetColorTexture(0.62, 0.78, 0.36, 1)
@@ -520,6 +527,8 @@ local function render(panel, result)
     row.label:Hide(); row.value:Hide(); row.note:Hide()
     if row.action then row.action:Hide() end
     if row.bar then row.bar:Hide() end
+    row.chartModel = nil
+    if row.chart then E.PriceChart.Clear(row.chart) end
     for _, cell in ipairs(row.cells or {}) do cell:Hide() end
     row.cellCount = 0
   end
@@ -1787,9 +1796,9 @@ function T.ShowDetails(id, days)
       if pcall(T.house.SetDisplayMode, T.house, sell) then T.Hide() end
     end))
   end
-  if details.publicHistory then
+  if details.hasHistory then
     local nextDays = panel.detailDays == 7 and 30 or 7
-    table.insert(details.lines, 2, action("Show " .. nextDays .. "-day public price history", function() T.ShowDetails(id, nextDays) end))
+    table.insert(details.lines, 2, action("Show " .. nextDays .. "-day price history", function() T.ShowDetails(id, nextDays) end))
   end
   showWorkspace(details)
 end

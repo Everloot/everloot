@@ -972,7 +972,7 @@ shop.backButton.scripts.OnClick()
 assert(S.source == 'manual' and shop.itemBox.shown and shop.newButton.shown and shop.searchButton.shown and not shop.needButton.shown)
 """)
 
-workspace = fresh(BASE + ["modules/drops.lua", "modules/shopping.lua", "modules/auctionmarket.lua", "modules/sales_history.lua", "modules/ledger.lua"], """
+workspace = fresh(BASE + ["modules/drops.lua", "modules/shopping.lua", "modules/price_chart.lua", "modules/official_posts.lua", "modules/auctionmarket.lua", "modules/sales_history.lua", "modules/ledger.lua"], """
 UnitGUID = function(unit) if unit == 'player' then return 'Player-1-0000000A' end end
 UnitClass = function() return 'Mage', 'MAGE' end
 UnitLevel = function() return 30 end
@@ -1103,11 +1103,34 @@ T.ShowDetails(2589)
 drain(); T.Refresh()
 assert(p.detailDays == 7 and p.rows[2].action.text:find('30-day', 1, true), 'public history starts with seven days')
 p.rows[2].action.scripts.OnClick()
-local extended = 0
-for _, line in ipairs(E.AuctionMarket.Details(2589, p.detailDays).lines) do
-  if line.left and line.left:find('3 reporters', 1, true) then extended = extended + 1 end
+-- The chart row: its public points, and that the row under it starts below the chart, at every width.
+local function chartRow()
+  local found
+  for i = 1, p.used do if p.rows[i].chartModel then assert(not found, 'one chart'); found = i end end
+  return found and p.rows[found], found and p.rows[found + 1]
 end
-assert(p.detailDays == 30 and extended == 2, 'switching to 30 days includes older public points')
+local function publicPoints(row)
+  local n = 0
+  for _, s in ipairs(row.chart.slots) do if s.shown and s.public.shown then n = n + 1 end end
+  return n
+end
+local row, under = chartRow()
+assert(p.detailDays == 30 and #row.chartModel.slots == 30 and publicPoints(row) == 2, 'switching to 30 days includes older public points')
+for _, width in ipairs({ 784, 340, 784 }) do
+  p.hooked.OnSizeChanged(p, width)
+  row, under = chartRow()
+  local at = row.chart.points.TOPLEFT
+  assert(row.chart.shown and at[3] + row.chart.width <= p.results.width, 'the chart fits the column at ' .. width)
+  assert(-at[4] >= -row.note.points.TOPLEFT[4] + row.note:GetStringHeight(), 'the chart sits under its heading')
+  assert(-under.note.points.TOPLEFT[4] >= -at[4] + row.chart.height, 'the next row starts below the chart')
+end
+p.rows[2].action.scripts.OnClick()
+row = chartRow()
+assert(p.detailDays == 7 and publicPoints(row) == 1, 'back to seven days leaves no older point')
+T.ShowDetails(765)
+assert(not chartRow(), 'an item without a price in the window has no chart')
+for _, r in ipairs(p.rows) do assert(not rawget(r, 'chart') or not r.chart.shown, 'and the last item leaves no marks') end
+T.ShowDetails(2589); T.ShowDetails(2589, 30)
 
 AuctionHouseFrameDisplayMode = { Buy = 1, Auctions = 3, ItemBuy = 4, CommoditiesBuy = 5 }
 Enum = { AuctionHouseFilter = { ExactMatch = 7 } }
