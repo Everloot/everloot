@@ -77,7 +77,7 @@ async function heapReader(port) {
   await new Promise((ok, fail) => { socket.onopen = ok; socket.onerror = () => fail(new Error("no inspector")); });
   const waiting = new Map();
   let id = 0;
-  socket.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.(m.result); waiting.delete(m.id); };
+  socket.onmessage = ({ data }) => { const m = JSON.parse(data), done = waiting.get(m.id); waiting.delete(m.id); if (typeof done === "function") done(m.result); };
   const send = (method) => new Promise((ok, fail) => {
     const timer = setTimeout(() => fail(new Error(`${method} timed out`)), 20_000);
     waiting.set(++id, (result) => { clearTimeout(timer); ok(result); });
