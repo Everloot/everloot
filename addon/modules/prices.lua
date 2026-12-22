@@ -358,6 +358,12 @@ local function priceLines(realm, itemId, atMerchant)
     out[#out + 1] = { text = text, r = color[1], g = color[2], b = color[3], left = left, right = right, wrap = wrap, compact = color == WARN,
       copper = copper }
   end
+  -- One amount. Zero is "no such price" in the file and in a scan, so it is a word, never an amount of nothing.
+  local function amount(before, copper, after, color, left, none)
+    local known = type(copper) == "number" and copper > 0
+    add(before .. (known and E.Coins(copper) or none) .. after, color, left, known and coinIcons(copper) or quiet(none), nil,
+      known and copper or nil)
+  end
   local entry = communityFor(realm)
   local row = communityRow(entry, itemId)
   if row then
@@ -368,11 +374,11 @@ local function priceLines(realm, itemId, atMerchant)
     add("Everloot market " .. (row.market and E.Coins(row.market) or unrecorded) .. " · per unit · " .. house, LABEL,
       "Market value · " .. house, row.market and coinIcons(row.market) or quiet(unrecorded), nil, row.market)
     out[#out].compact = row.market ~= nil
-    add("  min " .. E.Coins(row.min), LABEL, "  Min buyout", coinIcons(row.min), nil, row.min)
+    amount("  min ", row.min, "", LABEL, "  Min buyout", "no ask")
     if row.min > 0 then
       out[#out].buyout = { label = "AH low (shared)", value = row.min, day = row.day }
     end
-    add("  historical " .. E.Coins(row.historical), LABEL, "  Historical", coinIcons(row.historical), nil, row.historical)
+    amount("  historical ", row.historical, "", LABEL, "  Historical", "unrecorded")
     add(string.format("  %s listed%s · %d %s · %s", E.ListedCount(row.quantity), thin and " (thin)" or "",
       row.reporters, row.reporters == 1 and "reporter" or "reporters", E.ShortDay(row.day) or row.day), META)
     -- Two separate facts. The item's newest public day says how old its prices are; the file's build time says
@@ -401,26 +407,26 @@ local function priceLines(realm, itemId, atMerchant)
     if item[3] == 0 then
       add(label .. ": none listed", OWN, label, quiet("none listed"))
     else
-      add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]), nil, item[4])
+      amount(label .. ": min ", item[4], " · per unit", OWN, label .. " · min buyout", "no ask")
       out[#out].compact = true
       if type(item[4]) == "number" and item[4] > 0 then
         out[#out].buyout = { label = "AH low (seen)", value = item[4], day = date("!%Y-%m-%d", item[6]),
           source = type(item[7]) == "string" and ("by " .. item[7]) or nil }
       end
-      add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5]), nil, item[5])
+      amount("  value ", item[5], "", OWN, "  Value", "unrecorded")
       add(string.format("  %s listed", E.ListedCount(item[3])), META)
     end
   elseif item then
     local scanAt = own.scanAt or own.at
     local hours = math.floor((time() - scanAt) / 3600)
     local label = own.partial and "Your partial sample" or "Your scan"
-    add(label .. ": min " .. E.Coins(item[4]) .. " · per unit", OWN, label .. " · min buyout", coinIcons(item[4]), nil, item[4])
+    amount(label .. ": min ", item[4], " · per unit", OWN, label .. " · min buyout", "no ask")
     out[#out].compact = true
     if type(item[4]) == "number" and item[4] > 0 then
       out[#out].buyout = { label = own.partial and "AH low (sample)" or "AH low (scan)", value = item[4], day = date("!%Y-%m-%d", scanAt) }
     end
     local quote = out[#out].buyout
-    if not own.partial then add("  value " .. E.Coins(item[5]), OWN, "  Value", coinIcons(item[5]), nil, item[5]) end
+    if not own.partial then amount("  value ", item[5], "", OWN, "  Value", "unrecorded") end
     -- Whose scan and which house: the name only when the scan pointer recorded it (never guessed), the house only
     -- with it, so a scan saved before names were kept reads as it always did.
     local source = ""

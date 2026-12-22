@@ -606,7 +606,8 @@ function M.DealsPage(filter, act)
   end
   local guide = string.format("%d%% or more under market value · %s or more saved after the %d%% cut · %s %s",
     math.floor(M.DEALS_UNDER * 100 + 0.5), E.Coins(M.DEALS_FLOOR), math.floor(cut * 100 + 0.5),
-    own.partial and "partial sample, not a full scan," or "your scan", date("%H:%M", own.at))
+    own.seenOnly and "your searches," or own.partial and "partial sample, not a full scan," or "your scan",
+    date("%H:%M", own.scanAt or own.at))
   local lines = {}
   if filter then
     lines[#lines + 1] = entry("All categories", function() act.category(nil) end)

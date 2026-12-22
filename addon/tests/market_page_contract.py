@@ -16,7 +16,8 @@ function Frame.HasFocus(self) return rawget(self, 'focus') == true end
 function Frame.SetHeight(self, h) self.height = h end
 function Frame.IsVisible(self) return self.shown == true end
 """
-EXTRA = ("modules/shopping.lua", "modules/sellcheck.lua", "modules/auctionmarket.lua", "modules/auctiontab.lua")
+EXTRA = ("modules/shopping.lua", "modules/sellcheck.lua", "modules/auctionmarket.lua", "modules/auction_seen.lua",
+         "modules/auctiontab.lua")
 VIEW = "modules/view_market.lua"
 if VIEW not in window_world.AFTER:
     window_world.AFTER.insert(window_world.AFTER.index("modules/view_gold.lua") + 1, VIEW)
@@ -68,6 +69,10 @@ end
 """ % NOW
 
 HELPERS = """
+-- One item searched since the scan, as auction_seen.lua keeps it: { id, auctions, quantity, min, value, seenAt }.
+function seen(id, at)
+  EverlootDB.seenAuctions = { Forever = { Alliance = { [id] = { id, 2, 9, 5000, 5000, at } } } }
+end
 E, P = Everloot, Everloot.MarketPage
 EverlootDB.records = EverlootDB.records or {}
 EverlootDB.records.auction_snapshot = EverlootDB.records.auction_snapshot or {}
@@ -81,6 +86,7 @@ function page()
   for i = 1, pane.used do
     for key, part in pairs(pane.rows[i]) do
       if type(part) == 'table' and rawget(part, 'text') and rawget(part, 'shown') then out[#out + 1] = tostring(part.text) end
+      if key == 'action' and part.shown and part.detail and part.detail.shown then out[#out + 1] = tostring(part.detail.text) end
     end
   end
   out[#out + 1] = P.footer.text or ''
@@ -337,6 +343,42 @@ lua = world(FILES + "EverlootPricesDB.realms['forever|alliance'].sum = 1")
 lua.execute("""
 SlashCmdList.EVERLOOT('market'); drain(); tick()
 expect('The price file failed its check'); refuse('Test Arrow')
+""")
+
+# A search after the scan never moves the scan's own time, and is named with its own; Deals reads the same way.
+lua = world(FILES + SCANS)
+lua.execute("""
+seen(3001, now - 60)
+SlashCmdList.EVERLOOT('market'); drain(); tick()
+expect('your scan, Oct 20 11:00 UTC · latest search Oct 20 11:59 UTC'); refuse('your scan, Oct 20 11:59')
+P.buttons.deals.scripts.OnClick()
+expect('your scan ' .. date('%H:%M', now - 3600)); refuse('your scan ' .. date('%H:%M', now - 60))
+""")
+# The scan's age is judged by the scan, the search's by the search.
+lua = world("""
+prices('forever|alliance', { '3001,10000,9000,10000,50,2026-10-20,3' }, '2026-10-20T11:00:00Z')
+snapshot('a1', 'Alliance', now - 5 * 86400, { { 3001, 2, 5, 5000, 5000 } })
+""")
+lua.execute("""
+seen(3001, now - 60)
+SlashCmdList.EVERLOOT('market'); drain(); tick()
+expect('your scan, Oct 15 12:00 UTC (old) · latest search Oct 20 11:59 UTC'); refuse('11:59 UTC (old)')
+""")
+
+# Zero in the file or in a scan means no such price: the table and the item page both say so, from the same rows.
+lua = world("""
+prices('forever|alliance', { '3001,10000,0,0,50,2026-10-20,3' }, '2026-10-20T11:00:00Z')
+snapshot('a1', 'Alliance', now - 3600, { { 3001, 2, 5, 0, 0 } })
+""")
+lua.execute("""
+SlashCmdList.EVERLOOT('market'); drain(); tick()
+expect('Test Arrow'); expect('No ask'); noZero()
+press('Test Arrow')
+assert(P.view == 'item')
+expect('Min buyout'); expect('no ask'); expect('Historical'); expect('unrecorded'); noZero()
+for _, line in ipairs((Everloot.PriceLines('Forever', 3001))) do
+  assert(not line.text:find('[^s] 0c') and line.copper ~= 0 and not (line.buyout and line.buyout.value == 0), line.text)
+end
 """)
 
 # Old data is marked by the two-day rule, and a partial scan says so.

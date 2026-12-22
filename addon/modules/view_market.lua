@@ -48,9 +48,15 @@ local function entry(label, callback, detail)
 end
 
 -- "Dec 20 14:05", marked "(old)" by the same two-day rule as the prices.
+local function when(at)
+  local day = date("!%Y-%m-%d", at)
+  return (E.ShortDay(day) or day) .. " " .. date("!%H:%M", at) .. " UTC" .. (E.StaleDay(day) and " (old)" or "")
+end
+
+-- The scan's own time. A search since then moves `at`, never `scanAt`, and is named with its own time.
 local function scanTime(own)
-  local day = date("!%Y-%m-%d", own.at)
-  return (E.ShortDay(day) or day) .. " " .. date("!%H:%M", own.at) .. " UTC" .. (E.StaleDay(day) and " (old)" or "")
+  local at = own.scanAt or own.at
+  return when(at) .. (own.at > at and " · latest search " .. when(own.at) or "")
 end
 
 -- What this page can show now: the realm and house its prices are for, the price file's state and your scan.
@@ -69,7 +75,7 @@ local function stamp(now)
   local file, scan = now.file or {}, now.scan or {}
   return table.concat({ tostring(now.realm), tostring(now.house), tostring(E.auctionHouseOpen == true),
     tostring(E.auctionHouseKind), tostring(canBuy()),
-    tostring(dealsOn()), tostring(file.status), tostring(file.asOf), tostring(scan.at), tostring(scan.house), tostring(scan.partial) }, "|")
+    tostring(dealsOn()), tostring(file.status), tostring(file.asOf), tostring(scan.scanAt), tostring(scan.at), tostring(scan.house), tostring(scan.partial) }, "|")
 end
 
 local function headline(now)
