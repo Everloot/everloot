@@ -188,13 +188,15 @@ local function watchScan(key)
   local kept = type(saved) == "table" and saved[key]
   if type(kept) ~= "table" or type(kept.at) ~= "number" or type(kept.matches) ~= "table" then return nil end
   local age = time() - kept.at
-  if age < 0 or age > S.WATCH_AGE then return nil end
+  if not (age >= 0 and age <= S.WATCH_AGE) then return nil end
   return kept
 end
 
+-- A kept price is whole copper above zero. Anything else is a damaged file and reads as no price.
 local function watchPrice(kept, itemId)
   local match = kept.matches[itemId]
-  return type(match) == "table" and type(match.price) == "number" and match.price or nil
+  local price = type(match) == "table" and match.price
+  if type(price) == "number" and price > 0 and price % 1 == 0 then return price end
 end
 
 -- One entry per item whose kept price meets at least one list's max, in list order, with every list that has a max.

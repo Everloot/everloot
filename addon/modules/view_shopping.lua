@@ -28,7 +28,11 @@ local function listText(list)
   return shown(list.name) .. ": max " .. E.Coins(list.max) .. (list.met and "" or " (not met)")
 end
 
+-- The row under the pointer, while its details are ours to redraw.
+local hovered
+
 local function details(row)
+  hovered = row
   local alert = row.alert
   if not alert or type(GameTooltip) ~= "table" then return end
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
@@ -40,7 +44,17 @@ local function details(row)
   GameTooltip:Show()
 end
 
-local function hide() if type(GameTooltip) == "table" then GameTooltip:Hide() end end
+local function hide(row)
+  if hovered == row then hovered = nil end
+  if type(GameTooltip) == "table" and GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+end
+
+-- The open details follow their row: redrawn with what it shows now, closed when it shows nothing. A tooltip that
+-- something else has taken since is left alone.
+local function follow()
+  if not hovered or type(GameTooltip) ~= "table" or not GameTooltip:IsOwned(hovered) then return end
+  if hovered.alert then details(hovered) else GameTooltip:Hide() end
+end
 
 local function empty(house)
   if not E.Shopping.AlertsOn() then return "Shopping alerts are off. Turn them on in Settings, Shopping alerts." end
@@ -65,7 +79,7 @@ local function refresh(frame)
   v.note:SetText("What your own scan saw. A listing may be gone by now. Each alert goes away an hour after its scan.")
   for i, row in ipairs(v.rows) do
     local alert = alerts[(v.page - 1) * PAGE + i]
-    row.alert = alert
+    row.alert = alert or false
     if alert then
       local lists = {}
       for _, list in ipairs(alert.lists) do lists[#lists + 1] = listText(list) end
@@ -83,6 +97,7 @@ local function refresh(frame)
   end
   v.pageText:SetText(pages > 1 and ("Page " .. v.page .. " of " .. pages) or "")
   if pages > 1 then v.prev:Show(); v.next:Show() else v.prev:Hide(); v.next:Hide() end
+  follow()
 end
 
 local function build(frame, parent)

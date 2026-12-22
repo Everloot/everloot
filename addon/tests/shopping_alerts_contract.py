@@ -39,6 +39,18 @@ function listOf(name, items)
   for _, it in ipairs(items) do assert(S.Set(it[1], 1, it[2], it[3])) end
 end
 function open() assert(U.Open('shopping'), U.failed); return U.frame.shopping end
+-- The game's shared tooltip: one owner, and a new owner starts it empty. Hiding keeps the owner here, the harder case.
+function tooltip()
+  local tip = { lines = {} }
+  function tip.SetOwner(self, owner) self.owner, self.lines, self.open = owner, {}, false end
+  function tip.IsOwned(self, owner) return self.owner == owner end
+  function tip.AddLine(self, line) self.lines[#self.lines + 1] = line end
+  function tip.Show(self) self.open = true end
+  function tip.Hide(self) self.lines, self.open = {}, false end
+  GameTooltip = tip
+end
+function text() return GameTooltip.open and table.concat(GameTooltip.lines, '\\n') or nil end
+function redraw() U.Views.shopping.refresh(U.frame) end
 function visible(v)
   local out = {}
   for _, row in ipairs(v.rows) do if row.shown ~= false and row.alert then out[#out + 1] = row end end
@@ -247,12 +259,68 @@ U.Views.shopping.refresh(U.frame)
 assert(#visible(v) == 6 and v.pageText.text == 'Page 1 of 2' and v.next.shown ~= false)
 v.next.scripts.OnClick(v.next); v.next.scripts.OnClick(v.next)
 assert(#visible(v) == 2 and v.pageText.text == 'Page 2 of 2', 'no page past the last')
-local tip = {}
-GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end, AddLine = function(_, t) tip[#tip + 1] = t end }
+tooltip()
 v.rows[1].scripts.OnEnter(v.rows[1])
-tip = table.concat(tip, '\\n')
+local tip = text()
 assert(tip:find('A: max 10c', 1, true) and tip:find('Alliance auction house', 1, true) and tip:find('may be gone', 1, true), tip)
 """)
+
+# The open details follow the row under the pointer, and never touch a tooltip something else has taken.
+lua = world()
+lua.execute("""
+listOf('A', { { 101, 500, 'Silverleaf' } })
+listOf('B', { { 101, 450, 'Silverleaf' }, { 102, 500, 'Peacebloom' } })
+scan({ [101] = { { 1, 1, 400 } }, [102] = { { 1, 1, 300 } } })
+local v = open()
+tooltip()
+redraw()
+assert(text() == nil, 'nothing opens by itself')
+local row = v.rows[1]
+row.scripts.OnEnter(row)
+assert(text():find('A: max', 1, true) and text():find('B: max', 1, true), text())
+local db = S.DB().lists
+local a, b = db[1], db[2]
+table.remove(db, 1); redraw()
+assert(not text():find('A: max', 1, true) and text():find('B: max', 1, true), 'a removed list leaves the details: ' .. text())
+local _, times = text():gsub('B: max', '')
+assert(times == 1, 'redrawn, not added to')
+table.remove(b.items, 1); redraw()
+assert(text():find('Peacebloom', 1, true) and not text():find('Silverleaf', 1, true), 'the row now shows another item')
+-- Something else takes the tooltip while the pointer is still on the row.
+local other = {}
+GameTooltip:SetOwner(other); GameTooltip:AddLine('not ours'); GameTooltip:Show()
+redraw()
+assert(text() == 'not ours')
+row.scripts.OnLeave(row)
+assert(text() == 'not ours', 'leaving the row closes only our own')
+row.scripts.OnEnter(row)
+clock = clock + S.WATCH_AGE + 1; redraw()
+assert(#visible(v) == 0 and text() == nil, 'an expired alert closes its details')
+row.scripts.OnLeave(row)
+scan({ [102] = { { 1, 1, 300 } } }); redraw()
+assert(text() == nil, 'left rows do not open again')
+row.scripts.OnEnter(row); assert(text())
+row.scripts.OnLeave(row); assert(text() == nil)
+""")
+
+# A damaged saved price is no price: not on the page, not on the Sniper line, not in chat.
+for bad in ("-1", "0", "1.5", "1/0", "-1/0", "0/0", "'400'", "true", "{}", "nil"):
+    lua = world("""{ shopping = { active = 1, lists = { { name = 'A', items = { { itemId = 101, want = 1, max = 500, name = 'Silverleaf' },
+      { itemId = 102, want = 1, max = 500, name = 'Peacebloom' } } } } },
+      shoppingWatches = { ['Forever|Alliance'] = { at = 1793620000, matches = { [101] = { price = %s }, [102] = { price = 400 } } } } }""" % bad)
+    lua.execute("""
+local rows = S.Alerts()
+assert(#rows == 1 and rows[1].itemId == 102, 'page')
+local items = S.DB().lists[1].items
+assert(S.ScanAlert(items[1]) == nil, 'sniper')
+assert(S.ScanAlert(items[2]).price == 400)
+S.AnnounceAlerts('Forever', 'Alliance')
+local n, line = lines()
+assert(n == 1 and line:find('saw 1 shopping target ', 1, true), line)
+""")
+lua = world("""{ shopping = { active = 1, lists = { { name = 'A', items = { { itemId = 101, want = 1, max = 500 } } } } },
+  shoppingWatches = { ['Forever|Alliance'] = { at = 0/0, matches = { [101] = { price = 400 } } } } }""")
+lua.execute("assert(#S.Alerts() == 0 and S.ScanAlert(S.DB().lists[1].items[1]) == nil, 'a scan time that is no time')")
 
 # A saved file from the present version: its matches carry the cap they met and still read; damaged ones are ignored.
 lua = world("""{ shopping = { active = 1, lists = { { name = 'A', items = { { itemId = 101, want = 1, max = 500, name = 'Silverleaf' },
