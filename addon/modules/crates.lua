@@ -33,24 +33,26 @@ local function value(index, fn, ...)
   return got[index + 1]
 end
 
--- Each missing text or item is asked for once, so an answer that brings nothing cannot start a loop of requests.
+-- Each missing text or item is asked for once, so an answer that brings nothing cannot start a loop of requests. A request
+-- that could not be made has failed: no answer to it will come.
 local asked, answers = {}, {}
 local function ask(fn, kind, id)
-  if asked[kind .. id] then return end
-  asked[kind .. id] = true
-  read(fn, id)
+  local key = kind .. id
+  if asked[key] then return end
+  asked[key] = true
+  if not pcall(fn, id) then answers[key] = "failed" end
 end
 
 --- Lets the next read ask the client again for what is still missing.
 function K.Retry() asked, answers = {}, {} end
 
 --- The client's answer to a load, kind "item" or "spell": kept when it was asked for here, so what is still missing after
---- it is "failed" or "empty" and no longer "loading". True when it failed.
+--- it is "failed" or "empty" and no longer "loading". An event that does not say whether a load worked changes nothing
+--- here. True when it failed.
 function K.Loaded(kind, id, loaded)
-  if not whole(id) then return false end
-  local key = kind .. id
-  answers[key] = asked[key] and (loaded == false and "failed" or loaded == true and "empty") or nil
-  return answers[key] == "failed"
+  if type(loaded) ~= "boolean" or not whole(id) or not asked[kind .. id] then return false end
+  answers[kind .. id] = loaded and "empty" or "failed"
+  return not loaded
 end
 
 local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
@@ -185,8 +187,8 @@ local function cost(view, id)
 end
 
 -- The crate's own text, or nil and its state: "loading" while the client has not sent it, "failed" when the client could
--- not load it or gave something that cannot be read, "empty" when it loaded and there is no text, "none" when the item has
--- no spell.
+-- not load it or gave something that cannot be read, "empty" when the load worked and there is still no text, "none" when
+-- the item has no spell.
 local function crateText(id)
   local item, spell = type(C_Item) == "table" and C_Item or {}, type(C_Spell) == "table" and C_Spell or {}
   if type(item.GetItemSpell) ~= "function" or type(spell.GetSpellDescription) ~= "function" then return nil, "missing" end
@@ -195,7 +197,7 @@ local function crateText(id)
   if not whole(spellId) then
     if read(item.IsItemDataCachedByID, id) == true then return nil, "none" end
     ask(item.RequestLoadItemDataByID, "item", id)
-    return nil, answers["item" .. id] == "failed" and "failed" or "loading"
+    return nil, answers["item" .. id] or "loading"
   end
   local text
   text, unreadable = value(1, spell.GetSpellDescription, spellId)
@@ -229,7 +231,7 @@ local function mark(crate)
 end
 
 --- The crates in the bags, by name: { crates, house, pending, unnamed, open, waiting }, where pending says that an item is
---- still loading, unnamed that one could not be loaded, and open that an item or text the client sends later could change
+--- still loading, unnamed that one has no name after its load, and open that an item or text the client sends later could change
 --- the answer; or nil and the reason. Each crate has id, name, held, state ("list", "loading", "failed", "empty", "none"
 --- or "missing"), unread, checking, notes and bundles; each bundle has text and, once read, count,
 --- name, id, have, missing, unit, label, full (all of it), finish (what is missing) and why a price is blank.
@@ -246,8 +248,8 @@ function K.Read()
     local name = view.names:Name(id)
     if not name then
       out.open = true
-      if answers["item" .. id] == "failed" then out.unnamed = true else out.pending = true end
       ask(type(C_Item) == "table" and C_Item.RequestLoadItemDataByID, "item", id)
+      if answers["item" .. id] then out.unnamed = true else out.pending = true end
     elseif name:find(CRATE) then
       local crate = { id = id, name = name, held = copies, bundles = {}, notes = {} }
       out.crates[#out.crates + 1] = crate

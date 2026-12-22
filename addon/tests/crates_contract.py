@@ -276,13 +276,24 @@ eq(K.Loaded('spell', 1000, false), false, 'not asked for'); eq(first().state, 'l
 eq(K.Loaded('spell', nil, false), false); eq(K.Loaded('spell', 7, false), false); eq(first().state, 'loading')
 eq(K.Loaded('spell', 1000, false), true); out = K.Read(); eq(out.crates[1].state, 'failed'); eq(out.open, true)
 eq(K.Loaded('spell', 1000, true), false); out = K.Read(); eq(out.crates[1].state, 'empty'); eq(out.open, true)
-eq(K.Loaded('spell', 1000), false); eq(first().state, 'loading')
-K.Loaded('spell', 1000, false); K.Retry(); eq(first().state, 'loading')
+eq(K.Loaded('spell', 1000), false); eq(first().state, 'empty', 'a text event does not say how the load went')
+K.Loaded('spell', 1000, false); eq(K.Loaded('spell', 1000), false); eq(first().state, 'failed'); K.Retry(); eq(first().state, 'loading')
 spells[100], cached[100] = nil, nil; eq(first().state, 'loading'); eq(K.Loaded('item', 100, false), true); eq(first().state, 'failed')
-K.Loaded('item', 100, true); eq(first().state, 'loading')
+eq(K.Loaded('item', 100, true), false); out = K.Read(); eq(out.crates[1].state, 'empty', 'loaded, and still no text'); eq(out.open, true)
+-- A request that could not be made is not waited for. Refresh tries it again.
+local loadItem, loadSpell = C_Item.RequestLoadItemDataByID, C_Spell.RequestLoadSpellData
+for _, broken in ipairs({ function() error('no') end, false }) do
+  C_Item.RequestLoadItemDataByID, C_Spell.RequestLoadSpellData = broken, broken
+  K.Retry(); out = K.Read(); eq(out.crates[1].state, 'failed'); eq(out.open, true)
+  bags[2] = { 77, 1 }; out = K.Read(); eq(out.pending, nil); eq(out.unnamed, true); bags[2] = nil
+  spells[100] = 1000; eq(first().state, 'failed'); spells[100] = nil
+end
+C_Item.RequestLoadItemDataByID, C_Spell.RequestLoadSpellData = loadItem, loadSpell
+eq(first().state, 'failed'); K.Retry(); eq(first().state, 'loading')
 C_Item.GetItemSpell = nil; eq(first().state, 'missing')
 bags[2] = { 77, 1 }; out = K.Read(); eq(out.pending, true); eq(#out.crates, 1); eq(asked[#asked], 'item 77'); eq(out.unnamed, nil)
 K.Loaded('item', 77, false); out = K.Read(); eq(out.pending, nil); eq(out.unnamed, true); eq(out.open, true)
+K.Retry(); eq(K.Read().pending, true); K.Loaded('item', 77, true); out = K.Read(); eq(out.pending, nil, 'loaded without a name'); eq(out.unnamed, true)
 locale = 'deDE'; local none, why = K.Read(); eq(none, nil); assert(why:find('English client only'))
 locale = 'enGB'; assert(K.Read())
 locale = nil; eq((K.Read()), nil)
@@ -357,6 +368,9 @@ f.scripts.OnEvent(f, 'SPELL_DATA_LOAD_RESULT', 9, false); f.scripts.OnUpdate(f, 
 f.scripts.OnEvent(f, 'SPELL_DATA_LOAD_RESULT', 1000, false); f.scripts.OnUpdate(f, .3); eq(reads, 1); assert(f.head.text:find('could not load this crate', 1, true), f.head.text)
 eq(#asked, 1, 'not asked again by itself'); f.refresh.scripts.OnClick(); eq(#asked, 2); assert(f.head.text:find('Loading', 1, true))
 f.scripts.OnEvent(f, 'SPELL_DATA_LOAD_RESULT', 1000, true); f.scripts.OnUpdate(f, .3); assert(f.head.text:find('no text for this crate right now', 1, true))
+f.scripts.OnEvent(f, 'SPELL_TEXT_UPDATE', 1000); f.scripts.OnUpdate(f, .3); assert(f.head.text:find('no text for this crate right now', 1, true), 'a text event without a text')
+local loadSpell = C_Spell.RequestLoadSpellData; C_Spell.RequestLoadSpellData = function() error('no') end
+f.refresh.scripts.OnClick(); assert(f.head.text:find('could not load this crate', 1, true), 'no request was made'); C_Spell.RequestLoadSpellData = loadSpell
 texts[1000] = HEAD .. '- 20 Test Root|r'; f.scripts.OnEvent(f, 'SPELL_TEXT_UPDATE', 1000); f.scripts.OnUpdate(f, .3)
 eq(f.rows[1].name.text, '20 Test Root  (cheapest)')
 -- A failed read of a loaded item, then the text.
