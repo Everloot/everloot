@@ -74,8 +74,8 @@ local function evict(items)
 end
 
 --- The listings of one complete search result, { {unit, count}, ... }, or nil when the result is not complete, not
---- readable or not the item asked for. Rows this account or character sells are left out; a row the client will not
---- say that about is left out too.
+--- readable or not the item asked for. Rows this account or character sells are left out. A row the client will not say
+--- that about makes the whole result unreadable: leaving it out could turn a full result into "none listed".
 local function listings(commodity, id, key)
   local full, size, result, searchKey
   if commodity then
@@ -106,12 +106,13 @@ local function listings(commodity, id, key)
       if variant(row.itemKey) ~= identity or not auctionId or auctionId == 0 or seen[auctionId] then return nil end
       seen[auctionId] = true
     end
+    local owned, owner = readable(row.containsAccountItem), readable(row.containsOwnerItem)
+    if type(owned) ~= "boolean" or type(owner) ~= "boolean" then return nil end
     local quantity = number(row.quantity)
     local price = number(commodity and row.unitPrice or row.buyoutAmount)
     if quantity and quantity >= 1 and quantity == math.floor(quantity) and price and price > 0 then
       local unit = math.floor(commodity and price or price / quantity)
-      local owned, owner = readable(row.containsAccountItem), readable(row.containsOwnerItem)
-      if unit >= 1 and owned == false and owner == false then rows[#rows + 1] = { unit, quantity } end
+      if unit >= 1 and not owned and not owner then rows[#rows + 1] = { unit, quantity } end
     end
   end
   return rows

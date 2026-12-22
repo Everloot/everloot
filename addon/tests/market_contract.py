@@ -1083,6 +1083,23 @@ GetRealmName = function() return 'Old Realm' end
 assert(tooltipFor(2589):find('house not recorded', 1, true), 'and says its house was not recorded')
 GetRealmName = function() return realm end
 -- A realm whose latest scan read another house gives nothing for this one.
+local hordeScan, allianceScan = EverlootDB.houseScans[realm].Horde, EverlootDB.lastScans[realm]
+-- A scan whose auctioneer could not be read recorded no house (#1980): it answers only when it is the newer one.
+table.insert(EverlootDB.records.auction_snapshot, { realm = realm, scanId = 'no-house', items = { { 2589, 1, 10, 555, 555 } } })
+EverlootDB.lastScans[realm] = { scanId = 'no-house', at = hordeScan.at + 1 }
+local newest = Everloot:OwnScan(realm, 'Horde')
+assert(newest.items[2589][4] == 555 and newest.house == nil, 'a newer scan with no house wins over the older Horde scan')
+assert(Everloot:OwnScan(realm, 'Alliance').items[2589][4] == 120, 'the newer Alliance scan wins over the scan with no house')
+assert(Everloot:OwnScan(realm, 'Neutral').items[2589][4] == 555, 'a house with no scan still reads the scan with no house')
+EverlootDB.lastScans[realm] = { scanId = 'no-house', at = hordeScan.at - 1 }
+Everloot.ownScanCache = nil
+assert(Everloot:OwnScan(realm, 'Horde').items[2589][4] == 900, 'an older scan with no house does not replace the Horde scan')
+EverlootDB.lastScans[realm] = { scanId = 'gone', at = now + 1 }
+assert(Everloot:OwnScan(realm, 'Horde').items[2589][4] == 900, 'a newer pointer whose rows are gone hides nothing')
+table.remove(EverlootDB.records.auction_snapshot)
+EverlootDB.lastScans[realm] = allianceScan
+Everloot.ownScanCache = nil
+assert(allianceScan.at > hordeScan.at and Everloot:OwnScan(realm, 'Horde').items[2589][4] == 900, 'a newer Alliance scan leaves the Horde scan answering')
 EverlootDB.houseScans[realm].Horde = nil
 assert(Everloot:OwnScan(realm) == nil, 'the Alliance scan never stands in for the Horde house')
 UnitExists = nil

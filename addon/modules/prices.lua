@@ -19,11 +19,23 @@ function E:MarketHouse()
   return nil
 end
 
+-- Whether the rows of a scan are still kept and none of them names a house.
+local function houseless(scanId)
+  local found = false
+  for _, row in ipairs(EverlootDB.records.auction_snapshot or {}) do
+    if row.scanId == scanId then
+      if row.house then return false end
+      found = true
+    end
+  end
+  return found
+end
+
 --- The player's latest full scan of one auction house on this realm (`house` defaults to E:MarketHouse()):
 --- { at, house, items = { [itemId] = {id, auctions, quantity, min, value} } }. Scans are indexed by realm and house
 --- (EverlootDB.houseScans). A scan stored before that, or one whose auctioneer could not be read, is found through
---- the realm's latest scan only when it is this house's or recorded no house; `house` is then nil, so the tooltip says
---- the house was not recorded. Another house's scan is never returned.
+--- the realm's latest scan: it answers when this house has no scan of its own, or when it is newer and recorded no
+--- house. `house` is then nil, so the tooltip says the house was not recorded. Another house's scan is never returned.
 local function ownScanBase(realm, house, forDisplay)
   local localScan = E.LocalAuctionScan and E:LocalAuctionScan(house, forDisplay)
   if localScan and realm and (E.LiveRealm() or realm ~= E.CurrentRealm()) then localScan = nil end
@@ -36,7 +48,9 @@ local function ownScanBase(realm, house, forDisplay)
   end
   if not realm then return localScan end
   local byHouse = EverlootDB.houseScans and EverlootDB.houseScans[realm]
-  local last = (house and byHouse and byHouse[house]) or (EverlootDB.lastScans and EverlootDB.lastScans[realm])
+  local latest = EverlootDB.lastScans and EverlootDB.lastScans[realm]
+  local last = house and byHouse and byHouse[house] or latest
+  if latest and latest.at > last.at and houseless(latest.scanId) then last = latest end
   if not last or (localScan and localScan.at > last.at) then return localScan end
   local cached = E.ownScanCache
   if not (cached and cached.scanId == last.scanId) then
