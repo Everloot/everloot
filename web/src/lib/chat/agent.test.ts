@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { formatAnswerSources, type AnswerSources, type Evidence } from "@kb/answer-sources";
 import { MY_BUILDS_LINE, MY_BUILDS_REFUSAL } from "../saved-builds";
 import {
   ACCOUNT_TOOL, answer, answerFree, answerOrigin, evidenceLines, callTool, CHAT_TOOLS, FREE_BUDGET, FREE_FALLBACK, FREE_PROVIDER, FREE_TOOLS, loadTools, marketReply, MODEL_STOPPED, NO_RECORDED_ANSWER, NO_SOURCED_ANSWER, pagesIn, readOpenAiStream, searchOnly, signedIn,
@@ -472,6 +473,132 @@ test("a current-level question with earlier turns keeps the conversational model
   expect(send).toHaveBeenCalledOnce();
   expect(reply.model).not.toBeNull();
   expect(reply.text).toBe("The current level is unrecorded.");
+});
+
+describe.each(["free", "anthropic"] as const)("contextual level evidence (%s)", (provider) => {
+  const archive: Evidence = {
+    kind: "lore", claim: "Synthetic Tallowfang was a level 28 creature.",
+    source: { title: "Synthetic Tallowfang", url: "https://warcraft.wiki.gg/wiki/Synthetic_Tallowfang" },
+    licence: "CC-BY-SA-4.0", asOf: "2023-11-13", url: "https://everloot.app/lore/synthetic-tallowfang",
+  };
+  const files: Evidence = {
+    kind: "files", claim: "Synthetic Tallowfang: level 11.",
+    source: { title: "Game files", url: "https://everloot.app/database/download" },
+    licence: "game files, build 12345", asOf: null,
+  };
+  const english = { typed: "What level is it now?", lookup: "What level is Synthetic Tallowfang now?",
+    first: "Tell me about Synthetic Tallowfang.", earlierReply: "The archive has an entry for Synthetic Tallowfang.",
+    forced: "Synthetic Tallowfang is currently level 28.",
+    notice: NO_RECORDED_ANSWER, label: "Warcraft Wiki 2023, may differ in WoW: Forever" };
+  const spanish = { typed: "¿De qué nivel es ahora?", lookup: "¿De qué nivel es Synthetic Tallowfang?",
+    first: "Háblame de Synthetic Tallowfang.", earlierReply: "El archivo contiene una entrada sobre Synthetic Tallowfang.",
+    forced: "Synthetic Tallowfang es de nivel 28 actualmente.",
+    notice: "Los datos de Everloot aún no registran una respuesta a esa pregunta. Páginas relacionadas:",
+    label: "Warcraft Wiki 2023, puede diferir de WoW: Forever" };
+
+  function toolReply(evidence: Evidence[], missing?: "level" | "location", someWords?: true) {
+    const guidance = missing === "level" ? "quest levels come from quest_page; zone records come from get_entity"
+      : "discover the record with search_knowledge and read it with get_entity";
+    const answer: AnswerSources = { evidence, furtherReading: [], dataAsOf: null, someWords, ...(missing ? { unavailable: {
+      predicate: missing, message: `answer_sources has no permitted evidence for the requested ${missing}; ${guidance}. Subject matches are context only.`,
+    } } : {}) };
+    return Response.json({ answer, text: formatAnswerSources(answer, false) });
+  }
+
+  async function followUp(turn: typeof english, {
+    initialGap = "level" as "level" | "location", checked = toolReply([archive], "level"), clarify = false,
+  } = {}) {
+    const site = vi.fn<typeof fetch>().mockResolvedValueOnce(toolReply([], initialGap)).mockResolvedValueOnce(checked);
+    const send = vi.fn<typeof fetch>();
+    const input = JSON.stringify({ question: turn.lookup });
+    if (!clarify) send.mockResolvedValueOnce(provider === "free"
+      ? sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", type: "function",
+        function: { name: "answer_sources", arguments: input } }] }, finish_reason: "tool_calls" }] }])
+      : sse([
+        { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "c1", name: "answer_sources" } },
+        { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: input } },
+        { type: "message_delta", delta: { stop_reason: "tool_use" } },
+      ], true));
+    send.mockResolvedValueOnce(provider === "free"
+      ? sse([{ choices: [{ delta: { content: turn.forced }, finish_reason: "stop" }] }])
+      : sse([
+        { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+        { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: turn.forced } },
+        { type: "message_delta", delta: { stop_reason: "end_turn" } },
+      ], true));
+    const history = clarify ? [] : [{ role: "user" as const, text: turn.first }, { role: "assistant" as const, text: turn.earlierReply }];
+    const onProgress = vi.fn();
+    const options = { question: turn.typed, history, tools: [EVIDENCE_TOOL], site, send, onProgress };
+    const reply = provider === "free" ? await answerFree(options, turn.typed)
+      : await answer({ ...options, provider: chatProvider("anthropic")!, model: "synthetic", key: "", evidenceQuestion: turn.typed });
+    const firstQuery = new URL(String(site.mock.calls[0]?.[0]), "https://everloot.app");
+    expect(firstQuery.pathname).toBe("/api/tools/answer_sources");
+    expect([...firstQuery.searchParams]).toEqual([["question", turn.typed], ["limit", "3"]]);
+    expect(site).toHaveBeenCalledTimes(clarify ? 1 : 2);
+    if (!clarify) {
+      const secondQuery = new URL(String(site.mock.calls[1]?.[0]), "https://everloot.app");
+      expect(secondQuery.pathname).toBe("/api/tools/answer_sources");
+      expect([...secondQuery.searchParams]).toEqual([["question", turn.lookup]]);
+    }
+    return { reply, send, streamedText: onProgress.mock.calls.map(([progress]) => progress.text).join("\n") };
+  }
+
+  test.each([english, spanish, { ...spanish, lookup: english.lookup }])
+  ("answers $typed from the dated evidence after looking up $lookup", async (turn) => {
+    const { reply, send, streamedText } = await followUp(turn);
+    expect.soft(streamedText).not.toContain(turn.forced);
+    expect.soft(reply.text).not.toContain(turn.forced);
+    expect.soft(reply.text.split("\n")[0]).toBe(turn.notice);
+    expect.soft(reply.text.split("\n").filter((line) => line.includes("28"))).toEqual([`- **${turn.label}:** ${archive.claim}`]);
+    expect.soft(reply).toMatchObject({ model: null, sources: [expect.stringContaining(archive.source.url)], pages: [archive.url] });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  test("answers normally when the resolving lookup provides a current level", async () => {
+    const forced = "Game files, unconfirmed (build 12345): Synthetic Tallowfang is level 11. The 2023 Warcraft Wiki lists level 28 as historical context.";
+    const { reply, send } = await followUp({ ...english, forced }, { checked: toolReply([files, archive]) });
+    expect(reply.text).toBe(forced);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    { typed: "What level was it in the 2023 Warcraft Wiki?", forced: "The 2023 Warcraft Wiki lists Synthetic Tallowfang at level 28.", initialGap: "level" as const },
+    { typed: "Where can I find it now?", forced: "Everloot has no recorded location for Synthetic Tallowfang.", initialGap: "location" as const },
+  ])("keeps the model answer to $typed after an incidental present-level lookup", async ({ typed, forced, initialGap }) => {
+    const { reply, send } = await followUp({ ...english, typed, forced }, { initialGap });
+    expect(reply.text).toBe(forced);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test("asks for the subject when there is no earlier turn", async () => {
+    const forced = "Which creature do you mean?";
+    const { reply, send } = await followUp({ ...english, forced }, { clarify: true });
+    expect(reply.text).toBe(forced);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  test("keeps the model answer when the resolving lookup finds no archive evidence", async () => {
+    const forced = "Everloot has no recorded level for Synthetic Tallowfang.";
+    const { reply, send } = await followUp({ ...english, forced }, { checked: toolReply([], "level") });
+    expect(reply.text).toBe(forced);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test("keeps the model path when the lookup subject was absent from earlier user turns", async () => {
+    const first = "Tell me about Synthetic Reed Keeper.";
+    const forced = "Which creature did you mean?";
+    const { reply, send } = await followUp({ ...english, first, forced });
+    expect(reply.text).toBe(forced);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test("puts the missing level notice before a partial-match warning from the resolving lookup", async () => {
+    const { reply, send } = await followUp(english, { checked: toolReply([archive], "level", true) });
+    expect(reply.text.split("\n")[0]).toBe(NO_RECORDED_ANSWER);
+    expect(reply.text).toContain("No page has every word");
+    expect(reply.text).toContain(`**${english.label}:** ${archive.claim}`);
+    expect(send).toHaveBeenCalledOnce();
+  });
 });
 
 test.each([
