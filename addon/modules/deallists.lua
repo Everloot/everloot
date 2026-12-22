@@ -16,6 +16,7 @@ local IDLE = 3            -- seconds without the page asking before the work pau
 local KINDS = { disenchant = "Disenchant", vendor = "Vendor" }
 
 local job
+local round = 0           -- counts the rebuilds after a price went out of date, so the page is told
 
 local function whole(n) return type(n) == "number" and n >= 0 and n == math.floor(n) and n <= 9007199254740991 end
 
@@ -55,7 +56,13 @@ local function bandValue(j, band)
     known.count = math.min(known.count or row.n, row.n)
     -- D.Price answers from the player's own scan first and judges only its age, so its size is checked here.
     local own = scan and scan.house == j.house and scan.items[row.id]
-    if own and whole(own[5]) and not (whole(own[3]) and own[3] > E.THIN_UNITS) then known.reason = "price" end
+    if own and whole(own[5]) then
+      if not (whole(own[3]) and own[3] > E.THIN_UNITS) then known.reason = "price" end
+      -- When D.Price stops calling this price current. A price-file one ends with the UTC day, which the hour in the
+      -- list's key covers.
+      local ends = (own[6] or scan.scanAt or scan.at) + E.STALE_DAYS * 86400
+      if ends >= time() and ends < (j.expires or math.huge) then j.expires = ends end
+    end
   end
   local value = D.Compare(j.realm, nil, rows, nil, true)
   if value.missing or not value.fresh or not value.net then known.reason = "price" end
@@ -196,9 +203,10 @@ function L.State()
   if not own then job = nil; return { status = "scan", stamp = "scan" } end
   if own.house ~= house then job = nil; return { status = "house", stamp = "house" } end
   local _, yields = E.Disenchant.Yields(0)
+  if job and job.expires and time() > job.expires then round, job.expires = round + 1, nil end
   local key = table.concat({ realm, house, tostring(own.scanId), tostring(own.scanAt or own.at), tostring(own.partial),
     tostring(E.AuctionSeen and E.AuctionSeen.revision), tostring(E:PriceFile(realm, house).asOf),
-    tostring(yields.asOf), math.floor(time() / 3600) }, "|")
+    tostring(yields.asOf), math.floor(time() / 3600), round }, "|")
   if not job or job.key ~= key then
     local ids = {}
     for id in pairs(own.items) do ids[#ids + 1] = id end

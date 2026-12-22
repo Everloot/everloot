@@ -160,6 +160,40 @@ scan({ { 100, 1, 1, 100, 100 }, { 201, 1, 6, 900, 1000 } }, 'Alliance', now - 3 
 assert(#finish().rows.disenchant == 0, 'an own price older than two days')
 """)
 
+case("a material price that goes out of date while the page is open, in the same hour", """
+prices('200,10000,9000,10000,50,2026-10-20,3', YIELDS)
+local kept, noon = E.OwnScan, now
+local at = noon - 2 * 86400 + 600                      -- the own price of 201 is current for ten more minutes
+local own = { scanId = 'open', at = noon - 60, scanAt = noon - 60, house = 'Alliance', items = {
+  [100] = { 100, 1, 1, 100, 100 }, [201] = { 201, 1, 9, 900, 1000, at } } }
+E.OwnScan = function() return own end
+local state = finish()
+assert(ids(state.rows.disenchant) == '100')
+now = noon + 600
+assert(L.State().stamp == state.stamp and ids(finish().rows.disenchant) == '100', 'its last current second')
+now = noon + 601
+assert(math.floor(now / 3600) == math.floor(noon / 3600), 'still the same hour')
+assert(L.State().stamp ~= state.stamp, 'the open page is told')
+local after = finish()
+assert(after.stamp ~= state.stamp and #after.rows.disenchant == 0 and after.left.price == 1, 'the row is gone')
+reads = 0
+assert(L.State().stamp == after.stamp and #timers == 0 and reads == 0, 'once, not again and again')
+-- The scan's own time counts for a price from the scan itself.
+own = { scanId = 'open2', at = now, scanAt = now - 2 * 86400 + 30, house = 'Alliance', items = {
+  [100] = { 100, 1, 1, 100, 100 }, [201] = { 201, 1, 9, 900, 1000 } } }
+assert(ids(finish().rows.disenchant) == '100')
+now = now + 31
+assert(#finish().rows.disenchant == 0)
+-- A price from the file ends with the UTC day.
+prices(MATS, YIELDS)
+now = calendar_end
+own = { scanId = 'open3', at = now, scanAt = now, house = 'Alliance', items = { [100] = { 100, 1, 1, 100, 100 } } }
+assert(ids(finish().rows.disenchant) == '100', 'the last second of the second day')
+now = now + 1
+assert(#finish().rows.disenchant == 0)
+E.OwnScan, now = kept, noon
+""".replace("calendar_end", str(calendar.timegm((2026, 10, 22, 23, 59, 59)))))
+
 case("no yields, no group, and items that cannot be disenchanted", """
 prices(MATS, YIELDS)
 items[110] = { 2, 18, 0, 4 }  -- group 5, nothing observed

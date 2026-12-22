@@ -1419,7 +1419,11 @@ EverlootDB.houseScans = nil
 E.ownScanCache = nil
 assert(E.AuctionMarket.Deals() == nil)
 p.workspace[4].scripts.OnClick()
-assert(p.rows[1].note.text:find('Scan this auction house first', 1, true), 'no scan says what to do')
+assert(shows('Scan this auction house first'), 'no scan says what to do')
+-- The three lists stay in reach with nothing scanned, and each says the same.
+assert(press('Show list: Vendor') and p.item.text == 'Deals · Vendor' and shows('Scan this auction house first'))
+assert(press('Show list: Disenchant') and p.item.text == 'Deals · Disenchant' and shows('Scan this auction house first'))
+assert(press('Show list: Under market') and p.item.text == 'Deals' and shows('Scan this auction house first'))
 E.LocalAuctionScan = localScan
 
 -- The command: /everloot deals opens the page at the house; off says how to turn it back on.

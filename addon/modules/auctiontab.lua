@@ -1978,14 +1978,15 @@ function showDeals()
     panel.dealsCategory, filter = nil, nil
     rows, own, cut, categories = M.Deals()
   end
+  local lines = {}
+  dealSwitches(lines)
   if not own then
-    return showWorkspace({ item = "Deals", lines = { { text = "Scan this auction house first. Deals compares the buyouts in your latest scan with Everloot's market value for this house." } } })
+    lines[#lines + 1] = { text = "Scan this auction house first. Deals compares the buyouts in your latest scan with Everloot's market value for this house." }
+    return showWorkspace({ item = "Deals", lines = lines })
   end
   local guide = string.format("%d%% or more under market value · %s or more saved after the %d%% cut · %s %s",
     math.floor(M.DEALS_UNDER * 100 + 0.5), E.Coins(M.DEALS_FLOOR), math.floor(cut * 100 + 0.5),
     own.partial and "partial sample, not a full scan," or "your scan", date("%H:%M", own.at))
-  local lines = {}
-  dealSwitches(lines)
   if filter then
     lines[#lines + 1] = action("All categories", function() panel.dealsCategory = nil; showDeals() end)
   elseif #categories > 1 then
