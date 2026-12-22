@@ -486,7 +486,7 @@ assert(lines():find('Quantity: 10', 1, true) and lines():find('Total: ' .. Everl
 lua = house()
 lua.execute("""
 press(rowBuy(2589)); part('How many'):SetText('10'); get(); press(part('Cancel'))
-fire('AUCTION_HOUSE_CLOSED'); fire('AUCTION_HOUSE_SHOW'); search(2589, 240)
+now = now + 600; fire('AUCTION_HOUSE_CLOSED'); fire('AUCTION_HOUSE_SHOW'); search(2589, 240)
 press(rowBuy(2589)); part('How many'):SetText('10'); press(part('Get price')); said('Wait 5 seconds')
 fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589); assert(#calls == 1 and not on('Confirm'))
 press(part('Get price')); said('Wait 5 seconds'); now = now + 4; press(part('Get price')); assert(#calls == 1)
