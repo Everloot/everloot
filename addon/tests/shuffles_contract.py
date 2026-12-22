@@ -18,7 +18,7 @@ for name, source in code.items():
     assert not re.search(r"C_(AuctionHouse|TradeSkillUI|Container|Item|Mail|Spell)\b|UseContainerItem|CraftRecipe|DoTradeSkill|PostAuction|"
                          r"PlaceAuctionBid|PickupContainerItem|UseItem|CastSpell|SendMail|RunMacro|hooksecurefunc", source), \
         f"{name} makes no crafting, buying, selling, posting, moving or item-use call"
-    assert "EverlootDB." not in source.replace("EverlootDB.craftingKnown", ""), f"{name} keeps nothing in the saved file"
+    assert "EverlootDB." not in source.replace("EverlootDB.craftingKnown", "").replace("EverlootDB.vendorUnitPrices[E.CharacterKey()]", ""), f"{name} keeps nothing in the saved file"
     assert "E:Store" not in source and "GetTime" not in source, name
 assert not re.search(r"\b\d{4,}\b", code["shuffles.lua"].replace("9007199254740991", "")), "no item, recipe or conversion list in the code"
 
@@ -58,6 +58,7 @@ prices = { Alliance = {}, Horde = {}, neutral = {} }
 house = 'Alliance'
 E.MarketHouse = function() return house end
 E.CurrentAuctionMarket = function() return 'Forever' end
+realPrice = E.Disenchant.Price
 E.Disenchant.Price = function(realm, id)
   assert(realm == 'Forever')
   local p = prices[house] and prices[house][id]
@@ -189,7 +190,7 @@ s = S.Walk(1).steps[1]
 eq(s.extras[1].cost, 30, 'a merchant price the character saw')
 prices.Alliance[7] = 5
 eq(S.Walk(1).steps[1].extras[1].cost, 30, 'cheaper than the auction house')
-assert(s.extras[1].label:find('merchant'))
+eq(s.extras[1].label, 'a merchant price you saw ' .. date())
 prices.Alliance[7] = 2
 eq(S.Walk(1).steps[1].extras[1].cost, 20, 'the lower of the two')
 prices.Alliance[7] = { 1, false, 'your scan 2026-10-01' }
@@ -294,6 +295,17 @@ GetProfessions = function() return 1, 2 end
 GetProfessionInfo = function(i) return i == 2 and 'Enchanting' or 'Mining', 'icon', 10, 75, 0, 0, i == 2 and 333 or 186 end
 local w = S.Walk(1)
 local d = w.steps[1].disenchant
+eq(d.prices, 'your scan 2026-10-30')
+yields = { { id = 50, hit = 10, n = 10, mean = 1.5, min = 1, max = 3 }, { id = 51, mean = 1 }, { id = 52, mean = 1 } }
+prices.Alliance[51] = { 10, true, 'community 2026-10-29 (file 2026-10-30)' }; prices.Alliance[52] = 10
+eq(S.Walk(1).steps[1].disenchant.prices, 'community 2026-10-29 (file 2026-10-30), your scan 2026-10-30', 'every source and day, once')
+prices.Alliance[51] = { 10, false, 'community 2026-10-01 (file 2026-10-30)' }
+eq(S.Walk(1).steps[1].disenchant.why, 'A material from it has an old or uncertain price: community 2026-10-01 (file 2026-10-30), your scan 2026-10-30')
+prices.Alliance[51] = nil
+local file = E.PriceFile
+E.PriceFile = function() return { status = 'verifying' } end
+eq(S.Walk(1).steps[1].disenchant.why, 'Price data is still being checked'); E.PriceFile = file
+yields = { yields[1] }
 eq(d.value, math.floor(1500 * .95)); eq(d.gain, 1425 - 95)
 eq(w.best.gain, 285 - 95, 'the average is never the best stop')
 prices.Alliance[2] = 5
@@ -329,7 +341,7 @@ house = 'Horde'
 eq(S.Walk(1).now, nil, 'no price of another house')
 house = 'Alliance'
 unloaded[1] = true
-assert(S.Walk(1).pending); eq(S.Walk(1).now.vendor, nil)
+assert(S.Walk(1).pending); eq(S.Walk(1).now, nil); assert(S.Walk(1).nowWhy:find('vendor value is still loading', 1, true)); eq(S.Walk(1).best, nil)
 unloaded[1] = nil
 bags = { { 1, 10, nil } }
 w = S.Walk(1)
@@ -373,14 +385,20 @@ local walked, walk = 0, S.Walk
 S.Walk = function(id) walked = walked + 1; return walk(id) end
 f.scripts.OnUpdate(f, .3); f.scripts.OnUpdate(f, .3)
 eq(walked, 1); assert(f.title.text:find('×20', 1, true)); assert(f.detail.text:find('No gain shown', 1, true))
--- A new scan is noticed without an event.
-local scan = { at = 5 }
-E.LocalAuctionScan = function() return scan end
+-- A new scan is noticed without an event, whether the character or the realm keeps it.
+EverlootDB.records.auction_snapshot = {}
+local function scanned(id, at)
+  local rows = EverlootDB.records.auction_snapshot
+  rows[#rows + 1] = { scanId = id, house = 'Alliance', items = {} }
+  EverlootDB.houseScans = { Forever = { Alliance = { scanId = id, at = at } } }
+  E.ownScanCache = nil
+end
+scanned('a', now)
 prices.Alliance[8] = 1
 f.scripts.OnUpdate(f, 1.1)
 eq(walked, 2); f.scripts.OnUpdate(f, 1.1); eq(walked, 2, 'nothing changed, nothing read')
 assert(f.rows[2].gain.text ~= 'Unknown')
-scan = { at = 6 }; f.scripts.OnUpdate(f, 1.1); eq(walked, 3)
+scanned('b', now); f.scripts.OnUpdate(f, 1.1); eq(walked, 3, 'another scan in the same second')
 EverlootDB.craftingKnown[KEY][197].updatedAt = 99; f.scripts.OnUpdate(f, 1.1); eq(walked, 4, 'a new recipe read')
 -- Limits and cooldowns are said on the page.
 S.MAX_CRAFTS = 1; f.refresh.scripts.OnClick()
@@ -400,6 +418,98 @@ bagsBroken = true; f.refresh.scripts.OnClick()
 assert(f.head.text:find('could not be read', 1, true) and not f.rows[1].shown, 'unread bags are never an empty list')
 bagsBroken = false; bags = {}; f.refresh.scripts.OnClick()
 assert(f.head.text:find('Open your profession windows', 1, true))
+""")
+
+# --- A figure that still loads could change the best stop: none is named, and the page says why ---------------------------
+case(r"""
+bags = { { 1, 10, false } }
+prices.Alliance = { [1] = 10, [2] = 30, [3] = 20 }
+vendor[3] = 90
+recipe(11, { 1, 1 }, 2); recipe(12, { 1, 1 }, 3)
+unloaded[3] = true
+E.ShufflesView.Open()
+local f = EverlootShuffles
+f.rows[1].scripts.OnClick(f.rows[1])
+local w = S.Walk(1)
+eq(w.best, nil); eq(step(w, 11).gain, 285 - 95, 'its own gain is known'); eq(step(w, 12).gain, nil)
+eq(step(w, 12).why, 'Item 3: The vendor value is still loading')
+assert(f.head.text:find('Best stop: unknown. The vendor value is still loading', 1, true), f.head.text)
+-- A failed answer is not asked for again; a real one fills in.
+local walked, walk = 0, S.Walk
+S.Walk = function(id) walked = walked + 1; return walk(id) end
+f.scripts.OnEvent(f, 'GET_ITEM_INFO_RECEIVED', 3, false); f.scripts.OnUpdate(f, .3); eq(walked, 0)
+unloaded[3] = nil
+f.scripts.OnEvent(f, 'GET_ITEM_INFO_RECEIVED', 3, true); f.scripts.OnUpdate(f, .3); eq(walked, 1)
+assert(f.head.text:find('Best stop: Item 3, +8s 5c', 1, true), f.head.text)
+f.scripts.OnEvent(f, 'GET_ITEM_INFO_RECEIVED', 3, true); f.scripts.OnUpdate(f, .3); eq(walked, 1, 'nothing waits for an item')
+f.scripts.OnEvent(f, 'MERCHANT_CLOSED'); f.scripts.OnUpdate(f, .3); eq(walked, 2)
+-- A vendor value that cannot change the answer does not hold it back.
+unloaded[3] = true; prices.Alliance[3] = nil
+w = walk(1); eq(w.best.recipeId, 11); eq(w.unsettled, nil)
+prices.Alliance[3] = 20; recipe(12, { 1, 1, 7, 1 }, 3)
+w = walk(1); eq(w.best.recipeId, 11); eq(w.unsettled, nil); assert(step(w, 12).why:find('Item 7'))
+-- The same while the price file is being checked, for a sale and for an extra material, even with a merchant price.
+unloaded[3] = nil; unitEvidence({ [7] = 3 })
+eq(walk(1).best.recipeId, 12)
+local file = E.PriceFile
+E.PriceFile = function() return { status = 'verifying' } end
+w = walk(1); eq(w.best, nil); eq(w.unsettled, 'Price data is still being checked'); eq(step(w, 12).why, 'Item 7: Price data is still being checked')
+prices.Alliance[7] = 5; eq(walk(1).best.recipeId, 12, 'every price is known without the file')
+prices.Alliance[3] = nil; w = walk(1); eq(w.best, nil); eq(w.unsettled, 'Price data is still being checked')
+E.PriceFile = file; eq(walk(1).best.recipeId, 11)
+""")
+
+# --- The open page follows a realm scan and drops a price that gets too old, with the real price rule ----------------------
+case(r"""
+E.Disenchant.Price = realPrice
+bags = { { 1, 10, false } }
+recipe(11, { 1, 1 }, 2)
+local function scanned(id, at, one, two)
+  local row = { scanId = id, house = 'Alliance', items = { { 1, 9, 99, one, one }, { 2, 9, 99, two, two } } }
+  EverlootDB.records.auction_snapshot = { row }
+  EverlootDB.houseScans = { Forever = { Alliance = { scanId = id, at = at } } }
+  E.ownScanCache = nil
+end
+now = 6000000
+scanned('a', now, 10, 30)
+E.ShufflesView.Open()
+local f = EverlootShuffles
+f.rows[1].scripts.OnClick(f.rows[1])
+assert(f.head.text:find('Best stop: Item 2, +1s 90c', 1, true), f.head.text)
+scanned('b', now, 10, 50); f.scripts.OnUpdate(f, 1.1)
+assert(f.head.text:find('Best stop: Item 2, +3s 80c', 1, true), f.head.text)
+local walked, walk = 0, S.Walk
+S.Walk = function(id) walked = walked + 1; return walk(id) end
+local LIMIT = E.STALE_DAYS * 86400
+now = now + LIMIT; f.scripts.OnUpdate(f, 1.1); assert(f.head.text:find('+3s 80c', 1, true), 'still in date')
+walked = 0
+f.scripts.OnUpdate(f, 1.1); eq(walked, 0)
+now = now + 1; f.scripts.OnUpdate(f, 1.1)
+eq(walked, 1); assert(f.head.text:find('Sell now: unknown. Price is old or uncertain: your scan', 1, true), f.head.text)
+assert(f.head.text:find('Best stop: unknown', 1, true))
+-- A search has its own age.
+now = 7200000
+scanned('c', now, 10, 30)
+local seen = E.AuctionSeen.Store('Forever', 'Alliance', true)
+seen[1], seen[2] = { 1, 9, 99, 10, 10, now + 30 }, { 2, 9, 99, 70, 70, now + 30 }
+E.AuctionSeen.revision = E.AuctionSeen.revision + 1; now = now + 30
+f.scripts.OnUpdate(f, 1.1); assert(f.head.text:find('+5s 70c', 1, true), f.head.text)
+now = 7200000 + 30 + LIMIT; f.scripts.OnUpdate(f, 1.1); assert(f.head.text:find('+5s 70c', 1, true), 'the scan is too old, the searches are not')
+now = now + 1; f.scripts.OnUpdate(f, 1.1); assert(f.head.text:find('Sell now: unknown. Price is old or uncertain: your search', 1, true), f.head.text)
+-- A newer search dates the whole set, but the other rows keep the age of the scan.
+now = 8400000; scanned('d', now, 10, 30); E.AuctionSeen.Store('Forever', 'Alliance', true)[1] = nil
+seen[2] = { 2, 9, 99, 30, 30, now + 30 }; E.AuctionSeen.revision = E.AuctionSeen.revision + 1
+now = now + LIMIT; f.scripts.OnUpdate(f, 1.1); assert(f.head.text:find('+1s 90c', 1, true), f.head.text)
+now = now + 1; f.scripts.OnUpdate(f, 1.1); assert(f.head.text:find('Sell now: unknown. Price is old or uncertain: your scan', 1, true), f.head.text)
+-- Another search result for the same item, in the same minute.
+now = 8400000; scanned('e', now - 60, 10, 30); seen[2] = { 2, 9, 99, 50, 50, now }; E.AuctionSeen.revision = E.AuctionSeen.revision + 1
+f.scripts.OnUpdate(f, 1.1); assert(f.head.text:find('+3s 80c', 1, true), f.head.text)
+seen[2] = { 2, 9, 99, 70, 70, now }; E.AuctionSeen.revision = E.AuctionSeen.revision + 1
+f.scripts.OnUpdate(f, 1.1); assert(f.head.text:find('+5s 70c', 1, true), f.head.text)
+assert(f.events.MERCHANT_CLOSED, 'a visit to a merchant can bring a price')
+-- What else has an age is read again each minute, and not more often.
+walked = 0; now = 9000000; f.scripts.OnUpdate(f, 1.1); eq(walked, 1); now = now + 59; f.scripts.OnUpdate(f, 1.1); eq(walked, 1)
+now = now + 1; f.scripts.OnUpdate(f, 1.1); eq(walked, 2)
 """)
 
 # --- Pages, the disenchant line, and a large recipe book -----------------------------------------------------------------
@@ -426,7 +536,7 @@ GetProfessionInfo = function() return 'Enchanting', 'icon', 10, 75, 0, 0, 333 en
 E.ShufflesView.Open()
 local f = EverlootShuffles
 f.rows[1].scripts.OnClick(f.rows[1])
-assert(f.detail.text:find('Average, not guaranteed', 1, true), f.detail.text)
+assert(f.detail.text:find('Average, not guaranteed; skill needed is not checked. Prices: your scan 2026-10-30', 1, true), f.detail.text)
 assert(f.rows[1].sub.text:find('makes 10 to 20, 10 counted', 1, true), f.rows[1].sub.text)
 assert(f.head.text:find('Best stop: Item 2, +1s 90c', 1, true), f.head.text)
 """)

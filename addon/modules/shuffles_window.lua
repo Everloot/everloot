@@ -65,7 +65,7 @@ local function detailText(step)
   local d = step.disenchant
   if d then
     lines[#lines + 1] = "Disenchanting them instead: " .. (d.gain
-      and (signed(d.gain) .. " against selling now. Average, not guaranteed; skill needed is not checked")
+      and (signed(d.gain) .. " against selling now. Average, not guaranteed; skill needed is not checked. Prices: " .. d.prices)
       or ("no figure. " .. d.why))
   end
   return table.concat(lines, "\n")
@@ -77,6 +77,7 @@ local function headText()
   if walk.now then lines[1] = "Sell now: " .. saleText(walk.now)
   else lines[1] = "Sell now: unknown. " .. walk.nowWhy .. (vendor and (". A vendor pays " .. E.Coins(vendor)) or "") end
   if walk.best then lines[2] = "Best stop: " .. pathText(walk.best) .. ", " .. signed(walk.best.gain) .. " against selling now"
+  elseif walk.unsettled then lines[2] = "Best stop: unknown. " .. walk.unsettled
   elseif walk.now then lines[2] = "Best stop: Sell now" .. (walk.known and "" or ". No craft here has a complete price")
   else lines[2] = "Best stop: unknown" end
   return table.concat(lines, "\n")
@@ -222,7 +223,8 @@ local function build()
     frame.rows[i] = row
   end
 
-  -- Events only mark the page; a burst of them costs one refresh. The stamp follows a new scan, price or recipe read.
+  -- Events only mark the page; a burst of them costs one refresh. The stamp follows a new scan, price or recipe read
+  -- and a price that gets too old.
   local since, checked = 0, 0
   frame:SetScript("OnUpdate", function(_, dt)
     since, checked = since + dt, checked + dt
@@ -232,11 +234,12 @@ local function build()
     end
     if dirty and since >= .25 then since = 0; refresh() end
   end)
-  for _, event in ipairs({ "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
+  for _, event in ipairs({ "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "MERCHANT_CLOSED",
     "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "PLAYER_ENTERING_WORLD" }) do
     pcall(frame.RegisterEvent, frame, event)
   end
-  frame:SetScript("OnEvent", function(_, event)
+  frame:SetScript("OnEvent", function(_, event, _, loaded)
+    if event == "GET_ITEM_INFO_RECEIVED" and loaded == false then return end -- asking again would only fail again
     if event ~= "GET_ITEM_INFO_RECEIVED" or not walk or walk.pending then dirty = true end
   end)
 end

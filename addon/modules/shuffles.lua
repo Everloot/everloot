@@ -65,6 +65,10 @@ local function look()
   return view
 end
 
+-- Reasons that go away by themselves. While one of them hides a figure, no stop is called the best.
+local LOADING = "The vendor value is still loading"
+local CHECKING = "Price data is still being checked"
+
 -- The auction price of one unit here: { unit, label } or { why, label? } when it is missing or not current.
 local function auction(view, id)
   local p = view.prices[id]
@@ -74,7 +78,7 @@ local function auction(view, id)
   if not view.house then p.why = "This auction house is not known"; return p end
   local unit, fresh, label = E.Disenchant.Price(view.realm, id)
   p.label = label
-  if not whole(unit) then p.why = "No price at this house"
+  if not whole(unit) then p.why = E:PriceFile(view.realm, view.house).status == "verifying" and CHECKING or "No price at this house"
   elseif not fresh then p.why = "Price is old or uncertain: " .. tostring(label)
   else
     p.unit = unit
@@ -84,24 +88,31 @@ local function auction(view, id)
 end
 
 -- What `count` units bring: the higher of the auction after this house's cut and a vendor. Nil and the reason while the
--- auction price is missing or not current, even when a vendor buys the item.
+-- auction price is missing or not current, even when a vendor buys the item, and while the vendor value still loads.
 local function sale(view, id, count)
   local price = auction(view, id)
   local vendorUnit, pending = view.context:VendorSell(id)
   if pending then view.pending = true end
   local vendor = vendorUnit and vendorUnit * count or nil
   if not price.unit then return nil, price.why, vendor end
+  if pending then return nil, LOADING end
   local net = math.floor(price.unit * count * (100 - view.cut) / 100)
   local best = vendor and vendor > net and vendor or net
   return { net = net, vendor = vendor, best = best, buyer = best == net and "auction" or "vendor", label = price.label }
 end
 
+-- Context:Quote does not say when a merchant price was seen, so the day comes from the saved entry it was read from.
+local function merchantLabel(id)
+  return "a merchant price you saw " .. date("!%Y-%m-%d", EverlootDB.vendorUnitPrices[E.CharacterKey()][id].at)
+end
+
 -- What one unit costs: { unit, label } or { why }.
 local function cost(view, id)
   local price = auction(view, id)
+  if price.why == CHECKING then return price end -- it may turn out cheaper than the merchant
   local q = view.merchants:Quote(id)
   if q and q.vendor and (not price.unit or q.unit < price.unit) then
-    return { unit = q.unit, label = "a merchant price you saw", vendor = true }
+    return { unit = q.unit, label = merchantLabel(id), vendor = true }
   end
   return price
 end
@@ -158,7 +169,8 @@ local function hasEnchanting()
   return false
 end
 
--- Disenchanting everything a step makes: { gain, value } or { why }. Nil when the present yields do not cover the item.
+-- Disenchanting everything a step makes: { gain, value, prices } or { why }, where prices says which sources and days the
+-- figure rests on. Nil when the present yields do not cover the item.
 local function disenchant(view, step)
   local D = E.Disenchant
   local band = D.Band(step.itemId)
@@ -171,11 +183,20 @@ local function disenchant(view, step)
   if not rows or #rows == 0 then return nil end
   local out = { materials = rows }
   if step.why then out.why = step.why; return out end
-  local units = {}
-  for _, r in ipairs(rows) do units[r.id] = r.mean * step.made end
+  local units, labels, checking = {}, {}, false
+  for _, r in ipairs(rows) do
+    units[r.id] = r.mean * step.made
+    local price = auction(view, r.id)
+    local label = price.label
+    checking = checking or price.why == CHECKING
+    if label and not labels[label] then labels[label] = true; labels[#labels + 1] = label end
+  end
+  table.sort(labels)
+  out.prices = table.concat(labels, ", ")
   local gross, missing, fresh = D.Value(view.realm, units)
-  if missing then out.why = "A material from it has no price at this house"
-  elseif not fresh then out.why = "A material from it has an old or uncertain price"
+  if checking then out.why = CHECKING
+  elseif missing then out.why = "A material from it has no price at this house"
+  elseif not fresh then out.why = "A material from it has an old or uncertain price: " .. out.prices
   else
     out.value = math.floor(gross * (100 - view.cut) / 100)
     out.gain = out.value + step.leftoverValue - step.extraCost - view.now.best
@@ -185,11 +206,12 @@ end
 
 --- Every craft reachable from the unbound units of one held material. Nil and the reason when nothing can be said.
 ---   { id, name, count, now = { net, vendor?, best, buyer, label } or nil, nowWhy, nowVendor, cut, house, labels,
----     steps, best, incomplete, unclear, stopped, pending, waiting }
+---     steps, best, unsettled, incomplete, unclear, stopped, pending, waiting }
 --- Each step: { path = { step, ... }, recipe, recipeId, itemId, item, crafts, made, most, used, from, leftover,
 ---   extras = { { id, name, count, held, unit?, cost?, label?, why? } }, extraCost, leftoverValue, sale, gain, why?,
 ---   disenchant? }. leftoverValue and extraCost are the whole path's. A step with `why` has no gain, nor has any step
----   after it. best is the step with the highest gain above zero; nil means selling now, when `now` is known.
+---   after it. best is the step with the highest gain above zero; nil means selling now, when `now` is known. unsettled is
+---   the reason there is no best yet: a figure that still loads could change which one it is.
 function S.Walk(id)
   local held, reason = bags()
   if not held then return nil, reason end
@@ -248,6 +270,7 @@ function S.Walk(id)
                 extra.cost = price.unit * count
                 step.extraCost = step.extraCost + extra.cost
               else
+                if not step.why and price.why == CHECKING then out.unsettled = CHECKING end
                 step.why = step.why or (extra.name .. ": " .. price.why)
               end
               step.extras[#step.extras + 1] = extra
@@ -261,7 +284,10 @@ function S.Walk(id)
             step.made, step.most = crafts * r.minimum, crafts * r.maximum
             local sold, why = sale(view, r.itemId, step.made)
             step.sale = sold
-            if not sold then step.why = step.why or (step.item .. ": " .. why) end
+            if not sold then
+              if not step.why and (why == LOADING or why == CHECKING) then out.unsettled = why end
+              step.why = step.why or (step.item .. ": " .. why)
+            end
             if not step.why then step.gain = sold.best + step.leftoverValue - step.extraCost - view.now.best end
             if enchanting then step.disenchant = disenchant(view, step) end
           end
@@ -278,6 +304,7 @@ function S.Walk(id)
       end
     end
   end
+  if out.unsettled then out.best = nil end
   -- Known gains first, highest first; then the steps without one, shortest path first.
   for i, step in ipairs(out.steps) do step.order = i end
   table.sort(out.steps, function(a, b)
@@ -294,15 +321,22 @@ function S.Walk(id)
   return out
 end
 
---- Changes whenever a scan, a search result, a recipe read or the house could change the answer.
+--- Changes whenever a scan, a search result, a recipe read or the house could change the answer, and when a price gets too
+--- old. The scan and the searches are checked against the age rule each time; the minute covers what else has an age, the
+--- merchant prices and the public days.
 function S.Stamp()
   local house, realm = E:MarketHouse(), E.CurrentAuctionMarket()
-  local scan = house and E.LocalAuctionScan and E:LocalAuctionScan(house) or nil
+  local scan = house and E:OwnScan(realm, house) or nil
+  local at, now = scan and (scan.scanAt or scan.at), time()
+  local oldest, searches = now - E.STALE_DAYS * 24 * 60 * 60, 0
+  for _, row in pairs(E.AuctionSeen and E.AuctionSeen.Store(realm, house) or {}) do
+    if row[6] >= oldest then searches = searches + 1 end
+  end
   local known = 0
   local mine = EverlootDB and EverlootDB.craftingKnown and E.CharacterKey and EverlootDB.craftingKnown[E.CharacterKey() or ""]
   for _, p in pairs(type(mine) == "table" and mine or {}) do
     if type(p) == "table" and type(p.updatedAt) == "number" then known = math.max(known, p.updatedAt) end
   end
-  return table.concat({ tostring(realm), tostring(house), tostring(scan and scan.at), tostring(known),
-    tostring(E.AuctionSeen and E.AuctionSeen.revision) }, "|")
+  return table.concat({ tostring(realm), tostring(house), tostring(scan and scan.scanId), tostring(at), tostring(at and at >= oldest),
+    tostring(E.AuctionSeen and E.AuctionSeen.revision), searches, known, math.floor(now / 60) }, "|")
 end
