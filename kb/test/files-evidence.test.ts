@@ -158,6 +158,13 @@ test.each([
   ["what level is Synthetic Stockade", "level"],
   ["level range for Synthetic Stockade", "level"],
   ["de qué nivel es Synthetic Stockade", "level"],
+  ["¿Qué nivel tiene Tallowfang en los archivos del juego?", "level"],
+  ["¿Qué nivel tiene Tallowfang según la Warcraft Wiki de 2023?", undefined],
+  ["¿Cuál es el nivel de Tallowfang según la Wiki?", undefined],
+  ["¿Cuál es el nivel de Tallowfang en Classic?", undefined],
+  ["¿Qué nivel tenía Tallowfang?", undefined],
+  ["¿Qué nivel tienes, Tallowfang?", undefined],
+  ["¿Qué nivel tiene Synthetic Lorekeeper 2023 ahora?", "level"],
   ["how much is Synthetic Horse", "price"],
   ["how much are Synthetic Horses", "price"],
   ["which class is best for solo play", undefined],
@@ -170,7 +177,7 @@ test.each([
   ["what level do I need to ride Synthetic Horse", "riding skill"],
 ])("question predicate excludes subject and unrelated language: %s", async (question, expected) => {
   const { requestedPredicate } = await import("../src/files-evidence.js");
-  expect(requestedPredicate(question, ["Hidden: BETA Survey - Level 30"])).toBe(expected);
+  expect(requestedPredicate(question, ["Hidden: BETA Survey - Level 30", "Synthetic Lorekeeper 2023"])).toBe(expected);
 });
 
 test("filesEvidence preserves literal punctuation, whole-word boundaries and Unicode case folding", () => {

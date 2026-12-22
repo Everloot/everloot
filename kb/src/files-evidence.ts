@@ -35,6 +35,9 @@ const PREDICATES: readonly [string, RegExp, RegExp][] = [
   ["location", /\b(?:where|entrance|d[oó]nde|entrada)\b/i, /\b(?:entered from|was seen (?:in|on)|flight master in|zone of)\b|\b(?:under|located in|in)\s+(?!the game files)\p{Lu}/u],
 ];
 
+const SPANISH_CURRENT_LEVEL = /^[¿\s]*(?:qu[eé]\s+nivel\s+(?:es|son|tiene|tienen)|cu[aá]l\s+es\s+(?:el\s+)?nivel(?:\s+actual)?\s+de)\b/i;
+const HISTORICAL_LEVEL = /\b(?:wiki|lore|hist[oó]ric[oa]s?|antes|originalmente|classic|vanilla|20\d\d)\b|\barchivos?\b(?!\s+del juego)/i;
+
 /** Remove subject names before interpreting question words (including names containing colons). */
 export function requestedPredicate(question: string, names: readonly string[] = []): string | undefined {
   let rest = question;
@@ -43,7 +46,8 @@ export function requestedPredicate(question: string, names: readonly string[] = 
   }
   if (/\b(?:best|mejor)\b/i.test(rest)) return undefined;
   if (/\b(?:where|d[oó]nde)\b.*\b(?:riding|ride|equitaci[oó]n)\b/i.test(rest)) return "location";
-  return PREDICATES.find(([, asked]) => asked.test(rest))?.[0];
+  const spanishCurrentLevel = SPANISH_CURRENT_LEVEL.test(rest) && !HISTORICAL_LEVEL.test(rest);
+  return PREDICATES.find(([name, asked]) => asked.test(rest) || (name === "level" && spanishCurrentLevel))?.[0];
 }
 
 export function claimSubject(question: string, claim: string): string {

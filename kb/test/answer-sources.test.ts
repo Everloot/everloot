@@ -483,6 +483,8 @@ test.each(["Which bosses are in Deadmines?", "¿Qué jefes hay en Deadmines?"])(
 test.each([
   "What level is Tallowfang in Everloot's recorded data?",
   "¿De qué nivel es Tallowfang según los datos registrados?",
+  "¿Qué nivel tiene Tallowfang actualmente?",
+  "¿Cuál es el nivel actual de Tallowfang?",
 ])("only current evidence can answer the level requested by %s", async (question) => {
   const db = openDb(":memory:");
   try {
