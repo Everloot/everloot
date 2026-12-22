@@ -276,7 +276,7 @@ end
 --- A pending buyout lasts a few seconds: a bid the house rejects never moves money, and a later change
 --- of the same amount (a repair) must not be called a purchase.
 local BUYOUT_SECONDS = 5
---- `item` ({ itemName, count }, either may be nil) is what the purchase buys, kept on the ledger row only.
+--- `item` ({ itemName, count, itemId }, any may be nil) is what the purchase buys, kept on the ledger row only.
 local function setBuyout(copper, item)
   buyout = copper
   buyoutItem = item
@@ -297,6 +297,14 @@ end
 local function linkName(link)
   link = E.Readable(link)
   return type(link) == "string" and itemName(link:match("|h%[(.-)%]|h")) or nil
+end
+
+--- The item id inside an item link, else the item key's own, or nil.
+local function linkId(link, itemKey)
+  link = E.Readable(link)
+  local id = type(link) == "string" and tonumber(link:match("|Hitem:(%d+)"))
+  if not id and type(itemKey) == "table" then id = E.Readable(itemKey.itemID) end
+  return whole(id) and id or nil
 end
 
 --- The auction house's own name for an item key, or nil.
@@ -332,7 +340,11 @@ local function bidPlaced(listType, index, bid)
   -- name, texture, count, quality, canUse, level, levelColHeader, minBid, minIncrement, buyoutPrice
   local ok, name, _, count, _, _, _, _, _, _, price = pcall(GetAuctionItemInfo, listType, index)
   count = ok and E.Readable(count)
-  if ok and whole(price) and bid == price then setBuyout(bid, { itemName = itemName(name), count = whole(count) and count or nil }) end
+  if ok and whole(price) and bid == price then
+    local okLink, link
+    if GetAuctionItemLink then okLink, link = pcall(GetAuctionItemLink, listType, index) end
+    setBuyout(bid, { itemName = itemName(name), count = whole(count) and count or nil, itemId = okLink and linkId(link) or nil })
+  end
 end
 
 --- Forever: called after C_AuctionHouse.PlaceBid(auctionID, bidAmount). Only a bid at the listing's
@@ -343,7 +355,8 @@ local function itemBidPlaced(auctionID, bid)
   if not whole(bid) or not (C_AuctionHouse and C_AuctionHouse.GetAuctionInfoByID) then return end
   local ok, info = pcall(C_AuctionHouse.GetAuctionInfoByID, auctionID)
   if ok and type(info) == "table" and whole(info.buyoutAmount) and bid == info.buyoutAmount then
-    setBuyout(bid, { itemName = linkName(info.itemLink) or keyName(info.itemKey), count = listingQuantity(info.itemKey, auctionID) })
+    setBuyout(bid, { itemName = linkName(info.itemLink) or keyName(info.itemKey), count = listingQuantity(info.itemKey, auctionID),
+      itemId = linkId(info.itemLink, info.itemKey) })
   end
 end
 
@@ -356,7 +369,8 @@ local function commodityConfirmed(itemID, quantity)
     local ok, made = pcall(C_AuctionHouse.MakeItemKey, itemID)
     key = ok and made or nil
   end
-  setBuyout(quote, quote and { itemName = keyName(key), count = whole(quantity) and quantity or nil } or nil)
+  setBuyout(quote, quote and { itemName = keyName(key), count = whole(quantity) and quantity or nil,
+    itemId = whole(itemID) and itemID or nil } or nil)
   quote = nil
 end
 

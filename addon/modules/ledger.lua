@@ -35,6 +35,7 @@ local SERIES_DAYS = 30
 
 -- Days a query counts, for the words beside a number ("last 90 days").
 L.WINDOW_DAYS = MAX_AGE / DAY
+L.MAX_EVENTS = MAX_EVENTS
 L.INCOME = { "loot", "quest", "vendor", "auction", "trade_in", "mail_in" }
 L.SPENDING = { "flight", "postage", "barber", "respec", "auction_spend", "repair", "vendor_spend", "trade_out", "mail_out" }
 L.LABELS = {
@@ -122,7 +123,7 @@ local function evict(s)
 end
 
 --- Appends a money event for this character. Refuses an unknown category or copper that is not a whole number of
---- at least 1. An item name or count that does not fit is left off the row; `ownAlt` (gold moved to or from one of
+--- at least 1. An item name, count or id that does not fit is left off the row; `ownAlt` (gold moved to or from one of
 --- the player's own characters) is kept only when true; other fields in `extra` are not kept.
 function L.Record(key, category, copper, extra)
   if not validKey(key) or not direction[category] or not whole(copper, 1) then return false end
@@ -132,6 +133,7 @@ function L.Record(key, category, copper, extra)
     at = time(), key = key, category = category, copper = copper,
     itemName = validName(extra.itemName) and extra.itemName or nil,
     count = whole(extra.count, 1) and extra.count or nil,
+    itemId = whole(extra.itemId, 1) and extra.itemId or nil,
     ownAlt = extra.ownAlt == true or nil,
   }
   evict(s)
@@ -393,6 +395,29 @@ function L.Sales(keys, fromTs, toTs)
   end)
   for n, r in ipairs(list) do list[n] = r.s end
   return list
+end
+
+--- The keys' confirmed auction purchases between two times (both included; nil means all), newest first, as copies
+--- { at, itemName, itemId, count, total, each }, and the total spent. `each` is nil without a recorded count.
+--- Gold moved to one of the player's own characters is left out, as everywhere in the ledger.
+function L.Purchases(keys, fromTs, toTs)
+  fromTs = math.max(tonumber(fromTs) or 0, oldestDay())
+  toTs = tonumber(toTs) or time()
+  local wanted, list, spent = keySet(keys), {}, 0
+  for i, e in ipairs(store().events) do
+    if type(e) == "table" and e.category == "auction_spend" and wanted[e.key] and e.ownAlt ~= true and whole(e.copper, 1)
+      and type(e.at) == "number" and e.at >= fromTs and e.at <= toTs then
+      local count = whole(e.count, 1) and e.count or nil
+      list[#list + 1] = { i = i, at = e.at, total = e.copper, count = count, each = count and math.floor(e.copper / count),
+        itemName = validName(e.itemName) and e.itemName or nil, itemId = whole(e.itemId, 1) and e.itemId or nil }
+      spent = spent + e.copper
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.at ~= b.at then return a.at > b.at end
+    return a.i > b.i
+  end)
+  return list, spent
 end
 
 --- The same paid sales grouped by item name: count sold, total, average unit price and number of sales, largest total first.

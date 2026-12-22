@@ -288,8 +288,10 @@ assert(rows[1].itemName == 'Silk' and rows[1].count == 1 and rows[1].copper == 5
 assert(rows[2].itemName == 'Wool Cloth' and rows[2].count == 20 and rows[2].copper == 7000, 'item buyout: name from the link, count from the search result')
 assert(rows[3].itemName == 'Linen Cloth' and rows[3].count == 200 and rows[3].copper == 2000, 'commodity: the house names the item id, the confirm gives the quantity')
 assert(rows[4].itemName == 'Wool Cloth' and rows[4].count == 20, 'a fresh buyout after rejected ones')
+assert(rows[2].itemId and rows[3].itemId, 'the item and commodity rows keep the item id: ' .. tostring(rows[2].itemId) .. ' ' .. tostring(rows[3].itemId))
+assert(rows[1].itemId == nil, 'a listing without a link has no id')
 for _, row in ipairs(events('auction_spend')) do
- assert(row.itemName == nil and row.count == nil, 'the uploaded record carries no item')
+ assert(row.itemName == nil and row.count == nil and row.itemId == nil, 'the uploaded record carries no item')
 end
 -- A listing without a link is named by its item key; one not in the search results has no count, and the row keeps the name.
 click(C_AuctionHouse.PlaceBid, 903, 900)

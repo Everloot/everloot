@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: the Gold page has a Purchases tab: what this character bought at the auction house, the price paid each, what it is worth now and an estimated change after the house cut.
 - Site: Glint can suggest a follow-up in the empty question box. Space or the suggestion button fills the draft for editing.
 - Site: with bags and bank shared, ChatGPT and Claude can ask what to sell: Everloot ranks the character's saved bags and bank by public auction value on its realm, in its faction's house and the neutral one, with each value's scan day and reporters. Items with no public value are listed as unpriced, never as zero.
 - Site: the ChatGPT and Claude connector at /mcp/character answers game questions from the whole knowledge base and, after sign-in, reads the character you approve. On the consent page you choose its character sheet (gear, talents, professions, gold, quests, attunements, lockouts and more), its bags and bank, or both. Turning off bag and bank sync removes only that part, and Assistant connections shows what each connection can read.

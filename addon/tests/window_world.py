@@ -147,7 +147,7 @@ end
 
 BEFORE = ["core.lua", "modules/auctions.lua", "modules/gold.lua", "modules/roster.lua", "modules/ledger.lua",
           "modules/prices.lua", "modules/drops.lua", "modules/gph.lua", "modules/options.lua"]
-AFTER = ["modules/crafting_sources.lua", "modules/crafting.lua", "modules/view_gold.lua", "modules/view_characters.lua", "modules/view_guilds.lua", "modules/view_collection.lua",
+AFTER = ["modules/crafting_sources.lua", "modules/crafting.lua", "modules/purchases.lua", "modules/view_gold.lua", "modules/view_characters.lua", "modules/view_guilds.lua", "modules/view_collection.lua",
          "modules/view_professions.lua", "modules/minimap.lua"]
 
 
