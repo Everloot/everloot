@@ -777,7 +777,13 @@ for source in sorted(root.rglob("*.lua")):
     code = "\n".join(line.split("--")[0] for line in source.read_text(encoding="utf-8").splitlines())
     # gold.lua only watches PlaceAuctionBid with hooksecurefunc to record the player's own spending;
     # what must never appear is a call, directly or through pcall.
-    called = re.search(rf"\b({names})\s*\(|pcall\(\s*(?:C_AuctionHouse\.)?({names})\b", code)
+    # shopping_buy.lua (issue #2142) is the one file with an exception, for these four calls only and behind
+    # E.SHOPPING_BUY; shopping_buy_contract.py holds it to one of each, inside the player's click.
+    banned = names
+    if source.name == "shopping_buy.lua":
+        allowed = {"StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase", "PlaceBid"}
+        banned = "|".join(n for n in names.split("|") if n not in allowed)
+    called = re.search(rf"\b({banned})\s*\(|pcall\(\s*(?:C_AuctionHouse\.)?({banned})\b", code)
     assert not called, f"{source.name} calls a buy, bid or post API: {called.group(0)}"
 # Every row the addon wrote is a record the site would accept (packages/protocol/schema).
 from protocol_schema import check_all  # noqa: E402

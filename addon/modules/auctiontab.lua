@@ -1601,6 +1601,7 @@ local function buildShop(panel)
   shop.message:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", 0, 16)
   shop.message:SetWidth(560)
   panel.shop = shop
+  if E.ShoppingBuy then E.ShoppingBuy.Attach(shop, page) end
   S.OnChange = function()
     if panel.mode == "shop" then T.RefreshShop()
     elseif panel.workspaceView == "sniper" then T.Refresh() end
