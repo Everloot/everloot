@@ -797,6 +797,35 @@ local function followBuy(house, itemId, name, filter, sent)
   C_Timer.After(FOLLOW_STEP, step)
 end
 
+-- The scroll frame a page of results is drawn in, and what render() needs on its panel. The caller places it. The
+-- Everloot window's Market page (view_market.lua) draws its pages in one too.
+function T.ResultsPane(panel, width)
+  local made, scroll = pcall(CreateFrame, "ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+  if not made or not scroll then scroll = CreateFrame("ScrollFrame", nil, panel) end
+  scroll.scrollBarHideable = true
+  scroll:SetWidth(width)
+  local content = CreateFrame("Frame", nil, scroll)
+  content:SetSize(width, 1)
+  scroll:SetScrollChild(content)
+  scroll:EnableMouseWheel(true)
+  scroll:SetScript("OnMouseWheel", function(self, delta)
+    local limit = math.max(0, (tonumber(content:GetHeight()) or 0) - (tonumber(self:GetHeight()) or 0))
+    self:SetVerticalScroll(math.max(0, math.min(limit, (tonumber(self:GetVerticalScroll()) or 0) - delta * 30)))
+  end)
+  panel.results, panel.content, panel.rows, panel.used = scroll, content, {}, 0
+  panel.column = false -- no width until the panel is shown or sized
+  -- The item's name and the realm come from the client in its own language, so the game's font object draws them:
+  -- it holds every alphabet the client shows, where a font file named here may not.
+  panel.item = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  panel.item:SetJustifyH("LEFT")
+  panel.unit = words(content, "GameFontDisable")
+  panel.unit:SetJustifyH("RIGHT")
+  panel.unit:SetText("per unit")
+  panel.message = words(content, "GameFontHighlight")
+  return scroll, content
+end
+T.Render = render
+
 local function openInBuy(item)
   local S, house = E.Shopping, T.house
   if item.plan then
@@ -851,6 +880,7 @@ local function openInBuy(item)
   T.buyContext:Show()
   return true
 end
+T.OpenInBuy = openInBuy
 
 --- Put one material into the native Buy search without changing the active shopping list.
 function T.OpenMaterialInBuy(itemId, name)
@@ -1798,33 +1828,15 @@ local function showMarket()
   local panel = T.panel
   local filter = panel.marketCategory
   if panel.marketList then
-    local tiles, status, comparison, total = E.AuctionMarket.Top(nil, panel.marketQuery or "", panel.marketOrder)
-    panel.marketVerifying = status == "verifying"
-    local title = "Market table · " .. (E:MarketHouse() or "Auction House")
-    if not tiles then
-      return showWorkspace({ item = title, lines = { { text = status == "verifying" and "Checking the market price file…"
-        or "No shared prices for this auction house. Refresh prices in Everloot Desktop, then reload." } } })
-    end
-    local lines = { { text = "Every item with listings recorded for this house, sorted by listed units or lowest ask. Click an item for its history." },
-      action(panel.marketOrder == "ask" and "Sort by listed units" or "Sort by lowest ask", function()
+    local page, status = E.AuctionMarket.TablePage(panel.marketQuery, panel.marketOrder, {
+      sort = function()
         panel.marketOrder = panel.marketOrder == "ask" and "quantity" or "ask"
         showMarket()
-      end) }
-    if #tiles == 0 then
-      local query = panel.marketQuery or ""
-      lines[3] = { text = query == "" and "No listings recorded for this house yet."
-        or ("No matching items for \"" .. query:gsub("|", "||") .. "\" in this house's snapshot.") }
-    end
-    for _, item in ipairs(tiles) do
-      local ask = item.ask and E.PriceCoinIcons(item.ask) or "No ask"
-      local change = item.change and string.format("%+.1f%%", item.change) or "unavailable"
-      local date = (E.ShortDay(item.day) or item.day) .. (item.stale and " (old)" or "")
-      local detail = table.concat({ E.ListedCount(item.quantity) .. " listed", ask, change, date }, " · ")
-      lines[#lines + 1] = action(item.name, function() T.ShowDetails(item.id) end, detail)
-    end
-    local guide = "Units listed · Lowest ask each · Change " .. comparison .. " · Snapshot date"
-    if total > #tiles then guide = guide .. " · " .. #tiles .. " of " .. total end
-    return showWorkspace({ item = title, realm = E.CurrentAuctionMarket(), guide = guide, lines = lines })
+      end,
+      open = T.ShowDetails,
+    })
+    panel.marketVerifying = status == "verifying"
+    return showWorkspace(page)
   end
   local tiles, status, comparison = E.AuctionMarket.Top(filter)
   if filter and status == "ready" and #tiles == 0 then
@@ -1933,65 +1945,30 @@ local function showSniper()
   showWorkspace({ item = "Sniper · watched prices", lines = lines })
 end
 
--- Deals: the scan's items well under this house's market value, the deepest discount first, with the Market
--- treemap's categories to narrow them. At most DEALS_SHOWN rows; each offers the same Buy handoff as Sniper.
-local DEALS_SHOWN = 30
-
+-- Deals: written by auctionmarket.lua; each row offers the same Buy handoff as Sniper.
 local function showDeals()
-  local panel, M, S = T.panel, E.AuctionMarket, E.Shopping
-  local filter = panel.dealsCategory
-  local rows, own, cut, categories = M.Deals(filter)
-  if rows and filter and #rows == 0 then
-    panel.dealsCategory, filter = nil, nil
-    rows, own, cut, categories = M.Deals()
-  end
-  if not own then
-    return showWorkspace({ item = "Deals", lines = { { text = "Scan this auction house first. Deals compares the buyouts in your latest scan with Everloot's market value for this house." } } })
-  end
-  local guide = string.format("%d%% or more under market value · %s or more saved after the %d%% cut · %s %s",
-    math.floor(M.DEALS_UNDER * 100 + 0.5), E.Coins(M.DEALS_FLOOR), math.floor(cut * 100 + 0.5),
-    own.partial and "partial sample, not a full scan," or "your scan", date("%H:%M", own.at))
-  local lines = {}
-  if filter then
-    lines[#lines + 1] = action("All categories", function() panel.dealsCategory = nil; showDeals() end)
-  elseif #categories > 1 then
-    for _, category in ipairs(categories) do
-      lines[#lines + 1] = action(category.name:gsub("|", "||") .. " · " .. category.count, function()
-        panel.dealsCategory = category.name
-        showDeals()
-      end)
-    end
-  end
-  if #rows == 0 then
-    lines[#lines + 1] = { text = "No deals in this scan. Only items with a current Everloot market value for this house are compared." }
-  end
-  for i = 1, math.min(#rows, DEALS_SHOWN) do
-    local row = rows[i]
-    local name = S.Shown(row.name)
-    lines[#lines + 1] = { text = string.format("%s · %d%% under · %s each, market %s · you save %s each after the cut · %d %s, %s",
-      name, math.floor(row.discount * 100), E.Coins(row.min), E.Coins(row.market), E.Coins(row.save),
-      row.reporters, row.reporters == 1 and "reporter" or "reporters", E.ShortDay(row.day) or row.day) }
-    lines[#lines + 1] = action("Open " .. name .. " in Buy", function()
+  local panel, S = T.panel, E.Shopping
+  local page, category = E.AuctionMarket.DealsPage(panel.dealsCategory, {
+    category = function(name) panel.dealsCategory = name; showDeals() end,
+    buy = function(row)
       if not openInBuy({ itemId = row.id, name = row.name, want = 1 }) then
         panel.workspaceNotice = S.message or "Buy is unavailable."
         T.Refresh()
       end
-    end)
-  end
-  if #rows > DEALS_SHOWN then
-    lines[#lines + 1] = { text = string.format("Showing the first %d of %d deals.", DEALS_SHOWN, #rows) }
-  end
-  lines[#lines + 1] = { text = "Buyouts are asking prices from your scan; they may be gone. Nothing is bought for you." }
-  local title = "Deals · " .. (filter and filter:gsub("|", "||") or (E:MarketHouse() or "Auction House"))
-  showWorkspace({ item = title, guide = guide, lines = lines })
+    end,
+  })
+  panel.dealsCategory = category
+  showWorkspace(page)
 end
 
---- Opens the Deals page, for /everloot deals: only at an open auction house with the Deals switch on.
+--- Opens the Deals page, for /everloot deals, with the Deals switch on: here at an open auction house, else on the
+--- Everloot window's Market page.
 function T.OpenDeals()
   if EverlootDB.deals == false then
     return print("Everloot: Deals is off. /everloot deals on, then /reload, turns it on.")
   end
   if not (E.auctionHouseOpen and T.panel and T.panel.workspace) then
+    if E.MarketPage and E.MarketPage.Open("deals") then return end
     return print("Everloot: open the auction house, then choose Deals in the Everloot tab.")
   end
   if T.panel.mode == "shop" then T.SetMode("lookup") end
@@ -2229,30 +2206,9 @@ local function buildPanel(house)
 
   -- The result scrolls between the box and the footer, so a long one never runs over the footer. A client
   -- without the scroll frame template gets a plain scroll frame, still moved by the mouse wheel.
-  local made, scroll = pcall(CreateFrame, "ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-  if not made or not scroll then scroll = CreateFrame("ScrollFrame", nil, panel) end
-  scroll.scrollBarHideable = true
+  local scroll, content = T.ResultsPane(panel, COLUMN)
   scroll:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -6, -10)
   scroll:SetPoint("BOTTOMLEFT", footer, "TOPLEFT", 0, 8)
-  scroll:SetWidth(COLUMN)
-  local content = CreateFrame("Frame", nil, scroll)
-  content:SetSize(COLUMN, 1)
-  scroll:SetScrollChild(content)
-  scroll:EnableMouseWheel(true)
-  scroll:SetScript("OnMouseWheel", function(self, delta)
-    local limit = math.max(0, (tonumber(content:GetHeight()) or 0) - (tonumber(self:GetHeight()) or 0))
-    self:SetVerticalScroll(math.max(0, math.min(limit, (tonumber(self:GetVerticalScroll()) or 0) - delta * 30)))
-  end)
-  panel.results, panel.content, panel.rows, panel.used = scroll, content, {}, 0
-  panel.column = false -- no width until the panel is shown or sized
-  -- The item's name and the realm come from the client in its own language, so the game's font object draws them:
-  -- it holds every alphabet the client shows, where a font file named here may not.
-  panel.item = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  panel.item:SetJustifyH("LEFT")
-  panel.unit = words(content, "GameFontDisable")
-  panel.unit:SetJustifyH("RIGHT")
-  panel.unit:SetText("per unit")
-  panel.message = words(content, "GameFontHighlight")
   panel.workspace, panel.workspaceView, panel.workspaceNotice, panel.marketTiles, panel.ownedNote = false, false, false, false, false
   panel.marketBack, panel.marketGuide, panel.marketToggle = false, false, false
   panel.marketList, panel.marketQuery, panel.marketOrder = false, "", "quantity"
@@ -2361,19 +2317,22 @@ local function buildPanel(house)
   return panel
 end
 
---- Shift-clicking an item while the lookup box has focus puts its link there, as in a chat box.
-local function hookLinks()
+--- Shift-clicking an item while the lookup box has focus puts its link there, as in a chat box. `other` is a box of
+--- the Everloot window's Market page, which gets the same.
+local function hookLinks(other)
+  T.windowBox = other or T.windowBox
   if T.linksHooked or not hooksecurefunc then return end
   local function insert(link)
-    local p = T.panel
-    if not p or type(link) ~= "string" then return end
-    for _, box in pairs({ p.lookup, E.Shopping and p.shop and p.shop.itemBox or nil }) do
+    if type(link) ~= "string" then return end
+    local p = T.panel or {}
+    for _, box in pairs({ lookup = p.lookup, item = E.Shopping and p.shop and p.shop.itemBox or nil, window = T.windowBox }) do
       if box.HasFocus and box:HasFocus() then box:SetText(link) end
     end
   end
   if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", insert) end
   T.linksHooked = true
 end
+T.HookLinks = hookLinks
 
 local function scaleOf(frame)
   return frame and frame.GetEffectiveScale and frame:GetEffectiveScale() or 1

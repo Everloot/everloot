@@ -225,6 +225,8 @@ for case in main:
             assert sum("/everloot setup, " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
             assert sum("/everloot flight on|off, " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
             assert sum("/everloot deals [on|off], " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
+            # So is the window's Market page.
+            assert sum("/everloot market, " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
             # The cooldown tracker command is independent of pull recording too.
             assert sum("/everloot tracker [on|off], " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
             # So is the report window.
@@ -235,7 +237,7 @@ for case in main:
             assert sum("/everloot live-gold on|off, " in line for line in actual) == sum(line.startswith("Everloot commands:") for line in actual)
             actual = [line.replace("/everloot setup, ", "").replace("/everloot flight on|off, ", "").replace("/everloot deals [on|off], ", "")
                       .replace("/everloot tracker [on|off], ", "").replace("/everloot report, ", "").replace("/everloot training, ", "")
-                      .replace("/everloot live-gold on|off, ", "") for line in actual]
+                      .replace("/everloot live-gold on|off, ", "").replace("/everloot market, ", "") for line in actual]
             # The same change turns player names on in a new install, which says so once at the first load; an
             # upgraded install keeps them off and is not told. Compare every other line.
             notices = [line for line in actual if line.startswith("Everloot: player names on.")]

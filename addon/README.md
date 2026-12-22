@@ -289,6 +289,7 @@ page lists each command beside the control that does the same. `scripts/check_co
 | Command | What it does |
 |---|---|
 | `/everloot window` | Opens or closes the Everloot window (left-click on the minimap button does the same). |
+| `/everloot market` | Opens the window's Market page, away from the auction house too: the shared prices for your auction house, item search and Deals. |
 | `/everloot options` | Opens the settings (right-click on the minimap button does the same): an Everloot overview with seven pages under it in the game's AddOns list: General, Tooltips, Auction House, Helpers and Data Sharing, one switch per module, then Actions and Commands. |
 | `/everloot setup` | Asks again which features to use: Everything, Collect data only or Choose myself (see Choosing features). |
 | `/everloot planner [talents\|raid]` | Opens the planner workspace on the named tab, where a website plan is pasted and imported. |
@@ -300,7 +301,7 @@ page lists each command beside the control that does the same. `scripts/check_co
 | `/everloot flight on\|off` | The flight path bar, on by default; off hides it immediately, on after a reload. Confirmed arrivals teach the median of the last three times per route and realm, kept locally. Before a route's first arrival, the time is InFlight's measured time for the whole route (`modules/flight_times.lua`, MIT, 880 routes), else the sum of its hops' lengths in the game files (`modules/flight_data.lua`) at 30 yards a second, the speed those measured times give. Forever's Frequent Flier perk (flights 20% faster) is read at takeoff: the bar and the tooltips scale for the character flying, and the times a character with the perk teaches are kept at the plain speed, so the realm's other characters are not told a short time. Past its estimate the bar says how long over it is. On a confirmed landing the crest fills green for a moment; the flight map's destination tooltips show the same time. |
 | `/everloot scan` | At the auction house, starts a full scan, like the **Scan prices** button; at most one every 15 minutes. |
 | `/everloot scanprompt on\|off` | The once-per-install chat introduction at the auction house; the button and `/everloot scan` still work with it off. |
-| `/everloot deals [on\|off]` | Opens the Deals page of the Everloot auction tab: items in your latest scan at least 40% under this house's market value, saving 10s or more each after the cut. `on\|off` shows or hides the page after a `/reload`. |
+| `/everloot deals [on\|off]` | Opens the Deals page of the Everloot auction tab, or of the window's Market page when you are not at an auction house: items in your latest scan at least 40% under this house's market value, saving 10s or more each after the cut. `on\|off` shows or hides the page after a `/reload`. |
 | `/everloot vendor on\|off` | At a merchant, sell grey items and repair with your own gold; never the guild bank. |
 | `/everloot mail on\|off` | The **Collect all** button at the mailbox, for auction letters only. |
 | `/everloot where [item link\|item id\|NPC name]` | Lists drops, vendors and NPC locations from your own saved sightings only. Shift-click an item link, give its id, or an exact NPC name (case-insensitive). Counts are recorded loot windows, not item quantities or drop rates. |
@@ -519,7 +520,7 @@ and everloot.app/players/opt-out to hide a character.
 ## The Everloot window
 
 Left-click the minimap button, or `/everloot window`, for the Everloot window. Its sidebar has Home, Characters, Guilds,
-Gold, Collection, Attunements, Professions and Settings. Drag the grip in its bottom-right corner, which sits in its own strip under the pages, to make the whole window bigger or smaller (from three quarters to one and a half times,
+Gold, Market, Collection, Attunements, Professions and Settings. Drag the grip in its bottom-right corner, which sits in its own strip under the pages, to make the whole window bigger or smaller (from three quarters to one and a half times,
 never larger than the screen); right-click the grip for the normal size. The size is kept for the next session.
 
 - **Home** lists every character this install has seen: level, gold to the copper ("-" for none), professions, raid
@@ -914,6 +915,7 @@ addon/
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved
 │   ├── crafting.lua    shared recipe valuation and price sources for native and Everloot profession views
 │   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales, the gph session; display only
+│   ├── view_market.lua  the window's Market tab: this house's shared prices, item search, item page, Deals; display only
 │   ├── view_collection.lua  the window's Collection tab: achievements, reputation, titles, lockouts, quest chains; display only
 │   ├── view_professions.lua  the window's Professions tab: each profession, its rank and recorded recipes, crafting costs; display only
 │   ├── native_crafting.lua  recipe estimates, Details, shopping-list controls and trainer hovers

@@ -39,8 +39,9 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | First-visit auction introduction | `/everloot scanprompt on`, `off`; switch "First-visit auction introduction" | `auctiontab.lua` | 0.3.4 | no | Auction house |
 | Market treemap | Everloot tab, Market | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Market table | Everloot tab, Market, Table; click an item for its history, with a seven-day heat map of what likely sold at this house from your own scans (an estimate, never the house's records) | `auctiontab.lua`, `auctionmarket.lua`, `sales_history.lua` | Unreleased | for shared prices | Auction house |
+| Market page | Window tab Market; `/everloot market`. Shared prices for your auction house, categories, item search, item page and Deals, away from the auctioneer too; every page names the realm, the house and how old its prices are. Open in Buy shows only at an open auction house | `view_market.lua`, `auctionmarket.lua`, `auctiontab.lua` | Unreleased | for shared prices | Auction house |
 | My Auctions | Everloot tab, My Auctions | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
-| Deals | Everloot tab, Deals; `/everloot deals`, `/everloot deals on`, `off`; switch "Deals" | `auctiontab.lua`, `auctionmarket.lua` | unreleased (0.3.37 train) | for community data | Auction house |
+| Deals | Everloot tab, Deals; window tab Market, Deals; `/everloot deals`, `/everloot deals on`, `off`; switch "Deals" | `auctiontab.lua`, `auctionmarket.lua` | unreleased (0.3.37 train) | for community data | Auction house |
 | Sniper | Everloot tab, Sniper. Open a watched commodity in Buy to see the under-cap quantity and estimated cost in the Everloot price details. | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Lowest buyout | Price card beside the selected item in Blizzard's Buy tab | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Price lookup | Everloot tab, Price lookup; `/everloot price <item>` | `auctiontab.lua`, `prices.lua` | 0.3.4 (chat), 0.3.25 (tab) | for community data | Auction house |
