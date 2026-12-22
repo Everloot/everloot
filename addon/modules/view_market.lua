@@ -95,7 +95,7 @@ local function sources(now)
   elseif file.status == "bad" and not file.silent then out[1] = "The price file failed its check; refresh prices in Everloot Desktop"
   else out[1] = "No shared prices for this house" end
   if not scan then out[2] = "no scan of this house"
-  elseif not scan.house then out[2] = "your scan from " .. scanTime(scan) .. " did not record its auction house"
+  elseif not scan.house then out[2] = "your scan from " .. when(scan.scanAt or scan.at) .. " did not record its auction house"
   elseif scan.seenOnly then out[2] = "your auction searches, " .. scanTime(scan)
   else out[2] = (scan.partial and "your partial scan, " or "your scan, ") .. scanTime(scan) end
   return table.concat(out, " · ")
