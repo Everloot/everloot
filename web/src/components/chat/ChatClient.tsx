@@ -11,7 +11,7 @@ import { attunementReply } from "@/lib/chat/attunement";
 import { cookingReply } from "@/lib/chat/cooking";
 import { composerSuggestion } from "@/lib/chat/follow-ups";
 import type { CookingTrainingData } from "@kb/cooking-training";
-import { readsAsSpanish } from "@kb/spanish";
+import { chatLabel, chatLanguage, type ChatLanguage } from "@/lib/chat/language";
 import { ITEM_FOUND, itemQuery, resolveItem, type ItemRef } from "@/lib/chat/items";
 import { handOver, takeHandoff } from "@/lib/chat/handoff";
 import { chatProvider } from "@/lib/chat/providers";
@@ -110,8 +110,11 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   const [signed, setSigned] = useState<boolean | null>(null);
   const [railOpen, setRailOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const [browserSpanish, setBrowserSpanish] = useState(false);
-  useEffect(() => { setBrowserSpanish(/^es(?:-|$)/i.test(navigator.language)); }, []);
+  const [browserLanguage, setBrowserLanguage] = useState<ChatLanguage>("en");
+  useEffect(() => {
+    const language = navigator.language.toLowerCase().split("-")[0];
+    setBrowserLanguage(language === "fr" || language === "es" ? language : "en");
+  }, []);
   const [own, setOwn] = useState<Characters>({ characters: [], builds: [] });
   const [context, setContext] = useState<ShellCharacter | null>(null);
   // The workspace's own state; unused while it is off.
@@ -774,12 +777,15 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   const lastReply = messages.at(-1);
   const lastQuestion = messages.at(-2);
   const latestQuestion = messages.findLast((m) => m.role === "user");
-  const spanish = latestQuestion ? readsAsSpanish(latestQuestion.text) : draft.trim() ? readsAsSpanish(draft) : browserSpanish;
+  const language = latestQuestion ? chatLanguage(latestQuestion.text) : draft.trim() ? chatLanguage(draft) : browserLanguage;
+  const spanish = language === "es";
+  const t = (en: string, es: string, fr: string) => chatLabel(language, en, es, fr);
   const suggestion = !busy && !full && lastReply?.role === "assistant" && lastQuestion?.role === "user"
     ? composerSuggestion(lastReply, lastQuestion.text) : undefined;
-  const chatError = error && <p role="alert" className="text-sm text-danger">{spanish && error === "Stopped." ? "Respuesta detenida." : error}</p>;
+  const chatError = error && <p role="alert" className="text-sm text-danger">{error === "Stopped." ? t(error, "Respuesta detenida.", "Réponse interrompue.") : error}</p>;
   const currentTool = live?.tool;
-  const activity = spanish ? currentTool ? "Consultando las fuentes de Everloot…" : live?.text ? "Redactando la respuesta…" : "Respondiendo…"
+  const activity = language === "fr" ? currentTool ? "Consultation des sources Everloot…" : live?.text ? "Rédaction de la réponse…" : "Réponse en cours…"
+    : spanish ? currentTool ? "Consultando las fuentes de Everloot…" : live?.text ? "Redactando la respuesta…" : "Respondiendo…"
     : currentTool === "answer_sources" ? "Checking Everloot sources…"
     : currentTool ? `Checking ${TOOL_POLICY.find(({ tools }) => tools.includes(currentTool))?.label ?? "Everloot"}…`
     : live?.text ? "Writing the answer…" : "Answering…";
@@ -800,7 +806,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     );
 
   return (
-    <div data-chat-page lang={spanish ? "es" : undefined} className="fixed inset-x-0 bottom-[var(--cookie-clearance,0px)] top-header z-30 flex bg-canvas pb-[env(safe-area-inset-bottom,0px)]">
+    <div data-chat-page lang={language} className="fixed inset-x-0 bottom-[var(--cookie-clearance,0px)] top-header z-30 flex bg-canvas pb-[env(safe-area-inset-bottom,0px)]">
       {railOpen && rail}
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -811,10 +817,10 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
           }}>
             <svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3" y="5" width="18" height="14" rx="2" /><path d="M9 5v14" />
-            </svg>{spanish ? "Conversaciones" : "Chats"}
+            </svg>{t("Chats", "Conversaciones", "Conversations")}
           </button>
           {!railOpen && <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-sm text-fg-2 transition-colors hover:bg-panel hover:text-fg disabled:opacity-60" disabled={busy} aria-keyshortcuts="Control+Shift+O" onClick={() => newChat()}>
-            <svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>{spanish ? "Nueva conversación" : "New chat"}
+            <svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>{t("New chat", "Nueva conversación", "Nouvelle conversation")}
           </button>}
           {workspace && !view && !unknown && <SaveLine key={currentId} meta={meta} save={save} empty={messages.length === 0} projectName={projectName} busy={busy}
             onRetry={persist} onNewer={() => void loadNewer()} onCopy={saveCopy} onNew={() => newChat()} />}
@@ -880,22 +886,22 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
             <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain ${empty ? "gap-4 py-5 sm:gap-5" : ""}`}>
               {empty ? (
                 <Container width="reading" className="mx-auto mt-auto shrink-0 px-4">
-                  <ChatWelcome spanish={spanish} />
+                  <ChatWelcome language={language} />
                 </Container>
               ) : (
                 <div ref={thread} className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
                   onScroll={(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80; }}>
                   <Container width="reading" className="mx-auto px-4 py-6">
-                    <div role="log" aria-label={spanish ? "Conversación" : "Conversation"} aria-relevant="additions" className="space-y-6">
+                    <div role="log" aria-label={t("Conversation", "Conversación", "Conversation")} aria-relevant="additions" className="space-y-6">
                       {messages.map((m, i) => m.role === "user"
                         ? <UserMessage key={i} m={m} />
-                        : <AssistantMessage key={i} m={m} spanish={messages[i - 1]?.role === "user" ? readsAsSpanish(messages[i - 1].text) : undefined}
+                        : <AssistantMessage key={i} m={m} language={messages[i - 1]?.role === "user" ? chatLanguage(messages[i - 1].text) : undefined}
                             onChoose={(item) => choose(i, item)} onFollowUp={(question) => void ask(question, undefined, { from: m })} followUpsDisabled={busy || unknown}
                             {...(inAccount && !busy ? {
                               onSave: (text: string) => setSaving({ kind: "answer", title: messages[i - 1]?.text ?? "Saved answer", text, sources: m.sources }),
                               onSaveItem: (id: number) => setSaving({ kind: "page", href: `/database/items/${id}`, title: `/database/items/${id}` }),
                             } : {})} />)}
-                      {busy && <GlintTurn spanish={spanish}>
+                      {busy && <GlintTurn language={language}>
                         <div aria-busy="true">
                           <p aria-hidden="true" className="mb-2 flex items-center gap-2 text-xs text-fg-2">
                             <span className="size-1.5 rounded-full bg-accent" />{activity}
@@ -913,13 +919,13 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                     {/* A question left unanswered by a failed or stopped turn can be sent again as it was. */}
                     {error && !busy && !full && unanswered && (
                       <div className="mt-2 flex flex-wrap gap-2">
-                        <button type="button" className="btn min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>{spanish ? "Reintentar" : "Retry"}</button>
+                        <button type="button" className="btn min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>{t("Retry", "Reintentar", "Réessayer")}</button>
                         {error !== "Stopped." && ((mode === "provider" && providers.length > 0) || (freeOn && mode !== "search")) && (
-                          <button type="button" className="ctl min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered, undefined, { mode: "search" })}>{spanish ? "Buscar en Everloot" : "Use Everloot search"}</button>
+                          <button type="button" className="ctl min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered, undefined, { mode: "search" })}>{t("Use Everloot search", "Buscar en Everloot", "Rechercher dans Everloot")}</button>
                         )}
                       </div>
                     )}
-                    {full && <button type="button" className="btn mt-2 min-h-9 px-3 text-sm" disabled={busy} onClick={() => newChat()}>{spanish ? "Inicia otra conversación" : "Start a new chat"}</button>}
+                    {full && <button type="button" className="btn mt-2 min-h-9 px-3 text-sm" disabled={busy} onClick={() => newChat()}>{t("Start a new chat", "Inicia otra conversación", "Lancer une nouvelle conversation")}</button>}
                   </Container>
                 </div>
               )}
@@ -936,7 +942,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                     ? <>{ws.error} <button type="button" className="min-h-9 underline underline-offset-4 hover:text-accent" onClick={ws.recheck}>Try again</button></>
                     : "Checking whether you are signed in…"}
                 </div>
-              ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={stopAnswer} empty={empty} busy={busy} suggestion={suggestion} spanish={spanish}
+              ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={stopAnswer} empty={empty} busy={busy} suggestion={suggestion} language={language}
                 providers={providers} onPickModel={(kind, model) => { try { setProviders(pickModel(providerStorage(), kind, model)); chooseMode("provider"); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
                 free={freeChat} mode={mode} onMode={chooseMode} onProvidersChange={setProviders}
                 characters={own.characters} context={context} onContext={(c) => { setContext(c); box.current?.focus(); }}
@@ -945,7 +951,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
               {empty && (
                 <Container width="reading" className="mx-auto mb-auto shrink-0 space-y-2 px-4">
                   {chatError}
-                  <ChatSuggestions icons={icons} disabled={unknown} onAsk={(s) => void ask(s)} spanish={spanish} />
+                  <ChatSuggestions icons={icons} disabled={unknown} onAsk={(s) => void ask(s)} language={language} />
                 </Container>
               )}
             </div>

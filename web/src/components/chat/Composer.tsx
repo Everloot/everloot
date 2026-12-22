@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { readsAsSpanish } from "@kb/spanish";
+import { chatLabel, chatLanguage, type ChatLanguage } from "@/lib/chat/language";
 import type { ShellCharacter } from "@/lib/account-shell-types";
 import type { SavedProvider } from "@/lib/chat/store";
 import { crossesDocumentBoundary } from "@/lib/document-boundary";
@@ -26,6 +26,7 @@ export default function Composer(p: {
   empty: boolean;
   busy: boolean;
   spanish?: boolean;
+  language?: ChatLanguage;
   suggestion?: { text: string; spanish: boolean };
   providers: SavedProvider[];
   onPickModel: (kind: SavedProvider["kind"], model: string) => void;
@@ -55,7 +56,9 @@ export default function Composer(p: {
   const suggestionHelp = useId();
   const suggestion = !p.value && !p.busy ? p.suggestion : undefined;
   const suggestionText = suggestion?.text;
-  const spanish = p.spanish || readsAsSpanish(p.value);
+  const language = p.language ?? (p.spanish ? "es" : chatLanguage(p.value));
+  const spanish = language === "es";
+  const t = (en: string, es: string, fr: string) => chatLabel(language, en, es, fr);
   function fillSuggestion() {
     if (!suggestion) return;
     p.onValue(suggestion.text);
@@ -71,15 +74,15 @@ export default function Composer(p: {
   }, [p.empty, p.value, p.box, suggestionText]);
 
   return (<>
-    <form lang={spanish ? "es" : undefined} className={`mx-auto w-full max-w-reading shrink-0 px-4 ${p.empty ? "" : "pt-2"}`} aria-label={spanish ? "Preguntar a Everloot" : "Ask Everloot"}
+    <form lang={language} className={`mx-auto w-full max-w-reading shrink-0 px-4 ${p.empty ? "" : "pt-2"}`} aria-label={t("Ask Everloot", "Preguntar a Everloot", "Interroger Everloot")}
       onSubmit={(e) => { e.preventDefault(); p.onSend(); }}>
       <div className="rounded-card border border-edge bg-panel focus-within:border-accent">
         <div className={suggestion ? "grid" : undefined}>
-          {suggestion && <span aria-hidden="true" lang={suggestion.spanish ? "es" : "en"}
+          {suggestion && <span aria-hidden="true" lang={suggestion.spanish ? "es" : chatLanguage(suggestion.text)}
             className="pointer-events-none col-start-1 row-start-1 min-w-0 whitespace-pre-wrap break-words px-4 pt-4 text-base text-muted sm:px-5">{suggestion.text}</span>}
-          <textarea ref={p.box} rows={1} value={p.value} aria-label={spanish ? "Tu pregunta" : "Your question"} aria-keyshortcuts={suggestion ? "Enter Shift+Enter Space" : "Enter Shift+Enter"}
+          <textarea ref={p.box} rows={1} value={p.value} aria-label={t("Your question", "Tu pregunta", "Votre question")} aria-keyshortcuts={suggestion ? "Enter Shift+Enter Space" : "Enter Shift+Enter"}
             aria-describedby={suggestion ? suggestionHelp : undefined}
-            placeholder={suggestionText ?? (spanish ? p.empty ? "Haz una pregunta…" : "Haz otra pregunta…" : p.empty ? "Ask a question…" : "Ask a follow-up…")} maxLength={2000}
+            placeholder={suggestionText ?? (p.empty ? t("Ask a question…", "Haz una pregunta…", "Pose une question…") : t("Ask a follow-up…", "Haz otra pregunta…", "Pose une autre question…"))} maxLength={2000}
             className={`block max-h-[min(15rem,35dvh)] w-full resize-none border-0 bg-transparent px-4 pt-4 text-base text-fg focus:outline-none sm:px-5 ${p.empty ? "min-h-16" : "min-h-11"} ${suggestion ? "col-start-1 row-start-1 placeholder:text-transparent" : "placeholder:text-muted"}`}
             onChange={(e) => p.onValue(e.target.value)}
             onKeyDown={(e) => {
@@ -92,15 +95,15 @@ export default function Composer(p: {
             }} />
         </div>
         {suggestion && <button id={suggestionHelp} type="button" className="ml-4 inline-flex min-h-9 items-center gap-1.5 rounded-control px-1 text-xs text-muted hover:text-fg sm:ml-5"
-          lang={suggestion.spanish ? "es" : "en"}
-          aria-label={suggestion.spanish ? `Usar sugerencia: ${suggestion.text}` : `Use suggestion: ${suggestion.text}`}
+          lang={suggestion.spanish ? "es" : chatLanguage(suggestion.text)}
+          aria-label={`${t("Use suggestion:", "Usar sugerencia:", "Utiliser la suggestion :")} ${suggestion.text}`}
           onClick={fillSuggestion}>
-          {suggestion.spanish ? "Usar sugerencia" : "Use suggestion"}
-          <kbd className="rounded-control border border-line px-1.5 font-mono">{suggestion.spanish ? "Espacio" : "Space"}</kbd>
+          {t("Use suggestion", "Usar sugerencia", "Utiliser la suggestion")}
+          <kbd className="rounded-control border border-line px-1.5 font-mono">{t("Space", "Espacio", "Espace")}</kbd>
         </button>}
         <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-2">
           {free || models.length > 0 ? (
-            <select aria-label={spanish ? "Modelo" : "Model"} aria-describedby={modeHelp} className={`${menu} min-h-11 min-w-0 max-w-[min(12rem,50vw)]`} disabled={p.busy}
+            <select aria-label={t("Model", "Modelo", "Modèle")} aria-describedby={modeHelp} className={`${menu} min-h-11 min-w-0 max-w-[min(12rem,50vw)]`} disabled={p.busy}
               value={active ? `${active.kind}|${active.model}` : mode} onChange={(e) => {
                 const value = e.target.value;
                 if (value === "free" || value === "search") p.onMode(value);
@@ -109,13 +112,13 @@ export default function Composer(p: {
                   p.onPickModel(kind as SavedProvider["kind"], model);
                 }
               }}>
-              <option value="free">{spanish ? "Everloot gratis" : "Everloot Free"}</option>
-              {free && <option value="search">{spanish ? "Solo búsqueda" : "Search only"}</option>}
+              <option value="free">{t("Everloot Free", "Everloot gratis", "Everloot gratuit")}</option>
+              {free && <option value="search">{t("Search only", "Solo búsqueda", "Recherche seule")}</option>}
               {models.map((g) => <optgroup key={g.kind} label={g.label}>
                 {g.models.map((m) => <option key={m.id} value={`${g.kind}|${m.id}`}>{m.label}</option>)}
               </optgroup>)}
             </select>
-          ) : <span className={`${chip} border-accent/40 text-fg`}>{spanish ? "Everloot gratis" : "Everloot Free"}</span>}
+          ) : <span className={`${chip} border-accent/40 text-fg`}>{t("Everloot Free", "Everloot gratis", "Everloot gratuit")}</span>}
           <button type="button" aria-haspopup="dialog" disabled={p.busy} className="ctl min-h-11 px-2 text-xs text-fg-2 hover:text-fg"
             onClick={() => {
               if (crossesDocumentBoundary(window.location.pathname)) return;
@@ -142,18 +145,22 @@ export default function Composer(p: {
           )}
           {p.sessionKey !== undefined && <DictationButton value={p.value} onChange={p.onValue} disabled={p.busy} sessionKey={p.sessionKey} spanish={spanish} />}
           {p.busy ? (
-            <button type="button" aria-label={spanish ? "Detener" : "Stop"} title={spanish ? "Detener" : "Stop"} className="btn ml-auto size-11 shrink-0 px-0" aria-keyshortcuts="Escape" onClick={p.onStop}>
+            <button type="button" aria-label={t("Stop", "Detener", "Arrêter")} title={t("Stop", "Detener", "Arrêter")} className="btn ml-auto size-11 shrink-0 px-0" aria-keyshortcuts="Escape" onClick={p.onStop}>
               <svg aria-hidden="true" className="size-4" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="10" height="10" rx="1.5" /></svg>
             </button>
           ) : (
-            <button type="submit" aria-label={spanish ? "Enviar" : "Send"} title={spanish ? "Enviar" : "Send"} className="btn btn-primary ml-auto size-11 shrink-0 px-0" disabled={!p.value.trim()}>
+            <button type="submit" aria-label={t("Send", "Enviar", "Envoyer")} title={t("Send", "Enviar", "Envoyer")} className="btn btn-primary ml-auto size-11 shrink-0 px-0" disabled={!p.value.trim()}>
               <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
             </button>
           )}
         </div>
       </div>
       <p id={modeHelp} className="mt-1.5 px-1 text-xs text-muted">
-        {spanish
+        {language === "fr"
+          ? active ? "Ton fournisseur reçoit la question, l\u2019historique et le contexte joint. Ses tarifs s\u2019appliquent."
+            : free && mode === "free" ? `L\u2019IA gratuite peut transmettre la conversation et le contexte joint à ${names.join(" ou ")}. Si elle est indisponible, Everloot affiche les résultats de la recherche.`
+              : "Données du jeu avec sources · Sans fournisseur d\u2019IA"
+          : spanish
           ? active ? "Tu proveedor recibe la pregunta, el historial del chat y el contexto adjunto. Se aplican sus tarifas."
             : free && mode === "free" ? `La IA gratuita puede enviar tu chat y el contexto adjunto a ${names.join(" o ")}. Si la IA no está disponible, Everloot muestra los resultados de búsqueda.`
               : "Datos del juego con fuentes · Sin proveedor de IA"

@@ -1,4 +1,3 @@
-import { readsAsSpanish } from "@kb/spanish";
 import type { ChatStep } from "./agent";
 import { attunementFollowUps } from "./attunement";
 import { auctionFollowUps } from "./auction-conversation";
@@ -6,7 +5,8 @@ import { buildFollowUps } from "./build-questions";
 import { changeFollowUps } from "./changes";
 import { currentLevelQuestion, LEVEL_REFERENCE } from "./current-level";
 import { dungeonFollowUps } from "./dungeons";
-import { NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES } from "./evidence";
+import { NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES, NO_RECORDED_ANSWER_FR } from "./evidence";
+import { chatLabel, chatLanguage } from "./language";
 import type { ChatMessage } from "./store";
 
 export function followUpOptions(steps: ChatStep[], spanish = false): { heading: string; choices: { label: string; question: string }[] } {
@@ -21,9 +21,10 @@ export function followUpOptions(steps: ChatStep[], spanish = false): { heading: 
 }
 
 export function composerSuggestion(reply: ChatMessage, previousQuestion: string): { text: string; spanish: boolean } | undefined {
-  const spanish = readsAsSpanish(previousQuestion);
+  const language = chatLanguage(previousQuestion);
+  const spanish = language === "es";
   const level = currentLevelQuestion(previousQuestion);
-  if (level && !reply.model && reply.text.startsWith(spanish ? NO_RECORDED_ANSWER_ES : NO_RECORDED_ANSWER)
+  if (level && !reply.model && reply.text.startsWith(chatLabel(language, NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES, NO_RECORDED_ANSWER_FR))
     && reply.text.includes("**Warcraft Wiki 2023,")) {
     let subject = level.subject;
     if (LEVEL_REFERENCE.test(subject)) {
@@ -33,9 +34,10 @@ export function composerSuggestion(reply: ChatMessage, previousQuestion: string)
       subject = typeof question === "string" ? currentLevelQuestion(question)?.subject ?? "" : "";
     }
     if (subject && !LEVEL_REFERENCE.test(subject)) {
-      return { spanish, text: spanish ? `¿Qué dice la Warcraft Wiki de 2023 sobre ${subject}?` : `What does the 2023 Warcraft Wiki say about ${subject}?` };
+      return { spanish, text: chatLabel(language, `What does the 2023 Warcraft Wiki say about ${subject}?`, `¿Qué dice la Warcraft Wiki de 2023 sobre ${subject}?`, `Que dit la Warcraft Wiki de 2023 sur ${subject} ?`) };
     }
   }
+  if (language === "fr") return;
   const asked = previousQuestion.trim().toLowerCase();
   const next = followUpOptions(reply.steps, spanish).choices.find(({ question }) => question.trim().toLowerCase() !== asked);
   if (next) return { text: next.question, spanish };

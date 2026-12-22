@@ -242,6 +242,56 @@ test.each(["empty response", "provider unavailable", "output limit"])("Spanish f
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+test("French checked evidence keeps its language, links and uncertainty after truncation", async () => {
+  const question = "Comment prendre un vol pour Lakeshire ?";
+  const text = [
+    "- [game files, found in game files and unconfirmed] Lakeshire : point de vol à Redridge Mountains.",
+    "  Source: https://everloot.app/database/download",
+    "  More: https://everloot.app/map?zone=1433",
+  ].join("\n");
+  const site = vi.fn<typeof fetch>(async () => Response.json({ text, answer: { evidence: [{ kind: "files" }] } }));
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "Brouillon incomplet" }, finish_reason: "length" }] }]));
+  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(String(send.mock.calls[0]?.[1]?.body)).toContain("Réponds en français");
+  expect(String(site.mock.calls[0]?.[0])).toContain(new URLSearchParams({ question }).toString());
+  expect(reply.text).toContain("Fichiers du jeu, non confirmé");
+  expect(reply.text).toContain("En savoir plus :");
+  expect(reply.text).not.toContain("Brouillon incomplet");
+  expect(reply).toMatchObject({ model: null, sources: ["https://everloot.app/database/download"], pages: ["https://everloot.app/map?zone=1433"] });
+});
+
+test("a French question about an unrecorded drop rate names the item and source without a rate", async () => {
+  const question = "À quelle fréquence Synthetic Ash Keeper lâche Synthetic Marsh Thread ?";
+  const site = vi.fn<typeof fetch>(async () => Response.json({ text: "answer_sources has no permitted evidence for the requested drop source.",
+    answer: { unavailable: { predicate: "drop source", message: "No recorded drop source" }, evidence: [] } }));
+  const send = vi.fn<typeof fetch>();
+  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(send).not.toHaveBeenCalled();
+  expect(reply.text).toContain("aucun taux de butin");
+  expect(reply.text).toContain("Synthetic Ash Keeper");
+  expect(reply.text).toContain("Synthetic Marsh Thread");
+  expect(reply.text).not.toContain("%");
+});
+
+test("a French question about the current level keeps an archive level out of model output", async () => {
+  const question = "Quel est le niveau actuel de Tallowfang ?";
+  const text = [
+    "answer_sources has no permitted evidence for the requested level.",
+    "- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] Tallowfang was level 28.",
+    "  Source: https://warcraft.wiki.gg/wiki/Synthetic_Tallowfang",
+  ].join("\n");
+  const site = vi.fn<typeof fetch>(async () => Response.json({ text, answer: { unavailable: { predicate: "level", message: "No recorded level" }, evidence: [{ kind: "lore" }] } }));
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "Tallowfang est actuellement de niveau 28." } }] }]));
+  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(send).not.toHaveBeenCalled();
+  expect(reply.model).toBeNull();
+  expect(reply.text).toContain("Pages connexes :");
+  expect(reply.text.split("\n").filter((line) => line.includes("28"))).toEqual([
+    "- **Warcraft Wiki 2023, peut différer dans WoW: Forever:** Tallowfang was level 28.",
+  ]);
+});
+
 test.each([
   ["Can you tell me which route I should take to get there?", "Where are you starting from, and where do you want to go?"],
   ["I'm in Ironforge. Which route should I take to get there?", "Where do you want to go?"],

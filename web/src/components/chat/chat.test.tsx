@@ -98,7 +98,7 @@ const render = async (ui: ReactNode) => { await act(async () => root.render(ui))
 const text = () => container.textContent ?? "";
 const button = (label: string) => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
 const click = async (el: Element | undefined) => { expect(el).toBeTruthy(); await act(async () => (el as HTMLElement).click()); await settle(); };
-const textarea = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your question"], textarea[aria-label="Tu pregunta"]')!;
+const textarea = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your question"], textarea[aria-label="Tu pregunta"], textarea[aria-label="Votre question"]')!;
 const saveKey = () => localStorage.setItem(PROVIDERS, JSON.stringify([{ kind: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }]));
 
 function setValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
@@ -304,7 +304,10 @@ describe("the chat page", () => {
     expect(text()).not.toContain("Credit observed facts as");
   });
 
-  test("Send groups a current Spanish lookup's sources and saves the grouping", async () => {
+  test.each([
+    ["¿Qué nivel tiene el herrero de Villaeste según los archivos del juego?", "Fuentes", "Fuentes relacionadas", "es"],
+    ["Quel est le niveau actuel de Tallowfang ?", "Sources", "Sources connexes", "fr"],
+  ])("Send groups and saves a current lookup's sources for %s", async (question, primary, related, language) => {
     api({ signed: false });
     const site = fetch;
     const current = "https://everloot.app/database/npcs/800011";
@@ -322,12 +325,12 @@ describe("the chat page", () => {
       });
     }));
     await render(<ChatClient />);
-    await act(async () => setValue(textarea(), "¿Qué nivel tiene el herrero de Villaeste según los archivos del juego?"));
+    await act(async () => setValue(textarea(), question));
     await act(async () => textarea().form!.requestSubmit());
     await settle();
-    expect(container.querySelector('ul[aria-label="Fuentes"] a')?.getAttribute("href")).toBe(current);
-    expect(container.querySelector('ul[aria-label="Fuentes relacionadas"] a')?.getAttribute("href")).toBe(archive);
-    expect(loadConversations(localStorage)[0]?.messages.at(-1)?.sourceGrouping).toEqual({ related: [archive], language: "es" });
+    expect(container.querySelector(`ul[aria-label="${primary}"] a`)?.getAttribute("href")).toBe(current);
+    expect(container.querySelector(`ul[aria-label="${related}"] a`)?.getAttribute("href")).toBe(archive);
+    expect(loadConversations(localStorage)[0]?.messages.at(-1)?.sourceGrouping).toEqual({ related: [archive], language });
   });
 
   test("Space fills the grey follow-up suggestion without sending or interrupting a draft", async () => {
@@ -403,6 +406,37 @@ describe("the chat page", () => {
       expect(container.querySelector("dialog[open]")?.textContent).toContain("Las claves se guardan en esta pestaña");
       expect(container.querySelector('select[aria-label="Proveedor"]')).toBeTruthy();
       expect(button("Guardar y usar clave")).toBeTruthy();
+    } finally {
+      language.mockRestore();
+    }
+  });
+
+  test("a French browser shows French controls and Space fills a sourced follow-up", async () => {
+    api({ signed: false });
+    const site = fetch;
+    const source = "https://warcraft.wiki.gg/wiki/Synthetic_Blacksmith";
+    const lookup = vi.fn(async () => Response.json({ text: [
+      "answer_sources has no permitted evidence for the requested level.",
+      "- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] Tallowfang was level 28.",
+      `  Source: ${source}`,
+    ].join("\n") }));
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => input.startsWith("/api/tools/answer_sources") ? lookup() : site(input, init)));
+    const language = vi.spyOn(navigator, "language", "get").mockReturnValue("fr-CA");
+    try {
+      await render(<ChatClient />);
+      expect(text()).toContain("Pose une question sur WoW: Forever");
+      expect(textarea().form?.lang).toBe("fr");
+      expect(button("Vol vers Lakeshire")).toBeTruthy();
+      await act(async () => setValue(textarea(), "Quel est le niveau actuel de Tallowfang ?"));
+      await click(button("Envoyer"));
+      expect(container.querySelector('ul[aria-label="Sources connexes"] a')?.getAttribute("href")).toBe(source);
+      expect(text()).toContain("Warcraft Wiki 2023, peut différer dans WoW: Forever");
+      expect(text()).not.toContain("D\u2019Everloot");
+      const suggestion = "Que dit la Warcraft Wiki de 2023 sur Tallowfang ?";
+      expect(button(`Utiliser la suggestion : ${suggestion}`)).toBeTruthy();
+      await act(async () => textarea().dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })));
+      expect(textarea().value).toBe(suggestion);
+      expect(lookup).toHaveBeenCalledTimes(1);
     } finally {
       language.mockRestore();
     }
