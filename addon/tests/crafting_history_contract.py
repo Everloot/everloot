@@ -204,7 +204,7 @@ H.Start = function(...) starts = starts + 1; return start(...) end
 GetRealmName = function() return '' end
 GetRealmID = function() return 0 end
 fullScan({ { 2589, 1, 10 } }, day('2026-11-28') + 70000)
-assert(E:OwnScan(nil), 'the character-only scan was kept locally')
+assert(E:OwnScan(nil, nil, nil, true), 'the character-only scan was kept locally')
 assert(starts == 0, 'a character-only scan records no history')
 GetRealmName = function() return 'Forever' end
 H.Start = start

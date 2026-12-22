@@ -38,8 +38,10 @@ end
 --- where its price comes from asks for it with `labelled`, and gets it when this house has no scan or an older one.
 --- Its `house` is nil.
 local function ownScanBase(realm, house, forDisplay, labelled)
+  -- With the current house unread there is no house to price for: only a labelled caller gets a scan.
+  if not house and not labelled then return nil end
   local localScan = E.LocalAuctionScan and E:LocalAuctionScan(house, forDisplay)
-  if localScan and house and not localScan.house and not labelled then localScan = nil end
+  if localScan and not localScan.house and not labelled then localScan = nil end
   if localScan and realm and (E.LiveRealm() or realm ~= E.CurrentRealm()) then localScan = nil end
   if localScan then
     -- A scan kept on this character only (the realm was not read): a copy that says so, the saved one untouched.

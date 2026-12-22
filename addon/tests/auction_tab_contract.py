@@ -1422,6 +1422,27 @@ E.LocalAuctionScan = function(_, _, display)
   return display and { at = time() + 120, partial = true, items = { [4002] = { 4002, 1, 5, 9, 9 } } } or nil
 end
 assert(E.AuctionMarket.BuySummary(4002).lowest == nil and E.AuctionMarket.Deals() == nil, 'nor does a partial sample of an unknown house')
+-- The current house is unread too: neither the saved scan nor the sample prices the Buy card, the labelled tooltip
+-- still says where its price comes from, and a live result still counts.
+local readHouse, readLocal = E.MarketHouse, E.LocalAuctionScan
+E.MarketHouse = function() return nil end
+assert(E.AuctionMarket.BuySummary(4002).lowest == nil, 'an unread house takes no price from an unknown sample')
+E.LocalAuctionScan = function() return nil end
+card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowest == nil and card.lowLabel == nil, 'an unread house takes no price from a scan with no house: ' .. tostring(card.lowest))
+assert(E.AuctionMarket.Deals() == nil, 'and lists no deals')
+local unread
+for _, line in ipairs((E.PriceLines(market, 4002))) do
+  if line.text:find('house not recorded', 1, true) then unread = true end
+end
+assert(unread, 'the tooltip keeps the scan and says its house was not recorded')
+local readSelection, readDepth = E.AuctionMarket.NativeSelection, E.AuctionMarket.Depth
+E.AuctionMarket.NativeSelection = function() return 4002, true end
+E.AuctionMarket.Depth = function(id) return id == 4002 and { listingMinimum = 11 } or nil end
+card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowLabel == 'AH low (live)' and card.lowest == E.PriceCoinIcons(11), 'a live result still shows')
+E.AuctionMarket.NativeSelection, E.AuctionMarket.Depth = readSelection, readDepth
+E.MarketHouse, E.LocalAuctionScan = readHouse, readLocal
 E.LocalAuctionScan = kept
 table.remove(EverlootDB.records.auction_snapshot)
 EverlootDB.lastScans = savedLast
