@@ -459,6 +459,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Fixed
 - Addon: a search whose listings the game does not mark as yours or not no longer replaces your prices with "none listed", and tooltips show a newer full scan the addon could not match to an auction house, marked "house not recorded". Buy prices, Deals and crafting costs use only this house's own scans.
+- Site and MCP: Everloot checks current level evidence for common Spanish questions starting with “Qué nivel tiene” and “Cuál es el nivel”.
 - Site: Glint keeps dated lore as context when a level is unrecorded and a lookup asks for the current level.
 - Site: Glint separates historical links from current game evidence in source-only lookups, with English or Spanish source headings.
 - Site and MCP: Glint keeps Spanish questions phrased as “¿Qué tan seguido … suelta …?” tied to the named loot source.
