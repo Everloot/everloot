@@ -109,6 +109,10 @@
           "label": "Shopping lists"
         },
         {
+          "slug": "shopping-alerts",
+          "label": "Shopping alerts"
+        },
+        {
           "slug": "vendor-check-when-you-sell",
           "label": "Vendor check when you sell"
         },

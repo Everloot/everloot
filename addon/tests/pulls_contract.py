@@ -210,6 +210,8 @@ for case in main:
             assert actual.count("nativeCrafting") == 1
             # And the suggested price and the merchant button beside the vendor check.
             assert actual.count("sellPrice") == 1 and actual.count("merchantSell") == 1
+            # And the shopping alerts from the player's own scans.
+            assert actual.count("shoppingAlerts") == 1
             # And the vendor price line in every item tooltip, with its Shift stack totals.
             assert actual.count("tooltipVendor") == 1
             # And the likely-sales tooltip line from the player's own scans.
@@ -217,7 +219,7 @@ for case in main:
             # And class training after a level-up (#1937).
             assert actual.count("class_training") == 1
             actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "worldpvp", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
-                                                           "nativeCrafting", "sellPrice", "merchantSell", "tooltipVendor", "tooltipLikelySales",
+                                                           "nativeCrafting", "sellPrice", "merchantSell", "shoppingAlerts", "tooltipVendor", "tooltipLikelySales",
                                                            "class_training"}]
         if part == "printed":
             # The feature chooser adds /everloot setup to the command list for every install, independently of pull

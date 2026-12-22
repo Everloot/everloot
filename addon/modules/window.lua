@@ -38,6 +38,7 @@ U.NAV = {
   { key = "characters", label = "Characters", icon = "Achievement_Character_Human_Male" },
   { key = "guilds", label = "Guilds", icon = "INV_Misc_TabardPVP_01" },
   { key = "gold", label = "Gold", icon = "INV_Misc_Coin_02" },
+  { key = "shopping", label = "Shopping", icon = "INV_Misc_Note_01" },
   { key = "collection", label = "Collection", icon = "INV_Misc_Bag_10" },
   { key = "attunements", label = "Attunements", icon = "INV_Scroll_03" },
   { key = "professions", label = "Professions", icon = "Trade_BlackSmithing" },

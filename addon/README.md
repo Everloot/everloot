@@ -519,7 +519,7 @@ and everloot.app/players/opt-out to hide a character.
 ## The Everloot window
 
 Left-click the minimap button, or `/everloot window`, for the Everloot window. Its sidebar has Home, Characters, Guilds,
-Gold, Collection, Attunements, Professions and Settings. Drag the grip in its bottom-right corner, which sits in its own strip under the pages, to make the whole window bigger or smaller (from three quarters to one and a half times,
+Gold, Shopping, Collection, Attunements, Professions and Settings. Drag the grip in its bottom-right corner, which sits in its own strip under the pages, to make the whole window bigger or smaller (from three quarters to one and a half times,
 never larger than the screen); right-click the grip for the normal size. The size is kept for the next session.
 
 - **Home** lists every character this install has seen: level, gold to the copper ("-" for none), professions, raid
@@ -536,6 +536,14 @@ never larger than the screen); right-click the grip for the normal size. The siz
   Hover a paid sale to see earlier purchases of items with that name by the same character.
   Overview, Ledger and Sales can be set to today, 7 days, 30 days or all, and to this character or the account;
   Session has neither.
+- **Shopping** lists your shopping alerts, away from the auction house too: after your own complete scan of a house,
+  every item on any shopping list that the scan saw at or under that list's maximum. Each names the item, the lowest price seen, the
+  lists with their maximums, the house and the time of the scan. It says what the scan saw, so the listing may be gone,
+  and it goes away an hour after the scan. Changing or removing a target changes its alert at once. An alert from another
+  auction house on your realm is marked as not your current one. A partial scan, an item without a maximum and a scan
+  whose realm or house could not be read give none. One chat line per scan at most, held until combat ends, only when
+  there is a match that was not already showing. The switch **Shopping alerts** turns them off and clears them. Nothing
+  is uploaded, searched or bought.
 - **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
   zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
   Everloot Desktop has a current public summary for that exact character and realm.
@@ -915,6 +923,7 @@ addon/
 │   ├── crafting.lua    shared recipe valuation and price sources for native and Everloot profession views
 │   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales, the gph session; display only
 │   ├── view_collection.lua  the window's Collection tab: achievements, reputation, titles, lockouts, quest chains; display only
+│   ├── view_shopping.lua  the window's Shopping tab: shopping alerts from your own scans; display only
 │   ├── view_professions.lua  the window's Professions tab: each profession, its rank and recorded recipes, crafting costs; display only
 │   ├── native_crafting.lua  recipe estimates, Details, shopping-list controls and trainer hovers
 │   └── native_recipes.lua  the profession window's recipe rows: profit tags and a docked Everloot profit list; display only
