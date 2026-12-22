@@ -85,6 +85,10 @@
           "label": "Market table"
         },
         {
+          "slug": "market-page",
+          "label": "Market page"
+        },
+        {
           "slug": "my-auctions",
           "label": "My Auctions"
         },
