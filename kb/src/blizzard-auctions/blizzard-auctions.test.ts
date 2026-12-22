@@ -67,6 +67,7 @@ function fakeApi(over: Record<string, () => Promise<ApiResult>> = {}) {
 const fakeStore = (put: JobStore["put"] = async (_r, _h, rows) => rows.length, stamps: JobStore["stamps"] = async () => new Map()) =>
   ({ put: vi.fn(put), purge: vi.fn(async () => 7), stamps: vi.fn(stamps) });
 const now = () => new Date("2026-11-13T13:41:00Z");
+const sleep = async () => {};
 
 it("reads each house once through the first ruleset listing it, stamps each document with its own time, and purges", async () => {
   const api = fakeApi();
@@ -193,15 +194,16 @@ it("isolates a house whose storage write fails on a 503 or lock timeout; a missi
     return rows.length;
   }, fresh(110));
   const log: string[] = [];
-  const result = await runAuctions({ region: "us", budget: 100, api, store, log: (l) => log.push(l), now });
-  // 113 and 116 were still read and stored after 110 failed.
-  expect(store.put.mock.calls.map(([, h]) => h.house_id)).toEqual([110, 113, 113, 116, 116]);
+  const result = await runAuctions({ region: "us", budget: 100, api, store, log: (l) => log.push(l), now, sleep });
+  // 110 was tried twice; 113 and 116 were still read and stored after it failed.
+  expect(store.put.mock.calls.map(([, h]) => h.house_id)).toEqual([110, 110, 113, 113, 116, 116]);
   expect(result).toMatchObject({ houses: 2, written: 2, failed: 1 });
   expect(log.at(-1)).toMatch(/^::warning::house 110 \(Alliance Auction House\) skipped this pass: /);
   expect(store.purge).toHaveBeenCalledTimes(1);
 
   const missing = fakeStore(async () => { throw new StoreError(404); });
-  await expect(runAuctions({ region: "us", budget: 100, api: fakeApi(), store: missing, log: () => {}, now })).rejects.toThrow("HTTP 404");
+  await expect(runAuctions({ region: "us", budget: 100, api: fakeApi(), store: missing, log: () => {}, now, sleep })).rejects.toThrow("HTTP 404");
+  // A missing function is not tried again.
   expect(missing.put).toHaveBeenCalledTimes(1);
   expect(missing.purge).toHaveBeenCalledTimes(1);
 });
@@ -277,6 +279,40 @@ it("does not count a house that answers with no listings as a failure", async ()
   expect(result).toMatchObject({ houses: 3, failed: 0 });
   expect(log).toContain("house 113 (Horde Auction House) items: 0 items as of 2026-11-13T12:22:32.000Z");
   expect(log.some((l) => l.startsWith("::warning::"))).toBe(false);
+});
+
+it("tries a storage write once more after a pause when it fails on a 500, and keeps the house when the second one lands", async () => {
+  let failures = 1;
+  const store = fakeStore(async (_r, house, rows) => {
+    if (house.house_id === 110 && house.kind === "items" && failures-- > 0) throw new StoreError(500, "blizzard_auctions_put");
+    return rows.length;
+  });
+  const waits: number[] = [];
+  const log: string[] = [];
+  const result = await runAuctions({
+    region: "us", budget: 100, api: fakeApi(), store, log: (l) => log.push(l), now,
+    sleep: async (ms) => { waits.push(ms); },
+  });
+  expect(store.put.mock.calls.map(([, h]) => `${h.house_id}:${h.kind}`).slice(0, 3)).toEqual(["110:items", "110:items", "110:commodities"]);
+  expect(waits).toEqual([5_000]);
+  expect(log).toContain("house 110 (Alliance Auction House) items: Armory RPC blizzard_auctions_put HTTP 500, trying once more");
+  expect(result).toMatchObject({ houses: 3, written: 5, failed: 0 });
+});
+
+it("names the auction function and the database error code in a failed write, and never the database message", async () => {
+  const answer = (status: number, body: unknown) => (async () => Response.json(body, { status })) as unknown as typeof fetch;
+  const timedOut = new AuctionStore({ url: "https://example.test", serviceKey: "k",
+    fetchImpl: answer(500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null }) });
+  const error = await timedOut.put("us", { house_id: 110, name: "x", kind: "items", snapshot_at: "2026-11-13T12:22:32.000Z" }, []).catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(StoreError);
+  expect((error as StoreError).transient).toBe(true);
+  expect((error as Error).message).toBe("Auction store blizzard_auctions_put HTTP 500 (57014)");
+  // Anything that is not a plain error code is left out of the log line.
+  const odd = new AuctionStore({ url: "https://example.test", serviceKey: "k", fetchImpl: answer(500, { code: "a secret; drop" }) });
+  await expect(odd.purge()).rejects.toThrow(/^Auction store blizzard_auctions_purge HTTP 500$/);
+  const network = new AuctionStore({ url: "https://example.test", serviceKey: "k",
+    fetchImpl: (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch });
+  await expect(network.stamps("eu")).rejects.toThrow("Auction store blizzard_auctions_stamps network failure");
 });
 
 it("calls Blizzard in the dynamic Forever namespace", async () => {
