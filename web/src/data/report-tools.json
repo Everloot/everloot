@@ -57,6 +57,10 @@
           "label": "Sales"
         },
         {
+          "slug": "auction-purchases",
+          "label": "Auction purchases"
+        },
+        {
           "slug": "gold-per-hour",
           "label": "Gold per hour"
         },

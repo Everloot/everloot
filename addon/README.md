@@ -529,13 +529,16 @@ never larger than the screen); right-click the grip for the normal size. The siz
   Above it, this character's gold, a "This week" line (gold in and out over seven days) and the account's week when it
   differs, and the gold per hour session with its button. Beside it, what this character is missing (achievements,
   factions, titles, recipes, raids), each count a click from its page; a count of 0 is left out.
-- **Gold** has four tabs. **Overview** shows the period's gold earned, spent and profit, every character's gold by realm
+- **Gold** has five tabs. **Overview** shows the period's gold earned, spent and profit, every character's gold by realm
   (each realm under its short name, "Realm 4 PvP"), and a chart of gold earned (up) and spent (down) for each day of the period, or each UTC hour for Today; hover a
   day for its earned, spent, net and the gold held at its close. **Ledger** lists the money events by category, by
   day or by receipt. **Sales** lists auction sales one by one or by item. **Session** is the gold per hour session.
+  **Purchases** lists what this character bought at the auction house: quantity, total, price each, and this house's
+  current market value with its date. "Change (est.)" is that value after the house cut, less the price each. Unknown,
+  old or thin figures stay blank, and purchases cannot be matched to later sales.
   Hover a paid sale to see earlier purchases of items with that name by the same character.
   Overview, Ledger and Sales can be set to today, 7 days, 30 days or all, and to this character or the account;
-  Session has neither.
+  Purchases has the period only, and Session has neither.
 - **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
   zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
   Everloot Desktop has a current public summary for that exact character and realm.
@@ -913,7 +916,8 @@ addon/
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved
 │   ├── crafting.lua    shared recipe valuation and price sources for native and Everloot profession views
-│   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales, the gph session; display only
+│   ├── purchases.lua   this character's auction purchases beside their current market value; read only, local only
+│   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales and purchases, the gph session; display only
 │   ├── view_collection.lua  the window's Collection tab: achievements, reputation, titles, lockouts, quest chains; display only
 │   ├── view_professions.lua  the window's Professions tab: each profession, its rank and recorded recipes, crafting costs; display only
 │   ├── native_crafting.lua  recipe estimates, Details, shopping-list controls and trainer hovers

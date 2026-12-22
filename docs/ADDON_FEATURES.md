@@ -32,6 +32,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Gold Overview | Window tab Gold, Overview | `view_gold.lua`, `ledger.lua`, `gold.lua`; switch "Your gold" | 0.3.22 | no | Gold & farming |
 | Gold ledger | Window tab Gold, Ledger | `ledger.lua`, `gold.lua` | 0.2.2 | no | Gold & farming |
 | Sales | Window tab Gold, Sales; a paid sale's receipt and tooltip compare it with the market low your scans saw that day | `ledger.lua`, `view_gold.lua`, `sales_history.lua` | 0.3.22 | no | Gold & farming |
+| Auction purchases | Window tab Gold, Purchases; this character's purchases, the price paid each and the current market value | `ledger.lua`, `purchases.lua`, `view_gold.lua`; switch "Your gold" | unreleased | for community data (market values) | Gold & farming |
 | Gold per hour | `/everloot gph start`, `pause`, `stop`, `reset`, `show`, `hide`, `cut on`, `cut off`, `history`; window tab Gold, Session | `gph.lua` | 0.3.4 | for community data (item values) | Gold & farming |
 | Lifetime gold statistics | Recorded with switch "Your gold" | `wealth.lua` | 0.3.30 | yes (private sync is the only way it leaves) | Gold & farming |
 | Everloot tab | Auction house, Everloot tab (after the other addons' tabs, on the next row only past the screen's edge) or the **Everloot** button beside the window's close button, with or without scans; `/everloot scan`; `/everloot auctions on`, `off`; switch "Auction scans" holds back scanning only, the tab stays | `auctiontab.lua`, `auctions.lua` | 0.3.6 | no | Auction house |

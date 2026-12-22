@@ -1,6 +1,6 @@
 -- Everloot window, Gold: every character's gold by realm with the period's earning and spending as a chart, the
--- ledger by category, day and receipt, auction sales one by one or by item, and the gold per hour session. It reads
--- the roster (roster.lua), the ledger store (ledger.lua) and the gph session (gph.lua) and displays them.
+-- ledger by category, day and receipt, auction sales one by one or by item, this character's auction purchases, and the
+-- gold per hour session. It reads the roster (roster.lua), the ledger store (ledger.lua, purchases.lua) and the gph session (gph.lua) and displays them.
 -- Display only: it reads, the session buttons run the gph commands the player could type, and nothing here
 -- records. It registers no events; the window builds it the first time Gold is opened.
 
@@ -12,7 +12,7 @@ local COLORS, NARROW, text, surface = U.COLORS, U.NARROW, U.Text, U.Surface
 local W = 604          -- the view frame window.lua gives every view (W - MAIN - 12 wide)
 local DAY = 86400
 local ROWS, ROW_H = 12, 18
-local TABS = { { "overview", "Overview" }, { "ledger", "Ledger" }, { "sales", "Sales" }, { "session", "Session" } }
+local TABS = { { "overview", "Overview" }, { "ledger", "Ledger" }, { "sales", "Sales" }, { "purchases", "Purchases" }, { "session", "Session" } }
 local PERIODS = { { "today", "Today" }, { "7d", "7 days" }, { "30d", "30 days" }, { "all", "All" } }
 -- The days each period covers, for the per-day averages and the by-item rates. "All" is the ledger's own 90-day
 -- window.
@@ -29,6 +29,7 @@ local ROSTER_ROW, NAME_W = 282, 150
 local SCOPES = { { "character", "This character", 110 }, { "account", "Account", 80 } }
 local NO_EVENTS = "Nothing recorded in this period."
 local NO_SALES = "No auction sales recorded yet. Collect an auction letter at the mailbox and it appears here."
+local NO_PURCHASES = "No auction purchases recorded in this period. Buy something at the auction house and it appears here."
 local MUTED = "|cffc9c3b0"
 
 local refresh
@@ -562,6 +563,40 @@ local function drawSales(g, keys)
   drawReceipt(g, sales)
 end
 
+local PURCHASE_CAPTIONS = { count = "Qty", each = "Paid each", total = "Total paid", worth = "Worth now", change = "Change (est.)", when = "When" }
+
+-- What this character bought, newest first. A figure the ledger or the prices cannot give stays blank.
+local function drawPurchases(g)
+  local from, to = E.Ledger.Period(g.period)
+  local rows, sum = {}, { count = 0, spent = 0, worth = 0, valued = 0 }
+  if E.Purchases then rows, sum = E.Purchases.Read(E.Roster.Current(), from, to) end
+  g.purchasesRevision, g.purchasesDay = E.Ledger.revision, math.floor(time() / DAY)
+  g.purchasesHouse = E:MarketHouse()
+  g.purchaseSummary:SetText(sum.count .. (sum.count == 1 and " purchase" or " purchases") .. "  ·  " .. U.MoneyShort(sum.spent) .. " spent")
+  g.purchaseWorth:SetText(sum.valued > 0 and ("Worth now " .. U.MoneyShort(sum.worth) .. " for " .. sum.valued .. " of "
+    .. sum.count .. (sum.count == 1 and " purchase" or " purchases")) or "")
+  show(g.purchases, rows, function(row, p)
+    local name = p.itemName or "Unknown item"
+    local day = p.day and shortDate(p.day)
+    row.item:SetText(name)
+    row.count:SetText(p.count and ("× " .. p.count) or "")
+    row.each:SetText(p.each and U.MoneyShort(p.each) or "")
+    row.total:SetText(U.MoneyShort(p.total))
+    row.worth:SetText(p.worth and (U.MoneyShort(p.worth) .. "  " .. MUTED .. (day or "") .. "|r") or "")
+    row.change:SetText(p.change and U.MoneyShort(p.change) or "")
+    row.when:SetText(date("!%m-%d %H:%M", p.at))
+    local tip = { { name }, { "Total paid", U.Money(p.total) } }
+    if p.each then tip[#tip + 1] = { "Paid each", U.Money(p.each) } else tip[#tip + 1] = { "The quantity was not recorded." } end
+    if p.worth then
+      tip[#tip + 1] = { "Worth now each, " .. p.source .. (day and (" " .. day) or ""), U.Money(p.worth) }
+      if p.change then tip[#tip + 1] = { "Estimated change each, after the house cut", U.Money(p.change) } end
+    else
+      tip[#tip + 1] = { "No current price for this item at this auction house." }
+    end
+    row.tip = tip
+  end, NO_PURCHASES)
+end
+
 local function gphSession()
   local s = E.Gph and E.Gph.Current()
   return type(s) == "table" and s or nil
@@ -580,7 +615,8 @@ function refresh(f)
     lit(g.tabs[t[1]], t[1] == g.tab)
     if t[1] == g.tab then g.pages[t[1]]:Show() else g.pages[t[1]]:Hide() end
   end
-  -- The period counts for the overview chart, the ledger and sales; the session has neither period nor scope.
+  -- The period counts for the overview chart, the ledger, sales and purchases; the session has neither period nor
+  -- scope. Purchases are this character's only, so that tab has no scope either.
   for _, p in ipairs(PERIODS) do
     local b = g.periods[p[1]]
     lit(b, p[1] == g.period)
@@ -589,12 +625,13 @@ function refresh(f)
   for _, s in ipairs(SCOPES) do
     local b = g.scopes[s[1]]
     lit(b, s[1] == g.scope)
-    if g.tab ~= "session" then b:Show() else b:Hide() end
+    if g.tab ~= "session" and g.tab ~= "purchases" then b:Show() else b:Hide() end
   end
   local keys = keysFor(g.scope)
   if g.tab == "overview" then drawOverview(g, keys)
   elseif g.tab == "ledger" then drawLedger(g, keys)
   elseif g.tab == "sales" then drawSales(g, keys)
+  elseif g.tab == "purchases" then drawPurchases(g)
   else drawSession(g) end
 end
 
@@ -611,7 +648,7 @@ local function build(f, parent)
     tabs = {}, periods = {}, scopes = {}, pages = {}, slots = {}, axis = {} }
   f.gold = g
   local function reset()
-    for _, rows in ipairs({ g.rows, g.categories, g.days, g.receipts, g.sales }) do rows.offset = 0 end
+    for _, rows in ipairs({ g.rows, g.categories, g.days, g.receipts, g.sales, g.purchases }) do rows.offset = 0 end
     g.day = nil
     g.chosenSlot = nil
     g.selectedReceipt = nil
@@ -831,6 +868,28 @@ local function build(f, parent)
   g.groupButton = button(salesBox, "By item", 90, function() g.grouped = not g.grouped; g.saleFilter = nil; g.sales.offset = 0 end)
   g.groupButton:SetPoint("BOTTOMLEFT", 6, 6)
 
+  -- Purchases, newest first, under what they add up to and what the figures cannot say.
+  local purchasesPage = g.pages.purchases
+  local spending = box(purchasesPage, 0, 0, W, 56)
+  g.purchaseSummary = text(spending, 12)
+  g.purchaseSummary:SetPoint("TOPLEFT", 10, -7)
+  g.purchaseWorth = text(spending, 12)
+  g.purchaseWorth:SetPoint("TOPRIGHT", -10, -7)
+  g.purchaseNotes = {}
+  for i, line in ipairs({
+    "This character's purchases. The ledger keeps " .. E.Ledger.WINDOW_DAYS .. " days, up to the newest " .. E.ListedCount(E.Ledger.MAX_EVENTS) .. " gold events.",
+    "Change is an estimate, each, after the house cut. Purchases cannot be matched to later sales.",
+  }) do
+    local s = text(spending, 11, nil, COLORS.muted)
+    s:SetPoint("BOTTOMLEFT", 10, 4 + (2 - i) * 14)
+    s:SetText(line)
+    g.purchaseNotes[i] = s
+  end
+  g.purchases = list(purchasesPage, 0, -60, W, 266, "Auction purchases",
+    { { "item", 0, 136 }, { "count", 136, 44, false, true }, { "each", 180, 68, true }, { "total", 248, 72, true },
+      { "worth", 320, 112, true }, { "change", 432, 88, true }, { "when", 528, 68, false, true } },
+    11, PURCHASE_CAPTIONS)
+
   -- Session: the gph lines, moving once a second while this tab is open. Tall enough for every line gph writes
   -- (four, the vendor line, five items and the cut) above the buttons.
   local sb = box(g.pages.session, 0, 0, W, 250)
@@ -861,6 +920,12 @@ local function build(f, parent)
       local now = time()
       if g.salesRevision ~= E.Ledger.revision or g.salesDay ~= math.floor(now / DAY)
         or (g.salesExpiry and now > g.salesExpiry) then redraw() end
+      return
+    end
+    if g.tab == "purchases" then
+      -- A new purchase, a new day or another auction house redraws it; so does opening the tab.
+      if g.purchasesRevision ~= E.Ledger.revision or g.purchasesDay ~= math.floor(time() / DAY)
+        or g.purchasesHouse ~= E:MarketHouse() then redraw() end
       return
     end
     if g.tab ~= "session" then return end
