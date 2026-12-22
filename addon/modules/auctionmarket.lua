@@ -75,25 +75,23 @@ function M.Details(id, days)
   for _, line in ipairs(priceLines) do lines[#lines + 1] = line end
   if #priceLines == 0 then lines[#lines + 1] = text(E.PriceMissingNote(realm, entry)) end
   local publicHistory, historyStatus = E:CommunityHistory(realm, id, house)
-  if publicHistory then
-    local today, top = E.DayNumber(date("!%Y-%m-%d")), 0
-    local observations = {}
-    for _, point in ipairs(publicHistory) do
-      local day = E.DayNumber(point.day)
-      if today and today >= day and today - day < days then
-        observations[#observations + 1] = point
-        top = math.max(top, point.price)
+  local history = M.History(realm, house, id)
+  if E.PriceChart and house then
+    local listed = E.OfficialPosts
+    local chart = E.PriceChart.Model(days, publicHistory, history, listed and listed.posts, date("!%Y-%m-%d"))
+    local title = heading("Price by day · last " .. days .. " days, UTC")
+    lines[#lines + 1] = title
+    if historyStatus == "verifying" then lines[#lines + 1] = text("Checking the public price file.") end
+    if chart and chart.count > 0 then
+      title.chart = chart
+      if listed then
+        lines[#lines + 1] = text("White marks: days with an official post. The list covers " .. listed.from .. " to " .. listed.through
+          .. ". A mark shows only the post's date, not a reason for a price.")
       end
-    end
-    lines[#lines + 1] = heading("Public daily price · last " .. days .. " days")
-    if #observations == 0 then lines[#lines + 1] = text("No public prices in this window.") end
-    for _, point in ipairs(observations) do
-      local line = amount(point.day .. " · " .. point.reporters .. (point.reporters == 1 and " reporter" or " reporters"), money(point.price))
-      if top > 0 then line.bar = point.price / top end
-      lines[#lines + 1] = line
+    elseif historyStatus ~= "verifying" then
+      lines[#lines + 1] = text("No price to show for the last " .. days .. " days.")
     end
   end
-  local history = M.History(realm, house, id)
   if #history > 0 then
     lines[#lines + 1] = heading("Lowest observed price • your scans")
     local max = 0
@@ -166,7 +164,8 @@ function M.Details(id, days)
     end
     for _, line in ipairs(personal) do lines[#lines + 1] = line end
   end
-  return { id = id, item = safe(M.Name(id)), realm = realm, lines = lines, publicHistory = publicHistory,
+  return { id = id, item = safe(M.Name(id)), realm = realm, lines = lines,
+    hasHistory = publicHistory ~= nil or #history > 0,
     pending = historyStatus == "verifying" or entry.status == "verifying" or (drops == nil and note == nil) }
 end
 

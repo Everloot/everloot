@@ -1090,6 +1090,7 @@ Built for WoW: Forever 1.60.1. Live verification of this exact archive is pendin
 Pairs with Everloot 0.3.35 Alpha.
 
 ### Added
+- Addon: an item's page at the auction house draws its price by day for the last 7 or 30 days: the public daily price and your own scans as separate points, empty days left empty, and a small mark on days with an official Blizzard post. Point at a day for its date, prices and reporters.
 
 - Syncs public guild progress and roster coverage to the addon's Guilds view for the realms you play on.
 - Syncs confirmed quest locations and NPCs to the addon's Collection view.
