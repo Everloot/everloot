@@ -79,6 +79,7 @@ modules\view_attunements.lua
 modules\profession_leveling_data.lua
 modules\profession_leveling.lua
 modules\view_profession_leveling.lua
+modules\view_craft_queue.lua
 modules\view_professions.lua
 modules\native_crafting.lua
 modules\native_recipes.lua

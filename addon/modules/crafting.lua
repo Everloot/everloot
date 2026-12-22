@@ -253,6 +253,9 @@ function Context:EverlootMarket(itemId)
   if row and row.market then return row.market, "community", row.day end
 end
 
+--- The unit price a vendor asked this character for on this client build, or nil when none was seen lately.
+function C.VendorBuy(itemId) return vendorUnit(itemId) end
+
 --- What one unit costs to buy: { unit, source, observed, vendor }, or nil when there is no price.
 function Context:Quote(itemId)
   local quotes = self.quotes

@@ -121,7 +121,9 @@ end
 -- The plan: { strategy, purchases = { { id, item, count, unit?, vendor? } }, steps = { { recipeId, crafts } },
 --   leftovers, possibleLeftovers, used, unpriced = { { id, count } }, exclusions = { { recipeId, itemId, reason,
 --   detail? } }, limits = { { kind, ... } }, decisions = { { itemId, item, need, made, bought, recipeId?, crafts } },
---   omitted, assumed = { recipeId }, basis?, cost, cashCost, buyCost, complete, optimality, rejected? }.
+--   omitted, assumed = { recipeId }, basis?, needed = { [itemId] = count }, cost, cashCost, buyCost, complete,
+--   optimality, rejected? }.
+--   needed: what the route uses of each item after owned stock, whether that stock, a make step or a purchase covers it.
 --   assumed lists make steps that rely on noCooldown; basis is options.noCooldownBasis then.
 --   cost: the economic valuation of the route chosen without stock. cashCost: what the purchases cost after owned
 --   stock is used once. buyCost: the all-buy route. Any of them is nil when an input is unpriced; never zero.
@@ -570,7 +572,7 @@ function CP.Resolve(requests, context, known, owned, options)
     if step then step.crafts = step.crafts + root.crafts
     else plan.steps[#plan.steps + 1] = { recipeId = root.recipeId, crafts = root.crafts } end
   end
-  plan.leftovers, plan.possibleLeftovers, plan.used = shop.leftovers, shop.possible, shop.used
+  plan.leftovers, plan.possibleLeftovers, plan.used, plan.needed = shop.leftovers, shop.possible, shop.used, shop.need
   for i = #valued.topo, 1, -1 do
     local item = valued.topo[i]
     local need = valued.need[item] or 0
@@ -601,7 +603,8 @@ end
 --   [recipeId] = { recipeId, professionId, crafts, itemId?, minimum?, maximum?,
 --                  reagents? = { { itemId, count } } (one craft, from the owner's proven recipe),
 --                  needs = { { itemId, count } } (the full requirement for every craft, never bag-adjusted),
---                  unresolved? = { { item, count } } (reagent slots without one known item ID) } } }
+--                  unresolved? = { { item, count } } (reagent slots without one known item ID),
+--                  order? (its place in the Craft queue, set only when the player moves a plan) } } }
 -- A recipe is keyed by its ID, so planning it again replaces its count. Different recipes aggregate in Preview, which
 -- recomputes the whole route from these saved requests, the owner's proven recipes and the saved strategy. Only the
 -- owner's own current bags (Inventory.CurrentBags) lower what to buy, once across every plan; nothing about the bags
@@ -667,7 +670,7 @@ local function copyList(list, max)
 end
 
 --- One character's plans: { name, strategy, entries = { { recipeId, professionId, crafts, itemId, minimum, maximum,
---- reagents, needs, unresolved } } } in recipe ID order. Copies; no entries when the character has none.
+--- reagents, needs, unresolved, order } } } in recipe ID order. Copies; no entries when the character has none.
 function CP.Plans(characterKey)
   local mine = store(characterKey)
   local out = { strategy = "buy", entries = {} }
@@ -678,11 +681,37 @@ function CP.Plans(characterKey)
     if validEntry(recipeId, e) then
       out.entries[#out.entries + 1] = { recipeId = recipeId, professionId = e.professionId, crafts = e.crafts,
         itemId = e.itemId, minimum = e.minimum, maximum = e.maximum, reagents = reagentList(e.reagents),
-        needs = copyList(e.needs), unresolved = e.unresolved and copyList(e.unresolved, CP.MAX_UNRESOLVED) or nil }
+        needs = copyList(e.needs), unresolved = e.unresolved and copyList(e.unresolved, CP.MAX_UNRESOLVED) or nil,
+        order = whole(e.order) and e.order or nil }
     end
   end
   table.sort(out.entries, function(a, b) return a.recipeId < b.recipeId end)
   return out
+end
+
+--- The same plans in the player's own order: the ones they moved first, then those without a saved order by recipe ID.
+--- Reading never writes an order.
+function CP.Queue(characterKey)
+  local plans = CP.Plans(characterKey)
+  table.sort(plans.entries, function(a, b)
+    local x, y = a.order or math.huge, b.order or math.huge
+    if x ~= y then return x < y end
+    return a.recipeId < b.recipeId
+  end)
+  return plans
+end
+
+--- Moves one plan up (-1) or down (1) in the queue and saves every plan's place. False when it cannot move. The order
+--- changes no need and no cost, so CP.revision and the Shopping page's running search are left alone.
+function CP.Move(characterKey, recipeId, step)
+  if step ~= 1 and step ~= -1 then return false end
+  local entries, at = CP.Queue(characterKey).entries, nil
+  for i, e in ipairs(entries) do if e.recipeId == recipeId then at = i end end
+  if not at or not entries[at + step] then return false end
+  entries[at], entries[at + step] = entries[at + step], entries[at]
+  local mine = store(characterKey)
+  for i, e in ipairs(entries) do mine.recipes[e.recipeId].order = i end
+  return true
 end
 
 --- Characters with at least one plan: this character first, then the others by key.
@@ -782,6 +811,7 @@ function CP.Put(characterKey, professionId, recipeId, crafts, opts)
         said = "Not saved: plans are kept for up to " .. CP.MAX_OWNERS .. " characters." }
     end
     entry.updatedAt = time and time() or nil
+    entry.order = old and whole(old.order) and old.order or nil  -- a new count keeps its place in the queue
     mine.recipes[recipeId] = entry
     -- The character's name, for showing its plans to the player's other characters on this computer.
     if characterKey == (E.CharacterKey and E.CharacterKey()) and UnitName then
