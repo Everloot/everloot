@@ -78,7 +78,7 @@ export default function Page() {
         <li><strong>Home</strong>: your characters, their gold, level, professions, last seen time and raid lockouts while the completion tracker is on, with realm and account totals, this week&apos;s gold in and out and the gold per hour session.</li>
         <li><strong>Gold</strong>: Overview shows gold by character and realm and the last 30 days; Ledger lists money events; Sales lists auction sales; Session shows gold per hour.</li>
         <li><strong>Collection</strong>: achievements, reputation, titles, dungeon and raid progress and quest chains. Enable it with <C>/everloot completion on</C>, then <C>/reload</C>. Achievements, reputation and completed quests are read from the game, never recorded.</li>
-        <li><strong>Professions</strong>: profession ranks and recorded recipes by difficulty colour, with Crafting costs and a reagent list you can add to your shopping list.</li>
+        <li><strong>Professions</strong>: profession ranks and recorded recipes by difficulty colour, with Crafting costs, a reagent list you can add to your shopping list, and a Craft queue that puts your recipe plans in order and adds up the materials you still need.</li>
         <li><strong>Settings</strong>: opens the addon&apos;s settings, including the switches and the row counts under What you&apos;ve added.</li>
       </List>
       <P>

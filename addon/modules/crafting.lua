@@ -253,6 +253,9 @@ function Context:EverlootMarket(itemId)
   if row and row.market then return row.market, "community", row.day end
 end
 
+--- The unit price a vendor asked this character for on this client build, or nil when none was seen lately.
+function C.VendorBuy(itemId) return vendorUnit(itemId) end
+
 --- What one unit costs to buy: { unit, source, observed, vendor }, or nil when there is no price.
 function Context:Quote(itemId)
   local quotes = self.quotes
@@ -399,6 +402,15 @@ end
 
 local function old(context, source, observed)
   return (E.StaleDay(observed) or (context.oldFile and source == "community")) and true or false
+end
+
+--- The same as Quote, without an old auction price: the vendor's price when this character has one, else nil. A price
+--- from another addon has no age to check; the page's source line says so.
+function Context:CurrentQuote(itemId)
+  local q = self:Quote(itemId)
+  if not q or q.vendor or not old(self, q.source, q.observed) then return q end
+  local vendor = vendorUnit(itemId)
+  return vendor and { unit = vendor, vendor = true } or nil
 end
 
 --- A recipe's material cost, item price and estimated profit per craft at the context's destination: after the

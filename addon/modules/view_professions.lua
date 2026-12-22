@@ -10,6 +10,7 @@
 --   Crafting costs: each recorded recipe of the character's professions with its reagents' cost, its product's
 --     market value and an estimated profit per craft, and what to buy for a chosen recipe and count, which a button
 --     adds to the active shopping list (modules/shopping.lua, saved in this install's file).
+--   Craft queue: this character's saved recipe plans and the materials they still need (view_craft_queue.lua).
 -- Otherwise display only: it registers no events and records nothing; the window builds it the first time
 -- Professions is opened.
 
@@ -40,8 +41,9 @@ local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 -- The two screens the navigation buttons open from each screen, left then right.
 local TO_LIST, TO_CRAFTING = "Professions", "Crafting costs"
-local SCREENS = { list = TO_LIST, crafting = TO_CRAFTING }
-local GO = { list = { nil, "crafting" }, crafting = { "list" },
+local SCREENS = { list = TO_LIST, crafting = TO_CRAFTING, queue = "Craft queue" }
+local QUEUE = E.CraftQueueView and "queue" or nil
+local GO = { list = { QUEUE, "crafting" }, crafting = { "list", QUEUE }, queue = { "list", "crafting" },
   leveling = { "list", "crafting" }, gather = { "list", "crafting" } }
 local NAV_W = 112
 -- The cooldown tracker control sits above the profession cards, labelled, so it is found where cooldowns are looked
@@ -1074,6 +1076,7 @@ function refresh(f)
   for _, line in ipairs(p.other) do line:Hide() end
   p.craft.page:Hide(); p.trainers.page:Hide(); p.gather.page:Hide()
   if p.leveling and p.mode ~= "leveling" then p.leveling.page:Hide() end
+  if p.queue and p.mode ~= "queue" then p.queue.page:Hide() end
   p.gatherButton:SetShown(p.mode ~= "gather" and p.mode ~= "leveling")
   if p.mode == "gather" then
     p.footer:Hide()
@@ -1091,6 +1094,11 @@ function refresh(f)
       E.ProfessionLevelingView.Refresh(p.leveling)
       return
     end
+  end
+  if p.mode == "queue" then
+    p.queue.page:Show()
+    E.CraftQueueView.Refresh(p.queue)
+    return
   end
   if p.mode == "crafting" then
     p.craft.page:Show()
@@ -1573,6 +1581,7 @@ local function build(f, parent)
   p.craft = buildCrafting(parent)
   p.trainers = buildTrainers(parent, function() p.trainingName = nil end)
   p.gather = buildGather(parent)
+  if E.CraftQueueView then p.queue = E.CraftQueueView.Build(parent, redraw) end
   local gatherRight = 2 * (NAV_W + 4)
   p.gatherButton = button(parent, "Gathering", 86, function() p.mode = "gather" end)
   p.gatherButton:SetPoint("BOTTOMRIGHT", -gatherRight - (E.ProfessionLevelingView and 90 or 0), 2)

@@ -137,6 +137,10 @@
           "label": "Material goals"
         },
         {
+          "slug": "craft-queue",
+          "label": "Craft queue"
+        },
+        {
           "slug": "scan-price-history",
           "label": "Scan price history"
         },

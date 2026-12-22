@@ -52,6 +52,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Crafting costs | Window tab Professions, Crafting costs | `view_professions.lua`, `crafting.lua` | 0.3.23 | for community data | Crafting costs |
 | Profit in the profession window | The game's profession window, the Everloot tab under its profession tabs (or **Profit** in its header) for the compact list; with no profession selected it covers every profession the character knows, from the recipes recorded on this install; switch "Profit in the profession window" | `native_crafting.lua`, `native_recipes.lua`, `crafting.lua` | 0.3.31 | for community data | Crafting costs |
 | Material goals | Add to shopping list in the profession window; Add materials | `crafting_plan.lua`, `shopping.lua` | 0.3.33 | no | Crafting costs |
+| Craft queue | Window tab Professions, Craft queue; this character's plans in order, and one Gather list checked against its bags | `view_craft_queue.lua`, `crafting_plan.lua` | unreleased | no | Crafting costs |
 | Scan price history | Profession window recipe Details | `crafting_history.lua` | 0.3.33 | no | Crafting costs |
 | Other price sources | Prices button on the Crafting costs page and the profession window's Everloot list; Auctionator or TSM when installed | `crafting_sources.lua` | 0.3.33 | no | Crafting costs |
 | Profession ranks and trainers | Window tab Professions | `view_professions.lua`, `professions.lua`; switch "Recipes and trainers" | 0.3.22 | no | Professions & leveling |

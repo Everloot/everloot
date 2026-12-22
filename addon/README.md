@@ -593,6 +593,12 @@ never larger than the screen); right-click the grip for the normal size. The siz
   Use Up and Down past five reagents. Gold also has a **Crafting costs** shortcut to this screen.
   **Add to shopping list** adds those reagents to your active shopping list (see
   Shopping lists). Your bags and bank are not read.
+  **Craft queue** lists this character's recipe plans in the order you give them: crafts, material cost and estimated
+  profit, with **-**/**+** (Shift for 10), **Up**, **Down** and **Remove** (a second press confirms). Its **Gather** page adds
+  up the materials of every plan, one row per item: needed, in this character's bags, missing, the price each and the
+  cost of what is missing. Materials follow the plans' own choice, buy all or cheapest; one you make shows its own
+  materials too. Bags that cannot be read, and prices that are missing, stay blank, and the total says how many rows it
+  leaves out. Bank, mail and other characters are not counted. Nothing here crafts, buys or moves anything.
 - **Settings** opens this page. "What you've added", the row counts in your saved file, is on that page now.
 
 Ask, Build plan and Auctions are no longer in the sidebar. `/ask` and `/everloot plan` (the planner workspace) still work.
@@ -916,6 +922,7 @@ addon/
 │   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales, the gph session; display only
 │   ├── view_collection.lua  the window's Collection tab: achievements, reputation, titles, lockouts, quest chains; display only
 │   ├── view_professions.lua  the window's Professions tab: each profession, its rank and recorded recipes, crafting costs; display only
+│   ├── view_craft_queue.lua  the Craft queue page of that tab: plans in order, and their combined materials; display only
 │   ├── native_crafting.lua  recipe estimates, Details, shopping-list controls and trainer hovers
 │   └── native_recipes.lua  the profession window's recipe rows: profit tags and a docked Everloot profit list; display only
 ├── media/crest.tga     the crest, 128 px, packaged beside the code
