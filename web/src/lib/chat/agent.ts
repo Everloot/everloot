@@ -1,5 +1,6 @@
 import { MY_BUILDS, MY_BUILDS_LINE, SLUG_PATTERN } from "../saved-builds";
-import { evidenceLines as selectEvidence, NO_RECORDED_ANSWER_ES, pagesIn, readSourceGrouping, sourceHref, sourcesIn, type SourceGrouping } from "./evidence";
+import { currentLevelQuestion } from "./current-level";
+import { evidenceLines as selectEvidence, NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES, pagesIn, readSourceGrouping, sourceHref, sourcesIn, type SourceGrouping } from "./evidence";
 import { resolveItem } from "./items";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
 import type { ChatProviderPreset } from "./providers";
@@ -280,6 +281,16 @@ function searchReply(question: string, result: ToolResult): ChatReply {
   return { text, model: null, sources, pages: pagesIn(hits), steps };
 }
 
+/** A dated archive level cannot answer a checked gap about the current game. */
+function levelGapReply(question: string, result: ToolResult): ChatReply | null {
+  const answer = result.answer as AnswerSources | undefined;
+  if (answer?.unavailable?.predicate !== "level" || !answer.evidence?.some((piece) => piece?.kind === "lore")) return null;
+  const lookup = searchReply(question, result);
+  if (!lookup.sources.length) return null;
+  const notice = readsAsSpanish(question) ? NO_RECORDED_ANSWER_ES : NO_RECORDED_ANSWER;
+  return lookup.text.startsWith(notice) ? lookup : { ...lookup, text: `${notice}\n${lookup.text}` };
+}
+
 /** market_value for one realm and item through this site's tool API, as its structured answer. Anything but a 200 is thrown. */
 export async function marketValue(realm: string, itemId: number, signal?: AbortSignal, send: typeof fetch = fetch): Promise<unknown> {
   const query = new URLSearchParams({ realm, itemId: String(itemId) });
@@ -351,19 +362,36 @@ export interface AnswerOptions {
 }
 
 /** What an answer's tool calls found so far, with each tool's output kept for the fallback. */
-type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & { outputs: string[]; gameFilesOnly: boolean };
+type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
+  outputs: string[];
+  gameFilesOnly: boolean;
+  writingCheckedAnswer: boolean;
+  contextualLevelQuestion?: string;
+};
 
-const newFound = (): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false });
+const newFound = (): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false });
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
+const LEVEL_REFERENCE = /^(?:it|he|she|they|this|that|[eé]l|ella|ellos|ellas|ese|esa|ahora|actualmente|hoy)$/i;
 
-/** Records a tool call, its sources and its pages, and returns its output cut to what a model needs. */
-async function runTool(o: AnswerOptions, name: string, input: Record<string, unknown>, found: Found): Promise<string> {
+/** Records a tool call and can finish a contextual level turn before the next completion. */
+async function runTool(o: AnswerOptions, name: string, input: Record<string, unknown>, found: Found): Promise<string | ChatReply> {
   o.signal?.throwIfAborted();
   if (!o.tools.some((tool) => tool.name === name)) return `Tool error: ${name} is unavailable on this turn.`;
-  const out = await callTool(name, input, o.site ?? fetch, o.signal);
-  collectTool(name, input, out, found);
-  return out.slice(0, (o.limits ?? LIMITS).chars);
+  const result = await readTool(name, input, o.site ?? fetch, o.signal);
+  collectTool(name, input, result.text, found);
+  if (name === "answer_sources" && found.contextualLevelQuestion && typeof input.question === "string") {
+    const subject = currentLevelQuestion(input.question)?.subject;
+    if (subject && !LEVEL_REFERENCE.test(subject)) {
+      // The parser limits subjects to letters, numbers, spaces, apostrophes and hyphens.
+      const named = new RegExp(`(?<![\\p{L}\\p{N}])${subject}(?![\\p{L}\\p{N}])`, "iu");
+      if (earlier(o).some((turn) => turn.role === "user" && named.test(turn.content))) {
+        const gap = levelGapReply(found.contextualLevelQuestion, result);
+        if (gap) return { ...gap, steps: found.steps };
+      }
+    }
+  }
+  return result.text.slice(0, (o.limits ?? LIMITS).chars);
 }
 
 function collectTool(name: string, input: Record<string, unknown>, out: string, found: Found) {
@@ -481,16 +509,21 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
     // Apply the Spanish recorded-data guard to level gaps. Spanish location gaps still have a dedicated map lookup.
     const spanishLevel = missing?.predicate === "level" && readsAsSpanish(question);
     const writeNow = !personal && (hasAnswer || (missing && asksForRecordedData(question, spanishLevel)));
+    const writeInSpanish = hasAnswer && writeNow && readsAsSpanish(question);
     const onlyGameFiles = hasAnswer && answer?.evidence.every(({ kind }) => kind === "files");
     const checkedText = result.text.split("\nFurther reading")[0]!;
     // The corpus refresh date applies to player observations. Each file source carries its own date.
-    const evidence = (onlyGameFiles ? checkedText.replace(/\nData as of [^\n]*/g, "") : checkedText).slice(0, limits.chars);
+    const evidenceText = onlyGameFiles ? checkedText.replace(/\nData as of [^\n]*/g, "") : checkedText;
+    const evidence = (writeInSpanish ? evidenceText.split("\n").map((line) => readableTag(line, true)).join("\n") : evidenceText).slice(0, limits.chars);
     if (hasAnswer) {
       collectTool(tool.name, { question, limit: 3 }, result.text, found);
+      found.writingCheckedAnswer = Boolean(writeNow);
       // Only label answers written directly from an exclusively game-file evidence check.
       found.gameFilesOnly = Boolean(writeNow && found.sources.length && onlyGameFiles);
     }
-    const instruction = writeNow
+    const instruction = writeInSpanish
+      ? "Responde directamente en español con los datos de Everloot. Indica su procedencia y si están sin confirmar. Los enlaces se muestran por separado. Evita copiar las etiquetas o añadir una lista de fuentes."
+      : writeNow
       ? "Answer directly in the language of the question using the checked Everloot evidence below. Preserve its source and uncertainty. When the requested fact is missing, explain what is unrecorded for the named subject."
       : "Everloot checked the public evidence below. Use it for the facts it supports. For other details, use the available tools only when needed.";
     const supplement = missing?.predicate === "location" ? "world_map_near" : missing?.predicate === "profession leveling" ? "recipe_thresholds" : null;
@@ -518,7 +551,17 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
     && (asksForRecordedData(o.question, spanish) || dropRatePair(o.question))) {
     return missingRate;
   }
+  if (checked && o.history.length === 0 && o.question.trim() === checked.question
+    && !asksForRecordedData(checked.question, spanish) && currentLevelQuestion(checked.question)) {
+    // A dated archive level cannot fill this gap. Return the checked evidence before any model text can stream.
+    const gap = levelGapReply(checked.question, checked.result);
+    if (gap) return gap;
+  }
   const found = newFound();
+  const typed = o.evidenceQuestion?.trim();
+  if (typed && o.history.length > 0 && typed === o.question.trim() && LEVEL_REFERENCE.test(currentLevelQuestion(typed)?.subject ?? "")) {
+    found.contextualLevelQuestion = typed;
+  }
   try {
     const options = evidenceOptions(o, checked, found);
     const result = await (o.provider.api === "anthropic" ? anthropicLoop(options, found) : openAiLoop(options, found));
@@ -648,7 +691,9 @@ async function anthropicLoop(o: AnswerOptions, found: Found): Promise<ChatReply>
     const results = [];
     for (const use of uses) {
       o.onProgress?.({ text: draft, tool: use.name });
-      results.push({ type: "tool_result", tool_use_id: use.id, content: await runTool(o, use.name, (use.input ?? {}) as Record<string, unknown>, found) });
+      const output = await runTool(o, use.name, (use.input ?? {}) as Record<string, unknown>, found);
+      if (typeof output !== "string") return output;
+      results.push({ type: "tool_result", tool_use_id: use.id, content: output });
     }
     messages.push({ role: "user", content: results });
   }
@@ -692,6 +737,9 @@ async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
   const { rounds, maxTokens } = o.limits ?? LIMITS;
   const tools = o.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const messages: OaiMessage[] = [{ role: "system", content: SYSTEM }, ...earlier(o), { role: "user", content: o.question }];
+  // When Everloot already found the answer, reserve Nemotron's completion budget for the reply.
+  const direct = found.writingCheckedAnswer
+    && o.provider.kind === "openrouter" && o.model === "nvidia/nemotron-3.5-lightning:free";
   let model = o.model;
   // The proxy names the provider that wrote each call; the answer goes by the one that wrote its last.
   let via: string | null = null;
@@ -702,7 +750,8 @@ async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
       res = await sendTwice(send, `${o.provider.baseUrl}/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json", ...(o.key ? { authorization: `Bearer ${o.key}` } : {}), ...o.provider.headers },
-        body: JSON.stringify({ model: o.model, max_tokens: maxTokens, messages, ...(round < rounds && tools.length ? { tools } : {}), stream: true }),
+        body: JSON.stringify({ model: o.model, max_tokens: maxTokens, messages, ...(direct ? { reasoning: { enabled: false } } : {}),
+          ...(round < rounds && tools.length ? { tools } : {}), stream: true }),
         signal: o.signal,
       });
     } catch (err) {
@@ -740,7 +789,9 @@ async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
         continue;
       }
       o.onProgress?.({ text, tool: call.function.name });
-      messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(o, call.function.name, input, found) });
+      const output = await runTool(o, call.function.name, input, found);
+      if (typeof output !== "string") return output;
+      messages.push({ role: "tool", tool_call_id: call.id, content: output });
     }
   }
   return reply(NO_SOURCED_ANSWER, named(), found);
