@@ -4,11 +4,7 @@ import Card from "@/components/ui/Card";
 import CopyButton from "@/components/ui/CopyButton";
 import { answerOrigin, NO_SOURCED_ANSWER, sourceLink } from "@/lib/chat/agent";
 import { NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES } from "@/lib/chat/evidence";
-import { dungeonFollowUps } from "@/lib/chat/dungeons";
-import { auctionFollowUps } from "@/lib/chat/auction-conversation";
-import { changeFollowUps } from "@/lib/chat/changes";
-import { buildFollowUps } from "@/lib/chat/build-questions";
-import { attunementFollowUps } from "@/lib/chat/attunement";
+import { followUpOptions } from "@/lib/chat/follow-ups";
 import type { ChatMessage } from "@/lib/chat/store";
 import AnswerText, { pageKind, pagePath } from "./AnswerText";
 import ItemResult from "./ItemResult";
@@ -63,13 +59,7 @@ export function AssistantMessage({ m, onChoose = () => {}, onSave, onSaveItem, o
   const spanishGap = !m.model && m.text.includes(NO_RECORDED_ANSWER_ES);
   const related = spanishGap || (!m.model && m.text.includes(NO_RECORDED_ANSWER));
   const sourceHeading = spanishGap ? "Fuentes relacionadas" : related ? "Related sources" : "Sources";
-  const auctionChoices = auctionFollowUps(m.steps);
-  const changeChoices = changeFollowUps(m.steps);
-  const buildChoices = buildFollowUps(m.steps);
-  const attunementChoices = attunementFollowUps(m.steps);
-  const followUps = [auctionChoices, changeChoices, buildChoices, attunementChoices].find((choices) => choices.length) ?? dungeonFollowUps(m.steps);
-  const followUpLabel = auctionChoices.length ? "Auction options" : changeChoices.length ? "Game update follow-ups"
-    : buildChoices.length ? "Talent plan follow-ups" : attunementChoices.length ? "Attunement routes" : "Dungeon follow-ups";
+  const { heading: followUpLabel, choices: followUps } = followUpOptions(m.steps);
   const cited = new Map(m.sources.flatMap((s) => {
     const l = sourceLink(s);
     return l && !pages.includes(l.href) ? [[l.href, l] as const] : [];

@@ -330,6 +330,43 @@ describe("the chat page", () => {
     expect(loadConversations(localStorage)[0]?.messages.at(-1)?.sourceGrouping).toEqual({ related: [archive], language: "es" });
   });
 
+  test("Space fills the grey follow-up suggestion without sending or interrupting a draft", async () => {
+    api({ signed: false });
+    const site = fetch;
+    const lookup = vi.fn(async () => Response.json({ text: [
+      "answer_sources has no permitted evidence for the requested level. Subject matches are context only.",
+      "- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] The blacksmith was level 28.",
+      "  Source: https://warcraft.wiki.gg/wiki/Synthetic_Blacksmith (CC BY-SA 4.0, as of 2023-11-13)",
+    ].join("\n") }));
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => input.startsWith("/api/tools/answer_sources") ? lookup() : site(input, init)));
+    await render(<ChatClient />);
+    await act(async () => setValue(textarea(), "¿Qué nivel tiene actualmente el herrero de Villaeste?"));
+    await act(async () => textarea().form!.requestSubmit());
+    await settle();
+    const suggestion = "¿Qué dice la Warcraft Wiki de 2023 sobre el herrero de Villaeste?";
+    expect(textarea().value).toBe("");
+    expect(textarea().placeholder).toBe(suggestion);
+    expect(textarea().getAttribute("aria-keyshortcuts")).toContain("Space");
+    const hint = textarea().getAttribute("aria-describedby");
+    expect(document.getElementById(hint!)?.getAttribute("aria-label")).toBe(`Usar sugerencia: ${suggestion}`);
+    const pressSpace = () => {
+      const key = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+      textarea().dispatchEvent(key);
+      return key;
+    };
+    await act(async () => setValue(textarea(), "Mi pregunta"));
+    await act(async () => { expect(pressSpace().defaultPrevented).toBe(false); });
+    expect(textarea().value).toBe("Mi pregunta");
+    await act(async () => setValue(textarea(), ""));
+    await act(async () => { expect(pressSpace().defaultPrevented).toBe(true); });
+    expect(textarea().value).toBe(suggestion);
+    expect(lookup).toHaveBeenCalledOnce();
+    await act(async () => setValue(textarea(), ""));
+    await click(button(`Usar sugerencia: ${suggestion}`));
+    expect(textarea().value).toBe(suggestion);
+    expect(lookup).toHaveBeenCalledOnce();
+  });
+
   test("the question box comes before suggestions and keeps focus and the next draft through send and stop", async () => {
     api({ signed: false });
     saveKey();
