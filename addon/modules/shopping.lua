@@ -168,41 +168,157 @@ local function find(list, itemId)
   for i, it in ipairs(list.items) do if it.itemId == itemId then return it, i end end
 end
 
--- Watches use the active list and the latest completed local scan of each identified house.
-function S.RecordWatchScan(realm, house, at, listings)
-  local list = S.Active()
-  if not list or #list.items == 0 or not realm or not house or time() - at > S.WATCH_AGE or time() < at then return end
-  local key = realm .. "|" .. house
-  local saved = EverlootDB.shoppingWatches or {}
-  local previous = saved[key]
-  if previous and at <= previous.at then return end
-  local matches, added = {}, 0
-  for _, item in ipairs(list.items) do
-    if item.max then
-      local price
-      for _, listing in ipairs(listings[item.itemId] or {}) do
-        local unit = math.ceil(listing[3] / listing[2])
-        price = math.min(price or unit, unit)
-      end
-      if price and price <= item.max then
-        local old = previous and previous.matches[item.itemId]
-        matches[item.itemId] = { price = price, cap = item.max, at = at }
-        if not old or old.cap ~= item.max then added = added + 1 end
+-- Shopping alerts: what the player's own completed scan saw at or under a list's max price. The scan keeps each
+-- list item's lowest price for that house, for an hour (EverlootDB.shoppingWatches, never uploaded); whether that is a
+-- match is worked out from the lists as they are now, so an edited or removed target changes its alert at once.
+
+--- Whether shopping alerts are on (the switch Shopping alerts; on until the player turns it off).
+function S.AlertsOn() return type(EverlootDB) == "table" and EverlootDB.shoppingAlerts ~= false end
+
+--- Forgets every kept scan price, and with them every alert.
+function S.ClearAlerts()
+  if type(EverlootDB) == "table" then EverlootDB.shoppingWatches = nil end
+  S.heldAlert = nil
+  S.watchRevision = (S.watchRevision or 0) + 1
+end
+
+-- The kept prices of one house while they are under an hour old, or nil.
+local function watchScan(key)
+  local saved = type(EverlootDB) == "table" and EverlootDB.shoppingWatches
+  local kept = type(saved) == "table" and saved[key]
+  if type(kept) ~= "table" or type(kept.at) ~= "number" or type(kept.matches) ~= "table" then return nil end
+  local age = time() - kept.at
+  if age < 0 or age > S.WATCH_AGE then return nil end
+  return kept
+end
+
+local function watchPrice(kept, itemId)
+  local match = kept.matches[itemId]
+  return type(match) == "table" and type(match.price) == "number" and match.price or nil
+end
+
+-- One entry per item whose kept price meets at least one list's max, in list order, with every list that has a max.
+local function matched(kept)
+  local rows, byItem = {}, {}
+  for _, list in ipairs(S.DB().lists) do
+    for _, item in ipairs(list.items) do
+      local price = item.max and watchPrice(kept, item.itemId)
+      if price then
+        local row = byItem[item.itemId]
+        if not row then
+          row = { itemId = item.itemId, saved = item.name, price = price, at = kept.at, met = 0, lists = {} }
+          byItem[item.itemId] = row
+          rows[#rows + 1] = row
+        end
+        row.saved = row.saved or item.name
+        local met = price <= item.max
+        if met then row.met = row.met + 1 end
+        row.lists[#row.lists + 1] = { name = list.name, max = item.max, met = met }
       end
     end
+  end
+  local out = {}
+  for _, row in ipairs(rows) do if row.met > 0 then out[#out + 1] = row end end
+  return out
+end
+
+--- Keeps a completed scan's lowest price per unit for every item on any list. Returns how many matches it found that
+--- were not already showing, and how many there are in all; nil when the scan is not kept.
+function S.RecordWatchScan(realm, house, at, listings)
+  if not S.AlertsOn() or not realm or not house or time() - at > S.WATCH_AGE or time() < at then return end
+  local key = realm .. "|" .. house
+  local previous = watchScan(key)
+  if previous and at <= previous.at then return end
+  local matches, any = {}, false
+  for _, list in ipairs(S.DB().lists) do
+    for _, item in ipairs(list.items) do
+      any = true
+      if not matches[item.itemId] then
+        local price
+        for _, listing in ipairs(listings[item.itemId] or {}) do
+          local unit = math.ceil(listing[3] / listing[2])
+          price = math.min(price or unit, unit)
+        end
+        if price then matches[item.itemId] = { price = price, at = at } end
+      end
+    end
+  end
+  if not any and not previous then return end
+  local showing = {}
+  for _, row in ipairs(previous and matched(previous) or {}) do showing[row.itemId] = true end
+  local saved = {}
+  for other in pairs(type(EverlootDB.shoppingWatches) == "table" and EverlootDB.shoppingWatches or {}) do
+    saved[other] = watchScan(other)
   end
   saved[key] = { at = at, matches = matches }
   EverlootDB.shoppingWatches = saved
   S.watchRevision = (S.watchRevision or 0) + 1
-  return added
+  local rows, added = matched(saved[key]), 0
+  for _, row in ipairs(rows) do if not showing[row.itemId] then added = added + 1 end end
+  return added, #rows
 end
 
+--- The one chat line about a scan's matches. In combat it waits for the fight to end, and is dropped when nothing
+--- matches any more by then.
+function S.AnnounceAlerts(realm, house)
+  S.heldAlert = nil
+  if type(InCombatLockdown) == "function" then
+    local ok, fighting = pcall(InCombatLockdown)
+    if ok and readable(fighting) then S.heldAlert = { realm = realm, house = house }; return end
+  end
+  local kept = S.AlertsOn() and watchScan(realm .. "|" .. house)
+  local count = kept and #matched(kept) or 0
+  if count == 0 then return end
+  print(string.format("Everloot: Shopping alerts: your %s scan saw %d shopping %s at or under your maximum. %s", house, count,
+    count == 1 and "target" or "targets", E:IsEnabled("window") and "Open the Everloot window, Shopping, to read more."
+      or "The Shopping page that lists them needs the Everloot window, which is off in /everloot options."))
+end
+
+--- What the player's scans of the last hour saw at or under a list's max, one row per item and house:
+--- { itemId, name, price, at, realm, house, current, lists = { { name, max, met } } }. `current` is only for the house
+--- whose prices this character sees now; another house on this realm comes after it, and another realm never. The
+--- second value is the current house, nil when it cannot be read.
+function S.Alerts()
+  local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
+  if not S.AlertsOn() then return {}, house end
+  local realms = {}
+  if realm then realms[realm] = true end
+  -- Away from the auctioneer a scan of a regional market can be of a house that is not this character's own.
+  if not E.LiveRealm() then
+    local market = E.ForeverAuctionMarket()
+    if market then realms[market] = true end
+  end
+  local scans = {}
+  for key in pairs(type(EverlootDB.shoppingWatches) == "table" and EverlootDB.shoppingWatches or {}) do
+    local keptRealm, keptHouse = tostring(key):match("^(.*)|([^|]+)$")
+    local kept = keptRealm and realms[keptRealm] and watchScan(key)
+    if kept then
+      scans[#scans + 1] = { realm = keptRealm, house = keptHouse, kept = kept,
+        current = keptRealm == realm and keptHouse == house }
+    end
+  end
+  table.sort(scans, function(a, b)
+    if a.current ~= b.current then return a.current end
+    if a.house ~= b.house then return a.house < b.house end
+    return a.realm < b.realm
+  end)
+  local out = {}
+  for _, scan in ipairs(scans) do
+    for _, row in ipairs(matched(scan.kept)) do
+      row.realm, row.house, row.current = scan.realm, scan.house, scan.current
+      row.name = S.ItemName(row.itemId, row.saved) or ("Item " .. row.itemId)
+      out[#out + 1] = row
+    end
+  end
+  return out, house
+end
+
+--- The current house's kept price for one shopping target when it is at or under that target's max: { price, at }.
 function S.ScanAlert(item)
   local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
-  local saved = realm and house and EverlootDB.shoppingWatches
-  local scan = saved and saved[realm .. "|" .. house]
-  local match = scan and scan.matches[item.itemId]
-  if match and match.cap == item.max and time() >= match.at and time() - match.at <= S.WATCH_AGE then return match end
+  local kept = S.AlertsOn() and realm and house and watchScan(realm .. "|" .. house)
+  local price = kept and item.max and watchPrice(kept, item.itemId)
+  if price and price <= item.max then return { price = price, at = kept.at } end
 end
 
 -- The active list, made when there is none, so the first item added always has somewhere to go.
@@ -873,6 +989,11 @@ local function onEvent(_, event, arg1)
     if arg1 == "Everloot" and type(EverlootDB) == "table" and EverlootDB.shopping ~= nil then S.DB() end
     return
   end
+  if event == "PLAYER_REGEN_ENABLED" then
+    local held = S.heldAlert
+    if held then S.AnnounceAlerts(held.realm, held.house) end
+    return
+  end
   if event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_CLOSE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED"
     or event == "TRADE_SKILL_LIST_UPDATE" or event == "NEW_RECIPE_LEARNED" then
     S.Invalidate("profession")
@@ -903,7 +1024,7 @@ end
 
 S.frame = CreateFrame("Frame")
 for _, event in ipairs({ "ADDON_LOADED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
-  "AUCTION_HOUSE_BROWSE_FAILURE", "AUCTION_HOUSE_CLOSED",
+  "AUCTION_HOUSE_BROWSE_FAILURE", "AUCTION_HOUSE_CLOSED", "PLAYER_REGEN_ENABLED",
   "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED" }) do
   pcall(S.frame.RegisterEvent, S.frame, event)
 end

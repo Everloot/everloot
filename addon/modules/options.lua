@@ -37,6 +37,8 @@ O.ROWS = {
     text = "In the Sell tab, a line under Post when a vendor pays more than your price brings in after the house's cut, when the gain is smaller than the deposit you lose if it does not sell, or when disenchanting looks better. Never changes a price or posts. Records nothing; applies at once." },
   { key = "sellPrice", group = "auction", field = true, live = true, label = "Suggested price when nothing is listed",
     text = "When the house lists none of the item you put in the Sell tab, Everloot fills in this house's market value instead of Blizzard's multiple of the vendor price, only when that beats a vendor by more than the deposit. Never changes a matched listing or a price you typed, and never posts. Applies at once." },
+  { key = "shoppingAlerts", group = "auction", field = true, live = true, label = "Shopping alerts",
+    text = "After your own full scan, checks every shopping list and shows what the scan saw at or under your maximum, on the window's Shopping page and on Sniper, for an hour. One chat line per scan at most, held until combat ends. Never searches, bids or buys, and nothing is uploaded. Off clears the alerts; applies at once." },
   { key = "merchantSell", group = "helpers", field = true, live = true, label = "Sell low-value items at merchants",
     text = "A button under the merchant window sells, one press at a time, up to 12 stacks a vendor pays more for than your auction house after its cut. The buyback tab undoes them; items on a shopping list are kept. Greys stay with Blizzard's Sell All Junk button. Applies at once." },
   { key = "autoVendor", group = "helpers", command = "vendor", field = true, defaultOff = true, label = "Sell greys and repair at merchants",
@@ -406,6 +408,7 @@ function O.Set(row, on)
   elseif row.field then
     EverlootDB[row.key] = on
     if row.key == "inventoryCapture" and not on and E.Inventory then E.Inventory.Withdraw() end
+    if row.key == "shoppingAlerts" and not on and E.Shopping then E.Shopping.ClearAlerts() end
   else
     EverlootDB.toggles[row.key] = on
     if row.key == "gold" and not on and E.Wealth then E.Wealth.Withdraw() end

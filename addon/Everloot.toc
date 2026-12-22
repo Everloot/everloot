@@ -74,6 +74,7 @@ modules\crafting.lua
 modules\view_gold.lua
 modules\view_characters.lua
 modules\view_guilds.lua
+modules\view_shopping.lua
 modules\view_collection.lua
 modules\view_attunements.lua
 modules\profession_leveling_data.lua

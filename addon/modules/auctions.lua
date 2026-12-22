@@ -595,10 +595,7 @@ local function finish()
   recordHistory(s)
   if s.incomplete == 0 and s.house and E.Shopping and E.Shopping.RecordWatchScan then
     local ok, added = pcall(E.Shopping.RecordWatchScan, s.realm, s.house, s.startedAt, s.byItem)
-    if ok and added and added > 0 then
-      say(string.format("Sniper: your %s scan found %d shopping %s at or below your cap. Open Sniper in the Everloot tab to see %s.",
-        tostring(s.house), added, added == 1 and "target" or "targets", added == 1 and "it" or "them"))
-    end
+    if ok and added and added > 0 then pcall(E.Shopping.AnnounceAlerts, s.realm, s.house) end
   end
   -- The names the rows carried, by realm, so the tab finds an item the client has not loaded by its name. Not a
   -- record: nothing uploads them, and a later scan adds to them.

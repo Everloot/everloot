@@ -45,6 +45,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Lowest buyout | Price card beside the selected item in Blizzard's Buy tab | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Price lookup | Everloot tab, Price lookup; `/everloot price <item>` | `auctiontab.lua`, `prices.lua` | 0.3.4 (chat), 0.3.25 (tab) | for community data | Auction house |
 | Shopping lists | Everloot tab, Shopping list; Open in Buy | `shopping.lua`, `auctiontab.lua` | 0.3.23 | no | Auction house |
+| Shopping alerts | Window tab Shopping; switch "Shopping alerts" | `shopping.lua`, `view_shopping.lua` | Unreleased | no | Auction house |
 | Vendor check when you sell | Blizzard Sell tab, under Post; switch "Vendor check when you sell" | `sellcheck.lua` | 0.3.25 | for community data | Auction house |
 | Posting presets | Blizzard Sell tab, Presets beside Post | `sell_presets.lua`, `sellcheck.lua` | Unreleased | for shared price comparisons | Auction house |
 | Suggested Sell price | Blizzard Sell tab, the price box when the house lists none of the item, by its own answer or by a search you made here in the last ten minutes; switch "Suggested price when nothing is listed" | `sellcheck.lua` | 0.3.38 | for community data | Auction house |
