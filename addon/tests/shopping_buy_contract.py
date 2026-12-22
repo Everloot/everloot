@@ -225,11 +225,13 @@ function list(id, quantity, total)
   stock[id] = { { each, quantity - total % quantity }, { each + 1, total % quantity }, { each * 3, 500 } }
 end
 function answer(id) fire('COMMODITY_SEARCH_RESULTS_UPDATED', id) end
+-- Get price, once the rest after the last price is over.
+function get() now = now + Everloot.ShoppingBuy.QUIET_SECONDS; return press(part('Get price')) end
 -- A material on the panel, its price asked for and answered, and its listings searched.
 function quoted(id, quantity, unit, total)
   if not part().shown or part().title.text ~= 'Buy ' .. NAMES[id] then press(rowBuy(id)) end
   part('How many'):SetText(tostring(quantity))
-  assert(press(part('Get price')), 'Get price is off')
+  assert(get(), 'Get price is off')
   list(id, quantity, total)
   fire('COMMODITY_PRICE_UPDATED', unit, total)
   answer(id)
@@ -332,7 +334,7 @@ lua.execute("""
 press(rowBuy(2589))
 assert(lines() == 'Quantity: -|Price each: -|Total: -' and not on('Confirm') and not on('Cancel'), lines())
 part('How many'):SetText('30')
-press(part('Get price'))
+get()
 assert(#calls == 1 and calls[1].name == 'Start' and calls[1][1] == 2589 and calls[1][2] == 30 and calls[1].last == 'overMax', tostring(calls[1].last))
 assert(not on('Confirm') and not on('Get price'), 'no price yet')
 press(part('Confirm')); assert(#calls == 1)
@@ -350,7 +352,7 @@ assert(#calls == 2 and calls[2].name == 'Confirm' and calls[2][1] == 2589 and ca
 press(part('Confirm'), true); press(part('Get price'), true); press(part('Confirm')); press(part('Cancel'))
 assert(#calls == 2 and cancels == 0 and want(2589) == 40)
 said('Waiting for the auction house to confirm 30 Linen Cloth')
-tick(11); said('check your mail, then type /reload before you buy again'); press(part('Get price')); assert(#calls == 2)
+tick(11); said('check your mail, then type /reload before you buy again'); get(); assert(#calls == 2)
 pay(7300)
 fire('COMMODITY_PURCHASE_SUCCEEDED')
 assert(want(2589) == 10, 'wants 30 less'); said('Bought 30 Linen Cloth'); said('You want 10 more')
@@ -366,7 +368,7 @@ done(lua)
 # price was shown without any event.
 lua = house()
 lua.execute("""
-press(rowBuy(2592)); said('Set the most you would pay each first'); press(part('Get price'))
+press(rowBuy(2592)); said('Set the most you would pay each first'); get()
 assert(#calls == 0, 'no most to pay, no purchase'); said('Set the most you would pay each first')
 quoted(2589, 10, 250, 2500); assert(on('Confirm'), 'at the most to pay')
 press(part('Cancel')); assert(cancels == 1 and not on('Confirm')); said('Cancelled')
@@ -381,11 +383,11 @@ fakes(part('Confirm')); assert(count('Confirm') == 0 and on('Confirm'), 'a press
 local _, item = want(2589); item.max = 239
 press(part('Confirm')); assert(count('Confirm') == 0, 'checked again at the click'); said('Your most to pay changed')
 item.max = nil
-press(part('Get price')); said('Set the most you would pay each first'); assert(count('Confirm') == 0)
+get(); said('Set the most you would pay each first'); assert(count('Confirm') == 0)
 """)
 done(lua)
 lua = house(price=251)
-lua.execute("press(rowBuy(2589)); press(part('Get price')); assert(#calls == 0); said('over your most to pay')")
+lua.execute("press(rowBuy(2589)); get(); assert(#calls == 0); said('over your most to pay')")
 
 # A shown price ends: it changed, ran out by our clock or the game's, the quantity, the item or the list changed, another
 # price was asked for in Blizzard's page, the page was left, the house closed.
@@ -440,78 +442,97 @@ quoted(2589, 10, 240, 2400); ready = false; press(part('Confirm'))
 assert(count('Confirm') == 1); said('The auction house is busy'); ready = true
 press(part('Confirm')); assert(count('Confirm') == 2, 'the price still stands once the house is free')
 fire('COMMODITY_PURCHASE_FAILED'); said('refused the purchase. Nothing was bought.')
-ready = false; press(part('Get price')); said('busy'); ready = true
+ready = false; get(); said('busy'); ready = true
 local before = count('Start')
-for _, typed in ipairs({ '', '0', '-1', '1.5', 'x', '10000' }) do part('How many'):SetText(typed); press(part('Get price')); said('Type how many') end
+for _, typed in ipairs({ '', '0', '-1', '1.5', 'x', '10000' }) do part('How many'):SetText(typed); get(); said('Type how many') end
 local scanning = Everloot.Scanning
 Everloot.Scanning = function() return true end
-part('How many'):SetText('5'); press(part('Get price')); said('A price scan is running'); Everloot.Scanning = scanning
+part('How many'):SetText('5'); get(); said('A price scan is running'); Everloot.Scanning = scanning
 assert(count('Start') == before)
-press(part('Get price')); press(part('Get price')); assert(count('Start') == before + 1, 'one question at a time')
+get(); get(); assert(count('Start') == before + 1, 'one question at a time')
 fire('COMMODITY_PRICE_UPDATED', nil, nil); said('could not be read'); assert(not on('Confirm'))
-refuse = true; press(part('Get price')); said('did not accept'); refuse = false
+refuse = true; get(); said('did not accept'); refuse = false
 quoted(2589, 5, 240, 1200); refuse = true; local ended = cancels; press(part('Confirm')); said('did not accept'); refuse = false
 assert(on('Get price') and want(2589) == 40 and cancels == ended + 1)
 """)
 done(lua)
 
-# A price asked for is cancelled in the game at once, answered or not, and the next can be asked for right away: nothing
-# has to be answered first, over a visit to another page or a closed house either. The first price, late, names nothing. It
-# never enables Confirm: not for another quantity, and not for the same one while the listings come to something else.
+# A price asked for is cancelled in the game at once, answered or not. Its answer names nothing, so while it is still to
+# come no other price is asked for, whatever ended it: a late price and an old listing answer never meet a new question.
 LEFT = {"timed out": "tick(10); said('did not answer'); tick(600)", "cancelled": "press(part('Cancel'))",
         "quantity": "part('How many'):SetText('11')", "an error": "fire('AUCTION_HOUSE_SHOW_ERROR', 7)",
-        "closed": "press(part('Close')); press(rowBuy(2589))",
-        "a new visit": "fire('AUCTION_HOUSE_CLOSED'); now = now + 600; fire('AUCTION_HOUSE_SHOW'); search(2589, 240); now = now + 20; press(rowBuy(2589))"}
+        "closed": "press(part('Close')); press(rowBuy(2589))"}
 for what, left in LEFT.items():
     for first in (1, 10):
-        for before in (True, False):  # the late price before or after the search's answer
-            late = f"fire('COMMODITY_PRICE_UPDATED', 240, {240 * first})"
+        for late in (f"fire('COMMODITY_PRICE_UPDATED', 240, {240 * first})", "fire('COMMODITY_PRICE_UNAVAILABLE')",
+                     "fire('COMMODITY_PRICE_UPDATED', nil, nil)"):
             lua = house()
             lua.execute(f"""
-press(rowBuy(2589)); part('How many'):SetText('{first}'); press(part('Get price')); assert(#calls == 1)
+press(rowBuy(2589)); part('How many'):SetText('{first}'); get(); assert(#calls == 1)
 {left}
 assert(not on('Confirm') and cancels == 1, [[{what}: the game was not told at once]])
-part('How many'):SetText('10'); press(part('Get price')); assert(#calls == 2 and calls[2][2] == 10, [[{what}: no new price]])
-list(2589, 10, 2450)
-if {str(before).lower()} then {late}; assert(not on('Confirm'), [[{what}: the late price]]); answer(2589)
-else fire('COMMODITY_PRICE_UPDATED', 245, 2450); {late}; answer(2589) end
-assert(not on('Confirm') and lines():find('Total: -', 1, true), [[{what}: the late price]])
+part('How many'):SetText('10'); get(); assert(#calls == 1, [[{what}: a second question]])
+said('has not answered an earlier price yet')
+list(2589, 10, 2400); answer(2589); get(); assert(#calls == 1, 'listings are not the answer')
+{late}; answer(2589); said('press Get price again'); assert(not on('Confirm') and lines():find('Total: -', 1, true), [[{what}: the late price]])
 press(part('Confirm'), true); assert(count('Confirm') == 0)
-fire('COMMODITY_PRICE_UPDATED', 245, 2450); answer(2589); assert(on('Confirm') and cancels == 1, note())
+get(); assert(#calls == 2 and calls[2][2] == 10, [[{what}: no new price]])
+answer(2589); assert(not on('Confirm'), 'an old listing answer before the price')
+list(2589, 10, 2450); fire('COMMODITY_PRICE_UPDATED', 245, 2450); answer(2589); assert(on('Confirm') and cancels == 1, note())
 assert(lines():find('Quantity: 10', 1, true) and lines():find('Total: ' .. Everloot.Shopping.Money(2450), 1, true), lines())
 """)
             done(lua)
-# Only the late price ever comes: it is never confirmed, and the panel is free again without /reload.
+# No answer ever comes: closing the house frees the panel, without /reload, but not before the quiet time is over.
 lua = house()
 lua.execute("""
-press(rowBuy(2589)); part('How many'):SetText('10'); press(part('Get price')); press(part('Cancel'))
-press(part('Get price')); list(2589, 10, 2450); fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589)
-assert(not on('Confirm')); tick(10); said('does not match what is listed now'); assert(on('Get price') and cancels == 2 and count('Confirm') == 0)
+press(rowBuy(2589)); part('How many'):SetText('10'); get(); press(part('Cancel'))
+fire('AUCTION_HOUSE_CLOSED'); fire('AUCTION_HOUSE_SHOW'); search(2589, 240)
+press(rowBuy(2589)); part('How many'):SetText('10'); press(part('Get price')); said('Wait 5 seconds')
+fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589); assert(#calls == 1 and not on('Confirm'))
+press(part('Get price')); said('Wait 5 seconds'); now = now + 4; press(part('Get price')); assert(#calls == 1)
+now = now + 1; press(part('Get price')); assert(#calls == 2)
+-- The game says an old price again: each time the rest starts over, so it does not meet the next question either.
+list(2589, 10, 2400); fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589); assert(on('Confirm')); press(part('Cancel'))
+press(part('Get price')); assert(#calls == 2); said('Wait 5 seconds'); now = now + 4; fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589)
+now = now + 4; press(part('Get price')); assert(#calls == 2 and not on('Confirm')); now = now + 1; press(part('Get price')); assert(#calls == 3)
+list(2589, 10, 2400); fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589); press(part('Confirm')); fire('COMMODITY_PURCHASE_FAILED')
+press(part('Get price')); assert(count('Start') == 3, 'a purchase rests too'); get(); assert(count('Start') == 4)
+-- A visit that left nothing open: only the rest.
+list(2589, 10, 2450); fire('COMMODITY_PRICE_UPDATED', 245, 2450); answer(2589); assert(on('Confirm'))
+fire('AUCTION_HOUSE_CLOSED'); fire('AUCTION_HOUSE_SHOW'); search(2589, 240); press(rowBuy(2589)); get(); assert(count('Start') == 5)
+""")
+done(lua)
+# A price that is not what the listings come to is never confirmed, and the panel is free again.
+lua = house()
+lua.execute("""
+press(rowBuy(2589)); part('How many'):SetText('10')
+get(); list(2589, 10, 2450); fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589)
+assert(not on('Confirm')); tick(10); said('does not match what is listed now'); assert(on('Get price') and cancels == 1 and count('Confirm') == 0)
 -- The search's answer can be late too: with one for this item still open, the first to come may be the old one.
 quoted(2589, 10, 240, 2400); press(part('Cancel'))
-press(part('Get price')); fire('COMMODITY_PRICE_UPDATED', 240, 2400); press(part('Cancel'))
-press(part('Get price')); fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589)
+get(); fire('COMMODITY_PRICE_UPDATED', 240, 2400); press(part('Cancel'))
+get(); fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589)
 assert(not on('Confirm'), 'the listings of the search before'); list(2589, 10, 2450); answer(2589); assert(not on('Confirm'))
 fire('COMMODITY_PRICE_UPDATED', 245, 2450); assert(on('Confirm')); press(part('Cancel'))
 -- No answer to the search: nothing is shown. The next visit starts over.
-press(part('Get price')); fire('COMMODITY_PRICE_UPDATED', 245, 2450); tick(10); said('did not answer'); said('close and reopen the auction house')
+get(); fire('COMMODITY_PRICE_UPDATED', 245, 2450); tick(10); said('The listings did not arrive')
 fire('AUCTION_HOUSE_CLOSED'); fire('AUCTION_HOUSE_SHOW'); search(2589, 240); now = now + 20
 quoted(2589, 10, 245, 2450); assert(on('Confirm')); press(part('Cancel'))
 -- A busy house: the search waits for it.
 local n = #searches
-press(part('Get price')); ready = false; fire('COMMODITY_PRICE_UPDATED', 245, 2450); assert(#searches == n)
+get(); ready = false; fire('COMMODITY_PRICE_UPDATED', 245, 2450); assert(#searches == n)
 answer(2589); assert(not on('Confirm'), 'listings from before the search'); ready = true; tick(1); assert(#searches == n + 1)
 tick(1); assert(#searches == n + 1, 'one search'); answer(2589); assert(on('Confirm')); press(part('Cancel'))
 -- The player's own are left out, cheapest first whatever the order; more pages are asked for only when needed.
-press(part('Get price')); stock[2589] = { { 250, 8 }, { 200, 30, 25 }, { 100, 4, 4 }, { 260, 50 } }
+get(); stock[2589] = { { 250, 8 }, { 200, 30, 25 }, { 100, 4, 4 }, { 260, 50 } }
 fire('COMMODITY_PRICE_UPDATED', 225, 2250); answer(2589); assert(on('Confirm') and #more == 0, note()); press(part('Cancel'))
-press(part('Get price')); stock[2589] = { { 200, 5 } }; full = false; fire('COMMODITY_PRICE_UPDATED', 225, 2250); answer(2589)
+get(); stock[2589] = { { 200, 5 } }; full = false; fire('COMMODITY_PRICE_UPDATED', 225, 2250); answer(2589)
 assert(#more == 1 and more[1] == 2589 and not on('Confirm')); stock[2589][2] = { 250, 5 }
 fire('COMMODITY_SEARCH_RESULTS_ADDED', 2589); assert(on('Confirm') and #more == 1); press(part('Cancel')); full = true
-press(part('Get price')); stock[2589] = { { 200, 12, 5 } }; fire('COMMODITY_PRICE_UPDATED', 200, 2000); answer(2589)
+get(); stock[2589] = { { 200, 12, 5 } }; fire('COMMODITY_PRICE_UPDATED', 200, 2000); answer(2589)
 assert(not on('Confirm')); said('not that many listed'); assert(on('Get price'))
 -- Listings that cannot be read.
-press(part('Get price')); stock[2589] = { { 200, 5 }, { nil, 5 } }; fire('COMMODITY_PRICE_UPDATED', 200, 2000); answer(2589)
+get(); stock[2589] = { { 200, 5 }, { nil, 5 } }; fire('COMMODITY_PRICE_UPDATED', 200, 2000); answer(2589)
 assert(not on('Confirm')); tick(10); assert(count('Confirm') == 0 and on('Get price'))
 """)
 done(lua)
@@ -520,12 +541,14 @@ lua = house()
 lua.execute("""
 function theirs(name, ...) clicking = true; C_AuctionHouse[name](...); clicking = false end
 theirs('StartCommoditiesPurchase', 2592, 10); press(rowBuy(2589)); part('How many'):SetText('10')
-press(part('Get price')); assert(#calls == 2); list(2589, 10, 2400); fire('COMMODITY_PRICE_UPDATED', 100, 1000); answer(2589)
-assert(not on('Confirm')); fire('COMMODITY_PRICE_UPDATED', 240, 2400); assert(on('Confirm') and cancels == 0)
+get(); assert(#calls == 1); said('has not answered an earlier price yet'); fire('COMMODITY_PRICE_UPDATED', 100, 1000)
+get(); assert(#calls == 2); list(2589, 10, 2400); fire('COMMODITY_PRICE_UPDATED', 240, 2400); answer(2589)
+ assert(on('Confirm') and cancels == 0)
 theirs('StartCommoditiesPurchase', 2592, 10); said('Another price'); assert(not on('Confirm'))
 fire('COMMODITY_PRICE_UPDATED', 100, 1000); fire('COMMODITY_PRICE_UNAVAILABLE'); assert(not on('Confirm') and cancels == 0)
-press(part('Get price')); press(part('Cancel')); assert(cancels == 1); theirs('StartCommoditiesPurchase', 2592, 10)
-fire('COMMODITY_PRICE_UPDATED', 240, 2400); fire('COMMODITY_PRICE_UPDATED', 100, 1000); tick(30); assert(cancels == 1)
+get(); press(part('Cancel')); assert(cancels == 1); theirs('StartCommoditiesPurchase', 2592, 10)
+fire('COMMODITY_PRICE_UPDATED', 240, 2400); local n = count('Start'); get(); assert(count('Start') == n, 'theirs is still open')
+fire('COMMODITY_PRICE_UPDATED', 100, 1000); tick(30); assert(cancels == 1)
 quoted(2589, 10, 240, 2400); assert(on('Confirm'))
 """)
 done(lua)
@@ -649,6 +672,10 @@ fire('AUCTION_HOUSE_PURCHASE_COMPLETED', 32); fire('AUCTION_HOUSE_PURCHASE_COMPL
 show(listing(34, 40000)); press(part('Buy')); visit(); show(listing(34, 40000)); fire('AUCTION_HOUSE_SHOW_ERROR', 4, 34)
 said('It is no longer available. Nothing was bought.'); assert(on('Buy'))
 refuse = true; press(part('Buy')); refuse = false; fire('AUCTION_HOUSE_PURCHASE_COMPLETED', 34); assert(want(100) == 1)
+-- The error comes while another item's panel is open: the purchase is over there too, and that item can be bought.
+Everloot.Shopping.Set(100, 2, 50000)
+show(listing(35, 40000)); press(part('Buy')); press(rowBuy(2589)); assert(not on('Get price')); said('Waiting')
+fire('AUCTION_HOUSE_SHOW_ERROR', 4, 35); said('It is no longer available. Nothing was bought.'); assert(on('Get price')); press(rowBuy(100))
 show(listing(9, 40000)); refuse = true; press(part('Buy')); said('did not accept'); refuse = false
 show(listing(9, 40000)); fire('AUCTION_HOUSE_CLOSED'); n = #calls; press(part('Buy')); assert(#calls == n and not part().shown)
 """)

@@ -11,8 +11,9 @@
 --   * An item without a most-to-pay price is never bought. The price each is checked against it right before the call.
 --   * A material's price is asked for, shown and confirmed. It ends after B.QUOTE_SECONDS, when the game says so, when
 --     the house closes, when the page is left, and when the item, quantity or most-to-pay price changes.
---   * The game's price answer names neither item nor quantity, so it may belong to an earlier question. It is held back
---     until a search made after this question, whose answer names the item, shows listings that add up to the same total.
+--   * The game's price answer names neither item nor quantity. So no price is asked for while an earlier question, from
+--     here or from Blizzard's own page, has no answer, nor for B.QUIET_SECONDS after the last one ended or was answered
+--     again. A question never answered holds until the house was closed. The price must also be what the listings add up to.
 --   * Ending a price tells the game at once, whether or not the game has answered it.
 --   * One purchase at a time. A purchase counts only when the game confirms it, and only then does the list want less.
 --     A material's confirmation names nothing either: the purchase stays open until its own answer, also after the house
@@ -30,12 +31,16 @@ E.ShoppingBuy = B
 
 B.QUOTE_SECONDS = 20 -- the longest a material's price can be confirmed after it is shown
 
+B.QUIET_SECONDS = 5  -- how long no price is asked for after the last one ended, or a visit that left one unanswered
+
 local card                 -- the panel over the results
 local open                 -- { itemId, name, list, commodity }: the item the panel is for
 local ask                  -- a material price asked for: { itemId, quantity, max, at, last?, misfit?, sent?, more?, counted? }, and
                            -- { unit, total, ends } once it is checked and shown. `last` is the game's latest answer, `counted`
                            -- what the listings come to (false: too few), `sent` that they were searched for
 local searched = {}        -- [itemId] = searches for its listings the house has not answered yet
+local owed = 0             -- price questions, from here and from Blizzard's page, the game has not answered yet
+local quiet = 0            -- no price is asked for before this time
 local others = 0           -- material purchases confirmed elsewhere that the game has not answered yet
 local buying               -- { itemId, name, list, quantity, total, at, auctionID?, why?, unsure? }: the purchase waiting for the game's word
 local tried = {}           -- [auctionID] = purchase: listings bought whose word may still come; `failed` once the game refused it
@@ -49,6 +54,10 @@ local NO_MAX = "Set the most you would pay each first: click the item in your li
 
 local PRESSED = "You already pressed Buy on this listing and the auction house has not answered. Check your mail. It stays off until "
   .. "the answer comes or you type /reload."
+
+local OWED = "The auction house has not answered an earlier price yet. Try again in a moment. If this goes on, close and "
+  .. "reopen the auction house."
+local REST = "Wait " .. B.QUIET_SECONDS .. " seconds after the last price, then press Get price again."
 
 -- What the game's own auction house errors mean here (Enum.AuctionHouseError).
 local ERRORS = {
@@ -106,7 +115,12 @@ local function poor(total)
   if money < total then return "You do not have enough gold: this costs " .. S.Money(total) .. ". Nothing was bought." end
 end
 
+local function rest()
+  quiet = time() + B.QUIET_SECONDS
+end
+
 local function cancelPrice()
+  rest()
   ours = true
   pcall(C_AuctionHouse.CancelCommoditiesPurchase)
   ours = false
@@ -138,7 +152,8 @@ local function priceEnded()
     if ask.last and ask.counted then
       return "The price does not match what is listed now. Nothing was bought. Press Get price again."
     end
-    return "The auction house did not answer. Press Get price again. If this goes on, close and reopen the auction house."
+    return owed > 0 and "The auction house did not answer. Nothing was bought. " .. OWED
+      or "The listings did not arrive. Nothing was bought. Press Get price again."
   end
   local left = type(C_AuctionHouse.GetQuoteDurationRemaining) == "function"
     and select(2, pcall(C_AuctionHouse.GetQuoteDurationRemaining)) or nil
@@ -366,7 +381,7 @@ local function getPrice()
   if buying or ask or not item then return end
   shown = {}
   local quantity, found = quantityTyped(), S.Found(item.itemId)
-  local why = (not item.max and NO_MAX) or closedOrBusy()
+  local why = (not item.max and NO_MAX) or closedOrBusy() or (owed > 0 and OWED) or (time() < quiet and REST)
     or (not quantity and ("Type how many to buy, from 1 to " .. S.MAX_WANT .. "."))
     or (not found and "Search this item first, then press Get price.")
     or (not found.min and "None were listed at your last search. Nothing was bought.")
@@ -374,9 +389,10 @@ local function getPrice()
   if why then note = why; return end
   ask = { itemId = item.itemId, quantity = quantity, max = item.max, at = time() }
   note = "Asking the auction house for the price..."
-  ours = true
+  ours, owed = true, owed + 1
   local ok = pcall(C_AuctionHouse.StartCommoditiesPurchase, item.itemId, quantity)
   ours = false
+  if not ok then owed = owed - 1 end
   if not ok then endPrice("The game did not accept that. Nothing was bought.") end
 end
 
@@ -394,6 +410,7 @@ local function confirm()
   ours = true
   local ok = pcall(C_AuctionHouse.ConfirmCommoditiesPurchase, buying.itemId, buying.quantity)
   ours = false
+  rest()
   if not ok then
     buying, shown, note = nil, {}, "The game did not accept that. Nothing was bought."
     cancelPrice()
@@ -487,7 +504,15 @@ end
 
 local on = {}
 
+-- Every answer to a price question, also to one that was cancelled, frees the way for the next.
+local function answered()
+  owed = math.max(0, owed - 1)
+  if not ask then rest() end
+  if owed == 0 and not ask and note:find(OWED, 1, true) then note = REST end
+end
+
 function on.COMMODITY_PRICE_UPDATED(unit, total)
+  answered()
   if not ask then return end
   unit, total = whole(unit, 1), whole(total, 1)
   if not (unit and total) then
@@ -503,6 +528,7 @@ function on.COMMODITY_PRICE_UPDATED(unit, total)
 end
 
 function on.COMMODITY_PRICE_UNAVAILABLE()
+  answered()
   if not ask then return end
   shown = {}
   endPrice("There are not that many listed any more. Nothing was bought.")
@@ -629,6 +655,7 @@ end
 
 function on.AUCTION_HOUSE_CLOSED()
   closeCard()
+  if owed > 0 then owed = 0; rest() end
   versions, searched = {}, {}
 end
 
@@ -644,6 +671,7 @@ end)
 if hooksecurefunc and type(C_AuctionHouse) == "table" then
   pcall(hooksecurefunc, C_AuctionHouse, "StartCommoditiesPurchase", function()
     if ours then return end
+    owed = owed + 1
     if ask then ask, shown, note = nil, {}, "Another price was asked for. Press Get price again." end
     draw()
   end)
