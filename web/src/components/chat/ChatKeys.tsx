@@ -50,27 +50,29 @@ export function modelOptions(providers: SavedProvider[]) {
 }
 
 /** What the card says about the key: Not set, Set ending ••••abcd, or that the last Test failed. */
-function statusOf(preset: ChatProviderPreset, saved: SavedProvider | undefined): { text: string; bad: boolean } {
+function statusOf(preset: ChatProviderPreset, saved: SavedProvider | undefined, spanish: boolean): { text: string; bad: boolean } {
   if (!preset.keyPattern) {
-    if (!saved) return { text: "Not set up", bad: false };
-    return saved.check?.ok === false ? { text: "Not reachable last time", bad: true } : { text: "Set up, no key needed", bad: false };
+    if (!saved) return { text: spanish ? "Sin configurar" : "Not set up", bad: false };
+    return saved.check?.ok === false
+      ? { text: spanish ? "La última conexión falló" : "Not reachable last time", bad: true }
+      : { text: spanish ? "Configurado sin clave" : "Set up, no key needed", bad: false };
   }
-  if (!saved) return { text: "Not set", bad: false };
-  const set = `Set, ${maskKey(saved.key)}`;
-  return saved.check?.ok === false ? { text: `${set} · Invalid last time`, bad: true } : { text: set, bad: false };
+  if (!saved) return { text: spanish ? "Sin clave" : "Not set", bad: false };
+  const set = `${spanish ? "Clave guardada" : "Set"}, ${maskKey(saved.key)}`;
+  return saved.check?.ok === false ? { text: `${set} · ${spanish ? "La última prueba falló" : "Invalid last time"}`, bad: true } : { text: set, bad: false };
 }
 
 /** A model picker: the provider's presets and "Another model id…", or a free text box when it has no presets. */
-function ModelPicker({ preset, models, value, onPick, name }: { preset: ChatProviderPreset; models: ChatModel[]; value: string; onPick?: (model: string) => void; name?: string }) {
+function ModelPicker({ preset, models, value, onPick, name, spanish }: { preset: ChatProviderPreset; models: ChatModel[]; value: string; onPick?: (model: string) => void; name?: string; spanish: boolean }) {
   const id = useId();
   const listed = models.some((m) => m.id === value);
   const [other, setOther] = useState(models.length === 0 || (value !== "" && !listed));
   const [choice, setChoice] = useState(listed ? value : models[0]?.id ?? "");
   const [text, setText] = useState(listed ? "" : value);
-  const label = `${providerName(preset.kind)} model`;
+  const label = spanish ? `Modelo de ${providerName(preset.kind)}` : `${providerName(preset.kind)} model`;
   return (
     <div className="space-y-1">
-      <label htmlFor={`${id}-model`} className="block text-fg-2">Model</label>
+      <label htmlFor={`${id}-model`} className="block text-fg-2">{spanish ? "Modelo" : "Model"}</label>
       {models.length > 0 && (
         <select id={`${id}-model`} name={name} className={field} value={other ? OTHER : choice} aria-label={label}
           onChange={(e) => {
@@ -80,23 +82,23 @@ function ModelPicker({ preset, models, value, onPick, name }: { preset: ChatProv
             onPick?.(e.target.value);
           }}>
           {models.map((m) => <option key={m.id} value={m.id}>{m.label}{m.note ? ` · ${m.note}` : ""}</option>)}
-          <option value={OTHER}>Another model id…</option>
+          <option value={OTHER}>{spanish ? "Otro ID de modelo" : "Another model id…"}</option>
         </select>
       )}
       {other && (
         <div className="flex flex-wrap gap-2">
           <input id={models.length ? `${id}-other` : `${id}-model`} name={name ? `${name}Text` : undefined} spellCheck={false} value={text}
-            aria-label={models.length ? `${label} id` : label} onChange={(e) => setText(e.target.value)}
-            className={`${field} min-w-0 flex-1`} placeholder={models.length ? "A model id from the provider" : "The model you pulled, like qwen3:4b"} />
-          {onPick && <button type="button" className={small} onClick={() => onPick(text.trim())}>Use model</button>}
+            aria-label={models.length ? spanish ? `ID del modelo de ${providerName(preset.kind)}` : `${label} id` : label} onChange={(e) => setText(e.target.value)}
+            className={`${field} min-w-0 flex-1`} placeholder={spanish ? models.length ? "ID del modelo del proveedor" : "Modelo instalado, por ejemplo qwen3:4b" : models.length ? "A model id from the provider" : "The model you pulled, like qwen3:4b"} />
+          {onPick && <button type="button" className={small} onClick={() => onPick(text.trim())}>{spanish ? "Usar modelo" : "Use model"}</button>}
         </div>
       )}
     </div>
   );
 }
 
-function ProviderCard({ preset, saved, isDefault, busy, useOnSave, onSave, onTest, onRemove, onModel }: {
-  preset: ChatProviderPreset; saved: SavedProvider | undefined; isDefault: boolean; busy: boolean; useOnSave: boolean;
+function ProviderCard({ preset, saved, isDefault, busy, useOnSave, spanish, onSave, onTest, onRemove, onModel }: {
+  preset: ChatProviderPreset; saved: SavedProvider | undefined; isDefault: boolean; busy: boolean; useOnSave: boolean; spanish: boolean;
   onSave: (form: HTMLFormElement) => boolean; onTest: () => void; onRemove: () => void; onModel: (model: string) => void;
 }) {
   const [editing, setEditing] = useState(!saved);
@@ -104,9 +106,11 @@ function ProviderCard({ preset, saved, isDefault, busy, useOnSave, onSave, onTes
   const id = useId();
   const name = preset.name;
   const tagline = /\((.*)\)$/.exec(preset.label)?.[1];
-  const state = statusOf(preset, saved);
+  const state = statusOf(preset, saved, spanish);
   const needsKey = preset.keyPattern !== null;
   const models = useModels(preset, saved?.key ?? null, Boolean(saved) || editing);
+  const formLabel = spanish ? needsKey ? `${saved ? "Reemplazar" : "Añadir"} clave de ${name}` : `Configurar ${name}`
+    : needsKey ? `${saved ? "Replace" : "Add"} ${name} key` : `Set up ${name}`;
   // Back to the button that opened the form, once it is rendered again.
   const close = () => { setEditing(false); setTimeout(() => opener.current?.focus(), 0); };
 
@@ -117,45 +121,45 @@ function ProviderCard({ preset, saved, isDefault, busy, useOnSave, onSave, onTes
         <div className="min-w-0 flex-1">
           <h3 id={`${id}-name`} className="flex flex-wrap items-center gap-2 font-semibold text-fg">
             {name}
-            {isDefault && <span className="rounded-full border border-line px-2 text-xs font-normal text-fg-2">Default</span>}
+            {isDefault && <span className="rounded-full border border-line px-2 text-xs font-normal text-fg-2">{spanish ? "Predeterminado" : "Default"}</span>}
           </h3>
           {tagline && <p className="text-xs text-muted">{tagline}</p>}
           <p className={state.bad ? "text-fg" : "text-muted"}>{state.text}</p>
         </div>
       </div>
 
-      {saved && !editing && <ModelPicker key={`${saved.model}|${models.length}`} preset={preset} models={models} value={saved.model} onPick={onModel} />}
+      {saved && !editing && <ModelPicker key={`${saved.model}|${models.length}`} preset={preset} models={models} value={saved.model} onPick={onModel} spanish={spanish} />}
 
       {editing ? (
-        <form className="space-y-3" autoComplete="off" aria-label={needsKey ? `${saved ? "Replace" : "Add"} ${name} key` : `Set up ${name}`}
+        <form className="space-y-3" autoComplete="off" aria-label={formLabel}
           onSubmit={(e) => { e.preventDefault(); if (onSave(e.currentTarget)) close(); }}>
           {needsKey && (
             <div className="space-y-1">
-              <label htmlFor={`${id}-key`} className="block text-fg-2">{saved ? "New key" : "Key"}</label>
-              <input id={`${id}-key`} type="password" name="key" spellCheck={false} autoFocus className={field} aria-describedby={`${id}-hint`} placeholder="Paste the key" />
+              <label htmlFor={`${id}-key`} className="block text-fg-2">{spanish ? saved ? "Clave nueva" : "Clave" : saved ? "New key" : "Key"}</label>
+              <input id={`${id}-key`} type="password" name="key" spellCheck={false} autoFocus className={field} aria-describedby={`${id}-hint`} placeholder={spanish ? "Pega la clave" : "Paste the key"} />
               <p id={`${id}-hint`} className="text-xs text-muted">{preset.keyHint}</p>
             </div>
           )}
           {!saved && <details open={!needsKey}>
-            <summary className="min-h-11 cursor-pointer py-3 text-sm text-fg-2">Choose a model</summary>
-            <ModelPicker key={models.length} preset={preset} models={models} value="" name="model" />
+            <summary className="min-h-11 cursor-pointer py-3 text-sm text-fg-2">{spanish ? "Elige un modelo" : "Choose a model"}</summary>
+            <ModelPicker key={models.length} preset={preset} models={models} value="" name="model" spanish={spanish} />
           </details>}
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="btn btn-primary min-h-11 px-4 text-sm">{needsKey ? (useOnSave ? "Save key and use" : "Save key") : "Use Ollama"}</button>
-            <button type="button" className={small} onClick={close}>Cancel</button>
+            <button type="submit" className="btn btn-primary min-h-11 px-4 text-sm">{spanish ? needsKey ? useOnSave ? "Guardar y usar clave" : "Guardar clave" : "Usar Ollama" : needsKey ? (useOnSave ? "Save key and use" : "Save key") : "Use Ollama"}</button>
+            <button type="button" className={small} onClick={close}>{spanish ? "Cancelar" : "Cancel"}</button>
           </div>
         </form>
       ) : (
         <div className="flex flex-wrap gap-2">
           {(needsKey || !saved) && (
-            <button ref={opener} type="button" className={small} aria-label={needsKey ? `${saved ? "Replace" : "Add"} ${name} key` : `Set up ${name}`} onClick={() => setEditing(true)}>
-              {needsKey ? (saved ? "Replace key" : "Add key") : "Set up"}
+            <button ref={opener} type="button" className={small} aria-label={formLabel} onClick={() => setEditing(true)}>
+              {spanish ? needsKey ? saved ? "Reemplazar clave" : "Añadir clave" : "Configurar" : needsKey ? (saved ? "Replace key" : "Add key") : "Set up"}
             </button>
           )}
           {saved && (
             <>
-              <button type="button" className={small} aria-label={`Test ${name}`} disabled={busy} onClick={onTest}>Test</button>
-              <button type="button" className={small} aria-label={`Remove ${name}`} onClick={onRemove}>Remove</button>
+              <button type="button" className={small} aria-label={`${spanish ? "Probar" : "Test"} ${name}`} disabled={busy} onClick={onTest}>{spanish ? "Probar" : "Test"}</button>
+              <button type="button" className={small} aria-label={`${spanish ? "Quitar" : "Remove"} ${name}`} onClick={onRemove}>{spanish ? "Quitar" : "Remove"}</button>
             </>
           )}
         </div>
@@ -163,7 +167,7 @@ function ProviderCard({ preset, saved, isDefault, busy, useOnSave, onSave, onTes
 
       <p className="text-xs text-muted">
         <a href={preset.getKey.href} target="_blank" rel="noopener noreferrer" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">
-          {preset.getKey.text}<span className="sr-only"> (opens in a new tab)</span>
+          {spanish ? needsKey ? "Obtener clave" : "Abrir el sitio del proveedor" : preset.getKey.text}<span className="sr-only">{spanish ? " (se abre en otra pestaña)" : " (opens in a new tab)"}</span>
         </a>
         {" · "}{preset.dataNote}
       </p>
@@ -175,8 +179,9 @@ function ProviderCard({ preset, saved, isDefault, busy, useOnSave, onSave, onTes
  * The three assistant paths. Provider credentials and preferences live in this tab's sessionStorage.
  * Testing a key sends it only to its own provider.
  */
-export default function ChatKeys({ free = false, onUse, onProvidersChange }: {
+export default function ChatKeys({ free = false, spanish = false, onUse, onProvidersChange }: {
   free?: boolean;
+  spanish?: boolean;
   onUse?: (providers: SavedProvider[]) => void;
   onProvidersChange?: (providers: SavedProvider[]) => void;
 }) {
@@ -214,17 +219,17 @@ export default function ChatKeys({ free = false, onUse, onProvidersChange }: {
       const next = saveProvider(providerStorage(), { kind, model, key: text("key") }, { asDefault: inChat });
       if (onUse) onUse(next);
       else update(next);
-      return `${providerName(kind)} saved in this tab.`;
+      return spanish ? `${providerName(kind)} se guardó en esta pestaña.` : `${providerName(kind)} saved in this tab.`;
     });
   }
 
   async function onTest(p: SavedProvider) {
     setTesting(p.kind);
-    setStatus(`Testing ${providerName(p.kind)}…`);
+    setStatus(spanish ? `Probando ${providerName(p.kind)}\u2026` : `Testing ${providerName(p.kind)}…`);
     try {
       const said = await testKey(chatProvider(p.kind)!, p.model, p.key);
       setProviders(recordCheck(providerStorage(), p.kind, true));
-      setStatus(said);
+      setStatus(spanish ? `La conexión con ${providerName(p.kind)} funciona.` : said);
     } catch (e) {
       setProviders(recordCheck(providerStorage(), p.kind, false));
       setStatus(e instanceof Error ? e.message : String(e));
@@ -268,11 +273,11 @@ export default function ChatKeys({ free = false, onUse, onProvidersChange }: {
       </ul>}
       <div id={`${legend}-keys`} hidden={!showKeys}>
         {showKeys && <div className="space-y-3">
-          <p className="text-fg-2">Keys stay in this tab and go straight to your provider. Provider pricing applies.</p>
+          <p className="text-fg-2">{spanish ? "Las claves se guardan en esta pestaña y se envían directamente a tu proveedor. Se aplican sus tarifas." : "Keys stay in this tab and go straight to your provider. Provider pricing applies."}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-fg-2">
-              <span className="block">Provider</span>
-              <select aria-label="Provider" className={field} value={preset.kind} disabled={testing !== null} onChange={(event) => setSelected(event.target.value as ChatProviderKind)}>
+              <span className="block">{spanish ? "Proveedor" : "Provider"}</span>
+              <select aria-label={spanish ? "Proveedor" : "Provider"} className={field} value={preset.kind} disabled={testing !== null} onChange={(event) => setSelected(event.target.value as ChatProviderKind)}>
                 {CHAT_PROVIDERS.map((p) => <option key={p.kind} value={p.kind}>{p.name}</option>)}
               </select>
             </label>
@@ -288,17 +293,17 @@ export default function ChatKeys({ free = false, onUse, onProvidersChange }: {
               </label>
             )}
           </div>
-          <ProviderCard key={preset.kind} preset={preset} saved={saved} isDefault={!!saved && active?.kind === preset.kind} busy={testing !== null} useOnSave={inChat}
+          <ProviderCard key={preset.kind} preset={preset} saved={saved} isDefault={!!saved && active?.kind === preset.kind} busy={testing !== null} useOnSave={inChat} spanish={spanish}
             onSave={(form) => onSave(preset.kind, form)}
             onTest={() => { if (saved) void onTest(saved); }}
-            onRemove={() => attempt(() => { update(removeProvider(providerStorage(), preset.kind)); return `${providerName(preset.kind)} removed from this tab.`; })}
-            onModel={(model) => attempt(() => { update(setModel(providerStorage(), preset.kind, model)); return `${providerName(preset.kind)} uses ${model}.`; })} />
+            onRemove={() => attempt(() => { update(removeProvider(providerStorage(), preset.kind)); return spanish ? `${providerName(preset.kind)} se quitó de esta pestaña.` : `${providerName(preset.kind)} removed from this tab.`; })}
+            onModel={(model) => attempt(() => { update(setModel(providerStorage(), preset.kind, model)); return spanish ? `${providerName(preset.kind)} usa ${model}.` : `${providerName(preset.kind)} uses ${model}.`; })} />
           {saved && (onUse ? (
             <button type="button" className="btn btn-primary" disabled={testing !== null} onClick={() => attempt(() => {
               const next = setDefault(providerStorage(), preset.kind);
               onUse(next);
-              return `${providerName(preset.kind)} selected.`;
-            })}>Use in Chat</button>
+              return spanish ? `Se eligió ${providerName(preset.kind)}.` : `${providerName(preset.kind)} selected.`;
+            })}>{spanish ? "Usar en el chat" : "Use in Chat"}</button>
           ) : (
             <a href="/chat?mode=provider" className="btn btn-primary" onClick={(event) => {
               if (!attempt(() => { update(setDefault(providerStorage(), preset.kind)); return `${providerName(preset.kind)} selected.`; })) event.preventDefault();

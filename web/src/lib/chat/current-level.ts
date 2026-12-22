@@ -1,5 +1,7 @@
 import { readsAsSpanish } from "@kb/spanish";
 
+export const LEVEL_REFERENCE = /^(?:it|he|she|they|this|that|[eé]l|ella|ellos|ellas|ese|esa|ahora|actualmente|hoy)$/i;
+
 /** A single, explicitly present-tense question about one subject's level. */
 export function currentLevelQuestion(question: string): { subject: string; spanish: boolean } | null {
   const spanish = readsAsSpanish(question);

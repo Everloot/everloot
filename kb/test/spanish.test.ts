@@ -8,7 +8,11 @@ test("readsAsSpanish: a Spanish question word or an inverted mark, with or witho
   expect(readsAsSpanish("dónde queda Deadmines")).toBe(true);
   expect(readsAsSpanish("donde queda Deadmines")).toBe(true);
   expect(readsAsSpanish("¿Thrall?")).toBe(true);
+  expect(readsAsSpanish("Hola")).toBe(true);
+  expect(readsAsSpanish("nivel de Hogger")).toBe(true);
+  expect(readsAsSpanish("Jefes de Deadmines")).toBe(true);
   expect(readsAsSpanish("where is Deadmines")).toBe(false);
+  expect(readsAsSpanish("Where is El Pollo Grande?")).toBe(false);
   expect(readsAsSpanish("how much does a mount cost")).toBe(false);
 });
 
@@ -18,6 +22,8 @@ test("fromSpanish: filler dropped, asking words glossed, names kept; English unc
   expect(fromSpanish("Cómo llego a Stranglethorn Vale")).toBe("Stranglethorn Vale");
   expect(fromSpanish("cómo llego a stranglethorn vale")).toBe("stranglethorn vale");
   expect(fromSpanish("qué bosses hay en Deadmines")).toBe("bosses Deadmines");
+  expect(fromSpanish("nivel de Hogger")).toBe("level Hogger");
+  expect(fromSpanish("botín de Deadmines")).toBe("loot Deadmines");
   // A capitalized word after the first is part of a name, Spanish-looking or not.
   expect(fromSpanish("dónde queda El Pollo Grande")).toBe("El Pollo Grande");
   expect(fromSpanish("how much does a mount cost")).toBe("how much does a mount cost");

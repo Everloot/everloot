@@ -59,15 +59,15 @@ export function dictationLanguages(browser: string | undefined): string[] {
 }
 
 /** What to tell the player when recognition fails; null for an abort Everloot asked for. */
-export function dictationError(code: string): string | null {
+export function dictationError(code: string, spanish = false): string | null {
   switch (code) {
     case "aborted": return null;
     case "not-allowed":
-    case "service-not-allowed": return "Microphone access was blocked, so dictation stopped. Your draft is unchanged; you can keep typing.";
-    case "no-speech": return "No speech was heard. Your draft is unchanged.";
-    case "audio-capture": return "No microphone was found. Your draft is unchanged; you can keep typing.";
-    case "network": return "The browser's speech service couldn't be reached. Your draft is unchanged; you can keep typing.";
-    case "language-not-supported": return "The browser can't recognize that language. Your draft is unchanged.";
-    default: return "Dictation stopped because of an error. Your draft is unchanged; you can keep typing.";
+    case "service-not-allowed": return spanish ? "Se bloqueó el micrófono y el dictado se detuvo. Puedes seguir escribiendo." : "Microphone access was blocked, so dictation stopped. Your draft is unchanged; you can keep typing.";
+    case "no-speech": return spanish ? "No se detectó voz. Tu borrador sigue disponible." : "No speech was heard. Your draft is unchanged.";
+    case "audio-capture": return spanish ? "No se encontró un micrófono. Puedes seguir escribiendo." : "No microphone was found. Your draft is unchanged; you can keep typing.";
+    case "network": return spanish ? "No se pudo conectar al servicio de voz del navegador. Puedes seguir escribiendo." : "The browser's speech service couldn't be reached. Your draft is unchanged; you can keep typing.";
+    case "language-not-supported": return spanish ? "El navegador no reconoce ese idioma. Tu borrador sigue disponible." : "The browser can't recognize that language. Your draft is unchanged.";
+    default: return spanish ? "El dictado se detuvo por un error. Puedes seguir escribiendo." : "Dictation stopped because of an error. Your draft is unchanged; you can keep typing.";
   }
 }

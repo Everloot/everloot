@@ -98,7 +98,7 @@ const render = async (ui: ReactNode) => { await act(async () => root.render(ui))
 const text = () => container.textContent ?? "";
 const button = (label: string) => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
 const click = async (el: Element | undefined) => { expect(el).toBeTruthy(); await act(async () => (el as HTMLElement).click()); await settle(); };
-const textarea = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your question"]')!;
+const textarea = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your question"], textarea[aria-label="Tu pregunta"]')!;
 const saveKey = () => localStorage.setItem(PROVIDERS, JSON.stringify([{ kind: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }]));
 
 function setValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
@@ -345,6 +345,9 @@ describe("the chat page", () => {
     await settle();
     const suggestion = "¿Qué dice la Warcraft Wiki de 2023 sobre el herrero de Villaeste?";
     expect(textarea().value).toBe("");
+    expect(textarea().getAttribute("aria-label")).toBe("Tu pregunta");
+    expect(button("Enviar")?.disabled).toBe(true);
+    expect(text()).toContain("Fuentes relacionadas");
     expect(textarea().placeholder).toBe(suggestion);
     expect(textarea().getAttribute("aria-keyshortcuts")).toContain("Space");
     const hint = textarea().getAttribute("aria-describedby");
@@ -365,6 +368,44 @@ describe("the chat page", () => {
     await click(button(`Usar sugerencia: ${suggestion}`));
     expect(textarea().value).toBe(suggestion);
     expect(lookup).toHaveBeenCalledOnce();
+  });
+
+  test("a restored mixed-language chat keeps the sources and controls in each question's language", async () => {
+    api({ signed: false });
+    const site = fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => input.startsWith("/api/tools/answer_sources")
+      ? Response.json({ text: "- [curated] Lakeshire.\n  Source: https://example.test/source" }) : site(input, init)));
+    await render(<ChatClient />);
+    for (const q of ["¿Cómo vuelo a Lakeshire?", "How do I fly to Lakeshire?"]) {
+      await act(async () => setValue(textarea(), q));
+      await act(async () => textarea().form!.requestSubmit());
+      await settle();
+    }
+    expect([...container.querySelectorAll('ul[aria-label="Fuentes"],ul[aria-label="Sources"]')].map((list) => list.getAttribute("aria-label"))).toEqual(["Fuentes", "Sources"]);
+    expect(textarea().getAttribute("aria-label")).toBe("Your question");
+    await render(<ChatClient key="reopen" />);
+    await click(button("Chats"));
+    await click(button("¿Cómo vuelo a Lakeshire?"));
+    expect(text()).toContain("¿Cómo vuelo a Lakeshire?");
+    expect(container.querySelector('ul[aria-label="Fuentes"] a')?.getAttribute("href")).toBe("https://example.test/source");
+    expect(container.querySelector('ul[aria-label="Sources"] a')?.getAttribute("href")).toBe("https://example.test/source");
+  });
+
+  test("a Spanish browser starts with Spanish chat controls and key setup", async () => {
+    api({ signed: false });
+    const language = vi.spyOn(navigator, "language", "get").mockReturnValue("es-PR");
+    try {
+      await render(<ChatClient />);
+      expect(text()).toContain("Pregunta sobre WoW: Forever");
+      expect(container.querySelector('ul[aria-label="Sugerencias"]')).toBeTruthy();
+      expect(textarea().getAttribute("aria-label")).toBe("Tu pregunta");
+      await click(button("Conectar IA"));
+      expect(container.querySelector("dialog[open]")?.textContent).toContain("Las claves se guardan en esta pestaña");
+      expect(container.querySelector('select[aria-label="Proveedor"]')).toBeTruthy();
+      expect(button("Guardar y usar clave")).toBeTruthy();
+    } finally {
+      language.mockRestore();
+    }
   });
 
   test("the question box comes before suggestions and keeps focus and the next draft through send and stop", async () => {

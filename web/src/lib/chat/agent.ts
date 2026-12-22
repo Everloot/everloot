@@ -1,5 +1,5 @@
 import { MY_BUILDS, MY_BUILDS_LINE, SLUG_PATTERN } from "../saved-builds";
-import { currentLevelQuestion } from "./current-level";
+import { currentLevelQuestion, LEVEL_REFERENCE } from "./current-level";
 import { evidenceLines as selectEvidence, NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES, pagesIn, readSourceGrouping, sourceHref, sourcesIn, type SourceGrouping } from "./evidence";
 import { resolveItem } from "./items";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
@@ -42,6 +42,10 @@ export const ACCOUNT_TOOL: ToolDef = {
 };
 
 export const NO_SOURCED_ANSWER = "No sourced answer found in Everloot's data for that.";
+const NO_SOURCED_ANSWER_ES = "Everloot no encontró una respuesta con fuentes para esa pregunta.";
+export function isNoSourcedAnswer(text: string): boolean {
+  return text === NO_SOURCED_ANSWER || text === NO_SOURCED_ANSWER_ES;
+}
 /** The sentence an answer starts with when Everloot's tools had nothing and the model answered on its own. */
 export const UNSOURCED = "From general knowledge, not Everloot's data:";
 
@@ -85,7 +89,7 @@ export function sourceLink(source: string): { href: string; label: string } | nu
  */
 export function answerOrigin(m: { text: string; model: string | null; sources: string[]; pages?: string[] }): { everloot: boolean; model: boolean } {
   const everloot = m.sources.length > 0 || (m.pages?.length ?? 0) > 0;
-  const model = m.model !== null && m.text !== NO_SOURCED_ANSWER && (!everloot || m.text.includes(UNSOURCED));
+  const model = m.model !== null && !isNoSourcedAnswer(m.text) && (!everloot || m.text.includes(UNSOURCED));
   return { everloot, model };
 }
 
@@ -151,13 +155,14 @@ export async function callTool(name: string, input: Record<string, unknown>, sen
 export function smallTalk(question: string): boolean {
   const words = question.toLowerCase().replace(/[^a-z' ]+/g, " ").trim().split(/\s+/).filter(Boolean);
   if (words.length === 0 || words.length > 4) return false;
-  const chat = new Set(["hi", "hello", "hey", "yo", "sup", "hola", "thanks", "thank", "you", "ty", "ok", "okay", "cool", "nice", "good", "morning", "evening", "afternoon", "there", "bye", "test", "testing", "help", "please", "a", "the", "and", "what", "can", "do"]);
+  const chat = new Set(["hi", "hello", "hey", "yo", "sup", "hola", "buenas", "gracias", "thanks", "thank", "you", "ty", "ok", "okay", "cool", "nice", "good", "morning", "evening", "afternoon", "there", "bye", "test", "testing", "help", "please", "a", "the", "and", "what", "can", "do"]);
   return words.every((w) => chat.has(w));
 }
 
 /** What the page says to small talk without a model: where to ask, and how to get written answers. */
 export const SMALL_TALK_REPLY =
   "Hello. Ask about an item, quest, NPC, zone or build in WoW: Forever, for example \"Where does Linen Cloth drop?\". Without a model key, Send shows what Everloot's data has on it; add a key on Account, Chat keys, and a model writes the answer from that data.";
+const SMALL_TALK_REPLY_ES = "Hola. Pregunta por un objeto, una misión, un NPC, una zona o una configuración de WoW: Forever. Puedes buscar en los datos de Everloot o conectar un modelo para que redacte la respuesta.";
 
 /** A question that asks for a pick ("best race for a warlock"), which a search cannot make. */
 export function asksForRanking(question: string): boolean {
@@ -176,7 +181,11 @@ const gameFilesLabel = (spanish: boolean) => spanish ? "Archivos del juego, sin 
  */
 function readableTag(line: string, spanish: boolean): string {
   const m = /^- \[([^\]]+)\] /.exec(line);
-  if (!m) return line;
+  if (!m) {
+    if (!spanish) return line;
+    if (line.startsWith("No page has every word")) return "Estas páginas coinciden con parte de tu pregunta:";
+    return line.replace(/^(\s*)(Source|More):(?=\s)/, (_match, space, caption) => `${space}${caption === "Source" ? "Fuente" : "Más"}:`);
+  }
   const tag = m[1]!;
   const observed = /^observed in play(, \d+ installs?)?$/.exec(tag);
   const count = observed?.[1] ?? "";
@@ -213,9 +222,9 @@ export async function searchOnly(question: string, send: typeof fetch = fetch, s
   signal?.throwIfAborted();
   const direct = directForeverReply(question);
   if (direct) return direct;
-  if (smallTalk(question)) return { text: SMALL_TALK_REPLY, model: null, sources: [], pages: [], steps: [] };
+  if (smallTalk(question)) return { text: readsAsSpanish(question) ? SMALL_TALK_REPLY_ES : SMALL_TALK_REPLY, model: null, sources: [], pages: [], steps: [] };
   const result = await readTool("answer_sources", { question, limit: 3 }, send, signal);
-  if (result.text.startsWith("Tool error:")) throw new Error("Everloot search is temporarily unavailable.");
+  if (result.text.startsWith("Tool error:")) throw new Error(readsAsSpanish(question) ? "La búsqueda de Everloot no está disponible por el momento." : "Everloot search is temporarily unavailable.");
   const reply = searchReply(question, result);
   const sourceGrouping = lookupSourceGrouping(question, result.answer, reply);
   return sourceGrouping ? { ...reply, sourceGrouping } : reply;
@@ -273,11 +282,13 @@ function searchReply(question: string, result: ToolResult): ChatReply {
   const missing = missingDropRate(question, result);
   if (missing) return missing;
   const hits = result.text;
+  const spanish = readsAsSpanish(question);
   const sources = sourcesIn(hits);
   const steps = [{ tool: "answer_sources", input: question, chars: hits.length }];
-  if (!sources.length) return { text: NO_SOURCED_ANSWER, model: null, sources: [], pages: [], steps };
-  const shown = evidenceLines(hits, readsAsSpanish(question));
-  const text = asksForRanking(question) ? `${RANKING_NOTE}\n\n${shown}` : shown;
+  if (!sources.length) return { text: spanish ? NO_SOURCED_ANSWER_ES : NO_SOURCED_ANSWER, model: null, sources: [], pages: [], steps };
+  const shown = evidenceLines(hits, spanish);
+  const text = asksForRanking(question)
+    ? `${spanish ? "Estos son los datos que Everloot encontró para comparar. Conecta un modelo para pedir una recomendación." : RANKING_NOTE}\n\n${shown}` : shown;
   return { text, model: null, sources, pages: pagesIn(hits), steps };
 }
 
@@ -366,13 +377,13 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
   outputs: string[];
   gameFilesOnly: boolean;
   writingCheckedAnswer: boolean;
+  spanish: boolean;
   contextualLevelQuestion?: string;
 };
 
-const newFound = (): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false });
+const newFound = (spanish: boolean): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, spanish });
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
-const LEVEL_REFERENCE = /^(?:it|he|she|they|this|that|[eé]l|ella|ellos|ellas|ese|esa|ahora|actualmente|hoy)$/i;
 
 /** Records a tool call and can finish a contextual level turn before the next completion. */
 async function runTool(o: AnswerOptions, name: string, input: Record<string, unknown>, found: Found): Promise<string | ChatReply> {
@@ -399,7 +410,7 @@ function collectTool(name: string, input: Record<string, unknown>, out: string, 
   for (const p of pagesIn(out)) if (!found.pages.includes(p)) found.pages.push(p);
   found.steps.push({ tool: name, input: JSON.stringify(input).slice(0, 200), chars: out.length });
   // The fallback is read by the visitor: answer_sources' notes to the model stay out of it, as in Everloot search.
-  const evidence = name === "answer_sources" ? evidenceLines(out, typeof input.question === "string" && readsAsSpanish(input.question)) : out.trim();
+  const evidence = name === "answer_sources" ? evidenceLines(out, found.spanish) : out.trim();
   if (evidence && !out.startsWith("Tool error:")) found.outputs.push(evidence.slice(0, FALLBACK_CHARS));
 }
 
@@ -546,6 +557,9 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
 async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Promise<ChatReply> {
   o.signal?.throwIfAborted();
   const spanish = readsAsSpanish(o.evidenceQuestion ?? o.question);
+  if (spanish && smallTalk(o.evidenceQuestion ?? o.question)) {
+    return { text: SMALL_TALK_REPLY_ES, model: null, sources: [], pages: [], steps: [] };
+  }
   const missingRate = checked ? missingDropRate(checked.question, checked.result) : null;
   if (missingRate && o.history.length === 0 && o.question.trim() === o.evidenceQuestion?.trim()
     && (asksForRecordedData(o.question, spanish) || dropRatePair(o.question))) {
@@ -557,19 +571,20 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
     const gap = levelGapReply(checked.question, checked.result);
     if (gap) return gap;
   }
-  const found = newFound();
+  const found = newFound(spanish);
   const typed = o.evidenceQuestion?.trim();
   if (typed && o.history.length > 0 && typed === o.question.trim() && LEVEL_REFERENCE.test(currentLevelQuestion(typed)?.subject ?? "")) {
     found.contextualLevelQuestion = typed;
   }
   try {
     const options = evidenceOptions(o, checked, found);
+    if (spanish && !found.writingCheckedAnswer) options.question += "\n\nResponde en español y conserva los nombres propios, fuentes y niveles de certeza.";
     const result = await (o.provider.api === "anthropic" ? anthropicLoop(options, found) : openAiLoop(options, found));
     o.signal?.throwIfAborted();
     if (result.text === NO_SOURCED_ANSWER) {
       if (missingRate) return missingRate;
       if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned", spanish);
-      return result;
+      return spanish ? { ...result, text: NO_SOURCED_ANSWER_ES } : result;
     }
     if (found.gameFilesOnly && !result.text.includes(UNSOURCED)) {
       const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
@@ -623,7 +638,7 @@ export async function answerFree(o: Omit<AnswerOptions, "provider" | "model" | "
   const checked = await checkPublicEvidence(options);
   try {
     const reply = await runAnswer(options, checked);
-    if (reply.text !== NO_SOURCED_ANSWER) return reply;
+    if (!isNoSourcedAnswer(reply.text)) return reply;
   } catch (err) {
     if (o.signal?.aborted) throw err;
   }

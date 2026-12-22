@@ -130,6 +130,33 @@ test("localizes the evidence tag before a model writes a checked Spanish answer"
   expect(reply).toMatchObject({ text: `**Archivos del juego, sin confirmar.**\n\n${claim}`, sources: [source], pages: [page] });
 });
 
+test("a Spanish follow-up fallback translates captions even after a tool lookup in English", async () => {
+  const question = "¿Y cómo vuelo allá?";
+  const original = FLIGHT_EVIDENCE;
+  const site = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ text: "No evidence found for that question.", answer: { evidence: [] } }))
+    .mockResolvedValueOnce(Response.json({ text: original, answer: { evidence: [{ kind: "files" }] } }));
+  const send = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "a", type: "function", function: {
+      name: "answer_sources", arguments: '{"question":"Which Horde flight point is closest to Blasted Lands?"}',
+    } }] }, finish_reason: "tool_calls" }] }]))
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: {}, finish_reason: "length" }] }]));
+  const reply = await answerFree({ question, history: [{ role: "user", text: "¿Dónde queda Blasted Lands?" }], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(reply).toMatchObject({ model: null, pages: ["https://everloot.app/map?zone=1435"] });
+  expect(reply.text).toContain("Archivos del juego, sin confirmar");
+  expect(reply.text).toContain("Fuente: https://everloot.app/database/download");
+  expect(reply.text).toContain("Más: https://everloot.app/map?zone=1435");
+  expect(reply.text).not.toContain("Game files, unconfirmed");
+});
+
+test("a Spanish greeting and an empty Spanish search have Spanish replies", async () => {
+  const site = vi.fn<typeof fetch>(async () => Response.json({ text: "No evidence found." }));
+  expect((await searchOnly("Hola", site)).text).toMatch(/^Hola/);
+  expect(site).not.toHaveBeenCalled();
+  expect((await searchOnly("¿Dónde queda Synthetic Tallowfang?", site)).text).toContain("Everloot no encontró");
+  expect(site).toHaveBeenCalledOnce();
+});
+
 test.each([
   { question: "¿Cómo vuelo a Lakeshire?", kinds: ["files"], text: "Usa el punto de vuelo de Lakeshire.", label: "**Archivos del juego, sin confirmar.**" },
   { question: "¿Cómo vuelo a Lakeshire?", kinds: ["files"], text: "El punto de vuelo de Lakeshire sigue sin confirmar." },
