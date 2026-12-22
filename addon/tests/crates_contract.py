@@ -18,7 +18,7 @@ for name, source in code.items():
                          r"PostAuction|PlaceAuctionBid|PickupContainerItem|BuyMerchantItem|AcceptQuest|CompleteQuest|GetQuestReward|"
                          r"SendMail|RunMacro|hooksecurefunc", source), \
         f"{name} makes no item-use, quest, buying, selling, posting or moving call"
-    assert "EverlootDB." not in source.replace("EverlootDB.scanNames", ""), f"{name} keeps nothing in the saved file"
+    assert "EverlootDB." not in source.replace("EverlootDB.scanNames", "").replace("EverlootDB.vendorUnitPrices[E.CharacterKey()]", ""), f"{name} keeps nothing in the saved file"
     assert "E:Store" not in source, name
 assert set(re.findall(r"(?:item|spell|C_Item|C_Spell)\.(\w+)", code["crates.lua"])) == {
     "GetItemSpell", "IsItemDataCachedByID", "RequestLoadItemDataByID", "GetSpellDescription", "RequestLoadSpellData"}
@@ -64,7 +64,7 @@ def world():
     lua.execute(r"""
 E, K = Everloot, Everloot.Crates
 -- The test stands in for the price rule itself: { unit, fresh, label } for each house.
-prices, house = { Alliance = {}, Horde = {} }, 'Alliance'
+realPrice, prices, house = E.Disenchant.Price, { Alliance = {}, Horde = {} }, 'Alliance'
 E.MarketHouse = function() return house end
 E.CurrentAuctionMarket = function() return 'Forever' end
 E.Disenchant.Price = function(realm, id)
@@ -106,6 +106,15 @@ for _, line in ipairs({ '- $M3 Test Root', '- Test Root', '- 1.5 Test Root', '- 
   if line == '- 5 to 10' then eq(b[1].name, 'to 10') else eq(b[1].count, nil, line); eq(b[1].name, nil, line); eq(b[1].text, line) end
 end
 b = K.Parse('Read the label.'); eq(#b, 0)
+b, notes = K.Parse('Bring 20 Test Root'); eq(#b, 1, 'a number above any list'); eq(b[1].count, nil); eq(#notes, 0)
+-- Below the heading, or below a bundle, every line belongs to the list. Above it, only what reads like a sentence is a note.
+for _, line in ipairs({ '\226\128\162 several Test Leaf', 'several Test Leaf', '* Test Leaf', '(Test Leaf)' }) do
+  b, notes = K.Parse(HEAD .. '- 20 Test Root\r\n' .. line); eq(#b, 2, line); eq(b[2].text, line); eq(b[2].count, nil); eq(#notes, 1)
+  b, notes = K.Parse(HEAD .. line .. '\r\n\r\n- 20 Test Root'); eq(#b, 2, line); eq(b[1].count, nil); eq(b[2].count, 20); eq(#notes, 1)
+  b, notes = K.Parse('Any of these\n- 20 Test Root\n' .. line); eq(#b, 2, line); eq(#notes, 1)
+end
+b, notes = K.Parse('\226\128\162 several Test Leaf\n- 20 Test Root'); eq(#b, 2); eq(#notes, 0)
+b, notes = K.Parse('Sealed.\n"Handle with care"\n(Fragile)\nBundles:\n- 20 Test Root'); eq(#b, 1); eq(#notes, 4)
 """)
 
 # --- One and five bundles: needed, held, missing, costs, the marks ------------------------------------------------------
@@ -157,13 +166,24 @@ eq(c.cheapest, nil); eq(c.bundles[1].why, 'This auction house is not known')
 local context = E.Crafting.Context
 E.Crafting.Context = function(realm, h, options)
   local ctx = context(realm, h, options)
-  if realm == nil then ctx.Quote = function(_, id) if id == 2 then return { unit = 4, vendor = true } elseif id == 1 then return { unit = 1 } end end end
+  if realm == nil then
+    local quote = ctx.Quote
+    ctx.Quote = function(self, id) if id == 1 then return { unit = 1 } end; return quote(self, id) end
+  else ctx.Quote = function() error('merchant prices are read without the house') end end
   return ctx
 end
+unitEvidence({ [2] = 4 })
 c = first()
-eq(c.bundles[2].full, 40); eq(c.bundles[2].label, 'a merchant price you saw'); eq(c.bundles[2].why, nil); eq(c.bundles[1].full, nil, 'only a merchant quote counts')
+eq(c.bundles[2].full, 40); eq(c.bundles[2].label, 'a merchant price you saw ' .. date()); eq(c.bundles[2].why, nil); eq(c.bundles[1].full, nil, 'only a merchant quote counts')
 house = 'Alliance'; eq(first().bundles[2].unit, 4); prices.Alliance[2] = 3; eq(first().bundles[2].unit, 3, 'the cheaper of the two')
-E.PriceFile = function() return { status = 'verifying' } end; eq(K.Read().waiting, true)
+-- While the price file is being checked, a missing price could still turn out to be the cheapest: no mark at all.
+local file = E.PriceFile
+prices.Alliance = { 5 }; c = first(); eq(c.cheapest, c.bundles[2]); eq(c.checking, nil)
+E.PriceFile = function() return { status = 'verifying' } end
+local out = K.Read(); c = out.crates[1]; eq(out.waiting, true)
+eq(c.bundles[1].full, 100); eq(c.bundles[2].full, nil); eq(c.bundles[2].why, 'Price data is still being checked'); eq(c.checking, true); eq(c.cheapest, nil); eq(c.finish, nil)
+prices.Alliance[2] = 3; c = first(); eq(c.checking, nil); eq(c.cheapest, c.bundles[2], 'every price is known without the file')
+E.PriceFile = file
 bagsBroken = true
 local none, why = K.Read(); eq(none, nil); assert(why:find('could not be read'))
 """)
@@ -240,11 +260,29 @@ texts[1000] = HEAD .. '- 20 Test Root|r'; eq(first().state, 'list')
 texts[1000] = 'Read the label to identify the shipment.'; out = K.Read(); eq(out.crates[1].state, 'none'); eq(out.open, nil); eq(out.crates[1].cheapest, nil)
 asked = {}; spells[100] = nil; eq(first().state, 'loading'); eq(asked[1], 'item 100')
 cached[100] = true; eq(first().state, 'none')
+issecretvalue = function(v) return v == true end; eq(first().state, 'loading', 'a hidden answer proves nothing'); issecretvalue = nil
 issecretvalue = function(v) return v == 1000 end
-spells[100], cached[100] = 1000, nil; eq(first().state, 'loading', 'a hidden value is not read')
+spells[100], cached[100] = 1000, nil; out = K.Read(); eq(out.crates[1].state, 'failed', 'a hidden value is not read'); eq(out.open, true)
+issecretvalue = function(v) return v == texts[1000] end; eq(first().state, 'failed', 'nor a hidden text')
 issecretvalue = nil
+-- A call that fails is not a crate without a list, even when the item is loaded.
+local spellOf, textOf = C_Item.GetItemSpell, C_Spell.GetSpellDescription
+cached[100] = true; C_Item.GetItemSpell = function() error('no') end; out = K.Read(); eq(out.crates[1].state, 'failed'); eq(out.open, true)
+C_Item.GetItemSpell = spellOf; C_Spell.GetSpellDescription = function() error('no') end; eq(first().state, 'failed'); C_Spell.GetSpellDescription = textOf
+spells[100] = nil; out = K.Read(); eq(out.crates[1].state, 'none'); eq(out.open, true, 'a spell that comes later still counts')
+-- The client says that a load failed, or that it worked and there is no text. Only for what was asked, until asked again.
+spells[100], texts[1000] = 1000, ''; K.Retry()
+eq(K.Loaded('spell', 1000, false), false, 'not asked for'); eq(first().state, 'loading')
+eq(K.Loaded('spell', nil, false), false); eq(K.Loaded('spell', 7, false), false); eq(first().state, 'loading')
+eq(K.Loaded('spell', 1000, false), true); out = K.Read(); eq(out.crates[1].state, 'failed'); eq(out.open, true)
+eq(K.Loaded('spell', 1000, true), false); out = K.Read(); eq(out.crates[1].state, 'empty'); eq(out.open, true)
+eq(K.Loaded('spell', 1000), false); eq(first().state, 'loading')
+K.Loaded('spell', 1000, false); K.Retry(); eq(first().state, 'loading')
+spells[100], cached[100] = nil, nil; eq(first().state, 'loading'); eq(K.Loaded('item', 100, false), true); eq(first().state, 'failed')
+K.Loaded('item', 100, true); eq(first().state, 'loading')
 C_Item.GetItemSpell = nil; eq(first().state, 'missing')
-bags[2] = { 77, 1 }; out = K.Read(); eq(out.pending, true); eq(#out.crates, 1); eq(asked[#asked], 'item 77')
+bags[2] = { 77, 1 }; out = K.Read(); eq(out.pending, true); eq(#out.crates, 1); eq(asked[#asked], 'item 77'); eq(out.unnamed, nil)
+K.Loaded('item', 77, false); out = K.Read(); eq(out.pending, nil); eq(out.unnamed, true); eq(out.open, true)
 locale = 'deDE'; local none, why = K.Read(); eq(none, nil); assert(why:find('English client only'))
 locale = 'enGB'; assert(K.Read())
 locale = nil; eq((K.Read()), nil)
@@ -280,7 +318,7 @@ local r = f.rows
 eq(r[1].name.text, '20 Test Root  (cheapest with a price)'); eq(r[1].sub.text, '0 in bags, 20 missing'); assert(r[1].info.text:find('each, your scan 2026-10-30', 1, true)); eq(r[1].full.text, E.Coins(200))
 eq(r[2].sub.text, '9 in bags, 1 missing'); assert(r[2].rest.text:find('for the missing', 1, true))
 eq(r[3].name.text, '5 Test Ore'); eq(r[3].sub.text, 'In bags: unknown'); eq(r[3].info.text, 'Everloot has not seen an item with this name yet'); eq(r[3].full.text, 'Unknown'); eq(r[3].rest.text, '')
-for _, text in ipairs({ 'Fill the crate with any bundle', "Merchant's Favor: Unknown. Coin: Unknown", 'Estimates', 'Alliance house', 'Buying many can cost more' }) do
+for _, text in ipairs({ 'Fill the crate with any bundle', "Merchant's Favor: Unknown. Coin: Unknown", 'Estimates', 'Alliance house', 'Buying many can cost more', 'Unconfirmed: materials are matched by name' }) do
   assert(f.note.text:find(text, 1, true), text .. ' / ' .. f.note.text)
 end
 r[1].scripts.OnClick(r[1]); eq(f.title.text, 'Waylaid Crate: Test 100', 'a bundle row does nothing')
@@ -292,10 +330,10 @@ eq(f.rows[1].name.text, '5 Test Ore'); eq(f.rows[2].name.text, 'Not readable'); 
 assert(f.head.text:find('no bundle is marked as cheapest', 1, true)); eq(f.rows[1].full.text, E.Coins(5))
 -- A new scan is noticed without an event; nothing new, nothing read.
 f.scripts.OnUpdate(f, 1.1)
-local before, scan = reads, { at = 5 }
+local before, own = reads, E.OwnScan
 f.scripts.OnUpdate(f, 1.1); eq(reads, before)
-E.LocalAuctionScan = function() return scan end
-f.scripts.OnUpdate(f, 1.1); eq(reads, before + 1)
+E.OwnScan = function() return { at = 5, scanId = 'new', items = {} } end
+f.scripts.OnUpdate(f, 1.1); eq(reads, before + 1); E.OwnScan = own; f.scripts.OnUpdate(f, 1.1); reads = before + 1
 house = 'Horde'; f.scripts.OnUpdate(f, 1.1); eq(reads, before + 2); eq(f.rows[1].full.text, 'Unknown')
 -- The crate leaves the bags: back to the list. Unread bags and another language say so and show no row.
 bags = { bags[1] }; bags[1][2] = 2; f.refresh.scripts.OnClick(); assert(not f.back.shown); eq(f.rows[1].name.text, 'Waylaid Crate: Test 100 ×2')
@@ -304,6 +342,58 @@ f.rows[1].scripts.OnClick(f.rows[1]); assert(f.head.text:find('You hold 2; the f
 bagsBroken = true; f.refresh.scripts.OnClick(); assert(f.head.text:find('could not be read', 1, true) and not f.rows[1].shown); eq(f.note.text, '')
 bagsBroken, locale = false, 'frFR'; f.refresh.scripts.OnClick(); assert(f.head.text:find('English client only', 1, true))
 locale, bags = 'enUS', { { 77, 1 } }; f.refresh.scripts.OnClick(); assert(f.head.text:find('still loading', 1, true))
+f.scripts.OnEvent(f, 'ITEM_DATA_LOAD_RESULT', 77, false); f.scripts.OnUpdate(f, .3); assert(f.head.text:find('could not load some items', 1, true))
+bags[2] = { 100, 1 }; f.scripts.OnEvent(f, 'BAG_UPDATE_DELAYED'); f.scripts.OnUpdate(f, .3); assert(f.note.text:find('could not load some items', 1, true))
+""")
+
+# --- A load that fails ends the wait and says so; a later text still fills in -----------------------------------------------
+case(r"""
+crate(100, ''); names[1] = 'Test Root'; prices.Alliance[1] = 5
+E.CratesView.Open(); local f = EverlootCrates
+f.rows[1].scripts.OnClick(f.rows[1]); assert(f.head.text:find('Loading', 1, true))
+local reads, read = 0, K.Read
+K.Read = function() reads = reads + 1; return read() end
+f.scripts.OnEvent(f, 'SPELL_DATA_LOAD_RESULT', 9, false); f.scripts.OnUpdate(f, .3); eq(reads, 0, 'another spell')
+f.scripts.OnEvent(f, 'SPELL_DATA_LOAD_RESULT', 1000, false); f.scripts.OnUpdate(f, .3); eq(reads, 1); assert(f.head.text:find('could not load this crate', 1, true), f.head.text)
+eq(#asked, 1, 'not asked again by itself'); f.refresh.scripts.OnClick(); eq(#asked, 2); assert(f.head.text:find('Loading', 1, true))
+f.scripts.OnEvent(f, 'SPELL_DATA_LOAD_RESULT', 1000, true); f.scripts.OnUpdate(f, .3); assert(f.head.text:find('no text for this crate right now', 1, true))
+texts[1000] = HEAD .. '- 20 Test Root|r'; f.scripts.OnEvent(f, 'SPELL_TEXT_UPDATE', 1000); f.scripts.OnUpdate(f, .3)
+eq(f.rows[1].name.text, '20 Test Root  (cheapest)')
+-- A failed read of a loaded item, then the text.
+cached[100] = true; local spellOf = C_Item.GetItemSpell
+C_Item.GetItemSpell = function() error('no') end; f.refresh.scripts.OnClick(); assert(f.head.text:find('could not load this crate', 1, true))
+C_Item.GetItemSpell = spellOf; f.scripts.OnEvent(f, 'SPELL_TEXT_UPDATE', 1000); f.scripts.OnUpdate(f, .3); eq(f.rows[1].name.text, '20 Test Root  (cheapest)')
+""")
+
+# --- The open page follows a realm scan and drops a price that gets too old, with the real price rule ----------------------
+case(r"""
+E.Disenchant.Price = realPrice
+crate(100, HEAD .. '- 20 Test Root\n- 10 Test Leaf|r'); names[1], names[2] = 'Test Root', 'Test Leaf'
+local function scanned(id, at, one, two)
+  EverlootDB.records.auction_snapshot = { { scanId = id, house = 'Alliance', items = { { 1, 9, 99, one, one }, { 2, 9, 99, two, two } } } }
+  EverlootDB.houseScans = { Forever = { Alliance = { scanId = id, at = at } } }
+  E.ownScanCache = nil
+end
+local LIMIT = E.STALE_DAYS * 86400
+now = 6000000; scanned('a', now, 10, 50)
+E.CratesView.Open(); local f = EverlootCrates
+f.rows[1].scripts.OnClick(f.rows[1]); eq(f.rows[1].full.text, E.Coins(200))
+local function look(one, two) f.scripts.OnUpdate(f, 1.1); eq(f.rows[1].full.text, one and E.Coins(one * 20) or 'Unknown'); eq(f.rows[2].full.text, two and E.Coins(two * 10) or 'Unknown') end
+scanned('b', now, 30, 50); look(30, 50)
+now = now + LIMIT; look(30, 50); now = now + 1; look(); assert(f.rows[1].info.text:find('Price is old or uncertain: your scan', 1, true))
+-- One search, dated by itself: the scan's row gets too old first.
+now = 6600000; scanned('c', now, 10, 50)
+local seen = E.AuctionSeen.Store('Forever', 'Alliance', true)
+seen[2] = { 2, 9, 99, 40, 40, now + 30 }; E.AuctionSeen.revision = E.AuctionSeen.revision + 1
+now = now + LIMIT; look(10, 40); now = now + 1; look(nil, 40)
+now = 6600030 + LIMIT; look(nil, 40); now = now + 1; look()
+-- Another search result for the same item, in the same minute.
+now = 6600000; scanned('d', now - 60, 10, 50); seen[2] = { 2, 9, 99, 40, 40, now }; E.AuctionSeen.revision = E.AuctionSeen.revision + 1; look(10, 40)
+seen[2] = { 2, 9, 99, 20, 20, now }; E.AuctionSeen.revision = E.AuctionSeen.revision + 1; look(10, 20)
+-- What else has an age is read again each minute, and not more often.
+local reads, read = 0, K.Read
+K.Read = function() reads = reads + 1; return read() end
+now = now + 60; f.scripts.OnUpdate(f, 1.1); eq(reads, 1); now = now + 59; f.scripts.OnUpdate(f, 1.1); eq(reads, 1); now = now + 1; f.scripts.OnUpdate(f, 1.1); eq(reads, 2)
 """)
 case(r"""
 local lines = {}
@@ -314,5 +404,6 @@ f.rows[1].scripts.OnClick(f.rows[1]); eq(f.page.text, 'Page 1 of 2'); assert(f.h
 eq(f.rows[1].name.text, '2 Test A  (cheapest)'); assert(not f.head.text:find('Least to finish', 1, true), 'the same bundle is named once')
 f.next.scripts.OnClick(); eq(f.rows[1].name.text, '2 Test G'); assert(not f.rows[3].shown); f.prev.scripts.OnClick(); eq(f.page.text, 'Page 1 of 2')
 E.PriceFile = function() return { status = 'verifying' } end; f.refresh.scripts.OnClick(); assert(f.note.text:find('still being checked', 1, true))
+prices.Alliance[8] = nil; f.refresh.scripts.OnClick(); assert(f.head.text:find('Cheapest bundle: unknown. Price data is still being checked', 1, true)); eq(f.rows[1].name.text, '2 Test A')
 """)
 print("crates contract passed")

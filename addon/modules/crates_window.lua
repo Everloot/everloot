@@ -11,9 +11,13 @@ local dirty, stamp = false, nil
 
 local STATE = {
   loading = "Loading: the game has not sent this crate's text yet.",
+  failed = "The game could not load this crate's text. Press Refresh to ask again.",
+  empty = "The game has no text for this crate right now.",
   none = "No material list yet. Once the game gives this crate a list, its bundles show here.",
   missing = "This client does not give a crate's text to addons.",
 }
+
+local UNNAMED = "The game could not load some items in your bags. Press Refresh to ask again."
 
 -- Text from the game, shown as it is and never as a colour or picture code.
 local function safe(text) return (tostring(text):gsub("|", "||")) end
@@ -26,6 +30,7 @@ local function bundleName(b) return b.count and (b.count .. " " .. safe(b.name))
 
 local function cheapestText(crate)
   if crate.unread then return "A line could not be read, so no bundle is marked as cheapest." end
+  if crate.checking then return "Cheapest bundle: unknown. Price data is still being checked." end
   if not crate.cheapest then return "No bundle has a current price." end
   return (crate.somePriced and "Cheapest of the bundles with a price: " or "Cheapest bundle: ")
     .. bundleName(crate.cheapest) .. ", " .. E.Coins(crate.cheapest.full)
@@ -58,9 +63,11 @@ local function noteText(crate)
     notes[#notes + 1] = "Merchant's Favor: Unknown. Coin: Unknown. The client does not report them for a crate."
   end
   notes[#notes + 1] = "Estimates: one unit's price at the " .. (result.house or "unknown") .. " house times the count. Buying many can cost more."
+  notes[#notes + 1] = "Unconfirmed: materials are matched by name among the items Everloot has seen."
   if #result.crates > 1 then notes[#notes + 1] = "Every crate counts the same bags." end
   if result.waiting then notes[#notes + 1] = "Price data is still being checked." end
   if result.pending then notes[#notes + 1] = "Some items in your bags are still loading." end
+  if result.unnamed then notes[#notes + 1] = UNNAMED end
   return table.concat(notes, " ")
 end
 
@@ -75,6 +82,7 @@ local function draw(message)
   else
     frame.head:SetText(message or (#list > 0 and "Pick a crate to see what each of its material bundles costs here."
       or result.pending and "Some items in your bags are still loading. This page fills in by itself."
+      or result.unnamed and UNNAMED
       or "No Waylaid Crate in this character's bags. Put one in your bags, and it shows up here."))
   end
   frame.note:SetText(result and #result.crates > 0 and noteText(crate) or "")
@@ -138,7 +146,7 @@ local function build()
 
   frame.title = label(frame, "GameFontNormal", 12, -7)
   frame.head = label(frame, "GameFontHighlightSmall", 16, -32, WIDTH - 130, 54)
-  frame.note = label(frame, "GameFontDisableSmall", 16, -92 - PAGE * ROW - 6, WIDTH - 32, 66)
+  frame.note = label(frame, "GameFontDisableSmall", 16, -92 - PAGE * ROW - 6, WIDTH - 32, 76)
 
   local function button(text, width, point, x, y, action)
     local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
@@ -190,10 +198,14 @@ local function build()
     "SPELL_DATA_LOAD_RESULT", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "MERCHANT_CLOSED", "PLAYER_ENTERING_WORLD" }) do
     pcall(frame.RegisterEvent, frame, event)
   end
-  local loads = { GET_ITEM_INFO_RECEIVED = true, ITEM_DATA_LOAD_RESULT = true, SPELL_TEXT_UPDATE = true, SPELL_DATA_LOAD_RESULT = true }
-  frame:SetScript("OnEvent", function(_, event)
-    -- The client loads items and spells all the time; that matters only while something here still waits for one.
-    if not loads[event] or not result or result.open then dirty = true end
+  local loads = { GET_ITEM_INFO_RECEIVED = "item", ITEM_DATA_LOAD_RESULT = "item", SPELL_TEXT_UPDATE = "spell", SPELL_DATA_LOAD_RESULT = "spell" }
+  frame:SetScript("OnEvent", function(_, event, id, loaded)
+    local kind = loads[event]
+    if not kind then dirty = true; return end
+    -- The client loads items and spells all the time. One that worked matters only while something here still waits; one
+    -- that failed only when it was asked for here.
+    local lost = K.Loaded(kind, id, loaded)
+    if lost or loaded ~= false and (not result or result.open) then dirty = true end
   end)
 end
 
