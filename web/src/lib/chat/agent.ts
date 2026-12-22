@@ -362,9 +362,14 @@ export interface AnswerOptions {
 }
 
 /** What an answer's tool calls found so far, with each tool's output kept for the fallback. */
-type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & { outputs: string[]; gameFilesOnly: boolean; contextualLevelQuestion?: string };
+type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
+  outputs: string[];
+  gameFilesOnly: boolean;
+  writingCheckedAnswer: boolean;
+  contextualLevelQuestion?: string;
+};
 
-const newFound = (): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false });
+const newFound = (): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false });
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
 const LEVEL_REFERENCE = /^(?:it|he|she|they|this|that|[eé]l|ella|ellos|ellas|ese|esa|ahora|actualmente|hoy)$/i;
@@ -504,16 +509,21 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
     // Apply the Spanish recorded-data guard to level gaps. Spanish location gaps still have a dedicated map lookup.
     const spanishLevel = missing?.predicate === "level" && readsAsSpanish(question);
     const writeNow = !personal && (hasAnswer || (missing && asksForRecordedData(question, spanishLevel)));
+    const writeInSpanish = hasAnswer && writeNow && readsAsSpanish(question);
     const onlyGameFiles = hasAnswer && answer?.evidence.every(({ kind }) => kind === "files");
     const checkedText = result.text.split("\nFurther reading")[0]!;
     // The corpus refresh date applies to player observations. Each file source carries its own date.
-    const evidence = (onlyGameFiles ? checkedText.replace(/\nData as of [^\n]*/g, "") : checkedText).slice(0, limits.chars);
+    const evidenceText = onlyGameFiles ? checkedText.replace(/\nData as of [^\n]*/g, "") : checkedText;
+    const evidence = (writeInSpanish ? evidenceText.split("\n").map((line) => readableTag(line, true)).join("\n") : evidenceText).slice(0, limits.chars);
     if (hasAnswer) {
       collectTool(tool.name, { question, limit: 3 }, result.text, found);
+      found.writingCheckedAnswer = Boolean(writeNow);
       // Only label answers written directly from an exclusively game-file evidence check.
       found.gameFilesOnly = Boolean(writeNow && found.sources.length && onlyGameFiles);
     }
-    const instruction = writeNow
+    const instruction = writeInSpanish
+      ? "Responde directamente en español con los datos de Everloot. Indica su procedencia y si están sin confirmar. Los enlaces se muestran por separado. Evita copiar las etiquetas o añadir una lista de fuentes."
+      : writeNow
       ? "Answer directly in the language of the question using the checked Everloot evidence below. Preserve its source and uncertainty. When the requested fact is missing, explain what is unrecorded for the named subject."
       : "Everloot checked the public evidence below. Use it for the facts it supports. For other details, use the available tools only when needed.";
     const supplement = missing?.predicate === "location" ? "world_map_near" : missing?.predicate === "profession leveling" ? "recipe_thresholds" : null;
@@ -727,6 +737,9 @@ async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
   const { rounds, maxTokens } = o.limits ?? LIMITS;
   const tools = o.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const messages: OaiMessage[] = [{ role: "system", content: SYSTEM }, ...earlier(o), { role: "user", content: o.question }];
+  // When Everloot already found the answer, reserve Nemotron's completion budget for the reply.
+  const direct = found.writingCheckedAnswer
+    && o.provider.kind === "openrouter" && o.model === "nvidia/nemotron-3.5-lightning:free";
   let model = o.model;
   // The proxy names the provider that wrote each call; the answer goes by the one that wrote its last.
   let via: string | null = null;
@@ -737,7 +750,8 @@ async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
       res = await sendTwice(send, `${o.provider.baseUrl}/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json", ...(o.key ? { authorization: `Bearer ${o.key}` } : {}), ...o.provider.headers },
-        body: JSON.stringify({ model: o.model, max_tokens: maxTokens, messages, ...(round < rounds && tools.length ? { tools } : {}), stream: true }),
+        body: JSON.stringify({ model: o.model, max_tokens: maxTokens, messages, ...(direct ? { reasoning: { enabled: false } } : {}),
+          ...(round < rounds && tools.length ? { tools } : {}), stream: true }),
         signal: o.signal,
       });
     } catch (err) {
