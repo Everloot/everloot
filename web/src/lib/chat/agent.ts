@@ -1,4 +1,5 @@
 import { MY_BUILDS, MY_BUILDS_LINE, SLUG_PATTERN } from "../saved-builds";
+import { currentLevelQuestion } from "./current-level";
 import { evidenceLines as selectEvidence, NO_RECORDED_ANSWER_ES, pagesIn, readSourceGrouping, sourceHref, sourcesIn, type SourceGrouping } from "./evidence";
 import { resolveItem } from "./items";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
@@ -517,6 +518,14 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
   if (missingRate && o.history.length === 0 && o.question.trim() === o.evidenceQuestion?.trim()
     && (asksForRecordedData(o.question, spanish) || dropRatePair(o.question))) {
     return missingRate;
+  }
+  const checkedAnswer = checked?.result.answer as AnswerSources | undefined;
+  if (checked && checkedAnswer?.unavailable?.predicate === "level" && checkedAnswer.evidence?.some((piece) => piece?.kind === "lore")
+    && o.history.length === 0 && o.question.trim() === checked.question
+    && !asksForRecordedData(checked.question, spanish) && currentLevelQuestion(checked.question)) {
+    // A dated archive level cannot fill this gap. Return the checked evidence before any model text can stream.
+    const lookup = searchReply(checked.question, checked.result);
+    if (lookup.sources.length) return lookup;
   }
   const found = newFound();
   try {

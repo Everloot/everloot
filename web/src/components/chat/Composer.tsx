@@ -24,6 +24,7 @@ export default function Composer(p: {
   onStop: () => void;
   empty: boolean;
   busy: boolean;
+  suggestion?: { text: string; spanish: boolean };
   providers: SavedProvider[];
   onPickModel: (kind: SavedProvider["kind"], model: string) => void;
   onProvidersChange: (providers: SavedProvider[]) => void;
@@ -49,27 +50,51 @@ export default function Composer(p: {
   const [setupOpen, setSetupOpen] = useState(false);
   const heading = useId();
   const modeHelp = useId();
+  const suggestionHelp = useId();
+  const suggestion = !p.value && !p.busy ? p.suggestion : undefined;
+  const suggestionText = suggestion?.text;
+  function fillSuggestion() {
+    if (!suggestion) return;
+    p.onValue(suggestion.text);
+    p.box.current?.focus();
+  }
 
   // Grow with the text up to MAX_HEIGHT, then scroll inside.
   useLayoutEffect(() => {
     const t = p.box.current;
     if (!t) return;
     t.style.height = "auto";
-    t.style.height = `${Math.min(t.scrollHeight, MAX_HEIGHT)}px`;
-  }, [p.empty, p.value, p.box]);
+    if (!suggestionText) t.style.height = `${Math.min(t.scrollHeight, MAX_HEIGHT)}px`;
+  }, [p.empty, p.value, p.box, suggestionText]);
 
   return (<>
     <form className={`mx-auto w-full max-w-reading shrink-0 px-4 ${p.empty ? "" : "pt-2"}`} aria-label="Ask Everloot"
       onSubmit={(e) => { e.preventDefault(); p.onSend(); }}>
       <div className="rounded-card border border-edge bg-panel focus-within:border-accent">
-        <textarea ref={p.box} rows={1} value={p.value} aria-label="Your question" aria-keyshortcuts="Enter Shift+Enter"
-          placeholder={p.empty ? "Ask a question…" : "Ask a follow-up…"} maxLength={2000}
-          className={`block max-h-[min(15rem,35dvh)] w-full resize-none border-0 bg-transparent px-4 pt-4 text-base text-fg placeholder:text-muted focus:outline-none sm:px-5 ${p.empty ? "min-h-16" : "min-h-11"}`}
-          onChange={(e) => p.onValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!p.busy) p.onSend(); }
-            if (e.key === "Escape" && p.busy) { e.preventDefault(); p.onStop(); }
-          }} />
+        <div className={suggestion ? "grid" : undefined}>
+          {suggestion && <span aria-hidden="true" lang={suggestion.spanish ? "es" : "en"}
+            className="pointer-events-none col-start-1 row-start-1 min-w-0 whitespace-pre-wrap break-words px-4 pt-4 text-base text-muted sm:px-5">{suggestion.text}</span>}
+          <textarea ref={p.box} rows={1} value={p.value} aria-label="Your question" aria-keyshortcuts={suggestion ? "Enter Shift+Enter Space" : "Enter Shift+Enter"}
+            aria-describedby={suggestion ? suggestionHelp : undefined}
+            placeholder={suggestionText ?? (p.empty ? "Ask a question…" : "Ask a follow-up…")} maxLength={2000}
+            className={`block max-h-[min(15rem,35dvh)] w-full resize-none border-0 bg-transparent px-4 pt-4 text-base text-fg focus:outline-none sm:px-5 ${p.empty ? "min-h-16" : "min-h-11"} ${suggestion ? "col-start-1 row-start-1 placeholder:text-transparent" : "placeholder:text-muted"}`}
+            onChange={(e) => p.onValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (suggestion && e.key === " " && !e.repeat && !e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                e.preventDefault();
+                fillSuggestion();
+              }
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!p.busy) p.onSend(); }
+              if (e.key === "Escape" && p.busy) { e.preventDefault(); p.onStop(); }
+            }} />
+        </div>
+        {suggestion && <button id={suggestionHelp} type="button" className="ml-4 inline-flex min-h-9 items-center gap-1.5 rounded-control px-1 text-xs text-muted hover:text-fg sm:ml-5"
+          lang={suggestion.spanish ? "es" : "en"}
+          aria-label={suggestion.spanish ? `Usar sugerencia: ${suggestion.text}` : `Use suggestion: ${suggestion.text}`}
+          onClick={fillSuggestion}>
+          {suggestion.spanish ? "Usar sugerencia" : "Use suggestion"}
+          <kbd className="rounded-control border border-line px-1.5 font-mono">{suggestion.spanish ? "Espacio" : "Space"}</kbd>
+        </button>}
         <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-2">
           {free || models.length > 0 ? (
             <select aria-label="Model" aria-describedby={modeHelp} className={`${menu} min-h-11 min-w-0 max-w-[min(12rem,50vw)]`} disabled={p.busy}

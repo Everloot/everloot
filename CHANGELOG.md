@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: Glint can suggest a follow-up in the empty question box. Space or the suggestion button fills the draft for editing.
 - Site: with bags and bank shared, ChatGPT and Claude can ask what to sell: Everloot ranks the character's saved bags and bank by public auction value on its realm, in its faction's house and the neutral one, with each value's scan day and reporters. Items with no public value are listed as unpriced, never as zero.
 - Site: the ChatGPT and Claude connector at /mcp/character answers game questions from the whole knowledge base and, after sign-in, reads the character you approve. On the consent page you choose its character sheet (gear, talents, professions, gold, quests, attunements, lockouts and more), its bags and bank, or both. Turning off bag and bank sync removes only that part, and Assistant connections shows what each connection can read.
 - Site: an opt-in hosted character connector lets ChatGPT and Claude sign in to Everloot and read dated bag and bank counts for one item on one approved character. Revoke connections from Account settings.
@@ -457,6 +458,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: Glint keeps dated lore as context when a level is unrecorded and a lookup asks for the current level.
 - Site: Glint separates historical links from current game evidence in source-only lookups, with English or Spanish source headings.
 - Site and MCP: Glint keeps Spanish questions phrased as “¿Qué tan seguido … suelta …?” tied to the named loot source.
 - Site: Glint shows the related sources heading in Spanish when a Spanish lookup finds historical references for an unrecorded answer.
