@@ -33,11 +33,13 @@ end
 
 --- The player's latest full scan of one auction house on this realm (`house` defaults to E:MarketHouse()):
 --- { at, house, items = { [itemId] = {id, auctions, quantity, min, value} } }. Scans are indexed by realm and house
---- (EverlootDB.houseScans). A scan stored before that, or one whose auctioneer could not be read, is found through
---- the realm's latest scan: it answers when this house has no scan of its own, or when it is newer and recorded no
---- house. `house` is then nil, so the tooltip says the house was not recorded. Another house's scan is never returned.
-local function ownScanBase(realm, house, forDisplay)
+--- (EverlootDB.houseScans). A scan stored before that is found through the realm's latest scan. Another house's scan
+--- is never returned. A scan whose house was not recorded prices nothing for a known house: only a caller that prints
+--- where its price comes from asks for it with `labelled`, and gets it when this house has no scan or an older one.
+--- Its `house` is nil.
+local function ownScanBase(realm, house, forDisplay, labelled)
   local localScan = E.LocalAuctionScan and E:LocalAuctionScan(house, forDisplay)
+  if localScan and house and not localScan.house and not labelled then localScan = nil end
   if localScan and realm and (E.LiveRealm() or realm ~= E.CurrentRealm()) then localScan = nil end
   if localScan then
     -- A scan kept on this character only (the realm was not read): a copy that says so, the saved one untouched.
@@ -50,9 +52,14 @@ local function ownScanBase(realm, house, forDisplay)
   local byHouse = EverlootDB.houseScans and EverlootDB.houseScans[realm]
   local latest = EverlootDB.lastScans and EverlootDB.lastScans[realm]
   local last = house and byHouse and byHouse[house] or latest
-  if latest and latest.at > last.at and houseless(latest.scanId) then last = latest end
+  if labelled and latest and latest.at > last.at and houseless(latest.scanId) then last = latest end
   if not last or (localScan and localScan.at > last.at) then return localScan end
-  local cached = E.ownScanCache
+  -- One slot for the labelled scan and one for the house's own, so reading both never rebuilds either.
+  local cache = E.ownScanCache or {}
+  E.ownScanCache = cache
+  local slot, other = labelled and "labelled" or "house", labelled and "house" or "labelled"
+  local cached = cache[slot]
+  if not (cached and cached.scanId == last.scanId) then cached = cache[other] end
   if not (cached and cached.scanId == last.scanId) then
     local items, scanHouse, found = {}, nil, false
     for _, row in ipairs(EverlootDB.records.auction_snapshot or {}) do
@@ -64,17 +71,18 @@ local function ownScanBase(realm, house, forDisplay)
     end
     if not found then return localScan end
     cached = { scanId = last.scanId, at = last.at, house = scanHouse, items = items, by = last.by }
-    E.ownScanCache = cached
   end
-  if cached.house and cached.house ~= house then return localScan end
+  cache[slot] = cached
+  if cached.house ~= house and (cached.house or not labelled) then return localScan end
   return cached
 end
 
 --- The scan with this house's seen rows laid over it (auction_seen.lua): an item searched since the scan carries its
 --- search result instead, with `seenAt` in its sixth slot; with no scan at all, the seen rows stand alone.
-function E:OwnScan(realm, house, forDisplay)
+--- `forDisplay` also takes a partial sample; `labelled` also takes a scan with no recorded house (see ownScanBase).
+function E:OwnScan(realm, house, forDisplay, labelled)
   house = house or E:MarketHouse()
-  local own = ownScanBase(realm, house, forDisplay)
+  local own = ownScanBase(realm, house, forDisplay, labelled)
   local seen = E.AuctionSeen
   if seen and realm and house then return seen.Overlay(realm, house, own) end
   return own
@@ -405,7 +413,7 @@ local function priceLines(realm, itemId, atMerchant)
       add(string.format("  OLD FILE: built %s; the Everloot Desktop App refreshes it, then /reload", entry.asOf:sub(1, 10)), WARN, nil, nil, true)
     end
   end
-  local own = E:OwnScan(realm, nil, true)
+  local own = E:OwnScan(realm, nil, true, true)
   local item = own and own.items[itemId]
   if item and item[6] then
     -- A search result seen since the scan (auction_seen.lua): this item's newest fact, with its own age.
@@ -443,11 +451,11 @@ local function priceLines(realm, itemId, atMerchant)
     elseif type(own.by) == "string" then
       source = " · by " .. own.by .. (own.house and (" · " .. own.house .. " house") or "")
     end
+    if not own.house then source = source .. " · house not recorded" end
     -- The compact auction house tooltip keeps only the quote, so the quote carries its source too.
     if quote and source ~= "" then quote.source = source:sub(#" · " + 1) end
-    add(string.format("  %s %s · %s%s%s", E.ListedCount(item[3]), own.partial and "sampled" or "listed",
-      hours < 1 and "under 1 h ago" or (hours .. " h ago"), source,
-      own.house and "" or " · house not recorded"), META)
+    add(string.format("  %s %s · %s%s", E.ListedCount(item[3]), own.partial and "sampled" or "listed",
+      hours < 1 and "under 1 h ago" or (hours .. " h ago"), source), META)
   end
   -- The game's own vendor price, for comparison beside an auction price; by itself it is no reason for these lines.
   if #out > 0 and not atMerchant then
@@ -924,7 +932,7 @@ local SWITCHES = { "tooltipMarket", "tooltipHistory", "tooltipSources", "tooltip
 local function buildKey(realm, itemId, mode, atMerchant, shift, count, alt, bound)
   local bits = {}
   for i, name in ipairs(SWITCHES) do bits[i] = E.TooltipShows(name) and "1" or "0" end
-  local own = E.ownScanCache
+  local own = E.ownScanCache and E.ownScanCache.labelled
   local seen = E.AuctionSeen and E.AuctionSeen.revision
   local entry = communityFor(realm)
   return table.concat({ tostring(realm), tostring(E:MarketHouse()), tostring(itemId), mode, atMerchant and "m" or "-",
@@ -1167,7 +1175,7 @@ end
 --- so, else nil and every match as { id, name }, sorted by name. Empty with no scan names or nothing typed.
 function E.ScanItemsNamed(realm, text)
   local names = type(EverlootDB) == "table" and type(EverlootDB.scanNames) == "table" and EverlootDB.scanNames[realm]
-  local scan = E:OwnScan(realm, nil, true)
+  local scan = E:OwnScan(realm, nil, true, true)
   if scan and scan.names then names = scan.names end
   text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
   if type(names) ~= "table" or text == "" then return nil, {} end

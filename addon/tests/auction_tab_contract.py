@@ -1392,6 +1392,40 @@ local said
 for i = 1, p.used do if p.rows[i].note.shown and p.rows[i].note.text:find('50%% under') then said = p.rows[i].note.text end end
 assert(said and said:find('you save', 1, true), 'a deal row says the discount and the saving')
 
+-- A newer scan whose house was not recorded (#1980): the Buy card and Deals keep this house's own scan, and are blank
+-- without one. Only a tooltip shows it, and even the compact line says its house is unknown.
+table.insert(EverlootDB.records.auction_snapshot, { scanId = 'no-house', part = 1, parts = 1, realm = market,
+  capturedAt = '2026-10-20T11:00:00Z', items = { { 3001, 1, 5, 7, 7 }, { 4001, 1, 5, 7, 7 }, { 3002, 1, 5, 7, 7 }, { 4002, 1, 5, 7, 7 } } })
+local savedLast = EverlootDB.lastScans
+EverlootDB.lastScans = { [market] = { scanId = 'no-house', at = time() + 60 } }
+E.ownScanCache = nil
+local function compactQuote()
+  for _, line in ipairs((E.PriceLines(market, 4002))) do
+    if line.buyout then return line.buyout.value, tostring(line.buyout.source) end
+  end
+end
+local card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowLabel == 'AH low (scan)' and card.lowest == E.PriceCoinIcons(100), 'the Buy card keeps the Horde scan: ' .. tostring(card.lowest))
+local value, source = compactQuote()
+assert(value == 7 and source:find('house not recorded', 1, true), 'the tooltip has the newer scan and says its house is unknown: ' .. tostring(source))
+rows, own = E.AuctionMarket.Deals()
+assert(own.house == 'Horde' and #rows == 2 and rows[1].min == 8000 and rows[2].min == 5000, 'Deals compares the Horde scan only')
+card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowest == E.PriceCoinIcons(100), 'reading the tooltip first changes no Buy price')
+EverlootDB.houseScans = nil
+E.ownScanCache = nil
+card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowest == nil and card.lowLabel == nil, 'no scan of this house: the Buy card gives no scan price')
+assert(E.AuctionMarket.Deals() == nil, 'and Deals has nothing to compare')
+local kept = E.LocalAuctionScan
+E.LocalAuctionScan = function(_, _, display)
+  return display and { at = time() + 120, partial = true, items = { [4002] = { 4002, 1, 5, 9, 9 } } } or nil
+end
+assert(E.AuctionMarket.BuySummary(4002).lowest == nil and E.AuctionMarket.Deals() == nil, 'nor does a partial sample of an unknown house')
+E.LocalAuctionScan = kept
+table.remove(EverlootDB.records.auction_snapshot)
+EverlootDB.lastScans = savedLast
+
 -- No scan of this house: the page says to scan first.
 EverlootDB.houseScans = nil
 E.ownScanCache = nil

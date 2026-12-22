@@ -91,7 +91,8 @@ file. Update the addon and the Desktop App together, let the app refresh prices,
 keep working throughout. They are recorded asking-price
 estimates, not live listings or guaranteed sale prices. Your own latest scan of each house is kept per realm and house
 (`EverlootDB.houseScans`); a scan whose auctioneer could not be read says its house was not
-recorded, and shows only while it is newer than this house's own scan.
+recorded. It shows in tooltips, with that note, only while it is newer than this house's own scan; the Buy
+card, Deals, crafting costs and gold per hour never use it for a house it may not belong to.
 In the auction house's Sell tab, a line under Post compares what the listing brings in after the house's cut with
 what a vendor pays now: red when the vendor pays as much or more, amber when the gain is no larger than the deposit
 lost on an unsold auction, or when this house's current market value after the cut is below the vendor price, and a

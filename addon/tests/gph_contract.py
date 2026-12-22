@@ -69,6 +69,9 @@ local G = Everloot.Gph
 -- The player's own last scan: item 765 (thin on the community market) at 40 copper.
 EverlootDB.records.auction_snapshot = { { scanId = 'own-1', realm = 'Forever', capturedAt = '2026-10-20T09:00:00Z', part = 1, parts = 1, items = { { 765, 1, 3, 30, 40 } } } }
 EverlootDB.lastScans = { Forever = { scanId = 'own-1', at = now } }
+assert(select(2, G.Value(765)) == 'vendor', 'a scan whose house was not recorded values nothing')
+EverlootDB.records.auction_snapshot[1].house = 'Alliance'
+Everloot.ownScanCache = nil
 
 -- Nothing counts before a session starts.
 fire('CHAT_MSG_LOOT', 'You receive loot: ' .. link(2589, 'Linen Cloth') .. 'x5.')
