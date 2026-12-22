@@ -17,8 +17,9 @@
 //   --measured  one more size in MiB: calibration at the size production's market.json has. The maintainer supplies it.
 //
 // The local cap is not Cloudflare's limit: V8's heap is one part of what the platform counts, and the platform lets an
-// isolate pass 128 MB for a moment. So when a size runs in production and fails here, the failure is recorded as the
-// offset between the two (the lowest cap that passes, found by --measured), not as a broken Worker.
+// isolate pass 128 MB for a moment. So when a size runs in production and runs out of memory here, that is recorded as
+// the offset between the two (--measured looks for the first cap that passes), not as a broken Worker. A pass that
+// ends `failed` is not a memory result and has no offset (scripts/bench-calibration.mjs).
 //
 // Reading the table: `idle` is the started isolate before any request. `loaded` is the first storage call, when the
 // server has loaded and no data is read yet: what a pass adds is the peak above it. Heap figures include garbage V8
@@ -32,6 +33,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { calibrate } from "./bench-calibration.mjs";
 import { retainedMarket } from "./bench-market-fixture.mjs";
 import { STEPS, syntheticStorage, unwritten } from "./bench-storage.mjs";
 import { buildOffline, offlineEnv } from "./offline.mjs";
@@ -183,13 +185,6 @@ const rows = [];
 for (const size of sizes) rows.push(await pass(size, cap));
 console.table(rows.map(({ detail: _detail, closedDays: _closed, ...row }) => row));
 for (const row of rows) if (row.detail) console.log(`${row.retainedMiB} MiB ${row.result}: ${row.detail}`);
-if (measured !== null) {
-  const local = rows.at(-1);
-  let passing = local.result === "ok" ? cap : null;
-  for (let tryCap = Math.max(cap, 96) + 16; passing === null && tryCap <= 320; tryCap += 16) if ((await pass(measured, tryCap)).result === "ok") passing = tryCap;
-  console.log(local.result === "ok"
-    ? `calibration: ${measured} MiB passes at the ${cap || "un"}${cap ? " MiB cap" : "capped heap"}, as in production: no offset to record`
-    : `calibration: ${measured} MiB fails at ${cap} MiB and passes at ${passing ?? "none up to 320"} MiB. If production runs this size, record an offset of ${passing === null ? "more than 192" : passing - cap} MiB`);
-}
+if (measured !== null) console.log(await calibrate(rows.at(-1), cap, (next) => pass(measured, next)));
 if (args.json) writeFileSync(args.json, JSON.stringify(rows, null, 2));
 if (rows.some((r) => r.result !== "ok")) process.exitCode = 1;
