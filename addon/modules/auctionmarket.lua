@@ -556,3 +556,79 @@ function M.Deals(filter)
   table.sort(categories, function(a, b) return a.name < b.name end)
   return rows, own, cut, categories
 end
+
+-- The Market table and Deals pages, written once for the auction tab and the Everloot window's Market page. `act`
+-- holds what a click does there: sort(), open(id), category(name or nil), and buy(row) only where Buy can open.
+local function entry(label, callback, detail)
+  return { text = label, action = callback, detail = detail, listRow = detail ~= nil }
+end
+
+--- This house's market list as { item, realm, guide, lines }, and the price file's status. `filter` is one category.
+function M.TablePage(query, order, act, filter)
+  query = query or ""
+  local tiles, status, comparison, total = M.Top(filter, query, order)
+  local title = "Market table · " .. (filter and safe(filter) or E:MarketHouse() or "Auction House")
+  if not tiles then
+    return { item = title, lines = { { text = status == "verifying" and "Checking the market price file…"
+      or "No shared prices for this auction house. Refresh prices in Everloot Desktop, then reload." } } }, status
+  end
+  local lines = { { text = "Every item with listings recorded for this house, sorted by listed units or lowest ask. Click an item for its history." },
+    entry(order == "ask" and "Sort by listed units" or "Sort by lowest ask", act.sort) }
+  if #tiles == 0 then
+    lines[3] = { text = query == "" and "No listings recorded for this house yet."
+      or ("No matching items for \"" .. query:gsub("|", "||") .. "\" in this house's snapshot.") }
+  end
+  for _, item in ipairs(tiles) do
+    local ask = item.ask and E.PriceCoinIcons(item.ask) or "No ask"
+    local change = item.change and string.format("%+.1f%%", item.change) or "unavailable"
+    local date = (E.ShortDay(item.day) or item.day) .. (item.stale and " (old)" or "")
+    local detail = table.concat({ E.ListedCount(item.quantity) .. " listed", ask, change, date }, " · ")
+    lines[#lines + 1] = entry(item.name, function() act.open(item.id) end, detail)
+  end
+  local guide = "Units listed · Lowest ask each · Change " .. comparison .. " · Snapshot date"
+  if total > #tiles then guide = guide .. " · " .. #tiles .. " of " .. total end
+  return { item = title, realm = E.CurrentAuctionMarket(), guide = guide, lines = lines }, status
+end
+
+-- At most this many deals on the page.
+local DEALS_SHOWN = 30
+
+--- The scan's items well under this house's market value, the deepest discount first, with the Market treemap's
+--- categories to narrow them, and the category used: one with no deals left falls back to all of them.
+function M.DealsPage(filter, act)
+  local rows, own, cut, categories = M.Deals(filter)
+  if rows and filter and #rows == 0 then
+    filter = nil
+    rows, own, cut, categories = M.Deals()
+  end
+  if not own then
+    return { item = "Deals", lines = { { text = "Scan this auction house first. Deals compares the buyouts in your latest scan with Everloot's market value for this house." } } }, filter
+  end
+  local guide = string.format("%d%% or more under market value · %s or more saved after the %d%% cut · %s %s",
+    math.floor(M.DEALS_UNDER * 100 + 0.5), E.Coins(M.DEALS_FLOOR), math.floor(cut * 100 + 0.5),
+    own.partial and "partial sample, not a full scan," or "your scan", date("%H:%M", own.at))
+  local lines = {}
+  if filter then
+    lines[#lines + 1] = entry("All categories", function() act.category(nil) end)
+  elseif #categories > 1 then
+    for _, category in ipairs(categories) do
+      lines[#lines + 1] = entry(category.name:gsub("|", "||") .. " · " .. category.count, function() act.category(category.name) end)
+    end
+  end
+  if #rows == 0 then
+    lines[#lines + 1] = { text = "No deals in this scan. Only items with a current Everloot market value for this house are compared." }
+  end
+  for i = 1, math.min(#rows, DEALS_SHOWN) do
+    local row = rows[i]
+    local name = E.Shopping.Shown(row.name)
+    lines[#lines + 1] = { text = string.format("%s · %d%% under · %s each, market %s · you save %s each after the cut · %d %s, %s",
+      name, math.floor(row.discount * 100), E.Coins(row.min), E.Coins(row.market), E.Coins(row.save),
+      row.reporters, row.reporters == 1 and "reporter" or "reporters", E.ShortDay(row.day) or row.day) }
+    if act.buy then lines[#lines + 1] = entry("Open " .. name .. " in Buy", function() act.buy(row) end) end
+  end
+  if #rows > DEALS_SHOWN then
+    lines[#lines + 1] = { text = string.format("Showing the first %d of %d deals.", DEALS_SHOWN, #rows) }
+  end
+  lines[#lines + 1] = { text = "Buyouts are asking prices from your scan; they may be gone. Nothing is bought for you." }
+  return { item = "Deals · " .. (filter and filter:gsub("|", "||") or (E:MarketHouse() or "Auction House")), guide = guide, lines = lines }, filter
+end

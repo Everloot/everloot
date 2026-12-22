@@ -32,7 +32,7 @@ O.ROWS = {
   { key = "scanPrompt", group = "auction", command = "scanprompt", field = true, label = "First-visit auction introduction",
     text = "Explain scanning once in chat when you first visit an auction house. No floating popup. Scanning works either way." },
   { key = "deals", group = "auction", command = "deals", field = true, label = "Deals",
-    text = "A Deals page in the Everloot tab: items in your latest scan at least 40% under this house's Everloot market value, saving 10s or more each after the cut. Reads your scan and the price file. Records nothing; /reload to apply." },
+    text = "A Deals page in the Everloot tab and the window's Market page: items in your latest scan at least 40% under this house's Everloot market value, saving 10s or more each after the cut. Reads your scan and the price file. Records nothing; /reload to apply." },
   { key = "sellCheck", group = "auction", field = true, live = true, label = "Vendor check when you sell",
     text = "In the Sell tab, a line under Post when a vendor pays more than your price brings in after the house's cut, when the gain is smaller than the deposit you lose if it does not sell, or when disenchanting looks better. Never changes a price or posts. Records nothing; applies at once." },
   { key = "sellPrice", group = "auction", field = true, live = true, label = "Suggested price when nothing is listed",
@@ -185,6 +185,7 @@ O.ACTIONS = {
 -- exists. The Commands page prints this list. A command without a line here fails that check.
 O.CONTROLS = {
   { command = "window", page = "Minimap", control = "the Everloot button, left-click", module = "minimap.lua", match = "E.Window.Toggle" },
+  { command = "market", page = "Window, Market tab", control = "Market in the window's side list", module = "view_market.lua", match = "U.Views.market" },
   { command = "options", page = "Minimap", control = "the Everloot button, right-click; also the window's Settings tab", module = "minimap.lua", match = "E.Options.Open" },
   { command = "settings", page = "Minimap", control = "the Everloot button, right-click (another spelling of /everloot options)", module = "minimap.lua", match = "E.Options.Open" },
   { command = "config", page = "Minimap", control = "the Everloot button, right-click (another spelling of /everloot options)", module = "minimap.lua", match = "E.Options.Open" },
@@ -202,7 +203,7 @@ O.CONTROLS = {
   { command = "report", page = "Settings and the window's Home tab", control = "the Report a problem button", module = "options.lua", match = "Report a problem" },
   { command = "scan", page = "Auction house, Everloot tab", control = "the Scan prices button", module = "auctiontab.lua", match = "Scan prices" },
   { command = "price", page = "Auction house, Everloot tab", control = "the Look up a price box and Search", module = "auctiontab.lua", match = "Look up a price" },
-  { command = "deals", page = "Auction house, Everloot tab", control = "the Deals page (the switch Deals shows or hides it)", module = "auctiontab.lua", match = "OpenDeals" },
+  { command = "deals", page = "Auction house, Everloot tab, and the window's Market tab", control = "the Deals page (the switch Deals shows or hides it)", module = "auctiontab.lua", match = "OpenDeals" },
   { command = "gph", page = "Window, Home tab and Gold, Session", control = "the Start, Pause, Resume and Stop buttons", module = "window.lua", match = "gphButton" },
   { command = "tracker", page = "Window, Professions tab", control = "the Cooldown tracker line's Show tracker button", module = "view_professions.lua", match = "trackerButton" },
   { command = "planner", page = "Planner window (the minimap button while the window is off)", control = "the Talents and Raid tabs", module = "planner.lua", match = "Talents" },

@@ -77,6 +77,7 @@ export default function Page() {
       <List>
         <li><strong>Home</strong>: your characters, their gold, level, professions, last seen time and raid lockouts while the completion tracker is on, with realm and account totals, this week&apos;s gold in and out and the gold per hour session.</li>
         <li><strong>Gold</strong>: Overview shows gold by character and realm and the last 30 days; Ledger lists money events; Sales lists auction sales; Session shows gold per hour.</li>
+        <li><strong>Market</strong>: shared prices for your auction house, with item search, categories and Deals, readable away from the auctioneer. Each page names the realm and auction house and says how old the prices are.</li>
         <li><strong>Collection</strong>: achievements, reputation, titles, dungeon and raid progress and quest chains. Enable it with <C>/everloot completion on</C>, then <C>/reload</C>. Achievements, reputation and completed quests are read from the game, never recorded.</li>
         <li><strong>Professions</strong>: profession ranks and recorded recipes by difficulty colour, with Crafting costs and a reagent list you can add to your shopping list.</li>
         <li><strong>Settings</strong>: opens the addon&apos;s settings, including the switches and the row counts under What you&apos;ve added.</li>
@@ -109,6 +110,7 @@ export default function Page() {
         head={["Command", "What it does"]}
         rows={[
           [<C key="window">/everloot window</C>, "Opens or closes the Everloot window, the same as a left-click on the minimap button."],
+          [<C key="market">/everloot market</C>, "Opens the window's Market page: shared prices for your auction house, item search and Deals, away from the auctioneer too."],
           [<C key="a2">/everloot options</C>, "Opens the addon's settings page, with a switch for each part and what it records. A right-click on the minimap button does the same."],
           [<C key="setup">/everloot setup</C>, "Asks again which parts to use: everything, collecting data only (for players who keep Auctionator or other addons), or choosing switch by switch. Every install is asked once."],
           [<C key="planner">/everloot planner [talents|raid]</C>, "Opens the matching planner tab. Copy a plan on the website with Copy for addon, paste it here and choose Import."],
@@ -119,7 +121,7 @@ export default function Page() {
           [<C key="c">/everloot auctions off</C>, <>Turns off auction capture, which is on in a new install. <C>auctions on</C> turns it back on. Type <C>/reload</C> to apply either.</>],
           [<C key="d">/everloot scan</C>, "At the auction house, starts a full scan, like the Scan this house button. At most one scan every 15 minutes, and nothing scans until you ask."],
           [<C key="d2">/everloot scanprompt off</C>, <>Stops the small Scan prices for Everloot prompt that shows when you open the auction house. <C>scanprompt on</C> brings it back. The button and <C>/everloot scan</C> still work.</>],
-          [<C key="deals">/everloot deals</C>, <>At the auction house, opens the Everloot tab&apos;s Deals page: items in your latest scan at least 40% under this house&apos;s market value, saving 10s or more each after the cut. <C>deals off</C> hides the page and <C>deals on</C> brings it back, each after <C>/reload</C>.</>],
+          [<C key="deals">/everloot deals</C>, <>Opens Deals in the Everloot tab at the auction house, or on the window&apos;s Market page anywhere else: items in your latest scan at least 40% under this house&apos;s market value, saving 10s or more each after the cut. <C>deals off</C> hides the page and <C>deals on</C> brings it back, each after <C>/reload</C>.</>],
           [<C key="d3">/everloot vendor on</C>, <>At a merchant, sells grey items and repairs with your own gold, never the guild bank. <C>vendor off</C> stops both.</>],
           [<C key="d4">/everloot mail on</C>, <>Adds a Collect all button at the mailbox that takes money and items from auction letters only, never cash on delivery. <C>mail off</C> removes it.</>],
           [<C key="where">/everloot where [item link|item id|NPC name]</C>, "Lists drops, vendors and NPC locations from your own saved sightings only. Shift-click an item link, give its id, or an exact NPC name (case-insensitive). Counts are recorded loot windows, not quantities or drop rates."],

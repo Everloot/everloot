@@ -72,6 +72,7 @@ modules\window.lua
 modules\crafting_sources.lua
 modules\crafting.lua
 modules\view_gold.lua
+modules\view_market.lua
 modules\view_characters.lua
 modules\view_guilds.lua
 modules\view_collection.lua
