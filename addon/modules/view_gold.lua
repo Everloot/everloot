@@ -571,7 +571,7 @@ local function drawPurchases(g)
   local rows, sum = {}, { count = 0, spent = 0, worth = 0, valued = 0 }
   if E.Purchases then rows, sum = E.Purchases.Read(E.Roster.Current(), from, to) end
   g.purchasesRevision, g.purchasesDay = E.Ledger.revision, math.floor(time() / DAY)
-  g.purchasesHouse = E:MarketHouse()
+  g.purchasesPrices, g.purchasesExpiry = E.Purchases and E.Purchases.Stamp(), sum.expires
   g.purchaseSummary:SetText(sum.count .. (sum.count == 1 and " purchase" or " purchases") .. "  ·  " .. U.MoneyShort(sum.spent) .. " spent")
   g.purchaseWorth:SetText(sum.valued > 0 and ("Worth now " .. U.MoneyShort(sum.worth) .. " for " .. sum.valued .. " of "
     .. sum.count .. (sum.count == 1 and " purchase" or " purchases")) or "")
@@ -923,9 +923,11 @@ local function build(f, parent)
       return
     end
     if g.tab == "purchases" then
-      -- A new purchase, a new day or another auction house redraws it; so does opening the tab.
-      if g.purchasesRevision ~= E.Ledger.revision or g.purchasesDay ~= math.floor(time() / DAY)
-        or g.purchasesHouse ~= E:MarketHouse() then redraw() end
+      -- A new purchase, a new day, other prices or a price that went out of date redraws it; so does opening the tab.
+      local now = time()
+      if g.purchasesRevision ~= E.Ledger.revision or g.purchasesDay ~= math.floor(now / DAY)
+        or (g.purchasesExpiry and now > g.purchasesExpiry)
+        or (E.Purchases and g.purchasesPrices ~= E.Purchases.Stamp()) then redraw() end
       return
     end
     if g.tab ~= "session" then return end

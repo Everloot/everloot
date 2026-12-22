@@ -166,6 +166,52 @@ for _, row in ipairs(g.purchases) do if row.shown then assert(row.worth.text == 
 assert(g.purchaseWorth.text == '')
 """)
 
+# The tab left open while a price goes out of date: the scan is current for ten more minutes, in the same day.
+lua = fresh(saved(EVENTS, scan_at="2026-11-05T12:10:00Z"), API, extra=EXTRA)
+lua.execute(HELP + """
+local tick = EverlootWindow.views.gold.scripts.OnUpdate
+local row = g.purchases[2]
+local reads, read = 0, Everloot.Purchases.Read
+Everloot.Purchases.Read = function(...) reads = reads + 1; return read(...) end
+assert(row.worth.text ~= '' and row.change.text ~= '' and g.purchaseWorth.text ~= '')
+now = now + 600; tick(nil, 2)
+assert(row.worth.text ~= '' and reads == 0, 'its last current second; nothing is read again')
+now = now + 1; tick(nil, 2)
+for _, line in ipairs(g.purchases) do if line.shown then assert(line.worth.text == '' and line.change.text == '' and line.total.text ~= '') end end
+assert(shown() == 8 and g.purchaseWorth.text == '' and reads == 1, 'gone without touching the page')
+tick(nil, 2); tick(nil, 2)
+assert(reads == 1, 'once, not again and again')
+-- A new scan while the tab is open brings the values back, and newer prices replace them.
+local snapshot = EverlootDB.records.auction_snapshot
+local function scan(id, value)
+  snapshot[#snapshot + 1] = { scanId = id, part = 1, parts = 1, realm = 'Forever', house = 'Alliance',
+    capturedAt = date('!%Y-%m-%dT%H:%M:%SZ', now), items = { { 2589, 3, 50, 150, value } } }
+  EverlootDB.houseScans.Forever.Alliance = { scanId = id, at = now }
+end
+scan('b', 260); tick(nil, 2)
+assert(row.worth.text:find(short(260), 1, true) == 1, row.worth.text)
+now = now + 60; scan('c', 360); tick(nil, 2)
+assert(row.worth.text:find(short(360), 1, true) == 1, row.worth.text)
+assert(not U.failed)
+""")
+
+# The price file finishing its check while the tab is open fills the values in; a day later than it covers they go.
+lua = fresh(saved(EVENTS, scan_at="2026-10-01T09:00:00Z"), API, extra=EXTRA)
+lua.execute(HELP + """
+local tick, file = EverlootWindow.views.gold.scripts.OnUpdate, { status = 'verifying' }
+Everloot.OwnScan = function() end
+Everloot.PriceFile = function() return file end
+Everloot.CommunityPrice = function(_, _, id)
+  if file.status == 'ready' and id == 2589 then return { market = 170, quantity = 6, day = '2026-11-05' } end
+end
+tick(nil, 2)
+assert(g.purchases[2].worth.text == '')
+file = { status = 'ready', asOf = '2026-11-07' }; tick(nil, 2)
+assert(g.purchases[2].worth.text:find(short(170), 1, true) == 1, g.purchases[2].worth.text)
+now = now + 12 * 3600; tick(nil, 2)
+assert(g.purchases[2].worth.text == '' and g.purchases[2].change.text == '')
+""")
+
 # The community file: a current row with enough listed counts and says where it is from; a thin one does not.
 lua = fresh(saved(EVENTS, scan_at="2026-10-01T09:00:00Z"), API, extra=EXTRA)
 lua.execute(HELP + """

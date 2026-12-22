@@ -28,7 +28,17 @@ local function idsByName(realm)
   return ids
 end
 
---- This house's market value for an item, its UTC day and where it is from; nil when missing, old or thin.
+--- Changes when the prices behind "worth now" do: another house, a new scan or search, a price file that is ready.
+function P.Stamp()
+  local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
+  if not (realm and house) then return "none" end
+  local own, file = E:OwnScan(realm, house) or {}, E:PriceFile(realm, house) or {}
+  return table.concat({ realm, house, tostring(own.scanId), tostring(own.scanAt), tostring(own.at),
+    tostring(E.AuctionSeen and E.AuctionSeen.revision), tostring(file.status), tostring(file.asOf) }, "|")
+end
+
+--- This house's market value for an item, its UTC day, where it is from, and when a price of your own stops being
+--- current (a price-file one ends with the UTC day); nil when missing, old or thin.
 function P.Worth(realm, house, id)
   if not (E.Disenchant and realm and house) then return nil end
   local value, current, source = E.Disenchant.Price(realm, id)
@@ -36,11 +46,13 @@ function P.Worth(realm, house, id)
   local own = E:OwnScan(realm, house)
   local listed = own and own.house == house and own.items[id]
   if listed and type(listed[5]) == "number" and not (type(listed[3]) == "number" and listed[3] > E.THIN_UNITS) then return nil end
-  return value, tostring(source):match("%d%d%d%d%-%d%d%-%d%d"), tostring(source):match("^your %a+") or "community prices"
+  local ends = listed and type(listed[5]) == "number" and (listed[6] or own.scanAt or own.at) + E.STALE_DAYS * 86400 or nil
+  return value, tostring(source):match("%d%d%d%d%-%d%d%-%d%d"), tostring(source):match("^your %a+") or "community prices", ends
 end
 
 --- The purchases of a period with `worth`, `day`, `source` and `change` (an estimate) where they are known, and
---- { count, spent, worth, valued }: `worth` adds up only the `valued` purchases with a value and a quantity.
+--- { count, spent, worth, valued, expires }: `worth` adds up only the `valued` purchases with a value and a quantity;
+--- `expires` is when the first of these prices stops being current, or nil.
 function P.Read(key, fromTs, toTs)
   local rows, spent = E.Ledger.Purchases({ key }, fromTs, toTs)
   local sum = { count = #rows, spent = spent, worth = 0, valued = 0 }
@@ -57,6 +69,8 @@ function P.Read(key, fromTs, toTs)
       prices = prices or {}
       if not prices[id] then prices[id] = { P.Worth(realm, house, id) } end
       row.worth, row.day, row.source = unpack(prices[id], 1, 3)
+      local ends = prices[id][4]
+      if ends and ends < (sum.expires or math.huge) then sum.expires = ends end
     end
     if row.worth and row.count then
       sum.worth = sum.worth + row.worth * row.count
