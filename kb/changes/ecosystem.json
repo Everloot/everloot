@@ -1,23 +1,23 @@
 {
   "schema": 1,
-  "refreshedAt": "2026-12-21T15:47:10.846Z",
+  "refreshedAt": "2026-12-22T00:48:16.066Z",
   "projects": {
     "everloot": {
       "status": "ok",
-      "fetchedAt": "2026-12-21T15:47:10.847Z",
+      "fetchedAt": "2026-12-22T00:48:16.066Z",
       "stars": 4,
       "archived": false,
       "license": "AGPL-3.0",
-      "lastCommit": "2026-12-21T09:51:48Z",
+      "lastCommit": "2026-12-21T15:57:35Z",
       "release": {
         "tag": "addon-v0.3.46",
         "date": "2026-12-16T05:00:34Z",
         "url": "https://github.com/Everloot/everloot/releases/tag/addon-v0.3.46"
       },
-      "commits4w": 511,
+      "commits4w": 501,
       "contributors": 2,
       "openIssues": 145,
-      "closedIssues": 219,
+      "closedIssues": 220,
       "medianFirstResponseHours": null,
       "responseSample": 0,
       "interfaces": [
@@ -26,29 +26,29 @@
     },
     "polestar": {
       "status": "ok",
-      "fetchedAt": "2026-12-21T15:47:19.281Z",
+      "fetchedAt": "2026-12-22T00:48:24.253Z",
       "stars": 442,
       "archived": false,
       "license": null,
-      "lastCommit": "2026-12-21T11:34:15Z",
+      "lastCommit": "2026-12-21T21:38:13Z",
       "release": {
-        "tag": "v0.5.0.3",
-        "date": "2026-12-16T14:41:08Z",
-        "url": "https://github.com/Polestar-Guides/polestar/releases/tag/v0.5.0.3"
+        "tag": "v0.5.1",
+        "date": "2026-12-21T19:58:00Z",
+        "url": "https://github.com/Polestar-Guides/polestar/releases/tag/v0.5.1"
       },
-      "commits4w": 7079,
+      "commits4w": 6818,
       "contributors": 119,
       "openIssues": null,
       "closedIssues": null,
       "medianFirstResponseHours": null,
-      "responseSample": 0,
+      "responseSample": 2,
       "interfaces": [
         16001
       ]
     },
     "olympus": {
       "status": "ok",
-      "fetchedAt": "2026-12-21T15:47:29.401Z",
+      "fetchedAt": "2026-12-22T00:48:36.004Z",
       "stars": 25,
       "archived": false,
       "license": "MIT",
@@ -58,11 +58,11 @@
         "date": "2026-12-21T00:56:00Z",
         "url": "https://github.com/dnl-gentile/olympus-addon/releases/tag/v1.6.7"
       },
-      "commits4w": 84,
+      "commits4w": 78,
       "contributors": 8,
       "openIssues": 21,
       "closedIssues": 22,
-      "medianFirstResponseHours": 627.7,
+      "medianFirstResponseHours": 636.7,
       "responseSample": 14,
       "interfaces": [
         11509,
@@ -80,7 +80,7 @@
     },
     "forever-ref": {
       "status": "ok",
-      "fetchedAt": "2026-12-21T15:47:40.236Z",
+      "fetchedAt": "2026-12-22T00:48:45.934Z",
       "stars": 0,
       "archived": false,
       "license": null,
@@ -97,10 +97,6 @@
   },
   "history": {
     "everloot": [
-      {
-        "at": "2026-11-16T22:18:39.421Z",
-        "stars": 2
-      },
       {
         "at": "2026-11-17T21:04:32.949Z",
         "stars": 2
@@ -240,13 +236,13 @@
       {
         "at": "2026-12-21T15:47:10.846Z",
         "stars": 4
+      },
+      {
+        "at": "2026-12-22T00:48:16.066Z",
+        "stars": 4
       }
     ],
     "polestar": [
-      {
-        "at": "2026-11-16T22:18:39.421Z",
-        "stars": 315
-      },
       {
         "at": "2026-11-17T21:04:32.949Z",
         "stars": 331
@@ -386,13 +382,13 @@
       {
         "at": "2026-12-21T15:47:10.846Z",
         "stars": 442
+      },
+      {
+        "at": "2026-12-22T00:48:16.066Z",
+        "stars": 442
       }
     ],
     "olympus": [
-      {
-        "at": "2026-11-16T22:18:39.421Z",
-        "stars": 24
-      },
       {
         "at": "2026-11-17T21:04:32.949Z",
         "stars": 24
@@ -531,15 +527,15 @@
       },
       {
         "at": "2026-12-21T15:47:10.846Z",
+        "stars": 25
+      },
+      {
+        "at": "2026-12-22T00:48:16.066Z",
         "stars": 25
       }
     ],
     "forever-ref": [
       {
-        "at": "2026-11-16T22:18:39.421Z",
-        "stars": 0
-      },
-      {
         "at": "2026-11-17T21:04:32.949Z",
         "stars": 0
       },
@@ -677,6 +673,10 @@
       },
       {
         "at": "2026-12-21T15:47:10.846Z",
+        "stars": 0
+      },
+      {
+        "at": "2026-12-22T00:48:16.066Z",
         "stars": 0
       }
     ]
