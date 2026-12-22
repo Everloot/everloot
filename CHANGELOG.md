@@ -460,6 +460,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: Glint reserves the free Nemotron model's output budget for writing when a checked Everloot lookup already has the answer. Checked Spanish replies now receive Spanish evidence labels.
 - Site: Glint keeps historical NPC levels labelled when a follow-up lookup finds no current level.
 - Site and MCP: Everloot checks current level evidence for common Spanish questions starting with “Qué nivel tiene” and “Cuál es el nivel”.
 - Site: Glint keeps dated lore as context when a level is unrecorded and a lookup asks for the current level.

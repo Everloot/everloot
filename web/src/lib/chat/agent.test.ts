@@ -82,6 +82,55 @@ test("an answer that includes player observations keeps the corpus date", async 
 });
 
 test.each([
+  { name: "complete evidence", provider: "openrouter", model: "nvidia/nemotron-3.5-lightning:free", complete: true, direct: true },
+  { name: "incomplete evidence", provider: "openrouter", model: "nvidia/nemotron-3.5-lightning:free", complete: false, direct: false },
+  { name: "attached context", provider: "openrouter", model: "nvidia/nemotron-3.5-lightning:free", complete: true, attached: true, direct: false },
+  { name: "another model", provider: "openrouter", model: "openai/gpt-oss-120b", complete: true, direct: false },
+  { name: "another provider", provider: "ollama", model: "nvidia/nemotron-3.5-lightning:free", complete: true, direct: false },
+])("uses direct writing only for checked Nemotron replies ($name)", async ({ provider, model, complete, attached, direct }) => {
+  const typed = "Which Horde flight point is closest to Blasted Lands?";
+  const question = attached ? `${typed}\n\nNote: I have yet to unlock Stonard.` : typed;
+  const message = "answer_sources has no permitted evidence for the requested flight destination. Subject matches are context only.";
+  const result = complete ? { text: FLIGHT_EVIDENCE, answer: { evidence: [{ kind: "files" }] } }
+    : { text: message, answer: { evidence: [], unavailable: { predicate: "flight destination", message } } };
+  const site = vi.fn<typeof fetch>(async () => Response.json(result));
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "The flight point is Stonard." }, finish_reason: "stop" }] }]));
+  const reply = await answer({ question, evidenceQuestion: typed, history: [], provider: chatProvider(provider)!,
+    model, key: "test", limits: FREE_BUDGET, tools: [EVIDENCE_TOOL], site, send });
+  expect(send).toHaveBeenCalledOnce();
+  const request = JSON.parse(String(send.mock.calls[0]?.[1]?.body));
+  expect(request.reasoning).toEqual(direct ? { enabled: false } : undefined);
+  expect(request.max_tokens).toBe(FREE_BUDGET.maxTokens);
+  expect(reply.model).toBe(model);
+  if (direct) {
+    expect(reply.text).toContain("Game files, unconfirmed");
+    expect(reply.sources).toHaveLength(1);
+  }
+});
+
+test("localizes the evidence tag before a model writes a checked Spanish answer", async () => {
+  const question = "¿Cómo vuelo a Lakeshire?";
+  const claim = "Lakeshire es un punto de vuelo de la Alianza en Redridge Mountains.";
+  const tag = "[game files, found in game files and unconfirmed]";
+  const source = "https://everloot.app/database/download (game files, build 1.60.1.71346, as of 2026-12-11)";
+  const page = "https://everloot.app/map?zone=1433";
+  const site = vi.fn<typeof fetch>(async () => Response.json({
+    text: `- ${tag} ${claim}\n  Source: ${source}\n  More: ${page}`,
+    answer: { evidence: [{ kind: "files" }] },
+  }));
+  const send = vi.fn<typeof fetch>(async (_url, init) => {
+    const content = JSON.parse(String(init?.body)).messages.at(-1).content;
+    expect.soft(content).toContain(`**Archivos del juego, sin confirmar:** ${claim}`);
+    expect.soft(content).not.toContain(tag);
+    expect.soft(content).toContain(source);
+    return sse([{ choices: [{ delta: { content: claim }, finish_reason: "stop" }] }]);
+  });
+  const reply = await answer({ question, evidenceQuestion: question, history: [], provider: chatProvider("openrouter")!,
+    model: "nvidia/nemotron-3.5-lightning:free", key: "test", limits: FREE_BUDGET, tools: [EVIDENCE_TOOL], site, send });
+  expect(reply).toMatchObject({ text: `**Archivos del juego, sin confirmar.**\n\n${claim}`, sources: [source], pages: [page] });
+});
+
+test.each([
   { question: "¿Cómo vuelo a Lakeshire?", kinds: ["files"], text: "Usa el punto de vuelo de Lakeshire.", label: "**Archivos del juego, sin confirmar.**" },
   { question: "¿Cómo vuelo a Lakeshire?", kinds: ["files"], text: "El punto de vuelo de Lakeshire sigue sin confirmar." },
   { question: "¿Cómo vuelo a Lakeshire?", kinds: ["files"], text: "El punto de vuelo de Lakeshire no está confirmado." },
