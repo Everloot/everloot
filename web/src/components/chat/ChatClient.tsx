@@ -9,6 +9,7 @@ import { changesReply } from "@/lib/chat/changes";
 import { buildConversation } from "@/lib/chat/build-questions";
 import { attunementReply } from "@/lib/chat/attunement";
 import { cookingReply } from "@/lib/chat/cooking";
+import { composerSuggestion } from "@/lib/chat/follow-ups";
 import type { CookingTrainingData } from "@kb/cooking-training";
 import { ITEM_FOUND, itemQuery, resolveItem, type ItemRef } from "@/lib/chat/items";
 import { handOver, takeHandoff } from "@/lib/chat/handoff";
@@ -767,6 +768,10 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   const projectName = meta.projectId ? ws.projects.find((p) => p.id === meta.projectId)?.name ?? "a project" : null;
   const others = drafts.filter((u) => u.input.id !== currentId);
   const unknown = workspace && ws.account === undefined;
+  const lastReply = messages.at(-1);
+  const lastQuestion = messages.at(-2);
+  const suggestion = !busy && !full && lastReply?.role === "assistant" && lastQuestion?.role === "user"
+    ? composerSuggestion(lastReply, lastQuestion.text) : undefined;
   const chatError = error && <p role="alert" className="text-sm text-danger">{error}</p>;
   const currentTool = live?.tool;
   const activity = currentTool === "answer_sources" ? "Checking Everloot sources…"
@@ -924,7 +929,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                     ? <>{ws.error} <button type="button" className="min-h-9 underline underline-offset-4 hover:text-accent" onClick={ws.recheck}>Try again</button></>
                     : "Checking whether you are signed in…"}
                 </div>
-              ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={stopAnswer} empty={empty} busy={busy}
+              ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={stopAnswer} empty={empty} busy={busy} suggestion={suggestion}
                 providers={providers} onPickModel={(kind, model) => { try { setProviders(pickModel(providerStorage(), kind, model)); chooseMode("provider"); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
                 free={freeChat} mode={mode} onMode={chooseMode} onProvidersChange={setProviders}
                 characters={own.characters} context={context} onContext={(c) => { setContext(c); box.current?.focus(); }}

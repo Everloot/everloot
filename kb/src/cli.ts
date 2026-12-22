@@ -83,7 +83,7 @@ import { importPfquest } from "./importers/pfquest.js";
 import { importWikiDump } from "./importers/wiki-dump.js";
 import { lootWindowsFromRecords, rollupDrops } from "./drop-rollup.js";
 import { startHttpBridge } from "./mcp-http.js";
-import { readCorpusRecords, serveStdio } from "./mcp-server.js";
+import { BATCH_PACE, readCorpusRecords as readCorpusAt, serveStdio } from "./mcp-server.js";
 import { buildCatalogIndex, readCatalogFiles } from "./catalog-index.js";
 import { answerSourcesFactsFromRecords } from "./answer-sources.js";
 import { objectSpawnRowsFromRecords } from "./object-spawns.js";
@@ -98,6 +98,9 @@ import { checkNews } from "./news/check.js";
 import { figureSize, NEWS_DIR, publishedWikiSlugs, readNewsPosts } from "./news/data.js";
 import { checkWiki } from "./wiki/check.js";
 import { loadCategories, loadKnownData, loadPrivatePathPattern, readWikiPages, WIKI_DIR } from "./wiki/data.js";
+
+/** Every CLI read of the corpus is a batch job: a page may wait longer, and is asked for once more. */
+const readCorpusRecords = (kinds: readonly string[]) => readCorpusAt(kinds, BATCH_PACE);
 
 /** The committed changes data and the tracked accounts, found from this file so the cwd does not matter. */
 const CHANGES_DIR = fileURLToPath(new URL("../changes/", import.meta.url));

@@ -28,7 +28,16 @@ export interface AuctionJob {
   store: JobStore;
   log: (line: string) => void;
   now?: () => Date;
+  /** Waits before a storage write is tried again; tests pass one that returns at once. */
+  sleep?: (ms: number) => Promise<void>;
 }
+
+/**
+ * A storage write that fails on a recoverable error (a lock or statement timeout answers 500) is tried once more
+ * after this pause before the house is skipped. The write is safe to repeat: when the first one did land, the
+ * second finds the same snapshot stored and returns null.
+ */
+const PUT_RETRY_MS = 5_000;
 
 export interface JobResult {
   calls: number;
@@ -54,6 +63,7 @@ const DOCUMENTS: [DocumentKind, string][] = [["items", ""], ["commodities", "/co
 
 export async function runAuctions(job: AuctionJob): Promise<JobResult> {
   const now = job.now ?? (() => new Date());
+  const sleep = job.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const result: JobResult = { calls: 0, houses: 0, written: 0, unchanged: 0, failed: 0, purged: 0 };
   const get = async (path: string, ifModifiedSince?: string) => {
     if (result.calls >= job.budget) throw new BudgetSpent();
@@ -97,7 +107,17 @@ export async function runAuctions(job: AuctionJob): Promise<JobResult> {
           // Blizzard's Last-Modified is when this document was published; the fetch time stands in when it is missing.
           const stamp = doc.lastModified ? Date.parse(doc.lastModified) : NaN;
           const snapshot = new Date(Number.isFinite(stamp) ? stamp : now().getTime()).toISOString();
-          const n = await job.store.put(job.region, { house_id: houseId, name, kind, snapshot_at: snapshot }, summarize(doc.body));
+          const house = { house_id: houseId, name, kind, snapshot_at: snapshot };
+          const rows = summarize(doc.body);
+          let n: number | null;
+          try {
+            n = await job.store.put(job.region, house, rows);
+          } catch (error) {
+            if (!(error instanceof StoreError && error.transient)) throw error;
+            job.log(`house ${houseId} (${name}) ${kind}: ${error.message}, trying once more`);
+            await sleep(PUT_RETRY_MS);
+            n = await job.store.put(job.region, house, rows);
+          }
           if (n === null) {
             result.unchanged++;
             job.log(`house ${houseId} (${name}) ${kind}: unchanged since ${snapshot}`);
