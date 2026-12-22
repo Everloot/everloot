@@ -458,6 +458,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Addon: a search whose listings the game does not mark as yours or not no longer replaces your prices with "none listed", and tooltips show a newer full scan the addon could not match to an auction house, marked "house not recorded". Buy prices, Deals and crafting costs use only this house's own scans.
 - Site and MCP: Everloot checks current level evidence for common Spanish questions starting with “Qué nivel tiene” and “Cuál es el nivel”.
 - Site: Glint keeps dated lore as context when a level is unrecorded and a lookup asks for the current level.
 - Site: Glint separates historical links from current game evidence in source-only lookups, with English or Spanish source headings.

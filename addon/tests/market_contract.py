@@ -202,8 +202,8 @@ Everloot.SourceLines = function() error('compact and off must not read source de
 Everloot.DropLines = function() error('compact and off must not read drop details') end
 EverlootDB.tooltip = 'compact'
 local compact = tooltipFor(2589)
-assert(compact:find('AH low (scan): 1s 0c', 1, true) < compact:find('Everloot market 2s 5c', 1, true),
-  'compact leads with the lowest buyout and keeps the market estimate separate')
+assert(compact:find('AH low (scan) · house not recorded: 1s 0c', 1, true) < compact:find('Everloot market 2s 5c', 1, true),
+  'compact leads with the lowest buyout, says its house is unknown and keeps the market estimate separate')
 local thin = tooltipFor(765)
 assert(thin:find('AH low (shared)', 1, true) and not thin:find('market unrecorded', 1, true),
   'a thin listing still has its known minimum in the compact tooltip')
@@ -1077,12 +1077,34 @@ assert(Everloot:OwnScan(realm).items[2589][4] == 900, 'each house keeps its late
 local old = 'old-scan'
 table.insert(EverlootDB.records.auction_snapshot, { realm = 'Old Realm', scanId = old, items = { { 2589, 1, 10, 333, 333 } } })
 EverlootDB.lastScans['Old Realm'] = { scanId = old, at = now }
-local legacy = Everloot:OwnScan('Old Realm')
-assert(legacy and legacy.house == nil and legacy.items[2589][4] == 333, 'an older scan without a house still answers')
+assert(Everloot:OwnScan('Old Realm') == nil, 'a scan without a house prices nothing for a known house')
+local legacy = Everloot:OwnScan('Old Realm', nil, nil, true)
+assert(legacy and legacy.house == nil and legacy.items[2589][4] == 333, 'an older scan without a house still answers a labelled reader')
 GetRealmName = function() return 'Old Realm' end
 assert(tooltipFor(2589):find('house not recorded', 1, true), 'and says its house was not recorded')
 GetRealmName = function() return realm end
 -- A realm whose latest scan read another house gives nothing for this one.
+local hordeScan, allianceScan = EverlootDB.houseScans[realm].Horde, EverlootDB.lastScans[realm]
+-- A scan whose auctioneer could not be read recorded no house (#1980): it answers only a
+-- labelled reader, and only when it is the newer one.
+table.insert(EverlootDB.records.auction_snapshot, { realm = realm, scanId = 'no-house', items = { { 2589, 1, 10, 555, 555 } } })
+EverlootDB.lastScans[realm] = { scanId = 'no-house', at = hordeScan.at + 1 }
+assert(Everloot:OwnScan(realm, 'Horde').items[2589][4] == 900, 'house prices keep the Horde scan')
+assert(Everloot:OwnScan(realm, 'Neutral') == nil, 'and stay blank for a house with no scan of its own')
+local newest = Everloot:OwnScan(realm, 'Horde', nil, true)
+assert(newest.items[2589][4] == 555 and newest.house == nil, 'a labelled reader gets the newer scan with no house')
+assert(Everloot:OwnScan(realm, 'Horde').items[2589][4] == 900, 'and reading it changes no house price')
+assert(Everloot:OwnScan(realm, 'Alliance', nil, true).items[2589][4] == 120, 'the newer Alliance scan wins over the scan with no house')
+assert(Everloot:OwnScan(realm, 'Neutral', nil, true).items[2589][4] == 555, 'a labelled reader of a house with no scan gets the scan with no house')
+EverlootDB.lastScans[realm] = { scanId = 'no-house', at = hordeScan.at - 1 }
+Everloot.ownScanCache = nil
+assert(Everloot:OwnScan(realm, 'Horde', nil, true).items[2589][4] == 900, 'an older scan with no house does not replace the Horde scan')
+EverlootDB.lastScans[realm] = { scanId = 'gone', at = now + 1 }
+assert(Everloot:OwnScan(realm, 'Horde', nil, true).items[2589][4] == 900, 'a newer pointer whose rows are gone hides nothing')
+table.remove(EverlootDB.records.auction_snapshot)
+EverlootDB.lastScans[realm] = allianceScan
+Everloot.ownScanCache = nil
+assert(allianceScan.at > hordeScan.at and Everloot:OwnScan(realm, 'Horde').items[2589][4] == 900, 'a newer Alliance scan leaves the Horde scan answering')
 EverlootDB.houseScans[realm].Horde = nil
 assert(Everloot:OwnScan(realm) == nil, 'the Alliance scan never stands in for the Horde house')
 UnitExists = nil

@@ -66,7 +66,7 @@ When the game gives no realm name, the scan is saved for that character and stay
 added, a **Scan prices** button takes its place. The searches you make in the game's Buy tab also count: each complete
 result refreshes this house's price for that item on this computer (listings, units, lowest ask and value, with the
 time you saw it), so the profession window, the Sell-tab check, Deals and the tooltips move as you search, without
-waiting for the next scan. Those rows stay out of uploads and leave first once a house holds 2,000 of them. The list of your
+waiting for the next scan. A result with a listing the game does not mark as yours or not changes nothing. Those rows stay out of uploads and leave first once a house holds 2,000 of them. The list of your
 installed addons is off until `/everloot addons on`; it is sent only from the upload page, after
 its preview. `/everloot addons off` stops it and deletes every recorded addon row.
 
@@ -90,7 +90,9 @@ or earlier the tooltip says so instead of showing a price, and the 0.3.22 addon 
 file. Update the addon and the Desktop App together, let the app refresh prices, then `/reload`; drop rates and sources
 keep working throughout. They are recorded asking-price
 estimates, not live listings or guaranteed sale prices. Your own latest scan of each house is kept per realm and house
-(`EverlootDB.houseScans`); a scan whose auctioneer could not be read says its house was not recorded.
+(`EverlootDB.houseScans`); a scan whose auctioneer could not be read says its house was not
+recorded. It shows in tooltips, with that note, only while it is newer than this house's own scan; the Buy
+card, Deals, crafting costs and gold per hour never use it for a house it may not belong to.
 In the auction house's Sell tab, a line under Post compares what the listing brings in after the house's cut with
 what a vendor pays now: red when the vendor pays as much or more, amber when the gain is no larger than the deposit
 lost on an unsold auction, or when this house's current market value after the cut is below the vendor price, and a

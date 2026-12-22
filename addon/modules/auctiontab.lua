@@ -98,7 +98,7 @@ function T.StatusLines()
     if refresh then return rest and (refresh .. " " .. rest) or refresh end
     return rest
   end
-  local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
+  local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true, true)
   if not own then
     lines[1] = E.lastAuctionScanIssue or "No scan on this realm yet."
     lines[2] = footer(sampleFooter)
@@ -139,12 +139,13 @@ local function named(realm, text)
   if #matches == 0 then
     return { message = string.format('No item named "%s" in your scans of this realm, and the game has not loaded one by that name. Type the full name, the item\'s id, or shift-click the item here.', text) }
   end
-  local own = E:OwnScan(realm, nil, true)
+  local own = E:OwnScan(realm, nil, true, true)
   local lines = { { text = string.format('%d items in your scans match "%s". Type one full name:', #matches, text) } }
   for k = 1, math.min(#matches, MATCHES) do
     local id, name = matches[k][1], matches[k][2]
     local item = own and own.items[id]
-    local priced = item and ("  ·  min " .. E.Coins(item[4]) .. "  ·  " .. item[3] .. " listed") or ""
+    local priced = item and ("  ·  min " .. E.Coins(item[4]) .. "  ·  " .. item[3] .. " listed"
+      .. ((own.house or item[6]) and "" or "  ·  house not recorded")) or ""
     lines[#lines + 1] = { text = "  " .. name .. priced, itemId = id }
   end
   if #matches > MATCHES then
@@ -2063,7 +2064,7 @@ function T.Refresh()
     T.panel.status:SetText(E:IsEnabled("auctions") and lines[1]
       or "Auction scans are off. Turn them on in Settings, Auction scans, or with /everloot auctions on.")
     T.panel.footer:SetText(lines[2] or T.panel.workspaceNotice or "Prices from scans appear in your tooltips.")
-    local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
+    local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true, true)
     T.panel.shareButton:SetEnabled(E.auctionSamplePending == true or (own ~= nil and own.at >= sessionStart))
     local label, enabled = E:ScanAction()
     T.panel.scanButton:SetText(label)
