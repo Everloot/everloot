@@ -13,6 +13,24 @@ export interface HouseSnapshot {
 }
 
 /**
+ * A failed call to one of the functions below. It names the function and, when the database answered with one, its
+ * error code (SQLSTATE, such as 57014 for a statement timeout or 55P03 for a lock timeout): the code only, never the
+ * message, because the run log is public.
+ */
+export class AuctionStoreError extends StoreError {
+  constructor(status: number | null, rpc: string, readonly code?: string) {
+    super(status, rpc);
+    this.message = `Auction store ${rpc} ${status === null ? "network failure" : `HTTP ${status}`}${code ? ` (${code})` : ""}`;
+  }
+}
+
+async function errorCode(response: Response): Promise<string | undefined> {
+  const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
+  const code = body?.code;
+  return typeof code === "string" && /^([0-9A-Z]{5}|PGRST\d{3})$/.test(code) ? code : undefined;
+}
+
+/**
  * The functions of 20261113120000_blizzard_auctions.sql, called with the service key. Blizzard auction data has its
  * own tables: it never joins the player-reported market (kb/src/market.ts).
  */
@@ -33,11 +51,11 @@ export class AuctionStore {
         body: JSON.stringify(args),
       });
     } catch {
-      throw new StoreError(null);
+      throw new AuctionStoreError(null, name);
     }
-    if (!response.ok) throw new StoreError(response.status);
+    if (!response.ok) throw new AuctionStoreError(response.status, name, await errorCode(response));
     const text = await response.text().catch(() => {
-      throw new StoreError(null);
+      throw new AuctionStoreError(null, name);
     });
     return (text ? JSON.parse(text) : null) as T;
   }
