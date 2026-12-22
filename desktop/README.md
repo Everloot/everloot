@@ -92,12 +92,18 @@ character's opaque key, observation time and balance to the game's local General
 logging API is available. WoW controls when the log reaches disk. Chat requires a matching log entry at most 25
 seconds old and otherwise uses the saved balance. Turn it off with `/everloot live-gold off`, log out, or reload.
 
-### Local inventory for a stdio MCP client
+### Local character connector for a stdio MCP client
 
 Build Desktop, then point a client that supports local stdio MCP servers at `dist/character-mcp.cjs` with Node.js 22
 or later. A packaged Desktop build also ships the script as `resources/app.asar.unpacked/dist/character-mcp.cjs`
-(under `Contents/Resources` on macOS). Enable Local inventory snapshots in game, open the bank if you want its
-count, and `/reload`. Use the exact name and realm from that account's save. Example client configuration:
+(under `Contents/Resources` on macOS). Use the exact name and realm from that account's save, and approve one or
+both parts with a flag:
+
+- `--allow-inventory`: the character's bags and bank. Enable Local inventory snapshots in game, open the bank if
+  you want its count, and `/reload`.
+- `--allow-character`: the character sheet, gold, sources and craft-or-sell answers from the same save.
+
+Example client configuration with both parts:
 
 ```json
 {
@@ -109,6 +115,7 @@ count, and `/reload`. Use the exact name and realm from that account's save. Exa
         "--save", "/absolute/path/to/WTF/Account/YOUR_ACCOUNT/SavedVariables/Everloot.lua",
         "--character", "Aly",
         "--realm", "Forever",
+        "--allow-character",
         "--allow-inventory"
       ]
     }
@@ -116,10 +123,31 @@ count, and `/reload`. Use the exact name and realm from that account's save. Exa
 }
 ```
 
-`my_item_stock` returns dated bag and bank counts for one item ID from that character. An unopened location
-is unknown. The process rereads the approved save on each call and stops returning counts if capture is off
-or the save no longer matches. Remove the MCP server from the client to withdraw its access. The client receives
-each stock result and may relay it to its model provider under that client's settings.
+With `--allow-inventory`:
+
+- `my_item_stock` returns dated bag and bank counts for one item ID. An unopened location is unknown.
+- `my_inventory` lists the saved bags and bank, or one item's count in each.
+- `my_sell_advice` ranks the saved bags and bank by the auction values in the EverlootPrices file that Desktop
+  writes, in the character's faction house and the neutral one, with each value's day. Items without a value are
+  listed as unpriced, never as zero.
+
+With `--allow-character`:
+
+- `my_character` returns the saved sheet with level, gear, stats, professions and gold (`details`); titles, raid
+  lockouts, active quests and Onyxia readiness (`progression`); gold over 30 days, paid auction receipts and active
+  listings (`gold`); or when each part was saved (`sources`). A missing part was never captured, not zero.
+- `my_craft_or_sell` compares, for each learned recipe, selling the product with selling its materials in the
+  character's faction house after the house cut, and adds the buy-and-craft margin and the character's own sales
+  from the last 30 days. Counts of materials on hand and crafts possible from them appear only when
+  `--allow-inventory` is also given.
+
+Answers that need auction values read `Interface/AddOns/EverlootPrices/EverlootPrices.lua` in the game folder of
+the selected save. Pass `--addons <absolute AddOns path>` if the save is outside that game folder. Prices older than
+14 days are not used. Without the file, those tools say prices are missing instead of guessing.
+
+The process rereads the approved save on each call and stops returning bag and bank data if capture is off or
+the save no longer matches. Remove the MCP server from the client to withdraw its access. The client receives each
+result and may relay it to its model provider under that client's settings.
 
 The tray menu shows each job's last result, a reminder when a realm's last full scan is older
 than a day, the newer app release when there is one, and Upload now, Refresh prices now, Pause and Quit.
