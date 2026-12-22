@@ -135,6 +135,20 @@ test("a day ahead of the server clock stays out of this week", () => {
   expect(wow([...span(13, 7, 100), [0, goldItem(100)], [-1, goldItem(110)]])?.direction).toBe("flat");
 });
 
+test("a day ahead of the server clock does not decide which days the comparison trims", () => {
+  // Item 1 covers the prior week. Item 2 has three recent days at 100 and jumps to 1,000 today: too few days to trim.
+  const item = (id: number, market: number): Row => ({ item: id, min: market - 10, market, quantity: 50 });
+  const days: Array<[number, Row[]]> = [
+    ...Array.from({ length: 7 }, (_, i): [number, Row[]] => [13 - i, [item(1, 100)]]),
+    ...[3, 2, 1].map((n): [number, Row[]] => [n, [item(1, 100), item(2, 100)]]),
+    [0, [item(1, 100), item(2, 1000)]],
+  ];
+  const before = wow(days);
+  // This week: (3 x 10,000 + 55,000) / 4 days; the prior week: 5,000 a day.
+  expect(before).toMatchObject({ thisWeek: 21_250, lastWeek: 5000, direction: "up" });
+  expect(wow([...days, [-1, [item(2, 100)]]])).toEqual(before);
+});
+
 // ---- 7-day low / high ----
 
 const point = (daysAgo: number, min: number, thin = false): PublicDay => ({

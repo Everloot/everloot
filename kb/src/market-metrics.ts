@@ -99,6 +99,7 @@ export function economySummary(state: MarketState, realm: string, house: Auction
   const values = realmMarket(state, realm, now, house);
   let listedGold = 0;
   let items = 0;
+  const today = dayOf(now);
   const daily = new Map<number, number>();
   const covered = new Set<number>();
   for (const value of values) {
@@ -106,7 +107,8 @@ export function economySummary(state: MarketState, realm: string, house: Auction
       listedGold += value.market * value.quantity;
       items += 1;
     }
-    const { points } = itemMarket(state, realm, value.itemId, now, house);
+    // Days after today go before the trim: one could otherwise decide which earlier days it takes out.
+    const points = itemMarket(state, realm, value.itemId, now, house).points.filter((p) => (dayNumber(p.day) ?? today) <= today);
     const { trimmed } = trimDays(points);
     for (const p of points) {
       const n = dayNumber(p.day);
@@ -116,7 +118,7 @@ export function economySummary(state: MarketState, realm: string, house: Auction
       daily.set(n, (daily.get(n) ?? 0) + p.market * p.quantity);
     }
   }
-  return { items, listedGold, weekOverWeek: weekOverWeek(daily, covered, dayOf(now)) };
+  return { items, listedGold, weekOverWeek: weekOverWeek(daily, covered, today) };
 }
 
 function weekOverWeek(daily: ReadonlyMap<number, number>, covered: ReadonlySet<number>, today: number): WeekOverWeek | null {
