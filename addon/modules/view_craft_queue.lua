@@ -60,7 +60,7 @@ function V.Queue(key, context, first, last)
       local plan = CP.Resolve({ { recipeId = e.recipeId, crafts = e.crafts, recipe = { itemId = e.itemId,
         minimum = e.minimum, maximum = e.maximum, reagents = e.reagents } } }, context, known, {}, options)
       local sale = estimate(e, context)
-      row.cost, row.each = plan.cost, sale.cost
+      row.cost, row.each, row.old = plan.cost, sale.cost, sale.oldQuote
       row.profit = select(3, E.Crafting.PlanSale(sale, e.crafts, plan.cost))
     end
     out.rows[#out.rows + 1] = row
@@ -85,7 +85,8 @@ end
 --- rows = { { id, name, needed, have?, missing?, make?, unit?, cost?, vendor, vendorUnit? } } }.
 --- bags is what CurrentBags returned: { counts } or { reason }. Without a count, needed is the whole requirement and
 --- have, missing and cost are nil. make is how many of an item the chosen route crafts, so it has no cost of its own.
---- total adds the known costs; blank is how many missing rows it leaves out for want of a price.
+--- unit is a current price only: an old auction price is left out, though the saved route may still weigh it. total adds
+--- the known costs, and is nil when none is known; blank is how many missing rows it leaves out for want of a price.
 function V.Gather(key, context, bags)
   local plan = CP.Preview(key, context, { bags = bags })
   local counted = plan.coverage.counted
@@ -93,12 +94,12 @@ function V.Gather(key, context, bags)
     empty = plan.empty, unresolved = plan.unresolved, limits = plan.limits, blank = 0, rows = {} }
   local bought = {}
   for _, r in ipairs(plan.rows) do bought[r.id] = r end
-  local total = 0
+  local total, priced = 0, 0
   for id, needed in pairs(plan.needed or {}) do
     if needed > 0 then
       local r = bought[id]
       local buy = r and (counted and r.need or r.full) or 0
-      local quote = context:Quote(id)
+      local quote = context:CurrentQuote(id)
       local row = { id = id, name = plain(context:Name(id) or ("Item " .. id)), needed = needed,
         unit = quote and quote.unit or nil, vendorUnit = E.Crafting.VendorBuy(id) }
       row.vendor = row.vendorUnit ~= nil or vendorSells(id)
@@ -108,7 +109,8 @@ function V.Gather(key, context, bags)
         row.have = bags.counts[id] or 0
         row.missing = needed - (plan.used[id] or 0)
         if buy > 0 then
-          if row.unit then row.cost = row.unit * buy; total = total + row.cost else out.blank = out.blank + 1 end
+          if row.unit then row.cost = row.unit * buy; total, priced = total + row.cost, priced + 1
+          else out.blank = out.blank + 1 end
         elseif row.missing == 0 then row.cost = 0 end
       end
       out.rows[#out.rows + 1] = row
@@ -118,7 +120,9 @@ function V.Gather(key, context, bags)
     if a.name ~= b.name then return a.name < b.name end
     return a.id < b.id
   end)
-  if counted and not plan.rejected then out.total = total end
+  -- Something left out makes the sum a part of the cost, and with nothing priced there is no sum to give.
+  out.partial = out.blank > 0 or #plan.unresolved > 0
+  if counted and not plan.rejected and (priced > 0 or not out.partial) then out.total = total end
   return out
 end
 
@@ -170,6 +174,7 @@ local function queueHover(row)
   local lines = { "Materials for " .. plural(d.crafts, "craft") .. ": " .. (d.cost and U.Money(d.cost) or "unknown") }
   lines[#lines + 1] = "One craft with every reagent bought: " .. (d.each and U.Money(d.each) or "unknown")
   lines[#lines + 1] = "Estimated profit: " .. (d.profit and U.Money(d.profit) or "unknown")
+  if d.old then lines[#lines + 1] = "Some of these prices are old." end
   if d.entry.unresolved then lines[#lines + 1] = "Not every reagent of this recipe is known." end
   lines[#lines + 1] = "Before what your bags already hold."
   tooltip(row, d.name, lines)
@@ -244,9 +249,12 @@ local function drawGather(v, ctx)
   elseif g.rejected then line = "These plans cannot be worked out (" .. tostring(g.rejected) .. ")."
   elseif not g.counted then line = "Your bags cannot be read now, so what is missing and its cost are unknown."
   else
-    line = "Cost of what is missing: " .. U.Money(g.total)
-    if g.blank > 0 then line = line .. ". Leaves out " .. plural(g.blank, "row") .. " with no current price" end
-    line = line .. "."
+    line = (g.total and g.partial and "Cost of the priced materials only: " or "Cost of what is missing: ")
+      .. (g.total and U.Money(g.total) or "unknown") .. "."
+    if g.blank > 0 then
+      line = line .. (g.total and " Leaves out " .. plural(g.blank, "row") .. " with no current price."
+        or " No current price for " .. plural(g.blank, "row") .. ".")
+    end
   end
   if #g.unresolved > 0 then
     line = line .. " " .. plural(#g.unresolved, "recipe") .. " with reagents not all known "

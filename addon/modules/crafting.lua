@@ -404,6 +404,15 @@ local function old(context, source, observed)
   return (E.StaleDay(observed) or (context.oldFile and source == "community")) and true or false
 end
 
+--- The same as Quote, without an old auction price: the vendor's price when this character has one, else nil. A price
+--- from another addon has no age to check; the page's source line says so.
+function Context:CurrentQuote(itemId)
+  local q = self:Quote(itemId)
+  if not q or q.vendor or not old(self, q.source, q.observed) then return q end
+  local vendor = vendorUnit(itemId)
+  return vendor and { unit = vendor, vendor = true } or nil
+end
+
 --- A recipe's material cost, item price and estimated profit per craft at the context's destination: after the
 --- auction house cut, or at the vendor sell price.
 function C.Evaluate(recipe, context, crafts)

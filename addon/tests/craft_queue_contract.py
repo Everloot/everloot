@@ -184,7 +184,7 @@ near(cells('Bolt'), '7|4|3|' .. c(30) .. '|' .. c(90), 'one row over two plans, 
 near(cells('Thread'), '4|50|0|' .. c(7) .. '|' .. c(0))
 near(cells('Linen'), '2|0|2|' .. c(5) .. '|' .. c(10), 'read bags without the item are a real zero')
 near(cells('Dye'), '1|0|1||', 'no price: a blank cost')
-near(q.message.text, 'Cost of what is missing: ' .. U.Money(100) .. '. Leaves out 1 row with no current price.')
+near(q.message.text, 'Cost of the priced materials only: ' .. U.Money(100) .. '. Leaves out 1 row with no current price.')
 near(gather('Dye').tag.text, '')
 -- A vendor sells it, and its price is unknown until this character saw it.
 E.ProfessionLevelingData = { professions = { { vendorBuyCopper = { [15] = 999 } } } }
@@ -199,6 +199,46 @@ unitEvidence({ [15] = 50, [10] = 9 }); q.page.scripts.OnUpdate(q.page, 31)
 near(cells('Dye'), '1|0|1|' .. c(50) .. '|' .. c(50))
 near(gather('Linen').tag.text, 'vendor', 'seen at a vendor, though the auction house asks less')
 near(gather('Linen').unit.text, c(5)); near(gather('Bolt').tag.text, '')
+""")
+
+# An old auction price is not a current one, though the price file was built today. The day is 30 October.
+stale = world()
+stale.execute("""
+now = E.DayNumber('2026-10-30') * 86400 + 36000
+local days = { [10] = '2026-10-20', [12] = '2026-10-28', [11] = '2026-10-27' }
+E.CommunityPrice = function(_, _, id) return prices[id] and { market = prices[id], day = days[id] or '2026-10-30' } or nil end
+plan(101, 1); plan(100, 1)
+open(); q.queueRows[2].scripts.OnEnter(q.queueRows[2])
+assert(table.concat(tip, ' '):find('Some of these prices are old', 1, true), 'the thread in this row is old')
+click(q.gatherTab)
+near(cells('Bolt'), '2|0|2|' .. c(30) .. '|' .. c(60), 'two days old still counts')
+near(cells('Thread'), '1|0|1||', 'three days old does not'); near(cells('Linen'), '2|0|2||', 'nor ten')
+near(q.message.text, 'Cost of the priced materials only: ' .. U.Money(60) .. '. Leaves out 2 rows with no current price.')
+gather('Linen').scripts.OnEnter(gather('Linen')); assert(table.concat(tip, ' '):find('No current price', 1, true))
+-- The vendor's price this character saw stands in, also when it is above the old auction price.
+unitEvidence({ [10] = 9 }); open()
+near(cells('Linen'), '2|0|2|' .. c(9) .. '|' .. c(18))
+-- This character's own fresh scan of the same house does too; another house's does not.
+local scan = { at = now - 60, scanAt = now - 60, house = E:MarketHouse(), items = { [11] = { 1, 1, 1, 1, 6 } } }
+E.OwnScan = function() return scan end
+open(); near(cells('Thread'), '1|0|1|' .. c(6) .. '|' .. c(6))
+near(q.message.text, 'Cost of what is missing: ' .. U.Money(84) .. '.')
+scan.house = 'Another'; open(); near(cells('Thread'), '1|0|1||', 'another house')
+scan.house, scan.at = E:MarketHouse(), now - 90000; open(); near(cells('Thread'), '1|0|1||', 'a scan over a day old')
+""")
+
+# The total: unknown when no missing material has a price, zero only when nothing has to be bought.
+bare = world()
+bare.execute("""
+prices = {}
+plan(101, 1); open(); click(q.gatherTab)
+near(cells('Bolt'), '2|0|2||')
+near(q.message.text, 'Cost of what is missing: unknown. No current price for 2 rows.')
+near(V.Gather(KEY, U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse()), { counts = {} }).total, nil)
+bag = { { 12, 2 } }; q.page.scripts.OnUpdate(q.page, 1)
+near(q.message.text, 'Cost of what is missing: unknown. No current price for 1 row.')
+bag = { { 12, 2 }, { 11, 1 } }; q.page.scripts.OnUpdate(q.page, 1)
+near(q.message.text, 'Cost of what is missing: ' .. U.Money(0) .. '.', 'everything is in the bags')
 """)
 
 # Bags: unreadable is blank and never zero, empty is zero, and the page follows them while open.
