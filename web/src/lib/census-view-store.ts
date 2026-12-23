@@ -1,5 +1,5 @@
 import { AwsClient } from "aws4fetch";
-import { censusFromRows, type CensusView } from "@kb/census";
+import { censusFromRows, type CensusView, type CensusWindow } from "@kb/census";
 import { STAMP, stampOf, storedViewNeedsWrite } from "./stored-view-freshness";
 import type { CensusRead, R2Config } from "./upload-store";
 
@@ -12,7 +12,10 @@ import type { CensusRead, R2Config } from "./upload-store";
  */
 
 export const CENSUS_VIEW_KEY = "snapshots/census-view.json";
-/** The file's shape in its stamp. A file of another revision is not read, and the next job run rewrites it. */
+/**
+ * The file's shape in its stamp. A file of another revision is not read, and the next job run rewrites it. Raise it with
+ * any change to the shape or to the factions, races, classes or level bands counted: a test holds the two together.
+ */
 export const CENSUS_VIEW_REVISION = "census-1";
 
 export interface CensusViewFile { version: 1; revision: string; dataAsOf: string; view: CensusView }
@@ -24,26 +27,28 @@ const isTime = (v: unknown): v is string => typeof v === "string" && Number.isFi
 const isWhole = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
 /** A published count: a whole number, or null while hidden. A missing one is not a hidden one. */
 const isCount = (v: unknown) => v === null || isWhole(v);
-/** A non-empty list of counts, each named by the given text fields. */
-const isCounts = (v: unknown, ...names: string[]) => Array.isArray(v) && v.length > 0
-  && v.every((c) => isObject(c) && names.every((n) => typeof c[n] === "string") && isCount(c.count));
-const isWindow = (v: unknown, id: string) => isObject(v) && v.id === id && isTime(v.from) && isTime(v.to) && typeof v.collecting === "boolean"
+/** The list `empty` holds, name for name in the same order, each with a count: none missing, none twice, none unknown. */
+const isCounts = (v: unknown, empty: readonly object[]) => Array.isArray(v) && v.length === empty.length
+  && empty.every((e, i) => isObject(v[i]) && Object.entries(e).every(([name, value]) => name === "count" ? isCount(v[i].count) : v[i][name] === value));
+const isWindow = (v: unknown, empty: CensusWindow) => isObject(v) && v.id === empty.id && isTime(v.from) && isTime(v.to) && typeof v.collecting === "boolean"
   && isCount(v.characters) && isWhole(v.installs) && isObject(v.bias) && isCount(v.bias.own) && isCount(v.bias.seen)
-  && isCounts(v.factions, "faction") && isCounts(v.races, "faction", "race") && isCounts(v.classes, "class")
-  && isCounts(v.raceClass, "faction", "race", "class") && isCounts(v.levels, "band");
+  && isCounts(v.factions, empty.factions) && isCounts(v.races, empty.races) && isCounts(v.classes, empty.classes)
+  && isCounts(v.raceClass, empty.raceClass) && isCounts(v.levels, empty.levels);
+/** `empty` is the census of no rows as of the same time: every name the counts must have, days included. */
+const hasAllCounts = (v: Shape, empty: CensusView) => v.launched === empty.launched && isObject(v.windows)
+  && isWindow(v.windows.week, empty.windows.week) && isWindow(v.windows.launch, empty.windows.launch) && isCounts(v.trend, empty.trend);
 const isView = (v: unknown) => isObject(v) && isObject(v.scope) && typeof v.scope.id === "string" && typeof v.scope.label === "string"
-  && isTime(v.asOf) && isTime(v.launch) && typeof v.launched === "boolean" && typeof v.trusted === "boolean"
+  && isTime(v.asOf) && isTime(v.launch) && typeof v.trusted === "boolean"
   && isObject(v.rule) && ["minCharacters", "minInstalls", "minReporters", "roundTo"].every((n) => isWhole((v.rule as Shape)[n]))
-  && isObject(v.windows) && isWindow(v.windows.week, "week") && isWindow(v.windows.launch, "launch")
-  // Empty before launch.
-  && Array.isArray(v.trend) && (v.trend.length === 0 || isCounts(v.trend, "day"));
+  && hasAllCounts(v, censusFromRows([], v.asOf, v.launch));
 
 /** The file as read, or null for text that is not the file or is of another revision. Never throws. */
 export function parseCensusView(text: string): StoredCensusView | null {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { return null; }
-  if (!isObject(raw) || raw.version !== 1 || raw.revision !== CENSUS_VIEW_REVISION || !isTime(raw.dataAsOf) || !isView(raw.view)) return null;
-  return { dataAsOf: raw.dataAsOf, view: raw.view as unknown as CensusView };
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (!isObject(raw) || raw.version !== 1 || raw.revision !== CENSUS_VIEW_REVISION || !isTime(raw.dataAsOf) || !isView(raw.view)) return null;
+    return { dataAsOf: raw.dataAsOf, view: raw.view as unknown as CensusView };
+  } catch { return null; }
 }
 
 /** The uploads bucket's settings, read here rather than through upload-store so a page that mocks the store still renders. */

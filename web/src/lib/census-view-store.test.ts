@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { censusFromRows, type CensusView } from "@kb/census";
 import { CENSUS_VIEW_KEY, CENSUS_VIEW_REVISION, parseCensusView, writeCensusView } from "./census-view-store";
@@ -114,10 +115,31 @@ test("anything but a whole file of this revision is not the file, so a damaged c
     (v) => { v.windows.launch.races[0].count = "40" as unknown as number; },
     (v) => { delete (v.windows.launch.raceClass[0] as { race?: unknown }).race; },
     (v) => { v.trend[0].count = 2.5; },
+    (v) => { v.launched = false; },
+    (v) => { v.trend = []; },
+    (v) => { v.trend.splice(3, 1); },
+    (v) => { v.trend[1] = v.trend[0]; },
+    // Every list, in both windows: one name missing, one twice in place of another, one twice on top, one unknown.
+    ...(["week", "launch"] as const).flatMap((w) => (["factions", "races", "classes", "raceClass", "levels"] as const).flatMap((list) => {
+      const of = (v: CensusView) => v.windows[w][list] as Array<Record<string, unknown>>;
+      return [
+        (v: CensusView) => { of(v).pop(); },
+        (v: CensusView) => { of(v)[of(v).length - 1] = of(v)[0]; },
+        (v: CensusView) => { of(v).push(of(v)[0]); },
+        ...Object.keys(of(viewAt(AT))[0]).filter((name) => name !== "count").map((name) => (v: CensusView) => { of(v)[0][name] = "Unknown"; }),
+      ];
+    })),
   ];
   for (const damage of broken) {
     const view = structuredClone(viewAt(AT));
     damage(view);
     expect(parse(fileOf({ view })), damage.toString()).toBeNull();
   }
+});
+
+test("the names the file counts change only with its revision", () => {
+  const { week } = censusFromRows([], AT).windows;
+  const names = [week.factions, week.races, week.classes, week.raceClass, week.levels].map((list) => list.map((c) => Object.values({ ...c, count: "" }).join("/")));
+  // Failing here? Raise CENSUS_VIEW_REVISION too. Without it the stored file reads as no file, and the job sees nothing to rewrite.
+  expect([CENSUS_VIEW_REVISION, createHash("sha256").update(JSON.stringify(names)).digest("hex").slice(0, 16)]).toEqual(["census-1", "e6b0341503580400"]);
 });
