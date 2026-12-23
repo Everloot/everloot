@@ -15,7 +15,7 @@ export const armoryHeading = (fetchedAt: string) => `From Blizzard's API, ${day(
  * caller allows reach the markup (shownCharacter).
  */
 export function ArmoryPart({ armory, tips, planLink }: { armory: CharacterArmory; tips: Map<number, ItemTip>; planLink?: (name: string) => string | undefined }) {
-  const c = shownCharacter(armory.character, armory.shown);
+  const c = shownCharacter(armory.character, armory.shown, (id) => tips.get(id)?.level);
   const numbers = [
     ...(c.itemLevel !== null ? [{ label: "Item level", value: metricValue("item-level", c.itemLevel), numeric: true }] : []),
     ...(c.gearScore !== null ? [{ label: "Gear Score", value: metricValue("gear-score", c.gearScore), numeric: true }] : []),

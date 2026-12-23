@@ -4,7 +4,6 @@ import type { Fact } from "@/components/ui";
 import {
   armoryBoardHref, isArmoryRegion, metricOfKey, PLAY_HISTORY_METRICS, rankText, regionLabel, slugFromSegment, validArmorySlug, ARMORY_BOARDS,
 } from "@/lib/armory";
-import { withoutPartialNumbers } from "@/lib/armory-file-levels";
 import { armoryStore, type ArmoryCharacter, type ArmoryRank, type ArmoryRankSnapshot } from "@/lib/armory-store";
 import { loadCatalog } from "@/lib/completion-lists";
 import { loadCharacterProgression } from "@/lib/progression";
@@ -74,9 +73,7 @@ function countOn(c: ArmoryCharacter, metric: ArmoryRank["metric"]): number | nul
 
 /** The ranks worth showing: a count of 0 (or none read) ranks the character only among others with nothing, so it gets none. */
 export function shownRanks(c: ArmoryCharacter, ranks: ArmoryRank[]): ArmoryRank[] {
-  // A rank by a total that counted unknown items as 0 is as wrong as the total (#2184).
-  const trusted = withoutPartialNumbers(c);
-  return ranks.filter((r) => (countOn(trusted, r.metric) ?? 0) > 0);
+  return ranks.filter((r) => (countOn(c, r.metric) ?? 0) > 0);
 }
 
 /** The honorable-kills rank sits with the kills in the PvP tab; the gear ranks stay with the numbers above the tabs. */
@@ -100,7 +97,8 @@ function historyRanks(c: ArmoryCharacter, ranks: ArmoryRank[]): HistoryRank[] {
 
 /**
  * Every rank but the play-history ones shows as a badge under the facts strip, scoped by region and ruleset, in the
- * same words as every other rank (rankText: the tie count and top share once the database returns them).
+ * same words as every other rank (rankText: the tie count and top share once the database returns them). `c` is the
+ * character with trusted numbers only (withFileLevels): a gear rank by a wrong total is as wrong as the total (#2184).
  */
 export function rankBadges(c: ArmoryCharacter, ranks: ArmoryRank[], history: readonly ArmoryRankSnapshot[] = []): RankBadge[] {
   return shownRanks(c, ranks).flatMap((r) => {

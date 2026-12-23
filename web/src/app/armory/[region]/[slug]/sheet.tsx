@@ -61,7 +61,8 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
   const made = [computed?.itemLevel && "Ranked item level", computed?.gearScore && "Gear Score"].filter(Boolean);
   const notes = [
     made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "are" : "is"} computed on this page from the game files' item levels, as Blizzard's armory no longer sends them: computed from ${computed!.slots} of 17 slots, leaving out items with no known level; not ranked until a read stores them.` : null,
-    withheld ? `Item levels are known for ${computed!.slots} of 17 slots: Ranked item level and Gear Score need at least ${MIN_KNOWN_SLOTS}, as Blizzard's armory no longer sends item levels and the game files lack some items.` : null,
+    withheld && computed!.slots >= MIN_KNOWN_SLOTS ? "No worn item has a known level yet, so there is no Ranked item level or Gear Score: Blizzard's armory no longer sends item levels and the game files lack some items."
+      : withheld ? `Item levels are known for ${computed!.slots} of 17 slots: Ranked item level and Gear Score need at least ${MIN_KNOWN_SLOTS}, as Blizzard's armory no longer sends item levels and the game files lack some items.` : null,
     c.itemLevel !== null && !computed?.itemLevel ? "Everloot averages 17 slots. An empty slot counts as 0 and a two-handed weapon fills both hands." : null,
     c.itemLevel !== null && c.averageItemLevel !== null ? "Ranked item level uses Everloot's 17-slot formula; Blizzard's average item level counts what Blizzard counts." : null,
     c.gearScore !== null ? "Gear Score is Everloot's weighted item level, not the GearScore addon's number." : null,

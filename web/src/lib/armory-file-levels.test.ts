@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { gearNumbers } from "@kb/armory/gear";
 import { armoryCharacter } from "./armory.fixture";
-import { withFileLevels, withoutPartialNumbers } from "./armory-file-levels";
+import { trustedNumbers, withFileLevels } from "./armory-file-levels";
+import { ALL_SHOWN, shownCharacter } from "./character-armory";
 
 // A row the crawler stored after Blizzard stopped sending item levels (2026-11-24/25): every item without one, and so
 // no ranked item level and no Gear Score.
@@ -95,7 +96,9 @@ test("a stored total that counted unknown items as 0 is computed again from the 
   expect([few.character.itemLevel, few.character.gearScore]).toEqual([null, null]);
   expect(few.computed).toEqual({ itemLevel: false, gearScore: false, slots: 2, withheld: true });
   // It needs no number from Blizzard to be found out.
-  expect(withoutPartialNumbers(partial({ averageItemLevel: null })).itemLevel).toBeNull();
+  expect(withFileLevels(partial({ averageItemLevel: null }), () => null).trusted.itemLevel).toBeNull();
+  // Computed or not, nothing may repeat the stored one: no rank, no API value.
+  expect(view.trusted).toMatchObject({ itemLevel: null, gearScore: null });
 });
 
 test("one unknown slot is enough when the stored number counted it 0, also with nothing new from the files", () => {
@@ -114,27 +117,60 @@ test("a two-hander fills the off hand in the stored total and in the new one", (
   expect(view.computed.slots).toBe(17);
 });
 
-test("a truly low number stays: every worn item has a level, or a light kit's good number", () => {
+test("a truly low number stays when every worn item has a stored level", () => {
   // Level 1 gear in five slots, and Blizzard's number far above it.
   const low = { ...fullKit(), itemLevel: 1, gearScore: 1, averageItemLevel: 40,
     equipment: fullKit().equipment.slice(0, 5).map((i) => ({ ...i, level: 5 })) };
-  expect(withoutPartialNumbers(low)).toBe(low);
+  expect(trustedNumbers(low)).toBe(low);
   expect(withFileLevels(low, () => 60).character).toBe(low);
-  // Five worn slots without a stored level now, the number kept from when they had one: 12 slots are empty and known.
-  const light = { ...low, itemLevel: 5, equipment: low.equipment.map((i) => ({ ...i, level: null })) };
-  expect(withoutPartialNumbers(light)).toBe(light);
   // An unranked shirt without a level changes nothing.
   const shirt = { ...low, equipment: [...low.equipment, { slot: "SHIRT", itemId: 1, name: "Shirt", level: null, quality: "COMMON", inventoryType: "BODY" }] };
-  expect(withoutPartialNumbers(shirt)).toBe(shirt);
+  expect(trustedNumbers(shirt)).toBe(shirt);
 });
 
-test("a number kept from an earlier read stays when it is near Blizzard's, and goes when it is under half of it", () => {
-  const good = { ...fullKit(), itemLevel: 61, gearScore: 61, averageItemLevel: 62 };
-  expect(withoutPartialNumbers(good)).toBe(good);
-  const old = { ...good, averageItemLevel: null };
-  expect(withoutPartialNumbers(old)).toBe(old);
-  const bad = { ...good, itemLevel: 7, gearScore: 7 };
-  expect(withoutPartialNumbers(bad)).toMatchObject({ itemLevel: null, gearScore: null });
-  // At exactly half it stays.
-  expect(withoutPartialNumbers({ ...bad, itemLevel: 31 }).itemLevel).toBe(31);
+test("a right low number kept from an earlier read stays by the gear worn now, whatever an older Blizzard number says", () => {
+  // Six worn items of level 6: floor(36 / 17) = 2 was right. A reread brought no levels; Blizzard's 22 is older.
+  const light = { ...fullKit(), itemLevel: 2, gearScore: 2, averageItemLevel: 22, equipment: fullKit().equipment.slice(0, 6) };
+  const view = withFileLevels(light, () => 6);
+  expect(view.trusted).toBe(light);
+  expect([view.character.itemLevel, view.character.gearScore]).toEqual([2, 2]);
+  expect(view.computed).toEqual({ itemLevel: false, gearScore: false, slots: 17, withheld: false });
+  // The files know none of the six: nothing says whether 2 is right, so it is not known yet, not a wrong number.
+  const unknown = withFileLevels(light, () => null);
+  expect(unknown.trusted.itemLevel).toBeNull();
+  expect(unknown.computed).toEqual({ itemLevel: false, gearScore: false, slots: 11, withheld: true });
+});
+
+test("a wrong total kept by a read with no levels at all goes, with no number from Blizzard needed", () => {
+  // One known head of 63 in a full kit was stored as floor(63 / 17) = 3 and Gear Score 5; then every level went.
+  const kept = { ...fullKit(), itemLevel: 3, gearScore: 5 };
+  const known = withFileLevels(kept, () => 63);
+  expect([known.character.itemLevel, known.character.gearScore]).toEqual([63, 63]);
+  expect(known.trusted).toMatchObject({ itemLevel: null, gearScore: null });
+  const none = withFileLevels(kept, () => null);
+  expect([none.character.itemLevel, none.character.gearScore]).toEqual([null, null]);
+  expect(none.computed).toEqual({ itemLevel: false, gearScore: false, slots: 0, withheld: true });
+});
+
+test("a good number kept from an earlier read stays when the gear worn now, or else Blizzard's number, supports it", () => {
+  const good = { ...fullKit(), itemLevel: 61, gearScore: 61 };
+  expect(withFileLevels(good, () => 62).trusted).toBe(good);
+  expect(withFileLevels({ ...good, averageItemLevel: 62 }, () => null).trusted.itemLevel).toBe(61);
+  expect(withFileLevels({ ...good, equippedItemLevel: 62 }, () => null).trusted.itemLevel).toBe(61);
+  // Half of it is enough, one less is not; the gear worn now goes before Blizzard's number.
+  expect(withFileLevels({ ...good, itemLevel: 31 }, () => 62).trusted.itemLevel).toBe(31);
+  expect(withFileLevels({ ...good, itemLevel: 30 }, () => 62).trusted.itemLevel).toBeNull();
+  expect(withFileLevels({ ...good, itemLevel: 7, averageItemLevel: 8 }, () => 62).character.itemLevel).toBe(62);
+});
+
+test("a light kit whose worn items have no known level gives no number, though its empty slots are known", () => {
+  const light = { ...fullKit(), itemLevel: 5, equipment: fullKit().equipment.slice(0, 5) };
+  expect(withFileLevels(light, () => null).computed).toEqual({ itemLevel: false, gearScore: false, slots: 12, withheld: true });
+  expect(withFileLevels(light, () => null).character.itemLevel).toBeNull();
+});
+
+test("a linked character's page keeps a low number by the game files' levels it has read, and leaves out one nothing supports", () => {
+  const light = { ...fullKit(), itemLevel: 2, gearScore: 2, averageItemLevel: 22, equipment: fullKit().equipment.slice(0, 6) };
+  expect(shownCharacter(light, ALL_SHOWN, () => 6)).toMatchObject({ itemLevel: 2, gearScore: 2 });
+  expect(shownCharacter(light, ALL_SHOWN)).toMatchObject({ itemLevel: null, gearScore: null });
 });

@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
+import { withFileLevels } from "@/lib/armory-file-levels";
 import { armoryCharacter } from "@/lib/armory.fixture";
 import ProgressionMatrix from "@/components/progression/ProgressionMatrix";
 import { characterProgression, progressionCatalogue } from "@kb/progression";
@@ -244,5 +245,8 @@ test("no gear rank by a stored total that counted unknown items as 0; the other 
   const ranks = [
     { metric: "item_level" as const, rank: 6, of: 20 }, { metric: "gear_score" as const, rank: 7, of: 20 }, { metric: "honorable_kills" as const, rank: 5, of: 20 },
   ];
-  expect(rankBadges(c, ranks).map((b) => b.label)).toEqual(["EU Normal · Honorable kills #5 of 20"]);
+  expect(rankBadges(withFileLevels(c, () => null).trusted, ranks).map((b) => b.label)).toEqual(["EU Normal · Honorable kills #5 of 20"]);
+  // No worn item with a known level: said so, not "12 of 17 known, at least 12 needed".
+  const light = withFileLevels(armoryCharacter({ itemLevel: 5, gearScore: 5, equippedItemLevel: null, averageItemLevel: null, equipment: c.equipment.slice(1, 6) }), () => null);
+  expect(renderToStaticMarkup(<CharacterFacts character={light.character} lastRead={null} now={0} computed={light.computed} />)).toContain("No worn item has a known level yet");
 });

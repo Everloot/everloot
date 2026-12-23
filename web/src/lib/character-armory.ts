@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { armoryOn } from "./armory";
-import { withoutPartialNumbers } from "./armory-file-levels";
+import { withFileLevels } from "./armory-file-levels";
 import { armoryStore, type ArmoryCharacter, type ArmoryCharacterRead } from "./armory-store";
 import { authQuery, StorageError } from "./supabase/server";
 
@@ -54,7 +54,7 @@ export async function publicCharacterArmory(ruleset: string, realm: string, name
     };
     if (!Object.values(shown).some(Boolean)) return null;
     const character = await armoryStore().character(row.region, row.slug);
-    return character ? { character, shown } : null;
+    return character ? { character: character, shown } : null;
   } catch {
     return null;
   }
@@ -85,13 +85,13 @@ export async function ownCharacterArmory(userId: string, linkId: string, options
       const character = own.owner_progress
         ? await store.character(own.region, own.slug, options)
         : await store.character(own.region, own.slug);
-      return character?.characterId === own.character_id ? { character, shown: ALL_SHOWN, ownerProgressVerified: own.owner_progress } : null;
+      return character?.characterId === own.character_id ? { character: character, shown: ALL_SHOWN, ownerProgressVerified: own.owner_progress } : null;
     }
     const rows = await authQuery<unknown>("rpc/armory_own_links", { method: "POST", body: JSON.stringify({ p_user_id: userId }) });
     const own = z.array(z.object({ link_id: z.string(), region: z.enum(["us", "eu"]), slug: z.string() })).parse(rows).find((r) => r.link_id === linkId);
     if (!own) return null;
     const character = await store.character(own.region, own.slug);
-    return character ? { character, shown: ALL_SHOWN } : null;
+    return character ? { character: character, shown: ALL_SHOWN } : null;
   } catch {
     return null;
   }
@@ -114,9 +114,13 @@ export async function ownArmoryCharacters(userId: string): Promise<ArmoryCharact
   }
 }
 
-/** The character as its shown parts allow: a part switched off is removed here, so it never reaches the markup. */
-export function shownCharacter(stored: ArmoryCharacter, shown: ArmoryShown): ArmoryCharacter {
-  const c = withoutPartialNumbers(stored);
+/**
+ * The character as its shown parts allow: a part switched off is removed here, so it never reaches the markup. A ranked
+ * item level and Gear Score that cannot be trusted are left out by the armory page's own rule; `fileLevel` gives the
+ * game files' level of a worn item stored without one, where the page has read them.
+ */
+export function shownCharacter(stored: ArmoryCharacter, shown: ArmoryShown, fileLevel: (itemId: number) => number | null | undefined = () => null): ArmoryCharacter {
+  const c = withFileLevels(stored, fileLevel).trusted;
   const d = c.details;
   return {
     ...c,

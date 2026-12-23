@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { equipmentConditionSlots } from "@everloot/protocol/private-sync";
 import attunements from "../../../addon/data/attunements.json";
-import { withoutPartialNumbers } from "./armory-file-levels";
+import { trustedNumbers } from "./armory-file-levels";
 import { evaluateAttunement, type AttunementChain } from "./attunements";
 import { ownBossKills } from "./boss-kill-sync-store";
 import { ownCharacterArmory, type CharacterArmory } from "./character-armory";
@@ -79,7 +79,7 @@ export async function loadOwnerCharacterDetails(userId: string, linkId: string) 
   if (!sources || sources.link.status !== "linked") return null;
   const { link, armory, categories, sections, bossKills } = sources;
   const { name, realm, ruleset, race, class: characterClass, faction, level, lastUploadAt } = link;
-  const blizzard = armory?.character && withoutPartialNumbers(armory.character);
+  const blizzard = armory?.character && trustedNumbers(armory.character);
   const quests = blizzard?.details?.quests;
   const clock = new Date();
   const now = clock.getTime() / 1_000;
