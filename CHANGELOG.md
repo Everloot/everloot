@@ -460,6 +460,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: Glint's free AI has more than one model to try. It stays inside its providers' free limits, moves to the next model when one is at its limit or does not answer, and shows as on or off without waiting for a new build.
 - Site: things we have no name for are called that, for example "Unnamed creature (ID 5295)", instead of an ID that looks like a name. Named creatures, objects and loot sources come first in their lists, one-quest chains are left out of the quest chain list, and a name reported in another alphabet no longer shows as the English one.
 - Site: Glint's free AI stays inside its providers' free limits, moves to the next one when a limit is reached, and shows as on or off without waiting for a new build.
 - Site: The Auction House opens on the realm scanned last, lists the most gold on sale first, and greys prices older than a week with an "Old price" label. A link shows all realms.
