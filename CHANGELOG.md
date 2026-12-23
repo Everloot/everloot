@@ -460,6 +460,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: the Blizzard auction pages read a whole auction house at once. If the newest prices cannot be read, they show the last ones that were, with the time.
 - Site: armory character and compare pages no longer show an item level or Gear Score that the worn gear proves wrong. The number then comes from the known item levels, or the page says too few are known, and no gear rank is shown for it. A number that cannot be checked yet stays, with a note.
 - Site: French Glint conversations show French dictation controls and default to French speech recognition.
 - Site: Glint keeps archive-only NPC levels historical when a follow-up question names the NPC.
