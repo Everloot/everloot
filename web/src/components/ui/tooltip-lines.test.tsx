@@ -38,15 +38,16 @@ describe("item tooltip lines", () => {
     const root = card(lines);
     // One element per line, in the game's order (the item level moved up under the name, nothing else), reading the
     // same as the text (a pair's halves joined for screen readers).
-    expect(rows(root).map(spoken)).toEqual(gameOrder(lines).map((l) => l.replace(" · ", ", ").replace("1s 10c", "1 silver 10 copper")));
+    expect(rows(root).map(spoken)).toEqual(gameOrder(lines).map((l) => l.replace(" · ", ", ").replace("1s 10c", "1 silver 10 copper")
+      .replace("[?] - [?] Damage", "Damage not confirmed yet").replace("([?] damage per second)", "Damage per second not confirmed yet")));
     expect(rows(root).map(spoken)).toEqual([
-      "Item Level 9", "Binds when equipped", "Main Hand, Mace", "[?] - [?] Damage, Speed 2.10", "([?] damage per second)",
+      "Item Level 9", "Binds when equipped", "Main Hand, Mace", "Damage not confirmed yet, Speed 2.10", "Damage per second not confirmed yet",
       "Requires Level 4", "Chance on hit: Synthetic effect.", "Sell Price: 1 silver 10 copper",
     ]);
     expect(rows(root)[0].className).toBe("text-tip-yellow");
     const shown = (c: Element) => [...c.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("");
     const pairs = [...root.querySelectorAll("[data-tip-pair]")].map((p) => [...p.children].map(shown));
-    expect(pairs).toEqual([["Main Hand", "Mace"], ["[?] - [?] Damage", "Speed 2.10"]]);
+    expect(pairs).toEqual([["Main Hand", "Mace"], ["Damage not confirmed yet", "Speed 2.10"]]);
     // The screen readers' comma sits inline inside the left half, right after its words, at zero size: as an sr-only
     // flex item of its own (absolute, so a block) it read "Shoulder , Cloth" (QA r6).
     expect(root.querySelector("[data-tip-pair]")!.children).toHaveLength(2);

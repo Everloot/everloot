@@ -44,6 +44,19 @@ export type TipLine =
 
 const SLOTS = new Set(Object.values(SLOT));
 const KINDS = new Set([...Object.values(WEAPON), ...Object.values(ARMOR)]);
+/**
+ * A weapon's damage lines while nobody has confirmed the numbers. The API and the exports keep the `[?]` marks; on
+ * screen "[?] - [?] Damage" reads as a fault, so the cards say it in words. public/tooltips.js draws the same words.
+ */
+const UNREAD: Readonly<Record<string, string>> = {
+  "[?] - [?] Damage": "Damage not confirmed yet",
+  "([?] damage per second)": "Damage per second not confirmed yet",
+};
+/** A line, or a pair's left half, in the words the cards draw. */
+export const drawnWords = (text: string) => UNREAD[text] ?? text;
+/** The footnote on a weapon's damage opens with the mark its line no longer draws. */
+export const drawnNote = (note: string) => note.replace(/^\[\?\] damage: /, "Damage: ");
+
 const DAMAGE = /^(.+ Damage) · (Speed \d+\.\d\d)$/;
 // A spell card's rows (lib/spell-card.ts tooltipRows): cost left and range right, cast time left and cooldown right.
 const SPELL_RIGHT = /^(?:\d+(?:-\d+)? yd range|Melee Range|\d+(?:\.\d+)? (?:sec|min|hours?) cooldown)$/;
