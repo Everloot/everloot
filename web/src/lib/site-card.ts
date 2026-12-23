@@ -33,7 +33,7 @@ import { SIDE_LABEL, questTypeLabel } from "./world-lists";
 import { durationText, schoolNames, spellNumbers, spellRanks, tooltipRows } from "./spell-card";
 import { PAIR } from "./tip-line";
 import { categoryPath } from "./achievement-categories";
-import { unnamed } from "./unnamed";
+import { isLatinName, unnamed } from "./unnamed";
 
 /** A zone's side in words, as the zone page's header shows it. */
 const TERRITORY: Record<ZoneFaction, string> = { alliance: "Alliance territory", horde: "Horde territory", contested: "Contested territory" };
@@ -169,6 +169,10 @@ async function worldCard(type: TooltipType, id: number): Promise<SiteCardResult>
     if (facts.unreachable) return UNAVAILABLE;
     const name = shownNpcName(id, facts, wiki).name;
     if (name) return plain(type, id, name, result.status === 200 ? result.body.lines.filter((l) => !l.startsWith("No agreed name")) : [], NAME_FROM.wiki);
+  }
+  // The drop lists leave out a name from a client in another language, so the card over them does too.
+  if ((type === "npc" || type === "object") && result.status === 200 && !isLatinName(result.body.title)) {
+    return plain(type, id, unnamed(type, id), result.body.lines);
   }
   const agreedTitle = result.status === 200 && !result.body.lines.includes(NO_QUEST_TITLE);
   if (type === "quest" && !agreedTitle) {

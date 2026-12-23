@@ -6,6 +6,7 @@ import { clampPageSize, DEFAULT_RECIPE_PAGE_SIZE, RECIPE_PAGE_SIZES, recipePage 
 import { AhledgerPanel } from "./AhledgerPanel";
 import CraftingTable from "./AhledgerCraftingTable";
 import { utcStamp } from "@/lib/time";
+import { pageName } from "@/lib/unnamed";
 
 /**
  * The profession page's AH Ledger crafting margins, read, filtered, sorted and paged on the server, with all of it in
@@ -153,7 +154,7 @@ export default function AhledgerCrafting({ profession, market, read, path, searc
       />
       <CraftingTable
         caption={`${profession} crafting margins from AH Ledger`}
-        rows={listed.rows.map((r) => { const icon = spellIcon?.(r.spellId); return icon ? { ...r, icon } : r; })}
+        rows={listed.rows.map((r) => { const icon = spellIcon?.(r.spellId), name = pageName("spell", r.spellId, r.name); return icon ? { ...r, name, icon } : { ...r, name }; })}
         sort={{ key: q.sort.key, direction: q.sort.desc ? "desc" : "asc" }}
         sortHrefs={Object.fromEntries((Object.keys(CRAFT_SORTS) as CraftSort[]).map((key) => [key, {
           asc: here({ sort: { key, desc: false } }), desc: here({ sort: { key, desc: true } }),

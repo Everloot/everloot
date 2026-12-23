@@ -42,3 +42,11 @@ test("the latest report says when no newer one exists because nothing was scanne
   // An archive page (no `now`) never says it.
   expect(text(renderToStaticMarkup(<ReportView report={report} />))).not.toContain("No newer report");
 });
+
+test("a good stored without a name, on a report of any age, says so instead of showing a raw id as one", () => {
+  const raw = { ...good, itemId: 117, name: "Item 117", listings: 40 };
+  const html = renderToStaticMarkup(<ReportView report={{ ...report, risers: [{ ...raw, change: 0.5 }], mostListed: [raw],
+    spreads: [{ itemId: 117, name: "Item 117", region: "us", ruleset: "pvp", cheapest: 1, dearest: 2, cheapHouse: "A", dearHouse: "B" }] }} />);
+  expect(html).not.toMatch(/>Item 117\b/);
+  expect(html.match(/Unnamed item \(ID 117\)/g)).toHaveLength(4);
+});

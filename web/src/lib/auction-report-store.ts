@@ -3,7 +3,6 @@ import { AwsClient } from "aws4fetch";
 import type { AuctionReport, ReportItem } from "./auction-report";
 import { storedViewNeedsWrite, STAMP } from "./stored-view-freshness";
 import type { R2Config } from "./upload-store";
-import { unnamed } from "./unnamed";
 
 const ROOT = "snapshots/auction-reports";
 const INDEX = `${ROOT}/index.json`;
@@ -66,7 +65,7 @@ export async function writeAuctionReports(now = new Date(), deps: Deps & { build
   const subclasses = new Map(CLIENT_TAXONOMY.subclasses.map(c => [`${c.classId}:${c.id}`, c.name]));
   for (const [id, cls, sub] of CLIENT_TAXONOMY.items) {
    const name = names.agreed.get(id) ?? names.matched?.names.get(id)?.name;
-   items.set(id, { name: name ?? unnamed("item", id), category: cls === 7 ? subclasses.get(`${cls}:${sub}`) ?? undefined : undefined });
+   items.set(id, { name: name ?? `Item ${id}`, category: cls === 7 ? subclasses.get(`${cls}:${sub}`) ?? undefined : undefined });
   }
   const reports = buildAuctionReports(market.state, now, items);
   const featured = reports.map(r => r.risers.slice().sort((a,b) => b.change!-a.change!)[0]?.itemId ?? r.mostListed[0]?.itemId).filter((id): id is number => id !== undefined);

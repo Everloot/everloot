@@ -385,3 +385,11 @@ test("a recipe's card carries the tooltip of the item it teaches, only where tha
   expect(mocks.reported).not.toHaveBeenCalledWith(6240);
   expect(JSON.stringify(hidden)).not.toContain("Synthetic Vest");
 });
+
+test("a drop source's name from a client in another language stays off its card, as off the drop lists", async () => {
+  const name = "\u0420\u0430\u0437\u0431\u043e\u0439\u043d\u0438\u043a";
+  mocks.world.mockResolvedValue({ unreachable: false, vendors: [], quests: [], npcs: three((installId) => ({ installId, npcId: 6, name, positionKind: "npc", mapId: 1411, x: 40, y: 50 })) });
+  const card = (await (await call("npc", "6")).json()).card;
+  expect(card.title).toBe("Unnamed creature (ID 6)");
+  expect(JSON.stringify(card)).not.toContain(name);
+});

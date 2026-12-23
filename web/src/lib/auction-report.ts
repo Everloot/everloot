@@ -2,7 +2,7 @@ import { itemListings, type MarketState } from "@kb/market";
 import { realmBoards, solidDays } from "./auction-house";
 import { realmLabel, realmRegion, REGION_LABEL, RULESET_LABEL } from "./realms";
 import { utcStamp } from "./time";
-import { unnamed } from "./unnamed";
+import { pageName } from "./unnamed";
 
 export const reportRegion = (s: string) => REGION_LABEL[s as keyof typeof REGION_LABEL] ?? s;
 export const reportRuleset = (s: string) => RULESET_LABEL[s as keyof typeof RULESET_LABEL] ?? s;
@@ -15,6 +15,11 @@ export interface AuctionReport {
  publishedAt: string; icon?: string | null; date: string; headline: string; houses: string[]; goods: number; scannedThrough: string | null; includesOwnScans: boolean;
  risers: ReportGood[]; fallers: ReportGood[]; mostListed: ReportGood[];
  categories: { name: string; up: number; down: number; total: number }[]; spreads: ReportSpread[];
+}
+/** A stored report as the page and its pictures show it: a good with no name says so, on reports frozen earlier too. */
+export function shownReport(r: AuctionReport): AuctionReport {
+ const named = <T extends { itemId: number; name: string }>(goods: T[]) => goods.map(g => ({ ...g, name: pageName("item", g.itemId, g.name) }));
+ return { ...r, risers: named(r.risers), fallers: named(r.fallers), mostListed: named(r.mostListed), spreads: named(r.spreads) };
 }
 /** A report time as the pages write it: "20 Nov, 04:21 UTC". */
 export const reportTime = (iso: string) => utcStamp(iso) ?? iso;
@@ -44,7 +49,7 @@ export function buildAuctionReports(state: MarketState, now: Date, items: Readon
    const eligible = new Set(solidDays(row.points.filter(b => b.day <= p.day)).map(b => b.day));
    const before = row.points.find(b => b.day === previousDay(p.day));
    const meta = items.get(row.value.itemId);
-   bucket.rows.push({ itemId: row.value.itemId, name: meta?.name ?? unnamed("item", row.value.itemId), realm: board.realm.name, house: row.house,
+   bucket.rows.push({ itemId: row.value.itemId, name: meta?.name ?? `Item ${row.value.itemId}`, realm: board.realm.name, house: row.house,
     region: realmRegion(board.realm.name) ?? "Region not confirmed yet", ruleset: board.realm.ruleset === "forever" ? "Ruleset not confirmed yet" : board.realm.ruleset,
     copper: p.market, change: eligible.has(p.day) && before && eligible.has(before.day) && before.market > 0 ? p.market / before.market - 1 : null,
     listings: listings[p.day] ?? null, thin: p.thin, outlier: !p.thin && !eligible.has(p.day) });

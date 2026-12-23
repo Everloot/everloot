@@ -16,6 +16,12 @@ export const unnamedWords = (kind: UnnamedKind): string => `Unnamed ${WORDS[kind
 /** "Unnamed creature (ID 5295)": for titles, labels and other plain text. */
 export const unnamed = (kind: UnnamedKind, id: number | string): string => `${unnamedWords(kind)} (ID ${id})`;
 
+/** The label the APIs and stored files give an item or spell with no name. */
+const RAW = { item: "Item", spell: "Spell" } as const;
+
+/** What a page shows for a name from an API or a stored file: that label ("Item 117") reads as no name. */
+export const pageName = (kind: keyof typeof RAW, id: number, name: string): string => (name === `${RAW[kind]} ${id}` ? unnamed(kind, id) : name);
+
 /** "Rabbit (npc 721)": the first line of a page's copied text. A title that already ends in its id says it once. */
 export const copyTitle = (title: string, type: string, id: number): string => (title.endsWith(`(ID ${id})`) ? title : `${title} (${type} ${id})`);
 
@@ -26,6 +32,7 @@ export function namedFirst<T>(rows: readonly T[], named: (row: T) => boolean): T
 
 /**
  * Whether a name is written in the Latin alphabet, as every name on the English client is. One install's report may come
- * from a client in another language; the English pages leave that name out.
+ * from a client in another language; the English pages leave that name out. A letter every script shares, such as the
+ * apostrophe in "Zul\u02bcGurub", does not count against it.
  */
-export const isLatinName = (name: string): boolean => !/(?!\p{Script=Latin})\p{L}/u.test(name);
+export const isLatinName = (name: string): boolean => !/(?![\p{Script=Latin}\p{Script=Common}])\p{L}/u.test(name);

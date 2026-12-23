@@ -11,7 +11,7 @@ import { listHref, rangeParam, type Search } from "../../database/list-parts";
 import { FarmMarketSelect, LootValueMethod, type FarmValue } from "./loot-value";
 import FarmItems, { type FarmItem } from "./farm-items";
 import UnnamedLabel from "@/components/UnnamedLabel";
-import { unnamed } from "@/lib/unnamed";
+import { namedFirst, unnamed } from "@/lib/unnamed";
 
 const PATH = "/tools/farming-routes";
 const CONTROL = "ctl w-full min-w-0 border border-edge bg-panel px-3 text-fg";
@@ -55,9 +55,9 @@ export default async function FarmRankings({ candidates, level, search }: { cand
       .some((name) => name.toLocaleLowerCase("en-US").includes(needle))) return [];
     const value = farmValue(mob.loot, quotes, vendors, auctionCut(selected?.house ?? null));
     return value && value.potential !== null ? [{ ...mob, value }] : [];
-  // A creature with no name never leads the ranking.
-  }).sort((a, b) => Number(!a.name) - Number(!b.name) || b.value.potential! - a.value.potential! || a.npcId - b.npcId);
-  const visible = ranked.slice(0, RANK_LIMIT);
+  }).sort((a, b) => b.value.potential! - a.value.potential! || a.npcId - b.npcId);
+  // The best farms by value; among them, a creature with no name never leads the list.
+  const visible = namedFirst(ranked.slice(0, RANK_LIMIT), (mob) => Boolean(mob.name));
   const columns: Column<RankedMob>[] = [
     { key: "mob", header: "Mob", cell: (mob) => <>
       <Link href={mobHref(mob.npcId)} className={LINK}>{mob.name ?? <UnnamedLabel kind="npc" id={mob.npcId} />}</Link>

@@ -46,3 +46,8 @@ test("deals keep their reference basis and sort savings; economy selects listed 
   expect(dealPrices({ deals: [] })).toEqual([]);
   expect(economyMarkets({ markets: [] })).toEqual([]);
 });
+
+test("a recipe or deal with no name keeps the label the API has always sent", () => {
+  expect(craftingMargins({ recipes: [{ recipe: { spellId: 7 } }] })[0]!.name).toBe("Spell 7");
+  expect(dealPrices({ deals: [{ item: { id: 42 } }] })[0]!.name).toBe("Item 42");
+});

@@ -336,7 +336,7 @@ export default async function ItemPage(props: Props) {
   );
   const getFrom = [
     ...rel("sold_by").map(relationSource),
-    ...(facts.unreachable ? [] : namedFirst(sources.rows, (d) => dropName(d) !== undefined).map((d) => (d.sourceNpcId !== undefined
+    ...(facts.unreachable ? [] : namedFirst(sources.rows.slice(0, 3), (d) => dropName(d) !== undefined).map((d) => (d.sourceNpcId !== undefined
       ? <EntityLink key={`npc-${d.sourceNpcId}`} kind="npc" id={d.sourceNpcId} name={dropName(d)} />
       : <EntityLink key={`object-${d.sourceObjectId}`} kind="object" id={d.sourceObjectId!} name={dropName(d)} />))),
     ...rel("created_by").map(relationSource),
