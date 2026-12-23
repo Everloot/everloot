@@ -490,7 +490,8 @@ interface files, is a different thing and is covered by the second extension. Th
   (`ChrClasses`, `ChrRaces`, announced races only), the skill, spell and reputation it requires
   (`SkillLine`, `SpellName`, `Faction`), and its Use, Equip and Chance on hit lines (`ItemEffect`, with the
   spell's description resolved like the talents'). Stat amounts, armour and weapon damage stay `[?]`, and
-  the tooltip says why in plain words.
+  the tooltip says why in plain words. On screen a weapon's unread damage reads "Damage not confirmed yet"
+  (`web/src/lib/tip-line.ts`); the card API and the exports keep `[?]`.
   *Added 2026-11-26, in the pull request that adds them (the maintainer review):* under the same rules, the
   "This Item Begins a Quest" line (`ItemSparse.StartQuestID`; the quest's id is recorded, its title is not
   shown in the tooltip), and the spell id behind each Use, Equip and Chance on hit line (`ItemEffect.SpellID`),
