@@ -12,6 +12,6 @@ export async function GET(request: Request) {
   if (!name || name.length > 120 || !DUNGEON_TOPICS.includes(topic)) return Response.json({ error: "Invalid dungeon lookup." }, { status: 400, headers });
   const access = await admit(request, "drops", { anonymousAs: "mcp" });
   if (access instanceof Response) return access;
-  const reply = await dungeonAnswer({ name, topic });
+  const reply = await dungeonAnswer({ name, topic, spanish: params.get("lang") === "es" });
   return reply ? Response.json(reply, { headers }) : Response.json({ error: "Dungeon not found." }, { status: 404, headers });
 }

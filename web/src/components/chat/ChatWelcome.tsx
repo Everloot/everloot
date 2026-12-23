@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "@/components/Link";
 import GameIcon from "@/components/game/GameIcon";
 import Glint from "@/components/glint/Glint";
+import { chatLabel, type ChatLanguage } from "@/lib/chat/language";
 
 /** Game icons for suggestions, read from the asset manifest when available. */
 export interface ChatIcons { warrior?: string }
@@ -14,6 +15,17 @@ export const WELCOME: { label: string; text: string; glyph: Glyph; icon?: keyof 
   { label: "Level 40 Fury build", text: "Plan a level 40 Fury warrior", glyph: "class", icon: "warrior" },
   { label: "Latest patch changes", text: "What changed in the last build?", glyph: "changes" },
   { label: "Realm auction activity", text: "What sells best on my realm?", glyph: "market" },
+];
+const WELCOME_ES: typeof WELCOME = [
+  { label: "Entrada de Deadmines", text: "¿Dónde está la entrada de Deadmines?", glyph: "place" },
+  { label: "Vuelo a Lakeshire", text: "¿Cómo vuelo a Lakeshire?", glyph: "place" },
+  { label: "Hogger en el archivo", text: "¿Qué dice la Warcraft Wiki de 2023 sobre Hogger?", glyph: "changes" },
+  { label: "Jefes de Shadowfang Keep", text: "¿Cuáles son los jefes de Shadowfang Keep?", glyph: "place" },
+];
+const WELCOME_FR: typeof WELCOME = [
+  { label: "Entrée de Deadmines", text: "Où se trouve l'entrée de Deadmines ?", glyph: "place" },
+  { label: "Vol vers Lakeshire", text: "Comment prendre un vol pour Lakeshire ?", glyph: "place" },
+  { label: "Hogger dans les archives", text: "Que dit la Warcraft Wiki de 2023 sur Hogger ?", glyph: "changes" },
 ];
 
 const PATHS: Record<Glyph, ReactNode> = {
@@ -30,28 +42,29 @@ function Icon({ glyph, src }: { glyph: Glyph; src?: string }) {
   );
 }
 
-export function ChatWelcome() {
+export function ChatWelcome({ language = "en" }: { language?: ChatLanguage } = {}) {
   return (
     <div className="flex flex-col items-center gap-2 text-center sm:gap-3">
       <Glint size={56} still className="shrink-0" />
-      <h2 className="text-2xl font-semibold tracking-tight text-fg sm:text-4xl">Ask about WoW: Forever</h2>
-      <p className="max-w-96 text-sm text-fg-2 sm:text-base">Find items, quests, builds, realm prices and patch changes with links to sources.</p>
+      <h2 className="text-2xl font-semibold tracking-tight text-fg sm:text-4xl">{chatLabel(language, "Ask about WoW: Forever", "Pregunta sobre WoW: Forever", "Pose une question sur WoW: Forever")}</h2>
+      <p className="max-w-96 text-sm text-fg-2 sm:text-base">{chatLabel(language, "Find items, quests, builds, realm prices and patch changes with links to sources.", "Consulta objetos, misiones, talentos, precios por reino y cambios del juego con enlaces a sus fuentes.", "Trouve des objets, des quêtes, des spécialisations, des prix par royaume et des notes de mise à jour avec leurs sources.")}</p>
       <Link href="/docs/guides/desktop#try-character-answers" className="min-h-11 content-center text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg">
-        Try sample character answers
+        {chatLabel(language, "Try sample character answers", "Ver ejemplos sobre personajes", "Voir des exemples de questions sur les personnages")}
       </Link>
     </div>
   );
 }
 
 /** Each suggestion sends its question directly through the same action as the composer. */
-export function ChatSuggestions({ icons = {}, disabled, onAsk }: {
+export function ChatSuggestions({ icons = {}, disabled, onAsk, language = "en" }: {
   icons?: ChatIcons;
   disabled: boolean;
   onAsk: (question: string) => void;
+  language?: ChatLanguage;
 }) {
   return (
-    <ul aria-label="Suggestions" className="mx-auto grid max-w-sm grid-cols-2 gap-1 sm:flex sm:max-w-none sm:flex-wrap sm:justify-center sm:gap-x-2">
-      {WELCOME.map((s) => (
+    <ul aria-label={language === "es" ? "Sugerencias" : "Suggestions"} className="mx-auto grid max-w-sm grid-cols-2 gap-1 sm:flex sm:max-w-none sm:flex-wrap sm:justify-center sm:gap-x-2">
+      {(language === "fr" ? WELCOME_FR : language === "es" ? WELCOME_ES : WELCOME).map((s) => (
         <li key={s.text}>
           <button type="button" title={s.text} disabled={disabled} onClick={() => onAsk(s.text)}
             className="flex min-h-11 w-full items-center gap-2 rounded-control border border-line bg-panel px-2 py-1 text-left text-meta text-fg-2 transition-colors hover:border-edge hover:text-fg disabled:opacity-60 sm:px-3">

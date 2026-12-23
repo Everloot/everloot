@@ -460,6 +460,10 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: French Glint conversations show French dictation controls and default to French speech recognition.
+- Site: Glint keeps archive-only NPC levels historical when a follow-up question names the NPC.
+- Site: Glint adds French chat controls, sourced flight lookups, archive labels, and model fallbacks.
+- Site: Glint keeps Spanish across chat controls, citations, evidence fallbacks and dungeon follow-ups, including in conversations that switch languages.
 - Site: Glint reserves the free Nemotron model's output budget for writing when a checked Everloot lookup already has the answer. Checked Spanish replies now receive Spanish evidence labels.
 - Site: Glint keeps historical NPC levels labelled when a follow-up lookup finds no current level.
 - Site and MCP: Everloot checks current level evidence for common Spanish questions starting with “Qué nivel tiene” and “Cuál es el nivel”.
