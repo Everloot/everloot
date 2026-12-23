@@ -53,18 +53,25 @@ export type BlizzardBrowseRead<T> = { ok: true; rows: T[] } | { ok: false; reaso
 // busy house into a failure.
 const READ_MS = 8_000;
 
-/** Page-only readers: paginate past PostgREST's row limit, never return a partial read as a complete result. */
+/**
+ * Page-only readers: paginate past PostgREST's row limit, never return a partial read as a complete result.
+ * `sameSource`: each page starts at the last row of the one before, which must come back unchanged. A document replaced
+ * between two calls changes that row or moves it, so the read fails instead of joining two snapshots. That only holds
+ * when `order` puts each document's rows together.
+ */
 async function browseRead<T>(
   rpc: string, args: Record<string, string | number>, schema: z.ZodType<T>,
-  env: Record<string, string | undefined>, fetchImpl: typeof fetch, signal: AbortSignal = AbortSignal.timeout(READ_MS),
+  env: Record<string, string | undefined>, fetchImpl: typeof fetch, signal: AbortSignal = AbortSignal.timeout(READ_MS), sameSource?: { order: string },
 ): Promise<BlizzardBrowseRead<T>> {
   const url = env.SUPABASE_URL?.trim();
   const key = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) return { ok: false, reason: "failed" };
   const rows: T[] = [];
   try {
-    for (let offset = 0; ; offset += 1000) {
-      const response = await fetchImpl(`${url.replace(/\/$/, "")}/rest/v1/rpc/${rpc}?limit=1000&offset=${offset}`, {
+    for (;;) {
+      const last = sameSource && rows.at(-1);
+      const offset = rows.length - (last ? 1 : 0);
+      const response = await fetchImpl(`${url.replace(/\/$/, "")}/rest/v1/rpc/${rpc}?limit=1000&offset=${offset}${sameSource ? `&order=${sameSource.order}` : ""}`, {
         method: "POST", cache: "no-store", signal,
         headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
         body: JSON.stringify(args),
@@ -76,7 +83,8 @@ async function browseRead<T>(
       if (!response.ok) return { ok: false, reason: "failed" };
       const parsed = z.array(schema).safeParse(await response.json());
       if (!parsed.success) return { ok: false, reason: "failed" };
-      rows.push(...parsed.data);
+      if (last && JSON.stringify(parsed.data[0]) !== JSON.stringify(last)) return { ok: false, reason: "failed" };
+      rows.push(...(last ? parsed.data.slice(1) : parsed.data));
       if (parsed.data.length < 1000) return { ok: true, rows };
     }
   } catch { return { ok: false, reason: "failed" }; }
@@ -175,7 +183,7 @@ async function readHouse(region: "us" | "eu", houseId: number, env: Record<strin
 
 /**
  * Every current row of one house. One call where blizzard_auction_house exists; until that migration is applied, the
- * paged read, under the same time limit. When the newest read fails, the last complete one with the time it was read;
+ * paged read, under the same time limit, which fails when a refresh lands between its pages. When the newest read fails, the last complete one with the time it was read;
  * with none saved, the failure. A partial read is never shown or saved.
  */
 export async function loadBlizzardHouseItems(region: "us" | "eu", houseId: number,
@@ -184,7 +192,8 @@ export async function loadBlizzardHouseItems(region: "us" | "eu", houseId: numbe
 ): Promise<BlizzardHouseRead> {
   const signal = AbortSignal.timeout(READ_MS);
   const { read, text } = await readHouse(region, houseId, env, fetchImpl, signal)
-    ?? { read: await browseRead("blizzard_auction_house_items", { p_region: region, p_house_id: houseId }, HouseRow, env, fetchImpl, signal) };
+    ?? { read: await browseRead("blizzard_auction_house_items", { p_region: region, p_house_id: houseId }, HouseRow, env, fetchImpl, signal,
+      { order: "kind,item_id" }) };
   if (!store) return read;
   const key = copyKey(region, houseId);
   if (!read.ok) return read.reason === "failed" ? await savedCopy(store, key) ?? read : read;

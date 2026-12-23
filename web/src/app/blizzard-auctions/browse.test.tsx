@@ -103,7 +103,12 @@ test("the Blackwater page reads its two houses apart and names the one whose pri
   expect(doc.querySelectorAll("tbody tr")).toHaveLength(1);
   const notes = [...doc.querySelectorAll("[data-saved-copy]")];
   expect(notes).toHaveLength(1);
-  expect(notes[0].textContent).toMatch(/The newest .*Blackwater.* prices could not be read/);
+  expect(notes[0].textContent).toMatch(/The newest .*Blackwater.* prices could not be read\. The comparison uses the last ones we read, .*only while they are recent enough/);
+  // One market missing: nothing is compared, so no note says which prices are used.
+  store.load.mockImplementation(async (_region: string, house: number) => house === 110 ? { ok: true, rows: [quote(100, 110)], savedAt: at } : { ok: false, reason: "failed" });
+  const missing = await show();
+  expect(missing.querySelectorAll("[data-saved-copy]")).toHaveLength(0);
+  expect(missing.body.textContent).toContain("Both markets are needed");
   store.load.mockImplementation(async (_region: string, house: number) => house === 110 ? { ok: true, rows: [] } : { ok: false, reason: "failed" });
   expect((await show()).body.textContent).toContain("Both markets are needed");
 });

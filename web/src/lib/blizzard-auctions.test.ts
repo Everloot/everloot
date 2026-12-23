@@ -42,10 +42,10 @@ test("browse readers distinguish missing functions, failures and empty results",
 test("house browsing reads beyond the PostgREST row limit, without shared caching", async () => {
   const houseRow = { ...row, item_id: 954, kind: "items" };
   const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(Array.from({ length: 1000 }, () => houseRow)))
-    .mockResolvedValueOnce(Response.json([{ ...houseRow, item_id: 955 }]));
+    .mockResolvedValueOnce(Response.json([houseRow, { ...houseRow, item_id: 955 }]));
   const read = await loadBlizzardHouseItems("eu", 110, env, notApplied(fetcher));
   expect(read.ok && read.rows.length).toBe(1001);
-  expect(fetcher.mock.calls[1][0]).toContain("offset=1000");
+  expect(fetcher.mock.calls[1][0]).toContain("offset=999&order=kind,item_id");
   const init = fetcher.mock.calls[0][1]!;
   expect(init.cache).toBe("no-store");
   expect(JSON.parse(String(init.body))).toEqual({ p_region: "eu", p_house_id: 110 });
@@ -126,6 +126,54 @@ test("a partial or empty read is never saved, and a broken cache changes nothing
   const broken = { match: async () => { throw new Error("cache"); }, put: async () => { throw new Error("cache"); } };
   expect(await loadBlizzardHouseItems("us", 110, env, async () => Response.json(house()), broken)).toMatchObject({ ok: true });
   expect(await loadBlizzardHouseItems("us", 110, env, down, broken)).toEqual({ ok: false, reason: "failed" });
+});
+
+test("a refresh between two pages never joins two snapshots, and leaves the last complete copy alone", async () => {
+  type Doc = { kind: "items" | "commodities"; at: string; from?: number; count: number };
+  const [older, newer] = [ago(2), ago(1)];
+  // As PostgREST answers it: every call reads what is stored then, in the order asked for, cut to the page.
+  const server = (before: Doc[], after: Doc[], refreshAfter = 1) => {
+    let calls = 0;
+    return notApplied(async (input) => {
+      const url = new URL(String(input));
+      expect(url.searchParams.get("order")).toBe("kind,item_id");
+      const all = [...(calls++ < refreshAfter ? before : after)].sort((a, b) => a.kind < b.kind ? -1 : 1).flatMap((d) =>
+        Array.from({ length: d.count }, (_, i) => ({ ...row, kind: d.kind, snapshot_at: d.at, item_id: (d.from ?? 1) + i })));
+      const offset = Number(url.searchParams.get("offset"));
+      return Response.json(all.slice(offset, offset + 1000));
+    });
+  };
+  const items = (at: string, count: number): Doc => ({ kind: "items", at, count });
+  const commodities = (at: string, count: number): Doc => ({ kind: "commodities", at, count });
+
+  const store = cache();
+  const whole = [commodities(older, 300), items(older, 2_200)];
+  const read = await loadBlizzardHouseItems("us", 110, env, server(whole, whole), store);
+  if (!read.ok) throw new Error("read failed");
+  expect(new Set(read.rows.map((r) => `${r.kind} ${r.itemId}`)).size).toBe(2_500);
+  expect(read.rows).toHaveLength(2_500);
+  const kept = await store.kept.get([...store.kept.keys()][0])!.clone().text();
+
+  for (const [before, after, refreshAfter] of [
+    [[items(older, 1_500)], [items(newer, 1_500)], 1], // the same size
+    [[items(older, 1_500)], [items(newer, 1_200)], 1], // a short second page
+    [[items(older, 1_500)], [items(newer, 700)], 1], // nothing left on the second page
+    [[items(older, 1_500)], [items(newer, 999)], 1], // nothing left, by one row
+    [[items(older, 1_000)], [items(newer, 1_000)], 1], // exactly one page
+    [whole, [commodities(older, 300), items(newer, 2_200)], 2], // on the third page
+    [whole, [commodities(newer, 200), items(older, 2_200)], 1], // the other document, moving the items
+    [whole, [items(older, 2_200)], 1], // the other document gone
+    [[items(older, 1_500)], [], 1],
+  ] as [Doc[], Doc[], number][]) {
+    expect(await loadBlizzardHouseItems("eu", 110, env, server(before, after, refreshAfter), store)).toEqual({ ok: false, reason: "failed" });
+    expect(await loadBlizzardHouseItems("us", 110, env, server(before, after, refreshAfter), store)).toEqual({ ...read, savedAt: expect.any(String) });
+  }
+  expect(store.put).toHaveBeenCalledTimes(1);
+  expect(await store.kept.get([...store.kept.keys()][0])!.clone().text()).toBe(kept);
+
+  // A document already read whole may be replaced: both are complete, each with its own time.
+  const later = await loadBlizzardHouseItems("eu", 110, env, server(whole, [commodities(newer, 300), items(older, 2_200)]), store);
+  expect(later.ok && later.rows).toHaveLength(2_500);
 });
 
 test("history keeps the day, document kind and house with normalized prices", async () => {

@@ -14,7 +14,7 @@ export function blizzardTime(iso: string): string {
 /** Said above a house's prices when the newest read failed and the last complete one is shown instead. */
 export function SavedPricesNote({ savedAt, market }: { savedAt: string | undefined; market?: string }) {
   return savedAt ? <p role="status" data-saved-copy className="mb-3 text-meta text-warning">
-    The newest {market ? `${market} prices` : "prices"} could not be read. These are the last ones we read, <time dateTime={savedAt}>{blizzardTime(savedAt)}</time>.
+    The newest {market ? `${market} prices` : "prices"} could not be read. {market ? "The comparison uses the last ones we read" : "These are the last ones we read"}, <time dateTime={savedAt}>{blizzardTime(savedAt)}</time>{market ? ", only while they are recent enough" : ""}.
   </p> : null;
 }
 
