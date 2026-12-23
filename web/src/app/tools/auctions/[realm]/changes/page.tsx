@@ -3,7 +3,7 @@ import Link from "@/components/Link";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { AuctionHouse } from "@everloot/protocol";
-import { MARKET_RULE, THIN_UNITS, formatCopper, reportersText } from "@kb/market";
+import { MARKET_RULE, THIN_UNITS, formatCopper } from "@kb/market";
 import { pageMetadata } from "@/lib/seo";
 import { uploadStore } from "@/lib/upload-store";
 import { storedMarketBoards, type MarketBoards } from "@/lib/market-boards";
@@ -18,7 +18,7 @@ import { CoinText } from "@/components/ui/Coins";
 import type { Crumb } from "@/lib/jsonld";
 import { trailFor } from "@/lib/breadcrumbs";
 import { auctionNames, itemArt } from "../../art";
-import { Contribute, Facts, ItemLink, RealmName, count } from "../../parts";
+import { Contribute, Facts, ItemLink, RealmName, count, reporterCell } from "../../parts";
 import { RealmHousePicker } from "../../RealmHousePicker";
 import { realmDisplayName } from "../../RealmName";
 
@@ -78,7 +78,6 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 }
 
 /** A reporter count; under 3 the day is public because Everloot's own installs scanned it, and the cell says so. */
-const reporterCell = (n: number) => (n < AGREEMENT_NEEDED ? reportersText(n) : n);
 const units = (c: { row: Compared["row"] }) => `${c.row.value.quantity.toLocaleString("en-US")}${c.row.value.thin ? " (thin)" : ""}`;
 
 export default async function MarketChangesPage(props: Props) {
