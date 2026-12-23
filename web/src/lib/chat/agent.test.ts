@@ -110,19 +110,20 @@ test.each([
 
 test("localizes the evidence tag before a model writes a checked Spanish answer", async () => {
   const question = "¿Cómo vuelo a Lakeshire?";
-  const claim = "Lakeshire es un punto de vuelo de la Alianza en Redridge Mountains.";
+  const claim = "Lakeshire: punto de vuelo en Redridge Mountains para la Alianza. Puedes volar allí si ya desbloqueaste el punto de vuelo.";
   const tag = "[game files, found in game files and unconfirmed]";
   const source = "https://everloot.app/database/download (game files, build 1.60.1.71346, as of 2026-12-11)";
   const page = "https://everloot.app/map?zone=1433";
   const site = vi.fn<typeof fetch>(async () => Response.json({
     text: `- ${tag} ${claim}\n  Source: ${source}\n  More: ${page}`,
-    answer: { evidence: [{ kind: "files" }] },
+    answer: { evidence: [{ kind: "files", claim }] },
   }));
   const send = vi.fn<typeof fetch>(async (_url, init) => {
     const content = JSON.parse(String(init?.body)).messages.at(-1).content;
     expect.soft(content).toContain(`**Archivos del juego, sin confirmar:** ${claim}`);
     expect.soft(content).not.toContain(tag);
     expect.soft(content).toContain(source);
+    expect.soft(content).toContain("No añadas un punto de partida");
     return sse([{ choices: [{ delta: { content: claim }, finish_reason: "stop" }] }]);
   });
   const reply = await answer({ question, evidenceQuestion: question, history: [], provider: chatProvider("openrouter")!,

@@ -555,10 +555,16 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
       : writeNow
       ? "Answer directly in the language of the question using the checked Everloot evidence below. Preserve its source and uncertainty. When the requested fact is missing, explain what is unrecorded for the named subject."
       : "Everloot checked the public evidence below. Use it for the facts it supports. For other details, use the available tools only when needed.";
+    const destination = onlyGameFiles && writeNow && answer?.evidence.length === 1
+      && /:\s*(?:destination flight master in|punto de vuelo en|point de vol à)\s/i.test(answer.evidence[0]?.claim ?? "");
+    const flightInstruction = destination ? chatLabel(found.language,
+      "\nRepeat the checked destination details as written below, with the game-file uncertainty. Use the exact place and faction names. Do not add a starting point or route.",
+      "\nRepite los datos del destino tal como aparecen abajo e indica que vienen de archivos del juego sin confirmar. Conserva los nombres del lugar y la facción. No añadas un punto de partida ni una ruta.",
+      "\nReprends les détails de la destination tels qu\u2019ils figurent ci-dessous. Garde les noms du lieu et de la faction. Indique que les fichiers du jeu restent non confirmés. N\u2019ajoute ni point de départ ni itinéraire.") : "";
     const supplement = missing?.predicate === "location" ? "world_map_near" : missing?.predicate === "profession leveling" ? "recipe_thresholds" : null;
     const focused = missing && o.tools.filter(({ name }) => name === tool.name || name === supplement || missing.message.includes(name));
     return {
-      ...o, question: `${o.question}\n\n${instruction}\n\nEverloot evidence:\n${evidence}`,
+      ...o, question: `${o.question}\n\n${instruction}${flightInstruction}\n\nEverloot evidence:\n${evidence}`,
       tools: writeNow ? [] : !personal && focused && focused.length > 1 ? focused : defaultTools,
       limits: writeNow ? { ...limits, rounds: 0 } : limits,
     };
