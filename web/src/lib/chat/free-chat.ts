@@ -12,66 +12,93 @@ import { CATALOGUE } from "./catalogue";
  * picks the model, puts Everloot's own system prompt first, offers only the free tools, caps what is written, and
  * sends the provider nothing of the visitor's but the conversation: no cookie, no key, no address.
  *
- * Providers are tried in order, each on only when its env is set:
- * 1. EVERLOOT_FREE_CHAT_KEY, with optional EVERLOOT_FREE_CHAT_BASE_URL (https only) and EVERLOOT_FREE_CHAT_MODEL:
- *    Groq's free plan with openai/gpt-oss-120b by default. Groq's caps hold for any address set there, and one of
- *    Cloudflare's turns it off: Workers AI goes only through 2, with its own check and cap.
- * 2. EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID, EVERLOOT_FREE_CHAT_CF_TOKEN and EVERLOOT_FREE_CHAT_CF_FREE_PLAN=1: Cloudflare
- *    Workers AI's free daily Neurons, with @cf/openai/gpt-oss-20b. The last one is the owner's word that the account
- *    is on Workers Free, where Cloudflare itself refuses a call past the day's free Neurons (HTTP 429, code 3036).
- *    Workers Paid bills it instead, whatever used the free ones up, and has no spending limit for Workers AI: this
- *    file counts only its own calls, so without that word the provider stays off. It is asked only when the one before it is at a cap below, or answered 429, 413,
- *    a 5xx or nothing in time, before any of the answer reached the page; once the answer streams, it is that provider's.
+ * FREE_MODELS below is the order they are tried in; each is on only when its account's env is set:
+ * - "first": EVERLOOT_FREE_CHAT_KEY, for Groq's free plan. EVERLOOT_FREE_CHAT_BASE_URL (https only) or
+ *   EVERLOOT_FREE_CHAT_MODEL puts one model of the owner's choice in place of Groq's. Groq's caps hold for any
+ *   address set there, and one of Cloudflare's turns it off: Workers AI goes only through its own account below.
+ * - "cloudflare": EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID, EVERLOOT_FREE_CHAT_CF_TOKEN and EVERLOOT_FREE_CHAT_CF_FREE_PLAN=1,
+ *   for Workers AI's free daily Neurons. The last one is the owner's word that the account is on Workers Free, where
+ *   Cloudflare itself refuses a call past the day's free Neurons (HTTP 429, code 3036). Workers Paid bills it
+ *   instead, whatever used the free ones up, and has no spending limit for Workers AI: this file counts only its own
+ *   calls, so without that word the account stays off.
+ *
+ * A model is asked only when each one before it is at a cap below, refused the call or did not answer in time, before
+ * any of the answer reached the page; once it streams, that call is that model's. The next call of the same answer
+ * starts at the top again, so one answer can be the work of several models: its tool calls and results travel as plain
+ * OpenAI messages that each of them reads.
  */
 
 export const FREE_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
 export const FREE_DEFAULT_MODEL = "openai/gpt-oss-120b";
 /** Cloudflare's own addresses (Workers AI, AI Gateway): refused as provider 1, which has neither the plan check nor the Neuron cap. */
 const CLOUDFLARE_HOST = /(^|\.)cloudflare\.com\.?$/i;
-const CLOUDFLARE_MODEL = "@cf/openai/gpt-oss-20b";
 
 /**
  * Completion calls, not answers: one answer is one call plus one per tool round (FREE_BUDGET.rounds), so usually 2
  * or 3. A visitor gets 6 a minute and 18 a day (6 to 9 answers), whichever provider answers: five visitors at their
  * limit use Groq's day of 90 calls, where one of 45 would have let two do it.
  *
- * Each provider also has its own caps for the whole site, a tenth under its free tier for a day, counted from
- * 00:00 UTC, when Cloudflare's free day starts:
+ * The whole site has caps too, a tenth under each free tier for a day, counted from 00:00 UTC, when Cloudflare's free
+ * day starts:
  *
- * - Groq's free plan allows openai/gpt-oss-120b 10 requests and 8,000 tokens a minute, 100 requests and 200,000
- *   tokens a day (console.groq.com/docs/rate-limits). The caps are 90 calls and 180,000 tokens a day, and the
- *   published numbers for the minute. A call reserves its estimated tokens before it is sent; what it really used
- *   replaces that when the answer ends. A call that does not fit in what is left of the minute goes to the next
- *   provider. The minutes here are the clock's, so two busy ones side by side can pass Groq's own sliding limit;
- *   its 429 then hands the call on too, and Groq is left alone for the rest of that minute.
- * - Cloudflare gives 10,000 free Neurons a day (developers.cloudflare.com/workers-ai/platform/pricing). The cap is
- *   9,000. A call reserves the most it can cost: one token for every byte of its request, `templateTokens` for what
- *   the model's chat template adds, and all it may write. What it really used replaces that when the answer ends and
- *   says so; otherwise the reservation stays. A request over `cloudflareBytes` skips Cloudflare.
+ * - Groq's free plan has a row for each model, the same for both here: 10 requests and 8,000 tokens a minute, 100
+ *   requests and 200,000 tokens a day (console.groq.com/docs/rate-limits). Each model is counted on its own: 90 calls
+ *   and 180,000 tokens a day, and the published numbers for the minute. A call reserves its estimated tokens before
+ *   it is sent; what it really used replaces that when the answer ends. A call that does not fit in what is left of
+ *   the minute goes to the next model. The minutes here are the clock's, so two busy ones side by side can pass
+ *   Groq's own sliding limit; its 429 then hands the call on too, and that model is left alone for the rest of the minute.
+ * - Cloudflare gives an account 10,000 free Neurons a day for all its models (developers.cloudflare.com/workers-ai/platform/pricing).
+ *   They share one cap of 9,000. A call reserves the most it can cost: one token for every byte of its request,
+ *   `templateTokens` for what the model's chat template adds, and all it may write. What it really used replaces that
+ *   when the answer ends and says so; otherwise the reservation stays. A request over `cloudflareBytes` skips Cloudflare.
  *
- * Past every provider, the page shows Everloot search.
+ * Past every model, the page shows Everloot search.
  */
 export const FREE_CHAT_LIMITS = {
   perMinute: 6, perDay: 18,
   groq: { callsPerDay: 90, tokensPerDay: 180_000, callsPerMinute: 10, tokensPerMinute: 8_000 },
   cloudflare: { neuronsPerDay: 9_000 },
-  cloudflareBytes: 20_000,
+  cloudflareBytes: 40_000,
   templateTokens: 500,
 } as const;
+
+interface FreeModel {
+  account: "first" | "cloudflare";
+  model: string;
+  /** What a million tokens cost, where the free tier is counted in Neurons. */
+  neurons?: { input: number; output: number };
+  /** Fields only this model is sent, each documented by its provider. */
+  extra: Record<string, unknown>;
+}
+
+/**
+ * The free models, in the order they are tried. Adding one is one entry; the caps come with its account. Provisional:
+ * the order comes from published specs, prices and limits, and answers were not compared yet.
+ *
+ * All of them think before they write, and that counts against max_tokens: Groq's are asked for little of it
+ * (console.groq.com/docs/reasoning), Cloudflare's for none (`enable_thinking` in each model's schema on
+ * developers.cloudflare.com/workers-ai/models), or a short answer could end before its first word.
+ */
+export const FREE_MODELS: readonly FreeModel[] = [
+  { account: "first", model: FREE_DEFAULT_MODEL, extra: { reasoning_effort: "low" } },
+  { account: "first", model: "openai/gpt-oss-20b", extra: { reasoning_effort: "low" } },
+  { account: "cloudflare", model: "@cf/zai-org/glm-4.7-flash", neurons: { input: 5_500, output: 36_400 }, extra: { chat_template_kwargs: { enable_thinking: false } } },
+  { account: "cloudflare", model: "@cf/google/gemma-4-26b-a4b-it", neurons: { input: 9_091, output: 27_273 }, extra: { chat_template_kwargs: { enable_thinking: false } } },
+];
 
 const DAY = 86_400;
 const MAX_BODY = 96_000;
 const MAX_MESSAGES = 40;
 const MAX_CONTENT = 12_000;
 const MAX_TOOL_CHARS = 4_000;
-/** How long a provider has to start answering before the next one is asked. */
+/** How long a model has to start answering before the next one is asked. All of them together get twice that. */
 const HEADERS_TIMEOUT_MS = 15_000;
 
-/** What the whole site may ask of a provider. A day is a UTC date; a minute is the clock's. */
+/** What the whole site may ask of one count. A day is a UTC date; a minute is the clock's. */
 export interface SiteLimits { callsPerDay?: number; neuronsPerDay?: number; tokensPerDay?: number; callsPerMinute?: number; tokensPerMinute?: number }
 
 export interface FreeProvider {
-  /** Names its caps' keys. */
+  /** Names its caps' keys. Models with the same one share them. */
   id: string;
   /** Shown on /chat and on each answer it writes. */
   name: string;
@@ -79,45 +106,54 @@ export interface FreeProvider {
   baseUrl: string;
   model: string;
   limits: SiteLimits;
-  /** What a million tokens cost, where the free tier is counted in Neurons. */
-  neurons?: { input: number; output: number };
-  /** reasoning_effort to send, only where the provider documents it for the model; null sends none. */
-  reasoning: "low" | null;
+  neurons?: FreeModel["neurons"];
+  extra: FreeModel["extra"];
   /** The largest request it is sent, in bytes; a longer one skips it. */
   maxBytes?: number;
 }
 
-/** The free providers that are on, in the order they are tried. */
-export function freeChatProviders(env: Record<string, string | undefined> = process.env): FreeProvider[] {
-  const out: FreeProvider[] = [];
+type Account = Omit<FreeProvider, "model" | "neurons" | "extra">;
+
+function firstAccount(env: Record<string, string | undefined>): Account | null {
   const key = env.EVERLOOT_FREE_CHAT_KEY?.trim();
-  if (key) {
-    const baseUrl = (env.EVERLOOT_FREE_CHAT_BASE_URL?.trim() || FREE_DEFAULT_BASE_URL).replace(/\/+$/, "");
-    let url: URL | null = null;
-    try { url = new URL(baseUrl); } catch { /* off */ }
-    if (url?.protocol === "https:" && !CLOUDFLARE_HOST.test(url.hostname)) {
-      const model = env.EVERLOOT_FREE_CHAT_MODEL?.trim() || FREE_DEFAULT_MODEL;
-      const name = CATALOGUE.find((p) => p.baseUrl === baseUrl)?.name ?? url.host;
-      // Groq documents reasoning_effort low/medium/high for its gpt-oss models (console.groq.com/docs/reasoning).
-      const reasoning = baseUrl === FREE_DEFAULT_BASE_URL && model.startsWith("openai/gpt-oss-") ? "low" : null;
-      out.push({ id: name.toLowerCase(), name, key, baseUrl, model, limits: FREE_CHAT_LIMITS.groq, reasoning });
-    }
-  }
-  const account = env.EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID?.trim() ?? "";
-  const token = env.EVERLOOT_FREE_CHAT_CF_TOKEN?.trim();
-  if (/^[0-9a-f]{32}$/i.test(account) && token && env.EVERLOOT_FREE_CHAT_CF_FREE_PLAN?.trim() === "1") {
-    out.push({
-      id: "cloudflare", name: "Cloudflare", key: token, baseUrl: `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1`,
-      // Cloudflare lists reasoning levels for gpt-oss-20b but documents no parameter for them on this endpoint: none is sent.
-      model: CLOUDFLARE_MODEL, limits: FREE_CHAT_LIMITS.cloudflare, neurons: { input: 18_182, output: 27_273 }, reasoning: null, maxBytes: FREE_CHAT_LIMITS.cloudflareBytes,
-    });
-  }
-  return out;
+  if (!key) return null;
+  const baseUrl = (env.EVERLOOT_FREE_CHAT_BASE_URL?.trim() || FREE_DEFAULT_BASE_URL).replace(/\/+$/, "");
+  let url: URL;
+  try { url = new URL(baseUrl); } catch { return null; }
+  if (url.protocol !== "https:" || CLOUDFLARE_HOST.test(url.hostname)) return null;
+  const name = CATALOGUE.find((p) => p.baseUrl === baseUrl)?.name ?? url.host;
+  return { id: name.toLowerCase(), name, key, baseUrl, limits: FREE_CHAT_LIMITS.groq };
 }
 
-/** What the /chat page is told: the names of the providers that are on, in order. Never a key. */
+function cloudflareAccount(env: Record<string, string | undefined>): Account | null {
+  const account = env.EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID?.trim() ?? "";
+  const key = env.EVERLOOT_FREE_CHAT_CF_TOKEN?.trim();
+  if (!/^[0-9a-f]{32}$/i.test(account) || !key || env.EVERLOOT_FREE_CHAT_CF_FREE_PLAN?.trim() !== "1") return null;
+  return {
+    id: "cloudflare", name: "Cloudflare", key, baseUrl: `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1`,
+    limits: FREE_CHAT_LIMITS.cloudflare, maxBytes: FREE_CHAT_LIMITS.cloudflareBytes,
+  };
+}
+
+/** The free models that are on, in the order they are tried. */
+export function freeChatProviders(env: Record<string, string | undefined> = process.env): FreeProvider[] {
+  const first = firstAccount(env);
+  const cloudflare = cloudflareAccount(env);
+  const onGroq = first?.baseUrl === FREE_DEFAULT_BASE_URL;
+  const chosen = env.EVERLOOT_FREE_CHAT_MODEL?.trim() || (onGroq ? null : FREE_DEFAULT_MODEL);
+  const groqs = FREE_MODELS.filter((m) => m.account === "first");
+  // A model or an address of the owner's own stands alone. What a listed model is sent, only Groq is known to take.
+  const firsts = chosen ? [{ model: chosen, extra: (onGroq && groqs.find((m) => m.model === chosen)?.extra) || {} }] : groqs;
+  return [
+    // Groq counts each model on its own, Cloudflare all of them together.
+    ...(first ? firsts.map(({ model, extra }) => ({ ...first, id: `${first.id}:${model}`, model, extra })) : []),
+    ...(cloudflare ? FREE_MODELS.filter((m) => m.account === "cloudflare").map(({ model, neurons, extra }) => ({ ...cloudflare, model, neurons, extra })) : []),
+  ];
+}
+
+/** What the /chat page is told: the names of the providers that are on, in order, each once. Never a key. */
 export function freeChatNames(env: Record<string, string | undefined> = process.env): string[] {
-  return freeChatProviders(env).map((p) => p.name);
+  return [...new Set(freeChatProviders(env).map((p) => p.name))];
 }
 
 type Code = "free_chat_off" | "free_chat_bad_request" | "free_chat_limit" | "free_chat_unavailable" | "free_chat_upstream";
@@ -249,7 +285,7 @@ function metered(body: ReadableStream<Uint8Array>, ended: (used: Usage | null) =
   }));
 }
 
-type Attempt = { answer: Response } | { next: "limit"; retryAfter: string | null } | { next: "failed" } | { stop: Response };
+type Attempt = { answer: Response } | { next: "limit"; retryAfter: string | null } | { next: "failed" };
 
 export function createFreeChat(deps: { env?: Record<string, string | undefined>; store: () => RateLimitStore & UsageCounter; send?: typeof fetch; timeoutMs?: number; now?: () => number }) {
   const env = deps.env ?? process.env;
@@ -257,10 +293,14 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
   const timeoutMs = deps.timeoutMs ?? HEADERS_TIMEOUT_MS;
   const now = deps.now ?? Date.now;
 
-  /** One provider, until its answer starts. A 429, a 413, a 5xx or no answer in time hands the call on; nothing has reached the page yet. */
-  async function attempt(p: FreeProvider, body: string, req: Request): Promise<Attempt> {
+  /**
+   * One model, until its answer starts. Anything but an answer hands the call on, and nothing has reached the page yet.
+   * That includes a refusal: a model its provider retired, a tool call Groq finds malformed (400), or a request over
+   * what it takes at once (413) says nothing about the next model.
+   */
+  async function attempt(p: FreeProvider, body: string, req: Request, waitMs: number): Promise<Attempt> {
     const timer = new AbortController();
-    const clock = setTimeout(() => timer.abort(), timeoutMs);
+    const clock = setTimeout(() => timer.abort(), waitMs);
     let upstream: Response;
     try {
       upstream = await send(`${p.baseUrl}/chat/completions`, {
@@ -278,9 +318,7 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
     }
     // The provider's own words can name its account; the page gets ours.
     if (upstream.status === 429) return { next: "limit", retryAfter: upstream.headers.get("retry-after") };
-    // 413: more tokens than this provider takes in one call. The next one may take it.
-    if (upstream.status >= 500 || upstream.status === 413) return { next: "failed" };
-    if (!upstream.ok || !upstream.body) return { stop: refuse(502, "free_chat_upstream", `The free model did not answer (HTTP ${upstream.status}).`) };
+    if (!upstream.ok || !upstream.body) return { next: "failed" };
     return { answer: upstream };
   }
 
@@ -349,16 +387,22 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       if (seconds !== null) retryAfter = Math.min(retryAfter ?? seconds, seconds);
     };
     const maxTokens = Math.min(asked, FREE_BUDGET.maxTokens);
+    const deadline = performance.now() + 2 * timeoutMs;
+    /** Counts whose provider said they are used up: another model that shares one would hear the same. */
+    const usedUp = new Set<string>();
     for (const p of providers) {
+      const waitMs = Math.min(timeoutMs, deadline - performance.now());
+      if (waitMs <= 0) break;
+      if (usedUp.has(p.id)) continue;
       const upstreamBody = JSON.stringify({
         model: p.model,
         messages: [{ role: "system", content: SYSTEM }, ...messages],
         ...(tools.length ? { tools } : {}),
         max_tokens: maxTokens,
-        ...(p.reasoning ? { reasoning_effort: p.reasoning } : {}),
+        ...p.extra,
         stream: true,
-        // The last chunk then says what the call used. Cloudflare documents no such option for its model: none is sent.
-        ...(p.limits.tokensPerDay ? { stream_options: { include_usage: true } } : {}),
+        // The last chunk then says what the call used.
+        stream_options: { include_usage: true },
       });
       const bytes = new TextEncoder().encode(upstreamBody).length;
       const cost = reservation(p, bytes, maxTokens);
@@ -372,8 +416,7 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       } catch {
         continue; // Not counted, so not asked.
       }
-      const r = await attempt(p, upstreamBody, req);
-      if ("stop" in r) return r.stop;
+      const r = await attempt(p, upstreamBody, req, waitMs);
       if ("answer" in r) {
         // The work after the stream starts from a promise made here, so it still has this request's context.
         let done!: (used: Usage | null) => void;
@@ -385,7 +428,8 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       }
       if (r.next === "limit") {
         atLimit(r.retryAfter !== null && /^\d+$/.test(r.retryAfter) ? Number(r.retryAfter) : null);
-        // It used no tokens; and nobody else asks this provider again this minute.
+        usedUp.add(p.id);
+        // It used no tokens; and nobody else asks this model again this minute.
         const block = held.find((b) => b.unit === "calls" && b.max === p.limits.callsPerMinute);
         await settle(store, p, held, NOTHING);
         if (block) await store.add([{ key: block.key, amount: block.max }]).catch(() => {});

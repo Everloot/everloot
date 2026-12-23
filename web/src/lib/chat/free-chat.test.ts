@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { RateLimitStore, UsageCounter } from "../auth/db";
-import { FREE_BUDGET, SYSTEM } from "./agent";
-import { createFreeChat, FREE_CHAT_LIMITS, freeChatNames, freeChatProviders } from "./free-chat";
+import { answerFree, FREE_BUDGET, SYSTEM } from "./agent";
+import { createFreeChat, FREE_CHAT_LIMITS, FREE_MODELS, freeChatNames, freeChatProviders } from "./free-chat";
 
 const KEY = "gsk_serverserverserverserver1234";
 const ENV = { EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_PLATFORM: "cloudflare", NODE_ENV: "production" };
@@ -64,22 +64,29 @@ const CF_ACCOUNT = "0123456789abcdef0123456789abcdef";
 const CF_TOKEN = "cf-token-workers-ai-only-0000000000";
 const CF_URL = `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/ai/v1/chat/completions`;
 const BOTH = { ...ENV, EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: CF_ACCOUNT, EVERLOOT_FREE_CHAT_CF_TOKEN: CF_TOKEN, EVERLOOT_FREE_CHAT_CF_FREE_PLAN: "1" };
-const GROQ = { id: "groq", name: "Groq", key: KEY, baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", limits: FREE_CHAT_LIMITS.groq, reasoning: "low" };
-const CLOUDFLARE = {
-  id: "cloudflare", name: "Cloudflare", key: CF_TOKEN, baseUrl: `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/ai/v1`,
-  model: "@cf/openai/gpt-oss-20b", limits: FREE_CHAT_LIMITS.cloudflare, neurons: { input: 18_182, output: 27_273 }, reasoning: null, maxBytes: FREE_CHAT_LIMITS.cloudflareBytes,
-};
+const CF = { EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: CF_ACCOUNT, EVERLOOT_FREE_CHAT_CF_TOKEN: CF_TOKEN, EVERLOOT_FREE_CHAT_CF_FREE_PLAN: "1" };
+const [BIG, SMALL, GLM, GEMMA] = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it"];
+/** Cloudflare's published Neurons for a million tokens read and written. */
+const NEURONS: Record<string, { input: number; output: number }> = { [GLM]: { input: 5_500, output: 36_400 }, [GEMMA]: { input: 9_091, output: 27_273 } };
+const bodyOf = (init?: RequestInit) => JSON.parse(String(init!.body)) as Record<string, unknown> & { model: string };
+const groq = (model: string, extra: Record<string, unknown> = { reasoning_effort: "low" }) =>
+  ({ id: `groq:${model}`, name: "Groq", key: KEY, baseUrl: "https://api.groq.com/openai/v1", model, limits: FREE_CHAT_LIMITS.groq, extra });
+const cloudflare = (model: string) => ({
+  id: "cloudflare", name: "Cloudflare", key: CF_TOKEN, baseUrl: `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/ai/v1`, model,
+  limits: FREE_CHAT_LIMITS.cloudflare, neurons: NEURONS[model], maxBytes: FREE_CHAT_LIMITS.cloudflareBytes, extra: { chat_template_kwargs: { enable_thinking: false } },
+});
 
 describe("free chat config", () => {
-  test("off until a provider's vars are set; Groq and gpt-oss-120b at low reasoning by default; another https base and model by env", () => {
+  test("off until an account's vars are set; Groq's two models at low reasoning by default; another https base or model by env stands alone", () => {
     expect(freeChatProviders({})).toEqual([]);
     expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: "  " })).toEqual([]);
-    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY })).toEqual([GROQ]);
+    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY })).toEqual([groq(BIG), groq(SMALL)]);
     // Another provider or model: no reasoning setting, since only Groq's gpt-oss is known to take it here.
-    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "https://api.example.com/v1/", EVERLOOT_FREE_CHAT_MODEL: "openai/gpt-oss-20b" }))
-      .toEqual([{ ...GROQ, id: "api.example.com", name: "api.example.com", baseUrl: "https://api.example.com/v1", model: "openai/gpt-oss-20b", reasoning: null }]);
-    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_MODEL: "llama-9-tiny" })).toEqual([{ ...GROQ, model: "llama-9-tiny", reasoning: null }]);
-    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_MODEL: "openai/gpt-oss-20b" })).toEqual([{ ...GROQ, model: "openai/gpt-oss-20b" }]);
+    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "https://api.example.com/v1/", EVERLOOT_FREE_CHAT_MODEL: SMALL }))
+      .toEqual([{ ...groq(SMALL, {}), id: `api.example.com:${SMALL}`, name: "api.example.com", baseUrl: "https://api.example.com/v1" }]);
+    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "https://api.example.com/v1" })).toHaveLength(1);
+    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_MODEL: "llama-9-tiny" })).toEqual([groq("llama-9-tiny", {})]);
+    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_MODEL: SMALL })).toEqual([groq(SMALL)]);
     // A base URL that is not https never gets the key.
     expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "http://api.example.com/v1" })).toEqual([]);
     expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "not a url" })).toEqual([]);
@@ -92,10 +99,11 @@ describe("free chat config", () => {
     expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "https://notcloudflare.com/v1" })).toHaveLength(1);
   });
 
-  test("Cloudflare Workers AI comes second, on only with its account id, its token and the word that the account cannot be billed", () => {
-    const cf = { EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: CF_ACCOUNT, EVERLOOT_FREE_CHAT_CF_TOKEN: CF_TOKEN, EVERLOOT_FREE_CHAT_CF_FREE_PLAN: "1" };
-    expect(freeChatProviders(BOTH)).toEqual([GROQ, CLOUDFLARE]);
-    expect(freeChatProviders(cf)).toEqual([CLOUDFLARE]);
+  test("Cloudflare Workers AI comes after Groq, on only with its account id, its token and the word that the account cannot be billed", () => {
+    const cf = CF;
+    expect(freeChatProviders(BOTH)).toEqual([groq(BIG), groq(SMALL), cloudflare(GLM), cloudflare(GEMMA)]);
+    expect(FREE_MODELS.map((m) => m.model)).toEqual([BIG, SMALL, GLM, GEMMA]);
+    expect(freeChatProviders(cf)).toEqual([cloudflare(GLM), cloudflare(GEMMA)]);
     expect(freeChatProviders({ ...cf, EVERLOOT_FREE_CHAT_CF_TOKEN: undefined })).toEqual([]);
     expect(freeChatProviders({ ...cf, EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: undefined })).toEqual([]);
     // Workers Paid bills past the free Neurons, whatever used them: with the keys alone it stays off.
@@ -105,7 +113,7 @@ describe("free chat config", () => {
   });
 
   test("each provider's daily cap stays under its free tier", () => {
-    // Groq's published free limits for openai/gpt-oss-120b: 100 requests and 200,000 tokens a day, 10 and 8,000 a minute.
+    // Groq's published free limits for each of the two models: 100 requests and 200,000 tokens a day, 10 and 8,000 a minute.
     expect(FREE_CHAT_LIMITS.groq.callsPerDay).toBeLessThan(100);
     expect(FREE_CHAT_LIMITS.groq.tokensPerDay).toBeLessThan(200_000);
     expect(FREE_CHAT_LIMITS.groq.callsPerMinute).toBeLessThanOrEqual(10);
@@ -114,16 +122,11 @@ describe("free chat config", () => {
     expect(FREE_CHAT_LIMITS.cloudflare.neuronsPerDay).toBeLessThan(10_000);
   });
 
-  test("a request over Cloudflare's ceiling is not sent there, so its Neurons stay bounded", async () => {
-    const store = memoryStore();
-    const send = vi.fn(async (_url: string) => new Response("{}", { status: 429 }));
-    const chat = createFreeChat({ env: BOTH, store: () => store, send: send as unknown as typeof fetch });
-    const third = "x".repeat(Math.ceil(FREE_CHAT_LIMITS.cloudflareBytes / 3));
-    // One token to write, so the request still fits in Groq's minute.
-    const long = question({ max_tokens: 1, messages: [{ role: "user", content: third }, { role: "assistant", content: third }, { role: "user", content: third }] });
-    expect((await chat.POST(ask(long))).status).toBe(429);
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0]).toBe("https://api.groq.com/openai/v1/chat/completions");
+  test("a request over Cloudflare's ceiling, which is over Groq's minute too, is sent to nobody", async () => {
+    const { chat, send } = setup(BOTH);
+    const long = question({ messages: Array.from({ length: 4 }, () => ({ role: "user", content: "x".repeat(FREE_CHAT_LIMITS.cloudflareBytes / 4) })) });
+    expect((await chat.POST(ask(long))).status).toBe(502);
+    expect(send).not.toHaveBeenCalled();
   });
 
   test("Workers AI's address in the first provider's setting sends no call and offers no name", async () => {
@@ -141,114 +144,147 @@ describe("free chat config", () => {
   });
 });
 
-describe("failover to the next free provider", () => {
+describe("failover to the next free model", () => {
   const ok = (model: string) => sse([{ model, choices: [{ delta: { content: "Humanoids." } }] }]);
+  type Answer = (init?: RequestInit) => Promise<Response> | Response;
+  /** Never answers; like fetch, it rejects when the proxy's timer aborts it. */
+  const hangs: Answer = (init) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
+  const status = (code: number, headers: Record<string, string> = {}): Answer => () => new Response("{}", { status: code, headers });
 
-  function chain(...answers: ((init?: RequestInit) => Promise<Response>)[]) {
+  /** All four models; one without an answer of its own here answers well. */
+  function models(answers: Record<string, Answer> = {}, timeoutMs = 20) {
     const store = memoryStore();
-    const send = vi.fn(async (_url: string, init?: RequestInit) => answers[send.mock.calls.length - 1](init));
-    const chat = createFreeChat({ env: BOTH, store: () => store, send: send as unknown as typeof fetch, timeoutMs: 20 });
-    const call = (i: number) => ({ url: send.mock.calls[i][0], headers: new Headers(send.mock.calls[i][1]!.headers), body: JSON.parse(String(send.mock.calls[i][1]!.body)) as Record<string, unknown> });
-    return { chat, send, store, call };
+    const send = vi.fn(async (_url: string, init?: RequestInit) => { const { model } = bodyOf(init); return answers[model] ? answers[model](init) : ok(model); });
+    const chat = createFreeChat({ env: BOTH, store: () => store, send: send as unknown as typeof fetch, timeoutMs });
+    const asked = () => send.mock.calls.map(([, init]) => bodyOf(init).model);
+    return { chat, send, store, asked };
   }
 
-  test("a 429 from the first goes to the second, which never sees the first's key, and the page is told who answered", async () => {
-    const { chat, send, call } = chain(async () => new Response("{}", { status: 429 }), async () => ok("@cf/openai/gpt-oss-20b"));
-    const res = await chat.POST(ask(question()));
-    expect(res.status).toBe(200);
-    expect(res.headers.get("x-everloot-provider")).toBe("Cloudflare");
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(call(0).url).toBe("https://api.groq.com/openai/v1/chat/completions");
-    expect(call(1).url).toBe(CF_URL);
-    expect(call(1).headers.get("authorization")).toBe(`Bearer ${CF_TOKEN}`);
-    expect([...call(1).headers.keys()].sort()).toEqual(["authorization", "content-type"]);
-    expect(JSON.stringify(send.mock.calls[1])).not.toContain(KEY);
-    expect(JSON.stringify(send.mock.calls[0])).not.toContain(CF_TOKEN);
-    expect(call(1).body.model).toBe("@cf/openai/gpt-oss-20b");
-    expect(await res.text()).toContain("Humanoids.");
-  });
-
-  test("a 5xx, a network failure or no answer in time before streaming also goes to the next", async () => {
-    for (const first of [
-      async () => new Response("down", { status: 503 }),
-      async () => { throw new TypeError("fetch failed"); },
-      // Never answers; like fetch, it rejects when the proxy's timer aborts it.
-      (init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")))),
-    ]) {
-      const { chat, send } = chain(first, async () => ok("@cf/openai/gpt-oss-20b"));
-      const res = await chat.POST(ask(question()));
-      expect(res.status).toBe(200);
-      expect(res.headers.get("x-everloot-provider")).toBe("Cloudflare");
-      expect(send).toHaveBeenCalledTimes(2);
+  test("each model that fails hands the call to the next in the list, and the page is told who answered", async () => {
+    const order = [BIG, SMALL, GLM, GEMMA];
+    for (let failing = 0; failing <= order.length; failing++) {
+      const s = models(Object.fromEntries(order.slice(0, failing).map((m) => [m, status(503)])));
+      const res = await s.chat.POST(ask(question()));
+      expect(s.asked()).toEqual(order.slice(0, failing + 1));
+      expect(res.status).toBe(failing < order.length ? 200 : 502);
+      expect(res.headers.get("x-everloot-provider")).toBe(["Groq", "Groq", "Cloudflare", "Cloudflare", null][failing]);
+      if (failing < order.length) expect(await res.text()).toContain("Humanoids.");
     }
   });
 
-  test("the first provider is used when it answers, and a 4xx other than 429 does not fail over", async () => {
-    const used = chain(async () => ok("openai/gpt-oss-120b"), async () => ok("@cf/openai/gpt-oss-20b"));
-    const res = await used.chat.POST(ask(question()));
-    expect(res.headers.get("x-everloot-provider")).toBe("Groq");
-    expect(used.send).toHaveBeenCalledTimes(1);
-    const refused = chain(async () => new Response("bad", { status: 400 }), async () => ok("@cf/openai/gpt-oss-20b"));
-    expect((await refused.chat.POST(ask(question()))).status).toBe(502);
-    expect(refused.send).toHaveBeenCalledTimes(1);
+  test("an account's key goes only to that account", async () => {
+    const s = models({ [BIG]: status(429), [SMALL]: status(429) });
+    await s.chat.POST(ask(question()));
+    for (const [url, init] of s.send.mock.calls) {
+      const onGroq = url === "https://api.groq.com/openai/v1/chat/completions";
+      expect(onGroq || url === CF_URL).toBe(true);
+      const headers = new Headers(init!.headers);
+      expect([...headers.keys()].sort()).toEqual(["authorization", "content-type"]);
+      expect(headers.get("authorization")).toBe(`Bearer ${onGroq ? KEY : CF_TOKEN}`);
+      expect(JSON.stringify([url, init])).not.toContain(onGroq ? CF_TOKEN : KEY);
+    }
+    expect(s.asked()).toEqual([BIG, SMALL, GLM]);
+  });
+
+  test("a limit, a refusal, an outage or no answer in time each move on: they say nothing about the next model", async () => {
+    for (const first of [status(429), status(400), status(404), status(413), status(503), () => { throw new TypeError("fetch failed"); }, hangs]) {
+      const s = models({ [BIG]: first });
+      expect((await s.chat.POST(ask(question()))).headers.get("x-everloot-provider")).toBe("Groq");
+      expect(s.asked()).toEqual([BIG, SMALL]);
+    }
+  });
+
+  test("Groq's limit on one model leaves its other one; Cloudflare's is the whole account's, so its second model is not asked", async () => {
+    const s = models({ [BIG]: status(429, { "retry-after": "50" }), [SMALL]: status(429, { "retry-after": "20" }), [GLM]: status(429) });
+    const res = await s.chat.POST(ask(question()));
+    expect(s.asked()).toEqual([BIG, SMALL, GLM]);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("20");
+  });
+
+  test("models that never answer cannot keep a visitor waiting for all four: two waits, then the page moves on", async () => {
+    const s = models({ [BIG]: hangs, [SMALL]: hangs, [GLM]: hangs, [GEMMA]: hangs }, 200);
+    const start = performance.now();
+    expect((await s.chat.POST(ask(question()))).status).toBe(502);
+    expect(performance.now() - start).toBeLessThan(700);
+    // The timers may leave the third a last moment, never the fourth.
+    expect(s.asked().length).toBeLessThan(4);
+  });
+
+  test("a visitor who leaves stops the search for a model", async () => {
+    const s = models({ [BIG]: hangs }, 5_000);
+    const ctl = new AbortController();
+    const pending = s.chat.POST(new Request(ask(question()), { signal: ctl.signal }));
+    await vi.waitFor(() => expect(s.send).toHaveBeenCalledTimes(1));
+    ctl.abort();
+    await pending;
+    expect(s.asked()).toEqual([BIG]);
   });
 
   test("no failover once the answer began streaming: a stream that breaks stays broken", async () => {
-    const broken = () => new Response(new ReadableStream<Uint8Array>({
+    const s = models({ [BIG]: () => new Response(new ReadableStream<Uint8Array>({
       start(c) { c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: "Humanoi" } }] })}\n\n`)); c.error(new Error("upstream reset")); },
-    }), { status: 200, headers: { "content-type": "text/event-stream" } });
-    const { chat, send } = chain(async () => broken(), async () => ok("@cf/openai/gpt-oss-20b"));
-    const res = await chat.POST(ask(question()));
+    }), { status: 200, headers: { "content-type": "text/event-stream" } }) });
+    const res = await s.chat.POST(ask(question()));
     expect(res.headers.get("x-everloot-provider")).toBe("Groq");
     await expect(res.text()).rejects.toThrow();
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(s.asked()).toEqual([BIG]);
   });
 
-  test("both failing: a 429 when either was at its limit, else a 502", async () => {
-    const limited = chain(async () => new Response("{}", { status: 429, headers: { "retry-after": "30" } }), async () => new Response("x", { status: 500 }));
-    const res = await limited.chat.POST(ask(question()));
-    expect(res.status).toBe(429);
-    expect(res.headers.get("retry-after")).toBe("30");
-    const down = chain(async () => new Response("x", { status: 500 }), async () => new Response("x", { status: 502 }));
-    expect((await down.chat.POST(ask(question()))).status).toBe(502);
-  });
-
-  test("caps per provider: at Groq's cap the next call goes straight to Cloudflare; at both, nobody is called", async () => {
-    let t = Date.UTC(2026, 11, 23);
-    const store = memoryStore(() => t);
-    const send = vi.fn(async (url: string) => ok(url.includes("cloudflare") ? "@cf/openai/gpt-oss-20b" : "openai/gpt-oss-120b"));
-    const chat = createFreeChat({ env: BOTH, store: () => store, send: send as unknown as typeof fetch, now: () => t });
-    const used = { Groq: 0, Cloudflare: 0, none: 0 };
-    for (let i = 0; used.none < 2; i++) {
-      t += 60_000; // One call a minute, so only the day's caps can stop one.
-      const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
-      const res = await chat.POST(ask(question(), { "cf-connecting-ip": ip }));
-      used[(res.headers.get("x-everloot-provider") ?? "none") as keyof typeof used]++;
-      if (res.status !== 200) expect(res.status).toBe(429);
-    }
-    expect(used.Groq).toBe(FREE_CHAT_LIMITS.groq.callsPerDay);
-    expect(used.Cloudflare).toBeGreaterThan(20);
-    expect(send).toHaveBeenCalledTimes(used.Groq + used.Cloudflare);
-  });
-
-  test("the visitor's minute and day limits count once per call, across both providers", async () => {
-    const store = memoryStore();
-    const send = vi.fn(async (url: string) => (url === CF_URL ? ok("@cf/openai/gpt-oss-20b") : new Response("{}", { status: 429 })));
-    const chat = createFreeChat({ env: BOTH, store: () => store, send: send as unknown as typeof fetch });
-    for (let i = 0; i < FREE_CHAT_LIMITS.perMinute; i++) expect((await chat.POST(ask(question()))).status).toBe(200);
-    expect((await chat.POST(ask(question()))).status).toBe(429);
-    const minute = [...store.keys.entries()].find(([k]) => k.startsWith("free-chat:minute:"))!;
+  test("the visitor's minute limit counts once per call, however many models it took", async () => {
+    const s = models({ [BIG]: status(503), [SMALL]: status(503) });
+    for (let i = 0; i < FREE_CHAT_LIMITS.perMinute; i++) expect((await s.chat.POST(ask(question()))).status).toBe(200);
+    expect((await s.chat.POST(ask(question()))).status).toBe(429);
+    const minute = [...s.store.keys.entries()].find(([k]) => k.startsWith("free-chat:minute:"))!;
     expect(minute[1].count).toBe(FREE_CHAT_LIMITS.perMinute + 1);
   });
 
-  test("reasoning_effort goes only to the provider configured for it", async () => {
-    const { chat, call } = chain(async () => new Response("{}", { status: 429 }), async () => ok("@cf/openai/gpt-oss-20b"));
-    await chat.POST(ask(question()));
-    expect(call(0).body.reasoning_effort).toBe("low");
-    expect(call(1).body).not.toHaveProperty("reasoning_effort");
+  test("each model gets only the settings its provider documents for it", async () => {
+    const s = models({ [BIG]: status(503), [SMALL]: status(503), [GLM]: status(503) });
+    await s.chat.POST(ask(question()));
+    const common = ["max_tokens", "messages", "model", "stream", "stream_options", "tools"];
+    for (const [i, own] of ["reasoning_effort", "reasoning_effort", "chat_template_kwargs", "chat_template_kwargs"].entries()) {
+      const body = bodyOf(s.send.mock.calls[i][1]);
+      expect(Object.keys(body).sort()).toEqual([...common, own].sort());
+      expect(body[own]).toEqual(own === "reasoning_effort" ? "low" : { enable_thinking: false });
+      expect(body.stream_options).toEqual({ include_usage: true });
+    }
     const other = setup({ ...ENV, EVERLOOT_FREE_CHAT_BASE_URL: "https://api.example.com/v1" });
     await other.chat.POST(ask(question()));
-    expect(other.sent()).not.toHaveProperty("reasoning_effort");
+    expect(Object.keys(other.sent()).sort()).toEqual(common);
+  });
+
+  test("one answer over three models: each reads the tool calls and results of the ones before, and the reply names the last", async () => {
+    const call = (id: string, query: string) => ({ id, type: "function", function: { name: "search_knowledge", arguments: JSON.stringify({ query }) } });
+    /** A tool call in two pieces, as a provider streams it. */
+    const calls = (model: string, id: string, query: string) => {
+      const c = call(id, query);
+      const args = c.function.arguments;
+      return sse([
+        { model, choices: [{ delta: { role: "assistant", content: null, tool_calls: [{ index: 0, ...c, function: { ...c.function, arguments: args.slice(0, 9) } }] } }] },
+        { model, choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: args.slice(9) } }] }, finish_reason: "tool_calls" }] },
+      ]);
+    };
+    // The 120b model asks for the first lookup and is then at its limit; the 20b asks for the second and is too; GLM writes the answer.
+    const once = (first: () => Response): Answer => { let n = 0; return () => (n++ ? new Response("{}", { status: 429 }) : first()); };
+    const s = models({ [BIG]: once(() => calls(BIG, "call_big", "Leeroy")), [SMALL]: once(() => calls(SMALL, "fc_small-2", "Jenkins")) });
+    const site = vi.fn(async (url: string) => Response.json({ text: `Found for ${new URL(url, URL_).searchParams.get("query")}.\nSource: https://everloot.app/x` }));
+    const reply = await answerFree({
+      history: [], question: "who is leeroy", site: site as never,
+      tools: [{ name: "search_knowledge", description: "d", inputSchema: { type: "object", properties: {} } }],
+      send: ((_url: string, init: RequestInit) => s.chat.POST(ask(String(init.body)))) as never,
+    }, "who is leeroy");
+    expect(reply.model).toBe(`${GLM} (Cloudflare)`);
+    // The third call does not ask the 120b again: its 429 holds for the minute.
+    expect(s.asked()).toEqual([BIG, BIG, SMALL, SMALL, GLM]);
+    const seen = bodyOf(s.send.mock.calls.at(-1)![1]).messages as { role: string; content: string | null; tool_calls?: unknown[]; tool_call_id?: string }[];
+    const turns = seen.slice(seen.findIndex((m) => m.tool_calls));
+    expect(turns).toEqual([
+      { role: "assistant", content: null, tool_calls: [call("call_big", "Leeroy")] },
+      { role: "tool", tool_call_id: "call_big", content: expect.stringContaining("Found for Leeroy.") },
+      { role: "assistant", content: null, tool_calls: [call("fc_small-2", "Jenkins")] },
+      { role: "tool", tool_call_id: "fc_small-2", content: expect.stringContaining("Found for Jenkins.") },
+    ]);
   });
 });
 
@@ -397,15 +433,15 @@ describe("POST /api/chat/free/chat/completions", () => {
   });
 });
 
-describe("the site's limits per provider", () => {
+describe("the site's limits per model and account", () => {
   const MIDNIGHT = Date.UTC(2026, 11, 24);
   const { groq: GROQ_CAPS, cloudflare: CF_CAPS } = FREE_CHAT_LIMITS;
-  /** Both providers answer unless `groq` says otherwise. Every call comes from a new address, so only the site's limits apply. */
-  function site(start: number, groq: () => Response = () => answered(1_000), cloudflare: () => Response = () => answered(1_000)) {
+  /** One Groq model, then Cloudflare's two; all answer unless told otherwise. Every call comes from a new address, so only the site's limits apply. */
+  function site(start: number, groq: (model: string) => Response = () => answered(1_000), cloudflare: (model: string) => Response = () => answered(1_000), env: Record<string, string | undefined> = { ...BOTH, EVERLOOT_FREE_CHAT_MODEL: BIG }) {
     const clock = { t: start };
     const store = memoryStore(() => clock.t);
-    const send = vi.fn(async (url: string, _init?: RequestInit) => (url === CF_URL ? cloudflare() : groq()));
-    const chat = createFreeChat({ env: BOTH, store: () => store, send: send as unknown as typeof fetch, now: () => clock.t });
+    const send = vi.fn(async (url: string, init?: RequestInit) => (url === CF_URL ? cloudflare : groq)(bodyOf(init).model));
+    const chat = createFreeChat({ env, store: () => store, send: send as unknown as typeof fetch, now: () => clock.t });
     let n = 0;
     const call = async (body: unknown = question()) => {
       n++;
@@ -464,8 +500,30 @@ describe("the site's limits per provider", () => {
     // 7,800 used: 200 left, less than the next call may take.
     expect(await s.call()).toBe("Cloudflare");
     // The refused call gave back what it held.
-    expect(s.count("free-chat:site:groq:tokens")).toEqual([7_800, 7_800]);
-    expect(s.count("free-chat:site:groq:calls")).toEqual([2, 2]);
+    expect(s.count(`free-chat:site:groq:${BIG}:tokens`)).toEqual([7_800, 7_800]);
+    expect(s.count(`free-chat:site:groq:${BIG}:calls`)).toEqual([2, 2]);
+  });
+
+  test("Groq's two models are counted apart: when one is at its cap for the day, the other still has its own", async () => {
+    const s = site(MIDNIGHT, () => answered(100), () => answered(100), BOTH);
+    const by: Record<string, number> = {};
+    for (let i = 0; i < 2 * GROQ_CAPS.callsPerDay + 1; i++) { s.clock.t += 60_000; await s.call(); }
+    for (const [, init] of s.send.mock.calls) { const { model } = bodyOf(init); by[model] = (by[model] ?? 0) + 1; }
+    expect(by).toEqual({ [BIG]: GROQ_CAPS.callsPerDay, [SMALL]: GROQ_CAPS.callsPerDay, [GLM]: 1 });
+  });
+
+  test("the calls of one answer that pass a model's tokens for the minute go on with the next model", async () => {
+    const s = site(MIDNIGHT, () => answered(3_900), () => answered(3_900), BOTH);
+    for (let i = 0; i < 5; i++) await s.call();
+    expect(s.send.mock.calls.map(([, init]) => bodyOf(init).model)).toEqual([BIG, BIG, SMALL, SMALL, GLM]);
+  });
+
+  test("every model used up: a limit, with nobody asked, so the page shows Everloot search", async () => {
+    const s = site(MIDNIGHT, silent, silent, BOTH);
+    while (typeof await s.call() === "string");
+    const before = s.send.mock.calls.length;
+    expect(await s.call()).toBe(429);
+    expect(s.send).toHaveBeenCalledTimes(before);
   });
 
   test("Groq's day also ends at its token cap, before its calls run out", async () => {
@@ -483,12 +541,13 @@ describe("the site's limits per provider", () => {
     expect(await s.call(long(16))).toBe("Cloudflare");
     s.clock.t += 60_000;
     expect(await s.call(long(16))).toBe("Groq");
-    // Over 8,000 tokens and over Cloudflare's ceiling: nobody is asked, and nothing is counted for Groq.
+    // Over 8,000 tokens goes to Cloudflare; over Cloudflare's ceiling: nobody is asked, and nothing is counted for Groq.
     s.clock.t += 60_000;
+    expect(await s.call(long(24))).toBe("Cloudflare");
     const before = s.send.mock.calls.length;
-    expect(await s.call(long(24))).toBe(502);
+    expect(await s.call(long(39))).toBe(502);
     expect(s.send).toHaveBeenCalledTimes(before);
-    expect(s.count("free-chat:site:groq:calls").at(-1)).toBe(1);
+    expect(s.count(`free-chat:site:groq:${BIG}:calls`).at(-1)).toBe(1);
   });
 
   test("Cloudflare is counted in Neurons: the most a call can cost is held first, then what it used", async () => {
@@ -497,19 +556,27 @@ describe("the site's limits per provider", () => {
     expect(await s.call()).toBe("Cloudflare");
     const bytes = new TextEncoder().encode(String(s.send.mock.calls.at(-1)![1]!.body)).length;
     // Never under one token a byte, the most text can be, and every token it may write.
-    expect(held).toBeGreaterThanOrEqual((bytes * 18_182 + FREE_BUDGET.maxTokens * 27_273) / 1e6);
-    // 990 tokens read and 10 written: 18.27 Neurons.
-    expect(s.count("cloudflare:neurons")).toEqual([19]);
+    expect(held).toBeGreaterThanOrEqual((bytes * NEURONS[GLM].input + FREE_BUDGET.maxTokens * NEURONS[GLM].output) / 1e6);
+    // 990 tokens read and 10 written: 5.81 Neurons.
+    expect(s.count("cloudflare:neurons")).toEqual([6]);
   });
 
-  test("text that takes a token for every byte still cannot pass Cloudflare's daily stop", async () => {
+  test("both of Cloudflare's models share one daily stop, and text that takes a token for every byte cannot pass it", async () => {
     let spent = 0;
-    const s = site(MIDNIGHT, down, () => {
+    const by: Record<string, number> = { [GLM]: 0, [GEMMA]: 0 };
+    let n = 0;
+    const s = site(MIDNIGHT, down, (model) => {
+      by[model]++;
       const bytes = new TextEncoder().encode(String(s.send.mock.calls.at(-1)![1]!.body)).length;
-      spent += (bytes * 18_182 + FREE_BUDGET.maxTokens * 27_273) / 1e6;
+      spent += (bytes * NEURONS[model].input + FREE_BUDGET.maxTokens * NEURONS[model].output) / 1e6;
+      // GLM fails every other time, so both models draw on the day. It may have worked first, so its cost still counts.
+      if (model === GLM && n++ % 2) return down();
       return sse([{ choices: [], usage: { prompt_tokens: bytes, completion_tokens: FREE_BUDGET.maxTokens, total_tokens: bytes + FREE_BUDGET.maxTokens } }]);
     });
     while (await s.call(long(16)) === "Cloudflare");
+    expect(by[GLM]).toBeGreaterThan(5);
+    expect(by[GEMMA]).toBeGreaterThan(5);
+    expect(s.count("cloudflare:neurons")).toHaveLength(1);
     expect(spent).toBeGreaterThan(CF_CAPS.neuronsPerDay * 0.9);
     expect(spent).toBeLessThanOrEqual(CF_CAPS.neuronsPerDay);
   });
@@ -537,7 +604,7 @@ describe("the site's limits per provider", () => {
   test("usage in Groq's own field replaces the reservation too", async () => {
     const s = site(MIDNIGHT, () => sse([{ choices: [{ delta: {}, finish_reason: "stop" }], x_groq: { id: "req_1", usage: { prompt_tokens: 1_000, completion_tokens: 100, total_tokens: 1_100 } } }]));
     expect(await s.call()).toBe("Groq");
-    expect(s.count("groq:tokens")).toEqual([1_100, 1_100]);
+    expect(s.count(`${BIG}:tokens`)).toEqual([1_100, 1_100]);
   });
 
   test("calls sent together cannot share the last place", async () => {
@@ -554,7 +621,7 @@ describe("the site's limits per provider", () => {
     limited = false;
     expect(await s.call()).toBe("Cloudflare");
     expect(s.send.mock.calls.filter(([url]) => url !== CF_URL)).toHaveLength(1);
-    expect(s.count("groq:tokens")).toEqual([0, 0]);
+    expect(s.count(`${BIG}:tokens`)).toEqual([0, 0]);
     s.clock.t += 60_000;
     expect(await s.call()).toBe("Groq");
   });
@@ -571,7 +638,7 @@ describe("the site's limits per provider", () => {
     ]) {
       const s = site(MIDNIGHT, end);
       expect(await s.call()).toBe("Groq");
-      expect(s.count("groq:tokens")[0]).toBeGreaterThan(FREE_BUDGET.maxTokens);
+      expect(s.count(`${BIG}:tokens`)[0]).toBeGreaterThan(FREE_BUDGET.maxTokens);
     }
   });
 
@@ -581,15 +648,12 @@ describe("the site's limits per provider", () => {
       start(c) { for (const part of [raw.slice(0, 40), raw.slice(40)]) c.enqueue(new TextEncoder().encode(part)); c.close(); },
     })));
     expect(await s.call()).toBe("Groq");
-    expect(s.count("groq:tokens")).toEqual([1_234, 1_234]);
+    expect(s.count(`${BIG}:tokens`)).toEqual([1_234, 1_234]);
   });
 
-  test("only Groq is asked to say what it used, and no count holds a question or an address", async () => {
+  test("no count holds a question, an answer or an address", async () => {
     const s = site(MIDNIGHT, () => new Response("{}", { status: 429 }));
     await s.call();
-    const body = (i: number) => JSON.parse(String(s.send.mock.calls[i][1]!.body)) as Record<string, unknown>;
-    expect(body(0).stream_options).toEqual({ include_usage: true });
-    expect(body(1)).not.toHaveProperty("stream_options");
-    expect(JSON.stringify([...s.store.keys])).not.toMatch(/Linen|10\.0\.0/);
+    expect(JSON.stringify([...s.store.keys])).not.toMatch(/Linen|Humanoids|10\.0\.0/);
   });
 });
