@@ -5,6 +5,7 @@ import type { AuctionHouse } from "@everloot/protocol";
 import { Badge, Card, CopyButton, Input, Segmented } from "@/components/ui";
 import type { SearchRecipe } from "@/lib/profession-planner";
 import { formatCopper } from "@kb/profession-path";
+import Coins, { MoneyText } from "@/components/ui/Coins";
 import type { FullPriceRow } from "@kb/market";
 import {
   DEFAULT_SHARE, SHARE_LIMITS, evaluateCraft, planSale, quotesFromPriceRows, realmSlugOf, resolveCraftPlan, routeBlock, saleFloor, shareEntries, shareSearch, staleQuote, unitQuote, utcToday,
@@ -338,17 +339,17 @@ export default function RecipeShopping({
             {routeStale && <span>includes stale prices</span>}</p>
           {routeProfit !== null && batch
             ? <>
-              <p className="font-semibold">Profit for {crafts} crafts: {formatCopper(routeProfit)} (sale {formatCopper(batch.gross)}, cut {formatCopper(batch.cut)})</p>
-              <p>Average per craft: {formatCopper(average!)}{pct(routeMargin)}</p>
+              <p className="font-semibold">Profit for {crafts} crafts: <Coins copper={routeProfit} /> (sale <Coins copper={batch.gross} />, cut <Coins copper={batch.cut} />)</p>
+              <p>Average per craft: <Coins copper={average!} />{pct(routeMargin)}</p>
             </>
             : <p>Profit unavailable: {why}</p>}
-          {floorText && <p>{floorText}{belowFloor && <>. {belowFloor}</>}</p>}
-          {plan && (plan.cost !== null ? <p>Material value: {formatCopper(plan.cost)}</p> : pricedCount > 0 && <p>Known subtotal: {formatCopper(known)}</p>)}
-          {plan && ownedMap.size > 0 && plan.cashCost !== null && <p>To buy after your counts: {formatCopper(plan.cashCost)}</p>}
-          {plan && (complete ? <p className="text-meta text-muted">Materials per craft (average): {formatCopper(Math.round((plan.cost ?? known) / crafts!))}</p> : <p>Batch total incomplete. One or more reagents have no quote.</p>)}
-          {buyAll && <p className="text-meta text-muted">{buyAll}, for comparison with buying every material.</p>}
+          {floorText && <p><MoneyText text={floorText} />{belowFloor && <>. <MoneyText text={belowFloor} /></>}</p>}
+          {plan && (plan.cost !== null ? <p>Material value: <Coins copper={plan.cost} /></p> : pricedCount > 0 && <p>Known subtotal: <Coins copper={known} /></p>)}
+          {plan && ownedMap.size > 0 && plan.cashCost !== null && <p>To buy after your counts: <Coins copper={plan.cashCost} /></p>}
+          {plan && (complete ? <p className="text-meta text-muted">Materials per craft (average): <Coins copper={(plan.cost ?? known) / crafts!} /></p> : <p>Batch total incomplete. One or more reagents have no quote.</p>)}
+          {buyAll && <p className="text-meta text-muted"><MoneyText text={buyAll} />, for comparison with buying every material.</p>}
           {payback && ("crafts" in payback
-            ? <p className="text-meta text-muted">Training {formatCopper(training!)} (trainer cost players recorded for this exact recipe spell ID) pays back after {payback.crafts} crafts at the buy-all one-craft estimate.</p>
+            ? <p className="text-meta text-muted">Training <Coins copper={training!} /> (trainer cost players recorded for this exact recipe spell ID) pays back after {payback.crafts} crafts at the buy-all one-craft estimate.</p>
             : <p className="text-meta text-muted">Training payback unavailable: {payback.why}.</p>)}
         </div>}
 
@@ -370,7 +371,7 @@ export default function RecipeShopping({
                 <a className="lnk text-sm" aria-label={`Auction activity for ${names(p.itemId)}`} href={auctionActivityHref(p.itemId, names(p.itemId))}>Activity</a>
               </span>
               {loaded && <span className="text-right text-meta text-muted">{p.unit !== null
-                ? `${formatCopper(p.unit * p.count)} · ${formatCopper(p.unit)} each · ${p.vendor ? "verified vendor" : `${q?.day ?? ""}${stale(p.itemId) ? " (stale)" : ""}`}`
+                ? <><Coins copper={p.unit * p.count} /> · <Coins copper={p.unit} /> each · {p.vendor ? "verified vendor" : `${q?.day ?? ""}${stale(p.itemId) ? " (stale)" : ""}`}</>
                 : overCap.has(p.itemId) ? `Not priced: over the ${PRICE_ITEMS}-item price request`
                 : `No quote${offer.has(p.itemId) ? " · Vendor offer seen, not a unit price (no purchase quantity)" : ""}`}</span>}
             </li>;

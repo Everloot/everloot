@@ -19,6 +19,7 @@ const fileNames: [number, string, "files" | "wiki"][] = [
 
 import { CLIENT_CRATES } from "@/data/game-data/client-crates";
 import DeliveryCostPage from "./page";
+import { moneyHtml } from "@/test/money";
 
 const now = new Date("2026-12-09T04:00:00Z");
 const scans = (house: string, item: number, copper: number, days: number) => {
@@ -47,7 +48,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const render = async (query: Record<string, string> = {}) =>
-  renderToStaticMarkup(await DeliveryCostPage({ searchParams: Promise.resolve(query) }));
+  moneyHtml(renderToStaticMarkup(await DeliveryCostPage({ searchParams: Promise.resolve(query) })));
 const row = (html: string, label: string) =>
   html.match(new RegExp(`<tr[^>]*>(?:(?!</tr>).)*?${label}(?:(?!</tr>).)*</tr>`, "s"))?.[0] ?? "";
 
@@ -87,7 +88,7 @@ test("every crate is offered and a crate with five choices fills five bundle row
   expect(filled).toMatch(/Bundle 5 · <span title="Name from the Warcraft Wiki">Briarthorn<\/span>/);
   expect(filled).toContain("Choose one bundle for Apprentice Herbs");
   const result = await render({ ...example, calculate: "1", entry: "0", unit5: "30" });
-  expect(row(result, "Briarthorn")).toContain("3s 0c");
+  expect(row(result, "Briarthorn")).toContain("3s");
 });
 
 test("a crate without a shown name is listed by its item id", async () => {
@@ -115,11 +116,11 @@ test("one crate bundle and one entry cost are charged while rewards stay unknown
   const example = await crateExample({ realm: "forever-pvp", house: "horde" });
   const html = await render({ ...example, calculate: "1", entry: "100", unit1: "50", unit2: "0", unit3: "25", unit4: "20" });
   const cheapest = row(html, "Fadeleaf");
-  expect(cheapest).toContain("1s 0c");
+  expect(cheapest).toContain("1s");
   expect(cheapest).toContain("Your price");
   expect(cheapest).toContain("Lowest complete cost");
   expect(cheapest.match(/Unknown/g)).toHaveLength(2);
-  expect(row(html, "Liferoot")).toContain("11s 0c");
+  expect(row(html, "Liferoot")).toContain("11s");
 });
 
 test("the crate example keeps unavailable bundles unknown in the selected house", async () => {
@@ -155,8 +156,8 @@ test("a missing input stays unknown and prevents a cheapest claim", async () => 
 test("manual prices can estimate a writ without market data or Favor", async () => {
   market.loadMarket.mockRejectedValueOnce(new Error("market unavailable"));
   const html = await render({ calculate: "1", entry: "100", payout: "750", favor: "0", quantity1: "1", unit1: "400" });
-  expect(row(html, "Bundle 1")).toContain("5s 0c");
-  expect(row(html, "Bundle 1")).toContain("−2s 50c");
+  expect(row(html, "Bundle 1")).toContain("5s");
+  expect(row(html, "Bundle 1")).toContain("-2s 50c");
 });
 
 test("a fresh price uses the chosen house and stale or other-house prices do not complete a bundle", async () => {
@@ -175,6 +176,24 @@ test("a fresh price uses the chosen house and stale or other-house prices do not
 
 test("bad copper input never falls back to a market quote", async () => {
   const html = await render({ calculate: "1", entry: "0", item1: "3358", quantity1: "10", unit1: "-12", realm: "forever-pvp", house: "horde" });
-  expect(html).toContain("Enter whole copper amounts");
+  expect(html).toContain('role="alert"');
   expect(html).not.toContain("39s 70c");
+});
+
+test("a price typed as gold, silver and copper counts the same as its plain copper", async () => {
+  const query = { calculate: "1", item1: "3357", quantity1: "2", item2: "3358", quantity2: "10" };
+  const typed = await render({ ...query, entry: "1g 27s", payout: "1G", unit1: "3s 5c", unit2: "50c" });
+  const plain = await render({ ...query, entry: "12700", payout: "10000", unit1: "305", unit2: "50" });
+  // 1g 27s and two at 3s 5c.
+  expect(row(typed, "Bundle 1")).toContain("1g 33s 10c");
+  expect(row(typed, "Bundle 1")).toContain("33s 10c");
+  for (const label of ["Bundle 1", "Bundle 2"]) expect(row(typed, label)).toBe(row(plain, label));
+  // What was typed stays in the field.
+  expect(typed).toMatch(/name="entry"[^>]*value="1g 27s"/);
+});
+
+test("the whole row of the cheapest bundle is marked, and no other", async () => {
+  const html = await render({ calculate: "1", entry: "0", quantity1: "1", unit1: "2s", quantity2: "1", unit2: "1s" });
+  expect(row(html, "Bundle 2")).toMatch(/^<tr[^>]*bg-accent/);
+  expect(row(html, "Bundle 1")).not.toMatch(/^<tr[^>]*bg-accent/);
 });

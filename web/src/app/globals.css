@@ -250,6 +250,14 @@ main p a, main .list-disc a {
   margin-left: 0.125rem;
   vertical-align: -1px;
 }
+/* Every price on the site: one face, figures that line up, never broken over two lines (components/ui/Coins.tsx). */
+.money {
+  @apply whitespace-nowrap font-mono tabular-nums;
+}
+/* The item box is drawn like the game's, in one face from its name to its sell price. */
+[data-tooltip-frame] .money {
+  font-family: inherit;
+}
 .dt-td {
   @apply h-row-sm px-3 py-1 text-left align-middle text-fg sm:h-row;
 }

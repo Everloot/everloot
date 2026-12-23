@@ -4,6 +4,7 @@ import Link from "@/components/Link";
 import GameIcon from "@/components/game/GameIcon";
 import { Fragment, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Card, CopyButton, Input } from "@/components/ui";
+import Coins, { MoneyText } from "@/components/ui/Coins";
 import type { ProfessionGuideRecipe, ProfessionRankStop } from "@/lib/profession-guide-data";
 import { guideBuyPrice, priceGuideRecipe, requestedGuideItems, type GuideDisenchants, type VendorPrices } from "@/lib/profession-guide-prices";
 import { planGuideShopping, planGuideWithShopping } from "@/lib/profession-guide-shopping";
@@ -30,6 +31,7 @@ const SOURCES = {
   "teaching-item": "Recipe item",
   observed: "Observed",
 } satisfies Record<ProfessionGuideRecipe["source"]["kind"], string>;
+/** For the copied shopping list only: the page itself draws every price with Coins. */
 const money = (copper: number) => `${copper < 0 ? "−" : ""}${formatCopper(Math.round(Math.abs(copper)))}`;
 const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 1 });
 const EMPTY_MAP = new Map<number, number>();
@@ -218,7 +220,7 @@ function PhaseDetails({ step }: { step: GuideStep }) {
       <ul className="ml-4 list-disc">
         {step.alternatives.map(option => <li key={option.recipeId}>
           {option.plannedCrafts} × {option.recipeName}
-          {option.expectedCopper !== null && ` · ${money(option.expectedCopper)}`}
+          {option.expectedCopper !== null && <> · <Coins copper={option.expectedCopper} /></>}
           {option.probabilistic && " · estimated crafts"}
         </li>)}
       </ul>
@@ -234,7 +236,7 @@ function StepDetails({ group, recipe, items, exclude }: StepProps) {
     : null;
   return <div className="space-y-2 text-meta text-fg-2">
       {recipe && <p className="text-meta text-fg-2"><StepSource recipe={recipe} items={items} />
-        {step.trainingCopper !== undefined && ` · Training ${step.trainingCopper === null ? "price unrecorded" : money(step.trainingCopper)}`}
+        {step.trainingCopper !== undefined && <> · Training {step.trainingCopper === null ? "price unrecorded" : <Coins copper={step.trainingCopper} />}</>}
       </p>}
       {output && <p>Produces {outputQuantity && `${outputQuantity} × `}<GuideItem id={output.itemId} items={items} />{outputQuantity && " per craft"}.</p>}
       {Boolean(recipe?.reagents.length) && <p>Materials per craft {recipe?.reagents.map(({ itemId, count }, index) =>
@@ -273,7 +275,7 @@ function StepRow({ stops, icon, ...props }: StepProps & { stops: readonly Profes
         {stops.map(stop => <RankStop key={stop.cap} stop={stop} items={props.items} during />)}
       </div>
     </div>
-    {group.expectedCopper !== null && <span className="col-start-2 font-mono text-cell tabular-nums text-fg-2 sm:col-start-auto sm:text-right">{money(group.expectedCopper)}</span>}
+    {group.expectedCopper !== null && <span className="col-start-2 font-mono text-cell tabular-nums text-fg-2 sm:col-start-auto sm:text-right"><Coins copper={group.expectedCopper} /></span>}
   </li>;
 }
 
@@ -583,7 +585,7 @@ export default function LevelingGuide({
                     ? `${step.skill} · ${step.source.kind === "quest" ? "Complete the quest for" : step.source.kind === "book" ? "Use the book for" : "Train"} ${rankStops.find(stop => stop.nextSpellId === step.id)?.nextRank ?? step.id}`
                     : `${step.skill} · Learn ${byId.get(step.id)?.name ?? step.id}`}
                 {step.kind !== "craft" && step.source.usedOffer && <p className="text-meta text-fg-2">
-                  {offerTerms(step.source.usedOffer, items)} · <Link prefetch={false} href={`/database/npcs/${step.source.usedOffer.npcId}`}>Vendor location</Link>
+                  <MoneyText text={offerTerms(step.source.usedOffer, items)} /> · <Link prefetch={false} href={`/database/npcs/${step.source.usedOffer.npcId}`}>Vendor location</Link>
                 </p>}
               </li>)}
             </ol>
@@ -598,9 +600,9 @@ export default function LevelingGuide({
               </li>)}
             </ul>
             <p className="text-meta text-fg-2">{personal.purchaseCopper === null
-              ? `Known purchases ${money(personal.knownPurchaseCopper)} · incomplete`
-              : `Estimated purchases ${money(personal.purchaseCopper)}`}</p>
-            <p className="text-meta text-fg-2">Known training fees {money(personal.knownTrainingCopper)}
+              ? <>Known purchases <Coins copper={personal.knownPurchaseCopper} /> · incomplete</>
+              : <>Estimated purchases <Coins copper={personal.purchaseCopper} /></>}</p>
+            <p className="text-meta text-fg-2">Known training fees <Coins copper={personal.knownTrainingCopper} />
               {personal.unknownTrainingCount > 0 ? ` · ${personal.unknownTrainingCount} unpriced` : ""}</p>
           </div>
       </section>
@@ -614,7 +616,7 @@ export default function LevelingGuide({
             {recipe.source.requiredStanding && <span> · {STANDINGS[recipe.source.requiredStanding.standing - 1]} with faction {recipe.source.requiredStanding.factionId}</span>}
             <ul className="pl-4 text-meta text-fg-2">
               {recipe.source.offers?.map(offer => <li key={offer.npcId}>
-                {offerTerms(offer, items)} · <Link prefetch={false} href={`/database/npcs/${offer.npcId}`}>Vendor location</Link>
+                <MoneyText text={offerTerms(offer, items)} /> · <Link prefetch={false} href={`/database/npcs/${offer.npcId}`}>Vendor location</Link>
               </li>)}
             </ul>
             {recipe.source.referenceUrl && <a className="text-meta underline" href={recipe.source.referenceUrl}>Pattern source</a>}
@@ -629,12 +631,12 @@ export default function LevelingGuide({
           {shoppingThrough > range.fromSkill && <a className="btn btn-primary !px-3 xl:hidden" href="#shopping-list">Shopping list</a>}
           {excluded.length > 0 && <button type="button" className="btn" onClick={() => setExcluded([])}>Restore skipped recipes ({excluded.length})</button>}
           <span className="text-cell text-fg-2" role="status">{plan.expectedCopper === null
-            ? pricedSteps ? `Known crafting subtotal ${money(plan.knownExpectedCopper)} · incomplete` : "Price estimate unavailable"
-            : `Expected crafting cost ${money(plan.expectedCopper)}`}</span>
+            ? pricedSteps ? <>Known crafting subtotal <Coins copper={plan.knownExpectedCopper} /> · incomplete</> : "Price estimate unavailable"
+            : <>Expected crafting cost <Coins copper={plan.expectedCopper} /></>}</span>
         </div>
         {plan.probabilistic && <p className="text-meta text-fg-2">Craft counts are estimates. Update your current skill as you go.</p>}
         {plan.knownTrainingCopper > 0 && <p className="text-meta text-fg-2">
-          Known training fees {money(plan.knownTrainingCopper)}
+          Known training fees <Coins copper={plan.knownTrainingCopper} />
           {plan.unknownTrainingCount > 0 && ` · ${plan.unknownTrainingCount} fees unrecorded`}
         </p>}
         {shoppingThrough < range.toSkill && <p className="text-meta text-fg-2">This is a partial route. Verify the missing recipe or rank unlock before buying materials for later steps.
@@ -666,13 +668,13 @@ export default function LevelingGuide({
         {materials.length > 0 && <ul className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
           {materials.map(row => <li key={row.itemId} className="break-words text-cell">
             <ProfessionItemLink id={row.itemId} name={row.name} icon={items[row.itemId]?.icon} count={row.count} />
-            {row.unit !== null && <span className="text-meta text-fg-2"> · {money(row.count * row.unit)} ({row.source})</span>}
+            {row.unit !== null && <span className="text-meta text-fg-2"> · <Coins copper={row.count * row.unit} /> ({row.source})</span>}
             {row.source === "vendor" && vendorNpcs[row.itemId]?.[0] && <Link prefetch={false} className="ml-2 text-meta underline underline-offset-4"
               href={`/database/npcs/${vendorNpcs[row.itemId]![0]}`}>Vendor location</Link>}
           </li>)}
         </ul>}
-        {shopping.copper !== null && materials.length > 0 && <p className="text-cell text-fg-2">Estimated purchases {money(shopping.copper)}</p>}
-        {shopping.copper === null && materials.some(row => row.unit !== null) && <p className="text-cell text-fg-2">Known purchase subtotal {money(shopping.knownCopper)} · incomplete</p>}
+        {shopping.copper !== null && materials.length > 0 && <p className="text-cell text-fg-2">Estimated purchases <Coins copper={shopping.copper} /></p>}
+        {shopping.copper === null && materials.some(row => row.unit !== null) && <p className="text-cell text-fg-2">Known purchase subtotal <Coins copper={shopping.knownCopper} /> · incomplete</p>}
         {materials.length > 0 && materials.every(row => row.unit === null) && <p className="text-cell text-fg-2">Material prices are unavailable for this plan.</p>}
         {shopping.crafts.length > 0 && <div className="space-y-1">
           <h4 className="font-medium">Make before continuing</h4>

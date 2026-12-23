@@ -460,6 +460,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: gold, silver and copper look the same everywhere: coins with their numbers on the recipe planner, leveling guide, profit ranking, bag value, herb prices, price changes and upload report. The delivery calculator takes prices like 1g 27s 2c, marks the cheapest row and is split into Where, Crate and Bundles. (#1883, #1902)
 - Site: French Glint conversations show French dictation controls and default to French speech recognition.
 - Site: Glint keeps archive-only NPC levels historical when a follow-up question names the NPC.
 - Site: Glint adds French chat controls, sourced flight lookups, archive labels, and model fallbacks.
