@@ -460,6 +460,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: the Blizzard auction pages read a whole auction house at once. If the newest prices cannot be read, they show the last ones that were, with the time.
 - Site: item compare shows the item level difference and the same player-reported numbers as the tooltips, marked unconfirmed until three installs agree, and both items fit on a phone. Weapon tooltips say "Damage not confirmed yet" instead of question marks.
 - Site: French Glint conversations show French dictation controls and default to French speech recognition.
 - Site: Glint keeps archive-only NPC levels historical when a follow-up question names the NPC.
