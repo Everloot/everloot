@@ -4,7 +4,7 @@ import Link from "@/components/Link";
 import { Badge, Card, Container, DataTable, Input, PageHeader, SectionHeading, type Column } from "@/components/ui";
 import { CLIENT_CRATES } from "@/data/game-data/client-crates";
 import { HOUSES, houseSlug, realmForSlug, realmSlug, scanDayText } from "@/lib/auction-house";
-import { realmLabel } from "@/lib/realms";
+import { realmChoice } from "@/lib/realms";
 import { trailFor } from "@/lib/breadcrumbs";
 import { STALE_DAYS } from "@/lib/crafting-profit";
 import { NAME_FROM, shownItemName, type ShownItemName } from "@/lib/items";
@@ -155,7 +155,7 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
               <select name="realm" className={STACKED_SELECT_CLASS} defaultValue={realm ?? ""}>
                 <option value="">Choose a realm</option>
                 {realm && !realms.has(realm) && <option value={realm}>Selected realm unavailable</option>}
-                {[...realms].map(([slug, name]) => <option key={slug} value={slug}>{realmLabel(name)}</option>)}
+                {[...realms].map(([slug, name]) => <option key={slug} value={slug}>{realmChoice(name, [...realms.values()])}</option>)}
               </select>
             </label>
             <label className="grid min-w-0 gap-1 text-cell text-fg-2">Auction house

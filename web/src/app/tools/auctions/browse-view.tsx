@@ -128,7 +128,9 @@ export async function browseView({ slug, search }: { slug: string | null; search
   }
 
   const here = (over: Partial<AhQuery>) => ahHref(path, { ...q, page: 1, ...over });
-  const pageHref = (page: number) => ahHref(path, { ...q, page });
+  // The pages after the first are the shown realm's own: the plain address follows the newest scan, so it could be another
+  // realm's by the time the link is followed.
+  const pageHref = (page: number) => ahHref(focus ? realmHref(focus.realm) : path, { ...q, page });
   const resultNoun = shownSlug && q.house ? "item" : "price";
   const resultLabel = count(results.length, resultNoun);
   const strip = <ResultStrip total={results.length} noun={results.length === 1 ? resultNoun : `${resultNoun}s`} page={q.page} perPage={AH_PER_PAGE} href={pageHref} label="Result pages" />;

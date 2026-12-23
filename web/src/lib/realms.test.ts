@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { REALMS } from "../data/realms";
 import { RULESETS } from "../data/wow-forever-launch";
 import { REALM_RULESETS } from "../design/tokens";
-import { DEFAULT_RULESET, RULESET_LABEL, RULESET_SLUGS, realmInfo, realmLabel, realmMap, realmMapKey, realmParts, realmRegion, realmRuleset, rulesetFromName, rulesetParam } from "./realms";
+import { DEFAULT_RULESET, RULESET_LABEL, RULESET_SLUGS, realmChoice, realmInfo, realmLabel, realmMap, realmMapKey, realmParts, realmRegion, realmRuleset, rulesetFromName, rulesetParam } from "./realms";
 
 // These tests read the realm map as committed, so they hold before and after it is filled. ./realms-empty.test.ts
 // pins the map empty and checks that everything behaves as before the map existed.
@@ -59,6 +59,14 @@ test("a realm's name splits into the name and the ruleset it ends in, as the too
   expect(RULESET_LABEL.normal).toBe("PvE");
   // Every ruleset has its name colour.
   expect([...REALM_RULESETS]).toEqual([...RULESET_SLUGS]);
+});
+
+test("two realms of one list that read alike each say what tells them apart", () => {
+  const all = ["CAMWOW EU1 Realm 4 PvP", "CAMWOW US1 Realm 4 PvP", "CAMWOW US1 Realm 7", "Realm 7", "Forever"];
+  expect(all.map((name) => realmChoice(name, all))).toEqual([
+    "Realm 4 PvP (EU1)", "Realm 4 PvP (US1)", "Realm 7 (US1)", "Realm 7", "Forever",
+  ]);
+  expect(realmChoice("CAMWOW US1 Realm 4 PvP", ["CAMWOW US1 Realm 4 PvP"])).toBe("Realm 4 PvP");
 });
 
 test("a realm reads short, as the addon shows it: no CAMWOW, no region token, the ruleset word as the tabs spell it", () => {

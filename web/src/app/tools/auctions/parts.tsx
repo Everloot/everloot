@@ -274,7 +274,12 @@ export function RealmPrices({ rows, caption, empty }: { rows: MarketRow[]; capti
     { key: "reporters", header: "Reporters", numeric: true, cell: (r) => reporterCell(r.value.reporters) },
     { key: "day", header: "Day", numeric: true, cell: (r) => scanDayText(r.value.day) },
   ];
-  return <DataTable caption={caption} columns={columns} rows={rows} rowKey={(r) => `${r.realm.key}:${r.house}`} empty={<EmptyState framed={false} message={empty} />} />;
+  return (
+    <>
+      <DataTable caption={caption} columns={columns} rows={rows} rowKey={(r) => `${r.realm.key}:${r.house}`} empty={<EmptyState framed={false} message={empty} />} />
+      <ReportersNote counts={rows.map((r) => r.value.reporters)} />
+    </>
+  );
 }
 
 /** The public days behind one price, newest first. */
@@ -286,5 +291,10 @@ export function DayTable({ points, caption }: { points: PublicDay[]; caption: st
     { key: "units", header: "Units", numeric: true, cell: (p) => `${p.quantity.toLocaleString("en-US")}${p.thin ? " (thin)" : ""}` },
     { key: "reporters", header: "Reporters", numeric: true, cell: (p) => reporterCell(p.reporters) },
   ];
-  return <DataTable caption={caption} columns={columns} rows={[...points].reverse()} rowKey={(p) => p.day} />;
+  return (
+    <>
+      <DataTable caption={caption} columns={columns} rows={[...points].reverse()} rowKey={(p) => p.day} />
+      <ReportersNote counts={points.map((p) => p.reporters)} />
+    </>
+  );
 }

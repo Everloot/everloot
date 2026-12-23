@@ -2,6 +2,7 @@ import type { AuctionHouse } from "@everloot/protocol";
 import type { ReactNode } from "react";
 import { FilterMenu, LinkTabs, type FilterOption } from "@/components/ui";
 import { HOUSES, houseParam, houseSlug, slugParam } from "@/lib/auction-house";
+import { realmQualifier } from "@/lib/realms";
 import RealmMemory from "./RealmMemory";
 import { RealmName } from "./RealmName";
 
@@ -63,9 +64,14 @@ export function RealmHousePicker({ realms, realm, picked = true, house, href, ho
   linkBase?: string;
 }) {
   const chosen = realm ? realms.find((r) => r.slug === realm) ?? null : null;
+  const names = realms.map((r) => r.name);
+  const nameOf = (name: string) => {
+    const qualifier = realmQualifier(name, names);
+    return <><RealmName name={name} />{qualifier && ` (${qualifier})`}</>;
+  };
   const options: FilterOption[] = [
     ...(allRealms ? [{ label: "All realms", href: href(null, house), on: !realm, reset: true }] : []),
-    ...realms.map((r) => ({ label: <RealmName name={r.name} />, href: href(r.slug, house), on: r.slug === realm, count: r.count })),
+    ...realms.map((r) => ({ label: nameOf(r.name), href: href(r.slug, house), on: r.slug === realm, count: r.count })),
   ];
   const count = (h: AuctionHouse | null): ReactNode => (counts ? <HouseCount n={counts.get(h) ?? 0} /> : null);
   const tabs = [

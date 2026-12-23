@@ -179,6 +179,41 @@ test("with no realm asked for, the Auction House opens on the realm scanned last
   expect(found).toContain('href="/tools/auctions/camwow-us1-realm-4-pvp/2589?house=horde"');
 });
 
+test("a later page of the realm the hub opened on stays that realm's after another one is scanned, and all realms keep their own pages", async () => {
+  const first = scans(dayAgo(1), Array.from({ length: 51 }, (_, i) => [2000 + i, 200, 205]), "CAMWOW US1 Realm 4 PvP");
+  store.loadMarket.mockResolvedValue({ state: foldMarket(emptyMarket(), first.concat(scans(dayAgo(2), [[765, 30, 33]])), today), dataAsOf: today.toISOString() });
+  const next = (html: string) => [...html.matchAll(/href="([^"]*[?&;]page=2[^"]*)"/g)].map((m) => m[1]!.replace(/&amp;/g, "&"));
+  const links = next(await hub({ house: "horde" }));
+  expect(links.length).toBeGreaterThan(0);
+  expect(new Set(links)).toEqual(new Set(["/tools/auctions/camwow-us1-realm-4-pvp?house=horde&page=2"]));
+  expect(new Set(next(await hub({ realms: "all" })))).toEqual(new Set(["/tools/auctions?realms=all&page=2"]));
+
+  // Forever is scanned between the page and the click: the hub now opens there, the link still shows the 51st price.
+  store.loadMarket.mockResolvedValue({ state: foldMarket(emptyMarket(), first.concat(scans(dayAgo(0), [[765, 30, 33]])), today), dataAsOf: today.toISOString() });
+  expect(text(await hub({}))).toContain("Showing Forever");
+  const second = await realmHtml("camwow-us1-realm-4-pvp", { house: "horde", page: "2" });
+  expect(new Set(second.match(/\/tools\/auctions\/camwow-us1-realm-4-pvp\/\d+/g))).toHaveLength(1);
+});
+
+test("an item's prices by realm and its daily values write out what the mark on a short reporter count means", async () => {
+  const own = foldMarket(emptyMarket(), [...scans(dayAgo(0), [[2589, 200, 205]], "Forever", ["install-a"]), ...scans(dayAgo(0), [[2589, 200, 205]], "Mal'Ganis", ["install-a"])], today, {}, undefined, new Set(["install-a"]));
+  store.loadMarket.mockResolvedValue({ state: own, dataAsOf: today.toISOString() });
+  const note = "Fewer than 3 reporters: the count includes Everloot's own scans.";
+  const across = renderToStaticMarkup(await CrossRealmItemPage({ params: Promise.resolve({ itemId: "2589" }) } as never));
+  expect(text(across).split(note)).toHaveLength(2);
+  // The daily values and the other realms are two tabs, so each carries its own.
+  const here = renderToStaticMarkup(await RealmItemPage({ params: Promise.resolve({ realm: "forever", itemId: "2589" }), searchParams: Promise.resolve({ house: "horde" }) } as never));
+  expect(text(here).split(note)).toHaveLength(3);
+});
+
+test("the realm menu tells two realms with the same short name apart", async () => {
+  const state = foldMarket(emptyMarket(), ["CAMWOW US1 Realm 4 PvP", "CAMWOW EU1 Realm 4 PvP", "Forever"].flatMap((r) => scans(dayAgo(0), [[2589, 200, 205]], r)), today);
+  store.loadMarket.mockResolvedValue({ state, dataAsOf: today.toISOString() });
+  const words = text(await hub({}));
+  expect(words).toContain("Realm 4 PvP (US1)");
+  expect(words).toContain("Realm 4 PvP (EU1)");
+});
+
 test("a day public under 3 reporters says so in one short line, with the whole reason read out and written once under the list", async () => {
   const own = foldMarket(emptyMarket(), scans(dayAgo(0), [[2589, 200, 205]], "Forever", ["install-a"]), today, {}, undefined, new Set(["install-a"]));
   store.loadMarket.mockResolvedValue({ state: own, dataAsOf: today.toISOString() });
