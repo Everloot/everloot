@@ -20,13 +20,13 @@ export default function MountsView({ agreedSpellIds }: { agreedSpellIds: Readonl
   ];
   return (
     <section aria-labelledby="mounts-heading">
-      <SectionHeading id="mounts-heading" note={`A mount is listed as reported once 3 installs upload it in their mount collection; the rest are the game files' own list for build ${CLIENT_MOUNTS.build.version}, marked unconfirmed. Riding skill is the lowest the mount's type asks for in the files.`}>
+      <SectionHeading id="mounts-heading" note={`A mount is listed as reported once 3 installs upload it in their mount collection; the rest are the game files' own list for build ${CLIENT_MOUNTS.build.version}${agreedSpellIds ? ", marked unconfirmed" : ""}. Riding skill is the lowest the mount's type asks for in the files.`}>
         Mounts
       </SectionHeading>
       <Card as="div" className="mb-3">
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
           <dt className="text-muted">Reported by players</dt><dd className="text-fg">{agreedSpellIds ? reported : "unrecorded"}</dd>
-          <dt className="text-muted">In the files</dt><dd className="text-fg"><span className="inline-flex items-baseline gap-1.5"><Badge tone="files" />{rows.length}</span></dd>
+          <dt className="text-muted">In the files</dt><dd className="text-fg"><span className="inline-flex items-baseline gap-1.5">{agreedSpellIds ? <Badge tone="files" /> : <Badge tone="files" title="From the game files">from the game files</Badge>}{rows.length}</span></dd>
         </dl>
       </Card>
       <DataTable dense caption="Mounts players report, and the ones the game files list" columns={columns} rows={rows} rowKey={(r) => String(r.id)} />

@@ -88,9 +88,13 @@ test.each([["no file yet", undefined], ["a broken file", "{"]])("with %s the pag
   expect(out).not.toMatch(/unconfirmed|None yet/i);
   await Image(params("6-brown-horse"));
   expect(shared.shareImage.mock.lastCall![0]!.facts).toContain("Found in game files");
-  expect(await html(MountListPage(search({ q: "brown horse" })))).toMatch(/Brown Horse[\s\S]*Unrecorded/);
+  const list = await html(MountListPage(search({ q: "brown horse" })));
+  expect(list).toMatch(/Brown Horse[\s\S]*Unrecorded/);
+  expect(list).toContain("Player reports could not be read just now.");
+  expect(list).not.toMatch(/unconfirmed/i);
   const tool = await html(CollectionsPage(search({ view: "mounts" })));
   expect(tool).toContain("Player reports could not be read just now.");
   expect(tool).toMatch(/Reported by players<\/dt><dd[^>]*>unrecorded</);
+  expect(tool).not.toMatch(/unconfirmed/i);
   expect(store.loadCorpus).not.toHaveBeenCalled();
 });
