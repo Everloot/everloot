@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { armoryOn } from "./armory";
-import { withFileLevels } from "./armory-file-levels";
+import { trustedNumbers, withFileLevels, type FileLevelView } from "./armory-file-levels";
 import { armoryStore, type ArmoryCharacter, type ArmoryCharacterRead } from "./armory-store";
 import { authQuery, StorageError } from "./supabase/server";
 
@@ -116,11 +116,21 @@ export async function ownArmoryCharacters(userId: string): Promise<ArmoryCharact
 
 /**
  * The character as its shown parts allow: a part switched off is removed here, so it never reaches the markup. A ranked
- * item level and Gear Score that cannot be trusted are left out by the armory page's own rule; `fileLevel` gives the
- * game files' level of a worn item stored without one, where the page has read them.
+ * item level and Gear Score that cannot be trusted are left out by the armory page's own rule.
  */
-export function shownCharacter(stored: ArmoryCharacter, shown: ArmoryShown, fileLevel: (itemId: number) => number | null | undefined = () => null): ArmoryCharacter {
-  const c = withFileLevels(stored, fileLevel).trusted;
+export const shownCharacter = (stored: ArmoryCharacter, shown: ArmoryShown): ArmoryCharacter => visible(trustedNumbers(stored), shown);
+
+/**
+ * The same for a page that has read the game files' levels of the worn items: the armory page's own view, with its
+ * filled levels and computed numbers. With the gear switched off it says nothing of them.
+ */
+export function shownWithFileLevels(stored: ArmoryCharacter, shown: ArmoryShown, fileLevel: (itemId: number) => number | null | undefined): Pick<FileLevelView, "character" | "fromFiles"> & { computed?: FileLevelView["computed"] } {
+  const view = withFileLevels(stored, fileLevel);
+  return shown.gear ? { character: visible(view.character, shown), fromFiles: view.fromFiles, computed: view.computed }
+    : { character: visible(view.trusted, shown), fromFiles: new Set() };
+}
+
+function visible(c: ArmoryCharacter, shown: ArmoryShown): ArmoryCharacter {
   const d = c.details;
   return {
     ...c,

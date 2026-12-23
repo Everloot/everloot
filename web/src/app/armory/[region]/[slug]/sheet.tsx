@@ -7,7 +7,7 @@ import { ARMORY_BOARDS, metricValue, readLine } from "@/lib/armory";
 import { timeAgo } from "@/lib/time";
 import { blizzardBossKillsLine, ProfessionList } from "../../profile";
 import type { ArmoryCharacter } from "@/lib/armory-store";
-import { MIN_KNOWN_SLOTS, type FileLevelView } from "@/lib/armory-file-levels";
+import { numberNotes, type FileLevelView } from "@/lib/armory-file-levels";
 import { guildPath, guildsOn } from "@/lib/guilds";
 import { optOutPath, type Player } from "@/lib/player-pages";
 import { realmLabel } from "@/lib/realms";
@@ -59,10 +59,10 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
   ];
   if (items.length === 0) return null;
   const made = [computed?.itemLevel && "Ranked item level", computed?.gearScore && "Gear Score"].filter(Boolean);
+  const said = numberNotes(c, computed);
   const notes = [
-    made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "are" : "is"} computed on this page from the game files' item levels, as Blizzard's armory no longer sends them: computed from ${computed!.slots} of 17 slots, leaving out items with no known level; not ranked until a read stores them.` : null,
-    withheld && computed!.slots >= MIN_KNOWN_SLOTS ? "No worn item has a known level yet, so there is no Ranked item level or Gear Score: Blizzard's armory no longer sends item levels and the game files lack some items."
-      : withheld ? `Item levels are known for ${computed!.slots} of 17 slots: Ranked item level and Gear Score need at least ${MIN_KNOWN_SLOTS}, as Blizzard's armory no longer sends item levels and the game files lack some items.` : null,
+    said.made,
+    said.withheld,
     c.itemLevel !== null && !computed?.itemLevel ? "Everloot averages 17 slots. An empty slot counts as 0 and a two-handed weapon fills both hands." : null,
     c.itemLevel !== null && c.averageItemLevel !== null ? "Ranked item level uses Everloot's 17-slot formula; Blizzard's average item level counts what Blizzard counts." : null,
     c.gearScore !== null ? "Gear Score is Everloot's weighted item level, not the GearScore addon's number." : null,
