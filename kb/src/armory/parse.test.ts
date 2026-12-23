@@ -12,7 +12,7 @@ import {
   parseCharacter,
   parseGuild,
 } from "./parse.js";
-import { blizzardSupports, gearNumbers, isPartialTotal, storedGearNumbers, type WornLevel } from "./gear.js";
+import { blizzardSupports, gearNumbers, looksPartial, storedGearNumbers, type WornLevel } from "./gear.js";
 it("preserves a valid in-game crest and ignores malformed optional crest data", () => {
   const color = { rgba: { r: 10, g: 20, b: 30, a: 1 } };
   const crest = { emblem: { id: 1, color }, border: { id: 2, color }, background: { color } };
@@ -356,21 +356,47 @@ it("one item with a level and the rest without: the last good numbers stay, else
   const read = (known?: unknown) => { const r = parseCharacter(liveProfile, one, pvp, "date", "ember-vale", { stored: known }); return { item_level: r.item_level, gear_score: r.gear_score }; };
   expect(read()).toEqual({ item_level: null, gear_score: null });
   expect(read(stored)).toEqual({ item_level: 61, gear_score: 61.4 });
-  // A stored total that counted unknown items as 0 is not a last good number: it is cleared.
-  expect(read({ ...partial, equipment: kit(2).map((i, k) => ({ ...i, item_id: 7_000_000 + k })) })).toEqual({ item_level: null, gear_score: null });
 });
 it("stores numbers from 12 known slots, over those slots only; 11 are too few", () => {
   expect(storedGearNumbers(kit(12))).toEqual({ item_level: 60, gear_score: 60 });
   expect(storedGearNumbers(kit(11))).toEqual({ item_level: null, gear_score: null });
   expect(storedGearNumbers(kit(11), good)).toEqual({ item_level: 61, gear_score: 61 });
-  expect(storedGearNumbers(kit(11), partial)).toEqual({ item_level: null, gear_score: null });
+  // A read alone cannot prove a stored number wrong here, so it is the reviewed repair that clears one, not the crawler.
+  expect(storedGearNumbers(kit(11), partial)).toEqual({ item_level: 7, gear_score: 7 });
+});
+it("a stored number stays while the worn gear can give it; only a partial total is replaced", () => {
+  const worn = (known: number, level: number) => KIT.map((slot, i) => ({ slot, level: i < known ? level : null, inventory_type: slot }));
+  const last = (item_level: number) => ({ ...good, item_level, gear_score: item_level });
+  // Twelve slots of 50, and five replacements of 100 the read does not know: the right 64 is above the known average.
+  expect(storedGearNumbers(worn(12, 50), last(64))).toEqual({ item_level: 64, gear_score: 64 });
+  // Five unknown ones of 40 make a right 47, below the known average of 50.
+  expect(storedGearNumbers(worn(12, 50), last(47))).toEqual({ item_level: 47, gear_score: 47 });
+  // Partial totals: two, twelve, fourteen and sixteen known items of 60 in a full kit gave 7, 42, 49 and 56.
+  for (const [known, wrong] of [[12, 7], [12, 42], [14, 49], [16, 56]]) expect(storedGearNumbers(worn(known, 60), last(wrong)).item_level).toBe(60);
+  // Six of 6 are truly 2; with one of them unknown the known slots alone average 1.
+  const six = worn(5, 6).slice(0, 6);
+  expect(storedGearNumbers(six, last(2))).toEqual({ item_level: 2, gear_score: 2 });
+  expect(storedGearNumbers(six)).toMatchObject({ item_level: 1 });
+});
+it("a right total that rounds the same as a partial one is never cleared by a read", () => {
+  const item = (slot: string, level: number | null) => ({ slot, level, inventory_type: slot });
+  const first = [item("HEAD", 40), item("NECK", 1)];
+  const right = gearNumbers(first.map((i) => ({ slot: { type: i.slot }, item: { id: 0 }, name: "", level: { value: i.level! }, quality: { type: "" }, inventory_type: { type: i.slot } })));
+  expect(right).toEqual({ item_level: 2, gear_score: 3 });
+  // The neck is replaced by one with no known level, then most of the kit is: the 2 and 3 stay through both reads.
+  const second = [item("HEAD", 40), item("NECK", null)];
+  const kept = storedGearNumbers(second, { ...right, equipment: first });
+  expect(kept).toEqual(right);
+  const third = KIT.map((slot) => item(slot, slot === "HEAD" ? 40 : null));
+  expect(storedGearNumbers(third, { ...kept, equipment: second })).toEqual(right);
+  expect(storedGearNumbers(third, { ...kept, equipment: third })).toEqual(right);
 });
 it("a truly low kit and a light kit keep their numbers: an empty slot is empty, not unknown", () => {
   const low = KIT.map((slot) => ({ slot, level: 5, inventory_type: slot }));
   expect(storedGearNumbers(low, good)).toEqual({ item_level: 5, gear_score: 5 });
   const light = low.slice(0, 3);
   expect(storedGearNumbers(light)).toEqual({ item_level: 0, gear_score: 0 });
-  expect(isPartialTotal({ ...good, item_level: 0, equipment: light })).toBe(false);
+  expect(looksPartial({ ...good, item_level: 0, equipment: light })).toBe(false);
   // Nothing known at all among the worn items is never a 0, however few they are.
   expect(storedGearNumbers(light.map((i) => ({ ...i, level: null })))).toEqual({ item_level: null, gear_score: null });
   expect(storedGearNumbers([])).toEqual({ item_level: null, gear_score: null });
@@ -381,13 +407,15 @@ it("a two-hander with no level leaves both hands out", () => {
   const two = kit(17).filter((i) => i.slot !== "OFF_HAND").map((i) => (i.slot === "MAIN_HAND" ? { ...i, level: null, inventory_type: "TWOHWEAPON" } : i));
   expect(storedGearNumbers(two)).toEqual({ item_level: 60, gear_score: 60 });
 });
-it("a stored total is provably partial only when it counts unknown items as 0; Blizzard's older number never proves it", () => {
-  expect(isPartialTotal(partial)).toBe(true);
-  expect(isPartialTotal({ ...partial, equipment: kit(0) })).toBe(false);
-  expect(isPartialTotal({ ...good, equipment: kit(0) })).toBe(false);
-  expect(isPartialTotal({ ...partial, item_level: 31, equipment: kit(0) })).toBe(false);
-  expect(isPartialTotal({ ...partial, item_level: null, equipment: kit(2) })).toBe(false);
-  expect(isPartialTotal({ ...partial, equipment: kit(17) })).toBe(false);
+it("a stored total looks partial only when it counts unknown items as 0 and Blizzard's own is not as low", () => {
+  expect(looksPartial(partial)).toBe(true);
+  expect(looksPartial({ ...partial, equipment: kit(0) })).toBe(false);
+  expect(looksPartial({ ...good, equipment: kit(0) })).toBe(false);
+  expect(looksPartial({ ...partial, item_level: 31, equipment: kit(0) })).toBe(false);
+  expect(looksPartial({ ...partial, item_level: null, equipment: kit(2) })).toBe(false);
+  expect(looksPartial({ ...partial, equipment: kit(17) })).toBe(false);
+  expect(looksPartial({ ...partial, equipped_item_level: 7 })).toBe(false);
+  expect(looksPartial({ ...partial, equipped_item_level: null })).toBe(true);
   // Six worn items of 6 are truly 2; read again with no levels beside an older Blizzard 22, the 2 stays.
   const six = KIT.slice(0, 6).map((slot) => ({ slot, level: 6 as number | null, inventory_type: slot }));
   const light = { ...storedGearNumbers(six), equipped_item_level: 22, equipment: six };

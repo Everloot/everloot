@@ -13,10 +13,10 @@
  *    API's read-only query (a database_read token is enough: it runs as supabase_read_only_user).
  * 2. Reads the game files' item level for each of those item ids (ItemSparse, the private item shards the site reads).
  * 3. For each row: fills the null levels and works out item_level and gear_score by the crawler's own rule
- *    (storedGearNumbers in kb/src/armory/gear.ts) over the known slots when enough are known. Where too few are, the
- *    stored numbers stay only when they are not a partial total and Blizzard's own item level supports them (at least
- *    half of it), the rule the armory pages show by; else they become none. That is stricter than the crawler, which
- *    clears only a proven partial total, so the report counts the merely unsupported ones apart, for review. An item the
+ *    (storedGearNumbers in kb/src/armory/gear.ts) when enough slots are known. Where too few are, the stored numbers
+ *    stay only when they do not look like a partial total and Blizzard's own item level supports them (at least half of
+ *    it); else they become none. The crawler never clears a number, as neither test is proof: a light kit's right number
+ *    can fail both. The report has every cleared row, counted by reason, to be reviewed before the SQL is run. An item the
  *    files give no level stays null. A row this would not change is left out.
  *    A level already stored is never changed; Blizzard's equipped and average item levels are left as they are.
  * 4. Prints the counts and a few old and new values. With --report <file>, writes one JSON line per row with its old
@@ -32,7 +32,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { blizzardSupports, isPartialTotal, storedGearNumbers } from "@kb/armory/gear";
+import { blizzardSupports, enoughKnown, looksPartial, storedGearNumbers } from "@kb/armory/gear";
 
 /** A stored equipped item, as the crawler writes it (kb/src/armory/parse.ts). */
 export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string }
@@ -45,9 +45,9 @@ export interface Repair {
   region: string; slug: string; fetched_at: string; level: number;
   /** Items that get the files' level, and items that stay without one. */
   filled: number; missing: number;
-  /** The stored numbers counted unknown items as 0 (#2184). */
+  /** The stored numbers look like a total that counted unknown items as 0 (#2184). */
   partial: boolean;
-  /** Not proven wrong, but too few levels are known and nothing supports the stored numbers: they are cleared. */
+  /** They do not, but too few levels are known and nothing supports the stored numbers: they are cleared. */
   unsupported: boolean;
   before: { item_level: number | null; gear_score: number | null };
   after: { item_level: number | null; gear_score: number | null };
@@ -63,8 +63,8 @@ export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number 
     filled++;
     return { ...i, level };
   });
-  const partial = isPartialTotal(row);
-  const n = storedGearNumbers(items, blizzardSupports(row) ? row : null);
+  const partial = looksPartial(row);
+  const n = storedGearNumbers(items, enoughKnown(items) || (!partial && blizzardSupports(row)) ? row : null);
   if (filled === 0 && n.item_level === row.item_level && n.gear_score === row.gear_score) return null;
   return {
     region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, filled, missing, partial,
