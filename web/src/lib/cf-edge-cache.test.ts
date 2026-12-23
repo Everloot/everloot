@@ -431,7 +431,7 @@ test("every parameter the auction pages' own links write survives the key, and a
   const key = (u: string) => edgeCacheKey(new Request(u), "v1").url;
   // ahHref only reads the slugs of the category objects.
   const href = ahHref("/tools/auctions", {
-    q: "sword", house: "Horde", region: "us", ruleset: "pvp",
+    q: "sword", house: "Horde", region: "us", ruleset: "pvp", allRealms: true,
     cls: { slug: "weapons" } as never, sub: { slug: "one-handed-swords" } as never, slot: "chest",
     quality: "epic", lvl: { min: 10, max: 20 }, moved: true, sort: { key: "market", desc: true }, page: 2,
   });
@@ -451,6 +451,24 @@ test("every parameter the auction pages' own links write survives the key, and a
   expect(key("https://everloot.app/tools/auctions/forever/changes?house=horde&page=2")).toBe(key("https://everloot.app/tools/auctions/forever/changes?house=horde"));
   // Meaningful values stay apart.
   expect(key("https://everloot.app/tools/auctions?house=horde")).not.toBe(key("https://everloot.app/tools/auctions?house=alliance"));
+});
+
+test("the one-realm hub and Show all realms never answer for each other, whichever was cached first", async () => {
+  const one = "https://everloot.app/tools/auctions", all = "https://everloot.app/tools/auctions?realms=all";
+  for (const order of [[one, all], [all, one]]) {
+    const store = fakeStore();
+    const ctx = fakeContext();
+    const handler = async (req: Request) => cachedPage(`<html>${new URL(req.url).search || "one realm"}</html>`);
+    const bodies = new Map<string, string>();
+    for (const url of [...order, ...order]) {
+      const body = await (await cachedResponse(new Request(url), VERSIONS, handler, store, ctx)).text();
+      await Promise.all(ctx.waits);
+      expect(bodies.get(url) ?? body).toBe(body);
+      bodies.set(url, body);
+    }
+    expect(bodies.get(one)).toBe("<html>one realm</html>");
+    expect(bodies.get(all)).toBe("<html>?realms=all</html>");
+  }
 });
 
 test("a realm item page keys on the house; the cross-realm item page ignores it", () => {

@@ -45,7 +45,7 @@ const grouped = (n: number) => n.toLocaleString("en-US");
  * ("1s", "1g 1c"; tooltipMoney in lib/tip-line.ts). Nothing at all is "0c".
  */
 export default function Coins({ copper }: { copper: number | null }) {
-  if (copper === null) return "unrecorded";
+  if (copper === null) return <span className="font-sans">unrecorded</span>;
   const value = Math.round(Math.abs(copper));
   return <CoinText text={`${copper < 0 && value > 0 ? "-" : ""}${value > 0 ? tooltipMoney(value) : "0c"}`} />;
 }

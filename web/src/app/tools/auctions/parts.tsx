@@ -3,11 +3,12 @@ import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import ItemTip from "@/components/game/ItemTip";
 import GameIcon from "@/components/game/GameIcon";
-import { AGREEMENT_NEEDED, AgreementMeter, Card, Contribute as ContributeCard, DataTable, EmptyState, QUALITY_LABEL, QUALITY_TEXT, qualityOf as qualityToken, type Column, type Quality } from "@/components/ui";
+import { AGREEMENT_NEEDED, AgreementMeter, Card, Contribute as ContributeCard, DataTable, EmptyState, Icon, QUALITY_LABEL, QUALITY_TEXT, qualityOf as qualityToken, type Column, type Quality } from "@/components/ui";
 import { SPARK_BOX, itemHref, itemLabel, percent, realmHref, scanDayText, scansPaused, sparkline, type ItemNames, type MarketRow, type PendingRealm, type RulesetSummary } from "@/lib/auction-house";
 import { RULESET_LABEL, isRulesetSlug, type RulesetSlug } from "@/lib/realms";
 import { RealmName } from "./RealmName";
 import { HISTORY_DAYS, formatCopper, reportersText, trimDays, type MarketState, type PublicDay } from "@kb/market";
+import { TRUSTED_SOURCE_LABEL } from "@kb/trusted-source";
 import { axisStep } from "@/lib/chart-axis";
 import PriceLine from "./PriceLine";
 import type { ItemTip as Tip } from "./art";
@@ -190,7 +191,7 @@ export function PriceFacts({ facts, note }: { facts: { label: string; value: Rea
         {facts.map((f) => (
           <div key={f.label} className="min-w-0">
             <dt className="text-sm text-muted">{f.label}</dt>
-            <dd className={`mt-1 font-mono text-lg tabular-nums [overflow-wrap:anywhere] ${f.value === "unrecorded" ? "text-muted" : "text-fg"}`}>{f.value}</dd>
+            <dd className={`mt-1 text-lg [overflow-wrap:anywhere] ${f.value === "unrecorded" ? "text-muted" : "font-mono tabular-nums text-fg"}`}>{f.value}</dd>
             {f.note && <dd className="mt-1 text-xs text-muted">{f.note}</dd>}
           </div>
         ))}
@@ -239,7 +240,24 @@ export function PriceChart({ points }: { points: PublicDay[] }) {
 }
 
 /** A reporter count; under 3 the day is public because Everloot's own installs scanned it, and the cell says so. */
-const reporterCell = (n: number) => (n < AGREEMENT_NEEDED ? reportersText(n) : n);
+export const reporterCell = (n: number) => (n < AGREEMENT_NEEDED ? <Reporters n={n} /> : n);
+
+/**
+ * "3 reporters", or for a day public under 3 a short "1 reporter ⓘ": the words the mark stands for are on hover, are
+ * read out by a screen reader, and stand once under the list (`ReportersNote`), where a touch screen finds them.
+ */
+export function Reporters({ n }: { n: number }) {
+  const full = reportersText(n);
+  const short = count(n, "reporter");
+  if (full === short) return <>{short}</>;
+  return <span title={full} className="whitespace-nowrap">{short}<span className="sr-only">{full.slice(short.length)}</span><Icon name="info" className="ml-1 inline-block align-[-1px]" /></span>;
+}
+
+/** What the ⓘ after a reporter count means, once, under a list that shows one. */
+export function ReportersNote({ counts }: { counts: readonly number[] }) {
+  if (!counts.some((n) => n < AGREEMENT_NEEDED)) return null;
+  return <p data-reporters-note className="mt-2 text-meta text-muted"><Icon name="info" className="mr-1 inline-block align-[-1px]" />Fewer than {AGREEMENT_NEEDED} reporters: the count {TRUSTED_SOURCE_LABEL}.</p>;
+}
 
 /** One item's price on each realm, each row linking to that realm's page for it. */
 export function RealmPrices({ rows, caption, empty }: { rows: MarketRow[]; caption: string; empty: string }) {
@@ -256,7 +274,12 @@ export function RealmPrices({ rows, caption, empty }: { rows: MarketRow[]; capti
     { key: "reporters", header: "Reporters", numeric: true, cell: (r) => reporterCell(r.value.reporters) },
     { key: "day", header: "Day", numeric: true, cell: (r) => scanDayText(r.value.day) },
   ];
-  return <DataTable caption={caption} columns={columns} rows={rows} rowKey={(r) => `${r.realm.key}:${r.house}`} empty={<EmptyState framed={false} message={empty} />} />;
+  return (
+    <>
+      <DataTable caption={caption} columns={columns} rows={rows} rowKey={(r) => `${r.realm.key}:${r.house}`} empty={<EmptyState framed={false} message={empty} />} />
+      <ReportersNote counts={rows.map((r) => r.value.reporters)} />
+    </>
+  );
 }
 
 /** The public days behind one price, newest first. */
@@ -268,5 +291,10 @@ export function DayTable({ points, caption }: { points: PublicDay[]; caption: st
     { key: "units", header: "Units", numeric: true, cell: (p) => `${p.quantity.toLocaleString("en-US")}${p.thin ? " (thin)" : ""}` },
     { key: "reporters", header: "Reporters", numeric: true, cell: (p) => reporterCell(p.reporters) },
   ];
-  return <DataTable caption={caption} columns={columns} rows={[...points].reverse()} rowKey={(p) => p.day} />;
+  return (
+    <>
+      <DataTable caption={caption} columns={columns} rows={[...points].reverse()} rowKey={(p) => p.day} />
+      <ReportersNote counts={points.map((p) => p.reporters)} />
+    </>
+  );
 }

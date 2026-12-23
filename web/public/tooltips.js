@@ -105,7 +105,10 @@
         body.appendChild(a);
         continue;
       }
-      body.appendChild(el("div", line.charAt(0) === '"' ? "y" : "", line));
+      body.appendChild(el("div", line.charAt(0) === '"' ? "y" : "", line
+        .replace("[?] - [?] Damage", "Damage not confirmed yet")
+        .replace("([?] damage per second)", "Damage per second not confirmed yet")
+        .replace(/^\[\?\] damage: /, "Damage: ")));
     }
     head.appendChild(body);
     box.appendChild(head);
