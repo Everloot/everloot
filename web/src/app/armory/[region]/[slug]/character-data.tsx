@@ -4,6 +4,7 @@ import type { Fact } from "@/components/ui";
 import {
   armoryBoardHref, isArmoryRegion, metricOfKey, PLAY_HISTORY_METRICS, rankText, regionLabel, slugFromSegment, validArmorySlug, ARMORY_BOARDS,
 } from "@/lib/armory";
+import { withoutPartialNumbers } from "@/lib/armory-file-levels";
 import { armoryStore, type ArmoryCharacter, type ArmoryRank, type ArmoryRankSnapshot } from "@/lib/armory-store";
 import { loadCatalog } from "@/lib/completion-lists";
 import { loadCharacterProgression } from "@/lib/progression";
@@ -73,7 +74,9 @@ function countOn(c: ArmoryCharacter, metric: ArmoryRank["metric"]): number | nul
 
 /** The ranks worth showing: a count of 0 (or none read) ranks the character only among others with nothing, so it gets none. */
 export function shownRanks(c: ArmoryCharacter, ranks: ArmoryRank[]): ArmoryRank[] {
-  return ranks.filter((r) => (countOn(c, r.metric) ?? 0) > 0);
+  // A rank by a total that counted unknown items as 0 is as wrong as the total (#2184).
+  const trusted = withoutPartialNumbers(c);
+  return ranks.filter((r) => (countOn(trusted, r.metric) ?? 0) > 0);
 }
 
 /** The honorable-kills rank sits with the kills in the PvP tab; the gear ranks stay with the numbers above the tabs. */

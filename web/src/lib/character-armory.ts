@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { armoryOn } from "./armory";
+import { withoutPartialNumbers } from "./armory-file-levels";
 import { armoryStore, type ArmoryCharacter, type ArmoryCharacterRead } from "./armory-store";
 import { authQuery, StorageError } from "./supabase/server";
 
@@ -114,7 +115,8 @@ export async function ownArmoryCharacters(userId: string): Promise<ArmoryCharact
 }
 
 /** The character as its shown parts allow: a part switched off is removed here, so it never reaches the markup. */
-export function shownCharacter(c: ArmoryCharacter, shown: ArmoryShown): ArmoryCharacter {
+export function shownCharacter(stored: ArmoryCharacter, shown: ArmoryShown): ArmoryCharacter {
+  const c = withoutPartialNumbers(stored);
   const d = c.details;
   return {
     ...c,

@@ -204,3 +204,17 @@ test("a count of 0 shows without a rank: it would only share the last place", as
   expect(out).not.toContain("US Normal · Honorable kills");
   expect(out).toContain("EU Normal · Honorable kills #1 of 1");
 });
+
+test("a side whose stored total counted unknown items as 0 shows the number from the known levels, and no gear rank", async () => {
+  // Issue #2184: one stored level of 66, the main hand's missing: floor(66 / 17) = 3 was stored.
+  mem.putCharacter(armoryCharacter({ itemLevel: 3, gearScore: 5, equipment: armoryCharacter().equipment.map((i, k) => (k ? { ...i, level: null } : i)) }));
+  vi.doMock("@/lib/equipped-item-tips", () => ({ loadEquippedItems: async () => ({ tips: new Map(), unknown: new Set(), levels: new Map([[17069, 69]]) }) }));
+  try {
+    const out = await page({ a: VELKARA, b: TORVIN });
+    expect(out).toMatch(/Item level(?:<[^>]*>)*\s*7\*(?:<[^>]*>)*\s*60</);
+    expect(out).not.toContain("EU Normal · Item level #");
+    expect(out).toContain("US Normal · Item level #1 of 1");
+  } finally {
+    vi.doUnmock("@/lib/equipped-item-tips");
+  }
+});

@@ -15,7 +15,7 @@ import { armoryStore, type ArmoryCharacter, type ArmoryRank } from "@/lib/armory
 import { trailFor } from "@/lib/breadcrumbs";
 import { loadSiteAssets, unknownItemIcon, type ItemTip as Tip } from "@/lib/game-assets";
 import { loadEquippedItems } from "@/lib/equipped-item-tips";
-import { withFileLevels, type FileLevelView } from "@/lib/armory-file-levels";
+import { withFileLevels, withoutPartialNumbers, type FileLevelView } from "@/lib/armory-file-levels";
 import { classText } from "@/app/players/player-view";
 import { RankBadges, type RankBadge } from "../[region]/[slug]/sheet";
 import { LEFT, readTimes, RIGHT, WEAPONS } from "../profile";
@@ -61,9 +61,11 @@ const PLAY_HISTORY_KEYS = new Set<string>(PLAY_HISTORY_METRICS.map((m) => ARMORY
 
 /** The gear-and-kills ranks as the character page's badges say them, within the character's region and ruleset. */
 function rankBadges(c: ArmoryCharacter, ranks: ArmoryRank[]): RankBadge[] {
+  // No gear rank by a total that counted unknown items as 0, as on the character page.
+  const trusted = withoutPartialNumbers(c);
   return ranks.flatMap((r) => {
     const metric = metricOfKey(r.metric);
-    if (!metric || PLAY_HISTORY_KEYS.has(r.metric) || !rankable(boardValue(c, r.metric))) return [];
+    if (!metric || PLAY_HISTORY_KEYS.has(r.metric) || !rankable(boardValue(trusted, r.metric))) return [];
     const href = armoryBoardHref(metric, { region: isArmoryRegion(c.region) ? c.region : null, ruleset: c.rulesetId });
     return [{ label: `${regionLabel(c.region)} ${c.ruleset} · ${ARMORY_BOARDS[metric].title} ${rankText(r)}`, href }];
   });

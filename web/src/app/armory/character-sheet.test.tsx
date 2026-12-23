@@ -236,3 +236,13 @@ test("QA round 14: a Gear Score equal to the ranked item level says why the two 
   const apart = renderToStaticMarkup(<CharacterFacts character={armoryCharacter({ itemLevel: 60, gearScore: 63 })} lastRead={null} now={0} />);
   expect(apart).not.toContain("so it matches");
 });
+
+test("no gear rank by a stored total that counted unknown items as 0; the other ranks stay", () => {
+  // Issue #2184: one known item of 66 out of a full kit was stored as floor(66 / 17) = 3.
+  const slots = ["NECK", "SHOULDER", "BACK", "CHEST", "WRIST", "HANDS", "WAIST", "LEGS", "FEET"];
+  const c = armoryCharacter({ itemLevel: 3, gearScore: 5, equipment: [armoryCharacter().equipment[0]!, ...slots.map((slot, i) => ({ slot, itemId: 5000 + i, name: slot, level: null, quality: "RARE", inventoryType: slot }))] });
+  const ranks = [
+    { metric: "item_level" as const, rank: 6, of: 20 }, { metric: "gear_score" as const, rank: 7, of: 20 }, { metric: "honorable_kills" as const, rank: 5, of: 20 },
+  ];
+  expect(rankBadges(c, ranks).map((b) => b.label)).toEqual(["EU Normal · Honorable kills #5 of 20"]);
+});
