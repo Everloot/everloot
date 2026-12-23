@@ -11,7 +11,7 @@ import {
   DEFAULT_SHARE, SHARE_LIMITS, evaluateCraft, planSale, quotesFromPriceRows, realmSlugOf, resolveCraftPlan, routeBlock, saleFloor, shareEntries, shareSearch, staleQuote, unitQuote, utcToday,
   type CatalogRecipe, type CraftShareState, type Destination, type Strategy,
 } from "@/lib/crafting-profit";
-import { realmLabel } from "@/lib/realms";
+import { realmChoice, realmLabel } from "@/lib/realms";
 import { SELECT_CLASS } from "./controls";
 import ProfessionItemLink from "./item-link";
 import { auctionActivityHref } from "@/lib/auction-activity-link";
@@ -312,7 +312,7 @@ export default function RecipeShopping({
           <label className="flex min-w-0 flex-wrap items-center gap-y-1 text-cell">Realm
             <select aria-label="Realm" className={SELECT_CLASS} value={realm} onChange={e => { setRealm(e.target.value); setHouse(""); setResult(undefined); edit({ realm: e.target.value ? realmSlugOf(e.target.value) : null, house: null }); }}>
               <option value="">Select realm</option>
-              {Object.keys(houses).sort().map(name => <option key={name} value={name}>{realmLabel(name)}</option>)}
+              {Object.keys(houses).sort().map((name, _, all) => <option key={name} value={name}>{realmChoice(name, all)}</option>)}
             </select>
           </label>
           {realm && <label className="text-cell">Auction house

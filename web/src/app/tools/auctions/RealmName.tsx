@@ -1,8 +1,11 @@
 import { RULESET_LABEL, realmLabel, realmParts, type RulesetSlug } from "@/lib/realms";
 
-/** The class for each ruleset's name colour, spelled out so Tailwind keeps them. */
+/**
+ * The class for each ruleset's name colour, spelled out so Tailwind keeps them. PvP stays in the neutral text colour:
+ * its red read as an error beside every realm name.
+ */
 const RULESET_TEXT: Record<RulesetSlug, string> = {
-  normal: "text-realm-normal", pvp: "text-realm-pvp", rp: "text-realm-rp", "rp-pvp": "text-realm-rp-pvp", hardcore: "text-realm-hardcore",
+  normal: "text-realm-normal", pvp: "text-fg-2", rp: "text-realm-rp", "rp-pvp": "text-realm-rp-pvp", hardcore: "text-realm-hardcore",
 };
 
 /** A realm's name as sentences and hover titles show it (lib/realms realmLabel): "CAMWOW US1 Realm 4 PvP" is "Realm 4 PvP". Display only. */

@@ -5,6 +5,7 @@ import { Badge, Card, Container, DataTable, Input, PageHeader, SectionHeading, t
 import Coins from "@/components/ui/Coins";
 import { CLIENT_CRATES } from "@/data/game-data/client-crates";
 import { HOUSES, houseSlug, realmForSlug, realmSlug, scanDayText } from "@/lib/auction-house";
+import { realmChoice } from "@/lib/realms";
 import { trailFor } from "@/lib/breadcrumbs";
 import { STALE_DAYS } from "@/lib/crafting-profit";
 import { MONEY_PATTERN, parseMoney } from "@/lib/money-input";
@@ -153,7 +154,7 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
               <select name="realm" className={STACKED_SELECT_CLASS} defaultValue={realm ?? ""}>
                 <option value="">Choose a realm</option>
                 {realm && !realms.has(realm) && <option value={realm}>Selected realm unavailable</option>}
-                {[...realms].map(([slug, name]) => <option key={slug} value={slug}>{name}</option>)}
+                {[...realms].map(([slug, name]) => <option key={slug} value={slug}>{realmChoice(name, [...realms.values()])}</option>)}
               </select>
             </label>
             <label className="grid min-w-0 gap-1 text-cell text-fg-2">Auction house

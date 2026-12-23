@@ -6,7 +6,7 @@ import { BLIZZARD_HOUSES, blizzardMarketQuery, houseLabel } from "@/lib/blizzard
 import { loadShownNames } from "@/lib/shown-item-names";
 import { shownItemName } from "@/lib/items";
 import { formatCopper } from "@kb/market";
-import { blizzardTime } from "../[id]/blizzard-auctions";
+import { SavedPricesNote, blizzardTime } from "../[id]/blizzard-auctions";
 import { blackwaterHouse, crossHousePrices, factionHouseForComparison } from "./compare";
 
 export const dynamic = "force-dynamic";
@@ -66,6 +66,8 @@ export default async function CrossHousePage({ searchParams }: { searchParams: P
     </form>
     {rawDeposit && deposit === null && <p role="status" className="mb-3 text-meta text-warning">Enter a whole copper amount of up to nine digits for the deposit. The estimates below exclude it.</p>}
     <p className="mb-3 text-meta text-fg-2">{region.toUpperCase()} · {name(faction)} and {name(neutral)}. Both snapshots must be at most 3 hours old and no more than 90 minutes apart. The estimates use asking prices per unit. Actual purchases depend on the available stacks and price levels.</p>
+    {both && <SavedPricesNote savedAt={first.savedAt} market={name(faction)} />}
+    {both && <SavedPricesNote savedAt={second.savedAt} market={name(neutral)} />}
     {!both ? <p role="status">A market could not be read. Both markets are needed for a comparison.</p>
       : <DataTable dense caption={`${Math.min(100, rows.length)} of ${rows.length} positive estimated price spreads`} columns={columns} rows={rows.slice(0, 100)}
         rowKey={(row) => `${row.itemId}:${row.kind}:${row.to}`} empty={<p>No positive comparison has matching, recent quotes for these filters.</p>} />}

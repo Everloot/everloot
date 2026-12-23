@@ -51,7 +51,7 @@ const grouped = (n: number | bigint) => n.toLocaleString("en-US");
  * ("1s", "1g 1c"; tooltipMoney in lib/tip-line.ts). Nothing at all is "0c". A bigint total keeps every digit.
  */
 export default function Coins({ copper }: { copper: number | bigint | null }) {
-  if (copper === null) return "unrecorded";
+  if (copper === null) return <span className="font-sans">unrecorded</span>;
   const value = typeof copper === "bigint" ? (copper < 0n ? -copper : copper) : BigInt(Math.round(Math.abs(copper)));
   return <CoinRow negative={copper < 0 && value > 0n} coins={[
     { metal: "gold", amount: value / 10_000n }, { metal: "silver", amount: value / 100n % 100n }, { metal: "copper", amount: value % 100n },

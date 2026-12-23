@@ -5,6 +5,7 @@ import { marketRealmsResponse, type AuctionHouse } from "@everloot/protocol";
 import Link from "@/components/Link";
 import { Card, Disclosure, SectionHeading } from "@/components/ui";
 import Coins from "@/components/ui/Coins";
+import { realmChoice } from "@/lib/realms";
 import { realmDisplayName } from "../../auctions/RealmName";
 import {
   lookupInventoryPrices, MAX_INVENTORY_ITEMS, MAX_QUOTE_AGE_DAYS, parseInventory,
@@ -120,7 +121,7 @@ export default function InventoryValue() {
                 <span className="block">Realm</span>
                 <select id="inventory-realm" className={FIELD} value={realm} onChange={(event) => { setRealm(event.target.value); setHouse(""); setResult(null); }}>
                   <option value="">Choose a realm</option>
-                  {realms.map((name) => <option key={name} value={name}>{realmDisplayName(name)}</option>)}
+                  {realms.map((name) => <option key={name} value={name}>{realmChoice(name, realms)}</option>)}
                 </select>
               </label>
               <label className="min-w-0 space-y-1 text-sm text-fg-2" htmlFor="inventory-house">

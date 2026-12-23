@@ -3,7 +3,7 @@ import { ITEM_FACTS } from "@everloot/protocol";
 import type { ItemFactName, ItemFactState } from "@kb/item-facts";
 import { categoryOf } from "@kb/item-taxonomy";
 import { edgesFrom } from "@kb/edges";
-import { Container, DataTable, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import { Container, PageHeader, SectionHeading } from "@/components/ui";
 import EntityLink from "@/components/EntityLink";
 import Link from "@/components/Link";
 import { GameCard } from "@/components/game/GameCard";
@@ -18,6 +18,7 @@ import { CLIENT_TAXONOMY, shownItemName } from "@/lib/items";
 import { FACT_WORD, withReported } from "@/lib/item-names";
 import { itemTooltip } from "@/lib/item-tooltip";
 import { unknownItem } from "@/app/database/unknown";
+import CompareTable, { type CompareChange, type CompareRow, type CompareValue } from "./compare-table";
 import { GearAcquisition } from "./gear-acquisition";
 import { gearAlternatives, GearPicker } from "./gear-finder";
 
@@ -26,7 +27,7 @@ export const dynamic = "force-dynamic";
 
 const PATH = "/tools/item-compare";
 const HEADING = "Compare items";
-const lede = "Compare two items by level, slot, tooltip and stats confirmed by players.";
+const lede = "Compare two items by level, slot, tooltip and stats reported by players.";
 const ITEM_LEVEL = "Item Level ";
 
 export const metadata: Metadata = pageMetadata({ title: "WoW Forever Item Compare", description: lede, path: PATH });
@@ -34,6 +35,9 @@ export const metadata: Metadata = pageMetadata({ title: "WoW Forever Item Compar
 type Search = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
 const idOf = (v: string) => (/^[1-9]\d{0,8}$/.test(v) ? Number(v) : null);
+
+/** A number players' tooltips showed; fewer than 3 `reporters` is unconfirmed and says so wherever it is drawn. */
+interface Stat { value: number; build: string; reporters: number }
 
 /** One side of the comparison, read under the item page's rules: nothing the page would hold back is read or kept. */
 interface Side {
@@ -44,10 +48,10 @@ interface Side {
   itemLevel: string | null;
   slot: string | null;
   card: ReturnType<typeof itemTooltip> | null;
-  /** The numbers 3 installs agree on, by fact; empty when the tooltip may not be shown. */
-  stats: Map<ItemFactName, { value: number; build: string }>;
-  /** Facts reported without one agreed number (disputed, or short of 3 installs). */
-  open: Set<ItemFactName>;
+  /** The numbers the tooltip shows, by fact, so the table never disagrees with it; empty when it may not be shown. */
+  stats: Map<ItemFactName, Stat>;
+  /** Facts installs disagree on: no number is shown. */
+  contested: Set<ItemFactName>;
 }
 
 async function loadPair(a: number, b: number, shown: ShownNames | null): Promise<[Side, Side]> {
@@ -60,7 +64,7 @@ async function loadPair(a: number, b: number, shown: ShownNames | null): Promise
   const tips = visible.length ? await loadItemTips(await loadSiteAssets(), visible) : new Map<number, ItemTip>();
   const side = async (id: number): Promise<Side> => {
     const name = shownItemName(id, agreed, matched?.names)?.name ?? `Item ${id}`;
-    const base: Side = { id, missing: !known(id), name, itemLevel: null, slot: null, card: null, stats: new Map(), open: new Set() };
+    const base: Side = { id, missing: !known(id), name, itemLevel: null, slot: null, card: null, stats: new Map(), contested: new Set() };
     const filesTip = tips.get(id);
     if (!filesTip) return base;
     const reported = await loadReportedItemFacts(id);
@@ -72,40 +76,43 @@ async function loadPair(a: number, b: number, shown: ShownNames | null): Promise
       itemLevel: filesTip.lines.find((l) => l.startsWith(ITEM_LEVEL))?.slice(ITEM_LEVEL.length) || null,
       slot: category?.slot?.name ?? null,
       card: itemTooltip({ id, tip, name: shownItemName(id, agreed, matched?.names, tip), category, namesQuality: matched?.names.get(id)?.quality }),
-      stats: new Map(state.shown.map((f) => [f.fact, { value: f.value, build: f.build }])),
-      open: new Set([...state.contested, ...(state.unconfirmed ?? []).map((f) => f.fact)]),
+      stats: new Map([...state.shown, ...(state.unconfirmed ?? [])].map((f) => [f.fact, { value: f.value, build: f.build, reporters: f.reporters }])),
+      contested: new Set(state.contested),
     };
   };
   return Promise.all([side(a), side(b)]);
 }
 
-type Row = { key: string; label: string; a: string | number | null; b: string | number | null; diff: string | null };
-
-const UNKNOWN = <span className="text-muted">Unknown</span>;
-const value = (v: string | number | null) => (v === null ? UNKNOWN : v);
 const number = (fact: ItemFactName, n: number) => (fact === "damage_per_second" ? n.toFixed(1) : n);
-/** B minus A, as a plain number: no weighting, no score. */
-function difference(fact: ItemFactName, a: number, b: number): string {
-  const d = Math.round((b - a) * 10) / 10;
-  const text = fact === "damage_per_second" ? Math.abs(d).toFixed(1) : String(Math.abs(d));
-  return d > 0 ? `+${text}` : d < 0 ? `-${text}` : "0";
+const seenBy = (n: number) => `unconfirmed, seen by ${n} ${n === 1 ? "player" : "players"}`;
+
+/** B minus A with its sign, as a plain number: no weighting, no score. */
+function difference(a: number, b: number, decimals = 0): CompareChange {
+  const text = Math.abs(b - a).toFixed(decimals);
+  if (Number(text) === 0) return { text: "0", better: null };
+  return { text: `${b > a ? "+" : "-"}${text}`, better: b > a };
 }
 
-function rows(a: Side, b: Side): Row[] {
-  const facts = ITEM_FACTS.filter((f) => a.stats.has(f) || b.stats.has(f) || a.open.has(f) || b.open.has(f));
+function statRow(fact: ItemFactName, a: Side, b: Side): CompareRow {
+  const x = a.stats.get(fact), y = b.stats.get(fact);
+  const shown = (v: Stat | undefined): CompareValue | null => v ? { text: number(fact, v.value), note: v.reporters < 3 ? seenBy(v.reporters) : undefined } : null;
+  let change: CompareChange | null = null;
+  if (x && y) {
+    change = x.build === y.build ? difference(x.value, y.value, fact === "damage_per_second" ? 1 : 0) : { text: "Different builds", better: null };
+    // A difference is only as good as the weaker of its two numbers: said in words, and left without a colour.
+    if (x.build === y.build && Math.min(x.reporters, y.reporters) < 3) change = { ...change, better: null, note: "unconfirmed" };
+  }
+  return { key: fact, label: FACT_WORD[fact].replace(/^\w/, (c) => c.toUpperCase()), a: shown(x), b: shown(y), change };
+}
+
+function rows(a: Side, b: Side): CompareRow[] {
+  const facts = ITEM_FACTS.filter((f) => a.stats.has(f) || b.stats.has(f) || a.contested.has(f) || b.contested.has(f));
+  const plain = (v: string | null) => (v === null ? null : { text: v });
+  const level = a.itemLevel && b.itemLevel ? difference(Number(a.itemLevel), Number(b.itemLevel)) : null;
   return [
-    { key: "item-level", label: "Item level", a: a.itemLevel, b: b.itemLevel, diff: null },
-    { key: "slot", label: "Slot", a: a.slot, b: b.slot, diff: null },
-    ...facts.map((f) => {
-      const x = a.stats.get(f), y = b.stats.get(f);
-      return {
-        key: f,
-        label: FACT_WORD[f].replace(/^\w/, (c) => c.toUpperCase()),
-        a: x ? number(f, x.value) : null,
-        b: y ? number(f, y.value) : null,
-        diff: x && y ? (x.build === y.build ? difference(f, x.value, y.value) : "Different builds") : null,
-      };
-    }),
+    { key: "item-level", label: "Item level", a: plain(a.itemLevel), b: plain(b.itemLevel), change: level },
+    { key: "slot", label: "Slot", a: plain(a.slot), b: plain(b.slot), change: null },
+    ...facts.map((f) => statRow(f, a, b)),
   ];
 }
 
@@ -144,12 +151,6 @@ export default async function ItemComparePage(props: { searchParams: Promise<Sea
   const invalid = (rawA !== "" && ia === null) || (rawB !== "" && ib === null);
   const [a, b] = ia !== null && compareB !== null ? await loadPair(ia, compareB, shown) : [null, null];
   const trail = trailFor(PATH)!;
-  const columns: Column<Row>[] = a && b ? [
-    { key: "label", header: "Field", cell: (r) => r.label, nowrap: true },
-    { key: "a", header: <Heading side={a} label={pilot ? "Equipped" : "A"} />, cell: (r) => value(r.a), numeric: true },
-    { key: "b", header: <Heading side={b} label={pilot ? "Alternative" : "B"} />, cell: (r) => value(r.b), numeric: true },
-    { key: "diff", header: pilot ? "Change" : "B - A", cell: (r) => r.diff ?? <span className="text-muted">—</span>, numeric: true },
-  ] : [];
 
   return (
     <Container width="data">
@@ -165,12 +166,18 @@ export default async function ItemComparePage(props: { searchParams: Promise<Sea
         {(!a || !b) && <p className="text-meta"><Link href="/database/items" className="text-fg underline decoration-edge underline-offset-4">Find an item ID in the database</Link></p>}
       </>}
       {a && b && <div className="space-y-8">
-        <DataTable caption={`${a.name} compared with ${b.name}`} columns={columns} rows={rows(a, b)} rowKey={(r) => r.key} />
-        <p className="text-meta text-fg-2">The table compares player-reported stats once 3 installs agree. Differences use values from the same game build. The tooltips show the remaining item stats.</p>
+        <CompareTable
+          caption={`${a.name} compared with ${b.name}`}
+          a={<Heading side={a} label={pilot ? "Equipped" : "A"} />}
+          b={<Heading side={b} label={pilot ? "Alternative" : "B"} />}
+          change={pilot ? "Change" : "B - A"}
+          rows={rows(a, b)}
+        />
+        <p className="text-meta text-fg-2">A stat is confirmed once 3 installs agree on it; until then it is marked unconfirmed. Differences use values from the same game build. The tooltips show the remaining item stats.</p>
         <section aria-labelledby="compare-tooltips" className="space-y-3">
           <SectionHeading id="compare-tooltips">Tooltips</SectionHeading>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {[a, b].map((side, i) => <div key={i} className="space-y-2">
+          <div className="grid gap-4 sm:grid-cols-[repeat(2,minmax(0,theme(maxWidth.tip)))]">
+            {[a, b].map((side, i) => <div key={i} className="grid content-start gap-2 sm:row-span-2 sm:grid-rows-subgrid">
               <Heading side={side} label={pilot ? (i === 0 ? "Equipped" : "Alternative") : (i === 0 ? "A" : "B")} />
               {side.card
                 ? <GameCard card={side.card.card} links={side.card.links} label={`${side.card.card.title}, from the game files`} />

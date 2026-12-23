@@ -74,7 +74,8 @@ test("a formatted price leaves out a zero coin below the largest, as the game pr
 });
 
 test("unknown and unavailable amounts remain text", () => {
-  expect(renderToStaticMarkup(<Coins copper={null} />)).toBe("unrecorded");
+  // A word, so it leaves the mono face of the cell around it.
+  expect(renderToStaticMarkup(<Coins copper={null} />)).toBe('<span class="font-sans">unrecorded</span>');
   expect(renderToStaticMarkup(<CoinText text="unavailable" />)).toBe("unavailable");
 });
 
