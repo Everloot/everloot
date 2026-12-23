@@ -244,6 +244,16 @@ describe("Everloot (free) on /chat", () => {
     expect(calls.some((c) => c.url === FREE)).toBe(false);
   });
 
+  test("while the free model is off, a failed search offers Retry and nothing else", async () => {
+    api("ok", []);
+    const site = fetch;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => (String(input).startsWith("/api/tools/") ? Promise.reject(new TypeError("offline")) : site(input, init)));
+    await render(<ChatClient />);
+    await send("What drops Linen Cloth?");
+    const retry = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Retry");
+    expect(retry?.parentElement?.textContent).toBe("Retry");
+  });
+
   test("a question sent before the site has said who answers waits for it, then uses the free model", async () => {
     let say!: (r: Response) => void;
     api("ok", () => new Promise<Response>((resolve) => { say = resolve; }));

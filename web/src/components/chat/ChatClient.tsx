@@ -928,7 +928,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                     {error && !busy && !full && unanswered && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         <button type="button" className="btn min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>{t("Retry", "Reintentar", "Réessayer")}</button>
-                        {error !== "Stopped." && ((mode === "provider" && providers.length > 0) || (freeChat?.length && mode !== "search")) && (
+                        {error !== "Stopped." && ((mode === "provider" && providers.length > 0) || (!!freeChat?.length && mode !== "search")) && (
                           <button type="button" className="ctl min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered, undefined, { mode: "search" })}>{t("Use Everloot search", "Buscar en Everloot", "Rechercher dans Everloot")}</button>
                         )}
                       </div>
