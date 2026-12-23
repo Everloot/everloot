@@ -743,12 +743,11 @@ for source in sorted(root.rglob("*.lua")):
     if "tests" in source.parts:
         continue
     code = "\n".join(line.split("--")[0] for line in source.read_text(encoding="utf-8").splitlines())
-    # shopping_buy.lua (issue #2142) may call these four and nothing else, never through a string or an alias;
-    # shopping_buy_contract.py holds it to one of each, inside the player's click.
+    # shopping_buy.lua (issue #2142) may call PlaceBid and nothing else, never through a string or an alias;
+    # shopping_buy_contract.py holds it to one call, inside the player's click.
     called = names
     if source == root / "modules" / "shopping_buy.lua":
-        allowed = {"StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase", "PlaceBid"}
-        called = "|".join(n for n in names.split("|") if n not in allowed)
+        called = "|".join(n for n in names.split("|") if n != "PlaceBid")
     checks = {
         "a call": rf"\b({called})\s*\(|pcall\(\s*(?:[A-Za-z_]+\.)?({called})\b",
         "a string index": rf"\[\s*[\"']({names})[\"']\s*\]",

@@ -15,7 +15,7 @@ E.MAX_ROWS_PER_KIND = 2000
 -- (addon/tests/pulls_contract.py compares them with main's). The release that ships them sets this to true
 -- (docs/RELEASING.md, "Release gates").
 E.RUN_RECORDS = false
--- Buying from the Shopping page (modules/shopping_buy.lua). Off in every build made from this file, nightlies included:
+-- Buying gear from the Shopping page (modules/shopping_buy.lua). Off in every build made from this file, nightlies included:
 -- no Buy control is shown and no purchase call can be reached. The release that ships it sets this to true
 -- (docs/RELEASING.md, "Release gates").
 E.SHOPPING_BUY = false

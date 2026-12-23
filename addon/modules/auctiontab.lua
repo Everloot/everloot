@@ -1048,6 +1048,7 @@ local function refreshLists(shop)
     local item = rows[shop.resultOffset + i]
     if item then drawResult(line, item, shop, recipe); line:Show() else line.item = nil; line:Hide() end
   end
+  if E.ShoppingBuy then E.ShoppingBuy.Rows() end
   shop.rightHeader:SetText(shop.term and ("Results for " .. S.Shown(S.ItemName(shop.term.itemId, shop.term.name) or ("Item " .. shop.term.itemId)))
     or (list and ("Results for " .. S.Shown(list.name)) or "Results"))
   shop.rightEmpty:SetText(list and SHOP_EMPTY or LISTS_EMPTY)

@@ -14,7 +14,7 @@ release steps in [`docs/RELEASING.md`](docs/RELEASING.md).
   `/everloot mail` conveniences, each off until the player turns it on, and the merchant sell button the player
   presses. A pull request that adds another action needs the maintainer's decision recorded in it. Auction bidding
   and posting are never allowed, and neither is auction buying, with one exception the maintainer approved on
-  2026-12-09 and 2026-12-22: `addon/modules/shopping_buy.lua` (issue #2142), one player click per purchase call, the
+  2026-12-09 and 2026-12-22: `addon/modules/shopping_buy.lua` (issue #2142), gear only, one player click per listing, the
   player's own most-to-pay price checked right before it, and off until `E.SHOPPING_BUY` is set by a release.
   Safe path: read, record and show. Filling in a field that the player then submits with Blizzard's own button
   is the documented pattern (the Sell tab helpers in `addon/README.md`).
