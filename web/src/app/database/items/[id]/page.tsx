@@ -334,9 +334,12 @@ export default async function ItemPage(props: Props) {
   const relationSource = (e: Edge) => (
     <span key={`${e.rel}-${e.toKind}-${e.toId}`}><RelationTarget edge={e} rel={e.rel} client={edges.client} nameOf={nameFor} gameName={gameName} /></span>
   );
+  const soldBy = rel("sold_by").map(relationSource);
+  // The drops that fit after the vendors are picked by drop rate; only then do named ones come first.
+  const dropsShown = sources.rows.slice(0, Math.max(0, 3 - soldBy.length));
   const getFrom = [
-    ...rel("sold_by").map(relationSource),
-    ...(facts.unreachable ? [] : namedFirst(sources.rows.slice(0, 3), (d) => dropName(d) !== undefined).map((d) => (d.sourceNpcId !== undefined
+    ...soldBy,
+    ...(facts.unreachable ? [] : namedFirst(dropsShown, (d) => dropName(d) !== undefined).map((d) => (d.sourceNpcId !== undefined
       ? <EntityLink key={`npc-${d.sourceNpcId}`} kind="npc" id={d.sourceNpcId} name={dropName(d)} />
       : <EntityLink key={`object-${d.sourceObjectId}`} kind="object" id={d.sourceObjectId!} name={dropName(d)} />))),
     ...rel("created_by").map(relationSource),

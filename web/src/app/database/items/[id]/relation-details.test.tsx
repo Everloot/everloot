@@ -66,6 +66,23 @@ test("Get it from leads with a vendor, a sure source, before a drop", async () =
   expect(getFrom.indexOf("/database/vendors/1247")).toBeLessThan(getFrom.indexOf("/database/npcs/299"));
 });
 
+test("with two vendors, the one drop that fits is the best supported, not the named one", async () => {
+  const named = (installId: string, npcId: number, name: string) => ({ ...sighting(installId, npcId, ELWYNN), name });
+  store.loadCorpus.mockResolvedValue({
+    uploads: 3, dataAsOf: AT,
+    records: [
+      ...INSTALLS.flatMap((i) => [vendor(i, 1247, 159), vendor(i, 1250, 159)]),
+      // The unnamed source has nine loot windows, the named one three.
+      ...INSTALLS.flatMap((i) => [0, 1, 2].map(() => loot(i, 990001, 159))),
+      ...INSTALLS.flatMap((i) => [loot(i, 299, 159), named(i, 299, "Young Wolf")]),
+    ],
+  });
+  const getFrom = (await render("159")).match(/Get it from<\/dt>[\s\S]*?<\/dd>/)?.[0] ?? "";
+  expect(getFrom.match(/href="\/database\/(?:vendors|npcs)/g)).toHaveLength(3);
+  expect(getFrom).toContain("/database/npcs/990001");
+  expect(getFrom).not.toContain("/database/npcs/299");
+});
+
 test("Created by gives the recipe's reagents and where it turns yellow and grey, from the game files", async () => {
   store.loadCorpus.mockResolvedValue({ uploads: 0, dataAsOf: AT, records: [] });
   // Rough Sharpening Stone (2862): spell 2660, one Rough Stone (2835), yellow at 15, grey at 55 (client-recipes.json).
