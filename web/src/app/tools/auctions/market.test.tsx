@@ -120,7 +120,7 @@ test("opening a filtered item keeps its house and never substitutes another hous
 });
 
 test("the hub is the browse view across realms: names, realms, house switch, category tree and the way to add a realm", async () => {
-  const html = await hub({});
+  const html = await hub({ realms: "all" });
   const words = text(html);
   expect(html).toContain("Auction House");
   expect(html).toContain('href="/methodology#auctions"');
@@ -138,15 +138,58 @@ test("the hub is the browse view across realms: names, realms, house switch, cat
   expect(words).toContain("Item 765");
   expect(html).not.toContain("Item 2589");
   // The house switch, the game's categories, the week's change and its trend line.
-  expect(html).toContain('href="/tools/auctions?house=horde"');
+  expect(html).toContain('href="/tools/auctions?house=horde&amp;realms=all"');
   expect(words).toMatch(/All houses \(3\)/);
   expect(words).toMatch(/Horde \(3\)/);
   expect(words).toMatch(/Alliance \(0\)/);
-  expect(html).toContain('href="/tools/auctions?class=trade-goods"');
+  expect(html).toContain('href="/tools/auctions?realms=all&amp;class=trade-goods"');
   expect(words).toContain("+22%");
   expect(html).toContain("data-sparkline");
   expect(html).toContain('href="/docs/guides/addon#auction-house"');
   expect(html).toContain('href="/addon#desktop"');
+});
+
+test("with no realm asked for, the Auction House opens on the realm scanned last and says so; a search looks on every realm", async () => {
+  const rows = [
+    ...scans(dayAgo(0), [[2589, 200, 205], [765, 30, 33]]),
+    ...scans(dayAgo(20), [[2589, 7000, 7000], [4306, 900, 950], [2592, 80, 90]], "CAMWOW US1 Realm 4 PvP"),
+  ];
+  store.loadMarket.mockResolvedValue({ state: foldMarket(emptyMarket(), rows, today), dataAsOf: today.toISOString() });
+  const html = await hub({});
+  const words = text(html);
+  expect(words).toContain(`Showing Forever, the realm with the newest scan (${todayText}). Show all realms`);
+  expect(words).toContain("Auction House, Forever, each auction house apart: 2 prices");
+  // Only that realm's prices, so none is old and no row repeats the realm.
+  expect(html).not.toContain("/tools/auctions/camwow-us1-realm-4-pvp/");
+  expect(html).not.toContain("data-old-price");
+  // The counts are the shown realm's, and the other realm stays one choice away.
+  expect(words).toMatch(/All houses \(2\)/);
+  expect(html).toContain('href="/tools/auctions/camwow-us1-realm-4-pvp"');
+  expect(html).toContain('href="/tools/auctions?realms=all"');
+
+  // Every realm in one list: the old realm's prices are there, marked, with the mark explained once.
+  const all = await hub({ realms: "all" });
+  expect(all).not.toContain("data-realm-focus");
+  expect(all).toContain('href="/tools/auctions/camwow-us1-realm-4-pvp/4306?house=horde"');
+  expect(text(all)).toContain("Old price: the last scan is more than 7 days old");
+  expect(all.indexOf("/tools/auctions/forever/765")).toBeLessThan(all.indexOf("/tools/auctions/camwow-us1-realm-4-pvp/2589"));
+  const found = await hub({ q: "linen" });
+  expect(found).not.toContain("data-realm-focus");
+  expect(found).toContain('href="/tools/auctions/forever/2589?house=horde"');
+  expect(found).toContain('href="/tools/auctions/camwow-us1-realm-4-pvp/2589?house=horde"');
+});
+
+test("a day public under 3 reporters says so in one short line, with the whole reason read out and written once under the list", async () => {
+  const own = foldMarket(emptyMarket(), scans(dayAgo(0), [[2589, 200, 205]], "Forever", ["install-a"]), today, {}, undefined, new Set(["install-a"]));
+  store.loadMarket.mockResolvedValue({ state: own, dataAsOf: today.toISOString() });
+  const html = await hub({});
+  expect(html).toContain('title="1 reporter (includes Everloot&#x27;s own scans)"');
+  expect(html).toMatch(/whitespace-nowrap">1 reporter<span class="sr-only"> \(includes Everloot&#x27;s own scans\)<\/span>/);
+  expect(html.match(/data-reporters-note/g)).toHaveLength(1);
+  expect(text(html)).toContain("Fewer than 3 reporters: the count includes Everloot's own scans.");
+  // Three reporters need no reason, so no note.
+  store.loadMarket.mockResolvedValue({ state: market, dataAsOf: today.toISOString() });
+  expect(await hub({})).not.toContain("data-reporters-note");
 });
 
 test("on a phone the tree is one closed Category control and the house tabs drop their counts from view", async () => {
@@ -374,13 +417,13 @@ test("the browse page's realm and house picker: realms keep the filters, houses 
   // The old form's parameter on the all-realms page still goes to the realm's page, keeping the house.
   await expect(hub({ realm: "forever", house: "horde" })).rejects.toThrow("REDIRECT /tools/auctions/forever?house=horde");
   await expect(hub({ realm: "forever", house: "nowhere" })).rejects.toThrow(/REDIRECT \/tools\/auctions\/forever$/);
-  const all = await hub({ house: "horde", moved: "1" });
+  const all = await hub({ realms: "all", house: "horde", moved: "1" });
   expect(all).toContain("data-realm-house-picker");
   expect(all).toContain('href="/tools/auctions/forever?house=horde&amp;moved=1"');
   expect(all).toContain('href="/tools/auctions/malganis?house=horde&amp;moved=1"');
-  expect(all).toContain('href="/tools/auctions?moved=1"');
+  expect(all).toContain('href="/tools/auctions?realms=all&amp;moved=1"');
   const page = await realmHtml("forever", { house: "horde" });
-  expect(page).toContain('href="/tools/auctions?house=horde"');
+  expect(page).toContain('href="/tools/auctions?house=horde&amp;realms=all"');
   expect(page).toContain('href="/tools/auctions/forever?house=alliance"');
   expect(page).toContain('href="/tools/auctions/forever"');
   // The realm menu sits in the picker, not in the filter bar.

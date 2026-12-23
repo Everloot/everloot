@@ -77,7 +77,6 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   };
 }
 
-/** A reporter count; under 3 the day is public because Everloot's own installs scanned it, and the cell says so. */
 const units = (c: { row: Compared["row"] }) => `${c.row.value.quantity.toLocaleString("en-US")}${c.row.value.thin ? " (thin)" : ""}`;
 
 export default async function MarketChangesPage(props: Props) {
