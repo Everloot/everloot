@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { loadSiteAssets } from "@/lib/game-assets";
-import { mountEntries, mountHref, loadAgreedMounts, type MountEntry } from "@/lib/collectibles";
+import { mountEntries, mountHref, loadAgreedMounts, mountReported, type MountEntry } from "@/lib/collectibles";
 import { CollectibleList, collectibleListMetadata, type CollectibleRow } from "../collectible-list";
 import { ConfirmedCell, type Search } from "../list-parts";
 import { MOUNT_EXTRA_SORT_KEYS } from "@/lib/database-filters";
@@ -17,7 +17,7 @@ export async function generateMetadata(props: { searchParams?: Promise<Search> }
 export default async function MountListPage(props: { searchParams?: Promise<Search> }) {
   const [agreed, assets] = await Promise.all([loadAgreedMounts(), loadSiteAssets()]);
   // A mount's icon is the icon of the spell that teaches it, as on its page.
-  const rows: Row[] | null = mountEntries()?.map((m) => ({ ...m, href: mountHref(m.id, m.name), icon: assets?.spellIcons.get(m.spellId), confirmed: agreed?.has(m.spellId) ?? false })) ?? null;
+  const rows: Row[] | null = mountEntries()?.map((m) => ({ ...m, href: mountHref(m.id, m.name), icon: assets?.spellIcons.get(m.spellId), confirmed: mountReported(agreed, m.spellId) ?? false })) ?? null;
   return (
     <CollectibleList
       path={META.path} title="Mounts" noun={["mount", "mounts"]} rows={rows} search={(await props.searchParams) ?? {}}

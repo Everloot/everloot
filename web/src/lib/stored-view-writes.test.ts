@@ -3,6 +3,7 @@ import { writeItemView, buildItemView } from "./item-view-store";
 import { writeAggregates, anonymousAggregates, AGGREGATES_REVISION } from "./aggregate-store";
 import { writeProfessions, buildProfessions, PROFESSIONS_REVISION } from "./profession-store";
 import { writeMapPins, buildMapPins } from "./map-pins-store";
+import { writeAgreedMounts, buildAgreedMounts, AGREED_MOUNTS_REVISION } from "./agreed-mounts-store";
 import { writeAuctionHistory, buildAuctionHistory } from "./auction-history-store";
 
 const cloud = { r2AccountId: "acct", r2AccessKeyId: "id", r2SecretAccessKey: "secret", r2Bucket: "uploads" };
@@ -15,6 +16,7 @@ const writers = [
   { name: "aggregates", current: `${dataAsOf};${AGGREGATES_REVISION}`, revision: AGGREGATES_REVISION, write: (added: number, fetch: typeof globalThis.fetch) => writeAggregates({ added, dataAsOf }, { cloud, fetch, build: async () => anonymousAggregates(corpus) }) },
   { name: "professions", current: `${dataAsOf};${PROFESSIONS_REVISION}`, revision: PROFESSIONS_REVISION, write: (added: number, fetch: typeof globalThis.fetch) => writeProfessions({ added, dataAsOf }, { cloud, fetch, build: async () => buildProfessions(corpus) }) },
   { name: "map pins", current: dataAsOf, write: (added: number, fetch: typeof globalThis.fetch) => writeMapPins({ added, dataAsOf }, { cloud, fetch, build: async () => buildMapPins(corpus) }) },
+  { name: "agreed mounts", current: `${dataAsOf};${AGREED_MOUNTS_REVISION}`, revision: AGREED_MOUNTS_REVISION, write: (added: number, fetch: typeof globalThis.fetch) => writeAgreedMounts({ added, dataAsOf }, { cloud, fetch, build: async () => buildAgreedMounts(corpus) }) },
   { name: "auction history", current: dataAsOf, write: (added: number, fetch: typeof globalThis.fetch) => writeAuctionHistory({ added, dataAsOf }, { cloud, fetch, build: async () => buildAuctionHistory(corpus) }) },
 ];
 afterEach(() => vi.restoreAllMocks());

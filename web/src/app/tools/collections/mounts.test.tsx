@@ -54,5 +54,9 @@ test("with storage down the view still lists the files' mounts and says the repo
   store.loadCorpus.mockResolvedValue({ unreachable: true, records: [] });
   const body = text(await page());
   expect(body).toMatch(/\|Reported by players\|unrecorded\|/);
-  expect(body).toContain("Storage unreachable");
+  expect(body).toContain("Player reports could not be read just now.");
+  // Not read is not "unconfirmed": no row says it.
+  const rows = (await page()).split("<tbody")[1]?.split("<tr").slice(1) ?? [];
+  expect(rows.length).toBe(Object.keys(CLIENT_MOUNTS.mounts).length);
+  for (const r of rows) { expect(r).toContain("from the game files"); expect(r).not.toContain("nconfirmed"); }
 });

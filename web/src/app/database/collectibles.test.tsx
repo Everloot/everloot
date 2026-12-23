@@ -18,7 +18,7 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
 // The toy list names a toy as its item page does: here only item 1973 has a name.
 // Item 823 (whose Use line casts the Brown Horse's spell) has a name players agreed on; 901 none, so it is not listed.
 vi.mock("@/lib/shown-item-names", () => ({
-  loadShownNames: async () => ({ agreed: new Map([[1973, "Thief's Tools"], [823, "Sturdy Bridle"]]), matched: null, showsTip: (id: number) => id === 1973 || id === 823 }),
+  loadShownNames: async () => ({ facts: { unreachable: false }, agreed: new Map([[1973, "Thief's Tools"], [823, "Sturdy Bridle"]]), matched: null, showsTip: (id: number) => id === 1973 || id === 823 }),
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({
@@ -34,6 +34,7 @@ import MountListPage from "./mounts/page";
 import ToyListPage from "./toys/page";
 import CurrencyListPage from "./currencies/page";
 import PetListPage from "./pets/page";
+import { provenance } from "./share-image";
 import { siteSearch } from "@/lib/site-search";
 import { DATABASE_HUBS } from "@/lib/database-hubs";
 
@@ -81,7 +82,14 @@ test("a mount 3 installs list in their mount collection is confirmed; storage ou
   expect(out).not.toContain("data-unconfirmed");
   expect(out).toContain("Players reported it in their mount collection, three installs agreeing.");
   store.loadCorpus.mockResolvedValue({ unreachable: true, records: [] });
-  expect(factOf(await page(MountPage(params("6-brown-horse"))), "Player reports")).toBe("Unrecorded");
+  const unread = await page(MountPage(params("6-brown-horse")));
+  expect(factOf(unread, "Player reports")).toBe("Unrecorded");
+  expect(unread).toContain("Player reports could not be read just now.");
+  // Neither word is true of a report nobody could read: not in the page, its description or its share picture.
+  expect(unread).not.toMatch(/unconfirmed|have not reported/i);
+  expect((await mountMeta(params("6-brown-horse"))).description).toMatch(/Found in game files\.$/);
+  expect(provenance(null)).toBe("Found in game files");
+  expect(await page(MountListPage(list({ q: "brown horse" })))).toMatch(/Brown Horse[\s\S]*Unrecorded/);
 });
 
 test("a mount, pet or currency id the files do not list is a 404, and a wrong slug redirects", async () => {
