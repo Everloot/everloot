@@ -56,7 +56,7 @@ function NumberField({ name, label, search }: {
 function MoneyField({ name, label, search }: { name: string; label: string; search: Search }) {
   return <label className="grid min-w-0 gap-1 text-cell text-fg-2">
     {label}
-    <Input name={name} pattern={MONEY_PATTERN} title="A price like 1g 27s 2c" placeholder="1g 27s 2c" maxLength={24} autoComplete="off" autoCapitalize="none" defaultValue={first(search[name])} />
+    <Input name={name} pattern={MONEY_PATTERN} title="A price like 1g 27s 2c" placeholder="1g 27s 2c" autoComplete="off" autoCapitalize="none" defaultValue={first(search[name])} />
   </label>;
 }
 

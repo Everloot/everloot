@@ -199,6 +199,12 @@ test("a price typed as gold, silver and copper counts the same as its plain copp
   expect(typed).toMatch(/name="entry"[^>]*value="1g 27s"/);
 });
 
+test("a price field has no length limit, which would drop the end of a price without a word", async () => {
+  const html = await render({ calculate: "1", entry: `1g${" ".repeat(18)}27s 2c`, quantity1: "1", unit1: "0" });
+  for (const name of ["entry", "payout", "unit1"]) expect(html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))![0]).not.toMatch(/maxlength/i);
+  expect(row(html, "Bundle 1")).toContain("1g 27s 2c");
+});
+
 test("the whole row of the cheapest bundle is marked, and no other", async () => {
   const html = await render({ calculate: "1", entry: "0", quantity1: "1", unit1: "2s", quantity2: "1", unit2: "1s" });
   expect(row(html, "Bundle 2")).toMatch(/^<tr[^>]*bg-accent/);
