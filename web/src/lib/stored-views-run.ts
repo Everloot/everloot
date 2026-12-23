@@ -1,6 +1,6 @@
 import { writeAuctionReports } from "@/lib/auction-report-store";
 import { writeMarketBoards } from "@/lib/market-boards";
-import { sharingStore, uploadStore, type Corpus } from "@/lib/upload-store";
+import { sharingStore, uploadStore, type CensusRead, type Corpus } from "@/lib/upload-store";
 import { writeCoverage } from "@/lib/coverage-store";
 import { currentSettledWeek, writeSettled } from "@/lib/settled-store";
 import { buildItemView, writeItemView } from "@/lib/item-view-store";
@@ -11,6 +11,7 @@ import { writeFarmAreas } from "@/lib/farm-areas-store";
 import { writeInstanceFacts } from "@/lib/instance-facts-store";
 import { writeNpcFacts } from "@/lib/npc-facts-store";
 import { writeRankingWeeks } from "@/lib/ranking-weeks-store";
+import { writeCensusView } from "@/lib/census-view-store";
 import { rankingWeeks } from "@/lib/rankings";
 import { buildAuctionHistory, writeAuctionHistory } from "@/lib/auction-history-store";
 import { buildProfessions, writeProfessions } from "@/lib/profession-store";
@@ -103,6 +104,7 @@ export interface StoredViewsResult {
   farmAreas: (Written & { bytes?: number }) | null;
   instanceFacts: (Written & { bytes?: number }) | null;
   rankingWeeks: (Written & { weeks?: number; bytes?: number }) | null;
+  censusView: (Written & { bytes?: number }) | null;
   auctionHistory: (Written & { items?: number }) | null;
   professions: (Written & { bytes?: number }) | null;
   mapPins: (Written & { bytes?: number }) | null;
@@ -135,13 +137,15 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   // A retried step reads it again if the shared read failed; the views after it share whatever that retry read.
   let corpusRead: Promise<Corpus> | null = null;
   let aggregatesRead: Promise<AggregateSet> | null = null;
-  const sharedFailed = { corpus: false, aggregates: false };
+  let censusRead: Promise<CensusRead> | null = null;
+  const sharedFailed = { corpus: false, aggregates: false, census: false };
   const { step, failed, timings } = stepRunner({
     retries: run.retries ?? 0,
     beforeRetry: () => {
       if (sharedFailed.corpus) corpusRead = null;
       if (sharedFailed.aggregates) aggregatesRead = null;
-      sharedFailed.corpus = sharedFailed.aggregates = false;
+      if (sharedFailed.census) censusRead = null;
+      sharedFailed.corpus = sharedFailed.aggregates = sharedFailed.census = false;
     },
   });
   const corpus = () => (corpusRead ??= uploadStore.loadCorpus().then((c) => {
@@ -225,7 +229,18 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   releaseKept();
   // The weeks the rankings pages draw (lib/ranking-weeks-store.ts), 20 KB from the census rollup, so /rankings never
   // parses every census row on the site Worker. Stamped with the census's own time: rewritten when it moved on.
-  const rankingWeeksView = await step("rankingWeeks", "ranking weeks", () => writeRankingWeeks({ census: () => uploadStore.loadCensus(), weeks: rankingWeeks }));
+  // The census rows are read once for this view and the next, and only when one of the two files is behind the census:
+  // its index alone says when it moved on.
+  const census = () => (censusRead ??= uploadStore.loadCensus().then((read) => {
+    if (read.unreachable) sharedFailed.census = true;
+    return read;
+  }));
+  const time = () => uploadStore.loadCensusTime();
+  const rankingWeeksView = await step("rankingWeeks", "ranking weeks", () => writeRankingWeeks({ census, time, weeks: rankingWeeks }));
+  // The census counts (lib/census-view-store.ts), a few KB from the same rows and under the same rule.
+  const censusView = await step("censusView", "census counts", () => writeCensusView({ census, time }));
+  // Nothing after this reads the census rows.
+  censusRead = null;
   releaseKept();
   // The auction reports and the Auction House boards each read the market rollup, the aggregates and the client's item
   // tables to name items, the run's largest working sets (#1354), so they come after the views. A failure is logged;
@@ -251,7 +266,7 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   releaseKept();
   const auctionReports = run.reportsDue ? await step("auctionReports", "auction reports", () => writeAuctionReports()) : null;
   releaseKept();
-  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, mapCells, creatureHeat, databaseActivity, rankingWeeks: rankingWeeksView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
+  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, mapCells, creatureHeat, databaseActivity, rankingWeeks: rankingWeeksView, censusView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
 }
 
 /**

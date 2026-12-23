@@ -1,0 +1,145 @@
+import { createHash } from "node:crypto";
+import { expect, test, vi } from "vitest";
+import { censusFromRows, type CensusView } from "@kb/census";
+import { CENSUS_VIEW_KEY, CENSUS_VIEW_REVISION, parseCensusView, writeCensusView } from "./census-view-store";
+import { STAMP, stampOf } from "./stored-view-freshness";
+import type { CensusRead } from "./upload-store";
+
+const cloud = { r2AccountId: "acct", r2AccessKeyId: "synthetic-id", r2SecretAccessKey: "synthetic-secret", r2Bucket: "bucket" };
+const AT = "2026-11-23T02:41:00.000Z";
+const LATER = "2026-11-23T03:00:00.000Z";
+
+/** 40 Tauren warriors and 3 druids from four installs and addresses: enough to show, with the druids too few to. */
+const rows = Array.from({ length: 43 }, (_, i) => ({
+  kind: i % 2 ? "census_self" : "census_seen", installId: `install-secret-${i % 4}`, eventId: `event-secret-${i}`,
+  capturedAt: "2026-11-22T12:00:00.000Z", characterKey: `character-secret-${i}`, serverId: 987654, reporter: `reporter-secret-${i % 4}`,
+  race: "Tauren", class: i < 40 ? "WARRIOR" : "DRUID", level: 20 + (i % 30), faction: "Horde",
+  ...(i % 2 ? { realm: "Realm-secret" } : { via: "target" }),
+})) as unknown as CensusRead["rows"];
+const census = (dataAsOf: string | null = AT): CensusRead => ({ rows, dataAsOf });
+const viewAt = (asOf: string): CensusView => censusFromRows(rows, asOf);
+const fileOf = (over: object = {}) => ({ version: 1, revision: CENSUS_VIEW_REVISION, dataAsOf: AT, view: viewAt(AT), ...over });
+
+/** One stored file, served with its stamp; a PUT replaces it unless the store refuses it. */
+function bucket(initial?: { body: string; stamp: string }) {
+  const state = { ...initial, puts: 0, refuse: false };
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const req = input as Request;
+    expect(new URL(req.url).pathname).toBe(`/bucket/${CENSUS_VIEW_KEY}`);
+    if (req.method === "PUT") {
+      state.puts++;
+      if (state.refuse) return new Response("down", { status: 503 });
+      state.body = await req.text(); state.stamp = req.headers.get(STAMP) ?? "";
+      return new Response(null);
+    }
+    if (state.body === undefined) return new Response("missing", { status: 404 });
+    return new Response(req.method === "HEAD" ? null : state.body, { headers: { [STAMP]: state.stamp! } });
+  });
+  return { fetch, state };
+}
+
+test("the stored counts are what censusFromRows gives for the same rows and time, hidden ones included", async () => {
+  const { fetch, state } = bucket();
+  expect(await writeCensusView({ census: async () => census(), cloud, fetch })).toEqual({ written: true, bytes: expect.any(Number) });
+  expect(state.stamp).toBe(stampOf(AT, CENSUS_VIEW_REVISION));
+  const stored = parseCensusView(state.body!)!;
+  expect(stored).toEqual({ dataAsOf: AT, view: viewAt(AT) });
+  // The fixture shows a count and hides one, so the equality above covers both.
+  const count = (id: string) => stored.view.windows.week.classes.find((c) => c.class === id)!.count;
+  expect(stored.view.windows.week.characters).toBe(45);
+  expect(count("DRUID")).toBeNull();
+});
+
+test("the file holds counts only, nothing that names a character, install, address, event, server or realm", async () => {
+  const { fetch, state } = bucket();
+  await writeCensusView({ census: async () => census(), cloud, fetch });
+  expect(state.body).not.toMatch(/secret|987654/);
+  const keys = new Set<string>();
+  JSON.parse(state.body!, (key, value) => { if (key && !/^\d+$/.test(key)) keys.add(key); return value; });
+  expect([...keys].sort()).toEqual(["asOf", "band", "bias", "characters", "class", "classes", "collecting", "count", "dataAsOf", "day", "faction", "factions",
+    "from", "id", "installs", "label", "launch", "launched", "levels", "minCharacters", "minInstalls", "minReporters", "own", "raceClass", "race", "races",
+    "revision", "roundTo", "rule", "scope", "seen", "to", "trend", "trusted", "version", "view", "week", "windows"].sort());
+});
+
+test("the job rewrites the file when the census moved on, and reads no row while it has not", async () => {
+  const { fetch, state } = bucket();
+  const read = vi.fn(async () => census());
+  expect(await writeCensusView({ census: read, time: async () => AT, cloud, fetch })).toMatchObject({ written: true });
+  expect(await writeCensusView({ census: read, time: async () => AT, cloud, fetch })).toEqual({ written: false });
+  expect(read).toHaveBeenCalledOnce();
+  // A time the index cannot tell is read from the rows, and a current file is still left alone.
+  expect(await writeCensusView({ census: read, time: async () => null, cloud, fetch })).toEqual({ written: false });
+  expect(state.puts).toBe(1);
+  expect(await writeCensusView({ census: async () => census(LATER), time: async () => LATER, cloud, fetch })).toMatchObject({ written: true });
+  expect(parseCensusView(state.body!)?.dataAsOf).toBe(LATER);
+  // The time moved on, but the rows read are the ones already stored.
+  expect(await writeCensusView({ census: async () => census(LATER), time: async () => "2026-11-23T03:10:00.000Z", cloud, fetch })).toEqual({ written: false });
+});
+
+test("a file of an older revision is rewritten though the census has not moved on", async () => {
+  const { fetch, state } = bucket({ body: JSON.stringify(fileOf({ revision: "census-0" })), stamp: stampOf(AT, "census-0") });
+  expect(await writeCensusView({ census: async () => census(), time: async () => AT, cloud, fetch })).toMatchObject({ written: true });
+  expect(parseCensusView(state.body!)?.view).toEqual(viewAt(AT));
+});
+
+test("an unreadable census or a refused write throws and leaves the last file", async () => {
+  const last = { body: JSON.stringify(fileOf()), stamp: stampOf(AT, CENSUS_VIEW_REVISION) };
+  const { fetch, state } = bucket(last);
+  await expect(writeCensusView({ census: async () => ({ rows: [], dataAsOf: null, unreachable: true }), time: async () => LATER, cloud, fetch })).rejects.toThrow("census unreachable");
+  expect(state.puts).toBe(0);
+  state.refuse = true;
+  await expect(writeCensusView({ census: async () => census(LATER), time: async () => LATER, cloud, fetch })).rejects.toThrow("census counts write failed (503)");
+  expect(state).toMatchObject(last);
+});
+
+test("anything but a whole file of this revision is not the file, so a damaged count never reads as hidden or zero", () => {
+  const parse = (file: unknown) => parseCensusView(JSON.stringify(file));
+  expect(parse(fileOf())).toEqual({ dataAsOf: AT, view: viewAt(AT) });
+  // Before launch the view has no days, and that is a whole file too.
+  expect(parse(fileOf({ view: viewAt("2026-10-20T00:00:00.000Z") }))?.view.launched).toBe(false);
+  expect(parseCensusView("{")).toBeNull();
+  for (const over of [{ version: 2 }, { revision: "census-0" }, { revision: undefined }, { dataAsOf: null }, { dataAsOf: "soon" }, { view: null }]) expect(parse(fileOf(over)), JSON.stringify(over)).toBeNull();
+  const broken: Array<(v: CensusView) => void> = [
+    (v) => { delete (v as Partial<CensusView>).trend; },
+    (v) => { delete (v as Partial<CensusView>).trusted; },
+    (v) => { delete (v as Partial<CensusView>).launched; },
+    (v) => { delete (v.rule as Partial<CensusView["rule"]>).roundTo; },
+    (v) => { delete (v.windows as Partial<CensusView["windows"]>).launch; },
+    (v) => { v.windows.week.id = "launch"; },
+    (v) => { delete (v.windows.week as Partial<CensusView["windows"]["week"]>).characters; },
+    (v) => { v.windows.week.installs = null as unknown as number; },
+    (v) => { delete (v.windows.week.bias as Partial<CensusView["windows"]["week"]["bias"]>).seen; },
+    (v) => { v.windows.week.classes = []; },
+    (v) => { delete (v.windows.launch.classes[0] as { count?: unknown }).count; },
+    (v) => { v.windows.launch.levels[0].count = -5; },
+    (v) => { v.windows.launch.races[0].count = "40" as unknown as number; },
+    (v) => { delete (v.windows.launch.raceClass[0] as { race?: unknown }).race; },
+    (v) => { v.trend[0].count = 2.5; },
+    (v) => { v.launched = false; },
+    (v) => { v.trend = []; },
+    (v) => { v.trend.splice(3, 1); },
+    (v) => { v.trend[1] = v.trend[0]; },
+    // Every list, in both windows: one name missing, one twice in place of another, one twice on top, one unknown.
+    ...(["week", "launch"] as const).flatMap((w) => (["factions", "races", "classes", "raceClass", "levels"] as const).flatMap((list) => {
+      const of = (v: CensusView) => v.windows[w][list] as Array<Record<string, unknown>>;
+      return [
+        (v: CensusView) => { of(v).pop(); },
+        (v: CensusView) => { of(v)[of(v).length - 1] = of(v)[0]; },
+        (v: CensusView) => { of(v).push(of(v)[0]); },
+        ...Object.keys(of(viewAt(AT))[0]).filter((name) => name !== "count").map((name) => (v: CensusView) => { of(v)[0][name] = "Unknown"; }),
+      ];
+    })),
+  ];
+  for (const damage of broken) {
+    const view = structuredClone(viewAt(AT));
+    damage(view);
+    expect(parse(fileOf({ view })), damage.toString()).toBeNull();
+  }
+});
+
+test("the names the file counts change only with its revision", () => {
+  const { week } = censusFromRows([], AT).windows;
+  const names = [week.factions, week.races, week.classes, week.raceClass, week.levels].map((list) => list.map((c) => Object.values({ ...c, count: "" }).join("/")));
+  // Failing here? Raise CENSUS_VIEW_REVISION too. Without it the stored file reads as no file, and the job sees nothing to rewrite.
+  expect([CENSUS_VIEW_REVISION, createHash("sha256").update(JSON.stringify(names)).digest("hex").slice(0, 16)]).toEqual(["census-1", "e6b0341503580400"]);
+});
