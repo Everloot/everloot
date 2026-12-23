@@ -9,11 +9,12 @@ vi.mock("@/lib/upload-store", async (importOriginal) => ({
 }));
 // The manifest lists one mount spell's icon, one currency's and one pet's; nothing else has art.
 const art = vi.hoisted(() => ({ assets: null as unknown }));
+const spells = vi.hoisted(() => ({ extra: [] as [number, string][] }));
 vi.mock("@/lib/game-assets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/game-assets")>()),
   loadSiteAssets: async () => art.assets,
   // The private spell names file: the Brown Horse's spell and the Mechanical Squirrel's.
-  loadSpellNames: async () => ({ version: "x", names: new Map([[458, "Brown Horse"], [4055, "Mechanical Squirrel"]]) }),
+  loadSpellNames: async () => ({ version: "x", names: new Map([[458, "Brown Horse"], [4055, "Mechanical Squirrel"], ...spells.extra]) }),
 }));
 // The toy list names a toy as its item page does: here only item 1973 has a name.
 // Item 823 (whose Use line casts the Brown Horse's spell) has a name players agreed on; 901 none, so it is not listed.
@@ -101,10 +102,19 @@ test("a companion pet page names its creature, links its summon spell and shows 
   expect(out).toContain("No player report confirms companion pets yet.");
 });
 
-test("the pet list links each pet's summon spell page by the spell's name, as the pet page does; a spell with no shown name keeps its id", async () => {
-  const out = await page(PetListPage(list({ q: "39" })));
-  expect(out).toMatch(/<a [^>]*href="\/database\/spells\/4055"[^>]*>Mechanical Squirrel<\/a>/);
-  expect(out).not.toMatch(/>4055<\/a>/);
+test("the pet list has a summon spell column only while some spell says more than its pet's name", async () => {
+  // Every known spell name repeats its pet's: no column, on the whole list as on a filtered one.
+  for (const q of [undefined, { q: "39" }]) expect(await page(PetListPage(list(q)))).not.toContain(">Summon spell<");
+  spells.extra = [[10673, "Summon Something Else"]];
+  try {
+    // The column is there for the whole list, so a filter in which every spell repeats its pet keeps it too.
+    const out = await page(PetListPage(list({ q: "39" })));
+    expect(out).toContain(">Summon spell<");
+    expect(out).toMatch(/<a [^>]*href="\/database\/spells\/4055"[^>]*>Mechanical Squirrel<\/a>/);
+    expect(out).not.toMatch(/>4055<\/a>/);
+  } finally {
+    spells.extra = [];
+  }
 });
 
 test("a currency page carries the files' own text and cap in the box, and no icon the manifest lacks", async () => {
@@ -129,8 +139,9 @@ test("the mount, pet and currency lists show each row's icon where the art exist
   const mounts = await page(MountListPage(list({ q: "brown horse" })));
   expect(mounts).toContain('src="https://a.test/icons/132261.webp"');
   expect(mounts).toMatch(/data-list-note[^>]*><span data-badge="files"/);
-  // Not reported by 3 installs: the hollow diamond before "Unconfirmed".
-  expect(mounts).toMatch(/data-badge="files"[\s\S]*Unconfirmed/);
+  // No mount is reported by 3 installs: the line above the list says so once, and no row repeats it.
+  expect(mounts).toMatch(/data-list-note[^>]*><span data-badge="files"[\s\S]*unconfirmed/);
+  expect(mounts).not.toContain(">Unconfirmed<");
   expect(await page(CurrencyListPage(list()))).toContain('src="https://a.test/icons/135725.webp"');
   expect(await page(PetListPage(list({ q: "39" })))).toContain('src="https://a.test/icons/132761.webp"');
   // A list may sort by its own columns, in the URL.
@@ -148,6 +159,8 @@ test("the toy list links each toy's item page and names it as that page does", a
   const out = await page(ToyListPage(list()));
   expect(out).toContain("Toys in the game files: 21");
   expect(out).toContain('<a href="/database/items/1973">Thief&#x27;s Tools</a>');
+  // By name, with the toys nobody has named yet after the named ones.
+  expect(out.indexOf("/database/items/1973")).toBeLessThan(out.indexOf("/database/items/21540"));
   expect(out).toContain('href="/database/items/21540">Item 21540</a>');
 });
 

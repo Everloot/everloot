@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { loadSiteAssets } from "@/lib/game-assets";
 import { mountEntries, mountHref, loadAgreedMounts, type MountEntry } from "@/lib/collectibles";
 import { CollectibleList, collectibleListMetadata, type CollectibleRow } from "../collectible-list";
-import { ConfirmedCell, type Search } from "../list-parts";
+import { DASH, type Search } from "../list-parts";
 import { MOUNT_EXTRA_SORT_KEYS } from "@/lib/database-filters";
 
 const META = { title: "WoW Forever Mount List", description: "Mounts in WoW: Forever by name and ID, with the riding skill each asks for. From the game files; confirmed once three installs report each in their mount collection.", path: "/database/mounts" };
@@ -22,9 +22,9 @@ export default async function MountListPage(props: { searchParams?: Promise<Sear
     <CollectibleList
       path={META.path} title="Mounts" noun={["mount", "mounts"]} rows={rows} search={(await props.searchParams) ?? {}}
       note="Every mount the game files list, with the lowest riding skill its type asks for. A mount is confirmed once 3 installs list it in their mount collection."
+      confirmations={agreed !== null}
       columns={[
-        { key: MOUNT_EXTRA_SORT_KEYS[0], header: "Riding skill", numeric: true, sortBy: (r) => r.ridingSkill ?? null, cell: (r) => r.ridingSkill ?? <span className="text-muted">—</span> },
-        { key: "confirmed", header: "Confirmed", cell: (r) => <ConfirmedCell entry={r} confirmations={agreed !== null} /> },
+        { key: MOUNT_EXTRA_SORT_KEYS[0], header: "Riding skill", numeric: true, sortBy: (r) => r.ridingSkill ?? null, cell: (r) => r.ridingSkill ?? DASH, value: (r) => r.ridingSkill ?? null, phone: (r) => (r.ridingSkill == null ? null : `Riding ${r.ridingSkill}`) },
       ]}
     />
   );

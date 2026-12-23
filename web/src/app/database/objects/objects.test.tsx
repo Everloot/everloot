@@ -145,6 +145,9 @@ const gathered = (installId: string, objectId: number, kind: string, extra: Reco
   ...loot(installId, objectId, [2449]), sourceObjectName: "Peacebloom", gatherKind: kind, mapId: 1429, x: 40, y: 60, ...extra,
 });
 
+/** Durotar, so that a list of two objects has two zones and keeps its Zone column. */
+const ELSEWHERE = { mapId: 1411 };
+
 test("a herb 3 installs agree on shows its type, the skill players had and its zone; the Contains tab links the items", async () => {
   store.loadCorpus.mockResolvedValue(corpus([
     gathered("install-a", 1617, "herb", { gatherSkill: 1 }), gathered("install-b", 1617, "herb", { gatherSkill: 15 }), gathered("install-c", 1617, "herb", { gatherSkill: 30 }),
@@ -171,7 +174,7 @@ test("a herb 3 installs agree on shows its type, the skill players had and its z
 test("a chest has a type and no skill row; the list shows type and zone columns and sorts by type", async () => {
   store.loadCorpus.mockResolvedValue(corpus([
     ...["a", "b", "c"].map((i) => gathered(`install-${i}`, 2843, "chest", { sourceObjectName: "Battered Chest" })),
-    ...["a", "b", "c"].map((i) => gathered(`install-${i}`, 1617, "herb", { gatherSkill: 5 })),
+    ...["a", "b", "c"].map((i) => gathered(`install-${i}`, 1617, "herb", { gatherSkill: 5, ...ELSEWHERE })),
   ]));
   const page = await html(ObjectPage(props("2843")));
   expect(fact(page, "Type")).toBe("Chest");

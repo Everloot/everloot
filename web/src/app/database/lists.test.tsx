@@ -145,7 +145,6 @@ test("the lists match every word in any order, an exact name first, and read a t
 test("vendors list the agreed vendor with its name and zone", async () => {
   const page = await html(VendorList(search()));
   expect(page).toContain(">Guard Thomas<");
-  expect(page).toContain(">Elwynn Forest<");
 });
 
 test("nothing uploaded yet: the empty meter and plain addon link stay, while the recording notice ends at launch", async () => {
@@ -326,7 +325,7 @@ test("the spell list leaves the files' test and retired spells out unless asked,
   expect(plain).toContain('href="/database/spells?dev=1"');
   expect(plain).toContain("Show 3 development leftovers");
   const dev = await html(SpellList(search({ dev: "1" })));
-  expect(rows(dev, "spells")).toEqual([133, 900001, 900002, 900003]);
+  expect(rows(dev, "spells")).toEqual([133, 900001, 900003, 900002]);
   expect(dev).toContain("Hide 3 development leftovers");
   // The list with them is not the plain list.
   expect((await spellMetadata(search({ dev: "1" }))).robots).toMatchObject({ index: false });

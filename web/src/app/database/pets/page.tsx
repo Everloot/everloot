@@ -17,12 +17,17 @@ export async function generateMetadata(props: { searchParams?: Promise<Search> }
 export default async function PetListPage(props: { searchParams?: Promise<Search> }) {
   const [assets, spellNames] = await Promise.all([loadSiteAssets(), loadSpellNames(CLIENT_LAYER.build.version)]);
   const rows: (CollectibleRow & ClientPet)[] | null = petEntries()?.map((p) => ({ ...p, href: petHref(p.id, p.name), icon: assets?.petIcons.get(p.id) })) ?? null;
+  // Most summon spells carry the pet's own name ("Summon Cockroach"); the column is there only while one says something else.
+  const spellSays = (r: CollectibleRow & ClientPet) => {
+    const spell = spellNames?.names.get(r.spellId);
+    return !spell || spell.replace(/^Summon\s+/i, "").toLowerCase() === r.name.toLowerCase() ? null : spell;
+  };
   return (
     <CollectibleList
       path={META.path} title="Companion pets" noun={["companion pet", "companion pets"]} rows={rows} search={(await props.searchParams) ?? {}}
       note="Every companion pet species the game files list, named by its creature. No player report confirms a pet yet."
       // The spell by the name its page shows (the files' name, under the name rule), as the pet page links it; else "Spell N".
-      columns={[{ key: "spell", header: "Summon spell", cell: (r) => <EntityLink prefetch={false} kind="spell" id={r.spellId} name={spellNames?.names.get(r.spellId)} /> }]}
+      columns={[{ key: "spell", header: "Summon spell", cell: (r) => <EntityLink prefetch={false} kind="spell" id={r.spellId} name={spellNames?.names.get(r.spellId)} />, value: spellSays, phone: spellSays }]}
     />
   );
 }

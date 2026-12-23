@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { FactionEntry } from "@kb/completion";
-import { Container, DataTable, DataTitle, FilterBar, filledColumns, ResultStrip, type FilterControl, type SparseColumn, stripBelow } from "@/components/ui";
+import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type FilterControl, stripBelow } from "@/components/ui";
 import Link from "@/components/Link";
 import { factionChildren, factionHref, factionInFiles, loadCatalog, type Listed } from "@/lib/completion-lists";
 import { byRank, countBy, facetRows, nameMatches, Respelled,
-  ConfirmedCell, ConfirmationsUnread, listCaption, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged, sortRows, Unreadable, type ListQuery, type Search,
+  confirmedColumn, DASH, idColumn, listCaption, listColumns, listMetadata, listQuery, ListStatus, NameCell, nameOrder, nextSort, NoMatches, noneListed, NoObservations, paged, phoneLine, plural, sortRows, Unreadable, type ListQuery, type Search,
 } from "../list-parts";
 import { FACTION_SORT_KEYS } from "@/lib/database-filters";
 import { factionListHref as href } from "../list-hrefs";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 const SORTS = FACTION_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
-const DEFAULT_SORT = { key: "id" as Sort, desc: false };
+const DEFAULT_SORT = { key: "name" as Sort, desc: false };
 
 /** A faction under the Alliance's or the Horde's header wears that side's colour (the faction colours are that fact's own). */
 const sideTone = (header?: string) => (header && /\bAlliance\b/.test(header) ? "text-faction-alliance" : header && /\bHorde\b/.test(header) ? "text-faction-horde" : "text-fg");
@@ -57,8 +57,15 @@ export default async function FactionListPage(props: { searchParams?: Promise<Se
     q: text ? (x: Listed<FactionEntry>) => (id !== null ? x.factionId === id : ranked!.has(x)) : null,
     header: q.header ? (x: Listed<FactionEntry>) => x.header === q.header : null,
   });
+  // The faction the game files put this one under (Orgrimmar under Horde), or how many listed ones it heads itself.
+  const listed = new Set(all.map((x) => x.factionId));
+  const parentOf = (x: Listed<FactionEntry>) => factionInFiles(x.factionId)?.parent ?? null;
+  const headsOf = (x: Listed<FactionEntry>) => factionChildren(x.factionId).filter((c) => listed.has(c.id)).length;
+  const groupOf = (x: Listed<FactionEntry>) => parentOf(x)?.name ?? (headsOf(x) ? plural(headsOf(x), "faction") : null);
   const sort = q.sort ?? DEFAULT_SORT;
-  const key = (x: Listed<FactionEntry>): string | number | null => sort.key === "name" ? x.name.toLowerCase() : sort.key === "header" ? x.header?.toLowerCase() ?? null : x.factionId;
+  const key = (x: Listed<FactionEntry>): string | number | null => sort.key === "name" ? nameOrder(x.name)
+    // By group, a heading faction sorts with the ones under it.
+    : sort.key === "group" ? (parentOf(x)?.name ?? (headsOf(x) ? x.name : null))?.toLowerCase() ?? null : sort.key === "header" ? x.header?.toLowerCase() ?? null : x.factionId;
   const sorted = byRank(sortRows(matched, key, sort.desc, (x) => x.factionId), ranked, Boolean(q.sort));
   const rows = sorted.filter((x) => !SPECIALISATION.test(x.name));
   // Grouped by the profession their name starts with; sorting by the whole name puts groups and names in name order.
@@ -70,22 +77,20 @@ export default async function FactionListPage(props: { searchParams?: Promise<Se
   const { shown, pages, per } = paged(rows, q);
   const here = (over: Partial<FactionQuery>) => href({ ...q, page: 1, ...over });
 
-  const dash = <span className="text-muted">—</span>;
-  const listed = new Set(all.map((x) => x.factionId));
-  // A column with nothing in any row of the list (no header reported yet) is left out, not a column of dashes.
-  const columns: SparseColumn<Listed<FactionEntry>>[] = [
-    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell href={factionHref(x.factionId, x.name)} tone={sideTone(x.header)}>{x.name}</NameCell> },
-    { key: "header", header: "Header", sortable: true, blank: (x) => !x.header, cell: (x) => x.header ?? dash },
-    // The parent the game files name, linked when it has a page; the count of the factions they list under this one.
-    { key: "parent", header: "Parent", cell: (x) => {
-      const p = factionInFiles(x.factionId)?.parent;
-      if (!p) return dash;
-      return listed.has(p.id) ? <Link href={factionHref(p.id, p.name)} className="underline decoration-edge underline-offset-4 hover:decoration-fg">{p.name}</Link> : p.name;
-    } },
-    { key: "children", header: "Sub-factions", numeric: true, cell: (x) => factionChildren(x.factionId).filter((c) => listed.has(c.id)).length || dash },
-    { key: "confirmed", header: "Confirmed", cell: (x) => <ConfirmedCell entry={x} confirmations={confirmations} /> },
-    { key: "id", header: "ID", numeric: true, sortable: true, cell: (x) => x.factionId },
-  ];
+  const reputations = all.filter((x) => !SPECIALISATION.test(x.name));
+  const columns = listColumns<Listed<FactionEntry>>([
+    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell linked href={factionHref(x.factionId, x.name)} tone={sideTone(x.header ?? parentOf(x)?.name)}>{x.name}</NameCell> },
+    { key: "header", header: "Header", sortable: true, cell: (x) => x.header ?? DASH, value: (x) => x.header ?? null, phone: (x) => x.header ?? null },
+    { key: "group", header: "Group", sortable: true, value: groupOf,
+      cell: (x) => {
+        const p = parentOf(x);
+        return p && listed.has(p.id) ? <Link prefetch={false} href={factionHref(p.id, p.name)} className="underline decoration-edge underline-offset-4 hover:decoration-fg">{p.name}</Link> : groupOf(x) ?? DASH;
+      },
+      phone: (x) => { const p = parentOf(x); return !p ? groupOf(x) : p.name === x.header ? null : `Part of ${p.name}`; },
+    },
+    confirmedColumn(confirmations),
+    idColumn((x) => x.factionId),
+  ], reputations);
 
   const headers = [...new Set(all.flatMap((x) => (x.header ? [x.header] : [])))].sort((a, b) => a.localeCompare(b));
   const underHeader = countBy(without.header, (x) => x.header);
@@ -110,8 +115,8 @@ export default async function FactionListPage(props: { searchParams?: Promise<Se
   return (
     <Container width="data">
       <article>
-        <DataTitle title="Factions" aside={strip} />
-        {catalog && !confirmations && <ConfirmationsUnread />}
+        <DataTitle inDatabase title="Factions" aside={strip} />
+        {catalog && <ListStatus noun="faction" all={all} confirmations={confirmations} />}
         <FilterBar
           label="Faction filters"
           search={{ action: "/database/factions", value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}
@@ -124,12 +129,12 @@ export default async function FactionListPage(props: { searchParams?: Promise<Se
           <DataTable
             dense
             caption={listCaption("factions", rows, confirmations)}
-            columns={filledColumns(columns, all)}
+            columns={columns}
             rows={shown}
             rowKey={(x) => String(x.factionId)}
             sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
             sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
-            meta={(x) => [x.header, `ID ${x.factionId}`].filter(Boolean).join(" · ")}
+            meta={phoneLine(columns)}
             empty={empty}
           />
         </div>
@@ -143,7 +148,7 @@ export default async function FactionListPage(props: { searchParams?: Promise<Se
                 <div key={profession}>
                   <h3 className="text-meta font-semibold text-fg">{profession}</h3>
                   <ul className="mt-1 grid gap-x-6 gap-y-1.5 text-cell sm:grid-cols-2 lg:grid-cols-3">
-                    {list.map((x) => <li key={x.factionId} className="min-w-0"><NameCell href={factionHref(x.factionId, x.name)}><span title={x.name}><span aria-hidden="true">{x.name.replace(SPECIALISATION, "")}</span><span className="sr-only">{x.name}</span></span></NameCell></li>)}
+                    {list.map((x) => <li key={x.factionId} className="min-w-0"><NameCell linked href={factionHref(x.factionId, x.name)}><span title={x.name}><span aria-hidden="true">{x.name.replace(SPECIALISATION, "")}</span><span className="sr-only">{x.name}</span></span></NameCell></li>)}
                   </ul>
                 </div>
               ))}

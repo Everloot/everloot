@@ -103,6 +103,20 @@ test("storage down: no reaction, zone or counts stated", async () => {
   expect(out).not.toContain("Items sold");
 });
 
+test("the vendor list says what each vendor sells by its agreed names, three at most and how many more there are", async () => {
+  const sold = [117, 159, 1179, 1205, 1645].flatMap((itemId) => offer(itemId));
+  // The second vendor's one item has no agreed name: a dash, not a guess.
+  facts.vendors = [...sold, ...offer(9999).map((o) => ({ ...o, vendorNpcId: 1126 }))];
+  const names = { 117: "Tough Jerky", 159: "Refreshing Spring Water", 1179: "Ice Cold Milk", 1205: "Melon Juice" };
+  mocks.items.mockResolvedValue({ rates: [], npcs: [], unreachable: false, names: Object.entries(names).flatMap(([itemId, itemName]) => installs.map((installId) => ({ installId, itemId: Number(itemId), name: itemName }))) });
+  const out = renderToStaticMarkup(await VendorListPage({}));
+  expect(out).toContain("Ice Cold Milk, Melon Juice, Refreshing Spring Water +2");
+  expect(out).not.toContain("9999");
+  // No vendor's goods named: no column of dashes.
+  mocks.items.mockResolvedValue({ rates: [], names: [], npcs: [], unreachable: false });
+  expect(renderToStaticMarkup(await VendorListPage({}))).not.toMatch(/<th[^>]*>(?:<[^>]*>)*Sells</);
+});
+
 test("the vendor list shows a reaction column beside the zone", async () => {
   const out = renderToStaticMarkup(await VendorListPage({}));
   expect(out).toMatch(/>Reaction</);

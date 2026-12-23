@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import ClassContextChip from "@/components/classes/ClassContextChip";
-import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type Column, type FilterControl, stripBelow } from "@/components/ui";
+import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type FilterControl, stripBelow } from "@/components/ui";
 import Badge from "@/components/ui/Badge";
 import { CLASS_TEXT } from "@/components/ui/class-colour";
 import { CLIENT_CLASS_SPELLS } from "@/data/game-data/client-class-spells";
@@ -17,8 +17,8 @@ import { loadSpellTalents } from "@/lib/talents/spell-talents";
 import { classSpellRanks, spellRank } from "@/lib/spell-card";
 import { CLIENT_LABEL } from "@kb/edges";
 import {
-  ListNote, listMetadata, listQuery, NameCell, nextSort, NoMatches, paged, sortRows, Unreadable,
-  type ListQuery, type Search,
+  idColumn, ListNote, listMetadata, listQuery, NameCell, nameOrder, nextSort, NoMatches, paged, phoneLine, sortRows, TwinDetail, Unreadable,
+  type ListColumn, type ListQuery, type Search,
 } from "../list-parts";
 import { SPELL_SORT_KEYS } from "@/lib/database-filters";
 import { spellListHref as href } from "../list-hrefs";
@@ -32,7 +32,21 @@ export const dynamic = "force-dynamic";
 
 const SORTS = SPELL_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
-const DEFAULT_SORT = { key: "id" as Sort, desc: false };
+const DEFAULT_SORT = { key: "name" as Sort, desc: false };
+
+/**
+ * Each name's place from A to Z, equal names sharing one. The files name tens of thousands of spells and the names are
+ * read once per build, so their order is worked out once too.
+ */
+const placesOf = new WeakMap<Map<number, string>, Map<string, number>>();
+function namePlaces(names: Map<number, string>): Map<string, number> {
+  let places = placesOf.get(names);
+  if (!places) {
+    places = new Map([...new Set([...names.values()].map((n) => nameOrder(n)!))].sort((a, b) => a.localeCompare(b)).map((n, i) => [n, i]));
+    placesOf.set(names, places);
+  }
+  return places;
+}
 
 type SpellQuery = ListQuery<Sort> & { dev?: boolean };
 /** The development leftovers view (?dev=1): the files' test and retired spells, which the plain list leaves out. */
@@ -93,18 +107,20 @@ export default async function SpellListPage(props: { searchParams?: Promise<Sear
   for (const x of rows) named.set(x.name, (named.get(x.name) ?? 0) + 1);
   const twin = (x: (typeof rows)[number]) => !x.rank && (named.get(x.name) ?? 0) > 1;
   const sort = q.sort ?? DEFAULT_SORT;
-  const sorted = sortRows(rows, (x) => (sort.key === "name" ? x.name.toLowerCase() : x.spellId), sort.desc, (x) => x.spellId);
+  const places = sort.key === "name" ? namePlaces(all) : null;
+  const sorted = sortRows(rows, (x) => (places ? places.get(nameOrder(x.name)!)! : x.spellId), sort.desc, (x) => x.spellId);
   const { shown, pages, per } = paged(sorted, q);
   const here = (over: Partial<SpellQuery>) => href({ ...q, page: 1, ...over }, context);
   const className = context ? classLabel(context.classSlug) : "";
   const subset = mine ? `${className} spells in the game files` : null;
   const clear = withClassContext("/database/spells", context);
 
-  const columns: Column<(typeof rows)[number]>[] = [
-    { key: "name", header: "Spell", sortable: true, cell: (x) => <NameCell href={`/database/spells/${x.spellId}`} icon={assets?.spellIcons.get(x.spellId)} after={twin(x) ? <span className="text-meta text-fg-2">{`ID ${x.spellId}`}</span> : null}>{x.name}</NameCell> },
-    { key: "rank", header: "Rank", nowrap: true, cell: (x) => (x.rank ? `Rank ${x.rank}` : null) },
-    { key: "level", header: "Level", numeric: true, cell: (x) => x.level ?? "–" },
-    { key: "id", header: "ID", numeric: true, sortable: true, cell: (x) => x.spellId },
+  const columns: ListColumn<(typeof rows)[number]>[] = [
+    { key: "name", header: "Spell", sortable: true, cell: (x) => <NameCell linked href={`/database/spells/${x.spellId}`} icon={assets?.spellIcons.get(x.spellId)} after={twin(x) ? <TwinDetail>{`ID ${x.spellId}`}</TwinDetail> : null}>{x.name}</NameCell> },
+    { key: "rank", header: "Rank", nowrap: true, cell: (x) => (x.rank ? `Rank ${x.rank}` : null), phone: (x) => (x.rank ? `Rank ${x.rank}` : null) },
+    { key: "level", header: "Level", numeric: true, cell: (x) => x.level ?? "–", phone: (x) => (x.level ? `Level ${x.level}` : null) },
+    // A twin already says its ID beside the name, so the line under it on a phone does not repeat it.
+    { ...idColumn((x) => x.spellId), phone: (x) => (twin(x) ? null : `ID ${x.spellId}`) },
   ];
   const keep = Object.fromEntries(new URLSearchParams(href({ ...q, q: undefined, page: 1 }, context).split("?")[1] ?? ""));
   const toggle = leftovers > 0 && (
@@ -138,7 +154,7 @@ export default async function SpellListPage(props: { searchParams?: Promise<Sear
   return (
     <Container width="data">
       <article>
-        <DataTitle title="Spells" aside={strip} />
+        <DataTitle inDatabase title="Spells" aside={strip} />
         <ListNote files>{`Every spell the game files name for build ${CLIENT_LAYER.build.version}. ${CLIENT_LABEL}.`}</ListNote>
         <FilterBar
           label="Spell filters"
@@ -168,8 +184,7 @@ export default async function SpellListPage(props: { searchParams?: Promise<Sear
             rowKey={(x) => String(x.spellId)}
             sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
             sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
-            // A twin already says its ID beside the name, so the line under it does not repeat it.
-            meta={(x) => [x.rank ? `Rank ${x.rank}` : null, x.level ? `Level ${x.level}` : null, twin(x) ? null : `ID ${x.spellId}`].filter(Boolean).join(" · ")}
+            meta={phoneLine(columns)}
             empty={empty}
           />
         </div>

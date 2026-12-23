@@ -3,7 +3,7 @@ import { Container, DataTable, DataTitle } from "@/components/ui";
 import { pageMetadata } from "@/lib/seo";
 import { holidayEntries, holidayHref, lastsLabel, startLabel } from "@/lib/world-events";
 import { CLIENT_LABEL } from "@kb/edges";
-import { ListNote, NameCell, Unreadable } from "../list-parts";
+import { DASH, idColumn, listColumns, ListNote, NameCell, nameOrder, phoneLine, sortRows, Unreadable, type ListColumn } from "../list-parts";
 
 export const metadata: Metadata = pageMetadata({
   title: "WoW Forever Holidays and World Events",
@@ -11,27 +11,32 @@ export const metadata: Metadata = pageMetadata({
   path: "/database/holidays",
 });
 
-/** Every holiday the game files name, in id order: a short list, so no filter or pages. */
+type Holiday = NonNullable<ReturnType<typeof holidayEntries>>[number];
+const startOf = (h: Holiday) => (h.starts[0] ? startLabel(h.starts[0]) : null);
+
+/** Every holiday the game files name, by name: a short list, so no filter or pages. Two of one name (Darkmoon Faire) are told apart by their start. */
 export default function HolidayListPage() {
-  const rows = holidayEntries();
+  const all = holidayEntries();
+  const rows = sortRows([...(all ?? [])], (h) => nameOrder(h.name), false, (h) => h.id);
+  const columns = listColumns<Holiday>([
+    { key: "name", header: "Name", cell: (h) => <NameCell linked href={holidayHref(h.id, h.name)}>{h.name}</NameCell> },
+    { key: "starts", header: "Starts", cell: (h) => startOf(h) ?? DASH, value: startOf, phone: startOf },
+    { key: "lasts", header: "Lasts", cell: (h) => lastsLabel(h.hours) ?? DASH, value: (h) => lastsLabel(h.hours), phone: (h) => lastsLabel(h.hours) },
+    idColumn((h) => h.id, false),
+  ] satisfies ListColumn<Holiday>[], rows);
   return (
     <Container width="data">
       <article>
-        <DataTitle title="Holidays and world events" />
+        <DataTitle inDatabase title="Holidays and world events" />
         <ListNote files>Every holiday and world event the game files name, with its first start in server time. {CLIENT_LABEL}.</ListNote>
         <DataTable
           dense
-          caption={`Holidays in the game files: ${rows?.length ?? 0}`}
-          columns={[
-            { key: "name", header: "Name", cell: (h) => <NameCell href={holidayHref(h.id, h.name)}>{h.name}</NameCell> },
-            { key: "starts", header: "Starts", cell: (h) => (h.starts[0] ? startLabel(h.starts[0]) : <span className="text-muted">—</span>) },
-            { key: "lasts", header: "Lasts", cell: (h) => lastsLabel(h.hours) ?? <span className="text-muted">—</span> },
-            { key: "id", header: "ID", numeric: true, cell: (h) => h.id },
-          ]}
-          rows={rows ?? []}
+          caption={`Holidays in the game files: ${rows.length}`}
+          columns={columns}
+          rows={rows}
           rowKey={(h) => String(h.id)}
-          meta={(h) => `ID ${h.id}`}
-          empty={rows === null ? <Unreadable>The game files could not be read just now, so this list is unrecorded.</Unreadable> : <p className="py-4 text-cell text-fg-2">No holiday is in the game files read so far.</p>}
+          meta={phoneLine(columns)}
+          empty={all === null ? <Unreadable>The game files could not be read just now, so this list is unrecorded.</Unreadable> : <p className="py-4 text-cell text-fg-2">No holiday is in the game files read so far.</p>}
         />
       </article>
     </Container>
