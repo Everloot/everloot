@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
@@ -70,8 +71,8 @@ test.each(cases)("$kind page identifies its visible entity at its canonical URL"
     isPartOf: { "@id": "https://everloot.app/#website" },
     mainEntity: { "@type": "Thing", name: data.name, identifier: `${kind}:${id}`, url },
   });
-  // The H1's words, without the gray span around a title's sample name, against React's own text escaping.
-  expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, "")).toBe(renderToStaticMarkup(<>{data.name}</>));
+  // The H1's words as a browser reads them: the gray span around a title's sample name adds no text.
+  expect(new DOMParser().parseFromString(html, "text/html").querySelector("h1")?.textContent).toBe(data.name);
   for (const script of scripts) expect(script).not.toContain("<");
   if (kind === "title") expect(data.name).toContain("Yourname");
 });
