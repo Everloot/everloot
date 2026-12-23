@@ -13,6 +13,7 @@ import { loadShownNames } from "@/lib/shown-item-names";
 import { uploadStore } from "@/lib/upload-store";
 import { realmHouseHref, realmHouseParams } from "../../auctions/RealmHousePicker";
 import { STACKED_SELECT_CLASS } from "../controls";
+import { unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 const PATH = "/tools/professions/delivery-cost";
@@ -29,7 +30,7 @@ const crateSearch = (crate: (typeof CRATES)[number]) => ({
     [`item${index + 1}`, item], [`quantity${index + 1}`, quantity],
   ])),
 });
-const crateLabel = (id: string, name: ShownItemName | null) => name?.name.replace(/^Waylaid Crate:\s*/, "") || `Item ${id}`;
+const crateLabel = (id: string, name: ShownItemName | null) => name?.name.replace(/^Waylaid Crate:\s*/, "") || unnamed("item", id);
 
 export const metadata: Metadata = pageMetadata({ title: "WoW Forever Delivery Cost", description: LEDE, path: PATH });
 

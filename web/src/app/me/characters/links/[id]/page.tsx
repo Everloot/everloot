@@ -27,6 +27,7 @@ import { ArmoryCredit, newest } from "@/app/armory/parts";
 import { bossEntries, bossHref } from "@/lib/bosses";
 import { GATHERING_GUIDE_SLUGS } from "@/lib/gathering-guide";
 import { professionByName, professionHref } from "@/lib/professions";
+import { unnamed } from "@/lib/unnamed";
 
 /**
  * /me/characters/links/<id>: the signed-in preview of one of the account's linked characters, with everything it
@@ -198,7 +199,7 @@ function EquipmentCondition({ capture, armory }: { capture: ReturnType<typeof ow
       <ul className="divide-y divide-line">{capture.slots.map(({ slot, itemId, current, maximum }) =>
         <li key={slot} className="grid gap-x-3 py-1 sm:grid-cols-3">
           <span>{equipmentConditionSlotNames[slot]}</span>
-          <span>{itemId === undefined ? "Empty" : names.get(itemId) ?? `Item ${itemId}`}</span>
+          <span>{itemId === undefined ? "Empty" : names.get(itemId) ?? unnamed("item", itemId)}</span>
           {itemId !== undefined && <span className="text-fg-2">{current === undefined ? "Durability unavailable" : `${current}/${maximum} durability`}</span>}
         </li>,
       )}</ul>

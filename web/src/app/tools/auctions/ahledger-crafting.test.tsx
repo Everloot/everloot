@@ -142,3 +142,9 @@ test("the margins table gets each row's figures, not its cells' markup, and draw
   // The row: the recipe's icon and link, then its numbers and coins, as before.
   expect(draw()).toMatch(/<img src="https:\/\/icons.test\/spell-2.jpg"[^>]*class="pf-ic pf-24"\/><a href="\/database\/spells\/2">Test beta<\/a>/);
 });
+
+test("a recipe AH Ledger sends no name for says so on the page", () => {
+  const html = draw({}, ready([{ ...recipes[0]!, spellId: 7, name: "Spell 7" }]));
+  expect(html).toContain("Unnamed spell (ID 7)");
+  expect(html).not.toContain(">Spell 7<");
+});

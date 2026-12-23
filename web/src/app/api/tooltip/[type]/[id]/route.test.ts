@@ -135,7 +135,7 @@ test("an item nobody reported is a 404, and so is one a single install named (th
 test("npc, quest and object cards say what the page says", async () => {
   expect(await (await call("npc", "6")).json()).toMatchObject({ title: "Thrall", lines: ["Seen on 1 map, agreed by 3 or more installs."] });
   expect(await (await call("quest", "9")).json()).toMatchObject({ title: "Cutting Teeth", lines: ["Level 1", "Starts with Thrall"] });
-  expect(await (await call("object", "7")).json()).toMatchObject({ title: "Object 7", lines: ["No items in 12 loot windows players opened."] });
+  expect(await (await call("object", "7")).json()).toMatchObject({ title: "Unnamed object (ID 7)", lines: ["No items in 12 loot windows players opened."] });
   expect((await call("npc", "999")).status).toBe(404);
 });
 

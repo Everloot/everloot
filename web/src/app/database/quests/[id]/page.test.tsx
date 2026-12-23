@@ -27,6 +27,7 @@ vi.mock("@/lib/shown-item-names", () => ({
 vi.mock("@/lib/completion-lists", () => ({
   loadCatalog: async () => ({ chains: data.chains, dataAsOf: "2026-11-10T00:00:00Z", confirmations: data.confirmations }),
   chainHref: (id: number) => `/database/quest-chains/${id}`,
+  listedChains: <T extends { questIds: readonly number[]; truncated?: boolean }>(chains: readonly T[]) => chains.filter((c) => c.questIds.length > 1 || c.truncated),
 }));
 vi.mock("@/lib/game-assets", () => ({
   loadQuestNames: async () => ({ names: new Map([[7, { name: "Earlier quest" }], [8, { name: "A quest" }], [9, { name: "Later quest" }]]) }),
@@ -93,10 +94,11 @@ test("zone needs an agreed giver and three installs placing it, with source and 
   expect(zone).toContain("Nov 10, 2026");
 });
 
-test("chain boundaries do not invent previous or next quests", async () => {
+test("a chain of one quest is no chain on that quest's page", async () => {
   data.chains = [{ questLineId: 900, name: "One quest", questIds: [8], confirmed: true, reporters: 3 }];
   const out = await html();
-  expect(fact(out, "Chain")).toContain("Player reports");
+  expect(out).not.toContain("One quest");
+  expect(out).not.toContain("/database/quest-chains/900");
   expect(out).not.toContain("Previous quest");
   expect(out).not.toContain("Next quest");
 });
@@ -121,7 +123,7 @@ test("a position without an eligible pin cannot establish the zone", async () =>
 test("neighbors use known names and multiple chain membership is visible", async () => {
   data.chains = [
     { questLineId: 900, name: "The road", questIds: [7, 8, 9], confirmed: false, reporters: 1 },
-    { questLineId: 901, name: "Another road", questIds: [8], confirmed: false, reporters: 0 },
+    { questLineId: 901, name: "Another road", questIds: [8, 20], confirmed: false, reporters: 0 },
   ];
   const out = await html();
   expect(fact(out, "Previous quest")).toContain("Earlier quest");
@@ -135,7 +137,7 @@ test("unreadable confirmations distinguish unavailable data from unreported fact
   expect(out).toContain(DEGRADED_META);
   expect(fact(out, "Chain")).toContain(STORAGE_UNREACHABLE);
   expect(fact(out, "Chain")).not.toContain("Not reported yet");
-  data.chains = [{ questLineId: 900, name: "The road", questIds: [8], confirmed: false, reporters: 0 }];
+  data.chains = [{ questLineId: 900, name: "The road", questIds: [8, 9], confirmed: false, reporters: 0 }];
   const chain = fact(await html(), "Chain");
   expect(chain).toContain("player reports could not be read just now");
   expect(chain).not.toContain("0 of 3");
@@ -318,7 +320,7 @@ test("experience, money, reputation and objectives show once 3 installs agree, f
   expect(reputation).toContain("Stormwind");
   // A faction the rows did not name and the game files do not list is shown by its id, never guessed.
   expect(reputation).toContain("-75");
-  expect(reputation).toContain("Faction 999999");
+  expect(reputation).toContain("Unnamed faction (ID 999999)");
   expect(out).toContain("Players agree on its level, giver, turn-in, objectives, experience, money and reputation.");
 });
 

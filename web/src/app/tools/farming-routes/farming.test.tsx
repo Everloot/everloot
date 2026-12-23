@@ -209,3 +209,24 @@ test("ranks mob returns in the chosen house and keeps the hourly estimate, evide
   expect(filtered).toContain(">Low yield</a>");
   expect(filtered).not.toContain(">High yield</a>");
 });
+
+test("the best farm keeps its place in the list when nothing names its creature", async () => {
+  const market = { realm: "Forever US PvP", slug: "forever-us-pvp", house: "Horde", key: "forever-us-pvp:horde", label: "Forever US PvP \u00b7 Horde" };
+  const quote = { unit: 400, quantity: 100, day: "2026-12-12", reporters: 3, ageDays: 1, change1d: 0.1 };
+  const zone = { mapId: 1429, name: "Elwynn Forest", continentId: 1415, continentName: "Eastern Kingdoms" };
+  const mob = (npcId: number, name: string | null, units: number) => ({
+    npcId, name, levels: { min: 10, max: 11 }, zones: [zone], loot: { windows: 100, reporters: 4, averageCopper: 10, items: [{ itemId: 2589, units }] },
+  });
+  // 30 named creatures fill the list on their own; the unnamed one earns more than any of them.
+  const named = Array.from({ length: 30 }, (_, i) => mob(100 + i, `Named mob ${i}`, 10 + i));
+  farm.loadStoredFarmAreas.mockResolvedValue({ areas: { gold: [], leather: [], cloth: [] }, mobs: [...named, mob(7, null, 900)] });
+  marketRead.quotes.mockResolvedValue({ markets: [market], selected: market, quotes: new Map([[2589, quote]]) });
+  marketRead.tips.mockResolvedValue(new Map([[2589, { name: "Linen Cloth", vendorSellCopper: 10 }]]));
+
+  const page = await html(FarmingPage(search({ market: market.key })));
+  const at = (id: number) => page.indexOf(`href="/database/npcs/${id}?`);
+  expect(at(7)).toBeGreaterThan(-1);
+  // It is on the list, after the named ones; the poorest named one made room for it.
+  expect(at(129)).toBeLessThan(at(7));
+  expect(at(100)).toBe(-1);
+});

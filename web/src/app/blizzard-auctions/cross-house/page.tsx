@@ -8,6 +8,7 @@ import { shownItemName } from "@/lib/items";
 import { formatCopper } from "@kb/market";
 import { SavedPricesNote, blizzardTime } from "../[id]/blizzard-auctions";
 import { blackwaterHouse, crossHousePrices, factionHouseForComparison } from "./compare";
+import { unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -35,7 +36,7 @@ export default async function CrossHousePage({ searchParams }: { searchParams: P
   const [first, second, names] = await Promise.all([
     loadBlizzardHouseItems(region, faction), loadBlizzardHouseItems(region, neutral), loadShownNames(),
   ]);
-  const itemName = (id: number) => shownItemName(id, names.agreed, names.matched?.names)?.name ?? `Item ${id}`;
+  const itemName = (id: number) => shownItemName(id, names.agreed, names.matched?.names)?.name ?? unnamed("item", id);
   const both = first.ok && second.ok;
   const rows = both ? crossHousePrices(first.rows, second.rows, Date.now(), deposit)
     .filter((row) => !filter || String(row.itemId) === filter || itemName(row.itemId).toLowerCase().includes(filter.toLowerCase())) : [];

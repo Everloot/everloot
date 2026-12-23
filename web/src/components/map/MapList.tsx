@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { Badge, EmptyState } from "@/components/ui";
 import { mapHref, zoneHref, type CategoryState, type MapItems, type MapZone } from "@/lib/map-view";
 import { confirmedLine } from "@/lib/report-labels";
+import { unnamed } from "@/lib/unnamed";
 
 /** Player-observed points listed by name; the rest are on the map. The page inlines no more than these. */
 export const LIST_LIMIT = 100;
@@ -100,7 +101,7 @@ export default function MapList({ zones, shown, show, pinTotal, spoilers, thumbs
             <ul className="space-y-2 text-fg-2">
               {shown.pins.slice(0, LIST_LIMIT).map((p) => (
                 <li key={p.id}>
-                  <Link href={`/database/npcs/${p.npcId}`} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{p.name ?? `NPC ${p.npcId}`}</Link>
+                  <Link href={`/database/npcs/${p.npcId}`} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{p.name ?? unnamed("npc", p.npcId)}</Link>
                   {" · "}{p.kind}{" · "}{p.zoneName}{" "}
                   <Link href={mapHref({ mapId: p.mapId, x: p.zoneX, y: p.zoneY })} className="font-mono text-xs text-muted hover:underline underline-offset-4">{p.zoneX}, {p.zoneY}</Link>
                   {" · "}{p.reporters} reporters
@@ -122,7 +123,7 @@ export default function MapList({ zones, shown, show, pinTotal, spoilers, thumbs
             <ul className="space-y-2 text-fg-2">
               {shown.treasures.map((t) => (
                 <li key={t.id}>
-                  <Link href={`/database/objects/${t.objectId}`} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{t.name ?? `Object ${t.objectId}`}</Link>
+                  <Link href={`/database/objects/${t.objectId}`} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{t.name ?? unnamed("object", t.objectId)}</Link>
                   {" · "}{t.zoneName}{" "}
                   <Link href={mapHref({ mapId: t.mapId, x: t.zoneX, y: t.zoneY })} className="font-mono text-xs text-muted hover:underline underline-offset-4">{t.zoneX}, {t.zoneY}</Link>
                   {" · "}{confirmedLine(t.reporters, t.lastSeen ?? null)}

@@ -3,14 +3,15 @@ import { Container } from "@/components/ui";
 import JsonLd from "@/components/JsonLd";
 import { webApplicationJsonLd } from "@/lib/jsonld";
 import { money, percent, crossRealmHref } from "@/lib/auction-house";
-import { reportHeadline, reportHref, REPORT_PATH, reportRegion, reportRuleset, reportTime, type AuctionReport, type ReportGood } from "@/lib/auction-report";
+import { reportHeadline, reportHref, REPORT_PATH, reportRegion, reportRuleset, reportTime, shownReport, type AuctionReport, type ReportGood } from "@/lib/auction-report";
 import { scanDayText } from "@/lib/auction-house";
 import { realmLabel } from "@/lib/realms";
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const n = (v: number) => v.toLocaleString("en-US");
 const dayNumber = (day: string) => Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400000);
 /** `now` is given on the latest report's page only: there a report older than yesterday's says no newer one exists. */
-export function ReportView({ report: r, dates = [], now }: { report: AuctionReport | null; dates?: string[]; now?: Date }) {
+export function ReportView({ report, dates = [], now }: { report: AuctionReport | null; dates?: string[]; now?: Date }) {
+ const r = report && shownReport(report);
  if (!r) return <Container><h1 className="text-3xl font-semibold">Daily auction report</h1><p className="mt-4 text-muted">No completed daily report is available yet.</p></Container>;
  const blocks = [["Top risers", r.risers], ["Top fallers", r.fallers], ["Most-listed goods", r.mostListed]] as const;
  const biggestUp = r.risers.slice().sort((a,b) => b.change!-a.change!)[0];

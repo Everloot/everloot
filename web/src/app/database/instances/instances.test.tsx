@@ -396,7 +396,7 @@ test("the list labels an instance the game files place no entrance for, with the
   try {
     const html = renderToStaticMarkup(await InstancesPage({}));
     const row = html.split("<tr").find((r) => r.includes('href="/database/instances/3002"')) ?? "";
-    expect(text(row)).toContain("|Instance 3002|no entrance in the game files|");
+    expect(text(row)).toContain("|Unnamed instance (ID 3002)|no entrance in the game files|");
     expect(row).toMatch(/title="The game files place no entrance for this instance[^"]*"/);
     expect(text(row)).toContain("Entrance unrecorded · 1 of 2 bosses confirmed");
     // A named instance carries no such label.
@@ -424,7 +424,7 @@ test("instance 2999 takes the name the game files' kill statistic for its boss R
     expect(row).toContain('title="The game files place no entrance for this instance and 3 installs have not agreed on its name. The name is from the game files."');
     // The statistic's own title is never quoted.
     expect(row).not.toContain("Kills (");
-    expect(list).not.toContain("Instance 2999");
+    expect(list).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 2999\b/);
     const newList = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({ new: "1", q: "Ruins of Lordaeron" }) }));
     expect(newList).toContain('href="/database/instances/2999-ruins-of-lordaeron"');
     expect(text(newList)).toContain("Level 15–20 (announced)");
@@ -752,7 +752,7 @@ test("the Terrain tab names each item as its own page and hover card do (the nam
   try {
     const terrain = panel(renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "36-deadmines" }) })), "terrain");
     expect(terrain).toMatch(/<a href="\/database\/items\/2042">Staff of Westfall<\/a>(?:<[^>]*>)*<span data-badge="files"/);
-    expect(terrain).not.toContain(">Item 2042<");
+    expect(terrain).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 2042\b/);
   } finally {
     listNames.value = null;
   }

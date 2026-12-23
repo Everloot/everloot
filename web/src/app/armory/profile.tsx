@@ -15,6 +15,7 @@ import type { ArmoryCharacter } from "@/lib/armory-store";
 import type { ItemTip as Tip } from "@/lib/game-assets";
 import type { PlayHistoryRankedKey } from "@kb/armory/details";
 import { link } from "./parts";
+import { unnamed } from "@/lib/unnamed";
 
 // The game's paper doll: armour down the left, jewellery and the rest down the right, weapons below, the character's
 // summary in the model's place between them.
@@ -54,7 +55,7 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
     const set = itemSetOf(item.itemId);
     if (set) worn.set(set.id, { total: new Set(set.items).size, pieces: (worn.get(set.id)?.pieces ?? new Set()).add(item.itemId) });
   }
-  const sets = setNames ? [...worn].map(([id, w]) => ({ id, name: setNames(id) ?? `Item set ${id}`, worn: w.pieces.size, total: w.total }))
+  const sets = setNames ? [...worn].map(([id, w]) => ({ id, name: setNames(id) ?? unnamed("itemSet", id), worn: w.pieces.size, total: w.total }))
     .sort((a, b) => b.worn - a.worn || a.name.localeCompare(b.name)) : [];
   const slot = (key: string, mirror: boolean) => {
     const item = equipped.get(key);

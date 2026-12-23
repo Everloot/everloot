@@ -27,6 +27,7 @@ import { unknownObject } from "../../unknown";
 import { loadItemTips, loadSiteAssets } from "@/lib/game-assets";
 import EntityMap from "../../EntityMap";
 import { entityMapZones } from "../../entity-map";
+import { copyTitle, unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
   const page = objectPage(Number(params.id), facts);
   if (unknownObject(page, facts, facts.unreachable)) notFound();
   const windows = facts.unreachable ? null : page.zero?.kills ?? page.drops[0]?.kills ?? null;
-  const name = !facts.unreachable && page.name ? page.name : `Object ${params.id}`;
+  const name = !facts.unreachable && page.name ? page.name : unnamed("object", params.id);
   return {
     ...pageMetadata({ title: entityTitle(name, "object"), description: objectDescription({ name, id: page.objectId, items: facts.unreachable ? 0 : page.drops.length, windows }), path: `/database/objects/${params.id}`, image: `${`/database/objects/${params.id}`}/opengraph-image` }),
     robots: { index: objectIndexable(page, facts.unreachable), follow: true },
@@ -64,7 +65,8 @@ export default async function ObjectPage(props: { params: Promise<{ id: string }
   const facts = await loadObjectFacts();
   const page = objectPage(Number(params.id), facts);
   if (unknownObject(page, facts, facts.unreachable)) notFound();
-  const title = !facts.unreachable && page.name ? page.name : `Object ${page.objectId}`;
+  const named = Boolean(!facts.unreachable && page.name);
+  const title = named ? page.name! : unnamed("object", page.objectId);
   const trail: Crumb[] = [
     ...trailFor("/database/objects")!,
     { name: title, path: `/database/objects/${page.objectId}` },
@@ -99,7 +101,7 @@ export default async function ObjectPage(props: { params: Promise<{ id: string }
       null,
       Date.now(),
     ),
-    nameFrom: title !== `Object ${page.objectId}` ? "players" : "none",
+    nameFrom: named ? "players" : "none",
   });
 
   return (
@@ -111,7 +113,7 @@ export default async function ObjectPage(props: { params: Promise<{ id: string }
         "Object",
         kind ?? "chest, herb, ore vein or fishing pool",
         zones[0] ? <Link key="zone" href={zoneHref(zones[0].mapId, zones[0].name)} className={LINK}>{zones[0].name}</Link> : null,
-        title !== `Object ${page.objectId}` ? <span key="id" className="tabular-nums">ID {page.objectId}</span> : null,
+        named ? <span key="id" className="tabular-nums">ID {page.objectId}</span> : null,
       ] }}
       box={<TooltipFrame name={title} label={`${title}, as players saw it`} />}
       facts={!facts.unreachable && [
@@ -149,7 +151,7 @@ export default async function ObjectPage(props: { params: Promise<{ id: string }
       related={<LoreSection match={lore} />}
       openData={{
         report: { type: "Object", id: page.objectId, path: `/database/objects/${page.objectId}` },
-        text: [`${title} (object ${page.objectId})`, ...summary, `Source: https://everloot.app/database/objects/${page.objectId}`].join("\n"),
+        text: [copyTitle(title, "object", page.objectId), ...summary, `Source: https://everloot.app/database/objects/${page.objectId}`].join("\n"),
         jsonHref: !facts.unreachable && hasCard.object(page) ? `/api/tooltip/object/${page.objectId}` : undefined,
       }}
     />

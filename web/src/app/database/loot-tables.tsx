@@ -5,6 +5,7 @@ import { DataTable, ResultStrip, type Column, type SortDirection } from "@/compo
 import { datedPhrase, METHOD_LINE, missingLine, shortLine, spanPhrase, type ItemDropSources, type LootTableRow, type NpcLootTable } from "@kb/loot-tables";
 import { DROP_SETTLE_MIN_WINDOWS, measureDropRate } from "@kb/drop-rate-settling";
 import { EMPTY, EmptyTab, FREQUENCY, LINK, percent } from "./entity";
+import { namedFirst } from "@/lib/unnamed";
 export { NPC_LOOT_SORTS } from "@/lib/database-filters";
 
 /**
@@ -137,17 +138,19 @@ export function InstanceLootPanel({ rows, title, item, boss, bossName, dataAsOf,
 
 /**
  * The Dropped by tab of an item page, highest drop chance first. `zone` is where 3 installs agree a source stands, or
- * null: the Zone column shows only when some source has one.
+ * null: the Zone column shows only when some source has one. Sources `named` says have a name come first.
  */
-export function ItemSourcesPanel({ sources, title, source, zone, dataAsOf, pages }: {
+export function ItemSourcesPanel({ sources, title, source, named, zone, dataAsOf, pages }: {
   sources: ItemDropSources; title: string; source: (row: LootTableRow) => ReactNode; dataAsOf: string | null;
   zone?: (row: LootTableRow) => ReactNode;
+  named?: (row: LootTableRow) => boolean;
   /** Pages a table longer than LOOT_PER_PAGE rows; without it every row shows. */
   pages?: LootPages;
 }) {
   const short = sources.short ? <p className={NOTE}>{shortLine(sources.short)}</p> : null;
   if (sources.rows.length === 0) return short ?? <EmptyTab message={EMPTY.drops("this")} />;
-  const rows = [...sources.rows].sort(byChance);
+  const byRate = [...sources.rows].sort(byChance);
+  const rows = named ? namedFirst(byRate, named) : byRate;
   const zones = new Map(zone ? rows.map((r) => [r, zone(r)]) : []);
   const zoned = [...zones.values()].some((z) => z !== null && z !== undefined);
   const columns: Column<LootTableRow>[] = [

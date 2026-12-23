@@ -11,7 +11,7 @@ import { trailFor } from "@/lib/breadcrumbs";
 import { classLabel, type ClassSlug } from "@/lib/class-context";
 import { loadItemSetNames, loadSiteAssets, loadSpellNames, readItemTips } from "@/lib/game-assets";
 import { loadItemSeen } from "@/lib/item-seen";
-import { itemSet, itemSetClasses, itemSetHref, ITEM_SETS_BUILD, setBonusText } from "@/lib/item-sets";
+import { itemSet, itemSetClasses, itemSetHref, ITEM_SETS_BUILD, SET_BONUS_UNKNOWN, setBonusText } from "@/lib/item-sets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { CLIENT_TAXONOMY, shownItemName, SOURCES, type SourceSlug } from "@/lib/items";
 import { professionHrefById } from "@/lib/professions";
@@ -19,6 +19,7 @@ import { pageMetadata } from "@/lib/seo";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { CLIENT_LABEL } from "@kb/edges";
 import { EmptyTab, EntityPage, LINK } from "../../entity";
+import { copyTitle, unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const set = id === null ? undefined : itemSet(id);
   if (!set) return { robots: { index: false, follow: true } };
   const name = (await loadItemSetNames(CLIENT_LAYER.build.version))?.names.get(set.id);
-  const title = name ?? `Item set ${set.id}`;
+  const title = name ?? unnamed("itemSet", set.id);
   return {
     ...pageMetadata({
       title: `${title} (item set)`,
@@ -59,7 +60,7 @@ export default async function ItemSetPage(props: Props) {
   const [setNames, spellNames, shown, assets, itemSeen] = await Promise.all([loadItemSetNames(version), loadSpellNames(version), loadShownNames(), loadSiteAssets(), loadItemSeen()]);
   const { agreed, matched, showsTip, degraded } = shown;
   const name = setNames?.names.get(set.id);
-  const title = name ?? `Item set ${set.id}`;
+  const title = name ?? unnamed("itemSet", set.id);
   const path = itemSetHref(set.id);
   const trail = [...trailFor("/database/item-sets")!, { name: title, path }];
 
@@ -69,9 +70,9 @@ export default async function ItemSetPage(props: Props) {
   const leftovers = set.items.length - pieces.length;
   // A piece's icon: its tooltip's, or the icon of a piece the files give nothing else for (no ItemSparse row), as on its item page.
   const { icons } = await readItemTips(assets, pieces.filter(showsTip));
-  // A bonus in the tooltip's words where the files give them whole, else its spell name cleaned of zero-padding.
-  const spellName = (spell: number) => setBonusText(spellNames?.names.get(spell), assets?.spellTips?.get(spell));
-  const bonusLine = ([count, spell]: [number, number]) => `(${count}) Set: ${spellName(spell) ?? `Spell ${spell}`}`;
+  // A bonus in the tooltip's words where the files give them whole; else it says so, the files' own label beside it.
+  const bonusText = (spell: number) => setBonusText(assets?.spellTips?.get(spell));
+  const bonusLine = ([count, spell]: [number, number]) => `(${count}) Set: ${bonusText(spell) ?? SET_BONUS_UNKNOWN}`;
   // Where players got each piece: the item lists' Source column (3 installs), each label opening the item page's tab.
   const TAB: Record<SourceSlug, string> = { drop: "dropped-by", object: "dropped-by", vendor: "sold-by", crafted: "created-by", quest: "reward-from" };
   const sourceLabels = (item: number) => itemSeen.from.get(item)?.map((slug) => SOURCES.find((x) => x.slug === slug)!.label).join(", ");
@@ -99,7 +100,7 @@ export default async function ItemSetPage(props: Props) {
   const summary = [
     `An item set of ${plural(set.items.length, "piece")} with ${plural(set.bonuses.length, "set bonus", "set bonuses")}${classes?.length ? `, for ${classes.map(classLabel).join(", ")}` : ""}${skill ? `, made with ${skill.name}` : ""}.`,
     `Found in game files, unconfirmed: read from build ${ITEM_SETS_BUILD}; players have not confirmed it in the game.`,
-    name ? "The set's name and its bonuses' names are shown from the game files." : "The game files' name for this set could not be read just now.",
+    name ? "The set's name and its bonuses are shown from the game files." : "The game files' name for this set could not be read just now.",
   ];
 
   type Piece = { item: number };
@@ -138,7 +139,8 @@ export default async function ItemSetPage(props: Props) {
           columns={[
             { key: "count", header: "Pieces needed", numeric: true, nowrap: true, cell: ({ count }: Bonus) => count },
             { key: "spell", header: "Bonus", cell: ({ spell }: Bonus) => (
-              <span className="inline-flex flex-wrap items-center gap-1"><EntityLink kind="spell" id={spell} name={spellName(spell)} icon={assets?.spellIcons.get(spell)} />{spellName(spell) && <Badge tone="files" />}</span>
+              <span className="inline-flex flex-wrap items-center gap-1"><EntityLink kind="spell" id={spell} name={bonusText(spell) ?? SET_BONUS_UNKNOWN} icon={assets?.spellIcons.get(spell)} />
+                {bonusText(spell) ? <Badge tone="files" /> : spellNames?.names.has(spell) && <span className="text-meta text-muted">Labelled “{spellNames.names.get(spell)}” in the game files</span>}</span>
             ) },
           ]}
           meta={({ count }) => `${count} pieces`}
@@ -163,7 +165,7 @@ export default async function ItemSetPage(props: Props) {
       facts={facts}
       summary={summary}
       main={<Tabs label={`${title}: pieces and bonuses`} tabs={tabs} />}
-      openData={{ report: { type: "Item set", id: set.id, path }, text: [`${title} (item set ${set.id})`, ...summary, ...set.bonuses.map(bonusLine), `Source: https://everloot.app${path}`].join("\n") }}
+      openData={{ report: { type: "Item set", id: set.id, path }, text: [copyTitle(title, "item set", set.id), ...summary, ...set.bonuses.map(bonusLine), `Source: https://everloot.app${path}`].join("\n") }}
       credit={<p className="mt-3 text-meta text-muted">{GAME_DATA_CREDIT}</p>}
     />
   );

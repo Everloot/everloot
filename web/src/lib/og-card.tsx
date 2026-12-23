@@ -1,5 +1,5 @@
 import { percent } from "./auction-house";
-import { reportHeadline, reportRegion, reportRuleset } from "./auction-report";
+import { reportHeadline, reportRegion, reportRuleset, shownReport } from "./auction-report";
 import { realmLabel } from "./realms";
 import { assetsBaseUrl } from "@/lib/talents/assets";
 import { FETCH_TIMEOUT_MS, REVALIDATE_SECONDS } from "@/lib/game-assets";
@@ -215,7 +215,8 @@ async function fetchCardIcon(url?: string | null): Promise<string | null> {
 }
 
 /** Frozen daily asking-price summary, in the site's own tokens, in post and link-preview sizes. */
-export async function renderAuctionReportCard(report: import("./auction-report").AuctionReport, tall = false): Promise<ImageResponse> {
+export async function renderAuctionReportCard(stored: import("./auction-report").AuctionReport, tall = false): Promise<ImageResponse> {
+  const report = shownReport(stored);
   const icon = await fetchCardIcon(report.icon);
   const c = tokens.dark;
   const move = (r: import("./auction-report").ReportGood) => `${r.name} ${percent(r.change!)} · ${reportRegion(r.region)} ${reportRuleset(r.ruleset)} · ${realmLabel(r.realm)} ${r.house}`;

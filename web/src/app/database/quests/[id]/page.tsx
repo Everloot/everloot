@@ -32,7 +32,7 @@ import LoreSection from "@/components/LoreSection";
 import { UNAVAILABLE } from "@/lib/lore";
 import { questIndexable } from "@/lib/indexable";
 import { entityTitle, questDescription } from "@/lib/entity-meta";
-import { chainHref, loadCatalog } from "@/lib/completion-lists";
+import { chainHref, listedChains, loadCatalog } from "@/lib/completion-lists";
 import { CLIENT_QUEST_LINES } from "@/data/game-data/client-quest-lines";
 import { CLIENT_QUEST_STARTS, itemsStartingQuest } from "@/data/game-data/client-quest-starts";
 import { loadShownNames } from "@/lib/shown-item-names";
@@ -45,6 +45,7 @@ import { QUALITIES } from "@/design/tokens";
 import QuestChainFlow from "@/components/QuestChainFlow";
 import EntityComments from "@/components/comments/EntityComments";
 import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
+import { copyTitle, unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +58,7 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
   const [facts, wiki] = await Promise.all([loadWorldFacts(), loadQuestNames(CLIENT_LAYER.build.version)]);
   const page = questPage(Number(params.id), facts);
   if (unknownQuest(page.questId, facts, wiki)) notFound();
-  const title = (!facts.unreachable && page.title) || wiki?.names.get(page.questId)?.name || `Quest ${params.id}`;
+  const title = (!facts.unreachable && page.title) || wiki?.names.get(page.questId)?.name || unnamed("quest", params.id);
   const shown = facts.unreachable ? null : page;
   const description = questDescription({
     name: title, id: page.questId, level: shown?.level ?? null, giver: shown?.giverNpcId != null, turnIn: shown?.turnInNpcId != null, rewards: shown?.rewards.length ?? 0,
@@ -102,14 +103,14 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
   // The title players agree on; else the Warcraft Wiki's, for a quest the game files list (docs/DATA_POLICY.md).
   const reported = facts.unreachable ? null : page.title;
   const wikiTitle = reported ? undefined : wiki?.names.get(page.questId)?.name;
-  const title = reported ?? wikiTitle ?? `Quest ${page.questId}`;
+  const title = reported ?? wikiTitle ?? unnamed("quest", page.questId);
   // Names for the giver, the turn-in and the rewards; icons for the rewards when the game files have them.
   const npcs = facts.unreachable ? new Map<number, string>() : npcNames(facts);
   const itemFacts = facts.unreachable || page.rewards.length === 0 ? null : await loadItemFacts();
   const items = itemFacts && !itemFacts.unreachable ? itemNames(itemFacts) : new Map<number, string>();
   // Every position 3 installs agree on for the giver and the turn-in NPC, for the map slot; the Givers table is its text.
   const marks: MapMark[] = facts.unreachable ? [] : ([["giver", page.giverNpcId], ["turnin", page.turnInNpcId]] as const).flatMap(([kind, npcId]) =>
-    npcId === null ? [] : npcPage(npcId, facts).pins.map((p) => ({ kind, mapId: p.mapId, x: p.x, y: p.y, label: npcs.get(npcId) ?? `NPC ${npcId}`, agreed: true })));
+    npcId === null ? [] : npcPage(npcId, facts).pins.map((p) => ({ kind, mapId: p.mapId, x: p.x, y: p.y, label: npcs.get(npcId) ?? unnamed("npc", npcId), agreed: true })));
   // Items the game files say begin the quest, only those the item name rule lets a page show (others may be unreleased),
   // and the item players used to start it, which is confirmed and shown first: a used item is a released one.
   const fileStarters = itemsStartingQuest(page.questId);
@@ -119,7 +120,7 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
   const mapZones = entityMapZones(marks, assets?.maps);
   const tips = await loadItemTips(assets, [...(facts.unreachable ? [] : page.rewards), ...starters, ...(given.giverItemId !== null ? [given.giverItemId] : [])]);
   const starterName = (id: number) => shownItemName(id, shownNames!.agreed, shownNames!.matched?.names, tips.get(id))?.name;
-  const factionName = (rep: { factionId: number; name?: string }) => rep.name ?? FACTION_NAMES.get(rep.factionId) ?? `Faction ${rep.factionId}`;
+  const factionName = (rep: { factionId: number; name?: string }) => rep.name ?? FACTION_NAMES.get(rep.factionId) ?? unnamed("faction", rep.factionId);
   // By the title the page shows, players' or the Warcraft Wiki's, as item pages ask for theirs.
   const lore = await loreForShownQuest(page.questId, reported ? { name: reported, source: "players" } : wikiTitle ? { name: wikiTitle, source: "wiki" } : null, wiki?.names);
   const trail = [...trailFor("/database/quests")!, { name: title, path: `/database/quests/${page.questId}` }];
@@ -132,13 +133,13 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
   for (const { role, npcId, map } of people) {
     const zone = map && zoneByMapId(map.mapId);
     if (!map || !zone) continue;
-    const name = (npcs.get(npcId) || `NPC ${npcId}`).replace(/\s+/g, " ").trim();
+    const name = (npcs.get(npcId) || unnamed("npc", npcId)).replace(/\s+/g, " ").trim();
     const command = `/way ${zone.name} ${map.x} ${map.y} ${name}`;
     const label = role.toLowerCase();
     waypoints.set(command, waypoints.has(command) ? `${waypoints.get(command)} and ${label}` : label);
   }
   const catalog = await loadCatalog();
-  const chains = catalog?.chains.filter((c) => c.questIds.includes(page.questId)) ?? [];
+  const chains = listedChains(catalog?.chains ?? []).filter((c) => c.questIds.includes(page.questId));
   const chain = chains[0];
   const questName = (id: number) => questPage(id, facts).title ?? wiki?.names.get(id)?.name;
   const position = chain?.questIds.indexOf(page.questId) ?? -1;
@@ -149,7 +150,7 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
   const zoneDate = giverPin && page.giverNpcId !== null ? agreedNpc(page.giverNpcId, facts)?.pinDates.find(([mapId]) => mapId === giverPin.mapId)?.[1] : undefined;
   const chainDate = chain?.confirmed ? catalog?.dataAsOf : CLIENT_QUEST_LINES.build.extractedAt;
 
-  const named = title !== `Quest ${page.questId}`;
+  const named = Boolean(reported ?? wikiTitle);
   // The title's own source: players' agreed title, else the Warcraft Wiki's, else none.
   const nameFrom = reported ? "players" : wikiTitle ? "wiki" : "none";
   // The page in three lines: what it is, what players reported, and where the title came from.
@@ -300,7 +301,7 @@ export default async function QuestPage(props: { params: Promise<{ id: string }>
       comments={<EntityComments type="quest" id={page.questId} />}
       openData={{
         report: { type: "Quest", id: page.questId, path: `/database/quests/${page.questId}` },
-        text: [`${title} (quest ${page.questId})`, ...summary, `Source: https://everloot.app/database/quests/${page.questId}`].join("\n"),
+        text: [copyTitle(title, "quest", page.questId), ...summary, `Source: https://everloot.app/database/quests/${page.questId}`].join("\n"),
         jsonHref: !facts.unreachable && hasCard.quest(page) ? `/api/tooltip/quest/${page.questId}` : undefined,
       }}
     />
@@ -318,7 +319,7 @@ function RewardLink({ itemId, name, tip }: { itemId: number; name: string | unde
   return (
     <span className="inline-flex items-center gap-2">
       {tip?.icon ? <GameIcon src={tip.icon} size={24} quality={quality} /> : null}
-      <Link href={`/database/items/${itemId}`} prefetch={false} className={`${quality ? QUALITY_TEXT[quality] : "text-fg"} underline decoration-edge underline-offset-4 hover:decoration-fg`}>{name || `Item ${itemId}`}</Link>
+      <Link href={`/database/items/${itemId}`} prefetch={false} className={`${quality ? QUALITY_TEXT[quality] : "text-fg"} underline decoration-edge underline-offset-4 hover:decoration-fg`}>{name || unnamed("item", itemId)}</Link>
     </span>
   );
 }

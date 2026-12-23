@@ -50,6 +50,7 @@ import { bossesOfNpc, bossHref } from "@/lib/bosses";
 import { instanceHref, instanceRows, instanceTitle, loadSightings } from "@/lib/instances";
 import { NpcLootValue } from "../../../tools/farming-routes/loot-value";
 import { loadStoredCreatureHeat } from "@/lib/creature-heat-store";
+import { copyTitle, unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,7 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
   const wiki = await loadWikiEntityNames("npc");
   if (unknownNpc(npcId, facts, rollup)) notFound();
   const page = npcPage(npcId, facts);
-  const name = shownNpcName(npcId, facts, wiki).name ?? `NPC ${npcId}`;
+  const name = shownNpcName(npcId, facts, wiki).name ?? unnamed("npc", npcId);
   return {
     ...pageMetadata({ title: entityTitle(name, "NPC"), description: npcDescription({ name, id: npcId, positions: facts.unreachable ? 0 : page.pins.length }), path: `/database/npcs/${npcId}`, image: `/database/npcs/${npcId}/opengraph-image` }),
     robots: { index: npcIndexable({ ...page, name: shownNpcName(npcId, facts, wiki).name ?? null }, facts.unreachable), follow: true },
@@ -125,7 +126,7 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
   const level = traits?.level ?? (traits?.levelRange ? `${traits.levelRange.min}–${traits.levelRange.max}` : null);
   const pending = !unreachable && page.pendingLoot ? <p className="py-2 text-meta text-fg-2">{pendingLine(page.pendingLoot)}</p> : null;
   const shown = shownNpcName(npcId, { ...facts, unreachable }, wiki);
-  const title = shown.name ?? `NPC ${page.npcId}`;
+  const title = shown.name ?? unnamed("npc", page.npcId);
   const zero = rollup.measuredZeros.find((row) => row.reporters > 0 && row.sourceNpcId === npcId);
   const dropped = rollup.rates.filter((row) => row.reporters > 0 && row.sourceNpcId === npcId);
   const pins = unreachable ? [] : page.pins;
@@ -186,7 +187,7 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
     ...(type ? [{ name: type, path: `/database/npcs?type=${npcTypeParam(type)}` }] : []),
     { name: title, path: `/database/npcs/${npcId}` },
   ];
-  const named = title !== `NPC ${npcId}`;
+  const named = Boolean(shown.name);
   // The model picture only where the page names the NPC; renders.json lists only NPCs the site lists.
   const picture = named && !unreachable ? (await loadRenders())?.npcs.get(npcId) : undefined;
   // The bosses 3 installs tie this creature to, each linked to its page and its instance's.
@@ -377,7 +378,7 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
         </div>
       </section>}
       openData={{
-        text: [`${title} (npc ${npcId})`, ...(summary ?? []), `Source: https://everloot.app/database/npcs/${npcId}`].join("\n"),
+        text: [copyTitle(title, "npc", npcId), ...(summary ?? []), `Source: https://everloot.app/database/npcs/${npcId}`].join("\n"),
         jsonHref: !facts.unreachable && hasCard.npc(page) ? `/api/tooltip/npc/${npcId}` : undefined,
       }}
     />

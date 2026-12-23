@@ -49,7 +49,7 @@ test("every spell with a level is listed under it, lowest level first, linking i
   expect(at(first.level)).toBeLessThan(at(last.level));
   // A spell the names file does not name keeps its number, never a guessed name.
   const unnamed = first.spells[1] ?? levels[1]!.spells[0]!;
-  expect(html).toMatch(new RegExp(`href="/database/spells/${unnamed}"[^>]*>Spell ${unnamed}<`));
+  expect(html).toMatch(new RegExp(`href="/database/spells/${unnamed}"[^>]*>Unnamed spell \\(ID ${unnamed}\\)<`));
   expect(html).toContain(`${unleveled} more Mage spells have no level in the files`);
   expect(html).toContain('href="/database/spells?class=mage"');
   expect(html).toContain('href="/classes/mage"');
@@ -69,7 +69,7 @@ test("names that cannot be read are said so, and the spells still list by number
   const html = await render();
   expect(html).toContain("The spell names could not be read");
   const id = first.spells[0]!;
-  expect(html).toMatch(new RegExp(`href="/database/spells/${id}"[^>]*>Spell ${id}<`));
+  expect(html).toMatch(new RegExp(`href="/database/spells/${id}"[^>]*>Unnamed spell \\(ID ${id}\\)<`));
 });
 
 test("talents have no trainer level: they sit in their own group, not under Level 1, and a name shows once there", async () => {

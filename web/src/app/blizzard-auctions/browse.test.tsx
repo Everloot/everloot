@@ -44,9 +44,9 @@ test("search and all numeric sorts run before pagination, with URL state retaine
   }
   const typical = await render({ sort: "typicalUnit" });
   expect(typical.querySelector("tbody a")!.getAttribute("href")).toBe("/blizzard-auctions/55?region=us&house=110");
-  const filtered = await render({ q: "iTeM 55", page: "999" });
+  const filtered = await render({ q: "iD 55", page: "999" });
   expect(filtered.querySelectorAll("tbody tr")).toHaveLength(1);
-  expect(filtered.querySelector("tbody a")!.textContent).toBe("Item 55");
+  expect(filtered.querySelector("tbody a")!.textContent).toBe("Unnamed item (ID 55)");
   expect(filtered.querySelector("nav")!.textContent).toContain("Page 1 of 1");
   await render({ region: "kr", house: "-1", page: "bad", sort: "toString", dir: "bad", q: ["55", "1"] });
   expect(store.load).toHaveBeenLastCalledWith("us", 110);
@@ -59,7 +59,7 @@ test("an official item opens on the region and house the player selected", async
 
 test("a linked set of loot items is bounded and remains selected when changing market", async () => {
   const doc = await render({ items: "51,55,990,55", region: "eu", house: "124" });
-  expect([...doc.querySelectorAll("tbody a")].map((link) => link.textContent)).toEqual(["Item 51", "Item 55"]);
+  expect([...doc.querySelectorAll("tbody a")].map((link) => link.textContent)).toEqual(["Unnamed item (ID 51)", "Unnamed item (ID 55)"]);
   expect(doc.querySelector('input[name="items"]')?.getAttribute("value")).toBe("51,55,990");
   expect(doc.body.textContent).toContain("1 selected item has no quote in this market");
   const excessive = await render({ items: Array.from({ length: 51 }, (_, i) => i + 1).join(",") });

@@ -11,6 +11,7 @@ import { CLIENT_LABEL } from "@kb/edges";
 import { byRank, ListNote, listMetadata, listQuery, NameCell, nameMatches, nextSort, NoMatches, paged, Respelled, sortRows, type ListQuery, type Search } from "../list-parts";
 import { ITEM_SET_SORT_KEYS } from "@/lib/database-filters";
 import { itemSetListHref as href } from "../list-hrefs";
+import { unnamed } from "@/lib/unnamed";
 
 const META = { title: "WoW Forever Item Set List", description: "Item sets in WoW: Forever by name and ID, with their pieces and set bonuses. From the game files: found in game files, unconfirmed.", path: ITEM_SETS_PATH };
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ export default async function ItemSetListPage(props: { searchParams?: Promise<Se
   const q = listQuery((await props.searchParams) ?? {}, SORTS);
   if (!q) notFound();
   const names = await loadItemSetNames(CLIENT_LAYER.build.version);
-  const nameOf = (s: ClientItemSet) => names?.names.get(s.id) ?? `Item set ${s.id}`;
+  const nameOf = (s: ClientItemSet) => names?.names.get(s.id) ?? unnamed("itemSet", s.id);
   const text = q.q?.toLowerCase();
   const id = text && /^#?\d+$/.test(text) ? Number(text.replace("#", "")) : null;
   const { ranked, respelled } = nameMatches(ITEM_SETS, text, id, nameOf);

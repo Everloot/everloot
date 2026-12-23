@@ -181,7 +181,7 @@ test("a plain category page is indexed once half the rows it shows have a name, 
     const list = await html(SubclassPage(sub("weapons", "one-handed-swords", { unnamed: "1" })));
     const firstRow = list.slice(list.indexOf("<tbody"));
     expect(firstRow.indexOf(`Sword ${late[0]}`)).toBeGreaterThan(-1);
-    expect(firstRow.indexOf(`Sword ${late[0]}`)).toBeLessThan(firstRow.indexOf(`>Item ${all[0]}<`));
+    expect(firstRow.indexOf(`Sword ${late[0]}`)).toBeLessThan(firstRow.indexOf(`>Unnamed item <span class="text-meta font-normal text-muted">ID ${all[0]}</span>`));
     // Page 2 holds no named row, so it stays out; a filter stays out whatever the names.
     expect((await subclassMetadata(sub("weapons", "one-handed-swords", { page: "2" }))).robots).toMatchObject({ index: false });
     expect((await subclassMetadata(sub("weapons", "one-handed-swords", { quality: "epic" }))).robots).toMatchObject({ index: false });
@@ -388,7 +388,7 @@ test("items no source names are one line above the list, sort last when shown, a
     // Only the named row is listed; the line counts the rest and says when names come.
     expect(list.match(/<tr /g)).toHaveLength(1);
     expect(list).toContain("Linen Cap");
-    expect(list).not.toContain(`>Item ${first}<`);
+    expect(list).not.toContain(`ID ${first}<`);
     expect(list).toContain(`${(total - 1).toLocaleString("en-US")} items the game files do not name yet.`);
     expect(list).toMatch(/Their names arrive from the addon (after launch on November 4, 2026|as players see them)\./);
     expect(list).toContain('href="/database/items/armor/cloth?unnamed=1"');
@@ -398,7 +398,7 @@ test("items no source names are one line above the list, sort last when shown, a
     expect(list).toContain(`Show ${(total - 1).toLocaleString("en-US")} unnamed items`);
     // Expanded: the named row first, then the ids with the placeholder tile; the view is its own URL, noindex.
     const open = await html(SubclassPage(sub("armor", "cloth", { unnamed: "1" })));
-    expect(open.indexOf("Linen Cap")).toBeLessThan(open.indexOf(`>Item ${first}<`));
+    expect(open.indexOf("Linen Cap")).toBeLessThan(open.indexOf(`>Unnamed item <span class="text-meta font-normal text-muted">ID ${first}</span>`));
     expect(open).toContain(`>${total.toLocaleString("en-US")}</span> items`);
     expect(open).toContain(`Hide the ${(total - 1).toLocaleString("en-US")} unnamed items`);
     // Without the asset files there is no icon, not even the question mark.
@@ -407,12 +407,12 @@ test("items no source names are one line above the list, sort last when shown, a
     expect(m.robots).toMatchObject({ index: false });
     expect(m.alternates?.canonical).toBe("/database/items/armor/cloth");
     // An id lookup finds an unnamed item without the switch.
-    expect(await html(SubclassPage(sub("armor", "cloth", { q: String(first) })))).toContain(`>Item ${first}<`);
+    expect(await html(SubclassPage(sub("armor", "cloth", { q: String(first) })))).toContain(`>Unnamed item <span class="text-meta font-normal text-muted">ID ${first}</span>`);
     // The unrecorded view is what the reader asked for: plain rows, no fold line.
     const unrecorded = CLIENT_TAXONOMY.items.find((r) => r[1] === 4 && r[2] === 1 && r[4] === null && r[0] !== second);
     if (unrecorded) {
       const view = await html(SubclassPage(sub("armor", "cloth", { quality: "unrecorded" })));
-      expect(view).toContain(`>Item ${unrecorded[0]}<`);
+      expect(view).toContain(`>Unnamed item <span class="text-meta font-normal text-muted">ID ${unrecorded[0]}</span>`);
       expect(view).not.toContain("do not name yet");
     }
   } finally {

@@ -53,7 +53,7 @@ test("the list is titled NPCs and links each NPC's page, a quest giver with no a
   expect(page).toContain(">NPCs<");
   expect(page).toContain('<a href="/database/npcs/101">Npc Alpha</a>');
   expect(page).toContain('<a href="/database/npcs/102">Npc Beta</a>');
-  expect(page).toContain('<a href="/database/npcs/202">Unnamed NPC 202</a>');
+  expect(page).toContain('<a href="/database/npcs/202">Unnamed creature <span class="text-meta font-normal text-muted">ID 202</span></a>');
   expect(page).toContain('aria-label="NPC filters"');
 });
 
@@ -109,7 +109,7 @@ test("an NPC its own page names from the Warcraft Wiki is listed, searched and s
   store.npcs = [npc({ npcId: 103, drops: 4 }), npc({ npcId: 104, drops: 2 })];
   const page = await html();
   expect(page).toMatch(/<a href="\/database\/npcs\/103">Npc Gamma<\/a>(?:<[^>]*>)*\s*\(name from the warcraft wiki\)/);
-  expect(page).toContain('<a href="/database/npcs/104">Unnamed NPC 104</a>');
+  expect(page).toContain('<a href="/database/npcs/104">Unnamed creature <span class="text-meta font-normal text-muted">ID 104</span></a>');
   const found = await html({ q: "gamma" });
   expect(found).toContain('<a href="/database/npcs/103">Npc Gamma</a>');
   expect(found).not.toContain('href="/database/npcs/104"');
@@ -185,7 +185,7 @@ test("the Level menu has a top bracket for NPCs above level 60, so its counts an
 test("QA round 14: an NPC with no agreed name reads Unnamed NPC, and Named only (?named=1) leaves those rows out", async () => {
   store.npcs = [npc({ npcId: 4540, drops: 24 }), npc({ npcId: 101, name: "Npc Alpha", drops: 3 })];
   const all = await html({ sort: "drops", dir: "desc" });
-  expect(all).toContain('<a href="/database/npcs/4540">Unnamed NPC 4540</a>');
+  expect(all).toContain('<a href="/database/npcs/4540">Unnamed creature <span class="text-meta font-normal text-muted">ID 4540</span></a>');
   expect(all).not.toMatch(/>NPC 4540</);
   // The toggle is off by default and links the named-only list.
   expect(all).toMatch(/href="\/database\/npcs\?[^"]*named=1[^"]*"[^>]*>(?:<[^>]*>)*Named only/);

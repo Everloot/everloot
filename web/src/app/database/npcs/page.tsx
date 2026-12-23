@@ -18,6 +18,8 @@ import { byRank, countBy, facetRows, nameMatches, Respelled, unrecordedNote,
 } from "../list-parts";
 import { NPC_REACTION_KEYS, NPC_SORT_KEYS } from "@/lib/database-filters";
 import { npcListHref as href } from "../list-hrefs";
+import UnnamedLabel from "@/components/UnnamedLabel";
+import { namedFirst } from "@/lib/unnamed";
 
 const META = { title: "WoW Forever NPC Lookup", description: "Look up a WoW: Forever NPC by id. A name or a map pin becomes public only after three installs agree, and single reports stay queued.", path: "/database/npcs" };
 export const dynamic = "force-dynamic";
@@ -95,18 +97,18 @@ export default async function NpcListPage(props: { searchParams?: Promise<Search
   const key = (n: NpcRow): string | number | null => sort.key === "name" ? n.name?.toLowerCase() ?? null : sort.key === "level" ? n.level
     : sort.key === "type" ? n.creatureType?.toLowerCase() ?? null : sort.key === "rank" ? (n.rank ? NPC_RANKS.indexOf(n.rank) : null)
     : sort.key === "react" ? n.reaction : sort.key === "zone" ? n.zone?.name ?? null : sort.key === "drops" ? n.drops : n.npcId;
-  const rows = byRank(sortRows(matched, key, sort.desc, (n) => n.npcId), ranked, Boolean(q.sort));
+  // An NPC with no name never leads the list, unless the list is asked for by id.
+  const sorted = sortRows(matched, key, sort.desc, (n) => n.npcId);
+  const rows = byRank(q.sort?.key === "id" ? sorted : namedFirst(sorted, (n) => Boolean(n.name)), ranked, Boolean(q.sort));
   const { shown, pages, per } = paged(rows, q);
   const here = (over: Partial<NpcQuery>) => href({ ...q, page: 1, ...over });
 
   const dash = <span className="text-muted">—</span>;
-  // An NPC with no agreed name says so in words, so a list sorted by drops does not open on bare ids.
-  const nameOf = (n: NpcRow) => n.name ?? `Unnamed NPC ${n.npcId}`;
   // The agreed level, else the narrow range 3 installs report for a creature whose spawns differ in level.
   const levelOf = (n: NpcRow) => (n.level !== null ? String(n.level) : n.levelRange ? `${n.levelRange.min}–${n.levelRange.max}` : null);
   // What it is (type, rank, reaction), its numbers (level, drops), where it stands, its id.
   const columns: SparseColumn<NpcRow>[] = [
-    { key: "name", header: "Name", sortable: true, cell: (n) => <NameCell href={`/database/npcs/${n.npcId}`} after={fromWiki.has(n.npcId) && <span className="sr-only"> ({NAME_FROM.wiki.toLowerCase()})</span>}>{nameOf(n)}</NameCell> },
+    { key: "name", header: "Name", sortable: true, cell: (n) => <NameCell href={`/database/npcs/${n.npcId}`} after={fromWiki.has(n.npcId) && <span className="sr-only"> ({NAME_FROM.wiki.toLowerCase()})</span>}>{n.name ?? <UnnamedLabel kind="npc" id={n.npcId} />}</NameCell> },
     { key: "type", header: "Type", sortable: true, cell: (n) => n.creatureType ?? dash, blank: (n) => !n.creatureType },
     // A rank above normal (elite, rare, boss) is what you scan the list for, so it is a badge.
     { key: "rank", header: "Rank", sortable: true, cell: (n) => (!n.rank ? dash : n.rank === "normal" ? RANK_LABEL[n.rank] : <Badge tone="neutral">{RANK_LABEL[n.rank]}</Badge>), blank: (n) => !n.rank },

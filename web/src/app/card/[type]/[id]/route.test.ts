@@ -123,7 +123,7 @@ test("a quest with a page but no name has a small card: its id, that no name is 
   const res = await call("quest", "92742");
   expect(res.status).toBe(200);
   const card = (await res.json()).card;
-  expect(card.title).toBe("Quest 92742");
+  expect(card.title).toBe("Unnamed quest (ID 92742)");
   expect(card.lines).toContain("Name not reported yet");
   expect(card.lines).not.toContain("Name not yet reported by players");
   // 92742 is the first step of a quest line in the committed game files.
@@ -334,28 +334,28 @@ test("a record for the item that is not a record is a 503, not a card without it
 });
 
 // Set 1 of the committed game data: pieces 11729, 11726, 11728, 11731, 11730 and 277117; bonuses at 2, 3, 4 and 5 pieces.
-test("a set piece's card lays its set out under the set's name: the pieces by the name rule, the bonuses by spell name", async () => {
+test("a set piece's card lays its set out under the set's name: the pieces by the name rule, the bonuses by their wording", async () => {
   const matched = new Map([[11729, { name: "Synthetic Gloves", color: "#a335ee", wikiPage: null, source: "wiki" }], [11726, { name: "Synthetic Chest", color: "#a335ee", wikiPage: null, source: "wiki" }]]);
   mocks.shown.mockResolvedValue({ facts: { unreachable: false }, agreed: new Map(), matched: { names: matched }, showsTip: (id: number) => matched.has(id) });
   mocks.names.mockResolvedValue({ names: matched });
   mocks.tips.mockImplementation(async () => new Map([[11729, { ...TIP, name: "Synthetic Gloves", lines: ["Hands · Plate", "Set: Synthetic Set"], why: [] }]]));
+  mocks.assets.mockResolvedValue({ base: "https://assets.everloot.app/b", version: "70450", label: "Found in game files, unconfirmed", spellTips: new Map([[1301126, { name: "Synthetic Bonus", text: "Synthetic bonus.", partial: false }]]) });
   const res = await call("item", "11729");
   expect(res.status).toBe(200);
   const { card } = await res.json();
   expect(card.lines).toEqual([
-    "Hands · Plate", "Synthetic Set (0/6)", "  Synthetic Gloves", "  Synthetic Chest", "  Item 11728", "  Item 11731", "  Item 11730", "  Item 277117",
-    "(2) Set: Synthetic Bonus", "(3) Set: Spell 9331", "(4) Set: Spell 1301123", "(5) Set: Spell 1314795",
+    "Hands · Plate", "Synthetic Set (0/6)", "  Synthetic Gloves", "  Synthetic Chest", "  Unnamed item (ID 11728)", "  Unnamed item (ID 11731)", "  Unnamed item (ID 11730)", "  Unnamed item (ID 277117)",
+    "(2) Set: Synthetic bonus.", "(3) Set: Bonus wording not known yet", "(4) Set: Bonus wording not known yet", "(5) Set: Bonus wording not known yet",
   ]);
   // The card takes no pointer: no links in it.
   expect(card.links).toBeUndefined();
 
-  // The bonus names are the private spell names file's: a failed read is a 503 nobody keeps, never "Spell N" cached.
-  for (const failed of [Symbol.for("unreachable"), Symbol.for("malformed")]) {
-    mocks.spells.mockResolvedValue(failed);
-    const down = await call("item", "11729");
-    expect(down.status).toBe(503);
-    expect(down.headers.get("CDN-Cache-Control")).toBe("no-store");
-  }
+  // The wording is in the asset manifest: a failed read is a 503 nobody keeps, never "not known yet" cached.
+  vi.stubEnv("NEXT_PUBLIC_GAME_ASSETS_URL", "https://assets.everloot.app/b");
+  mocks.assets.mockResolvedValue(null);
+  const down = await call("item", "11729");
+  expect(down.status).toBe(503);
+  expect(down.headers.get("CDN-Cache-Control")).toBe("no-store");
 });
 
 // Pattern 6270 teaches spell 7630, which creates item 6240 (the committed client-recipe-items.json and client-recipes.json).
@@ -384,4 +384,12 @@ test("a recipe's card carries the tooltip of the item it teaches, only where tha
   expect(mocks.tips).toHaveBeenCalledWith(expect.anything(), [6270]);
   expect(mocks.reported).not.toHaveBeenCalledWith(6240);
   expect(JSON.stringify(hidden)).not.toContain("Synthetic Vest");
+});
+
+test("a drop source's name from a client in another language stays off its card, as off the drop lists", async () => {
+  const name = "\u0420\u0430\u0437\u0431\u043e\u0439\u043d\u0438\u043a";
+  mocks.world.mockResolvedValue({ unreachable: false, vendors: [], quests: [], npcs: three((installId) => ({ installId, npcId: 6, name, positionKind: "npc", mapId: 1411, x: 40, y: 50 })) });
+  const card = (await (await call("npc", "6")).json()).card;
+  expect(card.title).toBe("Unnamed creature (ID 6)");
+  expect(JSON.stringify(card)).not.toContain(name);
 });

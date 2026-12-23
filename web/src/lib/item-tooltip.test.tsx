@@ -83,15 +83,15 @@ describe("item tooltip, as the card and the page box draw it", () => {
     const t = itemTooltip(input(SET_PIECE, { set: SET }));
     const at = t.card.lines.indexOf("Synthetic Battlegear (0/3)");
     expect(at).toBeGreaterThan(0);
-    // The development leftover stays out, a piece with no shown name is its id, a bonus without a name its spell id.
+    // The development leftover stays out, a piece with no shown name is its id, a bonus without its wording says so.
     expect(t.card.lines.slice(at, at + 6)).toEqual([
-      "Synthetic Battlegear (0/3)", "  Synthetic Spaulders", "  Synthetic Breastplate", "  Item 9003", "(2) Set: Synthetic Fortitude", "(4) Set: Spell 502",
+      "Synthetic Battlegear (0/3)", "  Synthetic Spaulders", "  Synthetic Breastplate", "  Unnamed item (ID 9003)", "(2) Set: Synthetic Fortitude", "(4) Set: Bonus wording not known yet",
     ]);
     expect(t.card.lines).not.toContain("Set: Synthetic Battlegear");
     expect(t.card.lines.at(-2)).toBe('"Made for a test."');
     expect(t.links).toEqual({
       "Synthetic Battlegear (0/3)": "/database/item-sets/77", "  Synthetic Spaulders": "/database/items/9001",
-      "  Synthetic Breastplate": "/database/items/9002", "  Item 9003": "/database/items/9003",
+      "  Synthetic Breastplate": "/database/items/9002", "  Unnamed item (ID 9003)": "/database/items/9003",
     });
 
     const card = drawn(t);
@@ -104,7 +104,7 @@ describe("item tooltip, as the card and the page box draw it", () => {
     const page = drawn(t, true);
     expect([...page.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Synthetic Battlegear (0/3)", "/database/item-sets/77"], ["Synthetic Spaulders", "/database/items/9001"],
-      ["Synthetic Breastplate", "/database/items/9002"], ["Item 9003", "/database/items/9003"],
+      ["Synthetic Breastplate", "/database/items/9002"], ["Unnamed item (ID 9003)", "/database/items/9003"],
     ]);
     expect(page.querySelector("[data-tooltip-frame]")!.getAttribute("aria-label")).toBe("box");
     // The same lines, in the same colours: only the links differ.
@@ -181,7 +181,7 @@ describe("item tooltip, as the card and the page box draw it", () => {
 
   test("the gates: no shown name is Item N without a colour; no game file tooltip is only the type and slot", () => {
     const anon = itemTooltip(input(ARMOR, { name: null }));
-    expect(anon.card.title).toBe("Item 9001");
+    expect(anon.card.title).toBe("Unnamed item (ID 9001)");
     expect(anon.card.quality).toBeNull();
     const hidden = itemTooltip(input(ARMOR, {
       tip: undefined, set: SET,

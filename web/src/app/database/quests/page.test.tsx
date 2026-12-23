@@ -49,7 +49,7 @@ test("the list is titled Quests and links each quest, its giver and its rewards"
   expect(page).toContain(">Quests<");
   expect(page).toMatch(/<a href="\/database\/quests\/301" class="[^"]*text-tip-yellow[^"]*">Quest Alpha<\/a>/);
   expect(page).toMatch(/<a href="\/database\/npcs\/101"[^>]*>Npc Giver<\/a>/);
-  expect(page).toMatch(/<a href="\/database\/items\/501"[^>]*>Item 501<\/a>/);
+  expect(page).toMatch(/<a href="\/database\/items\/501"[^>]*>Unnamed item \(ID 501\)<\/a>/);
   expect(page).toContain('aria-label="Quest filters"');
 });
 

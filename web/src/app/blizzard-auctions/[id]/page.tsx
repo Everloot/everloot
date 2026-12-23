@@ -9,6 +9,7 @@ import { loadShownNames } from "@/lib/shown-item-names";
 import { formatCopper } from "@kb/market";
 import { BlizzardAuctions, blizzardTime } from "./blizzard-auctions";
 import { BlizzardHistory } from "./history";
+import { unnamed } from "@/lib/unnamed";
 
 /**
  * One item's Blizzard API auction prices (issue #1122), on a page of their own. Blizzard's Developer API Terms allow
@@ -29,7 +30,7 @@ const validId = (id: string) => /^[1-9]\d{0,8}$/.test(id);
 /** The item's shown name, as the heading uses it; "Item N" without one. */
 const itemName = async (itemId: number) => {
   const { agreed, matched } = await loadShownNames();
-  return shownItemName(itemId, agreed, matched?.names)?.name ?? `Item ${itemId}`;
+  return shownItemName(itemId, agreed, matched?.names)?.name ?? unnamed("item", itemId);
 };
 
 /** The tab title names the item like the heading does; an id the page refuses keeps the plain title. */

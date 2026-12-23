@@ -219,7 +219,7 @@ test("the Items table names, colours and marks each item as its own page and the
   const page = await html(ZonePage(props("1436-westfall")));
   // This file's next/link mock drops the class, so the quality colour is lib/item-look's own test; the name and mark are here.
   expect(page).toMatch(/<a href="\/database\/items\/990002">Files Cloak<\/a><span data-badge="files"/);
-  expect(page).not.toContain(">Item 990002<");
+  expect(page).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 990002\b/);
 });
 
 test("a source fewer than 3 installs looted adds no item, and an unpinned source adds none either", async () => {
@@ -642,7 +642,7 @@ test("a zone page lists where the mobs are from the stored cells, each band's fu
     expect(section).not.toMatch(/density|heat|aggregate/i);
     // The band's squares, fullest first, at their centres, each a spot on the map; the band's link opens the layer.
     expect(section).toContain("Level 1–5");
-    expect(section).toContain('href="/map?zone=1411&amp;x=41&amp;y=61">41.0, 61.0</a> (11 sightings: Scorpid Worker, NPC 8)');
+    expect(section).toContain('href="/map?zone=1411&amp;x=41&amp;y=61">41.0, 61.0</a> (11 sightings: Scorpid Worker, Unnamed creature (ID 8))');
     expect(section).toContain('href="/map?zone=1411&amp;x=43&amp;y=61">43.0, 61.0</a> (4 sightings)');
     expect(section).toContain('href="/map?zone=1411&amp;layer=mobs&amp;band=1-5"');
     expect(section).toContain("Level 6–10");

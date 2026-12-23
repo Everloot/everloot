@@ -20,6 +20,7 @@ import { byRank, countBy, facetRows, FilterChips, nameMatches, Respelled, unreco
 } from "../list-parts";
 import { QUEST_SIDE_KEYS, QUEST_SORT_KEYS } from "@/lib/database-filters";
 import { questListHref as href } from "../list-hrefs";
+import { unnamed } from "@/lib/unnamed";
 
 const META = { title: "WoW Forever Quest Lookup", description: "Look up a WoW: Forever quest by id. Title, level, giver, turn-in and rewards become public after three installs agree on them.", path: "/database/quests" };
 export const dynamic = "force-dynamic";
@@ -90,10 +91,10 @@ export default async function QuestListPage(props: { searchParams?: Promise<Sear
   const shownNames = rewardIds.length ? await loadShownNames() : null;
   const withArt = shownNames ? rewardIds.filter(shownNames.showsTip) : [];
   const tips = await loadItemTips(withArt.length ? await loadSiteAssets() : null, withArt);
-  const itemName = (rid: number) => (shownNames ? shownItemName(rid, shownNames.agreed, shownNames.matched?.names, tips.get(rid))?.name : undefined) ?? `Item ${rid}`;
+  const itemName = (rid: number) => (shownNames ? shownItemName(rid, shownNames.agreed, shownNames.matched?.names, tips.get(rid))?.name : undefined) ?? unnamed("item", rid);
 
   const dash = <span className="text-muted">—</span>;
-  const npc = (n: number | null) => (n === null ? dash : <Link prefetch={false} href={`/database/npcs/${n}`} className={LINK}>{npcs.get(n) ?? `NPC ${n}`}</Link>);
+  const npc = (n: number | null) => (n === null ? dash : <Link prefetch={false} href={`/database/npcs/${n}`} className={LINK}>{npcs.get(n) ?? unnamed("npc", n)}</Link>);
   const columns: SparseColumn<QuestRow>[] = [
     { key: "name", header: "Name", sortable: true, cell: (x) => {
       const title = titleOf(x);
@@ -102,7 +103,7 @@ export default async function QuestListPage(props: { searchParams?: Promise<Sear
       // The screen reader words follow the link, so its text is the title alone.
       return (
         <NameCell href={`/database/quests/${x.questId}`} tone={title ? "text-tip-yellow" : undefined} after={wiki && <span className="sr-only"> ({GAME_NAME_TITLE.wiki.toLowerCase()})</span>}>
-          {title ?? `Quest ${x.questId}`}
+          {title ?? unnamed("quest", x.questId)}
         </NameCell>
       );
     } },
@@ -207,7 +208,7 @@ export default async function QuestListPage(props: { searchParams?: Promise<Sear
             rowKey={(x) => String(x.questId)}
             sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
             sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
-            meta={(x) => [x.side && SIDE_LABEL[x.side], x.level !== null && `Level ${x.level}`, x.category, x.giverNpcId !== null && `From ${npcs.get(x.giverNpcId) ?? `NPC ${x.giverNpcId}`}`, x.rewards.length > 0 && `${x.rewards.length} reward${x.rewards.length === 1 ? "" : "s"}`, `ID ${x.questId}`].filter(Boolean).join(" · ")}
+            meta={(x) => [x.side && SIDE_LABEL[x.side], x.level !== null && `Level ${x.level}`, x.category, x.giverNpcId !== null && `From ${npcs.get(x.giverNpcId) ?? unnamed("npc", x.giverNpcId)}`, x.rewards.length > 0 && `${x.rewards.length} reward${x.rewards.length === 1 ? "" : "s"}`, `ID ${x.questId}`].filter(Boolean).join(" · ")}
             empty={empty}
           />
         )}</div>

@@ -83,11 +83,11 @@ describe("the database entity cards", () => {
     // Two installs so far: the id for a name, in no quality colour, and their count.
     itemFacts.names = installs(2, { itemId: 19019, name: "Thunderfury" });
     await ItemImage(props("19019"));
-    expect(lastCard()).toEqual({ title: "Item 19019", type: "Weapons · One-Handed Swords", quality: undefined, omitZero: true, installs: 2 });
+    expect(lastCard()).toEqual({ title: "Unnamed item (ID 19019)", type: "Weapons · One-Handed Swords", quality: undefined, omitZero: true, installs: 2 });
     // With storage out of reach the page shows no meter, so the card has no installs line.
     itemFacts.unreachable = true;
     await ItemImage(props("19019"));
-    expect(lastCard()).toEqual({ title: "Item 19019", type: "Weapons · One-Handed Swords", quality: undefined, omitZero: true, installs: null });
+    expect(lastCard()).toEqual({ title: "Unnamed item (ID 19019)", type: "Weapons · One-Handed Swords", quality: undefined, omitZero: true, installs: null });
   });
 
   it("an NPC's and a quest's card show the agreed name and level; a wiki-titled quest says no install agrees yet", async () => {
@@ -99,7 +99,7 @@ describe("the database entity cards", () => {
     expect(lastCard()).toEqual({ title: "Wanted: Hogger", type: "Quest · Level 11", installs: 3 });
     worldFacts.npcs = npc(2);
     await NpcImage(props("123"));
-    expect(lastCard()).toEqual({ title: "NPC 123", type: "NPC", omitZero: true, installs: 2 });
+    expect(lastCard()).toEqual({ title: "Unnamed creature (ID 123)", type: "NPC", omitZero: true, installs: 2 });
     worldFacts.quests = [];
     titles.quests = { names: new Map([[177, { name: "Wiki quest", wikiPage: "x" }]]) };
     await QuestImage(props("177"));

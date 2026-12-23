@@ -103,7 +103,7 @@ test("sorting by a column keeps the lowest first and the header links flip it", 
 test("the search finds the zone an NPC id is counted in", async () => {
   await stored(corpus([...westfall, ...durotar]));
   const page = await html(CoveragePage(search({ q: "100" })));
-  expect(page).toContain("NPC 100: counted in");
+  expect(page).toContain("Unnamed creature (ID 100): counted in");
   expect(page).toContain('href="/database/coverage/1436-westfall"');
   expect(page).not.toContain('href="/database/coverage/1411-durotar"');
   expect(await html(CoveragePage(search({ q: "durot" })))).toContain('href="/database/coverage/1411-durotar"');

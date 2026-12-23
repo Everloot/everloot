@@ -4,6 +4,7 @@ import { CARD_SIZE } from "@/lib/og-card";
 import { loadWorldFacts } from "@/lib/rollup-compute";
 import { count, shareImage } from "../../share-image";
 import { unknownVendor } from "../../unknown";
+import { unnamed } from "@/lib/unnamed";
 
 export const alt = "A WoW Forever vendor on Everloot";
 export const size = CARD_SIZE;
@@ -21,7 +22,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const name = facts.unreachable ? undefined : npcNames(facts).get(page.vendorNpcId);
   return shareImage({
     type: "Vendor",
-    title: name ?? `Vendor NPC ${page.vendorNpcId}`,
+    title: name ?? unnamed("vendor", page.vendorNpcId),
     facts: [!facts.unreachable && page.offers.length ? count(page.offers.length, "item sold", "items sold") : null],
   });
 }

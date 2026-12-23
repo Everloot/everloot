@@ -38,7 +38,7 @@ test("a band short of 3 installs says what is missing and shows no materials", (
   const html = render(763, [de("a", 763, 10940, 1)]);
   expect(html).toContain("1 disenchant in this band from 1 install.");
   expect(html).toContain("1 more".replace("1", "2"));
-  expect(html).not.toContain("Item 10940");
+  expect(html).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 10940\b/);
 });
 
 test("an item the files mark as not disenchantable says so; an item with no band shows no tab", () => {

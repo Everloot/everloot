@@ -7,7 +7,7 @@ import { objectList } from "@kb/object-page";
 import { computeRollups, loadWorldFacts } from "@/lib/rollup-compute";
 import { CLIENT_TAXONOMY as T, itemsHref, subclassLabel } from "@/lib/items";
 import { npcRows, publicQuests, publicVendors } from "@/lib/world-lists";
-import { achievementRows, loadCatalog, titleRows } from "@/lib/completion-lists";
+import { achievementRows, listedChains, loadCatalog, titleRows } from "@/lib/completion-lists";
 import { DATABASE_HUBS } from "@/lib/database-hubs";
 import { currencyEntries, mountEntries, petEntries, toyEntries } from "@/lib/collectibles";
 import { holidayEntries, petFamilyEntries } from "@/lib/world-events";
@@ -118,7 +118,7 @@ export default async function DatabasePage() {
     "/database/achievements": listed(catalog ? achievementRows(catalog.achievements).length : undefined),
     "/database/factions": listed(catalog?.factions.length),
     "/database/titles": listed(catalog ? titleRows(catalog.titles).length : undefined),
-    "/database/quest-chains": listed(catalog?.chains.length),
+    "/database/quest-chains": listed(catalog ? listedChains(catalog.chains).length : undefined),
     // The item sets the game files list, like the zone count: it reads the files, not the uploads.
     "/database/item-sets": n(ITEM_SETS.length),
     "/database/mounts": listed(mountEntries()?.length),

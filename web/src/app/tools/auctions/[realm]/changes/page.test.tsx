@@ -87,9 +87,9 @@ test("the stored boards path: risers, fallers and the rows without a comparison,
   expect(t).toMatch(/Made-up Cloth.*1s 0c.*1s 25c.*\+25%.*rose/);
   expect(t).toMatch(/Made-up Herb.*2s 0c.*1s 50c.*−25%.*fell/);
   expect(t).toContain(`${day(7)} → ${day(0)}`);
-  expect(t).toMatch(/Item 103.*new/);
-  expect(t).toMatch(/Item 104.*no baseline/);
-  expect(t).toMatch(/Item 105.*3 \(thin\).*thin/);
+  expect(t).toMatch(/Unnamed item \(ID 103\).*new/);
+  expect(t).toMatch(/Unnamed item \(ID 104\).*no baseline/);
+  expect(t).toMatch(/Unnamed item \(ID 105\).*3 \(thin\).*thin/);
   expect(t).toContain("new: first public day inside the last 7 days");
   expect(t).toContain("1 riser · Forever, Horde auction house");
   expect(t).toContain("3 items: 1 new, 1 thin, 1 no baseline");

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ChainEntry } from "@kb/completion";
 import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type Column, stripBelow } from "@/components/ui";
-import { chainHref, loadCatalog, type Listed } from "@/lib/completion-lists";
+import { chainHref, listedChains, loadCatalog, type Listed } from "@/lib/completion-lists";
 import { chainFacts, levelRange } from "@/lib/chain-facts";
 import { npcNames } from "@/lib/names";
 import { loadWorldFacts } from "@/lib/rollup-compute";
@@ -31,9 +31,10 @@ export default async function QuestChainListPage(props: { searchParams?: Promise
   if (!q) notFound();
   const catalog = await loadCatalog();
   const confirmations = catalog?.confirmations ?? false;
-  const all = catalog?.chains ?? [];
   const text = q.q?.toLowerCase();
   const id = text && /^#?\d+$/.test(text) ? Number(text.replace("#", "")) : null;
+  // One quest is no chain: the list leaves those out, and an id typed in full still finds one.
+  const all = id !== null ? catalog?.chains ?? [] : listedChains(catalog?.chains ?? []);
   const { ranked, respelled } = nameMatches(all, text, id, (x) => x.name);
   const matched = all.filter((x) => !text || (id !== null ? x.questLineId === id : ranked!.has(x)));
   const sort = q.sort ?? DEFAULT_SORT;

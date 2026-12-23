@@ -5,6 +5,7 @@ import { ARMORY_BOARDS, ARMORY_METRICS, ARMORY_RECHECK_DAYS, armoryNameQuery, na
 import { authQuery, StorageError } from "./supabase/server";
 import { ArmoryDetails, type PlayHistoryRankedKey, type ProfileDetails } from "@kb/armory/details";
 import type { CharacterRow, ItemTipLines } from "@kb/armory/parse";
+import { unnamed } from "./unnamed";
 
 /**
  * Where the armory rows live: Supabase in production (the functions of 20261109120000_armory.sql, called with the
@@ -176,7 +177,7 @@ const ItemRow = z.object({
   slot: z.string(), item_id: num, name: textOrNull.optional(), level: numOrNull.optional(), quality: textOrNull.optional(), inventory_type: textOrNull.optional(),
   tip: TipLines,
 }).transform((e): ArmoryItem => ({
-  slot: e.slot, itemId: e.item_id, name: e.name ?? `Item ${e.item_id}`, level: e.level ?? null, quality: e.quality ?? null, inventoryType: e.inventory_type ?? null,
+  slot: e.slot, itemId: e.item_id, name: e.name ?? unnamed("item", e.item_id), level: e.level ?? null, quality: e.quality ?? null, inventoryType: e.inventory_type ?? null,
   ...(e.tip ? { tip: e.tip } : {}),
 }));
 

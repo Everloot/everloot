@@ -3,6 +3,7 @@ import { loadObjectFacts } from "@/lib/objects";
 import { CARD_SIZE } from "@/lib/og-card";
 import { count, shareImage } from "../../share-image";
 import { unknownObject } from "../../unknown";
+import { unnamed } from "@/lib/unnamed";
 
 export const alt = "A WoW Forever object on Everloot";
 export const size = CARD_SIZE;
@@ -19,7 +20,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   if (unknownObject(page, facts, facts.unreachable)) return shareImage(null);
   return shareImage({
     type: "Object",
-    title: !facts.unreachable && page.name ? page.name : `Object ${page.objectId}`,
+    title: !facts.unreachable && page.name ? page.name : unnamed("object", page.objectId),
     facts: [!facts.unreachable && page.drops.length ? count(page.drops.length, "item seen", "items seen") : null],
   });
 }

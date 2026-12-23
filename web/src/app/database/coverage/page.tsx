@@ -11,6 +11,7 @@ import { LINK } from "../entity";
 import { listQuery, NoMatches, nextSort, sortParam, sortRows, Unreadable, type Search } from "../list-parts";
 import { plateauDetail, plateauMeasured, plateauShare, plateauVerdict } from "./plateau";
 import { coverageListHref } from "../list-hrefs";
+import { unnamed } from "@/lib/unnamed";
 
 const META = {
   title: "WoW Forever Database Coverage",
@@ -47,8 +48,8 @@ export default async function CoveragePage(props: { searchParams?: Promise<Searc
   const text = q.q?.toLowerCase().replace(/^#/, "");
   const id = text && /^\d{1,9}$/.test(text) ? Number(text) : null;
   const found = id === null || !report ? [] : [
-    ...report.locate.quests.filter(([x]) => x === id).map(([, zone]) => ({ what: `Quest ${id}`, zone })),
-    ...report.locate.npcs.filter(([x]) => x === id).map(([, zone]) => ({ what: `NPC ${id}`, zone })),
+    ...report.locate.quests.filter(([x]) => x === id).map(([, zone]) => ({ what: unnamed("quest", id), zone })),
+    ...report.locate.npcs.filter(([x]) => x === id).map(([, zone]) => ({ what: unnamed("npc", id), zone })),
   ];
   const zoneName = (mapId: number | null) => report?.zones.find((z) => z.mapId === mapId);
   const zones = (report?.zones ?? []).filter((z) => !text || (id !== null ? found.some((f) => f.zone === z.mapId) : z.name.toLowerCase().includes(text)));

@@ -10,6 +10,7 @@ import { pageMetadata } from "@/lib/seo";
 import { auctionCut } from "@kb/auction-fees";
 import { GATHERING_GOLD_HREF, GATHERING_GOLD_REVIEW, GATHERING_GOLD_TITLE } from "./review";
 import HerbPrices from "./HerbPrices";
+import { unnamed } from "@/lib/unnamed";
 
 // A cheat sheet for gathering to sell, from the site's own data: where players gathered (the gathering pages), the
 // herbs in the game files, and the selected house's prices read live in the browser. It states no price, rate or
@@ -34,7 +35,7 @@ export function generateMetadata(): Metadata {
 
 export default async function GatheringForGold() {
   const shown = await loadListNames();
-  const herbs = HERB_IDS.map((id) => ({ id, name: shownItemName(id, shown.agreed, shown.matched?.names)?.name ?? `Item ${id}` }));
+  const herbs = HERB_IDS.map((id) => ({ id, name: shownItemName(id, shown.agreed, shown.matched?.names)?.name ?? unnamed("item", id) }));
   const professions = [...GATHERING_GUIDE_SLUGS].map((slug) => professionBySegment(slug)).filter((p) => p !== undefined && p !== null);
   return (
     <Container width="data">

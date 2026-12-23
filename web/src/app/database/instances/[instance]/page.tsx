@@ -46,6 +46,7 @@ import OnyxiaAttunement from "./onyxia-attunement";
 import { ONYXIA_ATTUNEMENT_SOURCE, ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE } from "@/lib/onyxia-attunement";
 import RaidEntry from "./raid-entry";
 import { foreverRaid, RAID_LAUNCH_SOURCE } from "@/lib/forever-raids";
+import { copyTitle, unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -148,7 +149,7 @@ export default async function InstancePage(props: Props) {
 
   // Loot, per boss: every boss above, with the loot table of each creature 3 installs tie to its encounter, the same
   // table its NPC page shows. A boss with no creature tied yet keeps its line, saying so.
-  const lootBosses = bosses.map((b) => ({ encounterId: b.encounterId, name: b.name ?? `Encounter ${b.encounterId}`, href: bossHref(b.encounterId, b.name), npcIds: b.boss?.npcIds ?? [] }));
+  const lootBosses = bosses.map((b) => ({ encounterId: b.encounterId, name: b.name ?? unnamed("encounter", b.encounterId), href: bossHref(b.encounterId, b.name), npcIds: b.boss?.npcIds ?? [] }));
   const selectedBoss = lootBosses.find(b => String(b.encounterId) === search?.boss);
   const shownLootBosses = selectedBoss ? [selectedBoss] : lootBosses;
   const lootHref = (id?: number, page: number | "all" = 1) => `${listHref(canonical, [["boss", id ? String(id) : undefined], ["drops", page === 1 ? undefined : String(page)]])}#loot`;
@@ -223,12 +224,12 @@ export default async function InstancePage(props: Props) {
   const bossColumns: SparseColumn<BossRow>[] = [
     // Each boss links its own page (lib/bosses.ts), by the name this table shows.
     { key: "name", header: "Boss", cell: (b) => {
-      const name = <Link href={bossHref(b.encounterId, b.name)} className={link}>{b.name ?? `Encounter ${b.encounterId}`}</Link>;
+      const name = <Link href={bossHref(b.encounterId, b.name)} className={link}>{b.name ?? unnamed("encounter", b.encounterId)}</Link>;
       const shown = b.filesName ? <span className="inline-flex items-baseline gap-1.5"><Badge tone="files" />{name}</span> : name;
       const picture = pictureOf(b);
       return <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {picture ? <span className="inline-flex items-center gap-2"><GameIcon src={picture.url} size={28} rounded="control" className="object-cover" />{shown}</span> : shown}
-        <Link href={lootHref(b.encounterId)} aria-label={`View loot for ${b.name ?? `Encounter ${b.encounterId}`}`} className={`${link} text-meta`}>View loot</Link>
+        <Link href={lootHref(b.encounterId)} aria-label={`View loot for ${b.name ?? unnamed("encounter", b.encounterId)}`} className={`${link} text-meta`}>View loot</Link>
       </span>;
     } },
     { key: "level", header: "Level", numeric: true, blank: (b) => levelOf(b) === null, cell: (b) => levelOf(b) ?? DASH },
@@ -244,9 +245,9 @@ export default async function InstancePage(props: Props) {
     ) },
   ];
   const shownBossColumns = filledColumns(bossColumns, bosses);
-  const npcLink = (id: number | null) => (id === null ? PLACEHOLDER : <Link href={`/database/npcs/${id}`} className={link}>{npcName.get(id) ?? `NPC ${id}`}</Link>);
+  const npcLink = (id: number | null) => (id === null ? PLACEHOLDER : <Link href={`/database/npcs/${id}`} className={link}>{npcName.get(id) ?? unnamed("npc", id)}</Link>);
   const questColumns: Column<InstanceQuest>[] = [
-    { key: "quest", header: "Quest", cell: (q) => <Link href={`/database/quests/${q.questId}`} className={link}>{q.title ?? `Quest ${q.questId}`}</Link> },
+    { key: "quest", header: "Quest", cell: (q) => <Link href={`/database/quests/${q.questId}`} className={link}>{q.title ?? unnamed("quest", q.questId)}</Link> },
     { key: "level", header: "Level", numeric: true, cell: (q) => q.level ?? PLACEHOLDER },
     { key: "giver", header: "Giver", cell: (q) => npcLink(q.giverNpcId) },
     { key: "turnin", header: "Turn-in", cell: (q) => npcLink(q.turnInNpcId) },
@@ -304,7 +305,7 @@ export default async function InstancePage(props: Props) {
     // 3 installs (named while there are few). A count players confirmed carries no unconfirmed marker; the files'
     // count alone (storage out of reach, or a list shorter than the reports) keeps it.
     { label: "Bosses confirmed", value: !unreachable && row.encounters.length > 0 && row.encounters.length >= row.bosses.length
-      ? bossesConfirmed(row.bosses.length, bosses.filter((b) => !b.boss).map((b) => b.name ?? `Encounter ${b.encounterId}`))
+      ? bossesConfirmed(row.bosses.length, bosses.filter((b) => !b.boss).map((b) => b.name ?? unnamed("encounter", b.encounterId)))
       : <>
         {unreachable ? PLACEHOLDER : row.bosses.length}
         {row.encounters.length > 0 && filesNote(`the game files list ${row.encounters.length}`)}
@@ -369,7 +370,7 @@ export default async function InstancePage(props: Props) {
                     const table = lootTables.get(id)!;
                     return (
                       <span key={id} className="ml-2 text-fg-2">
-                        {"creature "}<Link href={`/database/npcs/${id}`} className={link}>{npcName.get(id) ?? `NPC ${id}`}</Link>{": "}
+                        {"creature "}<Link href={`/database/npcs/${id}`} className={link}>{npcName.get(id) ?? unnamed("npc", id)}</Link>{": "}
                         {table.state === "none" ? EMPTY.drops("this NPC")
                           : table.state === "short" ? <>{missingLine(table)} <AgreementMeter count={table.span.installs} withText /></>
                           : table.rows.length === 0 ? `No items observed in ${spanPhrase(table.span)}.`
@@ -503,7 +504,7 @@ export default async function InstancePage(props: Props) {
       screenshots={<EntityScreenshots type="instance" id={row.instanceMapId} name={title} />}
       comments={<EntityComments type="instance" id={row.instanceMapId} />}
       // No per-instance JSON is served, so no Raw JSON link: the copy text is the record.
-      openData={{ report: { type: "Instance", id: row.instanceMapId, path: canonical }, text: [`${title} (instance ${row.instanceMapId})`, ...summary, `Source: https://everloot.app${canonical}`].join("\n") }}
+      openData={{ report: { type: "Instance", id: row.instanceMapId, path: canonical }, text: [copyTitle(title, "instance", row.instanceMapId), ...summary, `Source: https://everloot.app${canonical}`].join("\n") }}
     />
   );
 }

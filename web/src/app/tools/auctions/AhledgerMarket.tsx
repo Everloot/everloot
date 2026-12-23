@@ -4,13 +4,14 @@ import Link from "@/components/Link";
 import Coins from "@/components/ui/Coins";
 import { DataTable, type Column } from "@/components/ui";
 import { ahledgerMarketLabel, type AhledgerDeal, type AhledgerEconomy } from "@/lib/ahledger";
+import { pageName } from "@/lib/unnamed";
 import { AhledgerMarketPicker, AhledgerPanel, useAhledger, useAhledgerMarket } from "./AhledgerPanel";
 
 export function AhledgerDeals() {
   const [market, setMarket] = useAhledgerMarket();
   const read = useAhledger<AhledgerDeal[]>(market && `/api/ahledger/${market}/deals`, "deals");
   const columns: Column<AhledgerDeal>[] = [
-    { key: "item", header: "Item", cell: (r) => <Link href={`/tools/auctions/item/${r.itemId}`}>{r.name}</Link> },
+    { key: "item", header: "Item", cell: (r) => <Link href={`/tools/auctions/item/${r.itemId}`}>{pageName("item", r.itemId, r.name)}</Link> },
     { key: "min", header: "Min buyout", numeric: true, cell: (r) => <Coins copper={r.minBuyout} /> },
     { key: "reference", header: "Reference median", numeric: true, cell: (r) => <><Coins copper={r.referenceMedian} /> ({r.basis ?? "unrecorded"})</> },
     { key: "quantity", header: "Listed", numeric: true, cell: (r) => r.quantity?.toLocaleString("en-US") ?? "unrecorded" },

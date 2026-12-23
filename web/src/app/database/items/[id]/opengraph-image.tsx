@@ -11,6 +11,7 @@ import { CLIENT_TAXONOMY, shownItemName, subclassLabel } from "@/lib/items";
 import { CARD_SIZE, renderEntityCard } from "@/lib/og-card";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { unknownItem } from "../../unknown";
+import { unnamed } from "@/lib/unnamed";
 
 export const alt = "A WoW Forever item on Everloot";
 export const size = CARD_SIZE;
@@ -35,7 +36,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const icon = assets ? (await loadItemTips(assets, [itemId])).get(itemId)?.icon : null;
   return renderEntityCard({
     ...(icon ? { icon } : {}),
-    title: name?.name ?? `Item ${itemId}`,
+    title: name?.name ?? unnamed("item", itemId),
     type,
     quality: name && nameQuality !== undefined && nameQuality <= 5 ? qualityOf(nameQuality) : undefined,
     omitZero: true,

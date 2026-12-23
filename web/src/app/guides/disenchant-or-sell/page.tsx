@@ -17,6 +17,7 @@ import { RealmHousePicker, realmHouseHref, realmHouseParams } from "../../tools/
 import { realmDisplayName } from "../../tools/auctions/RealmName";
 import BandPrices from "./BandPrices";
 import { DISENCHANT_OR_SELL_HREF as PATH, DISENCHANT_OR_SELL_REVIEW as REVIEW, DISENCHANT_OR_SELL_TITLE as TITLE } from "./review";
+import { unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,7 @@ export default async function DisenchantOrSell({ searchParams }: { searchParams:
   const green = view.yields.filter((y) => y.band.quality === 2);
   const rated = green.filter((y) => y.state === "rated");
   const values = bandValues(rated, board, house);
-  const name = (id: number) => shownItemName(id, names.agreed, names.matched?.names)?.name ?? `Item ${id}`;
+  const name = (id: number) => shownItemName(id, names.agreed, names.matched?.names)?.name ?? unnamed("item", id);
   const bands = rated.map((y) => {
     const value = values.get(y.band.id);
     return {

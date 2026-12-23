@@ -181,7 +181,7 @@ test("an item the name rule holds back shows no name, tooltip or numbers, and no
   expect(html).not.toContain("Item Level 60");
   expect(html).not.toContain(">40<");
   expect(html).not.toContain(">60<");
-  expect(html).toContain("Item 999");
+  expect(html).toContain("Unnamed item (ID 999)");
   expect(asked).not.toContain(999);
   expect(html).not.toContain('aria-label="How to get it"');
   expect(row(html, "Stamina")).toContain("Unknown");

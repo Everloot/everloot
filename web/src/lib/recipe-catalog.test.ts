@@ -10,7 +10,7 @@ test("search receives only the viewed profession and the names its page supplies
  const rows = buildRecipeCatalog(p, n => n === id ? "Test material" : `Item ${n}`, () => undefined, n => n === id);
  expect(rows.flatMap(r => r.reagents).filter(x => x.itemId === id).every(x => x.unconfirmed)).toBe(true);
  expect(rows).toHaveLength(p.recipes.length);
- expect(rows.every(r => r.slug === p.slug && /^Spell \d+$/.test(r.name))).toBe(true);
+ expect(rows.every(r => r.slug === p.slug && /^Unnamed spell \(ID \d+\)$/.test(r.name))).toBe(true);
  expect(filterRecipes(rows, "Test material", null).length).toBeGreaterThan(0);
  expect(rows.flatMap(r => r.recipeItems).every(x => x.sources.length === 0)).toBe(true);
  expect(teachingItemIds(p.recipes.map(r => r.spellId)).length).toBeGreaterThan(0);

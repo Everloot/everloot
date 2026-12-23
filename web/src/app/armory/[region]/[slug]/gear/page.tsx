@@ -19,6 +19,7 @@ import { loadReportedItemFacts } from "@/lib/rollup-compute";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { ArmoryCredit, first, link, NOINDEX, Unreachable } from "../../../parts";
 import { loadCharacter } from "../character-data";
+import { unnamed } from "@/lib/unnamed";
 
 // Read the public character on every request. This deeper Armory path is outside the profile's edge cache.
 export const dynamic = "force-dynamic";
@@ -54,7 +55,7 @@ export default async function ArmoryGearPage({ params, searchParams }: {
     trail={[...trailFor("/armory")!, { name, path: armoryCharacterPath(character.region, character.slug) }, { name: TITLE, path }]} />;
   const chooser = <nav aria-label="Equipped slots" className="mb-4 flex flex-wrap gap-2">
     {slots.map(([s, item]) => <Link key={s} href={`${path}?slot=${s}`} prefetch={false} className="btn" aria-current={picked?.[0] === s ? "page" : undefined}>
-      {slotLabel(item.slot)} · {item.name || `Item ${item.itemId}`}
+      {slotLabel(item.slot)} · {item.name || unnamed("item", item.itemId)}
     </Link>)}
   </nav>;
 
@@ -74,7 +75,7 @@ export default async function ArmoryGearPage({ params, searchParams }: {
   const chosenId = /^[1-9]\d{0,8}$/.test(rawId) ? Number(rawId) : null;
   const [shown, assets] = await Promise.all([loadShownNames(), loadSiteAssets()]);
   const [gear, equipped] = await Promise.all([
-    gearAlternatives(cls, slot, worn.itemId, chosenId, first(search.q)?.trim().slice(0, 60) ?? "", shown, (ids) => loadItemLevels(assets, ids), worn.name || `Item ${worn.itemId}`),
+    gearAlternatives(cls, slot, worn.itemId, chosenId, first(search.q)?.trim().slice(0, 60) ?? "", shown, (ids) => loadItemLevels(assets, ids), worn.name || unnamed("item", worn.itemId)),
     loadEquippedItems(assets, [worn], undefined, true),
   ]);
   if (!gear) notFound();

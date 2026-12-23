@@ -14,6 +14,7 @@ import { realmChoice, realmLabel } from "@/lib/realms";
 import { SELECT_CLASS } from "./controls";
 import ProfessionItemLink from "./item-link";
 import { auctionActivityHref } from "@/lib/auction-activity-link";
+import { unnamed } from "@/lib/unnamed";
 
 /** A catalog recipe the plan may make, as the page sends it: hypothetical, never checked against any character. */
 export interface PlanCatalogEntry {
@@ -91,7 +92,7 @@ export default function RecipeShopping({
   const trades = Number(count);
   const valid = /^[1-9]\d{0,3}$/.test(count) && trades <= SHARE_LIMITS.crafts;
   const product = recipe.output?.itemId ?? null;
-  const names = (id: number) => recipe.reagents.find((r) => r.itemId === id)?.name ?? itemNames[id] ?? (id === outputItem ? recipe.itemName : null) ?? `Item ${id}`;
+  const names = (id: number) => recipe.reagents.find((r) => r.itemId === id)?.name ?? itemNames[id] ?? (id === outputItem ? recipe.itemName : null) ?? unnamed("item", id);
   // The items the plan can need, in priority order: the materials and the product, then what the allowed makes take,
   // breadth-first through allowed makes only. One request prices the first PRICE_ITEMS; a change of allowed makes asks
   // once again for the changed set. Items past the cap are named as such, never shown as an ordinary missing quote.

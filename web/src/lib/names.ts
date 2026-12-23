@@ -7,6 +7,7 @@ import type { FactNames } from "./character-facts";
 import type { StoredFact } from "./private-sync-store";
 import { RECHECK_SCOPES } from "./recheck-scopes";
 import { loadItemFacts, loadWorldFacts } from "./rollup-compute";
+import { isLatinName } from "./unnamed";
 import { uploadStore } from "./upload-store";
 
 /*
@@ -70,12 +71,15 @@ export async function loadNames(itemsRead: ReturnType<typeof loadItemFacts> = lo
   };
 }
 
+/** One install may play in another language: only names in the Latin alphabet, as the English client's all are. */
+const latinOnly = (names: Map<number, DropSourceName>) => new Map([...names].filter(([, value]) => isLatinName(value.name)));
+
 /** Unanimous drop source names and their tiers; other name paths keep their confirmed threshold. */
 export async function loadDropSourceNames(): Promise<{ npcs: Map<number, DropSourceName>; objects: Map<number, DropSourceName> }> {
   const [items, world] = await Promise.all([loadItemFacts(), loadWorldFacts()]);
   return {
-    npcs: world.unreachable ? new Map() : once(npcKey(world), () => agreedNpcNames(world, true), dropMemo),
-    objects: items.unreachable ? new Map() : once(items.objects ?? NO_OBJECTS, () => agreedObjectNames(items.objects ?? [], RECHECK_SCOPES, true), dropMemo),
+    npcs: world.unreachable ? new Map() : once(npcKey(world), () => latinOnly(agreedNpcNames(world, true)), dropMemo),
+    objects: items.unreachable ? new Map() : once(items.objects ?? NO_OBJECTS, () => latinOnly(agreedObjectNames(items.objects ?? [], RECHECK_SCOPES, true)), dropMemo),
   };
 }
 

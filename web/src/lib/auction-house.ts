@@ -6,6 +6,7 @@ import {
 } from "@kb/market";
 import { AFTER_LAUNCH, DEFAULT_RULESET, RULESET_SLUGS, inRegion, isRulesetSlug, mappedRulesets, realmInfo, realmRuleset, rulesetFromName, type RegionFilter, type RulesetSlug } from "./realms";
 import { utcDay } from "./time";
+import { unnamed } from "./unnamed";
 
 /**
  * The Auction House pages' view of the market rollup (kb/src/market.ts): realms, the rows each one
@@ -66,7 +67,7 @@ export function itemIdParam(raw: string): number | null {
  * without one reads "Item N".
  */
 export type ItemNames = ReadonlyMap<number, string>;
-export const itemLabel = (itemId: number, names?: ItemNames) => names?.get(itemId) ?? `Item ${itemId}`;
+export const itemLabel = (itemId: number, names?: ItemNames) => names?.get(itemId) ?? unnamed("item", itemId);
 
 export const money = (copper: number | null) => (copper === null ? "unrecorded" : formatCopper(copper));
 

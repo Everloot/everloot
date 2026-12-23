@@ -56,7 +56,7 @@ const kinds = [
   { kind: "object", head: "Copper Vein (object 1731)", path: "/database/objects/1731", page: () => ObjectPage(props("1731")) },
   { kind: "quest", head: "Rude Awakening (quest 363)", path: "/database/quests/363", page: () => Quest(props("363")) },
   { kind: "spell", head: "Blizzard (spell 10)", path: "/database/spells/10", page: () => Spell(props("10")) },
-  { kind: "item", head: "Item 117 (item 117)", path: "/database/items/117", page: () => Item(props("117")) },
+  { kind: "item", head: "Unnamed item (ID 117)", path: "/database/items/117", page: () => Item(props("117")) },
 ];
 
 test.each(kinds)("the $kind page's copy text starts with its name and ends with its source address", async ({ head, path, page }) => {

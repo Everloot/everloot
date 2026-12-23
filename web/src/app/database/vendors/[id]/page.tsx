@@ -25,6 +25,7 @@ import LoreSection from "@/components/LoreSection";
 import { unknownVendor } from "../../unknown";
 import EntityMap from "../../EntityMap";
 import { entityMapZones } from "../../entity-map";
+import { copyTitle, unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
   const facts = await loadWorldFacts();
   const page = vendorPage(Number(params.id), facts);
   if (unknownVendor(page.vendorNpcId, facts)) notFound();
-  const name = (facts.unreachable ? undefined : npcNames(facts).get(page.vendorNpcId)) ?? `Vendor ${params.id}`;
+  const name = (facts.unreachable ? undefined : npcNames(facts).get(page.vendorNpcId)) ?? unnamed("vendor", params.id);
   return {
     ...pageMetadata({ title: entityTitle(name, "vendor"), description: vendorDescription({ name, id: page.vendorNpcId, offers: facts.unreachable ? 0 : page.offers.length }), path: `/database/vendors/${params.id}`, image: `${`/database/vendors/${params.id}`}/opengraph-image` }),
     robots: { index: vendorIndexable(page, facts.unreachable), follow: true },
@@ -62,7 +63,7 @@ export default async function VendorPage(props: { params: Promise<{ id: string }
   const itemFacts = facts.unreachable || page.offers.length === 0 ? null : await loadItemFacts();
   const items = itemFacts && !itemFacts.unreachable ? itemNames(itemFacts) : new Map<number, string>();
   const vendorName = facts.unreachable ? undefined : npcNames(facts).get(page.vendorNpcId);
-  const title = vendorName ? `${vendorName} (vendor)` : `Vendor NPC ${page.vendorNpcId}`;
+  const title = vendorName ? `${vendorName} (vendor)` : unnamed("vendor", page.vendorNpcId);
   // Who sells: the NPC's reaction 3 installs agree on and the released zone it stands in, as on its NPC page.
   const reaction = facts.unreachable ? null : agreedNpc(page.vendorNpcId, facts)?.reaction ?? null;
   const zone = places[0] ? zoneByMapId(places[0].mapId) : undefined;
@@ -114,7 +115,7 @@ export default async function VendorPage(props: { params: Promise<{ id: string }
         </TooltipFrame>
       }
       facts={!facts.unreachable && [
-        { label: "NPC", value: <Link href={`/database/npcs/${page.vendorNpcId}`} className={LINK}>{vendorName ?? `NPC ${page.vendorNpcId}`}</Link> },
+        { label: "NPC", value: <Link href={`/database/npcs/${page.vendorNpcId}`} className={LINK}>{vendorName ?? unnamed("npc", page.vendorNpcId)}</Link> },
         { label: "Reaction", value: known(reaction && REACTION_LABELS[reaction]) },
         { label: "Zone", value: zoneLink ?? known(null) },
         { label: "Items sold", value: known(itemsSold || null), numeric: true },
@@ -149,7 +150,7 @@ export default async function VendorPage(props: { params: Promise<{ id: string }
       </>}
       openData={{
         report: { type: "Vendor", id: page.vendorNpcId, path: `/database/vendors/${page.vendorNpcId}` },
-        text: [`${vendorName ?? `Vendor NPC ${page.vendorNpcId}`} (vendor ${page.vendorNpcId})`, ...summary, `Source: https://everloot.app/database/vendors/${page.vendorNpcId}`].join("\n"),
+        text: [copyTitle(vendorName ?? unnamed("vendor", page.vendorNpcId), "vendor", page.vendorNpcId), ...summary, `Source: https://everloot.app/database/vendors/${page.vendorNpcId}`].join("\n"),
         // The vendor is an NPC: its hover card is the public JSON there is, once players have reported the NPC.
         jsonHref: npc && hasCard.npc(npc) ? `/api/tooltip/npc/${page.vendorNpcId}` : undefined,
       }}

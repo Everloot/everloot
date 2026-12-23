@@ -2,6 +2,7 @@ import { itemListings, type MarketState } from "@kb/market";
 import { realmBoards, solidDays } from "./auction-house";
 import { realmLabel, realmRegion, REGION_LABEL, RULESET_LABEL } from "./realms";
 import { utcStamp } from "./time";
+import { pageName } from "./unnamed";
 
 export const reportRegion = (s: string) => REGION_LABEL[s as keyof typeof REGION_LABEL] ?? s;
 export const reportRuleset = (s: string) => RULESET_LABEL[s as keyof typeof RULESET_LABEL] ?? s;
@@ -14,6 +15,11 @@ export interface AuctionReport {
  publishedAt: string; icon?: string | null; date: string; headline: string; houses: string[]; goods: number; scannedThrough: string | null; includesOwnScans: boolean;
  risers: ReportGood[]; fallers: ReportGood[]; mostListed: ReportGood[];
  categories: { name: string; up: number; down: number; total: number }[]; spreads: ReportSpread[];
+}
+/** A stored report as the page and its pictures show it: a good with no name says so, on reports frozen earlier too. */
+export function shownReport(r: AuctionReport): AuctionReport {
+ const named = <T extends { itemId: number; name: string }>(goods: T[]) => goods.map(g => ({ ...g, name: pageName("item", g.itemId, g.name) }));
+ return { ...r, risers: named(r.risers), fallers: named(r.fallers), mostListed: named(r.mostListed), spreads: named(r.spreads) };
 }
 /** A report time as the pages write it: "20 Nov, 04:21 UTC". */
 export const reportTime = (iso: string) => utcStamp(iso) ?? iso;

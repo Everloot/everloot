@@ -97,7 +97,7 @@ export default async function BossPage(props: Props) {
   const npcName = world && !world.unreachable ? npcNames(world) : new Map<number, string>();
   // The level 3 installs agree on for the first creature tied to the boss that has one.
   const level = world && !world.unreachable ? npcIds.map((id) => agreedNpc(id, world)?.level ?? null).find((l) => l !== null) ?? null : null;
-  const creature = (id: number) => <EntityLink kind="npc" id={id} name={npcName.get(id) ?? `NPC ${id}`} />;
+  const creature = (id: number) => <EntityLink kind="npc" id={id} name={npcName.get(id)} />;
   // The first creature with a model picture; renders.json lists only creatures the site lists.
   const pictured = npcIds.find((id) => renders?.npcs.has(id));
   const picture = pictured === undefined ? undefined : renders?.npcs.get(pictured);

@@ -88,7 +88,7 @@ test("QA round 10: the guild lists the instances the character tab lists: no unn
   const rows = guildProgression(catalogue, []);
   loader.mockResolvedValue({ score: 0, links: {}, instances: rows });
   const html = renderToStaticMarkup(await GuildProgression({ members: [], region: "eu" }));
-  expect(html).not.toContain("Instance 3002");
+  expect(html).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 3002\b/);
   expect(html).not.toContain('data-progression-instance="2921"');
   expect(html.match(/>Naxxramas</g)).toHaveLength(1);
   expect(html.slice(html.indexOf('aria-label="Raids"'))).toContain('data-progression-instance="533"');

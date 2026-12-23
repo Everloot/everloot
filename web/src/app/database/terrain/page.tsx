@@ -11,6 +11,7 @@ import { pageMetadata } from "@/lib/seo";
 import { NO_AREA, speedGear, TERRAIN_BUILD, TERRAIN_PATH, terrainGear, terrainTypes } from "@/lib/terrain";
 import { zoneByMapId, zoneHref } from "@/lib/zones";
 import { LINK } from "../entity";
+import { unnamed } from "@/lib/unnamed";
 
 export const metadata: Metadata = pageMetadata({
   title: "WoW Forever Terrain Types and Speed Gear",
@@ -81,7 +82,7 @@ export default async function TerrainPage() {
                     <div><dt className="inline font-semibold text-fg">Parts of zones: </dt><dd className="inline text-fg-2">{[...t.parts].map(([id, parts], i) => <span key={id}>{i > 0 && "; "}{parts.join(", ")} in {zoneLink(id)}</span>)}</dd></div>
                   )}
                   {shownInstances.length > 0 && (
-                    <div><dt className="inline font-semibold text-fg">Instances: </dt><dd className="inline text-fg-2">{shownInstances.map((id, i) => <span key={id}>{i > 0 && ", "}<Link prefetch={false} href={instanceHref(id, instances.get(id) ?? null)} className={LINK}>{instances.get(id) ?? `Instance ${id}`}</Link></span>)}</dd></div>
+                    <div><dt className="inline font-semibold text-fg">Instances: </dt><dd className="inline text-fg-2">{shownInstances.map((id, i) => <span key={id}>{i > 0 && ", "}<Link prefetch={false} href={instanceHref(id, instances.get(id) ?? null)} className={LINK}>{instances.get(id) ?? unnamed("instance", id)}</Link></span>)}</dd></div>
                   )}
                 </dl>
                 {bound.length > 0 && <TerrainGearTable gear={bound} names={names} caption={`Gear whose effect needs ${t.name}`} />}

@@ -10,6 +10,8 @@ import { zoneMapHref } from "@/lib/zones";
 import { listHref, rangeParam, type Search } from "../../database/list-parts";
 import { FarmMarketSelect, LootValueMethod, type FarmValue } from "./loot-value";
 import FarmItems, { type FarmItem } from "./farm-items";
+import UnnamedLabel from "@/components/UnnamedLabel";
+import { namedFirst, unnamed } from "@/lib/unnamed";
 
 const PATH = "/tools/farming-routes";
 const CONTROL = "ctl w-full min-w-0 border border-edge bg-panel px-3 text-fg";
@@ -44,9 +46,9 @@ export default async function FarmRankings({ candidates, level, search }: { cand
     ids.length > 0 ? loadSiteAssets().then((assets) => loadItemTips(assets, ids)) : new Map<number, ItemTip>(),
   ]);
   const vendors = farmVendorPrices(tips);
-  const mobName = (mob: FarmMob) => mob.name ?? `NPC ${mob.npcId}`;
-  const itemName = (id: number) => tips.get(id)?.name ?? `Item ${id}`;
-  const itemLink = (id: number) => <><Link href={`/database/items/${id}`} className={LINK}>{itemName(id)}</Link>{tips.has(id) && <> <Badge tone="files" /></>}</>;
+  const mobName = (mob: FarmMob) => mob.name ?? unnamed("npc", mob.npcId);
+  const itemName = (id: number) => tips.get(id)?.name ?? unnamed("item", id);
+  const itemLink = (id: number) => <><Link href={`/database/items/${id}`} className={LINK}>{tips.get(id)?.name ?? <UnnamedLabel kind="item" id={id} />}</Link>{tips.has(id) && <> <Badge tone="files" /></>}</>;
   const mobHref = (id: number) => `${listHref(`/database/npcs/${id}`, [["market", selected?.key]])}#drops`;
   const ranked = possible.flatMap((mob): RankedMob[] => {
     if (needle && ![mobName(mob), ...mob.zones.map((zone) => zone.name), ...mob.loot.items.map((item) => itemName(item.itemId))]
@@ -54,10 +56,11 @@ export default async function FarmRankings({ candidates, level, search }: { cand
     const value = farmValue(mob.loot, quotes, vendors, auctionCut(selected?.house ?? null));
     return value && value.potential !== null ? [{ ...mob, value }] : [];
   }).sort((a, b) => b.value.potential! - a.value.potential! || a.npcId - b.npcId);
-  const visible = ranked.slice(0, RANK_LIMIT);
+  // The best farms by value; among them, a creature with no name never leads the list.
+  const visible = namedFirst(ranked.slice(0, RANK_LIMIT), (mob) => Boolean(mob.name));
   const columns: Column<RankedMob>[] = [
     { key: "mob", header: "Mob", cell: (mob) => <>
-      <Link href={mobHref(mob.npcId)} className={LINK}>{mobName(mob)}</Link>
+      <Link href={mobHref(mob.npcId)} className={LINK}>{mob.name ?? <UnnamedLabel kind="npc" id={mob.npcId} />}</Link>
       <span className="block text-meta text-muted">{mob.levels ? `Level ${mob.levels.min === mob.levels.max ? mob.levels.min : `${mob.levels.min}–${mob.levels.max}`}` : "Level unrecorded"}</span>
     </> },
     { key: "zone", header: "Zone and map", cell: (mob) => mob.zones.filter((zone) => !zoneId || String(zone.mapId) === zoneId).map((zone) =>

@@ -13,6 +13,7 @@ import { rateWithRange } from "../loot-tables";
 import { listMetadata, listQuery, NoObservations, PER_PAGE, sortRows, Unreadable, type Search } from "../list-parts";
 import { DROP_SORT_KEYS } from "@/lib/database-filters";
 import { dropListHref as href } from "../list-hrefs";
+import { namedFirst, unnamed } from "@/lib/unnamed";
 
 const META = { title: "WoW Forever Loot Observations", description: "Observed item frequency per recorded WoW: Forever loot window, with observation and install counts. These are not kill-based drop probabilities.", path: "/database/drops" };
 export const dynamic = "force-dynamic";
@@ -42,10 +43,12 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
     ...live.map((r) => ({ key: `${r.sourceNpcId ?? r.sourceObjectId}-${r.itemId}`, itemId: r.itemId, sourceNpcId: r.sourceNpcId, sourceObjectId: r.sourceObjectId, kills: r.kills, drops: r.drops, rate: r.rate, reporters: r.reporters })),
     ...zeros.map((z) => ({ key: `zero-${z.sourceNpcId ?? "o"}-${z.sourceObjectId ?? "n"}`, itemId: null, sourceNpcId: z.sourceNpcId, sourceObjectId: z.sourceObjectId, kills: z.kills, drops: 0, rate: null, reporters: z.reporters })),
   ];
-  const sourceName = (r: Row) => (r.sourceNpcId !== undefined ? names.npcs.get(r.sourceNpcId)?.toLowerCase() ?? `~npc ${String(r.sourceNpcId).padStart(9, "0")}` : names.objects.get(r.sourceObjectId!)?.toLowerCase() ?? `~object ${String(r.sourceObjectId).padStart(9, "0")}`);
+  const sourceName = (r: Row) => (r.sourceNpcId !== undefined ? names.npcs.get(r.sourceNpcId) : names.objects.get(r.sourceObjectId!)) ?? null;
   const sort = q.sort;
-  const rows = !sort ? all : sortRows(all, (r) => sort.key === "item" ? (r.itemId === null ? null : names.items.get(r.itemId)?.toLowerCase() ?? `~${String(r.itemId).padStart(9, "0")}`)
-    : sort.key === "source" ? sourceName(r) : sort.key === "windows" ? r.kills : sort.key === "drops" ? r.drops : sort.key === "rate" ? (r.rate === null ? null : measureDropRate(r, stats.dataAsOf ?? "").interval?.lower ?? null) : r.reporters, sort.desc, (r) => r.itemId ?? 0);
+  const sorted = !sort ? all : sortRows(all, (r) => sort.key === "item" ? (r.itemId === null ? null : names.items.get(r.itemId)?.toLowerCase() ?? null)
+    : sort.key === "source" ? sourceName(r)?.toLowerCase() ?? null : sort.key === "windows" ? r.kills : sort.key === "drops" ? r.drops : sort.key === "rate" ? (r.rate === null ? null : measureDropRate(r, stats.dataAsOf ?? "").interval?.lower ?? null) : r.reporters, sort.desc, (r) => r.itemId ?? 0);
+  // Whatever the sort, a source with a name comes before one the page can only call unnamed.
+  const rows = namedFirst(sorted, (r) => sourceName(r) !== null);
   const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
   if (q.page > pages) notFound();
   const shown = rows.slice((q.page - 1) * PER_PAGE, q.page * PER_PAGE);
@@ -92,7 +95,7 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
             rowKey={(r) => r.key}
             sort={sort ? { key: sort.key, direction: sort.desc ? "desc" : "asc" } : undefined}
             sortHref={(k, dir) => href({ sort: { key: k as Sort, desc: dir === "desc" } })}
-            meta={(r) => [r.sourceNpcId !== undefined ? names.npcs.get(r.sourceNpcId) ?? `NPC ${r.sourceNpcId}` : names.objects.get(r.sourceObjectId!) ?? `Object ${r.sourceObjectId}`, `${r.rate === null ? "0 observed" : rateWithRange(r.drops, r.kills, r.reporters)} of ${r.kills} loot windows`, dropTierLabel(r.reporters)].join(" · ")}
+            meta={(r) => [sourceName(r) ?? (r.sourceNpcId !== undefined ? unnamed("npc", r.sourceNpcId) : unnamed("object", r.sourceObjectId!)), `${r.rate === null ? "0 observed" : rateWithRange(r.drops, r.kills, r.reporters)} of ${r.kills} loot windows`, dropTierLabel(r.reporters)].join(" · ")}
             empty={<NoObservations>No frequencies yet; one shows here once a player reports a loot window from a creature or object.</NoObservations>}
           />
         </div>

@@ -16,6 +16,7 @@ import { loadDropSourceNames } from "@/lib/names";
 import { craftingLinks } from "@/lib/professions";
 import { uploadStore } from "@/lib/upload-store";
 import { zoneByMapId } from "@/lib/zones";
+import { unnamed } from "@/lib/unnamed";
 
 const PATH = "/tools/item-compare";
 const MARKET_ID = "gear-market";
@@ -97,7 +98,7 @@ function Sources({ itemId, facts, names }: { itemId: number; facts: ItemFacts; n
               <EntityLink kind={npc ? "npc" : "object"} id={id} name={named} />
               <span className={NOTE}>{d.drops} of {d.kills} observed loot windows · {dropTier(d.reporters)} by {d.reporters} {d.reporters === 1 ? "install" : "installs"}</span>
             </div>
-            {pins.map((p) => <Pin key={`${p.npcId}-${p.mapId}`} pin={p} name={p.name ?? named ?? `NPC ${id}`} />)}
+            {pins.map((p) => <Pin key={`${p.npcId}-${p.mapId}`} pin={p} name={p.name ?? named ?? unnamed("npc", id)} />)}
             {npc && !pins.length && <p className={NOTE}>No agreed map position yet. A position needs {INDEPENDENT_INSTALLS} installs on the same map.</p>}
             {!npc && <p className={NOTE}>Object positions are on its page when players have reported them.</p>}
           </li>

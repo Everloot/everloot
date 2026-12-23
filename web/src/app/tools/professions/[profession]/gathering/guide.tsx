@@ -21,6 +21,7 @@ import { pinLink } from "@/lib/world-map";
 import { publicZones, zoneHref, zoneMapHref, type ZoneSummary } from "@/lib/zones";
 import { LINK, MapName, ShowOnMap } from "../../../../database/entity";
 import ProfessionItemLink from "../../item-link";
+import { unnamed } from "@/lib/unnamed";
 
 const HERBS = new Set(HERB_IDS);
 const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
@@ -164,7 +165,7 @@ export default async function GatheringGuide({ profession: p, searchParams = {},
   const materialName = (id: number) => shownItemName(id, shown.agreed, shown.matched?.names, tips.get(id))?.name;
   const Material = ({ id }: { id: number }) => (
     <span data-herb={slug === "herbalism" ? id : undefined} className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-line px-2.5 text-cell">
-      <ProfessionItemLink id={id} name={materialName(id) ?? `Item ${id}`} icon={itemIcons.get(id)} />
+      <ProfessionItemLink id={id} name={materialName(id) ?? unnamed("item", id)} icon={itemIcons.get(id)} />
     </span>
   );
   const ZoneLink = ({ zone }: { zone: ZoneSummary }) => <Link href={zoneHref(zone.mapId, zone.name)} className={LINK} prefetch={false}>{zone.name}</Link>;

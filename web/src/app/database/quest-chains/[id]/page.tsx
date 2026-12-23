@@ -4,7 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { DataTable, TooltipFrame } from "@/components/ui";
 import EntityLink from "@/components/EntityLink";
 import { trailFor } from "@/lib/breadcrumbs";
-import { chainHref, loadCatalog, parseSegment } from "@/lib/completion-lists";
+import { chainHref, listedChains, loadCatalog, parseSegment } from "@/lib/completion-lists";
 import { asOfLine, entitySummary } from "@/lib/evidence";
 import { loadNames, npcNames } from "@/lib/names";
 import { loadWorldFacts } from "@/lib/rollup-compute";
@@ -18,6 +18,7 @@ import { EntityPage, LINK, Unreachable } from "../../entity";
 import { plural } from "../../list-parts";
 import { loadQuestNames } from "@/lib/game-assets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
+import { unnamedStep } from "@/components/QuestChainFlow";
 import { GAME_NAME_TITLE } from "@/components/EntityRelations";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   if (!entry) return { robots: { index: false, follow: true } };
   return {
     ...pageMetadata({ title: `${entry.name} (quest chain)`, description: `The ${entry.name} quest chain in WoW: Forever and the quests in it${entry.confirmed ? ", as three installs reported it." : `. ${CLIENT_LABEL}.`}`, path: chainHref(entry.questLineId, entry.name), image: `${chainHref(entry.questLineId, entry.name)}/opengraph-image` }),
-    robots: { index: true, follow: true },
+    // One quest is no chain, so no list links here; the page opens but stays out of search engines.
+    robots: { index: listedChains([entry]).length > 0, follow: true },
   };
 }
 
@@ -102,16 +104,16 @@ export default async function QuestChainPage(props: Props) {
           dense
           caption={`Quests in ${entry.name}`}
           columns={[
-            { key: "quest", header: "Quest", cell: ({ questId }: { questId: number; position: number }) => <>
-              <EntityLink kind="quest" id={questId} name={nameOf(questId)} />
+            { key: "quest", header: "Quest", cell: ({ questId, position }: { questId: number; position: number }) => <>
+              <EntityLink kind="quest" id={questId} name={nameOf(questId) ?? unnamedStep(position)} />
+              {!nameOf(questId) && <span className="text-meta text-muted"> ID {questId}</span>}
               {!quests.has(questId) && nameOf(questId) && <span className="sr-only"> ({GAME_NAME_TITLE.wiki.toLowerCase()})</span>}
             </> },
             { key: "position", header: "Position", numeric: true, cell: ({ position }: { questId: number; position: number }) => position },
             // The quest's level once three installs agree on it; blank otherwise, never a neighbour's.
             { key: "level", header: "Level", numeric: true, cell: ({ questId }: { questId: number; position: number }) => levelOf(questId) },
-            { key: "name", header: "Name reports", cell: ({ questId }: { questId: number; position: number }) => nameOf(questId) ? null : "Name not reported yet." },
           ]}
-          meta={({ questId, position }) => <>Position {position}{!nameOf(questId) && " · Name not reported yet."}</>}
+          meta={({ position }) => <>Position {position}</>}
           rows={entry.questIds.map((questId, index) => ({ questId, position: index + 1 }))}
           rowKey={({ questId }) => String(questId)}
         />

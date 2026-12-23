@@ -3,6 +3,7 @@
  * be tested. Everything is in yards on the stitched map (x east, y south), the frame world-map.ts builds.
  */
 import type { GatherLayer, MapCell } from "./map-cells";
+import { unnamed } from "./unnamed";
 
 export interface Box { x: number; y: number; width: number; height: number }
 /** A camera over a base box: zoom 1 shows the whole box, a view is the box divided by zoom, centred on (cx, cy). */
@@ -222,8 +223,8 @@ export function searchMap(items: MapItems, query: string, limit = RANK_LIMIT): S
     seen.add(f.name);
     add({ kind: "flight", id: f.id, label: f.name, detail: "Flight master", x: f.x, y: f.y }, [f.name]);
   }
-  for (const p of items.pins) add({ kind: p.kind, id: p.id, label: p.name ?? `NPC ${p.npcId}`, detail: `${p.kind === "vendor" ? "Vendor" : "NPC"} in ${p.zoneName}`, x: p.x, y: p.y }, [p.name ?? `NPC ${p.npcId}`]);
-  for (const t of items.treasures) add({ kind: "treasure", id: t.id, label: t.name ?? `Object ${t.objectId}`, detail: `Treasure in ${t.zoneName}`, x: t.x, y: t.y }, [t.name ?? `Object ${t.objectId}`]);
+  for (const p of items.pins) add({ kind: p.kind, id: p.id, label: p.name ?? unnamed("npc", p.npcId), detail: `${p.kind === "vendor" ? "Vendor" : "NPC"} in ${p.zoneName}`, x: p.x, y: p.y }, [p.name ?? unnamed("npc", p.npcId)]);
+  for (const t of items.treasures) add({ kind: "treasure", id: t.id, label: t.name ?? unnamed("object", t.objectId), detail: `Treasure in ${t.zoneName}`, x: t.x, y: t.y }, [t.name ?? unnamed("object", t.objectId)]);
   return hits.sort((a, b) => a.rank - b.rank || a.label.length - b.label.length || a.label.localeCompare(b.label) || a.id.localeCompare(b.id)).slice(0, limit).map(({ rank: _rank, ...hit }) => hit);
 }
 
