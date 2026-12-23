@@ -785,6 +785,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site and tools: the talent calculator applies the Balance hotfix to the 71139 catalog, shows the reviewed Blizzard hotfix date, and flags the reused Moonfury slot for older plans.
 - Site: Chat and the public evidence tool give sourced answers for faction flight paths, the Artisan Cooking unlock, Onyxia's amulet requirement and Craftsman's Writ rewards, and identify questions that explicitly ask about Retail.
 - Knowledge base: Chat and the public evidence tool answer named flight destinations, profession questions, and Onyxia's raid level. They explain dungeon shorthand and report a recorded zero riding-skill requirement for mount types that have one.
+- Site: `/census` and the MCP census answer read a small file of counts the stored-views job writes, instead of parsing every stored census row on each server instance. The numbers are the same; without a readable file they say the census is unavailable (#2177).
 
 ### Changed
 - Site: rankings use class colours, faction swatches, relative value bars, linked guild names and keyboard-accessible metric explanations with each character's read time.

@@ -296,9 +296,16 @@ Two views come from the census rows, not the corpus: `snapshots/ranking-weeks.js
 (`web/src/lib/ranking-weeks-store.ts`) and `snapshots/census-view.json`
 (`web/src/lib/census-view-store.ts`), the counts `/census` shows. Both are stamped with the census's
 own time, from its index, and the rows are read once for the two, only when one of them is behind.
-**rebuild** rewrites neither while the census has not moved on. No page reads
-`snapshots/census-view.json` yet: `/census` and the MCP census answer move to it once the job has
-written it (#2177). The run's log shows it as `censusView`.
+**rebuild** rewrites neither while the census has not moved on. The run's log shows the counts as
+`censusView`.
+
+`/census` and the MCP census answer read `snapshots/census-view.json` and never the census rows
+(#2177). While the job is not writing, they keep showing the last file with its own data time. With
+the file missing, damaged or of an older revision they say the census is unavailable until the job
+writes it again. A change that raises `CENSUS_VIEW_REVISION` therefore makes them unavailable
+while the site and the file are on different revisions: until both the site deploy and a good job
+run with that change have finished. `/rankings` still reads the census rows when its own
+file is missing.
 
 A snapshot run that folded uploads into the corpus or a rollup also starts the workflow itself,
 right after its heartbeat, through GitHub's `workflow_dispatch` API

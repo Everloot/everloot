@@ -1,13 +1,15 @@
 import { AwsClient } from "aws4fetch";
 import { censusFromRows, type CensusView, type CensusWindow } from "@kb/census";
+import { keep } from "./kept";
 import { STAMP, stampOf, storedViewNeedsWrite } from "./stored-view-freshness";
 import type { CensusRead, R2Config } from "./upload-store";
 
 /**
  * The census counts /census and the MCP census answer show (kb/src/census.ts censusFromRows), stored by the
- * stored-views job as one small file, like the ranking weeks (lib/ranking-weeks-store.ts). Today both still read every
- * stored census row to work these counts out; they move to this file in the next change, once the job has written the
- * first one (#2177). The counts are worked out from the same rows with the same function, as of the census's own time.
+ * stored-views job as one small file, like the ranking weeks (lib/ranking-weeks-store.ts). Both read only this file:
+ * they used to read every stored census row to work these counts out (#2177). The counts are worked out from the same
+ * rows with the same function, as of the census's own time. Without the file the census is unavailable: unlike the
+ * ranking weeks, nothing falls back to the rows.
  * Counts only: no character key, install id, address hash, event id, server id or realm.
  */
 
@@ -17,6 +19,8 @@ export const CENSUS_VIEW_KEY = "snapshots/census-view.json";
  * any change to the shape or to the factions, races, classes or level bands counted: a test holds the two together.
  */
 export const CENSUS_VIEW_REVISION = "census-1";
+const KEEP_MS = 5 * 60_000;
+const RETRY_MS = 60_000;
 
 export interface CensusViewFile { version: 1; revision: string; dataAsOf: string; view: CensusView }
 export type StoredCensusView = Pick<CensusViewFile, "dataAsOf" | "view">;
@@ -82,3 +86,35 @@ export async function writeCensusView(deps: {
   if (!put.ok) throw new Error(`census counts write failed (${put.status})`);
   return { written: true, bytes: new TextEncoder().encode(body).length };
 }
+
+type Read = { file: StoredCensusView | null; etag?: string };
+
+/**
+ * The file, kept KEEP_MS per server instance; a re-read sends its ETag. While the store is down the last file read
+ * stands. A file that is missing or not whole is no file, even after a good one. Each of these is read again after a minute.
+ */
+const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept) => {
+  const last = kept?.value.file ? kept.value : null;
+  const down = { value: last ?? { file: null }, keepMs: RETRY_MS };
+  try {
+    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity", ...(last?.etag ? { "if-none-match": last.etag } : {}) } }));
+    if (res.status === 304 && last) return { value: last };
+    if (!res.ok && res.status !== 404) return down;
+    const file = res.ok ? parseCensusView(await res.text()) : null;
+    return file ? { value: { file, etag: res.headers.get("etag") ?? undefined } } : { value: { file: null }, keepMs: RETRY_MS };
+  } catch { return down; }
+}, { ttlMs: KEEP_MS });
+
+/**
+ * The stored counts. `file` is null when they cannot be read: the census is then unavailable. Null instead of an answer
+ * means there are no cloud settings, so there is no stored file to look for (local development). Never throws.
+ */
+export async function loadStoredCensusView(deps: { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number } = {}): Promise<{ file: StoredCensusView | null } | null> {
+  const cloud = deps.cloud === undefined ? r2FromEnv() : deps.cloud;
+  if (!cloud) return null;
+  const { file } = await stored.get({ cloud, fetch: deps.fetch ?? fetch }, (deps.now ?? Date.now)());
+  return { file };
+}
+
+/** For tests: forget the kept file. */
+export const forgetStoredCensusView = () => stored.forget();

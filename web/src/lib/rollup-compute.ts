@@ -11,9 +11,10 @@ import type { ObjectSpawnRow } from "@kb/object-spawns";
 import type { WorldFacts } from "@kb/world-pages";
 import { buildAggregates, corpusKey, type AggregateSet } from "./aggregate-set";
 import { loadStoredAggregates } from "./aggregate-store";
+import { loadStoredCensusView } from "./census-view-store";
 import { forgetWithKept } from "./kept";
 import type { RollupResult } from "./rollups";
-import { uploadStore, type CensusRead, type Corpus } from "./upload-store";
+import { uploadStore, type Corpus } from "./upload-store";
 
 export interface CorpusStats {
   uploads: number;
@@ -34,7 +35,7 @@ const UNREAD: CorpusStats = { uploads: 0, lootWindows: 0, records: 0, unreachabl
  * filter and find over them, never sort or push in place.
  */
 let memoized: AggregateSet | null = null;
-forgetWithKept(() => { memoized = null; censusMemo = null; });
+forgetWithKept(() => { memoized = null; });
 
 /**
  * The aggregates the answers below read. With no `read`, the set the snapshot cron stored (aggregate-store.ts), so a new
@@ -157,17 +158,16 @@ export async function loadAddonLeaderboard(): Promise<AddonRollup & { trends: Re
   return { ...agg.addons, trends: agg.addonTrends(), unreachable: false, dataAsOf: agg.dataAsOf };
 }
 
-let censusMemo: { read: CensusRead; view: CensusView } | null = null;
-
 /**
  * The census: aggregate counts under the 10-characters, 3-installs, 3-addresses rule, never a character key,
- * install id or address hash. Rows come from the store's private census read (census rows are not in the
- * corpus); an unreadable store is unavailable, never zero.
+ * install id or address hash. In the cloud they come from the small file the stored-views job writes, and never from
+ * the census rows: without a readable file the census is unavailable, never zero. Without the bucket's settings (local
+ * development) they are worked out from the local uploads.
  */
 export async function loadCensus(): Promise<{ view: CensusView | null; unreachable: boolean; dataAsOf: string | null }> {
+  const stored = await loadStoredCensusView();
+  if (stored) return stored.file ? { ...stored.file, unreachable: false } : { view: null, unreachable: true, dataAsOf: null };
   const read = await uploadStore.loadCensus();
   if (read.unreachable) return { view: null, unreachable: true, dataAsOf: null };
-  // The store hands back the same read object while its cache holds, so the rollup runs once per read.
-  if (censusMemo?.read !== read) censusMemo = { read, view: censusFromRows(read.rows, read.dataAsOf ?? new Date()) };
-  return { view: censusMemo.view, unreachable: false, dataAsOf: read.dataAsOf };
+  return { view: censusFromRows(read.rows, read.dataAsOf ?? new Date()), unreachable: false, dataAsOf: read.dataAsOf };
 }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { censusFromRows, type CensusView } from "@kb/census";
-import { CENSUS_VIEW_KEY, CENSUS_VIEW_REVISION, parseCensusView, writeCensusView } from "./census-view-store";
+import { CENSUS_VIEW_KEY, CENSUS_VIEW_REVISION, forgetStoredCensusView, loadStoredCensusView, parseCensusView, writeCensusView } from "./census-view-store";
 import { STAMP, stampOf } from "./stored-view-freshness";
 import type { CensusRead } from "./upload-store";
 
@@ -37,6 +37,8 @@ function bucket(initial?: { body: string; stamp: string }) {
   });
   return { fetch, state };
 }
+
+beforeEach(() => forgetStoredCensusView());
 
 test("the stored counts are what censusFromRows gives for the same rows and time, hidden ones included", async () => {
   const { fetch, state } = bucket();
@@ -142,4 +144,70 @@ test("the names the file counts change only with its revision", () => {
   const names = [week.factions, week.races, week.classes, week.raceClass, week.levels].map((list) => list.map((c) => Object.values({ ...c, count: "" }).join("/")));
   // Failing here? Raise CENSUS_VIEW_REVISION too. Without it the stored file reads as no file, and the job sees nothing to rewrite.
   expect([CENSUS_VIEW_REVISION, createHash("sha256").update(JSON.stringify(names)).digest("hex").slice(0, 16)]).toEqual(["census-1", "e6b0341503580400"]);
+});
+
+const MINUTE = 60_000;
+/** The reader on its own clock, against answers given in turn; `sent` is the ETag each read sent. */
+function reader() {
+  const state = { at: Date.parse(LATER), answer: (): Response => new Response("missing", { status: 404 }), sent: [] as Array<string | null> };
+  const fetch = vi.fn(async (input: RequestInfo | URL) => { state.sent.push((input as Request).headers.get("if-none-match")); return state.answer(); });
+  return { state, fetch, read: async (later = 0) => { state.at += later; return loadStoredCensusView({ cloud, fetch, now: () => state.at }); } };
+}
+const good = (dataAsOf = AT) => () => new Response(JSON.stringify(fileOf({ dataAsOf, view: viewAt(dataAsOf) })), { headers: { etag: `"${dataAsOf}"` } });
+
+test("a page reads back what the job wrote", async () => {
+  const { fetch } = bucket();
+  await writeCensusView({ census: async () => census(), cloud, fetch });
+  expect(await loadStoredCensusView({ cloud, fetch })).toEqual({ file: { dataAsOf: AT, view: viewAt(AT) } });
+});
+
+test("the counts are kept five minutes, then asked for by ETag, and a newer file replaces them", async () => {
+  const { state, fetch, read } = reader();
+  state.answer = good();
+  const first = await read();
+  expect(first?.file?.dataAsOf).toBe(AT);
+  await read(4 * MINUTE);
+  expect(fetch).toHaveBeenCalledOnce();
+  state.answer = () => new Response(null, { status: 304 });
+  expect(await read(2 * MINUTE)).toEqual(first);
+  await read(4 * MINUTE);
+  expect(state.sent).toEqual([null, `"${AT}"`]);
+  state.answer = good(LATER);
+  expect((await read(2 * MINUTE))?.file?.dataAsOf).toBe(LATER);
+});
+
+test("while the store is down the last counts stand, and it is asked again after a minute", async () => {
+  const { state, fetch, read } = reader();
+  state.answer = good();
+  await read();
+  for (const down of [() => new Response("down", { status: 503 }), () => { throw new Error("no network"); }]) {
+    state.answer = down;
+    expect((await read(6 * MINUTE))?.file?.dataAsOf).toBe(AT);
+  }
+  state.answer = good(LATER);
+  expect((await read(MINUTE))?.file?.dataAsOf).toBe(LATER);
+  expect(fetch).toHaveBeenCalledTimes(4);
+});
+
+test("no whole file of this revision reads as no counts, even after a good one, and is asked for again after a minute", async () => {
+  const none = [() => new Response("missing", { status: 404 }), () => new Response("{"), () => new Response(JSON.stringify(fileOf({ revision: "census-0" })))];
+  for (const answer of none) {
+    forgetStoredCensusView();
+    const { state, read } = reader();
+    state.answer = answer;
+    expect(await read()).toEqual({ file: null });
+    state.answer = good();
+    expect((await read(MINUTE))?.file?.dataAsOf).toBe(AT);
+    state.answer = answer;
+    expect(await read(6 * MINUTE)).toEqual({ file: null });
+  }
+});
+
+test("a store that is down before any good read gives no counts, and no cloud settings is its own answer", async () => {
+  const { state, read, fetch } = reader();
+  state.answer = () => { throw new Error("no network"); };
+  expect(await read()).toEqual({ file: null });
+  fetch.mockClear();
+  expect(await loadStoredCensusView({ cloud: null, fetch })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
 });
