@@ -4,6 +4,7 @@ import type { RateLimitStore, UsageCounter } from "../auth/db";
 import { ipv6Subscriber } from "../intake-quota";
 import { edgeClientIp, onTrustedEdge } from "../platform";
 import { FREE_BUDGET, FREE_TOOLS, SYSTEM } from "./agent";
+import { FREE_LOW_HEADER, type FreeStopReason } from "./ai-options";
 import { CATALOGUE } from "./catalogue";
 
 /**
@@ -158,15 +159,22 @@ export function freeChatNames(env: Record<string, string | undefined> = process.
   return [...new Set(freeChatProviders(env).map((p) => p.name))];
 }
 
+/** One question takes up to this many calls, so fewer left may not cover the next one. */
+const LOW_CALLS = FREE_BUDGET.rounds + 1;
+/** Said when a limit does not name its own end. */
+const RETRY_SECONDS = 60;
+
 type Code = "free_chat_off" | "free_chat_bad_request" | "free_chat_limit" | "free_chat_unavailable" | "free_chat_upstream";
 
-function refuse(status: number, code: Code, message: string, retryAfter?: number | string | null): Response {
+function refuse(status: number, code: Code, message: string, reason: FreeStopReason, retryAfter?: number | string | null): Response {
   const headers: Record<string, string> = { "cache-control": "no-store" };
   if (retryAfter !== undefined && retryAfter !== null && /^\d+$/.test(String(retryAfter))) headers["retry-after"] = String(retryAfter);
-  return Response.json({ error: { message, code } }, { status, headers });
+  return Response.json({ error: { message, code, reason } }, { status, headers });
 }
 
 interface Message { role: "user" | "assistant" | "tool"; content: string | null; tool_calls?: unknown[]; tool_call_id?: string }
+
+const secondsLeftToday = (ms: number) => Math.max(1, Math.ceil((DAY * 1000 - (ms % (DAY * 1000))) / 1000));
 
 const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
 
@@ -411,11 +419,12 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
 
   /**
    * Counts a call against every site limit of its provider before it is sent, in one statement, so concurrent calls
-   * cannot share the last place. Past any limit it is all given back, and `full` says in how many seconds to retry.
+   * cannot share the last place. Past any limit it is all given back, and `full` says in how many seconds to retry;
+   * `day` when what ran out is a whole day's.
    * When the minute or the date turned while the store answered, the call would be sent in a period that did not
    * count it: that is given back too, and it is counted again.
    */
-  async function reserve(store: UsageCounter, p: FreeProvider, cost: Cost): Promise<{ held: Budget[] } | { full: number }> {
+  async function reserve(store: UsageCounter, p: FreeProvider, cost: Cost): Promise<{ held: Budget[] } | { full: number; day: boolean }> {
     for (let tries = 0; tries < 3; tries++) {
       const at = now();
       const held = budgets(p, cost, at);
@@ -424,9 +433,9 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       const turned = minuteOf(now()) !== minuteOf(at);
       if (over.length === 0 && !turned) return { held };
       await release(store, held);
-      if (!turned) return { full: Math.ceil((Math.max(...over.map((b) => b.resetMs)) - at) / 1000) };
+      if (!turned) return { full: Math.ceil((Math.max(...over.map((b) => b.resetMs)) - at) / 1000), day: over.some((b) => b.key.startsWith("daily:")) };
     }
-    return { full: 1 };
+    return { full: 1, day: false };
   }
 
   /** Puts what the call used in place of what it reserved. A failure leaves the reservation, which is the safe side. */
@@ -438,40 +447,44 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
 
   async function POST(req: Request): Promise<Response> {
     const providers = freeChatProviders(env);
-    if (providers.length === 0) return refuse(404, "free_chat_off", "The free model is off.");
+    if (providers.length === 0) return refuse(404, "free_chat_off", "The free model is off.", "off");
 
     const raw = await req.text();
-    if (raw.length > MAX_BODY) return refuse(413, "free_chat_bad_request", "The conversation is too long for the free model.");
+    if (raw.length > MAX_BODY) return refuse(413, "free_chat_bad_request", "The conversation is too long for the free model.", "busy");
     let body: Record<string, unknown>;
-    try { body = JSON.parse(raw) as Record<string, unknown>; } catch { return refuse(400, "free_chat_bad_request", "The request is not JSON."); }
+    try { body = JSON.parse(raw) as Record<string, unknown>; } catch { return refuse(400, "free_chat_bad_request", "The request is not JSON.", "busy"); }
     const messages = body && typeof body === "object" ? readMessages(body.messages) : null;
     const tools = messages ? readTools(body.tools) : null;
-    if (!messages || !tools) return refuse(400, "free_chat_bad_request", "The request is not a chat the free model takes.");
+    if (!messages || !tools) return refuse(400, "free_chat_bad_request", "The request is not a chat the free model takes.", "busy");
     const asked = typeof body.max_tokens === "number" && body.max_tokens > 0 ? Math.floor(body.max_tokens) : FREE_BUDGET.maxTokens;
 
     // The visitor's limits count once per completion call, whichever provider answers. The address is kept only as a keyed hash.
     const address = clientAddress(req, env);
-    if (!address) return refuse(503, "free_chat_unavailable", "The free model is not available right now.");
+    if (!address) return refuse(503, "free_chat_unavailable", "The free model is not available right now.", "busy");
     const visitor = createHmac("sha256", providers[0].key).update(`free-chat:${address}`).digest("hex").slice(0, 32);
     // Counting is part of the wait: a slow store must not hold the reply past the deadline either.
     const deadline = performance.now() + 2 * timeoutMs;
     const left = () => Math.min(timeoutMs, deadline - performance.now());
     const stop = AbortSignal.any([req.signal, AbortSignal.timeout(2 * timeoutMs)]);
     let store: RateLimitStore & UsageCounter;
+    let low = false;
     try {
       store = deps.store();
-      for (const [key, window, max, message] of [
-        [`free-chat:minute:${visitor}`, 60, FREE_CHAT_LIMITS.perMinute, "You have asked the free model a lot this minute. Try again shortly."],
-        [`daily:free-chat:${visitor}`, DAY, FREE_CHAT_LIMITS.perDay, "You have used today's free answers."],
+      for (const [key, window, max, message, reason] of [
+        [`free-chat:minute:${visitor}`, 60, FREE_CHAT_LIMITS.perMinute, "You have asked the free model a lot this minute. Try again shortly.", "visitor_minute"],
+        [`daily:free-chat:${visitor}`, DAY, FREE_CHAT_LIMITS.perDay, "You have used today's free answers.", "visitor_day"],
       ] as const) {
         const r = await until(stop, store.consume(key, { window, max }));
-        if (!r.allowed) return refuse(429, "free_chat_limit", message, r.retryAfter);
+        if (!r.allowed) return refuse(429, "free_chat_limit", message, reason, r.retryAfter ?? RETRY_SECONDS);
+        if (reason === "visitor_day") low = r.remaining !== undefined && r.remaining < LOW_CALLS;
       }
     } catch {
-      return refuse(503, "free_chat_unavailable", "The free model is not available right now.");
+      return refuse(503, "free_chat_unavailable", "The free model is not available right now.", "busy");
     }
 
     let limited = false;
+    /** How many of the models had their whole day used up: only when that is all of them is the day over for everybody. */
+    let dayOver = 0;
     let retryAfter: number | null = null;
     const atLimit = (seconds: number | null) => {
       limited = true;
@@ -482,7 +495,7 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
     const usedUp = new Set<string>();
     for (const p of providers) {
       if (left() <= 0) break;
-      if (usedUp.has(p.id)) continue;
+      if (usedUp.has(p.id)) { dayOver++; continue; }
       const upstreamBody = JSON.stringify({
         model: p.model,
         messages: [{ role: "system", content: SYSTEM }, ...messages],
@@ -503,7 +516,7 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       const takeBack = () => later(counting.then((r) => ("held" in r ? release(store, r.held) : undefined)).catch(() => {}));
       try {
         const r = await until(stop, counting);
-        if ("full" in r) { atLimit(r.full); continue; }
+        if ("full" in r) { atLimit(r.full); if (r.day) dayOver++; continue; }
         held = r.held;
       } catch {
         if (!stop.aborted) continue; // Not counted, so not asked.
@@ -522,12 +535,12 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
         const settled = new Promise<Usage | null>((resolve) => { done = resolve; }).then((used) => (used === null ? undefined : settle(store, p, held, used)));
         return new Response(metered(r.answer, (used) => { done(used); return settled; }), {
           status: 200,
-          headers: { "content-type": r.type, "cache-control": "no-store", "x-everloot-provider": p.name },
+          headers: { "content-type": r.type, "cache-control": "no-store", "x-everloot-provider": p.name, ...(low ? { [FREE_LOW_HEADER]: "1" } : {}) },
         });
       }
       if (r.next === "limit") {
         atLimit(r.retryAfter !== null && /^\d+$/.test(r.retryAfter) ? Number(r.retryAfter) : null);
-        if (r.account) usedUp.add(p.id);
+        if (r.account) { usedUp.add(p.id); dayOver++; }
         // It used no tokens; and nobody else asks this model again this minute.
         const block = held.find((b) => b.unit === "calls" && b.max === p.limits.callsPerMinute);
         const noted = settle(store, p, held, NOTHING)
@@ -537,9 +550,11 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       }
       if (req.signal.aborted) break;
     }
+    // Every daily count starts again at 00:00 UTC, whatever a provider said about its own wait.
+    if (dayOver === providers.length) return refuse(429, "free_chat_limit", "The free model has reached its limit for today.", "site_day", secondsLeftToday(now()));
     return limited
-      ? refuse(429, "free_chat_limit", "The free model has reached its limit for now.", retryAfter)
-      : refuse(502, "free_chat_upstream", "The free model did not answer.");
+      ? refuse(429, "free_chat_limit", "The free model has reached its limit for now.", "busy", retryAfter ?? RETRY_SECONDS)
+      : refuse(502, "free_chat_upstream", "The free model did not answer.", "busy");
   }
 
   return { POST };

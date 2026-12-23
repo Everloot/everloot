@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { RateLimitStore, UsageCounter } from "../auth/db";
 import { answerFree, FREE_BUDGET, SYSTEM } from "./agent";
+import { FREE_LOW_HEADER } from "./ai-options";
 import { createFreeChat, FREE_CHAT_LIMITS, FREE_MODELS, freeChatNames, freeChatProviders } from "./free-chat";
 
 const KEY = "gsk_serverserverserverserver1234";
@@ -782,5 +783,54 @@ describe("the site's limits per model and account", () => {
     const s = site(MIDNIGHT, () => new Response("{}", { status: 429 }));
     await s.call();
     expect(JSON.stringify([...s.store.keys])).not.toMatch(/Linen|Humanoids|10\.0\.0/);
+  });
+});
+
+describe("the page is told why the free model stopped", () => {
+  const good = async () => sse([{ choices: [{ delta: { content: "Hi." } }] }]);
+  const NOON = Date.UTC(2026, 11, 23, 12);
+  /** What a stopped call says, and nothing else: no account, model, provider or count. */
+  async function said(res: Response) {
+    const raw = await res.text();
+    expect(raw).not.toMatch(/groq|cloudflare|gpt-oss|glm|gemma|\d/i);
+    expect(res.headers.get("x-everloot-provider")).toBeNull();
+    return { status: res.status, reason: (JSON.parse(raw) as { error: { reason: string } }).error.reason, retry: res.headers.get("retry-after") };
+  }
+  const refusal = (code: number) => async () => Response.json({ success: false, errors: [{ code, message: "refused" }] }, { status: 429 });
+
+  test("off, this visitor's minute, and a call no model answered", async () => {
+    expect(await said(await setup({}).chat.POST(ask(question())))).toEqual({ status: 404, reason: "off", retry: null });
+    const { chat } = setup();
+    for (let i = 0; i < FREE_CHAT_LIMITS.perMinute; i++) await chat.POST(ask(question()));
+    expect(await said(await chat.POST(ask(question())))).toMatchObject({ status: 429, reason: "visitor_minute" });
+    expect(await said(await setup(ENV, async () => new Response("{}", { status: 503 })).chat.POST(ask(question())))).toMatchObject({ status: 502, reason: "busy" });
+    expect(await said(await setup(ENV, async () => new Response("{}", { status: 429 })).chat.POST(ask(question())))).toEqual({ status: 429, reason: "busy", retry: "60" });
+  });
+
+  test("this visitor's day: the last answers say it runs low, then the day is over", async () => {
+    let t = NOON;
+    const base = memoryStore(() => t);
+    const store = { ...base, consume: async (key: string, o: { window: number; max: number }) => {
+      const r = await base.consume(key, o);
+      return { ...r, remaining: Math.max(0, o.max - base.keys.get(key)!.count) };
+    } };
+    const chat = createFreeChat({ env: ENV, store: () => store, send: good as unknown as typeof fetch, now: () => t });
+    const low: boolean[] = [];
+    for (let i = 0; i < FREE_CHAT_LIMITS.perDay; i++) { t += 61_000; low.push((await chat.POST(ask(question()))).headers.get(FREE_LOW_HEADER) === "1"); }
+    // Low once what is left may not cover another question.
+    expect(low.filter(Boolean)).toHaveLength(FREE_BUDGET.rounds + 1);
+    expect(low.at(-1)).toBe(true);
+    expect(low[0]).toBe(false);
+    t += 61_000;
+    expect(await said(await chat.POST(ask(question())))).toMatchObject({ status: 429, reason: "visitor_day" });
+  });
+
+  test("the whole site's day is over only when every model's is, and lasts until 00:00 UTC", async () => {
+    const at = (env: Record<string, string>, upstream: (model: string) => Promise<Response>) =>
+      createFreeChat({ env, store: () => memoryStore(() => NOON), now: () => NOON, send: (async (_: string, init?: RequestInit) => upstream((JSON.parse(String(init!.body)) as { model: string }).model)) as unknown as typeof fetch }).POST(ask(question()));
+    expect(await said(await at(CF, refusal(3036)))).toEqual({ status: 429, reason: "site_day", retry: String(12 * 3600) });
+    // Cloudflare's day is over, but the first account only had a short limit.
+    expect((await said(await at(BOTH, async (model) => model.startsWith("@cf/") ? refusal(3036)() : new Response("{}", { status: 429 })))).reason).toBe("busy");
+    expect((await said(await at(CF, refusal(3040)))).reason).toBe("busy");
   });
 });

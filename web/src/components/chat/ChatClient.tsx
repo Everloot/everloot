@@ -14,11 +14,12 @@ import { fetchFreeNames } from "@/lib/chat/free-names";
 import type { CookingTrainingData } from "@kb/cooking-training";
 import { chatLabel, chatLanguage, type ChatLanguage } from "@/lib/chat/language";
 import { ITEM_FOUND, itemQuery, resolveItem, type ItemRef } from "@/lib/chat/items";
+import { aiText, faultOf, freeStateOf, limitAfter, looksLikeKey, noticeKey, ProviderError, readClosedNotices, readFreeLimit, writeClosedNotices, writeFreeLimit, type AiTextId, type FreeLimit, type FreeState } from "@/lib/chat/ai-options";
 import { handOver, takeHandoff } from "@/lib/chat/handoff";
 import { chatProvider } from "@/lib/chat/providers";
 import { providerStorage } from "@/lib/chat/provider-session";
 import {
-  deleteConversation, keyReady, loadConversations, loadProviders, newConversationId, pickModel, saveConversation, titleFor,
+  deleteConversation, keyReady, loadConversations, loadProviders, newConversationId, pickModel, recordCheck, saveConversation, titleFor,
   type ChatMessage, type Conversation, type SavedProvider,
 } from "@/lib/chat/store";
 import * as api from "@/lib/chat/workspace-api";
@@ -29,7 +30,8 @@ import { askPrefill, validCharacterId } from "@/lib/profiles";
 import type { AccountBuilds, SavedBuild } from "@/lib/saved-builds";
 import ChatLibrary, { type ConversationPatch } from "./ChatLibrary";
 import { ChatSuggestions, ChatWelcome, WELCOME, type ChatIcons } from "./ChatWelcome";
-import Composer, { type ChatMode } from "./Composer";
+import Composer, { type AiPanel, type ChatMode } from "./Composer";
+import FreeNotice from "./FreeNotice";
 import ConversationRail from "./ConversationRail";
 import AnswerText from "./AnswerText";
 import { AssistantMessage, GlintTurn, UserMessage } from "./Message";
@@ -93,6 +95,11 @@ function viewIn(search: string): View {
  * Everloot (free) is the built-in model a visitor without a key of their own gets by default. The page asks the site
  * who answers it when it opens (/api/chat/free/names; none while it is off). A key the player added always comes first.
  */
+/** What went wrong with the last turn: a line of its own, or one of the texts of the AI options with its own buttons. */
+type ChatError = string | { id: AiTextId; provider?: string; detail?: string };
+
+const FREE_NOTES: Partial<Record<FreeState, AiTextId>> = { low: "free.low", out: "note.out", outall: "note.outall", minute: "note.minute" };
+
 export default function ChatClient({ savedBuilds = false, profiles = false, workspace = false, icons, cooking }: {
   savedBuilds?: boolean; profiles?: boolean; workspace?: boolean;
   /** The suggestions' game icons, from the asset manifest. */
@@ -113,7 +120,19 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState<ChatProgress | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ChatError>("");
+  // What this tab knows of the free limits, so a question asked past one goes straight to search.
+  const [limit, setLimitState] = useState<FreeLimit | null>(null);
+  const limitNow = useRef<FreeLimit | null>(null);
+  const setLimit = (next: FreeLimit | null) => { limitNow.current = next; setLimitState(next); writeFreeLimit(next); };
+  const [freeBusy, setFreeBusy] = useState(false);
+  const [closedNotes, setClosedNotes] = useState<string[]>([]);
+  const panel = useRef<AiPanel>(null);
+  useEffect(() => {
+    if (!limit) return;
+    const timer = setTimeout(() => { if (limitNow.current === limit) setLimit(null); }, Math.max(0, limit.retryAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [limit]);
   const [signed, setSigned] = useState<boolean | null>(null);
   const [railOpen, setRailOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -208,6 +227,9 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     if (crossesDocumentBoundary(window.location.pathname)) return;
     const url = new URL(window.location.href);
     const requested = url.searchParams.get("mode");
+    limitNow.current = readFreeLimit();
+    setLimitState(limitNow.current);
+    setClosedNotes(readClosedNotices());
     try {
       const saved = loadProviders(providerStorage());
       setProviders(saved);
@@ -222,7 +244,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
         }
       }
     }
-    catch { setError("Chat keys could not move to this tab. Allow browser storage and reload before saving a key."); }
+    catch { setError({ id: "back.storage" }); }
     if (!workspace) {
       const history = loadConversations(localStorage);
       setConversations(history);
@@ -532,6 +554,12 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   } = {}) {
     const q = question.trim().slice(0, 2000);
     if (!q || latest.current.busy || !latest.current.known) return;
+    // A key pasted into the question box goes nowhere: not to a provider, not to this site, not into the saved chat.
+    if (looksLikeKey(question)) {
+      setDraft(question);
+      setError({ id: "err.inchat" });
+      return;
+    }
     opening.current++;
     const { providers: saved, own: mine, currentId: id, note: attached } = latest.current;
     const chosenMode = options.mode ?? latest.current.mode;
@@ -552,7 +580,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     const history = prior.map((m) => ({ role: m.role, text: m.context ? `${m.text}\n\n${m.context}` : m.text }));
     const asked: ChatMessage[] = [...prior, { role: "user", text: q, ...(contextLine ? { context: contextLine } : {}), at: new Date().toISOString(), model: null, sources: [], pages: [], steps: [] }];
     commit(id, asked);
-    setDraft(""); setBusy(true); setError(""); setLive(null);
+    setDraft(""); setBusy(true); setError(""); setFreeBusy(false); setLive(null);
     if (attached) setNote(null);
     latest.current.busy = true;
     stick.current = true;
@@ -575,7 +603,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
       let item: ItemRef | null = null;
       if (direct) {
         r = direct;
-      } else if (!active && (chosenMode === "search" || (await freeNames()).length === 0)) {
+      } else if (!active && (chosenMode === "search" || (await freeNames()).length === 0 || freeStopped())) {
         ctl.signal.throwIfAborted();
         onProgress({ text: "", tool: "answer_sources" });
         item = name ? await resolveItem(name, ctl.signal) : null;
@@ -587,6 +615,13 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
         r = await answerFree({
           history, question: [q, contextLine, noteLine].filter(Boolean).join("\n\n"), tools: freeTools.current, onProgress, signal: ctl.signal,
         }, q);
+        if (r.free && !ctl.signal.aborted) {
+          const next = limitAfter(r.free);
+          // A busy provider says nothing of the allowance, so what the tab knew stays.
+          if (r.free.reason !== "busy") setLimit(next);
+          setFreeBusy(r.free.reason === "busy");
+          if (r.free.reason === "off") { setFreeChat([]); freeOnce.current = null; }
+        }
         item = await lookup;
       } else {
         const lookup = name ? resolveItem(name, ctl.signal).catch(() => null) : Promise.resolve(null);
@@ -605,7 +640,13 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     } catch (err) {
       if (stop.current === ctl) {
         ctl.abort();
-        setError(err instanceof Error ? err.message : String(err));
+        if (active && err instanceof ProviderError) {
+          const fault = faultOf(active.kind, chatProvider(active.kind)!.name, err, active.key);
+          if (fault.id === "err.401") {
+            try { setProviders(recordCheck(providerStorage(), active.kind, false)); } catch { /* The refusal is still shown. */ }
+          }
+          setError(fault);
+        } else setError(err instanceof Error ? err.message : String(err));
       }
     } finally {
       if (stop.current === ctl) {
@@ -759,11 +800,16 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); keys.current.newChat(); return; }
       if (e.key === "Escape" && e.shiftKey) { e.preventDefault(); box.current?.focus(); return; }
+      // Escape closes an open dialog; the answer behind it goes on.
+      if (e.key === "Escape" && document.querySelector("dialog[open]")) return;
       if (e.key === "Escape" && latest.current.busy) keys.current.stop();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
+
+  /** A limit this tab knows of and that has not passed; a low allowance still answers. */
+  const freeStopped = () => limitNow.current !== null && limitNow.current.reason !== "low" && limitNow.current.retryAt > Date.now();
 
   function chooseMode(choice: ChatMode) {
     setMode(choice);
@@ -790,7 +836,40 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
   const t = (en: string, es: string, fr: string) => chatLabel(language, en, es, fr);
   const suggestion = !busy && !full && lastReply?.role === "assistant" && lastQuestion?.role === "user"
     ? composerSuggestion(lastReply, lastQuestion.text) : undefined;
-  const chatError = error && <p role="alert" className="text-sm text-danger">{error === "Stopped." ? t(error, "Respuesta detenida.", "Réponse interrompue.") : error}</p>;
+  const usesFree = mode !== "search" && !(mode === "provider" && providers.length > 0);
+  const freeState = freeStateOf(freeChat, limit);
+  const freeNoteKey = noticeKey(freeState, limit);
+  // A failed answer has its note until the next question; a limit has one until it is closed or the state changes.
+  const freeNote = !usesFree || !freeChat?.length ? null : freeBusy ? "note.busy"
+    : closedNotes.includes(freeNoteKey) ? null : FREE_NOTES[freeState] ?? null;
+  const closeFreeNote = () => {
+    if (freeBusy) setFreeBusy(false);
+    else {
+      const next = [...closedNotes, freeNoteKey];
+      setClosedNotes(next);
+      writeClosedNotices(next);
+    }
+    box.current?.focus();
+  };
+  const fault = typeof error === "string" ? null : error;
+  const searchInstead = error !== "Stopped." && (!usesFree || !!freeChat?.length) && mode !== "search";
+  const options = (label: AiTextId) => <button type="button" aria-haspopup="dialog" className="btn min-h-11 px-3 text-sm" disabled={unknown} onClick={() => panel.current?.open()}>{aiText(spanish, label)}</button>;
+  const chatError = error && <div className="space-y-2" lang={fault && language === "fr" ? "en" : undefined}>
+    <div role="alert" className="space-y-1">
+      <p className="text-sm text-danger">{fault ? aiText(spanish, fault.id, { provider: fault.provider ?? "" }) : error === "Stopped." ? t(error, "Respuesta detenida.", "Réponse interrompue.") : typeof error === "string" ? error : ""}</p>
+      {fault?.detail && <p className="break-words text-xs text-muted">{aiText(spanish, "err.detail", { provider: fault.provider ?? "", message: fault.detail })}</p>}
+    </div>
+    {!busy && !full && (fault?.id === "err.inchat" ? options("note.btn") : unanswered && (
+      // A question left unanswered by a failed or stopped turn can be sent again as it was. A refused key would fail again.
+      <div className="flex flex-wrap gap-2">
+        {fault?.id !== "err.401" && <button type="button" className="btn min-h-11 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>{t("Retry", "Reintentar", "Réessayer")}</button>}
+        {fault && fault.id !== "err.down" && fault.id !== "back.storage" && options("key.manage")}
+        {searchInstead && (
+          <button type="button" className="ctl min-h-11 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered, undefined, { mode: "search" })}>{t("Use Everloot search", "Buscar en Everloot", "Rechercher dans Everloot")}</button>
+        )}
+      </div>
+    ))}
+  </div>;
   const currentTool = live?.tool;
   const activity = language === "fr" ? currentTool ? "Consultation des sources Everloot…" : live?.text ? "Rédaction de la réponse…" : "Réponse en cours…"
     : spanish ? currentTool ? "Consultando las fuentes de Everloot…" : live?.text ? "Redactando la respuesta…" : "Respondiendo…"
@@ -924,15 +1003,6 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                       </GlintTurn>}
                     </div>
                     {chatError && <div className="mt-4">{chatError}</div>}
-                    {/* A question left unanswered by a failed or stopped turn can be sent again as it was. */}
-                    {error && !busy && !full && unanswered && (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <button type="button" className="btn min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>{t("Retry", "Reintentar", "Réessayer")}</button>
-                        {error !== "Stopped." && ((mode === "provider" && providers.length > 0) || (!!freeChat?.length && mode !== "search")) && (
-                          <button type="button" className="ctl min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered, undefined, { mode: "search" })}>{t("Use Everloot search", "Buscar en Everloot", "Rechercher dans Everloot")}</button>
-                        )}
-                      </div>
-                    )}
                     {full && <button type="button" className="btn mt-2 min-h-9 px-3 text-sm" disabled={busy} onClick={() => newChat()}>{t("Start a new chat", "Inicia otra conversación", "Lancer une nouvelle conversation")}</button>}
                   </Container>
                 </div>
@@ -950,11 +1020,13 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                     ? <>{ws.error} <button type="button" className="min-h-9 underline underline-offset-4 hover:text-accent" onClick={ws.recheck}>Try again</button></>
                     : "Checking whether you are signed in…"}
                 </div>
-              ) : <Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={stopAnswer} empty={empty} busy={busy} suggestion={suggestion} language={language}
-                providers={providers} onPickModel={(kind, model) => { try { setProviders(pickModel(providerStorage(), kind, model)); chooseMode("provider"); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }}
-                free={freeChat} mode={mode} onMode={chooseMode} onProvidersChange={setProviders}
+              ) : <>{freeNote && (
+                <FreeNotice id={freeNote} spanish={spanish} french={language === "fr"} onOptions={() => panel.current?.open()} onClose={closeFreeNote} />
+              )}<Composer box={box} value={draft} onValue={setDraft} onSend={() => void ask(draft)} onStop={stopAnswer} empty={empty} busy={busy} suggestion={suggestion} language={language}
+                providers={providers} onPickModel={(kind, model) => { try { setProviders(pickModel(providerStorage(), kind, model)); chooseMode("provider"); } catch { setError({ id: "back.storage" }); } }}
+                free={freeChat} freeState={freeState} panelRef={panel} mode={mode} onMode={chooseMode} onProvidersChange={setProviders}
                 characters={own.characters} context={context} onContext={(c) => { setContext(c); box.current?.focus(); }}
-                {...(workspace ? { sessionKey: `${currentId}:${meta.projectId ?? ""}`, note, onRemoveNote: () => { setNote(null); box.current?.focus(); } } : {})} />}
+                {...(workspace ? { sessionKey: `${currentId}:${meta.projectId ?? ""}`, note, onRemoveNote: () => { setNote(null); box.current?.focus(); } } : {})} /></>}
 
               {empty && (
                 <Container width="reading" className="mx-auto mb-auto shrink-0 space-y-2 px-4">
