@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
-import type { RateLimitStore } from "../auth/db";
+import type { RateLimitStore, UsageCounter } from "../auth/db";
 import { ipv6Subscriber } from "../intake-quota";
 import { edgeClientIp, onTrustedEdge } from "../platform";
 import { FREE_BUDGET, FREE_TOOLS, SYSTEM } from "./agent";
@@ -16,8 +16,8 @@ import { CATALOGUE } from "./catalogue";
  * 1. EVERLOOT_FREE_CHAT_KEY, with optional EVERLOOT_FREE_CHAT_BASE_URL (https only) and EVERLOOT_FREE_CHAT_MODEL:
  *    Groq's free plan with openai/gpt-oss-120b by default.
  * 2. EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID and EVERLOOT_FREE_CHAT_CF_TOKEN: Cloudflare Workers AI's free daily Neurons,
- *    with @cf/openai/gpt-oss-20b. It is asked only when the one before it answered 429, a 5xx or nothing in time,
- *    before any of the answer reached the page; once the answer streams, it is that provider's.
+ *    with @cf/openai/gpt-oss-20b. It is asked only when the one before it is at a cap below, or answered 429, 413,
+ *    a 5xx or nothing in time, before any of the answer reached the page; once the answer streams, it is that provider's.
  */
 
 export const FREE_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
@@ -26,17 +26,31 @@ const CLOUDFLARE_MODEL = "@cf/openai/gpt-oss-20b";
 
 /**
  * Completion calls, not answers: one answer is one call plus one per tool round (FREE_BUDGET.rounds), so usually 2
- * or 3. A visitor gets 6 a minute and 45 a day (about 15 answers), whichever provider answers.
+ * or 3. A visitor gets 6 a minute and 18 a day (6 to 9 answers), whichever provider answers: about eight visitors at
+ * their limit use a day's 145 calls, where one of 45 would have let three do it.
  *
- * Each provider has its own daily cap under its free tier. The first, 900, is under the 1,000 requests a day Groq's
- * free plan allows the model. Cloudflare's 10,000 free Neurons a day cost gpt-oss-20b 18,182 Neurons per million
- * input tokens and 27,273 per million output tokens; a call there is at most `cloudflareBytes` of request, which is
- * at most 8,000 tokens at 2.5 bytes a token (145.5 Neurons), plus 1,000 tokens written (27.3 Neurons): 172.8
- * Neurons. 55 such calls are 9,504 Neurons, under the free 10,000 even if every call were that long. A typical call
- * measures 8 to 12 KB; a longer one skips Cloudflare. Tokens may run out sooner on Groq; then its 429 hands the call
- * to Cloudflare, and past both, the page shows Everloot search.
+ * Each provider also has its own caps for the whole site, a tenth under its free tier for a day, counted from
+ * 00:00 UTC, when Cloudflare's free day starts:
+ *
+ * - Groq's free plan allows openai/gpt-oss-120b 10 requests and 8,000 tokens a minute, 100 requests and 200,000
+ *   tokens a day (console.groq.com/docs/rate-limits). The caps are 90 calls and 180,000 tokens a day, and the
+ *   published numbers for the minute. A call reserves its estimated tokens before it is sent; what it really used
+ *   replaces that when the answer ends. A call that does not fit in what is left of the minute goes to the next
+ *   provider. The minutes here are the clock's, so two busy ones side by side can pass Groq's own sliding limit;
+ *   its 429 then hands the call on too, and Groq is left alone for the rest of that minute.
+ * - Cloudflare's 10,000 free Neurons a day cost gpt-oss-20b 18,182 Neurons per million input tokens and 27,273 per
+ *   million output tokens; a call there is at most `cloudflareBytes` of request, which is at most 8,000 tokens at
+ *   2.5 bytes a token (145.5 Neurons), plus 1,000 tokens written (27.3 Neurons): 172.8 Neurons. 55 such calls are
+ *   9,504 Neurons, under the free 10,000 even if every call were that long. A longer request skips Cloudflare.
+ *
+ * Past every provider, the page shows Everloot search.
  */
-export const FREE_CHAT_LIMITS = { perMinute: 6, perDay: 45, siteDay: 900, cloudflareDay: 55, cloudflareBytes: 20_000 } as const;
+export const FREE_CHAT_LIMITS = {
+  perMinute: 6, perDay: 18,
+  groq: { callsPerDay: 90, tokensPerDay: 180_000, callsPerMinute: 10, tokensPerMinute: 8_000 },
+  cloudflare: { callsPerDay: 55 },
+  cloudflareBytes: 20_000,
+} as const;
 
 const DAY = 86_400;
 const MAX_BODY = 96_000;
@@ -46,16 +60,18 @@ const MAX_TOOL_CHARS = 4_000;
 /** How long a provider has to start answering before the next one is asked. */
 const HEADERS_TIMEOUT_MS = 15_000;
 
+/** What the whole site may ask of a provider. A day is a UTC date; a minute is the clock's. */
+export interface SiteLimits { callsPerDay: number; tokensPerDay?: number; callsPerMinute?: number; tokensPerMinute?: number }
+
 export interface FreeProvider {
-  /** Names its daily cap's key. */
+  /** Names its caps' keys. */
   id: string;
   /** Shown on /chat and on each answer it writes. */
   name: string;
   key: string;
   baseUrl: string;
   model: string;
-  /** Completion calls a day across the site. */
-  siteDay: number;
+  limits: SiteLimits;
   /** reasoning_effort to send, only where the provider documents it for the model; null sends none. */
   reasoning: "low" | null;
   /** The largest request it is sent, in bytes; a longer one skips it. */
@@ -75,7 +91,7 @@ export function freeChatProviders(env: Record<string, string | undefined> = proc
       const name = CATALOGUE.find((p) => p.baseUrl === baseUrl)?.name ?? url.host;
       // Groq documents reasoning_effort low/medium/high for its gpt-oss models (console.groq.com/docs/reasoning).
       const reasoning = baseUrl === FREE_DEFAULT_BASE_URL && model.startsWith("openai/gpt-oss-") ? "low" : null;
-      out.push({ id: name.toLowerCase(), name, key, baseUrl, model, siteDay: FREE_CHAT_LIMITS.siteDay, reasoning });
+      out.push({ id: name.toLowerCase(), name, key, baseUrl, model, limits: FREE_CHAT_LIMITS.groq, reasoning });
     }
   }
   const account = env.EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID?.trim() ?? "";
@@ -84,7 +100,7 @@ export function freeChatProviders(env: Record<string, string | undefined> = proc
     out.push({
       id: "cloudflare", name: "Cloudflare", key: token, baseUrl: `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1`,
       // Cloudflare lists reasoning levels for gpt-oss-20b but documents no parameter for them on this endpoint: none is sent.
-      model: CLOUDFLARE_MODEL, siteDay: FREE_CHAT_LIMITS.cloudflareDay, reasoning: null, maxBytes: FREE_CHAT_LIMITS.cloudflareBytes,
+      model: CLOUDFLARE_MODEL, limits: FREE_CHAT_LIMITS.cloudflare, reasoning: null, maxBytes: FREE_CHAT_LIMITS.cloudflareBytes,
     });
   }
   return out;
@@ -157,14 +173,62 @@ function clientAddress(req: Request, env: Record<string, string | undefined>): s
   return isIP(ip) === 6 ? ipv6Subscriber(ip) : ip;
 }
 
-type Attempt = { ok: Response } | { next: "limit"; retryAfter: string | null } | { next: "failed" } | { stop: Response };
+/** Tokens a call can take: its request at three bytes a token (English and JSON run at about four) and all it may write. */
+const estimateTokens = (bytes: number, maxTokens: number) => Math.ceil(bytes / 3) + maxTokens;
 
-export function createFreeChat(deps: { env?: Record<string, string | undefined>; store: () => RateLimitStore; send?: typeof fetch; timeoutMs?: number }) {
+interface Budget { key: string; amount: number; max: number; unit: "calls" | "tokens"; resetMs: number }
+
+/** Every count one call adds to, each key naming its own minute or UTC date. */
+function budgets(p: FreeProvider, tokens: number, now: number): Budget[] {
+  const minute = Math.floor(now / 60_000);
+  const date = new Date(now).toISOString().slice(0, 10);
+  const minuteEnds = (minute + 1) * 60_000;
+  const dayEnds = Date.parse(`${date}T00:00:00Z`) + DAY * 1000;
+  const site = `free-chat:site:${p.id}`;
+  const all: (Omit<Budget, "max"> & { max?: number })[] = [
+    { key: `${site}:calls:${minute}`, amount: 1, max: p.limits.callsPerMinute, unit: "calls", resetMs: minuteEnds },
+    { key: `${site}:tokens:${minute}`, amount: tokens, max: p.limits.tokensPerMinute, unit: "tokens", resetMs: minuteEnds },
+    // `daily:` keeps the row past the hour the store prunes the others after.
+    { key: `daily:${site}:calls:${date}`, amount: 1, max: p.limits.callsPerDay, unit: "calls", resetMs: dayEnds },
+    { key: `daily:${site}:tokens:${date}`, amount: tokens, max: p.limits.tokensPerDay, unit: "tokens", resetMs: dayEnds },
+  ];
+  return all.filter((b): b is Budget => b.max !== undefined);
+}
+
+/** The tokens a stream's data line says the call used, or null: `usage` on the last chunk, asked for with stream_options. */
+function usedTokens(line: string): number | null {
+  if (!line.startsWith("data:") || !line.includes('"total_tokens"')) return null;
+  try {
+    const total = (JSON.parse(line.slice(5)) as { usage?: { total_tokens?: unknown } | null }).usage?.total_tokens;
+    return typeof total === "number" && Number.isSafeInteger(total) && total >= 0 ? total : null;
+  } catch { return null; }
+}
+
+/** Passes the stream through untouched. When it ends whole, `ended` hears what it used; a broken or stopped one keeps its reservation. */
+function metered(body: ReadableStream<Uint8Array>, ended: (tokens: number | null) => Promise<void>): ReadableStream<Uint8Array> {
+  const decoder = new TextDecoder();
+  let rest = "";
+  let used: number | null = null;
+  return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      controller.enqueue(chunk);
+      const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines) used = usedTokens(line) ?? used;
+    },
+    flush: () => ended(usedTokens(rest) ?? used),
+  }));
+}
+
+type Attempt = { answer: Response } | { next: "limit"; retryAfter: string | null } | { next: "failed" } | { stop: Response };
+
+export function createFreeChat(deps: { env?: Record<string, string | undefined>; store: () => RateLimitStore & UsageCounter; send?: typeof fetch; timeoutMs?: number; now?: () => number }) {
   const env = deps.env ?? process.env;
   const send = deps.send ?? fetch;
   const timeoutMs = deps.timeoutMs ?? HEADERS_TIMEOUT_MS;
+  const now = deps.now ?? Date.now;
 
-  /** One provider, until its answer starts. A 429, a 5xx or no answer in time hands the call on; nothing has reached the page yet. */
+  /** One provider, until its answer starts. A 429, a 413, a 5xx or no answer in time hands the call on; nothing has reached the page yet. */
   async function attempt(p: FreeProvider, body: string, req: Request): Promise<Attempt> {
     const timer = new AbortController();
     const clock = setTimeout(() => timer.abort(), timeoutMs);
@@ -185,14 +249,30 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
     }
     // The provider's own words can name its account; the page gets ours.
     if (upstream.status === 429) return { next: "limit", retryAfter: upstream.headers.get("retry-after") };
-    if (upstream.status >= 500) return { next: "failed" };
+    // 413: more tokens than this provider takes in one call. The next one may take it.
+    if (upstream.status >= 500 || upstream.status === 413) return { next: "failed" };
     if (!upstream.ok || !upstream.body) return { stop: refuse(502, "free_chat_upstream", `The free model did not answer (HTTP ${upstream.status}).`) };
-    return {
-      ok: new Response(upstream.body, {
-        status: 200,
-        headers: { "content-type": upstream.headers.get("content-type") ?? "text/event-stream", "cache-control": "no-store", "x-everloot-provider": p.name },
-      }),
-    };
+    return { answer: upstream };
+  }
+
+  /**
+   * Counts a call against every site limit of its provider before it is sent, in one statement, so concurrent calls
+   * cannot share the last place. Past any limit it is all given back, and `full` says in how many seconds to retry.
+   */
+  async function reserve(store: UsageCounter, p: FreeProvider, tokens: number): Promise<{ held: Budget[] } | { full: number }> {
+    const at = now();
+    const held = budgets(p, tokens, at);
+    const counts = await store.add(held.map(({ key, amount }) => ({ key, amount })));
+    const over = held.filter((b, i) => counts[i] > b.max);
+    if (over.length === 0) return { held };
+    await store.add(held.map(({ key, amount }) => ({ key, amount: -amount })));
+    return { full: Math.ceil((Math.max(...over.map((b) => b.resetMs)) - at) / 1000) };
+  }
+
+  /** Puts what the call used in place of what it reserved. A failure leaves the reservation, which is the safe side. */
+  async function settle(store: UsageCounter, held: Budget[], used: number): Promise<void> {
+    const changes = held.filter((b) => b.unit === "tokens" && b.amount !== used).map((b) => ({ key: b.key, amount: used - b.amount }));
+    if (changes.length) await store.add(changes).catch(() => {});
   }
 
   async function POST(req: Request): Promise<Response> {
@@ -212,7 +292,7 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
     const address = clientAddress(req, env);
     if (!address) return refuse(503, "free_chat_unavailable", "The free model is not available right now.");
     const visitor = createHmac("sha256", providers[0].key).update(`free-chat:${address}`).digest("hex").slice(0, 32);
-    let store: RateLimitStore;
+    let store: RateLimitStore & UsageCounter;
     try {
       store = deps.store();
       for (const [key, window, max, message] of [
@@ -227,28 +307,53 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
     }
 
     let limited = false;
-    let retryAfter: number | string | null = null;
+    let retryAfter: number | null = null;
+    const atLimit = (seconds: number | null) => {
+      limited = true;
+      if (seconds !== null) retryAfter = Math.min(retryAfter ?? seconds, seconds);
+    };
+    const maxTokens = Math.min(asked, FREE_BUDGET.maxTokens);
     for (const p of providers) {
       const upstreamBody = JSON.stringify({
         model: p.model,
         messages: [{ role: "system", content: SYSTEM }, ...messages],
         ...(tools.length ? { tools } : {}),
-        max_tokens: Math.min(asked, FREE_BUDGET.maxTokens),
+        max_tokens: maxTokens,
         ...(p.reasoning ? { reasoning_effort: p.reasoning } : {}),
         stream: true,
+        // The last chunk then says what the call used. Asked only where tokens are counted.
+        ...(p.limits.tokensPerDay ? { stream_options: { include_usage: true } } : {}),
       });
-      if (p.maxBytes !== undefined && new TextEncoder().encode(upstreamBody).length > p.maxBytes) continue;
-      // Each provider's own day, counted before it is asked.
+      const bytes = new TextEncoder().encode(upstreamBody).length;
+      const tokens = estimateTokens(bytes, maxTokens);
+      if (p.maxBytes !== undefined && bytes > p.maxBytes) continue;
+      if (p.limits.tokensPerMinute !== undefined && tokens > p.limits.tokensPerMinute) continue;
+      let held: Budget[];
       try {
-        const cap = await store.consume(`daily:free-chat:site:${p.id}`, { window: DAY, max: p.siteDay });
-        if (!cap.allowed) { limited = true; retryAfter = cap.retryAfter; continue; }
+        const r = await reserve(store, p, tokens);
+        if ("full" in r) { atLimit(r.full); continue; }
+        held = r.held;
       } catch {
-        continue;
+        continue; // Not counted, so not asked.
       }
       const r = await attempt(p, upstreamBody, req);
-      if ("ok" in r) return r.ok;
       if ("stop" in r) return r.stop;
-      if (r.next === "limit") { limited = true; retryAfter = r.retryAfter; }
+      if ("answer" in r) {
+        // The work after the stream starts from a promise made here, so it still has this request's context.
+        let done!: (tokens: number | null) => void;
+        const settled = new Promise<number | null>((resolve) => { done = resolve; }).then((used) => (used === null ? undefined : settle(store, held, used)));
+        return new Response(metered(r.answer.body!, (used) => { done(used); return settled; }), {
+          status: 200,
+          headers: { "content-type": r.answer.headers.get("content-type") ?? "text/event-stream", "cache-control": "no-store", "x-everloot-provider": p.name },
+        });
+      }
+      if (r.next === "limit") {
+        atLimit(r.retryAfter !== null && /^\d+$/.test(r.retryAfter) ? Number(r.retryAfter) : null);
+        // It used no tokens; and nobody else asks this provider again this minute.
+        const block = held.find((b) => b.unit === "calls" && b.max === p.limits.callsPerMinute);
+        await settle(store, held, 0);
+        if (block) await store.add([{ key: block.key, amount: block.max }]).catch(() => {});
+      }
       if (req.signal.aborted) break;
     }
     return limited

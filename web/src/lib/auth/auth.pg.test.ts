@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createAuth } from "./auth";
-import { pgRateLimitStore } from "./db";
+import { pgRateLimitStore, pgUsageCounter } from "./db";
 
 // Better Auth against real Postgres, connected as everloot_auth the way production is: no superuser,
 // no BYPASSRLS. Disposable local database only: this drops the public schema.
@@ -133,5 +133,16 @@ describe.skipIf(!databaseUrl)("Better Auth on Postgres as everloot_auth", () => 
     expect(keys).toContain("daily:today");
     expect(keys).not.toContain("daily:yesterday");
     expect(keys).toEqual(expect.arrayContaining(["key-a", "key-b", "key-c"]));
+  });
+  test("the usage counter adds and gives back per key, in the order asked, and never goes below zero", async () => {
+    const usage = pgUsageCounter(authDb);
+    expect(await usage.add([{ key: "daily:u:tokens", amount: 700 }, { key: "daily:u:calls", amount: 1 }])).toEqual([700, 1]);
+    expect(await usage.add([{ key: "daily:u:calls", amount: 1 }, { key: "daily:u:tokens", amount: 300 }])).toEqual([2, 1000]);
+    expect(await usage.add([{ key: "daily:u:tokens", amount: -400 }])).toEqual([600]);
+    expect(await usage.add([{ key: "daily:u:tokens", amount: -5000 }])).toEqual([0]);
+    // Calls sent together each see their own count, whichever order they name the keys in.
+    const both = ["daily:v:calls", "daily:v:tokens"].map((key) => ({ key, amount: 1 }));
+    const seen = await Promise.all(Array.from({ length: 20 }, (_, i) => usage.add(i % 2 ? both : [...both].reverse())));
+    expect(seen.map((r) => r[0]).sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });
 });

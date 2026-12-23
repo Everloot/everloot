@@ -123,11 +123,11 @@ one is not recorded here.
 | `EVERLOOT_SHOWCASE_BUILDS` | `web/src/lib/character-showcase.ts` | A showcase label links a saved build; needs the showcase and saved builds | Switch |
 | `EVERLOOT_PULL_SUMMARIES` | `web/src/lib/pull-summaries.ts` | Collecting and storing raid pull summaries | Switch |
 | `EVERLOOT_SETTLED_TALLY` | `web/src/lib/settled-store.ts` | A tally instead of a row for a fact that matches its settled value | Switch |
-| `EVERLOOT_FREE_CHAT_KEY` | `web/src/lib/chat/free-chat.ts` | The first free chat provider's key; the provider is off without it | No |
+| `EVERLOOT_FREE_CHAT_KEY` | `web/src/lib/chat/free-chat.ts` | The first free chat provider's key; the provider is off without it. The Worker reads all five free chat names on each request, and `/chat` asks `/api/chat/free/names` who is on, so a change shows without a new build. Never give them to the build. The caps per provider are in the file | No |
 | `EVERLOOT_FREE_CHAT_BASE_URL` | `web/src/lib/chat/free-chat.ts` | That provider's endpoint; has a default | No |
 | `EVERLOOT_FREE_CHAT_MODEL` | `web/src/lib/chat/free-chat.ts` | That provider's model; has a default | No |
-| `EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID` | `web/src/lib/chat/free-chat.ts` | The second free chat provider's account; the provider is off without both | No |
-| `EVERLOOT_FREE_CHAT_CF_TOKEN` | `web/src/lib/chat/free-chat.ts` | The second free chat provider's token | No |
+| `EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID` | `web/src/lib/chat/free-chat.ts` | The second free chat provider's Cloudflare account id, 32 hex characters; the provider is off without it and the token | No |
+| `EVERLOOT_FREE_CHAT_CF_TOKEN` | `web/src/lib/chat/free-chat.ts` | The second free chat provider's Cloudflare API token, for Workers AI only | No |
 | `GAME_DATA_S3_ENDPOINT` | `web/src/lib/game-assets.ts` | The private game-data bucket behind item tooltips; tooltips are off without the four | No |
 | `GAME_DATA_BUCKET` | `web/src/lib/game-assets.ts` | That bucket's name | No |
 | `GAME_DATA_ACCESS_KEY_ID` | `web/src/lib/game-assets.ts` | Credential for that bucket | No |
