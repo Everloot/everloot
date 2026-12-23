@@ -110,7 +110,7 @@ export default async function FactionPage(props: Props) {
       jsonLd={entry && { name: title, path: factionHref(entry.factionId, entry.name), identifier: `faction:${id}` }}
       header={{ trail, icon: <EntityIcon src={emblem} />, title, meta: ["Faction", parent ?? null, <span key="id" className="tabular-nums">ID {id}</span>] }}
       box={entry && (
-        <TooltipFrame name={entry.name} label={entry.confirmed ? `${entry.name}, reported by players` : `${entry.name}, ${CLIENT_LABEL.toLowerCase()}`}>
+        <TooltipFrame name={entry.name} label={entry.confirmed ? `${entry.name}, confirmed by players${files && entry.filesName ? ", name from the game files" : ""}` : `${entry.name}, ${CLIENT_LABEL.toLowerCase()}`}>
           {entry.header && <p>{entry.header}</p>}
           {entry.major && <p>Major faction</p>}
         </TooltipFrame>

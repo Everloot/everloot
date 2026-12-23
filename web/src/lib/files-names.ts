@@ -66,7 +66,8 @@ function englishChains(agreed: Map<number, ChainEntry>): Map<number, ChainEntry>
   return mapped(agreed, (entry, id) => ({ ...entry, name: byId.get(id) ?? entry.name }));
 }
 
-const cache = new WeakMap<AgreedNames, AgreedNames>();
+// Kept by the achievement map: the rollup's catalog hands out the same maps to every reader of one rollup.
+const cache = new WeakMap<AgreedNames["achievements"], AgreedNames>();
 
 /**
  * The agreed catalog with the English game files' names for every id they list. A faction id they do not list has no
@@ -74,7 +75,7 @@ const cache = new WeakMap<AgreedNames, AgreedNames>();
  * files use, and the title list matches the two by their words. A file that cannot be read changes nothing.
  */
 export function withFilesNames<T extends AgreedNames>(agreed: T): AgreedNames {
-  const hit = cache.get(agreed);
+  const hit = cache.get(agreed.achievements);
   if (hit) return hit;
   const out: AgreedNames = {
     achievements: englishAchievements(agreed.achievements),
@@ -82,6 +83,6 @@ export function withFilesNames<T extends AgreedNames>(agreed: T): AgreedNames {
     titles: agreed.titles,
     chains: englishChains(agreed.chains),
   };
-  cache.set(agreed, out);
+  cache.set(agreed.achievements, out);
   return out;
 }

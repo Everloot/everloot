@@ -733,8 +733,30 @@ test("names three players report from a French game show in English, by the game
   const achievements = await html(AchievementList(search()));
   expect(linked(achievements, "achievements")).toEqual(["50-loremaster"]);
   expect(achievements).not.toMatch(/Maître|Quêtes/);
-  expect(await html(AchievementPage(page("50-loremaster")))).not.toMatch(/Maître|Quêtes|Secret criterion/);
+  // Three installs confirm the entry and its points. The name is the files', so no line gives it to the players.
+  const achievement = await html(AchievementPage(page("50-loremaster")));
+  expect(achievement).not.toMatch(/Maître|Quêtes|Secret criterion/);
+  expect(achievement).not.toContain("as players reported it");
+  expect(achievement).toContain("Loremaster, confirmed by players, name from the game files");
+  expect(achievement).toMatch(/The points are as they reported them; the name[^.]* shown are the game files&#x27; \(build [^)]+\), unconfirmed/);
+  expect(achievement).toContain("Confirmed: three installs reported this achievement identically");
+  const chain = await html(ChainPage(page("1-the-missing-diplomat")));
+  expect(chain).not.toMatch(/as players reported it|Players agree on the name/);
+  expect(chain).toContain("The Missing Diplomat, confirmed by players, name from the game files");
+  expect(chain).toContain("The name is shown from the English game files");
+  expect(chain).toContain("Players reported it, three installs agreeing");
+  expect((await chainMetadata(page("1-the-missing-diplomat"))).description).toContain("the name is from the game files, unconfirmed");
   expect(linked(await html(ChainList(search())), "quest-chains")).toEqual(["1-the-missing-diplomat"]);
+});
+
+test("a name players report in the files' own words stays theirs", async () => {
+  serve([...from(3, ach(50, "Loremaster", "Quests", 10, 1)), ...from(3, { kind: "quest_chain_catalog", questLineId: 1, name: "The Missing Diplomat", questIds: [11, 10] })]);
+  game.questLines = [{ id: 1, name: "The Missing Diplomat", questIds: [11, 10] }];
+  game.achievements = { "50": { title: "Loremaster", points: 10, criteria: [{ text: "Complete 700 quests" }] } };
+  expect(await html(AchievementPage(page("50-loremaster")))).toContain("Loremaster, as players reported it");
+  const chain = await html(ChainPage(page("1-the-missing-diplomat")));
+  expect(chain).toContain("The Missing Diplomat, as players reported it");
+  expect(chain).toContain("Players agree on the name.");
 });
 
 test("a faction file that cannot be read changes no reported name", async () => {

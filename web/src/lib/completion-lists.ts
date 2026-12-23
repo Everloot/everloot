@@ -18,9 +18,10 @@ import { uploadStore } from "./upload-store";
 /**
  * An entry and whether player uploads confirm it (the rollup agrees on the same id); the rest come from the game files only.
  * `reporters` is how many installs back its best-supported version so far (3 or more once confirmed, 0 with no rollup), so a
- * page can draw the agreement meter short of three.
+ * page can draw the agreement meter short of three. `filesName`: players confirm the entry, but under other words than the
+ * game files' name it is shown with, so the name is not theirs.
  */
-export type Listed<T> = T & { confirmed: boolean; reporters: number };
+export type Listed<T> = T & { confirmed: boolean; reporters: number; filesName?: true };
 
 /**
  * `base` says whether any game file was read, even one with no eligible entry. `confirmations` says whether the
@@ -83,9 +84,9 @@ const reporters = (bucket: Bucket, id: number): number => (bucket?.[String(id)] 
  * The rollup's agreed entries replace the base entries of the same id, marked confirmed; every entry carries how many
  * installs reported it so far.
  */
-function merge<T>(base: Map<number, Listed<T>>, agreed: Map<number, T>, bucket: Bucket): Listed<T>[] {
+function merge<T extends { name: string }>(base: Map<number, Listed<T>>, agreed: Map<number, T> | undefined, reported: Map<number, T> | undefined, bucket: Bucket): Listed<T>[] {
   const out = new Map(base);
-  for (const [id, entry] of agreed) out.set(id, { ...entry, confirmed: true, reporters: 0 });
+  for (const [id, entry] of agreed ?? []) out.set(id, { ...entry, confirmed: true, reporters: 0, ...(reported?.get(id)?.name !== entry.name && { filesName: true as const }) });
   return [...out.values()].map((entry) => ({ ...entry, reporters: reporters(bucket, idOf(entry)) }));
 }
 
@@ -101,14 +102,15 @@ export const loadCatalog = cache(async (): Promise<CompletionCatalog | null> => 
   const base = baseEntries();
   const read = await uploadStore.loadCompletion();
   if (!read.state && !base.available) return null;
-  const agreed = read.state ? withFilesNames(agreedCatalog(read.state)) : null;
+  const reported = read.state ? agreedCatalog(read.state) : null;
+  const agreed = reported && withFilesNames(reported);
   return {
-    achievements: merge(base.achievements, agreed?.achievements ?? new Map(), read.state?.catalog.a).filter((a) => !isDevelopmentAchievement(a.achievementId, a.name)),
+    achievements: merge(base.achievements, agreed?.achievements, reported?.achievements, read.state?.catalog.a).filter((a) => !isDevelopmentAchievement(a.achievementId, a.name)),
     // The game files' entries are filtered when each file is built, by the rule of that day; a confirmed entry ("[DNT]
     // Test") or one a newer rule catches ("DNT Test Reputation") is filtered here, as the catalog index filters it.
-    factions: merge(base.factions, agreed?.factions ?? new Map(), read.state?.catalog.f).filter((f) => !isDevelopmentItemName(f.name)),
-    titles: merge(base.titles, agreed?.titles ?? new Map(), read.state?.catalog.t).filter((t) => !isDevelopmentItemName(t.name)),
-    chains: merge(base.chains, agreed?.chains ?? new Map(), read.state?.catalog.q).filter((c) => !isDevelopmentItemName(c.name)),
+    factions: merge(base.factions, agreed?.factions, reported?.factions, read.state?.catalog.f).filter((f) => !isDevelopmentItemName(f.name)),
+    titles: merge(base.titles, agreed?.titles, reported?.titles, read.state?.catalog.t).filter((t) => !isDevelopmentItemName(t.name)),
+    chains: merge(base.chains, agreed?.chains, reported?.chains, read.state?.catalog.q).filter((c) => !isDevelopmentItemName(c.name)),
     dataAsOf: read.state ? read.dataAsOf : null,
     base: base.available,
     confirmations: read.state !== null,

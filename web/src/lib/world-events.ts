@@ -109,8 +109,10 @@ export function holidayStatus(h: ClientHoliday, now: Date): HolidayStatus {
     if (changing !== undefined) return { state: "changing", from: changing, until: changing + length };
   }
   if (!repeatRule(h)) return { state: "unknown" };
-  const ahead = Math.max(...walls);
-  const next = startsNear(h, ahead).find((from) => from > ahead);
+  // The region furthest behind still has the start the other one is past: the Sunday contest that is over in Europe
+  // opens later the same day in the US.
+  const behind = Math.min(...walls);
+  const next = startsNear(h, behind).find((from) => from > behind);
   return next === undefined ? { state: "unknown" } : { state: "next", from: next };
 }
 

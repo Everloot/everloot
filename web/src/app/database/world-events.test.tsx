@@ -119,6 +119,12 @@ test("a weekly event names its next day, and runs for its own two hours", () => 
   // Sunday 27 December 2026, 14:00: Paris 13:00Z, Los Angeles 22:00Z. The two hours never overlap.
   expect(said(301, "2026-12-23T12:00:00Z")).toBe("27 December 2026 at 14:00");
   expect(said(301, "2026-12-27T13:30:00Z")).toBe("Running in some regions, 27 December 2026 at 14:00 to 27 December 2026 at 16:00");
+  // Over in Paris, not begun in Los Angeles: the next one is still today's, not next Sunday's.
+  expect(said(301, "2026-12-27T15:00:00Z")).toBe("27 December 2026 at 14:00");
+  expect(said(301, "2026-12-27T18:00:00Z")).toBe("27 December 2026 at 14:00");
+  expect(said(301, "2026-12-27T21:59:59Z")).toBe("27 December 2026 at 14:00");
+  expect(said(301, "2026-12-27T22:00:00Z")).toMatch(/^Running in some regions, 27 December 2026 at 14:00/);
+  expect(said(301, "2026-12-28T00:00:00Z")).toBe("3 January 2027 at 14:00");
   expect(said(301, "2026-12-28T12:00:00Z")).toBe("3 January 2027 at 14:00");
 });
 

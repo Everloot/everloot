@@ -6,7 +6,6 @@ import { agreedNpcNames, agreedQuestTitles, type DropSourceName, type WorldFacts
 import type { FactNames } from "./character-facts";
 import type { StoredFact } from "./private-sync-store";
 import { RECHECK_SCOPES } from "./recheck-scopes";
-import { withFilesNames } from "./files-names";
 import { loadItemFacts, loadWorldFacts } from "./rollup-compute";
 import { uploadStore } from "./upload-store";
 
@@ -116,7 +115,7 @@ export function idForName(names: Map<number, string>, name: string): number | nu
  */
 export async function loadFactNames(facts: readonly StoredFact[]): Promise<FactNames> {
   const catalog = facts.some((f) => f.category === "achievements")
-    ? await uploadStore.loadCompletion().then((read) => (read.state ? withFilesNames(agreedCatalog(read.state)) : null)).catch(() => null)
+    ? await uploadStore.loadCompletion().then((read) => (read.state ? agreedCatalog(read.state) : null)).catch(() => null)
     : null;
   return { catalog };
 }
