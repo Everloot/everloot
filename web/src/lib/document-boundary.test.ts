@@ -110,11 +110,11 @@ describe("crossesDocumentBoundary", () => {
   });
 
   test("the Blizzard auction page is its own kind: ad-free with the public policy; any move to or from it crosses", () => {
-    for (const path of ["/blizzard-auctions/2589", "/blizzard-auctions", ...underServed("/blizzard-auctions/2589")]) {
+    for (const path of ["/blizzard-auctions/2589", "/blizzard-auctions", ...underServed("/blizzard-auctions/2589"), "/realm-auctions/2589", "/realm-auctions", ...underServed("/realm-auctions/2589")]) {
       expect(isAdFreePath(path), path).toBe(true);
       expect(isProtectedPath(path), path).toBe(false);
     }
-    for (const path of ["/blizzard-auctionsx", "/database/items/2589", "/tools/auctions", ...underOthers("/blizzard-auctions/2589")]) expect(isAdFreePath(path), path).toBe(false);
+    for (const path of ["/blizzard-auctionsx", "/realm-auctionsx", "/database/items/2589", "/tools/auctions", ...underOthers("/blizzard-auctions/2589"), ...underOthers("/realm-auctions/2589")]) expect(isAdFreePath(path), path).toBe(false);
     // Protected pages carry no ads either.
     expect(isAdFreePath("/chat")).toBe(true);
     const at = (path: string) => fakeWindow(path, `https://everloot.app${path}`);
@@ -123,6 +123,9 @@ describe("crossesDocumentBoundary", () => {
     expect(crossesDocumentBoundary("/blizzard-auctions/2589", at("/chat"))).toBe(true);
     expect(crossesDocumentBoundary("/chat", at("/blizzard-auctions/2589"))).toBe(true);
     expect(crossesDocumentBoundary("/blizzard-auctions/954", at("/blizzard-auctions/2589"))).toBe(false);
+    expect(crossesDocumentBoundary("/realm-auctions/2589", at("/database/items/2589"))).toBe(true);
+    expect(crossesDocumentBoundary("/database/items/2589", at("/realm-auctions/2589"))).toBe(true);
+    expect(crossesDocumentBoundary("/realm-auctions/954", at("/realm-auctions/2589"))).toBe(false);
   });
 
   test("going from the guides to writing one crosses it, and so does a link from the draft's preview to a guide; settings does not", () => {
@@ -173,7 +176,7 @@ describe("Plans on this device's document", () => {
 describe("the Blizzard auction page's document", () => {
   test("keeps the public policy, is kept by no shared cache and is not for search", async () => {
     const site = await headersFor("/");
-    for (const path of ["/blizzard-auctions", ...underServed("/blizzard-auctions"), "/blizzard-auctions/2589", ...underServed("/blizzard-auctions/2589")]) {
+    for (const path of ["/blizzard-auctions", ...underServed("/blizzard-auctions"), "/blizzard-auctions/2589", ...underServed("/blizzard-auctions/2589"), "/realm-auctions", ...underServed("/realm-auctions"), "/realm-auctions/2589", ...underServed("/realm-auctions/2589"), "/realm-auctions/cross-house"]) {
       const got = await headersFor(path);
       expect(got["Content-Security-Policy"], path).toBe(site["Content-Security-Policy"]);
       expect(got["Cache-Control"], path).toBe("private, no-store");

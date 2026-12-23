@@ -12,6 +12,7 @@ test("middleware covers the home rewrite, private operations and the ad-free pag
     "/", "/ops/:path*", "/api/ops/:path*",
     "/tools/auctions/activity", "/beta/tools/auctions/activity", "/ptr/tools/auctions/activity",
     "/blizzard-auctions/:path*", "/beta/blizzard-auctions/:path*", "/ptr/blizzard-auctions/:path*",
+    "/realm-auctions/:path*", "/beta/realm-auctions/:path*", "/ptr/realm-auctions/:path*",
     "/armory/:path*", "/beta/armory/:path*", "/ptr/armory/:path*",
     "/players/:path*", "/beta/players/:path*", "/ptr/players/:path*",
     "/guilds/:path*", "/beta/guilds/:path*", "/ptr/guilds/:path*",
@@ -38,8 +39,8 @@ test("a client-side move or prefetch to an ad-free page gets no page, only an un
     { "Next-Url": "/database/items/954" },
     { "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors" },
   ];
-  for (const headers of navigations) {
-    const response = middleware(new NextRequest("https://everloot.app/blizzard-auctions/954", { headers }));
+  for (const headers of navigations) for (const path of ["/blizzard-auctions/954", "/realm-auctions/954", "/realm-auctions/cross-house"]) {
+    const response = middleware(new NextRequest(`https://everloot.app${path}`, { headers }));
     expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     expect(response.headers.get("x-middleware-next")).toBeNull();
     expect(response.headers.get("x-middleware-rewrite")).toBeNull();
@@ -52,6 +53,7 @@ test("a client-side move or prefetch to an ad-free page gets no page, only an un
   const pageLoad = { "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate" };
   expect(middleware(new NextRequest("https://everloot.app/blizzard-auctions/954", { headers: pageLoad })).headers.get("x-middleware-next")).toBe("1");
   expect(middleware(new NextRequest("https://everloot.app/blizzard-auctions/954?_rsc=x")).headers.get("x-middleware-next")).toBe("1");
+  expect(middleware(new NextRequest("https://everloot.app/realm-auctions/954", { headers: pageLoad })).headers.get("x-middleware-next")).toBe("1");
   expect(adFreeDocumentOnly(new NextRequest("https://everloot.app/database/items/954", { headers: { RSC: "1" } }))).toBeNull();
 });
 
@@ -83,7 +85,7 @@ test("a signed-in page load of an ad-free page gets that page, not the signed-in
   for (const [v2, cookie] of [["0", "everloot_session=fixture"], ["1", "everloot.session_token=fixture"]]) {
     vi.stubEnv("EVERLOOT_PROFILES", "1");
     vi.stubEnv("EVERLOOT_AUTH_V2", v2);
-    const response = middleware(new NextRequest("https://everloot.app/blizzard-auctions/954", { headers: { cookie, "Sec-Fetch-Dest": "document" } }));
+    const response = middleware(new NextRequest("https://everloot.app/realm-auctions/954", { headers: { cookie, "Sec-Fetch-Dest": "document" } }));
     expect(rewrittenTo(response)).toBeNull();
     expect(response.headers.get("x-middleware-next")).toBe("1");
     // `/` itself is still rewritten.

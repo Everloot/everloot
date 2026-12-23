@@ -20,7 +20,7 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
   if (!read.ok) {
     return (
       <section aria-labelledby="item-blizzard-auctions" data-blizzard-auctions="unread" className="mt-6 mb-6 max-w-[640px]">
-        <h2 id="item-blizzard-auctions" className="mb-1 text-control font-medium text-fg">Blizzard auction house data could not be read</h2>
+        <h2 id="item-blizzard-auctions" className="mb-1 text-control font-medium text-fg">Realm auction house data could not be read</h2>
         <p className="text-meta text-fg-2">The stored prices are out of reach right now. Try again in a few minutes.</p>
       </section>
     );
@@ -30,7 +30,7 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
   if (!rows.length) {
     return (
       <section aria-labelledby="item-blizzard-auctions" data-blizzard-auctions="empty" className="mt-6 mb-6 max-w-[640px]">
-        <h2 id="item-blizzard-auctions" className="mb-1 text-control font-medium text-fg">No Blizzard auction house data for this item yet</h2>
+        <h2 id="item-blizzard-auctions" className="mb-1 text-control font-medium text-fg">No realm auction house data for this item yet</h2>
         <p className="text-meta text-fg-2">No house listed it in the last snapshots Blizzard published, or none has been read yet.</p>
       </section>
     );
@@ -39,7 +39,7 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
   const columns: Column<BlizzardPrice>[] = [
     { key: "region", header: "Region", nowrap: true, cell: (r) => r.region.toUpperCase() },
     { key: "house", header: "Auction house", nowrap: true, cell: (r) => itemId && BLIZZARD_HOUSES.has(r.houseId)
-      ? <a className="underline underline-offset-4" href={`/blizzard-auctions/${itemId}?${blizzardMarketQuery({ region: r.region, house: r.houseId })}`}>{houseLabel(r.houseId, r.houseName)}</a>
+      ? <a className="underline underline-offset-4" href={`/realm-auctions/${itemId}?${blizzardMarketQuery({ region: r.region, house: r.houseId })}`}>{houseLabel(r.houseId, r.houseName)}</a>
       : houseLabel(r.houseId, r.houseName) },
     { key: "min", header: "Lowest buyout", numeric: true, cell: (r) => <CoinText text={formatCopper(r.minUnit)} /> },
     { key: "typical", header: "Typical", numeric: true, cell: (r) => <CoinText text={formatCopper(r.typicalUnit)} /> },
@@ -49,13 +49,13 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
   return (
     <section aria-labelledby="item-blizzard-auctions" data-blizzard-auctions="rows" className="mt-6 mb-6 max-w-[760px]">
       <h2 id="item-blizzard-auctions" className="mb-1 text-control font-medium text-fg">
-        Blizzard auction house data, as of <time dateTime={asOf}>{blizzardTime(asOf)}</time>
+        Realm auction house data, as of <time dateTime={asOf}>{blizzardTime(asOf)}</time>
       </h2>
       <p className="mb-2 text-meta text-fg-2">
         Unit buyout prices on each house when Blizzard last published it: the lowest, and the typical (the median unit
         by quantity). Kept apart from the prices players&apos; scans report.
       </p>
-      <DataTable dense caption="Blizzard auction house prices" columns={columns} rows={rows} rowKey={(r) => `${r.region}:${r.houseId}:${r.snapshotAt}`} />
+      <DataTable dense caption="Realm auction house prices" columns={columns} rows={rows} rowKey={(r) => `${r.region}:${r.houseId}:${r.snapshotAt}`} />
     </section>
   );
 }

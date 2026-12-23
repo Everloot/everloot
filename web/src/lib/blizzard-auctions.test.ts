@@ -96,12 +96,12 @@ const ALLOWED = [
   // The scheduled 30-day purge only: calls blizzard_auctions_purge and reads no price row.
   "web/src/lib/storage-purge.ts",
   "web/src/lib/blizzard-auctions.ts",
-  "web/src/app/blizzard-auctions/[id]/blizzard-auctions.tsx",
-  "web/src/app/blizzard-auctions/[id]/page.tsx",
-  "web/src/app/blizzard-auctions/[id]/history.tsx",
-  "web/src/app/blizzard-auctions/page.tsx",
-  "web/src/app/blizzard-auctions/cross-house/compare.ts",
-  "web/src/app/blizzard-auctions/cross-house/page.tsx",
+  "web/src/app/realm-auctions/[id]/blizzard-auctions.tsx",
+  "web/src/app/realm-auctions/[id]/page.tsx",
+  "web/src/app/realm-auctions/[id]/history.tsx",
+  "web/src/app/realm-auctions/page.tsx",
+  "web/src/app/realm-auctions/cross-house/compare.ts",
+  "web/src/app/realm-auctions/cross-house/page.tsx",
   // Plain link to the ad-free document only; no Blizzard reader on the player-price page.
   "web/src/app/tools/auctions/browse-view.tsx",
   // The scans-paused notice's plain link to the ad-free page only; it reads nothing.
@@ -127,7 +127,7 @@ const files = (dir: string): string[] =>
         e.isDirectory() ? (SKIP_DIRS.has(e.name) ? [] : files(join(dir, e.name))) : /\.(tsx?|m?js|lua|py|json)$/.test(e.name) ? [join(dir, e.name)] : [],
       )
     : [];
-const BLIZZARD = /blizzard_auction|blizzard-auctions|loadBlizzardPrices|BlizzardPrice|BlizzardAuctions/;
+const BLIZZARD = /blizzard_auction|blizzard-auctions|realm-auctions|loadBlizzardPrices|BlizzardPrice|BlizzardAuctions/;
 
 test("Blizzard auction data stays out of MCP, chat, exports, open data, API routes, sitemaps and the addon", () => {
   const sources = SCANNED.flatMap((d) => files(join(root, d))).filter((f) => !/\.test\.tsx?$|[\\/]test[\\/]|[\\/]tests[\\/]/.test(f));

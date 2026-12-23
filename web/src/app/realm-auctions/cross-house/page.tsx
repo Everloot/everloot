@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const PATH = "/blizzard-auctions/cross-house";
+const PATH = "/realm-auctions/cross-house";
 type Search = Record<string, string | string[] | undefined>;
 type Deal = ReturnType<typeof crossHousePrices>[number];
 const one = (v: Search[string]) => typeof v === "string" ? v : "";
@@ -42,7 +42,7 @@ export default async function CrossHousePage({ searchParams }: { searchParams: P
   const buyHouse = (row: Deal) => row.to === "blackwater" ? faction : neutral;
   const sellHouse = (row: Deal) => row.to === "blackwater" ? neutral : faction;
   const columns: Column<Deal>[] = [
-    { key: "item", header: "Item", cell: (row) => <a className="underline underline-offset-4" href={`/blizzard-auctions/${row.itemId}?${blizzardMarketQuery({ region, house: buyHouse(row) })}`}>{itemName(row.itemId)}</a> },
+    { key: "item", header: "Item", cell: (row) => <a className="underline underline-offset-4" href={`/realm-auctions/${row.itemId}?${blizzardMarketQuery({ region, house: buyHouse(row) })}`}>{itemName(row.itemId)}</a> },
     { key: "buy", header: "Source min per unit", cell: (row) => <>{name(buyHouse(row))} · {coins(row.buy)}<br /><time className="text-meta text-fg-2" dateTime={row.buyAt}>{blizzardTime(row.buyAt)}</time></> },
     { key: "sell", header: "Destination typical per unit", cell: (row) => <>{name(sellHouse(row))} · {coins(row.resale)}<br /><time className="text-meta text-fg-2" dateTime={row.sellAt}>{blizzardTime(row.sellAt)}</time></> },
     { key: "net", header: deposit === null ? "Est. before deposit" : "Est. after deposit", numeric: true, cell: (row) => coins(row.net) },
@@ -54,7 +54,7 @@ export default async function CrossHousePage({ searchParams }: { searchParams: P
   ];
   return <Container width="data">
     <PageHeader title="Blackwater price comparison" lede="Compare one unit between a faction auction house and Blackwater on the same ruleset." />
-    <p className="mb-3 text-meta"><a className="underline underline-offset-4" href={`/blizzard-auctions?${blizzardMarketQuery({ region, house: faction })}`}>Back to Blizzard auction prices</a></p>
+    <p className="mb-3 text-meta"><a className="underline underline-offset-4" href={`/realm-auctions?${blizzardMarketQuery({ region, house: faction })}`}>Back to realm auction prices</a></p>
     <form method="get" action={PATH} className="mb-4 flex flex-wrap items-end gap-3">
       <label className="text-meta">Region <select className="ctl" name="region" defaultValue={region}><option value="us">US</option><option value="eu">EU</option></select></label>
       <label className="text-meta">Faction house <select className="ctl" name="house" defaultValue={faction}>
@@ -69,6 +69,6 @@ export default async function CrossHousePage({ searchParams }: { searchParams: P
     {!both ? <p role="status">A market could not be read. Both markets are needed for a comparison.</p>
       : <DataTable dense caption={`${Math.min(100, rows.length)} of ${rows.length} positive estimated price spreads`} columns={columns} rows={rows.slice(0, 100)}
         rowKey={(row) => `${row.itemId}:${row.kind}:${row.to}`} empty={<p>No positive comparison has matching, recent quotes for these filters.</p>} />}
-    <p className="mt-4 text-meta text-fg-2">Data from Blizzard Entertainment</p>
+    <p className="mt-4 text-meta text-fg-2">Data from Blizzard Entertainment. Not affiliated with or endorsed by Blizzard.</p>
   </Container>;
 }

@@ -43,7 +43,7 @@ test("an item page loads AdSense and the consent banner", () => {
 });
 
 test("the Blizzard auction page loads neither, under the served version's prefix too", () => {
-  for (const path of ["/blizzard-auctions/2589", ...(served ? [`${served}/blizzard-auctions/2589`] : [])]) {
+  for (const path of ["/blizzard-auctions/2589", "/realm-auctions/2589", ...(served ? [`${served}/blizzard-auctions/2589`, `${served}/realm-auctions/2589`] : [])]) {
     const html = render(path, path);
     expect(html, path).not.toMatch(/googlesyndication|adsbygoogle|data-consent-banner/);
     expect(html, path).toContain("data-page");
@@ -51,10 +51,10 @@ test("the Blizzard auction page loads neither, under the served version's prefix
 });
 
 test("a move from an item page to the Blizzard page does not mount it in the item page's document, nor the scripts", () => {
-  const html = render("/database/items/2589", "/blizzard-auctions/2589");
+  const html = render("/database/items/2589", "/realm-auctions/2589");
   // DocumentBoundary holds the page back (it reloads, components/document-boundary.test.tsx), and OptionalScripts stays out.
   expect(html).not.toContain("data-page");
   expect(html).not.toMatch(/googlesyndication|data-consent-banner/);
   // And back: the item page is not mounted in the Blizzard page's document either.
-  expect(render("/blizzard-auctions/2589", "/database/items/2589")).not.toContain("data-page");
+  expect(render("/realm-auctions/2589", "/database/items/2589")).not.toContain("data-page");
 });
