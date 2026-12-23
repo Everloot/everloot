@@ -17,6 +17,13 @@ export const AGREED_MOUNTS_KEY = "snapshots/agreed-mounts.json";
 export const AGREED_MOUNTS_REVISION = "mounts-1";
 const KEEP_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
+/** How long a page waits for the file, headers and body, before it says the reports could not be read. */
+const READ_TIMEOUT_MS = 5_000;
+/** How long one of the job's storage calls may take, so a stalled one fails this view and the next views still run. */
+const JOB_TIMEOUT_MS = 45_000;
+
+/** `fetch` with a deadline on each call. The signal also ends a response body that stops arriving. */
+const within = (ms: number, doFetch: typeof fetch): typeof fetch => (input, init) => doFetch(input, { ...init, signal: AbortSignal.timeout(ms) });
 
 export interface AgreedMountsFile { version: 1; revision: string; dataAsOf: string | null; spellIds: number[] }
 export interface AgreedMounts { dataAsOf: string | null; spellIds: ReadonlySet<number> }
@@ -32,13 +39,13 @@ export function buildAgreedMounts(corpus: Pick<Corpus, "records" | "dataAsOf">):
   };
 }
 
-/** The file as read, or null for text that is not the file: a bad file is unread, never "nobody reported it". */
+/** The file as read, or null for text that is not the file or is of another revision: that is unread, never "nobody reported it". */
 export function parseAgreedMounts(text: string): AgreedMounts | null {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return null; }
   if (typeof raw !== "object" || raw === null) return null;
   const file = raw as Record<string, unknown>;
-  if (file.version !== 1 || (file.dataAsOf !== null && typeof file.dataAsOf !== "string") || !Array.isArray(file.spellIds)) return null;
+  if (file.version !== 1 || file.revision !== AGREED_MOUNTS_REVISION || (file.dataAsOf !== null && typeof file.dataAsOf !== "string") || !Array.isArray(file.spellIds)) return null;
   if (!file.spellIds.every((id) => Number.isSafeInteger(id) && id > 0)) return null;
   return { dataAsOf: file.dataAsOf, spellIds: new Set(file.spellIds as number[]) };
 }
@@ -55,11 +62,11 @@ const r2 = (cloud: R2Config) => new AwsClient({ accessKeyId: cloud.r2AccessKeyId
 
 /** The job's write, from the corpus it already read (`build`), whenever the file is missing or stamped for another snapshot or revision. */
 export async function writeAgreedMounts(opts: { added: number; rebuild?: boolean; dataAsOf: string | null }, deps: {
-  cloud?: R2Config | null; fetch?: typeof fetch; build: () => Promise<AgreedMountsFile>;
+  cloud?: R2Config | null; fetch?: typeof fetch; timeoutMs?: number; build: () => Promise<AgreedMountsFile>;
 }): Promise<{ written: boolean; bytes?: number }> {
   const cloud = deps.cloud === undefined ? r2FromEnv() : deps.cloud;
   if (!cloud) throw new Error("the stored mount reports need the cloud store");
-  const doFetch = deps.fetch ?? fetch;
+  const doFetch = within(deps.timeoutMs ?? JOB_TIMEOUT_MS, deps.fetch ?? fetch);
   if (opts.added <= 0 && !opts.rebuild && !await storedViewNeedsWrite(r2(cloud), r2Url(cloud), opts.dataAsOf, doFetch, AGREED_MOUNTS_REVISION)) return { written: false };
   const body = JSON.stringify(await deps.build());
   const put = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "PUT", body, headers: { "content-type": "application/json", [STAMP]: stampOf(opts.dataAsOf, AGREED_MOUNTS_REVISION) } }));
@@ -69,7 +76,8 @@ export async function writeAgreedMounts(opts: { added: number; rebuild?: boolean
 
 type Read = { file: AgreedMounts | null; etag?: string };
 
-/** The file, kept KEEP_MS per server instance; a re-read sends its ETag. A missing or unreadable file retries after a minute. */
+/** The file, kept KEEP_MS per server instance; a re-read sends its ETag. A missing or unreadable file retries after
+ * a minute. One read per caller (`share: false`): a Worker cancels work one request awaits on another's behalf (release.ts). */
 const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept) => {
   const retry = { keepMs: RETRY_MS };
   try {
@@ -84,16 +92,16 @@ const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ clo
   } catch {
     return kept?.value.file ? { value: kept.value, ...retry } : { value: { file: null }, ...retry };
   }
-}, { ttlMs: KEEP_MS });
+}, { ttlMs: KEEP_MS, share: false });
 
-/** The stored reports, or null when there is no file, no cloud settings, or it cannot be read. Never throws. */
-export async function loadStoredAgreedMounts(deps: { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number } = {}): Promise<AgreedMounts | null> {
+/** The stored reports, or null when there is no file, no cloud settings, or it cannot be read in time. Never throws. */
+export async function loadStoredAgreedMounts(deps: { cloud?: R2Config | null; fetch?: typeof fetch; timeoutMs?: number; now?: () => number } = {}): Promise<AgreedMounts | null> {
   const now = (deps.now ?? Date.now)();
   const hit = stored.fresh(now);
   if (hit) return hit.value.file;
   const cloud = deps.cloud === undefined ? r2FromEnv() : deps.cloud;
   if (!cloud) return null;
-  return (await stored.get({ cloud, fetch: deps.fetch ?? fetch }, now)).file;
+  return (await stored.get({ cloud, fetch: within(deps.timeoutMs ?? READ_TIMEOUT_MS, deps.fetch ?? fetch) }, now)).file;
 }
 
 /** For tests: forget the kept file. */

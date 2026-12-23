@@ -8,7 +8,7 @@ import { CLIENT_LAYER } from "@kb/client-layer-file";
 import EntityLink from "@/components/EntityLink";
 import { loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
 import { shownItemName } from "@/lib/items";
-import { loadListNames } from "@/lib/item-view";
+import { loadStoredListNames } from "@/lib/item-view";
 import { spellUses } from "@/lib/spell-card";
 import { CollectiblePage, collectibleMetadata, FILES_NAME } from "../../collectible-page";
 import { LINK } from "../../entity";
@@ -41,13 +41,14 @@ export default async function MountPage(props: Props) {
   // The items whose Use line casts the mount's spell (client-spells.json), listed under the item name rule as on the spell page.
   const casting = spellUses(mount.spellId).items.filter((u) => u.trigger === 0).map((u) => u.item);
   const [agreed, assets, spellNames, shown] = await Promise.all([
-    loadAgreedMounts(), loadSiteAssets(), loadSpellNames(CLIENT_LAYER.build.version), casting.length ? loadListNames() : null,
+    loadAgreedMounts(), loadSiteAssets(), loadSpellNames(CLIENT_LAYER.build.version), casting.length ? loadStoredListNames() : null,
   ]);
   const confirmed = mountReported(agreed, mount.spellId);
   const items = shown ? casting.flatMap((item) => {
     const name = shown.showsTip(item) ? shownItemName(item, shown.agreed, shown.matched?.names)?.name : undefined;
     return name && !isDevelopmentItemName(name) ? [{ item, name }] : [];
   }) : [];
+  const itemsUnread = Boolean(shown && (shown.unreachable || shown.degraded) && !items.length);
   const icon = assets?.spellIcons.get(mount.spellId);
   const summary = [
     "A mount in WoW: Forever.",
@@ -63,7 +64,7 @@ export default async function MountPage(props: Props) {
       facts={[
         { label: "Player reports", value: confirmed === null ? "Unrecorded" : confirmed ? "3 of 3 installs agree" : "None yet" },
         { label: "Taught by", value: <EntityLink kind="spell" id={mount.spellId} name={spellNames?.names.get(mount.spellId)} icon={icon} /> },
-        ...(items.length ? [{ label: items.length === 1 ? "Item" : "Items", value: <span>{items.map((x, i) => <span key={x.item}>{i > 0 && ", "}<EntityLink kind="item" id={x.item} name={x.name} /></span>)}</span> }] : []),
+        ...(items.length ? [{ label: items.length === 1 ? "Item" : "Items", value: <span>{items.map((x, i) => <span key={x.item}>{i > 0 && ", "}<EntityLink kind="item" id={x.item} name={x.name} /></span>)}</span> }] : itemsUnread ? [{ label: "Item", value: "Could not be read just now" }] : []),
         { label: "Riding skill", value: mount.ridingSkill ?? "None in the files", numeric: Boolean(mount.ridingSkill) },
         { label: "Track this", value: <Link href="/tools/collections?view=mounts" className={LINK}>Collections tool</Link> },
         { label: "Build", value: mountsBuild() ?? "Unrecorded", numeric: true },

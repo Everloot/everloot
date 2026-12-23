@@ -1,3 +1,5 @@
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { beforeEach, expect, test, vi } from "vitest";
 import { agreedCollectionItems, collectionFactsFromRecords } from "@kb/collection-gap";
 import { AGREED_MOUNTS_KEY, AGREED_MOUNTS_REVISION, buildAgreedMounts, forgetStoredAgreedMounts, loadStoredAgreedMounts, parseAgreedMounts, writeAgreedMounts } from "./agreed-mounts-store";
@@ -51,7 +53,7 @@ test("the file names no install and nobody's owned mounts", () => {
 
 test("a file nobody agreed in is an empty answer; text that is not the file is no answer", () => {
   expect(parseAgreedMounts(JSON.stringify({ ...file, spellIds: [] }))).toEqual({ dataAsOf: at, spellIds: new Set() });
-  for (const bad of ["not json", "null", "[]", JSON.stringify({ ...file, version: 2 }), JSON.stringify({ ...file, spellIds: undefined }), JSON.stringify({ ...file, spellIds: ["458"] }), JSON.stringify({ ...file, spellIds: [0] })]) {
+  for (const bad of ["not json", "null", "[]", JSON.stringify({ ...file, version: 2 }), JSON.stringify({ ...file, revision: "mounts-0", spellIds: [] }), JSON.stringify({ ...file, revision: undefined }), JSON.stringify({ ...file, spellIds: undefined }), JSON.stringify({ ...file, spellIds: ["458"] }), JSON.stringify({ ...file, spellIds: [0] })]) {
     expect(parseAgreedMounts(bad), bad).toBeNull();
   }
 });
@@ -73,3 +75,48 @@ test("a missing file is null and asked for again after a minute; a held one answ
   forgetStoredAgreedMounts();
   expect(await loadStoredAgreedMounts({ cloud: null })).toBeNull();
 });
+
+/** A real server that stalls on `method`, before its headers or half way through its body, and a fetch that reaches it. */
+async function stalling(method: string, where: "headers" | "body") {
+  const server = createServer((req, res: ServerResponse) => {
+    req.resume();
+    if (req.method !== method) { res.writeHead(404).end(); return; }
+    if (where === "headers") return;
+    res.writeHead(200, { "content-type": "application/json", [STAMP]: stampOf(at, AGREED_MOUNTS_REVISION) });
+    res.write(JSON.stringify(file).slice(0, 20));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const seen: string[] = [];
+  const doFetch = (async (input: Request, init?: RequestInit) => {
+    seen.push(input.method);
+    return fetch(url, { method: input.method, body: input.method === "PUT" ? await input.text() : undefined, signal: init?.signal });
+  }) as typeof fetch;
+  return { fetch: doFetch, seen, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+test.each(["headers", "body"] as const)("a read whose %s stall is unread at the deadline, and the next request reads for itself", async (where) => {
+  const { fetch, seen, close } = await stalling("GET", where);
+  try {
+    const reads = [1, 2].map(() => loadStoredAgreedMounts({ cloud, fetch, timeoutMs: 100 }));
+    expect(await Promise.all(reads)).toEqual([null, null]);
+    expect(seen).toEqual(["GET", "GET"]);
+  } finally { close(); }
+}, 5_000);
+
+test("a stalled write fails at the deadline instead of holding the job", async () => {
+  const { fetch, seen, close } = await stalling("PUT", "headers");
+  try {
+    await expect(writeAgreedMounts({ added: 1, dataAsOf: at }, { cloud, fetch, timeoutMs: 100, build: async () => file as never })).rejects.toThrow(/timeout|aborted/i);
+    expect(seen).toEqual(["PUT"]);
+  } finally { close(); }
+}, 5_000);
+
+test("a stalled freshness check skips the write at the deadline", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { fetch, close } = await stalling("HEAD", "headers");
+  const slow = (async (input: Request, init?: RequestInit) => fetch(input.method === "GET" ? new Request(input, { method: "HEAD" }) : input, init)) as typeof globalThis.fetch;
+  try {
+    expect(await writeAgreedMounts({ added: 0, dataAsOf: at }, { cloud, fetch: slow, timeoutMs: 100, build: async () => { throw new Error("built"); } })).toEqual({ written: false });
+  } finally { close(); warn.mockRestore(); }
+}, 5_000);
