@@ -1,4 +1,4 @@
-import { withAuthDatabase, pgRateLimitStore } from "@/lib/auth/db";
+import { withAuthDatabase, pgRateLimitStore, pgUsageCounter } from "@/lib/auth/db";
 import { createFreeChat } from "@/lib/chat/free-chat";
 
 /**
@@ -12,6 +12,7 @@ export const maxDuration = 60;
 
 const freeChat = createFreeChat({ store: () => ({
   consume: (key, rule) => withAuthDatabase((pool) => pgRateLimitStore(pool).consume(key, rule)),
+  add: (entries) => withAuthDatabase((pool) => pgUsageCounter(pool).add(entries)),
 }) });
 
 export function POST(req: Request): Promise<Response> {
