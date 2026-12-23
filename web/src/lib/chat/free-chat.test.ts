@@ -226,6 +226,28 @@ describe("failover to the next free model", () => {
     }
   });
 
+  test("a model that says it is over before any words hands on at once, even when it leaves the connection open", async () => {
+    const raw = (text: string): Answer => () => new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode(text)); } }), { status: 200 });
+    for (const over of [
+      raw("data: [DONE]\n\n"), raw("data: [DONE]\r\n\r\n"), raw("event: error\ndata: overloaded\n\n"),
+      stalls({ error: { message: "overloaded" } }), stalls({ choices: [], x_groq: { error: "overloaded" } }),
+      stalls({ choices: [{ delta: { content: "" }, finish_reason: "length" }] }),
+    ]) {
+      const s = models({ [BIG]: hangs, [SMALL]: over }, 300);
+      const start = performance.now();
+      const res = await s.chat.POST(ask(question()));
+      expect(performance.now() - start).toBeLessThan(550); // One wait, for the first model only.
+      expect(s.asked()).toEqual([BIG, SMALL, GLM]);
+      expect(await res.text()).toContain("Humanoids.");
+    }
+  });
+
+  test("words and the end in one chunk are an answer", async () => {
+    const s = models({ [BIG]: () => sse([{ choices: [{ delta: { content: "Yes." }, finish_reason: "stop" }] }]) });
+    expect(await (await s.chat.POST(ask(question()))).text()).toContain("Yes.");
+    expect(s.asked()).toEqual([BIG]);
+  });
+
   test("once a model wrote its first words it may take its time, and every byte reaches the page", async () => {
     const events = [{ choices: [{ delta: { role: "assistant", content: "" } }] }, { choices: [{ delta: { content: "Human" } }] }, { choices: [{ delta: { content: "oids." } }] }];
     let i = 0;
@@ -252,10 +274,48 @@ describe("failover to the next free model", () => {
       };
       expect((await s.chat.POST(new Request(ask(question()), { signal: ctl.signal }))).status).toBe(502);
       expect(s.send).not.toHaveBeenCalled();
-      const site = [...s.store.keys].filter(([k]) => k.includes(":site:"));
-      expect(site.length).toBeGreaterThan(0);
-      expect(site.every(([, v]) => v.count === 0)).toBe(true);
+      const site = () => [...s.store.keys].filter(([k]) => k.includes(":site:"));
+      expect(site().length).toBeGreaterThan(0);
+      await vi.waitFor(() => expect(site().every(([, v]) => v.count === 0)).toBe(true));
     }
+  });
+
+  test("a slow count does not hold the reply past the deadline, and is taken back once it is in", async () => {
+    // As reviewed, at a hundredth of the time: a first model that fails late, then a count that passes the deadline.
+    const store = memoryStore();
+    const kept: Promise<unknown>[] = [];
+    const add = store.add.bind(store);
+    let holds = 0;
+    store.add = async (entries) => {
+      if (entries[0].amount > 0) await new Promise((r) => setTimeout(r, [90, 400][holds++]));
+      return add(entries);
+    };
+    const send = vi.fn(async () => { await new Promise((r) => setTimeout(r, 120)); return new Response("{}", { status: 503 }); });
+    const chat = createFreeChat({ env: BOTH, store: () => store, send: send as unknown as typeof fetch, timeoutMs: 150, later: (work) => { kept.push(work); } });
+    const start = performance.now();
+    expect((await chat.POST(ask(question()))).status).toBe(502);
+    expect(performance.now() - start).toBeLessThan(450); // The count alone would end at 610.
+    expect(send).toHaveBeenCalledTimes(1);
+    const calls = () => [...store.keys].filter(([k]) => k.startsWith("daily:") && k.includes(":calls:")).map(([, v]) => v.count);
+    expect(calls()).toEqual([1]);
+    expect(kept).toHaveLength(1);
+    await Promise.all(kept);
+    expect(calls()).toEqual([1, 0]); // The failed call stays counted; the one never sent does not.
+  });
+
+  test("slow notes after a provider's 429, or a visitor count that never answers, do not hold the reply either", async () => {
+    const s = models({ [BIG]: status(429) }, 40);
+    const add = s.store.add.bind(s.store);
+    s.store.add = async (entries) => { if (entries[0].amount < 0) await new Promise((r) => setTimeout(r, 600)); return add(entries); };
+    let start = performance.now();
+    expect((await s.chat.POST(ask(question()))).status).toBe(429);
+    expect(performance.now() - start).toBeLessThan(400);
+    const stuck = models({}, 40);
+    stuck.store.consume = () => new Promise(() => {});
+    start = performance.now();
+    expect((await stuck.chat.POST(ask(question()))).status).toBe(503);
+    expect(performance.now() - start).toBeLessThan(400);
+    expect(stuck.send).not.toHaveBeenCalled();
   });
 
   test("models that never answer cannot keep a visitor waiting for all four: two waits, then the page moves on", async () => {

@@ -282,14 +282,25 @@ function lineReader(): (chunk?: Uint8Array) => string[] {
   };
 }
 
-/** Whether a stream's data line holds words or a tool call: what the page can use, unlike a role, a thought or an error. */
-function isOutput(line: string): boolean {
-  if (!line.startsWith("data:")) return false;
+/**
+ * What a stream's line says of its answer: "output" for words or a tool call, which the page can use; "over" for its
+ * end, a finish or an error; null for anything else, such as a role or a thought.
+ */
+function lineSays(line: string): "output" | "over" | null {
+  if (/^event:\s*error\s*$/.test(line)) return "over";
+  if (!line.startsWith("data:")) return null;
+  const data = line.slice(5).trim();
+  if (data === "[DONE]") return "over";
   try {
-    const chunk = JSON.parse(line.slice(5)) as { choices?: { delta?: { content?: unknown; tool_calls?: unknown } }[] };
-    const delta = chunk.choices?.[0]?.delta;
-    return (typeof delta?.content === "string" && delta.content.trim() !== "") || (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0);
-  } catch { return false; }
+    const chunk = JSON.parse(data) as {
+      error?: unknown; x_groq?: { error?: unknown } | null;
+      choices?: { delta?: { content?: unknown; tool_calls?: unknown }; finish_reason?: unknown }[];
+    } | null;
+    const choice = chunk?.choices?.[0];
+    const { content, tool_calls: calls } = choice?.delta ?? {};
+    if ((typeof content === "string" && content.trim() !== "") || (Array.isArray(calls) && calls.length > 0)) return "output";
+    return chunk?.error || chunk?.x_groq?.error || choice?.finish_reason ? "over" : null;
+  } catch { return null; }
 }
 
 /** Settles as `work` does, but rejects as soon as `signal` aborts. */
@@ -302,7 +313,10 @@ function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   });
 }
 
-/** Waits for a stream's first output, then gives the whole stream back, that wait included. Null when it ends, breaks or is aborted before any. */
+/**
+ * Waits for a stream's first output, then gives the whole stream back, that wait included. Null when it says it is over,
+ * ends, breaks or is aborted before any: a provider can say so and still leave the connection open.
+ */
 async function started(body: ReadableStream<Uint8Array>, signal: AbortSignal): Promise<ReadableStream<Uint8Array> | null> {
   const reader = body.getReader();
   const lines = lineReader();
@@ -311,8 +325,9 @@ async function started(body: ReadableStream<Uint8Array>, signal: AbortSignal): P
     for (;;) {
       const { done, value } = await until(signal, reader.read());
       if (value) seen.push(value);
-      if (lines(value).some(isOutput)) break;
-      if (done) return null;
+      const says = lines(value).map(lineSays).find((s) => s !== null) ?? (done ? "over" : null);
+      if (says === "output") break;
+      if (says === "over") throw new Error("no answer");
     }
   } catch {
     void reader.cancel().catch(() => {});
@@ -350,11 +365,13 @@ type Attempt = { answer: ReadableStream<Uint8Array>; type: string } | { next: "l
 /** Cloudflare's code for "the account used up its free day". Its other 429, 3040, is one model short of room (developers.cloudflare.com/workers-ai/platform/errors). */
 const CF_DAY_USED = /"code"\s*:\s*"?3036\b/;
 
-export function createFreeChat(deps: { env?: Record<string, string | undefined>; store: () => RateLimitStore & UsageCounter; send?: typeof fetch; timeoutMs?: number; now?: () => number }) {
+export function createFreeChat(deps: { env?: Record<string, string | undefined>; store: () => RateLimitStore & UsageCounter; send?: typeof fetch; timeoutMs?: number; now?: () => number; later?: (work: Promise<unknown>) => void }) {
   const env = deps.env ?? process.env;
   const send = deps.send ?? fetch;
   const timeoutMs = deps.timeoutMs ?? START_TIMEOUT_MS;
   const now = deps.now ?? Date.now;
+  /** Keeps work going that the reply does not wait for. */
+  const later = deps.later ?? (() => {});
 
   /**
    * One model, until its first words or tool call. Anything but those hands the call on, and nothing has reached the
@@ -436,6 +453,10 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
     const address = clientAddress(req, env);
     if (!address) return refuse(503, "free_chat_unavailable", "The free model is not available right now.");
     const visitor = createHmac("sha256", providers[0].key).update(`free-chat:${address}`).digest("hex").slice(0, 32);
+    // Counting is part of the wait: a slow store must not hold the reply past the deadline either.
+    const deadline = performance.now() + 2 * timeoutMs;
+    const left = () => Math.min(timeoutMs, deadline - performance.now());
+    const stop = AbortSignal.any([req.signal, AbortSignal.timeout(2 * timeoutMs)]);
     let store: RateLimitStore & UsageCounter;
     try {
       store = deps.store();
@@ -443,7 +464,7 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
         [`free-chat:minute:${visitor}`, 60, FREE_CHAT_LIMITS.perMinute, "You have asked the free model a lot this minute. Try again shortly."],
         [`daily:free-chat:${visitor}`, DAY, FREE_CHAT_LIMITS.perDay, "You have used today's free answers."],
       ] as const) {
-        const r = await store.consume(key, { window, max });
+        const r = await until(stop, store.consume(key, { window, max }));
         if (!r.allowed) return refuse(429, "free_chat_limit", message, r.retryAfter);
       }
     } catch {
@@ -457,8 +478,6 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       if (seconds !== null) retryAfter = Math.min(retryAfter ?? seconds, seconds);
     };
     const maxTokens = Math.min(asked, FREE_BUDGET.maxTokens);
-    const deadline = performance.now() + 2 * timeoutMs;
-    const left = () => Math.min(timeoutMs, deadline - performance.now());
     /** Accounts whose provider said their day is used up: another model of one would hear the same. */
     const usedUp = new Set<string>();
     for (const p of providers) {
@@ -479,17 +498,21 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       if (p.maxBytes !== undefined && bytes > p.maxBytes) continue;
       if (p.limits.tokensPerMinute !== undefined && cost.tokens > p.limits.tokensPerMinute) continue;
       let held: Budget[];
+      const counting = reserve(store, p, cost);
+      /** For a call that is not sent after all: out of the counts again, once it is in them. */
+      const takeBack = () => later(counting.then((r) => ("held" in r ? release(store, r.held) : undefined)).catch(() => {}));
       try {
-        const r = await reserve(store, p, cost);
+        const r = await until(stop, counting);
         if ("full" in r) { atLimit(r.full); continue; }
         held = r.held;
       } catch {
-        continue; // Not counted, so not asked.
+        if (!stop.aborted) continue; // Not counted, so not asked.
+        takeBack();
+        break;
       }
-      // Counting took time too, and the visitor may have left: such a call is not sent, so it is not counted.
       const waitMs = left();
-      if (waitMs <= 0 || req.signal.aborted) {
-        await release(store, held).catch(() => {});
+      if (waitMs <= 0 || stop.aborted) {
+        takeBack();
         break;
       }
       const r = await attempt(p, upstreamBody, req, waitMs);
@@ -507,8 +530,10 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
         if (r.account) usedUp.add(p.id);
         // It used no tokens; and nobody else asks this model again this minute.
         const block = held.find((b) => b.unit === "calls" && b.max === p.limits.callsPerMinute);
-        await settle(store, p, held, NOTHING);
-        if (block) await store.add([{ key: block.key, amount: block.max }]).catch(() => {});
+        const noted = settle(store, p, held, NOTHING)
+          .then(() => (block ? store.add([{ key: block.key, amount: block.max }]) : undefined)).catch(() => {});
+        later(noted);
+        await until(stop, noted).catch(() => {});
       }
       if (req.signal.aborted) break;
     }
