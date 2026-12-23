@@ -13,18 +13,22 @@
  *    API's read-only query (a database_read token is enough: it runs as supabase_read_only_user).
  * 2. Reads the game files' item level for each of those item ids (ItemSparse, the private item shards the site reads).
  * 3. For each row: fills the null levels and works out item_level and gear_score by the crawler's own rule
- *    (storedGearNumbers in kb/src/armory/gear.ts): a stored number changes only when every worn item's level is known,
- *    or when enough slots are and no gear with those items could give it. The two numbers are checked on their own. An
- *    item the files give no level stays null. A stored number is never cleared.
- *    A number that stays but may be wrong (doubts, same file) is not in the SQL: the report lists it under "review" with
- *    the reasons and what the known slots alone would give, for a person to decide on, each apart from this repair.
+ *    (storedGearNumbers in kb/src/armory/gear.ts): a stored number changes only when the items worn now prove it wrong,
+ *    because every one's level is known and gives another number, or because enough are known and even level 1 for the
+ *    rest gives more. The two numbers are checked on their own and neither is worked out from the other. An item the
+ *    files give no level stays null. A stored number is never cleared.
+ *    Every number that stays without proof (doubts, same file) is out of the SQL: the report lists it under "review"
+ *    with the reasons and what the known slots alone would give, for a person to decide on, each apart from this repair.
  *    A level already stored is never changed; Blizzard's equipped and average item levels are left as they are.
  * 4. Prints the counts and a few old and new values. With --report <file>, writes one JSON line per row that changes or
  *    needs a person, with its old numbers and equipment (the backup) and its new numbers; it names characters, so keep it
  *    private. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor, as the
  *    postgres role). The SQL changes only equipment, item_level and gear_score, and only where the row's
- *    fetched_at is still the one read here, so a row the crawler has re-read since is left alone. It does not touch
- *    fetched_at or checked_at (the pages' "Last read"), details, or the queue, as the crawler's upsert would.
+ *    fetched_at is still the one read here, so a row the crawler has re-read since is left alone. A row that only gets
+ *    levels carries no number, and a number is set only while the stored one and the row's levels are still those it was
+ *    worked out from (repairSql). So a file applied late, or twice, never puts an old number back; make a new file after
+ *    each one that is applied. It does not touch fetched_at or checked_at (the pages' "Last read"), details, or the
+ *    queue, as the crawler's upsert would.
  *
  * Run from web/ (dry run, counts only):
  *   SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... NEXT_PUBLIC_GAME_ASSETS_URL=... \
@@ -44,6 +48,8 @@ export interface StoredRow {
 }
 export interface Repair {
   region: string; slug: string; fetched_at: string; level: number;
+  /** Every item's level in the stored order, with the files' levels filled in: what `after` is worked out from. */
+  levels: (number | null)[];
   /** Items that get the files' level, and items that stay without one. */
   filled: number; missing: number;
   /** Whether the SQL changes this row: a level to fill, or a number the gear proves wrong. */
@@ -66,13 +72,15 @@ export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number 
     return { ...i, level };
   });
   const n = storedGearNumbers(items, row), review = doubts(row, items);
-  const changes = filled > 0 || n.item_level !== row.item_level || n.gear_score !== row.gear_score;
+  // Nothing is cleared here, also where no ranked item is worn: doubts lists that number.
+  const after = { item_level: n.item_level ?? row.item_level, gear_score: n.gear_score ?? row.gear_score };
+  const changes = filled > 0 || after.item_level !== row.item_level || after.gear_score !== row.gear_score;
   if (!changes && review.length === 0) return null;
   return {
-    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, filled, missing, changes,
+    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, levels: items.map((i) => i.level ?? null), filled, missing, changes,
     review, suggested: review.length ? storedGearNumbers(items) : null,
     before: { item_level: row.item_level, gear_score: row.gear_score },
-    after: { item_level: n.item_level, gear_score: n.gear_score },
+    after,
   };
 }
 
@@ -87,32 +95,51 @@ const int = (n: number) => {
   return String(n);
 };
 
+/** The stored item's levels, in order, as the SQL compares them; an item with none is null. */
+const LEVELS = "(select jsonb_agg(x.e->'level' order by x.o) from jsonb_array_elements(c.equipment) with ordinality as x(e, o))";
+const METRICS = ["item_level", "gear_score"] as const;
+
 /**
- * One transaction: the files' level per item id and the recomputed numbers per row in temporary tables, then one update
- * that fills each null level from the first and sets the numbers from the second, guarded by fetched_at. Only the rows
- * that change; it refuses to clear a stored number.
+ * One transaction, for the rows that change only: fill the null levels, then set each number that the gear proves wrong,
+ * the item level and the Gear Score in a table and an update of their own. A row that only gets levels is in neither, so
+ * it can put no number back. A number is set only while the row is the read this file is made from (fetched_at), the
+ * stored number is still the one that read had, and the levels are those the new number was worked out from. So of two
+ * files made from the same read, the one applied last changes no number the other has set. It refuses to clear a number.
  */
 export function repairSql(all: readonly Repair[], levels: ReadonlyMap<number, number>, header: string): string {
   const repairs = all.filter((r) => r.changes);
-  for (const r of repairs) for (const m of ["item_level", "gear_score"] as const) {
+  for (const r of repairs) for (const m of METRICS) {
     if (r.before[m] !== null && r.after[m] === null) throw new Error(`would clear a stored ${m}`);
   }
   const ids = [...levels.keys()].sort((a, b) => a - b);
   const chunk = <T,>(xs: readonly T[], size = 1000) => Array.from({ length: Math.ceil(xs.length / size) }, (_, k) => xs.slice(k * size, (k + 1) * size));
+  const key = (r: Repair) => `${lit(r.region)},${lit(r.slug)},${lit(r.fetched_at)}`;
+  const filled = repairs.filter((r) => r.filled > 0);
+  const expect = (n: number) => `-- Expect UPDATE ${n} or fewer: a row that is no longer as it was read is skipped.`;
   return [
     ...header.split("\n").map((l) => `-- ${l}`),
     "begin;",
     "create temp table repair_levels(item_id integer primary key, level integer not null) on commit drop;",
     ...chunk(ids).map((part) => `insert into repair_levels values ${part.map((id) => `(${int(id)},${int(levels.get(id)!)})`).join(",")};`),
-    "create temp table repair_rows(region text, slug text, fetched_at timestamptz, item_level numeric, gear_score numeric, primary key(region, slug)) on commit drop;",
-    ...chunk(repairs).map((part) => `insert into repair_rows values ${part.map((r) => `(${lit(r.region)},${lit(r.slug)},${lit(r.fetched_at)},${num(r.after.item_level)},${num(r.after.gear_score)})`).join(",")};`),
+    "create temp table repair_rows(region text, slug text, fetched_at timestamptz not null, primary key(region, slug)) on commit drop;",
+    ...chunk(filled).map((part) => `insert into repair_rows values ${part.map((r) => `(${key(r)})`).join(",")};`),
     "update public.armory_characters c set",
     "  equipment = (select coalesce(jsonb_agg(case when x.e->>'level' is null and l.level is not null then jsonb_set(x.e, '{level}', to_jsonb(l.level)) else x.e end order by x.o), '[]'::jsonb)",
-    "               from jsonb_array_elements(c.equipment) with ordinality as x(e, o) left join repair_levels l on l.item_id = (x.e->>'item_id')::integer),",
-    "  item_level = r.item_level, gear_score = r.gear_score",
+    "               from jsonb_array_elements(c.equipment) with ordinality as x(e, o) left join repair_levels l on l.item_id = (x.e->>'item_id')::integer)",
     "from repair_rows r",
     "where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at;",
-    `-- Expect UPDATE ${repairs.length} or fewer: a row read again since this file was made is skipped.`,
+    expect(filled.length),
+    ...METRICS.flatMap((m) => {
+      const changed = repairs.filter((r) => r.after[m] !== r.before[m]);
+      return [
+        `create temp table repair_${m}(region text, slug text, fetched_at timestamptz not null, old numeric, new numeric not null, levels jsonb not null, primary key(region, slug)) on commit drop;`,
+        ...chunk(changed).map((part) => `insert into repair_${m} values ${part.map((r) => `(${key(r)},${num(r.before[m])},${num(r.after[m])},'[${r.levels.map(num).join(",")}]')`).join(",")};`),
+        `update public.armory_characters c set ${m} = r.new from repair_${m} r`,
+        `where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at and c.${m} is not distinct from r.old`,
+        `  and ${LEVELS} = r.levels;`,
+        expect(changed.length),
+      ];
+    }),
     "commit;",
     "",
   ].join("\n");

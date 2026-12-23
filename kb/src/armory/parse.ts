@@ -199,7 +199,7 @@ export function parseCharacter(
     const value = kept ?? known.fileLevel?.(i.item.id) ?? null;
     return value == null ? i : { ...i, level: { value } };
   });
-  // Some levels unknown: the last stored numbers stay while the gear can give them; never a total that counts an unknown item as 0.
+  // Some levels unknown: a stored number stays unless these items prove it wrong; never a total that counts an unknown item as 0.
   const numbers = storedGearNumbers(
     items.map((i) => ({ slot: i.slot.type, level: i.level?.value ?? null, inventory_type: i.inventory_type.type })),
     old && { ...old, item_level: old.item_level ?? null, gear_score: old.gear_score ?? null },
