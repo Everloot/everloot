@@ -347,7 +347,7 @@ test("a set bonus links its set with the pieces it needs, and a companion's spel
 test("the Effect values tab gives each effect's value the way the talent tooltips resolve it", async () => {
   known([[133, "Fireball"]]);
   const effects = panel(await render("133"), "effects");
-  expect(effects).toContain("14 to 22");
+  expect(effects).toContain("16 to 24");
   expect(effects).toContain("2 sec");
 });
 

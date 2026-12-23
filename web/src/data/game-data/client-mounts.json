@@ -4,11 +4,11 @@
  "credit": "Game data © Blizzard Entertainment, Inc., read from the public client; not under Everloot's licence. Column names from WoWDBDefs (https://github.com/wowdev/WoWDBDefs), CC BY-SA 4.0.",
  "build": {
   "product": "wowf",
-  "buildId": 71346,
-  "version": "1.60.1.71346",
-  "buildConfig": "c92e92629e8cc3b3e5c28db0b6429cc4",
-  "definitions": "dcc52f39eb07",
-  "extractedAt": "2026-12-11T06:54:23.974Z"
+  "buildId": 71619,
+  "version": "1.60.1.71619",
+  "buildConfig": "2544a6cbf19971cf97258bcc87b3285c",
+  "definitions": "38c829a272f2",
+  "extractedAt": "2026-12-22T23:30:56.490Z"
  },
  "note": "names and spell ids are the game files'; who owns what comes from player uploads",
  "mounts": {
@@ -141,7 +141,7 @@
   "3114": {"name":"[PH] White Blue Prideclaw","spellId":1309250,"ridingSkill":150},
   "3115": {"name":"Black Warden Saber Mount","spellId":1309268,"ridingSkill":150},
   "3116": {"name":"Brown Warden Saber Mount","spellId":1309270,"ridingSkill":150},
-  "3117": {"name":"Gray Warden Saber Mount","spellId":1309271,"ridingSkill":150},
+  "3117": {"name":"Shadowsong Prowler","spellId":1309271,"ridingSkill":150},
   "3118": {"name":"White Warden Saber Mount","spellId":1309272,"ridingSkill":150},
   "3120": {"name":"Black Devilsaur Mount","spellId":1309346,"ridingSkill":150},
   "3121": {"name":"Blue Devilsaur Mount","spellId":1309347,"ridingSkill":150},
@@ -151,7 +151,7 @@
   "3126": {"name":"Black Druid Moose Mount","spellId":1309377,"ridingSkill":150},
   "3127": {"name":"White Druid Moose Mount","spellId":1309379,"ridingSkill":150},
   "3128": {"name":"Green Druid Moose Mount","spellId":1309380,"ridingSkill":150},
-  "3129": {"name":"Gray Druid Moose Mount","spellId":1309381,"ridingSkill":150},
+  "3129": {"name":"Mossmane Groverunner","spellId":1309381,"ridingSkill":150},
   "3130": {"name":"Veteran Adventurer's Loyal Companion","spellId":1309405,"ridingSkill":75}
  }
 }
