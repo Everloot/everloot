@@ -31,6 +31,8 @@ test.each([
   ["OAI-SearchBot", "Mozilla/5.0 (compatible; OAI-SearchBot/1.3; +https://openai.com/searchbot)"],
   ["Perplexity-User", "Mozilla/5.0 (compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)"],
   ["a longer name", "NotPerplexityBot/1.0 PerplexityBot-Checker/1.0"],
+  ["a sentence with a comment inside it", "ExampleClient/1.0 (mentions (legacy) PerplexityBot/1.0)"],
+  ["a sentence with an escaped parenthesis", "ExampleClient/1.0 (reference \\) PerplexityBot/1.0 in a note)"],
   ["no user agent", null],
 ])("%s never reaches the limiter", async (_, agent) => {
   const { limit, env } = limiter(false);
@@ -46,7 +48,11 @@ test.each([
   "Mozilla/5.0 PerplexityBot",
   "(PerplexityBot; compatible)",
   "( PerplexityBot/1.0 )",
+  "Mozilla/5.0 (X11) (PerplexityBot/1.0)",
   "Mozilla/5.0 (compatible; PERPLEXITYBOT/1.0",
+  "Mozilla/5.0 (compatible (test); PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)",
+  "Mozilla/5.0 (a \\) b; PerplexityBot/1.0)",
+  "ExampleClient/1.0 (a (b) \\( c) PerplexityBot/1.0",
 ])("%s is PerplexityBot", (agent) => {
   expect(isPerplexityBot(agent)).toBe(true);
 });
@@ -61,6 +67,16 @@ test.each([
   "ExampleClient/1.0 (+https://example.com/(PerplexityBot))",
   "ExampleClient/1.0 (not PerplexityBot)",
   "ExampleClient/1.0) (not PerplexityBot)",
+  "ExampleClient/1.0 (mentions ((very) legacy) PerplexityBot/1.0)",
+  "ExampleClient/1.0 (PerplexityBot/1.0 (the old one) is mentioned)",
+  "ExampleClient/1.0 (a (b; PerplexityBot/1.0; c) d)",
+  "ExampleClient/1.0 (a (b \\) c) PerplexityBot/1.0)",
+  "ExampleClient/1.0 (reference \\( PerplexityBot/1.0)",
+  "ExampleClient/1.0 (reference \\; PerplexityBot/1.0)",
+  "ExampleClient/1.0 (reference \\\\ PerplexityBot/1.0)",
+  "ExampleClient/(x)PerplexityBot",
+  "Perplexity(x)Bot/1.0",
+  "ExampleClient/1.0 (Perplexity(x)Bot/1.0)",
   "PerplexityBot/1.0/2.0",
   "",
 ])("%s is not PerplexityBot", (agent) => {

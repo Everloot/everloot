@@ -12,19 +12,37 @@ const KEY = "perplexitybot";
 /** The crawler's whole product, with or without a version. The other characters are the ones RFC 9110 allows in a token. */
 const PRODUCT = /^perplexitybot(?:\/[\w!#$%&'*+.^`|~-]+)?$/i;
 
+const isProduct = (text: string) => PRODUCT.test(text.trim());
+
 /**
  * Whether a user agent names PerplexityBot as a product of its own. Perplexity publishes it as an entry in the comment,
  * `Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)`, so an entry there counts, and so
- * does a product outside it. The name inside a longer name, a version, a web address or a sentence does not.
+ * does a product outside it. The name inside a longer name, a version, a web address or a sentence does not. Comments
+ * are read as RFC 9110 writes them: one may hold another, and a backslash makes the next character plain text. Either
+ * leaves a mark in the text around it, so what follows is still part of the same entry.
  */
 export function isPerplexityBot(agent: string): boolean {
   let depth = 0;
-  for (const [piece] of agent.matchAll(/[()]|[^()]+/g)) {
-    if (piece === "(") depth++;
-    else if (piece === ")") depth = Math.max(0, depth - 1);
-    else if (depth < 2 && piece.split(depth ? /;(?:\s+|$)/ : /\s+/).some((entry) => PRODUCT.test(entry.trim()))) return true;
+  let outside = "";
+  let comment = "";
+  const named = () => comment.split(/;(?:\s+|$)/).some(isProduct);
+  for (let i = 0; i < agent.length; i++) {
+    const c = agent[i];
+    if (c === "(") {
+      if (depth === 0) { outside += "()"; comment = ""; }
+      else if (depth === 1) comment += "()";
+      depth++;
+    } else if (c === ")" && depth > 0) {
+      if (--depth === 0 && named()) return true;
+    } else if (depth === 0) {
+      outside += c;
+    } else {
+      if (depth === 1) comment += c;
+      if (c === "\\") i++;
+    }
   }
-  return false;
+  // A comment left open at the end still counts.
+  return (depth > 0 && named()) || outside.split(/\s+/).some(isProduct);
 }
 
 interface RateLimit { limit(options: { key: string }): Promise<{ success: boolean }> }
