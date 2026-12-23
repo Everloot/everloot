@@ -23,7 +23,7 @@ import { CATALOGUE } from "./catalogue";
  *   calls, so without that word the account stays off.
  *
  * A model is asked only when each one before it is at a cap below, refused the call or did not answer in time, before
- * any of the answer reached the page; once it streams, that call is that model's. The next call of the same answer
+ * any of the answer reached the page; once it writes its first words or tool call, that call is that model's. The next call of the same answer
  * starts at the top again, so one answer can be the work of several models: its tool calls and results travel as plain
  * OpenAI messages that each of them reads.
  */
@@ -44,7 +44,8 @@ const CLOUDFLARE_HOST = /(^|\.)cloudflare\.com\.?$/i;
  * - Groq's free plan has a row for each model, the same for both here: 10 requests and 8,000 tokens a minute, 100
  *   requests and 200,000 tokens a day (console.groq.com/docs/rate-limits). Each model is counted on its own: 90 calls
  *   and 180,000 tokens a day, and the published numbers for the minute. A call reserves its estimated tokens before
- *   it is sent; what it really used replaces that when the answer ends. A call that does not fit in what is left of
+ *   it is sent; what it really used replaces that when the answer ends. Text that takes more tokens than estimated
+ *   can so end a little over a token cap, which stops the calls after it, and Groq's own limit stands behind it. A call that does not fit in what is left of
  *   the minute goes to the next model. The minutes here are the clock's, so two busy ones side by side can pass
  *   Groq's own sliding limit; its 429 then hands the call on too, and that model is left alone for the rest of the minute.
  * - Cloudflare gives an account 10,000 free Neurons a day for all its models (developers.cloudflare.com/workers-ai/platform/pricing).
@@ -91,8 +92,8 @@ const MAX_BODY = 96_000;
 const MAX_MESSAGES = 40;
 const MAX_CONTENT = 12_000;
 const MAX_TOOL_CHARS = 4_000;
-/** How long a model has to start answering before the next one is asked. All of them together get twice that. */
-const HEADERS_TIMEOUT_MS = 15_000;
+/** How long a model has to write its first words or tool call before the next one is asked. All of them together get twice that. */
+const START_TIMEOUT_MS = 15_000;
 
 /** What the whole site may ask of one count. A day is a UTC date; a minute is the clock's. */
 export interface SiteLimits { callsPerDay?: number; neuronsPerDay?: number; tokensPerDay?: number; callsPerMinute?: number; tokensPerMinute?: number }
@@ -145,8 +146,9 @@ export function freeChatProviders(env: Record<string, string | undefined> = proc
   // A model or an address of the owner's own stands alone. What a listed model is sent, only Groq is known to take.
   const firsts = chosen ? [{ model: chosen, extra: (onGroq && groqs.find((m) => m.model === chosen)?.extra) || {} }] : groqs;
   return [
-    // Groq counts each model on its own, Cloudflare all of them together.
-    ...(first ? firsts.map(({ model, extra }) => ({ ...first, id: `${first.id}:${model}`, model, extra })) : []),
+    // Groq counts each model on its own, Cloudflare all of them together. The default model keeps the plain name it was
+    // counted under when it stood alone, so its day goes on when the list arrives.
+    ...(first ? firsts.map(({ model, extra }) => ({ ...first, id: model === FREE_DEFAULT_MODEL ? first.id : `${first.id}:${model}`, model, extra })) : []),
     ...(cloudflare ? FREE_MODELS.filter((m) => m.account === "cloudflare").map(({ model, neurons, extra }) => ({ ...cloudflare, model, neurons, extra })) : []),
   ];
 }
@@ -269,58 +271,126 @@ function usedTokens(line: string): Usage | null {
   } catch { return null; }
 }
 
-/** Passes the stream through untouched. When it ends whole, `ended` hears what it used; a broken or stopped one keeps its reservation. */
-function metered(body: ReadableStream<Uint8Array>, ended: (used: Usage | null) => Promise<void>): ReadableStream<Uint8Array> {
+/** Splits a stream's chunks into lines; called without one at the end, it gives the last line. */
+function lineReader(): (chunk?: Uint8Array) => string[] {
   const decoder = new TextDecoder();
   let rest = "";
+  return (chunk) => {
+    const lines = (rest + decoder.decode(chunk, { stream: chunk !== undefined })).split("\n");
+    rest = chunk ? lines.pop()! : "";
+    return lines;
+  };
+}
+
+/** Whether a stream's data line holds words or a tool call: what the page can use, unlike a role, a thought or an error. */
+function isOutput(line: string): boolean {
+  if (!line.startsWith("data:")) return false;
+  try {
+    const chunk = JSON.parse(line.slice(5)) as { choices?: { delta?: { content?: unknown; tool_calls?: unknown } }[] };
+    const delta = chunk.choices?.[0]?.delta;
+    return (typeof delta?.content === "string" && delta.content.trim() !== "") || (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0);
+  } catch { return false; }
+}
+
+/** Settles as `work` does, but rejects as soon as `signal` aborts. */
+function until<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+  });
+}
+
+/** Waits for a stream's first output, then gives the whole stream back, that wait included. Null when it ends, breaks or is aborted before any. */
+async function started(body: ReadableStream<Uint8Array>, signal: AbortSignal): Promise<ReadableStream<Uint8Array> | null> {
+  const reader = body.getReader();
+  const lines = lineReader();
+  const seen: Uint8Array[] = [];
+  try {
+    for (;;) {
+      const { done, value } = await until(signal, reader.read());
+      if (value) seen.push(value);
+      if (lines(value).some(isOutput)) break;
+      if (done) return null;
+    }
+  } catch {
+    void reader.cancel().catch(() => {});
+    return null;
+  }
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const first = seen.shift();
+      if (first) return controller.enqueue(first);
+      const { done, value } = await reader.read();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
+/** Passes the stream through untouched. When it ends whole, `ended` hears what it used; a broken or stopped one keeps its reservation. */
+function metered(body: ReadableStream<Uint8Array>, ended: (used: Usage | null) => Promise<void>): ReadableStream<Uint8Array> {
+  const lines = lineReader();
   let used: Usage | null = null;
+  const read = (chunk?: Uint8Array) => { for (const line of lines(chunk)) used = usedTokens(line) ?? used; };
   return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       controller.enqueue(chunk);
-      const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
-      rest = lines.pop() ?? "";
-      for (const line of lines) used = usedTokens(line) ?? used;
+      read(chunk);
     },
-    flush: () => ended(usedTokens(rest) ?? used),
+    flush() { read(); return ended(used); },
   }));
 }
 
-type Attempt = { answer: Response } | { next: "limit"; retryAfter: string | null } | { next: "failed" };
+/** `account`: the refusal is for every model of the account, not just this one. */
+type Attempt = { answer: ReadableStream<Uint8Array>; type: string } | { next: "limit"; retryAfter: string | null; account: boolean } | { next: "failed" };
+
+/** Cloudflare's code for "the account used up its free day". Its other 429, 3040, is one model short of room (developers.cloudflare.com/workers-ai/platform/errors). */
+const CF_DAY_USED = /"code"\s*:\s*"?3036\b/;
 
 export function createFreeChat(deps: { env?: Record<string, string | undefined>; store: () => RateLimitStore & UsageCounter; send?: typeof fetch; timeoutMs?: number; now?: () => number }) {
   const env = deps.env ?? process.env;
   const send = deps.send ?? fetch;
-  const timeoutMs = deps.timeoutMs ?? HEADERS_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? START_TIMEOUT_MS;
   const now = deps.now ?? Date.now;
 
   /**
-   * One model, until its answer starts. Anything but an answer hands the call on, and nothing has reached the page yet.
+   * One model, until its first words or tool call. Anything but those hands the call on, and nothing has reached the
+   * page yet. Headers alone are no answer: a model can send them and then stall.
    * That includes a refusal: a model its provider retired, a tool call Groq finds malformed (400), or a request over
    * what it takes at once (413) says nothing about the next model.
    */
   async function attempt(p: FreeProvider, body: string, req: Request, waitMs: number): Promise<Attempt> {
     const timer = new AbortController();
     const clock = setTimeout(() => timer.abort(), waitMs);
-    let upstream: Response;
+    const signal = AbortSignal.any([req.signal, timer.signal]);
     try {
-      upstream = await send(`${p.baseUrl}/chat/completions`, {
+      const upstream = await send(`${p.baseUrl}/chat/completions`, {
         method: "POST",
         // Only these two headers, and only this provider's key: nothing of the visitor's request goes on.
         headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` },
         body,
-        signal: AbortSignal.any([req.signal, timer.signal]),
+        signal,
         cache: "no-store",
       });
+      // The provider's own words can name its account; the page gets ours.
+      if (upstream.status === 429) {
+        const account = p.id === "cloudflare" && CF_DAY_USED.test(await until(signal, upstream.text()).catch(() => ""));
+        return { next: "limit", retryAfter: upstream.headers.get("retry-after"), account };
+      }
+      const answer = upstream.ok && upstream.body ? await started(upstream.body, signal) : null;
+      return answer ? { answer, type: upstream.headers.get("content-type") ?? "text/event-stream" } : { next: "failed" };
     } catch {
       return { next: "failed" };
     } finally {
       clearTimeout(clock);
     }
-    // The provider's own words can name its account; the page gets ours.
-    if (upstream.status === 429) return { next: "limit", retryAfter: upstream.headers.get("retry-after") };
-    if (!upstream.ok || !upstream.body) return { next: "failed" };
-    return { answer: upstream };
   }
+
+  /** Takes a call that is not sent out of every count it was in. */
+  const release = (store: UsageCounter, held: Budget[]) => store.add(held.map(({ key, amount }) => ({ key, amount: -amount })));
 
   /**
    * Counts a call against every site limit of its provider before it is sent, in one statement, so concurrent calls
@@ -336,7 +406,7 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       const over = held.filter((b, i) => counts[i] > b.max);
       const turned = minuteOf(now()) !== minuteOf(at);
       if (over.length === 0 && !turned) return { held };
-      await store.add(held.map(({ key, amount }) => ({ key, amount: -amount })));
+      await release(store, held);
       if (!turned) return { full: Math.ceil((Math.max(...over.map((b) => b.resetMs)) - at) / 1000) };
     }
     return { full: 1 };
@@ -388,11 +458,11 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
     };
     const maxTokens = Math.min(asked, FREE_BUDGET.maxTokens);
     const deadline = performance.now() + 2 * timeoutMs;
-    /** Counts whose provider said they are used up: another model that shares one would hear the same. */
+    const left = () => Math.min(timeoutMs, deadline - performance.now());
+    /** Accounts whose provider said their day is used up: another model of one would hear the same. */
     const usedUp = new Set<string>();
     for (const p of providers) {
-      const waitMs = Math.min(timeoutMs, deadline - performance.now());
-      if (waitMs <= 0) break;
+      if (left() <= 0) break;
       if (usedUp.has(p.id)) continue;
       const upstreamBody = JSON.stringify({
         model: p.model,
@@ -416,19 +486,25 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       } catch {
         continue; // Not counted, so not asked.
       }
+      // Counting took time too, and the visitor may have left: such a call is not sent, so it is not counted.
+      const waitMs = left();
+      if (waitMs <= 0 || req.signal.aborted) {
+        await release(store, held).catch(() => {});
+        break;
+      }
       const r = await attempt(p, upstreamBody, req, waitMs);
       if ("answer" in r) {
         // The work after the stream starts from a promise made here, so it still has this request's context.
         let done!: (used: Usage | null) => void;
         const settled = new Promise<Usage | null>((resolve) => { done = resolve; }).then((used) => (used === null ? undefined : settle(store, p, held, used)));
-        return new Response(metered(r.answer.body!, (used) => { done(used); return settled; }), {
+        return new Response(metered(r.answer, (used) => { done(used); return settled; }), {
           status: 200,
-          headers: { "content-type": r.answer.headers.get("content-type") ?? "text/event-stream", "cache-control": "no-store", "x-everloot-provider": p.name },
+          headers: { "content-type": r.type, "cache-control": "no-store", "x-everloot-provider": p.name },
         });
       }
       if (r.next === "limit") {
         atLimit(r.retryAfter !== null && /^\d+$/.test(r.retryAfter) ? Number(r.retryAfter) : null);
-        usedUp.add(p.id);
+        if (r.account) usedUp.add(p.id);
         // It used no tokens; and nobody else asks this model again this minute.
         const block = held.find((b) => b.unit === "calls" && b.max === p.limits.callsPerMinute);
         await settle(store, p, held, NOTHING);
