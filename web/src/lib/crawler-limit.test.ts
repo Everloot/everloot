@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { unstable_readConfig } from "wrangler";
-import { PERPLEXITY_BOT_PER_MINUTE, crawlerLimited } from "./crawler-limit";
+import { PERPLEXITY_BOT_PER_MINUTE, crawlerLimited, isPerplexityBot } from "./crawler-limit";
 
 const BOT = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)";
 const ask = (agent: string | null, path = "/database/items/19019") =>
@@ -38,6 +38,35 @@ test.each([
   expect(limit).not.toHaveBeenCalled();
 });
 
+test.each([
+  "Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)", // As Perplexity publishes it.
+  BOT,
+  "Mozilla/5.0 (compatible; PerplexityBot/2.1-beta)",
+  "PerplexityBot/1.0 (+https://perplexity.ai/perplexitybot)",
+  "Mozilla/5.0 PerplexityBot",
+  "(PerplexityBot; compatible)",
+  "( PerplexityBot/1.0 )",
+  "Mozilla/5.0 (compatible; PERPLEXITYBOT/1.0",
+])("%s is PerplexityBot", (agent) => {
+  expect(isPerplexityBot(agent)).toBe(true);
+});
+
+test.each([
+  "ExampleBrowser.PerplexityBot/1.0",
+  "PerplexityBot.Example/1.0",
+  "Mozilla/5.0 (compatible; Example+PerplexityBot/1.0)",
+  "ExampleClient/PerplexityBot",
+  "ExampleClient/1.0 (+https://example.com/PerplexityBot)",
+  "ExampleClient/1.0 (+https://example.com/?a=1;PerplexityBot)",
+  "ExampleClient/1.0 (+https://example.com/(PerplexityBot))",
+  "ExampleClient/1.0 (not PerplexityBot)",
+  "ExampleClient/1.0) (not PerplexityBot)",
+  "PerplexityBot/1.0/2.0",
+  "",
+])("%s is not PerplexityBot", (agent) => {
+  expect(isPerplexityBot(agent)).toBe(false);
+});
+
 test("only /robots.txt itself is exempt", async () => {
   const { limit, env } = limiter(false);
   expect(await crawlerLimited(ask(BOT, "/robots.txt"), env)).toBeNull();
@@ -59,6 +88,6 @@ test.each(["wrangler.jsonc", "wrangler.cron.jsonc"])("%s declares this limiter b
   const config = unstable_readConfig({ config: join(__dirname, "..", "..", file) }, {});
   expect(config.ratelimits).toEqual([
     { name: "PEOPLE_SEARCH_LIMIT", namespace_id: "1001", simple: { limit: 60, period: 60 } },
-    { name: "PERPLEXITY_BOT_LIMIT", namespace_id: "1002", simple: { limit: PERPLEXITY_BOT_PER_MINUTE, period: 60 } },
+    { name: "PERPLEXITY_BOT_LIMIT", namespace_id: "2175", simple: { limit: PERPLEXITY_BOT_PER_MINUTE, period: 60 } },
   ]);
 });

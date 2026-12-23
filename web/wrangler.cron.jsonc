@@ -55,7 +55,7 @@
   // scripts/cf-entry.mjs). Cloudflare counts per location and approximately, so the crawler's real rate can be higher.
   "ratelimits": [
     { "name": "PEOPLE_SEARCH_LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
-    { "name": "PERPLEXITY_BOT_LIMIT", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } }
+    { "name": "PERPLEXITY_BOT_LIMIT", "namespace_id": "2175", "simple": { "limit": 20, "period": 60 } }
   ],
   // Repository files the pages read at run time (news, guides, wiki pages), copied into .open-next/repo by
   // scripts/cf-bundle-files.mjs and uploaded as text modules, so node:fs finds them under /bundle/repo.

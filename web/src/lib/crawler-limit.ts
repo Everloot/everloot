@@ -9,15 +9,30 @@ export const PERPLEXITY_BOT_PER_MINUTE = 20;
 
 /** One key for the crawler, whichever address it calls from. */
 const KEY = "perplexitybot";
-/** The crawler's product token, whole: not `Perplexity-User` (a person asked for the page) and not a longer name. */
-const TOKEN = /(?<![\w-])perplexitybot(?![\w-])/i;
+/** The crawler's whole product, with or without a version. The other characters are the ones RFC 9110 allows in a token. */
+const PRODUCT = /^perplexitybot(?:\/[\w!#$%&'*+.^`|~-]+)?$/i;
+
+/**
+ * Whether a user agent names PerplexityBot as a product of its own. Perplexity publishes it as an entry in the comment,
+ * `Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)`, so an entry there counts, and so
+ * does a product outside it. The name inside a longer name, a version, a web address or a sentence does not.
+ */
+export function isPerplexityBot(agent: string): boolean {
+  let depth = 0;
+  for (const [piece] of agent.matchAll(/[()]|[^()]+/g)) {
+    if (piece === "(") depth++;
+    else if (piece === ")") depth = Math.max(0, depth - 1);
+    else if (depth < 2 && piece.split(depth ? /;(?:\s+|$)/ : /\s+/).some((entry) => PRODUCT.test(entry.trim()))) return true;
+  }
+  return false;
+}
 
 interface RateLimit { limit(options: { key: string }): Promise<{ success: boolean }> }
 export interface CrawlerLimitEnv { PERPLEXITY_BOT_LIMIT?: RateLimit }
 
 /** The 429 for a PerplexityBot request over the limit; null when the request is served as usual. */
 export async function crawlerLimited(request: Request, env: CrawlerLimitEnv | undefined): Promise<Response | null> {
-  if (!TOKEN.test(request.headers.get("user-agent") ?? "")) return null;
+  if (!isPerplexityBot(request.headers.get("user-agent") ?? "")) return null;
   // The rules stay readable, so the crawler can always see what it may fetch.
   if (new URL(request.url).pathname === "/robots.txt") return null;
   try {
