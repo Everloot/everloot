@@ -1,4 +1,4 @@
-import { gearNumbers as score, type RankedSlot } from "../gear-score.js";
+import { gearNumbers as score, SLOT_BUDGET, type RankedSlot } from "../gear-score.js";
 
 export interface EquipmentItem {
   slot: { type: string };
@@ -98,4 +98,65 @@ export function gearNumbers(all: EquipmentItem[]): {
       : null,
     gear_score: result.ok ? result.gearScore : null,
   };
+}
+
+/** The ranked slots, out of 17, that must have a known level (or be empty) before a number is stored. */
+export const MIN_KNOWN_SLOTS = 12;
+const RANKED = Object.keys(SLOT_BUDGET) as RankedSlot[];
+
+/** A worn item as far as its level goes: the armory's slot type, its level when known, its inventory type. */
+export interface WornLevel { slot: string; level?: number | null; inventory_type?: string | null }
+export interface GearNumbers { item_level: number | null; gear_score: number | null }
+/** The numbers stored for a character, with the worn items they stand beside and Blizzard's own item levels. */
+export interface StoredGear extends GearNumbers { equipped_item_level?: number | null; average_item_level?: number | null; equipment: readonly WornLevel[] }
+
+/** The ranked slots' levels, and the ranked slots worn with no known level; a two-hander fills an empty off hand. */
+function rankedLevels(worn: readonly WornLevel[]) {
+  const level = new Map<RankedSlot, number>(), unknown = new Set<RankedSlot>();
+  for (const i of worn) {
+    const slot = slots[i.slot];
+    if (!slot) continue;
+    const filled = i.slot === "MAIN_HAND" && i.inventory_type === "TWOHWEAPON" && !worn.some((o) => o.slot === "OFF_HAND") ? [slot, "SecondaryHandSlot" as const] : [slot];
+    for (const s of filled) if (i.level == null) unknown.add(s); else level.set(s, i.level);
+  }
+  return { level, unknown };
+}
+
+const asItems = (worn: readonly WornLevel[]): EquipmentItem[] => worn.map((i) => ({
+  slot: { type: i.slot }, item: { id: 0 }, name: "", level: i.level == null ? null : { value: i.level },
+  quality: { type: "" }, inventory_type: { type: i.inventory_type ?? "" },
+}));
+
+/**
+ * Whether stored numbers cannot be right (#2184). gearNumbers counts a worn item with no level as an empty slot, so two
+ * known items of 60 in a full kit were stored as 7. True only when a ranked slot is worn with no level, and either the
+ * stored item level is exactly that total, or fewer than MIN_KNOWN_SLOTS slots are known and it is under half of
+ * Blizzard's own item level. Blizzard's number alone never decides it: it can be older than the gear.
+ */
+export function isPartialTotal(stored: StoredGear): boolean {
+  if (stored.item_level == null) return false;
+  const { unknown } = rankedLevels(stored.equipment);
+  if (unknown.size === 0) return false;
+  if (stored.item_level === gearNumbers(asItems(stored.equipment)).item_level) return true;
+  const blizzard = stored.equipped_item_level ?? stored.average_item_level ?? null;
+  return RANKED.length - unknown.size < MIN_KNOWN_SLOTS && blizzard !== null && stored.item_level < blizzard / 2;
+}
+
+/**
+ * The item level and Gear Score to store for the worn items. Every ranked item's level known: gearNumbers, as before.
+ * Some unknown but at least MIN_KNOWN_SLOTS slots known: the same weights over the known slots only, as the armory
+ * pages compute it. An empty slot is known and counts 0; an unknown one is left out, never counted 0. Too few known:
+ * the last stored numbers when they were not such a partial total themselves, else none, which leaves the character
+ * out of the ranks and the guild averages.
+ */
+export function storedGearNumbers(worn: readonly WornLevel[], last?: StoredGear | null): GearNumbers {
+  const { level, unknown } = rankedLevels(worn);
+  if (unknown.size === 0) return gearNumbers(asItems(worn));
+  if (level.size > 0 && RANKED.length - unknown.size >= MIN_KNOWN_SLOTS) {
+    const known = RANKED.filter((s) => !unknown.has(s));
+    const over = (weight: (s: RankedSlot) => number) =>
+      Math.floor(known.reduce((sum, s) => sum + weight(s) * (level.get(s) ?? 0), 0) / known.reduce((sum, s) => sum + weight(s), 0));
+    return { item_level: over(() => 1), gear_score: over((s) => SLOT_BUDGET[s]) };
+  }
+  return last && !isPartialTotal(last) ? { item_level: last.item_level, gear_score: last.gear_score } : { item_level: null, gear_score: null };
 }

@@ -12,7 +12,7 @@ import {
   parseCharacter,
   parseGuild,
 } from "./parse.js";
-import { gearNumbers } from "./gear.js";
+import { gearNumbers, isPartialTotal, storedGearNumbers, type WornLevel } from "./gear.js";
 it("preserves a valid in-game crest and ignores malformed optional crest data", () => {
   const color = { rgba: { r: 10, g: 20, b: 30, a: 1 } };
   const crest = { emblem: { id: 1, color }, border: { id: 2, color }, background: { color } };
@@ -143,16 +143,17 @@ it("uses the 17 slot weights", () => {
     gear_score: 5,
   });
 });
-it("an equipped item Blizzard gives no level is kept with none and counts as an empty slot", () => {
+it("an equipped item Blizzard gives no level is kept with none and left out of the numbers", () => {
   // Seen 2026-11-17: a common head item (4491) came without `level`, and the whole character failed validation.
   const items = equipment.equipped_items.map((i) => (i.slot.type === "HEAD" ? { ...i, level: undefined } : i));
   const row = parseCharacter(profile, { ...equipment, equipped_items: items }, pvp, "date", "ember-vale");
   expect(row.equipment.find((e) => e.slot === "HEAD")?.level).toBeNull();
   expect(row.equipment.filter((e) => e.level === null)).toHaveLength(1);
-  // Ranked levels without the head's 51 sum to 924 (the two-hander's 63 fills the off hand): floor(924 / 17) = 54.
-  expect(row.item_level).toBe(54);
+  // Ranked levels without the head's 51 sum to 924 (the two-hander's 63 fills the off hand), over the 16 known slots:
+  // floor(924 / 16) = 57, not floor(924 / 17) = 54, which counted the unknown head as an empty slot (#2184).
+  expect(row.item_level).toBe(57);
   expect(parseCharacter(profile, equipment, pvp, "date", "ember-vale").item_level).toBe(57);
-  expect(row.gear_score).toBe(gearNumbers(items.filter((i) => i.slot.type !== "HEAD")).gear_score);
+  expect(row.gear_score).toBeGreaterThan(gearNumbers(items.filter((i) => i.slot.type !== "HEAD")).gear_score!);
 });
 it("two hands, ignored shirt, empty set", () => {
   expect(
@@ -344,6 +345,49 @@ it("when no level can be found for any item, the stored item level and Gear Scor
   expect({ item_level: row.item_level, gear_score: row.gear_score }).toEqual({ item_level: 61, gear_score: 61.4 });
   // A stored row of another shape is ignored, not fatal.
   expect(parseCharacter(liveProfile, noLevel, pvp, "date", "ember-vale", { stored: { equipment: "broken" } }).item_level).toBeNull();
+});
+const KIT = ["HEAD", "NECK", "SHOULDER", "BACK", "CHEST", "WRIST", "HANDS", "WAIST", "LEGS", "FEET", "FINGER_1", "FINGER_2", "TRINKET_1", "TRINKET_2", "MAIN_HAND", "OFF_HAND", "RANGED"];
+/** A full kit of 17 where only the first `known` slots have a level of 60. */
+const kit = (known: number): WornLevel[] => KIT.map((slot, i) => ({ slot, level: i < known ? 60 : null, inventory_type: slot }));
+const good = { item_level: 61, gear_score: 61, equipped_item_level: 62, equipment: kit(17) };
+const partial = { item_level: 7, gear_score: 7, equipped_item_level: 62, equipment: kit(2) };
+it("one item with a level and the rest without: the last good numbers stay, else none is stored (#2184)", () => {
+  const one = { ...noLevel, equipped_items: noLevel.equipped_items.map((i) => ({ ...i, item: { id: i.item.id + 5_000_000 }, ...(i.slot.type === "SHOULDER" ? { level: { value: 65 } } : {}) })) };
+  const read = (known?: unknown) => { const r = parseCharacter(liveProfile, one, pvp, "date", "ember-vale", { stored: known }); return { item_level: r.item_level, gear_score: r.gear_score }; };
+  expect(read()).toEqual({ item_level: null, gear_score: null });
+  expect(read(stored)).toEqual({ item_level: 61, gear_score: 61.4 });
+  // A stored total that counted unknown items as 0 is not a last good number: it is cleared.
+  expect(read({ ...partial, equipment: kit(2).map((i, k) => ({ ...i, item_id: 7_000_000 + k })) })).toEqual({ item_level: null, gear_score: null });
+});
+it("stores numbers from 12 known slots, over those slots only; 11 are too few", () => {
+  expect(storedGearNumbers(kit(12))).toEqual({ item_level: 60, gear_score: 60 });
+  expect(storedGearNumbers(kit(11))).toEqual({ item_level: null, gear_score: null });
+  expect(storedGearNumbers(kit(11), good)).toEqual({ item_level: 61, gear_score: 61 });
+  expect(storedGearNumbers(kit(11), partial)).toEqual({ item_level: null, gear_score: null });
+});
+it("a truly low kit and a light kit keep their numbers: an empty slot is empty, not unknown", () => {
+  const low = KIT.map((slot) => ({ slot, level: 5, inventory_type: slot }));
+  expect(storedGearNumbers(low, good)).toEqual({ item_level: 5, gear_score: 5 });
+  const light = low.slice(0, 3);
+  expect(storedGearNumbers(light)).toEqual({ item_level: 0, gear_score: 0 });
+  expect(isPartialTotal({ ...good, item_level: 0, equipment: light })).toBe(false);
+  // Nothing known at all among the worn items is never a 0, however few they are.
+  expect(storedGearNumbers(light.map((i) => ({ ...i, level: null })))).toEqual({ item_level: null, gear_score: null });
+  expect(storedGearNumbers([])).toEqual({ item_level: null, gear_score: null });
+  // A shirt without a level is not a ranked slot, so it changes nothing.
+  expect(storedGearNumbers([...low, { slot: "SHIRT", level: null, inventory_type: "BODY" }])).toEqual({ item_level: 5, gear_score: 5 });
+});
+it("a two-hander with no level leaves both hands out", () => {
+  const two = kit(17).filter((i) => i.slot !== "OFF_HAND").map((i) => (i.slot === "MAIN_HAND" ? { ...i, level: null, inventory_type: "TWOHWEAPON" } : i));
+  expect(storedGearNumbers(two)).toEqual({ item_level: 60, gear_score: 60 });
+});
+it("a stored total is partial when it counts unknown items as 0, or is far under Blizzard's with few levels known", () => {
+  expect(isPartialTotal(partial)).toBe(true);
+  expect(isPartialTotal({ ...partial, equipment: kit(0) })).toBe(true);
+  expect(isPartialTotal({ ...good, equipment: kit(0) })).toBe(false);
+  expect(isPartialTotal({ ...partial, item_level: 31, equipment: kit(0) })).toBe(false);
+  expect(isPartialTotal({ ...partial, item_level: null, equipment: kit(2) })).toBe(false);
+  expect(isPartialTotal({ ...partial, equipment: kit(17) })).toBe(false);
 });
 it("keeps the tooltip lines Blizzard gives for each equipped item: type, binding, armor, weapon, stats, Equip lines and set", () => {
   // Three items as Blizzard's Forever API sent them on 2026-11-27 (links trimmed): no item level on any.

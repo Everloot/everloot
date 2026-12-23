@@ -15,11 +15,12 @@ const files = new Map([[16846, 66], [17069, 69]]);
 test("a row's null levels take the game files' levels and its numbers are recomputed; an item the files lack stays null", () => {
   const r = repairRow(row(), (id) => files.get(id))!;
   expect(r).toMatchObject({ region: "eu", slug: "earl-loralrin", filled: 2, missing: 1, before: { item_level: null, gear_score: null } });
-  expect(r.after.item_level).toBe(7);
+  // Two of three worn items known, the rest empty: 16 known slots, floor((66 + 69) / 16) = 8.
+  expect(r.after.item_level).toBe(8);
   expect(r.after.gear_score).not.toBeNull();
   // A stored level is never changed: with HEAD stored at 70 only MAIN_HAND is filled.
   const kept = repairRow(row({ equipment: row().equipment.map((i) => (i.slot === "HEAD" ? { ...i, level: 70 } : i)) }), (id) => files.get(id))!;
-  expect(kept).toMatchObject({ filled: 1, after: { item_level: Math.floor((70 + 69) / 17) } });
+  expect(kept).toMatchObject({ filled: 1, after: { item_level: Math.floor((70 + 69) / 16) } });
   // Nothing the files know: no repair.
   expect(repairRow(row(), () => null)).toBeNull();
   expect(repairRow(row(), () => 0)).toBeNull();
@@ -30,10 +31,29 @@ test("the SQL fills levels and sets the numbers in one transaction, only for row
   const sql = repairSql([r], files, "made for a test\nsecond line");
   expect(sql.startsWith("-- made for a test\n-- second line\nbegin;\n")).toBe(true);
   expect(sql).toContain("insert into repair_levels values (16846,66),(17069,69);");
-  expect(sql).toContain(`insert into repair_rows values ('eu','o''neil-x','2026-11-27 17:22:16.6442+00',7,${r.after.gear_score});`);
+  expect(sql).toContain(`insert into repair_rows values ('eu','o''neil-x','2026-11-27 17:22:16.6442+00',8,${r.after.gear_score});`);
   expect(sql).toContain("where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at;");
   // Only the three columns: never the read times, details or the queue.
   const update = sql.slice(sql.indexOf("update public.armory_characters"));
   expect(update).not.toMatch(/fetched_at\s*=\s*now|checked_at|details|armory_queue/);
   expect(sql.trimEnd().endsWith("commit;")).toBe(true);
+});
+
+const KIT = ["HEAD", "NECK", "SHOULDER", "BACK", "CHEST", "WRIST", "HANDS", "WAIST", "LEGS", "FEET", "FINGER_1", "FINGER_2", "TRINKET_1", "TRINKET_2", "MAIN_HAND", "OFF_HAND", "RANGED"];
+const partial = row({
+  item_level: 7, gear_score: 7, equipped_item_level: 62,
+  equipment: KIT.map((slot, i) => ({ slot, item_id: 100 + i, level: i < 2 ? 60 : null, inventory_type: slot })),
+});
+
+test("a too low stored total is repaired: from the files where they know enough, else cleared (#2184)", () => {
+  expect(repairRow(partial, () => 61)).toMatchObject({ partial: true, filled: 15, missing: 0, before: { item_level: 7, gear_score: 7 }, after: { item_level: 60, gear_score: expect.any(Number) } });
+  // The files know none, or only a few, of its items: the wrong number still goes away.
+  const cleared = repairRow(partial, () => null)!;
+  expect(cleared).toMatchObject({ partial: true, filled: 0, missing: 15, after: { item_level: null, gear_score: null } });
+  expect(repairRow(partial, (id) => (id === 105 ? 61 : null))!.after).toEqual({ item_level: null, gear_score: null });
+  expect(repairSql([cleared], new Map(), "x")).toContain("'2026-11-27 17:22:16.6442+00',null,null);");
+});
+
+test("a good number kept from before the levels went missing is not changed when the files know nothing", () => {
+  expect(repairRow({ ...partial, item_level: 61, gear_score: 61, equipment: partial.equipment.map((i) => ({ ...i, level: null })) }, () => null)).toBeNull();
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { gearNumbers } from "./gear.js";
+import { storedGearNumbers } from "./gear.js";
 import { GuildCrest } from "./crest.js";
 
 const label = z
@@ -161,7 +161,7 @@ const storedRowSchema = z.object({
   gear_score: z.number().nullish().catch(null),
   equipped_item_level: z.number().nullish().catch(null),
   average_item_level: z.number().nullish().catch(null),
-  equipment: z.array(z.object({ slot: z.string(), item_id: z.number(), level: z.number().nullish() }).passthrough()).catch([]).default([]),
+  equipment: z.array(z.object({ slot: z.string(), item_id: z.number(), level: z.number().nullish(), inventory_type: z.string().nullish().catch(null) }).passthrough()).catch([]).default([]),
 }).passthrough();
 
 /**
@@ -199,9 +199,11 @@ export function parseCharacter(
     const value = kept ?? known.fileLevel?.(i.item.id) ?? null;
     return value == null ? i : { ...i, level: { value } };
   });
-  const numbers = gearNumbers(items);
-  // No level found for any item: keep the stored numbers instead of writing none over them.
-  const keep = old && items.length > 0 && items.every((i) => i.level == null);
+  // Too few levels known: the last good numbers stay, else none; never a total that counts an unknown item as 0.
+  const numbers = storedGearNumbers(
+    items.map((i) => ({ slot: i.slot.type, level: i.level?.value ?? null, inventory_type: i.inventory_type.type })),
+    old && { ...old, item_level: old.item_level ?? null, gear_score: old.gear_score ?? null },
+  );
   return {
     slug,
     character_id: p.id,
@@ -226,8 +228,8 @@ export function parseCharacter(
     // Blizzard's own numbers, when its summary leaves them out, keep what an earlier read stored.
     equipped_item_level: p.equipped_item_level ?? old?.equipped_item_level ?? null,
     average_item_level: p.average_item_level ?? old?.average_item_level ?? null,
-    item_level: keep && old ? old.item_level ?? numbers.item_level : numbers.item_level,
-    gear_score: keep && old ? old.gear_score ?? numbers.gear_score : numbers.gear_score,
+    item_level: numbers.item_level,
+    gear_score: numbers.gear_score,
     honorable_kills: v.honorable_kills,
     pvp_rank: v.pvp_rank,
     equipment: items.map((i) => {

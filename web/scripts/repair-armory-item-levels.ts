@@ -1,20 +1,24 @@
 /**
- * One-time repair for armory characters stored with no item levels. It reads; it never writes to production.
+ * One-time repair for armory characters stored with missing item levels. It reads; it never writes to production.
  *
  * Since 2026-11-24/25, Blizzard's Forever equipment answer has no item level for a character who has logged in since the
  * change. The crawler stored those reads with null levels until PR #1641 (2026-11-27), and since then keeps a stored
  * level only when one exists, so these rows have no ranked item level and no Gear Score and are missing from the boards
  * and the /players gear columns. The armory pages fill the levels in at display time (lib/armory-file-levels.ts); this
- * script prepares the same fill for the stored rows.
+ * script prepares the same fill for the stored rows. Until #2184 the crawler also stored a far too low total for a
+ * character with a level on only some items (each unknown item counted 0); those rows are repaired here too.
  *
  * What it does:
  * 1. Reads every armory_characters row with at least one equipped item of null level, through the Supabase Management
  *    API's read-only query (a database_read token is enough: it runs as supabase_read_only_user).
  * 2. Reads the game files' item level for each of those item ids (ItemSparse, the private item shards the site reads).
- * 3. For each row where at least one item gets a level: fills the null levels and recomputes item_level and gear_score
- *    with the crawler's formula (kb/src/armory/gear.ts). An item the files give no level stays null (an empty slot).
+ * 3. For each row: fills the null levels and works out item_level and gear_score by the crawler's own rule
+ *    (storedGearNumbers in kb/src/armory/gear.ts): over the known slots when enough are known, else the stored numbers
+ *    if they were good, else none. So a too low total goes away even where the files know none of its items. An item
+ *    the files give no level stays null. A row this would not change is left out.
  *    A level already stored is never changed; Blizzard's equipped and average item levels are left as they are.
- * 4. Prints the counts. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor,
+ * 4. Prints the counts and a few old and new values. With --report <file>, writes one JSON line per row with its old
+ *    numbers and equipment (the backup) and its new numbers; it names characters, so keep it private. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor,
  *    as the postgres role). The SQL changes only equipment, item_level and gear_score, and only where the row's
  *    fetched_at is still the one read here, so a row the crawler has re-read since is left alone. It does not touch
  *    fetched_at or checked_at (the pages' "Last read"), details, or the queue, as the crawler's upsert would.
@@ -22,27 +26,30 @@
  * Run from web/ (dry run, counts only):
  *   SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... NEXT_PUBLIC_GAME_ASSETS_URL=... \
  *   GAME_DATA_S3_ENDPOINT=... GAME_DATA_BUCKET=... GAME_DATA_ACCESS_KEY_ID=... GAME_DATA_SECRET_ACCESS_KEY=... \
- *   npx tsx --tsconfig tsconfig.scripts.json scripts/repair-armory-item-levels.ts [--limit <rows>] [--sql <file>]
+ *   npx tsx --tsconfig tsconfig.scripts.json scripts/repair-armory-item-levels.ts [--limit <rows>] [--report <file>] [--sql <file>]
  */
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { gearNumbers } from "@kb/armory/gear";
+import { isPartialTotal, storedGearNumbers } from "@kb/armory/gear";
 
 /** A stored equipped item, as the crawler writes it (kb/src/armory/parse.ts). */
 export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string }
 export interface StoredRow {
   region: string; slug: string; fetched_at: string; level: number;
-  item_level: number | null; gear_score: number | null; equipment: StoredItem[];
+  item_level: number | null; gear_score: number | null; equipped_item_level?: number | null; average_item_level?: number | null;
+  equipment: StoredItem[];
 }
 export interface Repair {
   region: string; slug: string; fetched_at: string; level: number;
   /** Items that get the files' level, and items that stay without one. */
   filled: number; missing: number;
+  /** The stored numbers counted unknown items as 0 (#2184). */
+  partial: boolean;
   before: { item_level: number | null; gear_score: number | null };
   after: { item_level: number | null; gear_score: number | null };
 }
 
-/** The row's repair, or null when the files give a level for none of its items without one. */
+/** The row's repair, or null when nothing changes: no level to fill, and the stored numbers stay as they are. */
 export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number | null | undefined): Repair | null {
   let filled = 0, missing = 0;
   const items = row.equipment.map((i) => {
@@ -52,13 +59,10 @@ export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number 
     filled++;
     return { ...i, level };
   });
-  if (filled === 0) return null;
-  const n = gearNumbers(items.map((i) => ({
-    slot: { type: i.slot }, item: { id: i.item_id }, name: i.name ?? "", level: i.level == null ? null : { value: i.level },
-    quality: { type: i.quality ?? "" }, inventory_type: { type: i.inventory_type ?? "" },
-  })));
+  const n = storedGearNumbers(items, row);
+  if (filled === 0 && n.item_level === row.item_level && n.gear_score === row.gear_score) return null;
   return {
-    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, filled, missing,
+    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, filled, missing, partial: isPartialTotal(row),
     before: { item_level: row.item_level, gear_score: row.gear_score },
     after: { item_level: n.item_level, gear_score: n.gear_score },
   };
@@ -119,7 +123,8 @@ async function readRows(token: string, ref: string, limit: number): Promise<Stor
   let after: [string, string] = ["", ""];
   while (rows.length < limit) {
     const page = await query<StoredRow>(
-      `select region, slug, fetched_at::text as fetched_at, level, item_level::float8 as item_level, gear_score::float8 as gear_score, equipment
+      `select region, slug, fetched_at::text as fetched_at, level, item_level::float8 as item_level, gear_score::float8 as gear_score,
+              equipped_item_level::float8 as equipped_item_level, average_item_level::float8 as average_item_level, equipment
        from public.armory_characters
        where exists (select 1 from jsonb_array_elements(equipment) e where e->>'level' is null)
          and (region, slug) > (${lit(after[0])}, ${lit(after[1])})
@@ -135,7 +140,7 @@ async function readRows(token: string, ref: string, limit: number): Promise<Stor
 
 async function main(argv: string[]) {
   const arg = (name: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-  const sqlOut = arg("--sql");
+  const sqlOut = arg("--sql"), reportOut = arg("--report");
   const limit = Number(arg("--limit") ?? Infinity);
   const token = process.env.SUPABASE_ACCESS_TOKEN?.trim(), ref = process.env.SUPABASE_PROJECT_REF?.trim();
   if (!token || !ref) throw new Error("set SUPABASE_ACCESS_TOKEN (database_read is enough) and SUPABASE_PROJECT_REF");
@@ -156,7 +161,10 @@ async function main(argv: string[]) {
     rows_repaired: repairs.length,
     rows_fully_filled: repairs.filter((r) => r.missing === 0).length,
     rows_still_missing_some: repairs.filter((r) => r.missing > 0).length,
-    rows_files_know_nothing: rows.length - repairs.length,
+    rows_unchanged: rows.length - repairs.length,
+    rows_with_partial_total: repairs.filter((r) => r.partial).length,
+    partial_total_corrected: repairs.filter((r) => r.partial && r.after.item_level !== null).length,
+    partial_total_cleared: repairs.filter((r) => r.partial && r.after.item_level === null).length,
     level_60_repaired: repairs.filter((r) => r.level >= 60).length,
     item_level_from_null: repairs.filter((r) => r.before.item_level === null && r.after.item_level !== null).length,
     item_level_changed: repairs.filter((r) => r.before.item_level !== null && r.before.item_level !== r.after.item_level).length,
@@ -167,6 +175,11 @@ async function main(argv: string[]) {
   };
   console.log(JSON.stringify(counts, null, 1));
   for (const r of repairs.slice(0, 5)) console.log(`${r.region}/${r.slug}: item level ${r.before.item_level} -> ${r.after.item_level}, Gear Score ${r.before.gear_score} -> ${r.after.gear_score}, ${r.filled} filled, ${r.missing} left`);
+  if (reportOut) {
+    const old = new Map(rows.map((r) => [`${r.region}/${r.slug}`, r]));
+    writeFileSync(reportOut, repairs.map((r) => JSON.stringify({ ...r, equipment_before: old.get(`${r.region}/${r.slug}`)!.equipment })).join("\n") + "\n");
+    console.log(`wrote ${reportOut}: old and new values, private`);
+  }
   if (sqlOut) {
     const header = `Armory item-level repair, made ${new Date().toISOString()} from game files build ${assets.version}.\n${repairs.length} rows, ${levels.size} item levels. Review, then run as the postgres role. See web/scripts/repair-armory-item-levels.ts.`;
     writeFileSync(sqlOut, repairSql(repairs, levels, header));
