@@ -54,7 +54,7 @@ export async function publicCharacterArmory(ruleset: string, realm: string, name
     };
     if (!Object.values(shown).some(Boolean)) return null;
     const character = await armoryStore().character(row.region, row.slug);
-    return character ? { character: character, shown } : null;
+    return character ? { character, shown } : null;
   } catch {
     return null;
   }
@@ -85,13 +85,13 @@ export async function ownCharacterArmory(userId: string, linkId: string, options
       const character = own.owner_progress
         ? await store.character(own.region, own.slug, options)
         : await store.character(own.region, own.slug);
-      return character?.characterId === own.character_id ? { character: character, shown: ALL_SHOWN, ownerProgressVerified: own.owner_progress } : null;
+      return character?.characterId === own.character_id ? { character, shown: ALL_SHOWN, ownerProgressVerified: own.owner_progress } : null;
     }
     const rows = await authQuery<unknown>("rpc/armory_own_links", { method: "POST", body: JSON.stringify({ p_user_id: userId }) });
     const own = z.array(z.object({ link_id: z.string(), region: z.enum(["us", "eu"]), slug: z.string() })).parse(rows).find((r) => r.link_id === linkId);
     if (!own) return null;
     const character = await store.character(own.region, own.slug);
-    return character ? { character: character, shown: ALL_SHOWN } : null;
+    return character ? { character, shown: ALL_SHOWN } : null;
   } catch {
     return null;
   }

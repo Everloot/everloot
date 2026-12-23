@@ -7,41 +7,47 @@ import type { ArmoryCharacter, ArmoryItem } from "./armory-store";
  * the change, so thousands of stored rows have no level on any item, and so no ranked item level and no Gear Score
  * (the crawler keeps a stored level since PR #1641, but cannot read the game files). An armory page can: for each
  * equipped item with no level it shows the game files' level for that item id (ItemSparse), and only where the stored
- * number is null, or cannot be trusted (withFileLevels below), it computes the ranked item level and Gear Score with the
- * crawler's slot weights (kb/src/gear-score.ts) over the slots whose level is known. An empty slot is known and counts 0, as in the crawler; a worn item with no
- * level anywhere is unknown and left out, not counted 0, so a kit the files mostly lack does not read as item level 3.
- * Below MIN_KNOWN_SLOTS known slots no number is shown at all. A level the row holds always wins. Display only: nothing
- * is stored, and Blizzard's own equipped and average item levels are never computed.
+ * number is null, or the gear worn now proves it wrong (withFileLevels below), it computes the ranked item level and
+ * Gear Score with the crawler's slot weights (kb/src/gear-score.ts) over the slots whose level is known. An empty slot
+ * is known and counts 0, as in the crawler; a worn item with no level anywhere is unknown and left out, not counted 0,
+ * so a kit the files mostly lack does not read as item level 3. Below MIN_KNOWN_SLOTS known slots no number is computed.
+ * A level the row holds always wins. Display only: nothing is stored, and Blizzard's own equipped and average item
+ * levels are never computed.
  */
 export interface FileLevelView {
   /** The character with the files' levels filled in and the computed numbers. */
   character: ArmoryCharacter;
-  /** The character as stored, without a ranked item level and Gear Score that cannot be trusted: what a rank or an API may repeat. */
+  /** The character as stored, without a ranked item level or Gear Score its gear proves wrong: what a rank or an API may repeat. */
   trusted: ArmoryCharacter;
   /** The slots whose shown level is the game files'. */
   fromFiles: ReadonlySet<string>;
   /**
    * Which shown numbers were computed here, not read from storage; `slots`, how many of the 17 ranked slots have a known
-   * level (or are empty); `withheld`, a missing number is not computed because too few slots are known.
+   * level (or are empty); `withheld`, a missing number is not computed because too few slots are known; `unchecked`, a
+   * stored number is shown that the worn gear could not confirm, as some worn items have no known level.
    */
-  computed: { itemLevel: boolean; gearScore: boolean; slots: number; withheld: boolean };
+  computed: { itemLevel: boolean; gearScore: boolean; slots: number; withheld: boolean; unchecked: boolean };
 }
 
 /** The ranked slots, out of 17, that must have a known level before a number is computed. */
 export const MIN_KNOWN_SLOTS = 12;
 const RANKED = Object.keys(SLOT_BUDGET) as RankedSlot[];
 
+const METRICS = [
+  { key: "itemLevel", of: "item_level", weight: () => 1 },
+  { key: "gearScore", of: "gear_score", weight: (s: RankedSlot) => SLOT_BUDGET[s] },
+] as const;
+
 /**
- * The stored numbers of a character whose gear is not fully known are checked before they are shown (#2184). The
- * crawler counted a worn item with no level as an empty slot, so two known items of 60 out of 17 were stored as 7, and
- * a later read without levels kept that 7. With a ranked slot worn and no stored level:
- * - Where enough of the gear worn now is known (stored levels, then the game files'), its own numbers are shown. The
- *   stored ones are trusted, for a rank or an API, only when they are the same; the crawler would store the same ones.
- * - Where too few are known, the stored numbers are kept only when they are not exactly the total that counts those
- *   slots 0, and are at least half of Blizzard's own item level. Otherwise they are not known yet. The row alone cannot
- *   tell a light kit's true 2 from a full kit's wrong 3 once every level is gone, so a number nothing supports is not
- *   shown as fact. Blizzard's number never overrules the gear worn now, as it can be older.
- * A character whose worn items all have a stored level keeps its number, however low.
+ * A stored number is set aside only when the gear worn now proves it wrong (#2184), each number on its own. The crawler
+ * counted a worn item with no level as an empty slot, so two known items of 60 out of 17 were stored as 7, and a later
+ * read without levels kept that 7.
+ * - Every worn ranked level known (stored, then the game files'): the number must be the one they give.
+ * - Some unknown: the number is wrong only when it is below the least the gear can give, each unknown item at level 1.
+ *   Any other number stays, with its rank: a light kit's true 2 and a full kit's wrong 3 look alike once the levels are
+ *   gone, so nothing here guesses. `unchecked` lets the page say so.
+ * Blizzard's own item level is never used, as it can be from older gear. A number set aside is computed from the known
+ * slots, or withheld when they are too few.
  */
 export function withFileLevels(stored: ArmoryCharacter, fileLevel: (itemId: number) => number | null | undefined): FileLevelView {
   const fromFiles = new Set<string>();
@@ -53,74 +59,68 @@ export function withFileLevels(stored: ArmoryCharacter, fileLevel: (itemId: numb
     return { ...item, level };
   });
   const { level, unknown } = rankedLevels(equipment);
-  const slots = RANKED.length - unknown.size;
-  const known = RANKED.filter((s) => !unknown.has(s));
-  const of = (s: RankedSlot) => level.get(s) ?? 0;
-  const worn = slots < MIN_KNOWN_SLOTS || level.size === 0 ? null : {
-    itemLevel: Math.floor(known.reduce((sum, s) => sum + of(s), 0) / known.length),
-    gearScore: Math.floor(known.reduce((sum, s) => sum + SLOT_BUDGET[s] * of(s), 0) / known.reduce((sum, s) => sum + SLOT_BUDGET[s], 0)),
+  const slots = RANKED.length - unknown.size, exact = unknown.size === 0;
+  const least = crawlerNumbers(equipment.map((i) => ({ ...i, level: i.level ?? 1 })));
+  const average = (weight: (s: RankedSlot) => number, atLeast: number | null): number | null => {
+    if (level.size === 0 || slots < MIN_KNOWN_SLOTS) return null;
+    const known = RANKED.filter((s) => !unknown.has(s));
+    const total = known.reduce((sum, s) => sum + weight(s) * (level.get(s) ?? 0), 0);
+    return Math.max(atLeast ?? 0, Math.floor(total / known.reduce((sum, s) => sum + weight(s), 0)));
   };
-  const setAside = !trustworthy(stored, worn);
-  const trusted = setAside ? { ...stored, itemLevel: null, gearScore: null } : stored;
-  const filled = fromFiles.size ? { ...trusted, equipment } : trusted;
-  const none = { itemLevel: false, gearScore: false, slots: RANKED.length, withheld: false };
-  if ((trusted.itemLevel !== null && trusted.gearScore !== null) || equipment.length === 0) return { character: filled, trusted, fromFiles, computed: none };
-  if (slots < MIN_KNOWN_SLOTS) return { character: filled, trusted, fromFiles, computed: { ...none, slots, withheld: true } };
-  // Computed only where the files filled a level or a wrong total was set aside: a stored null beside stored levels
-  // stays not read.
-  if (!worn || (fromFiles.size === 0 && !setAside)) return { character: filled, trusted, fromFiles, computed: { ...none, slots, withheld: setAside } };
-  const itemLevel = trusted.itemLevel === null, gearScore = trusted.gearScore === null;
-  return {
-    character: { ...filled, itemLevel: itemLevel ? worn.itemLevel : trusted.itemLevel, gearScore: gearScore ? worn.gearScore : trusted.gearScore },
-    trusted,
-    fromFiles,
-    computed: { itemLevel, gearScore, slots, withheld: false },
-  };
+  const trusted = { ...stored }, character = { ...stored, equipment };
+  const computed = { itemLevel: false, gearScore: false, slots, withheld: false, unchecked: false };
+  for (const { key, of, weight } of METRICS) {
+    const n = stored[key], low = least[of];
+    const wrong = n !== null && low !== null && (exact ? Math.floor(n) !== low : Math.floor(n) < low);
+    if (n !== null && !wrong) {
+      if (!exact) computed.unchecked = true;
+      continue;
+    }
+    if (wrong) trusted[key] = null;
+    // A stored null beside stored levels stays not read: computed only where the files filled a level.
+    const value = wrong || fromFiles.size > 0 ? average(weight, low) : null;
+    character[key] = value;
+    computed[key] = value !== null;
+    if (value === null && slots < MIN_KNOWN_SLOTS) computed.withheld = true;
+  }
+  const setAside = METRICS.some(({ key }) => trusted[key] !== stored[key]);
+  return { character: fromFiles.size > 0 || setAside ? character : stored, trusted: setAside ? trusted : stored, fromFiles, computed };
 }
 
-/** The rule above; `worn` has the numbers of the gear worn now, null when too few of its levels are known. */
-function trustworthy(c: ArmoryCharacter, worn: { itemLevel: number; gearScore: number } | null): boolean {
-  if (c.itemLevel === null || rankedLevels(c.equipment).unknown.size === 0) return true;
-  if (worn) return Math.floor(c.itemLevel) === worn.itemLevel && (c.gearScore === null || Math.floor(c.gearScore) === worn.gearScore);
-  const counted0 = gearNumbers(c.equipment.map((i) => ({
-    slot: { type: i.slot }, item: { id: i.itemId }, name: "", level: i.level == null ? null : { value: i.level },
-    quality: { type: "" }, inventory_type: { type: i.inventoryType ?? "" },
-  }))).item_level;
-  const blizzard = c.equippedItemLevel ?? c.averageItemLevel;
-  return c.itemLevel !== counted0 && blizzard !== null && c.itemLevel >= blizzard / 2;
-}
+/** The two numbers as the crawler works them out: a slot with no level counts 0, a two-hander fills both hands. */
+const crawlerNumbers = (equipment: readonly ArmoryItem[]) => gearNumbers(equipment.map((i) => ({
+  slot: { type: i.slot }, item: { id: i.itemId }, name: "", level: i.level == null ? null : { value: i.level },
+  quality: { type: "" }, inventory_type: { type: i.inventoryType ?? "" },
+})));
 
 /**
- * The same rule without the game files, for the APIs, which never read them (docs/DATA_POLICY.md): a number neither the
- * stored levels nor Blizzard's own supports is left out.
+ * The same rule without the game files, for the APIs, which never read them (docs/DATA_POLICY.md): a number the stored
+ * levels prove wrong is left out.
  */
 export const trustedNumbers = (c: ArmoryCharacter): ArmoryCharacter => withFileLevels(c, () => null).trusted;
 
-/** What a page says beside numbers it computed, and in place of numbers it withheld; null where there is nothing to say. */
-export function numberNotes(c: ArmoryCharacter, computed: FileLevelView["computed"] | undefined): { made: string | null; withheld: string | null } {
+/** What a page says beside numbers it computed or could not check, and in place of numbers it withheld; null where there is nothing to say. */
+export function numberNotes(c: ArmoryCharacter, computed: FileLevelView["computed"] | undefined): { made: string | null; withheld: string | null; unchecked: string | null } {
+  const kept = [c.itemLevel !== null && !computed?.itemLevel && "Ranked item level", c.gearScore !== null && !computed?.gearScore && "Gear Score"].filter(Boolean);
   const made = [computed?.itemLevel && "Ranked item level", computed?.gearScore && "Gear Score"].filter(Boolean);
+  const missing = [c.itemLevel === null && "Ranked item level", c.gearScore === null && "Gear Score"].filter(Boolean);
   return {
     made: made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "are" : "is"} computed on this page from the game files' item levels, as Blizzard's armory no longer sends them: computed from ${computed!.slots} of 17 slots, leaving out items with no known level; not ranked until a read stores them.` : null,
-    withheld: !computed?.withheld || c.itemLevel !== null ? null
-      : computed.slots >= MIN_KNOWN_SLOTS ? "No worn item has a known level yet, so there is no Ranked item level or Gear Score: Blizzard's armory no longer sends item levels and the game files lack some items."
-        : `Item levels are known for ${computed.slots} of 17 slots: Ranked item level and Gear Score need at least ${MIN_KNOWN_SLOTS}, as Blizzard's armory no longer sends item levels and the game files lack some items.`,
+    withheld: !computed?.withheld || missing.length === 0 ? null
+      : `Item levels are known for ${computed.slots} of 17 slots: ${missing.join(" and ")} ${missing.length > 1 ? "need" : "needs"} at least ${MIN_KNOWN_SLOTS}, as Blizzard's armory no longer sends item levels and the game files lack some items.`,
+    unchecked: !computed?.unchecked || kept.length === 0 ? null
+      : `${kept.join(" and ")} ${kept.length > 1 ? "are" : "is"} from an earlier armory read and could not be checked against the gear worn now: item levels are known for ${computed.slots} of 17 slots.`,
   };
 }
 
-/** The ranked slots' levels, and the ranked slots worn with no level; a two-hander fills the off hand, as in the crawler. */
+/** The ranked slots' levels, and the ranked slots worn with no level; a two-hander fills both hands, as in the crawler. */
 function rankedLevels(equipment: readonly ArmoryItem[]) {
   const level = new Map<RankedSlot, number>(), unknown = new Set<RankedSlot>();
+  const two = equipment.some((i) => i.slot === "MAIN_HAND" && i.inventoryType === "TWOHWEAPON");
   for (const item of equipment) {
     const slot = RANKED_SLOT[item.slot];
-    if (!slot) continue;
-    const twoHand = item.slot === "MAIN_HAND" && item.inventoryType === "TWOHWEAPON";
-    if (item.level == null) {
-      unknown.add(slot);
-      if (twoHand) unknown.add("SecondaryHandSlot");
-    } else {
-      level.set(slot, item.level);
-      if (twoHand && !equipment.some((i) => i.slot === "OFF_HAND")) level.set("SecondaryHandSlot", item.level);
-    }
+    if (!slot || (two && item.slot === "OFF_HAND")) continue;
+    for (const s of two && item.slot === "MAIN_HAND" ? [slot, "SecondaryHandSlot" as const] : [slot]) if (item.level == null) unknown.add(s); else level.set(s, item.level);
   }
   return { level, unknown };
 }

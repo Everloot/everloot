@@ -17,7 +17,7 @@ export const armoryHeading = (fetchedAt: string) => `From Blizzard's API, ${day(
  */
 export function ArmoryPart({ armory, tips, planLink }: { armory: CharacterArmory; tips: Map<number, ItemTip>; planLink?: (name: string) => string | undefined }) {
   const { character: c, fromFiles, computed } = shownWithFileLevels(armory.character, armory.shown, (id) => tips.get(id)?.level);
-  const { made, withheld } = numberNotes(c, computed);
+  const notes = Object.values(numberNotes(c, computed)).filter((n) => n !== null);
   const numbers = [
     ...(c.itemLevel !== null ? [{ label: "Item level", value: metricValue("item-level", c.itemLevel), numeric: true }] : []),
     ...(c.gearScore !== null ? [{ label: "Gear Score", value: metricValue("gear-score", c.gearScore), numeric: true }] : []),
@@ -29,7 +29,7 @@ export function ArmoryPart({ armory, tips, planLink }: { armory: CharacterArmory
       <div className="space-y-3">
         <SectionHeading id="character-armory">{armoryHeading(c.fetchedAt)}</SectionHeading>
         {numbers.length > 0 && <Facts label="From Blizzard's API" items={numbers} />}
-        {(made ?? withheld) && <p data-number-note className="text-meta text-fg-2">{made ?? withheld}</p>}
+        {notes.map((note) => <p key={note} data-number-note className="text-meta text-fg-2">{note}</p>)}
         <p className="text-sm">
           <Link href={armoryCharacterPath(c.region, c.slug)} className={link}>{c.name} {c.surname} in the armory</Link>
         </p>

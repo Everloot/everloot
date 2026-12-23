@@ -30,7 +30,7 @@ test("the two item levels each say what they are: the ranked 17-slot number and 
 
 test("a ranked item level and Gear Score computed from the game files' levels say so on the page", () => {
   const c = armoryCharacter({ itemLevel: 7, gearScore: 8 });
-  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: true, gearScore: true, slots: 15, withheld: false }} />);
+  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: true, gearScore: true, slots: 15, withheld: false, unchecked: false }} />);
   expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>7</);
   expect(facts).toContain("Ranked item level and Gear Score are computed on this page from the game files&#x27; item levels");
   // Only from the slots whose level is known, and it says how many.
@@ -214,7 +214,7 @@ test("QA round 4: Gear Score on the character page says it is Everloot's weighte
 
 test("with too few known item levels the page shows no ranked item level or Gear Score, and says why", () => {
   const c = armoryCharacter({ itemLevel: null, gearScore: null });
-  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: false, gearScore: false, slots: 3, withheld: true }} />);
+  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: false, gearScore: false, slots: 3, withheld: true, unchecked: false }} />);
   expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>(?:<[^>]*>)*Not enough item levels known yet</);
   expect(facts).toContain("Item levels are known for 3 of 17 slots");
   expect(facts).not.toContain("computed on this page");
@@ -238,15 +238,20 @@ test("QA round 14: a Gear Score equal to the ranked item level says why the two 
   expect(apart).not.toContain("so it matches");
 });
 
-test("no gear rank by a stored total that counted unknown items as 0; the other ranks stay", () => {
+test("no rank by a stored number the worn gear proves wrong; the other ranks stay", () => {
   // Issue #2184: one known item of 66 out of a full kit was stored as floor(66 / 17) = 3.
   const slots = ["NECK", "SHOULDER", "BACK", "CHEST", "WRIST", "HANDS", "WAIST", "LEGS", "FEET"];
-  const c = armoryCharacter({ itemLevel: 3, gearScore: 5, equipment: [armoryCharacter().equipment[0]!, ...slots.map((slot, i) => ({ slot, itemId: 5000 + i, name: slot, level: null, quality: "RARE", inventoryType: slot }))] });
+  const c = armoryCharacter({ itemLevel: 3, gearScore: 6, equipment: [armoryCharacter().equipment[0]!, ...slots.map((slot, i) => ({ slot, itemId: 5000 + i, name: slot, level: null, quality: "RARE", inventoryType: slot }))] });
   const ranks = [
     { metric: "item_level" as const, rank: 6, of: 20 }, { metric: "gear_score" as const, rank: 7, of: 20 }, { metric: "honorable_kills" as const, rank: 5, of: 20 },
   ];
-  expect(rankBadges(withFileLevels(c, () => null).trusted, ranks).map((b) => b.label)).toEqual(["EU Normal · Honorable kills #5 of 20"]);
-  // No worn item with a known level: said so, not "12 of 17 known, at least 12 needed".
-  const light = withFileLevels(armoryCharacter({ itemLevel: 5, gearScore: 5, equippedItemLevel: null, averageItemLevel: null, equipment: c.equipment.slice(1, 6) }), () => null);
-  expect(renderToStaticMarkup(<CharacterFacts character={light.character} lastRead={null} now={0} computed={light.computed} />)).toContain("No worn item has a known level yet");
+  // Nine unknown items at level 1 at least: (66 + 9) / 17 is 4, so 3 is wrong. The least Gear Score is 6, so 6 stays.
+  const labels = (stored: typeof c) => rankBadges(withFileLevels(stored, () => null).trusted, ranks).map((b) => b.label);
+  expect(labels(c)).toEqual(["EU Normal · Gear Score #7 of 20", "EU Normal · Honorable kills #5 of 20"]);
+  expect(labels({ ...c, itemLevel: 4 })).toContain("EU Normal · Item level #6 of 20");
+  // A number the worn gear could not confirm stays, and the page says so in the open, not only in the closed part.
+  const kept = withFileLevels({ ...c, itemLevel: 4 }, () => null);
+  const facts = renderToStaticMarkup(<CharacterFacts character={kept.character} lastRead={null} now={0} computed={kept.computed} />);
+  expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>4</);
+  expect(facts.slice(0, facts.indexOf("<details"))).toContain("Ranked item level and Gear Score are from an earlier armory read and could not be checked against the gear worn now: item levels are known for 8 of 17 slots.");
 });

@@ -34,15 +34,21 @@ it("uses the visible public Armory record and exposes only selected fields", asy
   expect(profile).not.toHaveProperty("details");
 });
 
-it("leaves out a Gear Score from a total that counted unknown items as 0", async () => {
-  // Issue #2184: a head of 66 and a chest with no level were stored as floor(66 / 17) = 3.
+it("leaves out a Gear Score the worn items prove wrong, and keeps one they cannot", async () => {
+  // Issue #2184: a head and chest of 66 beside a Gear Score kept from a read that knew the head alone.
   const item = (slot: string, itemId: number, level: number | null) => ({ slot, itemId, name: slot, level, quality: "RARE", inventoryType: slot });
   reads.character.mockResolvedValue({
-    region: "us", slug: "don-mofongo", name: "Don", surname: "Mofongo", itemLevel: 3, gearScore: 5, equippedItemLevel: 44, averageItemLevel: 44,
-    equipment: [item("HEAD", 1, 66), item("CHEST", 2, null)], fetchedAt: "2026-12-09",
+    region: "us", slug: "don-mofongo", name: "Don", surname: "Mofongo", itemLevel: 7, gearScore: 8, equippedItemLevel: 44, averageItemLevel: 44,
+    equipment: [item("HEAD", 1, 66), item("CHEST", 2, 66)], fetchedAt: "2026-12-09",
   });
   const { profile } = await (await GET(request("/armory/us/don-mofongo"))).json();
   expect(profile).toMatchObject({ itemLevel: 44, gearScore: null });
+  // With the chest's level unknown the same number may be right for a chest of level 28 or so: it stays.
+  reads.character.mockResolvedValue({
+    region: "us", slug: "don-mofongo", name: "Don", surname: "Mofongo", itemLevel: 7, gearScore: 8, equippedItemLevel: 44, averageItemLevel: 44,
+    equipment: [item("HEAD", 1, 66), item("CHEST", 2, null)], fetchedAt: "2026-12-09",
+  });
+  expect((await (await GET(request("/armory/us/don-mofongo"))).json()).profile).toMatchObject({ itemLevel: 44, gearScore: 8 });
 });
 
 it("leaves missing or hidden records out without reading progression", async () => {
