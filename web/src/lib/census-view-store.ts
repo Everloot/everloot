@@ -21,6 +21,8 @@ export const CENSUS_VIEW_KEY = "snapshots/census-view.json";
 export const CENSUS_VIEW_REVISION = "census-1";
 const KEEP_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
+/** The longest a page waits for the file, its headers and its body together: it is small, and past this the store is down. */
+const READ_MS = 5_000;
 
 export interface CensusViewFile { version: 1; revision: string; dataAsOf: string; view: CensusView }
 export type StoredCensusView = Pick<CensusViewFile, "dataAsOf" | "view">;
@@ -90,14 +92,16 @@ export async function writeCensusView(deps: {
 type Read = { file: StoredCensusView | null; etag?: string };
 
 /**
- * The file, kept KEEP_MS per server instance; a re-read sends its ETag. While the store is down the last file read
- * stands. A file that is missing or not whole is no file, even after a good one. Each of these is read again after a minute.
+ * The file, kept KEEP_MS per server instance; a re-read sends its ETag. While the store is down, or slower than READ_MS,
+ * the last file read stands. A file that is missing or not whole is no file, even after a good one. Each of these is read again after a minute.
  */
 const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept) => {
   const last = kept?.value.file ? kept.value : null;
   const down = { value: last ?? { file: null }, keepMs: RETRY_MS };
   try {
-    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity", ...(last?.etag ? { "if-none-match": last.etag } : {}) } }));
+    const signed = await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity", ...(last?.etag ? { "if-none-match": last.etag } : {}) } });
+    // One signal for the whole read: it also stops a body that stalls after its headers came.
+    const res = await doFetch(signed, { signal: AbortSignal.timeout(READ_MS) });
     if (res.status === 304 && last) return { value: last };
     if (!res.ok && res.status !== 404) return down;
     const file = res.ok ? parseCensusView(await res.text()) : null;

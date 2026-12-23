@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { beforeEach, expect, test, vi } from "vitest";
 import { censusFromRows, type CensusView } from "@kb/census";
 import { CENSUS_VIEW_KEY, CENSUS_VIEW_REVISION, forgetStoredCensusView, loadStoredCensusView, parseCensusView, writeCensusView } from "./census-view-store";
@@ -211,3 +213,33 @@ test("a store that is down before any good read gives no counts, and no cloud se
   expect(await loadStoredCensusView({ cloud: null, fetch })).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+test.each(["headers", "body"] as const)("a store that stalls before its %s end is given up on: the last counts stand, and without any there are none", async (stall) => {
+  // A real server and the real fetch, so what is tested is that the wait for the body ends too. The limit runs 50 times faster.
+  const body = good()().text();
+  const server = createServer(async (_, res) => {
+    if (stall === "headers") return;
+    res.writeHead(200, { "content-type": "application/json" });
+    res.write((await body).slice(0, 100));
+  });
+  await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const limit = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => timeout(ms / 50));
+  try {
+    const stalled: typeof fetch = (_, init) => fetch(url, init);
+    const read = (at: number, from: typeof fetch) => loadStoredCensusView({ cloud, fetch: from, now: () => at });
+    const start = Date.parse(LATER);
+    expect(await read(start, stalled)).toEqual({ file: null });
+    expect((await read(start + MINUTE, async () => good()()))?.file?.dataAsOf).toBe(AT);
+    expect((await read(start + 7 * MINUTE, stalled))?.file?.dataAsOf).toBe(AT);
+    // It is asked again after a minute, not after five.
+    expect((await read(start + 8 * MINUTE, async () => good(LATER)()))?.file?.dataAsOf).toBe(LATER);
+    // Even at full speed a page never waits longer than ten seconds.
+    expect(Math.max(...limit.mock.calls.map(([ms]) => ms))).toBeLessThanOrEqual(10_000);
+  } finally {
+    limit.mockRestore();
+    server.closeAllConnections();
+    await new Promise((resolve) => { server.close(resolve); });
+  }
+}, 4_000);
