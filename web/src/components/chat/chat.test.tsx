@@ -552,14 +552,20 @@ describe("the chat page", () => {
   test("a follow-up on an earlier talent plan uses that plan's level", async () => {
     api({ signed: false });
     await render(<ChatClient />);
-    for (const question of ["Plan a level 40 Fury warrior", "Plan a level 30 Fury warrior"]) {
-      await act(async () => setValue(textarea(), question));
+    for (const level of [40, 30]) {
+      await act(async () => setValue(textarea(), `Plan a level ${level} Fury warrior`));
       await act(async () => textarea().form!.requestSubmit());
-      await settle();
+      await vi.waitFor(async () => {
+        await settle();
+        expect(text()).toContain(`Level ${level} Fury Warrior · Dual-wield`);
+      });
     }
     const firstPlan = container.querySelector('[aria-label="Talent plan follow-ups"]');
     await click(firstPlan?.querySelector("button") ?? undefined);
-    expect(text()).toContain("Level 40 Fury Warrior · Two-handed");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toContain("Level 40 Fury Warrior · Two-handed");
+    });
     expect(text()).not.toContain("Level 30 Fury Warrior · Two-handed");
   });
 
