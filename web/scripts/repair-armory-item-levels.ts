@@ -14,9 +14,11 @@
  * 2. Reads the game files' item level for each of those item ids (ItemSparse, the private item shards the site reads).
  * 3. For each row: fills the null levels and works out item_level and gear_score by the crawler's own rule
  *    (storedGearNumbers in kb/src/armory/gear.ts): a stored number changes only when the items worn now prove it wrong,
- *    because every one's level is known and gives another number, or because enough are known and even level 1 for the
- *    rest gives more. The two numbers are checked on their own and neither is worked out from the other. An item the
- *    files give no level stays null. A stored number is never cleared.
+ *    because every one's level is known and gives another number, or because even level 1 for the unknown ones gives
+ *    more. The two numbers are checked on their own and neither is worked out from the other. An item the files give no
+ *    level stays null. A number proven wrong is emptied when too few levels are known for a better one, so it no longer
+ *    counts in the ranks and guild averages; no other number is ever emptied. The report lists each one under "emptied"
+ *    with its old value, which is the way back, and the least the worn items can give.
  *    Every number that stays without proof (doubts, same file) is out of the SQL: the report lists it under "review"
  *    with the reasons and what the known slots alone would give, for a person to decide on, each apart from this repair.
  *    A level already stored is never changed; Blizzard's equipped and average item levels are left as they are.
@@ -37,7 +39,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { doubts, storedGearNumbers, type Doubt } from "@kb/armory/gear";
+import { doubts, provenGear, provenWrong, storedGearNumbers, type Doubt } from "@kb/armory/gear";
 
 /** A stored equipped item, as the crawler writes it (kb/src/armory/parse.ts). */
 export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string }
@@ -54,12 +56,17 @@ export interface Repair {
   filled: number; missing: number;
   /** Whether the SQL changes this row: a level to fill, or a number the gear proves wrong. */
   changes: boolean;
+  /** Each number the SQL empties: the stored one, and the least the worn items can give, which is more. */
+  emptied: Partial<Record<Metric, { old: number; least: number }>>;
   /** Why a number that stays may still be wrong, and what the known slots alone would give. Never in the SQL. */
   review: Doubt[];
   suggested: { item_level: number | null; gear_score: number | null } | null;
   before: { item_level: number | null; gear_score: number | null };
   after: { item_level: number | null; gear_score: number | null };
 }
+
+const METRICS = ["item_level", "gear_score"] as const;
+type Metric = (typeof METRICS)[number];
 
 /** The row's repair, or null when nothing changes and nothing needs a person. */
 export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number | null | undefined): Repair | null {
@@ -71,13 +78,18 @@ export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number 
     filled++;
     return { ...i, level };
   });
-  const n = storedGearNumbers(items, row), review = doubts(row, items);
-  // Nothing is cleared here, also where no ranked item is worn: doubts lists that number.
-  const after = { item_level: n.item_level ?? row.item_level, gear_score: n.gear_score ?? row.gear_score };
+  const after = storedGearNumbers(items, row), review = doubts(row, items), proof = provenGear(items), emptied: Repair["emptied"] = {};
+  for (const m of METRICS) {
+    const old = row[m];
+    if (old === null || after[m] !== null) continue;
+    // Emptied only on proof. Where no ranked item is worn there is none: the number stays, and doubts lists it.
+    if (provenWrong(old, proof, m)) emptied[m] = { old, least: proof.lowest[m]! };
+    else after[m] = old;
+  }
   const changes = filled > 0 || after.item_level !== row.item_level || after.gear_score !== row.gear_score;
   if (!changes && review.length === 0) return null;
   return {
-    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, levels: items.map((i) => i.level ?? null), filled, missing, changes,
+    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, levels: items.map((i) => i.level ?? null), filled, missing, changes, emptied,
     review, suggested: review.length ? storedGearNumbers(items) : null,
     before: { item_level: row.item_level, gear_score: row.gear_score },
     after,
@@ -97,19 +109,20 @@ const int = (n: number) => {
 
 /** The stored item's levels, in order, as the SQL compares them; an item with none is null. */
 const LEVELS = "(select jsonb_agg(x.e->'level' order by x.o) from jsonb_array_elements(c.equipment) with ordinality as x(e, o))";
-const METRICS = ["item_level", "gear_score"] as const;
 
 /**
  * One transaction, for the rows that change only: fill the null levels, then set each number that the gear proves wrong,
  * the item level and the Gear Score in a table and an update of their own. A row that only gets levels is in neither, so
  * it can put no number back. A number is set only while the row is the read this file is made from (fetched_at), the
  * stored number is still the one that read had, and the levels are those the new number was worked out from. So of two
- * files made from the same read, the one applied last changes no number the other has set. It refuses to clear a number.
+ * files made from the same read, the one applied last changes no number the other has set or emptied. It refuses to clear
+ * a number unless the row carries the proof that the worn items cannot give it (`emptied`).
  */
 export function repairSql(all: readonly Repair[], levels: ReadonlyMap<number, number>, header: string): string {
   const repairs = all.filter((r) => r.changes);
   for (const r of repairs) for (const m of METRICS) {
-    if (r.before[m] !== null && r.after[m] === null) throw new Error(`would clear a stored ${m}`);
+    const old = r.before[m], proof = r.emptied[m];
+    if (old !== null && r.after[m] === null && !(proof && proof.old === old && old < proof.least)) throw new Error(`would clear a stored ${m}`);
   }
   const ids = [...levels.keys()].sort((a, b) => a - b);
   const chunk = <T,>(xs: readonly T[], size = 1000) => Array.from({ length: Math.ceil(xs.length / size) }, (_, k) => xs.slice(k * size, (k + 1) * size));
@@ -132,7 +145,7 @@ export function repairSql(all: readonly Repair[], levels: ReadonlyMap<number, nu
     ...METRICS.flatMap((m) => {
       const changed = repairs.filter((r) => r.after[m] !== r.before[m]);
       return [
-        `create temp table repair_${m}(region text, slug text, fetched_at timestamptz not null, old numeric, new numeric not null, levels jsonb not null, primary key(region, slug)) on commit drop;`,
+        `create temp table repair_${m}(region text, slug text, fetched_at timestamptz not null, old numeric, new numeric, levels jsonb not null, primary key(region, slug)) on commit drop;`,
         ...chunk(changed).map((part) => `insert into repair_${m} values ${part.map((r) => `(${key(r)},${num(r.before[m])},${num(r.after[m])},'[${r.levels.map(num).join(",")}]')`).join(",")};`),
         `update public.armory_characters c set ${m} = r.new from repair_${m} r`,
         `where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at and c.${m} is not distinct from r.old`,
@@ -207,8 +220,10 @@ async function main(argv: string[]) {
     needs_a_person_by_reason: Object.fromEntries([...new Set(review.flatMap((r) => r.review))].sort().map((why) => [why, review.filter((r) => r.review.includes(why)).length])),
     level_60_repaired: repairs.filter((r) => r.level >= 60).length,
     item_level_from_null: repairs.filter((r) => r.before.item_level === null && r.after.item_level !== null).length,
-    item_level_changed: repairs.filter((r) => r.before.item_level !== null && r.before.item_level !== r.after.item_level).length,
-    gear_score_changed: repairs.filter((r) => r.before.gear_score !== null && r.before.gear_score !== r.after.gear_score).length,
+    item_level_emptied: repairs.filter((r) => r.emptied.item_level).length,
+    gear_score_emptied: repairs.filter((r) => r.emptied.gear_score).length,
+    item_level_changed: repairs.filter((r) => r.before.item_level !== null && r.after.item_level !== null && r.before.item_level !== r.after.item_level).length,
+    gear_score_changed: repairs.filter((r) => r.before.gear_score !== null && r.after.gear_score !== null && r.before.gear_score !== r.after.gear_score).length,
     item_ids_without_level: ids.length,
     item_ids_known_in_files: levels.size,
     items_filled: repairs.reduce((a, r) => a + r.filled, 0),

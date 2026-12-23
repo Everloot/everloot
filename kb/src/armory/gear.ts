@@ -171,18 +171,17 @@ function knownAverage(worn: readonly WornLevel[], metric: Metric): number | null
 
 /**
  * The item level and Gear Score to store for the worn items, each decided on its own. A stored number changes only when
- * the worn items prove it wrong (provenWrong) and enough of them are known to give a better one: then it is what they
- * give, or the average over the known slots. Any other stored number stays, right or not: a read cannot tell, and the
- * repair lists it (doubts). With none stored, the same average is stored, or none, which leaves the character out of the
- * ranks and the guild averages. An empty slot is known and counts 0. A stored number is cleared only when no ranked item
- * is worn any more.
+ * the worn items prove it wrong (provenWrong): then it is what they give, or the average over the known slots, or none
+ * when too few are known for one (enoughKnown). Any other stored number stays, right or not: a read cannot tell, and the
+ * repair lists it (doubts). None leaves the character out of the ranks and the guild averages until a later read gives a
+ * good number. An empty slot is known and counts 0. With no ranked item worn there is none either.
  */
 export function storedGearNumbers(worn: readonly WornLevel[], last?: GearNumbers | null): GearNumbers {
   const proof = provenGear(worn);
   if (!worn.some((i) => slots[i.slot])) return proof.lowest;
   const of = (m: Metric) => {
     const n = last?.[m] ?? null;
-    return n !== null && !provenWrong(n, proof, m) ? n : knownAverage(worn, m) ?? n;
+    return n !== null && !provenWrong(n, proof, m) ? n : knownAverage(worn, m);
   };
   return { item_level: of("item_level"), gear_score: of("gear_score") };
 }
@@ -192,13 +191,14 @@ const BUDGETS = Object.values(SLOT_BUDGET), MEAN_BUDGET = BUDGETS.reduce((a, b) 
 const PAIR = { min: Math.min(...BUDGETS) / MEAN_BUDGET, max: Math.max(...BUDGETS) / MEAN_BUDGET };
 
 /** Why a stored number that stays may still be wrong, for a person to decide (doubts). */
-export type Doubt = `${Metric}: ${"below what the known items give" | "equals a total that counts unknown items as 0" | "Blizzard's item level is missing or over twice as high" | "cannot stand beside the item level" | "some item levels are unknown, so it could not be checked" | "no ranked item is worn"}`;
+export type Doubt = `${Metric}: ${"equals a total that counts unknown items as 0" | "Blizzard's item level is missing or over twice as high" | "cannot stand beside the item level" | "some item levels are unknown, so it could not be checked" | "no ranked item is worn"}`;
 
 /**
  * For the repair only: every stored number it leaves as it is without proof that it is right, with the reason. `filled`
- * is the equipment with the game files' levels. A number the filled gear settles, or that storedGearNumbers replaces,
- * has none; any other has at least one. Blizzard's own item level is a hint for the person here, never a reason to change
- * a number, and it says nothing about the Gear Score. The repair clears nothing, so a number beside no ranked item is listed.
+ * is the equipment with the game files' levels. A number the filled gear settles, or that storedGearNumbers replaces or
+ * empties as proven wrong, has none; any other has at least one. Blizzard's own item level is a hint for the person here,
+ * never a reason to change a number, and it says nothing about the Gear Score. Gear with no ranked item proves nothing
+ * about a number, so the repair leaves that one as it is and it is listed.
  */
 export function doubts(stored: StoredGear, filled: readonly WornLevel[]): Doubt[] {
   const proof = provenGear(filled), after = storedGearNumbers(filled, stored), out: Doubt[] = [];
@@ -206,10 +206,9 @@ export function doubts(stored: StoredGear, filled: readonly WornLevel[]): Doubt[
   const zeroed = [stored.equipment, filled].filter((worn) => rankedLevels(worn).unknown.size > 0).map((worn) => gearNumbers(asItems(worn)));
   for (const m of METRICS) {
     const n = stored[m], known = knownAverage(filled, m), had = out.length;
-    if (n !== null && after[m] === null) out.push(`${m}: no ranked item is worn`);
+    if (n !== null && after[m] === null && proof.lowest[m] === null) out.push(`${m}: no ranked item is worn`);
     if (n === null || after[m] !== n || (proof.exact && proof.lowest[m] !== null)) continue;
-    if (provenWrong(n, proof, m)) out.push(`${m}: below what the known items give`);
-    else if ((known === null || n < known) && zeroed.some((z) => z[m] === n)) out.push(`${m}: equals a total that counts unknown items as 0`);
+    if ((known === null || n < known) && zeroed.some((z) => z[m] === n)) out.push(`${m}: equals a total that counts unknown items as 0`);
     if (m === "item_level" && (blizzard === null || n < blizzard / 2)) out.push(`${m}: Blizzard's item level is missing or over twice as high`);
     const il = after.item_level;
     if (m === "gear_score" && il !== null && (n + 1 <= il * PAIR.min || n >= (il + 1) * PAIR.max)) out.push(`${m}: cannot stand beside the item level`);

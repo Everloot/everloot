@@ -461,7 +461,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Fixed
 - Site: the Blizzard auction pages read a whole auction house at once. If the newest prices cannot be read, they show the last ones that were, with the time.
-- Site: armory reads no longer store a far too low item level and Gear Score for a character whose item levels are mostly missing. The last good number stays, or none is stored, so such a character does not pull down ranks and guild averages.
+- Site: armory reads no longer store a far too low item level and Gear Score for a character whose item levels are mostly missing. The last number stays while the worn gear can still give it; else none is stored, so such a character does not pull down ranks and guild averages.
 - Site: French Glint conversations show French dictation controls and default to French speech recognition.
 - Site: Glint keeps archive-only NPC levels historical when a follow-up question names the NPC.
 - Site: Glint adds French chat controls, sourced flight lookups, archive labels, and model fallbacks.
