@@ -958,7 +958,10 @@ test("a provider that fails after the tools answered gives what they found, not 
   // The 502 was asked once more before it counted, then the tool output came back as the reply.
   expect(send).toHaveBeenCalledTimes(3);
   expect(r.model).toBeNull();
-  expect(r.text).toContain(`${MODEL_STOPPED} (openrouter.ai: HTTP 502, upstream relay failed)`);
+  expect(r.text).toContain(`${MODEL_STOPPED}. What Everloot found:`);
+  // The provider's own words go to the page's alert, not into the answer that is saved.
+  expect(r.text).not.toMatch(/502|upstream relay failed/);
+  expect(r.stopped).toMatchObject({ status: 502, detail: "upstream relay failed" });
   expect(r.text).toContain("Leeroy Jenkins is a valiant human paladin.");
   expect(r).toMatchObject({ steps: [{ tool: "search_knowledge" }], sources: [expect.stringContaining("Leeroy_Jenkins")] });
   expect(answerOrigin(r)).toEqual({ everloot: true, model: false });

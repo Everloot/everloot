@@ -270,6 +270,9 @@ describe("the player's own AI fails after Everloot found something", () => {
     expect(asked(OWN)).toBe(2);
     expect(text()).toContain("What Everloot found");
     expect(container.querySelector('[role="alert"]')!.textContent).toContain(aiText(false, id, { provider: "OpenRouter" }));
+    // The provider's own words are in the alert only, not in the answer.
+    expect(text().split("No to ")).toHaveLength(2);
+    expect(container.querySelector('[role="alert"]')!.textContent).toContain("No to ");
     expect(text()).not.toContain(KEY);
     expect(JSON.parse(sessionStorage.getItem(PROVIDERS)!)[0].check?.ok).toBe(code === 401 ? false : undefined);
     await click(aiText(false, "key.manage"));

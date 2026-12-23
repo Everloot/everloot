@@ -455,9 +455,9 @@ async function sendTwice(send: typeof fetch, url: string, init: RequestInit): Pr
 /** The line a fallback answer starts with when the model stopped after Everloot's tools had already answered. */
 export const MODEL_STOPPED = "The model stopped before writing an answer";
 
-/** What the tools found, in place of the answer the model did not write. */
-function foundSoFar(found: Found, reason: string): ChatReply {
-  const intro = chatLabel(found.language, `${MODEL_STOPPED} (${reason}). What Everloot found:`,
+/** What the tools found, in place of the answer the model did not write. This text is saved, so it holds no provider's own words. */
+function foundSoFar(found: Found, reason?: string): ChatReply {
+  const intro = chatLabel(found.language, `${MODEL_STOPPED}${reason ? ` (${reason})` : ""}. What Everloot found:`,
     "El modelo no llegó a responder. Esto es lo que encontró Everloot:", "Le modèle n\u2019a pas répondu. Voici ce qu\u2019Everloot a trouvé :");
   const text = `${intro}\n\n${found.outputs.join("\n\n").trim()}`;
   return { text, model: null, steps: found.steps, sources: found.sources, pages: found.pages };
@@ -627,7 +627,9 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
     const stopped = err instanceof ProviderError ? { stopped: err } : {};
     if (missingRate) return { ...missingRate, ...stopped };
     if (found.outputs.length === 0) throw err;
-    return { ...foundSoFar(found, redactKeys(err instanceof Error ? err.message : String(err), o.key)), ...stopped };
+    // A provider's failure is said by the page, from `stopped`.
+    const reason = err instanceof ProviderError ? undefined : redactKeys(err instanceof Error ? err.message : String(err), o.key);
+    return { ...foundSoFar(found, reason), ...stopped };
   }
 }
 

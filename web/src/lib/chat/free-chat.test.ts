@@ -288,7 +288,7 @@ describe("failover to the next free model", () => {
     const add = store.add.bind(store);
     let holds = 0;
     store.add = async (entries) => {
-      if (entries[0].amount > 0) await new Promise((r) => setTimeout(r, [90, 400][holds++]));
+      if (entries[0].amount > 0 && !entries[0].key.includes(":done-")) await new Promise((r) => setTimeout(r, [90, 400][holds++]));
       return add(entries);
     };
     const send = vi.fn(async () => { await new Promise((r) => setTimeout(r, 120)); return new Response("{}", { status: 503 }); });
@@ -299,7 +299,7 @@ describe("failover to the next free model", () => {
     expect(send).toHaveBeenCalledTimes(1);
     const calls = () => [...store.keys].filter(([k]) => k.startsWith("daily:") && k.includes(":calls:")).map(([, v]) => v.count);
     expect(calls()).toEqual([1]);
-    expect(kept).toHaveLength(1);
+    expect(kept).toHaveLength(2); // What the failed call held is noted as done, and the late count is taken back.
     await Promise.all(kept);
     expect(calls()).toEqual([1, 0]); // The failed call stays counted; the one never sent does not.
   });
@@ -845,7 +845,40 @@ describe("the page is told why the free model stopped", () => {
     expect(store.keys.get(day)!.count).toBe(used);
     expect((await chat.POST(ask(question()))).status).toBe(200);
     // With no room for even the shortest question, the day is over for everybody.
-    await store.add([{ key: day, amount: FREE_CHAT_LIMITS.cloudflare.neuronsPerDay }]);
-    expect((await said(await chat.POST(ask(question())))).reason).toBe("site_day");
+    await store.add([day, day.replace(":neurons:", ":done-neurons:")].map((key) => ({ key, amount: FREE_CHAT_LIMITS.cloudflare.neuronsPerDay })));
+    expect(await said(await chat.POST(ask(question())))).toEqual({ status: 429, reason: "site_day", retry: String(12 * 3600) });
   });
+
+  test.each([["cloudflare", CF, "neurons", FREE_CHAT_LIMITS.cloudflare.neuronsPerDay], ["groq", ENV, "tokens", FREE_CHAT_LIMITS.groq.tokensPerDay]] as const)(
+    "a call still being answered on %s does not close the day for the next short one", async (id, env, unit, max) => {
+      const store = memoryStore(() => NOON);
+      let end!: () => void;
+      const open = new Promise<void>((resolve) => { end = resolve; });
+      const chunk = (event: unknown) => new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`);
+      const slow = async () => new Response(new ReadableStream({
+        async start(c) {
+          c.enqueue(chunk({ choices: [{ delta: { content: "Hi" } }] }));
+          await open;
+          c.enqueue(chunk({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }));
+          c.close();
+        },
+      }), { headers: { "content-type": "text/event-stream" } });
+      const send = vi.fn(good).mockImplementationOnce(slow);
+      const chat = createFreeChat({ env, store: () => store, send: send as unknown as typeof fetch, now: () => NOON });
+      // Ended calls left room for one more short question, not for two at once.
+      const date = new Date(NOON).toISOString().slice(0, 10);
+      const day = (name: string, provider: string = id) => `daily:free-chat:site:${provider}:${name}:${date}`;
+      const probe = memoryStore(() => NOON);
+      await (await createFreeChat({ env, store: () => probe, send: slow as unknown as typeof fetch, now: () => NOON }).POST(ask(question())));
+      const one = probe.keys.get(day(unit))!.count;
+      await store.add([day(unit), day(`done-${unit}`)].map((key) => ({ key, amount: max - one - 20 })));
+      // Every other model's day is over.
+      for (const p of freeChatProviders(env)) if (p.id !== id) await store.add([day(unit, p.id), day(`done-${unit}`, p.id)].map((key) => ({ key, amount: max })));
+      const first = await chat.POST(ask(question()));
+      expect(first.status).toBe(200);
+      expect(await said(await chat.POST(ask(question())))).toEqual({ status: 429, reason: "busy", retry: "60" });
+      end();
+      await first.text();
+      expect((await chat.POST(ask(question()))).status).toBe(200);
+    });
 });

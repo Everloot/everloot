@@ -240,7 +240,8 @@ function reservation(p: FreeProvider, bytes: number, maxTokens: number): Cost {
   return { calls: 1, tokens: Math.ceil(bytes / 3) + maxTokens, neurons: neurons(p, bytes + FREE_CHAT_LIMITS.templateTokens, maxTokens) };
 }
 
-interface Budget { key: string; amount: number; max: number; unit: keyof Cost; resetMs: number }
+/** `done`, on a day's budget: the key of what its ended calls used, without the calls still being answered. */
+interface Budget { key: string; amount: number; max: number; unit: keyof Cost; resetMs: number; done?: string }
 
 const minuteOf = (ms: number) => Math.floor(ms / 60_000);
 
@@ -253,7 +254,7 @@ function budgets(p: FreeProvider, cost: Cost, at: number): Budget[] {
   const site = `free-chat:site:${p.id}`;
   // `daily:` keeps the row past the hour the store prunes the others after.
   const inMinute = (unit: keyof Cost, max?: number) => ({ key: `${site}:${unit}:${minute}`, amount: cost[unit], max, unit, resetMs: minuteEnds });
-  const inDay = (unit: keyof Cost, max?: number) => ({ key: `daily:${site}:${unit}:${date}`, amount: cost[unit], max, unit, resetMs: dayEnds });
+  const inDay = (unit: keyof Cost, max?: number) => ({ key: `daily:${site}:${unit}:${date}`, amount: cost[unit], max, unit, resetMs: dayEnds, done: `daily:${site}:done-${unit}:${date}` });
   const all = [
     inMinute("calls", p.limits.callsPerMinute), inMinute("tokens", p.limits.tokensPerMinute),
     inDay("calls", p.limits.callsPerDay), inDay("tokens", p.limits.tokensPerDay), inDay("neurons", p.limits.neuronsPerDay),
@@ -420,7 +421,8 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
   /**
    * Counts a call against every site limit of its provider before it is sent, in one statement, so concurrent calls
    * cannot share the last place. Past any limit it is all given back, and `full` says in how many seconds to retry;
-   * `day` when a whole day's is used up: not even `least`, the shortest question, would fit any more.
+   * `day` when a whole day's is used up: ended calls alone leave no room for even `least`, the shortest question.
+   * A call still being answered holds the most it can use and gives back the rest, so it closes no day by itself.
    * When the minute or the date turned while the store answered, the call would be sent in a period that did not
    * count it: that is given back too, and it is counted again.
    */
@@ -432,20 +434,27 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       const over = held.filter((b, i) => counts[i] > b.max);
       const turned = minuteOf(now()) !== minuteOf(at);
       if (over.length === 0 && !turned) return { held };
-      const left = await release(store, held);
-      if (!turned) return {
-        full: Math.ceil((Math.max(...over.map((b) => b.resetMs)) - at) / 1000),
-        day: held.some((b, i) => b.key.startsWith("daily:") && left[i] + least[b.unit] > b.max),
-      };
+      const days = held.flatMap((b) => (b.done ? [{ ...b, done: b.done }] : []));
+      const left = await store.add([...held.map(({ key, amount }) => ({ key, amount: -amount })), ...days.map((b) => ({ key: b.done, amount: 0 }))]);
+      if (turned) continue;
+      const ended = new Map(days.map((b, i) => [b.key, left[held.length + i]]));
+      const waits = over.map((b) => (b.done && ended.get(b.key)! + b.amount <= b.max ? RETRY_SECONDS : Math.ceil((b.resetMs - at) / 1000)));
+      return { full: Math.max(...waits), day: days.some((b) => ended.get(b.key)! + least[b.unit] > b.max) };
     }
     return { full: 1, day: false };
   }
 
-  /** Puts what the call used in place of what it reserved. A failure leaves the reservation, which is the safe side. */
-  async function settle(store: UsageCounter, p: FreeProvider, held: Budget[], used: Usage): Promise<void> {
-    const real = { tokens: used.total, neurons: neurons(p, used.input, used.output) };
-    const changes = held.flatMap((b) => (b.unit === "calls" || b.amount === real[b.unit] ? [] : [{ key: b.key, amount: real[b.unit] - b.amount }]));
-    if (changes.length) await store.add(changes).catch(() => {});
+  /**
+   * Puts what an ended call used in place of what it reserved, and counts it as done. Without `used` the reservation
+   * stands for it. A failure leaves the reservation, which is the safe side.
+   */
+  async function settle(store: UsageCounter, p: FreeProvider, held: Budget[], used: Usage | null): Promise<void> {
+    const real = used && { tokens: used.total, neurons: neurons(p, used.input, used.output) };
+    const changes = held.flatMap((b) => {
+      const amount = !real || b.unit === "calls" ? b.amount : real[b.unit];
+      return [...(amount === b.amount ? [] : [{ key: b.key, amount: amount - b.amount }]), ...(b.done && amount > 0 ? [{ key: b.done, amount }] : [])];
+    });
+    await store.add(changes).catch(() => {});
   }
 
   async function POST(req: Request): Promise<Response> {
@@ -537,7 +546,7 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       if ("answer" in r) {
         // The work after the stream starts from a promise made here, so it still has this request's context.
         let done!: (used: Usage | null) => void;
-        const settled = new Promise<Usage | null>((resolve) => { done = resolve; }).then((used) => (used === null ? undefined : settle(store, p, held, used)));
+        const settled = new Promise<Usage | null>((resolve) => { done = resolve; }).then((used) => settle(store, p, held, used));
         return new Response(metered(r.answer, (used) => { done(used); return settled; }), {
           status: 200,
           headers: { "content-type": r.type, "cache-control": "no-store", "x-everloot-provider": p.name, ...(low ? { [FREE_LOW_HEADER]: "1" } : {}) },
@@ -552,7 +561,7 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
           .then(() => (block ? store.add([{ key: block.key, amount: block.max }]) : undefined)).catch(() => {});
         later(noted);
         await until(stop, noted).catch(() => {});
-      }
+      } else later(settle(store, p, held, null)); // What it used is not known.
       if (req.signal.aborted) break;
     }
     // Every daily count starts again at 00:00 UTC, whatever a provider said about its own wait.
