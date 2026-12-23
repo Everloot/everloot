@@ -12,7 +12,7 @@ import {
   parseCharacter,
   parseGuild,
 } from "./parse.js";
-import { gearNumbers, isPartialTotal, storedGearNumbers, type WornLevel } from "./gear.js";
+import { blizzardSupports, gearNumbers, isPartialTotal, storedGearNumbers, type WornLevel } from "./gear.js";
 it("preserves a valid in-game crest and ignores malformed optional crest data", () => {
   const color = { rgba: { r: 10, g: 20, b: 30, a: 1 } };
   const crest = { emblem: { id: 1, color }, border: { id: 2, color }, background: { color } };
@@ -381,13 +381,27 @@ it("a two-hander with no level leaves both hands out", () => {
   const two = kit(17).filter((i) => i.slot !== "OFF_HAND").map((i) => (i.slot === "MAIN_HAND" ? { ...i, level: null, inventory_type: "TWOHWEAPON" } : i));
   expect(storedGearNumbers(two)).toEqual({ item_level: 60, gear_score: 60 });
 });
-it("a stored total is partial when it counts unknown items as 0, or is far under Blizzard's with few levels known", () => {
+it("a stored total is provably partial only when it counts unknown items as 0; Blizzard's older number never proves it", () => {
   expect(isPartialTotal(partial)).toBe(true);
-  expect(isPartialTotal({ ...partial, equipment: kit(0) })).toBe(true);
+  expect(isPartialTotal({ ...partial, equipment: kit(0) })).toBe(false);
   expect(isPartialTotal({ ...good, equipment: kit(0) })).toBe(false);
   expect(isPartialTotal({ ...partial, item_level: 31, equipment: kit(0) })).toBe(false);
   expect(isPartialTotal({ ...partial, item_level: null, equipment: kit(2) })).toBe(false);
   expect(isPartialTotal({ ...partial, equipment: kit(17) })).toBe(false);
+  // Six worn items of 6 are truly 2; read again with no levels beside an older Blizzard 22, the 2 stays.
+  const six = KIT.slice(0, 6).map((slot) => ({ slot, level: 6 as number | null, inventory_type: slot }));
+  const light = { ...storedGearNumbers(six), equipped_item_level: 22, equipment: six };
+  expect(light.item_level).toBe(2);
+  const bare = six.map((i) => ({ ...i, level: null }));
+  expect(storedGearNumbers(bare, light)).toEqual({ item_level: 2, gear_score: light.gear_score });
+  expect(storedGearNumbers(bare, { ...light, equipment: bare })).toEqual({ item_level: 2, gear_score: light.gear_score });
+});
+it("Blizzard's number supports a stored one from half of it up, and nothing supports one without it", () => {
+  expect(blizzardSupports({ ...good, item_level: 31 })).toBe(true);
+  expect(blizzardSupports({ ...good, item_level: 30 })).toBe(false);
+  expect(blizzardSupports({ ...good, equipped_item_level: null, average_item_level: 62 })).toBe(true);
+  expect(blizzardSupports({ ...good, equipped_item_level: null })).toBe(false);
+  expect(blizzardSupports({ ...good, item_level: null })).toBe(false);
 });
 it("keeps the tooltip lines Blizzard gives for each equipped item: type, binding, armor, weapon, stats, Equip lines and set", () => {
   // Three items as Blizzard's Forever API sent them on 2026-11-27 (links trimmed): no item level on any.

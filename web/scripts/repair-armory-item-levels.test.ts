@@ -57,3 +57,14 @@ test("a too low stored total is repaired: from the files where they know enough,
 test("a good number kept from before the levels went missing is not changed when the files know nothing", () => {
   expect(repairRow({ ...partial, item_level: 61, gear_score: 61, equipment: partial.equipment.map((i) => ({ ...i, level: null })) }, () => null)).toBeNull();
 });
+
+test("numbers kept from before the levels went missing: the files decide, and where they cannot, only a supported number stays", () => {
+  const bare = (over: Partial<StoredRow>, worn = KIT) => row({ ...over, equipment: worn.map((slot, i) => ({ slot, item_id: 100 + i, level: null, inventory_type: slot })) });
+  // A head of 63 in a full kit was stored as 3 and read again with no level at all: recomputed, or cleared.
+  const wrong = bare({ item_level: 3, gear_score: 5 });
+  expect(repairRow(wrong, () => 61)).toMatchObject({ partial: false, unsupported: false, after: { item_level: 61, gear_score: 61 } });
+  expect(repairRow(wrong, () => null)).toMatchObject({ partial: false, unsupported: true, after: { item_level: null, gear_score: null } });
+  // Six worn items of 6 are truly 2, whatever an older Blizzard number says: the files' levels give the same 2.
+  const light = bare({ item_level: 2, gear_score: 2, equipped_item_level: 22 }, KIT.slice(0, 6));
+  expect(repairRow(light, () => 6)).toMatchObject({ unsupported: false, before: { item_level: 2 }, after: { item_level: 2 } });
+});

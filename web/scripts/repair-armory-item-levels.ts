@@ -13,9 +13,11 @@
  *    API's read-only query (a database_read token is enough: it runs as supabase_read_only_user).
  * 2. Reads the game files' item level for each of those item ids (ItemSparse, the private item shards the site reads).
  * 3. For each row: fills the null levels and works out item_level and gear_score by the crawler's own rule
- *    (storedGearNumbers in kb/src/armory/gear.ts): over the known slots when enough are known, else the stored numbers
- *    if they were good, else none. So a too low total goes away even where the files know none of its items. An item
- *    the files give no level stays null. A row this would not change is left out.
+ *    (storedGearNumbers in kb/src/armory/gear.ts) over the known slots when enough are known. Where too few are, the
+ *    stored numbers stay only when they are not a partial total and Blizzard's own item level supports them (at least
+ *    half of it), the rule the armory pages show by; else they become none. That is stricter than the crawler, which
+ *    clears only a proven partial total, so the report counts the merely unsupported ones apart, for review. An item the
+ *    files give no level stays null. A row this would not change is left out.
  *    A level already stored is never changed; Blizzard's equipped and average item levels are left as they are.
  * 4. Prints the counts and a few old and new values. With --report <file>, writes one JSON line per row with its old
  *    numbers and equipment (the backup) and its new numbers; it names characters, so keep it private. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor,
@@ -30,7 +32,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { isPartialTotal, storedGearNumbers } from "@kb/armory/gear";
+import { blizzardSupports, isPartialTotal, storedGearNumbers } from "@kb/armory/gear";
 
 /** A stored equipped item, as the crawler writes it (kb/src/armory/parse.ts). */
 export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string }
@@ -45,6 +47,8 @@ export interface Repair {
   filled: number; missing: number;
   /** The stored numbers counted unknown items as 0 (#2184). */
   partial: boolean;
+  /** Not proven wrong, but too few levels are known and nothing supports the stored numbers: they are cleared. */
+  unsupported: boolean;
   before: { item_level: number | null; gear_score: number | null };
   after: { item_level: number | null; gear_score: number | null };
 }
@@ -59,10 +63,12 @@ export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number 
     filled++;
     return { ...i, level };
   });
-  const n = storedGearNumbers(items, row);
+  const partial = isPartialTotal(row);
+  const n = storedGearNumbers(items, blizzardSupports(row) ? row : null);
   if (filled === 0 && n.item_level === row.item_level && n.gear_score === row.gear_score) return null;
   return {
-    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, filled, missing, partial: isPartialTotal(row),
+    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, filled, missing, partial,
+    unsupported: !partial && row.item_level !== null && n.item_level === null,
     before: { item_level: row.item_level, gear_score: row.gear_score },
     after: { item_level: n.item_level, gear_score: n.gear_score },
   };
@@ -165,6 +171,7 @@ async function main(argv: string[]) {
     rows_with_partial_total: repairs.filter((r) => r.partial).length,
     partial_total_corrected: repairs.filter((r) => r.partial && r.after.item_level !== null).length,
     partial_total_cleared: repairs.filter((r) => r.partial && r.after.item_level === null).length,
+    unsupported_cleared: repairs.filter((r) => r.unsupported).length,
     level_60_repaired: repairs.filter((r) => r.level >= 60).length,
     item_level_from_null: repairs.filter((r) => r.before.item_level === null && r.after.item_level !== null).length,
     item_level_changed: repairs.filter((r) => r.before.item_level !== null && r.before.item_level !== r.after.item_level).length,

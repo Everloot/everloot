@@ -128,25 +128,32 @@ const asItems = (worn: readonly WornLevel[]): EquipmentItem[] => worn.map((i) =>
 }));
 
 /**
- * Whether stored numbers cannot be right (#2184). gearNumbers counts a worn item with no level as an empty slot, so two
- * known items of 60 in a full kit were stored as 7. True only when a ranked slot is worn with no level, and either the
- * stored item level is exactly that total, or fewer than MIN_KNOWN_SLOTS slots are known and it is under half of
- * Blizzard's own item level. Blizzard's number alone never decides it: it can be older than the gear.
+ * Whether stored numbers are provably a partial total (#2184). gearNumbers counts a worn item with no level as an empty
+ * slot, so two known items of 60 in a full kit were stored as 7. True only when a ranked slot is worn with no level and
+ * the stored item level is exactly that total. A number that only looks low beside Blizzard's own is not proven wrong:
+ * Blizzard's can be older than the gear.
  */
 export function isPartialTotal(stored: StoredGear): boolean {
   if (stored.item_level == null) return false;
   const { unknown } = rankedLevels(stored.equipment);
   if (unknown.size === 0) return false;
-  if (stored.item_level === gearNumbers(asItems(stored.equipment)).item_level) return true;
+  return stored.item_level === gearNumbers(asItems(stored.equipment)).item_level;
+}
+
+/**
+ * Whether Blizzard's own item level supports stored numbers whose gear is mostly unknown: they are at least half of it.
+ * For the repair only, which has already tried the game files' levels. The crawler does not clear on this.
+ */
+export function blizzardSupports(stored: StoredGear): boolean {
   const blizzard = stored.equipped_item_level ?? stored.average_item_level ?? null;
-  return RANKED.length - unknown.size < MIN_KNOWN_SLOTS && blizzard !== null && stored.item_level < blizzard / 2;
+  return stored.item_level != null && blizzard !== null && stored.item_level >= blizzard / 2;
 }
 
 /**
  * The item level and Gear Score to store for the worn items. Every ranked item's level known: gearNumbers, as before.
  * Some unknown but at least MIN_KNOWN_SLOTS slots known: the same weights over the known slots only, as the armory
  * pages compute it. An empty slot is known and counts 0; an unknown one is left out, never counted 0. Too few known:
- * the last stored numbers when they were not such a partial total themselves, else none, which leaves the character
+ * the last stored numbers unless they are provably such a partial total themselves, else none, which leaves the character
  * out of the ranks and the guild averages.
  */
 export function storedGearNumbers(worn: readonly WornLevel[], last?: StoredGear | null): GearNumbers {
