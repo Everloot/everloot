@@ -3,7 +3,7 @@ import { formatAnswerSources, type AnswerSources, type Evidence } from "@kb/answ
 import { MY_BUILDS_LINE, MY_BUILDS_REFUSAL } from "../saved-builds";
 import {
   ACCOUNT_TOOL, answer, answerFree, answerOrigin, evidenceLines, callTool, CHAT_TOOLS, FREE_BUDGET, FREE_FALLBACK, FREE_PROVIDER, FREE_TOOLS, loadTools, marketReply, MODEL_STOPPED, NO_RECORDED_ANSWER, NO_SOURCED_ANSWER, pagesIn, readOpenAiStream, searchOnly, signedIn,
-  SMALL_TALK_REPLY, smallTalk, asksForRanking, RANKING_NOTE, sourceLink, sourcesIn, SYSTEM, testKey, TOOL_POLICY, UNSOURCED, type ToolDef,
+  SMALL_TALK_REPLY, smallTalk, asksForRanking, RANKING_NOTE, sourceLink, sourcesIn, SYSTEM, testKey, TOOL_POLICY, UNSOURCED, type ChatProgress, type ToolDef,
 } from "./agent";
 import { FIXTURE_ANSWER, FIXTURE_STRUCTURED, FIXTURE_URL } from "./market-fixture";
 import { chatProvider } from "./providers";
@@ -581,24 +581,34 @@ test.each([
     text: `- [${tag}] ${claim}\n  Source: https://everloot.app/database/download`, answer: { evidence: [{ kind }] },
   }));
   const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: claim }, finish_reason: "stop" }] }]));
-  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  const reply = await answerFree({ question, history: [{ role: "user", text: "Tell me about the Villaeste blacksmith." }], tools: [EVIDENCE_TOOL], site, send }, question);
   expect(send).toHaveBeenCalledOnce();
   expect(reply.model).not.toBeNull();
   expect(reply.text).toContain(claim);
 });
 
-test("a current-level question with earlier turns keeps the conversational model path", async () => {
-  const question = "What level is the Villaeste blacksmith now?";
+test.each([
+  ["What level is Synthetic Tallowfang now?", "Synthetic Tallowfang is currently level 28.", NO_RECORDED_ANSWER],
+  ["¿De qué nivel es Synthetic Tallowfang?", "Synthetic Tallowfang es de nivel 28 actualmente.", "Los datos de Everloot aún no registran"],
+  ["Quel est le niveau actuel de Synthetic Tallowfang ?", "Synthetic Tallowfang est actuellement de niveau 28.", "Les données d\u2019Everloot ne permettent pas encore de répondre"],
+])("the checked archive level stays historical after earlier turns: %s", async (question, forced, notice) => {
   const message = "answer_sources has no permitted evidence for the requested level. Subject matches are context only.";
+  const source = "https://warcraft.wiki.gg/wiki/Synthetic_Tallowfang";
   const site = vi.fn<typeof fetch>(async () => Response.json({
-    text: `${message}\n- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] The blacksmith was level 28.\n  Source: https://warcraft.wiki.gg/wiki/Synthetic_Blacksmith`,
+    text: `${message}\n- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] Synthetic Tallowfang was level 28.\n  Source: ${source}`,
     answer: { evidence: [{ kind: "lore" }], unavailable: { predicate: "level", message } },
   }));
-  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "The current level is unrecorded." }, finish_reason: "stop" }] }]));
-  const reply = await answerFree({ question, history: [{ role: "user", text: "I mean the village blacksmith." }], tools: [EVIDENCE_TOOL], site, send }, question);
-  expect(send).toHaveBeenCalledOnce();
-  expect(reply.model).not.toBeNull();
-  expect(reply.text).toBe("The current level is unrecorded.");
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: forced }, finish_reason: "stop" }] }]));
+  const onProgress = vi.fn<(progress: ChatProgress) => void>();
+  const reply = await answerFree({ question, history: [{ role: "user", text: "Tell me about Synthetic Tallowfang." }, { role: "assistant", text: "The archive mentions it." }], tools: [EVIDENCE_TOOL], site, send, onProgress }, question);
+  expect(reply.text).not.toContain(forced);
+  expect(reply.text.startsWith(notice)).toBe(true);
+  expect(reply.text.split("\n").filter((line) => line.includes("28"))).toEqual([expect.stringMatching(/^- \*\*Warcraft Wiki 2023/)]);
+  expect(reply).toMatchObject({ model: null, sources: [source] });
+  expect(onProgress.mock.calls.every(([progress]) => !progress.text)).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  expect(site).toHaveBeenCalledOnce();
+  expect(new URL(String(site.mock.calls[0]![0]), "https://everloot.app").searchParams.get("question")).toBe(question);
 });
 
 describe.each(["free", "anthropic"] as const)("contextual level evidence (%s)", (provider) => {

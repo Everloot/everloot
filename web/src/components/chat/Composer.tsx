@@ -143,7 +143,7 @@ export default function Composer(p: {
               {p.characters.map((c) => <option key={c.id} value={c.id}>{c.name} · {className(c.classSlug)}</option>)}
             </select>
           )}
-          {p.sessionKey !== undefined && <DictationButton value={p.value} onChange={p.onValue} disabled={p.busy} sessionKey={p.sessionKey} spanish={spanish} />}
+          {p.sessionKey !== undefined && <DictationButton value={p.value} onChange={p.onValue} disabled={p.busy} sessionKey={p.sessionKey} locale={language} />}
           {p.busy ? (
             <button type="button" aria-label={t("Stop", "Detener", "Arrêter")} title={t("Stop", "Detener", "Arrêter")} className="btn ml-auto size-11 shrink-0 px-0" aria-keyshortcuts="Escape" onClick={p.onStop}>
               <svg aria-hidden="true" className="size-4" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="10" height="10" rx="1.5" /></svg>

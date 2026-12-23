@@ -1,7 +1,7 @@
 import { readsAsSpanish } from "@kb/spanish";
 import { readFrenchLookup } from "@kb/french";
 
-export const LEVEL_REFERENCE = /^(?:it|he|she|they|this|that|[eé]l|ella|ellos|ellas|ese|esa|ahora|actualmente|hoy)$/i;
+export const LEVEL_REFERENCE = /^(?:it|he|she|they|this|that|[eé]l|ella|ellos|ellas|ese|esa|ahora|actualmente|hoy|il|elle|ils|elles|lui|eux|ça|cela)$/i;
 
 /** A single, explicitly present-tense question about one subject's level. */
 export function currentLevelQuestion(question: string): { subject: string; spanish: boolean } | null {

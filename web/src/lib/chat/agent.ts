@@ -584,11 +584,13 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
     && (asksForRecordedData(o.question, spanish) || dropRatePair(o.question))) {
     return missingRate;
   }
-  if (checked && o.history.length === 0 && o.question.trim() === checked.question
-    && !asksForRecordedData(checked.question, spanish) && currentLevelQuestion(checked.question)) {
-    // A dated archive level cannot fill this gap. Return the checked evidence before any model text can stream.
-    const gap = levelGapReply(checked.question, checked.result);
-    if (gap) return gap;
+  if (checked && o.question.trim() === checked.question && !asksForRecordedData(checked.question, spanish)) {
+    const level = currentLevelQuestion(checked.question);
+    // A named question can use the initial check even with history. References still need a resolved public lookup.
+    if (level && (o.history.length === 0 || !LEVEL_REFERENCE.test(level.subject))) {
+      const gap = levelGapReply(checked.question, checked.result);
+      if (gap) return gap;
+    }
   }
   const found = newFound(language);
   const typed = o.evidenceQuestion?.trim();
