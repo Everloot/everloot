@@ -107,9 +107,10 @@ export function pgUsageCounter(pool: Pool): UsageCounter {
   return {
     async add(entries) {
       const { rows } = await pool.query<{ key: string; count: number }>(
-        `insert into public.auth_rate_limit as r (key, count, last_request)
-         select e.key, e.amount, $3::bigint from unnest($1::text[], $2::int[]) as e(key, amount) order by e.key
-         on conflict (key) do update set count = greatest(0, r.count + excluded.count)
+        `with e as (select * from unnest($1::text[], $2::int[]) as e(key, amount))
+         insert into public.auth_rate_limit as r (key, count, last_request)
+         select e.key, greatest(0, e.amount), $3::bigint from e order by e.key
+         on conflict (key) do update set count = greatest(0, r.count + (select e.amount from e where e.key = excluded.key))
          returning key, count`,
         [entries.map((e) => e.key), entries.map((e) => e.amount), Date.now()],
       );

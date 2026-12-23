@@ -63,11 +63,11 @@ function setup(env: Record<string, string | undefined> = ENV, upstream: () => Pr
 const CF_ACCOUNT = "0123456789abcdef0123456789abcdef";
 const CF_TOKEN = "cf-token-workers-ai-only-0000000000";
 const CF_URL = `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/ai/v1/chat/completions`;
-const BOTH = { ...ENV, EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: CF_ACCOUNT, EVERLOOT_FREE_CHAT_CF_TOKEN: CF_TOKEN };
+const BOTH = { ...ENV, EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: CF_ACCOUNT, EVERLOOT_FREE_CHAT_CF_TOKEN: CF_TOKEN, EVERLOOT_FREE_CHAT_CF_FREE_PLAN: "1" };
 const GROQ = { id: "groq", name: "Groq", key: KEY, baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", limits: FREE_CHAT_LIMITS.groq, reasoning: "low" };
 const CLOUDFLARE = {
   id: "cloudflare", name: "Cloudflare", key: CF_TOKEN, baseUrl: `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/ai/v1`,
-  model: "@cf/openai/gpt-oss-20b", limits: FREE_CHAT_LIMITS.cloudflare, reasoning: null, maxBytes: FREE_CHAT_LIMITS.cloudflareBytes,
+  model: "@cf/openai/gpt-oss-20b", limits: FREE_CHAT_LIMITS.cloudflare, neurons: { input: 18_182, output: 27_273 }, reasoning: null, maxBytes: FREE_CHAT_LIMITS.cloudflareBytes,
 };
 
 describe("free chat config", () => {
@@ -85,13 +85,16 @@ describe("free chat config", () => {
     expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "not a url" })).toEqual([]);
   });
 
-  test("Cloudflare Workers AI comes second, on only with both its account id and token", () => {
+  test("Cloudflare Workers AI comes second, on only with its account id, its token and the word that the account cannot be billed", () => {
+    const cf = { EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: CF_ACCOUNT, EVERLOOT_FREE_CHAT_CF_TOKEN: CF_TOKEN, EVERLOOT_FREE_CHAT_CF_FREE_PLAN: "1" };
     expect(freeChatProviders(BOTH)).toEqual([GROQ, CLOUDFLARE]);
-    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: CF_ACCOUNT, EVERLOOT_FREE_CHAT_CF_TOKEN: CF_TOKEN })).toEqual([CLOUDFLARE]);
-    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: CF_ACCOUNT })).toEqual([]);
-    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_CF_TOKEN: CF_TOKEN })).toEqual([]);
+    expect(freeChatProviders(cf)).toEqual([CLOUDFLARE]);
+    expect(freeChatProviders({ ...cf, EVERLOOT_FREE_CHAT_CF_TOKEN: undefined })).toEqual([]);
+    expect(freeChatProviders({ ...cf, EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: undefined })).toEqual([]);
+    // Workers Paid bills past the free Neurons, whatever used them: with the keys alone it stays off.
+    for (const word of [undefined, "", "0", "false", "true"]) expect(freeChatProviders({ ...cf, EVERLOOT_FREE_CHAT_CF_FREE_PLAN: word })).toEqual([]);
     // An account id is 32 hex characters; anything else would put text into the URL.
-    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: "../../evil", EVERLOOT_FREE_CHAT_CF_TOKEN: CF_TOKEN })).toEqual([]);
+    expect(freeChatProviders({ ...cf, EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID: "../../evil" })).toEqual([]);
   });
 
   test("each provider's daily cap stays under its free tier", () => {
@@ -100,11 +103,8 @@ describe("free chat config", () => {
     expect(FREE_CHAT_LIMITS.groq.tokensPerDay).toBeLessThan(200_000);
     expect(FREE_CHAT_LIMITS.groq.callsPerMinute).toBeLessThanOrEqual(10);
     expect(FREE_CHAT_LIMITS.groq.tokensPerMinute).toBeLessThanOrEqual(8_000);
-    // Cloudflare: 10,000 Neurons a day; gpt-oss-20b costs 18,182 Neurons per M input and 27,273 per M output tokens.
-    // A call at Cloudflare's request ceiling, read as one token per 2.5 bytes (fewer bytes per token than English or
-    // JSON takes), plus the most it may write: under 10,000 Neurons for the whole day's cap.
-    const worst = (FREE_CHAT_LIMITS.cloudflareBytes / 2.5) * 18_182 / 1e6 + FREE_BUDGET.maxTokens * 27_273 / 1e6;
-    expect(FREE_CHAT_LIMITS.cloudflare.callsPerDay * worst).toBeLessThanOrEqual(10_000);
+    // Cloudflare's free day is 10,000 Neurons.
+    expect(FREE_CHAT_LIMITS.cloudflare.neuronsPerDay).toBeLessThan(10_000);
   });
 
   test("a request over Cloudflare's ceiling is not sent there, so its Neurons stay bounded", async () => {
@@ -204,16 +204,16 @@ describe("failover to the next free provider", () => {
     const send = vi.fn(async (url: string) => ok(url.includes("cloudflare") ? "@cf/openai/gpt-oss-20b" : "openai/gpt-oss-120b"));
     const chat = createFreeChat({ env: BOTH, store: () => store, send: send as unknown as typeof fetch, now: () => t });
     const used = { Groq: 0, Cloudflare: 0, none: 0 };
-    const total = FREE_CHAT_LIMITS.groq.callsPerDay + FREE_CHAT_LIMITS.cloudflare.callsPerDay + 2;
-    for (let i = 0; i < total; i++) {
+    for (let i = 0; used.none < 2; i++) {
       t += 60_000; // One call a minute, so only the day's caps can stop one.
       const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
       const res = await chat.POST(ask(question(), { "cf-connecting-ip": ip }));
       used[(res.headers.get("x-everloot-provider") ?? "none") as keyof typeof used]++;
       if (res.status !== 200) expect(res.status).toBe(429);
     }
-    expect(used).toEqual({ Groq: FREE_CHAT_LIMITS.groq.callsPerDay, Cloudflare: FREE_CHAT_LIMITS.cloudflare.callsPerDay, none: 2 });
-    expect(send).toHaveBeenCalledTimes(FREE_CHAT_LIMITS.groq.callsPerDay + FREE_CHAT_LIMITS.cloudflare.callsPerDay);
+    expect(used.Groq).toBe(FREE_CHAT_LIMITS.groq.callsPerDay);
+    expect(used.Cloudflare).toBeGreaterThan(20);
+    expect(send).toHaveBeenCalledTimes(used.Groq + used.Cloudflare);
   });
 
   test("the visitor's minute and day limits count once per call, across both providers", async () => {
@@ -386,10 +386,10 @@ describe("the site's limits per provider", () => {
   const MIDNIGHT = Date.UTC(2026, 11, 24);
   const { groq: GROQ_CAPS, cloudflare: CF_CAPS } = FREE_CHAT_LIMITS;
   /** Both providers answer unless `groq` says otherwise. Every call comes from a new address, so only the site's limits apply. */
-  function site(start: number, groq: () => Response = () => answered(1_000)) {
+  function site(start: number, groq: () => Response = () => answered(1_000), cloudflare: () => Response = () => answered(1_000)) {
     const clock = { t: start };
     const store = memoryStore(() => clock.t);
-    const send = vi.fn(async (url: string) => (url === CF_URL ? answered(1_000) : groq()));
+    const send = vi.fn(async (url: string, _init?: RequestInit) => (url === CF_URL ? cloudflare() : groq()));
     const chat = createFreeChat({ env: BOTH, store: () => store, send: send as unknown as typeof fetch, now: () => clock.t });
     let n = 0;
     const call = async (body: unknown = question()) => {
@@ -399,21 +399,26 @@ describe("the site's limits per provider", () => {
       return res.headers.get("x-everloot-provider") ?? res.status;
     };
     const count = (part: string) => [...store.keys].filter(([k]) => k.includes(part)).map(([, v]) => v.count);
-    return { clock, store, send, chat, call, count };
+    /** Calls until nobody takes one; how many Cloudflare took. */
+    const fill = async () => { let taken = 0; while (await call() === "Cloudflare") taken++; return taken; };
+    return { clock, store, send, chat, call, count, fill };
   }
+  const down = () => new Response("down", { status: 503 });
+  /** An answer that never says what it used, so its reservation stays. */
+  const silent = () => sse([{ choices: [{ delta: { content: "Humanoids." } }] }]);
   const answered = (total: number) => sse([{ choices: [{ delta: { content: "Humanoids." } }] }, { choices: [], usage: { prompt_tokens: total - 10, completion_tokens: 10, total_tokens: total } }]);
   /** A question whose request is about `kb` thousand bytes. */
   const long = (kb: number) => question({ messages: Array.from({ length: kb }, () => ({ role: "user", content: "x".repeat(970) })) });
 
   test("a day is a UTC date: a cap used up at 23:59 opens at 00:00 and holds for that whole date", async () => {
     // Groq is out, so Cloudflare takes them all.
-    const s = site(MIDNIGHT - 60_000, () => new Response("down", { status: 503 }));
-    for (let i = 0; i < CF_CAPS.callsPerDay; i++) expect(await s.call()).toBe("Cloudflare");
-    expect(await s.call()).toBe(429);
+    const s = site(MIDNIGHT - 60_000, down, silent);
+    const aDay = await s.fill();
+    expect(aDay).toBeGreaterThan(20);
     s.clock.t = MIDNIGHT - 1;
     expect(await s.call()).toBe(429);
     s.clock.t = MIDNIGHT;
-    for (let i = 0; i < CF_CAPS.callsPerDay; i++) expect(await s.call()).toBe("Cloudflare");
+    expect(await s.fill()).toBe(aDay);
     // A window that started at the first call would open again a day after 23:59, inside the same UTC date.
     for (const t of [MIDNIGHT, MIDNIGHT + 23 * 3_600_000, MIDNIGHT + 86_400_000 - 1]) { s.clock.t = t; expect(await s.call()).toBe(429); }
     s.clock.t = MIDNIGHT + 86_400_000;
@@ -421,8 +426,8 @@ describe("the site's limits per provider", () => {
   });
 
   test("at every cap the page is told when the first one opens", async () => {
-    const s = site(MIDNIGHT - 90_000, () => new Response("down", { status: 503 }));
-    for (let i = 0; i < CF_CAPS.callsPerDay; i++) await s.call();
+    const s = site(MIDNIGHT - 90_000, down, silent);
+    await s.fill();
     // Groq's minute is full too, and opens in 30 seconds; Cloudflare's day in 90.
     const res = await s.chat.POST(ask(question(), { "cf-connecting-ip": "198.51.100.4" }));
     expect(res.status).toBe(429);
@@ -469,6 +474,55 @@ describe("the site's limits per provider", () => {
     expect(await s.call(long(24))).toBe(502);
     expect(s.send).toHaveBeenCalledTimes(before);
     expect(s.count("free-chat:site:groq:calls").at(-1)).toBe(1);
+  });
+
+  test("Cloudflare is counted in Neurons: the most a call can cost is held first, then what it used", async () => {
+    let held = 0;
+    const s = site(MIDNIGHT, down, () => { held = s.count("cloudflare:neurons")[0]; return answered(1_000); });
+    expect(await s.call()).toBe("Cloudflare");
+    const bytes = new TextEncoder().encode(String(s.send.mock.calls.at(-1)![1]!.body)).length;
+    // Never under one token a byte, the most text can be, and every token it may write.
+    expect(held).toBeGreaterThanOrEqual((bytes * 18_182 + FREE_BUDGET.maxTokens * 27_273) / 1e6);
+    // 990 tokens read and 10 written: 18.27 Neurons.
+    expect(s.count("cloudflare:neurons")).toEqual([19]);
+  });
+
+  test("text that takes a token for every byte still cannot pass Cloudflare's daily stop", async () => {
+    let spent = 0;
+    const s = site(MIDNIGHT, down, () => {
+      const bytes = new TextEncoder().encode(String(s.send.mock.calls.at(-1)![1]!.body)).length;
+      spent += (bytes * 18_182 + FREE_BUDGET.maxTokens * 27_273) / 1e6;
+      return sse([{ choices: [], usage: { prompt_tokens: bytes, completion_tokens: FREE_BUDGET.maxTokens, total_tokens: bytes + FREE_BUDGET.maxTokens } }]);
+    });
+    while (await s.call(long(16)) === "Cloudflare");
+    expect(spent).toBeGreaterThan(CF_CAPS.neuronsPerDay * 0.9);
+    expect(spent).toBeLessThanOrEqual(CF_CAPS.neuronsPerDay);
+  });
+
+  test("a call whose count came back after midnight is counted on the new day, or not sent when that day is full", async () => {
+    const run = async (newDay: number) => {
+      const clock = { t: MIDNIGHT - 1 };
+      const store = memoryStore(() => clock.t);
+      const add = store.add.bind(store);
+      const today = "daily:free-chat:site:cloudflare:neurons:2026-12-24";
+      await add([{ key: today, amount: newDay }]);
+      // The store takes the call before midnight and answers after it.
+      store.add = async (entries) => { const counts = await add(entries); clock.t = MIDNIGHT; return counts; };
+      const send = vi.fn(async (_url: string) => silent());
+      const chat = createFreeChat({ env: { ...BOTH, EVERLOOT_FREE_CHAT_KEY: undefined }, store: () => store, send: send as unknown as typeof fetch, now: () => clock.t });
+      const res = await chat.POST(ask(question()));
+      return { status: res.status, sent: send.mock.calls.length, yesterday: store.keys.get(today.replace("24", "23"))?.count, today: store.keys.get(today)!.count };
+    };
+    const free = await run(0);
+    expect(free).toMatchObject({ status: 200, sent: 1, yesterday: 0 });
+    expect(free.today).toBeGreaterThan(0);
+    expect(await run(CF_CAPS.neuronsPerDay)).toEqual({ status: 429, sent: 0, yesterday: 0, today: CF_CAPS.neuronsPerDay });
+  });
+
+  test("usage in Groq's own field replaces the reservation too", async () => {
+    const s = site(MIDNIGHT, () => sse([{ choices: [{ delta: {}, finish_reason: "stop" }], x_groq: { id: "req_1", usage: { prompt_tokens: 1_000, completion_tokens: 100, total_tokens: 1_100 } } }]));
+    expect(await s.call()).toBe("Groq");
+    expect(s.count("groq:tokens")).toEqual([1_100, 1_100]);
   });
 
   test("calls sent together cannot share the last place", async () => {
@@ -518,7 +572,7 @@ describe("the site's limits per provider", () => {
   test("only Groq is asked to say what it used, and no count holds a question or an address", async () => {
     const s = site(MIDNIGHT, () => new Response("{}", { status: 429 }));
     await s.call();
-    const body = (i: number) => JSON.parse(String((s.send.mock.calls[i] as unknown as [string, RequestInit])[1].body)) as Record<string, unknown>;
+    const body = (i: number) => JSON.parse(String(s.send.mock.calls[i][1]!.body)) as Record<string, unknown>;
     expect(body(0).stream_options).toEqual({ include_usage: true });
     expect(body(1)).not.toHaveProperty("stream_options");
     expect(JSON.stringify([...s.store.keys])).not.toMatch(/Linen|10\.0\.0/);
