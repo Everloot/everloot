@@ -27,7 +27,7 @@ function Results({ result }: { result: InventoryResult }) {
   const priced = rows.filter(({ value }) => value !== null).length;
   const subtotal = rows.reduce((sum, { value }) => sum + (value ?? 0n), 0n);
   return (
-    <section aria-labelledby="valuation-results" className="space-y-4">
+    <section aria-labelledby="valuation-results" className="money-wrap space-y-4">
       <SectionHeading id="valuation-results" note={`${realmDisplayName(market.realm)} · ${houseLabel(market.house)} auction house`}>Inventory estimate</SectionHeading>
       <Card padding="sm" role="status" className="space-y-1">
         <p className="text-sm text-fg-2">{priced === items.length ? "Estimated total" : priced > 0 ? "Known subtotal" : "No current quotes"}</p>

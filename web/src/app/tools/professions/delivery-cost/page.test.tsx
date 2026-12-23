@@ -180,6 +180,13 @@ test("bad copper input never falls back to a market quote", async () => {
   expect(html).not.toContain("39s 70c");
 });
 
+test("a price with text far behind it is refused whole, not cut to the part that reads", async () => {
+  const html = await render({ calculate: "1", entry: "0", item1: "3358", quantity1: "10", unit1: `1g${" ".repeat(38)}x`, realm: "forever-pvp", house: "horde" });
+  expect(html).toContain('role="alert"');
+  expect(html).not.toContain("Your price");
+  expect(html).not.toContain("39s 70c");
+});
+
 test("a price typed as gold, silver and copper counts the same as its plain copper", async () => {
   const query = { calculate: "1", item1: "3357", quantity1: "2", item2: "3358", quantity2: "10" };
   const typed = await render({ ...query, entry: "1g 27s", payout: "1G", unit1: "3s 5c", unit2: "50c" });

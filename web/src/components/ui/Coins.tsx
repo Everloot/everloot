@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { tipLine, type Metal } from "@/lib/tip-line";
 
 const METALS: Metal[] = ["gold", "silver", "copper"];
@@ -38,7 +39,7 @@ function CoinRow({ negative, coins: all }: { negative: boolean; coins: { metal: 
   const coins = nonZero.length ? nonZero : all.slice(-1);
   return <span className="money">
     <span className="sr-only">{negative ? "minus " : ""}{coins.map((c) => `${grouped(c.amount)} ${c.metal}`).join(" ")}</span>
-    <span aria-hidden="true">{negative && "-"}{coins.map((c, i) => <span key={c.metal}>{i > 0 && " "}{grouped(c.amount)}<Coin metal={c.metal} /></span>)}</span>
+    <span aria-hidden="true">{negative && "-"}{coins.map((c, i) => <Fragment key={c.metal}>{i > 0 && " "}<span>{grouped(c.amount)}<Coin metal={c.metal} /></span></Fragment>)}</span>
   </span>;
 }
 

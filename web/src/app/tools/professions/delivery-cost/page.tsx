@@ -38,7 +38,7 @@ type Search = Record<string, string | string[] | undefined>;
 type Price = { copper: number | null; basis: string };
 type Result = { option: number; item: number | null; name: ShownItemName | null; cost: number | null; net: number | null; perFavor: number | null; price: Price };
 
-const first = (value: Search[string]) => (Array.isArray(value) ? value[0] : value)?.trim().slice(0, 40) ?? "";
+const first = (value: Search[string]) => (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 const integer = (value: string) => /^\d{1,9}$/.test(value) ? Number(value) : null;
 const positive = (value: string) => integer(value) || null;
 const price = (value: number | null) => value === null ? "Unknown" : <Coins copper={value} />;

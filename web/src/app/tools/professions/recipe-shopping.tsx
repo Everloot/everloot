@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { AuctionHouse } from "@everloot/protocol";
 import { Badge, Card, CopyButton, Input, Segmented } from "@/components/ui";
 import type { SearchRecipe } from "@/lib/profession-planner";
-import { formatCopper } from "@kb/profession-path";
 import Coins, { MoneyText } from "@/components/ui/Coins";
+import { moneyLabel } from "@/lib/money-input";
 import type { FullPriceRow } from "@kb/market";
 import {
   DEFAULT_SHARE, SHARE_LIMITS, evaluateCraft, planSale, quotesFromPriceRows, realmSlugOf, resolveCraftPlan, routeBlock, saleFloor, shareEntries, shareSearch, staleQuote, unitQuote, utcToday,
@@ -201,10 +201,10 @@ export default function RecipeShopping({
   const floor = loaded && marketText && destination === "ah" && output && output.minimum !== null
     && output.minimum === output.maximum && crafts !== null
     ? saleFloor(plan?.cost ?? null, output.minimum * crafts, estimate.cutPercent) : null;
-  const floorText = floor === null ? null : `AH break-even: ${formatCopper(floor)} each before deposit risk`;
+  const floorText = floor === null ? null : `AH break-even: ${moneyLabel(floor)} each before deposit risk`;
   const outputQuote = product !== null ? quotes.get(product)?.market : undefined;
   const belowFloor = floor !== null && estimate.value !== null && estimate.value < floor
-    ? `${outputQuote?.day ? (staleQuote(outputQuote, today) ? "Stale quote" : "Latest quote") : "Quote age unknown"}${outputQuote?.day ? ` (${outputQuote.day})` : ""} is ${formatCopper(floor - estimate.value)} below break-even.` : null;
+    ? `${outputQuote?.day ? (staleQuote(outputQuote, today) ? "Stale quote" : "Latest quote") : "Quote age unknown"}${outputQuote?.day ? ` (${outputQuote.day})` : ""} is ${moneyLabel(floor - estimate.value)} below break-even.` : null;
   // Economic valuation still counts owned materials; inspect its decisions, not only the cash purchases.
   const routeStale = Boolean(plan?.decisions.some(d => d.bought > 0 && !unitQuote(quotes.get(d.itemId))?.vendor && stale(d.itemId))
     || (destination === "ah" && product !== null && stale(product)));
@@ -225,7 +225,7 @@ export default function RecipeShopping({
   const routeMargin = routeProfit !== null && plan && plan.cost ? routeProfit / plan.cost : null;
   const why = estimate.yield === null ? "output count unknown" : !batch ? (destination === "vendor" ? "no verified vendor sell price" : "no market value for the finished item") : "a material has no price";
   const pct = (m: number | null) => (m !== null ? ` (${Math.round(m * 100)}% margin)` : "");
-  const buyAll = estimate.profit !== null ? `Buy-all, one craft: ${formatCopper(estimate.profit)}${pct(estimate.margin)}` : null;
+  const buyAll = estimate.profit !== null ? `Buy-all, one craft: ${moneyLabel(estimate.profit)}${pct(estimate.margin)}` : null;
   const cooldown = rootCooldownMs ? duration(rootCooldownMs) : null;
   // The whole-profession ranking is computed on the server: a link reloads the page for the chosen market. The path
   // is read after hydration, so the server's markup and the first client render agree.
@@ -235,7 +235,7 @@ export default function RecipeShopping({
   // The copied plan: everything the page shows that a player needs at the auction house, and no local data.
   const buyLines = (plan?.purchases ?? []).map((p) => {
     const q = quotes.get(p.itemId);
-    const price = p.unit !== null ? ` — ${formatCopper(p.unit * p.count)} (${p.vendor ? "verified vendor" : q?.market?.day ?? ""}${!p.vendor && stale(p.itemId) ? ", stale" : ""})`
+    const price = p.unit !== null ? ` — ${moneyLabel(p.unit * p.count)} (${p.vendor ? "verified vendor" : q?.market?.day ?? ""}${!p.vendor && stale(p.itemId) ? ", stale" : ""})`
       : loaded ? ` — no quote${offer.has(p.itemId) ? " (vendor offer seen, not a unit price)" : ""}` : "";
     return `${p.count} × ${names(p.itemId)}${price}`;
   });
@@ -248,9 +248,9 @@ export default function RecipeShopping({
     "Buy:", ...buyLines,
     leftovers.length ? `Leftovers: ${leftovers.map(([id, n]) => `${n} × ${names(Number(id))}`).join(", ")}` : "Leftovers: none",
     ...(ownedMap.size ? [`Counts you typed: ${[...ownedMap].map(([id, n]) => `${n} × ${names(id)}`).join(", ")}`] : []),
-    ...(loaded && plan ? [plan.cost !== null ? `Material value: ${formatCopper(plan.cost)}` : `Known subtotal (incomplete): ${formatCopper((plan.purchases).reduce((s, p) => s + (p.unit ?? 0) * p.count, 0))}`] : []),
+    ...(loaded && plan ? [plan.cost !== null ? `Material value: ${moneyLabel(plan.cost)}` : `Known subtotal (incomplete): ${moneyLabel((plan.purchases).reduce((s, p) => s + (p.unit ?? 0) * p.count, 0))}`] : []),
     ...(loaded ? (routeProfit !== null
-      ? [`Profit for ${crafts} crafts: ${formatCopper(routeProfit)}${routeStale ? " (includes stale prices)" : ""}`, `Average per craft: ${formatCopper(average!)}${pct(routeMargin)}`]
+      ? [`Profit for ${crafts} crafts: ${moneyLabel(routeProfit)}${routeStale ? " (includes stale prices)" : ""}`, `Average per craft: ${moneyLabel(average!)}${pct(routeMargin)}`]
       : [`Profit unavailable: ${why}`]) : []),
     ...(loaded && buyAll ? [buyAll] : []),
     ...(floorText ? [floorText] : []),

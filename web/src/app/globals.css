@@ -254,6 +254,14 @@ main p a, main .list-disc a {
 .money {
   @apply whitespace-nowrap font-mono tabular-nums;
 }
+/* A total with no upper limit: it may break between its coins, and inside a number only when that alone is too wide. */
+.money-wrap .money {
+  white-space: normal;
+}
+.money-wrap .money span > span {
+  display: inline-block;
+  max-width: 100%;
+}
 /* The item box is drawn like the game's, in one face from its name to its sell price. */
 [data-tooltip-frame] .money {
   font-family: inherit;

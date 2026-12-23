@@ -10,10 +10,10 @@ import { guideBuyPrice, priceGuideRecipe, requestedGuideItems, type GuideDisench
 import { planGuideShopping, planGuideWithShopping } from "@/lib/profession-guide-shopping";
 import type { GuideMode, GuideStep } from "@kb/profession-guide";
 import { needsPatternConfirmation, nextProfessionTarget, planProfessionLeveling, type LevelingOffer, type LevelingPlan, type LevelingQuote } from "@kb/profession-leveling";
-import { formatCopper } from "@kb/profession-path";
 import { GuideMarketControls, useGuideMarket } from "./leveling-guide-market";
 import { STACKED_SELECT_CLASS } from "./controls";
 import { realmSlugOf } from "@/lib/crafting-profit";
+import { moneyLabel } from "@/lib/money-input";
 import { realmLabel } from "@/lib/realms";
 import ProfessionItemLink from "./item-link";
 import styles from "./leveling-guide.module.css";
@@ -31,8 +31,6 @@ const SOURCES = {
   "teaching-item": "Recipe item",
   observed: "Observed",
 } satisfies Record<ProfessionGuideRecipe["source"]["kind"], string>;
-/** For the copied shopping list only: the page itself draws every price with Coins. */
-const money = (copper: number) => `${copper < 0 ? "−" : ""}${formatCopper(Math.round(Math.abs(copper)))}`;
 const count = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 1 });
 const EMPTY_MAP = new Map<number, number>();
 const EMPTY_VENDOR: VendorPrices = {};
@@ -54,7 +52,7 @@ function offerTerms(offer: LevelingOffer, items: Items): string {
     ...(rep ? [`${STANDINGS[rep.standing - 1]} with ${FACTIONS[rep.factionId] ?? `faction ${rep.factionId}`}`] : []),
     ...(offer.items ?? []).map(row => `${row.count} × ${items[row.itemId]?.name ?? (row.itemId === 254432 ? "Carved Centaur Totem" : `Item ${row.itemId}`)}`),
     ...(offer.currencies ?? []).map(row => `${row.count} ${row.currencyId === 3402 ? "Merchant’s Favor" : `currency ${row.currencyId}`}`),
-    ...(offer.copper === undefined ? [] : [money(offer.copper)]),
+    ...(offer.copper === undefined ? [] : [moneyLabel(offer.copper)]),
   ].join(" + ");
 }
 
@@ -345,7 +343,7 @@ export default function LevelingGuide({
     const source = unit === null ? null : vendor[row.itemId] === unit ? "vendor" : quote ? `${quote[5]}${quote[8] > 2 ? ", stale" : ""}` : null;
     return { ...row, name: items[row.itemId]?.name ?? `Item ${row.itemId}`, unit, source };
   });
-  const shoppingLine = (row: typeof materials[number]) => `${row.count} × ${row.name}${row.unit === null ? "" : ` · ${money(row.count * row.unit)} (${row.source})`}`;
+  const shoppingLine = (row: typeof materials[number]) => `${row.count} × ${row.name}${row.unit === null ? "" : ` · ${moneyLabel(row.count * row.unit)} (${row.source})`}`;
   const shoppingText = [
     `${profession}, skill ${range.fromSkill}–${shoppingThrough}`,
     ...(market.market ? [`${realmLabel(market.realm)}, ${market.house} · Everloot listing estimates`] : []),

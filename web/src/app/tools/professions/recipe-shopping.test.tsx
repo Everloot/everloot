@@ -186,6 +186,20 @@ test("a selected plan prices the plan's items once, follows allowed catalog make
   } finally { await ui.done(); }
 });
 
+test("a loss keeps its sign and every coin, on the page and in the copied plan", async () => {
+  const ui = await mount({ initial: share({ crafts: 1, strategy: "buy", make: [] }) }, async () =>
+    ({ ok: true, items: [row(2320, 10), row(2996, 100), row(4245, 200)] }));
+  try {
+    // 200 sale, 190 after the 5% cut, less three bolts at 100 and three thread at 10: a loss of 140.
+    const text = moneyText(ui.host);
+    expect(text).toContain("Average per craft: -1s 40c");
+    expect(text).toContain("Buy-all, one craft: -1s 40c");
+    await act(async () => ui.button("Copy recipe shopping list").click());
+    const copied = ui.copy.mock.calls.at(-1)![0] as string;
+    for (const line of ["Profit for 1 crafts", "Average per craft", "Buy-all, one craft"]) expect(copied).toContain(`${line}: \u22121s 40c`);
+  } finally { await ui.done(); }
+});
+
 test("vendor sale and unknown output stay unavailable, a community vendor offer is never a unit price, payback needs a complete profit", async () => {
   const ui = await mount({ initial: share({ destination: "vendor", make: [] }), vendorOffers: [2320], training: 5000 }, async () =>
     ({ ok: true, items: [row(2996, 500), row(4245, 4000)] }));
