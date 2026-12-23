@@ -51,6 +51,17 @@ const render = async (query: Record<string, string> = {}) =>
 const row = (html: string, label: string) =>
   html.match(new RegExp(`<tr[^>]*>(?:(?!</tr>).)*?${label}(?:(?!</tr>).)*</tr>`, "s"))?.[0] ?? "";
 
+test("two realms with the same short name are two different choices", async () => {
+  market.loadMarket.mockResolvedValue({
+    state: foldMarket(emptyMarket(), ["CAMWOW US1 Realm 4 PvP", "CAMWOW EU1 Realm 4 PvP", "CAMWOW US1 Realm 7 PvE"]
+      .flatMap((realm) => scans("Horde", 3358, 200, 0).map((s) => ({ ...s, realm }))), now),
+  });
+  const html = await render();
+  expect(html).toContain('<option value="camwow-us1-realm-4-pvp">Realm 4 PvP (US1)</option>');
+  expect(html).toContain('<option value="camwow-eu1-realm-4-pvp">Realm 4 PvP (EU1)</option>');
+  expect(html).toContain('<option value="camwow-us1-realm-7-pve">Realm 7 PvE</option>');
+});
+
 test("the empty tool asks for delivery inputs without displaying a guessed cost", async () => {
   const html = await render();
   expect(html).toContain("Delivery cost");
