@@ -8,11 +8,12 @@ import { CLIENT_ACHIEVEMENTS } from "@/data/game-data/client-achievements";
 import { CLIENT_FACTIONS } from "@/data/game-data/client-factions";
 import { CLIENT_QUEST_LINES } from "@/data/game-data/client-quest-lines";
 import { CLIENT_TITLES } from "@/data/game-data/client-titles";
+import { withFilesNames } from "./files-names";
 import { uploadStore } from "./upload-store";
 
 // The achievements, factions, titles and quest chains the database lists: the game files' entries (unconfirmed) merged with
 // the completion rollup's agreed catalog (confirmed), the same three-reporter rule the collections tool and the MCP tool
-// read (kb/src/completion-rollup.ts). The rollup's entry wins where both have an id. No owned progress is touched.
+// read (kb/src/completion-rollup.ts), in the English names of the game files (files-names.ts). The rollup's entry wins where both have an id. No owned progress is touched.
 
 /**
  * An entry and whether player uploads confirm it (the rollup agrees on the same id); the rest come from the game files only.
@@ -100,7 +101,7 @@ export const loadCatalog = cache(async (): Promise<CompletionCatalog | null> => 
   const base = baseEntries();
   const read = await uploadStore.loadCompletion();
   if (!read.state && !base.available) return null;
-  const agreed = read.state ? agreedCatalog(read.state) : null;
+  const agreed = read.state ? withFilesNames(agreedCatalog(read.state)) : null;
   return {
     achievements: merge(base.achievements, agreed?.achievements ?? new Map(), read.state?.catalog.a).filter((a) => !isDevelopmentAchievement(a.achievementId, a.name)),
     // The game files' entries are filtered when each file is built, by the rule of that day; a confirmed entry ("[DNT]
@@ -128,8 +129,10 @@ export const pointsText = (points: number) => (points === 0 ? NO_POINTS : `${poi
 export const factionHref = (id: number, name: string) => `/database/factions/${segment(id, name)}`;
 /** The `%s` in a game-file title name: where the game puts the character's name. */
 const NAME_SLOT = /%s/g;
-/** A title as the database shows it: `%s` becomes `<Name>`, as the game fills it with the character's name. */
-export const titleDisplayName = (name: string) => name.replace(NAME_SLOT, "<Name>").trim();
+/** The made-up character name a title is shown with. It reads as an example; `<Name>` read as a page that failed to fill it in. */
+export const SAMPLE_NAME = "Yourname";
+/** A title as the database shows it, with the sample name where the game puts the character's: "Sergeant Yourname". */
+export const titleDisplayName = (name: string) => name.replace(NAME_SLOT, SAMPLE_NAME).trim();
 /** The slug leaves the name slot out: `144-bloodsail-admiral`, not `144-bloodsail-admiral-s`. */
 export const titleHref = (id: number, name: string) => `/database/titles/${segment(id, name.replace(NAME_SLOT, " "))}`;
 export const chainHref = (id: number, name: string) => `/database/quest-chains/${segment(id, name)}`;
@@ -255,9 +258,6 @@ function foldAchievements(list: readonly Listed<AchievementEntry>[]): Map<Listed
   }
   return folded;
 }
-
-/** A title with a name in its slot, as the game shows it on a character. */
-export const titleWithName = (name: string, character: string) => name.replace(NAME_SLOT, character).trim();
 
 /** The files' own name for a title id (with its `%s`), or null when the file is unreadable or does not list it. */
 export function titleFilesName(id: number): string | null {

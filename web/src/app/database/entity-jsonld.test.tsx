@@ -70,13 +70,10 @@ test.each(cases)("$kind page identifies its visible entity at its canonical URL"
     isPartOf: { "@id": "https://everloot.app/#website" },
     mainEntity: { "@type": "Thing", name: data.name, identifier: `${kind}:${id}`, url },
   });
-  // Use React's text escaping to compare with the H1, including titles' visible <Name> slot.
-  expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]).toBe(renderToStaticMarkup(<>{data.name}</>));
+  // The H1's words, without the gray span around a title's sample name, against React's own text escaping.
+  expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, "")).toBe(renderToStaticMarkup(<>{data.name}</>));
   for (const script of scripts) expect(script).not.toContain("<");
-  if (kind === "title") {
-    expect(data.name).toContain("<Name>");
-    expect(scripts.join("")).toContain("\\u003cName>");
-  }
+  if (kind === "title") expect(data.name).toContain("Yourname");
 });
 
 test.each(cases)("$kind page opens with the shared entity header, and lists its facts in the one layout", async ({ page }) => {

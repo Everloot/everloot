@@ -140,7 +140,7 @@ test("counts in the footer use thousands separators", async () => {
 
 test("the metadata names the realm and house; only the plain view with a move is indexed", async () => {
   const plain = await generateMetadata(props("forever"));
-  expect(plain.title).toBe("WoW Forever Forever Market Changes This Week");
+  expect(plain.title).toBe("WoW Forever Market Changes This Week");
   expect(String(plain.description)).toContain("the Horde auction house on Forever");
   expect(plain.alternates?.canonical).toBe("/tools/auctions/forever/changes");
   expect(plain.robots).toMatchObject({ index: true });

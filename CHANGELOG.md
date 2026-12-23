@@ -460,6 +460,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: names players report from a game in another language now show in English on the faction, achievement and quest chain pages; a faction the English game files do not name says so. Holidays show what is running now and the next date only where the game files give a repeat rule, and "Dates not confirmed" elsewhere; events that share a name are told apart. Titles show a sample name in gray instead of `<Name>`. The WoW: Forever page is written for players new to a game that is out. Armory set bonuses show their piece count once, and realm page titles no longer say "Forever" twice.
 - Site: Glint's free AI has more than one model to try. It stays inside its providers' free limits, moves to the next model when one is at its limit or does not answer, and shows as on or off without waiting for a new build.
 - Site: The Auction House opens on the realm scanned last, lists the most gold on sale first, and greys prices older than a week with an "Old price" label. A link shows all realms.
 - Site: the Blizzard auction pages read a whole auction house at once. If the newest prices cannot be read, they show the last ones that were, with the time.

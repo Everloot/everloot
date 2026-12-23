@@ -1,5 +1,6 @@
-import { authorizedOwners, completionFactsOf } from "@kb/completion-rollup";
+import { agreedCatalog, authorizedOwners, completionFactsOf } from "@kb/completion-rollup";
 import type { CompletionFacts } from "@kb/completion";
+import { withFilesNames } from "./files-names";
 import { sharingStore, uploadStore } from "./upload-store";
 
 /**
@@ -14,5 +15,6 @@ export async function loadCompletion(installId: string): Promise<{ facts: Comple
   const owners = read.state.owned[install]
     ? authorizedOwners(read.state, await sharingStore.loadState(), new Date(), install)
     : new Set<string>();
-  return { facts: completionFactsOf(read.state, owners, install), dataAsOf: read.dataAsOf };
+  // The names are the English game files', as on the database pages.
+  return { facts: { ...completionFactsOf(read.state, owners, install), ...withFilesNames(agreedCatalog(read.state)) }, dataAsOf: read.dataAsOf };
 }
