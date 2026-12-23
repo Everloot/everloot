@@ -33,6 +33,12 @@ function spoken(p: HTMLElement): string {
 const row = (root: HTMLElement, start: string) => rows(root).find((p) => p.textContent!.startsWith(start))!;
 
 describe("item tooltip lines", () => {
+  test("only the two unread weapon phrases are reworded; any other line keeps its words, even one named like a built-in", () => {
+    const plain = ["toString", "constructor", "__proto__", "hasOwnProperty"];
+    expect(rows(card(["[?] - [?] Damage", "([?] damage per second)", ...plain])).map(spoken))
+      .toEqual(["Damage not confirmed yet", "Damage per second not confirmed yet", ...plain]);
+  });
+
   test("a weapon: item level first, slot and kind and damage and speed in two columns, its proc in green", () => {
     const lines = itemTipText(WEAPON).lines;
     const root = card(lines);

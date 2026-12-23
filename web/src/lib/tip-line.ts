@@ -48,12 +48,12 @@ const KINDS = new Set([...Object.values(WEAPON), ...Object.values(ARMOR)]);
  * A weapon's damage lines while nobody has confirmed the numbers. The API and the exports keep the `[?]` marks; on
  * screen "[?] - [?] Damage" reads as a fault, so the cards say it in words. public/tooltips.js draws the same words.
  */
-const UNREAD: Readonly<Record<string, string>> = {
-  "[?] - [?] Damage": "Damage not confirmed yet",
-  "([?] damage per second)": "Damage per second not confirmed yet",
-};
+const UNREAD: ReadonlyMap<string, string> = new Map([
+  ["[?] - [?] Damage", "Damage not confirmed yet"],
+  ["([?] damage per second)", "Damage per second not confirmed yet"],
+]);
 /** A line, or a pair's left half, in the words the cards draw. */
-export const drawnWords = (text: string) => UNREAD[text] ?? text;
+export const drawnWords = (text: string) => UNREAD.get(text) ?? text;
 /** The footnote on a weapon's damage opens with the mark its line no longer draws. */
 export const drawnNote = (note: string) => note.replace(/^\[\?\] damage: /, "Damage: ");
 
