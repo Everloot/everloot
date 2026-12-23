@@ -1,4 +1,5 @@
 import type { Region, RulesetSlug } from "@/data/realms";
+import { unnamed } from "./unnamed";
 
 /**
  * AH Ledger (ahledger.com) prices, read live from its public API and never stored. Its terms
@@ -203,7 +204,7 @@ export interface AhledgerCraft { spellId: number; name: string; skill: number | 
 export function craftingMargins(body: unknown): AhledgerCraft[] {
   return rows(body, "recipes").flatMap((raw) => {
     const r = record(raw), recipe = record(r.recipe), spellId = id(recipe.spellId);
-    return spellId === null ? [] : [{ spellId, name: text(recipe.name) ?? `Spell ${spellId}`, skill: num(recipe.skillRequired), cost: num(r.cost), netValue: num(r.netValue), margin: num(r.margin), salesPerDay: num(r.resultSalesPerDay), profitPerDay: num(r.profitPerDay) }];
+    return spellId === null ? [] : [{ spellId, name: text(recipe.name) ?? unnamed("spell", spellId), skill: num(recipe.skillRequired), cost: num(r.cost), netValue: num(r.netValue), margin: num(r.margin), salesPerDay: num(r.resultSalesPerDay), profitPerDay: num(r.profitPerDay) }];
   }).sort((a, b) => (b.profitPerDay ?? -Infinity) - (a.profitPerDay ?? -Infinity));
 }
 
@@ -214,7 +215,7 @@ export interface AhledgerDeal { itemId: number; name: string; minBuyout: number 
 export function dealPrices(body: unknown): AhledgerDeal[] {
   return rows(body, "deals").flatMap((raw) => {
     const r = record(raw), item = record(r.item), itemId = id(item.id);
-    return itemId === null ? [] : [{ itemId, name: text(item.name) ?? `Item ${itemId}`, minBuyout: num(r.minBuyout), referenceMedian: num(r.referenceMedian), basis: ["7d", "30d", "scan"].includes(String(r.basis)) ? String(r.basis) : null, quantity: num(r.quantity), saving: num(r.saving) }];
+    return itemId === null ? [] : [{ itemId, name: text(item.name) ?? unnamed("item", itemId), minBuyout: num(r.minBuyout), referenceMedian: num(r.referenceMedian), basis: ["7d", "30d", "scan"].includes(String(r.basis)) ? String(r.basis) : null, quantity: num(r.quantity), saving: num(r.saving) }];
   }).sort((a, b) => (b.saving ?? -Infinity) - (a.saving ?? -Infinity)).slice(0, 20);
 }
 

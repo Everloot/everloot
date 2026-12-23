@@ -139,8 +139,8 @@ describe("the share card of each database type", () => {
     // Storage out of reach: the files' name and order, labelled unconfirmed.
     ["boss", () => BossImage({ params: Promise.resolve({ boss: "2732-oggleflint" }) }), { title: "Oggleflint", type: "Dungeon boss", facts: ["Ragefire Chasm", "Boss 1 of 4", CLIENT_LABEL] }],
     // Storage out of reach: no reported name, so the id, as the page shows it.
-    ["object", () => ObjectImage(props("1617")), { title: "Object 1617", type: "Object", facts: [] }],
-    ["vendor", () => VendorImage(props("1247")), { title: "Vendor NPC 1247", type: "Vendor", facts: [] }],
+    ["object", () => ObjectImage(props("1617")), { title: "Unnamed object (ID 1617)", type: "Object", facts: [] }],
+    ["vendor", () => VendorImage(props("1247")), { title: "Unnamed vendor (ID 1247)", type: "Vendor", facts: [] }],
   ] as const)("a %s card names it, its type and the facts the page states, with no installs line and no art", async (_, draw, card) => {
     const res = await draw();
     expect(res.headers.get("content-type")).toBe("image/png");
@@ -150,7 +150,7 @@ describe("the share card of each database type", () => {
   it("a set the names file does not name, and a spell the files do not name, keep the page's own id titles", async () => {
     state.sets = { version: "x", names: new Map() };
     await ItemSetImage(props("1"));
-    expect(lastCard()).toMatchObject({ title: "Item set 1" });
+    expect(lastCard()).toMatchObject({ title: "Unnamed item set (ID 1)" });
   });
 
   it("an id the page answers with a 404 is a 404 from the card too", async () => {

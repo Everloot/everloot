@@ -32,11 +32,11 @@ test("an object with loot from 3 installs lists its drops; the list page links i
   const page = await html(ObjectPage(props("1731")));
   const blocks = [...page.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
   expect(blocks.find((block) => block["@type"] === "BreadcrumbList")?.itemListElement).toEqual(
-    [...trailFor("/database/objects")!, { name: "Object 1731", path: "/database/objects/1731" }].map((crumb, i) => ({
+    [...trailFor("/database/objects")!, { name: "Unnamed object (ID 1731)", path: "/database/objects/1731" }].map((crumb, i) => ({
       "@type": "ListItem", position: i + 1, name: crumb.name, item: `https://everloot.app${crumb.path === "/" ? "" : crumb.path}`,
     })),
   );
-  expect(page).toContain("Object 1731");
+  expect(page).toContain("Unnamed object (ID 1731)");
   expect(page).toContain('href="/database/items/2770"');
   expect(page).toContain("66.7%");
   expect((await generateMetadata(props("1731"))).robots).toMatchObject({ index: true });
@@ -68,14 +68,14 @@ test("an object name 3 installs agree on replaces the id on its page, title and 
   store.loadCorpus.mockResolvedValue(corpus([named("install-a", "Copper Vein"), named("install-b", "Copper Vein"), named("install-c", "copper vein")]));
   const page = await html(ObjectPage(props("1731")));
   expect(page).toContain("Copper Vein");
-  expect(page).not.toContain("Object 1731");
+  expect(page).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 1731\b/);
   expect((await generateMetadata(props("1731"))).title).toContain("Copper Vein");
   const list = await html(ObjectsPage({}));
   expect(list).toContain("Copper Vein</a>");
-  expect(list).not.toContain("Object 1731");
+  expect(list).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 1731\b/);
   store.loadCorpus.mockResolvedValue(corpus([named("install-a", "Copper Vein"), named("install-b", "Copper Vein"), loot("install-c", 1731, [2770])]));
-  expect(await html(ObjectPage(props("1731")))).toContain("Object 1731");
-  expect(await html(ObjectsPage({}))).toContain("Object 1731</a>");
+  expect(await html(ObjectPage(props("1731")))).toContain("Unnamed object (ID 1731)");
+  expect(await html(ObjectsPage({}))).toContain('Unnamed object <span class="text-meta font-normal text-muted">ID 1731</span></a>');
 });
 
 test("the object list filters agreed names case-insensitively and preserves the public gate and numeric lookup", async () => {

@@ -14,6 +14,7 @@ import { CLIENT_LABEL } from "@kb/edges";
 import { EMPTY, EmptyTab, EntityPage, LINK, Unreachable, known } from "../../entity";
 import { EntityIcon } from "@/components/game/EntityIcon";
 import { loadSiteAssets } from "@/lib/game-assets";
+import { unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +69,7 @@ export default async function FactionPage(props: Props) {
     const canonical = factionHref(entry.factionId, entry.name);
     if (`/database/factions/${segment}` !== canonical) permanentRedirect(canonical);
   }
-  const title = entry?.name ?? `Faction ${id}`;
+  const title = entry?.name ?? unnamed("faction", id);
   const trail = [...trailFor("/database/factions")!, { name: title, path: `/database/factions/${segment}` }];
   // The files' parent, linked when it has a page of its own; else the header three players saw it under.
   const files = factionInFiles(id);

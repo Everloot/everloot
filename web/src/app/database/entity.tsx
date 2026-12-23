@@ -8,6 +8,7 @@ import type { ModelPicture as ModelPictureFile } from "@/lib/game-renders";
 import { breadcrumbJsonLd, entityPageJsonLd, type Crumb } from "@/lib/jsonld";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { pinLink, WORLD_MAP } from "@/lib/world-map";
+import { unnamed } from "@/lib/unnamed";
 
 // The layout every database entity page shares (item, NPC, object, quest, spell, vendor, achievement, faction, title,
 // quest chain, zone and instance), read like an item database: a compact title with its type line, the tooltip box
@@ -178,8 +179,8 @@ export const FREQUENCY = <span title="A loot window is a recorded loot, not a ve
 /** The shared link style for a name in a table. */
 export const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 
-/** The zone a UiMap id names, as the zone pages say it; "Map <id>" for one the map does not draw. */
-export const zoneName = (mapId: number): string => WORLD_MAP.zones.find((z) => z.uiMapId === mapId)?.name ?? `Map ${mapId}`;
+/** The zone a UiMap id names, as the zone pages say it; "Unnamed zone (ID <id>)" for one the map does not draw. */
+export const zoneName = (mapId: number): string => WORLD_MAP.zones.find((z) => z.uiMapId === mapId)?.name ?? unnamed("zone", mapId);
 
 /** A Map cell of a pin table: the zone by name, with the UiMap id in the tooltip for anyone matching it to the game files. */
 export const MapName = ({ mapId }: { mapId: number }) => <span title={`UiMap ${mapId}`}>{zoneName(mapId)}</span>;

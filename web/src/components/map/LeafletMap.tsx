@@ -12,6 +12,7 @@ import { pinIconUrl, pinMarkHtml, type PinKind, type PoiIcons } from "@/lib/map-
 import { reducedMotion } from "@/lib/motion";
 import { MOTION } from "@/design/tokens";
 import { artHandoff } from "./art-handoff";
+import { unnamed } from "@/lib/unnamed";
 
 /** Where the reader's deep link points: a ring on the spot. */
 export interface MapMarker { x: number; y: number; label: string }
@@ -176,8 +177,8 @@ export default function LeafletMap(props: LeafletMapProps) {
       const yards = v.width / px;
       for (const e of now.items.entrances) out.push({ id: `e${e.id}`, text: e.names[0]!, x: e.x + yards * 14, y: e.y, align: "start", priority: 60 });
       for (const f of now.items.flightMasters) if (zoom >= 3) out.push({ id: `f${f.id}`, text: f.name, x: f.x + yards * 14, y: f.y, align: "start", priority: 55 });
-      if (zoom >= 6) for (const pin of now.items.pins) out.push({ id: `p${pin.id}`, text: pin.name ?? `NPC ${pin.npcId}`, x: pin.x + yards * 14, y: pin.y, align: "start", priority: 70 });
-      if (zoom >= 6) for (const t of now.items.treasures) out.push({ id: `p${t.id}`, text: t.name ?? `Object ${t.objectId}`, x: t.x + yards * 14, y: t.y, align: "start", priority: 65 });
+      if (zoom >= 6) for (const pin of now.items.pins) out.push({ id: `p${pin.id}`, text: pin.name ?? unnamed("npc", pin.npcId), x: pin.x + yards * 14, y: pin.y, align: "start", priority: 70 });
+      if (zoom >= 6) for (const t of now.items.treasures) out.push({ id: `p${t.id}`, text: t.name ?? unnamed("object", t.objectId), x: t.x + yards * 14, y: t.y, align: "start", priority: 65 });
       if (now.marker) out.push({ id: "marker", text: now.marker.label, x: now.marker.x + yards * 26, y: now.marker.y, align: "start", priority: 100 });
       // Names keep off the pins drawn on the map (a city's name sits where its flight master and entrance are).
       const drawn = [...now.items.entrances, ...now.items.flightMasters, ...now.items.pins, ...now.items.treasures];
@@ -306,8 +307,8 @@ export default function LeafletMap(props: LeafletMapProps) {
     };
     for (const e of props.items.entrances) add(`e${e.id}`, e.x, e.y, e.raid ? "raid" : "dungeon", e.names.join(", "));
     for (const f of props.items.flightMasters) add(f.id, f.x, f.y, "flight", f.name);
-    for (const p of props.items.pins) add(p.id, p.x, p.y, p.kind, p.name ?? `NPC ${p.npcId}`);
-    for (const t of props.items.treasures) add(t.id, t.x, t.y, "chest", t.name ?? `Object ${t.objectId}`);
+    for (const p of props.items.pins) add(p.id, p.x, p.y, p.kind, p.name ?? unnamed("npc", p.npcId));
+    for (const t of props.items.treasures) add(t.id, t.x, t.y, "chest", t.name ?? unnamed("object", t.objectId));
     relabel.current();
   }, [props.items, props.icons]);
 

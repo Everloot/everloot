@@ -257,7 +257,7 @@ test("repeated rows from one install and conflicting quest relations stay privat
 
 test("unnamed NPC retains all agreed list traits, with unreported traits shown as unknown", async () => {
   const out = await html();
-  expect(out).toMatch(/<h1[^>]*>NPC 1125<\/h1>/);
+  expect(out).toMatch(/<h1[^>]*>Unnamed creature \(ID 1125\)<\/h1>/);
   expect(fact(out, "Level")).toBe("55");
   expect(fact(out, "Type")).toBe("Humanoid");
   expect(fact(out, "Reaction")).toBe("Friendly");
@@ -359,7 +359,7 @@ test.each([1, 2])("%i agreeing reports plus a wiki match name all page surfaces 
   expect(out).toContain('href="https://warcraft.wiki.gg/wiki/Hogger"');
   expect((await generateMetadata({ params: Promise.resolve({ id: "1125" }) })).title).toContain("Hogger");
   mocks.wiki.mockResolvedValue(null);
-  expect(await html()).toMatch(/<h1[^>]*>NPC 1125<\/h1>/);
+  expect(await html()).toMatch(/<h1[^>]*>Unnamed creature \(ID 1125\)<\/h1>/);
   facts.npcs = installs.map((installId) => ({ ...facts.npcs[0], installId, name: "Player name" }));
   const agreed = await html();
   expect(agreed).toMatch(/<h1[^>]*>Player name<\/h1>/);
@@ -369,7 +369,7 @@ test.each([1, 2])("%i agreeing reports plus a wiki match name all page surfaces 
 test("disagreeing reports cannot borrow a wiki name", async () => {
   facts.npcs = facts.npcs.slice(0, 2).map((r, i) => ({ ...r, name: i ? "Other" : "Hogger" }));
   mocks.wiki.mockResolvedValue({ version: "x", names: new Map([["hogger", { name: "Hogger", wikiPage: "https://warcraft.wiki.gg/wiki/Hogger" }]]) });
-  expect(await html()).toMatch(/<h1[^>]*>NPC 1125<\/h1>/);
+  expect(await html()).toMatch(/<h1[^>]*>Unnamed creature \(ID 1125\)<\/h1>/);
 });
 
 const MODEL = { url: `https://assets.example.test/renders/${"a".repeat(32)}.webp`, size: 512 };
@@ -396,7 +396,7 @@ test("an NPC the page shows no name for gets no picture, and renders.json is not
   mocks.renders.mockResolvedValue({ npcs: new Map([[1125, MODEL]]), items: new Map() });
   // The installs disagree on the name: the page says "NPC 1125".
   const out = await html();
-  expect(out).toContain("NPC 1125</h1>");
+  expect(out).toContain("Unnamed creature (ID 1125)</h1>");
   expect(out).not.toContain("data-model-picture");
   facts.npcs = facts.npcs.map((r) => ({ ...r, name: "Hogger" }));
   facts.unreachable = true;
@@ -474,9 +474,9 @@ test("a drop row shows the name, icon, quality and unconfirmed mark the item's o
     showsTip: (id: number) => id !== 990003,
   };
   const drops = panel(await html(), "drops");
-  expect(drops).toMatch(/<img[^>]*src="https:\/\/assets.example.test\/icons\/only.png"[^>]*\/><a [^>]*href="\/database\/items\/990001">Item 990001</);
+  expect(drops).toMatch(/<img[^>]*src="https:\/\/assets.example.test\/icons\/only.png"[^>]*\/><a [^>]*href="\/database\/items\/990001">Unnamed item <span[^>]*>ID 990001</);
   expect(drops).toMatch(/<a class="[^"]*text-q-uncommon[^"]*" href="\/database\/items\/990002">Files Cloak<\/a>(?:<[^>]*>)*<span data-badge="files"/);
-  expect(drops).toContain(">Item 990003<");
+  expect(drops).toContain('>Unnamed item <span class="text-meta font-normal text-muted">ID 990003</span>');
   expect(drops).not.toContain("Hidden Blade");
   expect(drops).not.toContain("hidden.png");
 });

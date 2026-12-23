@@ -3,6 +3,7 @@ import { itemSet } from "@/lib/item-sets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { CARD_SIZE } from "@/lib/og-card";
 import { count, provenance, shareImage } from "../../share-image";
+import { unnamed } from "@/lib/unnamed";
 
 export const alt = "A WoW Forever item set on Everloot";
 export const size = CARD_SIZE;
@@ -18,7 +19,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const name = (await loadItemSetNames(CLIENT_LAYER.build.version))?.names.get(set.id);
   return shareImage({
     type: "Item set",
-    title: name ?? `Item set ${set.id}`,
+    title: name ?? unnamed("itemSet", set.id),
     facts: [count(set.items.length, "piece"), count(set.bonuses.length, "set bonus", "set bonuses"), provenance(false)],
   });
 }

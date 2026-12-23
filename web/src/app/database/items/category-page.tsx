@@ -24,6 +24,7 @@ import type { Crumb } from "@/lib/jsonld";
 import { LAUNCH, LAUNCH_AT, longDate } from "@/data/wow-forever";
 import { Respelled, LEVEL_BRACKETS, NameCell, paged, PER_PAGE, twinDetails, TwinDetail } from "../list-parts";
 import { itemListMove } from "@/lib/database-cache-key";
+import UnnamedLabel from "@/components/UnnamedLabel";
 
 type Search = Record<string, string | string[] | undefined>;
 
@@ -300,7 +301,7 @@ export async function CategoryPage({ classSlug, subclassKey, search }: { classSl
             </>}
             files={unconfirmed}
           >
-            {name?.name ?? `Item ${row[0]}`}
+            {name?.name ?? <UnnamedLabel kind="item" id={row[0]} />}
           </NameCell>
         );
       },

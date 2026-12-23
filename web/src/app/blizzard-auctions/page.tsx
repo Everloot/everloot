@@ -8,6 +8,7 @@ import { shownItemName } from "@/lib/items";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { formatCopper } from "@kb/market";
 import { SavedPricesNote, blizzardTime } from "./[id]/blizzard-auctions";
+import { unnamed } from "@/lib/unnamed";
 
 // Same ad-free document boundary and shared-cache exclusion as the item page.
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export default async function BlizzardAuctionBrowse({ searchParams }: { searchPa
   const dir = one(search.dir) === "desc" ? "desc" : "asc";
   const [read, names] = await Promise.all([loadBlizzardHouseItems(region, house), loadShownNames()]);
   const allRows: NamedRow[] = read.ok ? read.rows.map((r) => ({
-    ...r, name: shownItemName(r.itemId, names.agreed, names.matched?.names)?.name ?? `Item ${r.itemId}`,
+    ...r, name: shownItemName(r.itemId, names.agreed, names.matched?.names)?.name ?? unnamed("item", r.itemId),
   })) : [];
   const rows = allRows.filter((r) => (!itemSet.size || itemSet.has(r.itemId)) && r.name.toLocaleLowerCase("en-US").includes(q.toLocaleLowerCase("en-US")))
     .sort((a, b) => (a[sort] - b[sort]) * (dir === "asc" ? 1 : -1) || a.itemId - b.itemId || a.kind.localeCompare(b.kind));

@@ -31,6 +31,7 @@ import {
 import { CLIENT_PROFESSIONS, professionHref, recipeBySpell, type RecipeView } from "@/lib/professions";
 import { teachingItemIds } from "@/lib/recipe-catalog";
 import { loadSpell } from "./load-spell";
+import { copyTitle, unnamed } from "@/lib/unnamed";
 
 /**
  * A spell page. The spell is the game's own data: its name, its text and its relations all come
@@ -146,7 +147,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return {
     ...pageMetadata({
       // The item pages' title shape, "Blizzard – WoW Forever spell"; the layout adds "· Everloot" once.
-      title: shown ? `${shown} – WoW Forever spell` : `Spell ${params.id}`,
+      title: shown ? `${shown} – WoW Forever spell` : unnamed("spell", params.id),
       description: spellDescription(shown, Number(params.id)),
       path: `/database/spells/${params.id}`,
       image: `${`/database/spells/${params.id}`}/opengraph-image`,
@@ -192,7 +193,7 @@ export default async function SpellPage(props: Props) {
   const spellName = (id: number) => spellNames?.names.get(id);
   // The rank the spell list gives it: the files' rank chain, else its place among the class's spells of its name.
   const shownRank = rank || classSpellRanks((id) => spellName(id) || undefined).get(spellId) || 0;
-  const title = name ?? tip?.name ?? `Spell ${spellId}`;
+  const title = name ?? tip?.name ?? unnamed("spell", spellId);
   const build = edges.client.find((e) => e.fromId === spellId || e.toId === spellId)?.build ?? CLIENT_LAYER.build.version;
 
   // The page in three lines: what it is, what the files say it does, and where the name came from. A spell that creates
@@ -246,7 +247,7 @@ export default async function SpellPage(props: Props) {
       panel: <>{filesLine}{compareMana && <p className="mb-2 text-meta text-fg-2">Before talents, buffs and other modifiers. The comparison uses ranks with a flat mana cost.</p>}<DataTable dense caption={`Ranks of ${title}`} rows={rankRows} rowKey={(r) => String(r.spell)} columns={[
         { key: "rank", header: "Rank", nowrap: true, cell: (r: RankRow) => `Rank ${r.rank}` },
         { key: "spell", header: "Spell", cell: (r: RankRow) => r.spell === spellId
-          ? <span aria-current="true" className="font-semibold text-fg">{spellName(r.spell) ?? `Spell ${r.spell}`} (this spell)</span>
+          ? <span aria-current="true" className="font-semibold text-fg">{spellName(r.spell) ?? unnamed("spell", r.spell)} (this spell)</span>
           : <EntityLink kind="spell" id={r.spell} name={spellName(r.spell)} icon={assets?.spellIcons.get(r.spell)} /> },
         { key: "level", header: "Spell level", numeric: true, cell: (r: RankRow) => r.numbers?.level ?? "—" },
         { key: "cost", header: "Cost", nowrap: true, cell: (r: RankRow) => r.numbers?.costs?.map((c) => costText(c)).join(", ") ?? "—" },
@@ -270,7 +271,7 @@ export default async function SpellPage(props: Props) {
     uses.sets.length ? {
       id: "item-sets", label: "Item sets", count: uses.sets.length,
       panel: <>{filesLine}<DataTable dense caption={`Item sets whose bonus is ${title}`} rows={uses.sets} rowKey={(r) => `${r.set}-${r.pieces}`} columns={[
-        { key: "set", header: "Set", cell: (r: SetRow) => <Link prefetch={false} href={itemSetHref(r.set)} className={LINK}>{setNames?.names.get(r.set) ?? `Item set ${r.set}`}</Link> },
+        { key: "set", header: "Set", cell: (r: SetRow) => <Link prefetch={false} href={itemSetHref(r.set)} className={LINK}>{setNames?.names.get(r.set) ?? unnamed("itemSet", r.set)}</Link> },
         { key: "pieces", header: "Pieces needed", numeric: true, cell: (r: SetRow) => r.pieces },
       ]} /></>,
     } : null,
@@ -363,7 +364,7 @@ export default async function SpellPage(props: Props) {
       comments={<EntityComments type="spell" id={spellId} />}
       openData={{
         report: { type: "Spell", id: spellId, path: `/database/spells/${spellId}`, build },
-        text: [`${title} (spell ${spellId})`, tip?.text ?? "", ...summary, `Source: https://everloot.app/database/spells/${spellId}`].filter(Boolean).join("\n"),
+        text: [copyTitle(title, "spell", spellId), tip?.text ?? "", ...summary, `Source: https://everloot.app/database/spells/${spellId}`].filter(Boolean).join("\n"),
       }}
     />
   );

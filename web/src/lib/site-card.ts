@@ -11,7 +11,7 @@ import { CLIENT_QUEST_LINES } from "@/data/game-data/client-quest-lines";
 import { currencyEntries, mountEntries, petEntries } from "./collectibles";
 import { factionInFiles, isDevelopmentAchievement, loadCatalog, pointsText, titleDisplayName } from "./completion-lists";
 import { instanceRows, levelLabel } from "./instances";
-import { itemSet, itemSetOf, setBonusText } from "./item-sets";
+import { itemSet, itemSetOf, SET_BONUS_UNKNOWN, setBonusText } from "./item-sets";
 import { bossEntry } from "./bosses";
 import { zonePlaces } from "./places";
 import { holidayEntries, lastsLabel, petFamilyEntries, startLabel } from "./world-events";
@@ -33,6 +33,7 @@ import { SIDE_LABEL, questTypeLabel } from "./world-lists";
 import { durationText, schoolNames, spellNumbers, spellRanks, tooltipRows } from "./spell-card";
 import { PAIR } from "./tip-line";
 import { categoryPath } from "./achievement-categories";
+import { unnamed } from "./unnamed";
 
 /** A zone's side in words, as the zone page's header shows it. */
 const TERRITORY: Record<ZoneFaction, string> = { alliance: "Alliance territory", horde: "Horde territory", contested: "Contested territory" };
@@ -162,7 +163,7 @@ async function worldCard(type: TooltipType, id: number): Promise<SiteCardResult>
   // Storage down: the players' facts are unread, so no wiki title stands in for them.
   if (result.status === 503) return result;
   // A quest players agree on no title for: the quest page shows the Warcraft Wiki's, for a quest the game files list.
-  if (type === "npc" && (result.status !== 200 || result.body.title === `NPC ${id}`)) {
+  if (type === "npc" && (result.status !== 200 || result.body.lines.some((l) => l.startsWith("No agreed name")))) {
     const wiki = await loadWikiEntityNames("npc");
     const facts = await loadWorldFacts();
     if (facts.unreachable) return UNAVAILABLE;
@@ -182,7 +183,7 @@ async function worldCard(type: TooltipType, id: number): Promise<SiteCardResult>
       if (facts.unreachable) return UNAVAILABLE;
       if (facts.quests.some((r) => r.questId === id)) {
         const chain = CLIENT_QUEST_LINES.questLines.find((c) => c.questIds.includes(id));
-        return plain(type, id, `Quest ${id}`, kept([NO_QUEST_NAME, chain && `Chain: ${chain.name}`]));
+        return plain(type, id, unnamed("quest", id), kept([NO_QUEST_NAME, chain && `Chain: ${chain.name}`]));
       }
     }
   }
@@ -201,7 +202,7 @@ async function spellCard(id: number): Promise<SiteCardResult> {
   const related = [...set.edges, ...CLIENT_EDGES].some((edge) =>
     (edge.fromKind === "spell" && edge.fromId === id) || (edge.toKind === "spell" && edge.toId === id));
   if (names !== null && name === undefined && !tip && !related && !talents.get(id)?.length) return { status: 404, error: NOT_FOUND };
-  const title = name ?? tip?.name ?? `Spell ${id}`;
+  const title = name ?? tip?.name ?? unnamed("spell", id);
   // As the spell page's box: the rank, cost and range, cast time and cooldown, the text, then school and duration.
   const numbers = spellNumbers(id);
   const ranks = spellRanks(id);
@@ -231,7 +232,7 @@ async function vendorCard(id: number): Promise<SiteCardResult> {
   if (!set.world.vendors.some((row) => row.vendorNpcId === id)) return { status: 404, error: NOT_FOUND };
   const places = npc.pins.filter((pin) => pinLink(pin.mapId, pin.x, pin.y)).length;
   const goods = vendorPage(id, set.world).offers.length;
-  return plain("vendor", id, npc.name ?? `Vendor NPC ${id}`, [
+  return plain("vendor", id, npc.name ?? unnamed("vendor", id), [
     places ? `Seen on ${places} ${places === 1 ? "map" : "maps"}, agreed by 3 or more installs.` : "No agreed position. A pin needs 3 installs on the same map.",
     goods ? `${goods} ${goods === 1 ? "price" : "prices"}, agreed by 3 or more installs.` : "No agreed goods yet. An item shows once 3 installs see it for sale.",
   ]);
@@ -249,8 +250,9 @@ async function itemCard(id: number): Promise<SiteCardResult> {
   const taughtId = taughtItemId(id);
   const taught = taughtId !== null && shown.showsTip(taughtId) ? taughtId : null;
   // As the item page's box: the numbers 3 installs agree on, with their installs, build and date.
+  const manifest = loadSiteAssets();
   const [files, reported, taughtReported] = await Promise.all([
-    loadSiteAssets().then((assets) => (assets || !assetsBaseUrl() ? readItemTips(assets, taught === null ? [id] : [id, taught]) : null)),
+    manifest.then((assets) => (assets || !assetsBaseUrl() ? readItemTips(assets, taught === null ? [id] : [id, taught]) : null)),
     loadCardFacts(id),
     taught === null ? null : loadCardFacts(taught),
   ]);
@@ -261,18 +263,16 @@ async function itemCard(id: number): Promise<SiteCardResult> {
   const taughtFiles = taught === null ? undefined : files.tips.get(taught);
   const taughtTip = taughtFiles && taughtReported ? withReported(taughtFiles, taughtReported) : undefined;
   const name = shownItemName(id, shown.agreed, shown.matched?.names, tip);
-  // The set's pieces and bonuses, as the item page's box shows them: the bonus names are the private spell names file's,
-  // so a failed read of it is a 503, never a cached card with "Spell N" in their place.
+  // The set's pieces and bonuses, as the item page's box shows them; the bonus wording is in the manifest read above.
   const set = tip ? itemSetOf(id) : undefined;
-  const spells = set?.bonuses.length ? await readSpellNames(CLIENT_LAYER.build.version) : null;
-  if (spells !== null && (spells === PRIVATE_UNREACHABLE || spells === PRIVATE_MALFORMED)) return UNAVAILABLE;
+  const spellTips = set?.bonuses.length ? (await manifest)?.spellTips : undefined;
   // As the item page's box (lib/item-tooltip.ts): one builder for both, so they never drift.
   const { card } = itemTooltip({
     id, tip, name, category: categoryOf(CLIENT_TAXONOMY, id), namesQuality: shown.matched?.names.get(id)?.quality, icon: files.icons.get(id) ?? null,
     set: set && {
       ...set,
       pieceName: (item) => shownItemName(item, shown.agreed, shown.matched?.names)?.name,
-      spellName: (spell) => setBonusText(spells?.names.get(spell)),
+      spellName: (spell) => setBonusText(spellTips?.get(spell)),
     },
     taught: taught === null ? undefined : {
       id: taught, tip: taughtTip, name: shownItemName(taught, shown.agreed, shown.matched?.names, taughtTip),
@@ -374,7 +374,7 @@ async function entryCard(type: EntryCardType, id: number): Promise<SiteCardResul
       if (!row) return NO_CARD;
       const level = levelLabel(row.level);
       const entrance = row.confirmed[0]?.zoneName ?? row.files[0]?.zoneName;
-      return card(row.name ?? `Instance ${id}`, kept([
+      return card(row.name ?? unnamed("instance", id), kept([
         `${row.raid === null ? "Instance" : row.raid ? "Raid" : "Dungeon"}${level ? `, level ${level}` : ""}`,
         row.encounters.length > 0 && `${plural(row.encounters.length, "boss", "bosses")} in the game files`,
         entrance && `Entrance in ${entrance}`,
@@ -388,7 +388,7 @@ async function entryCard(type: EntryCardType, id: number): Promise<SiteCardResul
       const boss = bossEntry(id, instanceRows({ instances: set.instances, ...(asOf ? { asOf } : {}) }));
       if (!boss) return NO_CARD;
       const kind = boss.instance.raid === null ? "Boss" : boss.instance.raid ? "Raid boss" : "Dungeon boss";
-      const instance = boss.instance.name ?? `Instance ${boss.instance.instanceMapId}`;
+      const instance = boss.instance.name ?? unnamed("instance", boss.instance.instanceMapId);
       return card(boss.name, kept([
         kind,
         boss.order === null ? instance : `${instance}, boss ${boss.order} of ${boss.total}`,
@@ -398,13 +398,12 @@ async function entryCard(type: EntryCardType, id: number): Promise<SiteCardResul
     case "item-set": {
       const set = itemSet(id);
       if (!set) return NO_CARD;
-      // The set and bonus names are the private files', as on the set page; a failed read is never a card without them.
-      const version = CLIENT_LAYER.build.version;
-      const [names, spells] = await Promise.all([readItemSetNames(version), set.bonuses.length ? readSpellNames(version) : null]);
-      if (names === PRIVATE_UNREACHABLE || names === PRIVATE_MALFORMED || spells === PRIVATE_UNREACHABLE || spells === PRIVATE_MALFORMED) return UNAVAILABLE;
-      return card(names?.names.get(id) ?? `Item set ${id}`, [
+      // The set name and the bonus wording are the files', as on the set page; a failed read is never a card without them.
+      const [names, assets] = await Promise.all([readItemSetNames(CLIENT_LAYER.build.version), set.bonuses.length ? loadSiteAssets() : null]);
+      if (names === PRIVATE_UNREACHABLE || names === PRIVATE_MALFORMED || (set.bonuses.length && !assets && assetsBaseUrl())) return UNAVAILABLE;
+      return card(names?.names.get(id) ?? unnamed("itemSet", id), [
         plural(set.items.length, "piece"),
-        ...set.bonuses.map(([count, spell]) => `(${count}) Set: ${spells?.names.get(spell) ?? `Spell ${spell}`}`),
+        ...set.bonuses.map(([count, spell]) => `(${count}) Set: ${setBonusText(assets?.spellTips?.get(spell)) ?? SET_BONUS_UNKNOWN}`),
       ], CLIENT_LABEL);
     }
     case "mount": {

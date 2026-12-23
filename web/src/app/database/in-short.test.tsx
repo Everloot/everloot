@@ -65,7 +65,7 @@ test("a vendor nobody placed or named keeps Copy for AI and has no Raw JSON, sin
   serve(sells);
   const out = await html(VendorPage({ params: Promise.resolve({ id: "1" }) }));
   expect(inShort(out)).toMatch(/Players reported 1 price \(last upload [^)]+\)\. Each has three installs agreeing\./);
-  expect(openData(out)[0]).toBe("Vendor NPC 1 (vendor 1)");
+  expect(openData(out)[0]).toBe("Unnamed vendor (ID 1)");
   expect(openData(out).at(-1)).toBe("Source: https://everloot.app/database/vendors/1");
   expect(out).not.toContain("Raw JSON");
 });

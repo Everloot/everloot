@@ -1,6 +1,9 @@
 import Link from "@/components/Link";
 import EntityLink from "./EntityLink";
 
+/** What a step with no name is called: its place in the chain, never its quest id. */
+export const unnamedStep = (position: number) => `Step ${position}, name not reported yet`;
+
 /** Up to this many quests show whole; a longer chain shows its first and last quest and this quest's neighbours. */
 const WHOLE = 9;
 const AROUND = 2;
@@ -35,6 +38,8 @@ export default function QuestChainFlow({ questIds, current, name, href, nameOf, 
 }) {
   const steps = chainSteps(questIds, current);
   const own = current === undefined;
+  // An unnamed step says its number in its words.
+  const number = (position: number) => <span className="font-mono text-xs tabular-nums text-muted">{position}</span>;
   return (
     <section aria-labelledby="quest-chain-heading" className="mb-6">
       <h2 id="quest-chain-heading" className="mb-2 text-h2-sm font-semibold text-fg sm:text-h2">
@@ -48,13 +53,12 @@ export default function QuestChainFlow({ questIds, current, name, href, nameOf, 
               <Link href={href} className="text-meta text-muted underline decoration-edge underline-offset-4 hover:decoration-fg">{step.count} more</Link>
             ) : step.questId === current ? (
               <span aria-current="step" className="flex min-w-0 items-center gap-2 rounded-control border border-accent bg-panel px-3 py-1.5 text-cell font-semibold text-fg">
-                <span className="font-mono text-xs tabular-nums text-muted">{step.position}</span>
-                {nameOf(step.questId) ?? `Quest ${step.questId}`}
+                {nameOf(step.questId) ? <>{number(step.position)}{nameOf(step.questId)}</> : unnamedStep(step.position)}
               </span>
             ) : (
               <span className="flex min-w-0 items-center gap-2 rounded-control border border-line bg-panel px-3 py-1.5 text-cell">
-                <span className="font-mono text-xs tabular-nums text-muted">{step.position}</span>
-                <EntityLink kind="quest" id={step.questId} name={nameOf(step.questId)} />
+                {nameOf(step.questId) && number(step.position)}
+                <EntityLink kind="quest" id={step.questId} name={nameOf(step.questId) ?? unnamedStep(step.position)} />
               </span>
             )}
           </li>

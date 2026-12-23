@@ -56,6 +56,7 @@ import { listQuery, PER_PAGE, type Search } from "../../list-parts";
 import EntityComments from "@/components/comments/EntityComments";
 import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
 import EntityChanges, { changesFor } from "../../entity-changes";
+import { unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -158,7 +159,7 @@ export default async function ZonePage(props: Props) {
   const mobCells = facts.unreachable ? [] : zoneBandCells((await loadStoredMapCells())?.cells ?? mapCellsEmpty(), zone.mapId);
   const cellCentre = (i: number) => Math.round((i + 0.5) * 2 * 10) / 10;
   const wiki = zoneWikiPage(zone.mapId);
-  const nameOf = (n: ZoneNpc) => n.name ?? `NPC ${n.npcId}`;
+  const nameOf = (n: ZoneNpc) => n.name ?? unnamed("npc", n.npcId);
   // The page in a few lines, from the lists below only: what it is, what players reported with its agreement and date,
   // and what the game files give. Storage down: the player line says unrecorded, never zero.
   // The NPC, vendor and quest counts come from the uploads, so the snapshot's date labels them ("last upload"); the
@@ -199,14 +200,14 @@ export default async function ZonePage(props: Props) {
   ];
   // A giver or turn-in NPC that stands here goes by its agreed name; one elsewhere keeps its id.
   const npcNameHere = new Map((here?.npcs ?? []).filter((n) => n.name).map((n) => [n.npcId, n.name!]));
-  const npcLink = (id: number | null) => (id === null ? "unrecorded" : <Link href={`/database/npcs/${id}`} className={link}>{npcNameHere.get(id) ?? `NPC ${id}`}</Link>);
+  const npcLink = (id: number | null) => (id === null ? "unrecorded" : <Link href={`/database/npcs/${id}`} className={link}>{npcNameHere.get(id) ?? unnamed("npc", id)}</Link>);
   const allQuestColumns: SparseColumn<ZoneQuest>[] = [
     { key: "title", header: "Quest", cell: (q) => {
       // A title players agree on; else the Warcraft Wiki's, with its source in the link's hover card.
       const wiki = q.title ? undefined : wikiTitles?.names.get(q.questId)?.name;
       // The screen reader words follow the link, so its text is the title alone.
       return <>
-        <Link href={`/database/quests/${q.questId}`} className={link}>{q.title ?? wiki ?? `Quest ${q.questId}`}</Link>
+        <Link href={`/database/quests/${q.questId}`} className={link}>{q.title ?? wiki ?? unnamed("quest", q.questId)}</Link>
         {wiki && <span className="sr-only"> ({GAME_NAME_TITLE.wiki.toLowerCase()})</span>}
       </>;
     } },
@@ -218,7 +219,7 @@ export default async function ZonePage(props: Props) {
     { key: "turnin", header: "Turn-in", cell: (q) => npcLink(q.turnInNpcId), blank: (q) => q.turnInNpcId === null },
   ];
   const questColumns = filledColumns(allQuestColumns, quests);
-  const shownNpc = (id: number) => npcNameHere.get(id) ?? `NPC ${id}`;
+  const shownNpc = (id: number) => npcNameHere.get(id) ?? unnamed("npc", id);
   // On a phone the quest name keeps the row; the other columns' facts go on one line under it.
   const questMeta = (q: ZoneQuest) => [
     q.level !== null ? `Level ${q.level}` : null,
@@ -278,7 +279,7 @@ export default async function ZonePage(props: Props) {
     ) },
   ];
   const treasureColumns: Column<ZoneTreasure>[] = [
-    { key: "name", header: "Name", cell: (t) => <Link href={`/database/objects/${t.objectId}`} className={link}>{t.name ?? `Object ${t.objectId}`}</Link> },
+    { key: "name", header: "Name", cell: (t) => <Link href={`/database/objects/${t.objectId}`} className={link}>{t.name ?? unnamed("object", t.objectId)}</Link> },
     { key: "at", header: "Position", numeric: true, cell: (t) => position(t.x, t.y) },
     { key: "installs", header: "Installs", cell: (t) => <AgreementMeter count={t.reporters} /> },
     { key: "seen", header: "Last seen", cell: (t) => dayLabel(t.lastSeen) },
@@ -311,7 +312,7 @@ export default async function ZonePage(props: Props) {
   // place, the flight masters and the places they name, hollow.
   const marks: MapMark[] = [
     ...(here?.npcs ?? []).map((n): MapMark => ({ kind: n.vendor ? "vendor" : "npc", mapId: zone.mapId, x: n.x, y: n.y, label: nameOf(n), agreed: true })),
-    ...treasures.map((t): MapMark => ({ kind: "object", mapId: zone.mapId, x: t.x, y: t.y, label: t.name ?? `Object ${t.objectId}`, agreed: true })),
+    ...treasures.map((t): MapMark => ({ kind: "object", mapId: zone.mapId, x: t.x, y: t.y, label: t.name ?? unnamed("object", t.objectId), agreed: true })),
     ...entrances.map((e): MapMark => ({ kind: "entrance", mapId: zone.mapId, x: e.x, y: e.y, label: e.names.join(", "), agreed: e.confirmed !== null })),
     ...flights.flatMap((f): MapMark[] => (f.at ? [{ kind: "flight", mapId: zone.mapId, x: f.at.x, y: f.at.y, label: f.name, agreed: false }] : [])),
     ...(places?.pois ?? []).flatMap((p): MapMark[] => (p.x !== null && p.y !== null ? [{ kind: "place", mapId: zone.mapId, x: p.x, y: p.y, label: p.name, agreed: false }] : [])),
@@ -481,7 +482,7 @@ export default async function ZonePage(props: Props) {
                     <span className="text-fg-2">
                       {cells.map((c, k) => {
                         const x = cellCentre(c.i), y = cellCentre(c.j);
-                        const names = c.top.map((t) => t.name ?? `NPC ${t.id}`).join(", ");
+                        const names = c.top.map((t) => t.name ?? unnamed("npc", t.id)).join(", ");
                         const href = pinLink(zone.mapId, x, y);
                         return (
                           <span key={`${c.i}-${c.j}`}>

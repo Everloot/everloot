@@ -160,7 +160,7 @@ test("QA round 11: the folded list says why some names are plain text, and only 
 
 test("QA round 4: Progress leaves out the unnamed map and shows Naxxramas once, under Raids", () => {
   const html = renderToStaticMarkup(<>{characterTabs(full, {}).find((t) => t.id === "progress")!.panel}</>);
-  expect(html).not.toContain("Instance 3002");
+  expect(html).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 3002\b/);
   expect(html).not.toContain('data-progression-instance="2921"');
   expect(html.match(/>Naxxramas</g)).toHaveLength(1);
   const raids = html.slice(html.indexOf('aria-label="Raids"'));

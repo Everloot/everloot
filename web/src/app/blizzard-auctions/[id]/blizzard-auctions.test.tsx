@@ -101,7 +101,7 @@ test("the page is rendered per request, kept out of search, and its title names 
   const metadata = await generateMetadata({ params: Promise.resolve({ id: "2589" }) });
   expect(metadata.robots).toEqual({ index: false, follow: false });
   expect(metadata.title).toBe("Linen Cloth: Blizzard auction house data");
-  expect((await generateMetadata({ params: Promise.resolve({ id: "77" }) })).title).toBe("Item 77: Blizzard auction house data");
+  expect((await generateMetadata({ params: Promise.resolve({ id: "77" }) })).title).toBe("Unnamed item (ID 77): Blizzard auction house data");
   // An id the page refuses gets the plain title, never a read.
   expect((await generateMetadata({ params: Promise.resolve({ id: "0" }) })).title).toBe("Blizzard auction house data");
 });

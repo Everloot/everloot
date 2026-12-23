@@ -50,8 +50,8 @@ test("an NPC's drop list names the items players agree on and keeps the id for o
   const page = await npcPage();
   expect(page).toContain('href="/database/items/9"');
   expect(page).toMatch(/<a href="\/database\/items\/9"[^>]*>Warchief&#x27;s Blade<\/a>/);
-  expect(page).toMatch(/<a href="\/database\/items\/10"[^>]*>Item 10<\/a>/);
-  expect(page).not.toMatch(/>Item 9</);
+  expect(page).toMatch(/<a href="\/database\/items\/10"[^>]*>Unnamed item <span[^>]*>ID 10<\/span><\/a>/);
+  expect(page).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 9\b/);
 });
 
 test("an NPC page with a matching lore page shows a Lore section: the first paragraph and a link", async () => {
@@ -65,7 +65,7 @@ test("an NPC page with a matching lore page shows a Lore section: the first para
 test("a quest page names its giver, turn-in and reward, and shows the quest's lore", async () => {
   const page = await questPage();
   expect(page).toContain(">Thrall</a>");
-  expect(page).not.toContain("Giver NPC 77");
+  expect(page).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 77\b/);
   expect(page).toMatch(/<a href="\/database\/items\/9"[^>]*>Warchief&#x27;s Blade<\/a>/);
   // The lore for the quest is the quest page, not the NPC page of the same name.
   expect(page).toContain("An achievement.");
@@ -79,7 +79,7 @@ test("a quest nobody has titled takes the Warcraft Wiki's title with the quiet m
   };
   const untitled = await questPage("6");
   expect(untitled).toContain("Wanted: Hogger");
-  expect(untitled).not.toContain("Quest 6");
+  expect(untitled).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 6\b/);
   expect(untitled).toContain('data-badge="files"');
   const titled = await questPage("5");
   expect(titled).toContain("Return to Sender");

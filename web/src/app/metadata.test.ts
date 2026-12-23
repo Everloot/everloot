@@ -167,7 +167,7 @@ test("every instance description fits, whatever its kind and name", async () => 
   // A row the game files do not name falls back to its id; its kind may be unknown.
   for (const raid of [true, false, null]) within(instanceDescription({ instanceMapId: 99999, name: null, raid }), `unnamed ${raid}`);
   expect(instanceDescription(rows.find((r) => r.name === "Ragefire Chasm")!)).toBe(
-    "Ragefire Chasm, a WoW: Forever dungeon: where its entrance is, the bosses players have reported killing, the kills for each and when each was last seen.",
+    "Ragefire Chasm, a WoW: Forever dungeon: where its entrance is, the bosses players reported killing, the kills for each and when it was last seen.",
   );
 });
 

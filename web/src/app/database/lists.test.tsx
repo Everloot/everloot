@@ -209,7 +209,7 @@ test("an NPC known only as a quest giver or a vendor is listed too", async () =>
   ] });
   const page = await html(NpcList(search()));
   expect(rows(page, "npcs")).toEqual([74, 240]);
-  expect(page).toContain(">Unnamed NPC 240<");
+  expect(page).toContain('>Unnamed creature <span class="text-meta font-normal text-muted">ID 240</span>');
   expect(page.split("<thead>")[1]!.split("</thead>")[0]).not.toContain(">Reaction<");
 });
 
@@ -294,13 +294,12 @@ test("the object list sorts by name by default, and a row with no agreed name sa
   const all = await html(ObjectList(search()));
   expect(rows(all, "objects")).toEqual([1618, 1731, 35591]);
   expect(rows(await html(ObjectList(search({ sort: "-name" }))), "objects")).toEqual([1731, 1618, 35591]);
-  expect(rows(await html(ObjectList(search({ sort: "-windows" }))), "objects")[0]).toBe(35591);
+  expect(rows(await html(ObjectList(search({ sort: "-windows" }))), "objects").at(-1)).toBe(35591);
   expect(rows(await html(ObjectList(search({ sort: "id" }))), "objects")).toEqual([1618, 1731, 35591]);
   const unnamed = all.split("<tr").find((r) => r.includes('href="/database/objects/35591"')) ?? "";
-  expect(unnamed).toContain(">Object 35591</a>");
-  expect(unnamed).toContain("no agreed name yet");
+  expect(unnamed).toContain('>Unnamed object <span class="text-meta font-normal text-muted">ID 35591</span></a>');
   expect(unnamed).toContain('title="No agreed name yet. A name needs 3 installs reporting the same one."');
-  expect(all.split("<tr").find((r) => r.includes('href="/database/objects/1731"'))).not.toContain("no agreed name yet");
+  expect(all.split("<tr").find((r) => r.includes('href="/database/objects/1731"'))).not.toContain("No agreed name yet");
   await expect(html(ObjectList(search({ sort: "price" })))).rejects.toThrow("NEXT_NOT_FOUND");
 });
 

@@ -1,13 +1,14 @@
 import teachingItems from "@/data/game-data/client-recipe-items.json";
 import { recipeBySpell, RECIPES_BUILD, type ProfessionInfo } from "./professions";
 import type { SearchRecipe } from "./profession-planner";
+import { unnamed } from "./unnamed";
 
 /** Page-scoped props only. Callers supply the names their existing page readers may show. */
 export function buildRecipeCatalog(p: ProfessionInfo, itemName: (id: number) => string, spellName: (id: number) => string | undefined, isFiles: (id: number) => boolean = () => false): SearchRecipe[] {
   const links: Record<string, number[]> = teachingItems.build.version === RECIPES_BUILD ? teachingItems.links : {};
   return p.recipes.map(r => ({
     profession: p.name, slug: p.slug, spellId: r.spellId,
-    name: spellName(r.spellId) ?? `Spell ${r.spellId}`,
+    name: spellName(r.spellId) ?? unnamed("spell", r.spellId),
     itemName: r.itemId ? itemName(r.itemId) : null,
     itemUnconfirmed: Boolean(r.itemId && isFiles(r.itemId)),
     yellow: r.yellow, grey: r.grey,

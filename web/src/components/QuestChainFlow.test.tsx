@@ -17,6 +17,6 @@ test("with no current quest, every step of a long chain is drawn, numbered, and 
   const out = renderToStaticMarkup(<QuestChainFlow questIds={ids} name="Long" href="/database/quest-chains/1-long" nameOf={() => undefined} />);
   expect(out).not.toContain('href="/database/quest-chains/1-long"');
   expect(out).not.toContain("aria-current");
-  expect(out).toContain(">12</span>");
+  expect(out).toContain(">Step 12, name not reported yet<");
   expect(out).toContain("Steps");
 });

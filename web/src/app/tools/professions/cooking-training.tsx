@@ -4,6 +4,7 @@ import { mapHref } from "@/lib/map-view";
 import { artisanCooking, COOKING_INGREDIENTS, DIRGE } from "@kb/cooking-training";
 import { PROFESSION_TRAINER_SOURCE_URL, type ProfessionRankStop } from "@/lib/profession-guide-data";
 import ProfessionItemLink from "./item-link";
+import { unnamed } from "@/lib/unnamed";
 
 const relation = "underline decoration-edge underline-offset-4 hover:decoration-fg";
 
@@ -42,7 +43,7 @@ export default function CookingTraining({ rankStops }: { rankStops: readonly Pro
             <SectionHeading as="h3" size="data">Bring to Dirge</SectionHeading>
             <ul className="space-y-2 text-sm">
               {quest.requirements.map(({ itemId, count }) => (
-                <li key={itemId}><ProfessionItemLink id={itemId} name={COOKING_INGREDIENTS[itemId] ?? `Item ${itemId}`} count={count} /></li>
+                <li key={itemId}><ProfessionItemLink id={itemId} name={COOKING_INGREDIENTS[itemId] ?? unnamed("item", itemId)} count={count} /></li>
               ))}
             </ul>
             <p className="mt-3 text-meta text-fg-2">

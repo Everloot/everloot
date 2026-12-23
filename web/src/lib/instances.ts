@@ -15,6 +15,7 @@ import { loadInstanceFacts, loadItemFacts } from "./rollup-compute";
 import { loadStoredInstanceFacts, type StoredInstanceFacts } from "./instance-facts-store";
 import { WORLD_MAP } from "./world-map";
 import { placedEntrances, publicZones, type PlacedEntrance, type ZoneSightings } from "./zones";
+import { unnamed } from "./unnamed";
 
 /** A place an instance is entered from: the released zone it lies in and where, on the zone's 0 to 100 scale. */
 export interface InstancePlace { mapId: number; zoneName: string; x: number; y: number }
@@ -117,7 +118,7 @@ export const groupSizeLabel = (ids: readonly number[], data: Pick<WorldMapData, 
   const sizes = [...new Set(ids.map((id) => data.difficulties?.[id]?.maxPlayers).filter((n): n is number => n !== undefined && n > 0))].sort((a, b) => a - b);
   return sizes.length ? sizes.join(sizes.length === 2 ? " or " : ", ") : null;
 };
-export const instanceTitle = (row: Pick<InstanceRow, "instanceMapId" | "name">): string => row.name ?? `Instance ${row.instanceMapId}`;
+export const instanceTitle = (row: Pick<InstanceRow, "instanceMapId" | "name">): string => row.name ?? unnamed("instance", row.instanceMapId);
 
 /** "17–24" for a range, "60" for one level, null when the game files give none. */
 export const levelLabel = (level: InstanceRow["level"]): string | null =>
@@ -133,7 +134,7 @@ export const compareInstances = (a: InstanceRow, b: InstanceRow): number =>
  * unconfirmed until players zone in from it.
  */
 export const instanceDescription = (row: Pick<InstanceRow, "instanceMapId" | "name" | "raid">): string =>
-  `${instanceTitle(row)}, a WoW: Forever ${row.raid === null ? "instance" : row.raid ? "raid" : "dungeon"}: where its entrance is, the bosses players have reported killing, the kills for each and when each was last seen.`;
+  `${instanceTitle(row)}, a WoW: Forever ${row.raid === null ? "instance" : row.raid ? "raid" : "dungeon"}: where its entrance is, the bosses players reported killing, the kills for each and when it was last seen.`;
 
 /** "Edwin VanCleef (12 kills) from 3 installs, last seen 2026-10-20". */
 export const bossLine = (boss: InstanceBoss): string => `${bossLabel(boss)} from ${boss.reporters} installs, last seen ${dayLabel(boss.lastSeen)}`;

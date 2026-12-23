@@ -135,8 +135,8 @@ test("the hub is the browse view across realms: names, realms, house switch, cat
   expect(html).not.toContain("Nightfall");
   expect(html).toContain('href="/tools/auctions/forever/2589?house=horde"');
   expect(words).toContain("Linen Cloth");
-  expect(words).toContain("Item 765");
-  expect(html).not.toContain("Item 2589");
+  expect(words).toContain("Unnamed item (ID 765)");
+  expect(html).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 2589\b/);
   // The house switch, the game's categories, the week's change and its trend line.
   expect(html).toContain('href="/tools/auctions?house=horde&amp;realms=all"');
   expect(words).toMatch(/All houses \(3\)/);
@@ -255,7 +255,7 @@ test("the old page's links and an item id land on the item pages; a word filters
   await expect(realmHtml("forever", { q: "765" })).rejects.toThrow("REDIRECT /tools/auctions/forever/765");
   const words = text(await hub({ q: "linen" }));
   expect(words).toContain("Linen Cloth");
-  expect(words).not.toContain("Item 765");
+  expect(words).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 765\b/);
   expect(text(await hub({ q: "copper ore" }))).toContain("No items match these filters.");
 });
 
@@ -265,7 +265,7 @@ test("a realm page sorts, filters and switches house in the URL; only its plain 
   expect(text(html)).toContain("1s 98c"); // weighted market: (205*15 + 190*12) / 27 = 198
   expect(text(html)).toMatch(/(?<!\d)2s(?! \d+c)/);
   // Only historical days: the market value is unrecorded, never zero.
-  expect(text(html)).toMatch(/Item 4306[\s\S]*unrecorded/);
+  expect(text(html)).toMatch(/Unnamed item \(ID 4306\)[\s\S]*unrecorded/);
   // Sortable headers are links; a number column sorts high to low first, and a sort keeps the other filters.
   expect(html).toContain('href="/tools/auctions/forever?sort=-market"');
   expect(await realmHtml("forever", { quality: "common" })).toContain('href="/tools/auctions/forever?quality=common&amp;sort=-market"');
@@ -282,7 +282,7 @@ test("a realm page sorts, filters and switches house in the URL; only its plain 
   expect(horde).toContain("Forever, Horde auction house: 3 items");
   const cloth = text(await realmHtml("forever", { class: "trade-goods", sub: "cloth" }));
   expect(cloth).toContain("Linen Cloth");
-  expect(cloth).not.toContain("Item 765");
+  expect(cloth).not.toMatch(/Unnamed [a-z ]+(?:<span[^>]*>|\()?ID 765\b/);
 
   await expect(RealmPage(realm("Forever", { house: "horde" }))).rejects.toThrow("PERMANENT /tools/auctions/forever?house=horde");
   await expect(RealmPage(realm("a.b"))).rejects.toThrow("NOT_FOUND");
@@ -374,7 +374,7 @@ test("an item page shows its value, a 60-day chart, each house, the other realms
 test("an item with no market value in 14 days, or none at all, is not indexed, and says what it needs", async () => {
   expect((await itemMetadata(item("forever", "4306"))).robots).toMatchObject({ index: false });
   const html = renderToStaticMarkup(await RealmItemPage(item("forever", "9999")));
-  expect(text(html)).toContain("No price for Item 9999 on Forever yet: it needs scans from 3 players in one auction house.");
+  expect(text(html)).toContain("No price for Unnamed item (ID 9999) on Forever yet: it needs scans from 3 players in one auction house.");
   expect(html).toContain('data-agreement="0"');
   expect(html).not.toContain('"@type":"Dataset"');
   expect((await itemMetadata(item("forever", "9999"))).robots).toMatchObject({ index: false });
@@ -415,7 +415,7 @@ test("the cross-realm page compares every realm with a price", async () => {
 test("an unnamed item's price pages say why the name is missing and still link to the item page; a named one says nothing", async () => {
   // Item 4306 has prices but no agreed, matched or tooltip name in the fixture: it reads "Item 4306" on both pages.
   const cross = renderToStaticMarkup(await CrossRealmItemPage({ params: Promise.resolve({ itemId: "4306" }) }));
-  expect(text(cross)).toContain("Item 4306");
+  expect(text(cross)).toContain("Unnamed item (ID 4306)");
   expect(text(cross)).toContain(UNNAMED_REASON);
   expect(cross).toContain('href="/database/items/4306"');
   const realmPage = renderToStaticMarkup(await RealmItemPage(item("forever", "4306")));
@@ -489,7 +489,7 @@ test("every price names its house: All houses lists each house's price apart, an
   expect(words).toMatch(/Alliance[\s\S]*(?<!\d)1s(?! \d+c)/);
   expect(words).toMatch(/Horde[\s\S]*(?<!\d)9s(?! \d+c)/);
   // The average of the two houses, and the house-unknown scans, are nowhere.
-  expect(words).not.toMatch(/(?<!\d)50?s(?! \d+c)|Item 765/);
+  expect(words).not.toMatch(/(?<!\d)50?s(?! \d+c)|Unnamed item/);
   expect(text(await realmHtml("forever", { house: "alliance" }))).not.toMatch(/(?<!\d)9s(?! \d+c)/);
   const item = text(renderToStaticMarkup(await RealmItemPage({ params: Promise.resolve({ realm: "forever", itemId: "2589" }) })));
   expect(item).toMatch(/Houses \(2\)/);

@@ -426,7 +426,7 @@ test.each([
   ["achievement", "achievements", "achievementId"], ["faction", "factions", "factionId"],
   ["title", "titles", "titleId"], ["chain", "chains", "questLineId"],
 ] as const)("nine %s matches keep exact order and scoped pages reach the ninth", async (type, collection, key) => {
-  mocks.catalog = { achievements: [], factions: [], titles: [], chains: [], [collection]: Array.from({ length: 9 }, (_, i) => ({ [key]: i + 1, name: i === 8 ? "Trial & Test" : `Trial & Test ${i}` })) };
+  mocks.catalog = { achievements: [], factions: [], titles: [], chains: [], [collection]: Array.from({ length: 9 }, (_, i) => ({ [key]: i + 1, questIds: [1, 2], name: i === 8 ? "Trial & Test" : `Trial & Test ${i}` })) };
   const { siteSearch } = await import("./site-search");
   const overview = (await siteSearch("Trial & Test")).find((g) => g.type === type)!;
   expect(overview.total).toBe(9);
@@ -477,7 +477,7 @@ test("vendors are found by the NPC names the vendor list shows, among the vendor
   expect(group.heading).toBe("Vendors");
   expect(group.results.map((r) => [r.label, r.href])).toEqual([["Gina Lang", "/database/vendors/12"], ["Gina MacGregor", "/database/vendors/10"]]);
   // An unnamed vendor is found by its id, under the vendor list's label.
-  expect((await siteSearch("99", { vendors })).find((g) => g.type === "vendor")!.results[0]).toMatchObject({ label: "Vendor NPC 99", href: "/database/vendors/99", exact: true });
+  expect((await siteSearch("99", { vendors })).find((g) => g.type === "vendor")!.results[0]).toMatchObject({ label: "Unnamed vendor (ID 99)", href: "/database/vendors/99", exact: true });
   // A promise that settles to no ids (the stored names file without the list) gives no group.
   expect((await siteSearch("gina", { vendors: Promise.resolve(undefined) })).find((g) => g.type === "vendor")).toBeUndefined();
 });
@@ -489,7 +489,7 @@ test("item sets are found by the set names the set pages show, and any set the g
   expect(group.heading).toBe("Item sets");
   // The note gives the pieces and bonuses the set list shows, so two sets of one name tell apart.
   expect(group.results).toEqual([{ label: "Ironfeather Armor", href: "/database/item-sets/1", note: "6 pieces · 4 bonuses", exact: false, id: 1 }]);
-  expect((await siteSearch("1", { itemSets: new Map() })).find((g) => g.type === "item-set")!.results[0]).toMatchObject({ label: "Item set 1", href: "/database/item-sets/1", exact: true });
+  expect((await siteSearch("1", { itemSets: new Map() })).find((g) => g.type === "item-set")!.results[0]).toMatchObject({ label: "Unnamed item set (ID 1)", href: "/database/item-sets/1", exact: true });
   // The two Postmaster sets (81 and 1782) share a name and five pieces; their bonuses differ.
   const twins = (await siteSearch("postmaster", { itemSets: new Map([[81, "The Postmaster"], [1782, "The Postmaster"]]) })).find((g) => g.type === "item-set")!;
   expect(twins.results.map((r) => r.note)).toEqual(["5 pieces · 4 bonuses", "5 pieces · 6 bonuses"]);

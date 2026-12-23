@@ -71,17 +71,17 @@ test("a set page: the name with the unconfirmed marker, its pieces with icons an
   // Pieces: every one links its item page; a named one by its name and icon, the rest by id.
   expect(out).toContain('<a href="/database/items/11729">Savage Gladiator Chain</a>');
   expect(out).toContain('src="https://assets.test/icon.webp"');
-  expect(out).toContain('<a href="/database/items/11726">Item 11726</a>');
-  // Bonuses: pieces needed, the spell's page, its name from the files with the quiet marker.
-  expect(out).toContain('<a href="/database/spells/9331">Increased Defense</a>');
-  expect(out).toContain('<a href="/database/spells/1301126">Spell 1301126</a>');
-  expect(out).toContain("(3) Set: Increased Defense");
-  // A bonus reads as the game's tooltip says it when the files give its whole text; else its name without the
-  // files' zero-padding ("+08%" is "+8%"). A partial text never stands in.
+  expect(out).toContain('<a href="/database/items/11726">Unnamed item <span class="text-meta font-normal text-muted">ID 11726</span></a>');
+  // Bonuses: pieces needed and the spell's page. The files' label for a spell is not what the bonus does, so it stands
+  // beside the plain statement, never as the bonus.
+  expect(out).toContain('<a href="/database/spells/9331">Bonus wording not known yet</a>');
+  expect(out).toContain("Labelled “Increased Defense” in the game files");
+  expect(out).toContain('<a href="/database/spells/1301126">Bonus wording not known yet</a>');
+  expect(out).toContain("(3) Set: Bonus wording not known yet");
+  // A bonus reads as the game's tooltip says it when the files give its whole text. A partial text never stands in.
   expect(out).toContain("(5) Set: Improves your chance to hit by 1%.");
   expect(out).toContain('<a href="/database/spells/1314795">Improves your chance to hit by 1%.</a>');
-  expect(out).toContain("(4) Set: Run Speed +8%");
-  expect(out).not.toContain("+08%");
+  expect(out).toContain("(4) Set: Bonus wording not known yet");
   expect(out).not.toContain("[?]%");
   // Found in game files, unconfirmed, with the build.
   expect(out).toContain("Found in game files, unconfirmed: read from build 1.60.1.71619");
@@ -102,7 +102,7 @@ test("an id the item set file does not list is a 404; the page is indexed only w
   expect((await generateMetadata({ params: Promise.resolve({ id: "1" }) })).robots).toEqual({ index: true, follow: true });
   files.sets = false;
   expect((await generateMetadata({ params: Promise.resolve({ id: "1" }) })).robots).toEqual({ index: false, follow: true });
-  expect(await html("1")).toMatch(/<h1[^>]*>Item set 1<\/h1>/);
+  expect(await html("1")).toMatch(/<h1[^>]*>Unnamed item set \(ID 1\)<\/h1>/);
 });
 
 test("the list: every set by name, with pieces, bonuses and classes, filtered by name or id", async () => {
@@ -116,6 +116,6 @@ test("the list: every set by name, with pieces, bonuses and classes, filtered by
   // Without the names file the sets are listed by id, and the page says why.
   files.sets = false;
   const plain = await list();
-  expect(plain).toContain(">Item set 1</a>");
+  expect(plain).toContain(">Unnamed item set (ID 1)</a>");
   expect(plain).toContain("could not be read just now");
 });

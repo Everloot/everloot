@@ -8,6 +8,7 @@ import { loadWorldFacts, loadItemFacts, loadReportedItemFacts } from "./rollup-c
 import { PLACEHOLDER, tipLines, withReported } from "./item-names";
 import { loadObjectFacts } from "./objects";
 import { CREDIT } from "./talents/assets";
+import { unnamed } from "./unnamed";
 
 /**
  * The hover card behind GET /api/tooltip/<type>/<id>, for the embeddable script (public/tooltips.js).
@@ -110,7 +111,7 @@ export async function loadTooltip(type: TooltipType, id: number): Promise<Toolti
     if (!page.name && !tip) lines.push(NO_NAME);
     if (page.drops.length) lines.push(`Dropped by ${plural(page.drops.length, "source", "sources")} players looted (3 or more installs).`);
     return card({
-      title: page.name ?? tip?.name ?? `Item ${id}`, lines, color: tip?.color, icon: tip?.icon, partial: tip ? tip.partial : true,
+      title: page.name ?? tip?.name ?? unnamed("item", id), lines, color: tip?.color, icon: tip?.icon, partial: tip ? tip.partial : true,
       gameData: tip && assets ? { label: assets.label, build: assets.version, credit: CREDIT } : null,
     });
   }
@@ -121,7 +122,7 @@ export async function loadTooltip(type: TooltipType, id: number): Promise<Toolti
     const page = objectPage(id, facts);
     if (!hasCard.object(page)) return notFound;
     return card({
-      title: page.name ?? `Object ${id}`,
+      title: page.name ?? unnamed("object", id),
       lines: page.zero
         ? [`No items in ${plural(page.zero.kills, "loot window", "loot windows")} players opened.`]
         : [`${plural(page.drops.length, "item", "items")} players looted from it (3 or more installs).`],
@@ -134,7 +135,7 @@ export async function loadTooltip(type: TooltipType, id: number): Promise<Toolti
     const page = npcPage(id, facts);
     if (!hasCard.npc(page)) return notFound;
     return card({
-      title: page.name ?? `NPC ${id}`,
+      title: page.name ?? unnamed("npc", id),
       lines: [
         ...(page.name ? [] : [NO_NAME]),
         page.pins.length ? `Seen on ${plural(page.pins.length, "map", "maps")}, agreed by 3 or more installs.` : "No agreed position. A pin needs 3 installs on the same map.",
@@ -144,9 +145,9 @@ export async function loadTooltip(type: TooltipType, id: number): Promise<Toolti
 
   const page = questPage(id, facts);
   if (!hasCard.quest(page)) return notFound;
-  const npc = (npcId: number) => npcPage(npcId, facts).name ?? `NPC ${npcId}`;
+  const npc = (npcId: number) => npcPage(npcId, facts).name ?? unnamed("npc", npcId);
   return card({
-    title: page.title ?? `Quest ${id}`,
+    title: page.title ?? unnamed("quest", id),
     lines: [
       ...(page.title ? [] : [NO_QUEST_TITLE]),
       ...(page.level === null ? [] : [`Level ${page.level}`]),

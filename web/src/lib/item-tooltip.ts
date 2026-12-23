@@ -1,10 +1,11 @@
 import { isDevelopmentItemName } from "@kb/dev-item-names";
 import type { ItemCategory } from "@kb/item-taxonomy";
 import type { ReportedLine } from "./item-names";
-import { itemSetHref } from "./item-sets";
+import { itemSetHref, SET_BONUS_UNKNOWN } from "./item-sets";
 import { NAME_FROM, type ShownItemName } from "./items";
 import { splitWhy } from "./placeholder";
 import { ARMOR, PAIR, PIECE, SLOT, WEAPON } from "./tip-line";
+import { unnamed } from "./unnamed";
 
 /**
  * One item's tooltip as the hover card (/card/item/<id>) and the item page's box both draw it, so the two never drift:
@@ -89,7 +90,7 @@ const SELL_PRICE = /^Sell Price: /;
  * The set lines as the game draws them in place of the files' one "Set: Name" line: the name with the pieces it has
  * ("Name (0/8)", in yellow, nobody's equipped count being known), each piece's name indented, then each bonus as
  * "(2) Set: <bonus>". A piece whose name may not be shown is "Item N"; a development leftover stays out, as on the set
- * page; a bonus is its spell's name, as on the set page, never a description the site may not show.
+ * page; a bonus is worded as on the set page, or says its wording is not known.
  */
 function setLines(name: string, set: TooltipSet): { lines: string[]; links: Record<string, string> } {
   const pieces = set.items.filter((item) => !isDevelopmentItemName(set.pieceName(item)));
@@ -97,11 +98,11 @@ function setLines(name: string, set: TooltipSet): { lines: string[]; links: Reco
   const links: Record<string, string> = { [head]: itemSetHref(set.id) };
   const lines = [head];
   for (const item of pieces) {
-    const line = `${PIECE}${set.pieceName(item) ?? `Item ${item}`}`;
+    const line = `${PIECE}${set.pieceName(item) ?? unnamed("item", item)}`;
     lines.push(line);
     links[line] = `/database/items/${item}`;
   }
-  for (const [count, spell] of set.bonuses) lines.push(`(${count}) Set: ${set.spellName(spell) ?? `Spell ${spell}`}`);
+  for (const [count, spell] of set.bonuses) lines.push(`(${count}) Set: ${set.spellName(spell) ?? SET_BONUS_UNKNOWN}`);
   return { lines, links };
 }
 
@@ -182,7 +183,7 @@ export function itemTooltip({ id, tip, name, category, namesQuality, icon, set, 
   const foot = [name && name.source !== "files" ? NAME_FROM[name.source] : null, tip?.label].filter(Boolean).join(" · ") || null;
   return {
     card: {
-      title: name?.name ?? `Item ${id}`,
+      title: name?.name ?? unnamed("item", id),
       quality,
       color: name && quality === null ? name.color : null,
       icon: tip?.icon ?? icon ?? null,

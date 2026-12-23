@@ -57,7 +57,7 @@ describe("entity indexing follows public facts", () => {
     expect(npc).toMatchObject({ title: "Hogger – WoW Forever NPC", robots: { index: true } });
     expect(String(npc.description)).toMatch(/^Hogger is an NPC in WoW: Forever\. Seen at 1 map position\./);
     const quest = await questMetadata(props("176"));
-    expect(quest.title).toBe("Quest 176 – WoW Forever quest");
+    expect(quest.title).toBe("Unnamed quest (ID 176) – WoW Forever quest");
     for (const m of [npc, quest]) expect(String(m.description)).not.toMatch(/corroborated|game files|build|wiki/i);
   });
 });

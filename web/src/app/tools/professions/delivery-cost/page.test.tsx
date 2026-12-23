@@ -104,7 +104,7 @@ test("every crate is offered and a crate with five choices fills five bundle row
 test("a crate without a shown name is listed by its item id", async () => {
   names.loadShownNames.mockResolvedValueOnce({ agreed: new Map(), matched: null });
   const html = await render();
-  expect(html).toMatch(/entryItem=248683&amp;[^"]*"[^>]*>Item 248683<\/a>/);
+  expect(html).toMatch(/entryItem=248683&amp;[^"]*"[^>]*>Unnamed item \(ID 248683\)<\/a>/);
   expect(html).not.toContain("Earthly Expert Herbs");
 });
 

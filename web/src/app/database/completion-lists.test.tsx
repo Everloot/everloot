@@ -549,9 +549,9 @@ test("chain quests use player names first, then wiki names, and explain unnamed 
     expect(out).not.toContain("Wiki loses");
     expect(out).toContain("Wiki quest");
     expect(out).toContain("name from the warcraft wiki");
-    expect(out).toContain("Quest 9");
-    expect(out).toContain("Position 3");
-    expect(out).toContain("Name not reported yet.");
+    expect(out).toContain('href="/database/quests/9"');
+    expect(out).toContain("Step 3, name not reported yet");
+    expect(out).not.toMatch(/>(Unnamed )?[Qq]uest (\(ID )?9/);
   } finally {
     questNames.reported.clear();
     questNames.wiki.clear();
@@ -562,8 +562,7 @@ test("a one-quest game-file chain explains why it is listed", async () => {
   game.questLines = [{ id: 5963, name: "To Have Loved and Lost", questIds: [91564] }];
   const out = await html(ChainPage(page("5963-to-have-loved-and-lost")));
   expect(out).toContain("The game files list this chain with one quest.");
-  expect(out).toContain("Quest 91564");
-  expect(out).toContain("Position 1");
+  expect(out).toContain("Step 1, name not reported yet");
 });
 
 test("the faction list links the parent the files name and counts each faction's sub-factions", async () => {
@@ -685,11 +684,10 @@ test("the achievement and faction menus count with the name box on, and a catego
 });
 
 // QA round 13: "1 quests" on /database/quest-chains; a one-quest chain says "1 quest", in the list and on its page.
-test("QA round 13: a one-quest chain counts one quest, singular", async () => {
+test("a one-quest chain stays off the list, and its own page counts one quest, singular", async () => {
   game.questLines = [{ id: 1, name: "The Missing Diplomat", questIds: [11] }];
   const list = await html(ChainList(search()));
-  expect(list).toContain("1 quest · ID 1");
-  expect(list).not.toContain("1 quests");
+  expect(list).not.toContain("The Missing Diplomat");
   const one = await html(ChainPage(page("1-the-missing-diplomat")));
   expect(one).toContain("1 quest");
   expect(one).not.toContain("1 quests");

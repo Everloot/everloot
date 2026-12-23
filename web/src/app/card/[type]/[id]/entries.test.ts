@@ -27,6 +27,7 @@ beforeEach(() => {
   mocks.assets.mockReset().mockResolvedValue({
     version: "70450", label: "Found in game files, unconfirmed",
     spellIcons: new Map([[458, icon(458)]]), achievementIcons: new Map([[627, icon(627)]]), petIcons: new Map([[39, icon(39)]]), currencyIcons: new Map([[1792, icon(1792)]]), familyIcons: new Map([[1, icon(1)]]),
+    spellTips: new Map([[9331, { name: "Increased Defense", text: "Increases your defense.", partial: false }], [1301123, { name: "Run Speed +08%", text: "Increases speed by [?]%.", partial: true }]]),
   });
   mocks.setNames.mockReset().mockResolvedValue({ version: "70450", names: new Map([[1, "Ironfeather Armor"]]) });
   mocks.spellNames.mockReset().mockResolvedValue({ version: "70450", names: new Map([[9331, "Increased Defense"]]) });
@@ -77,7 +78,7 @@ test("each card's lines say what its page's box and facts say", async () => {
   expect(await lines("faction", 21)).toEqual(["Steamwheedle Cartel"]);
   expect(await lines("zone", zone.mapId)).toEqual(expect.arrayContaining([`Zone in ${zone.continentName}`]));
   expect((await lines("instance", instance.instanceMapId))[1]).toBe(`${instance.encounters.length} ${instance.encounters.length === 1 ? "boss" : "bosses"} in the game files`);
-  expect(await lines("item-set", 1)).toEqual(["6 pieces", "(2) Set: Spell 1301126", "(3) Set: Increased Defense", "(4) Set: Spell 1301123", "(5) Set: Spell 1314795"]);
+  expect(await lines("item-set", 1)).toEqual(["6 pieces", "(2) Set: Bonus wording not known yet", "(3) Set: Increases your defense.", "(4) Set: Bonus wording not known yet", "(5) Set: Bonus wording not known yet"]);
   expect(await lines("currency", 1792)).toEqual(["Honor is gained by killing members of the opposite faction in PvP combat. You can use honor points to purchase special items.", "Maximum: 25,000", "Player vs. Player"]);
   expect(await lines("holiday", 62)).toEqual(["Every year on 4 July at 06:00", "Lasts 18 hours"]);
   expect(await lines("family", 1)).toEqual(["Hunter pet family", "16 spells on its skill line"]);
@@ -120,7 +121,7 @@ test.each([
   ["faction", "a thrown completion read", () => mocks.completion.mockRejectedValue(new Error("down"))],
   ["instance", "the stored view", () => mocks.stored.mockResolvedValue(null)],
   ["item-set", "the set names", () => mocks.setNames.mockResolvedValue(PRIVATE_UNREACHABLE)],
-  ["item-set", "the bonus spell names", () => mocks.spellNames.mockResolvedValue(PRIVATE_UNREACHABLE)],
+  ["item-set", "the bonus wording", () => mocks.assets.mockResolvedValue(null)],
   ["mount", "the asset manifest", () => mocks.assets.mockResolvedValue(null)],
   ["currency", "a thrown asset manifest", () => mocks.assets.mockRejectedValue(new Error("down"))],
 ])("a %s card whose read of %s failed is a 503 nobody keeps", async (type, _read, fail) => {
@@ -134,5 +135,5 @@ test.each([
 
 test("an item set the names file does not name keeps its id, as its page does", async () => {
   mocks.setNames.mockResolvedValue(null);
-  expect((await (await call("item-set", 1)).json()).card.title).toBe("Item set 1");
+  expect((await (await call("item-set", 1)).json()).card.title).toBe("Unnamed item set (ID 1)");
 });

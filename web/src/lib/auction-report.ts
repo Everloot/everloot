@@ -2,6 +2,7 @@ import { itemListings, type MarketState } from "@kb/market";
 import { realmBoards, solidDays } from "./auction-house";
 import { realmLabel, realmRegion, REGION_LABEL, RULESET_LABEL } from "./realms";
 import { utcStamp } from "./time";
+import { unnamed } from "./unnamed";
 
 export const reportRegion = (s: string) => REGION_LABEL[s as keyof typeof REGION_LABEL] ?? s;
 export const reportRuleset = (s: string) => RULESET_LABEL[s as keyof typeof RULESET_LABEL] ?? s;
@@ -43,7 +44,7 @@ export function buildAuctionReports(state: MarketState, now: Date, items: Readon
    const eligible = new Set(solidDays(row.points.filter(b => b.day <= p.day)).map(b => b.day));
    const before = row.points.find(b => b.day === previousDay(p.day));
    const meta = items.get(row.value.itemId);
-   bucket.rows.push({ itemId: row.value.itemId, name: meta?.name ?? `Item ${row.value.itemId}`, realm: board.realm.name, house: row.house,
+   bucket.rows.push({ itemId: row.value.itemId, name: meta?.name ?? unnamed("item", row.value.itemId), realm: board.realm.name, house: row.house,
     region: realmRegion(board.realm.name) ?? "Region not confirmed yet", ruleset: board.realm.ruleset === "forever" ? "Ruleset not confirmed yet" : board.realm.ruleset,
     copper: p.market, change: eligible.has(p.day) && before && eligible.has(before.day) && before.market > 0 ? p.market / before.market - 1 : null,
     listings: listings[p.day] ?? null, thin: p.thin, outlier: !p.thin && !eligible.has(p.day) });

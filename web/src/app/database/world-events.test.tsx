@@ -72,8 +72,10 @@ test("a pet family page: its icon, hunters, and the spells on its skill line, ra
   expect(factOf(out, "Tamed by")).toContain('href="/classes/hunter"');
   expect(out).toContain('<a href="/database/spells/17253">Bite</a>');
   expect(out).toContain("17253, 17255");
-  // A spell the names file does not name keeps its own row by id.
-  expect(out).toContain('<a href="/database/spells/24597">Spell 24597</a>');
+  // The spells the names file does not name share one last row.
+  expect(out.match(/spells?<!-- -->|\d+ spells? with no name yet|with no name yet/g)).toHaveLength(1);
+  expect(out).not.toContain('href="/database/spells/24597"');
+  expect(out.indexOf("with no name yet")).toBeGreaterThan(out.indexOf(">Bite<"));
 });
 
 test("the lists: holidays with their first start, families with their icon, demons left out", async () => {

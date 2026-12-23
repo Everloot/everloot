@@ -16,6 +16,7 @@ import { realmSlugOf } from "@/lib/crafting-profit";
 import { realmLabel } from "@/lib/realms";
 import ProfessionItemLink from "./item-link";
 import styles from "./leveling-guide.module.css";
+import { unnamed } from "@/lib/unnamed";
 
 const MODES = {
   materials: "Material cost",
@@ -50,7 +51,7 @@ function offerTerms(offer: LevelingOffer, items: Items): string {
   const rep = offer.reputation;
   return [
     ...(rep ? [`${STANDINGS[rep.standing - 1]} with ${FACTIONS[rep.factionId] ?? `faction ${rep.factionId}`}`] : []),
-    ...(offer.items ?? []).map(row => `${row.count} × ${items[row.itemId]?.name ?? (row.itemId === 254432 ? "Carved Centaur Totem" : `Item ${row.itemId}`)}`),
+    ...(offer.items ?? []).map(row => `${row.count} × ${items[row.itemId]?.name ?? (row.itemId === 254432 ? "Carved Centaur Totem" : unnamed("item", row.itemId))}`),
     ...(offer.currencies ?? []).map(row => `${row.count} ${row.currencyId === 3402 ? "Merchant’s Favor" : `currency ${row.currencyId}`}`),
     ...(offer.copper === undefined ? [] : [money(offer.copper)]),
   ].join(" + ");
@@ -81,7 +82,7 @@ type Props = {
   character?: GuideCharacter;
 };
 
-function GuideItem({ items, id, count, fallback = `Item ${id}` }: { items: Items; id: number; count?: number; fallback?: string }) {
+function GuideItem({ items, id, count, fallback = unnamed("item", id) }: { items: Items; id: number; count?: number; fallback?: string }) {
   return <ProfessionItemLink id={id} name={items[id]?.name ?? fallback} icon={items[id]?.icon} count={count} />;
 }
 
@@ -341,7 +342,7 @@ export default function LevelingGuide({
     const quote = market.market?.quotes.get(row.itemId);
     const unit = row.unitCopper;
     const source = unit === null ? null : vendor[row.itemId] === unit ? "vendor" : quote ? `${quote[5]}${quote[8] > 2 ? ", stale" : ""}` : null;
-    return { ...row, name: items[row.itemId]?.name ?? `Item ${row.itemId}`, unit, source };
+    return { ...row, name: items[row.itemId]?.name ?? unnamed("item", row.itemId), unit, source };
   });
   const shoppingLine = (row: typeof materials[number]) => `${row.count} × ${row.name}${row.unit === null ? "" : ` · ${money(row.count * row.unit)} (${row.source})`}`;
   const shoppingText = [
@@ -434,7 +435,7 @@ export default function LevelingGuide({
   const learning = first?.kind === "learnRecipe" ? byId.get(first.id) : undefined;
   const firstRecipe = first?.kind === "craft" ? byId.get(first.id) : undefined;
   const firstNeeds = firstRecipe?.reagents.flatMap(({ itemId, count }) =>
-    owned[itemId] !== undefined && owned[itemId] < count ? [`${count - owned[itemId]} × ${items[itemId]?.name ?? `Item ${itemId}`}`] : []) ?? [];
+    owned[itemId] !== undefined && owned[itemId] < count ? [`${count - owned[itemId]} × ${items[itemId]?.name ?? unnamed("item", itemId)}`] : []) ?? [];
   const nextStep = startingRank ? <>
     {blocker?.reason === "level" && startingRank.source?.minimumLevel && <p className="mb-1 font-medium">Reach character level {startingRank.source.minimumLevel} first.</p>}
     <RankAction stop={startingRank} items={items} profession={profession} />
@@ -591,10 +592,10 @@ export default function LevelingGuide({
           <div>
             <h3 className="font-medium">Materials to buy</h3>
             {personal.cart.some(row => row.need > 0) && <CopyButton label="Copy character shopping list"
-              text={personal.cart.filter(row => row.need > 0).map(row => `${row.need} × ${items[row.itemId]?.name ?? `Item ${row.itemId}`}`).join("\n")} />}
+              text={personal.cart.filter(row => row.need > 0).map(row => `${row.need} × ${items[row.itemId]?.name ?? unnamed("item", row.itemId)}`).join("\n")} />}
             <ul className="space-y-1 text-cell">
               {personal.cart.filter(row => row.need > 0).map(row => <li key={row.itemId}>
-                <ProfessionItemLink id={row.itemId} name={items[row.itemId]?.name ?? `Item ${row.itemId}`} count={row.need} />
+                <ProfessionItemLink id={row.itemId} name={items[row.itemId]?.name ?? unnamed("item", row.itemId)} count={row.need} />
               </li>)}
             </ul>
             <p className="text-meta text-fg-2">{personal.purchaseCopper === null

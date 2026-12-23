@@ -21,6 +21,7 @@ import { unknownItem } from "@/app/database/unknown";
 import CompareTable, { type CompareChange, type CompareRow, type CompareValue } from "./compare-table";
 import { GearAcquisition } from "./gear-acquisition";
 import { gearAlternatives, GearPicker } from "./gear-finder";
+import { unnamed } from "@/lib/unnamed";
 
 // The items live in the query string, so the page is rendered for each request.
 export const dynamic = "force-dynamic";
@@ -63,7 +64,7 @@ async function loadPair(a: number, b: number, shown: ShownNames | null): Promise
   const visible = [...new Set([a, b])].filter((id) => known(id) && showsTip(id));
   const tips = visible.length ? await loadItemTips(await loadSiteAssets(), visible) : new Map<number, ItemTip>();
   const side = async (id: number): Promise<Side> => {
-    const name = shownItemName(id, agreed, matched?.names)?.name ?? `Item ${id}`;
+    const name = shownItemName(id, agreed, matched?.names)?.name ?? unnamed("item", id);
     const base: Side = { id, missing: !known(id), name, itemLevel: null, slot: null, card: null, stats: new Map(), contested: new Set() };
     const filesTip = tips.get(id);
     if (!filesTip) return base;

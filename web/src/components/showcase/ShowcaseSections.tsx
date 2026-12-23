@@ -11,6 +11,7 @@ import {
   averageItemLevel, EMPTY_LINE, GEAR_SLOTS, GOLD_GROUPS, isPublic, NOT_RECORDED_LINE, NOT_REPORTED, PAPER_DOLL, paperDoll, PLANNED_LINE, PRIVATE_LINE, reputationGroups, STALE_LINE, UNSUPPORTED_LINE,
   type CollectionsData, type GearRow, type GearSlot, type GoldData, type ProfessionRow, type PvpData, type RaidsData, type ReputationRow, type Section, type Showcase, type ShownSection, type StatsData, type TalentsData,
 } from "@/lib/character-showcase";
+import { unnamed } from "@/lib/unnamed";
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const number = (n: number) => n.toLocaleString("en-US");
@@ -44,7 +45,7 @@ function BarRow({ name, done, total, said }: { name: ReactNode; done: number; to
   );
 }
 
-const itemName = (r: GearRow) => r.name ?? `Item ${r.itemId}`;
+const itemName = (r: GearRow) => r.name ?? unnamed("item", r.itemId);
 const qualityText = (r: GearRow) => (r.quality === null ? "text-fg" : QUALITY_TEXT[qualityOf(r.quality)]);
 
 /** One slot of the paper doll: its name, then the item in its quality's colour and its item level, or "Empty". */

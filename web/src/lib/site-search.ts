@@ -3,7 +3,7 @@ import { allDocsPages } from "@/lib/docs/nav";
 import { entityHref } from "@/components/EntityLink";
 import { describe } from "@kb/item-taxonomy";
 import { objectList } from "@kb/object-page";
-import { achievementHref, chainHref, factionHref, loadCatalog, titleDisplayName, titleHref } from "./completion-lists";
+import { achievementHref, chainHref, factionHref, listedChains, loadCatalog, titleDisplayName, titleHref } from "./completion-lists";
 import { currencyEntries, currencyHref, mountEntries, mountHref, petEntries, petHref } from "./collectibles";
 import { holidayEntries, holidayHref, petFamilyEntries, petFamilyHref } from "./world-events";
 import { CLIENT_TAXONOMY } from "./items";
@@ -23,6 +23,7 @@ import { zoneHref } from "./zones";
 import { isDevelopmentItemName } from "@kb/dev-item-names";
 import { spellRank } from "./spell-card";
 import { searchGuide } from "./search-guides";
+import { unnamed } from "./unnamed";
 
 export { byTypo, editDistance } from "./name-match";
 
@@ -206,7 +207,7 @@ function vendorHits(ids: Set<number>, npcs: Map<number, string>, match: Match, i
   let rows = byIds.get(ids);
   if (!rows) { rows = sortedNames(npcs).filter((row) => ids.has(row.id)); byIds.set(ids, rows); }
   const out: (SearchResult & { r: number })[] = [];
-  if (id !== null && ids.has(id)) out.push({ label: npcs.get(id) ?? `Vendor NPC ${id}`, href: entityHref("vendor", id), note: `id ${id}`, exact: true, id, r: -1 });
+  if (id !== null && ids.has(id)) out.push({ label: npcs.get(id) ?? unnamed("vendor", id), href: entityHref("vendor", id), note: `id ${id}`, exact: true, id, r: -1 });
   for (const { entry, exact, r } of bySortedName(rows, match)) if (entry.id !== id) out.push({ label: entry.name, href: entityHref("vendor", entry.id), note: `id ${entry.id}`, exact, id: entry.id, r });
   return out;
 }
@@ -214,7 +215,7 @@ function vendorHits(ids: Set<number>, npcs: Map<number, string>, match: Match, i
 const spellHref = (id: number) => entityHref("spell", id);
 /** A spell row's note: its rank where the files give it a rank chain (spell-card.ts), so same-named ranks tell apart. */
 const spellNote = (id: number, idText: string) => { const rank = spellRank(id); return rank ? `Rank ${rank} · ${idText}` : idText; };
-const UNNAMED_SET = { known: (id: number) => itemSet(id) !== undefined, label: (id: number) => `Item set ${id}` };
+const UNNAMED_SET = { known: (id: number) => itemSet(id) !== undefined, label: (id: number) => unnamed("itemSet", id) };
 /** A set's note: its pieces and bonuses, as the set list counts them, so two sets of one name ("The Postmaster") tell apart. */
 const setNote = (id: number) => {
   const set = itemSet(id);
@@ -257,7 +258,7 @@ async function objectHits(match: Match, id: number | null, names: Map<number, st
     ({ ids, rows } = objectRows(facts, names));
   }
   const out: (SearchResult & { r: number })[] = [];
-  if (id !== null && ids.has(id)) out.push({ label: names.get(id) ?? `Object ${id}`, href: entityHref("object", id), note: `id ${id}`, exact: true, id, r: -1 });
+  if (id !== null && ids.has(id)) out.push({ label: names.get(id) ?? unnamed("object", id), href: entityHref("object", id), note: `id ${id}`, exact: true, id, r: -1 });
   for (const { entry, exact, r } of bySortedName(rows, match)) if (entry.id !== id) out.push({ label: entry.name, href: entityHref("object", entry.id), note: `id ${entry.id}`, exact, id: entry.id, r });
   return out;
 }
@@ -366,7 +367,7 @@ export async function siteSearch(raw: string, { only, limit = GROUP_LIMIT, page 
       found.set("achievement", { results: achievements, total: achievements.length });
       found.set("faction", { results: factions, total: factions.length });
       const titles = byName(catalog.titles, byWords(q)).map(({ entry, exact }) => hit(titleDisplayName(entry.name), titleHref(entry.titleId, entry.name), entry.titleId, exact));
-      const chains = byName(catalog.chains, byWords(q)).map(({ entry, exact }) => hit(entry.name, chainHref(entry.questLineId, entry.name), entry.questLineId, exact));
+      const chains = byName(listedChains(catalog.chains), byWords(q)).map(({ entry, exact }) => hit(entry.name, chainHref(entry.questLineId, entry.name), entry.questLineId, exact));
       if (id !== null) {
         const t = catalog.titles.find((x) => x.titleId === id), c = catalog.chains.find((x) => x.questLineId === id);
         if (t && !titles.some((r) => r.id === id)) titles.unshift(hit(titleDisplayName(t.name), titleHref(id, t.name), id, true));

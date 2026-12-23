@@ -55,7 +55,7 @@ test("the sample page carries the banner, the header band, every section and noi
   for (const key of ["identity", "gear", "stats", "talents", "pvp", "raids", "collections", "reputations", "professions", "gold"]) expect(html).toContain(`data-section="${key}"`);
   expect(html).toMatch(/From the player&#x27;s own addon upload, \d{4}-\d{2}-\d{2} \(1 day ago\)/);
   expect(html).toContain('href="/database/items/1282"');
-  expect(html).toContain("Item 1282");
+  expect(html).toContain("Unnamed item (ID 1282)");
   expect(html).toContain('href="/tools/talents/shaman"');
   // The rail lists every section and the sample's upload date.
   expect(html).toContain('href="#showcase-stats"');
@@ -166,7 +166,7 @@ describe("gear as a paper doll", () => {
     const slot = html.slice(at, html.indexOf("</li>", at));
     expect(slot).toContain('href="/database/items/864"');
     expect(slot).toContain("text-q-uncommon");
-    expect(slot).toContain("Item 864");
+    expect(slot).toContain("Unnamed item (ID 864)");
     expect(slot).toContain(">60<");
     expect(html).not.toContain("data-game-icon");
     expect(html).toContain("Average item level");

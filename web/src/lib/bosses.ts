@@ -1,5 +1,6 @@
 import { slugify } from "@kb/lore-slug";
 import { bossRows, instanceRows, type BossRow, type InstanceRow } from "./instances";
+import { unnamed } from "./unnamed";
 
 /**
  * The boss pages: one per encounter of a dungeon or raid the site lists (lib/instances.ts `instanceRows`), by the
@@ -37,7 +38,7 @@ export function bossEntries(rows: ReadonlyMap<number, InstanceRow> = filesRows()
   return [...rows.values()].flatMap((instance) => bossRows(instance).map((row): BossEntry => {
     const index = instance.encounters.findIndex((e) => e.id === row.encounterId);
     return {
-      id: row.encounterId, name: row.name ?? `Encounter ${row.encounterId}`, filesName: row.filesName, row, instance,
+      id: row.encounterId, name: row.name ?? unnamed("encounter", row.encounterId), filesName: row.filesName, row, instance,
       order: index < 0 ? null : index + 1, total: instance.encounters.length,
       difficultyId: instance.encounters[index]?.difficultyId ?? null,
     };

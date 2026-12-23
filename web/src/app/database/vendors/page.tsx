@@ -8,6 +8,8 @@ import { LINK } from "../entity";
 import { ListNote, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, sortRows, Unreadable, type ListQuery, type Search } from "../list-parts";
 import { VENDOR_SORT_KEYS } from "@/lib/database-filters";
 import { vendorListHref as href } from "../list-hrefs";
+import UnnamedLabel from "@/components/UnnamedLabel";
+import { namedFirst } from "@/lib/unnamed";
 
 const META = { title: "WoW Forever Vendor Lookup", description: "Look up a WoW: Forever vendor by id. A price is shown only after three installs agree on the item and the price in copper.", path: "/database/vendors" };
 export const dynamic = "force-dynamic";
@@ -39,13 +41,15 @@ export default async function VendorListPage(props: { searchParams?: Promise<Sea
   const id = text && /^#?\d+$/.test(text) ? Number(text.replace("#", "")) : null;
   const matched = all.filter((v) => !text || (id !== null ? v.id === id : Boolean(v.name?.toLowerCase().includes(text))));
   const sort = q.sort ?? DEFAULT_SORT;
-  const rows = sortRows(matched, (v) => (sort.key === "name" ? v.name?.toLowerCase() ?? null : sort.key === "zone" ? v.zone : sort.key === "reaction" ? v.reaction : sort.key === "items" ? v.items : v.id), sort.desc, (v) => v.id);
+  const sorted = sortRows(matched, (v) => (sort.key === "name" ? v.name?.toLowerCase() ?? null : sort.key === "zone" ? v.zone : sort.key === "reaction" ? v.reaction : sort.key === "items" ? v.items : v.id), sort.desc, (v) => v.id);
+  // A vendor with no name never leads the list, unless the list is asked for by id.
+  const rows = q.sort?.key === "id" ? sorted : namedFirst(sorted, (v) => Boolean(v.name));
   const { shown, pages, per } = paged(rows, q);
   const here = (over: Partial<ListQuery<Sort>>) => href({ ...q, page: 1, ...over });
 
   const dash = <span className="text-muted">—</span>;
   const columns: Column<VendorRow>[] = [
-    { key: "name", header: "Vendor", sortable: true, cell: (v) => <NameCell href={`/database/vendors/${v.id}`}>{v.name ?? `Vendor NPC ${v.id}`}</NameCell> },
+    { key: "name", header: "Vendor", sortable: true, cell: (v) => <NameCell href={`/database/vendors/${v.id}`}>{v.name ?? <UnnamedLabel kind="vendor" id={v.id} />}</NameCell> },
     { key: "reaction", header: "Reaction", sortable: true, cell: (v) => v.reaction ?? dash },
     { key: "items", header: "Items", numeric: true, sortable: true, cell: (v) => v.items },
     { key: "zone", header: "Zone", sortable: true, cell: (v) => v.zone ?? dash },

@@ -127,7 +127,7 @@ test("the sitemap lists realms, items on a realm and items across realms, only w
 
 test("an item across realms, and its label until names are shown", () => {
   expect(itemAcrossRealms(realmBoards(state, now), 2589).map((r) => r.realm.name)).toEqual(["Forever", "Mal'Ganis"]);
-  expect(itemLabel(2589)).toBe("Item 2589");
+  expect(itemLabel(2589)).toBe("Unnamed item (ID 2589)");
   expect(itemLabel(2589, new Map([[2589, "Linen Cloth"]]))).toBe("Linen Cloth");
 });
 

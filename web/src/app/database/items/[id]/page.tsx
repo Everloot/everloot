@@ -54,6 +54,7 @@ import { itemSummary } from "@/lib/evidence";
 import EntityComments from "@/components/comments/EntityComments";
 import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
 import EntityChanges, { buildHref, changesFor, itemAddedFor } from "../../entity-changes";
+import { copyTitle, namedFirst, unnamed } from "@/lib/unnamed";
 
 const PROFESSIONS = { href: "/tools/professions", label: "Professions" };
 /** How the files' tooltip prints the vendor price (lib/item-names.ts). */
@@ -78,12 +79,12 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const category = categoryOf(CLIENT_TAXONOMY, itemId);
   const targets = (r: Rel) => new Set(all.filter((e) => e.rel === r).map((e) => e.toId)).size;
   const description = itemDescription({
-    name: name?.name ?? `Item ${itemId}`, id: itemId,
+    name: name?.name ?? unnamed("item", itemId), id: itemId,
     quality: category?.quality?.name, classLabel: category?.class?.label, subclass: category?.subclass?.name,
     dropSources: page.drops.length, vendors: targets("sold_by"), createdBy: targets("created_by"), usedIn: targets("reagent_for"), questRewards: targets("reward_from"),
   });
   return {
-    ...pageMetadata({ title: entityTitle(name?.name ?? `Item ${itemId}`, "item"), description, path: `/database/items/${itemId}`, image: `/database/items/${itemId}/opengraph-image` }),
+    ...pageMetadata({ title: entityTitle(name?.name ?? unnamed("item", itemId), "item"), description, path: `/database/items/${itemId}`, image: `/database/items/${itemId}/opengraph-image` }),
     // Indexed once players have reported the item, or a source names it in the current build.
     robots: { index: itemIndexable(page, facts.unreachable, name), follow: true },
   };
@@ -105,7 +106,7 @@ export default async function ItemPage(props: Props) {
   const confirmed = !facts.unreachable && page.name !== null;
   // The name players agree on; else the game file name where the Warcraft Wiki gives the same one; else "Item N".
   const name = shownItemName(itemId, agreed, matched?.names);
-  const title = name?.name ?? `Item ${page.itemId}`;
+  const title = name?.name ?? unnamed("item", page.itemId);
   // The game file tooltip only for an item players have reported or whose name shows under the item name rule:
   // any id can be typed into the URL, and an item found only in the files may be unreleased (docs/DATA_POLICY.md).
   const tipped = showsTip(itemId);
@@ -224,6 +225,7 @@ export default async function ItemPage(props: Props) {
   const loot = await loadLootTables();
   const sources = itemDropSources(loot.tables, itemId);
   const dropNames = await loadDropSourceNames();
+  const dropName = (d: { sourceNpcId?: number; sourceObjectId?: number }) => (d.sourceNpcId !== undefined ? dropNames.npcs.get(d.sourceNpcId) : dropNames.objects.get(d.sourceObjectId!))?.name;
   // The shared pin table, with the NPC that stands there before its columns.
   const pinLead: Column<(typeof page.pins)[number]>[] = [
     { key: "npc", header: "NPC", cell: (p) => <EntityLink kind="npc" id={p.npcId} name={p.name ?? names.npcs.get(p.npcId)} /> },
@@ -260,11 +262,12 @@ export default async function ItemPage(props: Props) {
             sources={sources}
             title={title}
             dataAsOf={loot.dataAsOf}
+            named={(d) => dropName(d) !== undefined}
             zone={(d) => { const zones = d.sourceNpcId !== undefined ? npcZones(d.sourceNpcId) : []; return zones.length ? zoneLinks(zones) : null; }}
             pages={{ page: lootPage((await props.searchParams)?.drops), href: (p) => `/database/items/${itemId}${p === 1 ? "" : `?drops=${p}`}#dropped-by` }}
             source={(d) => (d.sourceNpcId !== undefined
-              ? <EntityLink kind="npc" id={d.sourceNpcId} name={dropNames.npcs.get(d.sourceNpcId)?.name} />
-              : <EntityLink kind="object" id={d.sourceObjectId!} name={dropNames.objects.get(d.sourceObjectId!)?.name} />)}
+              ? <EntityLink kind="npc" id={d.sourceNpcId} name={dropName(d)} />
+              : <EntityLink kind="object" id={d.sourceObjectId!} name={dropName(d)} />)}
           />
           {/* Reported windows the rates leave out: a count, never a rate. */}
           {page.pendingLoot && <p className="py-2 text-meta text-fg-2">{pendingLine(page.pendingLoot, true)}</p>}
@@ -303,13 +306,13 @@ export default async function ItemPage(props: Props) {
   // The box, as the hover card draws it (lib/item-tooltip.ts): the game file lines, the set's pieces and bonuses, and
   // the reasons for a [?] under the box, not inside the game's tooltip.
   const set = tip ? itemSetOf(itemId) : undefined;
-  // The same file names the set's bonuses and tells which Use and Equip spells have a page (a spell it lacks is a 404).
-  const bonusNames = set?.bonuses.length || tip?.spells ? spellNames ?? await loadSpellNames(version) : null;
+  // The spell names file tells which Use and Equip spells have a page (a spell it lacks is a 404).
+  const pagedSpells = tip?.spells ? spellNames ?? await loadSpellNames(version) : null;
   const box = itemTooltip({
     // The name as the hover card has it: the game file name where the tooltip shows and no other source names the item.
     id: itemId, tip, name: shownItemName(itemId, agreed, matched?.names, tip), category, namesQuality: matched?.names.get(itemId)?.quality,
-    set: set && { ...set, pieceName: itemName, spellName: (spell) => setBonusText(bonusNames?.names.get(spell), assets?.spellTips?.get(spell)) },
-    spellHref: (spell) => (bonusNames?.names.has(spell) ? `/database/spells/${spell}` : undefined),
+    set: set && { ...set, pieceName: itemName, spellName: (spell) => setBonusText(assets?.spellTips?.get(spell)) },
+    spellHref: (spell) => (pagedSpells?.names.has(spell) ? `/database/spells/${spell}` : undefined),
     filesLack,
     taught: taught === null ? undefined : {
       id: taught, tip: taughtTip, name: shownItemName(taught, agreed, matched?.names, taughtTip),
@@ -333,9 +336,9 @@ export default async function ItemPage(props: Props) {
   );
   const getFrom = [
     ...rel("sold_by").map(relationSource),
-    ...(facts.unreachable ? [] : sources.rows.map((d) => (d.sourceNpcId !== undefined
-      ? <EntityLink key={`npc-${d.sourceNpcId}`} kind="npc" id={d.sourceNpcId} name={dropNames.npcs.get(d.sourceNpcId)?.name} />
-      : <EntityLink key={`object-${d.sourceObjectId}`} kind="object" id={d.sourceObjectId!} name={dropNames.objects.get(d.sourceObjectId!)?.name} />))),
+    ...(facts.unreachable ? [] : namedFirst(sources.rows, (d) => dropName(d) !== undefined).map((d) => (d.sourceNpcId !== undefined
+      ? <EntityLink key={`npc-${d.sourceNpcId}`} kind="npc" id={d.sourceNpcId} name={dropName(d)} />
+      : <EntityLink key={`object-${d.sourceObjectId}`} kind="object" id={d.sourceObjectId!} name={dropName(d)} />))),
     ...rel("created_by").map(relationSource),
     ...rel("reward_from").map(relationSource),
   ].slice(0, 3);
@@ -466,7 +469,7 @@ export default async function ItemPage(props: Props) {
       openData={{
         report: { type: "Item", id: itemId, path: `/database/items/${itemId}` },
         text: [
-          `${title} (item ${itemId})`,
+          copyTitle(title, "item", itemId),
           ...tooltipLines,
           ...summary,
           `Source: https://everloot.app/database/items/${itemId}`,

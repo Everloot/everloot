@@ -9,6 +9,7 @@ import { slugify } from "@kb/lore-slug";
 import { RECHECK_SCOPES } from "./recheck-scopes";
 import { CLIENT_PLACES } from "@/data/game-data/client-places";
 import { WORLD_MAP } from "./world-map";
+import { unnamed } from "./unnamed";
 
 /** The zone's own address segment: `1411-durotar`. A name with no letters or digits leaves the bare id. */
 export function zoneSlug(id: number, name: string): string {
@@ -162,7 +163,7 @@ export function placedEntrances(data: Pick<WorldMapData, "zones" | "entrances">,
     if (placed.has(e.instanceMapId)) continue;
     const released = zones.some((z) => z.mapId === e.mapId);
     out.push({
-      names: [e.name ?? `Instance ${e.instanceMapId}`], instanceMapIds: [e.instanceMapId], raid: e.instanceType === "raid",
+      names: [e.name ?? unnamed("instance", e.instanceMapId)], instanceMapIds: [e.instanceMapId], raid: e.instanceType === "raid",
       world: released ? zoneToWorld(zones, e.mapId, e.x / 100, e.y / 100) : null,
       zone: released ? { mapId: e.mapId, x: e.x, y: e.y } : null,
       files: false, confirmed: e.reporters, lastSeen: e.lastSeen, bosses: bosses.get(e.instanceMapId) ?? [],

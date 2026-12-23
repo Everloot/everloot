@@ -19,14 +19,13 @@ const byItem = new Map(ITEM_SETS.flatMap((s) => s.items.map((item) => [item, s] 
 export const itemSetOf = (itemId: number): ClientItemSet | undefined => byItem.get(itemId);
 
 /**
- * A set bonus as the game's tooltip words it: the bonus spell's tooltip text when the files give all of it (no value
- * left unresolved), else the spell's name without the files' zero-padding ("Run Speed +08%" is "Run Speed +8%").
- * Nothing is added: a name the files lack stays undefined, for the caller's "Spell N".
+ * A set bonus as the game's tooltip words it: the bonus spell's tooltip text, only when the files give all of it (no
+ * value left unresolved). Otherwise undefined, for the caller's SET_BONUS_UNKNOWN: the spell's own name is the files'
+ * internal label ("Increase Spell Dam 23"), which no player ever reads in the game.
  */
-export function setBonusText(name: string | undefined, tip?: { text: string | null; partial: boolean } | null): string | undefined {
-  if (tip?.text && !tip.partial) return tip.text;
-  return name?.replace(/(^|[^\d.])0+(?=\d)/g, "$1");
-}
+export const setBonusText = (tip?: { text: string | null; partial: boolean } | null): string | undefined =>
+  (tip?.text && !tip.partial ? tip.text : undefined);
+export const SET_BONUS_UNKNOWN = "Bonus wording not known yet";
 
 const CLASS_BY_BIT = Object.entries(CLIENT_CLASS_GEAR.classes).map(([slug, c]) => ({ slug, bit: 1 << (c.id - 1), id: c.id })).sort((a, b) => a.id - b.id);
 

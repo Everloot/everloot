@@ -5,6 +5,7 @@ import { AGREEMENT_NEEDED } from "@/components/ui/AgreementMeter";
 import { CARD_SIZE, renderEntityCard } from "@/lib/og-card";
 import { computeRollups, loadWorldFacts } from "@/lib/rollup-compute";
 import { unknownNpc } from "../../unknown";
+import { unnamed } from "@/lib/unnamed";
 
 export const alt = "A WoW Forever NPC on Everloot";
 export const size = CARD_SIZE;
@@ -21,7 +22,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   if (unknownNpc(npcId, facts, rollup)) notFound();
   const page = npcPage(npcId, facts);
   return renderEntityCard({
-    title: shownNpcName(npcId, facts, wiki).name ?? `NPC ${npcId}`,
+    title: shownNpcName(npcId, facts, wiki).name ?? unnamed("npc", npcId),
     type: "NPC",
     omitZero: true,
     installs: facts.unreachable ? null : page.name ? AGREEMENT_NEEDED : npcNameReporters(npcId, facts),

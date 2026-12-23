@@ -22,6 +22,7 @@ import { ZONE_LEVELS_NOTE, zoneLevelsText } from "@/lib/zone-levels-text";
 import MapList, { HELD_LABEL } from "@/components/map/MapList";
 import type { FitRequest, MapMarker, MapViewChange } from "@/components/map/LeafletMap";
 import "@/components/map/world-map.css";
+import { unnamed } from "@/lib/unnamed";
 
 export type { MapMarker };
 
@@ -307,12 +308,12 @@ export default function WorldMapView(props: WorldMapViewProps) {
     for (const f of shown.flightMasters) out.set(f.id, { id: f.id, kind: "flight", title: f.name, detail: "Flight master", x: f.x, y: f.y, heldBack: f.heldBack });
     for (const p of shown.pins) {
       out.set(p.id, {
-        id: p.id, kind: p.kind, title: p.name ?? `NPC ${p.npcId}`, detail: p.kind === "vendor" ? "Vendor players saw" : "NPC players saw",
+        id: p.id, kind: p.kind, title: p.name ?? unnamed("npc", p.npcId), detail: p.kind === "vendor" ? "Vendor players saw" : "NPC players saw",
         x: p.x, y: p.y, npcId: p.npcId, reporters: p.reporters, heldBack: p.heldBack,
       });
     }
     for (const t of shown.treasures) {
-      out.set(t.id, { id: t.id, kind: "treasure", title: t.name ?? `Object ${t.objectId}`, detail: "Treasure players saw on the minimap", x: t.x, y: t.y, objectId: t.objectId, confirmed: { installs: t.reporters, lastSeen: t.lastSeen ?? null } });
+      out.set(t.id, { id: t.id, kind: "treasure", title: t.name ?? unnamed("object", t.objectId), detail: "Treasure players saw on the minimap", x: t.x, y: t.y, objectId: t.objectId, confirmed: { installs: t.reporters, lastSeen: t.lastSeen ?? null } });
     }
     return out;
   }, [shown]);

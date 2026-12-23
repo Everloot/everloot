@@ -34,7 +34,7 @@ test("the columns are the zone, the position, the installs and the map link, in 
 
 test("a pin on a map the world map does not draw keeps its row and has no link", () => {
   const out = html();
-  expect(out).toContain('<span title="UiMap 999999">Map 999999</span>');
+  expect(out).toContain('<span title="UiMap 999999">Unnamed zone (ID 999999)</span>');
   expect(out).toContain("10, 20");
   expect(out.match(/>Show on the map<\/a>/g)).toHaveLength(1);
 });

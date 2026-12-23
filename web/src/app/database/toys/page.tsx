@@ -4,6 +4,7 @@ import { shownItemName } from "@/lib/items";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { CollectibleList, collectibleListMetadata, type CollectibleRow } from "../collectible-list";
 import type { Search } from "../list-parts";
+import { unnamed } from "@/lib/unnamed";
 
 const META = { title: "WoW Forever Toy List", description: "Toys in WoW: Forever, each linked to its item page. From the game files.", path: "/database/toys" };
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function ToyListPage(props: { searchParams?: Promise<Search
   const shown = toys ? await loadShownNames() : null;
   const rows: (CollectibleRow & { itemId: number })[] | null = toys?.map((t) => ({
     id: t.id, itemId: t.itemId, href: `/database/items/${t.itemId}`,
-    name: (shown && shownItemName(t.itemId, shown.agreed, shown.matched?.names)?.name) ?? `Item ${t.itemId}`,
+    name: (shown && shownItemName(t.itemId, shown.agreed, shown.matched?.names)?.name) ?? unnamed("item", t.itemId),
   })) ?? null;
   return (
     <CollectibleList

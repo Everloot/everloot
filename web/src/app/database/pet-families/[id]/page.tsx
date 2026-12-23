@@ -12,6 +12,7 @@ import { pageMetadata } from "@/lib/seo";
 import { petFamiliesBuild, petFamilyEntries, petFamilyHref } from "@/lib/world-events";
 import { CLIENT_LABEL } from "@kb/edges";
 import { EmptyTab, EntityPage, LINK } from "../../entity";
+import { namedFirst } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   };
 }
 
-/** One row per spell name the page may show (its ranks together, lowest id first); a spell with no shown name keeps its own row. */
+/** One row per spell name the page may show (its ranks together, lowest id first); the spells with no shown name share one row. */
 interface Ability { key: string; name: string | null; ids: number[] }
 
 export default async function PetFamilyPage(props: Props) {
@@ -41,15 +42,16 @@ export default async function PetFamilyPage(props: Props) {
   const path = petFamilyHref(family.id, family.name);
   if (`/database/pet-families/${segment}` !== path) permanentRedirect(path);
   const [assets, names] = await Promise.all([loadSiteAssets(), family.spellIds.length ? loadSpellNames(CLIENT_LAYER.build.version) : null]);
+  // The spells the files do not name share one last row: sixteen rows of ids tell a player nothing.
   const abilities = new Map<string, Ability>();
   for (const id of family.spellIds) {
     const name = names?.names.get(id) ?? null;
-    const key = name ?? `#${id}`;
+    const key = name ?? "unnamed";
     const row = abilities.get(key) ?? { key, name, ids: [] };
     row.ids.push(id);
     abilities.set(key, row);
   }
-  const rows = [...abilities.values()].sort((a, b) => (a.name ?? "~").localeCompare(b.name ?? "~") || a.ids[0]! - b.ids[0]!);
+  const rows = namedFirst([...abilities.values()].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")), (a) => a.name !== null);
   const trail = [...(trailFor("/database/pet-families") ?? []), { name: family.name, path }];
   const summary = [
     "A hunter pet family in WoW: Forever.",
@@ -77,7 +79,7 @@ export default async function PetFamilyPage(props: Props) {
       main={<Tabs
         label={`${family.name}: relations`}
         tabs={[{
-          id: "abilities", label: "Abilities", count: rows.length,
+          id: "abilities", label: "Abilities", count: rows.filter((a) => a.name !== null).length,
           panel: rows.length ? (
             <DataTable
               dense
@@ -85,11 +87,12 @@ export default async function PetFamilyPage(props: Props) {
               columns={[
                 {
                   key: "name", header: "Spell", cell: (a) => {
+                    if (a.name === null) return <span className="text-muted">{a.ids.length === 1 ? "1 spell" : `${a.ids.length} spells`} with no name yet</span>;
                     const icon = assets?.spellIcons.get(a.ids[0]!);
                     return (
                       <span className="inline-flex items-center gap-2">
                         {icon && <GameIcon src={icon} size={20} />}
-                        <Link prefetch={false} href={`/database/spells/${a.ids[0]}`} className={LINK}>{a.name ?? `Spell ${a.ids[0]}`}</Link>
+                        <Link prefetch={false} href={`/database/spells/${a.ids[0]}`} className={LINK}>{a.name}</Link>
                       </span>
                     );
                   },

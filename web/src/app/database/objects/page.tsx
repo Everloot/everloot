@@ -11,6 +11,8 @@ import { LINK } from "../entity";
 import { byRank, nameMatches, Respelled, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, plural, sortRows, twinDetails, TwinDetail, Unreadable, type ListQuery, type Search } from "../list-parts";
 import { OBJECT_SORT_KEYS } from "@/lib/database-filters";
 import { objectListHref as href } from "../list-hrefs";
+import UnnamedLabel from "@/components/UnnamedLabel";
+import { namedFirst } from "@/lib/unnamed";
 
 const META = {
   title: "WoW Forever objects: chests, herbs and ore",
@@ -61,7 +63,9 @@ export default async function ObjectsPage(props: { searchParams?: Promise<Search
   const key = (o: Row): string | number | null => sort.key === "name" ? names.get(o.objectId)?.toLowerCase() ?? null
     : sort.key === "type" ? kindOf(o) : sort.key === "zone" ? zoneOf(o) : sort.key === "skill" ? skillOf(o)
     : sort.key === "windows" ? o.windows : sort.key === "items" ? o.items : sort.key === "installs" ? o.reporters : o.objectId;
-  const rows = byRank(sortRows(matched, key, sort.desc, (o) => o.objectId), ranked, Boolean(q.sort));
+  // An object with no name never leads the list, unless the list is asked for by id.
+  const sorted = sortRows(matched, key, sort.desc, (o) => o.objectId);
+  const rows = byRank(q.sort?.key === "id" ? sorted : namedFirst(sorted, (o) => names.has(o.objectId)), ranked, Boolean(q.sort));
   const { shown, pages, per } = paged(rows, q);
   const here = (over: Partial<ListQuery<Sort>>) => href({ ...q, page: 1, ...over });
   // Names that repeat on this page (two Battered Chests) say their zone beside the name, or their ID when that is the same.
@@ -71,10 +75,10 @@ export default async function ObjectsPage(props: { searchParams?: Promise<Search
   const columns: Column<Row>[] = [
     { key: "name", header: "Object", sortable: true, cell: (o) => {
       const name = names.get(o.objectId);
-      // An object with no agreed name is listed by its id, with a line saying why.
+      // An object with no agreed name says so; its title says why.
       return (
         <span title={name ? undefined : NO_NAME}>
-          <NameCell href={`/database/objects/${o.objectId}`} after={!name ? <span className="text-meta text-muted">no agreed name yet</span> : twins.has(o.objectId) && <TwinDetail>{twins.get(o.objectId)}</TwinDetail>}>{name ?? `Object ${o.objectId}`}</NameCell>
+          <NameCell href={`/database/objects/${o.objectId}`} after={name && twins.has(o.objectId) && <TwinDetail>{twins.get(o.objectId)}</TwinDetail>}>{name ?? <UnnamedLabel kind="object" id={o.objectId} />}</NameCell>
         </span>
       );
     } },

@@ -13,6 +13,7 @@ import { pageMetadata } from "@/lib/seo";
 import { classSpellRanks, SPELLS_BUILD } from "@/lib/spell-card";
 import { isTalentClass, loadCatalog } from "@/lib/talents/catalogs";
 import { ListNote, NameCell } from "../../../database/list-parts";
+import { unnamed } from "@/lib/unnamed";
 
 // The spell names are read from private storage on each request, as on the spell pages; the class hub is built once
 // per deploy and cannot read them, so the list by level is a page of its own.
@@ -95,7 +96,7 @@ export default async function ClassSpellsPage({ params }: Params) {
   // The rank sits on the name's line, so a ranked spell is no taller than an unranked one and the grid's rows stay even.
   const item = (id: number) => (
     <li key={id} className="min-w-0">
-      <NameCell href={`/database/spells/${id}`} icon={assets?.spellIcons.get(id)} after={ranks.has(id) && <span className="shrink-0 text-meta text-fg-2">{`Rank ${ranks.get(id)}`}</span>}>{names?.names.get(id) || `Spell ${id}`}</NameCell>
+      <NameCell href={`/database/spells/${id}`} icon={assets?.spellIcons.get(id)} after={ranks.has(id) && <span className="shrink-0 text-meta text-fg-2">{`Rank ${ranks.get(id)}`}</span>}>{names?.names.get(id) || unnamed("spell", id)}</NameCell>
     </li>
   );
 

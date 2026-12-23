@@ -57,6 +57,7 @@ import { ownCharacterArmory } from "@/lib/character-armory";
 import { ownSyncedLink } from "@/lib/private-sync-store";
 import { validId } from "@/lib/saved-builds";
 import { getUser } from "@/lib/supabase/server";
+import { unnamed } from "@/lib/unnamed";
 
 export const dynamic = "force-dynamic";
 
@@ -234,7 +235,7 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
   const items = Object.fromEntries([...guideItemIds].flatMap(id => {
     const name = shownItemName(id, shown.agreed, shown.matched?.names, tips.get(id))?.name;
     const icon = itemIcons.get(id);
-    return name || icon ? [[id, { name: name ?? `Item ${id}`, ...(icon ? { icon } : {}) }]] : [];
+    return name || icon ? [[id, { name: name ?? unnamed("item", id), ...(icon ? { icon } : {}) }]] : [];
   }));
   const recipes = guide.recipes.map(recipe => {
     const output = recipe.output;
@@ -373,7 +374,7 @@ export default async function ProfessionPage(props: Props) {
     `${listHref(path, [...Object.keys(searchParams).filter((k) => k !== "mobs").map((k): [string, string] => [k, one(searchParams[k])]), ["mobs", rangeParam(l)]])}#gather`;
 
   const spellName = (id: number) => spellNames?.names.get(id);
-  const catalog = buildRecipeCatalog(p, id => names.get(id)?.name ?? `Item ${id}`, spellName, id => names.get(id)?.source === "files");
+  const catalog = buildRecipeCatalog(p, id => names.get(id)?.name ?? unnamed("item", id), spellName, id => names.get(id)?.source === "files");
   const selectedRecipe = chosen ? catalog.find(r => r.spellId === chosen.spellId) : undefined;
   const players = (r: RecipeView) => { const n = spellName(r.spellId); return n ? byRecipe.get(n.trim().toLowerCase()) : undefined; };
   // The recipe table, filtered and paged here: the page carries only the rows it shows (`?page=&size=&q=&min=&max=`).
@@ -391,11 +392,11 @@ export default async function ProfessionPage(props: Props) {
   const ranking = scoped && marketState ? (() => {
     const priceIds = recipeItemIds(p.recipes);
     const rows = marketPrices(marketState, scoped.realmName, new Date(), priceIds.length, scoped.house, priceIds, true).items;
-    return professionRanking(p.recipes, quotesFromPriceRows(rows), { house: scoped.house, today, name: (id) => spellName(id) ?? `Spell ${id}` });
+    return professionRanking(p.recipes, quotesFromPriceRows(rows), { house: scoped.house, today, name: (id) => spellName(id) ?? unnamed("spell", id) });
   })() : null;
   // The selected recipe's card: the link's state, its catalog makes and, by exact spell ID only, a training cost.
   // The card's catalog stays within its props budget; a cut list is said on the card.
-  const cardPlan = chosen ? planCardCatalog(chosen, (id) => spellName(id) ?? `Spell ${id}`, (id) => names.get(id)?.name ?? `Item ${id}`) : null;
+  const cardPlan = chosen ? planCardCatalog(chosen, (id) => spellName(id) ?? unnamed("spell", id), (id) => names.get(id)?.name ?? unnamed("item", id)) : null;
   const planItems = cardPlan ? [...new Set([...chosen!.reagents.map((g) => g.itemId), ...cardPlan.catalog.flatMap((r) => [r.itemId, ...r.reagents.map(([i]) => i)])])] : [];
   const cardIcons = Object.fromEntries([...planItems, ...(chosen?.itemId ? [chosen.itemId] : [])].flatMap(id => {
     const icon = itemIcons.get(id);
@@ -421,7 +422,7 @@ export default async function ProfessionPage(props: Props) {
     // A shown name carries its own quality colour; otherwise the game files' quality colours it, as on the item lists.
     const tone = name?.color ? undefined : quality !== undefined && quality !== null && quality <= 5 ? QUALITY_TEXT[qualityOf(quality)] : "text-fg";
     const icon = iconFile(itemIcons.get(id));
-    items[id] = { name: name?.name ?? `Item ${id}`, ...(name?.color ? { color: name.color } : {}), ...(tone ? { tone } : {}), ...(icon ? { icon } : {}), ...(name?.source === "files" ? { files: true as const } : {}) };
+    items[id] = { name: name?.name ?? unnamed("item", id), ...(name?.color ? { color: name.color } : {}), ...(tone ? { tone } : {}), ...(icon ? { icon } : {}), ...(name?.source === "files" ? { files: true as const } : {}) };
   };
   const row = (r: RecipeView): RecipeRow => {
     const name = spellName(r.spellId);

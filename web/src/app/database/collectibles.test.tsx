@@ -148,7 +148,7 @@ test("the toy list links each toy's item page and names it as that page does", a
   const out = await page(ToyListPage(list()));
   expect(out).toContain("Toys in the game files: 21");
   expect(out).toContain('<a href="/database/items/1973">Thief&#x27;s Tools</a>');
-  expect(out).toContain('href="/database/items/21540">Item 21540</a>');
+  expect(out).toContain('href="/database/items/21540">Unnamed item (ID 21540)</a>');
 });
 
 test("search finds mounts, pets and currencies by name or id, and the database hub lists the four", async () => {

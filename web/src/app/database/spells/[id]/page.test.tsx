@@ -121,7 +121,7 @@ test("a spell the files relate to nothing gets one plain line naming the build, 
 
 test("a named spell is titled like the other database pages, with the brand added once by the layout", async () => {
   // Without a name the title stays the id, as before.
-  expect((await generateMetadata(props("1234"))).title).toBe("Spell 1234");
+  expect((await generateMetadata(props("1234"))).title).toBe("Unnamed spell (ID 1234)");
   known([[taught, "Some Craft"]]);
   const m = await generateMetadata(props(String(taught)));
   expect(m.title).toBe("Some Craft – WoW Forever spell");
@@ -287,7 +287,7 @@ test("the Items tab names the items the name rule shows and lists the rest by id
   expect(items).toMatch(/>Use</);
   // An item the rule does not name yet is listed by its id, as the Creates tab lists one, never by a guessed name.
   expect(items).toContain('href="/database/items/2071"');
-  expect(items).toContain("Item 2071");
+  expect(items).toContain('Unnamed item <span class="text-meta font-normal text-muted">ID 2071</span>');
   // A development leftover is left out and counted, as the item set pages do.
   shown.items = new Map([[159, "Refreshing Spring Water"], [2071, "Deprecated Mountain Spring Water"]]);
   const leftover = panel(await render("430"), "items");
@@ -322,7 +322,7 @@ test("a recipe taught by a recipe item links that item in its Taught by tab", as
   expect(taught).toContain('href="/tools/professions/blacksmithing"');
   // Not named yet: the item by its id.
   shown.items = new Map();
-  expect(panel(await render("23652"), "taught-by")).toContain("Item 19211");
+  expect(panel(await render("23652"), "taught-by")).toContain('Unnamed item <span class="text-meta font-normal text-muted">ID 19211</span>');
 });
 
 test("a mount's spell links its mount, reads its cast time and lasts until cancelled", async () => {
@@ -372,7 +372,7 @@ test("a recipe's tabs name its items, count its reagents and link the profession
   expect(taught).toMatch(/Grey(?:<[^>]*>)*[\s\S]*?>100</);
   // An item the name rule does not show yet keeps its id, never a guessed name.
   shown.items = new Map();
-  expect(panel(await render("3276"), "creates")).toContain("Item 2581");
+  expect(panel(await render("3276"), "creates")).toContain('Unnamed item <span class="text-meta font-normal text-muted">ID 2581</span>');
 });
 
 test("in short, a spell that creates nothing says what the files do give, not that they say nothing", async () => {

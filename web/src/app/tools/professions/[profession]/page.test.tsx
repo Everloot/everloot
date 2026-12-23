@@ -126,7 +126,7 @@ test("the game file recipes show in skill brackets, labelled, with the item and 
   expect(html).toContain('href="/database/items/2454"');
   expect(html).toContain(">Elixir of Minor Strength<");
   // A reagent with no name under the rule stays "Item N", with its count.
-  expect(html).toContain(">Item 2449<");
+  expect(html).toContain(">Unnamed item (ID 2449)<");
   expect(html).toContain("1×");
   expect(html).toContain('data-badge="files"');
 });
@@ -553,7 +553,8 @@ test("a recipe row stays within a byte budget, with every link, icon, count and 
   const { bytes, rows } = recipeRows(html);
   const all = Math.min(professionBySegment("alchemy")!.recipes.length, 200);
   expect(rows).toBe(all);
-  expect(bytes / rows).toBeLessThan(1700);
+  // Nothing has a name here, so every row carries the longer "Unnamed item (ID N)" words: the largest a row gets.
+  expect(bytes / rows).toBeLessThan(1800);
   // Nothing is lost: the spell and item links, the icons, the counts and the files marker with its tooltip.
   expect(spellLinks(html)).toBe(all);
   // (The icons themselves: the stored-facts test above shows Earthroot's.)

@@ -7,6 +7,7 @@ import type { PublicFact } from "./database-activity";
 import { loadItemNames, loadQuestNames, loadSiteAssets, PRIVATE_UNREACHABLE, readItemTips } from "./game-assets";
 import gameBuild from "@/data/game-data/build-version.json";
 import type { Names } from "./names";
+import { unnamed } from "./unnamed";
 import { loadStoredSearchNames } from "./search-names-store";
 import { shownSearchNamesFromStored } from "./shown-item-names";
 import { loadWikiEntityNames } from "./wiki-entity-names";
@@ -58,7 +59,7 @@ const PAGE_NAMES = { item: "items", npc: "npcs", quest: "quests", object: "objec
 const isFallback = (e: PublicFact): e is PublicFact & { kind: keyof typeof FALLBACK } => e.kind in FALLBACK && e.name === `${FALLBACK[e.kind as keyof typeof FALLBACK]} #${e.id}`;
 
 /** The files' boss names by encounter id, as the boss pages show them (bosses.ts); an encounter the files do not name is left out. */
-const bossNames = (): ReadonlyMap<number, string> => new Map(bossEntries().filter((b) => b.name !== `Encounter ${b.id}`).map((b) => [b.id, b.name]));
+const bossNames = (): ReadonlyMap<number, string> => new Map(bossEntries().filter((b) => b.row.name).map((b) => [b.id, b.name]));
 
 /**
  * The activity file names a fact only by the 3-install agreed name, else "Item #id". A fact under that fallback takes
@@ -170,11 +171,15 @@ export const loadHomeNewest = () => orNull(cachedNewest);
 
 /**
  * The activity file's facts as the database pages name them (pageNamed), for /database/recent and its RSS feed, which
- * list the same facts as the home panel. The name files are read only when a fact has the "Item #id" fallback; without
- * them a fact keeps that fallback.
+ * list the same facts as the home panel. The name files are read only when a fact has the "Item #id" fallback. A fact
+ * nothing names says "Unnamed item (ID N)": the stored fallback reads like a name, so no page shows it.
  */
 export async function withPageNames<T extends PublicFact>(entries: readonly T[]): Promise<T[]> {
-  return entries.some(isFallback) ? pageNamed(entries, await orNull(loadPageNames), bossNames()) : [...entries];
+  const named = entries.some(isFallback) ? pageNamed(entries, await orNull(loadPageNames), bossNames()) : entries;
+  return named.map((e) => {
+    if (isFallback(e)) return { ...e, name: unnamed(e.kind === "boss" ? "encounter" : e.kind, e.id) };
+    return e.kind === "entrance" && e.name === `Instance #${e.id}` ? { ...e, name: unnamed("instance", e.id) } : e;
+  });
 }
 /** Undefined while the guild pages are off: there is no ladder to show or link to. */
 export const loadHomeLadder = async (): Promise<HomeLadder | null | undefined> => (guildsOn() ? orNull(cachedLadder) : undefined);

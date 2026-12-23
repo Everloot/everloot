@@ -5,6 +5,7 @@ import Badge, { UNCONFIRMED_TITLE } from "@/components/ui/Badge";
 import { CoinText } from "@/components/ui/Coins";
 import DataTable, { type Column } from "@/components/ui/DataTable";
 import SectionHeading from "@/components/ui/SectionHeading";
+import { unnamed } from "@/lib/unnamed";
 
 /**
  * The profession page's game-file recipe tables, drawn from ids. The server page passes each item once (`items`), each
@@ -62,7 +63,7 @@ const Files = () => (
 /** An item with its icon, count, name in its colour and files marker, as the page's ItemLink drew it. */
 function ItemLink({ items, iconBase, id, size = 24, count }: { items: Record<number, RecipeItem>; iconBase: string; id: number; size?: 16 | 20 | 24; count?: number }) {
   const item = items[id];
-  const name = item?.name ?? `Item ${id}`;
+  const name = item?.name ?? unnamed("item", id);
   const icon = iconSrc(iconBase, item?.icon);
   return (
     <span className="pf-ir">
@@ -84,7 +85,7 @@ export default function RecipeTables({ profession, groups, items, iconBase, plan
         <span className="pf-rc">
           <span className="pf-rn">
             <Icon src={iconSrc(iconBase, r.icon)} size={24} />
-            <Link prefetch={false} href={`/database/spells/${r.id}`} className="lnk min-w-0">{r.name ?? `Spell ${r.id}`}</Link>
+            <Link prefetch={false} href={`/database/spells/${r.id}`} className="lnk min-w-0">{r.name ?? unnamed("spell", r.id)}</Link>
             <Files />
           </span>
           {r.reagents.length > 0 && <Link prefetch={false} href={planHref.replace("RECIPEID", String(r.id))} className="lnk">Plan this recipe</Link>}

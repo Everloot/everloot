@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { CombatHistoryEntry } from "@/lib/character-combat-history-contract";
+import { unnamed } from "@/lib/unnamed";
 
 export interface CombatHistoryPage {
   enabled: boolean;
@@ -87,7 +88,7 @@ export function CombatHistoryPanel({ linkId, initial, frozen = false }: { linkId
               {!!entry.spells?.length && <details className="mt-1">
                 <summary className="cursor-pointer">Abilities ({entry.spells.length})</summary>
                 <ul className="mt-1 space-y-1 pl-4">
-                  {entry.spells.map(spell => <li key={spell.spellId}>{spell.spellId === 0 ? "Melee" : `Spell ${spell.spellId}`} · {amount(spell.damage)} damage · {amount(spell.healing)} healing · {amount(spell.casts)} casts · {amount(spell.interrupts)} interrupts · {amount(spell.dispels)} dispels</li>)}
+                  {entry.spells.map(spell => <li key={spell.spellId}>{spell.spellId === 0 ? "Melee" : unnamed("spell", spell.spellId)} · {amount(spell.damage)} damage · {amount(spell.healing)} healing · {amount(spell.casts)} casts · {amount(spell.interrupts)} interrupts · {amount(spell.dispels)} dispels</li>)}
                 </ul>
               </details>}
             </li>

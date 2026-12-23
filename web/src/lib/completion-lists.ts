@@ -132,6 +132,12 @@ const NAME_SLOT = /%s/g;
 export const titleDisplayName = (name: string) => name.replace(NAME_SLOT, "<Name>").trim();
 /** The slug leaves the name slot out: `144-bloodsail-admiral`, not `144-bloodsail-admiral-s`. */
 export const titleHref = (id: number, name: string) => `/database/titles/${segment(id, name.replace(NAME_SLOT, " "))}`;
+/**
+ * The chains the lists show: two quests or more. The game files also hold a line for many single quests, which is no
+ * chain to a player; its own page still opens, by link or by id.
+ */
+export const listedChains = <T extends Pick<ChainEntry, "questIds" | "truncated">>(chains: readonly T[]): T[] =>
+  chains.filter((c) => c.questIds.length > 1 || c.truncated);
 export const chainHref = (id: number, name: string) => `/database/quest-chains/${segment(id, name)}`;
 
 /** What the collections tool needs before it can show a character's progress; the tool and the entry pages say it alike. */

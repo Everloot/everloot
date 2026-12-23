@@ -244,7 +244,7 @@ test("a category row shows a name the game files and the wiki agree on, in its q
   expect(page).toContain(`Agreed ${ids[1]}`);
   expect(page).not.toContain(`title="${NAME_TITLE.players}"`);
   expect(page).toContain(`>Agreed ${ids[1]}</a><span class="sr-only"> (name confirmed by players)</span>`);
-  expect(page).not.toContain(`>Item ${ids[2]}<`);
+  expect(page).not.toContain(`ID ${ids[2]}<`);
   expect(page).toContain("do not name yet");
   // No source line, no wiki link and no credit line on the list (density spec, 2026-10-20).
   expect(page).not.toContain(NAME_SOURCE.wiki);
@@ -253,7 +253,7 @@ test("a category row shows a name the game files and the wiki agree on, in its q
   // Tooltip facts are asked for the matched item and the reported one only, in the list's order: the item players
   // have seen (its agreed name) leads.
   expect(state.tipCalls).toEqual([[ids[1], ids[0]]]);
-  expect(await html(SubclassPage({ params: Promise.resolve({ id: "armor", subclass: "cloth" }), searchParams: Promise.resolve({ unnamed: "1" }) }))).toContain(`>Item ${ids[2]}<`);
+  expect(await html(SubclassPage({ params: Promise.resolve({ id: "armor", subclass: "cloth" }), searchParams: Promise.resolve({ unnamed: "1" }) }))).toContain(`>Unnamed item <span class="text-meta font-normal text-muted">ID ${ids[2]}</span>`);
 });
 
 test("a name from the game files alone shows with the unconfirmed marker", async () => {
@@ -310,7 +310,7 @@ test("an item page with a matched name shows it with its icon and tooltip facts,
   const other = clothIds()[1];
   state.tipCalls = [];
   const plain = await html(ItemPage(props(String(other))));
-  expect(plain).toContain(`Item ${other}</h1>`);
+  expect(plain).toContain(`Unnamed item (ID ${other})</h1>`);
   expect(plain).not.toContain("Game name");
   expect(state.tipCalls).toEqual([]);
   expect((await generateMetadata(props(String(other)))).robots).toMatchObject({ index: false });
@@ -415,7 +415,7 @@ test("an item the page shows no name or icon for gets no picture, and renders.js
   const other = clothIds()[1];
   state.renders = { npcs: new Map(), items: new Map([[other, MODEL]]) };
   const page = await html(ItemPage(props(String(other))));
-  expect(page).toContain(`Item ${other}</h1>`);
+  expect(page).toContain(`Unnamed item (ID ${other})</h1>`);
   expect(page).not.toContain("data-model-picture");
   expect(state.renderCalls).toBe(0);
 });

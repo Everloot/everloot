@@ -9,6 +9,7 @@ import { zoneHref } from "@/lib/zones";
 import { WORLD_MAP } from "@/lib/world-map";
 import type { DungeonRecords } from "@/lib/wiki-dungeon-records";
 import type { LoadingArt } from "@/lib/game-assets";
+import { unnamed } from "@/lib/unnamed";
 
 /** The line under a dungeon or raid page's "Before you go", which keeps the advice apart from the facts. */
 export const ADVICE_NOTE = "Advice in Everloot's own words, not data from the game files or from players.";
@@ -98,7 +99,7 @@ export function DungeonBosses({ facts }: { facts: DungeonFacts }) {
       <ul className="divide-y divide-line rounded-card border border-line bg-panel text-sm text-fg-2">
         {bosses.map((b) => (
           <li key={b.encounterId} className="px-4 py-3">
-            {b.boss ? bossLine({ ...b.boss, name: b.name }) : b.name ?? `Encounter ${b.encounterId}`}
+            {b.boss ? bossLine({ ...b.boss, name: b.name }) : b.name ?? unnamed("encounter", b.encounterId)}
             {!b.boss && b.reported > 0 && ` · ${b.reported} of 3 installs reported`} {b.filesName && <Badge tone="files" />}
           </li>
         ))}
@@ -116,7 +117,7 @@ export function DungeonRecordedFacts({ records }: { records: DungeonRecords }) {
         <SectionHeading id="recorded-loot" note="Public loot observations from NPCs players confirmed for these bosses. These are recorded loot windows, not a complete loot table, and are not separated by difficulty.">Recorded boss loot</SectionHeading>
         {records.loot.length ? <ul className="space-y-2 text-sm text-fg-2">{records.loot.map((drop) => (
           <li key={`${drop.encounterId}-${drop.sourceNpcId}-${drop.itemId}`}>
-            {drop.boss}: <Link href={`/database/items/${drop.itemId}`} className={link}>{drop.itemName ?? `Item ${drop.itemId}`}</Link>
+            {drop.boss}: <Link href={`/database/items/${drop.itemId}`} className={link}>{drop.itemName ?? unnamed("item", drop.itemId)}</Link>
             {` — ${drop.drops} drops in ${drop.kills} loot windows, from ${drop.reporters} installs`}
           </li>
         ))}</ul> : <p className="text-sm text-muted">No public boss loot observations yet. Unrecorded does not mean a boss drops nothing.</p>}
@@ -125,7 +126,7 @@ export function DungeonRecordedFacts({ records }: { records: DungeonRecords }) {
         <SectionHeading id="recorded-quests" note="Player reports agree on this dungeon's quest category and dungeon tag. Each displayed fact keeps its own confirmation rule.">Recorded dungeon quests</SectionHeading>
         {records.quests.length ? <ul className="space-y-2 text-sm text-fg-2">{records.quests.map((quest) => (
           <li key={quest.questId}>
-            <Link href={`/database/quests/${quest.questId}`} className={quest.title ? "text-tip-yellow underline decoration-edge underline-offset-4 hover:decoration-fg" : link}>{quest.title ?? `Quest ${quest.questId}`}</Link>
+            <Link href={`/database/quests/${quest.questId}`} className={quest.title ? "text-tip-yellow underline decoration-edge underline-offset-4 hover:decoration-fg" : link}>{quest.title ?? unnamed("quest", quest.questId)}</Link>
             {quest.side && ` · ${quest.side}`}
             {quest.giverNpcId !== null && <> · given by <Link href={`/database/npcs/${quest.giverNpcId}`} className={link}>NPC {quest.giverNpcId}</Link></>}
             {quest.rewards.length > 0 && <> · rewards: {quest.rewards.map((id, index) => <span key={id}>{index > 0 && ", "}<Link href={`/database/items/${id}`} className={link}>Item {id}</Link></span>)}</>}

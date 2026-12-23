@@ -71,7 +71,7 @@ test("an unnamed vendor has a card with agreed goods", async () => {
   set.world.npcs = [];
   const res = await call("vendor");
   expect(res.status).toBe(200);
-  expect((await res.json()).card.title).toBe("Vendor NPC 10");
+  expect((await res.json()).card.title).toBe("Unnamed vendor (ID 10)");
 });
 
 test("goods without three agreeing installs never increase the vendor count", async () => {
@@ -108,7 +108,7 @@ test.each(["from", "to", "talent"])("a spell with only a %s relation or talent h
     : { fromKind: "item", fromId: 1, toKind: "spell", toId: 10 });
   const res = await call("spell");
   expect(res.status).toBe(200);
-  expect((await res.json()).card.title).toBe("Spell 10");
+  expect((await res.json()).card.title).toBe("Unnamed spell (ID 10)");
   expect(mocks.corpus).not.toHaveBeenCalled();
 });
 
@@ -128,5 +128,5 @@ test("without a spell names catalog an otherwise unknown spell is not ruled out"
   mocks.names.mockResolvedValue(null);
   const res = await call("spell", "999");
   expect(res.status).toBe(200);
-  expect((await res.json()).card.title).toBe("Spell 999");
+  expect((await res.json()).card.title).toBe("Unnamed spell (ID 999)");
 });
