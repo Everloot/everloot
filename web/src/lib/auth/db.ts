@@ -7,6 +7,11 @@ export type RateLimitStore = {
   consume(key: string, rule: { window: number; max: number }): Promise<{ allowed: boolean; retryAfter: number | null }>;
 };
 
+/** Adds to counts whose keys name their own period, all in one statement, and returns each new count in the order asked. */
+export type UsageCounter = {
+  add(entries: { key: string; amount: number }[]): Promise<number[]>;
+};
+
 let pool: Pool | undefined;
 
 // pg lays these URL parameters over the `ssl` option, so any of them could swap the pinned CA or turn
@@ -91,6 +96,26 @@ export function pgRateLimitStore(pool: Pool, random: () => number = Math.random)
       const { count, last_request } = rows[0];
       if (count <= max) return { allowed: true, retryAfter: null };
       return { allowed: false, retryAfter: Math.ceil((Number(last_request) + windowMs - now) / 1000) };
+    },
+  };
+}
+
+// For limits shared by the whole site. The key carries the period (a UTC day, a minute), so a new period is a new
+// row and nothing has to restart; the rate-limit store above prunes the old rows. A negative amount gives back
+// what was reserved and not used. Rows go in by key order, so two concurrent calls lock them in the same order.
+export function pgUsageCounter(pool: Pool): UsageCounter {
+  return {
+    async add(entries) {
+      const { rows } = await pool.query<{ key: string; count: number }>(
+        `with e as (select * from unnest($1::text[], $2::int[]) as e(key, amount))
+         insert into public.auth_rate_limit as r (key, count, last_request)
+         select e.key, greatest(0, e.amount), $3::bigint from e order by e.key
+         on conflict (key) do update set count = greatest(0, r.count + (select e.amount from e where e.key = excluded.key))
+         returning key, count`,
+        [entries.map((e) => e.key), entries.map((e) => e.amount), Date.now()],
+      );
+      const counts = new Map(rows.map((r) => [r.key, r.count]));
+      return entries.map((e) => counts.get(e.key) ?? 0);
     },
   };
 }

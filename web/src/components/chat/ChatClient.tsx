@@ -10,6 +10,7 @@ import { buildConversation } from "@/lib/chat/build-questions";
 import { attunementReply } from "@/lib/chat/attunement";
 import { cookingReply } from "@/lib/chat/cooking";
 import { composerSuggestion } from "@/lib/chat/follow-ups";
+import { fetchFreeNames } from "@/lib/chat/free-names";
 import type { CookingTrainingData } from "@kb/cooking-training";
 import { chatLabel, chatLanguage, type ChatLanguage } from "@/lib/chat/language";
 import { ITEM_FOUND, itemQuery, resolveItem, type ItemRef } from "@/lib/chat/items";
@@ -89,16 +90,22 @@ function viewIn(search: string): View {
  * `savedBuilds` (EVERLOOT_SAVED_BUILDS) offers my_builds to a signed-in visitor's model; `profiles`
  * (EVERLOOT_PROFILES) offers the account's characters as context. Own keys can be connected here or in Settings.
  * `workspace` (EVERLOOT_CHAT_WORKSPACE) adds private account projects and chats; without it chats stay in the browser.
- * `freeChat` (EVERLOOT_FREE_CHAT_KEY, EVERLOOT_FREE_CHAT_CF_*) names the providers of Everloot (free), the built-in
- * model a visitor without a key of their own gets by default; empty while it is off. A key the player added always comes first.
+ * Everloot (free) is the built-in model a visitor without a key of their own gets by default. The page asks the site
+ * who answers it when it opens (/api/chat/free/names; none while it is off). A key the player added always comes first.
  */
-export default function ChatClient({ savedBuilds = false, profiles = false, workspace = false, freeChat = [], icons, cooking }: {
-  savedBuilds?: boolean; profiles?: boolean; workspace?: boolean; freeChat?: string[];
+export default function ChatClient({ savedBuilds = false, profiles = false, workspace = false, icons, cooking }: {
+  savedBuilds?: boolean; profiles?: boolean; workspace?: boolean;
   /** The suggestions' game icons, from the asset manifest. */
   icons?: ChatIcons;
   cooking?: CookingTrainingData;
 }) {
-  const freeOn = freeChat.length > 0;
+  // Null until the site has said. A question sent before that waits for it; one asked after a failure asks the site again.
+  const [freeChat, setFreeChat] = useState<string[] | null>(null);
+  const freeOnce = useRef<Promise<string[]> | null>(null);
+  const freeNames = () => (freeOnce.current ??= fetchFreeNames().catch(() => { freeOnce.current = null; return []; })
+    .then((names) => { setFreeChat(names); return names; }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `freeNames` is memoised in a ref
+  useEffect(() => { void freeNames(); }, []);
   const [providers, setProviders] = useState<SavedProvider[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentId, setCurrentId] = useState("");
@@ -303,7 +310,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
         character = (await characters()).characters.find((c) => c.id === characterId) ?? null;
         setContext(character);
       }
-      if (q && (keyReady(latest.current.providers) || freeOn)) void ask(q, character);
+      if (q && (keyReady(latest.current.providers) || (await freeNames()).length > 0)) void ask(q, character);
       else { setDraft(q); box.current?.focus(); }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when storage and the session are known
@@ -568,7 +575,8 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
       let item: ItemRef | null = null;
       if (direct) {
         r = direct;
-      } else if (!active && !(freeOn && chosenMode !== "search")) {
+      } else if (!active && (chosenMode === "search" || (await freeNames()).length === 0)) {
+        ctl.signal.throwIfAborted();
         onProgress({ text: "", tool: "answer_sources" });
         item = name ? await resolveItem(name, ctl.signal) : null;
         r = item && "id" in item ? { text: ITEM_FOUND, model: null, sources: [], pages: [], steps: [] } : await searchOnly(q, fetch, ctl.signal);
@@ -920,7 +928,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
                     {error && !busy && !full && unanswered && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         <button type="button" className="btn min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>{t("Retry", "Reintentar", "Réessayer")}</button>
-                        {error !== "Stopped." && ((mode === "provider" && providers.length > 0) || (freeOn && mode !== "search")) && (
+                        {error !== "Stopped." && ((mode === "provider" && providers.length > 0) || (!!freeChat?.length && mode !== "search")) && (
                           <button type="button" className="ctl min-h-9 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered, undefined, { mode: "search" })}>{t("Use Everloot search", "Buscar en Everloot", "Rechercher dans Everloot")}</button>
                         )}
                       </div>
