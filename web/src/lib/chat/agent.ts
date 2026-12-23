@@ -25,7 +25,7 @@ export interface ChatStep { tool: string; input: string; chars: number }
 export interface ChatProgress { text: string; tool: string | null }
 export interface ChatTurn { role: "user" | "assistant"; text: string }
 /** `pages`: the everloot.app pages the tools pointed to ("More:" lines); `sources`: their "Source:" lines. */
-export interface ChatReply { text: string; model: string | null; sources: string[]; pages: string[]; steps: ChatStep[]; sourceGrouping?: SourceGrouping; /** What the free proxy said of its limits; never saved. */ free?: FreeSignal }
+export interface ChatReply { text: string; model: string | null; sources: string[]; pages: string[]; steps: ChatStep[]; sourceGrouping?: SourceGrouping; /** What the free proxy said of its limits; never saved. */ free?: FreeSignal; /** Why the player's own provider stopped, when Everloot answered from what it had found; never saved. */ stopped?: ProviderError }
 export interface ToolDef { name: string; description: string; inputSchema: Record<string, unknown> }
 
 /** Everloot's read-only tools the chat offers: each takes plain strings and numbers, so a query string carries it. */
@@ -624,9 +624,10 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
     return result;
   } catch (err) {
     if (o.signal?.aborted) throw err;
-    if (missingRate) return missingRate;
+    const stopped = err instanceof ProviderError ? { stopped: err } : {};
+    if (missingRate) return { ...missingRate, ...stopped };
     if (found.outputs.length === 0) throw err;
-    return foundSoFar(found, redactKeys(err instanceof Error ? err.message : String(err), o.key));
+    return { ...foundSoFar(found, redactKeys(err instanceof Error ? err.message : String(err), o.key)), ...stopped };
   }
 }
 

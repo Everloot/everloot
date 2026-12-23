@@ -70,7 +70,7 @@ describe("what the tab remembers", () => {
 });
 
 describe("keys in text", () => {
-  const KEYS = ["sk-or-v1-secretsecretsecret1234", "sk-ant-api03-secretsecret1234", "gsk_secretsecretsecret1234", "AIzaSySecretSecretSecretSecretSecret12", "sk-1234567890abcdefghij"];
+  const KEYS = ["sk-or-v1-notarealkeynotareal1234", "sk-ant-api03-notarealkey1234", "gsk_notarealkeynotareal1234", "AIzaSyNotARealKeyNotARealKeyNotAReal12", "sk-1234567890abcdefghij", "sk-notarealkeylettersonly"];
   test("each provider's key is seen, and a game question is not one", () => {
     for (const key of KEYS) expect(looksLikeKey(`my key is ${key} ok?`), key).toBe(true);
     for (const words of ["Where does Linen Cloth drop?", "task-force-commander-of-the-alliance", "What is sk-item?", "risk-reward-of-questing-in-stranglethorn-vale-at-30"])

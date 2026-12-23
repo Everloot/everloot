@@ -420,11 +420,11 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
   /**
    * Counts a call against every site limit of its provider before it is sent, in one statement, so concurrent calls
    * cannot share the last place. Past any limit it is all given back, and `full` says in how many seconds to retry;
-   * `day` when what ran out is a whole day's.
+   * `day` when a whole day's is used up: not even `least`, the shortest question, would fit any more.
    * When the minute or the date turned while the store answered, the call would be sent in a period that did not
    * count it: that is given back too, and it is counted again.
    */
-  async function reserve(store: UsageCounter, p: FreeProvider, cost: Cost): Promise<{ held: Budget[] } | { full: number; day: boolean }> {
+  async function reserve(store: UsageCounter, p: FreeProvider, cost: Cost, least: Cost): Promise<{ held: Budget[] } | { full: number; day: boolean }> {
     for (let tries = 0; tries < 3; tries++) {
       const at = now();
       const held = budgets(p, cost, at);
@@ -432,8 +432,11 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
       const over = held.filter((b, i) => counts[i] > b.max);
       const turned = minuteOf(now()) !== minuteOf(at);
       if (over.length === 0 && !turned) return { held };
-      await release(store, held);
-      if (!turned) return { full: Math.ceil((Math.max(...over.map((b) => b.resetMs)) - at) / 1000), day: over.some((b) => b.key.startsWith("daily:")) };
+      const left = await release(store, held);
+      if (!turned) return {
+        full: Math.ceil((Math.max(...over.map((b) => b.resetMs)) - at) / 1000),
+        day: held.some((b, i) => b.key.startsWith("daily:") && left[i] + least[b.unit] > b.max),
+      };
     }
     return { full: 1, day: false };
   }
@@ -496,22 +499,24 @@ export function createFreeChat(deps: { env?: Record<string, string | undefined>;
     for (const p of providers) {
       if (left() <= 0) break;
       if (usedUp.has(p.id)) { dayOver++; continue; }
-      const upstreamBody = JSON.stringify({
+      const bodyOf = (chat: typeof messages, offered: typeof tools) => JSON.stringify({
         model: p.model,
-        messages: [{ role: "system", content: SYSTEM }, ...messages],
-        ...(tools.length ? { tools } : {}),
+        messages: [{ role: "system", content: SYSTEM }, ...chat],
+        ...(offered.length ? { tools: offered } : {}),
         max_tokens: maxTokens,
         ...p.extra,
         stream: true,
         // The last chunk then says what the call used.
         stream_options: { include_usage: true },
       });
+      const upstreamBody = bodyOf(messages, tools);
       const bytes = new TextEncoder().encode(upstreamBody).length;
       const cost = reservation(p, bytes, maxTokens);
+      const least = reservation(p, new TextEncoder().encode(bodyOf([], [])).length, maxTokens);
       if (p.maxBytes !== undefined && bytes > p.maxBytes) continue;
       if (p.limits.tokensPerMinute !== undefined && cost.tokens > p.limits.tokensPerMinute) continue;
       let held: Budget[];
-      const counting = reserve(store, p, cost);
+      const counting = reserve(store, p, cost, least);
       /** For a call that is not sent after all: out of the counts again, once it is in them. */
       const takeBack = () => later(counting.then((r) => ("held" in r ? release(store, r.held) : undefined)).catch(() => {}));
       try {

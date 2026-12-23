@@ -833,4 +833,19 @@ describe("the page is told why the free model stopped", () => {
     expect((await said(await at(BOTH, async (model) => model.startsWith("@cf/") ? refusal(3036)() : new Response("{}", { status: 429 })))).reason).toBe("busy");
     expect((await said(await at(CF, refusal(3040)))).reason).toBe("busy");
   });
+
+  test("a long question that no longer fits the day leaves it open for a short one", async () => {
+    const store = memoryStore(() => NOON);
+    const chat = createFreeChat({ env: CF, store: () => store, send: good as unknown as typeof fetch, now: () => NOON });
+    const long = question({ messages: Array.from({ length: 5 }, () => ({ role: "user", content: "x".repeat(4_000) })) });
+    const day = "daily:free-chat:site:cloudflare:neurons:" + new Date(NOON).toISOString().slice(0, 10);
+    const used = FREE_CHAT_LIMITS.cloudflare.neuronsPerDay - 80;
+    await store.add([{ key: day, amount: used }]);
+    expect(await said(await chat.POST(ask(long)))).toMatchObject({ status: 429, reason: "busy" });
+    expect(store.keys.get(day)!.count).toBe(used);
+    expect((await chat.POST(ask(question()))).status).toBe(200);
+    // With no room for even the shortest question, the day is over for everybody.
+    await store.add([{ key: day, amount: FREE_CHAT_LIMITS.cloudflare.neuronsPerDay }]);
+    expect((await said(await chat.POST(ask(question())))).reason).toBe("site_day");
+  });
 });

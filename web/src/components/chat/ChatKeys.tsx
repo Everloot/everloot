@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Card from "@/components/ui/Card";
 import Icon from "@/components/ui/Icon";
 import { testKey } from "@/lib/chat/agent";
-import { aiText, freeAnswers, freeStateOf, faultOf, readFreeLimit, type AiTextId, type FreeState } from "@/lib/chat/ai-options";
+import { aiText, freeAnswers, freeStateOf, faultOf, readFreeLimit, type AiTextId, type FreeLimit, type FreeState } from "@/lib/chat/ai-options";
 import { providerStorage } from "@/lib/chat/provider-session";
 import { inkOn, listModels } from "@/lib/chat/catalogue";
 import { CHAT_PROVIDERS, chatProvider, MODEL_ID, type ChatModel, type ChatProviderKind, type ChatProviderPreset } from "@/lib/chat/providers";
@@ -246,22 +246,29 @@ export default function ChatKeys({ names, state: known, mode, spanish = false, o
   const [testing, setTesting] = useState<ChatProviderKind | null>(null);
   const [showKeys, setShowKeys] = useState(false);
   const [selected, setSelected] = useState<ChatProviderKind | null>(null);
-  const [remembered, setRemembered] = useState<FreeState | null>(null);
+  const [limit, setLimit] = useState<FreeLimit | null>(null);
   const main = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLSelectElement>(null);
   const legend = useId();
-  const state = known ?? remembered ?? freeStateOf(names, null);
+  const state = known ?? freeStateOf(names, limit);
 
   // Storage only exists in the browser; read it after the first render. Not in a document that came with
   // a public page's policy: DocumentBoundary reloads it first.
   useEffect(() => {
     if (crossesDocumentBoundary(window.location.pathname)) return;
-    setRemembered(freeStateOf(names, readFreeLimit()));
+    setLimit(readFreeLimit());
     try { setProviders(loadProviders(providerStorage())); }
     catch { setFailed({ text: aiText(spanish, "back.storage") }); }
     // Once: the language and the names do not change what is saved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A limit that ends while Settings is open stops being shown, as in chat.
+  useEffect(() => {
+    if (!limit) return;
+    const timer = setTimeout(() => setLimit(null), Math.max(0, limit.retryAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [limit]);
 
   /** Runs a change of what is saved. The form is checked first, so what fails here is the browser's storage. */
   function attempt(action: () => string): boolean {

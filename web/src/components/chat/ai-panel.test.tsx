@@ -2,7 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { aiText, FREE_LOW_HEADER, type AiTextId } from "@/lib/chat/ai-options";
+import { writeFreeLimit, aiText, FREE_LOW_HEADER, type AiTextId } from "@/lib/chat/ai-options";
 import ChatClient from "./ChatClient";
 import ChatKeys from "./ChatKeys";
 
@@ -257,6 +257,33 @@ describe("the player's own AI fails", () => {
     await click("Retry");
     expect(text()).toContain("Own key answer.");
   });
+});
+
+describe("the player's own AI fails after Everloot found something", () => {
+  const toolCall = () => new Response(`data: ${JSON.stringify({ model: "m", choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "get_by_name", arguments: '{"name":"Linen Cloth"}' } }] } }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
+  test.each([[401, "err.401"], [402, "err.402"], [429, "err.429"]] as const)("HTTP %s keeps what was found and still says what to do", async (code, id) => {
+    let first = true;
+    api({ own: () => { if (first) { first = false; return toolCall(); } return Response.json({ error: { message: `No to ${KEY}` } }, { status: code }); } });
+    ownKey();
+    await render(<ChatClient />);
+    await send();
+    expect(asked(OWN)).toBe(2);
+    expect(text()).toContain("What Everloot found");
+    expect(container.querySelector('[role="alert"]')!.textContent).toContain(aiText(false, id, { provider: "OpenRouter" }));
+    expect(text()).not.toContain(KEY);
+    expect(JSON.parse(sessionStorage.getItem(PROVIDERS)!)[0].check?.ok).toBe(code === 401 ? false : undefined);
+    await click(aiText(false, "key.manage"));
+    expect(openDialog()).toBeTruthy();
+  });
+});
+
+test("Settings stops saying a limit when it ends", async () => {
+  api();
+  writeFreeLimit({ reason: "visitor_minute", retryAt: Date.now() + 1500 });
+  await render(<ChatKeys names={["Groq"]} />);
+  const data = aiText(false, "free.data", { names: "Groq" });
+  expect(text()).not.toContain(data);
+  await vi.waitFor(async () => { await settle(); expect(text()).toContain(data); }, { timeout: 5000 });
 });
 
 describe("with the keyboard", () => {

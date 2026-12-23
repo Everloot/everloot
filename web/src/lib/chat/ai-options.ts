@@ -162,7 +162,7 @@ export function readClosedNotices(now = Date.now()): string[] {
 export const writeClosedNotices = (keys: string[]) => writeTab(NOTICE_KEY, keys.slice(-20));
 
 /** Only shapes that are plainly a key: a word of a game question must never match. */
-const KEY_SHAPES = [/sk-(?:or|ant|proj)-[A-Za-z0-9_-]{8,}/, /gsk_[A-Za-z0-9]{20,}/, /AIza[A-Za-z0-9_-]{30,}/, /(?<![A-Za-z0-9_-])sk-(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{16,}/];
+const KEY_SHAPES = [/sk-(?:or|ant|proj)-[A-Za-z0-9_-]{8,}/, /gsk_[A-Za-z0-9]{20,}/, /AIza[A-Za-z0-9_-]{30,}/, /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{16,}/];
 
 export const looksLikeKey = (text: string) => KEY_SHAPES.some((shape) => shape.test(text));
 

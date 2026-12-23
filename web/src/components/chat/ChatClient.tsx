@@ -549,6 +549,15 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
     box.current?.focus();
   }
 
+  /** What to say of the player's own provider's failure. A refused key is marked so wherever keys are shown. */
+  function refusedBy(active: SavedProvider, err: ProviderError) {
+    const fault = faultOf(active.kind, chatProvider(active.kind)!.name, err, active.key);
+    if (fault.id === "err.401") {
+      try { setProviders(recordCheck(providerStorage(), active.kind, false)); } catch { /* The refusal is still shown. */ }
+    }
+    return fault;
+  }
+
   async function ask(question: string, character: ShellCharacter | null = latest.current.context, options: {
     from?: ChatMessage; mode?: ChatMode;
   } = {}) {
@@ -637,16 +646,16 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
         role: "assistant", text: r.text, at: new Date().toISOString(), model: r.model, sources: r.sources, pages: r.pages, steps: r.steps,
         ...(item ? { item } : {}), ...(r.sourceGrouping ? { sourceGrouping: r.sourceGrouping } : {}),
       }]);
+      // Everloot answered from what it had found, but the player's key, credit or limit still needs them.
+      if (active && r.stopped) {
+        const fault = refusedBy(active, r.stopped);
+        if (fault.id !== "err.down") setError(fault);
+      }
     } catch (err) {
       if (stop.current === ctl) {
         ctl.abort();
-        if (active && err instanceof ProviderError) {
-          const fault = faultOf(active.kind, chatProvider(active.kind)!.name, err, active.key);
-          if (fault.id === "err.401") {
-            try { setProviders(recordCheck(providerStorage(), active.kind, false)); } catch { /* The refusal is still shown. */ }
-          }
-          setError(fault);
-        } else setError(err instanceof Error ? err.message : String(err));
+        if (active && err instanceof ProviderError) setError(refusedBy(active, err));
+        else setError(err instanceof Error ? err.message : String(err));
       }
     } finally {
       if (stop.current === ctl) {
@@ -859,7 +868,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
       <p className="text-sm text-danger">{fault ? aiText(spanish, fault.id, { provider: fault.provider ?? "" }) : error === "Stopped." ? t(error, "Respuesta detenida.", "Réponse interrompue.") : typeof error === "string" ? error : ""}</p>
       {fault?.detail && <p className="break-words text-xs text-muted">{aiText(spanish, "err.detail", { provider: fault.provider ?? "", message: fault.detail })}</p>}
     </div>
-    {!busy && !full && (fault?.id === "err.inchat" ? options("note.btn") : unanswered && (
+    {!busy && !full && (fault?.id === "err.inchat" ? options("note.btn") : !unanswered ? fault && fault.id !== "back.storage" && options("key.manage") : (
       // A question left unanswered by a failed or stopped turn can be sent again as it was. A refused key would fail again.
       <div className="flex flex-wrap gap-2">
         {fault?.id !== "err.401" && <button type="button" className="btn min-h-11 px-3 text-sm" disabled={unknown} onClick={() => void ask(unanswered)}>{t("Retry", "Reintentar", "Réessayer")}</button>}
