@@ -510,6 +510,13 @@ interface PublicEvidence {
   tool: ToolDef;
 }
 
+function namedFlightDestination(result: ToolResult) {
+  const answer = result.answer as AnswerSources | undefined;
+  if (answer?.unavailable || answer?.someWords || answer?.evidence?.length !== 1) return;
+  const [piece] = answer.evidence;
+  if (piece?.kind === "files" && /:\s*(?:destination flight master in|punto de vuelo en|point de vol à)\s/i.test(piece.claim ?? "")) return piece;
+}
+
 /** Check the public corpus with this turn's typed text. Attachments and history stay with the provider. */
 async function checkPublicEvidence(o: AnswerOptions): Promise<PublicEvidence | null> {
   const question = o.evidenceQuestion?.trim().slice(0, 500);
@@ -555,8 +562,7 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
       : writeNow
       ? "Answer directly in the language of the question using the checked Everloot evidence below. Preserve its source and uncertainty. When the requested fact is missing, explain what is unrecorded for the named subject."
       : "Everloot checked the public evidence below. Use it for the facts it supports. For other details, use the available tools only when needed.";
-    const destination = onlyGameFiles && writeNow && answer?.evidence.length === 1
-      && /:\s*(?:destination flight master in|punto de vuelo en|point de vol à)\s/i.test(answer.evidence[0]?.claim ?? "");
+    const destination = writeNow && namedFlightDestination(result);
     const flightInstruction = destination ? chatLabel(found.language,
       "\nRepeat the checked destination details as written below, with the game-file uncertainty. Use the exact place and faction names. Do not add a starting point or route.",
       "\nRepite los datos del destino tal como aparecen abajo e indica que vienen de archivos del juego sin confirmar. Conserva los nombres del lugar y la facción. No añadas un punto de partida ni una ruta.",
@@ -584,6 +590,14 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
   const spanish = language === "es";
   if (language !== "en" && smallTalk(o.evidenceQuestion ?? o.question)) {
     return { text: smallTalkReply(language), model: null, sources: [], pages: [], steps: [] };
+  }
+  if (checked && o.history.length === 0 && o.question.trim() === checked.question) {
+    const flight = namedFlightDestination(checked.result);
+    if (flight?.url && flight.source?.url) {
+      // The checked claim already names the destination, faction and unlock condition.
+      const lookup = searchReply(checked.question, checked.result);
+      if (lookup.pages.includes(flight.url) && lookup.sources.some((source) => sourceHref(source) === flight.source.url)) return lookup;
+    }
   }
   const missingRate = checked ? missingDropRate(checked.question, checked.result) : null;
   if (missingRate && o.history.length === 0 && o.question.trim() === o.evidenceQuestion?.trim()

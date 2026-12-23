@@ -126,9 +126,55 @@ test("localizes the evidence tag before a model writes a checked Spanish answer"
     expect.soft(content).toContain("No añadas un punto de partida");
     return sse([{ choices: [{ delta: { content: claim }, finish_reason: "stop" }] }]);
   });
-  const reply = await answer({ question, evidenceQuestion: question, history: [], provider: chatProvider("openrouter")!,
+  const reply = await answer({ question, evidenceQuestion: question, history: [{ role: "user", text: "Estoy en Stormwind." }], provider: chatProvider("openrouter")!,
     model: "nvidia/nemotron-3.5-lightning:free", key: "test", limits: FREE_BUDGET, tools: [EVIDENCE_TOOL], site, send });
   expect(reply).toMatchObject({ text: `**Archivos del juego, sin confirmar.**\n\n${claim}`, sources: [source], pages: [page] });
+});
+
+const destinationSource = "https://everloot.app/database/download";
+const destinationPage = "https://everloot.app/map?zone=1433";
+const spanishDestination = "Lakeshire: punto de vuelo en Redridge Mountains para la Alianza. Puedes volar allí si ya desbloqueaste el punto de vuelo.";
+const spanishFlightQuestion = "¿Cómo vuelo a Lakeshire?";
+
+function destinationFixture(claim: string, someWords?: true) {
+  const data: AnswerSources = {
+    evidence: [{ kind: "files", claim, source: { title: "Game files", url: destinationSource }, url: destinationPage,
+      licence: "game files, build 12345", asOf: "2026-12-11" }],
+    furtherReading: [], dataAsOf: null, someWords,
+  };
+  return vi.fn<typeof fetch>(async () => Response.json({ answer: data, text: formatAnswerSources(data, false) }));
+}
+
+test.each([
+  ["How do I fly to Lakeshire?", "Lakeshire: destination flight master in Redridge Mountains, listed for Alliance. Use this point if unlocked.", "Game files, unconfirmed"],
+  [spanishFlightQuestion, spanishDestination, "Archivos del juego, sin confirmar"],
+  ["Comment prendre un vol pour Lakeshire ?", "Lakeshire : point de vol à Redridge Mountains pour l\u2019Alliance. Tu peux l\u2019utiliser si tu l\u2019as débloqué.", "Fichiers du jeu, non confirmé"],
+])("answers a complete standalone flight lookup without losing its faction: %s", async (question, claim, label) => {
+  const site = destinationFixture(claim);
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "Lakeshire is in Redridge Mountains." }, finish_reason: "stop" }] }]));
+  const onProgress = vi.fn<(progress: ChatProgress) => void>();
+  const options = { question, history: [], tools: [EVIDENCE_TOOL], site, send, onProgress };
+  const free = await answerFree(options, question);
+  const keyed = await answer({ ...options, evidenceQuestion: question, provider: chatProvider("openrouter")!, model: "test-model", key: "test-key" });
+  const search = await searchOnly(question, site);
+  expect(free).toEqual(search);
+  expect(keyed).toEqual(search);
+  expect(search.text).toContain(`**${label}:** ${claim}`);
+  expect(search).toMatchObject({ model: null, sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+  expect(site).toHaveBeenCalledTimes(3);
+  expect(send).not.toHaveBeenCalled();
+  expect(onProgress.mock.calls.every(([progress]) => !progress.text)).toBe(true);
+});
+
+test.each(["history", "attachment", "partial evidence"])("a named flight question with %s still reaches the model", async (context) => {
+  const question = context === "attachment" ? `${spanishFlightQuestion}\n\nNota: salgo de Stormwind.` : spanishFlightQuestion;
+  const history = context === "history" ? [{ role: "user" as const, text: "Estoy en Stormwind." }] : [];
+  const site = destinationFixture(spanishDestination, context === "partial evidence" ? true : undefined);
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "¿En qué punto de vuelo estás ahora?" }, finish_reason: "stop" }] }]));
+  const reply = await answerFree({ question, history, tools: [EVIDENCE_TOOL], site, send }, spanishFlightQuestion);
+  expect(send).toHaveBeenCalledOnce();
+  expect(reply.model).not.toBeNull();
+  expect(reply.text).toContain("¿En qué punto de vuelo estás ahora?");
 });
 
 test("a Spanish follow-up fallback translates captions even after a tool lookup in English", async () => {
