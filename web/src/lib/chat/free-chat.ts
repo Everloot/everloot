@@ -14,7 +14,8 @@ import { CATALOGUE } from "./catalogue";
  *
  * Providers are tried in order, each on only when its env is set:
  * 1. EVERLOOT_FREE_CHAT_KEY, with optional EVERLOOT_FREE_CHAT_BASE_URL (https only) and EVERLOOT_FREE_CHAT_MODEL:
- *    Groq's free plan with openai/gpt-oss-120b by default.
+ *    Groq's free plan with openai/gpt-oss-120b by default. Groq's caps hold for any address set there, and one of
+ *    Cloudflare's turns it off: Workers AI goes only through 2, with its own check and cap.
  * 2. EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID, EVERLOOT_FREE_CHAT_CF_TOKEN and EVERLOOT_FREE_CHAT_CF_FREE_PLAN=1: Cloudflare
  *    Workers AI's free daily Neurons, with @cf/openai/gpt-oss-20b. The last one is the owner's word that the account
  *    is on Workers Free, where Cloudflare itself refuses a call past the day's free Neurons (HTTP 429, code 3036).
@@ -25,6 +26,8 @@ import { CATALOGUE } from "./catalogue";
 
 export const FREE_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
 export const FREE_DEFAULT_MODEL = "openai/gpt-oss-120b";
+/** Cloudflare's own addresses (Workers AI, AI Gateway): refused as provider 1, which has neither the plan check nor the Neuron cap. */
+const CLOUDFLARE_HOST = /(^|\.)cloudflare\.com\.?$/i;
 const CLOUDFLARE_MODEL = "@cf/openai/gpt-oss-20b";
 
 /**
@@ -92,7 +95,7 @@ export function freeChatProviders(env: Record<string, string | undefined> = proc
     const baseUrl = (env.EVERLOOT_FREE_CHAT_BASE_URL?.trim() || FREE_DEFAULT_BASE_URL).replace(/\/+$/, "");
     let url: URL | null = null;
     try { url = new URL(baseUrl); } catch { /* off */ }
-    if (url?.protocol === "https:") {
+    if (url?.protocol === "https:" && !CLOUDFLARE_HOST.test(url.hostname)) {
       const model = env.EVERLOOT_FREE_CHAT_MODEL?.trim() || FREE_DEFAULT_MODEL;
       const name = CATALOGUE.find((p) => p.baseUrl === baseUrl)?.name ?? url.host;
       // Groq documents reasoning_effort low/medium/high for its gpt-oss models (console.groq.com/docs/reasoning).

@@ -124,7 +124,7 @@ one is not recorded here.
 | `EVERLOOT_PULL_SUMMARIES` | `web/src/lib/pull-summaries.ts` | Collecting and storing raid pull summaries | Switch |
 | `EVERLOOT_SETTLED_TALLY` | `web/src/lib/settled-store.ts` | A tally instead of a row for a fact that matches its settled value | Switch |
 | `EVERLOOT_FREE_CHAT_KEY` | `web/src/lib/chat/free-chat.ts` | The first free chat provider's key; the provider is off without it. The Worker reads all six free chat names on each request, and `/chat` asks `/api/chat/free/names` who is on, so a change shows without a new build. Never give them to the build. The caps per provider are in the file | No |
-| `EVERLOOT_FREE_CHAT_BASE_URL` | `web/src/lib/chat/free-chat.ts` | That provider's endpoint; has a default | No |
+| `EVERLOOT_FREE_CHAT_BASE_URL` | `web/src/lib/chat/free-chat.ts` | That provider's endpoint; has a default. Groq's caps apply to any address, and one of Cloudflare's turns the provider off: Workers AI goes only through the three `EVERLOOT_FREE_CHAT_CF_*` names | No |
 | `EVERLOOT_FREE_CHAT_MODEL` | `web/src/lib/chat/free-chat.ts` | That provider's model; has a default | No |
 | `EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID` | `web/src/lib/chat/free-chat.ts` | The second free chat provider's Cloudflare account id, 32 hex characters; the provider is off without it, the token and `EVERLOOT_FREE_CHAT_CF_FREE_PLAN` | No |
 | `EVERLOOT_FREE_CHAT_CF_TOKEN` | `web/src/lib/chat/free-chat.ts` | The second free chat provider's Cloudflare API token, for Workers AI only | No |

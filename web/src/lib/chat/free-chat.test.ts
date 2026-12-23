@@ -83,6 +83,13 @@ describe("free chat config", () => {
     // A base URL that is not https never gets the key.
     expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "http://api.example.com/v1" })).toEqual([]);
     expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "not a url" })).toEqual([]);
+    // Another address is not a way round the check that keeps Workers AI from being billed, whatever the plan setting says.
+    for (const host of ["api.cloudflare.com", "API.Cloudflare.com", "api.cloudflare.com.", "api.cloudflare.com:443", "gateway.ai.cloudflare.com"]) {
+      const env = { EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: `https://${host}/client/v4/accounts/${CF_ACCOUNT}/ai/v1` };
+      expect(freeChatProviders(env), host).toEqual([]);
+      expect(freeChatProviders({ ...env, EVERLOOT_FREE_CHAT_CF_FREE_PLAN: "1" }), host).toEqual([]);
+    }
+    expect(freeChatProviders({ EVERLOOT_FREE_CHAT_KEY: KEY, EVERLOOT_FREE_CHAT_BASE_URL: "https://notcloudflare.com/v1" })).toHaveLength(1);
   });
 
   test("Cloudflare Workers AI comes second, on only with its account id, its token and the word that the account cannot be billed", () => {
@@ -117,6 +124,14 @@ describe("free chat config", () => {
     expect((await chat.POST(ask(long))).status).toBe(429);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0]).toBe("https://api.groq.com/openai/v1/chat/completions");
+  });
+
+  test("Workers AI's address in the first provider's setting sends no call and offers no name", async () => {
+    const env = { ...ENV, EVERLOOT_FREE_CHAT_BASE_URL: CF_URL.replace("/chat/completions", "") };
+    const { chat, send } = setup(env);
+    expect((await chat.POST(ask(question()))).status).toBe(404);
+    expect(send).not.toHaveBeenCalled();
+    expect(freeChatNames(env)).toEqual([]);
   });
 
   test("the page learns only the providers' names, never a key", () => {
