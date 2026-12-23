@@ -93,6 +93,7 @@ money = 1000000
 -- The house. The purchase calls keep what they were given and whether a click of the player was running.
 calls, searches, clicking, blocked, refuse = {}, {}, false, {}, false
 ready, browse, listings, commodity = true, {}, {}, { [2589] = true, [2592] = true, [100] = false, [101] = false }
+equipment = { [2589] = false, [2592] = false, [100] = true, [101] = true }
 local names = {}
 local function purchase(name)
   return function(...)
@@ -109,7 +110,7 @@ C_AuctionHouse = {
   StartCommoditiesPurchase = purchase('Start'), ConfirmCommoditiesPurchase = purchase('Confirm'), PlaceBid = purchase('Bid'),
   SendSearchQuery = function(k, sorts, own) searches[#searches + 1] = { key = k, sorts = sorts, own = own } end,
   MakeItemKey = function(id) return key(id) end,
-  GetItemKeyInfo = function(k) return { itemName = NAMES[k.itemID], isCommodity = commodity[k.itemID] } end,
+  GetItemKeyInfo = function(k) return { itemName = NAMES[k.itemID], isCommodity = commodity[k.itemID], isEquipment = equipment[k.itemID] } end,
   GetNumItemSearchResults = function(k) return #(listings[k.itemLevel] or {}) end,
   GetItemSearchResultInfo = function(k, i) return listings[k.itemLevel][i] end,
   GetAuctionInfoByID = function(id)
@@ -300,25 +301,60 @@ lua.execute("""
 local T, S = Everloot.AuctionTab, Everloot.Shopping
 assert(not rowBuy(2589).shown and not rowBuy(2592).shown and rowBuy(100).shown and rowBuy(101).shown)
 press(rowBuy(100)); press(rowBuy(2589)); assert(not part().shown and #calls == 0 and #searches == 0)
-assert(S.message:find('Materials are not bought here', 1, true), S.message)
+assert(S.message:find('Only gear is bought here', 1, true), S.message)
 """)
 done(lua)
+# Rows are reused too: the button follows the item its row shows now.
 lua = world()
 lua.execute("""
 local T, S = Everloot.AuctionTab, Everloot.Shopping
-local known = commodity
-commodity = {}; openPage(); search(2589, 240); now = now + 20; search(100, 30000, 3, 20); T.RefreshShop()
+local known = equipment
+equipment = {}; openPage(); search(2589, 240); now = now + 20; search(100, 30000, 3, 20); T.RefreshShop()
 for _, id in ipairs({ 2589, 100 }) do
-  assert(rowBuy(id).shown); press(rowBuy(id)); assert(not part().shown and S.message:find('has not loaded that item yet', 1, true), S.message)
+  assert(not rowBuy(id).shown); press(rowBuy(id)); assert(not part().shown and S.message:find('has not loaded that item yet', 1, true), S.message)
 end
-commodity = known; T.RefreshShop(); assert(not rowBuy(2589).shown and rowBuy(100).shown)
+equipment = known; fire('ITEM_KEY_ITEM_INFO_RECEIVED', 100); assert(not rowBuy(2589).shown and rowBuy(100).shown)
 press(rowBuy(100)); assert(part().shown); press(part('Close'))
 now = now + 20; press(rowBuy(101)); assert(not part().shown and S.message:find('Search this item first', 1, true), S.message)
--- Rows are reused: the button follows the item its row shows now.
 S.Remove(2589); T.RefreshShop(); assert(rowBuy(100).shown and not rowBuy(2592).shown and rowBuy(101).shown)
 assert(#calls == 0 and #searches == 0)
 """)
 done(lua)
+
+# Buy needs both answers: equipment, and not a material. An item that is neither (a recipe, a bag) is not bought here, and
+# one with a missing, odd or unreadable answer waits. Pressing whatever is there never reaches a purchase.
+VALUES = {"true": True, "false": False, "nil": None, "SECRET": None, "1": None}
+for equipment in VALUES:
+    for commodity in VALUES:
+        lua = world()
+        lua.execute(f"""
+local readable = Everloot.Readable
+SECRET = {{}}; Everloot.Readable = function(v) if v == SECRET then return nil end return readable(v) end
+equipment[100], commodity[100] = {equipment}, {commodity}
+openPage(); search(100, 30000, 3, 20); Everloot.AuctionTab.RefreshShop(); press(rowBuy(100))
+listings[20] = {{ {{ itemKey = key(100, 20), auctionID = 7, quantity = 1, buyoutAmount = 40000 }} }}
+press(part('Show listings'), true); fire('ITEM_SEARCH_RESULTS_UPDATED', key(100, 20)); press(part('Buy'), true)
+""")
+        both = VALUES[equipment] is not None and VALUES[commodity] is not None
+        buys = equipment == "true" and commodity == "false"
+        assert bool(lua.eval("rowBuy(100).shown")) == buys, (equipment, commodity)
+        assert lua.eval("#calls") == (1 if buys else 0), (equipment, commodity)
+        if not buys:
+            want = "Only gear is bought here" if both else "has not loaded that item yet"
+            assert want in lua.eval("Everloot.Shopping.message"), (equipment, commodity)
+        done(lua)
+
+# An answer the game keeps from addons still looks like true or false: it counts as no answer.
+for hidden in ("true", "false"):
+    lua = world()
+    lua.execute(f"""
+local readable = Everloot.Readable
+Everloot.Readable = function(v) if v == {hidden} then return nil end return readable(v) end
+openPage()
+Everloot.AuctionTab.RefreshShop(); press(rowBuy(100)); assert(not rowBuy(100).shown and not part().shown and #calls == 0)
+assert(Everloot.Shopping.message:find('has not loaded that item yet', 1, true), Everloot.Shopping.message)
+""")
+    done(lua)
 
 # Gear: the item, its version, the buyout and which listing it is are shown; one press buys that one listing.
 GEAR = """

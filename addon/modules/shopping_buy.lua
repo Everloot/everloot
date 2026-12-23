@@ -30,10 +30,10 @@ local versions = {}        -- [itemId] = { { key } }: the item's versions in thi
 local version, listings, chosen = 1, nil, nil -- the gear version shown, its listings, and the one on the panel
 local wanted               -- true from Show listings until its answer: only then may the panel pick a listing itself
 local note = ""            -- the panel's sentence
-local kinds = {}           -- [itemId] = true for a material, false for gear, once the game has said which
+local kinds = {}           -- [itemId] = true for gear, false for anything else, once the game has said which
 local rowButtons = {}      -- { row, button }: the Buy button of each result row
 
-local MATERIAL = "Materials are not bought here. Click the item itself to buy it in the auction house's own Buy page."
+local NOT_GEAR = "Only gear is bought here. Click the item itself to buy it in the auction house's own Buy page."
 local NO_MAX = "Set the most you would pay each first: click the item in your list, fill in the price and press Save changes."
 
 local PRESSED = "You already pressed Buy on this listing and the auction house has not answered. Check your mail. It stays off until "
@@ -70,15 +70,17 @@ local function current()
   if item and list == open.list then return item end
 end
 
--- Whether an item is a material (true) or gear (false); nil while the game has not loaded it.
-local function material(itemId, key)
+-- Whether the game says an item is equipment and not a material; nil while it has not said both. Recipes, bags and other
+-- items sold one by one are neither, and are not bought here.
+local function gear(itemId, key)
   if kinds[itemId] == nil and E.auctionHouseOpen then
     local okKey = true
     if not key then okKey, key = pcall(C_AuctionHouse.MakeItemKey, itemId) end
     local ok, info = pcall(C_AuctionHouse.GetItemKeyInfo, okKey and key or nil)
-    local is
-    if ok and type(info) == "table" then is = E.Readable(info.isCommodity) end
-    if type(is) == "boolean" then kinds[itemId] = is end
+    if ok and type(info) == "table" then
+      local equipment, commodity = E.Readable(info.isEquipment), E.Readable(info.isCommodity)
+      if type(equipment) == "boolean" and type(commodity) == "boolean" then kinds[itemId] = equipment and not commodity end
+    end
   end
   return kinds[itemId]
 end
@@ -291,12 +293,12 @@ local function openCard(itemId)
   end
   if not E.auctionHouseOpen then S.message = "Open the auction house first."; return end
   local all = versions[itemId]
-  local is = material(itemId, all and all[1].key)
+  local is = gear(itemId, all and all[1].key)
   if is == nil then
     S.message = "The game has not loaded that item yet. Press Buy again in a moment."
     return
   end
-  if is then S.message = MATERIAL; return end
+  if not is then S.message = NOT_GEAR; return end
   if not all then S.message = "Search this item first, then press Buy."; return end
   open = { itemId = itemId, name = S.ItemName(itemId, item.name) or ("Item " .. itemId), list = list }
   version, S.message = 1, nil
@@ -374,6 +376,9 @@ end
 on.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED = browse
 on.AUCTION_HOUSE_BROWSE_RESULTS_ADDED = browse
 
+-- The game loaded an item it was asked about: its row may get its button now.
+function on.ITEM_KEY_ITEM_INFO_RECEIVED() B.Rows() end
+
 function on.AUCTION_HOUSE_SHOW()
   -- The answer names its listing, so another one may be bought meanwhile; this one waits in `tried`.
   buying = nil
@@ -431,11 +436,11 @@ local function button(parent, label, width, x, y, onClick, buys)
   return b
 end
 
---- Hides the Buy button on the rows of materials: only gear is bought here.
+--- Shows the Buy button only on the rows of items the game says are gear.
 function B.Rows()
   for _, r in ipairs(rowButtons) do
     local item = r.row.item
-    r.button:SetShown(not (type(item) == "table" and material(item.itemId)))
+    r.button:SetShown(type(item) == "table" and gear(item.itemId) == true)
   end
 end
 
