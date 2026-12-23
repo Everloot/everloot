@@ -8,14 +8,14 @@
   "version": "1.60.1.71619",
   "buildConfig": "2544a6cbf19971cf97258bcc87b3285c",
   "definitions": "38c829a272f2",
-  "extractedAt": "2026-12-22T23:30:56.490Z"
+  "extractedAt": "2026-12-23T09:22:49.079Z"
  },
  "note": "ranks are SkillLineAbility's MinSkillLineRank, TrivialSkillLineRankLow (yellow) and TrivialSkillLineRankHigh (grey), 0 where the files give none; green is not stored",
  "outputSource": {
   "note": "outputs[spellId]: the item the recipe's one base-difficulty (DifficultyID 0) CREATE_ITEM (Effect 24) effect makes. minimum and maximum are its EffectBasePointsF only when that is a positive whole number with Variance, EffectRealPointsPerLevel, EffectPointsPerResource and EffectBonusCoefficient 0, no legacy EffectDieSides, no other scaling, and no disagreeing legacy EffectBasePoints; null means unavailable, not one. A recipe with no base-difficulty create effect, or with several, has no entry. cooldownMs: the larger of RecoveryTime and CategoryRecoveryTime in SpellCooldowns at DifficultyID 0, when positive; null means none recorded in these files, not proof there is none (encrypted blocks and server changes are not in them).",
   "generator": "kb/src/client-recipes.ts",
   "snapshot": "wowf-71619-2544a6cb.sqlite",
-  "snapshotSha256": "63b4c9f2bb00ecf98608ba8e85ca850432a79f73cb35a0fe1faab538474a6b7d",
+  "snapshotSha256": "a4f38930bfa2bfd60f58d8f03d663b9123c47ec484578402ebe3d71d7168b592",
   "extractor": "@rhyster/wow-casc-dbc@2.16.21",
   "fields": [
    "SpellID",
