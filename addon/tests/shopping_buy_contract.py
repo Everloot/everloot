@@ -344,6 +344,22 @@ press(part('Show listings'), true); fire('ITEM_SEARCH_RESULTS_UPDATED', key(100,
             assert want in lua.eval("Everloot.Shopping.message"), (equipment, commodity)
         done(lua)
 
+# The panel is open on real gear and the game's answer changes before the click: the purchase asks again, and buys nothing
+# until the answer is gear once more. The row loses its button too.
+for equipment, commodity, want in (("false", "false", "Only gear"), ("true", "true", "Only gear"), ("nil", "false", "not loaded"),
+                                   ("true", "nil", "not loaded"), ("1", "false", "not loaded")):
+    lua = house()
+    lua.execute(f"""
+press(rowBuy(100)); listings[20] = {{ {{ itemKey = key(100, 20), auctionID = 7, quantity = 1, buyoutAmount = 40000 }} }}
+press(part('Show listings')); fire('ITEM_SEARCH_RESULTS_UPDATED', key(100, 20)); assert(on('Buy'))
+equipment[100], commodity[100] = {equipment}, {commodity}
+press(part('Buy'), true); assert(#calls == 0, 'bought what is no longer gear'); said('{want}')
+Everloot.AuctionTab.RefreshShop(); assert(not rowBuy(100).shown)
+equipment[100], commodity[100] = true, false
+press(part('Buy')); assert(#calls == 1 and calls[1][1] == 7 and calls[1].last == 'overMax')
+""")
+    done(lua)
+
 # An answer the game keeps from addons still looks like true or false: it counts as no answer.
 for hidden in ("true", "false"):
     lua = world()
