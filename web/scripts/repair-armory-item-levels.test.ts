@@ -45,13 +45,39 @@ const partial = row({
   equipment: KIT.map((slot, i) => ({ slot, item_id: 100 + i, level: i < 2 ? 60 : null, inventory_type: slot })),
 });
 
-test("a too low stored total is repaired: from the files where they know enough, else cleared (#2184)", () => {
-  expect(repairRow(partial, () => 61)).toMatchObject({ partial: true, filled: 15, missing: 0, before: { item_level: 7, gear_score: 7 }, after: { item_level: 60, gear_score: expect.any(Number) } });
-  // The files know none, or only a few, of its items: the wrong number still goes away.
-  const cleared = repairRow(partial, () => null)!;
-  expect(cleared).toMatchObject({ partial: true, filled: 0, missing: 15, after: { item_level: null, gear_score: null } });
-  expect(repairRow(partial, (id) => (id === 105 ? 61 : null))!.after).toEqual({ item_level: null, gear_score: null });
-  expect(repairSql([cleared], new Map(), "x")).toContain("'2026-11-27 17:22:16.6442+00',null,null);");
+test("a too low stored total is repaired where the files know enough; else it stays and is listed for a person (#2184)", () => {
+  expect(repairRow(partial, () => 61)).toMatchObject({ changes: true, review: [], suggested: null, filled: 15, missing: 0, before: { item_level: 7, gear_score: 7 }, after: { item_level: 60, gear_score: expect.any(Number) } });
+  // The files know none of its items: not in the SQL at all.
+  const none = repairRow(partial, () => null)!;
+  expect(none).toMatchObject({ changes: false, filled: 0, missing: 15, after: { item_level: 7, gear_score: 7 }, suggested: { item_level: null, gear_score: null } });
+  expect(none.review).toContain("item_level: equals a total that counts unknown items as 0");
+  expect(repairSql([none], new Map(), "x")).not.toContain("insert into repair_rows");
+  // One of its items: the level is filled, the number stays and is still listed.
+  const one = repairRow(partial, (id) => (id === 105 ? 61 : null))!;
+  expect(one).toMatchObject({ changes: true, filled: 1, after: { item_level: 7, gear_score: 7 } });
+  expect(one.review.length).toBeGreaterThan(0);
+  expect(repairSql([one], new Map([[105, 61]]), "x")).toContain("'2026-11-27 17:22:16.6442+00',7,7);");
+});
+
+test("the item level and the Gear Score are repaired apart", () => {
+  // Head 58 and a neck the files lack: 3 fits, but even a neck of level 1 needs a Gear Score of 5.
+  const r = repairRow(row({ item_level: 3, gear_score: 4, equipment: [{ slot: "HEAD", item_id: 1, level: 58, inventory_type: "HEAD" }, { slot: "NECK", item_id: 2, level: null, inventory_type: "NECK" }] }), () => null)!;
+  expect(r).toMatchObject({ changes: true, after: { item_level: 3, gear_score: 5 } });
+});
+
+test("a right low number is never cleared: a head of 40 and six level-1 pieces are truly 2 and 3", () => {
+  const light = row({ item_level: 2, gear_score: 3, equipment: KIT.slice(0, 7).map((slot, i) => ({ slot, item_id: 100 + i, level: i ? null : 40, inventory_type: slot })) });
+  const r = repairRow(light, () => null)!;
+  expect(r).toMatchObject({ changes: false, after: { item_level: 2, gear_score: 3 } });
+  expect(r.review.length).toBeGreaterThan(0);
+  expect(repairSql([r], new Map(), "x")).not.toMatch(/null,null|insert into repair_rows/);
+  expect(repairRow(light, () => 1)).toMatchObject({ changes: true, review: [], after: { item_level: 2, gear_score: 3 } });
+});
+
+test("the SQL refuses to clear a stored number", () => {
+  const r = repairRow(partial, () => 61)!;
+  expect(() => repairSql([{ ...r, after: { item_level: null, gear_score: 5 } }], new Map(), "x")).toThrow("would clear a stored item_level");
+  expect(() => repairSql([{ ...r, after: { item_level: 5, gear_score: null } }], new Map(), "x")).toThrow("would clear a stored gear_score");
 });
 
 test("a good number kept from before the levels went missing is not changed when the files know nothing", () => {
@@ -60,20 +86,17 @@ test("a good number kept from before the levels went missing is not changed when
 
 test("a right number the known gear can give is not overwritten, only the levels are filled", () => {
   // Twelve slots of 50 in the files, five replacements of 100 they lack: the stored 64 is right.
-  const good = row({ item_level: 64, gear_score: 65, equipment: KIT.map((slot, i) => ({ slot, item_id: 100 + i, level: null, inventory_type: slot })) });
-  expect(repairRow(good, (id) => (id < 112 ? 50 : null))).toMatchObject({ filled: 12, missing: 5, unsupported: false, after: { item_level: 64, gear_score: 65 } });
-  // A light kit's 2 that rounds like a partial total stays when Blizzard's own number is as low.
-  const light = row({ item_level: 2, gear_score: 3, equipped_item_level: 2, equipment: KIT.map((slot, i) => ({ slot, item_id: 100 + i, level: i ? null : 40, inventory_type: slot })) });
-  expect(repairRow(light, () => null)).toBeNull();
+  const good = row({ item_level: 64, gear_score: 65, equipped_item_level: 66, equipment: KIT.map((slot, i) => ({ slot, item_id: 100 + i, level: null, inventory_type: slot })) });
+  expect(repairRow(good, (id) => (id < 112 ? 50 : null))).toMatchObject({ filled: 12, missing: 5, review: [], after: { item_level: 64, gear_score: 65 } });
 });
 
-test("numbers kept from before the levels went missing: the files decide, and where they cannot, only a supported number stays", () => {
+test("numbers kept from before the levels went missing: the files decide, and where they cannot, a person does", () => {
   const bare = (over: Partial<StoredRow>, worn = KIT) => row({ ...over, equipment: worn.map((slot, i) => ({ slot, item_id: 100 + i, level: null, inventory_type: slot })) });
-  // A head of 63 in a full kit was stored as 3 and read again with no level at all: recomputed, or cleared.
+  // A head of 63 in a full kit was stored as 3 and read again with no level at all.
   const wrong = bare({ item_level: 3, gear_score: 5 });
-  expect(repairRow(wrong, () => 61)).toMatchObject({ partial: false, unsupported: false, after: { item_level: 61, gear_score: 61 } });
-  expect(repairRow(wrong, () => null)).toMatchObject({ partial: false, unsupported: true, after: { item_level: null, gear_score: null } });
+  expect(repairRow(wrong, () => 61)).toMatchObject({ review: [], after: { item_level: 61, gear_score: 61 } });
+  expect(repairRow(wrong, () => null)).toMatchObject({ changes: false, review: ["item_level: Blizzard's item level is missing or over twice as high"], after: { item_level: 3, gear_score: 5 } });
   // Six worn items of 6 are truly 2, whatever an older Blizzard number says: the files' levels give the same 2.
   const light = bare({ item_level: 2, gear_score: 2, equipped_item_level: 22 }, KIT.slice(0, 6));
-  expect(repairRow(light, () => 6)).toMatchObject({ unsupported: false, before: { item_level: 2 }, after: { item_level: 2 } });
+  expect(repairRow(light, () => 6)).toMatchObject({ review: [], before: { item_level: 2 }, after: { item_level: 2 } });
 });

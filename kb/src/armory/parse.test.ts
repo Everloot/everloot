@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { describe, it, expect } from "vitest";
 import profile from "./fixtures/character.json";
 import equipment from "./fixtures/equipment.json";
 import noLevel from "./fixtures/equipment-no-level.json";
@@ -12,7 +12,7 @@ import {
   parseCharacter,
   parseGuild,
 } from "./parse.js";
-import { blizzardSupports, gearNumbers, looksPartial, storedGearNumbers, type WornLevel } from "./gear.js";
+import { doubts, enoughKnown, gearNumbers, storedGearNumbers, type WornLevel } from "./gear.js";
 it("preserves a valid in-game crest and ignores malformed optional crest data", () => {
   const color = { rgba: { r: 10, g: 20, b: 30, a: 1 } };
   const crest = { emblem: { id: 1, color }, border: { id: 2, color }, background: { color } };
@@ -364,15 +364,18 @@ it("stores numbers from 12 known slots, over those slots only; 11 are too few", 
   // A read alone cannot prove a stored number wrong here, so it is the reviewed repair that clears one, not the crawler.
   expect(storedGearNumbers(kit(11), partial)).toEqual({ item_level: 7, gear_score: 7 });
 });
-it("a stored number stays while the worn gear can give it; only a partial total is replaced", () => {
+it("a stored number stays while the worn gear can give it; only one the gear cannot give is replaced", () => {
   const worn = (known: number, level: number) => KIT.map((slot, i) => ({ slot, level: i < known ? level : null, inventory_type: slot }));
   const last = (item_level: number) => ({ ...good, item_level, gear_score: item_level });
   // Twelve slots of 50, and five replacements of 100 the read does not know: the right 64 is above the known average.
   expect(storedGearNumbers(worn(12, 50), last(64))).toEqual({ item_level: 64, gear_score: 64 });
   // Five unknown ones of 40 make a right 47, below the known average of 50.
   expect(storedGearNumbers(worn(12, 50), last(47))).toEqual({ item_level: 47, gear_score: 47 });
-  // Partial totals: two, twelve, fourteen and sixteen known items of 60 in a full kit gave 7, 42, 49 and 56.
-  for (const [known, wrong] of [[12, 7], [12, 42], [14, 49], [16, 56]]) expect(storedGearNumbers(worn(known, 60), last(wrong)).item_level).toBe(60);
+  // Two known items of 60 gave 7: with twelve known, no level of the other five gives less than 42.
+  expect(storedGearNumbers(worn(12, 60), last(7))).toEqual({ item_level: 60, gear_score: 60 });
+  // 42 is what twelve of 60 gave with the rest counted 0, and also what five level-1 items truly give: it stays, for a person.
+  expect(storedGearNumbers(worn(12, 60), last(42)).item_level).toBe(42);
+  expect(doubts({ ...last(42), equipment: worn(12, 60) }, worn(12, 60))).toContain("item_level: equals a total that counts unknown items as 0");
   // Six of 6 are truly 2; with one of them unknown the known slots alone average 1.
   const six = worn(5, 6).slice(0, 6);
   expect(storedGearNumbers(six, last(2))).toEqual({ item_level: 2, gear_score: 2 });
@@ -385,18 +388,16 @@ it("a right total that rounds the same as a partial one is never cleared by a re
   expect(right).toEqual({ item_level: 2, gear_score: 3 });
   // The neck is replaced by one with no known level, then most of the kit is: the 2 and 3 stay through both reads.
   const second = [item("HEAD", 40), item("NECK", null)];
-  const kept = storedGearNumbers(second, { ...right, equipment: first });
+  const kept = storedGearNumbers(second, right);
   expect(kept).toEqual(right);
   const third = KIT.map((slot) => item(slot, slot === "HEAD" ? 40 : null));
-  expect(storedGearNumbers(third, { ...kept, equipment: second })).toEqual(right);
-  expect(storedGearNumbers(third, { ...kept, equipment: third })).toEqual(right);
+  expect(storedGearNumbers(third, kept)).toEqual(right);
 });
 it("a truly low kit and a light kit keep their numbers: an empty slot is empty, not unknown", () => {
   const low = KIT.map((slot) => ({ slot, level: 5, inventory_type: slot }));
   expect(storedGearNumbers(low, good)).toEqual({ item_level: 5, gear_score: 5 });
   const light = low.slice(0, 3);
   expect(storedGearNumbers(light)).toEqual({ item_level: 0, gear_score: 0 });
-  expect(looksPartial({ ...good, item_level: 0, equipment: light })).toBe(false);
   // Nothing known at all among the worn items is never a 0, however few they are.
   expect(storedGearNumbers(light.map((i) => ({ ...i, level: null })))).toEqual({ item_level: null, gear_score: null });
   expect(storedGearNumbers([])).toEqual({ item_level: null, gear_score: null });
@@ -407,29 +408,81 @@ it("a two-hander with no level leaves both hands out", () => {
   const two = kit(17).filter((i) => i.slot !== "OFF_HAND").map((i) => (i.slot === "MAIN_HAND" ? { ...i, level: null, inventory_type: "TWOHWEAPON" } : i));
   expect(storedGearNumbers(two)).toEqual({ item_level: 60, gear_score: 60 });
 });
-it("a stored total looks partial only when it counts unknown items as 0 and Blizzard's own is not as low", () => {
-  expect(looksPartial(partial)).toBe(true);
-  expect(looksPartial({ ...partial, equipment: kit(0) })).toBe(false);
-  expect(looksPartial({ ...good, equipment: kit(0) })).toBe(false);
-  expect(looksPartial({ ...partial, item_level: 31, equipment: kit(0) })).toBe(false);
-  expect(looksPartial({ ...partial, item_level: null, equipment: kit(2) })).toBe(false);
-  expect(looksPartial({ ...partial, equipment: kit(17) })).toBe(false);
-  expect(looksPartial({ ...partial, equipped_item_level: 7 })).toBe(false);
-  expect(looksPartial({ ...partial, equipped_item_level: null })).toBe(true);
-  // Six worn items of 6 are truly 2; read again with no levels beside an older Blizzard 22, the 2 stays.
-  const six = KIT.slice(0, 6).map((slot) => ({ slot, level: 6 as number | null, inventory_type: slot }));
-  const light = { ...storedGearNumbers(six), equipped_item_level: 22, equipment: six };
-  expect(light.item_level).toBe(2);
-  const bare = six.map((i) => ({ ...i, level: null }));
-  expect(storedGearNumbers(bare, light)).toEqual({ item_level: 2, gear_score: light.gear_score });
-  expect(storedGearNumbers(bare, { ...light, equipment: bare })).toEqual({ item_level: 2, gear_score: light.gear_score });
+it("the item level and the Gear Score are checked apart: a fitting 3 does not keep a wrong Gear Score", () => {
+  // Head 58 and neck 5 are 3 and 5. The neck counted as 0 gave 3 and 4, but even a neck of 1 needs a Gear Score of 5.
+  const worn = [{ slot: "HEAD", level: 58, inventory_type: "HEAD" }, { slot: "NECK", level: null, inventory_type: "NECK" }];
+  expect(storedGearNumbers(worn, { item_level: 3, gear_score: 4 })).toEqual({ item_level: 3, gear_score: 5 });
+  // The item level that stays says how low the unknown items are, so the two still belong together.
+  const twelve = kit(12), low = storedGearNumbers(twelve, { item_level: 45, gear_score: 7 });
+  expect(low.item_level).toBe(45);
+  expect(low.gear_score).toBeGreaterThan(42);
+  expect(low.gear_score).toBeLessThan(50);
+  expect(storedGearNumbers(twelve, { item_level: 7, gear_score: low.gear_score }).item_level).toBeLessThan(50);
 });
-it("Blizzard's number supports a stored one from half of it up, and nothing supports one without it", () => {
-  expect(blizzardSupports({ ...good, item_level: 31 })).toBe(true);
-  expect(blizzardSupports({ ...good, item_level: 30 })).toBe(false);
-  expect(blizzardSupports({ ...good, equipped_item_level: null, average_item_level: 62 })).toBe(true);
-  expect(blizzardSupports({ ...good, equipped_item_level: null })).toBe(false);
-  expect(blizzardSupports({ ...good, item_level: null })).toBe(false);
+
+/** Every item level known, the kit's right numbers; `hide` makes all but the first `known` unknown. */
+const TRUE_KITS: Record<string, number[]> = {
+  "a full kit of 60": Array(17).fill(60),
+  "a full kit of 5": Array(17).fill(5),
+  "twelve of 60 and five of 2": [...Array(12).fill(60), ...Array(5).fill(2)],
+  "twelve of 50 and five of 100": [...Array(12).fill(50), ...Array(5).fill(100)],
+  "a head of 40 and a neck of 1": [40, 1],
+  "a head of 58 and a neck of 5": [58, 5],
+  "a head of 40 and six of 1": [40, 1, 1, 1, 1, 1, 1],
+  "six of 6": Array(6).fill(6),
+};
+describe("the stored numbers under every mix of known levels, Blizzard's number and stored numbers (#2184)", () => {
+  const nums = (worn: WornLevel[]) => gearNumbers(worn.filter((i) => i.level != null).map((i) => ({ slot: { type: i.slot }, item: { id: 0 }, name: "", level: { value: i.level! }, quality: { type: "" }, inventory_type: { type: i.slot } })));
+  for (const [name, levels] of Object.entries(TRUE_KITS)) {
+    it(name, () => {
+      const all = levels.map((level, i) => ({ slot: KIT[i], level, inventory_type: KIT[i] }));
+      const right = nums(all);
+      let kept = 0, fixed = 0, flagged = 0;
+      for (let known = 0; known <= all.length; known++) {
+        const worn: WornLevel[] = all.map((i, k) => (k < known ? i : { ...i, level: null }));
+        // Right; a total from the known items alone, and from an earlier read that knew fewer; right item level only.
+        const zeroed = Array.from({ length: known }, (_, k) => nums(all.slice(0, k + 1)));
+        for (const wrong of [null, ...zeroed, ...zeroed.map((z) => ({ ...right, gear_score: z.gear_score }))]) {
+          for (const blizzard of [right.item_level, 62, null]) {
+            const stored = { ...(wrong ?? right), equipped_item_level: blizzard, equipment: worn };
+            const after = storedGearNumbers(worn, stored), why = doubts(stored, worn), at = `${known} known, ${JSON.stringify(stored).slice(0, 60)}`;
+            expect(after.item_level, at).not.toBeNull();
+            expect(after.gear_score, at).not.toBeNull();
+            if (known === all.length) { expect(after, at).toEqual(right); expect(why, at).toEqual([]); continue; }
+            for (const m of ["item_level", "gear_score"] as const) {
+              // A right number never changes, whatever else is wrong.
+              if (stored[m] === right[m]) { expect(after[m], at).toBe(right[m]); kept++; continue; }
+              if (after[m] !== stored[m]) {
+                // It changed: enough is known, and no gear with these items gives the old number.
+                expect(enoughKnown(worn), at).toBe(true);
+                expect(stored[m]!, at).toBeLessThan(nums(worn.map((i) => ({ ...i, level: i.level ?? 1 })))[m]!);
+                fixed++;
+              } else if (why.some((d) => d.startsWith(m))) flagged++;
+              // A wrong number that stays unlisted is one the known slots alone would not raise.
+              else expect(stored[m]!, at).toBeGreaterThanOrEqual(Math.min(right[m]!, storedGearNumbers(worn)[m] ?? 0));
+            }
+          }
+        }
+      }
+      expect(kept).toBeGreaterThan(0);
+      if (name === "a full kit of 60") expect(Math.min(fixed, flagged)).toBeGreaterThan(0);
+    });
+  }
+});
+it("a stored number that stays without proof is listed for a person, with the reason", () => {
+  expect(doubts(partial, partial.equipment)).toEqual(["item_level: equals a total that counts unknown items as 0", "item_level: Blizzard's item level is missing or over twice as high", "gear_score: below what the known items give"]);
+  // The game files know nine more, still too few: 7 is below what eleven of 60 give.
+  expect(doubts(partial, kit(11))).toContain("item_level: below what the known items give");
+  // Settled by the gear, or replaced: nothing left to decide.
+  expect(doubts(partial, kit(17))).toEqual([]);
+  expect(doubts(partial, kit(12))).toEqual([]);
+  // Good numbers kept beside no levels at all: fine with Blizzard's own beside them, listed without it.
+  expect(doubts({ ...good, equipment: kit(0) }, kit(0))).toEqual([]);
+  expect(doubts({ ...good, equipped_item_level: null, average_item_level: 62, equipment: kit(0) }, kit(0))).toEqual([]);
+  expect(doubts({ ...good, equipped_item_level: null, equipment: kit(0) }, kit(0))).toEqual(["item_level: Blizzard's item level is missing or over twice as high"]);
+  expect(doubts({ ...good, item_level: 30, gear_score: 30, equipment: kit(0) }, kit(0))).toHaveLength(1);
+  // The item level is right and no level is known, but no gear gives a Gear Score of 7 beside it.
+  expect(doubts({ ...good, gear_score: 7, equipment: kit(0) }, kit(0))).toEqual(["gear_score: cannot stand beside the item level"]);
 });
 it("keeps the tooltip lines Blizzard gives for each equipped item: type, binding, armor, weapon, stats, Equip lines and set", () => {
   // Three items as Blizzard's Forever API sent them on 2026-11-27 (links trimmed): no item level on any.

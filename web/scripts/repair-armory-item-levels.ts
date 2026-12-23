@@ -13,15 +13,16 @@
  *    API's read-only query (a database_read token is enough: it runs as supabase_read_only_user).
  * 2. Reads the game files' item level for each of those item ids (ItemSparse, the private item shards the site reads).
  * 3. For each row: fills the null levels and works out item_level and gear_score by the crawler's own rule
- *    (storedGearNumbers in kb/src/armory/gear.ts) when enough slots are known. Where too few are, the stored numbers
- *    stay only when they do not look like a partial total and Blizzard's own item level supports them (at least half of
- *    it); else they become none. The crawler never clears a number, as neither test is proof: a light kit's right number
- *    can fail both. The report has every cleared row, counted by reason, to be reviewed before the SQL is run. An item the
- *    files give no level stays null. A row this would not change is left out.
+ *    (storedGearNumbers in kb/src/armory/gear.ts): a stored number changes only when every worn item's level is known,
+ *    or when enough slots are and no gear with those items could give it. The two numbers are checked on their own. An
+ *    item the files give no level stays null. A stored number is never cleared.
+ *    A number that stays but may be wrong (doubts, same file) is not in the SQL: the report lists it under "review" with
+ *    the reasons and what the known slots alone would give, for a person to decide on, each apart from this repair.
  *    A level already stored is never changed; Blizzard's equipped and average item levels are left as they are.
- * 4. Prints the counts and a few old and new values. With --report <file>, writes one JSON line per row with its old
- *    numbers and equipment (the backup) and its new numbers; it names characters, so keep it private. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor,
- *    as the postgres role). The SQL changes only equipment, item_level and gear_score, and only where the row's
+ * 4. Prints the counts and a few old and new values. With --report <file>, writes one JSON line per row that changes or
+ *    needs a person, with its old numbers and equipment (the backup) and its new numbers; it names characters, so keep it
+ *    private. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor, as the
+ *    postgres role). The SQL changes only equipment, item_level and gear_score, and only where the row's
  *    fetched_at is still the one read here, so a row the crawler has re-read since is left alone. It does not touch
  *    fetched_at or checked_at (the pages' "Last read"), details, or the queue, as the crawler's upsert would.
  *
@@ -32,7 +33,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { blizzardSupports, enoughKnown, looksPartial, storedGearNumbers } from "@kb/armory/gear";
+import { doubts, storedGearNumbers, type Doubt } from "@kb/armory/gear";
 
 /** A stored equipped item, as the crawler writes it (kb/src/armory/parse.ts). */
 export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string }
@@ -45,15 +46,16 @@ export interface Repair {
   region: string; slug: string; fetched_at: string; level: number;
   /** Items that get the files' level, and items that stay without one. */
   filled: number; missing: number;
-  /** The stored numbers look like a total that counted unknown items as 0 (#2184). */
-  partial: boolean;
-  /** They do not, but too few levels are known and nothing supports the stored numbers: they are cleared. */
-  unsupported: boolean;
+  /** Whether the SQL changes this row: a level to fill, or a number the gear proves wrong. */
+  changes: boolean;
+  /** Why a number that stays may still be wrong, and what the known slots alone would give. Never in the SQL. */
+  review: Doubt[];
+  suggested: { item_level: number | null; gear_score: number | null } | null;
   before: { item_level: number | null; gear_score: number | null };
   after: { item_level: number | null; gear_score: number | null };
 }
 
-/** The row's repair, or null when nothing changes: no level to fill, and the stored numbers stay as they are. */
+/** The row's repair, or null when nothing changes and nothing needs a person. */
 export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number | null | undefined): Repair | null {
   let filled = 0, missing = 0;
   const items = row.equipment.map((i) => {
@@ -63,12 +65,12 @@ export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number 
     filled++;
     return { ...i, level };
   });
-  const partial = looksPartial(row);
-  const n = storedGearNumbers(items, enoughKnown(items) || (!partial && blizzardSupports(row)) ? row : null);
-  if (filled === 0 && n.item_level === row.item_level && n.gear_score === row.gear_score) return null;
+  const n = storedGearNumbers(items, row), review = doubts(row, items);
+  const changes = filled > 0 || n.item_level !== row.item_level || n.gear_score !== row.gear_score;
+  if (!changes && review.length === 0) return null;
   return {
-    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, filled, missing, partial,
-    unsupported: !partial && row.item_level !== null && n.item_level === null,
+    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, filled, missing, changes,
+    review, suggested: review.length ? storedGearNumbers(items) : null,
     before: { item_level: row.item_level, gear_score: row.gear_score },
     after: { item_level: n.item_level, gear_score: n.gear_score },
   };
@@ -87,9 +89,14 @@ const int = (n: number) => {
 
 /**
  * One transaction: the files' level per item id and the recomputed numbers per row in temporary tables, then one update
- * that fills each null level from the first and sets the numbers from the second, guarded by fetched_at.
+ * that fills each null level from the first and sets the numbers from the second, guarded by fetched_at. Only the rows
+ * that change; it refuses to clear a stored number.
  */
-export function repairSql(repairs: readonly Repair[], levels: ReadonlyMap<number, number>, header: string): string {
+export function repairSql(all: readonly Repair[], levels: ReadonlyMap<number, number>, header: string): string {
+  const repairs = all.filter((r) => r.changes);
+  for (const r of repairs) for (const m of ["item_level", "gear_score"] as const) {
+    if (r.before[m] !== null && r.after[m] === null) throw new Error(`would clear a stored ${m}`);
+  }
   const ids = [...levels.keys()].sort((a, b) => a - b);
   const chunk = <T,>(xs: readonly T[], size = 1000) => Array.from({ length: Math.ceil(xs.length / size) }, (_, k) => xs.slice(k * size, (k + 1) * size));
   return [
@@ -159,7 +166,8 @@ async function main(argv: string[]) {
   const ids = [...new Set(rows.flatMap((r) => r.equipment.filter((i) => i.level == null).map((i) => i.item_id)))];
   const read = await loadItemLevels(assets, ids, store);
   const levels = new Map([...read].filter(([, l]) => l.level > 0).map(([id, l]) => [id, l.level]));
-  const repairs = rows.flatMap((r) => repairRow(r, (id) => levels.get(id)) ?? []);
+  const found = rows.flatMap((r) => repairRow(r, (id) => levels.get(id)) ?? []);
+  const repairs = found.filter((r) => r.changes), review = found.filter((r) => r.review.length > 0);
 
   const counts = {
     build: assets.version,
@@ -168,13 +176,12 @@ async function main(argv: string[]) {
     rows_fully_filled: repairs.filter((r) => r.missing === 0).length,
     rows_still_missing_some: repairs.filter((r) => r.missing > 0).length,
     rows_unchanged: rows.length - repairs.length,
-    rows_with_partial_total: repairs.filter((r) => r.partial).length,
-    partial_total_corrected: repairs.filter((r) => r.partial && r.after.item_level !== null).length,
-    partial_total_cleared: repairs.filter((r) => r.partial && r.after.item_level === null).length,
-    unsupported_cleared: repairs.filter((r) => r.unsupported).length,
+    needs_a_person: review.length,
+    needs_a_person_by_reason: Object.fromEntries([...new Set(review.flatMap((r) => r.review))].sort().map((why) => [why, review.filter((r) => r.review.includes(why)).length])),
     level_60_repaired: repairs.filter((r) => r.level >= 60).length,
     item_level_from_null: repairs.filter((r) => r.before.item_level === null && r.after.item_level !== null).length,
     item_level_changed: repairs.filter((r) => r.before.item_level !== null && r.before.item_level !== r.after.item_level).length,
+    gear_score_changed: repairs.filter((r) => r.before.gear_score !== null && r.before.gear_score !== r.after.gear_score).length,
     item_ids_without_level: ids.length,
     item_ids_known_in_files: levels.size,
     items_filled: repairs.reduce((a, r) => a + r.filled, 0),
@@ -184,8 +191,8 @@ async function main(argv: string[]) {
   for (const r of repairs.slice(0, 5)) console.log(`${r.region}/${r.slug}: item level ${r.before.item_level} -> ${r.after.item_level}, Gear Score ${r.before.gear_score} -> ${r.after.gear_score}, ${r.filled} filled, ${r.missing} left`);
   if (reportOut) {
     const old = new Map(rows.map((r) => [`${r.region}/${r.slug}`, r]));
-    writeFileSync(reportOut, repairs.map((r) => JSON.stringify({ ...r, equipment_before: old.get(`${r.region}/${r.slug}`)!.equipment })).join("\n") + "\n");
-    console.log(`wrote ${reportOut}: old and new values, private`);
+    writeFileSync(reportOut, found.map((r) => JSON.stringify({ ...r, equipment_before: old.get(`${r.region}/${r.slug}`)!.equipment })).join("\n") + "\n");
+    console.log(`wrote ${reportOut}: old and new values and the rows that need a person, private`);
   }
   if (sqlOut) {
     const header = `Armory item-level repair, made ${new Date().toISOString()} from game files build ${assets.version}.\n${repairs.length} rows, ${levels.size} item levels. Review, then run as the postgres role. See web/scripts/repair-armory-item-levels.ts.`;
