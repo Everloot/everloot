@@ -65,7 +65,8 @@ test("two stored characters render side by side: names, every slot in pairs, the
   expect(out).toContain('href="/armory/eu/velkara-duskmantle"');
   expect(out).toContain('href="/armory/us/torvin-ashbrook"');
   // Every slot is one pair, in the game's order.
-  expect(out.match(/data-compare-slot=/g)).toHaveLength(19);
+  expect(out.match(/data-compare-slot=/g)).toHaveLength(17);
+  expect(out).not.toMatch(/data-compare-slot="(?:SHIRT|TABARD)"/);
   expect(out.indexOf('data-compare-slot="HEAD"')).toBeLessThan(out.indexOf('data-compare-slot="MAIN_HAND"'));
   expect(out).toContain("Giantstalker");
   expect(out).toContain("Lionheart Helm");
@@ -143,6 +144,26 @@ test("the rank lines of each side, in rankText's words", async () => {
   // Each is ranked within its own region and ruleset.
   expect(out).toContain("EU Normal · Item level #1 of 1");
   expect(out).toContain("US Normal · Item level #1 of 1");
+});
+
+test("the ranks of a side wrap in its own box, one per line on a phone; the character page keeps its columns", async () => {
+  const lists = [...(await page({ a: VELKARA, b: TORVIN })).matchAll(/<ul data-rank-badges[^>]*class="([^"]*)"/g)].map((m) => m[1]);
+  expect(lists).toHaveLength(2);
+  for (const cls of lists) {
+    // Three equal columns in half a page ran one badge over the next.
+    expect(cls).not.toMatch(/grid-cols-[23]/);
+    expect(cls).toContain("sm:flex-wrap");
+    expect(cls).toContain("[&amp;_[data-badge]]:whitespace-normal");
+  }
+  const { RankBadges } = await import("../[region]/[slug]/sheet");
+  expect(renderToStaticMarkup(<RankBadges ranks={[{ label: "EU Normal", href: "/armory" }]} />)).toContain('class="grid min-w-0 flex-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"');
+});
+
+test("with two sides, each can be changed by keeping the other", async () => {
+  const out = await page({ a: VELKARA, b: TORVIN });
+  expect(out).toMatch(/href="\/armory\/compare\?a=us%2Ftorvin-ashbrook"[^>]*>Compare Torvin with someone else/);
+  expect(out).toMatch(/href="\/armory\/compare\?a=eu%2Fvelkara-duskmantle"[^>]*>Compare Velkara with someone else/);
+  expect(await page({ a: VELKARA })).not.toContain("with someone else");
 });
 
 test("a hidden or missing side says so on its side; the other still renders", async () => {
