@@ -19,14 +19,14 @@ const plural = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n ===
 
 export const boardHref = (guild: string, realm: string) => `/tools/guild-board?${new URLSearchParams({ guild, realm })}`;
 
-function PickList({ label, guilds }: { label: string; guilds: readonly { guildName: string; realm: string; note?: ReactNode }[] }) {
+function PickList({ label, guilds, oneRealm = false }: { label: string; oneRealm?: boolean; guilds: readonly { guildName: string; realm: string; note?: ReactNode }[] }) {
   return (
     <ul role="list" aria-label={label} className="grid gap-2 sm:grid-cols-2">
       {guilds.map((g) => (
         <li key={guildKey(g.realm, g.guildName)}>
           <Link href={boardHref(g.guildName, g.realm)} rel="nofollow" className="flex min-h-11 flex-wrap items-baseline gap-x-3 rounded-control border border-line bg-panel px-3 py-2 text-sm hover:border-edge">
             <span className="min-w-0 font-semibold text-fg [overflow-wrap:anywhere]">{g.guildName}</span>
-            <span className="text-muted">{realmLabel(g.realm)}</span>
+            {!oneRealm && <span className="text-muted">{realmLabel(g.realm)}</span>}
             {g.note && <span className="text-muted sm:ml-auto">{g.note}</span>}
           </Link>
         </li>
@@ -88,7 +88,7 @@ export async function GuildPicks({ realm }: { realm: string }) {
           <SectionHeading id="guild-popular" note="The guilds with the most members seen by Everloot. A board shows once two officers upload it.">
             {`Pick a guild on ${realmLabel(popular.realm)}`}
           </SectionHeading>
-          <PickList label={`Guilds on ${realmLabel(popular.realm)}`} guilds={popular.guilds.map((g) => ({ guildName: g.guildName, realm: g.realm, note: seen(g) }))} />
+          <PickList oneRealm label={`Guilds on ${realmLabel(popular.realm)}`} guilds={popular.guilds.map((g) => ({ guildName: g.guildName, realm: g.realm, note: seen(g) }))} />
         </section>
       )}
       {onRealm[0] ? <ExampleBoard board={onRealm[0]} /> : <BoardGuide />}
