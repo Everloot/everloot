@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: the Connect AI window and Settings show the ways to get AI answers side by side: Everloot's free AI or your own API key, in English and Spanish. When free AI reaches a limit, a line above the question box says why, and Everloot search keeps answering. An API key typed into the question box is not sent.
 - Desktop App: the local stdio MCP connector can now read the character sheet, gold and craft-or-sell answers with `--allow-character`, and the full bags and bank plus ranked sell advice with `--allow-inventory`. Craft-or-sell compares the product with its materials after the house cut and adds the character's own sales. Material counts on hand appear only when bags and bank are also approved.
 - Site: the ChatGPT and Claude character tools now declare the shape of each answer, so MCP clients receive it as structured data as well as text.
 - Site: Glint can suggest a follow-up in the empty question box. Space or the suggestion button fills the draft for editing.
@@ -467,6 +468,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 ### Fixed
 - Site: Glint preserves the game-file uncertainty label when a follow-up resolves a flight destination from an earlier turn.
 - Site: Glint keeps the faction and unlock details when a standalone flight question has a sourced answer.
+- Site: when the knowledge archive does not open on the first try, Everloot's AI tools and the lore pages try again at once instead of saying it is unavailable for up to a minute.
 - Site: names players report from a game in another language now show in English on the faction, achievement and quest chain pages; a faction the English game files do not name says so. Holidays show what is running now and the next date only where the game files give a repeat rule, and "Dates not confirmed" elsewhere; events that share a name are told apart. Titles show a sample name in gray instead of `<Name>`. The WoW: Forever page is written for players new to a game that is out. Armory set bonuses show their piece count once, and realm page titles no longer say "Forever" twice.
 - Site: on the armory's character comparison the rank badges stay under their own character and the page no longer slides sideways. Either character can be swapped for another, and the shirt and tabard are left out.
 - Site: Glint's free AI has more than one model to try. It stays inside its providers' free limits, moves to the next model when one is at its limit or does not answer, and shows as on or off without waiting for a new build.

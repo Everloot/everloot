@@ -563,6 +563,8 @@ test("a finished answer is saved even when the player starts a new chat while an
   await render();
   const release = holdNext("/api/me/chat/conversations");
   await ask("Plan a level 40 Fury warrior");
+  // Only the first save is held. The shortcut does nothing while the answer is written, so wait for the answer to end.
+  await until(() => text().includes("Level 40 Fury Warrior · Dual-wield") && !button("Stop"));
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "O", ctrlKey: true, shiftKey: true, bubbles: true })); });
   await settle();
   expect(container.querySelector('[role="log"]')).toBeNull();
@@ -719,6 +721,8 @@ test("when the first sign-in check fails, Chat waits and writes nothing to the b
   expect(localStorage.getItem("everloot.chat.conversations.v1")).toBeNull();
   await click("Try again");
   await ask("Plan a level 40 Fury warrior");
+  // The question is saved first and the answer when it ends.
+  await until(() => [...(mine()?.conversations.values() ?? [])][0]?.messages.length === 2);
   expect(localStorage.getItem("everloot.chat.conversations.v1")).toBeNull();
   expect([...mine().conversations.values()][0].messages).toHaveLength(2);
 });
