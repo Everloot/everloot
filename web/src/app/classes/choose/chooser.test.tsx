@@ -86,7 +86,19 @@ const hubLinks = () => [...section("result")!.querySelectorAll<HTMLAnchorElement
 
 const NO_RANKING = /\b(best|tier|meta|strongest|weakest|popular|ranking|score|census|dps)\b/;
 
-beforeEach(() => vi.unstubAllEnvs());
+/** The committed files as a review would leave them: the page exists only then. */
+const REVIEWED = { "class-roles.yaml": reviewed(ROLES), "class-chooser.yaml": reviewed(CHOOSER) };
+
+/** The address answers 404, and its head describes no page. */
+async function expectNoPage(): Promise<void> {
+  expect(() => renderToStaticMarkup(<ChooserPage />)).toThrow("NEXT_NOT_FOUND");
+  expect(await route.generateMetadata()).toEqual({ title: "Page not found", robots: { index: false, follow: false } });
+}
+
+beforeEach(() => {
+  vi.unstubAllEnvs();
+  stubFiles(REVIEWED);
+});
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   container?.remove();
@@ -105,52 +117,48 @@ describe("the chooser page", () => {
     await expect(ClassHubPage({ params: Promise.resolve({ class: "choose" }) })).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  test("while its files are drafts it says so before anything else and stays out of search", async () => {
+  test("with the files as committed, both drafts, the address is a 404 and its head describes no page", async () => {
+    vi.unstubAllEnvs();
+    expect(ROLES).toContain("status: draft");
+    expect(CHOOSER).toContain("status: draft");
+    await expectNoPage();
+  });
+
+  test("once both files are reviewed the page opens, names the reviews and may be found", async () => {
     const m = await route.generateMetadata();
-    expect(m.robots).toEqual({ index: false, follow: true });
+    expect(m.robots).toEqual({ index: true, follow: true });
     expect(m.alternates?.canonical).toBe("/classes/choose");
     expect(String(m.title)).toBe("WoW Forever Class Chooser");
     expect(String(m.description).length, String(m.description)).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
     expect(String(m.description).length, String(m.description)).toBeLessThanOrEqual(DESCRIPTION_MAX);
-    const html = renderToStaticMarkup(<ChooserPage />);
-    const page = visible(html);
-    expect(page).toContain("Draft for review: not reviewed yet");
-    expect(page.indexOf("Draft for review")).toBeLessThan(page.indexOf("Is there a race you want to play?"));
-    expect(page).toContain("No one has reviewed them yet");
-    expect(page).not.toContain("Reviewed by");
-  });
-
-  test("once both files are reviewed the note goes, the reviews are named, and the plain page may be found", async () => {
-    stubFiles({ "class-roles.yaml": reviewed(ROLES), "class-chooser.yaml": reviewed(CHOOSER) });
-    expect((await route.generateMetadata()).robots).toEqual({ index: true, follow: true });
     const page = visible(renderToStaticMarkup(<ChooserPage />));
-    expect(page).not.toContain("Draft for review");
+    expect(page).toContain("Is there a race you want to play?");
     expect(page).toContain("Weights version 1, reviewed by Kai on 2026-10-26");
     expect(page).toContain("Facts version 1, reviewed by Kai on 2026-10-26");
+    expect(page).not.toMatch(/draft|not reviewed/i);
   });
 
-  test("one reviewed file is not enough: the chooser stays a draft", async () => {
-    stubFiles({ "class-roles.yaml": reviewed(ROLES), "class-chooser.yaml": CHOOSER });
-    expect((await route.generateMetadata()).robots).toEqual({ index: false, follow: true });
-    expect(visible(renderToStaticMarkup(<ChooserPage />))).toContain("Draft for review: not reviewed yet");
+  test("one reviewed file is not enough, whichever it is", async () => {
+    stubFiles({ ...REVIEWED, "class-chooser.yaml": CHOOSER });
+    await expectNoPage();
+    stubFiles({ ...REVIEWED, "class-roles.yaml": ROLES });
+    await expectNoPage();
   });
 
-  test("files that break a rule, or are missing, show no chooser and stay out of search", async () => {
+  test("files that break a rule, or are missing, are a 404 too", async () => {
     const broken: Record<string, string>[] = [
       { "class-roles.yaml": ROLES.replace("status: draft", "status: reviewed"), "class-chooser.yaml": CHOOSER },
       { "class-roles.yaml": ROLES },
-      { "class-roles.yaml": reviewed(ROLES), "class-chooser.yaml": reviewed(CHOOSER).replace("reviewedOn: 2026-10-26", "reviewedOn: 2099-01-01") },
+      { ...REVIEWED, "class-chooser.yaml": REVIEWED["class-chooser.yaml"].replace("reviewedOn: 2026-10-26", "reviewedOn: 2099-01-01") },
     ];
     for (const files of broken) {
       stubFiles(files);
-      expect((await route.generateMetadata()).robots).toEqual({ index: false, follow: true });
-      const html = renderToStaticMarkup(<ChooserPage />);
-      expect(visible(html)).toContain("The class chooser is not available: its files do not pass their check.");
-      expect(html).not.toContain("<form");
+      await expectNoPage();
     }
   });
 
   test("is linked from no header, Tools menu, class index or hub while it is a draft", async () => {
+    vi.unstubAllEnvs();
     const hrefs = [false, true].flatMap((on) => phoneGroups(navItems({ guilds: on, players: on, profiles: on, savedBuilds: on })).flatMap((g) => g.links.map((l) => l.href)));
     expect(hrefs.filter((h) => h.startsWith("/classes"))).toEqual([]);
     const pages = [renderToStaticMarkup(await ClassesPage()), renderToStaticMarkup(await ClassHubPage({ params: Promise.resolve({ class: "mage" }) }))];

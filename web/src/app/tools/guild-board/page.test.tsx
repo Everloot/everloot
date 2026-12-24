@@ -75,3 +75,19 @@ test("with both guild and realm set the board still reads the corpus and guild f
   // No officer uploads yet, so the board's pending empty-state is unchanged for the filtered view.
   expect(html).toContain("No guild board yet");
 });
+
+test("the page's button opens the guild search, and is left out while the rankings show no guild section", async () => {
+  try {
+    for (const name of ["EVERLOOT_GUILDS", "EVERLOOT_ARMORY"]) {
+      vi.stubEnv("EVERLOOT_GUILDS", "");
+      vi.stubEnv("EVERLOOT_ARMORY", "");
+      expect(await page()).not.toContain("Find a guild");
+      vi.stubEnv(name, "1");
+      const html = await page();
+      expect(html, name).toContain('<a href="/rankings#guilds" class="btn">Find a guild</a>');
+      expect(html).not.toContain("olympus");
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

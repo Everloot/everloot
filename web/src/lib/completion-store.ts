@@ -3,8 +3,8 @@ import type { CompletionFacts } from "@kb/completion";
 import { sharingStore, uploadStore } from "./upload-store";
 
 /**
- * What the completion page and the MCP tool read for one install: the agreed catalog (computed once per
- * rollup the store hands out) and that install's owned progress when its grant is live right now. Only the
+ * What the completion page and the MCP tool read for one install: the agreed catalog in the words players
+ * reported (computed once per rollup the store hands out; the page alone swaps in the game files' names) and that install's owned progress when its grant is live right now. Only the
  * requested install is checked and built. Null when the rollup could not be read, which is unrecorded, not zero.
  */
 export async function loadCompletion(installId: string): Promise<{ facts: CompletionFacts; dataAsOf: string | null } | null> {
