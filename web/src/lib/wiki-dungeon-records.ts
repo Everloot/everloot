@@ -14,7 +14,7 @@ export function dungeonRecords(row: InstanceRow, items: ItemFacts & { unreachabl
       .map((rate) => ({ ...rate, encounterId: boss.encounterId, boss: boss.name ?? `Encounter ${boss.encounterId}`, itemName: names.get(rate.itemId) ?? null })),
   );
   const quests = unavailable || !row.name ? [] : publicQuests(world).filter((quest) => quest.category === row.name && quest.tag === "dungeon")
-    .map((quest) => ({ ...quest, giverName: quest.giverNpcId === null ? null : npcNames(world).get(quest.giverNpcId) ?? null }));
+    .map((quest) => ({ ...quest, rewardNames: quest.rewards.map((id) => names.get(id) ?? null), giverName: quest.giverNpcId === null ? null : npcNames(world).get(quest.giverNpcId) ?? null }));
   return { loot, quests, unavailable };
 }
 

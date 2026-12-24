@@ -98,11 +98,31 @@ test("loot is listed once per boss, by item name, with its counts and no dash", 
 });
 
 test("a wiki item name is credited, and a quest shows its giver's and rewards' names", () => {
-  const quest = { questId: 300, title: "Synthetic quest", side: null, giverNpcId: 40, giverName: "Agreed giver", rewards: [200] } as unknown as DungeonRecords["quests"][number];
+  const quest = { questId: 300, title: "Synthetic quest", side: null, giverNpcId: 40, giverName: "Agreed giver", rewards: [200], rewardNames: [null] } as unknown as DungeonRecords["quests"][number];
   const wiki = (): ItemLook => ({ name: { name: "Wiki name", source: "wiki", color: null, wikiPage: null }, quality: undefined, icon: null, tip: undefined });
   const html = renderToStaticMarkup(<DungeonRecordedFacts records={{ loot: [], quests: [quest], unavailable: false }} look={wiki} />);
   expect(html).toContain(">Agreed giver</a>");
   expect(html).toContain(">Wiki name</a>");
   expect(html).toContain("Item names players have not confirmed yet are from the Warcraft Wiki.");
   expect(plain(renderToStaticMarkup(<DungeonRecordedFacts records={{ loot: [], quests: [{ ...quest, giverName: null }], unavailable: false }} />))).toContain("given by NPC 40");
+});
+
+const named = (name: string, source: "wiki" | "files") => ({ name: { name, source, color: null, wikiPage: null }, quality: undefined, icon: null, tip: undefined }) satisfies ItemLook;
+
+test("a name players agree on now beats an older look's, with no unconfirmed mark or wiki credit, for loot and rewards", () => {
+  const quest = { questId: 300, title: "Synthetic quest", side: null, giverNpcId: null, giverName: null, rewards: [201], rewardNames: ["Agreed reward"] } as unknown as DungeonRecords["quests"][number];
+  const records: DungeonRecords = { loot: [drop({ itemName: "Agreed drop" })], quests: [quest], unavailable: false };
+  const html = renderToStaticMarkup(<DungeonRecordedFacts records={records} look={(id) => named("Older name", id === 200 ? "files" : "wiki")} />);
+  expect(html).toContain(">Agreed drop</a>");
+  expect(html).toContain(">Agreed reward</a>");
+  expect(html).not.toContain("Older name");
+  expect(html).not.toContain('data-badge="files"');
+  expect(html).not.toContain("Warcraft Wiki");
+});
+
+test("the wiki credit leaves out names that are only from the game files", () => {
+  const records: DungeonRecords = { loot: [drop({}), drop({ itemId: 201 })], quests: [], unavailable: false };
+  const mixed = plain(renderToStaticMarkup(<DungeonRecordedFacts records={records} look={(id) => (id === 200 ? named("Files name", "files") : named("Wiki name", "wiki"))} />));
+  expect(mixed).toContain("are from the Warcraft Wiki, except the ones marked unconfirmed, which are from the game files.");
+  expect(plain(renderToStaticMarkup(<DungeonRecordedFacts records={records} look={() => named("Files name", "files")} />))).not.toContain("Warcraft Wiki");
 });

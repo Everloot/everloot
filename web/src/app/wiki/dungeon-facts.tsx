@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { Badge, Card, SectionHeading } from "@/components/ui";
 import { bossLine, bossRows, instanceTitle, type InstancePlace } from "@/lib/instances";
 import { lookHasCard, type ItemLook } from "@/lib/item-look";
+import type { ShownItemName } from "@/lib/items";
 import { mapHref } from "@/lib/map-view";
 import { dayLabel } from "@/lib/report-labels";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
@@ -109,10 +110,16 @@ export function DungeonBosses({ facts }: { facts: DungeonFacts }) {
   );
 }
 
-/** An item by the name, quality and icon its own page shows; "Item N" only where no source names it. */
-function RecordedItem({ id, name, look }: { id: number; name?: string | null; look?: (id: number) => ItemLook }) {
+/** The name printed for an item and where it is from: the one these records agree on, else its look's (which can be read from an older view). */
+function printedName(agreed: string | null | undefined, look: ItemLook | undefined): Pick<ShownItemName, "name" | "source"> | null {
+  return agreed ? { name: agreed, source: "players" } : look?.name ?? null;
+}
+
+/** An item by its printed name, with the quality and icon its own page shows; "Item N" only where no source names it. */
+function RecordedItem({ id, name, look }: { id: number; name: string | null; look?: (id: number) => ItemLook }) {
   const x = look?.(id);
-  return <EntityLink kind="item" id={id} name={x?.name?.name ?? name} icon={x?.icon} quality={x?.quality} unconfirmed={x?.name?.source === "files"} noCard={x ? !lookHasCard(x) : undefined} />;
+  const printed = printedName(name, x);
+  return <EntityLink kind="item" id={id} name={printed?.name} icon={x?.icon} quality={x?.quality} unconfirmed={printed?.source === "files"} noCard={x ? !printed && !lookHasCard(x) : undefined} />;
 }
 
 /** The loot one boss was seen to drop, in the order the records give it. */
@@ -128,12 +135,17 @@ function lootByBoss(loot: DungeonRecords["loot"]) {
 
 export function DungeonRecordedFacts({ records, look }: { records: DungeonRecords; look?: (id: number) => ItemLook }) {
   if (records.unavailable) return <p className="mt-8 text-sm text-warning">Player reports are unavailable. Recorded loot and quests are unknown until storage is back.</p>;
-  const wikiNamed = [...records.loot.map((drop) => drop.itemId), ...records.quests.flatMap((quest) => quest.rewards)].some((id) => look?.(id).name?.source === "wiki");
+  const sources = new Set([
+    ...records.loot.map((drop) => printedName(drop.itemName, look?.(drop.itemId))?.source),
+    ...records.quests.flatMap((quest) => quest.rewards.map((id, i) => printedName(quest.rewardNames[i], look?.(id))?.source)),
+  ]);
   return (
     <div className="mt-12 space-y-10">
       <p className="text-meta text-muted">
         {records.dataAsOf ? `Player reports up to ${dayLabel(records.dataAsOf)}.` : "The date of the newest player report is not recorded."} Some may be from earlier builds.
-        {wikiNamed && " Item names players have not confirmed yet are from the Warcraft Wiki."}
+        {sources.has("wiki") && (sources.has("files")
+          ? <> Item names players have not confirmed yet are from the Warcraft Wiki, except the ones marked <Badge tone="files" />, which are from the game files.</>
+          : " Item names players have not confirmed yet are from the Warcraft Wiki.")}
       </p>
       <section aria-labelledby="recorded-loot">
         <SectionHeading id="recorded-loot" note="What players looted from the bosses confirmed above. It is not a full loot table, and it does not tell difficulties apart. A loot window is a recorded loot, not a verified kill.">Recorded boss loot</SectionHeading>
@@ -161,7 +173,7 @@ export function DungeonRecordedFacts({ records, look }: { records: DungeonRecord
             {quest.rewards.length > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span className="text-meta text-muted">{quest.rewards.length === 1 ? "Reward" : "Rewards"}</span>
-                {quest.rewards.map((id) => <RecordedItem key={id} id={id} look={look} />)}
+                {quest.rewards.map((id, i) => <RecordedItem key={id} id={id} name={quest.rewardNames[i] ?? null} look={look} />)}
               </div>
             )}
           </li>

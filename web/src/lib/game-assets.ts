@@ -253,12 +253,12 @@ const PARSED = "#parsed";
 /** For tests: forget what the private bucket returned. */
 export const forgetPrivateReads = () => { kept.clear(); reading.clear(); forgetItemLevels(); };
 
-const WAITED_TOO_LONG = Symbol("waited too long");
+export const WAITED_TOO_LONG: unique symbol = Symbol("waited too long");
 /**
  * Another page's read, or WAITED_TOO_LONG after `ms`: a Worker drops the work of a request that was canceled, so a read
  * that page started may never settle, and the waiting page then reads the file itself.
  */
-async function waitAtMost<T>(read: Promise<T>, ms: number): Promise<T | typeof WAITED_TOO_LONG> {
+export async function waitAtMost<T>(read: Promise<T>, ms: number): Promise<T | typeof WAITED_TOO_LONG> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([read, new Promise<typeof WAITED_TOO_LONG>((resolve) => { timer = setTimeout(() => resolve(WAITED_TOO_LONG), ms); })])
     .finally(() => clearTimeout(timer));
