@@ -158,7 +158,7 @@ export default async function LorePage(props: { params: Promise<{ slug: string }
         <section id="lore-text" aria-label="Article text" tabIndex={-1} className="scroll-mt-24">
           <Blocks blocks={intro} />
           {parts.length > 0 && (
-            <div className="mt-8 border-b border-line">
+            <div className="mt-8 border-b border-line [&>details]:scroll-mt-24">
               <p className="mb-3 text-meta text-muted">The rest of the article, in {parts.length} {parts.length === 1 ? "part" : "parts"}. The copy has no headings, so each part goes by its first words.</p>
               {parts.map((part) => (
                 <Disclosure key={part.id} id={part.id} as="h2" summary={part.label}>
