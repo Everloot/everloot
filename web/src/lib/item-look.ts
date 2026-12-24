@@ -1,6 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import gameBuild from "@/data/game-data/build-version.json";
 import { qualityNamed, qualityOf, type Quality } from "@/components/ui/quality";
-import { readItemTips, waitAtMost, WAITED_TOO_LONG, type ItemTip, type SiteAssets } from "./game-assets";
+import { PRIVATE_MALFORMED, readItemNames, readItemTips, waitAtMost, WAITED_TOO_LONG, type ItemTip, type SiteAssets } from "./game-assets";
 import { loadListNames, type ListNames } from "./item-view";
 import { CLIENT_TAXONOMY, shownItemName, type ShownItemName } from "./items";
 
@@ -51,14 +52,19 @@ const NO_FILES = { tips: new Map<number, ItemTip>(), icons: new Map<number, stri
 
 /**
  * `loadItemLooks` for a page that must not wait on it: at most `ms`, then whatever was read by then (the names without
- * the files, or no look at all). `degraded` when a read failed or was not back in time, so the page is kept only
+ * the files, or no look at all). `degraded` when a read failed, a file was
+ * not what it should be, or was not back in time (a file that is not there is none of these), so the page is kept only
  * briefly (keepBrieflyIf). A read that is late runs on, so the next render finds it.
  */
 export async function loadItemLooksWithin(assets: SiteAssets | null, ids: readonly number[], ms = LOOKS_WAIT_MS): Promise<{ look: ((id: number) => ItemLook) | undefined; degraded: boolean }> {
   let names: ListNames | undefined;
+  let malformed = false;
   const read = (async () => {
-    names = await loadListNames();
-    const shown = [...new Set(ids)].filter(names.showsTip);
+    // The names file is read once: both calls share the read in progress.
+    const [list, file] = await Promise.all([loadListNames(), readItemNames(gameBuild.version)]);
+    names = list;
+    malformed = file === PRIVATE_MALFORMED;
+    const shown = [...new Set(ids)].filter(list.showsTip);
     return readItemTips(shown.length ? assets : null, shown);
   })().catch(() => null);
   const files = await waitAtMost(read, ms);
@@ -68,6 +74,6 @@ export async function loadItemLooksWithin(assets: SiteAssets | null, ids: readon
   const late = files === WAITED_TOO_LONG || files === null;
   return {
     look: got && ((id) => itemLook(id, got, late ? NO_FILES : files)),
-    degraded: late || !got || got.degraded || got.unreachable || files.unreachable || files.degraded,
+    degraded: late || !got || got.degraded || got.unreachable || malformed || files.unreachable || files.degraded || files.malformed,
   };
 }

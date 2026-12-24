@@ -34,7 +34,7 @@ beforeEach(() => {
   forgetPrivateReads();
   forgetSiteAssets();
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 /** The page, with `answers` by the end of the file's path; any other file is not there. */
 async function draw(answers: Record<string, () => Response | Promise<Response>>) {
@@ -71,6 +71,23 @@ test("a failed item file keeps the loot and quests, and the page is kept only br
   recorded(html);
   expect(html).toContain(">Item 25</a>");
   expect(html).toContain(DEGRADED_META);
+});
+
+test.each(["/item-names.json", "/items.json", "/items/0.json"])("a %s that is not what it should be is asked for again soon, and the corrected file is used", async (file) => {
+  const bad = file === "/items/0.json" ? [] : { schema: "wrong" };
+  const { html } = await draw({ ...healthy, [file]: () => Response.json(bad) });
+  recorded(html);
+  expect(html).toContain(DEGRADED_META);
+  vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
+  const fixed = await draw(healthy);
+  expect(fixed.html).toContain(">Worn Shortsword</a>");
+  expect(fixed.html).not.toContain(DEGRADED_META);
+});
+
+test("files that are not there are no failure: the page keeps its usual lifetime", async () => {
+  const { html } = await draw({ "/manifest.json": healthy["/manifest.json"] });
+  recorded(html);
+  expect(html).not.toContain(DEGRADED_META);
 });
 
 test.each(["/item-names.json", "/items.json", "/items/0.json"])("a stalled %s holds the page for under two seconds, then the guide shows without it", async (file) => {

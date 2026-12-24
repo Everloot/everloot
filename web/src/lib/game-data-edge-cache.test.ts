@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { EdgeCacheStore } from "./cf-edge-cache";
 import { EDGE_KEY_ORIGIN, EDGE_TTL_SECONDS, edgeFileKey, edgeGeneration, readEdgeFile, writeEdgeFile } from "./game-data-edge-cache";
-import { forgetPrivateReads, privateStoreFromEnv } from "./game-assets";
+import { forgetPrivateReads, PRIVATE_MALFORMED, privateStoreFromEnv } from "./game-assets";
 
 /** A Cache API fake: keeps responses by URL, as caches.default does at one location. */
 function fakeStore() {
@@ -66,6 +66,27 @@ describe("the private store through the shared cache", () => {
     const second = privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, store)!;
     expect(await second.read("wowf-1/items/1.json")).toEqual({ n: 1 });
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  test("a names file of the wrong shape is neither shared nor used from the shared cache", async () => {
+    forgetPrivateReads();
+    const { store, entries } = fakeStore();
+    const path = "wowf-1/item-names.json";
+    const good = { ok: true };
+    const parse = (raw: unknown) => ((raw as { ok?: boolean }).ok ? raw : PRIVATE_MALFORMED);
+    let body: unknown = { ok: false };
+    const fetcher = vi.fn(async () => Response.json(body));
+    const open = () => privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, store)!;
+    expect(await open().readParsed!(path, parse)).toBe(PRIVATE_MALFORMED);
+    expect(entries.size).toBe(0);
+    // A bad copy shared earlier: the corrected file in the bucket is used, and replaces it.
+    await writeEdgeFile(store, ENV.GAME_DATA_BUCKET, path, JSON.stringify(body), edgeGeneration());
+    body = good;
+    forgetPrivateReads();
+    expect(await open().readParsed!(path, parse)).toEqual(good);
+    forgetPrivateReads();
+    expect(await open().readParsed!(path, parse)).toEqual(good);
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   test("regression: a file rewritten in place is read again in the next generation, not served stale", async () => {

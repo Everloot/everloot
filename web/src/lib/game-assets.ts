@@ -239,8 +239,8 @@ export interface PrivateStore {
 }
 /** A private read that failed, as opposed to a file that is not there. Readers that only want the file see a non-object. */
 export const PRIVATE_UNREACHABLE: unique symbol = Symbol("private bucket unreachable");
-/** A present names file that does not match its schema. */
-export const PRIVATE_MALFORMED: unique symbol = Symbol("private names malformed");
+/** A present file that does not match its schema. */
+export const PRIVATE_MALFORMED: unique symbol = Symbol("private file malformed");
 
 // Signed requests differ every time, so the fetch cache cannot keep them; this does, per server instance.
 const kept = new Map<string, { at: number; value: unknown | null }>();
@@ -280,14 +280,15 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
     const url = `${root}/${path}`;
     const key = parse ? `${url}${PARSED}` : url;
     const hit = kept.get(key);
-    // A miss or a failed read is kept a minute, so a missing file is not asked for on every page view.
-    const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE;
+    // A miss, a failed read or a file of the wrong shape is kept a minute, so it is not asked for on every page view.
+    const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE || hit?.value === PRIVATE_MALFORMED;
     if (hit && Date.now() - hit.at < (short ? 60_000 : REVALIDATE_SECONDS * 1000)) return hit.value;
     const other = reading.get(key);
     if (other) {
       const value = await waitAtMost(other, FETCH_TIMEOUT_MS);
       if (value !== WAITED_TOO_LONG) return value;
     }
+    const parsed = (value: unknown) => (parse && value !== null ? parse(value) : value);
     const read: Promise<unknown | null> = (async () => {
       let value: unknown | null = null;
       // The location's shared copy first (game-data-edge-cache.ts): another isolate here may already have read the file.
@@ -295,9 +296,10 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       const shared = await readEdgeFile(edge, bucket, path, generation);
       if (shared !== null) {
         // Through Response.json, as a bucket answer is read, so both paths give the same kind of object.
-        try { value = await new Response(shared).json(); } catch { value = null; }
+        try { value = parsed(await new Response(shared).json()); } catch { value = null; }
       }
-      if (shared === null || value === null) {
+      // A shared copy of the wrong shape is not used: the bucket may hold the corrected file by now.
+      if (shared === null || value === null || value === PRIVATE_MALFORMED) {
         value = null;
         try {
           const signed = await client.sign(url, { method: "GET", headers: { accept: "application/json" } });
@@ -309,8 +311,8 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
           if (res.ok) {
             // The body as stored, so the shared copy is the same bytes; then read as before, with res.json().
             const text = await res.clone().text();
-            value = await res.json();
-            if (text) await writeEdgeFile(edge, bucket, path, text, generation);
+            value = parsed(await res.json());
+            if (text && value !== PRIVATE_MALFORMED) await writeEdgeFile(edge, bucket, path, text, generation);
           } else {
             value = res.status === 404 ? null : PRIVATE_UNREACHABLE;
           }
@@ -318,7 +320,6 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
           value = PRIVATE_UNREACHABLE;
         }
       }
-      if (parse && value !== null && value !== PRIVATE_UNREACHABLE) value = parse(value);
       kept.set(key, { at: Date.now(), value });
       return value;
     })().finally(() => { if (reading.get(key) === read) reading.delete(key); });
@@ -412,12 +413,13 @@ export async function loadItemTips(assets: SiteAssets | null, ids: readonly numb
  * shard, or a record for an asked-for item that is not a record. An item its shard does not hold is neither.
  * `icons` is every asked-for item's icon the files give: a tooltip's, and the icon of an item the files give nothing
  * else for (no name, so no tooltip). Which items a page may draw it for is the caller's rule, as with the tips.
+ * `malformed` is an item index that is there but is not one; an index that is not there is not.
  * `indexed` is whether this build's item index was read: only then does an item with no tooltip, and no failed or
  * broken read, mean the files carry nothing for it.
  */
-export async function readItemTips(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ tips: Map<number, ItemTip>; icons: Map<number, string>; unreachable: boolean; degraded: boolean; indexed: boolean }> {
+export async function readItemTips(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ tips: Map<number, ItemTip>; icons: Map<number, string>; unreachable: boolean; degraded: boolean; indexed: boolean; malformed: boolean }> {
   const out = new Map<number, ItemTip>();
-  const result = { tips: out, icons: new Map<number, string>(), unreachable: false, degraded: false, indexed: false };
+  const result = { tips: out, icons: new Map<number, string>(), unreachable: false, degraded: false, indexed: false, malformed: false };
   const read = await readItemShards(assets, ids, store);
   if (!assets || !read) return result;
   Object.assign(result, read.flags);
@@ -460,19 +462,19 @@ const itemShardOf = (raw: unknown) => checkedOnce(checkedShards, raw, (r) => { c
 
 /**
  * The shards holding the given items, read as readItemTips reads them: nothing without the manifest, the private store
- * and this build's index; a failed read marks `unreachable`, a listed shard that is not a shard `degraded`. Null when
- * there is nothing to read.
+ * and this build's index; a failed read marks `unreachable`, a listed shard that is not a shard `degraded`, an index that
+ * is there but is not an index `malformed`. Null when there is nothing to read.
  */
 async function readItemShards(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null): Promise<{
-  flags: { unreachable: boolean; degraded: boolean; indexed: boolean }; shards: { body: Record<string, unknown>; ids: number[] }[];
+  flags: { unreachable: boolean; degraded: boolean; indexed: boolean; malformed: boolean }; shards: { body: Record<string, unknown>; ids: number[] }[];
 } | null> {
   const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   const folder = assets ? buildFolder(assets.base) : null;
   if (!assets || !store || !folder || !wanted.length) return null;
-  const flags = { unreachable: false, degraded: false, indexed: false };
-  const read = await store.read(`${folder}/items.json`);
-  if (read === PRIVATE_UNREACHABLE) return { flags: { ...flags, unreachable: true }, shards: [] };
-  const index = itemIndexOf(read);
+  const flags = { unreachable: false, degraded: false, indexed: false, malformed: false };
+  const index = await readParsed(store, `${folder}/items.json`, (raw) => itemIndexOf(raw) ?? PRIVATE_MALFORMED);
+  if (index === PRIVATE_UNREACHABLE) return { flags: { ...flags, unreachable: true }, shards: [] };
+  if (index === PRIVATE_MALFORMED) return { flags: { ...flags, malformed: true }, shards: [] };
   if (!index || index.build.version !== assets.version) return { flags, shards: [] };
   flags.indexed = true;
   const byShard = new Map<number, number[]>();
@@ -485,10 +487,9 @@ async function readItemShards(assets: SiteAssets | null, ids: readonly number[],
   const shards = await Promise.all([...byShard].map(async ([shard, ids]) => {
     const file = index.shards[String(shard)]?.file;
     if (!file) return null;
-    const shardRead = await store.read(`${folder}/${file}`);
-    if (shardRead === PRIVATE_UNREACHABLE) { flags.unreachable = true; return null; }
-    const body = itemShardOf(shardRead);
-    if (!body) { flags.degraded = true; return null; }
+    const body = await readParsed(store, `${folder}/${file}`, (raw) => itemShardOf(raw) ?? PRIVATE_MALFORMED);
+    if (body === PRIVATE_UNREACHABLE) { flags.unreachable = true; return null; }
+    if (!body || body === PRIVATE_MALFORMED) { flags.degraded = true; return null; }
     return { body, ids };
   }));
   return { flags, shards: shards.filter((s) => s !== null) };
@@ -612,11 +613,17 @@ export interface ItemNames {
  * a page can mark that render degraded. Never throws.
  */
 export async function loadItemNames(version: string, base: string | null = assetsBaseUrl(), store: PrivateStore | null = privateStoreFromEnv()): Promise<ItemNames | null | typeof PRIVATE_UNREACHABLE> {
+  const names = await readItemNames(version, base, store);
+  return names === PRIVATE_MALFORMED ? null : names;
+}
+
+/** `loadItemNames`, with PRIVATE_MALFORMED for a file that is there but is not a names file. */
+export async function readItemNames(version: string, base: string | null = assetsBaseUrl(), store: PrivateStore | null = privateStoreFromEnv()): Promise<ItemNames | null | typeof PRIVATE_UNREACHABLE | typeof PRIVATE_MALFORMED> {
   const folder = base ? buildFolder(base) : null;
   if (!folder || !store) return null;
   const names = await readParsed(store, `${folder}/item-names.json`, parseItemNames);
-  if (names === PRIVATE_UNREACHABLE) return names;
-  return names && names !== PRIVATE_MALFORMED && names.version === version ? names : null;
+  if (names === null || names === PRIVATE_UNREACHABLE || names === PRIVATE_MALFORMED) return names;
+  return names.version === version ? names : null;
 }
 
 /** The item names file as the pages use it; PRIVATE_MALFORMED for a file of another shape (the pages then show none). */
