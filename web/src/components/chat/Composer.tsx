@@ -31,8 +31,8 @@ export default function Composer(p: {
   providers: SavedProvider[];
   onPickModel: (kind: SavedProvider["kind"], model: string) => void;
   onProvidersChange: (providers: SavedProvider[]) => void;
-  /** The free model's providers, in the order they are tried; empty while it is off. */
-  free?: string[];
+  /** The free model's providers, in the order they are tried; empty while it is off, null until the site has said. */
+  free?: string[] | null;
   mode: ChatMode;
   onMode: (mode: ChatMode) => void;
   characters: ShellCharacter[];
@@ -158,13 +158,16 @@ export default function Composer(p: {
       <p id={modeHelp} className="mt-1.5 px-1 text-xs text-muted">
         {language === "fr"
           ? active ? "Ton fournisseur reçoit la question, l\u2019historique et le contexte joint. Ses tarifs s\u2019appliquent."
+            : p.free === null ? "Si l\u2019IA gratuite est active, elle peut transmettre la conversation et le contexte joint à son fournisseur."
             : free && mode === "free" ? `L\u2019IA gratuite peut transmettre la conversation et le contexte joint à ${names.join(" ou ")}. Si elle est indisponible, Everloot affiche les résultats de la recherche.`
               : "Données du jeu avec sources · Sans fournisseur d\u2019IA"
           : spanish
           ? active ? "Tu proveedor recibe la pregunta, el historial del chat y el contexto adjunto. Se aplican sus tarifas."
+            : p.free === null ? "Si la IA gratuita está activa, puede enviar tu chat y el contexto adjunto a su proveedor."
             : free && mode === "free" ? `La IA gratuita puede enviar tu chat y el contexto adjunto a ${names.join(" o ")}. Si la IA no está disponible, Everloot muestra los resultados de búsqueda.`
               : "Datos del juego con fuentes · Sin proveedor de IA"
           : active ? "Your provider receives the question, chat history and attached context. Its pricing applies."
+          : p.free === null ? "When free AI is on, it can send your chat and attached context to its provider."
           : free && mode === "free" ? `Free AI can send your chat and attached context to ${names.join(" or ")}. Everloot search takes over when AI is unavailable.`
             : "Sourced game data · No AI provider"}
       </p>
