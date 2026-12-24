@@ -12,6 +12,7 @@ import { loadStoredListNames } from "@/lib/item-view";
 import { spellUses } from "@/lib/spell-card";
 import { CollectiblePage, collectibleMetadata, FILES_NAME } from "../../collectible-page";
 import { LINK } from "../../entity";
+import { isShortPage, neighbours } from "../../short-page";
 
 export const dynamic = "force-dynamic";
 
@@ -56,15 +57,26 @@ export default async function MountPage(props: Props) {
     `The game files list it, taught by spell ${mount.spellId}${mount.ridingSkill ? `, its type asking for riding skill ${mount.ridingSkill}` : ""}.`,
     confirmed ? "The name is the game files' own; players report the mount by its spell." : confirmed === null ? "The name is the game files' own." : FILES_NAME,
   ];
+  const mounts = mountEntries() ?? [];
+  const itemLinks = <span>{items.map((x, i) => <span key={x.item}>{i > 0 && ", "}<EntityLink kind="item" id={x.item} name={x.name} /></span>)}</span>;
   return (
     <CollectiblePage
       list="/database/mounts" path={path} name={mount.name} kind="Mount" id={mount.id}
       icon={icon} confirmed={confirmed}
+      meta={[mount.ridingSkill ? `riding skill ${mount.ridingSkill}` : null, items.length ? <span key="items">taught by {itemLinks}</span> : null]}
+      // Items that could not be read may still teach it: the full page says so in its facts.
+      short={!itemsUnread && isShortPage([items.length, mount.ridingSkill, confirmed]) && {
+        needs: [
+          items.length ? "Who sells or drops it, and for how much." : "How to get it, and the item that teaches it.",
+          ...(confirmed === false ? ["Three installs with it in their mount collection, to confirm it."] : []),
+        ],
+        more: { heading: "More mounts", links: neighbours(mounts, (m) => m.id === mount.id).map((m) => ({ href: mountHref(m.id, m.name), name: m.name })), all: { href: "/database/mounts", name: "All mounts" } },
+      }}
       box={mount.ridingSkill ? <p>Requires Riding ({mount.ridingSkill})</p> : null}
       facts={[
         { label: "Player reports", value: confirmed === null ? "Unrecorded" : confirmed ? "3 of 3 installs agree" : "None yet" },
         { label: "Taught by", value: <EntityLink kind="spell" id={mount.spellId} name={spellNames?.names.get(mount.spellId)} icon={icon} /> },
-        ...(items.length ? [{ label: items.length === 1 ? "Item" : "Items", value: <span>{items.map((x, i) => <span key={x.item}>{i > 0 && ", "}<EntityLink kind="item" id={x.item} name={x.name} /></span>)}</span> }] : itemsUnread ? [{ label: "Item", value: "Could not be read just now" }] : []),
+        ...(items.length ? [{ label: items.length === 1 ? "Item" : "Items", value: itemLinks }] : itemsUnread ? [{ label: "Item", value: "Could not be read just now" }] : []),
         { label: "Riding skill", value: mount.ridingSkill ?? "None in the files", numeric: Boolean(mount.ridingSkill) },
         { label: "Track this", value: <Link href="/tools/collections?view=mounts" className={LINK}>Collections tool</Link> },
         { label: "Build", value: mountsBuild() ?? "Unrecorded", numeric: true },

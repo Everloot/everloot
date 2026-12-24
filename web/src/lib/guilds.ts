@@ -11,7 +11,6 @@ import { loadGuildAlts, memberKey, type GuildAlt } from "./guild-alts";
 import { playerPagesOn, playerPath, rulesetOf, type Player } from "./player-pages";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
-import { FAMILIES } from "../data/families";
 import { REALMS } from "../data/realms";
 import { guildHideKey, missingFunction, playerHideKey, playerStore, REALM_GUILD_LIMIT, realmSlugOf, type GuildHit, type GuildRealm } from "./player-store";
 import { realmInfo } from "./realms";
@@ -259,10 +258,10 @@ async function storeRead<T>(what: string, read: () => Promise<T>): Promise<T | n
 }
 
 /**
- * Address segments under /guilds that are never a realm: the guild families (served first by the same route) and the
- * hide form. A realm with one of these slugs gets no realm page and is left off the realm list.
+ * Address segments under /guilds that are never a realm: `olympus`, a retired page's address the same route sends to the
+ * guild search, and the hide form. A realm with one of these slugs gets no realm page and is left off the realm list.
  */
-export const RESERVED_GUILD_SLUGS: ReadonlySet<string> = new Set([...FAMILIES.map((f) => f.slug), HIDE_GUILD_PATH.split("/").at(-1)!]);
+export const RESERVED_GUILD_SLUGS: ReadonlySet<string> = new Set(["olympus", HIDE_GUILD_PATH.split("/").at(-1)!]);
 
 /** A realm address the store is asked about: the slug realmSlugOf writes, nothing longer than a realm can make. */
 const REALM_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

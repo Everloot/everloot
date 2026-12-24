@@ -208,7 +208,7 @@ test("/wow-forever quotes only the source, shows the checked-on date and links t
   expect(visible(html)).toContain("Checked on October 17, 2026");
   expect(html).toContain(`href="${LAUNCH.sourceUrl}"`);
   expect(visible(html)).toContain("What is WoW: Forever?");
-  expect(visible(html)).toContain("When does WoW: Forever launch?");
+  expect(visible(html)).toContain("When did WoW: Forever launch?");
   // One block: the page and the game it is about (its own test below); no claim of its own beyond that.
   expect(blocks(html).map((b) => b["@type"])).toEqual(["WebPage"]);
 });
