@@ -22,6 +22,8 @@
  *    Every number that stays without proof (doubts, same file) is out of the SQL: the report lists it under "review"
  *    with the reasons and what the known slots alone would give, for a person to decide on, each apart from this repair.
  *    A level already stored is never changed; Blizzard's equipped and average item levels are left as they are.
+ *    A level it fills in is marked as from the game files (level_source), as the armory refresh marks one (#2207), so the
+ *    pages keep saying where it is from. Apply it only once the site that reads the mark is live.
  * 4. Prints the counts and a few old and new values. With --report <file>, writes one JSON line per row that changes or
  *    needs a person, with its old numbers and equipment (the backup) and its new numbers, after a first line about the
  *    run. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor, as the
@@ -53,7 +55,7 @@ import { parseArgs } from "node:util";
 import { doubts, provenGear, provenWrong, storedGearNumbers, type Doubt } from "@kb/armory/gear";
 
 /** A stored equipped item, as the crawler writes it (kb/src/armory/parse.ts). */
-export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string }
+export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string; level_source?: string }
 export interface StoredRow {
   region: string; slug: string; fetched_at: string; level: number;
   item_level: number | null; gear_score: number | null; equipped_item_level?: number | null; average_item_level?: number | null;
@@ -147,6 +149,11 @@ const rowKey = (r: Repair) => `${lit(r.region)},${lit(r.slug)},${lit(r.fetched_a
 const levelList = (r: Repair) => `'[${r.levels.map(num).join(",")}]'`;
 const inserts = (table: string, values: readonly string[]) => chunk(values, 1000).map((part) => `insert into ${table} values ${part.join(",")};`);
 
+/**
+ * The item with the files' level in, marked as the armory refresh marks one (`level_source`, kb/src/armory/parse.ts), so
+ * the page can say where it is from and the API can leave it out. The repair and the undo's comparison share it.
+ */
+const mark = (level: string) => `x.e || jsonb_build_object('level', ${level}, 'level_source', 'files')`;
 /** An item's level once the batch's levels are filled in; one that has a level keeps it, one without any is null. */
 const FILLED = "coalesce(nullif(x.e->'level', 'null'::jsonb), to_jsonb(l.level), 'null'::jsonb)";
 const ITEMS = "jsonb_array_elements(c.equipment) with ordinality as x(e, o) left join repair_levels l on l.item_id = (x.e->>'item_id')::integer";
@@ -172,7 +179,7 @@ export function repairSql(all: readonly Repair[], run: Run): string {
       `create temp table repair_rows(region text, slug text, fetched_at timestamptz not null, levels jsonb not null, ${METRICS.map((m) => `${m}_old numeric, ${m}_new numeric`).join(", ")}, primary key(region, slug)) on commit drop;`,
       ...inserts("repair_rows", part.map((r) => `(${rowKey(r)},${levelList(r)},${METRICS.map((m) => `${num(r.before[m])},${num(r.after[m])}`).join(",")})`)),
       "update public.armory_characters c set",
-      `  equipment = (select coalesce(jsonb_agg(case when x.e->>'level' is null and l.level is not null then jsonb_set(x.e, '{level}', to_jsonb(l.level)) else x.e end order by x.o), '[]'::jsonb) from ${ITEMS}),`,
+      `  equipment = (select coalesce(jsonb_agg(case when x.e->>'level' is null and l.level is not null then ${mark("l.level")} else x.e end order by x.o), '[]'::jsonb) from ${ITEMS}),`,
       METRICS.map((m) => `  ${m} = case when c.${m} is not distinct from r.${m}_old and r.levels = (select jsonb_agg(${FILLED} order by x.o) from ${ITEMS}) then r.${m}_new else c.${m} end`).join(",\n"),
       "from repair_rows r",
       "where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at;",
@@ -193,7 +200,7 @@ export function undoSql(all: readonly Repair[], run: Run): string {
     "from undo_rows r",
     "where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at",
     ...METRICS.map((m) => `  and c.${m} is not distinct from r.${m}_new`),
-    "  and c.equipment = (select jsonb_agg(case when x.e->>'level' is null and r.levels->>(x.o::integer - 1) is not null then jsonb_set(x.e, '{level}', r.levels->(x.o::integer - 1)) else x.e end order by x.o)",
+    `  and c.equipment = (select jsonb_agg(case when x.e->>'level' is null and r.levels->>(x.o::integer - 1) is not null then ${mark("r.levels->(x.o::integer - 1)")} else x.e end order by x.o)`,
     "                     from jsonb_array_elements(r.equipment_old) with ordinality as x(e, o));",
   ]);
 }

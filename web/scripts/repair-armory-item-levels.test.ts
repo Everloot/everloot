@@ -309,6 +309,17 @@ test("repair then undo puts every row back exactly as it was, in batches and twi
   } finally { await db.close(); }
 }, 60_000);
 
+test("a level the repair fills is marked as from the game files, one already stored is not, and the undo takes the mark away", async () => {
+  const old = gap("a"), found = repaired(old), { db } = await stored(old);
+  const items = async () => (await whole(db) as { equipment: StoredRow["equipment"] }[])[0].equipment;
+  try {
+    await db.exec(repairSql(found, RUN));
+    expect(await items()).toEqual(old.equipment.map((i) => (i.level === null ? { ...i, level: 60, level_source: "files" } : i)));
+    await db.exec(undoSql(found, RUN));
+    expect(await items()).toEqual(old.equipment);
+  } finally { await db.close(); }
+}, 60_000);
+
 test("the undo skips a row refreshed, changed or only partly repaired since, and a removed one stays removed", async () => {
   const rows = ["changed-gear", "changed-number", "partly", "refreshed", "removed", "undone"].map((slug) => gap(slug));
   const found = repaired(...rows), { db } = await stored(...rows);
