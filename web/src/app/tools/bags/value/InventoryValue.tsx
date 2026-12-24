@@ -25,20 +25,25 @@ type InventoryResult = InventoryPrices & { market: Market; items: ItemCount[] };
 /** What the page shows before a list is entered: two common cloths at the chosen market's own prices. */
 const EXAMPLE_ITEMS: ItemCount[] = [{ itemId: 2589, quantity: 20 }, { itemId: 4306, quantity: 12 }];
 const EXAMPLE_NAMES: ReadonlyMap<number, string> = new Map([[2589, "Linen Cloth"], [4306, "Silk Cloth"]]);
+const utcDay = () => new Date().toISOString().slice(0, 10);
 const isCurrent = (quote: { 8: number } | undefined) => !!quote && quote[8] <= MAX_QUOTE_AGE_DAYS;
 
 /**
- * The market to open on: the one this browser last chose on a market page when it is listed, else the first listed.
+ * The market to open on: the one this browser last chose on a market page when it is listed, else the first listed,
+ * with what to say when any part of it was not the reader's own choice.
  * The choice is only read here; valuing a bag never changes what the market pages open on.
  */
-function openingMarket(houses: Record<string, AuctionHouse[]>, realms: string[]): { market: Market; remembered: boolean } | null {
+function openingMarket(houses: Record<string, AuctionHouse[]>, realms: string[]): { market: Market; note: string } | null {
   if (!realms.length) return null;
   let raw: string | null = null;
   try { raw = window.localStorage.getItem(REALM_MEMORY_KEY); } catch {}
   const saved = rememberedChoice(raw, realms.map(realmSlugOf), ["alliance", "horde", "neutral"]);
-  const realm = (saved && realms.find((name) => realmSlugOf(name) === saved.realm)) ?? realms[0];
+  const known = saved && realms.find((name) => realmSlugOf(name) === saved.realm);
+  const realm = known ?? realms[0];
   const house = houses[realm].find((listed) => listed.toLowerCase() === saved?.house) ?? houses[realm][0];
-  return { market: { realm, house }, remembered: house.toLowerCase() === saved?.house };
+  const note = !known ? "The first market on the list is chosen. Change it to yours."
+    : house.toLowerCase() === saved?.house ? "" : "Your last realm is chosen, with the first auction house listed for it. Change it to yours.";
+  return { market: { realm, house }, note };
 }
 
 function Results({ result, names, example = false }: { result: InventoryResult; names: ReadonlyMap<number, string>; example?: boolean }) {
@@ -95,9 +100,9 @@ export default function InventoryValue() {
   const [inputError, setInputError] = useState("");
   const [result, setResult] = useState<InventoryResult | null>(null);
   const [valuing, setValuing] = useState(false);
-  const [autoPicked, setAutoPicked] = useState(false);
+  const [openingNote, setOpeningNote] = useState("");
   const [names, setNames] = useState<ReadonlyMap<number, string>>(EXAMPLE_NAMES);
-  const [example, setExample] = useState<InventoryResult | null>(null);
+  const [example, setExample] = useState<(InventoryResult & { day: string }) | null>(null);
   const active = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -113,7 +118,7 @@ export default function InventoryValue() {
       if (!opening) return;
       setRealm(opening.market.realm);
       setHouse(opening.market.house);
-      setAutoPicked(!opening.remembered);
+      setOpeningNote(opening.note);
     }).catch(() => { if (!abort.signal.aborted) setMarketError(true); });
     return () => abort.abort();
   }, [marketRequest]);
@@ -122,16 +127,18 @@ export default function InventoryValue() {
 
   // The example makes way for the reader's own list, and its lookup stops with it.
   const showExample = !text.trim() && !result && !valuing;
-  const hasExample = example?.market.realm === realm && example.market.house === house;
+  // Its quotes' ages are as of the UTC day it was asked for, so the next day asks again.
+  const today = utcDay();
+  const hasExample = example?.day === today && example.market.realm === realm && example.market.house === house;
   useEffect(() => {
     if (!showExample || hasExample || !realm || !house) return;
     const abort = new AbortController();
     const market = { realm, house };
     void lookupInventoryPrices(EXAMPLE_ITEMS, market, abort.signal).then((priced) => {
-      if (!abort.signal.aborted) setExample({ ...priced, market, items: EXAMPLE_ITEMS });
+      if (!abort.signal.aborted) setExample({ ...priced, market, items: EXAMPLE_ITEMS, day: today });
     });
     return () => abort.abort();
-  }, [showExample, hasExample, realm, house]);
+  }, [showExample, hasExample, realm, house, today]);
 
   const choices = houses?.[realm] ?? [];
   const realms = listedRealms(houses ?? {});
@@ -178,7 +185,7 @@ export default function InventoryValue() {
                   const offered = houses?.[event.target.value] ?? [];
                   setRealm(event.target.value);
                   setHouse(offered.find((choice) => choice === house) ?? offered[0] ?? "");
-                  setAutoPicked(false);
+                  setOpeningNote("");
                   setResult(null);
                 }}>
                   {!realm && <option value="">Choose a realm</option>}
@@ -189,7 +196,7 @@ export default function InventoryValue() {
                 <span className="block">Auction house</span>
                 <select id="inventory-house" disabled={!realm} className={FIELD} value={house} onChange={(event) => {
                   setHouse(choices.find((choice) => choice === event.target.value) ?? "");
-                  setAutoPicked(false);
+                  setOpeningNote("");
                   setResult(null);
                 }}>
                   {!house && <option value="">Choose an auction house</option>}
@@ -197,7 +204,7 @@ export default function InventoryValue() {
                 </select>
               </label>
             </div>
-            {autoPicked && <p className="text-sm text-muted">The first market on the list is chosen. Change it to yours.</p>}
+            {openingNote && <p className="text-sm text-muted">{openingNote}</p>}
             {!houses && !marketError && <p className="text-sm text-muted" role="status">Loading auction houses…</p>}
             {marketError && <p className="text-sm text-fg-2" role="status">Auction houses are unavailable. <button type="button" className={LINK} onClick={() => { setMarketError(false); setMarketRequest((request) => request + 1); }}>Retry</button></p>}
             {houses && !realms.length && <p className="text-sm text-fg-2" role="status">No auction house has public prices yet.</p>}

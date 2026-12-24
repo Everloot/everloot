@@ -180,6 +180,48 @@ test("opens on the market this browser last chose, and never writes it", async (
   write.mockRestore();
 });
 
+test("a remembered realm without its auction house says so, and is not called the first market", async () => {
+  // Remembered on the second realm, with a house that has no public prices there, or with no house at all.
+  for (const house of ["neutral", null]) {
+    window.localStorage.setItem("everloot.market.realm.v1", JSON.stringify({ realm: "forever-us1-pve", name: other, house }));
+    await opened(market, async ({ host }) => {
+      expect(host.querySelector<HTMLSelectElement>("#inventory-realm")!.value).toBe(other);
+      expect(host.querySelector<HTMLSelectElement>("#inventory-house")!.value).toBe("Alliance");
+      expect(host.textContent).not.toContain("The first market on the list is chosen");
+      expect(host.textContent).toContain("Your last realm is chosen, with the first auction house listed for it.");
+    });
+  }
+  await opened(market, async ({ host }) => expect(host.textContent).toContain("The first market on the list is chosen. Change it to yours."));
+});
+
+test("the example is asked for again once the UTC day has changed, so a quote never outlives its age limit", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-27T23:50:00Z") });
+  let age = 2;
+  try {
+    await opened((url) => url.searchParams.has("items")
+      ? Response.json({ ok: true, realm: url.searchParams.get("realm"), house: url.searchParams.get("house"), dataAsOf, rule: "Players' scans", fields: MARKET_PRICE_FIELDS_FULL, attribution, items: [row(2589, 100, age), row(4306, 100, age)] })
+      : market(url), async ({ host, type, asked }) => {
+      const example = () => host.querySelector("[data-example]");
+      expect(example()).not.toBeNull();
+      await type("inventory-list", "2589 1");
+      vi.setSystemTime(new Date("2026-11-28T00:10:00Z"));
+      age = 3;
+      const before = asked.length;
+      await type("inventory-list", "");
+      expect(asked).toHaveLength(before + 1);
+      expect(example()).toBeNull();
+      // A fresh scan brings it back the next day.
+      age = 0;
+      await type("inventory-list", "2589 1");
+      vi.setSystemTime(new Date("2026-11-29T00:10:00Z"));
+      await type("inventory-list", "");
+      expect(example()).not.toBeNull();
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("an item is added by name with its quantity, and its name shows in the estimate", async () => {
   await opened((url) => url.pathname === "/search/suggest"
     ? Response.json({ results: [suggestion(2592, "Wool Cloth"), suggestion(2997, "Bolt of Woolen Cloth")] }) : market(url), async ({ host, type, press, click, asked }) => {

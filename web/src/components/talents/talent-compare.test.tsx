@@ -380,6 +380,19 @@ test("saved builds are read only when asked for, keep their spend order, and lea
   expect(new URLSearchParams(window.location.hash.slice(1)).get("ao")).toBe(t(P, leftFirst));
   expect(window.location.hash).not.toContain("bo=");
 
+  // A comparison opened later with the same talents in another order is the one compared, not the build picked before.
+  await use("Use Raid as plan A");
+  await act(async () => {
+    window.history.replaceState(null, "", `${PAGE}#a=${code(P)}&ao=${t(P, rightFirst)}&b=${code(X)}`);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  await compare();
+  expect(new URLSearchParams(window.location.hash.slice(1)).get("ao")).toBe(t(P, rightFirst));
+  // Picking the build again is the newer choice.
+  await use("Use Raid as plan A");
+  await compare();
+  expect(new URLSearchParams(window.location.hash.slice(1)).get("ao")).toBe(t(P, leftFirst));
+
   who = BEA;
   await act(async () => { window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT)); });
   await vi.waitFor(async () => { await act(async () => {}); expect(container.textContent).toContain("You have no saved Mage builds yet."); });

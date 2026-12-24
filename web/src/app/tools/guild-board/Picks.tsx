@@ -7,7 +7,7 @@ import {
   guildPath, guildSearchPrefix, loadGuildData, loadGuildRealms, loadGuildSearch, loadRealmPage, type GuildData,
 } from "@/lib/guilds";
 import { realmSlugOf } from "@/lib/player-store";
-import { realmLabel } from "@/lib/realms";
+import { realmChoice } from "@/lib/realms";
 
 // What the guild board shows before a board is chosen: guilds to pick, and one published board as the example. Every
 // read here goes through lib/guilds.ts, so a hidden guild or character is already out. The page holds the form back
@@ -19,14 +19,15 @@ const plural = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n ===
 
 export const boardHref = (guild: string, realm: string) => `/tools/guild-board?${new URLSearchParams({ guild, realm })}`;
 
-function PickList({ label, guilds, oneRealm = false }: { label: string; oneRealm?: boolean; guilds: readonly { guildName: string; realm: string; note?: ReactNode }[] }) {
+/** `realms`: every realm to tell a row's own apart from, or none when the heading above names it for all rows. */
+function PickList({ label, guilds, realms }: { label: string; realms?: readonly string[]; guilds: readonly { guildName: string; realm: string; note?: ReactNode }[] }) {
   return (
     <ul role="list" aria-label={label} className="grid gap-2 sm:grid-cols-2">
       {guilds.map((g) => (
         <li key={guildKey(g.realm, g.guildName)}>
           <Link href={boardHref(g.guildName, g.realm)} rel="nofollow" className="flex min-h-11 flex-wrap items-baseline gap-x-3 rounded-control border border-line bg-panel px-3 py-2 text-sm hover:border-edge">
             <span className="min-w-0 font-semibold text-fg [overflow-wrap:anywhere]">{g.guildName}</span>
-            {!oneRealm && <span className="text-muted">{realmLabel(g.realm)}</span>}
+            {realms && <span className="text-muted">{realmChoice(g.realm, realms)}</span>}
             {g.note && <span className="text-muted sm:ml-auto">{g.note}</span>}
           </Link>
         </li>
@@ -47,7 +48,7 @@ export async function GuildMatches({ name }: { name: string }) {
     <section aria-labelledby="guild-matches" className="space-y-3">
       <SectionHeading id="guild-matches">{results.length > 0 ? "Pick the guild" : `No guild found for “${prefix}”`}</SectionHeading>
       {results.length > 0
-        ? <PickList label="Guilds found" guilds={results.map((g) => ({ guildName: g.guildName, realm: g.realm, note: seen(g) }))} />
+        ? <PickList label="Guilds found" realms={results.map((g) => g.realm)} guilds={results.map((g) => ({ guildName: g.guildName, realm: g.realm, note: seen(g) }))} />
         : <p className="text-sm text-fg-2">Everloot lists a guild once one of its members is seen, or its kills or board are uploaded. If you know the realm, fill it in to open the board directly.</p>}
       {partial && <p className="text-sm text-muted">Some guilds could not be searched right now, so this list may be missing some.</p>}
     </section>
@@ -55,14 +56,15 @@ export async function GuildMatches({ name }: { name: string }) {
 }
 
 /** The realm's guilds, or with none asked for the busiest realm's. */
-async function seenGuilds(realm: string, data: GuildData): Promise<{ realm: string; guilds: GuildSummary[] } | null> {
+async function seenGuilds(realm: string, data: GuildData): Promise<{ realm: string; guilds: GuildSummary[]; realms: string[] } | null> {
   let wanted = realm;
+  let realms: Awaited<ReturnType<typeof loadGuildRealms>> = [];
   if (!wanted) {
-    const realms = await loadGuildRealms();
+    realms = await loadGuildRealms();
     wanted = [...realms ?? []].sort((a, b) => b.characters - a.characters)[0]?.realm ?? "";
   }
   const page = wanted ? await loadRealmPage(realmSlugOf(wanted), data) : null;
-  return page && page !== "unreachable" ? { realm: page.realm, guilds: page.guilds.slice(0, PICKS) } : null;
+  return page && page !== "unreachable" ? { realm: page.realm, guilds: page.guilds.slice(0, PICKS), realms: (realms ?? []).map((r) => r.realm) } : null;
 }
 
 /** Most to read first: agreed roster, then bosses, then the member count. */
@@ -75,28 +77,30 @@ export async function GuildPicks({ realm }: { realm: string }) {
   const boards = [...data.boards.values()].sort((a, b) => weight(b) - weight(a) || a.guildName.localeCompare(b.guildName));
   const onRealm = realm ? boards.filter((b) => realmSlugOf(b.realm) === realmSlugOf(realm)) : boards;
   const popular = await seenGuilds(realm, data).catch(() => null);
+  // Two realms can share a short name, so each is named against all the others this page knows of.
+  const realms = [...boards.map((b) => b.realm), ...popular ? [popular.realm, ...popular.realms] : []];
   return (
     <div className="space-y-8">
       {onRealm.length > 0 && (
         <section aria-labelledby="guild-boards">
           <SectionHeading id="guild-boards">Guilds with a board</SectionHeading>
-          <PickList label="Guilds with a board" guilds={onRealm.slice(0, PICKS)} />
+          <PickList label="Guilds with a board" realms={realms} guilds={onRealm.slice(0, PICKS)} />
         </section>
       )}
       {popular && popular.guilds.length > 0 && (
         <section aria-labelledby="guild-popular">
           <SectionHeading id="guild-popular" note="The guilds with the most members seen by Everloot. A board shows once two officers upload it.">
-            {`Pick a guild on ${realmLabel(popular.realm)}`}
+            {`Pick a guild on ${realmChoice(popular.realm, realms)}`}
           </SectionHeading>
-          <PickList oneRealm label={`Guilds on ${realmLabel(popular.realm)}`} guilds={popular.guilds.map((g) => ({ guildName: g.guildName, realm: g.realm, note: seen(g) }))} />
+          <PickList label={`Guilds on ${realmChoice(popular.realm, realms)}`} guilds={popular.guilds.map((g) => ({ guildName: g.guildName, realm: g.realm, note: seen(g) }))} />
         </section>
       )}
-      {onRealm[0] ? <ExampleBoard board={onRealm[0]} /> : <BoardGuide />}
+      {onRealm[0] ? <ExampleBoard board={onRealm[0]} realms={realms} /> : <BoardGuide />}
     </div>
   );
 }
 
-function ExampleBoard({ board }: { board: GuildBoard }) {
+function ExampleBoard({ board, realms }: { board: GuildBoard; realms: readonly string[] }) {
   const bosses = board.progression.reduce((sum, row) => sum + row.bosses.length, 0);
   const { measured, roster } = board.gearCoverage;
   const rows: [string, string][] = [
@@ -109,7 +113,7 @@ function ExampleBoard({ board }: { board: GuildBoard }) {
   return (
     <section aria-labelledby="guild-example" data-example>
       <SectionHeading id="guild-example" note="A published board, in short." action={<Link href={boardHref(board.guildName, board.realm)} rel="nofollow" className={LINK}>Open the full board</Link>}>
-        {`Example: ${board.guildName} on ${realmLabel(board.realm)}`}
+        {`Example: ${board.guildName} on ${realmChoice(board.realm, realms)}`}
       </SectionHeading>
       <Card>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">

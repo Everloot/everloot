@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { prerender } from "react-dom/static";
@@ -98,7 +99,7 @@ const board = (guildName: string, realm: string, over: Partial<GuildBoard> = {})
   loot: [], averageItemLevel: null, gearCoverage: { measured: 0, roster: 1 }, present: [], attendanceWaiting: false, ...over,
 } as GuildBoard);
 const data = (...boards: GuildBoard[]) => ({ unreachable: false, kills: [], boards: new Map(boards.map((b) => [`${b.realm}|${b.guildName}`, b])), hidden: new Set(), dataAsOf: null });
-const boardLink = (guild: string, realm: string) => `/tools/guild-board?${new URLSearchParams({ guild, realm })}`.replace("&", "&amp;");
+const boardLink = (guild: string, realm: string) => `/tools/guild-board?${new URLSearchParams({ guild, realm })}`.replaceAll("&", "&amp;");
 
 test("with the guild pages on it opens on guilds to pick and a published board named as the example", async () => {
   vi.stubEnv("EVERLOOT_GUILDS", "1");
@@ -145,6 +146,23 @@ test("a name alone finds the guild on every realm; a realm alone lists that real
   expect(guilds.loadGuildRealms).not.toHaveBeenCalled();
   expect(listed).toContain(boardLink("Quiet Ones", PVP));
   expect(listed).not.toContain("Elsewhere");
+});
+
+test("realms that share a short name are told apart, in the search, the lists and the headings", async () => {
+  vi.stubEnv("EVERLOOT_GUILDS", "1");
+  const [us1, us2] = ["CAMWOW US1 Realm 4 PvP", "CAMWOW US2 Realm 4 PvP"];
+  const links = (html: string) => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a")]
+    .filter((a) => a.getAttribute("href")!.startsWith("/tools/guild-board?guild=")).map((a) => a.textContent);
+  guilds.loadGuildSearch.mockResolvedValue({ results: [summary("Ash Pact", us1), summary("Ash Pact", us2)], unreachable: false, partial: false, dataAsOf: null });
+  expect(links(await whole({ guild: "ash pact" }))).toEqual(["Ash PactRealm 4 PvP (US1)4 members seen", "Ash PactRealm 4 PvP (US2)4 members seen"]);
+
+  guilds.loadGuildData.mockResolvedValue(data(board("Ash Pact", us1)));
+  guilds.loadGuildRealms.mockResolvedValue([{ realm: us1, guilds: 1, characters: 10 }, { realm: us2, guilds: 1, characters: 90 }]);
+  guilds.loadRealmPage.mockResolvedValue({ realm: us2, guilds: [summary("Ash Pact", us2)], capped: false, dataAsOf: null });
+  const html = await whole();
+  expect(html).toContain("Pick a guild on Realm 4 PvP (US2)");
+  expect(html).toContain("Example: Ash Pact on Realm 4 PvP (US1)");
+  expect(links(html)[0]).toBe("Ash PactRealm 4 PvP (US1)");
 });
 
 test("a search that finds nothing, cannot run or is no guild name says which", async () => {

@@ -24,6 +24,7 @@ type Pair = { a: PlanRef | null; b: PlanRef | null };
 const SIDES: Side[] = ["a", "b"];
 const LETTER: Record<Side, string> = { a: "A", b: "B" };
 const NONE = { code: "", order: null };
+const UNPICKED: Pair = { a: null, b: null };
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 const split = (s: BuildSummary) => s.trees.map((t) => `${t.name} ${t.points}`).join(" / ");
@@ -46,8 +47,8 @@ export default function TalentCompare({ catalog, changes, example = null }: {
   const [pair, setPair] = useState<Pair | null>(null);
   const [text, setText] = useState<Record<Side, string>>({ a: "", b: "" });
   const [saved, setSaved] = useState(false);
-  /** The saved builds put in the boxes: each keeps the spend order it was saved with while its code stays. */
-  const [picked, setPicked] = useState<Pair>({ a: null, b: null });
+  /** The saved builds put in the boxes since the last comparison: each keeps the spend order it was saved with while its code stays. */
+  const [picked, setPicked] = useState<Pair>(UNPICKED);
 
   // Read when the page opens and whenever the address changes, so a comparison link pasted into an open tab shows.
   // An address with neither plan, such as a cookie choice alone, leaves the page as it is.
@@ -57,6 +58,7 @@ export default function TalentCompare({ catalog, changes, example = null }: {
       if (!sent.a && !sent.b) return;
       setPair(sent);
       setText({ a: sent.a?.code ?? "", b: sent.b?.code ?? "" });
+      setPicked(UNPICKED);
     };
     follow();
     window.addEventListener("hashchange", follow);
@@ -76,6 +78,7 @@ export default function TalentCompare({ catalog, changes, example = null }: {
     };
     const next = { a: side(text.a, picked.a, pair?.a ?? null), b: side(text.b, picked.b, pair?.b ?? null) };
     setPair(next);
+    setPicked(UNPICKED);
     setText({ a: next.a?.code ?? "", b: next.b?.code ?? "" });
     const hash = replaceCompareHash(window.location.hash, compareHash(next.a, next.b));
     if (hash !== window.location.hash) window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
