@@ -58,7 +58,7 @@ function bucket() {
         const match = req.headers.get("if-match");
         if ((match && held?.etag !== match) || (req.headers.get("if-none-match") === "*" && held)) return new Response(null, { status: 412 });
         put(key, Buffer.from(await req.arrayBuffer()));
-        return new Response(null);
+        return new Response(null, { headers: { etag: files.get(key)!.etag } });
       }
       if (req.method === "DELETE") { files.delete(key); return new Response(null, { status: 204 }); }
       if (!held) return new Response(null, { status: 404 });
@@ -146,7 +146,7 @@ describe("the files hold what the feed answers with", () => {
   test("no records make empty files and a complete index", async () => {
     expect(byKindFile([]).file).toEqual({ bytes: 0, kinds: [] });
     const { r2, run } = world([]);
-    expect(await run()).toMatchObject({ written: true, records: 0, bytes: 0 });
+    expect(await run()).toEqual({ written: true, removed: 0 });
     expect(r2.index()).toMatchObject({ total: 0, records: { bytes: 0, blocks: [] } });
     expect(await run()).toMatchObject({ written: false });
   });
@@ -347,6 +347,75 @@ describe("sharing permissions", () => {
     expect(await run()).toMatchObject({ written: false });
   });
 
+  // The last moment: the index write itself. The snapshot is another key, so no condition on the write covers it.
+  const late: [string, (w: ReturnType<typeof world>) => void, string][] = [
+    ["the snapshot is rebuilt", ({ now }) => { now.stamp = '"s3"'; now.epoch = "epoch-2"; }, "the snapshot changed"],
+    ["a permission is withdrawn", ({ now }) => { now.allowed = { key: "mark-2", until: null }; }, "the sharing permissions changed"],
+    ["a permission runs out", ({ now }) => { now.clock = START + 30 * MINUTE; }, "the sharing permissions changed"],
+  ];
+  test.each(late)("%s while the index is written: the index before it comes back, or none", async (_, change, message) => {
+    for (const first of [true, false]) {
+      const w = world();
+      const { r2, run, now } = w;
+      now.mark = "mark-1"; now.allowed = { key: "mark-1", until: START + 30 * MINUTE };
+      if (!first) { await run(); now.stamp = '"s2"'; now.clock += MINUTE; }
+      const old = r2.index();
+      let done = false;
+      r2.hook.on = ({ method, key }) => { if (!done && method === "PUT" && key === CORPUS_PAGES_INDEX) { done = true; change(w); } return undefined; };
+      await expect(run()).rejects.toThrow(message);
+      expect(done).toBe(true);
+      expect(r2.index()).toEqual(old);
+      expect(r2.folders()).toEqual(old ? [old.folder] : []);
+      // The next run starts from what is true now.
+      now.mark = "mark-2"; now.allowed = { key: "mark-2", until: null }; now.clock += MINUTE;
+      expect(await run()).toMatchObject({ written: true });
+      expect(r2.index()).toMatchObject({ snapshot: now.stamp, epoch: now.epoch, authority: "mark-2" });
+    }
+  });
+
+  test("a rebuilt snapshot changes again during the index write: no index comes back, and no older set", async () => {
+    const { r2, run, now } = world();
+    await run();
+    now.stamp = '"s2"'; now.epoch = "epoch-2"; now.clock += MINUTE;
+    r2.hook.on = ({ method, key }) => { if (method === "PUT" && key === CORPUS_PAGES_INDEX) now.stamp = '"s3"'; return undefined; };
+    await expect(run()).rejects.toThrow("the snapshot changed");
+    expect(r2.index()).toBeNull();
+    expect(r2.folders()).toEqual([]);
+  });
+
+  test("the index cannot be taken back: the next run replaces it, and after a rebuild its files go", async () => {
+    const { r2, run, now } = world();
+    let writes = 0;
+    r2.hook.on = ({ method, key }) => {
+      if (method !== "PUT" || key !== CORPUS_PAGES_INDEX) return undefined;
+      if (++writes === 1) { now.stamp = '"s2"'; now.epoch = "epoch-2"; return undefined; }
+      return new Response(null, { status: 503 });
+    };
+    await expect(run()).rejects.toThrow("the snapshot changed");
+    const stale = r2.index()!.folder;
+    r2.hook.on = undefined;
+    now.clock += MINUTE;
+    expect(await run()).toMatchObject({ written: true });
+    expect(r2.index()).toMatchObject({ snapshot: '"s2"', epoch: "epoch-2" });
+    expect(r2.folders()).not.toContain(stale);
+  });
+
+  test("a permission that runs out while the snapshot is checked for the last time gives no index", async () => {
+    const { r2, run, now, source } = world();
+    now.mark = "mark-1"; now.allowed = { key: "mark-1", until: START + MINUTE };
+    let looks = 0;
+    source.stamp = async () => { if (++looks === 2) now.clock = START + MINUTE; return now.stamp; };
+    await expect(run()).rejects.toThrow("the sharing permissions changed");
+    expect(r2.calls.some((c) => c.method === "PUT" && c.key === CORPUS_PAGES_INDEX)).toBe(false);
+    expect(r2.files.size).toBe(0);
+  });
+
+  test("the result, which a public log prints, holds no counts, sizes or memory; the private index does", async () => {
+    const { r2, run } = world();
+    expect(Object.keys(await run()).sort()).toEqual(["removed", "written"]);
+    expect(r2.index()!.build).toEqual({ ms: expect.any(Number), peakMb: expect.any(Number) });
+  });
+
   test("a permission that changes or runs out during the build, or that is not known, gives no index", async () => {
     const changed = world();
     changed.now.mark = "mark-1";
@@ -399,10 +468,32 @@ describe("older sets", () => {
     now.stamp = '"s2"'; now.epoch = "epoch-2"; now.clock += MINUTE;
     r2.hook.on = ({ method }) => (method === "DELETE" ? new Response(null, { status: 500 }) : undefined);
     await expect(run()).rejects.toThrow("clean-up failed (500)");
-    expect(r2.folders()).toContain(old);
+    expect(r2.folders()).toEqual([old]);
     r2.hook.on = undefined;
-    expect(await run()).toEqual({ written: false, removed: 2 });
+    expect(await run()).toEqual({ written: true, removed: 2 });
     expect(r2.folders()).toEqual([r2.index()!.folder]);
+  });
+
+  const refusals: [string, (w: ReturnType<typeof world>) => void][] = [
+    ["the first data file", ({ r2 }) => { r2.hook.on = ({ method, key }) => (method === "PUT" && key.endsWith("/records.ndjson") ? new Response(null, { status: 503 }) : undefined); }],
+    ["the second data file", ({ r2 }) => { r2.hook.on = ({ method, key }) => (method === "PUT" && key.endsWith("/by-kind.ndjson") ? new Response(null, { status: 503 }) : undefined); }],
+    ["the index", ({ r2 }) => { r2.hook.on = ({ method, key }) => (method === "PUT" && key === CORPUS_PAGES_INDEX ? new Response(null, { status: 503 }) : undefined); }],
+    ["the permissions", ({ source }) => { source.authority = async () => { throw new Error("no permissions"); }; }],
+    ["the permissions behind the records", ({ now }) => { now.mark = undefined; }],
+  ];
+  test.each(refusals)("after a full rebuild the sets from before it go, though the new build fails at %s", async (_, refuse) => {
+    const w = world();
+    const { r2, run, now } = w;
+    await run();
+    now.stamp = '"s2"'; now.clock += MINUTE;
+    await run();
+    const before = r2.folders();
+    expect(before).toHaveLength(2);
+    now.stamp = '"s3"'; now.epoch = "epoch-2"; now.clock += MINUTE;
+    now.records = now.records.slice(0, 10);
+    refuse(w);
+    await expect(run()).rejects.toThrow();
+    for (const folder of before) expect(r2.folders()).not.toContain(folder);
   });
 
   test("clean-up deletes this feature's own files only", async () => {
@@ -427,7 +518,7 @@ test("an index that is not whole is no index", async () => {
   expect(parseCorpusPagesIndex(JSON.stringify(good))).toEqual(good);
   for (const bad of [
     null, [], { ...good, version: 2 }, { ...good, folder: "../uploads" }, { ...good, total: -1 }, { ...good, records: { bytes: 1 } },
-    { ...good, byKind: { bytes: 1, kinds: [null] } }, { ...good, previous: { folder: good.folder, replacedAt: "soon" } }, { ...good, epoch: undefined },
+    { ...good, byKind: { bytes: 1, kinds: [null] } }, { ...good, previous: { folder: good.folder, replacedAt: "soon" } }, { ...good, epoch: undefined }, { ...good, build: undefined },
   ]) expect(parseCorpusPagesIndex(JSON.stringify(bad))).toBeNull();
 });
 

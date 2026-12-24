@@ -48,8 +48,7 @@ test("the corpus feed's files are written last; a failure is tried once more, th
   expect(failed).toMatchObject({ corpusPages: null, failed: ["corpusPages"], settled: { written: true } });
   expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ failed: ["corpusPages"] }));
   expect(JSON.stringify(error.mock.calls)).toContain("corpus feed files");
-  // The job prints its result, so what a build took is in the job's log.
-  const feed = { written: true, records: 3, bytes: 900, ms: 40, peakMb: 100, removed: 0 };
+  const feed = { written: true, removed: 2 };
   expect(await runStoredViewsJob({}, { ...deps, corpusPages: async () => feed })).toMatchObject({ corpusPages: feed, failed: [], timings: { corpusPages: expect.any(Number) } });
   vi.restoreAllMocks();
 });

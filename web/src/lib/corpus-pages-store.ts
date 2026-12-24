@@ -58,6 +58,8 @@ export interface CorpusPagesIndex {
   /** One entry per kind that has records, in file order. `start` and `blocks` are bytes from the start of the file. */
   byKind: { bytes: number; kinds: { kind: string; total: number; start: number; bytes: number; blocks: number[] }[] };
   writtenAt: string;
+  /** What the build took. Kept here, in private storage, because the job's log is public. */
+  build: { ms: number; peakMb: number };
   /** The set this one replaced. Null after a full rebuild: a deleted upload must not stay in an older set. */
   previous: { folder: string; replacedAt: string } | null;
 }
@@ -127,6 +129,7 @@ export function parseCorpusPagesIndex(text: string): CorpusPagesIndex | null {
     isCount(i.blockSize) && typeof i.folder === "string" && FOLDER.test(i.folder) &&
     isCount(i.records?.bytes) && isStarts(i.records.blocks) && isCount(i.byKind?.bytes) && Array.isArray(i.byKind.kinds) &&
     i.byKind.kinds.every((k) => typeof k?.kind === "string" && isCount(k.total) && isCount(k.start) && isCount(k.bytes) && isStarts(k.blocks)) &&
+    isCount(i.build?.ms) && isCount(i.build.peakMb) &&
     (i.previous === null || (typeof i.previous?.folder === "string" && FOLDER.test(i.previous.folder) && Number.isFinite(Date.parse(i.previous.replacedAt))));
   return good ? i : null;
 }
@@ -150,14 +153,9 @@ export interface CorpusPagesSource {
   markOf: (records: readonly IntakeRecord[]) => string | null | undefined;
 }
 
+/** The job prints this in a public log: no counts of records, sizes or memory. Those are in the index. */
 export interface CorpusPagesResult {
   written: boolean;
-  records?: number;
-  /** Both data files. */
-  bytes?: number;
-  ms?: number;
-  /** The process's highest memory use so far, all steps before this one included. */
-  peakMb?: number;
   /** Files of older or unfinished sets deleted by this run. */
   removed: number;
 }
@@ -165,7 +163,9 @@ export interface CorpusPagesResult {
 /**
  * The job's write. A set that already matches the snapshot, the rules and the permissions is left as it is. A build
  * that stops anywhere before its last write leaves the old index and its files alone; the next run deletes what the
- * stopped one left. Two runs never overlap: the workflow runs one job at a time (.github/workflows/stored-views.yml).
+ * stopped one left. The exception is a full rebuild: the set from before it may hold a deleted upload, so its data
+ * files go as soon as the new marker is read, before the new build. The old index then names files that are gone, which
+ * counts as no set. Two runs never overlap: the workflow runs one job at a time (.github/workflows/stored-views.yml).
  */
 export async function writeCorpusPages(source: CorpusPagesSource, deps: {
   cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number; timeoutMs?: number;
@@ -222,11 +222,14 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
   if (!read.ok && read.status !== 404) throw new Error(`corpus feed index read failed (${read.status})`);
   const etag = read.ok ? read.headers.get("etag") : null;
   if (read.ok && (!etag || etag.startsWith("W/"))) throw new Error("corpus feed index has no strong ETag: cannot safely update it");
-  const old = parseCorpusPagesIndex(await read.text());
+  const oldText = await read.text();
+  const old = parseCorpusPagesIndex(oldText);
 
-  const allowed = await source.authority();
+  // Unreadable permissions must not keep a run from finding out about a rebuild below. They are read again before the
+  // index is written, and nothing is written without them.
+  const allowed = await source.authority().catch(() => null);
   const matches = old !== null && old.snapshot === stamp && old.rules === CORPUS_PAGES_RULES &&
-    (old.authority === null || (old.authority === allowed.key && (old.expiresAt === null || old.expiresAt > now()))) &&
+    (old.authority === null || (old.authority === allowed?.key && (old.expiresAt === null || old.expiresAt > now()))) &&
     await sizeOf(keyOf(old.folder, "records")) === old.records.bytes && await sizeOf(keyOf(old.folder, "byKind")) === old.byKind.bytes;
   if (matches) return { written: false, removed: await clean(old) };
   // What an earlier run left behind goes first, so runs that keep failing never pile up files.
@@ -234,6 +237,8 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
 
   const { corpus, tag, epoch } = await source.load(stamp);
   if (corpus.unreachable) throw new Error("corpus unreachable");
+  const rebuilt = old !== null && old.epoch !== epoch;
+  if (rebuilt) removed += await clean(null);
   if (tag !== stamp) throw new Error("the snapshot changed before the corpus feed files were built");
   const mark = source.markOf(corpus.records);
   if (mark === undefined) throw new Error("the sharing permissions behind these records are not known");
@@ -248,6 +253,25 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
     if (!res.ok) throw new Error(`corpus feed file write failed (${res.status})`);
     if (await sizeOf(keyOf(folder, name)) !== body.length) throw new Error("a corpus feed file was not stored whole");
   };
+  /** Throws unless the snapshot and the permissions are still the ones this build is made from. */
+  const stillCurrent = async (): Promise<{ until: number | null }> => {
+    if (await source.stamp() !== stamp) throw new Error("the snapshot changed while the corpus feed files were built");
+    const permission = await source.authority();
+    // Nothing is awaited between this look at the clock and the caller's next step.
+    if (mark !== null && (mark !== permission.key || (permission.until !== null && permission.until <= now()))) {
+      throw new Error("the sharing permissions changed while the corpus feed files were built");
+    }
+    return permission;
+  };
+  const putIndex = async (body: string, over: string | null) => {
+    const res = await call(`/${CORPUS_PAGES_INDEX}`, {
+      method: "PUT", body, headers: { "content-type": "application/json", ...(over ? { "if-match": over } : { "if-none-match": "*" }) },
+    });
+    await res.body?.cancel();
+    if (!res.ok) throw new Error(`corpus feed index write failed (${res.status})`);
+    return res.headers.get("etag");
+  };
+  const removeBuild = async () => { for (const name of ["records", "byKind"] as const) await remove(keyOf(folder, name)); };
   let index: CorpusPagesIndex;
   try {
     // One file at a time: only one of the two is in memory.
@@ -258,32 +282,31 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
     if (byKind.kinds.reduce((sum, k) => sum + k.total, 0) !== records.length || byKind.bytes !== recordsAt.bytes) {
       throw new Error("the two corpus feed files do not hold the same records");
     }
-    const permission = await source.authority();
-    if (mark !== null && (mark !== permission.key || (permission.until !== null && permission.until <= now()))) {
-      throw new Error("the sharing permissions changed while the corpus feed files were built");
-    }
-    if (await source.stamp() !== stamp) throw new Error("the snapshot changed while the corpus feed files were built");
+    const { until } = await stillCurrent();
     const writtenAt = new Date(now()).toISOString();
     index = {
-      version: 1, rules: CORPUS_PAGES_RULES, snapshot: stamp, epoch, authority: mark, expiresAt: mark === null ? null : permission.until,
+      version: 1, rules: CORPUS_PAGES_RULES, snapshot: stamp, epoch, authority: mark, expiresAt: mark === null ? null : until,
       dataAsOf: corpus.dataAsOf ?? null, uploads: corpus.uploads, ...(corpus.legacyRecords ? { legacyRecords: corpus.legacyRecords } : {}),
       total: records.length, blockSize: CORPUS_PAGES_BLOCK, folder, records: recordsAt, byKind, writtenAt,
-      previous: old && old.epoch === epoch ? { folder: old.folder, replacedAt: writtenAt } : null,
+      build: { ms: now() - started, peakMb: Math.round(process.resourceUsage().maxRSS / 1024) },
+      previous: old && !rebuilt ? { folder: old.folder, replacedAt: writtenAt } : null,
     };
   } catch (err) {
     // No index names this folder. If it cannot be deleted now, the next run does.
-    for (const name of ["records", "byKind"] as const) await remove(keyOf(folder, name)).catch(() => {});
+    await removeBuild().catch(() => {});
     throw err;
   }
   // From here the files stay whatever happens: a write whose answer was lost may have landed. The next run finds out.
-  const res = await call(`/${CORPUS_PAGES_INDEX}`, {
-    method: "PUT", body: JSON.stringify(index), headers: { "content-type": "application/json", ...(etag ? { "if-match": etag } : { "if-none-match": "*" }) },
-  });
-  await res.body?.cancel();
-  if (!res.ok) throw new Error(`corpus feed index write failed (${res.status})`);
+  const landed = await putIndex(JSON.stringify(index), etag);
+  try {
+    // The index write cannot be tied to the snapshot, which is another key. So look once more: still the same after the
+    // write means it was the same during it.
+    await stillCurrent();
+  } catch (err) {
+    // Take the index back: the one before it, or none. If this fails too, the next run sees the difference and replaces it.
+    if (landed) await putIndex(old && !rebuilt ? oldText : "{}", landed).then(removeBuild).catch(() => {});
+    throw err;
+  }
   removed += await clean(index);
-  return {
-    written: true, records: records.length, bytes: index.records.bytes + index.byKind.bytes, ms: now() - started,
-    peakMb: Math.round(process.resourceUsage().maxRSS / 1024), removed,
-  };
+  return { written: true, removed };
 }
