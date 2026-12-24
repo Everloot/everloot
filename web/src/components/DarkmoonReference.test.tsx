@@ -41,3 +41,14 @@ test("on a phone every turn-in keeps its counts, level and maximum under the ite
   expect(lostOnPhone(document.querySelector("table")!)).toEqual([]);
   expect(document.querySelector("caption")!.textContent).toContain("unverified in Forever");
 });
+
+test("the item is the heading of its row, and the counts are not", () => {
+  const { document } = new JSDOM(renderToStaticMarkup(<DarkmoonGuide />)).window;
+  const rows = [...document.querySelectorAll("tbody tr")];
+  expect(rows).toHaveLength(20);
+  for (const row of rows) {
+    const headings = [...row.querySelectorAll("th")];
+    expect(headings.map((th) => [th.getAttribute("scope"), th.querySelector("a")?.textContent])).toEqual([["row", row.getAttribute("data-darkmoon-row")]]);
+    expect(row.querySelectorAll("td")).toHaveLength(4);
+  }
+});
