@@ -250,6 +250,9 @@ test("linked spell ranks compare flat mana costs against the open rank", async (
   expect(ranks).toMatch(/\/database\/spells\/3110[^<]*[\s\S]*?10 less mana/);
   expect(ranks).toMatch(/\/database\/spells\/7800[^<]*[\s\S]*?15 more mana/);
   expect(ranks).toContain("Before talents, buffs and other modifiers");
+  // A phone shows only the spell column, so the rest of each row is in its line.
+  expect(ranks).toMatch(/>Rank 3 · spell level \d+ · \d+ Mana \(15 more\)</);
+  expect(ranks).toMatch(/>Rank 2 · spell level \d+ · \d+ Mana</);
 
   known([[7386, "Sunder Armor"], [7405, "Sunder Armor"]]);
   expect(panel(await render("7405"), "ranks")).not.toContain("Mana vs. this rank");

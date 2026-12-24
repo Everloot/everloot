@@ -236,6 +236,12 @@ export default async function SpellPage(props: Props) {
   });
   const compareMana = rankRows.some((r) => r.spell !== spellId && r.manaChange !== undefined);
   type RankRow = (typeof rankRows)[number];
+  const rankCost = (r: RankRow) => r.numbers?.costs?.map((c) => costText(c)).join(", ") || null;
+  const rankChange = (r: RankRow) => r.manaChange === undefined ? null : r.manaChange === 0 ? "Same" : `${Math.abs(r.manaChange)} ${r.manaChange < 0 ? "less" : "more"} mana`;
+  // The other columns in one line, for phones, where the table shows only the spell.
+  const rankMeta = (r: RankRow) => [
+    `Rank ${r.rank}`, r.numbers?.level !== undefined ? `spell level ${r.numbers.level}` : null, rankCost(r) && r.manaChange ? `${rankCost(r)} (${Math.abs(r.manaChange)} ${r.manaChange < 0 ? "less" : "more"})` : rankCost(r),
+  ].filter(Boolean).join(" · ");
   type ItemRow = { item: number; trigger: number };
   type SetRow = { set: number; pieces: number };
   type EffectRow = NonNullable<NonNullable<typeof numbers>["effects"]>[number];
@@ -246,16 +252,15 @@ export default async function SpellPage(props: Props) {
       : null,
     ranks.length > 1 ? {
       id: "ranks", label: "Ranks", count: ranks.length,
-      panel: <>{filesLine}{!chained && <p className="mb-2 text-meta text-fg-2">Ranks are the class&apos;s spells of this name in level order: the files do not link them to each other.</p>}{compareMana && <p className="mb-2 text-meta text-fg-2">Before talents, buffs and other modifiers. The comparison uses ranks with a flat mana cost.</p>}<DataTable dense caption={`Ranks of ${title}`} rows={rankRows} rowKey={(r) => String(r.spell)} columns={[
-        { key: "rank", header: "Rank", nowrap: true, cell: (r: RankRow) => `Rank ${r.rank}` },
+      panel: <>{filesLine}{!chained && <p className="mb-2 text-meta text-fg-2">Ranks are the class&apos;s spells of this name in level order: the files do not link them to each other.</p>}{compareMana && <p className="mb-2 text-meta text-fg-2">Before talents, buffs and other modifiers. The comparison uses ranks with a flat mana cost.</p>}<DataTable dense caption={`Ranks of ${title}`} rows={rankRows} rowKey={(r) => String(r.spell)} meta={(r) => rankMeta(r)} columns={[
         { key: "spell", header: "Spell", cell: (r: RankRow) => r.spell === spellId
           ? <span aria-current="true" className="font-semibold text-fg">{spellName(r.spell) ?? `Spell ${r.spell}`} (this spell)</span>
           : <EntityLink kind="spell" id={r.spell} name={spellName(r.spell)} icon={assets?.spellIcons.get(r.spell)} /> },
+        { key: "rank", header: "Rank", nowrap: true, cell: (r: RankRow) => `Rank ${r.rank}` },
         { key: "level", header: "Spell level", numeric: true, cell: (r: RankRow) => r.numbers?.level ?? "—" },
-        { key: "cost", header: "Cost", nowrap: true, cell: (r: RankRow) => r.numbers?.costs?.map((c) => costText(c)).join(", ") ?? "—" },
+        { key: "cost", header: "Cost", nowrap: true, cell: (r: RankRow) => rankCost(r) ?? "—" },
         ...(compareMana ? [{
-          key: "mana-change", header: "Mana vs. this rank", numeric: true, nowrap: true, cell: (r: RankRow) =>
-            r.manaChange === undefined ? "—" : r.manaChange === 0 ? "Same" : `${Math.abs(r.manaChange)} ${r.manaChange < 0 ? "less" : "more"} mana`,
+          key: "mana-change", header: "Mana vs. this rank", numeric: true, nowrap: true, cell: (r: RankRow) => rankChange(r) ?? "—",
         }] : []),
       ]} /></>,
     } : null,

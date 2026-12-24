@@ -99,7 +99,7 @@ export default async function ObjectPage(props: { params: Promise<{ id: string }
   const summary = entitySummary({
     identity: kind ? `${kind}${zones[0] ? ` in ${zones.map((z) => z.name).join(", ")}` : ""}` : "A chest, herb, ore vein or fishing pool",
     observed: observedLine(
-      [page.drops.length ? `${page.drops.length} ${page.drops.length === 1 ? "item seen" : "items seen"}` : null, windows ? `${windows} ${windows === 1 ? "loot window" : "loot windows"}` : null],
+      [page.drops.length ? `${page.drops.length} ${page.drops.length === 1 ? "item seen" : "items seen"}` : null, windows ? `${windows} ${windows === 1 ? "loot" : "loots"}` : null],
       null,
       Date.now(),
     ),
@@ -124,8 +124,8 @@ export default async function ObjectPage(props: { params: Promise<{ id: string }
         ...(traits?.skill ? [{ label: "Players' skill", value: skillRangeText(traits.skill) }] : []),
         ...(profession ? [{ label: "Profession", value: <Link href={professionHref(profession.slug)} className={LINK}>{profession.name}</Link> }] : []),
         { label: zones.length > 1 ? "Zones" : "Zone", value: zoneLinks ?? known(null) },
-        { label: "Loot windows", value: known(windows), numeric: true },
-        ...(perWindow ? [{ label: "Items per loot window, stacks counted", value: perWindow, numeric: true }] : []),
+        { label: "Times looted", value: known(windows), numeric: true },
+        ...(perWindow ? [{ label: "Items per loot, stacks counted", value: perWindow, numeric: true }] : []),
         { label: "Items seen", value: known(page.zero ? "None" : page.drops.length || null), numeric: true },
         { label: "Map positions", value: known(page.pins?.length || null), numeric: true },
       ]}
