@@ -133,7 +133,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
   };
   const lastLogin = utcDay(c.lastLogin);
   const lastRead = newest(readTimes(c));
-  const rankBadges = badgesOf(c, ranks, rankHistory);
+  const rankBadges = badgesOf(shown.trusted, ranks, rankHistory);
   const unknownIcon = assets ? unknownItemIcon(assets.base) : null;
   const addonSeenLately = playerPagesOn() && c.addonSeen && Date.now() - Date.parse(c.addonSeen) < 30 * 86_400_000;
   const jump = `inline-flex min-h-11 items-center text-control font-medium ${link}`;

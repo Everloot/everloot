@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { armoryCharacter } from "@/lib/armory.fixture";
+import { armoryCharacter, PROVEN } from "@/lib/armory.fixture";
 import { createMemoryArmoryStore, type ArmoryStore, type MemoryArmoryStore } from "@/lib/armory-store";
 import { createMemoryPlayerStore, type PlayerStore } from "@/lib/player-store";
 import { compareHref, compareSide } from "./sides";
@@ -26,6 +26,7 @@ beforeEach(() => {
   sightings.store = createMemoryPlayerStore();
   mem = createMemoryArmoryStore(() => new Date("2026-11-10T00:00:00Z"));
   mem.putCharacter(armoryCharacter({
+    ...PROVEN,
     details: {
       revision: 1,
       talents: { asOf: "2026-11-09T10:00:00.000Z", trees: [{ name: "Beast Mastery", points: 21, talents: [] }, { name: "Marksmanship", points: 30, talents: [] }, { name: "Survival", points: 0, talents: [] }] },
@@ -34,7 +35,7 @@ beforeEach(() => {
     },
   }));
   mem.putCharacter(armoryCharacter({
-    region: "us", slug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", class: "Warrior", classId: 1, itemLevel: 60, gearScore: null, honorableKills: 5,
+    region: "us", slug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", class: "Warrior", classId: 1, itemLevel: 12, gearScore: null, honorableKills: 5,
     equipment: [
       { slot: "HEAD", itemId: 12640, name: "Lionheart Helm", level: 63, quality: "EPIC", inventoryType: "HEAD" },
       { slot: "MAIN_HAND", itemId: 19019, name: "Thunderfury", level: 80, quality: "LEGENDARY", inventoryType: "WEAPON" },
@@ -70,8 +71,8 @@ test("two stored characters render side by side: names, every slot in pairs, the
   expect(out).toContain("Giantstalker");
   expect(out).toContain("Lionheart Helm");
   // The facts side by side; a number the read did not bring says so, never 0.
-  expect(out).toMatch(/Item level(?:<[^>]*>)*\s*57\.41(?:<[^>]*>)*\s*60/);
-  expect(out).toMatch(/Gear Score(?:<[^>]*>)*\s*61\.2(?:<[^>]*>)*\s*Not read/);
+  expect(out).toMatch(/Item level(?:<[^>]*>)*\s*7(?:<[^>]*>)*\s*12</);
+  expect(out).toMatch(/Gear Score(?:<[^>]*>)*\s*8(?:<[^>]*>)*\s*Not read/);
   expect(out).toMatch(/Quests completed(?:<[^>]*>)*\s*3(?:<[^>]*>)*\s*Not read/);
   expect(out).toMatch(/Achievements(?:<[^>]*>)*\s*1(?:<[^>]*>)*\s*Not read/);
   // The spec split in the trees' own order.
@@ -110,8 +111,8 @@ test("a side stored with no item levels compares on the game files' levels, each
     expect(out).toContain('aria-label="Item level 66, from the game files"');
     // The deltas use the files' levels: head 66 against Torvin's 63.
     expect(out).toContain('data-delta="-3"');
-    // (66 + 69) / 17, floored; Torvin's stored 60 is not marked.
-    expect(out).toMatch(/Item level(?:<[^>]*>)*\s*7\*(?:<[^>]*>)*\s*60</);
+    // (66 + 69) / 17, floored; Torvin's stored 12 is not marked.
+    expect(out).toMatch(/Item level(?:<[^>]*>)*\s*7\*(?:<[^>]*>)*\s*12</);
     expect(out).toContain("* Computed on this page from the game files&#x27; item levels");
     expect(out).toContain("Velkara: computed from 17 of 17 slots");
   } finally {
@@ -128,10 +129,10 @@ test("a side with too few known item levels shows no item level or Gear Score, n
   try {
     const out = await page({ a: VELKARA, b: TORVIN });
     // QA round 7 at 390: the sentence repeated in four narrow cells. The cells say "— (2/17)"; one note under the table explains.
-    expect(out).toMatch(/Item level(?:<[^>]*>)*\s*— \(2\/17\)(?:<[^>]*>)*\s*60</);
+    expect(out).toMatch(/Item level(?:<[^>]*>)*\s*— \(2\/17\)(?:<[^>]*>)*\s*12</);
     expect(out).toMatch(/Gear Score(?:<[^>]*>)*\s*— \(2\/17\)/);
     expect(out.match(/Not enough item levels known yet/g)?.length).toBe(1);
-    expect(out).toContain("— Not enough item levels known yet to give an item level or Gear Score (Velkara: 2 of 17 slots).");
+    expect(out).toContain("— Not enough item levels known yet to give this number (Velkara: 2 of 17 slots).");
     expect(out).not.toContain("* Computed on this page");
   } finally {
     vi.doUnmock("@/lib/equipped-item-tips");
@@ -198,9 +199,33 @@ test("the character page links Compare with… from its header", async () => {
 });
 
 test("a count of 0 shows without a rank: it would only share the last place", async () => {
-  mem.putCharacter(armoryCharacter({ region: "us", slug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", class: "Warrior", classId: 1, itemLevel: 60, gearScore: null, honorableKills: 0 }));
+  mem.putCharacter(armoryCharacter({ region: "us", slug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", class: "Warrior", classId: 1, itemLevel: 7, gearScore: null, honorableKills: 0 }));
   const out = await page({ a: VELKARA, b: TORVIN });
   expect(out).toContain("US Normal · Item level #1 of 1");
   expect(out).not.toContain("US Normal · Honorable kills");
   expect(out).toContain("EU Normal · Honorable kills #1 of 1");
+});
+
+test("a side whose stored total counted unknown items as 0 shows the number from the known levels, and no gear rank", async () => {
+  // Issue #2184: one stored level of 66, the main hand's missing: floor(66 / 17) = 3 was stored.
+  mem.putCharacter(armoryCharacter({ itemLevel: 3, gearScore: 5, equipment: armoryCharacter().equipment.map((i, k) => (k ? { ...i, level: null } : i)) }));
+  vi.doMock("@/lib/equipped-item-tips", () => ({ loadEquippedItems: async () => ({ tips: new Map(), unknown: new Set(), levels: new Map([[17069, 69]]) }) }));
+  try {
+    const out = await page({ a: VELKARA, b: TORVIN });
+    expect(out).toMatch(/Item level(?:<[^>]*>)*\s*7\*(?:<[^>]*>)*\s*12</);
+    expect(out).not.toContain("EU Normal · Item level #");
+    expect(out).toContain("US Normal · Item level #1 of 1");
+  } finally {
+    vi.doUnmock("@/lib/equipped-item-tips");
+  }
+});
+
+test("a stored number the worn gear could not confirm stays, marked, with its note once under the table", async () => {
+  mem.putCharacter(armoryCharacter({ itemLevel: 58, gearScore: 59, equipment: armoryCharacter().equipment.map((i) => ({ ...i, level: null })) }));
+  const out = await page({ a: VELKARA, b: TORVIN });
+  expect(out).toMatch(/Item level(?:<[^>]*>)*\s*58†(?:<[^>]*>)*\s*12</);
+  expect(out).toMatch(/Gear Score(?:<[^>]*>)*\s*59†/);
+  expect(out.match(/could not be checked against the gear worn now/g)).toHaveLength(1);
+  expect(out).toContain("(Velkara: item levels known for 15 of 17 slots)");
+  expect(out).toContain("EU Normal · Item level #1 of 1");
 });
