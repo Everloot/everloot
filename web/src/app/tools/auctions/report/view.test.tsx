@@ -68,6 +68,11 @@ test("a realm and house every good shares is said once; lists over several house
   expect(text(two)).not.toContain("Every item below");
   expect(rowOf(two, "Peacebloom").textContent).toContain("Forever US PvP · Alliance");
   expect(rowOf(two, "Linen Cloth").textContent).toContain("Forever US PvP · Horde");
+  // A house comparison lower down names two houses, so "every item below" would be wrong there too.
+  const spread = { itemId: 2589, name: "Linen Cloth", region: "US", ruleset: "PvP", cheapest: 100, dearest: 200, cheapHouse: "Forever US PvP · Horde", dearHouse: "Forever US PvP · Alliance" };
+  const compared = renderToStaticMarkup(<ReportView report={{ ...moves, spreads: [spread] }} />);
+  expect(text(compared)).not.toContain("Every item below");
+  expect(rowOf(compared, "Linen Cloth").textContent).toContain("Forever US PvP · Horde");
 });
 
 test("the prices show while the icons are still being read, and the icons join them once they are", async () => {

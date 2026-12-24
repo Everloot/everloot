@@ -22,8 +22,9 @@ export function reportPlace(g: Pick<ReportGood, "region" | "ruleset" | "realm" |
   return [...[reportRegion(g.region), reportRuleset(g.ruleset)].filter((part) => !said.has(part)), realm, g.house].join(" · ");
 }
 
-/** The one place every listed good shares, or null when the report's lists cover more than one. */
+/** The one place every listed good shares, or null when the report covers more than one: its lists do, or it compares two houses. */
 export function sharedPlace(r: AuctionReport): string | null {
+  if (r.spreads.length) return null;
   const places = new Set([...r.risers, ...r.fallers, ...r.mostListed].map(reportPlace));
   return places.size === 1 ? [...places][0]! : null;
 }
