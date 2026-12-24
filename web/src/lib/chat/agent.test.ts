@@ -351,6 +351,24 @@ test.each([
   ["fr", "Lakeshire : point de vol de Booty Bay."],
   ["fr", "Le point de vol le plus proche pour Lakeshire est à Booty Bay."],
   ["fr", "Le point de vol pour Lakeshire est à Booty Bay."],
+  ["en", "lakeshire: flight point in theramore"],
+  ["en", "the lakeshire flight point is theramore"],
+  ["en", "the lakeshire flight point is booty bay"],
+  ["en", "lakeshire: flight point at the crossroads"],
+  ["en", "The Lakeshire flight point is just outside Booty Bay."],
+  ["en", "The Lakeshire flight point is a short walk from Booty Bay."],
+  ["en", "The Lakeshire flight point is next to Booty Bay."],
+  ["en", "The Lakeshire flight point is for the Alliance and located at Booty Bay."],
+  ["en", "The Lakeshire flight point is south of booty bay."],
+  ["en", "South of Lakeshire is a flight point."],
+  ["en", "The Lakeshire flight point is to the south, in booty bay."],
+  ["en", "lakeshire flight point, booty bay"],
+  ["es", "El punto de vuelo de Lakeshire está justo a las afueras de Booty Bay."],
+  ["es", "El punto de vuelo de Lakeshire está junto a Booty Bay."],
+  ["es", "el punto de vuelo de lakeshire está al sur de theramore"],
+  ["fr", "Le point de vol de Lakeshire est au port de Menethil."],
+  ["fr", "Le point de vol de Lakeshire est juste devant Booty Bay."],
+  ["fr", "Le point de vol de Lakeshire se trouve près d\u2019Auberdine."],
 ] as const)("does not label an answer whose flight belongs to another place (%s): %s", async (language, draft) => {
   const { fly, about } = lakeshireFollowUp[language];
   expect((await contextualFlight(fly, about, "?", draft)).text).toBe(draft);
@@ -372,6 +390,15 @@ test.each([
   ["en", "Lakeshire: flight point at Lakeshire, for the Alliance."],
   ["en", "Lakeshire: flight point in the Redridge Mountains, near Stormwind."],
   ["en", "Lakeshire has a flight point in the town."],
+  ["en", "The Lakeshire flight point is just outside Lakeshire."],
+  ["en", "The Lakeshire flight point is open to Alliance players who unlocked it."],
+  ["en", "The Lakeshire flight point (Alliance) is in the Redridge Mountains."],
+  ["en", "the lakeshire flight point is in redridge mountains"],
+  ["en", "The Lakeshire flight point is for the Alliance, and the flight point at Booty Bay is for both factions."],
+  ["es", "El punto de vuelo de Lakeshire está disponible para la Alianza si lo desbloqueaste."],
+  ["fr", "Le point de vol de Lakeshire est réservé à l\u2019Alliance."],
+  ["en", "The Lakeshire flight point is on the Alliance side."],
+  ["fr", "Le point de vol de Lakeshire est destiné à l\u2019Alliance."],
   ["en", "The Lakeshire flight point is for the Alliance, and Booty Bay has its own flight point."],
   ["en", "The flight point at Lakeshire connects to the flight point at Booty Bay."],
   ["es", "El punto de vuelo para Lakeshire está en Redridge Mountains."],
@@ -1491,4 +1518,27 @@ describe("the free model (Everloot free)", () => {
     await expect(answer({ provider: FREE_PROVIDER, model: "m", key: "", history: [], question: "q", tools: TOOLS, send: http as never, site: site([]) }))
       .rejects.toThrow("Everloot (free): HTTP 401, nope");
   });
+});
+
+const auberdine = "Auberdine: destination flight master in Darkshore, listed for Alliance. Use this point if unlocked.";
+const crossroads = "The Crossroads: destination flight master in The Barrens, listed for Horde. Use this point if unlocked.";
+
+test.each([
+  ["fr", auberdine, "Où est le point de vol d\u2019Auberdine ?", "Le point de vol d\u2019Auberdine est pour l\u2019Alliance."],
+  ["fr", auberdine, "Parle-moi du point de vol d'Auberdine.", "Le point de vol d'Auberdine est à Darkshore."],
+  ["en", crossroads, "Where is the crossroads flight point?", "The flight point at the Crossroads is for the Horde."],
+  ["en", crossroads, "Is there a flight point in The Crossroads?", "The Crossroads flight point is in the Barrens."],
+] as const)("keeps the label on a faction follow-up about the checked flight point (%s): %s %s", async (language, claim, first, draft) => {
+  const { faction, label } = lakeshireFollowUp[language];
+  expect((await contextualFlight(faction, first, "?", draft, destinationFixture(claim))).text).toBe(`**${label}.**\n\n${draft}`);
+});
+
+test.each([
+  ["en", "lakeshire: flight point in theramore"],
+  ["en", "Is the Lakeshire flight point just outside Booty Bay?"],
+  ["es", "¿El punto de vuelo de Lakeshire está a las afueras de Booty Bay?"],
+  ["fr", "Le point de vol de Lakeshire est au port de Menethil ?"],
+] as const)("does not label a faction follow-up when the earlier place is unclear (%s): %s", async (language, first) => {
+  const { faction, point } = lakeshireFollowUp[language];
+  expect((await contextualFlight(faction, first, "?", point)).text).toBe(point);
 });
