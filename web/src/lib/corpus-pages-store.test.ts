@@ -559,6 +559,22 @@ describe("older sets", () => {
     expect(r2.folders()).toEqual([old.folder]);
   });
 
+  test("a leftover file that cannot be deleted does not hide a rebuild: the older set still goes", async () => {
+    const { r2, run, now } = world();
+    await run();
+    const { folder } = r2.index()!;
+    const stuck = `${CORPUS_PAGES_PREFIX}20261224T100000000Z-0123abcd/records.ndjson`;
+    r2.put(stuck, "left");
+    r2.hook.on = ({ method, key }) => (method === "DELETE" && key === stuck ? new Response(null, { status: 500 }) : undefined);
+    now.stamp = '"s2"'; now.clock += MINUTE;
+    // No rebuild: the run fails and the set stays.
+    await expect(run()).rejects.toThrow("clean-up failed (500)");
+    expect(r2.folders()).toContain(folder);
+    now.stamp = '"s3"'; now.epoch = "epoch-2";
+    await expect(run()).rejects.toThrow("clean-up failed (500)");
+    expect(r2.folders()).not.toContain(folder);
+  });
+
   test("one file that cannot be deleted after a rebuild does not keep the others", async () => {
     const { r2, run, now } = world();
     await run();

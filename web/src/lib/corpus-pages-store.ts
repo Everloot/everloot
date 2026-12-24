@@ -240,11 +240,14 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
     await sizeOf(keyOf(old.folder, "records")) === old.records.bytes && await sizeOf(keyOf(old.folder, "byKind")) === old.byKind.bytes;
   if (matches) return { written: false, removed: await clean(old) };
   // What an earlier run left behind goes first, so runs that keep failing never pile up files.
-  let removed = await clean(old);
+  // A failure here waits until the marker below is read: it must not hide a rebuild.
+  let leftovers: { err: unknown } | null = null;
+  let removed = await clean(old).catch((err: unknown) => { leftovers = { err }; return 0; });
 
   const { corpus, tag, epoch } = await source.load(stamp);
   const rebuilt = old !== null && epoch !== undefined && old.epoch !== epoch;
   if (rebuilt) removed += await clean(null);
+  else if (leftovers) throw (leftovers as { err: unknown }).err;
   if (corpus.unreachable || epoch === undefined) throw new Error("corpus unreachable");
   if (tag !== stamp) throw new Error("the snapshot changed before the corpus feed files were built");
   const mark = source.markOf(corpus.records);
