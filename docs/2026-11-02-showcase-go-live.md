@@ -9,7 +9,7 @@ What the two switches do:
 | `EVERLOOT_CHARACTER_LINKS` | `EVERLOOT_SHOWCASE` | Players get |
 |---|---|---|
 | off | off | Today. The link and page routes answer 404; /account has no Linked characters section. |
-| on | on | /account lists linked characters with Make a link code, Unlink and Public page on/off. `/characters/...` shows a character whose owner turned its page on, with two share images. `/showcase/character` shows the sample page (noindex, with its sample banner). |
+| on | on | /account lists linked characters with Make a link code, Unlink and Public page on/off. `/characters/...` shows a character whose owner turned its page on, with two share images. The sample page that was at `/showcase/character` is gone since 2026-12-23: the address answers 404. |
 | off | on | The link routes answer 404, so no new link can be made. Pages and cards of characters **already linked** with their page on **still show**: `/characters/...` checks only `EVERLOOT_SHOWCASE`. |
 | on | off | Links can be made and managed on /account; every public page and card answers 404. |
 
@@ -109,8 +109,8 @@ curl -s -o /dev/null -w "%{http_code}\n" https://everloot.app/api/me/characters/
 # A character nobody made public is a 404, and so is its card.
 curl -s -o /dev/null -w "%{http_code}\n" https://everloot.app/characters/forever/no-realm/nobody  # 404
 curl -s -o /dev/null -w "%{http_code}\n" https://everloot.app/characters/forever/no-realm/nobody/card.png  # 404
-# The sample page is up and noindex.
-curl -s https://everloot.app/showcase/character | grep -o '<meta name="robots"[^>]*>'          # noindex
+# The sample page is gone (2026-12-23).
+curl -s -o /dev/null -w "%{http_code}\n" https://everloot.app/showcase/character                # 404
 ```
 
 Signed in as the owner, with addon 0.3.15 or later and the Desktop App 0.1.12 or later:
