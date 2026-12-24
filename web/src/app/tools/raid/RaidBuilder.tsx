@@ -40,8 +40,9 @@ const SCOPE_TEXT: Record<Scope, string> = {
   self: "caster only", single: "one player per cast", party: "party", raid: "raid", area: "players nearby",
   enemy: "enemy", mixed: "ranks differ", unknown: "reach unknown",
 };
-/** `sample`: the labelled example the page opens with. Any change makes it the visitor's own raid. */
-interface Snapshot { size: Size; slots: Slots; sample?: boolean }
+/** `start`: what the page opened with, the labelled example or a blank raid. Any change makes it the visitor's own raid. */
+interface Snapshot { size: Size; slots: Slots; start?: "sample" | "blank" }
+const blank = (): Snapshot => ({ size: 20, slots: emptySlots(20), start: "blank" });
 const HISTORY_LIMIT = 100;
 /** Pixels a mouse or pen moves before a press becomes a drag. */
 const DRAG_THRESHOLD = 5;
@@ -97,7 +98,7 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
     const src = tree > 0 ? art?.trees[c]?.[tree - 1] : null;
     return src ? <GameIcon src={src} size={size} className={gap} /> : null;
   };
-  const [state, setState] = useState<Snapshot>(() => (sample && !initialCode ? { ...sampleRaid(), sample: true } : { size: 20, slots: emptySlots(20) }));
+  const [state, setState] = useState<Snapshot>(() => (sample && !initialCode ? { ...sampleRaid(), start: "sample" } : blank()));
   const [past, setPast] = useState<Snapshot[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   // The class picked in the palette, placed by picking a slot: the keyboard and phone path for dragging.
@@ -154,7 +155,12 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
   // Open a link: the plan is in the fragment, which never reaches the server.
   const load = useCallback((text: string, fromPaste: boolean) => {
     const decoded = decodeRaid(findCode(text));
-    if (!decoded.ok) { setMessage(decoded.error); return; }
+    if (!decoded.ok) {
+      // An address that cannot be read leaves a blank raid beside its error, never the example. The visitor's own raid stays.
+      if (!fromPaste) setState((s) => (s.start === "sample" ? blank() : s));
+      setMessage(decoded.error);
+      return;
+    }
     const { size: s, slots: sl, build } = decoded.value;
     if (fromPaste) setPast((p) => [...p.slice(-(HISTORY_LIMIT - 1)), state]);
     setState({ size: s, slots: sl });
@@ -166,11 +172,7 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
   useEffect(() => {
     // A raid link carries its code in the path; move it into the planner's #raid= address and read it there.
     if (!location.hash && initialCode) history.replaceState(null, "", `/tools/raid#raid=${initialCode}`);
-    if (location.hash.startsWith("#raid=")) {
-      // A link that cannot be read leaves an empty raid beside its error, never the example.
-      setState((s) => (s.sample ? { size: 20, slots: emptySlots(20) } : s));
-      load(location.hash.slice(6), false);
-    }
+    if (location.hash.startsWith("#raid=")) load(location.hash.slice(6), false);
     setReady(true);
     // A link pasted into the address bar of this tab changes only the fragment. Our own updates use
     // replaceState, which does not fire this.
@@ -186,8 +188,9 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
   // The link handed out is the raid link: same raid, and its preview in a chat names the roster.
   const link = typeof window === "undefined" ? "" : `${location.origin}/tools/raid/r/${code}`;
   // The raid in the address, as it is now: written there below and handed to the class context chip, whose links keep it.
-  // The example is not the visitor's raid, so it stays out of the address.
-  const fragment = empty || state.sample ? "" : `#raid=${code}`;
+  // What the page opened with is not the visitor's raid, so it stays out of the address. A raid they emptied is theirs:
+  // without its code, a reload would bring the example back.
+  const fragment = state.start ? "" : `#raid=${code}`;
 
   useEffect(() => {
     if (!ready) return;
@@ -537,7 +540,7 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
 
         <p role="status" aria-live="polite" className="min-h-5 text-meta text-fg-2">{message}</p>
 
-        {state.sample && (
+        {state.start === "sample" && (
           <p data-raid-sample className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-2">
             <Badge tone="neutral">Sample raid</Badge>
             <span>An example, not a recommended line-up. Change any slot to make it yours.</span>

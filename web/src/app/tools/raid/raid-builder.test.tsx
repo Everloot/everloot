@@ -293,8 +293,9 @@ test("the class context chip's links hold the raid as it is after an add, an und
   await click(button("Undo"));
   expect(removeContext()!.getAttribute("href")).toBe("/tools/raid");
   await click(slot(0));
+  // A raid the visitor cleared is still theirs, so the address says it is empty.
   await click(button("Clear"));
-  expect(removeContext()!.getAttribute("href")).toBe("/tools/raid");
+  expect(removeContext()!.getAttribute("href")).toBe(raidAddress(emptySlots(20)));
   // A plain click takes the context off in place, and the raid the planner holds stays in the address.
   await click(slot(0));
   await click(removeContext()!);
@@ -374,6 +375,7 @@ test("the buffs read as a short score, and the score and its parts add up to the
 /* ---------- The sample raid the page opens with ---------- */
 
 const renderSample = () => act(async () => root.render(<RaidBuilder sample />));
+const size10 = () => [...container.querySelectorAll('[role="radio"], input[type="radio"], button')].find((b) => /^10( players)?$/.test((b.closest("label") ?? b).textContent ?? ""))!;
 const sampleNote = () => container.querySelector("[data-raid-sample]");
 const filled = () => container.querySelector("[data-raid-summary]")!.textContent;
 
@@ -391,9 +393,45 @@ test("Start empty clears the sample; undo brings it back, still labelled and out
   await click(button("Start empty"));
   expect(sampleNote()).toBeNull();
   expect(filled()).toContain("0 of 20");
+  expect(window.location.hash).toBe(`#raid=${encodeRaid({ size: 20, build: CURRENT_BUILD, slots: emptySlots(20) })}`);
   await click(button("Undo"));
   expect(sampleNote()).not.toBeNull();
   expect(window.location.hash).toBe("");
+});
+
+test("a raid the visitor emptied is theirs: its link, and a reload of it, open it empty in its size", async () => {
+  await renderSample();
+  await click(size10());
+  await click(button("Clear"));
+  const code = encodeRaid({ size: 10, build: CURRENT_BUILD, slots: emptySlots(10) });
+  expect(window.location.hash).toBe(`#raid=${code}`);
+  const reopen = async (el: React.ReactElement) => {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(el));
+    expect(sampleNote()).toBeNull();
+    expect(filled()).toContain("0 of 10");
+    expect(window.location.hash).toBe(`#raid=${code}`);
+  };
+  await reopen(<RaidBuilder sample />);
+  window.history.replaceState(null, "", `/tools/raid/r/${code}`);
+  await reopen(<RaidBuilder sample initialCode={code} />);
+  await reopen(<RaidBuilder sample />);
+});
+
+test("an unreadable link put in the address of an open tab clears the untouched sample, and keeps the visitor's own raid", async () => {
+  const paste = () => act(async () => {
+    window.history.replaceState(null, "", "/tools/raid#raid=broken");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  await renderSample();
+  await paste();
+  expect(sampleNote()).toBeNull();
+  expect(filled()).toContain("0 of 20");
+  await click(tile("Druid"));
+  await click(slot(0));
+  await paste();
+  expect(filled()).toContain("1 of 20");
 });
 
 test("the first change makes the sample the visitor's own raid: no label, and in the address", async () => {

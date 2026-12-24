@@ -3,6 +3,9 @@ import EdgeDegraded from "@/components/EdgeDegraded";
 import { Card, SectionHeading } from "@/components/ui";
 import { loreSlug, UNAVAILABLE, type LoreMatch, type Unavailable } from "@/lib/lore";
 
+/** "level 80 raid dungeon", "level-60 40-player raid"; not "level 50 raid quest". */
+const PLACE_LEVEL = /\blevel[ -](\d+)\s+(?:\d+[ -](?:man|player)\s+)?(?:raid|dungeon|instance)\b(?!\s+(?:quest|attunement|key))/gi;
+
 /**
  * The "Lore" block of an entity page: the first paragraph of the matching archive page and a link to it.
  * Nothing shown when there is no match or the archive cannot be opened (the page is about collected data). When the
@@ -12,8 +15,9 @@ import { loreSlug, UNAVAILABLE, type LoreMatch, type Unavailable } from "@/lib/l
 export default function LoreSection({ match, intro = true, level }: { match: LoreMatch | null | Unavailable; intro?: boolean; level?: number }) {
   if (match === UNAVAILABLE) return <EdgeDegraded when />;
   if (match === null) return null;
-  // `level`: what it is in Forever, by a source the page names. An intro giving another level is about another version.
-  const other = level !== undefined && [...match.intro.matchAll(/\blevel[ -](\d+)/gi)].some((m) => Number(m[1]) !== level);
+  // `level`: what it is in Forever, by a source the page names. An intro calling the place itself a raid or dungeon of
+  // another level is about another version. Other levels in it (a quest's, a player's) say nothing about the place.
+  const other = level !== undefined && [...match.intro.matchAll(PLACE_LEVEL)].some((m) => Number(m[1]) !== level);
   // `intro={false}`: the page already shows the paragraph (a quest's About fact), so only its source and link remain.
   return (
     <section aria-labelledby="lore">

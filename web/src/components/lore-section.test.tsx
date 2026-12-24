@@ -16,14 +16,19 @@ test("an entity page's Lore uses the data-section heading and the page's 14 px t
 });
 
 test("an intro written for another level says so before the text, with the level in Forever", () => {
-  const onyxia = { ...match, intro: "Onyxia's Lair is a raid for level 80 characters." };
+  const onyxia = { ...match, intro: "Onyxia's Lair is a level 80 raid dungeon." };
   const at = (level?: number) => renderToStaticMarkup(<LoreSection match={onyxia} level={level} />);
   const html = at(60);
   expect(html).toContain("This text describes another version of the game. In WoW: Forever it is level 60.");
-  expect(html.indexOf("another version")).toBeLessThan(html.indexOf("level 80 characters"));
+  expect(html.indexOf("another version")).toBeLessThan(html.indexOf("level 80 raid"));
   // The same level, or no level to compare with, says nothing.
   expect(at(80)).not.toContain("another version");
   expect(at()).not.toContain("another version");
+  // Only the level of the place itself counts, not that of a quest or of the characters who may enter.
+  for (const intro of [
+    "A level 60 raid, entered after a level 50 quest.",
+    "A level 60 40-player raid with a level 55 raid quest for characters of level 50 or higher.",
+  ]) expect(renderToStaticMarkup(<LoreSection match={{ ...match, intro }} level={60} />)).not.toContain("another version");
 });
 
 test("no match draws nothing", () => {
