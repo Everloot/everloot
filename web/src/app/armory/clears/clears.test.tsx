@@ -36,7 +36,7 @@ test("recent clears list each character, newest first, linked to its armory page
   expect([...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((m) => text(m[1]!).replace(/^\||\|$/g, ""))).toEqual(["Mira Dawn", "US", "2026-11-10", "2026-11-20"]);
   expect(state.calls).toEqual([389]);
   // What the list leaves out and what its dates mean.
-  for (const said of ["the 100 newest clears", "the 500 characters with the newest kills", "First cleared is the day the last boss first fell", "Dates are UTC", "Hidden characters are left out"])
+  for (const said of ["the 100 newest clears", "up to 500 characters with the newest kills", "for their linked characters, public on their armory pages", "First cleared is the day the last boss first fell", "Kills are lifetime, so a later full clear has no date of its own", "Dates are UTC", "A hidden character is left out at once"])
     expect(text(html).replace(/\s+/g, " ")).toContain(said);
 });
 
@@ -44,12 +44,14 @@ test("the page stays out of search engines like every armory page", async () => 
   expect((await generateMetadata({ params: Promise.resolve({ instance: "389" }) })).robots).toEqual({ index: false, follow: false });
 });
 
-test("no clear yet says so and how one gets here, with no table headings or notes about a list; storage down says so", async () => {
+test("an empty list says no public clears are listed, not that nobody cleared it, and who can appear, with no table headings or notes about a list; storage down says so", async () => {
   const wing = { region: "us", slug: "mira-dawn", name: "Mira", surname: "Dawn", kills: [k(2732, "2026-11-20T00:00:00Z")] };
   for (const rows of [[], [wing]]) {
     state.clears = instanceClears(389, rows);
     const html = await render("389");
-    expect(text(html)).toContain("No linked character has killed every boss here yet");
+    expect(text(html)).toContain("No public clears are listed here yet");
+    expect(text(html)).toContain("A linked character that is not hidden can appear");
+    expect(text(html)).not.toContain("No linked character has killed");
     expect(html).toContain('href="/addon#desktop"');
     expect(html).not.toContain("<table");
     expect(text(html)).not.toContain("First cleared");
@@ -58,7 +60,7 @@ test("no clear yet says so and how one gets here, with no table headings or note
   const down = await render("389");
   expect(down).toContain('role="status"');
   expect(down).not.toContain("<table");
-  expect(text(down)).not.toContain("No linked character");
+  expect(text(down)).not.toContain("No public clears");
 });
 
 test("a 404 with either switch off, for an id that is not a number, or an instance the files list no boss for; nothing is read", async () => {

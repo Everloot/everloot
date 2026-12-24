@@ -60,15 +60,16 @@ export default async function ClearsPage(props: { params: Promise<Params> }) {
           lede={<>Linked characters who have killed every boss the game files list for <Link href={instanceHref(row.id, row.name)} className={link}>{row.name}</Link>, newest kill first.</>}
         />
         {clears === null ? <Unreachable />
-          : clears.clears.length === 0 ? <EmptyState message="No linked character has killed every boss here yet. A clear shows here once its player syncs their boss kills with the Everloot Desktop App."
+          : clears.clears.length === 0 ? <EmptyState message="No public clears are listed here yet. A linked character that is not hidden can appear once its player has synced a kill of every boss with the Everloot Desktop App."
             action={{ href: "/addon#desktop", label: "Get the Desktop App" }} />
           : <>
             <DataTable dense caption={`Linked characters who cleared ${row.name}`} columns={columns} rows={clears.clears.slice(0, 100)}
               rowKey={(c) => `${c.region}/${c.slug}`} />
             <p className="text-sm text-fg-2">
-              From boss kills players sync with the Everloot Desktop App: the 100 newest clears, among the 500 characters with
-              the newest kills here. First cleared is the day the last boss first fell; later clears have no date. Dates are
-              UTC. Hidden characters are left out.
+              From the boss kills players sync with the Everloot Desktop App for their linked characters, public on their armory
+              pages: the 100 newest clears, among up to 500 characters with the newest kills here. First cleared is the day the
+              last boss first fell. Kills are lifetime, so a later full clear has no date of its own. Dates are UTC. A hidden
+              character is left out at once.
             </p>
           </>}
       </article>
