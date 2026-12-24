@@ -170,8 +170,8 @@ describe.each(LANGUAGES)("the notice above the box in %s", (_, spanish) => {
 });
 
 test.each([
-  ["en", "Groq", "groq", "gsk_secretsecretsecretsecret", "Groq accepted the key."],
-  ["es", "Groq", "groq", "gsk_secretsecretsecretsecret", "Groq aceptó la clave."],
+  ["en", "Groq", "groq", "gsk_exampleexampleexample", "Groq accepted the key."],
+  ["es", "Groq", "groq", "gsk_exampleexampleexample", "Groq aceptó la clave."],
   ["en", "Ollama", "ollama", "", "Ollama answered and has qwen3:4b."],
   ["es", "Ollama", "ollama", "", "La conexión con Ollama funciona."],
 ])("a passed test in %s says what %s confirmed: a key only when there is one", async (lang, name, kind, key, line) => {
