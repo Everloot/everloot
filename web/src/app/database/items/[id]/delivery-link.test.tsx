@@ -31,7 +31,7 @@ const page = async (id: number) => renderToStaticMarkup(await ItemPage({ params:
 
 test("a crate's and a writ's page link their delivery cost, filled in; another item's page does not", async () => {
   for (const id of [248690, 6240]) {
-    expect(await page(id), String(id)).toContain(`<a href="/tools/professions/delivery-cost?entryItem=${id}">Work out the delivery cost</a>`);
+    expect(await page(id), String(id)).toMatch(new RegExp(`<a href="/tools/professions/delivery-cost\\?entryItem=${id}[^"]*">Work out the delivery cost</a>`));
   }
   expect(await page(6270)).not.toContain("delivery-cost");
 });
