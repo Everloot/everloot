@@ -71,9 +71,6 @@ test("raid talent facts come from the file's tree and treeProof, naming the tree
   expect(trueshot).toEqual({ label: "Trueshot Aura", class: "Hunter", tree: "Marksmanship", proof: "talent spell" });
   expect(facts.talent.every((b) => b.tree !== null && b.proof)).toBe(true);
   expect(facts.talent.some((b) => b.label === "Battle Shout")).toBe(false);
-  const table = TABLES[CURRENT_BUILD];
-  const counted = table.entries.filter((e) => e.scope !== "self");
-  expect(facts.talent.length + facts.unknownTree.length + facts.baseline).toBe(counted.length);
 });
 
 test("every response carries the security headers; the CSP enforces only the plugin, base and framing rules", async () => {

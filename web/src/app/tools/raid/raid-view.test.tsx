@@ -43,3 +43,15 @@ test("the planner links the raid list, where the raids' entrances and bosses are
   const html = renderToStaticMarkup(await RaidView());
   expect(html).toContain('href="/database/instances?type=raid"');
 });
+
+test("the talent answer uses the coverage's own count of buffs and debuffs", async () => {
+  const { default: RaidView } = await import("./RaidView");
+  const { coverage } = await import("@/lib/raid");
+  const { CURRENT_BUILD, TABLES } = await import("@/data/game-data/raid");
+  const cov = coverage(Array(40).fill(null), TABLES[CURRENT_BUILD]);
+  const text = renderToStaticMarkup(await RaidView()).replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+  const [, talent, all, rest] = /(\d+) of the (\d+) buffs and debuffs in the full coverage come only through a talent.*?The other (\d+) come with the class\./.exec(text)!.map(Number);
+  expect(all).toBe(cov.buffs.length + cov.debuffs.length);
+  expect(talent + rest).toBe(all);
+  expect(text).toContain("Two spells for the same effect, such as Mark of the Wild and Gift of the Wild, count once. Unconfirmed until seen in play.");
+});
