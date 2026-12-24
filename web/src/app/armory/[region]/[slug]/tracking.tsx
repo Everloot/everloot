@@ -73,7 +73,7 @@ export function ProgressionSummary({ data, instances, now, thumbnailFor, links =
   links?: Readonly<Record<number, string>>;
 }) {
   // Nothing public to count: one line and the link, not a row of cards that each say nothing.
-  if (!data.synced) return <Card as="section" padding="custom" className="flex flex-wrap items-center justify-between gap-x-3 px-3 py-1 sm:px-4" aria-labelledby="armory-tracking" data-armory-progression-summary>
+  if (!data.synced) return <Card as="section" padding="custom" className="flex flex-wrap items-center justify-between gap-x-3 px-3 py-2 sm:px-4" aria-labelledby="armory-tracking" data-armory-progression-summary>
     <h2 id="armory-tracking" className="text-base font-semibold text-fg">Progression</h2>
     <p className="min-w-0 flex-1 basis-64 text-sm text-fg-2">No public kill history. Dungeon and raid kills are shared by a character&apos;s owner through the Everloot Desktop App.</p>
     <a href="#progress" className={`inline-flex min-h-11 items-center text-sm ${link}`}>Every dungeon &amp; raid</a>
