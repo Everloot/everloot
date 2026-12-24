@@ -163,7 +163,7 @@ function Largest({ rows, days }: { rows: Receipt[]; days: number }) {
   const columns: Column<Receipt>[] = [
     { key: "at", header: "When", nowrap: true, cell: (r) => when(r.at) },
     { key: "character", header: "Character", nowrap: true, cell: (r) => r.character },
-    { key: "category", header: "What", cell: (r) => <span className="inline-flex items-center gap-2"><Swatch category={r.category} />{categoryLabel(r.category)}{r.itemName && <span className="text-fg-2">, {r.itemName}</span>}</span> },
+    { key: "category", header: "What", cell: (r) => <span className="inline-flex items-center gap-2"><Swatch category={r.category} /><span>{categoryLabel(r.category)}{r.itemName && <span className="text-fg-2">, {r.itemName}</span>}</span></span> },
     { key: "copper", header: "Amount", numeric: true, cell: (r) => <CoinText text={formatCopper(r.copper)} /> },
   ];
   return (
