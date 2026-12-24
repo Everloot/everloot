@@ -134,6 +134,18 @@ test("a players-reported Barrow Deeps or Hyjal Summit page leads with Blizzard's
   expect(other).not.toContain('id="entry"');
 });
 
+test("the phone's Filters button counts New in Forever with the other filters, and Clear filters lifts it too", async () => {
+  const page = async (search: Record<string, string>) => renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve(search) }));
+  const count = (html: string) => /for="filter-sheet-instance-filters"[^>]*>([^<]*(?:<span[^>]*>[^<]*<\/span>)?)/.exec(html)?.[1].replace(/<[^>]*>/g, "").trim();
+  expect(count(await page({}))).toBe("Filters");
+  expect(count(await page({ new: "1" }))).toBe("Filters (1)");
+  const both = await page({ type: "raid", new: "1", per: "25" });
+  expect(count(both)).toBe("Filters (2)");
+  const clear = [...both.matchAll(/<a[^>]*href="([^"]*)"[^>]*>Clear filters<\/a>/g)].map((m) => m[1]);
+  expect(clear.length).toBeGreaterThan(0);
+  for (const href of clear) expect(href).toBe("/database/instances?per=25");
+});
+
 test("New in Forever includes announced dungeons under the same finder, without inventing a database record", async () => {
   const html = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({ level: "29", zone: "1416-alterac-mountains", new: "1" }) }));
   const row = html.split("<tr").find((r) => r.includes("City of Dalaran")) ?? "";
