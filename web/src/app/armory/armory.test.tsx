@@ -25,6 +25,12 @@ vi.mock("@/lib/armory-store", async (importOriginal) => ({ ...(await importOrigi
 const sightings = vi.hoisted(() => ({ store: null as PlayerStore | null }));
 vi.mock("@/lib/player-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/player-store")>()), playerStore: () => sightings.store }));
 
+// Kill storage answers with no public history; a failed read is character-progress-read.test.tsx's subject.
+vi.mock("@/lib/progression-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/progression-store")>()),
+  progressionStore: () => ({ characters: async () => [], region: async () => [], instance: async () => [] }),
+}));
+
 /** The order the guild page's later reads start in. */
 const started = vi.hoisted(() => [] as string[]);
 vi.mock("@/lib/progression", async (importOriginal) => {
