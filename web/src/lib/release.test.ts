@@ -22,6 +22,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.resetModules();
   vi.restoreAllMocks();
@@ -119,10 +120,99 @@ test("a D1 release without its release_meta table or row, or with another hash, 
     const { getRelease } = await load(release);
     expect(await getRelease()).toBeNull();
   }
-  expect(error).toHaveBeenCalledTimes(3);
-  expect(String(error.mock.calls[0][1])).toMatch(/no release_meta table/);
-  expect(String(error.mock.calls[1][1])).toMatch(/no release_meta row/);
-  expect(String(error.mock.calls[2][1])).toMatch(/this build expects/);
+  // Every open is tried twice, and both tries run the same checks.
+  const reasons = error.mock.calls.map((c) => String(c[1]));
+  expect(reasons).toHaveLength(6);
+  for (const i of [0, 1]) expect(reasons[i]).toMatch(/no release_meta table/);
+  for (const i of [2, 3]) expect(reasons[i]).toMatch(/no release_meta row/);
+  for (const i of [4, 5]) expect(reasons[i]).toMatch(/this build expects/);
+});
+
+/** The imported release behind a D1 whose first `failures` opens fail; `opens` counts the opens (each reads release_meta once). */
+function flakyD1(failures: number) {
+  const { d1, sha256 } = imported("row");
+  const real = fakeD1(d1);
+  const seen = { opens: 0 };
+  onWorker({
+    KNOWLEDGE_RELEASE_SHA256: sha256,
+    KNOWLEDGE_D1: { prepare: (sql: string) => {
+      if (sql.includes("release_meta") && ++seen.opens <= failures) throw new Error(`D1 is not ready (${seen.opens})`);
+      return real.prepare(sql);
+    } },
+  });
+  return seen;
+}
+
+test("when the first D1 open fails, the same call tries once more and gets the release", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const seen = flakyD1(1);
+  const { getRelease } = await load(join(tmpdir(), "no-such-release.sqlite"));
+  const opened = await getRelease();
+  expect(await opened?.db.get("SELECT name FROM entities WHERE ext_id = ?", "1")).toEqual({ name: "Thrall" });
+  expect(await getRelease()).toBe(opened);
+  expect(seen.opens).toBe(2);
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(error.mock.calls[0][0]).toBe("[release] knowledge release did not open from D1 (first try of two)");
+  expect(String(error.mock.calls[0][1])).toMatch(/D1 is not ready \(1\)/);
+});
+
+test("the MCP route answers 200 when only the first D1 open fails, and 503 when both do", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const ask = async () => {
+    const { createMount } = await import("./mcp-mount");
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+    return createMount({ path: "/mcp/public", bearer: false })(new Request("https://everloot.app/mcp/public", {
+      method: "POST", body, headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "content-length": String(body.length) },
+    }));
+  };
+  flakyD1(1);
+  expect((await ask()).status).toBe(200);
+  vi.resetModules();
+  flakyD1(2);
+  const down = await ask();
+  expect(down.status).toBe(503);
+  expect(await down.json()).toEqual({ error: "Knowledge release unavailable" });
+});
+
+test("when both D1 opens fail, the failure is kept for 2 seconds and the next call then opens the release", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-15T12:00:00Z"));
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const seen = flakyD1(2);
+  const { getRelease } = await load(join(tmpdir(), "no-such-release.sqlite"));
+  expect(await getRelease()).toBeNull();
+  expect(error.mock.calls.map((c) => c[0])).toEqual([
+    "[release] knowledge release did not open from D1 (first try of two)",
+    "[release] knowledge release did not open from D1 (second try of two)",
+  ]);
+  vi.setSystemTime(new Date("2026-10-15T12:00:01.999Z"));
+  expect(await getRelease()).toBeNull();
+  expect(seen.opens).toBe(2);
+  vi.setSystemTime(new Date("2026-10-15T12:00:02Z"));
+  expect((await getRelease())?.manifest.counts.curated).toBe(1);
+  expect(seen.opens).toBe(3);
+});
+
+test("a request whose D1 open fails takes the release another request opened meanwhile, and neither waits on the other", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { d1, sha256 } = imported("row");
+  const real = fakeD1(d1);
+  let opens = 0;
+  let fail!: (err: Error) => void;
+  const stuck = new Promise<never>((_, reject) => { fail = reject; });
+  onWorker({
+    KNOWLEDGE_RELEASE_SHA256: sha256,
+    KNOWLEDGE_D1: { prepare: (sql: string) => sql.includes("release_meta") && ++opens === 1
+      ? { bind: () => ({ all: () => stuck, first: () => stuck }) } : real.prepare(sql) },
+  });
+  const { getRelease } = await load(join(tmpdir(), "no-such-release.sqlite"));
+  const slow = getRelease();
+  const quick = await getRelease();
+  expect(quick).not.toBeNull();
+  fail(new Error("D1 is not ready"));
+  expect(await slow).toBe(quick);
+  expect(await getRelease()).toBe(quick);
+  expect(opens).toBe(2);
 });
 
 test("on the Worker without the binding, the release is the file, as on Node", async () => {
