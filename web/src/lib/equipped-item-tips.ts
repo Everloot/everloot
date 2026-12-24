@@ -1,4 +1,5 @@
 import type { ItemTipLines } from "@kb/armory/parse";
+import { blizzardLevel } from "./armory-file-levels";
 import { privateStoreFromEnv, readItemTips, type ItemTip, type PrivateStore, type SiteAssets } from "./game-assets";
 import { itemCategoryOf } from "./item-categories";
 import { qualityColor } from "./item-names";
@@ -6,8 +7,8 @@ import { PAIR, PIECE } from "./tip-line";
 
 const QUALITY_NAMES = ["Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact", "Heirloom"];
 
-/** An equipped item as Blizzard's armory read it: `level` and `tip` (its tooltip lines) when the read brought them. */
-export interface EquippedItem { itemId: number; name: string; quality: string | null; level?: number | null; tip?: ItemTipLines }
+/** An equipped item as Blizzard's armory read it: `level` and `tip` (its tooltip lines) when the read brought them. A level a refresh took from the game files is marked `levelFromFiles`. */
+export interface EquippedItem { itemId: number; name: string; quality: string | null; level?: number | null; levelFromFiles?: true; tip?: ItemTipLines }
 
 /**
  * The tooltips of items Blizzard's armory reports equipped. Those items are in the live game, so each gets a card: the
@@ -58,13 +59,13 @@ function equippedTips(assets: SiteAssets, read: { tips: Map<number, ItemTip>; ic
       name: item.name, color: qualityColor(q), quality: QUALITY_NAMES[q], icon,
       lines: [...levelLine(item), category?.subclass?.name ?? category?.class?.label, category?.slot?.name].filter((l): l is string => Boolean(l)),
       partial: true, why: [], label: `Name from Blizzard's armory · icon ${assets.label} · build ${assets.version}`,
-      level: item.level ?? 0, required: 0, binding: 0,
+      level: blizzardLevel(item), required: 0, binding: 0,
     });
   }
   return tips;
 }
 
-const levelLine = (item: EquippedItem) => (item.level ? [`Item Level ${item.level}`] : []);
+const levelLine = (item: EquippedItem) => (blizzardLevel(item) ? [`Item Level ${blizzardLevel(item)}`] : []);
 
 /**
  * A card from the tooltip lines Blizzard sent with the item, in the game's order and the site's line forms
@@ -93,6 +94,6 @@ function blizzardTip(assets: SiteAssets | null, item: EquippedItem, t: ItemTipLi
   return {
     name: item.name, color: qualityColor(q), quality: QUALITY_NAMES[q], icon, lines, partial: false, why: [],
     label: icon && assets ? `From Blizzard's API · icon ${assets.label} · build ${assets.version}` : "From Blizzard's API",
-    level: item.level ?? 0, required: 0, binding: 0,
+    level: blizzardLevel(item), required: 0, binding: 0,
   };
 }

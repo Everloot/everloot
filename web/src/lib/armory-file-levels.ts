@@ -146,3 +146,9 @@ function rankedLevels(equipment: readonly ArmoryItem[]) {
   }
   return { level, unknown };
 }
+
+/**
+ * The level for a card labelled as Blizzard's: only one Blizzard sent, else 0 (none). The game files' level stays off
+ * such a card, stored or filled in for display alike; the gear row beside it shows it as the files'.
+ */
+export const blizzardLevel = (item: { level?: number | null; levelFromFiles?: true }) => (item.levelFromFiles ? 0 : item.level ?? 0);

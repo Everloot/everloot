@@ -12,6 +12,7 @@ import { itemSetHref, itemSetOf } from "@/lib/item-sets";
 import { classSlugOfName, wornGearSlots } from "@/app/tools/item-compare/gear-slots";
 import { ARMORY_BOARDS, classTokenOfName, metricValue, PLAY_HISTORY_METRICS, rankable, rankText, slotLabel, type ArmoryMetric } from "@/lib/armory";
 import type { ArmoryCharacter } from "@/lib/armory-store";
+import { blizzardLevel } from "@/lib/armory-file-levels";
 import type { ItemTip as Tip } from "@/lib/game-assets";
 import type { PlayHistoryRankedKey } from "@kb/armory/details";
 import { link } from "./parts";
@@ -134,11 +135,12 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
 /** A tooltip for an equipped item the game files do not know, from the fields Blizzard's armory read; nothing invented. */
 function armoryOnlyTip(item: ArmoryCharacter["equipment"][number], slot: string, icon: string | null): Tip {
   const q = qualityName(item.quality);
+  const level = blizzardLevel(item);
   return {
     name: item.name, color: qualityColor(q ? QUALITIES.indexOf(q) : 1), quality: q ? q[0]!.toUpperCase() + q.slice(1) : "Common", icon,
-    lines: [...(item.level != null ? [`Item level ${item.level}`] : []), slotLabel(slot)],
+    lines: [...(level ? [`Item level ${level}`] : []), slotLabel(slot)],
     partial: true, why: [], label: "From Blizzard's armory. Not in the game files yet, so it has no database page.",
-    level: item.level ?? 0, required: 0, binding: 0,
+    level, required: 0, binding: 0,
   };
 }
 
