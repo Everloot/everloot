@@ -12,6 +12,7 @@ vi.mock("next/link", () => ({
 }));
 
 import GroupPage, * as route from "./page";
+import GroupPlanner from "./GroupPlanner";
 import { navItems, phoneGroups } from "@/components/Header";
 import { CLASSES } from "@/design/tokens";
 import { CURRENT_BUILD, TABLES } from "@/data/game-data/raid";
@@ -76,7 +77,8 @@ async function open(hash = "") {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root!.render(<GroupPage />));
+  const page = await GroupPage();
+  await act(async () => root!.render(page));
 }
 
 /** The words of built markup, as a reader sees them. */
@@ -127,12 +129,24 @@ describe("the group page", () => {
     expect(hrefs.filter((h) => h.startsWith("/classes"))).toEqual([]);
   });
 
-  test("as built, it is an empty group of five with every class to add, and claims nothing for it", () => {
-    const html = renderToStaticMarkup(<GroupPage />);
+  test("as built, it is an empty group of five with every class to add, and claims nothing for it", async () => {
+    const html = renderToStaticMarkup(await GroupPage());
     for (const c of CLASSES) expect(html, c).toContain(`aria-label="Add ${classLabel(c)}"`);
     expect(visible(html)).toContain("0 of 5 places filled, 5 open");
     expect(visible(html)).toContain("Add a class to see what the group brings.");
     for (const absent of ["Nobody in the group brings", "/tools/raid#raid=", "Not in the group"]) expect(html, absent).not.toContain(absent);
+  });
+
+  test("each class button and each place filled carries the class's icon beside its name, and no icon is drawn without one", async () => {
+    const [first, second] = CLASSES;
+    const every = <T,>(value: (c: (typeof CLASSES)[number]) => T) => Object.fromEntries(CLASSES.map((c) => [c, value(c)])) as Record<(typeof CLASSES)[number], T>;
+    await open();
+    await act(async () => root!.render(<GroupPlanner roles={every(() => [])} icons={{ ...every(() => null), [first]: "https://assets.test/first.webp" }} />));
+    await press(button(`Add ${classLabel(first)}`));
+    await press(button(`Add ${classLabel(second)}`));
+    expect([...container!.querySelectorAll("img")].map((i) => [i.getAttribute("src"), i.getAttribute("alt"), !!i.closest(`[data-add="${first}"], [data-member="${first}"]`)]))
+      .toEqual([["https://assets.test/first.webp", "", true], ["https://assets.test/first.webp", "", true]]);
+    expect(words(button(`Add ${classLabel(first)}`)!)).toBe(classLabel(first));
   });
 
   test("a group link opens its classes in parties of five, and names the classes in it more than once and those not in it", async () => {
@@ -283,7 +297,7 @@ describe("the group page", () => {
 
 describe("the status line", () => {
   test("is there from the start, polite, and says what each change did and how many places are left", async () => {
-    const built = new DOMParser().parseFromString(renderToStaticMarkup(<GroupPage />), "text/html");
+    const built = new DOMParser().parseFromString(renderToStaticMarkup(await GroupPage()), "text/html");
     expect(built.querySelector('[role="status"][aria-live="polite"]')).not.toBeNull();
 
     await open();

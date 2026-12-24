@@ -113,6 +113,8 @@ const root = join(__dirname, "../../../..");
 const SHOWS_ART = new Set([
   // The class index and hub display the calculator's class icons. Hubs also show tree icons, and their spell levels page shows spell icons and names.
   "web/src/app/classes/page.tsx", "web/src/app/classes/[class]/page.tsx", "web/src/app/classes/[class]/spells/page.tsx",
+  // The group planner shows the same class icons on its buttons and places.
+  "web/src/app/classes/group/page.tsx",
   // Lightweight armory equipment icons and race/class portrait fallback.
   "web/src/app/armory/profile.tsx", "web/src/app/armory/[region]/[slug]/page.tsx",
   "web/src/app/armory/[region]/[slug]/gear/page.tsx", // public Armory equipment plus independently visible alternatives
