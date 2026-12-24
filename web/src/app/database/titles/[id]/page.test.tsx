@@ -64,7 +64,7 @@ test("a confirmed title page has the header meta, the facts, In short, Open data
   expect(out).toContain("Copy for AI");
   const text = /<pre data-open-data="true">([\s\S]*?)<\/pre>/.exec(out)?.[1] ?? "";
   expect(text.split("\n")).toEqual([
-    "Bloodsail Admiral &lt;Name&gt; (title 144)",
+    "Bloodsail Admiral Yourname (title 144)",
     "A character title in WoW: Forever.",
     "Three installs agree it is in the game client title list, by this name. That list holds every title the client knows; it is not a report of anyone holding it.",
     "The game files list it.",
@@ -122,12 +122,13 @@ test("an id nothing lists is a 404 and a wrong slug redirects", async () => {
   expect((await meta("999")).robots).toMatchObject({ index: false, follow: true });
 });
 
-test("the game's %s name slot reads <Name> on the page and in the title tag, and stays out of the slug", async () => {
+test("the game's %s name slot reads as an example, Yourname in gray, on the page and in the title tag, and stays out of the slug", async () => {
   const out = await html("144-bloodsail-admiral");
   expect(out).not.toContain("%s");
-  expect(out).toMatch(/<h1[^>]*>Bloodsail Admiral &lt;Name&gt;<\/h1>/);
-  expect((await meta("144-bloodsail-admiral")).title).toBe("Bloodsail Admiral <Name> (title)");
-  expect(await html("8-champion")).toContain("&lt;Name&gt;, Champion");
+  expect(out).toMatch(/<h1[^>]*>Bloodsail Admiral <span class="text-muted">Yourname<\/span><\/h1>/);
+  expect(out).not.toContain("&lt;Name&gt;");
+  expect((await meta("144-bloodsail-admiral")).title).toBe("Bloodsail Admiral Yourname (title)");
+  expect(await html("8-champion")).toContain('<span class="text-muted">Yourname</span>, Champion');
   // The slug the site used before the fix still lands on the page.
   await expect(html("144-bloodsail-admiral-s")).rejects.toThrow("REDIRECT /database/titles/144-bloodsail-admiral");
   await expect(html("8-s-champion")).rejects.toThrow("REDIRECT /database/titles/8-champion");
@@ -144,13 +145,13 @@ test("a title page sits in the wide-screen entity layout, In short and Open data
 test("a title the files place before the name is a prefix, and renders with a sample name in its place", async () => {
   const out = await html("144-bloodsail-admiral");
   expect(factOf(out, "Kind")).toBe("Prefix, before the name");
-  expect(factOf(out, "Shown as")).toMatch(/Bloodsail Admiral Kaelen\s*(?:<[^>]*>)*\s*\(a sample name\)/);
+  expect(factOf(out, "Shown as")).toMatch(/Bloodsail Admiral <span class="text-muted">Yourname(?:\s|<[^>]*>)*\(a sample name\)/);
 });
 
 test("a title after the name is a suffix; one the files give no name slot claims neither", async () => {
   const suffix = await html("8-champion");
   expect(factOf(suffix, "Kind")).toBe("Suffix, after the name");
-  expect(factOf(suffix, "Shown as")).toContain("Kaelen, Champion");
+  expect(factOf(suffix, "Shown as")).toContain('<span class="text-muted">Yourname</span>, Champion');
   game.titles = [{ id: 9, name: "Plain" }];
   const plain = await html("9-plain");
   expect(plain).not.toMatch(/>Kind<\/dt>/);
