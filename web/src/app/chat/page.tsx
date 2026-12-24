@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import JsonLd from "@/components/JsonLd";
 import ChatClient from "@/components/chat/ChatClient";
-import { freeChatNames } from "@/lib/chat/free-chat";
 import { classAndProfessionIcons, loadSiteAssets } from "@/lib/game-assets";
 import { chatWorkspaceOn } from "@/lib/chat/workspace";
 import { profilesOn } from "@/lib/profiles";
@@ -18,8 +17,8 @@ export const metadata: Metadata = pageMetadata({ title: TITLE, description, path
 const allowed = (url: string | undefined) => (url && /^https:\/\/assets\.everloot\.app\//.test(url) ? url : undefined);
 
 // No ad slot here: the page is a conversation. It fills the screen under the header (ChatClient is fixed there),
-// with no footer. The workspace switch and the free model's providers
-// (only their names, never a key) are read at build time, so the page stays static; private projects and chats are fetched by the browser.
+// with no footer. The workspace switch is read at build time, so the page stays static;
+// the browser fetches private projects and chats, and the free model's providers, which are the running site's setting and not the build's.
 export default async function ChatPage() {
   const icons = classAndProfessionIcons(await loadSiteAssets());
   const warrior = allowed(icons.classes.find((c) => c.key === "warrior")?.icon);
@@ -27,7 +26,7 @@ export default async function ChatPage() {
     <>
       <JsonLd data={{ "@context": "https://schema.org", "@type": "WebPage", name: "Ask Everloot", url: absoluteUrl("/chat") }} />
       <h1 className="sr-only">{TITLE}</h1>
-      <ChatClient savedBuilds={savedBuildsOn()} profiles={profilesOn()} workspace={chatWorkspaceOn()} freeChat={freeChatNames()} icons={{ warrior }}
+      <ChatClient savedBuilds={savedBuildsOn()} profiles={profilesOn()} workspace={chatWorkspaceOn()} icons={{ warrior }}
         cooking={ARTISAN_COOKING ?? undefined} />
     </>
   );

@@ -1499,10 +1499,11 @@ browser tab and the page talks to their provider directly.
   does not train models on what it is sent and keeps it at most 30 days, for reliability and abuse checks;
   Cloudflare's say it does not use Workers AI content to train models and does not keep it once the
   request is answered.
-- **Limits.** A visitor gets 6 model calls a minute and 45 a day, whichever provider answers; one answer
-  is usually 2 or 3 calls. The site makes at most 900 calls a day to Groq and 55 to Cloudflare, each under
-  its free tier. Past a limit, or when the free tiers are used up, the answer is Everloot search, with a
-  line saying so.
+- **Limits.** A visitor gets 6 model calls a minute and 18 a day, whichever model answers; one answer is
+  usually 2 or 3 calls. The site makes at most 90 calls and 180,000 tokens a day to each of Groq's two
+  models, and, where Cloudflare is on, uses at most 9,000 of its Neurons a day for all its models together,
+  counted by UTC date, each under its free tier. Past a limit, or when the free tiers are used up, the
+  answer is Everloot search, with a line saying so.
 - **Free means free.** The model runs on the provider's free tier only; Everloot pays for no model.
 
 ## The question ledger

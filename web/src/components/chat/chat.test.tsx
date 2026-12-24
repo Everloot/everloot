@@ -42,7 +42,7 @@ let calls: Call[];
 let modelTurns: number;
 
 /** This site and OpenRouter, mocked. The model looks Linen Cloth up once, then answers. */
-function api({ signed = true }: { signed?: boolean } = {}) {
+function api({ signed = true, free = [] }: { signed?: boolean; free?: string[] } = {}) {
   calls = [];
   modelTurns = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
@@ -50,6 +50,7 @@ function api({ signed = true }: { signed?: boolean } = {}) {
     calls.push({ url, init });
     if (url === "/api/auth/me") return Response.json({ user: signed ? { id: ME, name: "Jaina#1234" } : null });
     if (url === "/api/me/shell") return signed ? Response.json(shell) : Response.json({ error: "Sign in first." }, { status: 401 });
+    if (url === "/api/chat/free/names") return Response.json({ names: free });
     if (url.startsWith("/api/chat/dungeon?")) return new Response(null, { status: 404 });
     if (url.startsWith("/schema/mcp/")) return Response.json({ title: "T", inputSchema: { type: "object", properties: {} } });
     if (url.startsWith("/api/tools/answer_sources")) return Response.json({ text: EVIDENCE });
@@ -146,8 +147,8 @@ describe("the chat page", () => {
   });
 
   test("the mode picker switches to search and updates the disclosure", async () => {
-    api({ signed: false });
-    await render(<ChatClient freeChat={["Groq"]} />);
+    api({ signed: false, free: ["Groq"] });
+    await render(<ChatClient />);
     const picker = container.querySelector<HTMLSelectElement>('select[aria-label="Model"]')!;
     expect(picker.selectedOptions[0].textContent).toBe("Everloot Free");
     expect(text()).toContain("send your chat and attached context to Groq");
