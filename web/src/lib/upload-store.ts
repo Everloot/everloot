@@ -460,12 +460,13 @@ export function createUploadStore(opts: {
    * Say that the snapshot of `gen` was just written, by writing the pointer again as it is. A rebuild's publication is
    * conditional on the pointer it read before it checked that snapshot, so it cannot replace this write unseen. Throws when
    * a rebuild was served first: this fold wrote into the files that one replaced, and the next run folds again.
+   * `rebuild` also notes in it which request the served files answer (publishGeneration).
    */
-  async function touchGeneration(gen: Generation): Promise<void> {
+  async function touchGeneration(gen: Generation, rebuild?: string): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       const pointer = await readGeneration();
       if (pointer.folder !== gen.folder) throw new Error("a rebuild replaced the files this fold wrote");
-      const put = await putGeneration(pointer, pointer);
+      const put = await putGeneration({ ...pointer, ...(rebuild ? { rebuild } : {}) }, pointer);
       if (put.ok) return;
       if (put.status !== 412 || attempt >= 4) throw new Error(`generation write failed (${put.status})`);
     }
@@ -476,10 +477,13 @@ export function createUploadStore(opts: {
    * served set since the rebuild read it: another rebuild was published, or a fold wrote its snapshot, whose conflict
    * tombstones (`from` is the tag they were read at) the rebuild would lose. Refused too when an upload in `input`, the
    * list the rebuild folded, was deleted meanwhile. The pointer is read before those checks and written only if it is
-   * still that one (touchGeneration). `rebuild` is the request it answers. When the write's answer is lost, the pointer
-   * is read again: it names `next` or it does not.
+   * still that one (touchGeneration). When the write's answer is lost, the pointer is read again: it names `next` or it
+   * does not.
+   * An upload can still be deleted between the check of the list and the write, and nothing can make a deletion wait. So
+   * the list is read again right after the write, and only then does the pointer name `rebuild`, the request it answers.
+   * Resolves to null, or to why the files, although served, do not answer it: another rebuild is needed.
    */
-  async function publishGeneration(next: Generation, served: Generation, from: string | null, input: readonly IndexRow[], rebuild?: string): Promise<void> {
+  async function publishGeneration(next: Generation, served: Generation, from: string | null, input: readonly IndexRow[], rebuild?: string): Promise<string | null> {
     const age = now().getTime() - (folderTime(next.folder ?? "") ?? Number.NaN);
     if (!next.folder || !(age < GENERATION_PUBLISH_MS)) throw new Error("the rebuild took too long to be published");
     const pointer = await readGeneration();
@@ -488,18 +492,36 @@ export function createUploadStore(opts: {
     await head.body?.cancel();
     if (!head.ok && head.status !== 404) throw new Error(`snapshot read failed (${head.status})`);
     if ((head.ok ? head.headers.get("etag") : null) !== from) throw new Error("the served snapshot changed during the rebuild");
-    const listed = new Set((await listIndex()).map((r) => r.id));
-    if (input.some((r) => !listed.has(r.id))) throw new Error("an upload was deleted during the rebuild");
+    const deleted = async () => {
+      const listed = new Set((await listIndex()).map((r) => r.id));
+      return input.some((r) => !listed.has(r.id));
+    };
+    if (await deleted()) throw new Error("an upload was deleted during the rebuild");
     let failed: unknown = null;
     try {
-      const put = await putGeneration({ folder: next.folder, publishedAt: now().toISOString(), rebuild }, pointer);
+      const put = await putGeneration({ folder: next.folder, publishedAt: now().toISOString() }, pointer);
       if (!put.ok) failed = new Error(`generation write failed (${put.status})`);
     } catch (err) {
       failed = err;
     }
-    if (failed && (await readGeneration()).folder !== next.folder) throw failed;
+    try {
+      if (failed && (await readGeneration()).folder !== next.folder) throw failed;
+    } catch (err) {
+      if (err === failed) throw err;
+      console.error("the generation pointer could not be read after its write", err);
+      forgetReads();
+      return "it is not known whether the rebuild is served";
+    }
     // This instance's kept reads are of the set just replaced.
     forgetReads();
+    try {
+      if (await deleted()) return "an upload was deleted while the rebuild was being served";
+      if (rebuild) await touchGeneration(next, rebuild);
+      return null;
+    } catch (err) {
+      console.error("the served rebuild could not be checked", err);
+      return "the served rebuild could not be checked for deleted uploads";
+    }
   }
 
   async function putUpload(uploadId: string, installId: string, payload: StoredUpload, publicationGrants: string[] = []): Promise<boolean> {

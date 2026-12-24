@@ -338,11 +338,116 @@ test.each([["and the pointer can be read again", false], ["and the pointer canno
   expect(dropped).toBe(true);
   expect(served()).toEqual(all([1, 3]));
   vi.stubGlobal("fetch", real);
-  expect(await state()).toBe(unreadable ? "failed" : "folded");
+  // Without the pointer nobody knows whether it is served, so nothing vouches for it: the next run rebuilds again.
+  expect(await state()).toBe(unreadable ? "waiting" : "folded");
   vi.setSystemTime(new Date("2026-10-04T12:20:00.000Z"));
   expect(await jobRun()).toMatchObject({ status: unreadable ? "folded" : "idle", rebuild: "done", request: cloud.json(REQUEST).id });
   expect(await state()).toBe("folded");
   expect(cloud.json(HEARTBEAT).dataAsOf).toBe(servedTime());
+});
+
+/** The pointer writes of one job run, in order: the switch to the rebuilt files, then the note that they were checked. */
+const pointerWrite = (nth: number) => {
+  let seen = 0;
+  return (method: string, key: string) => method === "PUT" && key === POINTER && ++seen === nth;
+};
+
+test("an upload deleted while the rebuild is switched on: the run is failed, and the next run rebuilds without it", async () => {
+  await ask();
+  const { reached, resume } = pause(pointerWrite(1));
+  const job = jobRun();
+  await reached;
+  cloud.remove(2);
+  resume();
+  const run = await job;
+  expect(run).toMatchObject({ status: "failed", rebuild: "failed", request: null });
+  expect(run.pass).toMatchObject({ ok: false, error: "an upload was deleted while the rebuild was being served" });
+  // The deleted upload is in the served files until that next run: the switch cannot be made to wait for a deletion.
+  expect(served()).toEqual(all([1, 2, 3]));
+  expect(cloud.json(REQUEST)).toMatchObject({ state: "waiting", error: "an upload was deleted while the rebuild was being served" });
+  expect(cloud.json(POINTER).rebuild).toBeUndefined();
+  vi.setSystemTime(new Date("2026-10-04T12:20:00.000Z"));
+  expect(await jobRun()).toMatchObject({ status: "folded", rebuild: "done", request: cloud.json(REQUEST).id });
+  expect(served()).toEqual(all([1, 3]));
+  expect(cloud.json(POINTER).rebuild).toBe(cloud.json(REQUEST).id);
+});
+
+test("a second attempt that stops part way is failed: the first one's served files do not vouch for it", async () => {
+  await ask();
+  const first = pause(pointerWrite(1));
+  const job = jobRun();
+  await first.reached;
+  cloud.remove(2);
+  first.resume();
+  await job;
+  const second = pause((method, key) => method === "PUT" && key.endsWith("/market.json"));
+  vi.setSystemTime(new Date("2026-10-04T12:20:00.000Z"));
+  void jobRun();
+  await second.reached;
+  cloud.hooks.before = null;
+  vi.setSystemTime(new Date("2026-10-04T12:50:00.000Z"));
+  expect(await jobRun()).toMatchObject({ rebuild: "failed", request: null });
+  expect(await state()).toBe("failed");
+});
+
+test("a job killed between the switch and the check is failed, not done", async () => {
+  await ask();
+  const { reached } = pause(pointerWrite(2));
+  void jobRun();
+  await reached;
+  cloud.remove(2);
+  cloud.hooks.before = null;
+  vi.setSystemTime(new Date("2026-10-04T12:20:00.000Z"));
+  expect(await jobRun()).toMatchObject({ rebuild: "failed", request: null });
+  expect(await state()).toBe("failed");
+});
+
+test("an upload list that cannot be read after the switch is no success: the next run rebuilds again", async () => {
+  cloud.remove(2);
+  await ask();
+  const real = cloud.fetch;
+  let switched = false;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    if (switched && new URL(req.url).pathname.endsWith("/uploads")) return new Response(null, { status: 503 });
+    const pointer = req.method === "PUT" && req.url.includes(`/${POINTER}`);
+    const res = await real(req);
+    if (pointer) switched = true;
+    return res;
+  });
+  expect(await jobRun()).toMatchObject({ status: "failed", rebuild: "failed", request: null });
+  expect(switched).toBe(true);
+  expect(await state()).toBe("waiting");
+  vi.stubGlobal("fetch", real);
+  vi.setSystemTime(new Date("2026-10-04T12:20:00.000Z"));
+  expect(await jobRun()).toMatchObject({ status: "folded", rebuild: "done" });
+});
+
+test("a rebuild stays open until the views carry the new snapshot's date", async () => {
+  cloud.remove(2);
+  await ask();
+  const old = servedTime();
+  const { runStoredViewsJob } = await vi.importActual<typeof import("./stored-views-run")>("./stored-views-run");
+  const written: (string | null)[] = [];
+  const run = async () => {
+    const { pass, store } = await fresh();
+    return pass.runJob({ fold: true, rewriteViews: false }, { views: (opts) => runStoredViewsJob(opts, {
+      heartbeat: store.readCronRun, record: async () => {}, history: async () => {},
+      run: (async (o: { dataAsOf: string | null }) => { written.push(o.dataAsOf); return { failed: [], timings: {} }; }) as never,
+    }) });
+  };
+  cloud.hooks.before = (method, key) => (method === "PUT" && key === HEARTBEAT ? new Response(null, { status: 503 }) : undefined);
+  expect((await run()).failed).toEqual(["snapshot", "rebuild"]);
+  // Still failing on the next run: still open.
+  vi.setSystemTime(new Date("2026-10-04T12:20:00.000Z"));
+  expect((await run()).failed).toEqual(["snapshot", "rebuild"]);
+  expect(written).toEqual([old, old]);
+  expect(await state()).toBe("folded");
+  cloud.hooks.before = null;
+  vi.setSystemTime(new Date("2026-10-04T12:30:00.000Z"));
+  expect((await run()).failed).toEqual([]);
+  expect(written[2]).toBe(servedTime());
+  expect(await state()).toBe("done");
 });
 
 test("a job killed right after its rebuild was served is not reported as failed: the next run finishes it", async () => {

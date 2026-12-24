@@ -30,15 +30,30 @@ export async function dispatchSiteHealth(env: Record<string, string | undefined>
   return dispatchWorkflow(SITE_HEALTH_DISPATCH_URL, env, doFetch);
 }
 
-/** How long a start is watched, and how often, before it counts as not confirmed. */
+/** How long a start may take to be confirmed, the start itself and every read included, and how often it is looked at. */
 const START_WAIT_MS = 30_000;
 const START_POLL_MS = 3_000;
+const START_READ_MS = 10_000;
+
+/** `run`'s answer, or an error once `ms` have passed, whatever it is still waiting for; the request is aborted then. */
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([run(stop.signal), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { const late = new Error(`no answer within ${ms} ms`); reject(late); stop.abort(late); }, ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Starts the stored-views job and watches that very run until its job runs. GitHub accepts a start while the job is
  * switched off (STORED_VIEWS_JOB) and then skips it, so an accepted start alone says nothing. "started": the job is
  * running, or already ran. "skipped": it is switched off. "unconfirmed": GitHub took the start, but named no run, or the
- * job was still waiting (for the run before it, or for a runner) when the watch ended, or could not be read.
+ * job was still waiting (for the run before it, or for a runner) when the watch ended, or could not be read. The watch
+ * ends START_WAIT_MS after this was called, also in the middle of a slow read.
  * https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event (return_run_details)
  */
 export async function startStoredViews(
@@ -49,16 +64,20 @@ export async function startStoredViews(
 ): Promise<"started" | "skipped" | "unconfirmed" | "off"> {
   const token = env.EVERLOOT_VIEWS_DISPATCH_TOKEN?.trim();
   if (!token) return "off";
+  const deadline = Date.now() + START_WAIT_MS;
+  const left = () => deadline - Date.now();
   const res = await sendDispatch(STORED_VIEWS_DISPATCH_URL, token, { ref: "main", return_run_details: true }, doFetch, record);
   const run = (await res.json().catch(() => null) as { workflow_run_id?: unknown } | null)?.workflow_run_id;
   if (!Number.isSafeInteger(run)) return "unconfirmed";
-  for (let waited = 0; waited < START_WAIT_MS; waited += START_POLL_MS) {
-    await wait(START_POLL_MS);
+  for (let look = 0; look < START_WAIT_MS / START_POLL_MS && left() > 0; look++) {
+    await wait(Math.min(START_POLL_MS, left()));
+    if (left() <= 0) break;
     try {
-      const answer = await doFetch(`https://api.github.com/repos/Everloot/everloot/actions/runs/${run}/jobs`, { headers: headersFor(token), signal: AbortSignal.timeout(10_000) });
-      if (!answer.ok) throw new Error(`stored-views run read failed (${answer.status})`);
-      const { jobs } = await answer.json() as { jobs?: { status?: string; conclusion?: string | null }[] };
-      const job = jobs?.[0];
+      const job = await within(Math.min(START_READ_MS, left()), async (signal) => {
+        const answer = await doFetch(`https://api.github.com/repos/Everloot/everloot/actions/runs/${run}/jobs`, { headers: headersFor(token), signal });
+        if (!answer.ok) throw new Error(`stored-views run read failed (${answer.status})`);
+        return (await answer.json() as { jobs?: { status?: string; conclusion?: string | null }[] }).jobs?.[0];
+      });
       if (job?.status === "in_progress") return "started";
       if (job?.status === "completed") return job.conclusion === "skipped" ? "skipped" : job.conclusion === "cancelled" ? "unconfirmed" : "started";
     } catch (err) {

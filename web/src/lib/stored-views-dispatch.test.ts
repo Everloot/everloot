@@ -99,3 +99,40 @@ test("a start that names no run is not confirmed, and a refused one throws", asy
   expect(await startStoredViews({}, none.fetch, async () => {}, noWait)).toBe("off");
   expect(none.fetch).not.toHaveBeenCalled();
 });
+
+/** GitHub behind a clock: `slow` answers the nth look (from 1), and the test's own clock runs it. */
+async function timed(slow: (look: number, signal: AbortSignal | null | undefined) => Promise<Response>, startMs = 0) {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const began = Date.now();
+    let look = 0;
+    const fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== "POST") return slow(++look, init?.signal);
+      await sleep(startMs);
+      return taken();
+    });
+    const run = startStoredViews(token, fetch as typeof globalThis.fetch, async () => {}).then((answer) => ({ answer, ms: Date.now() - began }));
+    await vi.runAllTimersAsync();
+    return await run;
+  } finally { vi.useRealTimers(); vi.restoreAllMocks(); }
+}
+const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+const never = () => new Promise<never>(() => {});
+const running = () => Response.json({ jobs: [{ status: "in_progress", conclusion: null }] });
+
+test.each<[string, (look: number, signal: AbortSignal | null | undefined) => Promise<Response>, number]>([
+  ["looks that take nine seconds and then fail", async () => { await sleep(9000); return new Response(null, { status: 503 }); }, 0],
+  ["looks that are never answered", never, 0],
+  ["answers whose body never ends", async () => ({ ok: true, json: never }) as unknown as Response, 0],
+  ["a slow start before slow looks", async () => { await sleep(9000); return new Response(null, { status: 503 }); }, 8000],
+])("the watch ends after 30 seconds with %s", async (_name, slow, startMs) => {
+  const { answer, ms } = await timed(slow, startMs);
+  expect(answer).toBe("unconfirmed");
+  expect(ms).toBeLessThanOrEqual(30_000);
+  expect(ms).toBeGreaterThan(20_000);
+});
+
+test("a slow look that answers within the 30 seconds still counts, and one that hangs is given up for the next", async () => {
+  expect(await timed(async (look) => (look === 1 ? never() : (await sleep(5000), running())))).toEqual({ answer: "started", ms: 21_000 });
+});

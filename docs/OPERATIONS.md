@@ -426,7 +426,7 @@ cron secret. With `EVERLOOT_SNAPSHOT` on the job, the route folds nothing itself
 | The route answers | What it means |
 |---|---|
 | 200, `rebuildJob: "sent"` | The job was started and GitHub shows it running. The rebuild is **not done yet**. |
-| 502, `rebuildJob: "waiting"` | The job was not seen running, and `error` says which: GitHub refused the start or there is no token; the job is switched off (`STORED_VIEWS_JOB`); or it had not begun within half a minute, for example because it waits for the run before it. The request is saved, and the next job run takes it. |
+| 502, `rebuildJob: "waiting"` | The job was not seen running, and `error` says which: GitHub refused the start or there is no token; the job is switched off (`STORED_VIEWS_JOB`); or it was not seen running within 30 seconds, slow answers from GitHub included, for example because it waits for the run before it. The request is saved, and the next job run takes it. |
 | 500, "the rebuild could not be saved" | Nothing was started. Send it again. |
 
 The Worker does not step in when the job cannot be started. A fold from empty needs more memory than
@@ -435,14 +435,16 @@ the Worker has, and a run that is killed there reports nothing.
 GitHub accepts a start for a job that is switched off and then skips it, so the route looks at the run it
 started before it answers. The request's `state` is what says whether the rebuild happened:
 
-- `waiting`: no job run has taken it yet.
+- `waiting`: no job run has taken it yet. With an `error`, a rebuild was already served but may still hold
+  a deleted upload, and the next job run rebuilds again (see below).
 - `running`: a job run is folding.
-- `folded`: the site serves the rebuilt files, but not every view has been written from them yet. Each
-  job run writes all the views again until none fails, and is red for the ones that did.
-- `done`: the snapshot, the rollups and the views were all written again.
+- `folded`: the site serves the rebuilt files, but not every view has been written from them yet, or the
+  views do not carry the new snapshot's date. Each job run writes all the views again until they do, and
+  is red until then.
+- `done`: the snapshot, the rollups and the views were all written again, with the new snapshot's date.
 - `failed`: it stopped, and `error` says why. A run that was killed is marked `failed` by the next run,
-  unless its files were already being served: `generation.json` names the request it answered, and then
-  the next run marks it `folded` and writes the views.
+  unless its files were already served and checked: `generation.json` names the request it answered, and
+  then the next run marks it `folded` and writes the views.
   Each job run is red with `rebuild` in `failed` until `?rebuild=1` is sent again. Ordinary folds and
   views go on meanwhile. It does not start again by itself.
 
@@ -463,8 +465,18 @@ before the rebuild was served writes to the replaced set, which nobody reads any
 bring a deleted upload back. It reports a failure and the next run folds the same uploads again.
 
 A rebuild reads the list of uploads once and folds that list into the snapshot and every rollup. If one
-of them is deleted before the rebuild is served, the rebuild is marked `failed`: send it again. An
-upload deleted after that needs a new rebuild.
+of them is seen to be deleted before the rebuild is served, the rebuild is not served and is marked
+`failed`: send it again.
+
+**A deleted upload can still be served for a while.** The upload list and `generation.json` are two
+separate stores, so an upload can be deleted in the moment between the last look at the list and the
+switch to the rebuilt files. The rebuild then goes live with that upload in it. The run reads the list
+again right after the switch. When an upload is gone, or the list cannot be read, the run is red with
+`rebuild` in `failed`, and the request goes back to `waiting`. The deleted upload can stay in the data
+until that next run has rebuilt, and longer if that run fails too. If the job is killed between the
+switch and that second look, nothing was checked: the next run marks the request `failed`, and
+`?rebuild=1` must be sent again. An upload deleted after the second look needs a new rebuild too. So
+after a takedown, check that the request was made after the deletion and that its state is `done`.
 
 The replaced set is deleted by the first job run more than an hour after the new one was served. That
 includes the files at the first names and the old single census file, `snapshots/census.json`. Only

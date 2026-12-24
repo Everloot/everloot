@@ -11,7 +11,8 @@ export type CensusResult = { added: number; rows: number; remaining: number; ski
 /** `beat: false` is a rebuild that is served but whose heartbeat could not be written: the next run writes it. */
 export type SnapshotPass =
   | { ok: true; result: SnapshotResult; market: MarketResult; completion: CompletionResult; census: CensusResult | null; folded: boolean; beat?: false }
-  | { ok: false; error: string; result: SnapshotResult | null; market: MarketResult | null; completion: CompletionResult | null };
+  /** `again`: a rebuild was served, or may have been, but its files may still hold a deleted upload. It must run again. */
+  | { ok: false; error: string; result: SnapshotResult | null; market: MarketResult | null; completion: CompletionResult | null; again?: true };
 
 /** What a rebuild folds: everything, whatever the last heartbeat says. */
 export const REBUILD_WORK: SnapshotWork = { idle: false, retryRollups: false, dataAsOf: null, settledWeek: null };
@@ -31,7 +32,7 @@ export const nothingToFold = (work: SnapshotWork, rebuild = false) => work.idle 
  * new generation instead, folds until nothing is left over, and serves it in one write once every step succeeded; the
  * first failed step ends it, with the old files still served. It lists the uploads once and folds that list into every
  * file, so an upload deleted meanwhile cannot leave some of them and stay in others. `request` is the rebuild asked for,
- * which the served pointer then names. Without `finish` the Worker rebuilds the served files in
+ * which the served pointer names once the upload list, read again after the switch, still has every upload. Without `finish` the Worker rebuilds the served files in
  * place, a batch of the completion rollup per run.
  */
 export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork, opts: { finish?: boolean; request?: string } = {}): Promise<SnapshotPass> {
@@ -96,7 +97,11 @@ export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork, opts
   if (!completion) return { ok: false, error: "completion rollup failed", result, market, completion };
   if (into) {
     try {
-      await uploadStore.publishGeneration(into, served, result.from ?? null, input, opts.request);
+      const unsure = await uploadStore.publishGeneration(into, served, result.from ?? null, input, opts.request);
+      if (unsure) {
+        console.error(`rebuild served but not finished: ${unsure}`);
+        return { ok: false, error: unsure, result, market, completion, again: true };
+      }
     } catch (err) {
       console.error("rebuild not served", err);
       return { ok: false, error: "the finished rebuild could not be served", result, market, completion };
@@ -130,6 +135,8 @@ export interface JobFold {
   rebuild: "none" | "done" | "failed";
   /** That rebuild, for the job to close once every view is rewritten. */
   request: string | null;
+  /** The served snapshot's own time after this run, or null when it could not be told: what the views must carry before that request is closed. */
+  dataAsOf: string | null;
   /** Orphaned corpus part folders and replaced generations deleted, or null when the sweep failed (logged). */
   swept: { folders: number; objects: number } | null;
 }
@@ -152,7 +159,7 @@ const rebuildStore: RebuildDeps = { read: readRebuildRequest, move: moveRebuildR
  * What this run does about the last rebuild asked for: take a waiting one ("take", with its id), rewrite the views of
  * one that was served without them all ("views", with its id), or say it did not finish. A request still "running" is one
  * whose run stopped part way, since job runs never overlap. When the served files name that request, or one saved as
- * failed, it stopped after they were served: only the views are left. Otherwise it is not tried again by itself: what
+ * failed, it stopped after they were served and checked: only the views are left. Otherwise it is not tried again by itself: what
  * stopped it once may stop it every time, and ordinary folds must go on. The job stays red until `?rebuild=1` is sent
  * again. A request that cannot be read or taken is reported, and the ordinary fold still runs.
  */
@@ -192,22 +199,27 @@ export async function runJobFold(deps: {
   const { take, views, failed } = await takeRebuild(store);
   let rebuild: JobFold["rebuild"] = failed ? "failed" : views ? "done" : "none";
   let pass: SnapshotPass | null = null;
+  let dataAsOf: string | null = null;
   try {
     if (take) {
       pass = await (deps.pass ?? runSnapshotPass)(true, REBUILD_WORK, { finish: true, request: take });
     } else {
       const work = await (deps.work ?? uploadStore.snapshotWork)();
+      dataAsOf = work.dataAsOf;
       if (!nothingToFold(work)) pass = await (deps.pass ?? runSnapshotPass)(false, work);
     }
   } catch (err) {
     console.error("snapshot fold failed", err);
     pass = { ok: false, error: err instanceof Error ? err.message : String(err), result: null, market: null, completion: null };
   }
+  if (pass) dataAsOf = pass.result?.dataAsOf ?? null;
   if (take) {
     const error = pass?.ok ? null : pass?.error ?? "nothing was folded";
     rebuild = error ? "failed" : "done";
     try {
-      await (error ? store.move(take, "failed", error) : store.move(take, "folded"));
+      // Served, but perhaps with a deleted upload in it: the request waits again, and the next run rebuilds.
+      const again = pass?.ok === false && pass.again === true;
+      await (error ? store.move(take, again ? "waiting" : "failed", error) : store.move(take, "folded"));
     } catch (err) {
       console.error("rebuild request failed", err);
       rebuild = "failed";
@@ -219,16 +231,17 @@ export async function runJobFold(deps: {
   } catch (err) {
     console.error("file sweep failed", err);
   }
-  // A served rebuild without its heartbeat is done, and this run is still red: the next one writes the heartbeat.
-  return { status: !pass ? "idle" : pass.ok && pass.beat !== false ? "folded" : "failed", pass, rebuild, request: rebuild === "done" ? take ?? views : null, swept };
+  // A served rebuild without its heartbeat did not fail, and this run is still red: the next one writes the heartbeat.
+  return { status: !pass ? "idle" : pass.ok && pass.beat !== false ? "folded" : "failed", pass, rebuild, request: rebuild === "done" ? take ?? views : null, dataAsOf, swept };
 }
 
 /**
  * One run of the stored-views job (scripts/stored-views.ts): the fold when `fold` is on, then the views. Two different
  * "rebuilds" meet here. `rewriteViews` (the script's --rebuild) writes every view again from the snapshot as it is. A
  * rebuild asked for with `?rebuild=1` folds the snapshot and the rollups from empty, and then rewrites every view too,
- * because each was built from the old snapshot. That request is closed only once every view was written: until then
- * each run writes them all again, and is red for the ones that failed.
+ * because each was built from the old snapshot. That request is closed only once every view was written with the served
+ * snapshot's date: until then each run writes them all again, and is red. The views take their date from the heartbeat,
+ * so after a rebuild whose heartbeat could not be written they still carry the date before it.
  */
 export async function runJob(opts: { fold: boolean; rewriteViews: boolean }, deps: {
   fold?: () => Promise<JobFold>; views?: typeof runStoredViewsJob; move?: typeof moveRebuildRequest;
@@ -237,6 +250,10 @@ export async function runJob(opts: { fold: boolean; rewriteViews: boolean }, dep
   const failedBefore = [...(fold?.status === "failed" ? ["snapshot"] : []), ...(fold?.rebuild === "failed" ? ["rebuild"] : [])];
   const views = await (deps.views ?? runStoredViewsJob)({ rebuild: opts.rewriteViews || fold?.rebuild === "done", failedBefore });
   if (!fold?.request || views.failed.some((name) => !failedBefore.includes(name))) return { fold, ...views };
+  if (!fold.dataAsOf || views.dataAsOf !== fold.dataAsOf) {
+    console.error("the views do not carry the rebuilt snapshot's date yet; the next run writes them again");
+    return { fold, ...views, failed: [...views.failed, "rebuild"] };
+  }
   try {
     await (deps.move ?? moveRebuildRequest)(fold.request, "done");
     return { fold, ...views };

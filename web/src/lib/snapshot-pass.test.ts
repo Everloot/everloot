@@ -120,16 +120,16 @@ test("a stopped rebuild whose served files cannot be read stays as it is for the
   vi.restoreAllMocks();
 });
 
-test("a served rebuild without its heartbeat is done, its views follow, and the job is still red", async () => {
+test("a served rebuild without its heartbeat keeps its request open, and the job is red", async () => {
   const rebuild = saved("waiting");
   const fold = await runJobFold({ pass: async () => ({ ...folded, census, beat: false }), sweep, rebuild });
   expect(fold).toMatchObject({ status: "failed", rebuild: "done", request: "one" });
   expect(rebuild.moves).toEqual([["one", "running"], ["one", "folded"]]);
   const views = vi.fn(async (opts?: { failedBefore?: string[] }) => ({ failed: [...opts?.failedBefore ?? []] }) as never);
   const move = vi.fn(async () => true);
-  expect(await runJob({ fold: true, rewriteViews: false }, { fold: async () => fold, views, move })).toMatchObject({ failed: ["snapshot"] });
+  expect(await runJob({ fold: true, rewriteViews: false }, { fold: async () => fold, views, move })).toMatchObject({ failed: ["snapshot", "rebuild"] });
   expect(views).toHaveBeenCalledExactlyOnceWith({ rebuild: true, failedBefore: ["snapshot"] });
-  expect(move).toHaveBeenCalledExactlyOnceWith("one", "done");
+  expect(move).not.toHaveBeenCalled();
 });
 
 test("a finished rebuild, and one replaced before this run could take it, leave an ordinary run as it was", async () => {
@@ -149,11 +149,12 @@ test("a request that cannot be read is reported, and the ordinary fold still run
   vi.restoreAllMocks();
 });
 
-const jobFold = (over: Partial<JobFold> = {}): JobFold => ({ status: "folded", pass: folded, rebuild: "none", request: null, swept: null, ...over });
+const jobFold = (over: Partial<JobFold> = {}): JobFold => ({ status: "folded", pass: folded, rebuild: "none", request: null, dataAsOf: "2026-11-22T14:20:12Z", swept: null, ...over });
+const viewsOf = (failed: string[] = [], dataAsOf: string | null = "2026-11-22T14:20:12Z") => ({ failed, dataAsOf });
 
 test("the views are written again after a rebuild, and only then is its request closed", async () => {
   const order: string[] = [];
-  const views = vi.fn(async () => { order.push("views"); return { failed: [] as string[] }; });
+  const views = vi.fn(async () => { order.push("views"); return viewsOf(); });
   const move = vi.fn(async () => { order.push("close"); return true; });
   const deps = { views: views as never, move };
   await runJob({ fold: true, rewriteViews: false }, { ...deps, fold: async () => jobFold({ rebuild: "done", request: "one" }) });
@@ -171,10 +172,18 @@ test("the views are written again after a rebuild, and only then is its request 
 test("a view that could not be written keeps the rebuild open; the next run writes them all again and closes it", async () => {
   const move = vi.fn(async () => true);
   const fold = async () => jobFold({ rebuild: "done", request: "one" });
-  const failing = vi.fn(async () => ({ failed: ["items"] }));
+  const failing = vi.fn(async () => viewsOf(["items"]));
   expect(await runJob({ fold: true, rewriteViews: false }, { fold, move, views: failing as never })).toMatchObject({ failed: ["items"] });
   expect(move).not.toHaveBeenCalled();
-  const views = vi.fn(async () => ({ failed: [] as string[] }));
+  // Views written from another snapshot than the one served, or from one nobody could name, do not close it either.
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  for (const [seen, of] of [["2026-11-22T14:10:12Z", "2026-11-22T14:20:12Z"], [null, null]]) {
+    expect(await runJob({ fold: true, rewriteViews: false }, { fold: async () => jobFold({ rebuild: "done", request: "one", dataAsOf: of }), move,
+      views: (async () => viewsOf([], seen)) as never })).toMatchObject({ failed: ["rebuild"] });
+  }
+  vi.restoreAllMocks();
+  expect(move).not.toHaveBeenCalled();
+  const views = vi.fn(async () => viewsOf());
   await runJob({ fold: true, rewriteViews: false }, { fold, move, views: views as never });
   expect(views).toHaveBeenLastCalledWith({ rebuild: true, failedBefore: [] });
   expect(move).toHaveBeenCalledExactlyOnceWith("one", "done");
@@ -182,7 +191,7 @@ test("a view that could not be written keeps the rebuild open; the next run writ
 
 test("rewriting the views asks for no fold from empty, and a request that cannot be closed fails the run", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const views = vi.fn(async () => ({ failed: [] as string[] }));
+  const views = vi.fn(async () => viewsOf());
   const fold = vi.fn(async () => jobFold({ status: "idle" }));
   await runJob({ fold: false, rewriteViews: true }, { views: views as never, fold });
   expect(fold).not.toHaveBeenCalled();

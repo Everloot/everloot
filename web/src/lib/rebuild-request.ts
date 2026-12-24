@@ -6,9 +6,12 @@ import { r2Client, r2Config, type R2Config } from "./upload-store";
  * the rollups from empty (lib/snapshot-pass.ts). It is stored, not passed to the workflow, because GitHub keeps only
  * one waiting run of the job: an ordinary start could replace the run that carried the flag.
  *
- * One request is one attempt. "waiting" until a job run takes it, "running" until everything is folded and served,
- * "folded" until a run has rewritten every view from it, then "done"; or "failed" with the reason. Job runs never overlap, so a run that finds "running" knows the one before
- * it stopped part way and marks it failed. A new `?rebuild=1` replaces the request whatever its state.
+ * "waiting" until a job run takes it, "running" until everything is folded and served, "folded" until a run has
+ * rewritten every view from it with the new snapshot's date, then "done"; or "failed" with the reason. A failed one is
+ * not tried again by itself, except when an upload was deleted just as the rebuilt files were switched on, or that could
+ * not be checked: then it goes back to "waiting", with the reason, and the next run rebuilds again. Job runs never
+ * overlap, so a run that finds "running" knows the one before it stopped part way and marks it failed. A new
+ * `?rebuild=1` replaces the request whatever its state.
  */
 export const REBUILD_REQUEST_KEY = "cron/rebuild-request.json";
 
