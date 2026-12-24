@@ -78,8 +78,9 @@ test("a pet family page: its icon, hunters and abilities, with each rank a link 
   // The passive every family carries is the game's own pet scaling, not an ability.
   expect(out).not.toContain("/database/spells/415429");
   expect(out).not.toContain("Skill line");
-  // A spell the names file does not name keeps its own row by id.
-  expect(out).toContain('<a href="/database/spells/24597">Spell 24597</a>');
+  // An ability the names file names no rank of goes by its first rank's id, its ranks still together.
+  expect(out).toContain('<a href="/database/spells/24604">Spell 24604</a>');
+  expect(out).toContain('<a href="/database/spells/24597" aria-label="Spell 24604 rank 4"');
 });
 
 test("a pet ability's ranks follow the files' rank chain, not their ids", async () => {
@@ -88,6 +89,16 @@ test("a pet ability's ranks follow the files' rank chain, not their ids", async 
   const howl = [...out.matchAll(/href="\/database\/spells\/(\d+)" aria-label="Furious Howl rank (\d)"/g)].map((m) => [Number(m[2]), Number(m[1])]);
   // Rank 4 has the lowest id.
   expect(howl.slice(0, 4)).toEqual([[1, 24604], [2, 24605], [3, 24603], [4, 24597]]);
+});
+
+test("a pet ability with names for only some ranks keeps one row and the ranks' real numbers", async () => {
+  art.spells = { version: "1.60.1.71091", names: new Map([[17255, "Bite"], [17256, "Bite"]]) };
+  const out = await page(PetFamilyPage(params("1-wolf")));
+  expect(out).toContain('<a href="/database/spells/17253">Bite</a>');
+  expect(out).toContain('<a href="/database/spells/17253" aria-label="Bite rank 1"');
+  expect(out).toContain('<a href="/database/spells/17255" aria-label="Bite rank 2"');
+  expect(out).toContain('<a href="/database/spells/17256" aria-label="Bite rank 3"');
+  expect(out).not.toContain(">Spell 17253<");
 });
 
 test("the lists: holidays with their first start, families with their icon, demons left out", async () => {

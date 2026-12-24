@@ -235,28 +235,32 @@ export default async function ZonePage(props: Props) {
   // and each source's own windows, frequency and installs open under it (the numbers of two sources are never added).
   const manySources = (i: ZoneItem) => i.sources.length > 1;
   const rateRange = (i: ZoneItem) => i.sources.map((s) => rateWithRange(s.withItem, s.windows, s.installs)).join("; ");
+  const sourceNumbers = (s: ZoneItemSource) => `${rateWithRange(s.withItem, s.windows, s.installs)} · ${s.withItem} of ${s.windows} ${s.windows === 1 ? "loot" : "loots"} · ${s.installs} installs`;
+  const sourceDetail = (i: ZoneItem) => (
+    <details data-item-sources className="group">
+      <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-fg [&::-webkit-details-marker]:hidden">
+        {i.sources.length} sources
+        <span aria-hidden="true" className="shrink-0 font-mono text-muted transition-transform group-open:rotate-45">+</span>
+      </summary>
+      <ul className="mt-1 space-y-1 pb-1 text-meta text-fg-2">
+        {i.sources.map((s) => (
+          <li key={`${s.from.kind}-${s.from.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            {sourceLink(s)}
+            <span className="font-mono tabular-nums">{sourceNumbers(s)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+  // On a phone the item keeps the row: its one source and that source's numbers go under it, or the sources to open.
+  const itemMeta = (i: ZoneItem) => (manySources(i) ? sourceDetail(i) : <>{sourceLink(i.sources[0])} <span className="tabular-nums">· {sourceNumbers(i.sources[0])}</span></>);
   const itemColumns: Column<ZoneItem>[] = [
     { key: "item", header: "Item", cell: (i) => {
       const x = itemLookOf!(i.itemId);
       // The tooltip draws its own icon in front; an item the files give only an icon for draws it in the link.
       return <ItemTip tip={x.tip}><EntityLink kind="item" id={i.itemId} name={x.name?.name} quality={x.quality} icon={x.tip ? null : x.icon} unconfirmed={x.name?.source === "files"} noCard={!lookHasCard(x)} /></ItemTip>;
     } },
-    { key: "from", header: "From", cell: (i) => (!manySources(i) ? sourceLink(i.sources[0]) : (
-      <details data-item-sources className="group">
-        <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-fg [&::-webkit-details-marker]:hidden">
-          {i.sources.length} sources
-          <span aria-hidden="true" className="shrink-0 font-mono text-muted transition-transform group-open:rotate-45">+</span>
-        </summary>
-        <ul className="mt-1 space-y-1 pb-1 text-meta text-fg-2">
-          {i.sources.map((s) => (
-            <li key={`${s.from.kind}-${s.from.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-              {sourceLink(s)}
-              <span className="font-mono tabular-nums">{rateWithRange(s.withItem, s.windows, s.installs)} · {s.withItem} of {s.windows} {s.windows === 1 ? "loot" : "loots"} · {s.installs} installs</span>
-            </li>
-          ))}
-        </ul>
-      </details>
-    )) },
+    { key: "from", header: "From", cell: (i) => (manySources(i) ? sourceDetail(i) : sourceLink(i.sources[0])) },
     { key: "with", header: "Times seen", numeric: true, cell: (i) => (manySources(i) ? "–" : i.sources[0].withItem) },
     { key: "windows", header: "Times looted", numeric: true, cell: (i) => (manySources(i) ? "–" : i.sources[0].windows) },
     { key: "rate", header: FREQUENCY, numeric: true, cell: (i) => rateRange(i) },
@@ -297,7 +301,7 @@ export default async function ZonePage(props: Props) {
       ? { id: "items", label: "Items", panel: <p data-items-unreadable className="px-4 py-3 text-meta text-fg-2 sm:px-6">Items could not be read right now. They are unrecorded here, not none. Try again in a minute.</p> }
       : { id: "items", label: "Items", count: items.length, panel: <>
         {items.length > 0 && <div className="px-4 pb-2 sm:px-6"><ResultStrip total={items.length} noun={items.length === 1 ? "item" : "items"} page={query.page} perPage={PER_PAGE} href={itemsHref} label="Item pages" /></div>}
-        <DataTable dense caption={`Items players looted from confirmed NPCs and objects in ${zone.name}`} columns={itemColumns} rows={shownItems} rowKey={(i) => String(i.itemId)} empty={empty(EMPTY.zoneItems)} />
+        <DataTable dense caption={`Items players looted from confirmed NPCs and objects in ${zone.name}`} columns={itemColumns} rows={shownItems} rowKey={(i) => String(i.itemId)} meta={itemMeta} empty={empty(EMPTY.zoneItems)} />
         {itemPages > 1 && <div className="px-4 pt-2 sm:px-6"><ResultStrip total={items.length} noun={items.length === 1 ? "item" : "items"} page={query.page} perPage={PER_PAGE} href={itemsHref} label="Item pages" below /></div>}
         {items.length > 0 && <p className="px-4 py-2 text-meta text-fg-2 sm:px-6">{METHOD_LINE} The range in brackets is the statistical margin for the loots recorded so far, which may not all be independent.{loot.dataAsOf ? ` Data as of ${loot.dataAsOf.slice(0, 10)}.` : ""}</p>}
       </> },

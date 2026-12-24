@@ -128,7 +128,7 @@ export default async function ItemSetPage(props: Props) {
             rows={pieces.map((item) => ({ item }))}
             rowKey={({ item }) => String(item)}
           />
-          {!sourced && pieces.length > 0 && <p data-no-sources className="py-2 text-meta text-fg-2">Players have not reported where any of these pieces comes from yet.</p>}
+          {!sourced && pieces.length > 0 && <p data-no-sources className="py-2 text-meta text-fg-2">No source is confirmed yet for any of these pieces.</p>}
           {leftovers > 0 && <p className="py-2 text-meta text-fg-2">{`${plural(leftovers, "piece")} the game files mark as a development item ${leftovers === 1 ? "is" : "are"} left out.`}</p>}
         </>
       ),

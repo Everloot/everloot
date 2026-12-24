@@ -9,7 +9,7 @@ import { parseSegment } from "@/lib/completion-lists";
 import { loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { pageMetadata } from "@/lib/seo";
-import { spellNumbers, spellRanks } from "@/lib/spell-card";
+import { spellNumbers, spellRank, spellRanks } from "@/lib/spell-card";
 import { petFamiliesBuild, petFamilyEntries, petFamilyHref } from "@/lib/world-events";
 import { CLIENT_LABEL } from "@kb/edges";
 import { EmptyTab, EntityPage, LINK } from "../../entity";
@@ -32,16 +32,22 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   };
 }
 
-/** One row per spell name the page may show (its ranks together, first rank first); a spell with no shown name keeps its own row. */
+/**
+ * One row per rank chain in the files, named after the lowest rank the page may name; a spell outside every chain
+ * shares a row with the unchained spells of its shown name, else keeps its own.
+ */
 interface Ability { key: string; name: string | null; ids: number[] }
+
+/** A rank's number is its place in the files' chain, as on the spell's own page, even when an earlier rank is not listed here. */
+const rankOf = (ability: Ability, id: number) => spellRank(id) ?? ability.ids.indexOf(id) + 1;
 
 /** An ability's ranks as links to their own spell pages; one rank is the ability itself. */
 function Ranks({ ability }: { ability: Ability }) {
-  if (ability.ids.length < 2) return <span className="text-muted">One rank</span>;
+  if (ability.ids.length < 2 && spellRank(ability.ids[0]!) === undefined) return <span className="text-muted">One rank</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="text-muted sm:hidden">Ranks</span>
-      {ability.ids.map((id, i) => <Link key={id} prefetch={false} href={`/database/spells/${id}`} aria-label={`${ability.name ?? "Spell"} rank ${i + 1}`} className={`${LINK} tabular-nums`}>{i + 1}</Link>)}
+      {ability.ids.map((id) => <Link key={id} prefetch={false} href={`/database/spells/${id}`} aria-label={`${ability.name ?? `Spell ${ability.ids[0]}`} rank ${rankOf(ability, id)}`} className={`${LINK} tabular-nums`}>{rankOf(ability, id)}</Link>)}
     </span>
   );
 }
@@ -57,8 +63,9 @@ export default async function PetFamilyPage(props: Props) {
   // Every family's skill line carries one passive spell the game scales pets with: not an ability a hunter teaches or uses.
   for (const id of family.spellIds.filter((spell) => !spellNumbers(spell)?.passive)) {
     const name = names?.names.get(id) ?? null;
-    const key = name ?? `#${id}`;
-    const row = abilities.get(key) ?? { key, name, ids: [] };
+    const first = spellRanks(id)[0];
+    const key = first !== undefined ? `chain-${first}` : name ?? `#${id}`;
+    const row = abilities.get(key) ?? { key, name: null, ids: [] };
     row.ids.push(id);
     abilities.set(key, row);
   }
@@ -66,6 +73,7 @@ export default async function PetFamilyPage(props: Props) {
   for (const row of abilities.values()) {
     const chain = spellRanks(row.ids[0]!);
     row.ids.sort((a, b) => chain.indexOf(a) - chain.indexOf(b) || a - b);
+    row.name = row.ids.map((id) => names?.names.get(id)).find(Boolean) ?? null;
   }
   const rows = [...abilities.values()].sort((a, b) => (a.name ?? "~").localeCompare(b.name ?? "~") || a.ids[0]! - b.ids[0]!);
   const trail = [...(trailFor("/database/pet-families") ?? []), { name: family.name, path }];

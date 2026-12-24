@@ -453,6 +453,12 @@ test("goods and drops show the item's icon and quality colour, and drops sort by
   expect(drops).toMatch(/class="[^"]*text-q-poor[^"]*"[^>]*>Apple</);
   expect(drops).toContain('href="/database/npcs/1125?sort=item#drops"');
   expect(drops.indexOf(">Apple<")).toBeLessThan(drops.indexOf(">Linen<"));
+  // A phone shows only the item's header, so the folded columns sort from a line above the table.
+  const phone = drops.match(/<p data-phone-sort[^>]*class="[^"]*sm:hidden[^"]*">(.*?)<\/p>/)![1];
+  expect(phone).toContain('href="/database/npcs/1125?sort=-with#drops"');
+  const current = phone.match(/<a [^>]*aria-current="true"[^>]*>/)![0];
+  expect(current).toContain('href="/database/npcs/1125?sort=rate#drops"');
+  expect(phone.match(/rel="nofollow"/g)).toHaveLength(2);
   const byName = panel(await html({ sort: "-item" }), "drops");
   expect(byName.indexOf(">Linen<")).toBeLessThan(byName.indexOf(">Apple<"));
   expect(byName).toContain('aria-sort="descending"');

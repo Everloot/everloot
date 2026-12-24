@@ -1,7 +1,7 @@
 import { dropTierLabel } from "@kb/drop-rollup";
 import type { ReactNode } from "react";
 import Link from "@/components/Link";
-import { DataTable, ResultStrip, type Column, type SortDirection } from "@/components/ui";
+import { DataTable, nextDirection, ResultStrip, type Column, type SortDirection } from "@/components/ui";
 import { datedPhrase, METHOD_LINE, missingLine, shortLine, spanPhrase, type ItemDropSources, type LootTableRow, type NpcLootTable } from "@kb/loot-tables";
 import { DROP_SETTLE_MIN_WINDOWS, measureDropRate } from "@kb/drop-rate-settling";
 import { EMPTY, EmptyTab, FREQUENCY, LINK, percent } from "./entity";
@@ -20,7 +20,6 @@ export function rateWithRange(withItem: number, windows: number, installs: numbe
   if (rate === null || interval === null) return "Not recorded";
   return `${percent(rate)} (${percent(interval.lower)}–${percent(interval.upper)})${windows < DROP_SETTLE_MIN_WINDOWS ? " · small sample" : ""}`;
 }
-
 
 /** A row's chance, count and agreement in words: the line under the name on a phone, where the columns fold away. */
 function chanceLine(r: LootTableRow): string {
@@ -71,7 +70,23 @@ function lootRows<T>(rows: T[], noun: [one: string, many: string], label: string
   };
 }
 
-/** The sortable columns of the NPC loot table, for a page that sorts its rows (`sort`, `sortHref`). */
+/** On a phone only the first column's header shows: the folded columns a reader can sort by, as links above the table. */
+function PhoneSort<Row>({ columns, sort, sortHref }: { columns: Column<Row>[]; sort?: { key: string; direction: SortDirection }; sortHref: (key: string, direction: SortDirection) => string }) {
+  return (
+    <p data-phone-sort className="flex flex-wrap items-center gap-x-4 text-meta sm:hidden">
+      <span className="text-muted">Sort by</span>
+      {columns.slice(1).filter((col) => col.sortable).map((col) => {
+        const sorted = sort?.key === col.key ? sort.direction : undefined;
+        return (
+          <Link key={col.key} href={sortHref(col.key, nextDirection(sorted, col.numeric))} rel="nofollow" aria-current={sorted ? "true" : undefined} className={`inline-flex min-h-11 items-center gap-1 ${sorted ? "text-fg" : LINK}`}>
+            {col.header}
+            {sorted && <><span aria-hidden="true" className="text-[10px] text-accent">{sorted === "asc" ? "▲" : "▼"}</span><span className="sr-only">, {sorted === "asc" ? "lowest" : "highest"} first</span></>}
+          </Link>
+        );
+      })}
+    </p>
+  );
+}
 
 /** The Drops tab of an NPC page; with `sortHref` the item, count and rate headers sort the rows the caller sorted. */
 export function NpcLootPanel({ table, title, item, dataAsOf, sort, sortHref, pages }: {
@@ -97,6 +112,7 @@ export function NpcLootPanel({ table, title, item, dataAsOf, sort, sortHref, pag
   ];
   const { shown, strip } = lootRows(table.rows, ["item", "items"], "Drop pages", pages);
   return <>
+    {sortHref && <PhoneSort columns={columns} sort={sort} sortHref={sortHref} />}
     <DataTable dense caption={`What ${title} drops`} columns={columns} rows={shown} rowKey={(r) => String(r.itemId)} sort={sort} sortHref={sortHref} nofollow meta={chanceLine} />
     {strip}
     <Method dataAsOf={dataAsOf} lead={`Out of ${spanPhrase(table.span)}`} />

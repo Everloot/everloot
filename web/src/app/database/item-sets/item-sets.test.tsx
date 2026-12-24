@@ -63,12 +63,12 @@ test("each piece says where players got it, linking the item page's tab; a piece
   expect(await html("1")).toContain("Unrecorded");
 });
 
-test("with no source reported for any piece, one line says so in place of a column of dashes", async () => {
+test("with no source confirmed for any piece, one line says so in place of a column of dashes", async () => {
   expect(await html("1")).not.toContain("data-no-sources");
   seen.none = true;
   const out = await html("1");
   expect(out).not.toMatch(/<th[^>]*>(?:<[^>]*>)*Source</);
-  expect(out).toContain("Players have not reported where any of these pieces comes from yet.");
+  expect(out).toContain("No source is confirmed yet for any of these pieces.");
   // Storage out of reach is not "no report": the column stays and reads Unrecorded.
   seen.unreachable = true;
   const down = await html("1");
