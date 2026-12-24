@@ -2,6 +2,7 @@ import { safePortrait } from "@kb/armory/details";
 import { characterParts } from "@/app/characters/[ruleset]/[realm]/[name]/character-view";
 import { className, raceName } from "@/app/players/player-view";
 import { BLIZZARD_CREDIT, armoryOn, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug } from "@/lib/armory";
+import { trustedNumbers } from "@/lib/armory-file-levels";
 import { armoryStore } from "@/lib/armory-store";
 import { bossKillSyncOn } from "@/lib/boss-kill-sync";
 import { admit } from "@/lib/data-guard";
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
       if (!armoryOn() || !isArmoryRegion(region) || !slug || !validArmorySlug(slug)) return absent();
       const character = await armoryStore().character(region, slug);
       if (!character) return absent();
-      const c = character;
+      const c = trustedNumbers(character);
       const avatar = c.details?.avatar;
       const progression = bossKillSyncOn() ? await loadCharacterProgression(region, slug).catch(() => null) : null;
       return reply({ path, profile: {

@@ -1,5 +1,5 @@
 import { CoinText } from "./Coins";
-import { gameOrder, tipLine, type TipLine } from "@/lib/tip-line";
+import { drawnWords, gameOrder, tipLine, type TipLine } from "@/lib/tip-line";
 
 /** A set's name over its pieces (lib/item-tooltip.ts), "Name (0/8)"; on an armory gear card the pieces worn, "Name (6/8)". */
 const SET_HEAD = / \(\d+\/\d+\)$/;
@@ -18,7 +18,7 @@ const TONE: Partial<Record<TipLine["kind"], string>> = {
  * order is the visual order. Stats and armour with their numbers in white; a set's pieces, indented, and its bonuses
  * in grey, with the game's blank line above the set's name and its first bonus; a number's "(unconfirmed, …)" mark muted
  * after it. `links` turns a line into a link to its page (the item page's box: the set and its pieces); the hover card
- * takes no pointer, so it passes none. Any other line is drawn as it is.
+ * takes no pointer, so it passes none. A weapon's unread damage says so in words (`drawnWords`). Any other line is drawn as it is.
  */
 export default function TooltipLines({ lines, links }: { lines: readonly string[]; links?: Readonly<Record<string, string>> }) {
   const shown = gameOrder(lines);
@@ -34,7 +34,7 @@ export default function TooltipLines({ lines, links }: { lines: readonly string[
             <p key={i} data-tip-pair className="flex justify-between gap-4">
               {/* The screen readers' comma, inline at zero size right after the left half's words: an sr-only span is
                   absolute, so a block of its own, and the pair read "Shoulder , Cloth". */}
-              <span>{t.left}<span className="text-[0px]">, </span></span>
+              <span>{drawnWords(t.left)}<span className="text-[0px]">, </span></span>
               <span className="text-right">{t.right}</span>
             </p>
           );
@@ -53,7 +53,7 @@ export default function TooltipLines({ lines, links }: { lines: readonly string[
         // A number still waiting for a third install keeps its mark, set apart from the game's own words.
         const mark = t.kind === "stat" ? UNCONFIRMED_MARK.exec(t.text) : null;
         if (mark) return <p key={i} className={tone}>{t.text.slice(0, mark.index)} <span data-unconfirmed className="text-xs text-muted">{mark[1]}</span></p>;
-        return <p key={i} className={tone}>{text(t.text)}</p>;
+        return <p key={i} className={tone}>{text(drawnWords(t.text))}</p>;
       })}
     </>
   );

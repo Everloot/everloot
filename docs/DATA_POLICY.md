@@ -490,7 +490,8 @@ interface files, is a different thing and is covered by the second extension. Th
   (`ChrClasses`, `ChrRaces`, announced races only), the skill, spell and reputation it requires
   (`SkillLine`, `SpellName`, `Faction`), and its Use, Equip and Chance on hit lines (`ItemEffect`, with the
   spell's description resolved like the talents'). Stat amounts, armour and weapon damage stay `[?]`, and
-  the tooltip says why in plain words.
+  the tooltip says why in plain words. On screen a weapon's unread damage reads "Damage not confirmed yet"
+  (`web/src/lib/tip-line.ts`); the card API and the exports keep `[?]`.
   *Added 2026-11-26, in the pull request that adds them (the maintainer review):* under the same rules, the
   "This Item Begins a Quest" line (`ItemSparse.StartQuestID`; the quest's id is recorded, its title is not
   shown in the tooltip), and the spell id behind each Use, Equip and Chance on hit line (`ItemEffect.SpellID`),
@@ -1465,7 +1466,10 @@ not stored. The job stays off until the maintainer sets the repository variable 
 - **Thirty days.** A house's items and commodities are two documents, each stored with its own publish time. Each
   item keeps one row per house, document and UTC day, its newest listing that day. Rows and houses older than 30
   days are deleted every pass, and by a purge job that runs on schedule whether the refresh is on or not, with
-  the Supabase secrets alone. The page never reads a row older than 30 days, and no shared cache keeps it.
+  the Supabase secrets alone. The page never reads a row older than 30 days, and no shared cache keeps the rendered page.
+  Apart from that page, the Worker keeps one private copy per house of its last complete read in Cloudflare's cache,
+  under an address no visitor can ask for. Only the ad-free Blizzard pages read it: they show it, with the time it was
+  read, when the newest read fails. It is gone when its oldest document turns 30 days.
   Backups skip these tables, since a backup outlives 30 days.
 - **Cross-house comparisons.** The ad-free Blackwater page compares recent official asking-price snapshots on
   the same ruleset. One-unit estimates use the printed sale-cut and deposit assumptions. They remain on the page.

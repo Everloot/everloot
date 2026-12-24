@@ -58,7 +58,7 @@ describe("item tooltip, as the card and the page box draw it", () => {
     expect(row(root, "Chance on hit:").className).toBe("text-q-uncommon");
     expect(root.querySelectorAll("[data-tip-pair]")).toHaveLength(2);
     // The damage range is still [?]: the reason goes under the box, not inside it.
-    expect(root.querySelector("[data-card-notes]")!.textContent).toContain("[?] damage");
+    expect(root.querySelector("[data-card-notes]")!.textContent).toContain("Damage: the game works it out");
   });
 
   test("armour with stats: the reported armour and stat white, an unreported stat's [?] neutral, a reported resistance added in white", () => {
