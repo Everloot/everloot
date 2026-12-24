@@ -89,7 +89,7 @@ const NAMES: Record<string, string> = {
   "/tools/alts": "Alts on this device",
   "/tools/raid": "Raid builder",
   "/tools/legacy": "Legacy perks",
-  "/tools/collections": "Collection gap",
+  "/tools/collections": "Collections",
   "/tools/guild-board": "Guild board",
   "/tools/auctions": "Auction House",
   "/tools/bags": "Bag upgrades",

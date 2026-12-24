@@ -113,6 +113,8 @@ const root = join(__dirname, "../../../..");
 const SHOWS_ART = new Set([
   // The class index and hub display the calculator's class icons. Hubs also show tree icons, and their spell levels page shows spell icons and names.
   "web/src/app/classes/page.tsx", "web/src/app/classes/[class]/page.tsx", "web/src/app/classes/[class]/spells/page.tsx",
+  // The group planner shows the same class icons on its buttons and places.
+  "web/src/app/classes/group/page.tsx",
   // Lightweight armory equipment icons and race/class portrait fallback.
   "web/src/app/armory/profile.tsx", "web/src/app/armory/[region]/[slug]/page.tsx",
   "web/src/app/armory/[region]/[slug]/gear/page.tsx", // public Armory equipment plus independently visible alternatives
@@ -168,6 +170,8 @@ const SHOWS_ART = new Set([
   "web/src/app/database/achievements/page.tsx", "web/src/app/database/achievements/[id]/page.tsx",
   // The hunter pet family list and pages: the family icons and the icons and names of the spells on its skill line.
   "web/src/app/database/pet-families/page.tsx", "web/src/app/database/pet-families/[id]/page.tsx",
+  // The collections page: one icon per category tile (class, profession, faction emblem or an achievement of it), by name or id.
+  "web/src/app/tools/collections/page.tsx", "web/src/app/tools/collections/category-icon.ts",
   // The Alliance and Horde faction pages: the faction emblem in the header, as the race and class table shows it.
   "web/src/app/database/factions/[id]/page.tsx",
   // The spell list reads the spell names to list them, under the quest list's rule, and the icon its spell page shows. No tooltip.

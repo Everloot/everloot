@@ -334,7 +334,8 @@ The optional Auction House Activity tool lets a player open their SavedVariables
 document. It reads the sale and reset facts in browser memory, without sending the file, identifiers or sales to a
 server or storing them in browser storage. When the file contains the original sale notice timestamp and the
 client-reported weekly reset bounds, the report uses those for peak hours and the weekly cycle. The separate item
-timing panel reads public AH Ledger scan statistics using only the item ID and selected market.
+timing panel sends an item name the player types to the site's own item search to find its ID, then reads public AH
+Ledger scan statistics using only the item ID and selected market.
 
 Completion tracking (addon 0.3.3) is on in a new install as of the 2026-11-19 owner decision; an older install keeps its choice. `/everloot completion off` stops it and deletes its local rows. It follows the same split.
 Four catalog kinds (`achievement_catalog`, `reputation_catalog`, `title_catalog`,

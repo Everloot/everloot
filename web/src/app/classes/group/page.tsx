@@ -5,6 +5,7 @@ import { CURRENT_BUILD } from "@/data/game-data/raid";
 import type { ClassSlug } from "@/lib/class-context";
 import { reviewedRoles } from "@/lib/class-group";
 import { classGuides } from "@/lib/class-hub";
+import { loadSiteAssets } from "@/lib/game-assets";
 import { pageMetadata } from "@/lib/seo";
 import { TALENT_CLASSES } from "@/lib/talents/catalogs";
 import type { GuideRole } from "@kb/guides/guide";
@@ -29,7 +30,10 @@ export const metadata: Metadata = {
  * Plan a group by class: what its classes bring, what nobody in it brings, and the roles reviewed guides are written
  * for. The coverage is the raid builder's, and the group opens there with the same classes. No class is compared.
  */
-export default function GroupPage() {
+export default async function GroupPage() {
+  // The calculator's class icons, read while the site builds; the buttons stand without them.
+  const assets = await loadSiteAssets();
+  const icons = Object.fromEntries(TALENT_CLASSES.map((slug) => [slug, assets?.classes.get(slug)?.icon ?? null])) as Record<ClassSlug, string | null>;
   const roles = Object.fromEntries(TALENT_CLASSES.map((slug) => [slug, reviewedRoles(classGuides(slug))])) as Record<ClassSlug, GuideRole[]>;
   return (
     <Container>
@@ -38,7 +42,7 @@ export default function GroupPage() {
         title="Plan a group"
         lede="Choose the classes for a group of 5, 10, 20 or 40 players to see which buffs and debuffs they bring, and which nobody brings."
       />
-      <GroupPlanner roles={roles} />
+      <GroupPlanner roles={roles} icons={icons} />
 
       <section aria-labelledby="about" className="mt-12 max-w-lede space-y-3 text-sm text-fg-2">
         <SectionHeading id="about">How the planner works</SectionHeading>
