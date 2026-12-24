@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Container, DataTable, DataTitle, FilterBar, filledColumns, ResultStrip, type SparseColumn, stripBelow } from "@/components/ui";
+import TitleName from "@/components/game/TitleName";
 import { loadCatalog, titleDisplayName, titleFilesName, titleHref, titlePlacement, titleRows, titleSide, titleWords, type TitleListRow } from "@/lib/completion-lists";
 import { byRank, nameMatches, Respelled,
   ConfirmedCell, ConfirmationsUnread, listCaption, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged, sortRows, Unreadable, type ListQuery, type Search,
@@ -41,7 +42,7 @@ export default async function TitleListPage(props: { searchParams?: Promise<Sear
   const placement = (x: TitleListRow) => titlePlacement(x.name.includes("%s") ? x.name : titleFilesName(x.titleId) ?? "");
   // A column with nothing in any row of the list (no placement known) is left out, not a column of dashes.
   const columns: SparseColumn<TitleListRow>[] = [
-    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell href={titleHref(x.titleId, x.name)}>{titleDisplayName(x.name)}</NameCell> },
+    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell href={titleHref(x.titleId, x.name)}><TitleName name={x.name} /></NameCell> },
     { key: "kind", header: "Kind", blank: (x) => placement(x) === null, cell: (x) => { const p = placement(x); return p === "prefix" ? "Prefix" : p === "suffix" ? "Suffix" : <span className="text-muted">—</span>; } },
     { key: "side", header: "Side", blank: (x) => titleSide(x.filesId) === null, cell: (x) => titleSide(x.filesId) ?? <span className="text-muted">—</span> },
     { key: "confirmed", header: "Confirmed", cell: (x) => <ConfirmedCell entry={x} confirmations={confirmations} /> },
