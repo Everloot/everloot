@@ -106,7 +106,9 @@ test("the stored boards path: risers, fallers and the rows without a comparison,
 
   const alliance = text(await page("forever", { house: "alliance" }));
   expect(alliance).toContain("Alliance auction house");
-  expect(alliance).toContain("No item rose this week");
+  // Nothing moved there: one message says so, with no empty Risers and Fallers tables.
+  expect(alliance).toContain("No price changes to show for Forever, Alliance auction house");
+  expect(alliance).not.toMatch(/Risers|Fallers|0 risers|0 fallers|Days compared/);
   expect(alliance).toMatch(/Made-up Cloth.*new/);
   // No report for the week's end day: no link.
   store.reportDates.mockResolvedValue([]);
@@ -119,11 +121,41 @@ test("with every row stale the explanation names the newest scan day instead of 
   try {
     const t = text(await page("forever"));
     expect(t).not.toMatch(/End: ,|Start: ,/);
+    expect(t).toContain("No price changes to show for Forever, Horde auction house");
+    expect(t).not.toMatch(/Risers|Fallers|0 risers|Days compared/);
     expect(t).toContain("No week comparison: the newest scan in this house is Nov 20, 2026, older than yesterday (UTC), so the week has no current end.");
     expect(t).toContain("Newest scan Nov 20, 2026");
   } finally {
     vi.setSystemTime(now);
   }
+});
+
+test("with moves on one side only, the other side is a sentence, not an empty table", async () => {
+  const rising = foldMarket(emptyMarket(), [...scans("Forever", "Horde", 7, [[101, 100]]), ...scans("Forever", "Horde", 0, [[101, 125]])], now);
+  store.boards.mockResolvedValue(boardsFromFile(parseBoards(JSON.stringify(await buildMarketBoards(rising, at(0), now, names)))!));
+  const t = text(await page("forever"));
+  expect(t).toContain("1 riser · Forever, Horde auction house");
+  expect(t).toContain("No item fell this week on a pair of solid days.");
+  expect(t).not.toContain("0 fallers");
+});
+
+test("a market where every price held says so once, with no empty comparison table", async () => {
+  const show = async (today: [number, number][]) => {
+    const held = foldMarket(emptyMarket(), [...scans("Forever", "Horde", 7, [[101, 100], [102, 200]]), ...scans("Forever", "Horde", 0, today)], now);
+    store.boards.mockResolvedValue(boardsFromFile(parseBoards(JSON.stringify(await buildMarketBoards(held, at(0), now, names)))!));
+    return page("forever");
+  };
+  const same = await show([[101, 100], [102, 200]]);
+  expect(text(same)).toContain("No price changes to show for Forever, Horde auction house");
+  expect(text(same)).toContain("2 items had a baseline at the same value, and none rose or fell on a pair of solid days.");
+  // They were compared: neither reason for a missing comparison is true here.
+  expect(text(same)).not.toMatch(/No week comparison|No comparison yet: |0 items/);
+  expect(same).not.toContain("<table");
+  expect(same).not.toContain('id="mc-none"');
+  // One moved and one held: no empty table either.
+  const one = await show([[101, 125], [102, 200]]);
+  expect(text(one)).toContain("Every priced item here has a week comparison; 1 item kept the same value.");
+  expect(one).not.toContain('id="mc-none"');
 });
 
 test("counts in the footer use thousands separators", async () => {
@@ -141,7 +173,7 @@ test("counts in the footer use thousands separators", async () => {
 
 test("the metadata names the realm and house; only the plain view with a move is indexed", async () => {
   const plain = await generateMetadata(props("forever"));
-  expect(plain.title).toBe("WoW Forever Forever Market Changes This Week");
+  expect(plain.title).toBe("WoW Forever Market Changes This Week");
   expect(String(plain.description)).toContain("the Horde auction house on Forever");
   expect(plain.alternates?.canonical).toBe("/tools/auctions/forever/changes");
   expect(plain.robots).toMatchObject({ index: true });

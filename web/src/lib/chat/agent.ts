@@ -3,6 +3,7 @@ import { currentLevelQuestion, LEVEL_REFERENCE } from "./current-level";
 import { evidenceLines as selectEvidence, NO_RECORDED_ANSWER, NO_RECORDED_ANSWER_ES, NO_RECORDED_ANSWER_FR, pagesIn, readSourceGrouping, sourceHref, sourcesIn, type SourceGrouping } from "./evidence";
 import { chatLabel, chatLanguage, type ChatLanguage } from "./language";
 import { resolveItem } from "./items";
+import { freeSignal, ProviderError, redactKeys, type FreeSignal } from "./ai-options";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
 import type { ChatProviderPreset } from "./providers";
 import type { AnswerSources } from "@kb/answer-sources";
@@ -24,7 +25,7 @@ export interface ChatStep { tool: string; input: string; chars: number }
 export interface ChatProgress { text: string; tool: string | null }
 export interface ChatTurn { role: "user" | "assistant"; text: string }
 /** `pages`: the everloot.app pages the tools pointed to ("More:" lines); `sources`: their "Source:" lines. */
-export interface ChatReply { text: string; model: string | null; sources: string[]; pages: string[]; steps: ChatStep[]; sourceGrouping?: SourceGrouping }
+export interface ChatReply { text: string; model: string | null; sources: string[]; pages: string[]; steps: ChatStep[]; sourceGrouping?: SourceGrouping; /** What the free proxy said of its limits; never saved. */ free?: FreeSignal; /** Why the player's own provider stopped, when Everloot answered from what it had found; never saved. */ stopped?: ProviderError }
 export interface ToolDef { name: string; description: string; inputSchema: Record<string, unknown> }
 
 /** Everloot's read-only tools the chat offers: each takes plain strings and numbers, so a query string carries it. */
@@ -396,18 +397,46 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
   writingCheckedAnswer: boolean;
   language: ChatLanguage;
   contextualLevelQuestion?: string;
+  contextualFlightDestination?: RegExp;
 };
 
 const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, language });
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
+const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
+const FLIGHT_REFERENCE = /(?<!\p{L})(?:(?:fly|flights?|get|go|travel) there|all[aá]|all[ií]|ah[ií]|y aller)(?!\p{L})/iu;
+const FLIGHT_QUALIFIER = /(?<!\p{L})(?:factions?|facci[oó]n|side|bando|unlock(?:ed)?|desbloquea(?:r(?:lo|la)?)?|d[ée]bloqu(?:er|[ée]))(?!\p{L})/iu;
 
-/** Records a tool call and can finish a contextual level turn before the next completion. */
+function namesFlight(text: string, destination: RegExp): boolean {
+  return text.split(/\n|[.!?;]\s+/).some((sentence) => FLIGHT_WORD.test(sentence) && destination.test(sentence));
+}
+
+/** Records a tool call and its checked context for the reply. */
 async function runTool(o: AnswerOptions, name: string, input: Record<string, unknown>, found: Found): Promise<string | ChatReply> {
   o.signal?.throwIfAborted();
   if (!o.tools.some((tool) => tool.name === name)) return `Tool error: ${name} is unavailable on this turn.`;
   const result = await readTool(name, input, o.site ?? fetch, o.signal);
   collectTool(name, input, result.text, found);
+  if (name === "answer_sources" && o.history.length > 0 && found.steps.length === 1) {
+    const flight = namedFlightDestination(result);
+    if (flight?.url && flight.source?.url && found.pages.includes(flight.url)
+      && found.sources.some((source) => sourceHref(source) === flight.source.url)) {
+      const destination = flight.claim.split(":")[0]?.trim();
+      if (destination) {
+        const escaped = destination.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const named = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
+        const asked = o.evidenceQuestion ?? "";
+        const asksAboutFlight = FLIGHT_WORD.test(asked);
+        const followUp = asksAboutFlight
+          ? named.test(asked) || FLIGHT_REFERENCE.test(asked)
+          : FLIGHT_QUALIFIER.test(asked);
+        if (followUp && earlier(o).some((turn) => turn.role === "user" && (asksAboutFlight
+          ? named.test(turn.content) : namesFlight(turn.content, named)))) {
+          found.contextualFlightDestination = named;
+        }
+      }
+    }
+  }
   if (name === "answer_sources" && found.contextualLevelQuestion && typeof input.question === "string") {
     const subject = currentLevelQuestion(input.question)?.subject;
     if (subject && !LEVEL_REFERENCE.test(subject)) {
@@ -440,7 +469,7 @@ const earlier = (o: AnswerOptions) => {
 async function failure(res: Response, label: string): Promise<Error> {
   const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } | string };
   const message = typeof body.error === "string" ? body.error : body.error?.message;
-  return new Error(`${label}: HTTP ${res.status}${message ? `, ${message}` : ""}`);
+  return new ProviderError(label, res.status, message ?? "");
 }
 
 /** A provider's 5xx is asked once more before it counts: cloud relays drop a request now and then. */
@@ -454,9 +483,9 @@ async function sendTwice(send: typeof fetch, url: string, init: RequestInit): Pr
 /** The line a fallback answer starts with when the model stopped after Everloot's tools had already answered. */
 export const MODEL_STOPPED = "The model stopped before writing an answer";
 
-/** What the tools found, in place of the answer the model did not write. */
-function foundSoFar(found: Found, reason: string): ChatReply {
-  const intro = chatLabel(found.language, `${MODEL_STOPPED} (${reason}). What Everloot found:`,
+/** What the tools found, in place of the answer the model did not write. This text is saved, so it holds no provider's own words. */
+function foundSoFar(found: Found, reason?: string): ChatReply {
+  const intro = chatLabel(found.language, `${MODEL_STOPPED}${reason ? ` (${reason})` : ""}. What Everloot found:`,
     "El modelo no llegó a responder. Esto es lo que encontró Everloot:", "Le modèle n\u2019a pas répondu. Voici ce qu\u2019Everloot a trouvé :");
   const text = `${intro}\n\n${found.outputs.join("\n\n").trim()}`;
   return { text, model: null, steps: found.steps, sources: found.sources, pages: found.pages };
@@ -510,6 +539,13 @@ interface PublicEvidence {
   tool: ToolDef;
 }
 
+function namedFlightDestination(result: ToolResult) {
+  const answer = result.answer as AnswerSources | undefined;
+  if (answer?.unavailable || answer?.someWords || answer?.evidence?.length !== 1) return;
+  const [piece] = answer.evidence;
+  if (piece?.kind === "files" && /:\s*(?:destination flight master in|punto de vuelo en|point de vol à)\s/i.test(piece.claim ?? "")) return piece;
+}
+
 /** Check the public corpus with this turn's typed text. Attachments and history stay with the provider. */
 async function checkPublicEvidence(o: AnswerOptions): Promise<PublicEvidence | null> {
   const question = o.evidenceQuestion?.trim().slice(0, 500);
@@ -555,8 +591,7 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
       : writeNow
       ? "Answer directly in the language of the question using the checked Everloot evidence below. Preserve its source and uncertainty. When the requested fact is missing, explain what is unrecorded for the named subject."
       : "Everloot checked the public evidence below. Use it for the facts it supports. For other details, use the available tools only when needed.";
-    const destination = onlyGameFiles && writeNow && answer?.evidence.length === 1
-      && /:\s*(?:destination flight master in|punto de vuelo en|point de vol à)\s/i.test(answer.evidence[0]?.claim ?? "");
+    const destination = writeNow && namedFlightDestination(result);
     const flightInstruction = destination ? chatLabel(found.language,
       "\nRepeat the checked destination details as written below, with the game-file uncertainty. Use the exact place and faction names. Do not add a starting point or route.",
       "\nRepite los datos del destino tal como aparecen abajo e indica que vienen de archivos del juego sin confirmar. Conserva los nombres del lugar y la facción. No añadas un punto de partida ni una ruta.",
@@ -584,6 +619,14 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
   const spanish = language === "es";
   if (language !== "en" && smallTalk(o.evidenceQuestion ?? o.question)) {
     return { text: smallTalkReply(language), model: null, sources: [], pages: [], steps: [] };
+  }
+  if (checked && o.history.length === 0 && o.question.trim() === checked.question) {
+    const flight = namedFlightDestination(checked.result);
+    if (flight?.url && flight.source?.url) {
+      // The checked claim already names the destination, faction and unlock condition.
+      const lookup = searchReply(checked.question, checked.result);
+      if (lookup.pages.includes(flight.url) && lookup.sources.some((source) => sourceHref(source) === flight.source.url)) return lookup;
+    }
   }
   const missingRate = checked ? missingDropRate(checked.question, checked.result) : null;
   if (missingRate && o.history.length === 0 && o.question.trim() === o.evidenceQuestion?.trim()
@@ -614,7 +657,9 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
       if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
       return { ...result, text: noSourcedAnswer(language) };
     }
-    if (found.gameFilesOnly && !result.text.includes(UNSOURCED)) {
+    const destination = found.contextualFlightDestination;
+    const resolvedFlightOnly = found.steps.length === 1 && destination && namesFlight(result.text, destination);
+    if ((found.gameFilesOnly || resolvedFlightOnly) && !result.text.includes(UNSOURCED)) {
       const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
         : language === "fr" ? /\bnon (?:confirm[ée]|v[ée]rifi[ée])[es]?\b|\bpas (?:encore )?(?:confirm[ée]|v[ée]rifi[ée])[es]?\b/iu
         : /\bunconfirmed\b|\bnot (?:yet )?(?:independently )?(?:confirmed|verified)\b/i;
@@ -623,9 +668,12 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
     return result;
   } catch (err) {
     if (o.signal?.aborted) throw err;
-    if (missingRate) return missingRate;
+    const stopped = err instanceof ProviderError ? { stopped: err } : {};
+    if (missingRate) return { ...missingRate, ...stopped };
     if (found.outputs.length === 0) throw err;
-    return foundSoFar(found, err instanceof Error ? err.message : String(err));
+    // A provider's failure is said by the page, from `stopped`.
+    const reason = err instanceof ProviderError ? undefined : redactKeys(err instanceof Error ? err.message : String(err), o.key);
+    return { ...foundSoFar(found, reason), ...stopped };
   }
 }
 
@@ -660,21 +708,34 @@ export const FREE_FALLBACK = "Everloot used search when free AI could not answer
  */
 export async function answerFree(o: Omit<AnswerOptions, "provider" | "model" | "key" | "limits">, search: string): Promise<ChatReply> {
   o.signal?.throwIfAborted();
+  // The last call decides what the page says of the limits.
+  let free: FreeSignal | undefined;
+  const ask = o.send ?? fetch;
+  const send: typeof fetch = async (url, init) => {
+    try {
+      const res = await ask(url, init);
+      free = await freeSignal(res);
+      return res;
+    } catch (err) {
+      if (!o.signal?.aborted) free = { reason: "busy", retryAt: null, low: false };
+      throw err;
+    }
+  };
   // The proxy picks the model. Only the original question goes into the initial public lookup.
-  const options = { ...o, evidenceQuestion: search, provider: FREE_PROVIDER, model: "everloot-free", key: "", limits: FREE_BUDGET };
+  const options = { ...o, send, evidenceQuestion: search, provider: FREE_PROVIDER, model: "everloot-free", key: "", limits: FREE_BUDGET };
   const clarification = clarifyTravel(options);
   if (clarification) return clarification;
   const checked = await checkPublicEvidence(options);
   try {
     const reply = await runAnswer(options, checked);
-    if (!isNoSourcedAnswer(reply.text)) return reply;
+    if (!isNoSourcedAnswer(reply.text)) return { ...reply, ...(free ? { free } : {}) };
   } catch (err) {
     if (o.signal?.aborted) throw err;
   }
   if (!checked) o.onProgress?.({ text: "", tool: "answer_sources" });
   const found = directForeverReply(search) ?? (checked ? searchReply(checked.question, checked.result) : await searchOnly(search, o.site ?? fetch, o.signal));
   const intro = chatLabel(chatLanguage(search), FREE_FALLBACK, "Everloot mostró los resultados de búsqueda porque el modelo gratuito no pudo responder.", "Le modèle gratuit n\u2019a pas répondu. Voici les résultats de recherche d\u2019Everloot.");
-  return { ...found, text: `${intro}\n\n${found.text}` };
+  return { ...found, text: `${intro}\n\n${found.text}`, free: free?.reason ? free : { reason: "busy", retryAt: null, low: free?.low ?? false } };
 }
 
 type AnthropicBlock ={ type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown };
@@ -701,13 +762,13 @@ async function anthropicLoop(o: AnswerOptions, found: Found): Promise<ChatReply>
       },
       body: JSON.stringify({ model: o.model, max_tokens: maxTokens, system: SYSTEM, ...(round < rounds && tools.length ? { tools } : {}), messages, stream: true }),
       signal: o.signal,
-    });
+    }).catch((err: unknown) => { throw new ProviderError("Anthropic", null, err instanceof Error ? err.message : String(err)); });
     if (!res.ok || !res.body) throw await failure(res, "Anthropic");
     const blocks: (AnthropicBlock & { json?: string })[] = [];
     let stop = "";
     let draft = "";
     for await (const ev of sseData(res.body)) {
-      if (ev.type === "error") throw new Error(`Anthropic: ${(ev.error as { message?: string })?.message ?? "stream error"}`);
+      if (ev.type === "error") throw new ProviderError("Anthropic", null, (ev.error as { message?: string })?.message ?? "stream error");
       if (ev.type === "message_start") model = ((ev.message as { model?: string })?.model) ?? model;
       if (ev.type === "content_block_start") {
         const cb = ev.content_block as { type: string; id?: string; name?: string; text?: string };
@@ -799,7 +860,7 @@ async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
         signal: o.signal,
       });
     } catch (err) {
-      throw new Error(`${label}: ${err instanceof Error ? err.message : String(err)}${o.provider.kind === "ollama" ? ". Is Ollama running with OLLAMA_ORIGINS=https://everloot.app?" : ""}`);
+      throw new ProviderError(label, null, `${err instanceof Error ? err.message : String(err)}${o.provider.kind === "ollama" ? ". Is Ollama running with OLLAMA_ORIGINS=https://everloot.app?" : ""}`);
     }
     if (!res.ok || !res.body) throw await failure(res, label);
     if (proxied) via = res.headers.get("x-everloot-provider") ?? via;
@@ -811,11 +872,11 @@ async function openAiLoop(o: AnswerOptions, found: Found): Promise<ChatReply> {
         model = r.model ?? model;
         finishReason = r.finishReason;
         turn = r.message;
-      } catch (err) { throw new Error(`${label}: ${err instanceof Error ? err.message : String(err)}`); }
+      } catch (err) { throw new ProviderError(label, null, err instanceof Error ? err.message : String(err)); }
     } else {
       // A server that ignores stream answers with one JSON body.
       const body = (await res.json().catch(() => ({}))) as { model?: string; error?: { message?: string }; choices?: { message?: OaiMessage; finish_reason?: string | null }[] };
-      if (!body.choices && body.error?.message) throw new Error(`${label}: ${body.error.message}`);
+      if (!body.choices && body.error?.message) throw new ProviderError(label, null, body.error.message);
       model = body.model ?? model;
       const choice = body.choices?.[0];
       turn = choice?.message ?? { role: "assistant", content: null };
@@ -860,7 +921,7 @@ export async function testKey(provider: ChatProviderPreset, model: string, key: 
       res = await send(`${provider.baseUrl}/models`, key ? { headers: { authorization: `Bearer ${key}` } } : undefined);
     }
   } catch (err) {
-    throw new Error(`${name}: ${err instanceof Error ? err.message : String(err)}${provider.kind === "ollama" ? ". Is Ollama running with OLLAMA_ORIGINS=https://everloot.app?" : ""}`);
+    throw new ProviderError(name, null, `${err instanceof Error ? err.message : String(err)}${provider.kind === "ollama" ? ". Is Ollama running with OLLAMA_ORIGINS=https://everloot.app?" : ""}`);
   }
   if (!res.ok) throw await failure(res, name);
   if (provider.kind === "ollama") {

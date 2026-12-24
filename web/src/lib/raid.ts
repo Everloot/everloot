@@ -148,6 +148,22 @@ export function describeRaid(size: Size, slots: Slots): { title: string; roles: 
   return { title: `${size}-player raid`, roles, filled: r.filled };
 }
 
+/**
+ * The raid the planner opens with, so its first screen shows what the coverage looks like. It is an example and is
+ * labelled as one: not a recommended line-up. Two slots stay empty to try.
+ */
+export function sampleRaid(): { size: Size; slots: Slots } {
+  const slots = emptySlots(20);
+  const groups: [ClassName, Slot["tree"]][][] = [
+    [["warrior", 3], ["warrior", 2], ["rogue", 2], ["shaman", 2], ["paladin", 1]],
+    [["warrior", 3], ["rogue", 2], ["hunter", 2], ["druid", 3], ["priest", 2]],
+    [["mage", 3], ["mage", 2], ["warlock", 1], ["warlock", 3], ["priest", 1]],
+    [["hunter", 2], ["mage", 3], ["shaman", 3]],
+  ];
+  groups.forEach((group, g) => group.forEach(([cls, tree], k) => { slots[g * GROUP_SIZE + k] = { class: cls, tree }; }));
+  return { size: 20, slots };
+}
+
 /* ---------- Coverage ---------- */
 
 /**

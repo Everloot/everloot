@@ -386,7 +386,7 @@ test("every list orders its columns the same way: name and kind, key numbers, wh
   expect(heads(await html(QuestList(search())))).toEqual(["Name", "Level", "Side", "Category", "Group", "Giver", "Rewards", "ID"]);
   expect(heads(await html(VendorList(search())))).toEqual(["Vendor", "Reaction", "Items", "Zone", "ID"]);
   expect(heads(await html(ObjectList(search())))).toEqual(["Object", "Type", "Lowest skill", "Loot windows", "Items seen", "Zone", "Installs"]);
-  expect(heads(await html(InstanceList(search())))).toEqual(["Name", "Type", "Level", "Bosses", "Entered from", "Entrance confirmed", "Guide"]);
+  expect(heads(await html(InstanceList(search())))).toEqual(["Name", "Type", "Level", "Bosses", "Entered from", "Guide"]);
 });
 
 test("a quest's side wears its faction colour; both sides stay plain", async () => {

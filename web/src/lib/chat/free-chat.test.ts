@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { RateLimitStore, UsageCounter } from "../auth/db";
 import { answerFree, FREE_BUDGET, SYSTEM } from "./agent";
+import { FREE_LOW_HEADER } from "./ai-options";
 import { createFreeChat, FREE_CHAT_LIMITS, FREE_MODELS, freeChatNames, freeChatProviders } from "./free-chat";
 
 const KEY = "gsk_serverserverserverserver1234";
@@ -287,7 +288,7 @@ describe("failover to the next free model", () => {
     const add = store.add.bind(store);
     let holds = 0;
     store.add = async (entries) => {
-      if (entries[0].amount > 0) await new Promise((r) => setTimeout(r, [90, 400][holds++]));
+      if (entries[0].amount > 0 && !entries[0].key.includes(":done-")) await new Promise((r) => setTimeout(r, [90, 400][holds++]));
       return add(entries);
     };
     const send = vi.fn(async () => { await new Promise((r) => setTimeout(r, 120)); return new Response("{}", { status: 503 }); });
@@ -298,7 +299,7 @@ describe("failover to the next free model", () => {
     expect(send).toHaveBeenCalledTimes(1);
     const calls = () => [...store.keys].filter(([k]) => k.startsWith("daily:") && k.includes(":calls:")).map(([, v]) => v.count);
     expect(calls()).toEqual([1]);
-    expect(kept).toHaveLength(1);
+    expect(kept).toHaveLength(2); // What the failed call held is noted as done, and the late count is taken back.
     await Promise.all(kept);
     expect(calls()).toEqual([1, 0]); // The failed call stays counted; the one never sent does not.
   });
@@ -783,4 +784,101 @@ describe("the site's limits per model and account", () => {
     await s.call();
     expect(JSON.stringify([...s.store.keys])).not.toMatch(/Linen|Humanoids|10\.0\.0/);
   });
+});
+
+describe("the page is told why the free model stopped", () => {
+  const good = async () => sse([{ choices: [{ delta: { content: "Hi." } }] }]);
+  const NOON = Date.UTC(2026, 11, 23, 12);
+  /** What a stopped call says, and nothing else: no account, model, provider or count. */
+  async function said(res: Response) {
+    const raw = await res.text();
+    expect(raw).not.toMatch(/groq|cloudflare|gpt-oss|glm|gemma|\d/i);
+    expect(res.headers.get("x-everloot-provider")).toBeNull();
+    return { status: res.status, reason: (JSON.parse(raw) as { error: { reason: string } }).error.reason, retry: res.headers.get("retry-after") };
+  }
+  const refusal = (code: number) => async () => Response.json({ success: false, errors: [{ code, message: "refused" }] }, { status: 429 });
+
+  test("off, this visitor's minute, and a call no model answered", async () => {
+    expect(await said(await setup({}).chat.POST(ask(question())))).toEqual({ status: 404, reason: "off", retry: null });
+    const { chat } = setup();
+    for (let i = 0; i < FREE_CHAT_LIMITS.perMinute; i++) await chat.POST(ask(question()));
+    expect(await said(await chat.POST(ask(question())))).toMatchObject({ status: 429, reason: "visitor_minute" });
+    expect(await said(await setup(ENV, async () => new Response("{}", { status: 503 })).chat.POST(ask(question())))).toMatchObject({ status: 502, reason: "busy" });
+    expect(await said(await setup(ENV, async () => new Response("{}", { status: 429 })).chat.POST(ask(question())))).toEqual({ status: 429, reason: "busy", retry: "60" });
+  });
+
+  test("this visitor's day: the last answers say it runs low, then the day is over", async () => {
+    let t = NOON;
+    const base = memoryStore(() => t);
+    const store = { ...base, consume: async (key: string, o: { window: number; max: number }) => {
+      const r = await base.consume(key, o);
+      return { ...r, remaining: Math.max(0, o.max - base.keys.get(key)!.count) };
+    } };
+    const chat = createFreeChat({ env: ENV, store: () => store, send: good as unknown as typeof fetch, now: () => t });
+    const low: boolean[] = [];
+    for (let i = 0; i < FREE_CHAT_LIMITS.perDay; i++) { t += 61_000; low.push((await chat.POST(ask(question()))).headers.get(FREE_LOW_HEADER) === "1"); }
+    // Low once what is left may not cover another question.
+    expect(low.filter(Boolean)).toHaveLength(FREE_BUDGET.rounds + 1);
+    expect(low.at(-1)).toBe(true);
+    expect(low[0]).toBe(false);
+    t += 61_000;
+    expect(await said(await chat.POST(ask(question())))).toMatchObject({ status: 429, reason: "visitor_day" });
+  });
+
+  test("the whole site's day is over only when every model's is, and lasts until 00:00 UTC", async () => {
+    const at = (env: Record<string, string>, upstream: (model: string) => Promise<Response>) =>
+      createFreeChat({ env, store: () => memoryStore(() => NOON), now: () => NOON, send: (async (_: string, init?: RequestInit) => upstream((JSON.parse(String(init!.body)) as { model: string }).model)) as unknown as typeof fetch }).POST(ask(question()));
+    expect(await said(await at(CF, refusal(3036)))).toEqual({ status: 429, reason: "site_day", retry: String(12 * 3600) });
+    // Cloudflare's day is over, but the first account only had a short limit.
+    expect((await said(await at(BOTH, async (model) => model.startsWith("@cf/") ? refusal(3036)() : new Response("{}", { status: 429 })))).reason).toBe("busy");
+    expect((await said(await at(CF, refusal(3040)))).reason).toBe("busy");
+  });
+
+  test("a long question that no longer fits the day leaves it open for a short one", async () => {
+    const store = memoryStore(() => NOON);
+    const chat = createFreeChat({ env: CF, store: () => store, send: good as unknown as typeof fetch, now: () => NOON });
+    const long = question({ messages: Array.from({ length: 5 }, () => ({ role: "user", content: "x".repeat(4_000) })) });
+    const day = "daily:free-chat:site:cloudflare:neurons:" + new Date(NOON).toISOString().slice(0, 10);
+    const used = FREE_CHAT_LIMITS.cloudflare.neuronsPerDay - 80;
+    await store.add([{ key: day, amount: used }]);
+    expect(await said(await chat.POST(ask(long)))).toMatchObject({ status: 429, reason: "busy" });
+    expect(store.keys.get(day)!.count).toBe(used);
+    expect((await chat.POST(ask(question()))).status).toBe(200);
+    // With no room for even the shortest question, the day is over for everybody.
+    await store.add([day, day.replace(":neurons:", ":done-neurons:")].map((key) => ({ key, amount: FREE_CHAT_LIMITS.cloudflare.neuronsPerDay })));
+    expect(await said(await chat.POST(ask(question())))).toEqual({ status: 429, reason: "site_day", retry: String(12 * 3600) });
+  });
+
+  test.each([["cloudflare", CF, "neurons", FREE_CHAT_LIMITS.cloudflare.neuronsPerDay], ["groq", ENV, "tokens", FREE_CHAT_LIMITS.groq.tokensPerDay]] as const)(
+    "a call still being answered on %s does not close the day for the next short one", async (id, env, unit, max) => {
+      const store = memoryStore(() => NOON);
+      let end!: () => void;
+      const open = new Promise<void>((resolve) => { end = resolve; });
+      const chunk = (event: unknown) => new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`);
+      const slow = async () => new Response(new ReadableStream({
+        async start(c) {
+          c.enqueue(chunk({ choices: [{ delta: { content: "Hi" } }] }));
+          await open;
+          c.enqueue(chunk({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }));
+          c.close();
+        },
+      }), { headers: { "content-type": "text/event-stream" } });
+      const send = vi.fn(good).mockImplementationOnce(slow);
+      const chat = createFreeChat({ env, store: () => store, send: send as unknown as typeof fetch, now: () => NOON });
+      // Ended calls left room for one more short question, not for two at once.
+      const date = new Date(NOON).toISOString().slice(0, 10);
+      const day = (name: string, provider: string = id) => `daily:free-chat:site:${provider}:${name}:${date}`;
+      const probe = memoryStore(() => NOON);
+      await (await createFreeChat({ env, store: () => probe, send: slow as unknown as typeof fetch, now: () => NOON }).POST(ask(question())));
+      const one = probe.keys.get(day(unit))!.count;
+      await store.add([day(unit), day(`done-${unit}`)].map((key) => ({ key, amount: max - one - 20 })));
+      // Every other model's day is over.
+      for (const p of freeChatProviders(env)) if (p.id !== id) await store.add([day(unit, p.id), day(`done-${unit}`, p.id)].map((key) => ({ key, amount: max })));
+      const first = await chat.POST(ask(question()));
+      expect(first.status).toBe(200);
+      expect(await said(await chat.POST(ask(question())))).toEqual({ status: 429, reason: "busy", retry: "60" });
+      end();
+      await first.text();
+      expect((await chat.POST(ask(question()))).status).toBe(200);
+    });
 });

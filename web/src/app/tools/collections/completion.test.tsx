@@ -8,11 +8,17 @@ vi.mock("@/lib/upload-store", async (importOriginal) => ({
   uploadStore: { loadCorpus: store.loadCorpus, loadCompletion: store.loadCompletion },
   sharingStore: { loadState: store.loadState },
 }));
+const art = vi.hoisted(() => ({ loadSiteAssets: vi.fn() }));
+vi.mock("@/lib/game-assets", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/game-assets")>()),
+  loadSiteAssets: art.loadSiteAssets,
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
 
 import CollectionsPage from "./page";
+import { loadCompletion } from "@/lib/completion-store";
 import { emptyCompletion, foldCompletion } from "@kb/completion-rollup";
 import type { PublicationGrant } from "@kb/publication";
 
@@ -43,6 +49,7 @@ const grant: PublicationGrant = { tokenHash: hash, installId: "owner-install", r
 const rollup = (rows: Record<string, unknown>[]) => foldCompletion(emptyCompletion(), [{ records: rows, grants: [hash] }]);
 
 beforeEach(() => {
+  art.loadSiteAssets.mockReset().mockResolvedValue(null);
   store.loadCorpus.mockReset().mockResolvedValue({ uploads: 1, records: [], dataAsOf: "2026-10-19T06:30:00.000Z" });
   store.loadCompletion.mockReset().mockResolvedValue({ state: rollup(records), dataAsOf: "2026-10-19T06:30:00.000Z" });
   store.loadState.mockReset().mockResolvedValue({ grants: [grant], suppressions: [] });
@@ -50,7 +57,11 @@ beforeEach(() => {
 
 test("with no install the overview links to the agreed catalog without indicating character progress", async () => {
   const html = await render({});
-  expect(html).toContain("Look up your progress");
+  expect(html).toMatch(/<h1[^>]*>Collections</);
+  expect(html).toContain("Connect the addon");
+  expect(html).toContain('href="/upload"');
+  // The box that needs an install ID is folded until the visitor asks for it.
+  expect(html).toMatch(/<details data-disclosure="true"(?![^>]* open)[^>]*><summary[^>]*>(?:(?!<\/summary>).)*Already connected\? Open your progress/);
   expect(html).toContain("/everloot status");
   expect(html).toContain("ID in parentheses on the first line");
   expect(html).toMatch(/<details><summary[^>]*>Character key \(optional\)/);
@@ -61,6 +72,40 @@ test("with no install the overview links to the agreed catalog without indicatin
   expect(html).not.toContain("Friendly");
   expect(html).not.toContain("Closest to done");
   expect(store.loadCorpus).not.toHaveBeenCalled();
+});
+
+test("every list is a tile in one grid, whole lists first, with its own count", async () => {
+  const html = await render({});
+  const grid = html.split('aria-label="Collection lists"');
+  expect(grid).toHaveLength(2);
+  const tiles = grid[1]!.split("</ul>")[0]!.split("<li>").slice(1);
+  const wanted = [["reputation", "1 faction"], ["reputation-alliance", "1 faction"], ["titles", "1 title"], ["quests", "1 quest chain"], ["achievements-quests", "1 achievement"]];
+  expect(tiles).toHaveLength(wanted.length);
+  wanted.forEach(([view, count], i) => {
+    expect(tiles[i]).toContain(`href="/tools/collections?view=${view}"`);
+    expect(tiles[i]).toContain(`>${count}<`);
+  });
+});
+
+test("a stalled icon list holds up only the tiles, never a screen without icons", async () => {
+  art.loadSiteAssets.mockReturnValue(new Promise(() => {}));
+  expect(await render({ view: "achievements-quests" })).toContain("Ten Quests");
+  store.loadCompletion.mockResolvedValue({ state: rollup([]), dataAsOf: at });
+  expect(await render({})).toContain("No list is public yet.");
+  store.loadCompletion.mockResolvedValue({ state: null, dataAsOf: null, unreachable: true });
+  expect(await render({})).toContain("Completion data is unavailable right now.");
+  expect(art.loadSiteAssets).not.toHaveBeenCalled();
+});
+
+test("the tiles do ask for the icon list, once", async () => {
+  await render({});
+  expect(art.loadSiteAssets).toHaveBeenCalledTimes(1);
+});
+
+test("a lookup that found nothing keeps the form open with the ID that was typed", async () => {
+  const html = await render({ install: "stranger-install" });
+  expect(html).toMatch(/<details data-disclosure="true"[^>]* open=""[^>]*><summary[^>]*>(?:(?!<\/summary>).)*Already connected\? Open your progress/);
+  expect(html).toContain('value="stranger-install"');
 });
 
 test("an authorized character with collected records and no completed entries shows measured zero", async () => {
@@ -272,4 +317,19 @@ test("the remember helper is offered for a chosen character and makes no request
   const html = await render({ install: "owner-install" });
   expect(html).toContain("Remember on this browser");
   expect(await render({})).not.toContain("Remember on this browser");
+});
+
+test("the page shows the English files' names; the facts the MCP tool reads keep the words players reported", async () => {
+  store.loadCompletion.mockResolvedValue({ state: rollup([
+    ...three({ kind: "reputation_catalog", factionId: 59, name: "Confrérie du thorium", header: "Classique" }),
+    ...three({ kind: "achievement_catalog", achievementId: 1, name: "Dix quêtes", categoryId: 2, category: "Quêtes", points: 5, criteriaCount: 10, criteria: [] }),
+  ]), dataAsOf: null });
+  const html = await render({ view: "reputation" });
+  expect(html).toContain("Thorium Brotherhood");
+  expect(html).not.toContain("Confrérie");
+  expect(html).toContain("the files&#x27; name is shown");
+
+  const { facts } = (await loadCompletion(""))!;
+  expect(facts.factions.get(59)).toMatchObject({ name: "Confrérie du thorium", header: "Classique" });
+  expect(facts.achievements.get(1)).toMatchObject({ name: "Dix quêtes", category: "Quêtes" });
 });

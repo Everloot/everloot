@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import ItemTip from "@/components/game/ItemTip";
 import GameIcon from "@/components/game/GameIcon";
 import { AGREEMENT_NEEDED, AgreementMeter, Card, Contribute as ContributeCard, DataTable, EmptyState, Icon, QUALITY_LABEL, QUALITY_TEXT, qualityOf as qualityToken, type Column, type Quality } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { SPARK_BOX, itemHref, itemLabel, percent, realmHref, scanDayText, scansPaused, sparkline, type ItemNames, type MarketRow, type PendingRealm, type RulesetSummary } from "@/lib/auction-house";
 import { RULESET_LABEL, isRulesetSlug, type RulesetSlug } from "@/lib/realms";
 import { RealmName } from "./RealmName";
@@ -62,7 +63,7 @@ export function HousePrices({ rows, caption }: { rows: MarketRow[]; caption: str
     { key: "units", header: "Units", numeric: true, cell: (r) => r.value.quantity.toLocaleString("en-US") },
     { key: "updated", header: "Newest scan", numeric: true, cell: (r) => scanDayText(r.value.day) },
   ];
-  return <DataTable dense caption={caption} columns={columns} rows={rows} rowKey={(r) => r.house} />;
+  return <DataTable dense caption={caption} columns={columns} rows={rows} rowKey={(r) => r.house} meta={phoneFacts(columns)} />;
 }
 
 /**
@@ -98,7 +99,7 @@ export function RulesetSummaryTable({ rows, names, href }: { rows: RulesetSummar
       ) : <span className="text-muted">—</span>),
     },
   ];
-  return <DataTable dense caption="Auction House by ruleset, all houses" columns={columns} rows={rows} rowKey={(r) => r.ruleset} />;
+  return <DataTable dense caption="Auction House by ruleset, all houses" columns={columns} rows={rows} rowKey={(r) => r.ruleset} meta={phoneFacts(columns)} />;
 }
 
 /**
@@ -263,8 +264,9 @@ export function ReportersNote({ counts }: { counts: readonly number[] }) {
 export function RealmPrices({ rows, caption, empty }: { rows: MarketRow[]; caption: string; empty: string }) {
   const columns: Column<MarketRow>[] = [
     {
+      // On a phone the house joins the realm: a realm has a row for each house.
       key: "realm", header: "Realm", nowrap: true,
-      cell: (r) => <Link href={itemHref(r.realm, r.value.itemId, r.house)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg"><RealmName name={r.realm.name} /></Link>,
+      cell: (r) => <><Link href={itemHref(r.realm, r.value.itemId, r.house)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg"><RealmName name={r.realm.name} /></Link><span className="sm:hidden"> · {r.house}</span></>,
     },
     { key: "house", header: "House", nowrap: true, cell: (r) => r.house },
     { key: "market", header: "Market value", numeric: true, cell: (r) => <span className={r.value.market === null ? "text-muted" : undefined}><ClientCoins copper={r.value.market} /></span> },
@@ -276,7 +278,7 @@ export function RealmPrices({ rows, caption, empty }: { rows: MarketRow[]; capti
   ];
   return (
     <>
-      <DataTable caption={caption} columns={columns} rows={rows} rowKey={(r) => `${r.realm.key}:${r.house}`} empty={<EmptyState framed={false} message={empty} />} />
+      <DataTable caption={caption} columns={columns} rows={rows} rowKey={(r) => `${r.realm.key}:${r.house}`} meta={phoneFacts(columns, ["house"])} empty={<EmptyState framed={false} message={empty} />} />
       <ReportersNote counts={rows.map((r) => r.value.reporters)} />
     </>
   );
@@ -285,7 +287,7 @@ export function RealmPrices({ rows, caption, empty }: { rows: MarketRow[]; capti
 /** The public days behind one price, newest first. */
 export function DayTable({ points, caption }: { points: PublicDay[]; caption: string }) {
   const columns: Column<PublicDay>[] = [
-    { key: "day", header: "Day", numeric: true, cell: (p) => scanDayText(p.day) },
+    { key: "day", header: "Day", nowrap: true, cell: (p) => <span className="font-mono tabular-nums">{scanDayText(p.day)}</span> },
     { key: "value", header: "Value", numeric: true, cell: (p) => <CoinText text={formatCopper(p.market)} /> },
     { key: "min", header: "Min buyout", numeric: true, cell: (p) => <CoinText text={formatCopper(p.min)} /> },
     { key: "units", header: "Units", numeric: true, cell: (p) => `${p.quantity.toLocaleString("en-US")}${p.thin ? " (thin)" : ""}` },
@@ -293,7 +295,7 @@ export function DayTable({ points, caption }: { points: PublicDay[]; caption: st
   ];
   return (
     <>
-      <DataTable caption={caption} columns={columns} rows={[...points].reverse()} rowKey={(p) => p.day} />
+      <DataTable caption={caption} columns={columns} rows={[...points].reverse()} rowKey={(p) => p.day} meta={phoneFacts(columns)} />
       <ReportersNote counts={points.map((p) => p.reporters)} />
     </>
   );
