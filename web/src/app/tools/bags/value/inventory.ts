@@ -69,11 +69,3 @@ export async function lookupInventoryPrices(items: ItemCount[], market: Market, 
   }
   return { quotes, unavailable };
 }
-
-/** Copper stays exact when multiplying across the full range of prices and quantities. */
-export function inventoryMoney(copper: bigint): string {
-  const gold = copper / 10_000n;
-  const silver = copper / 100n % 100n;
-  const coins = copper % 100n;
-  return `${gold ? `${gold.toLocaleString("en-US")}g ` : ""}${silver ? `${silver}s ` : ""}${coins}c`;
-}
