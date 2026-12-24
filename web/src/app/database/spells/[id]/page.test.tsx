@@ -48,6 +48,9 @@ const known = (names: [number, string][]) => {
   files.unreachable = false;
 };
 
+/** The site's game files read in full, with nothing in them about the spell. */
+const readAssets = () => ({ spellIcons: new Map(), spellTips: new Map(), talents: new Map() });
+
 test("a spell page says what it is, in short, and names the build it was read from", async () => {
   const page = await render("1234");
   expect(page).toContain("In short");
@@ -104,6 +107,7 @@ test("Creates and Costs list the items whose edges point at the spell", async ()
 
 test("a spell the files relate to nothing gets one plain line and its source, with the build under Data details, never the addon link or the meter", async () => {
   known([[1234, "Name Only"]]);
+  files.assets = readAssets();
   const page = await render("1234");
   const at = page.indexOf("<details");
   expect(page.slice(0, at)).toContain("The game files list none of these.");
@@ -121,6 +125,41 @@ test("a spell the files relate to nothing gets one plain line and its source, wi
   // The name comes from the game files, so the summary says so rather than that players agree on it.
   expect(page).toContain("The name is shown from the game files; players have not reported it yet.");
   expect(page).not.toContain("Players agree on the name.");
+});
+
+test("a spell with no name credits no source for one, and says what could not be read instead of what the files lack", async () => {
+  const top = async (id = "999999999") => { const page = await render(id); return page.slice(0, page.indexOf("<details")); };
+  const CREDIT = "Found in game files, unconfirmed", LACK = "The game files list none of these.", UNREAD = "Some of the game files could not be read just now.";
+  // Neither the names nor the tooltips could be read.
+  const nothing = await top();
+  expect(nothing).toContain("Its name, what it does, what it costs and what uses it.");
+  expect(nothing).toContain(UNREAD);
+  expect(nothing).not.toContain(CREDIT);
+  expect(nothing).not.toContain(LACK);
+  expect(await render("999999999")).not.toContain("The files give nothing more about it.");
+  // The tooltips were read, the names were not.
+  files.assets = readAssets();
+  expect(await top()).toContain(UNREAD);
+  // Both were read and only the uploads were not: the files are known to hold nothing.
+  files.spells = { version: "1.60.1.70532", names: new Map() };
+  const read = await top();
+  expect(read).toContain(LACK);
+  expect(read).not.toContain(UNREAD);
+  expect(read).not.toContain(CREDIT);
+  // A named spell whose tooltips could not be read keeps the credit for its name, and claims no more than that.
+  known([[1234, "Name Only"]]);
+  files.assets = null;
+  const named = await top("1234");
+  expect(named).toContain(CREDIT);
+  expect(named).toContain(UNREAD);
+  expect(named).not.toContain(LACK);
+  // One the wiki names is credited to the wiki.
+  known([]);
+  files.assets = readAssets();
+  files.wiki = { version: "x", names: new Map([[1234, { name: "Wiki spell", wikiPage: "https://warcraft.wiki.gg/wiki/Wiki_spell" }]]) };
+  const wiki = await top("1234");
+  expect(wiki).toContain("Name from the Warcraft Wiki");
+  expect(wiki).not.toContain(CREDIT);
 });
 
 test("a named spell is titled like the other database pages, with the brand added once by the layout", async () => {
@@ -392,6 +431,7 @@ test("in short, a spell that creates nothing says what the files do give, not th
 test("in short, only a profession's recipe says the files say nothing about what it creates; an attack never makes items", async () => {
   // Frostbolt rank 6 and Holy Strength (the Crusader enchant's effect) create nothing and are no recipe.
   known([[8406, "Frostbolt"], [20007, "Holy Strength"]]);
+  files.assets = readAssets();
   // Frostbolt has tooltip numbers in the committed file; Holy Strength has none there.
   for (const [id, line] of [["8406", "Its tooltip numbers are from the game files."], ["20007", "The files give nothing more about it."]] as const) {
     const page = await render(id);
