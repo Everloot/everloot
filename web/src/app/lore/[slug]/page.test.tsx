@@ -45,7 +45,7 @@ test("stubs and redirects are served but kept out of search engines", async () =
 test("the page shows the body, attribution and the predates-Forever note", async () => {
   const { default: LorePage } = await page();
   const html = renderToStaticMarkup(await LorePage(params("1-thrall")));
-  expect(html).toContain("Lore archive · Warcraft Wiki, 2023 dump");
+  expect(html).toContain("Background lore from the Warcraft Wiki, as it was in November 2023");
   expect(html).toContain("<h1");
   expect(html).toContain("Thrall is the former Warchief of the Horde.");
   expect(html).toContain("<li>Son of Durotan</li>");
@@ -131,4 +131,27 @@ test("article navigation is available before the archived text and every jump ha
   expect(html).toContain("Article text");
   // The plain-text archive has no source headings: navigation must not fabricate story sections.
   expect(html).not.toMatch(/>History<|>Biography</);
+  // A short article is shown whole.
+  expect(html).not.toContain("data-disclosure");
+});
+
+test("a long article keeps its introduction open and closes the rest into parts the contents list names", async () => {
+  const { default: LorePage } = await page();
+  const lore = await import("@/lib/lore");
+  const real = await lore.loreByExtId("1");
+  if (!real || real === lore.UNAVAILABLE) throw new Error("fixture");
+  const body = ["The opening paragraph.", ...Array.from({ length: 30 }, (_, i) => `Paragraph ${i + 1} begins here. ${"More was written of it. ".repeat(16)}`)].join("\n\n");
+  vi.spyOn(lore, "loreByExtId").mockResolvedValue({ ...real, body });
+  const html = renderToStaticMarkup(await LorePage(params("1-thrall")));
+  const parts = [...html.matchAll(/<details id="(part-\d+)" data-disclosure="true"([^>]*)>/g)];
+  expect(parts.length).toBeGreaterThan(2);
+  for (const [, id, rest] of parts) {
+    expect(rest).not.toContain("open");
+    // The phone list and the rail both link it.
+    expect(html.split(`href="#${id}"`)).toHaveLength(3);
+  }
+  expect(html.indexOf("The opening paragraph.")).toBeLessThan(html.indexOf('id="part-1"'));
+  // Nothing of the article is left out.
+  for (let i = 1; i <= 30; i += 1) expect(html).toContain(`<p>Paragraph ${i} begins here.`);
+  expect(html).toContain("The copy has no headings, so each part goes by its first words.");
 });

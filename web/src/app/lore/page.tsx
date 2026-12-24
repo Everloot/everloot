@@ -157,9 +157,6 @@ export default async function LoreLanding() {
                       <Card href={`/lore/${slug}`} padding="custom" className="px-3 py-2 text-control font-medium text-fg">{BROWSE_HEADINGS[slug]}</Card>
                     </li>
                   ))}
-                  <li>
-                    <Card href="/lore/coverage" padding="custom" className="px-3 py-2 text-control font-medium text-fg">What the archive covers</Card>
-                  </li>
                 </ul>
               </nav>
             )}
@@ -191,6 +188,7 @@ export default async function LoreLanding() {
           <Explainer summary="Licence and attribution">
             <p>Published under CC BY-SA 4.0 with a source link on every page.</p>
             <p>{release.manifest.notice}</p>
+            <p><Link href="/lore/coverage" className={link}>What the archive covers</Link></p>
           </Explainer>
         )}
         <LoreSource />

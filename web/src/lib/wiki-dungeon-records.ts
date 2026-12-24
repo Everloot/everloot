@@ -1,7 +1,7 @@
 import type { ItemFacts } from "@kb/item-page";
 import type { WorldFacts } from "@kb/world-pages";
 import type { InstanceRow } from "./instances";
-import { itemNames } from "./names";
+import { itemNames, npcNames } from "./names";
 import { computeRollups, loadItemFacts, loadWorldFacts } from "./rollup-compute";
 import { publicQuests } from "./world-lists";
 
@@ -13,7 +13,8 @@ export function dungeonRecords(row: InstanceRow, items: ItemFacts & { unreachabl
     items.rates.filter((rate) => rate.public && rate.reporters >= 3 && rate.sourceNpcId !== undefined && boss.npcIds.includes(rate.sourceNpcId))
       .map((rate) => ({ ...rate, encounterId: boss.encounterId, boss: boss.name ?? `Encounter ${boss.encounterId}`, itemName: names.get(rate.itemId) ?? null })),
   );
-  const quests = unavailable || !row.name ? [] : publicQuests(world).filter((quest) => quest.category === row.name && quest.tag === "dungeon");
+  const quests = unavailable || !row.name ? [] : publicQuests(world).filter((quest) => quest.category === row.name && quest.tag === "dungeon")
+    .map((quest) => ({ ...quest, giverName: quest.giverNpcId === null ? null : npcNames(world).get(quest.giverNpcId) ?? null }));
   return { loot, quests, unavailable };
 }
 

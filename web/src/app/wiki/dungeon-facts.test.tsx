@@ -1,6 +1,9 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
+import type { ItemLook } from "@/lib/item-look";
 import type { DungeonFacts } from "@/lib/wiki-dungeon";
+import type { DungeonRecords } from "@/lib/wiki-dungeon-records";
 import { DungeonBosses, DungeonGlance, DungeonLoadingArt, DungeonRecordedFacts } from "./dungeon-facts";
 
 vi.mock("@/lib/world-map", () => ({ WORLD_MAP: { difficulties: { 1: { name: "Normal", maxPlayers: 5 }, 201: { name: "Normal", maxPlayers: 5 } } } }));
@@ -59,10 +62,10 @@ test("a storage failure replaces recorded sections with an unknown-data notice",
   expect(html).not.toContain("No public");
 });
 
-test("recorded panels date the corpus snapshot so older observations are not presented as launch-day play", () => {
+test("recorded panels date the player reports so older observations are not presented as launch-day play", () => {
   const html = renderToStaticMarkup(<DungeonRecordedFacts records={{ loot: [], quests: [], unavailable: false, dataAsOf: "2026-10-22T01:30:27.923Z" }} />);
-  expect(html).toContain("Corpus snapshot: Oct 22, 2026");
-  expect(html).toContain("Recorded observations may be from earlier builds");
+  expect(html).toContain("Player reports up to Oct 22, 2026.");
+  expect(html).toContain("Some may be from earlier builds.");
 });
 
 test("loading art has a credit and no-map caption, while missing art draws nothing", () => {
@@ -70,4 +73,36 @@ test("loading art has a credit and no-map caption, while missing art draws nothi
   const html = renderToStaticMarkup(<DungeonLoadingArt art={{ mapId: 36, name: "Test mine", kind: "dungeon", heldBack: false, url: "https://example.test/loading.webp", width: 1600, small: null }} />);
   expect(html).toContain('href="/methodology#credits"');
   expect(html).toContain("This is not an interior map");
+});
+
+const drop = (over: Partial<DungeonRecords["loot"][number]>): DungeonRecords["loot"][number] =>
+  ({ encounterId: 100, boss: "First boss", itemId: 200, itemName: null, sourceNpcId: 10, kills: 12, drops: 3, rate: 0.25, reporters: 4, public: true, ...over });
+const plain = (html: string) => new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+
+test("loot is listed once per boss, by item name, with its counts and no dash", () => {
+  const records: DungeonRecords = { quests: [], unavailable: false, loot: [drop({}), drop({ itemId: 201, drops: 1 }), drop({ encounterId: 101, boss: "Second boss", itemId: 202, itemName: "Agreed name" })] };
+  const look = (id: number): ItemLook => id === 200
+    ? { name: { name: "Files name", source: "files", color: null, wikiPage: null }, quality: undefined, icon: null, tip: undefined }
+    : { name: null, quality: undefined, icon: null, tip: undefined };
+  const html = renderToStaticMarkup(<DungeonRecordedFacts records={records} look={look} />);
+  expect(html.match(/>First boss</g)).toHaveLength(1);
+  expect(html.match(/<h3/g)).toHaveLength(2);
+  expect(html).toContain(">Files name</a>");
+  expect(html.match(/data-badge="files"/g)).toHaveLength(1);
+  // No source names it: the id stays, never a guess.
+  expect(html).toContain(">Item 201</a>");
+  expect(html).toContain(">Agreed name</a>");
+  expect(plain(html)).toContain("dropped 3 times");
+  expect(plain(html)).toContain("from 4 installs");
+  expect(html).not.toContain("—");
+});
+
+test("a wiki item name is credited, and a quest shows its giver's and rewards' names", () => {
+  const quest = { questId: 300, title: "Synthetic quest", side: null, giverNpcId: 40, giverName: "Agreed giver", rewards: [200] } as unknown as DungeonRecords["quests"][number];
+  const wiki = (): ItemLook => ({ name: { name: "Wiki name", source: "wiki", color: null, wikiPage: null }, quality: undefined, icon: null, tip: undefined });
+  const html = renderToStaticMarkup(<DungeonRecordedFacts records={{ loot: [], quests: [quest], unavailable: false }} look={wiki} />);
+  expect(html).toContain(">Agreed giver</a>");
+  expect(html).toContain(">Wiki name</a>");
+  expect(html).toContain("Item names players have not confirmed yet are from the Warcraft Wiki.");
+  expect(plain(renderToStaticMarkup(<DungeonRecordedFacts records={{ loot: [], quests: [{ ...quest, giverName: null }], unavailable: false }} />))).toContain("given by NPC 40");
 });

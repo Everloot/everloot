@@ -1,6 +1,8 @@
+import EntityLink from "@/components/EntityLink";
 import Link from "@/components/Link";
 import { Badge, Card, SectionHeading } from "@/components/ui";
 import { bossLine, bossRows, instanceTitle, type InstancePlace } from "@/lib/instances";
+import { lookHasCard, type ItemLook } from "@/lib/item-look";
 import { mapHref } from "@/lib/map-view";
 import { dayLabel } from "@/lib/report-labels";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
@@ -107,32 +109,65 @@ export function DungeonBosses({ facts }: { facts: DungeonFacts }) {
   );
 }
 
-export function DungeonRecordedFacts({ records }: { records: DungeonRecords }) {
+/** An item by the name, quality and icon its own page shows; "Item N" only where no source names it. */
+function RecordedItem({ id, name, look }: { id: number; name?: string | null; look?: (id: number) => ItemLook }) {
+  const x = look?.(id);
+  return <EntityLink kind="item" id={id} name={x?.name?.name ?? name} icon={x?.icon} quality={x?.quality} unconfirmed={x?.name?.source === "files"} noCard={x ? !lookHasCard(x) : undefined} />;
+}
+
+/** The loot one boss was seen to drop, in the order the records give it. */
+function lootByBoss(loot: DungeonRecords["loot"]) {
+  const bosses = new Map<number, { encounterId: number; boss: string; drops: DungeonRecords["loot"] }>();
+  for (const drop of loot) {
+    const entry = bosses.get(drop.encounterId) ?? { encounterId: drop.encounterId, boss: drop.boss, drops: [] };
+    entry.drops.push(drop);
+    bosses.set(drop.encounterId, entry);
+  }
+  return [...bosses.values()];
+}
+
+export function DungeonRecordedFacts({ records, look }: { records: DungeonRecords; look?: (id: number) => ItemLook }) {
   if (records.unavailable) return <p className="mt-8 text-sm text-warning">Player reports are unavailable. Recorded loot and quests are unknown until storage is back.</p>;
+  const wikiNamed = [...records.loot.map((drop) => drop.itemId), ...records.quests.flatMap((quest) => quest.rewards)].some((id) => look?.(id).name?.source === "wiki");
   return (
     <div className="mt-12 space-y-10">
-      <p className="text-meta text-muted">Corpus snapshot: {records.dataAsOf ? dayLabel(records.dataAsOf) : "date unrecorded"}. Recorded observations may be from earlier builds.</p>
+      <p className="text-meta text-muted">
+        {records.dataAsOf ? `Player reports up to ${dayLabel(records.dataAsOf)}.` : "The date of the newest player report is not recorded."} Some may be from earlier builds.
+        {wikiNamed && " Item names players have not confirmed yet are from the Warcraft Wiki."}
+      </p>
       <section aria-labelledby="recorded-loot">
-        <SectionHeading id="recorded-loot" note="Public loot observations from NPCs players confirmed for these bosses. These are recorded loot windows, not a complete loot table, and are not separated by difficulty.">Recorded boss loot</SectionHeading>
-        {records.loot.length ? <ul className="space-y-2 text-sm text-fg-2">{records.loot.map((drop) => (
-          <li key={`${drop.encounterId}-${drop.sourceNpcId}-${drop.itemId}`}>
-            {drop.boss}: <Link href={`/database/items/${drop.itemId}`} className={link}>{drop.itemName ?? `Item ${drop.itemId}`}</Link>
-            {` — ${drop.drops} drops in ${drop.kills} loot windows, from ${drop.reporters} installs`}
+        <SectionHeading id="recorded-loot" note="What players looted from the bosses confirmed above. It is not a full loot table, and it does not tell difficulties apart. A loot window is a recorded loot, not a verified kill.">Recorded boss loot</SectionHeading>
+        {records.loot.length ? <ul className="divide-y divide-line rounded-card border border-line bg-panel text-sm text-fg-2">{lootByBoss(records.loot).map(({ encounterId, boss, drops }) => (
+          <li key={encounterId} className="px-4 py-3">
+            <h3 className="font-semibold text-fg">{boss}</h3>
+            <ul className="mt-2 space-y-2">{drops.map((drop) => (
+              <li key={`${drop.sourceNpcId}-${drop.itemId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <RecordedItem id={drop.itemId} name={drop.itemName} look={look} />
+                <span className="text-meta text-muted">dropped {drop.drops} {drop.drops === 1 ? "time" : "times"} in {drop.kills} loot {drop.kills === 1 ? "window" : "windows"}, from {drop.reporters} installs</span>
+              </li>
+            ))}</ul>
           </li>
         ))}</ul> : <p className="text-sm text-muted">No public boss loot observations yet. Unrecorded does not mean a boss drops nothing.</p>}
       </section>
       <section aria-labelledby="recorded-quests">
-        <SectionHeading id="recorded-quests" note="Player reports agree on this dungeon's quest category and dungeon tag. Each displayed fact keeps its own confirmation rule.">Recorded dungeon quests</SectionHeading>
-        {records.quests.length ? <ul className="space-y-2 text-sm text-fg-2">{records.quests.map((quest) => (
-          <li key={quest.questId}>
-            <Link href={`/database/quests/${quest.questId}`} className={quest.title ? "text-tip-yellow underline decoration-edge underline-offset-4 hover:decoration-fg" : link}>{quest.title ?? `Quest ${quest.questId}`}</Link>
-            {quest.side && ` · ${quest.side}`}
-            {quest.giverNpcId !== null && <> · given by <Link href={`/database/npcs/${quest.giverNpcId}`} className={link}>NPC {quest.giverNpcId}</Link></>}
-            {quest.rewards.length > 0 && <> · rewards: {quest.rewards.map((id, index) => <span key={id}>{index > 0 && ", "}<Link href={`/database/items/${id}`} className={link}>Item {id}</Link></span>)}</>}
+        <SectionHeading id="recorded-quests" note="Quests that players' reports agree belong to this dungeon.">Recorded dungeon quests</SectionHeading>
+        {records.quests.length ? <ul className="divide-y divide-line rounded-card border border-line bg-panel text-sm text-fg-2">{records.quests.map((quest) => (
+          <li key={quest.questId} className="px-4 py-3">
+            <p>
+              <Link href={`/database/quests/${quest.questId}`} className={quest.title ? "text-tip-yellow underline decoration-edge underline-offset-4 hover:decoration-fg" : link}>{quest.title ?? `Quest ${quest.questId}`}</Link>
+              {quest.side && ` · ${quest.side}`}
+              {quest.giverNpcId !== null && <> · given by <EntityLink inline kind="npc" id={quest.giverNpcId} name={quest.giverName} /></>}
+            </p>
+            {quest.rewards.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <span className="text-meta text-muted">{quest.rewards.length === 1 ? "Reward" : "Rewards"}</span>
+                {quest.rewards.map((id) => <RecordedItem key={id} id={id} look={look} />)}
+              </div>
+            )}
           </li>
         ))}</ul> : <p className="text-sm text-muted">No public dungeon quest reports yet. This does not mean there are no quests here.</p>}
       </section>
-      <p className="text-sm text-muted">After your run, <Link href="/upload" className={link}>upload the addon's saved data</Link> to help confirm what is here. Gameplay facts appear once three separate installs agree.</p>
+      <p className="text-sm text-muted">After your run, <Link href="/upload" className={link}>upload the addon&apos;s saved data</Link> to help confirm what is here. Gameplay facts appear once three separate installs agree.</p>
     </div>
   );
 }
