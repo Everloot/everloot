@@ -9,14 +9,17 @@ import { loreSlug, UNAVAILABLE, type LoreMatch, type Unavailable } from "@/lib/l
  * archive or the names cannot be read the page is marked degraded (components/EdgeDegraded.tsx), so the edge keeps it
  * a minute, not as long as a page that answered, and the link comes back once they can.
  */
-export default function LoreSection({ match, intro = true }: { match: LoreMatch | null | Unavailable; intro?: boolean }) {
+export default function LoreSection({ match, intro = true, level }: { match: LoreMatch | null | Unavailable; intro?: boolean; level?: number }) {
   if (match === UNAVAILABLE) return <EdgeDegraded when />;
   if (match === null) return null;
+  // `level`: what it is in Forever, by a source the page names. An intro giving another level is about another version.
+  const other = level !== undefined && [...match.intro.matchAll(/\blevel[ -](\d+)/gi)].some((m) => Number(m[1]) !== level);
   // `intro={false}`: the page already shows the paragraph (a quest's About fact), so only its source and link remain.
   return (
     <section aria-labelledby="lore">
       <SectionHeading id="lore" size="data">Lore</SectionHeading>
       <Card>
+        {intro && other && <p className="mb-3 text-cell text-fg-2">This text describes another version of the game. In WoW: Forever it is level {level}.</p>}
         {intro && <p className="text-cell text-fg">{match.intro}</p>}
         <p className={`${intro ? "mt-3 " : ""}text-meta text-muted`}>
           From the Warcraft Wiki archive of 2023, which predates WoW: Forever.{" "}

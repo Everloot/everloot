@@ -48,7 +48,6 @@ vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
   permanentRedirect: (to: string) => { throw new Error(`308 ${to}`); },
 }));
-vi.mock("@/components/EmailCapture", () => ({ default: () => null }));
 // AH Ledger is read on the server for the crafting margins; no test reaches the real API.
 const ledger = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("@/lib/ahledger-proxy", () => ({ readAhledgerPage: ledger.read }));

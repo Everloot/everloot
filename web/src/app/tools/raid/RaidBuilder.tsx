@@ -7,7 +7,7 @@ import { glide } from "@/lib/motion";
 import { CURRENT_BUILD, TABLES, type BuffTable, type Scope } from "@/data/game-data/raid";
 import {
   treeNames, SIZES, STATE_LABEL, applyDrop, coverage, suggestNext, decodeRaid, describeRaid, emptySlots, encodeRaid, findCode, groupsOf, resize,
-  titleCase, GROUP_SIZE, roster, swapSlots,
+  titleCase, GROUP_SIZE, roster, sampleRaid, swapSlots,
   type ClassName, type DragSource, type DropTarget, type FamilyCoverage, type Size, type Slot, type Slots, type State,
 } from "@/lib/raid";
 import type { RaidArt } from "@/lib/game-assets";
@@ -40,7 +40,8 @@ const SCOPE_TEXT: Record<Scope, string> = {
   self: "caster only", single: "one player per cast", party: "party", raid: "raid", area: "players nearby",
   enemy: "enemy", mixed: "ranks differ", unknown: "reach unknown",
 };
-interface Snapshot { size: Size; slots: Slots }
+/** `sample`: the labelled example the page opens with. Any change makes it the visitor's own raid. */
+interface Snapshot { size: Size; slots: Slots; sample?: boolean }
 const HISTORY_LIMIT = 100;
 /** Pixels a mouse or pen moves before a press becomes a drag. */
 const DRAG_THRESHOLD = 5;
@@ -85,8 +86,9 @@ interface Drag { source: DragSource; over: DropTarget | null }
 /**
  * `initialCode` is the raid from a raid link (/tools/raid/r/<code>), opened when the address has no #raid=.
  * `classContext` shows a class hub's context chip on top (the planner's own page), with the raid as it is now.
+ * `sample` opens on the labelled example raid when no link brings one.
  */
-export default function RaidBuilder({ art = null, initialCode, classContext = false }: { art?: RaidArt | null; initialCode?: string; classContext?: boolean } = {}) {
+export default function RaidBuilder({ art = null, initialCode, classContext = false, sample = false }: { art?: RaidArt | null; initialCode?: string; classContext?: boolean; sample?: boolean } = {}) {
   const classIcon = (c: ClassName, size = 20, gap = "mr-2") => {
     const src = art?.classes[c];
     return src ? <GameIcon src={src} size={size} className={gap} /> : null;
@@ -95,7 +97,7 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
     const src = tree > 0 ? art?.trees[c]?.[tree - 1] : null;
     return src ? <GameIcon src={src} size={size} className={gap} /> : null;
   };
-  const [state, setState] = useState<Snapshot>({ size: 20, slots: emptySlots(20) });
+  const [state, setState] = useState<Snapshot>(() => (sample && !initialCode ? { ...sampleRaid(), sample: true } : { size: 20, slots: emptySlots(20) }));
   const [past, setPast] = useState<Snapshot[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   // The class picked in the palette, placed by picking a slot: the keyboard and phone path for dragging.
@@ -164,7 +166,11 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
   useEffect(() => {
     // A raid link carries its code in the path; move it into the planner's #raid= address and read it there.
     if (!location.hash && initialCode) history.replaceState(null, "", `/tools/raid#raid=${initialCode}`);
-    if (location.hash.startsWith("#raid=")) load(location.hash.slice(6), false);
+    if (location.hash.startsWith("#raid=")) {
+      // A link that cannot be read leaves an empty raid beside its error, never the example.
+      setState((s) => (s.sample ? { size: 20, slots: emptySlots(20) } : s));
+      load(location.hash.slice(6), false);
+    }
     setReady(true);
     // A link pasted into the address bar of this tab changes only the fragment. Our own updates use
     // replaceState, which does not fire this.
@@ -180,7 +186,8 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
   // The link handed out is the raid link: same raid, and its preview in a chat names the roster.
   const link = typeof window === "undefined" ? "" : `${location.origin}/tools/raid/r/${code}`;
   // The raid in the address, as it is now: written there below and handed to the class context chip, whose links keep it.
-  const fragment = empty ? "" : `#raid=${code}`;
+  // The example is not the visitor's raid, so it stays out of the address.
+  const fragment = empty || state.sample ? "" : `#raid=${code}`;
 
   useEffect(() => {
     if (!ready) return;
@@ -226,6 +233,8 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
     next[index] = slot;
     commit({ size, slots: next });
   };
+
+  const startEmpty = () => { setSelected(null); commit({ size, slots: emptySlots(size) }); };
 
   const closePicker = () => {
     const i = selected;
@@ -472,7 +481,7 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
               type="button"
               className={`btn ${compact}`}
               disabled={empty}
-              onClick={() => { setSelected(null); commit({ size, slots: emptySlots(size) }); }}
+              onClick={startEmpty}
             >
               Clear
             </button>
@@ -527,6 +536,14 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
         </div>
 
         <p role="status" aria-live="polite" className="min-h-5 text-meta text-fg-2">{message}</p>
+
+        {state.sample && (
+          <p data-raid-sample className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-2">
+            <Badge tone="neutral">Sample raid</Badge>
+            <span>An example, not a recommended line-up. Change any slot to make it yours.</span>
+            <button type="button" className={`btn ${compact}`} onClick={startEmpty}>Start empty</button>
+          </p>
+        )}
 
         <div data-raid-groups className="grid grid-cols-2 gap-2 md:grid-cols-4">
           {groups.map((group, g) => (
@@ -676,17 +693,23 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
         <SectionHeading
           id="raid-coverage"
           note={
-            <span role="status" aria-live="polite">
-              {/* Each effect counts in one part only (a buff by cast is not also a yes), so the parts add up to the total. */}
-              Buffs for the whole raid, {cov.buffs.length} in all: {cov.summary.covered} yes, {cov.summary.cast} by cast,{" "}
-              {cov.summary.possible} if talented, {cov.summary.unknown} unknown reach, {cov.summary.missing} missing.
-              Debuffs, {cov.debuffs.length} in all: {debuffsCovered} yes, {debuffsPossible} if talented,{" "}
-              {debuffsUnknown > 0 && `${debuffsUnknown} unknown reach, `}{debuffsMissing} missing.
-            </span>
+            <span>What the whole raid gets.</span>
           }
         >
           Coverage
         </SectionHeading>
+        {/* The score is what the raid has for sure. Each other effect counts in one part only (a buff by cast is not also
+            in the score), so the score and its parts add up to the total. */}
+        <div role="status" aria-live="polite">
+          <dl data-raid-scores className="flex flex-wrap gap-x-10 gap-y-3">
+            <Score label="Buffs" covered={cov.summary.covered} total={cov.buffs.length} parts={[
+              [cov.summary.cast, "by cast"], [cov.summary.possible, "if talented"], [cov.summary.unknown, "unknown reach"], [cov.summary.missing, "missing"],
+            ]} />
+            <Score label="Debuffs" covered={debuffsCovered} total={cov.debuffs.length} parts={[
+              [debuffsPossible, "if talented"], [debuffsUnknown, "unknown reach"], [debuffsMissing, "missing"],
+            ]} />
+          </dl>
+        </div>
         {ros.filled === 0 ? (
           <p className="text-meta text-muted">Add classes to see what the raid is missing.</p>
         ) : missing.length === 0 ? (
@@ -762,6 +785,19 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
           </form>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** A short score, "Buffs 12 / 31", with what the rest are under it. Parts that count none are left out. */
+function Score({ label, covered, total, parts }: { label: string; covered: number; total: number; parts: [number, string][] }) {
+  return (
+    <div>
+      <dt className="text-th text-muted">{label}</dt>
+      <dd>
+        <span className="font-mono text-h2-sm text-fg">{covered} / {total}</span>
+        <span className="block text-meta text-fg-2">{parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`).join(", ") || "all covered"}</span>
+      </dd>
     </div>
   );
 }

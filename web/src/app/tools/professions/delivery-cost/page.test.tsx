@@ -133,6 +133,23 @@ test("one crate bundle and one entry cost are charged while rewards stay unknown
   expect(row(html, "Liferoot")).toContain("11s 0c");
 });
 
+test("each Unknown says what it needs, and the two reward fields say what they are for", async () => {
+  const example = await crateExample({ realm: "forever-pvp", house: "alliance" });
+  const blank = await render(example);
+  expect(blank).toMatch(/<input(?=[^>]* name="payout")[^>]* aria-describedby="payout-hint"/);
+  expect(blank).toContain('id="payout-hint"');
+  expect(blank).toMatch(/<input(?=[^>]* name="favor")[^>]* aria-describedby="favor-hint"/);
+  // No material price, so nothing after it can be worked out.
+  const noPrice = row(await render({ ...example, calculate: "1", entry: "0" }), "Goldthorn");
+  expect(noPrice).toContain("Needs the material price");
+  expect(noPrice).toContain("Needs the total cost");
+  expect(row(await render({ ...example, calculate: "1", unit3: "25" }), "Goldthorn")).toContain("Needs the crate or writ price");
+  const priced = { ...example, calculate: "1", entry: "0", unit3: "25" };
+  expect(row(await render(priced), "Goldthorn")).toContain("Needs the coin reward");
+  expect(row(await render({ ...priced, payout: "750" }), "Goldthorn")).toContain("Needs the Favor earned");
+  expect(row(await render({ ...priced, payout: "750", favor: "15" }), "Goldthorn")).not.toContain("Unknown");
+});
+
 test("the crate example keeps unavailable bundles unknown in the selected house", async () => {
   const example = await crateExample({ realm: "forever-pvp", house: "alliance" });
   const html = await render({ ...example, calculate: "1", entry: "0" });
