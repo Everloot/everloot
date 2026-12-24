@@ -52,12 +52,8 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ instance: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
-const prepSections = [
-  { id: "maps", label: "Maps" },
-  { id: "entrance", label: "Entrance" },
-  { id: "quests", label: "Quests" },
-  { id: "loot", label: "Loot" },
-];
+/** Hashes other pages link: each names its tab, and brings the strip into view. */
+const TAB_ANCHORS = ["maps", "entrance", "quests", "loot"];
 
 /** The instance's row, with what players reported when storage answers; null for an id the site does not show. */
 async function find(segment: string): Promise<{ row: InstanceRow; unreachable: boolean; asOf?: Date } | null> {
@@ -228,7 +224,7 @@ export default async function InstancePage(props: Props) {
       const picture = pictureOf(b);
       return <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {picture ? <span className="inline-flex items-center gap-2"><GameIcon src={picture.url} size={28} rounded="control" className="object-cover" />{shown}</span> : shown}
-        <Link href={lootHref(b.encounterId)} aria-label={`View loot for ${b.name ?? `Encounter ${b.encounterId}`}`} className={`${link} text-meta`}>View loot</Link>
+        {(b.boss?.npcIds.length ?? 0) > 0 && <Link href={lootHref(b.encounterId)} aria-label={`View loot for ${b.name ?? `Encounter ${b.encounterId}`}`} className={`${link} text-meta`}>View loot</Link>}
       </span>;
     } },
     { key: "level", header: "Level", numeric: true, blank: (b) => levelOf(b) === null, cell: (b) => levelOf(b) ?? DASH },
@@ -254,6 +250,7 @@ export default async function InstancePage(props: Props) {
     { key: "seen", header: "Last seen", numeric: true, cell: (q) => dayLabel(q.lastSeen) },
   ];
 
+  const blizzard = onyxia ? { level: ONYXIA_RAID_LEVEL, players: ONYXIA_RAID_SIZE } : announced;
   // The page in a few lines, from the sections below only: what it is, what players reported with its agreement and
   // date, and what the game files list. Storage down: the player line says unrecorded, never zero.
   const count = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : null);
@@ -264,8 +261,11 @@ export default async function InstancePage(props: Props) {
   const reported = unreachable ? [] : [bossCount, count(row.confirmed.length, "entrance", "entrances")];
   const lastSeen = unreachable ? null : [...row.bosses, ...row.confirmed].map((x) => x.lastSeen).filter((t): t is string => t !== null).sort().at(-1) ?? null;
   const filesList = [count(row.encounters.length, "encounter", "encounters"), count(row.files.length, "entrance", "entrances")].filter(Boolean);
+  // Blizzard's own words lead for the raids it described; every other instance has the files' level and entrance zone.
   const summary = [
-    `${row.raid === null ? "An instance" : row.raid ? "A raid" : "A dungeon"}${level ? `, level ${level} in the game files` : ""}.`,
+    blizzard ? `A level ${blizzard.level} raid for ${blizzard.players} players.`
+      : `${row.raid === null ? "An instance" : row.raid ? "A raid" : "A dungeon"}${level ? `, level ${level} in the game files` : ""}.`,
+    ...(onyxia ? ["Every raider must carry the Drakefire Amulet."] : []),
     unreachable ? STORAGE_UNREACHABLE
       : reported.some(Boolean) ? `${observedLine(reported, lastSeen, Date.now())} ${someBosses ? "The confirmed ones have three installs agreeing, as the Bosses tab's Installs column shows." : "Each has three installs agreeing."}`
       : row.reported > 0 ? `Nothing here is confirmed yet: ${row.reported} ${row.reported === 1 ? "install has" : "installs have"} zoned in, and 3 must agree.`
@@ -278,7 +278,6 @@ export default async function InstancePage(props: Props) {
   const filesNote = (text: string) => <span className="ml-2 inline-flex items-baseline gap-1.5 text-meta text-muted"><Badge tone="files" />{text}</span>;
   const players = groupSizeLabel(row.difficulties);
   const raidSource = (onyxia || announced) && <a href={onyxia ? ONYXIA_ATTUNEMENT_SOURCE : RAID_LAUNCH_SOURCE} className={`ml-2 text-meta ${link}`}>Blizzard</a>;
-  const blizzard = onyxia ? { level: ONYXIA_RAID_LEVEL, players: ONYXIA_RAID_SIZE } : announced;
   // The entrance players confirmed, else the files' own: its outdoor zone and the spot on the map.
   const entrance = (unreachable ? undefined : row.confirmed[0]) ?? row.files[0];
   const places = !unreachable && row.confirmed.length > 0
@@ -289,6 +288,7 @@ export default async function InstancePage(props: Props) {
     { label: "Level", value: blizzard ? <>{blizzard.level}{raidSource}</> : levelLabel(row.level) ?? <span className="text-muted">–</span> },
     ...(blizzard ? [{ label: "Players", value: <>{blizzard.players}{raidSource}</>, numeric: true }]
       : players ? [{ label: "Players", value: <>{players}{filesNote("in the files, by difficulty")}</>, numeric: true }] : []),
+    ...(onyxia ? [{ label: "Attunement", value: <a href="#attunement" className={link}>Drakefire Amulet steps</a> }] : []),
     // An entrance is confirmed where 3 installs zoned in from the same outdoor map; installs that zoned in from
     // different places are counted, so the files' entrance says why it is still unconfirmed.
     ...(entrance ? [{ label: "Entrance", value: <>{placeCell(entrance)}{!row.confirmed.length && filesNote(unreachable || !row.reported ? "in the files"
@@ -311,8 +311,17 @@ export default async function InstancePage(props: Props) {
       </> },
   ];
 
-  // The page's sections as tabs, like every other entity page. Each keeps its tab even when empty (no 0 count), so
-  // its one line saying what is missing stays; a tab's count is its rows.
+  // The page's sections as tabs, like every other entity page; a tab's count is its rows. Loot, Quests and Clears with
+  // nothing reported have no tab, and say what is missing in a line under the strip. A failed read keeps its tab, which
+  // says so: it is not "nothing reported".
+  const noLoot = !unreachable && !loot?.unreachable && !lootBosses.some((b) => b.npcIds.length);
+  const noQuests = !unreachable && !world?.unreachable && quests.length === 0;
+  const noClears = clears?.characters === 0;
+  const missing = [
+    ...(noLoot ? [lootBosses.length ? "No loot reported yet: boss loot shows once 3 installs report which creature dropped it." : EMPTY.bossLoot] : []),
+    ...(noQuests ? [EMPTY.instanceQuests(row.name)] : []),
+    ...(noClears ? ["No clears yet: no linked character has a synced boss kill here."] : []),
+  ];
   const tabs: TabItem[] = [
     {
       id: "bosses", label: "Bosses", count: bosses.length || undefined,
@@ -331,9 +340,8 @@ export default async function InstancePage(props: Props) {
       ),
     },
     {
-      id: "loot", label: "Loot",
+      id: "loot", label: "Loot", count: noLoot ? 0 : undefined,
       panel: unreachable || loot?.unreachable ? <Unreachable />
-        : lootBosses.length === 0 ? <EmptyTab message={EMPTY.bossLoot} players={false} action={null} />
         : (
           <div className="space-y-4">
             <LinkTabs label="Filter loot by boss" tabs={[
@@ -409,25 +417,22 @@ export default async function InstancePage(props: Props) {
       </>,
     },
     {
-      id: "quests", label: "Quests", count: quests.length || undefined,
+      id: "quests", label: "Quests", count: noQuests ? 0 : quests.length || undefined,
       panel: unreachable || world?.unreachable ? <Unreachable /> : (
         <DataTable
           dense caption={`Quests players filed under ${title}`} columns={questColumns} rows={quests} rowKey={(q) => String(q.questId)}
-          empty={empty(EMPTY.instanceQuests(row.name))}
         />
       ),
     },
     ...(clears ? [{
-      id: "clears", label: "Clears", count: clears.clears.length || undefined,
+      id: "clears", label: "Clears", count: noClears ? 0 : clears.clears.length || undefined,
       panel: <>
         <p className="mb-2 text-meta text-muted">From the boss kills linked characters sync through the Everloot Desktop App, public on their armory pages; up to the 500 with the newest kills here. A clear is a kill of every boss the game files list for it.</p>
         <p className="mb-3 text-sm text-fg-2">
           {clears.characters.toLocaleString("en-US")} linked {clears.characters === 1 ? "character has" : "characters have"} a synced kill here; {clears.clears.length.toLocaleString("en-US")} {clears.clears.length === 1 ? "has" : "have"} killed every boss.
           {clears.clears.length > 0 && <> <Link href={`/armory/clears/${row.instanceMapId}`} className={link} rel="nofollow">Recent clears</Link></>}
         </p>
-        {clears.characters > 0 && (
-          <DataTable dense caption={`Kills of each boss in ${title} by linked characters`} columns={clearColumns} rows={clears.bosses} rowKey={(b) => String(b.id)} />
-        )}
+        <DataTable dense caption={`Kills of each boss in ${title} by linked characters`} columns={clearColumns} rows={clears.bosses} rowKey={(b) => String(b.id)} />
       </>,
     }] : []),
     ...(terrain.length > 0 || gear.length > 0 ? [{
@@ -466,29 +471,26 @@ export default async function InstancePage(props: Props) {
         title,
         icon: <EntityIcon src={loading?.small?.url ?? loading?.url} cover />,
         meta: [kindLabel(row.raid), <span key="id" className="tabular-nums">Instance {row.instanceMapId}</span>],
-        aside: (
-          <nav aria-label="Run preparation" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {onyxia ? <a href="#attunement" className="btn btn-primary">Attunement</a>
-              : prep && <Link prefetch={false} href={wikiHref(prep.slug)} className="btn btn-primary">Prepare for this {prep.type === "raid" ? "raid" : "dungeon"}</Link>}
-            {prepSections.map(({ id, label }) => <a key={id} href={`#${id}`} className={`ctl inline-flex items-center px-1.5 ${link}`}>{label}</a>)}
-          </nav>
-        ),
+        // The tabs are the page's one navigation. Only a link to another page, its prep guide, stands here.
+        aside: prep && !onyxia && <Link prefetch={false} href={wikiHref(prep.slug)} className="btn">Prepare for this {prep.type === "raid" ? "raid" : "dungeon"}</Link>,
         trail: [
           ...trailFor("/database/instances")!,
           { name: title, path: canonical },
         ],
       }}
-      lead={onyxia ? <OnyxiaAttunement /> : announced && <RaidEntry raid={announced} />}
       box={loading && <EntityArt src={loading.url} alt={`Loading screen of ${title}`} width={loading.width} height={Math.round((loading.width * 9) / 16)} />}
       facts={facts}
       notices={unreachable && <p className="mb-3 text-meta text-warning">{STORAGE_UNREACHABLE} Player evidence is unavailable. Any entrance shown comes from the game files.</p>}
       summary={summary}
       main={
         <div className="space-y-6">
+          {/* The picture and facts first, then what it takes to get in, then the bosses. */}
+          {onyxia ? <OnyxiaAttunement /> : announced && <RaidEntry raid={announced} />}
           <div className="relative">
             {/* Jump to the tab strip while its hash selects the requested panel. */}
-            {prepSections.map(({ id }) => <span key={id} id={id} aria-hidden="true" className="absolute top-0 scroll-mt-20" />)}
+            {TAB_ANCHORS.map((id) => <span key={id} id={id} aria-hidden="true" className="absolute top-0 scroll-mt-20" />)}
             <Tabs label={`${title}: sections`} tabs={tabs} />
+            {missing.length > 0 && <ul data-instance-missing className="mt-3 space-y-1 text-meta text-fg-2">{missing.map((line) => <li key={line}>{line}</li>)}</ul>}
           </div>
           <Disclosure as="h2" summary="How this is counted">
             <p>Facts: the type is from the game files where they place the entrance, else as 3 installs agree. {onyxia || announced ? "Blizzard’s launch guide gives the level and raid size." : "The game files give the level and the group size for each difficulty."} The difficulty is the id 3 installs agree on; the game files' own list of the instance's difficulties shows beside it when they give one. The entrance is the one players confirmed, else the game files' own.</p>
