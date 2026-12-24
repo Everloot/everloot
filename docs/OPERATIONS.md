@@ -425,39 +425,46 @@ cron secret. With `EVERLOOT_SNAPSHOT` on the job, the route folds nothing itself
 
 | The route answers | What it means |
 |---|---|
-| 200, `rebuildJob: "sent"` | The job was started. The rebuild is **not done yet**. |
-| 502, `rebuildJob: "waiting"` | GitHub refused the start, there is no token, or GitHub took it but no job run has finished in the last 90 minutes, so the job may be switched off (`STORED_VIEWS_JOB`). The request is saved, and the next job run takes it. |
+| 200, `rebuildJob: "sent"` | The job was started and GitHub shows it running. The rebuild is **not done yet**. |
+| 502, `rebuildJob: "waiting"` | The job was not seen running, and `error` says which: GitHub refused the start or there is no token; the job is switched off (`STORED_VIEWS_JOB`); or it had not begun within half a minute, for example because it waits for the run before it. The request is saved, and the next job run takes it. |
 | 500, "the rebuild could not be saved" | Nothing was started. Send it again. |
 
 The Worker does not step in when the job cannot be started. A fold from empty needs more memory than
 the Worker has, and a run that is killed there reports nothing.
 
-GitHub accepts a start for a job that is switched off. For up to 90 minutes after its last finished run
-the route cannot tell, and still answers `sent`. `jobFinishedAt` in the answer is that last run. The
-request's `state` is what says whether the rebuild happened:
+GitHub accepts a start for a job that is switched off and then skips it, so the route looks at the run it
+started before it answers. The request's `state` is what says whether the rebuild happened:
 
 - `waiting`: no job run has taken it yet.
 - `running`: a job run is folding.
 - `folded`: the site serves the rebuilt files, but not every view has been written from them yet. Each
   job run writes all the views again until none fails, and is red for the ones that did.
 - `done`: the snapshot, the rollups and the views were all written again.
-- `failed`: it stopped, and `error` says why. A run that was killed is marked `failed` by the next run.
+- `failed`: it stopped, and `error` says why. A run that was killed is marked `failed` by the next run,
+  unless its files were already being served: `generation.json` names the request it answered, and then
+  the next run marks it `folded` and writes the views.
   Each job run is red with `rebuild` in `failed` until `?rebuild=1` is sent again. Ordinary folds and
   views go on meanwhile. It does not start again by itself.
 
 A rebuild writes a complete second set of files, in a folder of its own under `snapshots/gen/`: the
 snapshot's part list, the market, the completion and the census (the parts themselves stay under
 `snapshots/corpus/`). Readers and ordinary folds find the set to use in `snapshots/generation.json`.
-Without that file, the set is the one at the first names (`snapshots/corpus.json` and the rest). The
+Without that file, or with no folder in it, the set is the one at the first names (`snapshots/corpus.json`
+and the rest). The
 rebuild writes `generation.json` last, in one write, and only when every step finished. Until then
 readers keep the last complete set, all of it, and a rebuild that fails or is killed changes nothing
 they see. Sending it again is safe. Each reader asks for `generation.json` at most once a minute.
 
-A normal fold and a rebuild cannot overwrite each other. They write to different sets, and a rebuild is
-served only if nothing was folded into the old set since it started; if something was, it is marked
-`failed`. A normal fold that started before the rebuild was served writes to the replaced set, which
-nobody reads any more, so it cannot bring a deleted upload back. It reports a failure and the next run
-folds the same uploads again.
+A normal fold and a rebuild cannot overwrite each other. They write to different sets, and each normal
+fold writes `generation.json` again, unchanged, right after its snapshot. A rebuild is served only if
+the old set's snapshot and `generation.json` are still the ones it started from, so a fold that finishes
+at any moment before that last write stops it, and it is marked `failed`. A normal fold that started
+before the rebuild was served writes to the replaced set, which nobody reads any more, so it cannot
+bring a deleted upload back. It reports a failure and the next run folds the same uploads again.
+
+A rebuild reads the list of uploads once and folds that list into the snapshot and every rollup. If one
+of them is deleted before the rebuild is served, the rebuild is marked `failed`: send it again. An
+upload deleted after that needs a new rebuild.
 
 The replaced set is deleted by the first job run more than an hour after the new one was served. That
 includes the files at the first names and the old single census file, `snapshots/census.json`. Only

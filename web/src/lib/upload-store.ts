@@ -271,7 +271,9 @@ const COMPLETION_REBUILD_KEY = "snapshots/completion-rebuild.json";
  * A full rebuild in the stored-views job writes its snapshot and rollups to a folder of its own (a generation), and this
  * pointer names the one that is served. The pointer moves in one conditional write, after every file is there, so
  * readers have all of the old set or all of the new one, and a fold that started on the old set writes only there.
- * With no pointer (no such rebuild has run yet) the files are at their own keys, as above.
+ * With no folder in it (no such rebuild was served yet), or no pointer at all, the files are at their own keys, as above.
+ * An ordinary fold rewrites the pointer too, with the same folder, right after its snapshot (touchGeneration): a rebuild
+ * that checked the snapshot just before that fold then finds the pointer changed, and is not served.
  */
 const GENERATION_KEY = "snapshots/generation.json";
 const GENERATIONS = "snapshots/gen/";
@@ -284,7 +286,8 @@ const GENERATION_PUBLISH_MS = 45 * 60_000;
 /** The files one generation holds, by their name in its folder; the sweep deletes nothing else there. */
 const GENERATION_FILE = /^(?:corpus|market|completion|completion-rebuild)\.json$|^census\/(?:index|\d{4}-\d{2}-\d{2})\.json$/;
 const SNAPSHOT_PART = /^snapshots\/corpus\/[^/]+\/\d+\.json$/;
-export interface Generation { folder: string | null; publishedAt: string | null; etag?: string }
+/** `rebuild` is the request the served rebuild answered (lib/rebuild-request.ts); `stored` says there is a pointer object. */
+export interface Generation { folder: string | null; publishedAt: string | null; rebuild?: string; stored?: boolean; etag?: string }
 /** Where `key` (one of the keys above) is in `gen`. The corpus parts are listed by full key and never move. */
 const keyIn = (gen: Generation, key: string) => (gen.folder ? gen.folder + key.slice("snapshots/".length) : key);
 
@@ -410,12 +413,16 @@ export function createUploadStore(opts: {
     let gen: Generation = { folder: null, publishedAt: null };
     if (res.status !== 404) {
       if (!res.ok) throw new Error(`generation read failed (${res.status})`);
-      const parsed = await res.json().catch(() => null) as { version?: unknown; folder?: unknown; publishedAt?: unknown } | null;
-      if (parsed?.version !== 1 || typeof parsed.folder !== "string" || !GENERATION_FOLDER.test(parsed.folder) || typeof parsed.publishedAt !== "string" ||
-          Number.isNaN(Date.parse(parsed.publishedAt))) {
-        throw new Error("the generation pointer is invalid");
-      }
-      gen = { folder: parsed.folder, publishedAt: parsed.publishedAt, etag: strongTag(res.headers.get("etag") ?? undefined) ?? undefined };
+      const parsed = await res.json().catch(() => null) as { version?: unknown; folder?: unknown; publishedAt?: unknown; rebuild?: unknown } | null;
+      const { folder, publishedAt } = parsed ?? {};
+      const first = folder === null && publishedAt === null;
+      const named = typeof folder === "string" && GENERATION_FOLDER.test(folder) && typeof publishedAt === "string" && !Number.isNaN(Date.parse(publishedAt));
+      if (parsed?.version !== 1 || !(first || named)) throw new Error("the generation pointer is invalid");
+      gen = {
+        folder: folder as string | null, publishedAt: publishedAt as string | null, stored: true,
+        ...(typeof parsed.rebuild === "string" ? { rebuild: parsed.rebuild } : {}),
+        etag: strongTag(res.headers.get("etag") ?? undefined) ?? undefined,
+      };
     }
     heldGeneration = { at: Date.now(), gen };
     return gen;
@@ -439,26 +446,58 @@ export function createUploadStore(opts: {
   /** A folder for a rebuild to write into. Nothing reads it until publishGeneration names it. */
   const newGeneration = (): Generation => ({ folder: snapshotPartsFolder(now().toISOString(), GENERATIONS), publishedAt: null });
 
+  /** Replace the pointer read as `from` with `next`, only if nothing else wrote it since. */
+  async function putGeneration(next: Generation, from: Generation): Promise<Response> {
+    if (from.stored && !from.etag) throw new Error("the generation pointer has no strong ETag: cannot safely update it");
+    return r2Fetch(GENERATION_KEY, {
+      method: "PUT",
+      body: JSON.stringify({ version: 1, folder: next.folder, publishedAt: next.publishedAt, ...(next.rebuild ? { rebuild: next.rebuild } : {}), writtenAt: now().toISOString(), write: crypto.randomUUID() }),
+      headers: { "content-type": "application/json", ...(from.stored ? { "if-match": from.etag! } : { "if-none-match": "*" }) },
+    });
+  }
+
+  /**
+   * Say that the snapshot of `gen` was just written, by writing the pointer again as it is. A rebuild's publication is
+   * conditional on the pointer it read before it checked that snapshot, so it cannot replace this write unseen. Throws when
+   * a rebuild was served first: this fold wrote into the files that one replaced, and the next run folds again.
+   */
+  async function touchGeneration(gen: Generation): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      const pointer = await readGeneration();
+      if (pointer.folder !== gen.folder) throw new Error("a rebuild replaced the files this fold wrote");
+      const put = await putGeneration(pointer, pointer);
+      if (put.ok) return;
+      if (put.status !== 412 || attempt >= 4) throw new Error(`generation write failed (${put.status})`);
+    }
+  }
+
   /**
    * Serve `next`, a rebuild whose every file is written, in place of `served`. Refused when anything happened to the
    * served set since the rebuild read it: another rebuild was published, or a fold wrote its snapshot, whose conflict
-   * tombstones (`from` is the tag they were read at) the rebuild would lose.
+   * tombstones (`from` is the tag they were read at) the rebuild would lose. Refused too when an upload in `input`, the
+   * list the rebuild folded, was deleted meanwhile. The pointer is read before those checks and written only if it is
+   * still that one (touchGeneration). `rebuild` is the request it answers. When the write's answer is lost, the pointer
+   * is read again: it names `next` or it does not.
    */
-  async function publishGeneration(next: Generation, served: Generation, from: string | null): Promise<void> {
+  async function publishGeneration(next: Generation, served: Generation, from: string | null, input: readonly IndexRow[], rebuild?: string): Promise<void> {
     const age = now().getTime() - (folderTime(next.folder ?? "") ?? Number.NaN);
     if (!next.folder || !(age < GENERATION_PUBLISH_MS)) throw new Error("the rebuild took too long to be published");
-    if ((await readGeneration()).folder !== served.folder) throw new Error("another rebuild was published first");
+    const pointer = await readGeneration();
+    if (pointer.folder !== served.folder) throw new Error("another rebuild was published first");
     const head = await r2Fetch(keyIn(served, SNAPSHOT_KEY), { method: "HEAD", headers: { "accept-encoding": "identity" } });
     await head.body?.cancel();
     if (!head.ok && head.status !== 404) throw new Error(`snapshot read failed (${head.status})`);
     if ((head.ok ? head.headers.get("etag") : null) !== from) throw new Error("the served snapshot changed during the rebuild");
-    if (served.folder && !served.etag) throw new Error("the generation pointer has no strong ETag: cannot safely update it");
-    const publishedAt = now().toISOString();
-    const put = await r2Fetch(GENERATION_KEY, {
-      method: "PUT", body: JSON.stringify({ version: 1, folder: next.folder, publishedAt }),
-      headers: { "content-type": "application/json", ...(served.folder ? { "if-match": served.etag! } : { "if-none-match": "*" }) },
-    });
-    if (!put.ok) throw new Error(`generation write failed (${put.status})`);
+    const listed = new Set((await listIndex()).map((r) => r.id));
+    if (input.some((r) => !listed.has(r.id))) throw new Error("an upload was deleted during the rebuild");
+    let failed: unknown = null;
+    try {
+      const put = await putGeneration({ folder: next.folder, publishedAt: now().toISOString(), rebuild }, pointer);
+      if (!put.ok) failed = new Error(`generation write failed (${put.status})`);
+    } catch (err) {
+      failed = err;
+    }
+    if (failed && (await readGeneration()).folder !== next.folder) throw failed;
     // This instance's kept reads are of the set just replaced.
     forgetReads();
   }
@@ -588,6 +627,17 @@ export function createUploadStore(opts: {
     return rows;
   }
 
+  /**
+   * What listIndex(since) would have answered when `input`, a complete list, was read: a rebuild folds one list into its
+   * snapshot and every rollup. A watermark is one of the list's own times, matched as text because a Date drops microseconds.
+   */
+  function rowsFrom(input: readonly IndexRow[], since?: string): IndexRow[] {
+    if (!since) return [...input];
+    const at = input.findIndex((r) => r.received_at === since);
+    return at >= 0 ? input.slice(at) : input.filter((r) => Date.parse(r.received_at) >= Date.parse(since));
+  }
+  const uploadsSince = async (input: readonly IndexRow[] | undefined, since?: string) => input ? rowsFrom(input, since) : listIndex(since);
+
   /** Upload objects by key. A corrupt object reads as null; an unreachable one sets `missed`. */
   async function readPayloads(keys: string[], cancel?: AbortSignal): Promise<{ payloads: unknown[]; missed: boolean }> {
     const payloads: unknown[] = [];
@@ -666,7 +716,7 @@ export function createUploadStore(opts: {
    * read window once more and skips those. `rebuild` starts from empty and folds the whole window in one run.
    * A missed object writes nothing, so the next run reads it again.
    */
-  async function writeMarket(opts: { rebuild?: boolean; idle?: boolean; gen?: Generation } = {}): Promise<{ added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; skipped?: boolean }> {
+  async function writeMarket(opts: { rebuild?: boolean; idle?: boolean; gen?: Generation; input?: readonly IndexRow[] } = {}): Promise<{ added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; skipped?: boolean }> {
     if (!cloud) throw new Error("the market rollup needs the cloud store");
     const gen = opts.gen ?? await readGeneration();
     const current = await readMarketSnapshot(gen);
@@ -681,7 +731,7 @@ export function createUploadStore(opts: {
     // From the watermark when there is one inside the window; an upload older than the window holds only pruned days.
     const since = prev?.lastReceivedAt && Date.parse(prev.lastReceivedAt) > Date.parse(windowStart) ? prev.lastReceivedAt : windowStart;
     const legacy = new Set(prev?.seenUploadIds ?? []);
-    const rows = await listIndex(since);
+    const rows = await uploadsSince(opts.input, since);
     const unseen = rows.filter((r) => !legacy.has(r.id) && !(prev?.lastReceivedAt && r.received_at === prev.lastReceivedAt && prev.lastIds.includes(r.id)));
     const fresh = opts.rebuild ? unseen : unseen.slice(0, marketBatch);
     let state = prev?.state ?? emptyMarket();
@@ -790,8 +840,8 @@ export function createUploadStore(opts: {
    * Every upload's census rows folded from scratch: the census before the cron's first census snapshot, and its rebuild.
    * Reads every upload object, so pages use the snapshot (`loadCensus`) and never this when one exists.
    */
-  async function foldAllCensus(): Promise<{ rows: StoredCensusRecord[]; last: IndexRow[] }> {
-    const index = await listIndex();
+  async function foldAllCensus(input?: readonly IndexRow[]): Promise<{ rows: StoredCensusRecord[]; last: IndexRow[] }> {
+    const index = await uploadsSince(input);
     let rows: StoredCensusRecord[] = [];
     for (let i = 0; i < index.length; i += MARKET_FOLD_BATCH) {
       const read = await readPayloads(index.slice(i, i + MARKET_FOLD_BATCH).map((r) => r.object_key));
@@ -883,7 +933,7 @@ export function createUploadStore(opts: {
    * upload from empty in one run. The first run after the single file (version 1) moves its rows to day files with its
    * watermark, and leaves that file in place. A missed object writes nothing, so the next run reads it again.
    */
-  async function writeCensus(opts: { rebuild?: boolean; idle?: boolean; gen?: Generation } = {}): Promise<{ added: number; rows: number; remaining: number; skipped?: boolean }> {
+  async function writeCensus(opts: { rebuild?: boolean; idle?: boolean; gen?: Generation; input?: readonly IndexRow[] } = {}): Promise<{ added: number; rows: number; remaining: number; skipped?: boolean }> {
     if (!cloud) throw new Error("the census snapshot needs the cloud store");
     const gen = opts.gen ?? await readGeneration();
     let current = await readCensusIndex(gen);
@@ -905,7 +955,7 @@ export function createUploadStore(opts: {
     let fresh: IndexRow[];
     let remaining = 0;
     if (!prev) {
-      const all = await foldAllCensus();
+      const all = await foldAllCensus(opts.input);
       days = await writeCensusDays(gen, all.rows);
       fresh = all.last;
     } else {
@@ -1062,7 +1112,7 @@ export function createUploadStore(opts: {
    * served rollup only once it has caught up. A missed upload object saves what was folded before it and fails,
    * so the next run reads it again.
    */
-  async function writeCompletion(opts: { rebuild?: boolean; gen?: Generation; authority?: () => Promise<PublicationState> } = {}): Promise<{ added: number; remaining: number; trimmed: number; rebuilding: boolean }> {
+  async function writeCompletion(opts: { rebuild?: boolean; gen?: Generation; input?: readonly IndexRow[]; authority?: () => Promise<PublicationState> } = {}): Promise<{ added: number; remaining: number; trimmed: number; rebuilding: boolean }> {
     if (!cloud) throw new Error("the completion rollup needs the cloud store");
     const started = Date.now();
     const gen = opts.gen ?? await readGeneration();
@@ -1078,7 +1128,7 @@ export function createUploadStore(opts: {
     const rebuilding = !!opts.rebuild || (!!pending?.snapshot && !leftover);
     if (!rebuilding && served && !served.snapshot) throw new Error("completion rollup is invalid: rebuild it with ?rebuild=1");
     const prev = opts.rebuild ? null : rebuilding ? pending!.snapshot : served?.snapshot ?? null;
-    const rows = await listIndex(prev?.lastReceivedAt ?? undefined);
+    const rows = await uploadsSince(opts.input, prev?.lastReceivedAt ?? undefined);
     const unseen = rows.filter((r) => !(prev && r.received_at === prev.lastReceivedAt && prev.lastIds.includes(r.id)));
     let state = prev?.state ?? emptyCompletion();
     let authority: PublicationState | null = null;
@@ -1362,8 +1412,9 @@ export function createUploadStore(opts: {
    * Extend the snapshot with uploads newer than its last one (cron). `rebuild` starts from empty,
    * which is how a deleted upload leaves the snapshot. `into` writes that rebuild to a generation of its own and changes
    * nothing of the served one; publishGeneration then needs `from`, the tag of the served snapshot it was built beside.
+   * `input` is the list of uploads that rebuild folds, the same one for the snapshot and every rollup.
    */
-  async function writeSnapshot(opts: { rebuild?: boolean; gen?: Generation; into?: Generation } = {}): Promise<{ uploads: number; added: number; dataAsOf: string; from?: string | null }> {
+  async function writeSnapshot(opts: { rebuild?: boolean; gen?: Generation; into?: Generation; input?: readonly IndexRow[] } = {}): Promise<{ uploads: number; added: number; dataAsOf: string; from?: string | null }> {
     if (!cloud) throw new Error("snapshots need the cloud store");
     if (opts.into && !opts.rebuild) throw new Error("only a rebuild writes a new generation");
     const gen = opts.gen ?? await readGeneration();
@@ -1373,7 +1424,7 @@ export function createUploadStore(opts: {
     const etag = current?.etag;
     const prev = opts.rebuild ? null : current;
     const seen = prev?.seenUploadIds ? new Set(prev.seenUploadIds) : null;
-    const rows = await listIndex(seen ? undefined : prev?.lastReceivedAt ?? undefined);
+    const rows = await uploadsSince(opts.input, seen ? undefined : prev?.lastReceivedAt ?? undefined);
     const fresh = rows.filter((r) => seen ? !seen.has(r.id) : !(prev && r.received_at === prev.lastReceivedAt && prev.lastIds.includes(r.id)));
     // Rebuilds preserve known conflict tombstones, including after a raw file is removed.
     let start: CorpusState | undefined = prev ? stateOf(prev) : current
@@ -1434,6 +1485,8 @@ export function createUploadStore(opts: {
       throw new Error(`snapshot write failed (${put.status})`);
     }
     if (opts.into) return { uploads, added: fresh.length, dataAsOf: generatedAt, from: etag ?? null };
+    // Before anything the old list names is deleted: after a failure here the next run still finds a whole snapshot.
+    await touchGeneration(gen);
     if (current?.retired?.length) await dropParts(current.retired);
     // The state just written is what a read of the file would replay, so the corpus the rollups read next is this one,
     // not the file downloaded and parsed again (a second whole copy, and another read of the same R2 object).
@@ -1731,7 +1784,7 @@ export function createUploadStore(opts: {
     completionCached = null; censusCached = null;
   }
 
-  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, sweepGenerations, readGeneration, newGeneration, publishGeneration, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, loadCensusTime, installCensus, forgetReads };
+  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, sweepGenerations, readGeneration, newGeneration, publishGeneration, listUploads: () => listIndex(), snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, loadCensusTime, installCensus, forgetReads };
 }
 
 /** The store the routes and pages use. */

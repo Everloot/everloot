@@ -49,12 +49,10 @@ vi.mock("@/lib/database-activity-store", () => ({ writeDatabaseActivity: activit
 vi.mock("@/lib/database-activity", () => ({ buildDatabaseActivity: activity.buildDatabaseActivity }));
 const guilds = vi.hoisted(() => ({ writeGuildLadder: vi.fn() }));
 vi.mock("@/lib/guild-ladder-store", () => guilds);
-const dispatch = vi.hoisted(() => ({ dispatchStoredViews: vi.fn(), dispatchSiteHealth: vi.fn() }));
+const dispatch = vi.hoisted(() => ({ dispatchStoredViews: vi.fn(), startStoredViews: vi.fn(), dispatchSiteHealth: vi.fn() }));
 vi.mock("@/lib/stored-views-dispatch", () => dispatch);
 const rebuilds = vi.hoisted(() => ({ requestRebuild: vi.fn() }));
 vi.mock("@/lib/rebuild-request", () => ({ ...rebuilds, readRebuildRequest: vi.fn(), moveRebuildRequest: vi.fn() }));
-const health = vi.hoisted(() => ({ viewsHealth: vi.fn() }));
-vi.mock("@/lib/stored-views-status", () => health);
 import { GET } from "./route";
 import { writeAuctionReports } from "@/lib/auction-report-store";
 import { writeMarketBoards } from "@/lib/market-boards";
@@ -606,8 +604,7 @@ describe("?rebuild=1 with the snapshot on the job", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     order.length = 0;
     rebuilds.requestRebuild.mockReset().mockImplementation(async () => { order.push("saved"); });
-    dispatch.dispatchStoredViews.mockReset().mockImplementation(async () => { order.push("started"); return "sent"; });
-    health.viewsHealth.mockReset().mockResolvedValue({ status: "ok", finishedAt: "2026-12-24T09:10:00.000Z" });
+    dispatch.startStoredViews.mockReset().mockImplementation(async () => { order.push("started"); return "started"; });
   });
   afterEach(() => {
     // Whatever GitHub answers, this Worker folds nothing itself and writes no heartbeat.
@@ -622,25 +619,27 @@ describe("?rebuild=1 with the snapshot on the job", () => {
     const res = await rebuild();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, rebuild: true, rebuildJob: "sent", viewsJob: "sent",
-      message: "The rebuild was sent to the stored-views job. It is not done yet.", jobFinishedAt: "2026-12-24T09:10:00.000Z" });
+      message: "The rebuild was sent to the stored-views job, which is running. It is not done yet." });
     expect(order).toEqual(["saved", "started"]);
   });
 
-  // GitHub answers a start with 204 even when the job is switched off and will be skipped.
-  test.each(["missing", "behind", "unavailable"])("reports an error when GitHub takes the start but no run finished lately (%s)", async (status) => {
-    health.viewsHealth.mockResolvedValue({ status, finishedAt: null });
+  // GitHub takes a start even when the job is switched off and will be skipped, however recently it last ran.
+  test.each([
+    ["skipped", "the stored-views job is switched off, so nothing was started; the rebuild is saved and the first run after it is switched on takes it"],
+    ["unconfirmed", "GitHub took the start, but the stored-views job was not seen running: it may be waiting for the run before it, or be switched off; the rebuild is saved and the next job run takes it"],
+  ])("reports an error when GitHub takes the start but the job is not seen running (%s)", async (start, error) => {
+    dispatch.startStoredViews.mockResolvedValue(start);
     const res = await rebuild();
     expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ ok: false, rebuild: true, rebuildJob: "waiting", viewsJob: "sent", jobFinishedAt: null,
-      error: "GitHub took the start, but the stored-views job has not finished a run lately and may be switched off; the rebuild is saved and the next job run takes it" });
-    expect(order).toEqual(["saved", "started"]);
+    expect(await res.json()).toEqual({ ok: false, rebuild: true, rebuildJob: "waiting", viewsJob: "sent", error });
+    expect(order).toEqual(["saved"]);
   });
 
   test.each<[string, () => Promise<string>, string]>([
     ["GitHub refuses the start", async () => { throw new Error("stored-views dispatch failed (401)"); }, "failed"],
     ["there is no token to start it with", async () => "off", "off"],
   ])("reports an error, not success, when %s; the request waits for the next job run", async (_name, start, viewsJob) => {
-    dispatch.dispatchStoredViews.mockImplementation(start);
+    dispatch.startStoredViews.mockImplementation(start);
     const res = await rebuild();
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ ok: false, rebuild: true, rebuildJob: "waiting", viewsJob,
@@ -653,7 +652,7 @@ describe("?rebuild=1 with the snapshot on the job", () => {
     const res = await rebuild();
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ ok: false, rebuild: true, error: "the rebuild could not be saved; nothing was started" });
-    expect(dispatch.dispatchStoredViews).not.toHaveBeenCalled();
+    expect(dispatch.startStoredViews).not.toHaveBeenCalled();
   });
 });
 

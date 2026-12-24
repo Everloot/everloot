@@ -45,9 +45,9 @@ test("a failed fold is reported, and a failed sweep is logged without failing th
 });
 
 /** The saved rebuild request, as the job sees it. */
-function saved(state: RebuildState, id = "one") {
+function saved(state: RebuildState, id = "one", served: string | null = null) {
   const moves: [string, RebuildState, string?][] = [];
-  return { moves,
+  return { moves, served: vi.fn(async () => served),
     read: vi.fn(async () => ({ id, state, requestedAt: "2026-12-24T09:00:00.000Z", changedAt: "2026-12-24T09:00:00.000Z" })),
     move: vi.fn(async (of: string, to: RebuildState, error?: string) => { moves.push(error ? [of, to, error] : [of, to]); return true; }) };
 }
@@ -59,7 +59,7 @@ test("a waiting rebuild folds everything from empty without asking the probe, an
   const pass = vi.fn(async () => ({ ...folded, census }));
   const probe = vi.fn(async () => work(true));
   expect(await runJobFold({ work: probe, pass, sweep, rebuild })).toMatchObject({ status: "folded", rebuild: "done", request: "one" });
-  expect(pass).toHaveBeenCalledExactlyOnceWith(true, REBUILD_WORK, { finish: true });
+  expect(pass).toHaveBeenCalledExactlyOnceWith(true, REBUILD_WORK, { finish: true, request: "one" });
   expect(probe).not.toHaveBeenCalled();
   expect(rebuild.moves).toEqual([["one", "running"], ["one", "folded"]]);
 });
@@ -102,6 +102,34 @@ test("a rebuild that stopped part way, or failed, is reported by every run while
     expect(rebuild.moves.map(([, to]) => to)).toEqual(state === "running" ? ["failed"] : []);
   }
   vi.restoreAllMocks();
+});
+
+test.each(["running", "failed"] as const)("a rebuild saved as %s that the served files name was served: only its views are left", async (state) => {
+  const rebuild = saved(state, "one", "one");
+  const pass = vi.fn(async () => folded);
+  expect(await runJobFold({ work: async () => work(false, true), pass, sweep, rebuild })).toMatchObject({ status: "folded", rebuild: "done", request: "one" });
+  expect(pass).toHaveBeenCalledExactlyOnceWith(false, work(false, true));
+  expect(rebuild.moves).toEqual([["one", "folded"]]);
+});
+
+test("a stopped rebuild whose served files cannot be read stays as it is for the next run", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const rebuild = { ...saved("running"), served: async () => { throw new Error("generation read failed (503)"); } };
+  expect(await runJobFold({ work: async () => work(true), pass: vi.fn(), sweep, rebuild })).toMatchObject({ rebuild: "failed", request: null });
+  expect(rebuild.moves).toEqual([]);
+  vi.restoreAllMocks();
+});
+
+test("a served rebuild without its heartbeat is done, its views follow, and the job is still red", async () => {
+  const rebuild = saved("waiting");
+  const fold = await runJobFold({ pass: async () => ({ ...folded, census, beat: false }), sweep, rebuild });
+  expect(fold).toMatchObject({ status: "failed", rebuild: "done", request: "one" });
+  expect(rebuild.moves).toEqual([["one", "running"], ["one", "folded"]]);
+  const views = vi.fn(async (opts?: { failedBefore?: string[] }) => ({ failed: [...opts?.failedBefore ?? []] }) as never);
+  const move = vi.fn(async () => true);
+  expect(await runJob({ fold: true, rewriteViews: false }, { fold: async () => fold, views, move })).toMatchObject({ failed: ["snapshot"] });
+  expect(views).toHaveBeenCalledExactlyOnceWith({ rebuild: true, failedBefore: ["snapshot"] });
+  expect(move).toHaveBeenCalledExactlyOnceWith("one", "done");
 });
 
 test("a finished rebuild, and one replaced before this run could take it, leave an ordinary run as it was", async () => {

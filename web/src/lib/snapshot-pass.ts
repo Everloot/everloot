@@ -8,8 +8,9 @@ export type MarketResult = { added: number; scans: number; remaining?: number; d
 export type CompletionResult = { added: number; remaining: number; trimmed: number; rebuilding: boolean };
 export type CensusResult = { added: number; rows: number; remaining: number; skipped?: boolean };
 
+/** `beat: false` is a rebuild that is served but whose heartbeat could not be written: the next run writes it. */
 export type SnapshotPass =
-  | { ok: true; result: SnapshotResult; market: MarketResult; completion: CompletionResult; census: CensusResult | null; folded: boolean }
+  | { ok: true; result: SnapshotResult; market: MarketResult; completion: CompletionResult; census: CensusResult | null; folded: boolean; beat?: false }
   | { ok: false; error: string; result: SnapshotResult | null; market: MarketResult | null; completion: CompletionResult | null };
 
 /** What a rebuild folds: everything, whatever the last heartbeat says. */
@@ -28,21 +29,26 @@ export const nothingToFold = (work: SnapshotWork, rebuild = false) => work.idle 
  * the whole corpus to write it, and the corpus outgrew its 128 MB.
  * A pass folds into the files served when it started (their generation). A rebuild with `finish`, the job's, writes a
  * new generation instead, folds until nothing is left over, and serves it in one write once every step succeeded; the
- * first failed step ends it, with the old files still served. Without `finish` the Worker rebuilds the served files in
+ * first failed step ends it, with the old files still served. It lists the uploads once and folds that list into every
+ * file, so an upload deleted meanwhile cannot leave some of them and stay in others. `request` is the rebuild asked for,
+ * which the served pointer then names. Without `finish` the Worker rebuilds the served files in
  * place, a batch of the completion rollup per run.
  */
-export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork, opts: { finish?: boolean } = {}): Promise<SnapshotPass> {
+export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork, opts: { finish?: boolean; request?: string } = {}): Promise<SnapshotPass> {
   const idle = work.idle && !rebuild;
   const served = work.generation ?? await uploadStore.readGeneration();
   const into: Generation | null = rebuild && opts.finish ? uploadStore.newGeneration() : null;
   const gen = into ?? served;
   let result: SnapshotResult | null = null;
+  let input: Awaited<ReturnType<typeof uploadStore.listUploads>> = [];
   try {
-    result = idle ? { added: 0, skipped: true, dataAsOf: work.dataAsOf } : await uploadStore.writeSnapshot({ rebuild, gen: served, ...(into ? { into } : {}) });
+    if (into) input = await uploadStore.listUploads();
+    result = idle ? { added: 0, skipped: true, dataAsOf: work.dataAsOf } : await uploadStore.writeSnapshot({ rebuild, gen: served, ...(into ? { into, input } : {}) });
   } catch (err) {
     console.error("snapshot failed", err);
     if (into) return { ok: false, error: "snapshot failed", result, market: null, completion: null };
   }
+  const from = into ? { gen, input } : { gen };
   // The write keeps the corpus it wrote for pages. The rollups below never read it, and beside them it outgrew the
   // Worker on runs with new uploads (#1354).
   releaseKept();
@@ -50,7 +56,7 @@ export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork, opts
   // closed history went to fit the size limit: each says the rollup is full, which is otherwise invisible.
   let market: MarketResult | null = null;
   try {
-    market = await uploadStore.writeMarket(idle && !work.retryRollups ? { idle: true, gen } : { rebuild, gen });
+    market = await uploadStore.writeMarket(idle && !work.retryRollups ? { idle: true, gen } : { rebuild, ...from });
     if (into && market.remaining) throw new Error("the market rebuild has uploads left over");
   } catch (err) {
     console.error("market rollup failed", err);
@@ -61,9 +67,9 @@ export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork, opts
   try {
     completion = idle && !work.retryRollups
       ? { added: 0, remaining: 0, trimmed: 0, rebuilding: false }
-      : await uploadStore.writeCompletion({ rebuild, gen, authority: () => sharingStore.loadState() });
+      : await uploadStore.writeCompletion({ rebuild, ...from, authority: () => sharingStore.loadState() });
     while (opts.finish && completion.rebuilding) {
-      const next: CompletionResult = await uploadStore.writeCompletion({ gen, authority: () => sharingStore.loadState() });
+      const next: CompletionResult = await uploadStore.writeCompletion({ ...from, authority: () => sharingStore.loadState() });
       if (next.rebuilding && next.added === 0) throw new Error("the completion rebuild is not moving");
       completion = { ...next, added: completion.added + next.added, trimmed: completion.trimmed + next.trimmed };
     }
@@ -76,7 +82,7 @@ export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork, opts
   // A failure is logged and the pages keep the last snapshot; the next run retries the same uploads.
   let census: CensusResult | null = null;
   try {
-    census = await uploadStore.writeCensus(idle && !work.retryRollups ? { idle: true, gen } : { rebuild, gen });
+    census = await uploadStore.writeCensus(idle && !work.retryRollups ? { idle: true, gen } : { rebuild, ...from });
     if (into && census.remaining) throw new Error("the census rebuild has uploads left over");
   } catch (err) {
     console.error("census snapshot failed", err);
@@ -90,7 +96,7 @@ export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork, opts
   if (!completion) return { ok: false, error: "completion rollup failed", result, market, completion };
   if (into) {
     try {
-      await uploadStore.publishGeneration(into, served, result.from ?? null);
+      await uploadStore.publishGeneration(into, served, result.from ?? null, input, opts.request);
     } catch (err) {
       console.error("rebuild not served", err);
       return { ok: false, error: "the finished rebuild could not be served", result, market, completion };
@@ -100,17 +106,20 @@ export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork, opts
   // whenever its stamp is not the snapshot's; /api/health says whether this pipeline runs, not whether every view did.
   // A rollup with uploads left over is pending: the next run folds them even when no new upload arrived. The settled
   // week the heartbeat carried is kept as it was; the settled list's own stamp now carries its week.
-  const beat = await uploadStore.writeCronRun(
-    completion.remaining > 0 || completion.rebuilding || (market.remaining ?? 0) > 0 || (census?.remaining ?? 0) > 0,
-    result.dataAsOf,
-    work.settledWeek ?? null,
-    gen,
-  );
+  const pending = completion.remaining > 0 || completion.rebuilding || (market.remaining ?? 0) > 0 || (census?.remaining ?? 0) > 0;
+  let beat = false;
+  try {
+    beat = await uploadStore.writeCronRun(pending, result.dataAsOf, work.settledWeek ?? null, gen);
+  } catch (err) {
+    // A rebuild is served by now, whatever happens to its heartbeat: it must not be reported as unfinished.
+    if (!into) throw err;
+    console.error("cron heartbeat write failed", err);
+  }
   // A rebuild was served while this pass ran: what it folded went into the files that replaced. The next run folds the
   // same uploads again.
-  if (!beat && !idle) return { ok: false, error: "a rebuild replaced the files this run folded into", result, market, completion };
+  if (!beat && !idle && !into) return { ok: false, error: "a rebuild replaced the files this run folded into", result, market, completion };
   const folded = result.added > 0 || market.added > 0 || completion.added > 0 || (census?.added ?? 0) > 0;
-  return { ok: true, result, market, completion, census, folded };
+  return { ok: true, result, market, completion, census, folded, ...(into && !beat ? { beat } : {}) };
 }
 
 export interface JobFold {
@@ -132,20 +141,29 @@ async function sweepAll(): Promise<{ folders: number; objects: number }> {
   return { folders: parts.folders + old.folders, objects: parts.objects + old.objects };
 }
 
-interface RebuildDeps { read: typeof readRebuildRequest; move: typeof moveRebuildRequest }
-const rebuildStore: RebuildDeps = { read: readRebuildRequest, move: moveRebuildRequest };
+interface RebuildDeps {
+  read: typeof readRebuildRequest; move: typeof moveRebuildRequest;
+  /** The request the served rebuild answered, or null. */
+  served: () => Promise<string | null>;
+}
+const rebuildStore: RebuildDeps = { read: readRebuildRequest, move: moveRebuildRequest, served: async () => (await uploadStore.readGeneration()).rebuild ?? null };
 
 /**
  * What this run does about the last rebuild asked for: take a waiting one ("take", with its id), rewrite the views of
- * one that was served without them all ("views", with its id), or say it did not finish. A request still "running" is one whose run stopped part way, since job runs never overlap. It is not tried
- * again by itself: what stopped it once may stop it every time, and ordinary folds must go on. The job stays red until
- * `?rebuild=1` is sent again. A request that cannot be read or taken is reported, and the ordinary fold still runs.
+ * one that was served without them all ("views", with its id), or say it did not finish. A request still "running" is one
+ * whose run stopped part way, since job runs never overlap. When the served files name that request, or one saved as
+ * failed, it stopped after they were served: only the views are left. Otherwise it is not tried again by itself: what
+ * stopped it once may stop it every time, and ordinary folds must go on. The job stays red until `?rebuild=1` is sent
+ * again. A request that cannot be read or taken is reported, and the ordinary fold still runs.
  */
 async function takeRebuild(store: RebuildDeps): Promise<{ take: string | null; views: string | null; failed: boolean }> {
   try {
     const last = await store.read();
     if (last?.state === "waiting" && await store.move(last.id, "running")) return { take: last.id, views: null, failed: false };
     if (last?.state === "folded") return { take: null, views: last.id, failed: false };
+    if ((last?.state === "running" || last?.state === "failed") && await store.served() === last.id) {
+      return await store.move(last.id, "folded") ? { take: null, views: last.id, failed: false } : { take: null, views: null, failed: false };
+    }
     if (last?.state === "running") {
       console.error("the last rebuild stopped part way; send ?rebuild=1 to run it again");
       const marked = await store.move(last.id, "failed", "the job stopped before the rebuild was finished");
@@ -176,7 +194,7 @@ export async function runJobFold(deps: {
   let pass: SnapshotPass | null = null;
   try {
     if (take) {
-      pass = await (deps.pass ?? runSnapshotPass)(true, REBUILD_WORK, { finish: true });
+      pass = await (deps.pass ?? runSnapshotPass)(true, REBUILD_WORK, { finish: true, request: take });
     } else {
       const work = await (deps.work ?? uploadStore.snapshotWork)();
       if (!nothingToFold(work)) pass = await (deps.pass ?? runSnapshotPass)(false, work);
@@ -201,7 +219,8 @@ export async function runJobFold(deps: {
   } catch (err) {
     console.error("file sweep failed", err);
   }
-  return { status: !pass ? "idle" : pass.ok ? "folded" : "failed", pass, rebuild, request: rebuild === "done" ? take ?? views : null, swept };
+  // A served rebuild without its heartbeat is done, and this run is still red: the next one writes the heartbeat.
+  return { status: !pass ? "idle" : pass.ok && pass.beat !== false ? "folded" : "failed", pass, rebuild, request: rebuild === "done" ? take ?? views : null, swept };
 }
 
 /**

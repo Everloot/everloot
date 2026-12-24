@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { dispatchSiteHealth, dispatchStoredViews, SITE_HEALTH_DISPATCH_URL, STORED_VIEWS_DISPATCH_URL } from "./stored-views-dispatch";
+import { dispatchSiteHealth, dispatchStoredViews, startStoredViews, SITE_HEALTH_DISPATCH_URL, STORED_VIEWS_DISPATCH_URL } from "./stored-views-dispatch";
 
 const token = { EVERLOOT_VIEWS_DISPATCH_TOKEN: "synthetic-dispatch-value" };
 
@@ -49,4 +49,53 @@ test("the site-health start uses the same token on the site-health workflow and 
   expect(SITE_HEALTH_DISPATCH_URL).toContain("/workflows/site-health.yml/dispatches");
   expect(await dispatchSiteHealth({}, fetch)).toBe("off");
   await expect(dispatchSiteHealth(token, vi.fn(async () => new Response("no", { status: 403 })))).rejects.toThrow("site-health.yml dispatch failed (403)");
+});
+
+/** GitHub as startStoredViews sees it: its answer to the start, then the run's job at each look. */
+function github(start: Response, looks: (Record<string, unknown> | null | number)[] = []) {
+  const urls: string[] = [];
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    urls.push(`${init?.method ?? "GET"} ${String(input)}`);
+    if (init?.method === "POST") return start;
+    const look = looks.length > 1 ? looks.shift()! : looks[0];
+    return typeof look === "number" ? new Response(null, { status: look }) : Response.json({ total_count: look ? 1 : 0, jobs: look ? [look] : [] });
+  });
+  return { fetch, urls };
+}
+const taken = () => Response.json({ workflow_run_id: 4711, run_url: "https://api.github.com/x", html_url: "https://github.com/x" });
+const noWait = async () => {};
+
+test.each<[string, (Record<string, unknown> | null | number)[], string]>([
+  ["the job is running", [null, { status: "queued" }, { status: "in_progress", conclusion: null }], "started"],
+  ["the job already ran", [{ status: "completed", conclusion: "success" }], "started"],
+  ["one look failed first", [502, { status: "in_progress", conclusion: null }], "started"],
+  ["the job is switched off", [{ status: "completed", conclusion: "skipped" }], "skipped"],
+  ["a newer start replaced the run", [{ status: "completed", conclusion: "cancelled" }], "unconfirmed"],
+  ["the job waits for the run before it", [{ status: "queued", conclusion: null }], "unconfirmed"],
+  ["the run has no job yet", [null], "unconfirmed"],
+  ["the run cannot be read", [403], "unconfirmed"],
+])("a watched start: %s", async (_name, looks, answer) => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { fetch, urls } = github(taken(), looks);
+  const record = vi.fn(async () => {});
+  const wait = vi.fn(noWait);
+  expect(await startStoredViews(token, fetch, record, wait)).toBe(answer);
+  expect(JSON.parse(String((fetch.mock.calls[0][1] as RequestInit).body))).toEqual({ ref: "main", return_run_details: true });
+  expect(urls[0]).toBe(`POST ${STORED_VIEWS_DISPATCH_URL}`);
+  expect(new Set(urls.slice(1))).toEqual(new Set(["GET https://api.github.com/repos/Everloot/everloot/actions/runs/4711/jobs"]));
+  expect(record).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ httpStatus: 200, sent: true }));
+  // It gives up after half a minute.
+  expect(wait.mock.calls.length).toBeLessThanOrEqual(10);
+  vi.restoreAllMocks();
+});
+
+test("a start that names no run is not confirmed, and a refused one throws", async () => {
+  const bare = github(new Response(null, { status: 204 }));
+  expect(await startStoredViews(token, bare.fetch, async () => {}, noWait)).toBe("unconfirmed");
+  expect(bare.urls).toHaveLength(1);
+  const refused = github(new Response("no", { status: 401 }));
+  await expect(startStoredViews(token, refused.fetch, async () => {}, noWait)).rejects.toThrow("stored-views dispatch failed (401)");
+  const none = github(taken());
+  expect(await startStoredViews({}, none.fetch, async () => {}, noWait)).toBe("off");
+  expect(none.fetch).not.toHaveBeenCalled();
 });
