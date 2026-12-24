@@ -3,12 +3,13 @@ import JsonLd from "@/components/JsonLd";
 import { webApplicationJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
-import { agreedCollectionItems, collectionFactsFromRecords, handleCollectionGap } from "@kb/collection-gap";
+import { collectionFactsFromRecords, handleCollectionGap } from "@kb/collection-gap";
 import {
   ANOTHER_CHARACTER_NOTE, COMPLETION_AGREEMENT, completionEmptyState, completionProgress, droppedCharactersNote, overviewOf,
 } from "@kb/completion";
+import { loadAgreedMounts, MOUNT_REPORTS_UNREAD } from "@/lib/collectibles";
 import { loadCompletion } from "@/lib/completion-store";
-import { STORAGE_UNREACHABLE, STORAGE_UNREACHABLE_SHORT, uploadStore } from "@/lib/upload-store";
+import { STORAGE_UNREACHABLE, uploadStore } from "@/lib/upload-store";
 import { dataAgeLabel } from "@/lib/data-age";
 import CompletionView, { CharacterClosest } from "./CompletionView";
 import { CategoryDetail, OverviewBars, TotalBar } from "./OverviewView";
@@ -114,12 +115,11 @@ async function gapView({ collection, install }: { collection: string; install: s
 
 /** The files' mount list, player-first: the mounts 3 installs list under the "Mounts" collection lead. */
 async function mountsView() {
-  const corpus = await uploadStore.loadCorpus();
-  const agreed = corpus.unreachable ? new Set<number>() : agreedCollectionItems("Mounts", collectionFactsFromRecords(corpus.records));
+  const agreed = await loadAgreedMounts();
   return (
     <>
-      <p className="text-meta text-muted">{corpus.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(corpus.dataAsOf)}</p>
-      <MountsView agreedSpellIds={agreed} unreachable={corpus.unreachable === true} />
+      <p className="text-meta text-muted">{agreed ? dataAgeLabel(agreed.dataAsOf ?? undefined) : MOUNT_REPORTS_UNREAD}</p>
+      <MountsView agreedSpellIds={agreed?.spellIds ?? null} />
     </>
   );
 }

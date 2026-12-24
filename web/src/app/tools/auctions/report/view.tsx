@@ -1,11 +1,11 @@
 import Link from "@/components/Link";
 import { Container } from "@/components/ui";
+import Coins from "@/components/ui/Coins";
 import JsonLd from "@/components/JsonLd";
 import { webApplicationJsonLd } from "@/lib/jsonld";
-import { money, percent } from "@/lib/auction-house";
+import { percent } from "@/lib/auction-house";
 import { reportHeadline, reportHref, REPORT_PATH, reportRegion, reportRuleset, reportTime, type AuctionReport } from "@/lib/auction-report";
 import { scanDayText } from "@/lib/auction-house";
-import { CoinText } from "@/components/ui/Coins";
 import { Illustrated, ReportGoods, ReportItem, reportPlace, reportRealms, sharedPlace, type ReportArt } from "./goods";
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const n = (v: number) => v.toLocaleString("en-US");
@@ -32,7 +32,7 @@ export function ReportView({ report: r, dates = [], now, art }: { report: Auctio
   {place && <p className="text-fg-2" data-report-place>Every item below: {place}.</p>}
   {blocks.map(([title, rows]) => rows.length > 0 && <section key={title} className="space-y-3"><h2 className="text-2xl font-semibold">{title}</h2><Illustrated art={art}>{(a) => <ReportGoods title={title} rows={rows} moves={title !== "Most-listed goods"} realms={place ? null : realms} art={a} />}</Illustrated></section>)}
   {r.categories.length > 0 && <section className="space-y-3"><h2 className="text-2xl font-semibold">Category movement</h2><p className="text-muted">Game-file trade-goods categories; counts are comparable item-house prices, so a good may count once per house.</p><ul>{r.categories.map(c => <li key={c.name}>{c.name}: {n(c.down)} fell, {n(c.up)} rose, {n(c.total-c.down-c.up)} unchanged ({n(c.total)} compared).</li>)}</ul></section>}
-  {r.spreads.length > 0 && <section className="space-y-3"><h2 className="text-2xl font-semibold">Cross-house spreads</h2><p className="text-muted">Same good, same UTC day, same region and ruleset. Scans may be hours apart; these are daily market asking prices, not guaranteed trades.</p><ul className="space-y-3">{r.spreads.map(s => <li key={`${s.region}|${s.ruleset}|${s.itemId}`}><Illustrated art={art}>{(a) => <ReportItem good={s} art={a} />}</Illustrated> · {reportRegion(s.region)} · {reportRuleset(s.ruleset)}<p><CoinText text={money(s.cheapest)} /> ({s.cheapHouse}) to <CoinText text={money(s.dearest)} /> ({s.dearHouse})</p></li>)}</ul></section>}
+  {r.spreads.length > 0 && <section className="space-y-3"><h2 className="text-2xl font-semibold">Cross-house spreads</h2><p className="text-muted">Same good, same UTC day, same region and ruleset. Scans may be hours apart; these are daily market asking prices, not guaranteed trades.</p><ul className="space-y-3">{r.spreads.map(s => <li key={`${s.region}|${s.ruleset}|${s.itemId}`}><Illustrated art={art}>{(a) => <ReportItem good={s} art={a} />}</Illustrated> · {reportRegion(s.region)} · {reportRuleset(s.ruleset)}<p><Coins copper={s.cheapest} /> ({s.cheapHouse}) to <Coins copper={s.dearest} /> ({s.dearHouse})</p></li>)}</ul></section>}
   <section className="space-y-3"><h2 className="text-2xl font-semibold">Coverage and method</h2><p className="text-muted">Daily market asking prices use the existing public market rollup. Movers compare the same house with the previous UTC day. The old price is the previous UTC day&apos;s, worked back from the new price and its change; &quot;about&quot; marks one that cannot be worked back exactly. Thin days and outlier prices are excluded from movers and spreads. Category claims need at least three comparable item-house prices. Listing counts are median scan counts, not totals sold; older days may have no retained count. Missing sections have insufficient comparable data. Names and categories from game files are unconfirmed in game unless confirmed by players.</p>{r.includesOwnScans && <p className="text-muted">Includes Everloot&apos;s own scans: some public days have fewer than three reporters.</p>}<ul className="text-sm text-muted">{r.houses.map(h => <li key={h}>{h}</li>)}</ul></section>
   {dates.length > 0 && <nav aria-label="Past daily reports"><h2 className="text-2xl font-semibold">Past reports</h2><ul className="mt-3 space-y-2">{dates.map(d => <li key={d}><Link href={reportHref(d)} className={link}>{d}</Link></li>)}</ul></nav>}
  </Container>;
