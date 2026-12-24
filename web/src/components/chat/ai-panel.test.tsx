@@ -169,6 +169,14 @@ describe.each(LANGUAGES)("the notice above the box in %s", (_, spanish) => {
   });
 });
 
+test("before the site says whether free AI is on, the Spanish line calls it by the name used everywhere else", async () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("es-PR");
+  api({ names: null });
+  await render(<ChatClient />);
+  expect(text()).toContain("Si la IA gratis está activa, puede enviar tu chat y el contexto adjunto a su proveedor.");
+  expect(text()).not.toContain("IA gratuita");
+});
+
 test("the busy notice belongs to its own answer", async () => {
   let busy = true;
   api({ free: () => (busy ? stops("busy") : says("Humanoids drop it."))() });
