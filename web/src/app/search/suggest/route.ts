@@ -26,5 +26,7 @@ export async function GET(req: Request) {
   // Item rows carry the game icon where the item's page shows one.
   const { icons } = await shownItemIcons(rows.flatMap((r) => (r.type === "item" ? [r.id] : [])), shown && Promise.resolve(shown));
   const results = rows.map((r) => (r.type === "item" && icons.has(r.id) ? { ...r, icon: icons.get(r.id) } : r));
-  return Response.json({ q, limit: SUGGEST_LIMIT, results }, { headers: HEADERS });
+  // No item name at all means the names could not be read: a box that picks an item must not say there is none by that name.
+  const unread = scope === "item" && shown !== undefined && shown.names.items.size === 0;
+  return Response.json({ q, limit: SUGGEST_LIMIT, results, ...(unread ? { unread } : {}) }, { headers: unread ? ERROR_HEADERS : HEADERS });
 }

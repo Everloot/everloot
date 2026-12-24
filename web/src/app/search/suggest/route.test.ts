@@ -100,3 +100,18 @@ test("with the stored names file the type-ahead reads no item facts: names and i
   expect(mocks.shownReads).toBe(0);
   mocks.stored = null;
 });
+
+test("item names that cannot be read are said to be unread, not an empty answer, and are not kept at the edge", async () => {
+  const known = mocks.matched;
+  mocks.matched = new Map();
+  try {
+    const res = await GET(new Request("https://everloot.app/search/suggest?q=destiny&in=item"));
+    expect(await res.json()).toMatchObject({ results: [], unread: true });
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  } finally {
+    mocks.matched = known;
+  }
+  const none = await GET(new Request("https://everloot.app/search/suggest?q=zzyzx&in=item"));
+  expect(await none.json()).not.toHaveProperty("unread");
+  expect(none.headers.get("Cache-Control")).toContain("public");
+});
