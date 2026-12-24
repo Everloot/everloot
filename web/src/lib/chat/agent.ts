@@ -396,18 +396,30 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
   writingCheckedAnswer: boolean;
   language: ChatLanguage;
   contextualLevelQuestion?: string;
+  contextualFlightDestination?: string;
 };
 
 const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, language });
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
 
-/** Records a tool call and can finish a contextual level turn before the next completion. */
+/** Records a tool call and its checked context for the reply. */
 async function runTool(o: AnswerOptions, name: string, input: Record<string, unknown>, found: Found): Promise<string | ChatReply> {
   o.signal?.throwIfAborted();
   if (!o.tools.some((tool) => tool.name === name)) return `Tool error: ${name} is unavailable on this turn.`;
   const result = await readTool(name, input, o.site ?? fetch, o.signal);
   collectTool(name, input, result.text, found);
+  if (name === "answer_sources" && o.history.length > 0 && found.steps.length === 1
+    && /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i.test(o.evidenceQuestion ?? "")) {
+    const flight = namedFlightDestination(result);
+    if (flight?.url && flight.source?.url && found.pages.includes(flight.url)
+      && found.sources.some((source) => sourceHref(source) === flight.source.url)) {
+      const destination = flight.claim.split(":")[0]?.trim();
+      if (destination && earlier(o).some((turn) => turn.role === "user" && turn.content.toLowerCase().includes(destination.toLowerCase()))) {
+        found.contextualFlightDestination = destination;
+      }
+    }
+  }
   if (name === "answer_sources" && found.contextualLevelQuestion && typeof input.question === "string") {
     const subject = currentLevelQuestion(input.question)?.subject;
     if (subject && !LEVEL_REFERENCE.test(subject)) {
@@ -628,7 +640,10 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
       if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
       return { ...result, text: noSourcedAnswer(language) };
     }
-    if (found.gameFilesOnly && !result.text.includes(UNSOURCED)) {
+    const destination = found.contextualFlightDestination;
+    const resolvedFlightOnly = found.steps.length === 1 && destination
+      && result.text.toLowerCase().includes(destination.toLowerCase());
+    if ((found.gameFilesOnly || resolvedFlightOnly) && !result.text.includes(UNSOURCED)) {
       const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
         : language === "fr" ? /\bnon (?:confirm[ée]|v[ée]rifi[ée])[es]?\b|\bpas (?:encore )?(?:confirm[ée]|v[ée]rifi[ée])[es]?\b/iu
         : /\bunconfirmed\b|\bnot (?:yet )?(?:independently )?(?:confirmed|verified)\b/i;

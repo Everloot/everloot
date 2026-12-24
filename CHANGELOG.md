@@ -460,6 +460,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: Glint preserves the game-file uncertainty label when a follow-up resolves a flight destination from an earlier turn.
 - Site: Glint keeps the faction and unlock details when a standalone flight question has a sourced answer.
 - Site: French Glint conversations show French dictation controls and default to French speech recognition.
 - Site: Glint keeps archive-only NPC levels historical when a follow-up question names the NPC.

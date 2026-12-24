@@ -177,6 +177,54 @@ test.each(["history", "attachment", "partial evidence"])("a named flight questio
   expect(reply.text).toContain("¿En qué punto de vuelo estás ahora?");
 });
 
+const resolvedFlight = {
+  lookup: "How do I fly to Lakeshire?",
+  claim: "Lakeshire: destination flight master in Redridge Mountains, listed for Alliance. Use this point if unlocked.",
+};
+
+async function contextualFlight(
+  question: string, first: string, earlierReply: string, draft: string,
+  checked = destinationFixture(resolvedFlight.claim),
+) {
+  const site = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ text: "No evidence found", answer: { evidence: [] } }))
+    .mockResolvedValueOnce(await checked("/api/tools/answer_sources"));
+  const send = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "flight", type: "function", function: {
+      name: "answer_sources", arguments: JSON.stringify({ question: resolvedFlight.lookup }),
+    } }] }, finish_reason: "tool_calls" }] }]))
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { content: draft }, finish_reason: "stop" }] }]));
+  const reply = await answerFree({
+    question, history: [{ role: "user", text: first }, { role: "assistant", text: earlierReply }],
+    tools: [EVIDENCE_TOOL], site, send,
+  }, question);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(site).toHaveBeenCalledTimes(2);
+  expect(new URL(String(site.mock.calls[0]?.[0]), "https://everloot.app").searchParams.get("question")).toBe(question);
+  expect(reply.model).toBe("everloot-free");
+  return reply;
+}
+
+test.each([
+  ["How can I fly there?", "Tell me about Lakeshire.", "Which part would you like to know?", "Lakeshire serves Alliance players who unlocked the flight point.", "Game files, unconfirmed"],
+  ["¿Cómo vuelo allá?", "Háblame de Lakeshire.", "¿Qué quieres saber?", "Lakeshire sirve a la Alianza si desbloqueaste el punto de vuelo.", "Archivos del juego, sin confirmar"],
+  ["Comment prendre un vol pour y aller ?", "Parle-moi de Lakeshire.", "Que veux-tu savoir ?", "Le point de vol de Lakeshire est pour l\u2019Alliance si tu l\u2019as débloqué.", "Fichiers du jeu, non confirmé"],
+])("keeps the provenance on a contextual flight answer: %s", async (question, first, earlierReply, draft, label) => {
+  const reply = await contextualFlight(question, first, earlierReply, draft);
+  expect(reply.text).toBe(`**${label}.**\n\n${draft}`);
+  expect(reply).toMatchObject({ sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+});
+
+test.each([
+  ["partial lookup", "Tell me about Lakeshire.", "The flight point at Lakeshire may be usable.", true],
+  ["unmentioned place", "Tell me about Booty Bay.", "The flight point at Lakeshire may be usable.", undefined],
+  ["existing uncertainty", "Tell me about Lakeshire.", "The flight point at Lakeshire is listed in the game files, unconfirmed.", undefined],
+] as const)("does not add a contextual flight label with %s", async (_why, first, draft, partial) => {
+  const reply = await contextualFlight("How can I fly there?", first, "What would you like to know?", draft,
+    destinationFixture(resolvedFlight.claim, partial));
+  expect(reply.text).toBe(draft);
+});
+
 test("a Spanish follow-up fallback translates captions even after a tool lookup in English", async () => {
   const question = "¿Y cómo vuelo allá?";
   const original = FLIGHT_EVIDENCE;
