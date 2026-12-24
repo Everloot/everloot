@@ -62,7 +62,7 @@ test("the gear board and the best of each class say the game files' levels may c
     region: "eu", slug: "invented-watch", name: "Invented Watch", faction: "Horde", rulesetId: 1, ruleset: "Normal",
     memberCount: 40, membersRead: 30, averageItemLevel: 52.4, level60: 12, fetchedAt: "2026-11-23T03:44:00.000Z",
   };
-  const note = FILE_LEVELS_NOTE.replace("'", "&#x27;");
+  const note = FILE_LEVELS_NOTE.replaceAll("'", "&#x27;");
   for (const minRead of [undefined, 5]) expect(renderToStaticMarkup(<GuildBoards gear={{ state: "ready", rows: [guild], minRead }} />)).toContain(note);
   expect(renderToStaticMarkup(<BestOfClass rows={[]} />)).toContain(note);
 });
