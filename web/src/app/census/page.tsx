@@ -105,10 +105,21 @@ function RaceClassGrid({ faction, window: w, icons }: { faction: string; window:
       },
     })),
   ];
+  // On a phone each race lists the classes it can play, two to a line, instead of a grid three screens wide.
+  const playable = (race: (typeof races)[number]) => (
+    <dl data-phone-classes className="grid grid-cols-1 gap-1 py-1 min-[360px]:grid-cols-2">
+      {columns.slice(1).filter((col) => count(race.token, col.key)).map((col) => (
+        <div key={col.key} className="flex min-w-0 items-center justify-between gap-2">
+          <dt className="min-w-0">{col.header}</dt>
+          <dd className="font-mono tabular-nums">{col.cell(race)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
   return (
     <div>
       <SectionHeading as="h3">{faction}</SectionHeading>
-      <DataTable caption={`${faction} races and classes`} columns={columns} rows={races} rowKey={(race) => race.token} />
+      <DataTable caption={`${faction} races and classes`} columns={columns} rows={races} rowKey={(race) => race.token} meta={playable} />
     </div>
   );
 }
@@ -371,7 +382,7 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
                   >
                     Race and class
                   </SectionHeading>
-                  <p className="text-sm text-fg-2">Stronger class colors mean more characters. <span className="xl:hidden">Scroll sideways to see all classes.</span></p>
+                  <p className="text-sm text-fg-2">Stronger class colors mean more characters. <span className="max-sm:hidden xl:hidden">Scroll sideways to see all classes.</span></p>
                   {FACTIONS.slice().reverse().map((f) => <RaceClassGrid key={f} faction={f} window={w} icons={icons} />)}
                 </Card>
               </>

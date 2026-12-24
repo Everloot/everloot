@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
@@ -11,6 +12,19 @@ vi.mock("next/link", () => ({ default: ({ href, children, prefetch }: { href: st
 
 import TerrainPage, { metadata } from "./page";
 import { terrainTypes } from "@/lib/terrain";
+import { lostOnPhone } from "@/test/phone-facts";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
+const tablesOf = (page: string) => [...new JSDOM(page).window.document.querySelectorAll("table")];
+
+test("on a phone each gear row keeps its effect, how it fires and where it works under the item", async () => {
+  const tables = tablesOf(renderToStaticMarkup(await TerrainPage()));
+  expect(tables.length).toBeGreaterThan(1);
+  for (const table of tables) {
+    expect(table.querySelectorAll("[data-phone-facts]")).toHaveLength(table.querySelectorAll("tbody tr").length);
+    expect(lostOnPhone(table)).toEqual([]);
+  }
+});
 
 test("the terrain page has a section per terrain type with its zones, then the speed gear", async () => {
   const page = renderToStaticMarkup(await TerrainPage());
