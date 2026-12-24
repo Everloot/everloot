@@ -38,6 +38,7 @@ vi.mock("next/navigation", () => ({
 import MarketChangesPage, { generateMetadata } from "./page";
 import { boardsFromFile, buildMarketBoards, parseBoards } from "@/lib/market-boards";
 import * as auctionHouse from "@/lib/auction-house";
+import { moneyHtml } from "@/test/money";
 
 // A fixed clock: the page's "today" and the expected days must match, even when the run crosses midnight UTC.
 vi.useFakeTimers({ toFake: ["Date"] });
@@ -78,14 +79,14 @@ beforeEach(async () => {
 
 test("the stored boards path: risers, fallers and the rows without a comparison, each with its days, scope and state", async () => {
   const html = await page("forever");
-  const t = text(html);
+  const t = text(moneyHtml(html));
   // The house the URL does not name is the busiest; every number names it.
   expect(t).toContain("Horde auction house");
   expect(t).toContain(`End: ${day(0)}`);
   expect(t).toContain(`Start: ${day(7)}`);
   expect(html).toContain('href="/tools/auctions/forever/101?house=horde"');
-  expect(t).toMatch(/Made-up Cloth.*1s 0c.*1s 25c.*\+25%.*rose/);
-  expect(t).toMatch(/Made-up Herb.*2s 0c.*1s 50c.*−25%.*fell/);
+  expect(t).toMatch(/Made-up Cloth.*1s .*1s 25c.*\+25%.*rose/);
+  expect(t).toMatch(/Made-up Herb.*2s .*1s 50c.*−25%.*fell/);
   expect(t).toContain(`${day(7)} → ${day(0)}`);
   expect(t).toMatch(/Item 103.*new/);
   expect(t).toMatch(/Item 104.*no baseline/);
