@@ -28,6 +28,10 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
   loadSpellNames: async () => ({ version: "x", names: names.files }),
 }));
 
+// The stored item view a mount's teaching items are named from; missing unless a test sets it.
+const view = vi.hoisted(() => ({ stored: null as { agreed: Map<number, string>; dropped: Set<number> } | null }));
+vi.mock("@/lib/item-view-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/item-view-store")>()), loadItemView: async () => view.stored }));
+
 import { emptyCompletion } from "@kb/completion-rollup";
 import AchievementPage from "./achievements/[id]/page";
 import CurrencyPage, { generateMetadata as currencyMeta } from "./currencies/[id]/page";
@@ -44,6 +48,7 @@ beforeEach(() => {
   store.loadCorpus.mockReset().mockResolvedValue({ uploads: 0, records: [], dataAsOf: "2026-10-10T00:00:00.000Z" });
   store.loadCompletion.mockReset().mockResolvedValue({ state: emptyCompletion(), dataAsOf: null });
   names.files = new Map();
+  view.stored = null;
 });
 
 const id = (value: string) => ({ params: Promise.resolve({ id: value }) });
@@ -158,12 +163,19 @@ test("a page with plenty of facts keeps its full layout", async () => {
 });
 
 test("a mount says what is missing and names the three installs that confirm it", async () => {
+  view.stored = { agreed: new Map(), dropped: new Set() };
   const out = await html(MountPage(id("6-brown-horse")));
   expect(slot(out, "section", "need")).toMatch(/Three installs|3 installs/);
   // The six after it, not itself.
   const more = slot(out, "nav", "more");
   expect(more).not.toContain("Brown Horse");
   expect(more.match(/href="\/database\/mounts\/\d+/g)).toHaveLength(6);
+  // Items that could not be read are not missing: the full page says so where a reader sees it.
+  view.stored = null;
+  const unread = await html(MountPage(id("6-brown-horse")));
+  expect(unread).toContain("Could not be read just now");
+  expect(unread).not.toContain('data-slot="need"');
+  expect(unread).not.toContain("the item that teaches it");
 });
 
 test("which pages search engines may list is the same as before", async () => {

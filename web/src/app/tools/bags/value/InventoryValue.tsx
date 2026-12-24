@@ -4,10 +4,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { marketRealmsResponse, type AuctionHouse } from "@everloot/protocol";
 import Link from "@/components/Link";
 import { Card, Disclosure, SectionHeading } from "@/components/ui";
+import Coins from "@/components/ui/Coins";
 import { realmChoice } from "@/lib/realms";
 import { realmDisplayName } from "../../auctions/RealmName";
 import {
-  inventoryMoney, lookupInventoryPrices, MAX_INVENTORY_ITEMS, MAX_QUOTE_AGE_DAYS, parseInventory,
+  lookupInventoryPrices, MAX_INVENTORY_ITEMS, MAX_QUOTE_AGE_DAYS, parseInventory,
   PRICE_API, type InventoryPrices, type ItemCount, type Market,
 } from "./inventory";
 
@@ -27,11 +28,11 @@ function Results({ result }: { result: InventoryResult }) {
   const priced = rows.filter(({ value }) => value !== null).length;
   const subtotal = rows.reduce((sum, { value }) => sum + (value ?? 0n), 0n);
   return (
-    <section aria-labelledby="valuation-results" className="space-y-4">
+    <section aria-labelledby="valuation-results" className="money-wrap space-y-4">
       <SectionHeading id="valuation-results" note={`${realmDisplayName(market.realm)} · ${houseLabel(market.house)} auction house`}>Inventory estimate</SectionHeading>
       <Card padding="sm" role="status" className="space-y-1">
         <p className="text-sm text-fg-2">{priced === items.length ? "Estimated total" : priced > 0 ? "Known subtotal" : "No current quotes"}</p>
-        {priced > 0 && <p className="break-words text-xl font-semibold tabular-nums text-fg">{inventoryMoney(subtotal)}</p>}
+        {priced > 0 && <p className="break-words text-xl font-semibold tabular-nums text-fg"><Coins copper={subtotal} /></p>}
         <p className="text-sm text-fg-2">{`${priced} of ${items.length} item types have a current quote.`}</p>
         {unavailable.size > 0 && <p className="text-sm text-fg-2">Some prices could not be retrieved. Wait a moment and try again.</p>}
       </Card>
@@ -46,11 +47,11 @@ function Results({ result }: { result: InventoryResult }) {
               <p className="break-words"><Link href={`/database/items/${itemId}`} className={LINK}>Item {itemId}</Link> <span className="text-muted">× {quantity.toLocaleString("en-US")}</span></p>
               {quote ? (
                 <p className="break-words text-fg-2">
-                  {inventoryMoney(BigInt(quote[2]))} each · <time dateTime={quote[5]}>{quote[5]}</time>
+                  <Coins copper={quote[2]} /> each · <time dateTime={quote[5]}>{quote[5]}</time>
                   {quote[6] < 3 && " · includes Everloot's own scans"}
                 </p>
               ) : <p className="text-muted">{unavailable.has(itemId) ? "Quote request unavailable" : "No public quote"}</p>}
-              {quote && (value === null ? <p className="text-muted sm:text-right">Quote too old</p> : <p className="break-words font-semibold tabular-nums sm:text-right">{inventoryMoney(value)}</p>)}
+              {quote && (value === null ? <p className="text-muted sm:text-right">Quote too old</p> : <p className="break-words font-semibold tabular-nums sm:text-right"><Coins copper={value} /></p>)}
             </li>
           ))}
         </ul>

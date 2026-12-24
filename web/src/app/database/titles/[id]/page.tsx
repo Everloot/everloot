@@ -3,7 +3,8 @@ import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CLIENT_TITLES } from "@/data/game-data/client-titles";
 import { trailFor } from "@/lib/breadcrumbs";
-import { loadCatalog, parseSegment, titleDisplayName, titleFilesName, titleHref, titleMergedInto, titlePlacement, titleRows, titleSide, titleWithName, type TitleListRow } from "@/lib/completion-lists";
+import TitleName from "@/components/game/TitleName";
+import { loadCatalog, parseSegment, titleDisplayName, titleFilesName, titleHref, titleMergedInto, titlePlacement, titleRows, titleSide, type TitleListRow } from "@/lib/completion-lists";
 import { entitySummary } from "@/lib/evidence";
 import { loreFor } from "@/lib/lore-links";
 import { pageMetadata } from "@/lib/seo";
@@ -22,8 +23,6 @@ const REPORTED = "3 of 3 installs agree";
 const FILES_NAME = "The name is shown from the game files; players have not reported it yet.";
 const FILES_NAME_UNREAD = "The name is shown from the game files.";
 
-/** The name the "Shown as" line puts in the title's slot: a sample, said to be one, never a player's. */
-const SAMPLE_NAME = "Kaelen";
 const PLACEMENT = { prefix: "Prefix, before the name", suffix: "Suffix, after the name" } as const;
 
 /** A title in a list of links: its side where the files hold one rank name on each ("Sergeant"). */
@@ -62,6 +61,7 @@ export default async function TitlePage(props: Props) {
     if (`/database/titles/${segment}` !== canonical) permanentRedirect(canonical);
   }
   const title = entry ? titleDisplayName(entry.name) : `Title ${id}`;
+  const heading = entry ? <TitleName name={entry.name} /> : title;
   const trail = [...trailFor("/database/titles")!, { name: title, path: `/database/titles/${segment}` }];
   // Reports that could not be read say nothing about this title: unrecorded, never "0 of 3".
   const unread = !entry?.confirmed && !catalog?.confirmations;
@@ -91,14 +91,14 @@ export default async function TitlePage(props: Props) {
   const rows = entry && catalog ? titleRows(catalog.titles) : [];
   const at = rows.findIndex((t) => t.titleId === id);
   const side = at < 0 ? null : titleSide(rows[at]!.filesId);
-  const shownAs = placement && slotted ? <>{titleWithName(slotted, SAMPLE_NAME)} <span className="text-muted">(a sample name)</span></> : null;
+  const shownAs = placement && slotted ? <><TitleName name={slotted} /> <span className="text-muted">(a sample name)</span></> : null;
 
   return (
     <EntityPage
       name={title}
       degraded={!catalog?.confirmations}
       jsonLd={entry && { name: title, path: titleHref(entry.titleId, entry.name), identifier: `title:${id}` }}
-      header={{ trail, title, meta: ["Title", side, shownAs && <span key="shown">shown as {shownAs}</span>, entry && !entry.confirmed ? CLIENT_LABEL : null] }}
+      header={{ trail, title: heading, meta: ["Title", side, shownAs && <span key="shown">shown as {shownAs}</span>, entry && !entry.confirmed ? CLIENT_LABEL : null] }}
       // The files give a title its name and its place around the character's name, and no report says how it is earned:
       // every title page is a short one until something does.
       short={entry && {

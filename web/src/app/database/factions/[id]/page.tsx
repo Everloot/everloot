@@ -6,6 +6,7 @@ import { Tabs, TooltipFrame } from "@/components/ui";
 import { trailFor } from "@/lib/breadcrumbs";
 import { factionChildren, factionHeaderOnly, factionHref, factionInFiles, loadCatalog, parseSegment } from "@/lib/completion-lists";
 import { STANDING_NAMES } from "@kb/completion";
+import { unnamedFaction } from "@/lib/files-names";
 import { entityTitle } from "@/lib/entity-meta";
 import { entitySummary } from "@/lib/evidence";
 import { loreFor } from "@/lib/lore-links";
@@ -24,6 +25,10 @@ type Props = { params: Promise<{ id: string }> };
 const REPORTED = "3 of 3 installs agree";
 /** The name line of a page whose name is the game files', in the words the item pages use for it. */
 const FILES_NAME = "The name is shown from the game files; players have not reported it yet.";
+/** The same line once players confirm the faction: their game can be in any language, so the name stays the English files'. */
+const CONFIRMED_NAME = "The name is shown from the English game files; players confirm the faction, in whatever language they play.";
+/** The name line of a confirmed faction the English files do not list. */
+const NO_ENGLISH_NAME = "The game files we have hold no English name for it, so none is shown.";
 const FILES_NAME_UNREAD = "The name is shown from the game files.";
 
 /**
@@ -53,7 +58,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   // A listed entry is a page, from the game files or three players' reports; nothing listed says noindex rather than cache a thin page.
   if (!entry) return { robots: { index: false, follow: true } };
   return {
-    ...pageMetadata({ title: entityTitle(entry.name, "faction"), description: `The ${entry.name} reputation faction in WoW: Forever${entry.header ? `, under ${entry.header}` : ""}${entry.confirmed ? ", as three installs reported it." : `. ${CLIENT_LABEL}.`}`, path: factionHref(entry.factionId, entry.name), image: `${factionHref(entry.factionId, entry.name)}/opengraph-image` }),
+    ...pageMetadata({ title: entityTitle(entry.name, "faction"), description: `${entry.name === unnamedFaction(entry.factionId) ? `A reputation faction in WoW: Forever that the game files we have do not name, ID ${entry.factionId}` : `The ${entry.name} reputation faction in WoW: Forever`}${entry.header ? `, under ${entry.header}` : ""}${entry.confirmed ? ". Three installs report it." : `. ${CLIENT_LABEL}.`}`, path: factionHref(entry.factionId, entry.name), image: `${factionHref(entry.factionId, entry.name)}/opengraph-image` }),
     // A header the files list with no standing of its own is a thin page: noindex, and out of the sitemap.
     robots: { index: !factionHeaderOnly(entry), follow: true },
   };
@@ -91,8 +96,9 @@ export default async function FactionPage(props: Props) {
   const inFiles = files
     ? `The game files list it${files.parent ? ` under ${files.parent.name}` : ""}${files.header ? " and name it as other factions' parent" : ""}.`
     : "No game file read so far lists it.";
-  // The name on an unconfirmed page is the files' own, so the name line says so instead of "no agreed name".
-  const summary = entry ? [what, observed, inFiles, "No quest is linked to it yet.", !entry.confirmed && files ? (unread ? FILES_NAME_UNREAD : FILES_NAME) : name] : [];
+  // The name is the files' own wherever they list the faction, so the name line says so.
+  const nameLine = files ? (entry?.confirmed ? CONFIRMED_NAME : unread ? FILES_NAME_UNREAD : FILES_NAME) : entry?.name === unnamedFaction(id) ? NO_ENGLISH_NAME : name;
+  const summary = entry ? [what, observed, inFiles, "No quest is linked to it yet.", nameLine] : [];
   // The archive files a faction under no type of its own, so its page is one of the "other" pages.
   const lore = entry ? await loreFor("faction", id, entry.name) : null;
   // The Alliance and Horde have the game's own emblem; no other faction has art.
@@ -121,7 +127,7 @@ export default async function FactionPage(props: Props) {
         more: { heading: siblings.length > 1 ? `More under ${files!.parent!.name}` : "More factions", links: neighbours(listed, (f) => f.id === id).map((f) => ({ href: factionHref(f.id, f.name), name: f.name })), all: { href: "/database/factions", name: "All factions" } },
       }}
       box={entry && !short && (
-        <TooltipFrame name={entry.name} label={entry.confirmed ? `${entry.name}, as players reported it` : `${entry.name}, ${CLIENT_LABEL.toLowerCase()}`}>
+        <TooltipFrame name={entry.name} label={entry.confirmed ? `${entry.name}, confirmed by players${files && entry.filesName ? ", name from the game files" : ""}` : `${entry.name}, ${CLIENT_LABEL.toLowerCase()}`}>
           {entry.header && <p>{entry.header}</p>}
           {entry.major && <p>Major faction</p>}
         </TooltipFrame>

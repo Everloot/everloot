@@ -1,5 +1,6 @@
 import { trailFor } from "@/lib/breadcrumbs";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Container, PageHeader, SectionHeading } from "@/components/ui";
 import { CURRENT_BUILD } from "@/data/game-data/raid";
 import { CLASSES } from "@/design/tokens";
@@ -28,25 +29,24 @@ const PLURAL: Record<ClassSlug, string> = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const data = loadChooser();
-  // Out of search until both files are reviewed. A result lives in the link's fragment, which is never a page of its own.
-  return { ...pageMetadata({ title: TITLE, description, path: PATH }), robots: { index: chooserIndexable(data), follow: true } };
+  // Until both files are reviewed the address is a 404, and its head describes no page.
+  if (!chooserIndexable(loadChooser())) return { title: "Page not found", robots: { index: false, follow: false } };
+  // A result lives in the link's fragment, which is never a page of its own.
+  return { ...pageMetadata({ title: TITLE, description, path: PATH }), robots: { index: true, follow: true } };
 }
 
 /** A file's version and its review, in one sentence. */
-function reviewLine(name: string, f: { version: number; status: string; reviewer: string; reviewedOn: string | null }): string {
-  return f.status === "reviewed" ? `${name} version ${f.version}, reviewed by ${f.reviewer} on ${f.reviewedOn}.` : `${name} version ${f.version}: a draft, not reviewed.`;
-}
+const reviewLine = (name: string, f: { version: number; reviewer: string; reviewedOn: string | null }) =>
+  `${name} version ${f.version}, reviewed by ${f.reviewer} on ${f.reviewedOn}.`;
 
 /**
  * Find a class by answering what you like about playing: the classes the answers fit, with the reasons and the weight
  * behind each, and links to the class hubs. The weights are Everloot's editorial choices, kept apart from the facts
- * they lean on, and every one of them is on the page. Until both files are reviewed the page says so first, stays out
- * of search and is linked from nowhere on the site.
+ * they lean on, and every one of them is on the page. Until both files are reviewed the address answers 404.
  */
 export default function ChooserPage() {
   const data = loadChooser();
-  const reviewed = chooserIndexable(data);
+  if (!data || !chooserIndexable(data)) notFound();
   return (
     <Container>
       <PageHeader
@@ -54,25 +54,10 @@ export default function ChooserPage() {
         title="Find a class"
         lede="Say what you like about playing, and the chooser names the classes that fit your answers, with the reasons and a link to each class."
       />
-      {!reviewed && (
-        <div role="note" className="mb-8 max-w-lede rounded-control border border-line bg-panel p-4 text-sm">
-          <p className="font-semibold text-warning">Draft for review: not reviewed yet</p>
-          <p className="mt-1 text-fg-2">
-            The questions, weights and facts on this page are Everloot&apos;s draft. No one has reviewed them yet, so the page
-            stays out of search and no other page on the site links to it.
-          </p>
-        </div>
-      )}
-      {!data ? (
-        <p className="text-sm text-muted">The class chooser is not available: its files do not pass their check.</p>
-      ) : (
-        <>
-          <p className="mb-8 text-meta text-muted">{`${reviewLine("Weights", data.chooser)} ${reviewLine("Facts", data.roles)}`}</p>
-          <ClassChooser data={data} />
-          <Weights data={data} />
-          <Limits data={data} />
-        </>
-      )}
+      <p className="mb-8 text-meta text-muted">{`${reviewLine("Weights", data.chooser)} ${reviewLine("Facts", data.roles)}`}</p>
+      <ClassChooser data={data} />
+      <Weights data={data} />
+      <Limits data={data} />
     </Container>
   );
 }
