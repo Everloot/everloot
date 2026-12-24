@@ -8,6 +8,7 @@ vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
 
+import { oldPrice } from "./goods";
 import { ReportView } from "./view";
 
 const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
@@ -73,6 +74,29 @@ test("a realm and house every good shares is said once; lists over several house
   const compared = renderToStaticMarkup(<ReportView report={{ ...moves, spreads: [spread] }} />);
   expect(text(compared)).not.toContain("Every item below");
   expect(rowOf(compared, "Linen Cloth").textContent).toContain("Forever US PvP · Horde");
+});
+
+test("two realms with one short label are told apart in the rows and the summary cards", () => {
+  const us1 = { ...riser, realm: "CAMWOW US1 Realm 4 PvP" };
+  const us2 = { ...faller, realm: "CAMWOW US2 Realm 4 PvP" };
+  const html = renderToStaticMarkup(<ReportView report={{ ...moves, risers: [us1], fallers: [us2], mostListed: [] }} />);
+  expect(text(html)).not.toContain("Every item below");
+  expect(rowOf(html, "Linen Cloth").textContent).toContain("US · Realm 4 PvP (US1) · Horde");
+  expect(rowOf(html, "Peacebloom").textContent).toContain("US · Realm 4 PvP (US2) · Horde");
+  expect([...new JSDOM(html).window.document.querySelectorAll("dd")].map((d) => d.textContent)).toContain("Linen Cloth +50% · US · Realm 4 PvP (US1) · Horde");
+  // One realm alone needs nothing to tell it apart.
+  expect(text(renderToStaticMarkup(<ReportView report={{ ...moves, risers: [us1], fallers: [], mostListed: [] }} />))).toContain("Every item below: US · Realm 4 PvP · Horde.");
+});
+
+test("an old price the stored change cannot give to the copper is marked as about", () => {
+  const drop = { ...faller, copper: 1, change: 1 / 1_000_000_000 - 1 };
+  const html = renderToStaticMarkup(<ReportView report={{ ...moves, fallers: [drop] }} />);
+  expect(rowOf(html, "Peacebloom").querySelectorAll("td")[1]!.textContent).toMatch(/^about /);
+  expect(rowOf(html, "Linen Cloth").textContent).not.toContain("about");
+  // Ordinary moves come back to the copper, so they are not marked.
+  for (const [from, to] of [[1, 3], [3, 1], [333, 777], [123_457, 99_991], [10_000_019, 7], [7, 10_000_019]]) {
+    expect(oldPrice({ copper: to!, change: to! / from! - 1 })).toEqual({ copper: from, exact: true });
+  }
 });
 
 test("the prices show while the icons are still being read, and the icons join them once they are", async () => {

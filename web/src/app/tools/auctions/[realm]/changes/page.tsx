@@ -160,14 +160,18 @@ export default async function MarketChangesPage(props: Props) {
     body = <EmptyState count={stored.agreement(slug, shown)} message={`No public prices in ${shown ? `the ${shown} auction house on ` : ""}${realmLabel} yet: a price shows once ${AGREEMENT_NEEDED} players scan the same item there.`} />;
   } else {
     const moved = changes.risersTotal + changes.fallersTotal > 0;
+    const { unchanged } = changes;
     body = (
       <div className="space-y-8">
         {moved ? period(changes) : (
           // Nothing to compare: one message with the reason, not two tables of headings with no rows.
           <Card>
             <p className="font-medium text-fg">No price changes to show for {scope}</p>
-            <div className="mt-1">{period(changes)}</div>
-            {changes.endDay && <p className="mt-1 text-meta text-fg-2">No item rose or fell on a pair of solid days.</p>}
+            <div className="mt-1">{unchanged > 0 ? (
+              <p className="text-meta text-fg-2">
+                {count(unchanged, "item")} had a baseline at the same value, and none rose or fell on a pair of solid days.{ownScans(changes)}
+              </p>
+            ) : period(changes)}</div>
           </Card>
         )}
         {moved && <><section aria-labelledby="mc-risers">
@@ -178,8 +182,11 @@ export default async function MarketChangesPage(props: Props) {
           <SectionHeading id="mc-fallers">Fallers</SectionHeading>
           {comparedTable(changes.fallers, changes.fallersTotal, "fell", false, `Fallers this week, ${scope}`)}
         </section></>}
-        <section aria-labelledby="mc-none">
-          <SectionHeading id="mc-none" note={changes.unchanged ? `${count(changes.unchanged, "item")} had a baseline at the same value and ${changes.unchanged === 1 ? "is" : "are"} not listed.` : undefined}>No comparison yet</SectionHeading>
+        {moved && !changes.notComparedTotal && (
+          <p className="text-cell text-fg-2">Every priced item here has a week comparison{unchanged > 0 && `; ${count(unchanged, "item")} kept the same value`}.</p>
+        )}
+        {changes.notComparedTotal > 0 && <section aria-labelledby="mc-none">
+          <SectionHeading id="mc-none" note={moved && unchanged ? `${count(unchanged, "item")} had a baseline at the same value and ${unchanged === 1 ? "is" : "are"} not listed.` : undefined}>No comparison yet</SectionHeading>
           <DataTable
             dense
             caption={`Items with no week comparison, ${scope}`}
@@ -187,15 +194,14 @@ export default async function MarketChangesPage(props: Props) {
             rows={changes.notCompared}
             rowKey={(c) => String(c.row.value.itemId)}
             meta={(c) => <>{c.state} · {c.row.value.day} · {units(c)} units</>}
-            footer={<span>{changes.notCompared.length < changes.notComparedTotal ? `${changes.notCompared.length} of ${count(changes.notComparedTotal, "item")}` : count(changes.notComparedTotal, "item")}: {statesPresent.map((s) => `${changes.counts[s].toLocaleString("en-US")} ${s}`).join(", ") || "none"} · {scope}</span>}
-            empty={<p className="px-3 py-4 text-cell text-fg-2">Every priced item here has a week comparison.</p>}
+            footer={<span>{changes.notCompared.length < changes.notComparedTotal ? `${changes.notCompared.length} of ${count(changes.notComparedTotal, "item")}` : count(changes.notComparedTotal, "item")}: {statesPresent.map((s) => `${changes.counts[s].toLocaleString("en-US")} ${s}`).join(", ")} · {scope}</span>}
           />
           {statesPresent.length > 0 && (
             <dl className="mt-3 space-y-1 text-meta text-fg-2">
               {statesPresent.map((s) => <div key={s}><dt className="inline text-fg">{s}:</dt> <dd className="inline">{STATE_RULE[s]}.</dd></div>)}
             </dl>
           )}
-        </section>
+        </section>}
         <p className="text-meta text-fg-2">
           A move compares two solid days of the same item in this one house. Thin days ({THIN_UNITS} units listed or fewer) and days the market value trims as far from the historical value never drive a move; a row whose newest day is one of those says so and keeps its item page link, where every day is listed.
           Units listed are offered inventory on the scan day, not sales: a change in listings does not establish a sale, and nothing here claims manipulation or a profit.

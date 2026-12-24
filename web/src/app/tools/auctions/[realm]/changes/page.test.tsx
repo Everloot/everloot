@@ -138,6 +138,25 @@ test("with moves on one side only, the other side is a sentence, not an empty ta
   expect(t).not.toContain("0 fallers");
 });
 
+test("a market where every price held says so once, with no empty comparison table", async () => {
+  const show = async (today: [number, number][]) => {
+    const held = foldMarket(emptyMarket(), [...scans("Forever", "Horde", 7, [[101, 100], [102, 200]]), ...scans("Forever", "Horde", 0, today)], now);
+    store.boards.mockResolvedValue(boardsFromFile(parseBoards(JSON.stringify(await buildMarketBoards(held, at(0), now, names)))!));
+    return page("forever");
+  };
+  const same = await show([[101, 100], [102, 200]]);
+  expect(text(same)).toContain("No price changes to show for Forever, Horde auction house");
+  expect(text(same)).toContain("2 items had a baseline at the same value, and none rose or fell on a pair of solid days.");
+  // They were compared: neither reason for a missing comparison is true here.
+  expect(text(same)).not.toMatch(/No week comparison|No comparison yet: |0 items/);
+  expect(same).not.toContain("<table");
+  expect(same).not.toContain('id="mc-none"');
+  // One moved and one held: no empty table either.
+  const one = await show([[101, 125], [102, 200]]);
+  expect(text(one)).toContain("Every priced item here has a week comparison; 1 item kept the same value.");
+  expect(one).not.toContain('id="mc-none"');
+});
+
 test("counts in the footer use thousands separators", async () => {
   // One scan part holds at most 500 items: three parts per install, one scan.
   const items = Array.from({ length: 1_200 }, (_, i) => [1_000 + i, 2, 40, 100, 100]);

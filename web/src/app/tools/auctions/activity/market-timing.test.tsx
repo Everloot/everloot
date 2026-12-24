@@ -7,7 +7,7 @@ import MarketTiming from "./market-timing";
 let div: HTMLDivElement;
 let root: Root;
 const asked: string[] = [];
-let search: () => Response;
+let search: () => Response | Promise<Response>;
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -26,12 +26,15 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function submit(text: string) {
+async function type(text: string) {
   const input = div.querySelector("input")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
+}
+async function submit(text: string) {
+  await type(text);
   await act(async () => { div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 }
 const timing = () => asked.filter((url) => url.includes("/timing?"));
@@ -71,4 +74,17 @@ test("an ID still works, and a search with no answer or a failure says so", asyn
   await submit("2589");
   expect(asked.every((url) => !url.startsWith("/search/suggest"))).toBe(true);
   expect(timing()[0]).toContain("item=2589");
+});
+
+test("a late answer never replaces words typed since", async () => {
+  let answer!: (res: Response) => void;
+  search = () => new Promise<Response>((resolve) => { answer = resolve; });
+  await act(async () => root.render(<MarketTiming initialItem={null} />));
+  await submit("linen cloth");
+  expect(div.textContent).toContain("Finding the item…");
+  await type("peacebloom");
+  expect(div.textContent).not.toContain("Finding the item…");
+  await act(async () => answer(Response.json({ results: [row(2589, "Linen Cloth")] })));
+  expect(div.querySelector("input")!.value).toBe("peacebloom");
+  expect(timing()).toHaveLength(0);
 });

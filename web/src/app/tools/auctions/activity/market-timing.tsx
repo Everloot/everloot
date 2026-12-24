@@ -26,6 +26,12 @@ export default function MarketTiming({ initialItem, initialMarket }: { initialIt
     setFound(null);
     setItemId(id);
   };
+  // A search still running belongs to the words it was sent with: once they change, neither its answer nor its picks apply.
+  const edit = (value: string) => {
+    asking.current?.abort();
+    setFound(null);
+    setText(value);
+  };
   async function find(q: string) {
     asking.current?.abort();
     const ids = itemsParam(q);
@@ -53,7 +59,7 @@ export default function MarketTiming({ initialItem, initialMarket }: { initialIt
     }}>
       <label className="grid min-w-0 flex-1 gap-1 text-sm sm:max-w-sm">Item name
         <input className="min-h-10 w-full min-w-0 rounded-control border border-line bg-canvas px-2" name="item" type="search" autoComplete="off"
-          maxLength={100} placeholder="Linen Cloth" value={text} onChange={event => setText(event.target.value)} required />
+          maxLength={100} placeholder="Linen Cloth" value={text} onChange={event => edit(event.target.value)} required />
       </label>
       <button className="btn" type="submit">Show timing</button>
     </form>
