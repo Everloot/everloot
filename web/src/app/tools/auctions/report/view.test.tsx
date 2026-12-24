@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server.edge";
 import { expect, test, vi } from "vitest";
 import type { AuctionReport } from "@/lib/auction-report";
 
@@ -41,4 +41,40 @@ test("the latest report says when no newer one exists because nothing was scanne
   expect(current).not.toContain("No newer report");
   // An archive page (no `now`) never says it.
   expect(text(renderToStaticMarkup(<ReportView report={report} />))).not.toContain("No newer report");
+});
+
+const pvp = { ...good, realm: "Forever US PvP" };
+const riser = { ...pvp, listings: 40, itemId: 2589, name: "Linen Cloth", copper: 150, change: 0.5 };
+const faller = { ...pvp, listings: 30, itemId: 2447, name: "Peacebloom", copper: 300, change: -0.25 };
+const moves: AuctionReport = { ...report, houses: ["US · Forever US PvP · Horde · PvP"], risers: [riser], fallers: [faller], mostListed: [{ ...pvp, copper: 90, listings: 2064, thin: true }] };
+const rowOf = (html: string, name: string) => [...new JSDOM(html).window.document.querySelectorAll("tbody tr")].find((r) => r.textContent!.includes(name))!;
+const cells = (html: string, name: string) => [...rowOf(html, name).querySelectorAll("td")].slice(1).map((c) => c.querySelector(".sr-only")?.textContent ?? c.textContent);
+
+test("each mover shows its old price, new price and change, and a most-listed good its listings and price", () => {
+  const html = renderToStaticMarkup(<ReportView report={moves} />);
+  expect(cells(html, "Linen Cloth")).toEqual(["1 silver", "1 silver 50 copper", "+50%"]);
+  expect(cells(html, "Peacebloom")).toEqual(["4 silver", "3 silver", "−25%"]);
+  expect(rowOf(html, "Silverleaf").textContent).toContain("2,064");
+  expect(rowOf(html, "Silverleaf").textContent).toContain("(thin)");
+  expect(html).toContain('href="/tools/auctions/item/2589"');
+});
+
+test("a realm and house every good shares is said once; lists over several houses name each row's", () => {
+  const one = text(renderToStaticMarkup(<ReportView report={moves} />));
+  expect(one).toContain("Every item below: Forever US PvP · Horde.");
+  expect(one).not.toContain("Realm and house");
+  expect(one).not.toContain("US · PvP · Forever US PvP");
+  const two = renderToStaticMarkup(<ReportView report={{ ...moves, fallers: [{ ...faller, house: "Alliance" }] }} />);
+  expect(text(two)).not.toContain("Every item below");
+  expect(rowOf(two, "Peacebloom").textContent).toContain("Forever US PvP · Alliance");
+  expect(rowOf(two, "Linen Cloth").textContent).toContain("Forever US PvP · Horde");
+});
+
+test("the prices show while the icons are still being read, and the icons join them once they are", async () => {
+  const waiting = renderToStaticMarkup(<ReportView report={moves} art={new Promise(() => {})} />);
+  expect(cells(waiting, "Linen Cloth")).toEqual(["1 silver", "1 silver 50 copper", "+50%"]);
+  expect(waiting).not.toContain("data-game-icon");
+  const stream = await renderToReadableStream(<ReportView report={moves} art={Promise.resolve({ tips: new Map(), icons: new Map([[2589, "https://assets.example/icons/cloth.webp"]]) })} />);
+  await stream.allReady;
+  expect(await new Response(stream).text()).toContain("https://assets.example/icons/cloth.webp");
 });

@@ -105,7 +105,9 @@ test("the stored boards path: risers, fallers and the rows without a comparison,
 
   const alliance = text(await page("forever", { house: "alliance" }));
   expect(alliance).toContain("Alliance auction house");
-  expect(alliance).toContain("No item rose this week");
+  // Nothing moved there: one message says so, with no empty Risers and Fallers tables.
+  expect(alliance).toContain("No price changes to show for Forever, Alliance auction house");
+  expect(alliance).not.toMatch(/Risers|Fallers|0 risers|0 fallers|Days compared/);
   expect(alliance).toMatch(/Made-up Cloth.*new/);
   // No report for the week's end day: no link.
   store.reportDates.mockResolvedValue([]);
@@ -118,11 +120,22 @@ test("with every row stale the explanation names the newest scan day instead of 
   try {
     const t = text(await page("forever"));
     expect(t).not.toMatch(/End: ,|Start: ,/);
+    expect(t).toContain("No price changes to show for Forever, Horde auction house");
+    expect(t).not.toMatch(/Risers|Fallers|0 risers|Days compared/);
     expect(t).toContain("No week comparison: the newest scan in this house is Nov 20, 2026, older than yesterday (UTC), so the week has no current end.");
     expect(t).toContain("Newest scan Nov 20, 2026");
   } finally {
     vi.setSystemTime(now);
   }
+});
+
+test("with moves on one side only, the other side is a sentence, not an empty table", async () => {
+  const rising = foldMarket(emptyMarket(), [...scans("Forever", "Horde", 7, [[101, 100]]), ...scans("Forever", "Horde", 0, [[101, 125]])], now);
+  store.boards.mockResolvedValue(boardsFromFile(parseBoards(JSON.stringify(await buildMarketBoards(rising, at(0), now, names)))!));
+  const t = text(await page("forever"));
+  expect(t).toContain("1 riser · Forever, Horde auction house");
+  expect(t).toContain("No item fell this week on a pair of solid days.");
+  expect(t).not.toContain("0 fallers");
 });
 
 test("counts in the footer use thousands separators", async () => {

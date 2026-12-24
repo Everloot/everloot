@@ -114,7 +114,7 @@ export default async function MarketChangesPage(props: Props) {
     { key: "reporters", header: "Reporters", numeric: true, cell: (c) => reporterCell(c.row.value.reporters) },
     { key: "state", header: "State", nowrap: true, cell: (c) => `${noun}${c.newestExcluded ? ` (newest day ${c.newestExcluded}, not used)` : ""}` },
   ];
-  const comparedTable = (rows: Compared[], total: number, noun: string, up: boolean, caption: string) => (
+  const comparedTable = (rows: Compared[], total: number, noun: string, up: boolean, caption: string) => rows.length ? (
     <DataTable
       dense
       caption={caption}
@@ -123,9 +123,8 @@ export default async function MarketChangesPage(props: Props) {
       rowKey={(c) => String(c.row.value.itemId)}
       meta={(c) => <>{formatCopper(c.move.from.market)} → {formatCopper(c.move.to.market)} · {percent(c.move.change)} · {units(c)} units · {c.move.from.day} → {c.move.to.day}</>}
       footer={<span>{rows.length < total ? `${rows.length} of ${count(total, noun === "rose" ? "riser" : "faller")}` : count(total, noun === "rose" ? "riser" : "faller")} · {scope}</span>}
-      empty={<p className="px-3 py-4 text-cell text-fg-2">No item {noun} this week on a pair of solid days.</p>}
     />
-  );
+  ) : <p className="text-cell text-fg-2">No item {noun} this week on a pair of solid days.</p>;
   const notComparedColumns: Column<NotCompared>[] = [
     { key: "item", header: "Item", cell: item },
     { key: "day", header: "Newest day", numeric: true, cell: (c) => c.row.value.day },
@@ -160,17 +159,25 @@ export default async function MarketChangesPage(props: Props) {
   } else if (!board || !changes || !shown) {
     body = <EmptyState count={stored.agreement(slug, shown)} message={`No public prices in ${shown ? `the ${shown} auction house on ` : ""}${realmLabel} yet: a price shows once ${AGREEMENT_NEEDED} players scan the same item there.`} />;
   } else {
+    const moved = changes.risersTotal + changes.fallersTotal > 0;
     body = (
       <div className="space-y-8">
-        {period(changes)}
-        <section aria-labelledby="mc-risers">
+        {moved ? period(changes) : (
+          // Nothing to compare: one message with the reason, not two tables of headings with no rows.
+          <Card>
+            <p className="font-medium text-fg">No price changes to show for {scope}</p>
+            <div className="mt-1">{period(changes)}</div>
+            {changes.endDay && <p className="mt-1 text-meta text-fg-2">No item rose or fell on a pair of solid days.</p>}
+          </Card>
+        )}
+        {moved && <><section aria-labelledby="mc-risers">
           <SectionHeading id="mc-risers">Risers</SectionHeading>
           {comparedTable(changes.risers, changes.risersTotal, "rose", true, `Risers this week, ${scope}`)}
         </section>
         <section aria-labelledby="mc-fallers">
           <SectionHeading id="mc-fallers">Fallers</SectionHeading>
           {comparedTable(changes.fallers, changes.fallersTotal, "fell", false, `Fallers this week, ${scope}`)}
-        </section>
+        </section></>}
         <section aria-labelledby="mc-none">
           <SectionHeading id="mc-none" note={changes.unchanged ? `${count(changes.unchanged, "item")} had a baseline at the same value and ${changes.unchanged === 1 ? "is" : "are"} not listed.` : undefined}>No comparison yet</SectionHeading>
           <DataTable

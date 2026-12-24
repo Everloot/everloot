@@ -1,0 +1,93 @@
+import { Suspense } from "react";
+import { CoinText } from "@/components/ui/Coins";
+import { DataTable, type Column } from "@/components/ui";
+import { crossRealmHref, money, percent } from "@/lib/auction-house";
+import { reportRegion, reportRuleset, type AuctionReport, type ReportGood } from "@/lib/auction-report";
+import { realmLabel } from "@/lib/realms";
+import type { ItemTip } from "../art";
+import { ItemLink } from "../parts";
+
+/** The icons and tooltips of a report's goods. */
+export type ReportArt = { tips: Map<number, ItemTip>; icons: Map<number, string> };
+const NO_ART: ReportArt = { tips: new Map(), icons: new Map() };
+const n = (v: number) => v.toLocaleString("en-US");
+
+/** Every item a report names, each once: what its icons are read for. */
+export const reportItemIds = (r: AuctionReport) => [...new Set([...r.risers, ...r.fallers, ...r.mostListed, ...r.spreads].map((g) => g.itemId))];
+
+/** Where a good was listed, each fact once: "Forever US PvP · Horde", as that realm's name already says US and PvP. */
+export function reportPlace(g: Pick<ReportGood, "region" | "ruleset" | "realm" | "house">): string {
+  const realm = realmLabel(g.realm);
+  const said = new Set(realm.split(" "));
+  return [...[reportRegion(g.region), reportRuleset(g.ruleset)].filter((part) => !said.has(part)), realm, g.house].join(" · ");
+}
+
+/** The one place every listed good shares, or null when the report's lists cover more than one. */
+export function sharedPlace(r: AuctionReport): string | null {
+  const places = new Set([...r.risers, ...r.fallers, ...r.mostListed].map(reportPlace));
+  return places.size === 1 ? [...places][0]! : null;
+}
+
+/** The previous day's price a move was worked out from. The report keeps the new price and the change, not the old price. */
+export const oldPrice = (g: Pick<ReportGood, "copper" | "change">) => (g.change === null || g.change <= -1 ? null : Math.round(g.copper / (1 + g.change)));
+
+/** Days the movers leave out can still be in the most-listed goods: their price says why it is weak. */
+const weak = (g: ReportGood) => (g.thin ? " (thin)" : g.outlier ? " (outlier)" : "");
+
+/** A name from the game files; a good stored as "Item 123" has none, so it gets no icon beside it. */
+const namesOf = (rows: readonly { itemId: number; name: string }[]) => new Map(rows.filter((g) => g.name !== `Item ${g.itemId}`).map((g) => [g.itemId, g.name]));
+
+export function ReportItem({ good, art = NO_ART }: { good: { itemId: number; name: string }; art?: ReportArt }) {
+  return <ItemLink id={good.itemId} href={crossRealmHref(good.itemId)} tip={art.tips.get(good.itemId)} icon={art.icons.get(good.itemId)} names={namesOf([good])} />;
+}
+
+function Table({ title, rows, moves, place, art }: { title: string; rows: ReportGood[]; moves: boolean; place: boolean; art?: ReportArt }) {
+  const item: Column<ReportGood> = { key: "item", header: "Item", cell: (g) => <ReportItem good={g} art={art} /> };
+  const where: Column<ReportGood>[] = place ? [{ key: "place", header: "Realm and house", cell: reportPlace }] : [];
+  const columns: Column<ReportGood>[] = moves ? [
+    item, ...where,
+    { key: "old", header: "Old price", numeric: true, cell: (g) => <CoinText text={money(oldPrice(g))} /> },
+    { key: "new", header: "New price", numeric: true, cell: (g) => <CoinText text={money(g.copper)} /> },
+    { key: "change", header: "Change", numeric: true, cell: (g) => percent(g.change!) },
+  ] : [
+    item, ...where,
+    { key: "listings", header: "Listed auctions", numeric: true, cell: (g) => (g.listings === null ? "unrecorded" : n(g.listings)) },
+    { key: "price", header: "Price", numeric: true, cell: (g) => <><CoinText text={money(g.copper)} />{weak(g)}</> },
+  ];
+  return (
+    <DataTable
+      dense
+      stickyHeader={false}
+      caption={title}
+      columns={columns}
+      rows={rows}
+      rowKey={(g) => `${g.realm}|${g.house}|${g.itemId}`}
+      meta={(g) => <>
+        {moves
+          ? <><CoinText text={money(oldPrice(g))} /> → <CoinText text={money(g.copper)} /> · {percent(g.change!)}</>
+          : <>{g.listings === null ? "Listings unrecorded" : `${n(g.listings)} listed auctions`} · <CoinText text={money(g.copper)} />{weak(g)}</>}
+        {place && <> · {reportPlace(g)}</>}
+      </>}
+    />
+  );
+}
+
+async function WithArt({ art, children }: { art: Promise<ReportArt>; children: (art: ReportArt) => React.ReactNode }) {
+  return children(await art);
+}
+
+/** Draws at once without icons, then again with them once they are read: a slow icon store never holds up the prices. */
+export function Illustrated({ art, children }: { art?: Promise<ReportArt>; children: (art?: ReportArt) => React.ReactNode }) {
+  return art ? <Suspense fallback={children()}><WithArt art={art}>{children}</WithArt></Suspense> : children();
+}
+
+/** One of the report's lists as a table, split by ruleset only when it covers more than one. */
+export function ReportGoods({ title, rows, moves, place, art }: { title: string; rows: ReportGood[]; moves: boolean; place: boolean; art?: ReportArt }) {
+  const rulesets = [...new Set(rows.map((g) => g.ruleset))];
+  return rulesets.map((ruleset) => (
+    <div key={ruleset}>
+      {rulesets.length > 1 && <h3 className="mb-1 text-lg font-semibold">{reportRuleset(ruleset)}</h3>}
+      <Table title={rulesets.length > 1 ? `${title}, ${reportRuleset(ruleset)}` : title} rows={rows.filter((g) => g.ruleset === ruleset)} moves={moves} place={place} art={art} />
+    </div>
+  ));
+}
