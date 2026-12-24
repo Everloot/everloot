@@ -36,8 +36,8 @@ test("the SQL fills levels and sets the numbers in one transaction, only for row
   const r = repairRow(row({ slug: "o'neil-x" }), (id) => files.get(id))!;
   const sql = repairSql([r], { ...RUN, header: "made for a test\nsecond line" });
   expect(sql.startsWith("-- made for a test\n-- second line\n-- Repair of run 20261223T000000Z-abc123: 1 characters in 1 batches.\n")).toBe(true);
-  expect(sql).toContain("insert into repair_levels values (16846,66),(17069,69);");
-  expect(sql).toContain(`insert into repair_rows values ('eu','o''neil-x','2026-11-27 17:22:16.6442+00','[66,69,null]',null,8,null,${r.after.gear_score});`);
+  expect(sql).toContain("insert into repair_rows values ('eu','o''neil-x','2026-11-27 17:22:16.6442+00','[{\"slot\":\"HEAD\",\"item_id\":16846,\"name\":\"Giantstalker''s Helmet\",");
+  expect(sql).toContain(`}]','[66,69,null]',null,8,null,${r.after.gear_score});`);
   // Only the three columns: never the read times, details or the queue.
   const update = sql.slice(sql.indexOf("update public.armory_characters"));
   expect(update).not.toMatch(/fetched_at\s*=\s*now|checked_at|details|armory_queue/);
@@ -61,16 +61,14 @@ test("a too low stored total is repaired where the files know enough; else it is
   expect(none.review).toContain("item_level: equals a total that counts unknown items as 0");
   expect(none.review.every((w) => w.startsWith("item_level: "))).toBe(true);
   const only = repairSql([none], RUN);
-  expect(only).not.toContain("insert into repair_levels");
-  expect(only).toMatch(/insert into repair_rows values \('eu','earl-loralrin','[^']+','\[60,60(,null){15}\]',7,7,7,null\);/);
+  expect(only).toMatch(/insert into repair_rows values \('eu','earl-loralrin',.*,'\[60,60(,null){15}\]',7,7,7,null\);/);
   // A number that fits: with one more level known, the level is filled, the number stays and is still listed.
   const one = repairRow({ ...partial, item_level: 30, gear_score: 31 }, (id) => (id === 105 ? 61 : null))!;
   expect(one).toMatchObject({ changes: true, filled: 1, emptied: {}, after: { item_level: 30, gear_score: 31 } });
   expect(one.review.length).toBeGreaterThan(0);
   // A levels-only row: each number goes from the stored one to the same one.
   const sql = repairSql([one], RUN);
-  expect(sql).toContain("insert into repair_levels values (105,61);");
-  expect(sql).toContain(",30,30,31,31);");
+  expect(sql).toMatch(/,'\[60,60,null,null,null,61(,null){11}\]',30,30,31,31\);/);
 });
 
 test("the item level and the Gear Score are repaired apart", () => {
@@ -135,13 +133,16 @@ async function stored(...rows: StoredRow[]) {
   await db.exec("create table public.armory_characters(region text, slug text, fetched_at timestamptz not null, item_level numeric(6,2), gear_score numeric(6,2), equipment jsonb not null, primary key(region, slug));");
   for (const r of rows) await db.query("insert into public.armory_characters values ($1,$2,$3,$4,$5,$6::jsonb)", [r.region, r.slug, r.fetched_at, r.item_level, r.gear_score, JSON.stringify(r.equipment)]);
   const all = async () => (await db.query("select slug, item_level::float8 as il, gear_score::float8 as gs, equipment from public.armory_characters order by slug")).rows.map((r: { slug: string; il: number | null; gs: number | null; equipment: { level: number | null }[] }) => ({ slug: r.slug, il: r.il, gs: r.gs, levels: r.equipment.map((i) => i.level ?? null) }));
-  return { db, all, one: async () => (await all())[0] };
+  /** The first row as the script would read it now. */
+  const now = async (): Promise<StoredRow> => (await db.query("select region, slug, fetched_at::text as fetched_at, 60 as level, item_level::float8 as item_level, gear_score::float8 as gear_score, equipment from public.armory_characters order by slug limit 1")).rows[0];
+  return { db, all, one: async () => (await all())[0], now };
 }
 /** The file made from this read of the row, with the game files knowing these levels. */
-const file = (r: StoredRow, known: Record<number, number>) => {
+const found = (r: StoredRow, known: Record<number, number>) => {
   const levels = new Map(Object.entries(known).map(([id, l]) => [Number(id), l]));
-  return repairSql([repairRow(r, (id) => levels.get(id)) ?? []].flat(), RUN);
+  return [repairRow(r, (id) => levels.get(id)) ?? []].flat();
 };
+const file = (r: StoredRow, known: Record<number, number>, run = RUN) => repairSql(found(r, known), run);
 const worn = (levels: (number | null)[], over: Partial<StoredRow>) => row({ equipment: levels.map((level, i) => ({ slot: KIT[i], item_id: 100 + i, level, inventory_type: KIT[i] })), ...over });
 const know = (from: number, to: number, level: number) => Object.fromEntries(Array.from({ length: to - from }, (_, i) => [100 + from + i, level]));
 
@@ -161,25 +162,27 @@ test.each([["levels-only", 30], ["emptying", 7]])("an older %s file applied afte
   } finally { await db.close(); }
 }, 60_000);
 
-test("in order, a levels-only file fills levels and leaves the numbers for the next file", async () => {
+test("a levels-only file leaves the numbers, and the next file has to be made from the row as it is then", async () => {
   const old = worn([60, 60, ...Array(15).fill(null)], { item_level: 30, gear_score: 30 });
-  const { db, one } = await stored(old);
+  const { db, one, now } = await stored(old);
   try {
     await db.exec(file(old, know(2, 3, 60)));
-    expect(await one()).toMatchObject({ il: 30, gs: 30, levels: [60, 60, 60, ...Array(14).fill(null)] });
-    await db.exec(file(old, know(2, 17, 60)));
+    const some = { il: 30, gs: 30, levels: [60, 60, 60, ...Array(14).fill(null)] };
+    expect(await one()).toMatchObject(some);
+    await db.exec(file(old, know(2, 17, 60))); // Made from the row before it.
+    expect(await one()).toMatchObject(some);
+    await db.exec(file(await now(), know(2, 17, 60)));
     expect(await one()).toEqual({ slug: old.slug, il: 60, gs: 60, levels: Array(17).fill(60) });
   } finally { await db.close(); }
 }, 60_000);
 
 test("an emptied number stays empty until a file made from the row as it is now, or a later read, gives a good one", async () => {
   const old = worn([60, 60, ...Array(15).fill(null)], { item_level: 7, gear_score: 7 });
-  const { db, one } = await stored(old);
+  const { db, one, now } = await stored(old);
   try {
     await db.exec(file(old, know(2, 3, 60)));
-    const now = await one();
-    expect(now).toMatchObject({ il: null, gs: null, levels: [60, 60, 60, ...Array(14).fill(null)] });
-    await db.exec(file(worn(now.levels, { item_level: null, gear_score: null }), know(3, 17, 60)));
+    expect(await one()).toMatchObject({ il: null, gs: null, levels: [60, 60, 60, ...Array(14).fill(null)] });
+    await db.exec(file(await now(), know(3, 17, 60)));
     expect(await one()).toEqual({ slug: old.slug, il: 60, gs: 60, levels: Array(17).fill(60) });
   } finally { await db.close(); }
 }, 60_000);
@@ -221,44 +224,77 @@ test("three known items of 60 beside a stored 7: emptied, not ranked, and not in
   } finally { await db.close(); }
 }, 60_000);
 
-test("two number files from one read: whichever comes second never replaces the first one's numbers", async () => {
+test("two files from one read: only the first one applied changes the row", async () => {
   // Twelve known give 60 by their average; all seventeen, with five of 2, give the exact 42 and its Gear Score.
   const old = worn([60, 60, ...Array(15).fill(null)], { item_level: 7, gear_score: 7 });
   const twelve = file(old, know(2, 12, 60)), all = file(old, { ...know(2, 12, 60), ...know(12, 17, 2) });
   const exact = repairRow(old, (id) => (id < 112 ? 60 : 2))!.after;
-  for (const [first, second, il, gs] of [[all, twelve, exact.item_level, exact.gear_score], [twelve, all, 60, 60]] as const) {
-    const { db, one } = await stored(old);
+  for (const [first, second, il, gs, last] of [[all, twelve, exact.item_level, exact.gear_score, 2], [twelve, all, 60, 60, null]] as const) {
+    const { db, one, now } = await stored(old);
     try {
       await db.exec(first);
-      expect(await one()).toMatchObject({ il, gs });
+      const left = { slug: old.slug, il, gs, levels: [...Array(12).fill(60), ...Array(5).fill(last)] };
+      expect(await one()).toEqual(left);
       await db.exec(second);
-      // Second in order: its levels go in, its numbers do not; a file made from the row as it is now settles them.
-      const now = await one();
-      expect(now).toEqual({ slug: old.slug, il, gs, levels: [...Array(12).fill(60), ...Array(5).fill(2)] });
-      await db.exec(file(worn(now.levels, { item_level: now.il, gear_score: now.gs }), {}));
+      expect(await one()).toEqual(left);
+      // A file made from the row as it is now settles it.
+      await db.exec(file(await now(), know(12, 17, 2)));
       expect(await one()).toMatchObject({ il: exact.item_level, gs: exact.gear_score });
     } finally { await db.close(); }
   }
 }, 60_000);
 
-test("a number is set only beside the levels it was worked out from, each number on its own", async () => {
-  const old = worn([60, 60, ...Array(15).fill(null)], { item_level: null, gear_score: 7 });
-  const sql = file(old, know(2, 17, 60));
-  const cases: [Partial<StoredRow>, object][] = [
-    // As read: none stored becomes one, and the 7 is replaced.
-    [{}, { il: 60, gs: 60 }],
-    // One number was set since; the other still applies.
-    [{ item_level: 42 }, { il: 42, gs: 60 }],
-    [{ gear_score: null }, { il: 60, gs: null }],
-    // Another build filled another level first: that level stays, and so do the numbers.
-    [{ equipment: old.equipment.map((i, k) => (k === 5 ? { ...i, level: 55 } : i)) }, { il: null, gs: 7, levels: [60, 60, 60, 60, 60, 55, ...Array(11).fill(60)] }],
-    // Read again by the crawler since: nothing at all changes.
-    [{ fetched_at: "2026-11-28 17:22:16.6442+00" }, { il: null, gs: 7, levels: old.equipment.map((i) => i.level) }],
-  ];
-  for (const [since, want] of cases) {
-    const { db, one } = await stored({ ...old, ...since });
-    try { await db.exec(sql); expect(await one()).toMatchObject(want); } finally { await db.close(); }
-  }
+test("a row is repaired whole or not at all, and the undo of a skipped one changes nothing", async () => {
+  const old = worn([60, 60, ...Array(15).fill(null)], { item_level: 7, gear_score: 7 });
+  const repairs = found(old, know(2, 17, 60));
+  const { db } = await stored(old);
+  try {
+    // Changed between the read and the repair, with the same read time in all but the last.
+    const since: Partial<StoredRow>[] = [
+      { item_level: 42 }, { gear_score: null },
+      { equipment: old.equipment.map((i, k) => (k === 5 ? { ...i, level: 55 } : i)) },
+      { equipment: old.equipment.map((i, k) => (k === 5 ? { ...i, name: "Other" } : i)) },
+      { fetched_at: "2026-11-28 17:22:16.6442+00" },
+    ];
+    for (const change of since) {
+      const r = { ...old, ...change };
+      await db.query("update public.armory_characters set fetched_at = $1, item_level = $2, gear_score = $3, equipment = $4::jsonb", [r.fetched_at, r.item_level, r.gear_score, JSON.stringify(r.equipment)]);
+      const before = await whole(db);
+      await db.exec(repairSql(repairs, RUN));
+      expect(await whole(db)).toEqual(before);
+      await db.exec(undoSql(repairs, RUN));
+      expect(await whole(db)).toEqual(before);
+    }
+  } finally { await db.close(); }
+}, 60_000);
+
+test("an undo takes back its own run only: not another run's from the same read, and a stacked one comes off last first", async () => {
+  const old = worn([60, 60, ...Array(15).fill(null)], { item_level: 7, gear_score: 7 });
+  const A = { ...RUN, id: "20261223T000000Z-aaaaaa" }, B = { ...RUN, id: "20261223T010000Z-bbbbbb" };
+  const same = found(old, know(2, 17, 60));
+  const { db, now } = await stored(old);
+  try {
+    const before = await whole(db);
+    // Two runs from one read that would give the very same row. Only B is applied; then A, which skips it.
+    await db.exec(repairSql(same, B));
+    const byB = await whole(db);
+    for (const sql of [undoSql(same, A), repairSql(same, A), undoSql(same, A)]) { await db.exec(sql); expect(await whole(db)).toEqual(byB); }
+    await db.exec(undoSql(same, B));
+    expect(await whole(db)).toEqual(before);
+    // B on top of what A left.
+    const first = found(old, know(2, 3, 60));
+    await db.exec(repairSql(first, A));
+    const byA = await whole(db), second = found(await now(), know(3, 17, 60));
+    await db.exec(repairSql(second, B));
+    const both = await whole(db);
+    expect(both).not.toEqual(byA);
+    await db.exec(undoSql(first, A));
+    expect(await whole(db)).toEqual(both);
+    await db.exec(undoSql(second, B));
+    expect(await whole(db)).toEqual(byA);
+    await db.exec(undoSql(first, A));
+    expect(await whole(db)).toEqual(before);
+  } finally { await db.close(); }
 }, 60_000);
 
 test("a file with full, levels-only and listed rows changes each as reported", async () => {
@@ -309,23 +345,23 @@ test("repair then undo puts every row back exactly as it was, in batches and twi
   } finally { await db.close(); }
 }, 60_000);
 
-test("a level the repair fills is marked as from the game files, one already stored is not, and the undo takes the mark away", async () => {
+test("a level the repair fills is marked as from the game files, one already stored is not, the row names the run, and the undo takes both away", async () => {
   const old = gap("a"), found = repaired(old), { db } = await stored(old);
   const items = async () => (await whole(db) as { equipment: StoredRow["equipment"] }[])[0].equipment;
   try {
     await db.exec(repairSql(found, RUN));
-    expect(await items()).toEqual(old.equipment.map((i) => (i.level === null ? { ...i, level: 60, level_source: "files" } : i)));
+    expect(await items()).toEqual(old.equipment.map((i) => (i.level === null ? { ...i, level: 60, level_source: "files" } : i)).map((i, k) => (k ? i : { ...i, repair_run: RUN.id })));
     await db.exec(undoSql(found, RUN));
     expect(await items()).toEqual(old.equipment);
   } finally { await db.close(); }
 }, 60_000);
 
-test("the undo skips a row refreshed, changed or only partly repaired since, and a removed one stays removed", async () => {
-  const rows = ["changed-gear", "changed-number", "partly", "refreshed", "removed", "undone"].map((slug) => gap(slug));
+test("the undo skips a row refreshed or changed since, or never repaired, and a removed one stays removed", async () => {
+  const rows = ["changed-gear", "changed-number", "refreshed", "removed", "skipped", "undone"].map((slug) => gap(slug));
   const found = repaired(...rows), { db } = await stored(...rows);
   const change = (slug: string, set: string) => db.exec(`update public.armory_characters set ${set} where slug = '${slug}'`);
   try {
-    await change("partly", "item_level = 42"); // Set by something else between the read and the repair.
+    await change("skipped", "item_level = 42"); // Set by something else between the read and the repair.
     await db.exec(repairSql(found, RUN));
     await change("refreshed", "fetched_at = fetched_at + interval '1 hour'"); // Read again, with the same gear.
     await change("changed-gear", "equipment = jsonb_set(equipment, '{0,name}', '\"Other\"')");
@@ -334,7 +370,7 @@ test("the undo skips a row refreshed, changed or only partly repaired since, and
     const before = await whole(db) as { slug: string }[];
     await db.exec(undoSql(found, RUN));
     const after = await whole(db) as { slug: string }[];
-    expect(after.map((r) => r.slug)).toEqual(["changed-gear", "changed-number", "partly", "refreshed", "undone"]);
+    expect(after.map((r) => r.slug)).toEqual(["changed-gear", "changed-number", "refreshed", "skipped", "undone"]);
     expect(after.slice(0, 4)).toEqual(before.slice(0, 4));
     expect(after[4]).toMatchObject({ item_level: "7.00", gear_score: "7.00", equipment: rows[5].equipment });
   } finally { await db.close(); }

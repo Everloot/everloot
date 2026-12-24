@@ -29,13 +29,13 @@
  *    run. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor, as the
  *    postgres role), and the file that undoes it (--undo <file>, else <file>.undo.sql). All of them name characters, so
  *    keep them private, and all carry the run's ID, so the right undo is found for a repair.
- *    The SQL changes only equipment, item_level and gear_score, and only where the row's fetched_at is still the one read
- *    here, so a row the crawler has re-read since is left alone. A number is set only while the stored one and the row's
- *    levels are still those it was worked out from (repairSql). So a file applied late, or twice, never puts an old
- *    number back; make a new file after each one that is applied. It does not touch fetched_at or checked_at (the pages'
- *    "Last read"), details, or the queue, as the crawler's upsert would.
- *    The undo puts a row back only while it is exactly as the repair left it (undoSql). It only updates, so a character
- *    removed since does not come back.
+ *    The SQL changes only equipment, item_level and gear_score, and only where the row's fetched_at, equipment and both
+ *    numbers are still those read here (repairSql): a row that anything has changed since is skipped whole. So a file
+ *    applied late, or twice, changes nothing more; make a new file after each one that is applied. It does not touch
+ *    fetched_at or checked_at (the pages' "Last read"), details, or the queue, as the crawler's upsert would.
+ *    Each row it changes carries the run's ID, on its first item. The undo puts a row back only while it is exactly as
+ *    that run left it (undoSql), so it never takes back another run's work; undo the latest run first. It only updates,
+ *    so a character removed since does not come back.
  *
  * --level <n> takes only characters of that level. --batch <rows> splits both SQL files into transactions of that many
  * characters, each with its own lock and statement timeout: one that fails changes nothing, and those before it stay.
@@ -55,7 +55,7 @@ import { parseArgs } from "node:util";
 import { doubts, provenGear, provenWrong, storedGearNumbers, type Doubt } from "@kb/armory/gear";
 
 /** A stored equipped item, as the crawler writes it (kb/src/armory/parse.ts). */
-export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string; level_source?: string }
+export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string; level_source?: string; repair_run?: string }
 export interface StoredRow {
   region: string; slug: string; fetched_at: string; level: number;
   item_level: number | null; gear_score: number | null; equipped_item_level?: number | null; average_item_level?: number | null;
@@ -150,20 +150,39 @@ const levelList = (r: Repair) => `'[${r.levels.map(num).join(",")}]'`;
 const inserts = (table: string, values: readonly string[]) => chunk(values, 1000).map((part) => `insert into ${table} values ${part.join(",")};`);
 
 /**
- * The item with the files' level in, marked as the armory refresh marks one (`level_source`, kb/src/armory/parse.ts), so
- * the page can say where it is from and the API can leave it out. The repair and the undo's comparison share it.
+ * Both files hold each row as it was read and as the run leaves it: the old equipment, every level with the files' ones
+ * filled in, and both numbers before and after.
  */
-const mark = (level: string) => `x.e || jsonb_build_object('level', ${level}, 'level_source', 'files')`;
-/** An item's level once the batch's levels are filled in; one that has a level keeps it, one without any is null. */
-const FILLED = "coalesce(nullif(x.e->'level', 'null'::jsonb), to_jsonb(l.level), 'null'::jsonb)";
-const ITEMS = "jsonb_array_elements(c.equipment) with ordinality as x(e, o) left join repair_levels l on l.item_id = (x.e->>'item_id')::integer";
+const rowsTable = (part: readonly Repair[]) => [
+  `create temp table repair_rows(region text, slug text, fetched_at timestamptz not null, equipment_old jsonb not null, levels jsonb not null, ${METRICS.map((m) => `${m}_old numeric, ${m}_new numeric`).join(", ")}, primary key(region, slug)) on commit drop;`,
+  ...inserts("repair_rows", part.map((r) => `(${rowKey(r)},${lit(JSON.stringify(r.equipment_before))},${levelList(r)},${METRICS.map((m) => `${num(r.before[m])},${num(r.after[m])}`).join(",")})`)),
+];
+/**
+ * The equipment this run leaves: a filled level is marked as the armory refresh marks one (`level_source`,
+ * kb/src/armory/parse.ts), so the page can say where it is from and the API can leave it out, and the first item carries
+ * the run's ID. No page reads that ID. It tells which run changed the row, also from another one that gave the same
+ * levels and numbers, and goes with the row's next armory refresh.
+ */
+const repaired = (run: Run) => [
+  "(select jsonb_agg(x.e",
+  "    || case when x.e->>'level' is null and r.levels->>(x.o::integer - 1) is not null then jsonb_build_object('level', r.levels->(x.o::integer - 1), 'level_source', 'files') else '{}'::jsonb end",
+  `    || case when x.o = 1 then jsonb_build_object('repair_run', ${lit(run.id)}) else '{}'::jsonb end order by x.o)`,
+  "    from jsonb_array_elements(r.equipment_old) with ordinality as x(e, o))",
+].join("\n");
+/** The row is still the read the run was made from, and its equipment and both numbers are exactly these. */
+const still = (equipment: string, side: "old" | "new") => [
+  "from repair_rows r",
+  "where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at",
+  ...METRICS.map((m) => `  and c.${m} is not distinct from r.${m}_${side}`),
+  `  and c.equipment = ${equipment};`,
+];
 
 /**
  * The repair, for the rows that change only, one update per character: the null levels are filled, and each number the
- * gear proves wrong is set. The row must be the read this file is made from (fetched_at). Each number is set on its own,
- * only while the stored one is still the one that read had and the filled levels are those the new number was worked out
- * from. So of two files made from the same read, the one applied last changes no number the other has set or emptied. It
- * refuses to clear a number unless the row carries the proof that the worn items cannot give it (`emptied`).
+ * gear proves wrong is set. A row is changed whole or not at all: only while it is the read this file is made from
+ * (fetched_at) and its equipment and both numbers are exactly as they were then. So of two files made from the same read
+ * only the first one applied changes a row. It refuses to clear a number unless the row carries the proof that the worn
+ * items cannot give it (`emptied`).
  */
 export function repairSql(all: readonly Repair[], run: Run): string {
   const repairs = all.filter((r) => r.changes);
@@ -171,37 +190,23 @@ export function repairSql(all: readonly Repair[], run: Run): string {
     const old = r.before[m], proof = r.emptied[m];
     if (old !== null && r.after[m] === null && !(proof && proof.old === old && old < proof.least)) throw new Error(`would clear a stored ${m}`);
   }
-  return batches("Repair", run, repairs, (part) => {
-    const levels = new Map(part.flatMap((r) => r.equipment_before.flatMap((i, k) => (i.level == null && r.levels[k] != null ? [[i.item_id, r.levels[k]] as const] : []))));
-    return [
-      "create temp table repair_levels(item_id integer primary key, level integer not null) on commit drop;",
-      ...inserts("repair_levels", [...levels].sort(([a], [b]) => a - b).map(([id, level]) => `(${int(id)},${int(level)})`)),
-      `create temp table repair_rows(region text, slug text, fetched_at timestamptz not null, levels jsonb not null, ${METRICS.map((m) => `${m}_old numeric, ${m}_new numeric`).join(", ")}, primary key(region, slug)) on commit drop;`,
-      ...inserts("repair_rows", part.map((r) => `(${rowKey(r)},${levelList(r)},${METRICS.map((m) => `${num(r.before[m])},${num(r.after[m])}`).join(",")})`)),
-      "update public.armory_characters c set",
-      `  equipment = (select coalesce(jsonb_agg(case when x.e->>'level' is null and l.level is not null then ${mark("l.level")} else x.e end order by x.o), '[]'::jsonb) from ${ITEMS}),`,
-      METRICS.map((m) => `  ${m} = case when c.${m} is not distinct from r.${m}_old and r.levels = (select jsonb_agg(${FILLED} order by x.o) from ${ITEMS}) then r.${m}_new else c.${m} end`).join(",\n"),
-      "from repair_rows r",
-      "where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at;",
-    ];
-  });
+  return batches("Repair", run, repairs, (part) => [
+    ...rowsTable(part),
+    `update public.armory_characters c set ${METRICS.map((m) => `${m} = r.${m}_new`).join(", ")}, equipment = ${repaired(run)}`,
+    ...still("r.equipment_old", "old"),
+  ]);
 }
 
 /**
- * The way back for the same rows: the old equipment and both old numbers, only while the row is still the read the repair
- * was made from and its whole equipment and both numbers are exactly what the repair gives. A row the repair skipped or
- * changed in part, or that anything has changed since, is left alone. It only updates.
+ * The way back for the same rows, the repair reversed: the old equipment and both old numbers, only while the row is
+ * exactly what this run left, its ID included. A row this run skipped, one another run changed, and one anything has
+ * changed since are left alone. It only updates.
  */
 export function undoSql(all: readonly Repair[], run: Run): string {
   return batches("Undo", run, all.filter((r) => r.changes), (part) => [
-    `create temp table undo_rows(region text, slug text, fetched_at timestamptz not null, equipment_old jsonb not null, levels jsonb not null, ${METRICS.map((m) => `${m}_old numeric, ${m}_new numeric`).join(", ")}, primary key(region, slug)) on commit drop;`,
-    ...inserts("undo_rows", part.map((r) => `(${rowKey(r)},${lit(JSON.stringify(r.equipment_before))},${levelList(r)},${METRICS.map((m) => `${num(r.before[m])},${num(r.after[m])}`).join(",")})`)),
-    `update public.armory_characters c set equipment = r.equipment_old, ${METRICS.map((m) => `${m} = r.${m}_old`).join(", ")}`,
-    "from undo_rows r",
-    "where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at",
-    ...METRICS.map((m) => `  and c.${m} is not distinct from r.${m}_new`),
-    `  and c.equipment = (select jsonb_agg(case when x.e->>'level' is null and r.levels->>(x.o::integer - 1) is not null then ${mark("r.levels->(x.o::integer - 1)")} else x.e end order by x.o)`,
-    "                     from jsonb_array_elements(r.equipment_old) with ordinality as x(e, o));",
+    ...rowsTable(part),
+    `update public.armory_characters c set ${METRICS.map((m) => `${m} = r.${m}_old`).join(", ")}, equipment = r.equipment_old`,
+    ...still(repaired(run), "new"),
   ]);
 }
 
