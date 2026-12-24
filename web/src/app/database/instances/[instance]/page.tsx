@@ -37,7 +37,7 @@ import { zoneHref } from "@/lib/zones";
 import { loreFor } from "@/lib/lore-links";
 import LoreSection from "@/components/LoreSection";
 import EntityComments from "@/components/comments/EntityComments";
-import { loadInstanceClears } from "@/lib/progression";
+import { readInstanceClears } from "@/lib/progression";
 import { bossHref } from "@/lib/bosses";
 import type { InstanceClears } from "@/lib/dungeon-clears";
 import EntityScreenshots from "@/components/screenshots/EntityScreenshots";
@@ -125,7 +125,9 @@ export default async function InstancePage(props: Props) {
   // When storage is down the files' list stands alone, every row marked unconfirmed.
   const bosses = bossRows(unreachable ? { bosses: [], encounters: row.encounters } : row);
   // Linked characters' public synced kills here, as counts only: their names are Blizzard's and stay on the armory.
-  const clears = await loadInstanceClears(row.instanceMapId);
+  const clearsRead = await readInstanceClears(row.instanceMapId);
+  const clearsDown = clearsRead === "unreachable";
+  const clears = clearsRead === "unreachable" ? null : clearsRead;
   const clearColumns: Column<InstanceClears["bosses"][number]>[] = [
     { key: "boss", header: "Boss", cell: (b) => b.name },
     { key: "characters", header: "Characters", numeric: true, cell: (b) => b.characters.toLocaleString("en-US") },
@@ -151,6 +153,9 @@ export default async function InstancePage(props: Props) {
   const loot = unreachable || !lootBosses.some((b) => b.npcIds.length) ? null : await loadLootTables();
   const lootTables = new Map(loot && !loot.unreachable ? lootBosses.flatMap((b) => b.npcIds).map((id) => [id, npcLootTable(loot.tables, id)]) : []);
   // Each drop row's name, quality and icon as the item's own page and hover card show them (lib/item-look.ts).
+  // A tie names the creature, not its loot: a boss has loot to open once a loot window was recorded on one of its
+  // creatures, items in it or not. A failed read is not "none", so it keeps the tab and the links to it.
+  const lootReported = (npcIds: readonly number[]) => npcIds.some((id) => (lootTables.get(id)?.state ?? "none") !== "none");
   const droppedIds = [...lootTables.values()].flatMap((t) => t.rows.map((r) => r.itemId));
   const lootRows: InstanceLootRow[] = lootBosses.flatMap((b) => b.npcIds.flatMap((id) => (lootTables.get(id)?.rows ?? []).map((r) => ({ ...r, encounterId: b.encounterId }))));
   const shownLootRows = selectedBoss ? lootRows.filter(r => r.encounterId === selectedBoss.encounterId) : lootRows;
@@ -224,7 +229,7 @@ export default async function InstancePage(props: Props) {
       const picture = pictureOf(b);
       return <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {picture ? <span className="inline-flex items-center gap-2"><GameIcon src={picture.url} size={28} rounded="control" className="object-cover" />{shown}</span> : shown}
-        {(b.boss?.npcIds.length ?? 0) > 0 && <Link href={lootHref(b.encounterId)} aria-label={`View loot for ${b.name ?? `Encounter ${b.encounterId}`}`} className={`${link} text-meta`}>View loot</Link>}
+        {b.boss && b.boss.npcIds.length > 0 && (loot?.unreachable || lootReported(b.boss.npcIds)) && <Link href={lootHref(b.encounterId)} aria-label={`View loot for ${b.name ?? `Encounter ${b.encounterId}`}`} className={`${link} text-meta`}>View loot</Link>}
       </span>;
     } },
     { key: "level", header: "Level", numeric: true, blank: (b) => levelOf(b) === null, cell: (b) => levelOf(b) ?? DASH },
@@ -314,11 +319,11 @@ export default async function InstancePage(props: Props) {
   // The page's sections as tabs, like every other entity page; a tab's count is its rows. Loot, Quests and Clears with
   // nothing reported have no tab, and say what is missing in a line under the strip. A failed read keeps its tab, which
   // says so: it is not "nothing reported".
-  const noLoot = !unreachable && !loot?.unreachable && !lootBosses.some((b) => b.npcIds.length);
+  const noLoot = !unreachable && !loot?.unreachable && !lootBosses.some((b) => lootReported(b.npcIds));
   const noQuests = !unreachable && !world?.unreachable && quests.length === 0;
   const noClears = clears?.characters === 0;
   const missing = [
-    ...(noLoot ? [lootBosses.length ? "No loot reported yet: boss loot shows once 3 installs report which creature dropped it." : EMPTY.bossLoot] : []),
+    ...(noLoot ? [tied ? "No loot reported yet: nobody has looted the creatures tied to the bosses here." : lootBosses.length ? "No loot reported yet: boss loot shows once 3 installs report which creature dropped it." : EMPTY.bossLoot] : []),
     ...(noQuests ? [EMPTY.instanceQuests(row.name)] : []),
     ...(noClears ? ["No clears yet: no linked character has a synced boss kill here."] : []),
   ];
@@ -424,7 +429,7 @@ export default async function InstancePage(props: Props) {
         />
       ),
     },
-    ...(clears ? [{
+    ...(clearsDown ? [{ id: "clears", label: "Clears", panel: <Unreachable /> }] : clears ? [{
       id: "clears", label: "Clears", count: noClears ? 0 : clears.clears.length || undefined,
       panel: <>
         <p className="mb-2 text-meta text-muted">From the boss kills linked characters sync through the Everloot Desktop App, public on their armory pages; up to the 500 with the newest kills here. A clear is a kill of every boss the game files list for it.</p>
@@ -465,7 +470,7 @@ export default async function InstancePage(props: Props) {
   return (
     <EntityPage
       name={title}
-      degraded={unreachable || !!world?.unreachable || !!loot?.unreachable}
+      degraded={unreachable || !!world?.unreachable || !!loot?.unreachable || clearsDown}
       jsonLd={{ name: title, path: canonical, identifier: `instance:${row.instanceMapId}` }}
       header={{
         title,
