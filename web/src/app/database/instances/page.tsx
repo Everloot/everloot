@@ -172,6 +172,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
     if (listed) return `${listed} ${listed === 1 ? "boss" : "bosses"} in game files`;
     return seen.unreachable ? "Boss reports unavailable" : "Bosses unrecorded";
   };
+  const someEntrance = rows.some((r) => r.record?.confirmed.length);
+  const fromFiles = shown.some(({ record: r }) => r && (r.statisticBoss || (!r.bosses.length && bossRows(r).length > 0)));
   const columns: Column<Listing>[] = [
     { key: "name", header: "Name", sortable: true, cell: ({ record: r, announcement }) => {
       if (!r) return (
@@ -214,10 +216,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
       return at ? <>{at.href ? <Link prefetch={false} href={at.href} className={link}>{at.name}</Link> : at.name}
         {isAnnouncedZone(r) && <span className="ml-1 text-meta text-muted">announced</span>}</> : dash;
     } },
-    { key: "confirmed", header: "Entrance confirmed", numeric: true, cell: (r) => {
-      if (r.record?.confirmed.length || q.newOnly) return entranceCoverage(r);
-      return seen.unreachable ? PLACEHOLDER : dash;
-    } },
+    // Left out while no instance in the list has one: a column of dashes says less than the one line under the table.
+    ...(someEntrance || q.newOnly ? [{ key: "confirmed", header: "Entrance confirmed", numeric: true, cell: (r: Listing) => r.record?.confirmed.length || q.newOnly ? entranceCoverage(r) : dash }] : []),
     // A published prep page where one binds the instance; for a raid, the raid builder as well.
     { key: "guide", header: "Guide", cell: ({ record, announcement }) => {
       const prep = record && guides?.get(record.instanceMapId);
@@ -354,6 +354,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
           <ListNote>
             {q.newOnly && <>Announced ranges and zones come from <a href={ANNOUNCEMENT} className={link}>Blizzard’s dungeon overview</a>. </>}
             Game-file levels are shown where available. Entrances and bosses are confirmed when three installs agree.
+            {!seen.unreachable && !q.newOnly && !someEntrance && rows.length > 0 && " No entrance listed here is confirmed yet."}
+            {fromFiles && <>{" "}<Badge tone="files" /> marks a name or a count from the game files that players have not confirmed yet.</>}
             {!seen.unreachable && " Bosses reads 7 of 8 when 3 installs confirm 7 of the 8 bosses the instance's page lists."}
             {!q.newOnly && countNote && <span data-instance-count-note>{` Of the ${all.length} instances, ${countNote}`}</span>}
           </ListNote>

@@ -3,7 +3,6 @@ import Link from "@/components/Link";
 import { redirect } from "next/navigation";
 import AdSlot from "@/components/AdSlot";
 import JsonLd from "@/components/JsonLd";
-import EmailCapture from "@/components/EmailCapture";
 import GameIcon from "@/components/game/GameIcon";
 import ClassContextChip from "@/components/classes/ClassContextChip";
 import { Badge, Card, Container, Contribute, Disclosure, Input, PageHeader, SectionHeading } from "@/components/ui";
@@ -148,9 +147,6 @@ export default async function ProfessionsPage(props: { searchParams: Promise<Sea
           </Disclosure>
         </section>
 
-        <Card className="max-w-xl">
-          <EmailCapture toolSlug="professions" />
-        </Card>
         <AdSlot slot="belowTool" />
       </div>
     </Container>
