@@ -89,17 +89,14 @@ describe("writeSnapshot keeps one copy of the corpus", () => {
     const next = createUploadStore({ cloud, localDir: "unused", fetch });
     await next.writeSnapshot();
     expect(marker()).toBe(second);
-    expect((await next.loadCorpusTagged()).epoch).toBe(second);
-    expect((await createUploadStore({ cloud, localDir: "unused", fetch }).loadCorpusTagged()).epoch).toBe(second);
+    expect(await next.loadCorpusEpoch()).toEqual({ tag: await next.loadCorpusStamp(), epoch: second });
   });
 
-  test("the marker is known when the permissions behind the records cannot be read, and unknown when the snapshot cannot", async () => {
-    const { fetch, state } = fakeStorage(["a", "b"]);
-    await createUploadStore({ cloud, localDir: "unused", fetch }).writeSnapshot();
-    const refused = createUploadStore({ cloud, localDir: "unused", fetch, publication: async () => { throw new Error("permissions unreadable"); } });
-    expect(await refused.loadCorpusTagged()).toEqual({ corpus: { uploads: 0, records: [], unreachable: true }, tag: null, epoch: JSON.parse(state.snapshot!).epoch });
-    const down = createUploadStore({ cloud, localDir: "unused", fetch: (async () => new Response("down", { status: 503 })) as unknown as typeof globalThis.fetch });
-    expect((await down.loadCorpusTagged()).epoch).toBeUndefined();
+  test("a marker read that finds no snapshot, or fails, throws: it never says there is no marker", async () => {
+    for (const status of [404, 503]) {
+      const down = createUploadStore({ cloud, localDir: "unused", fetch: (async () => new Response("down", { status })) as unknown as typeof globalThis.fetch });
+      await expect(down.loadCorpusEpoch()).rejects.toThrow("snapshot");
+    }
   });
 
   test("a snapshot from before the marker keeps having none until the next full rebuild", async () => {
@@ -108,7 +105,7 @@ describe("writeSnapshot keeps one copy of the corpus", () => {
     const { epoch: _, ...older } = JSON.parse(state.snapshot!);
     state.snapshot = JSON.stringify(older);
     const store = createUploadStore({ cloud, localDir: "unused", fetch });
-    expect((await store.loadCorpusTagged()).epoch).toBeNull();
+    expect((await store.loadCorpusEpoch()).epoch).toBeNull();
     await store.writeSnapshot();
     expect(JSON.parse(state.snapshot!)).not.toHaveProperty("epoch");
     await store.writeSnapshot({ rebuild: true });

@@ -144,11 +144,12 @@ function r2FromEnv(env: Record<string, string | undefined> = process.env): R2Con
 export interface CorpusPagesSource {
   /** The snapshot's strong ETag, from a HEAD request. */
   stamp: () => Promise<string | null>;
+  /** The snapshot's rebuild marker, null when it has none, and its ETag, read before any data. Throws when it cannot be read. */
+  marker: () => Promise<{ tag: string | null; epoch: string | null }>;
+  /** The corpus from that snapshot and nothing else: `unreachable` when it is not there or a part of it cannot be read. */
   load: (stamp: string) => Promise<{
     corpus: { uploads: number; records: IntakeRecord[]; legacyRecords?: number; dataAsOf?: string | null; unreachable?: boolean };
     tag: string | null;
-    /** Known whenever the snapshot was read, even when the corpus is `unreachable` because its permissions were. */
-    epoch: string | null | undefined;
   }>;
   authority: () => Promise<{ key: string; until: number | null }>;
   /** What the loaded records were checked against: null when they name nobody, undefined when that is not known. */
@@ -239,16 +240,16 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
     (old.authority === null || (old.authority === allowed?.key && (old.expiresAt === null || old.expiresAt > now()))) &&
     await sizeOf(keyOf(old.folder, "records")) === old.records.bytes && await sizeOf(keyOf(old.folder, "byKind")) === old.byKind.bytes;
   if (matches) return { written: false, removed: await clean(old) };
-  // What an earlier run left behind goes first, so runs that keep failing never pile up files.
-  // A failure here waits until the marker below is read: it must not hide a rebuild.
-  let leftovers: { err: unknown } | null = null;
-  let removed = await clean(old).catch((err: unknown) => { leftovers = { err }; return 0; });
-
-  const { corpus, tag, epoch } = await source.load(stamp);
-  const rebuilt = old !== null && epoch !== undefined && old.epoch !== epoch;
-  if (rebuilt) removed += await clean(null);
-  else if (leftovers) throw (leftovers as { err: unknown }).err;
-  if (corpus.unreachable || epoch === undefined) throw new Error("corpus unreachable");
+  // Read by itself, before any data: a rebuild is noticed also when the data cannot be read. Only another marker is a
+  // rebuild. A read that fails ends the run here, and a snapshot without a marker (an older version wrote it) is none.
+  const { tag: markerTag, epoch } = await source.marker();
+  const rebuilt = old !== null && epoch !== null && old.epoch !== epoch;
+  // What an earlier run left behind goes first, so runs that keep failing never pile up files. After a rebuild every
+  // older set goes too: a deleted upload may be in one.
+  let removed = await clean(rebuilt ? null : old);
+  if (markerTag !== stamp) throw new Error("the snapshot changed before the corpus feed files were built");
+  const { corpus, tag } = await source.load(stamp);
+  if (corpus.unreachable) throw new Error("corpus unreachable");
   if (tag !== stamp) throw new Error("the snapshot changed before the corpus feed files were built");
   const mark = source.markOf(corpus.records);
   if (mark === undefined) throw new Error("the sharing permissions behind these records are not known");

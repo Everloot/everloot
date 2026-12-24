@@ -54,7 +54,8 @@ export function releaseKept(): void {
 /** The public corpus feed's files (lib/corpus-pages-store.ts, #2237), from the snapshot as the feed itself reads it. */
 const writeFeed = () => writeCorpusPages({
   stamp: () => uploadStore.loadCorpusStamp(),
-  load: (stamp) => uploadStore.loadCorpusTagged(stamp),
+  marker: () => uploadStore.loadCorpusEpoch(),
+  load: (stamp) => uploadStore.loadCorpusTagged(stamp, true),
   authority: () => sharingStore.authorityMark(),
   markOf: (records) => sharingStore.markOf(records),
 });

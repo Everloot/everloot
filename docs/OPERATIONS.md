@@ -314,10 +314,12 @@ the index before it is put back. When the write's answer is lost, the index is r
   changed, or the first of those permissions ran out. Raise `CORPUS_PAGES_RULES` when what the feed may
   publish changes; a test fails if the outcome changes and the number does not.
 - **What is kept.** The current set, and the one before it for about an hour. A full rebuild gives the
-  snapshot a new marker (`epoch`), which ordinary folds carry on. The first run that reads
-  the new marker deletes every older set before it builds, because a deleted upload may be in one. It
-  does so even when the sharing permissions cannot be read. If that
-  build fails there is no set until a later run writes one; the old index then names files that are gone.
+  snapshot a new marker (`epoch`), which ordinary folds carry on. The job reads that marker by itself, before
+  any data. The first run that reads another marker deletes every older set before it builds, because a deleted
+  upload may be in one. It does so even when the snapshot's data or the sharing permissions cannot be read. If
+  that build fails there is no set until a later run writes one; the old index then names files that are gone.
+  A marker that is missing or cannot be read is not a rebuild: the set stays.
+- **When the snapshot is gone.** The step fails and the set stays. It never builds from the raw uploads.
 - **When it fails.** Like any other step: tried once more, logged, named in `failed`. The views, the
   history and the heartbeat are written all the same. The run's log is public, so
   `corpusPages` there says only whether a set was written and how many files were removed. The index

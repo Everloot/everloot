@@ -76,7 +76,11 @@ function world(records: IntakeRecord[] = mixed(40)) {
   const now = { records, stamp: '"s1"', epoch: "epoch-1" as string | null | undefined, mark: null as string | null | undefined, allowed: { key: "mark-1", until: null as number | null }, clock: START, unreachable: false };
   const source: CorpusPagesSource = {
     stamp: async () => now.stamp,
-    load: async () => ({ corpus: { uploads: 3, records: now.records, dataAsOf: at, unreachable: now.unreachable }, tag: now.unreachable ? null : now.stamp, epoch: now.epoch }),
+    load: async () => ({ corpus: { uploads: 3, records: now.records, dataAsOf: at, unreachable: now.unreachable }, tag: now.unreachable ? null : now.stamp }),
+    marker: async () => {
+      if (now.epoch === undefined) throw new Error("the snapshot could not be read");
+      return { tag: now.stamp, epoch: now.epoch };
+    },
     authority: async () => now.allowed,
     markOf: () => now.mark,
   };
@@ -554,9 +558,93 @@ describe("older sets", () => {
     await run();
     const old = r2.index()!;
     now.stamp = '"s2"'; now.epoch = undefined; now.unreachable = true;
+    await expect(run()).rejects.toThrow("the snapshot could not be read");
+    expect(r2.index()).toEqual(old);
+    expect(r2.folders()).toEqual([old.folder]);
+  });
+
+  test("a snapshot without a marker says nothing about a rebuild either: the older set stays", async () => {
+    const { r2, run, now } = world();
+    await run();
+    const old = r2.index()!;
+    now.stamp = '"s2"'; now.epoch = null; now.unreachable = true;
     await expect(run()).rejects.toThrow("corpus unreachable");
     expect(r2.index()).toEqual(old);
     expect(r2.folders()).toEqual([old.folder]);
+    now.unreachable = false;
+    expect(await run()).toMatchObject({ written: true });
+    expect(r2.index()).toMatchObject({ epoch: null, previous: { folder: old.folder } });
+  });
+
+  describe("through the real snapshot reads", () => {
+    const SNAPSHOT = "snapshots/corpus.json", PART = "snapshots/corpus/rebuilt/0.json";
+    /** A served set, then a snapshot with `epoch` whose events are in one part, read by the real store. `db` counts looks at the upload index. */
+    async function served(epoch: string) {
+      const w = world();
+      await w.run();
+      const old = w.r2.index()!;
+      w.now.clock += MINUTE;
+      w.r2.put(SNAPSHOT, JSON.stringify({ format: 2, parts: [PART], epoch, generatedAt: at, uploads: 0, state: { version: 1, conflicts: [], legacyRecords: 0 } }));
+      w.r2.put(PART, "[]");
+      const { createUploadStore } = await vi.importActual<typeof import("./upload-store")>("./upload-store");
+      const seen = { db: 0 };
+      const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (new Request(input, init).url.startsWith("https://db.example/")) { seen.db++; return Response.json([]); }
+        return w.r2.fetch(input, init);
+      }) as typeof globalThis.fetch;
+      const store = createUploadStore({ cloud: { ...cloud, supabaseUrl: "https://db.example", supabaseServiceKey: "test-only" }, localDir: "unused", fetch });
+      Object.assign(w.source, { stamp: store.loadCorpusStamp, marker: store.loadCorpusEpoch, load: (stamp: string) => store.loadCorpusTagged(stamp, true) });
+      w.r2.calls.length = 0;
+      return { ...w, old, seen };
+    }
+
+    test("a rebuilt snapshot whose part cannot be read: the rebuild is noticed and the older files go, before any data is read", async () => {
+      const { r2, run, old } = await served("epoch-2");
+      let left: string[] | null = null;
+      r2.hook.on = ({ method, key }) => {
+        if (method !== "GET" || key !== PART) return undefined;
+        left ??= r2.folders();
+        return new Response(null, { status: 503 });
+      };
+      await expect(run()).rejects.toThrow("corpus unreachable");
+      expect(left).toEqual([]);
+      expect(r2.folders()).not.toContain(old.folder);
+      r2.hook.on = undefined;
+      expect(await run()).toMatchObject({ written: true });
+      expect(r2.index()).toMatchObject({ epoch: "epoch-2", previous: null });
+    });
+
+    test("the same without a rebuild: the older files stay", async () => {
+      const { r2, run, old } = await served("epoch-1");
+      r2.hook.on = ({ method, key }) => (method === "GET" && key === PART ? new Response(null, { status: 503 }) : undefined);
+      await expect(run()).rejects.toThrow("corpus unreachable");
+      expect(r2.index()).toEqual(old);
+      expect(r2.folders()).toEqual([old.folder]);
+    });
+
+    test.each([
+      ["is gone", 404, 1], ["cannot be read", 503, 1], ["is gone after its marker was read", 404, 2], ["cannot be read after its marker was", 503, 2],
+    ])("the check finds a snapshot and then it %s: nothing is built from raw uploads and the good set stays", async (_, status, from) => {
+      const { r2, run, old, seen } = await served("epoch-1");
+      let reads = 0;
+      r2.hook.on = ({ method, key }) => (method === "GET" && key === SNAPSHOT && ++reads >= from ? new Response(null, { status }) : undefined);
+      await expect(run()).rejects.toThrow();
+      expect(seen.db).toBe(0);
+      expect(r2.calls.filter((c) => c.method === "PUT" || c.method === "DELETE")).toEqual([]);
+      expect(r2.index()).toEqual(old);
+      expect(r2.folders()).toEqual([old.folder]);
+    });
+
+    test.each([["cannot be read", () => new Response(null, { status: 503 })], ["is not whole", () => new Response('{"epoch":"epo')], ["is not an object", () => new Response("null")]])(
+      "the marker of a rebuilt snapshot %s: that is no sign of a rebuild, so the older files stay until it is read", async (_, answer) => {
+        const { r2, run, old } = await served("epoch-2");
+        r2.hook.on = ({ method, key }) => (method === "GET" && key === SNAPSHOT ? answer() : undefined);
+        await expect(run()).rejects.toThrow();
+        expect(r2.folders()).toEqual([old.folder]);
+        r2.hook.on = undefined;
+        expect(await run()).toMatchObject({ written: true });
+        expect(r2.folders()).not.toContain(old.folder);
+      });
   });
 
   test("a leftover file that cannot be deleted does not hide a rebuild: the older set still goes", async () => {
