@@ -48,7 +48,7 @@ export interface Corpus {
 }
 
 /** `etag` is the snapshot object's, so a later read asks R2 whether it changed instead of downloading it again. */
-interface RawCorpus { uploads: number; state: CorpusState; unreachable?: boolean; dataAsOf: string | null; etag?: string }
+interface RawCorpus { uploads: number; state: CorpusState; unreachable?: boolean; dataAsOf: string | null; etag?: string; epoch?: string }
 
 const strongTag = (etag: string | undefined): string | null => (etag && !etag.startsWith("W/") ? etag : null);
 
@@ -73,6 +73,11 @@ interface Snapshot extends Corpus {
   /** Format 2: the part objects that hold the events, and the previous write's, deleted by the write after next. */
   parts?: string[];
   retired?: string[];
+  /**
+   * The rebuild marker (#2237): a new one with every full rebuild, carried on by the folds after it. A file built from a
+   * snapshot with another marker may still hold a deleted upload. Absent on a snapshot from before the marker.
+   */
+  epoch?: string;
   generatedAt: string;
   /** received_at of the newest upload included, and the ids sharing it, so ties are not re-read. */
   lastReceivedAt: string | null;
@@ -1113,6 +1118,7 @@ export function createUploadStore(opts: {
       etag: res.headers.get("etag") ?? undefined,
       parts: parsed.parts,
       retired: Array.isArray(parsed.retired) ? parsed.retired.filter((k) => typeof k === "string" && k.startsWith(SNAPSHOT_PARTS_PREFIX)) : undefined,
+      epoch: typeof parsed.epoch === "string" ? parsed.epoch : undefined,
       generatedAt: parsed.generatedAt ?? "",
       uploads: typeof parsed.uploads === "number" ? parsed.uploads : 0,
       records: replayable ? [] : parseRecords(parsed.records ?? []).records,
@@ -1232,7 +1238,7 @@ export function createUploadStore(opts: {
     cancel?.throwIfAborted();
     // Unchanged: the same state object, so the public records and every rollup kept for it stay valid.
     if (snapshot === "unchanged") return last!;
-    if (snapshot) return { uploads: snapshot.uploads, state: stateOf(snapshot), dataAsOf: validTime(snapshot.generatedAt), etag: snapshot.etag };
+    if (snapshot) return { uploads: snapshot.uploads, state: stateOf(snapshot), dataAsOf: validTime(snapshot.generatedAt), etag: snapshot.etag, epoch: snapshot.epoch };
     const readAt = now().toISOString();
     const keys = (await listIndex(undefined, undefined, Infinity, cancel)).map((r) => r.object_key);
     const read = await readObjects(keys, undefined, cancel);
@@ -1286,6 +1292,7 @@ export function createUploadStore(opts: {
       throw err;
     }
     const { events: _events, ...state } = read.state;
+    const epoch = prev ? prev.epoch : crypto.randomUUID();
     const body = JSON.stringify({
       // Format 2 has no `records` and no `corpusState`, so a reader from before the parts refuses it (no records
       // array) rather than reading an empty corpus.
@@ -1296,6 +1303,7 @@ export function createUploadStore(opts: {
       parts,
       // The previous write's parts stay for readers that listed them; the write after this one deletes them.
       retired: current?.parts ?? [],
+      epoch,
       // A legacy watermark query covers only a suffix of the index. Stay in that
       // mode until a full rebuild supplies the complete upload inventory.
       seenUploadIds: seen || !prev ? [...new Set([...(prev?.seenUploadIds ?? []), ...rows.map((r) => r.id)])].sort() : undefined,
@@ -1316,7 +1324,7 @@ export function createUploadStore(opts: {
     if (current?.retired?.length) await dropParts(current.retired);
     // The state just written is what a read of the file would replay, so the corpus the rollups read next is this one,
     // not the file downloaded and parsed again (a second whole copy, and another read of the same R2 object).
-    corpusKept.set({ value: { uploads, state: read.state, dataAsOf: validTime(generatedAt), etag: put.headers.get("etag") ?? undefined } });
+    corpusKept.set({ value: { uploads, state: read.state, dataAsOf: validTime(generatedAt), etag: put.headers.get("etag") ?? undefined, epoch } });
     completionCached = null; censusCached = null;
     return { uploads, added: fresh.length, dataAsOf: generatedAt };
   }
@@ -1433,9 +1441,10 @@ export function createUploadStore(opts: {
   /**
    * The public corpus and the strong ETag of the snapshot it was read from. `tag` is null for a live read (no
    * snapshot), a local store, a weak ETag or a failed read, so nothing can be filed under a state it was not built from.
+   * `epoch` is the snapshot's rebuild marker, null when it has none.
    * `expect` (the stamp the caller read) makes a kept copy with another tag be read again first.
    */
-  async function loadCorpusTagged(expect?: string | null): Promise<{ corpus: Corpus; tag: string | null }> {
+  async function loadCorpusTagged(expect?: string | null): Promise<{ corpus: Corpus; tag: string | null; epoch: string | null }> {
     try {
       if (unavailable) throw new Error("Production storage is not configured");
       const corpus = await rawCorpus(expect);
@@ -1453,9 +1462,10 @@ export function createUploadStore(opts: {
           dataAsOf: corpus.dataAsOf,
         },
         tag: strongTag(corpus.etag),
+        epoch: corpus.epoch ?? null,
       };
     } catch {
-      return { corpus: { uploads: 0, records: [], unreachable: true }, tag: null };
+      return { corpus: { uploads: 0, records: [], unreachable: true }, tag: null, epoch: null };
     }
   }
 

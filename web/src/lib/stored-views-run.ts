@@ -22,6 +22,7 @@ import { buildMapCellsFile, writeMapCells } from "@/lib/map-cells-store";
 import { buildCreatureHeat, writeCreatureHeat } from "@/lib/creature-heat-store";
 import { buildAgreedMounts, writeAgreedMounts } from "@/lib/agreed-mounts-store";
 import { writeGuildLadder } from "@/lib/guild-ladder-store";
+import { writeCorpusPages, type CorpusPagesResult } from "@/lib/corpus-pages-store";
 import { forgetAllKept } from "@/lib/kept";
 import { writeViewsRun, type ViewsRun } from "@/lib/stored-views-status";
 import { writeDailyHistory } from "@/lib/platform-history";
@@ -49,6 +50,14 @@ export function releaseKept(): void {
   sharingStore.forgetPublished();
   forgetAllKept();
 }
+
+/** The public corpus feed's files (lib/corpus-pages-store.ts, #2237), from the snapshot as the feed itself reads it. */
+const writeFeed = () => writeCorpusPages({
+  stamp: () => uploadStore.loadCorpusStamp(),
+  load: (stamp) => uploadStore.loadCorpusTagged(stamp),
+  authority: () => sharingStore.authorityMark(),
+  markOf: (records) => sharingStore.markOf(records),
+});
 
 export interface StoredViewsRun {
   /** Uploads the run added: any added (or a rebuild) writes every view; none writes a view only when its stamp is not `dataAsOf`. */
@@ -288,7 +297,8 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
 export async function runStoredViewsJob(opts: { rebuild?: boolean; failedBefore?: string[] } = {}, deps: {
   heartbeat?: () => ReturnType<typeof uploadStore.readCronRun>; run?: typeof runStoredViews;
   record?: (run: ViewsRun) => Promise<void>; now?: () => number; history?: (now: Date) => Promise<unknown>;
-} = {}): Promise<StoredViewsResult & { dataAsOf: string | null }> {
+  corpusPages?: () => Promise<CorpusPagesResult>; retryWaitMs?: number;
+} = {}): Promise<StoredViewsResult & { dataAsOf: string | null; corpusPages: CorpusPagesResult | null }> {
   const now = deps.now ?? Date.now;
   const started = now();
   const beat = await (deps.heartbeat ?? uploadStore.readCronRun)();
@@ -304,9 +314,14 @@ export async function runStoredViewsJob(opts: { rebuild?: boolean; failedBefore?
     historyFailed.push("history");
   }
   releaseKept();
+  // The corpus feed's files, last because no page reads them: only the job writes them, never the cron Worker, and a
+  // failure is logged and named like any other step's. Its time, sizes and memory are in the job's printed result.
+  const feed = stepRunner({ retries: 1, waitMs: deps.retryWaitMs, beforeRetry: releaseKept });
+  const corpusPages = await feed.step("corpusPages", "corpus feed files", deps.corpusPages ?? writeFeed);
+  releaseKept();
   // Steps the job ran before the views (its fold, with EVERLOOT_SNAPSHOT at "job") count in the heartbeat too.
-  const failed = [...(opts.failedBefore ?? []), ...views.failed, ...historyFailed];
-  const result = failed.length === views.failed.length ? views : { ...views, failed };
+  const failed = [...(opts.failedBefore ?? []), ...views.failed, ...historyFailed, ...feed.failed];
+  const result = { ...views, corpusPages, failed, timings: { ...views.timings, ...feed.timings } };
   const finished = now();
   try {
     await (deps.record ?? writeViewsRun)({

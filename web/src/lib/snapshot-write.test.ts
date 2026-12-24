@@ -71,6 +71,40 @@ describe("writeSnapshot keeps one copy of the corpus", () => {
     await store.writeSnapshot();
     expect(JSON.parse(JSON.stringify((await store.loadCorpus()).records))).toEqual(once.records);
   });
+
+  test("a full rebuild gives the snapshot a new marker; the folds after it carry that one on", async () => {
+    const { fetch, state } = fakeStorage(["a", "b", "c"]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch });
+    const marker = () => JSON.parse(state.snapshot!).epoch as string | undefined;
+    await store.writeSnapshot();
+    const first = marker();
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    await store.writeSnapshot();
+    expect(marker()).toBe(first);
+    await store.writeSnapshot({ rebuild: true });
+    const second = marker();
+    expect(second).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).not.toBe(first);
+    // Another process folds next, and reads the marker with the corpus.
+    const next = createUploadStore({ cloud, localDir: "unused", fetch });
+    await next.writeSnapshot();
+    expect(marker()).toBe(second);
+    expect((await next.loadCorpusTagged()).epoch).toBe(second);
+    expect((await createUploadStore({ cloud, localDir: "unused", fetch }).loadCorpusTagged()).epoch).toBe(second);
+  });
+
+  test("a snapshot from before the marker keeps having none until the next full rebuild", async () => {
+    const { fetch, state } = fakeStorage(["a", "b"]);
+    await createUploadStore({ cloud, localDir: "unused", fetch }).writeSnapshot();
+    const { epoch: _, ...older } = JSON.parse(state.snapshot!);
+    state.snapshot = JSON.stringify(older);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch });
+    expect((await store.loadCorpusTagged()).epoch).toBeNull();
+    await store.writeSnapshot();
+    expect(JSON.parse(state.snapshot!)).not.toHaveProperty("epoch");
+    await store.writeSnapshot({ rebuild: true });
+    expect(JSON.parse(state.snapshot!).epoch).toMatch(/^[0-9a-f-]{36}$/);
+  });
 });
 
 describe("the snapshot is stored in parts (#1354)", () => {

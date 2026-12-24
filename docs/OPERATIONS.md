@@ -300,6 +300,25 @@ own time, from its index, and the rows are read once for the two, only when one 
 `snapshots/census-view.json` yet: `/census` and the MCP census answer move to it once the job has
 written it (#2177). The run's log shows it as `censusView`.
 
+The job's last step writes the public corpus feed's records to files
+(`web/src/lib/corpus-pages-store.ts`, #2237). No page, route or MCP tool reads them yet:
+`/api/corpus/public` still answers from the corpus. Each build puts two data files in a new folder
+under `snapshots/corpus-pages/`: `records.ndjson`, in the feed's order, and `by-kind.ndjson`, the same
+records grouped by kind. The index, `snapshots/corpus-pages.json`, is written last, in one conditional
+write, after the sizes and counts are checked and the snapshot is confirmed to be the one the build
+started from. A build that stops leaves the old index, and a later run removes its folder.
+- **Private.** The job has no key for the feed's install pseudonyms, so these files hold raw install
+  ids. They stay in the uploads bucket. Never serve, copy or log one as it is.
+- **When a new set is written.** When the snapshot, the sharing permissions or the rules version
+  changed, or the first of those permissions ran out. Raise `CORPUS_PAGES_RULES` when what the feed may
+  publish changes; a test fails if the outcome changes and the number does not.
+- **What is kept.** The current set, and the one before it for about an hour. A full rebuild gives the
+  snapshot a new marker (`epoch`), which ordinary folds carry on; the first set after it removes every
+  older set at once, because a deleted upload may be in one.
+- **When it fails.** Like any other step: tried once more, logged, named in `failed`. The views, the
+  history and the heartbeat are written all the same. The run's log shows it as `corpusPages`, with
+  the build's time, sizes and peak memory.
+
 A snapshot run that folded uploads into the corpus or a rollup also starts the workflow itself,
 right after its heartbeat, through GitHub's `workflow_dispatch` API
 (`web/src/lib/stored-views-dispatch.ts`), with the cron Worker's secret
