@@ -406,8 +406,29 @@ const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
 const FLIGHT_REFERENCE = /(?<!\p{L})(?:(?:fly|flights?|get|go|travel) there|all[aá]|all[ií]|ah[ií]|y aller)(?!\p{L})/iu;
 const FLIGHT_QUALIFIER = /(?<!\p{L})(?:factions?|facci[oó]n|side|bando|unlock(?:ed)?|desbloquea(?:r(?:lo|la)?)?|d[ée]bloqu(?:er|[ée]))(?!\p{L})/iu;
 
+/** A flight point or master, as each language names it. */
+const FLIGHT_POINT = "(?:flight (?:point|master|path)s?|(?:puntos?|maestr[oa]s?) de vuelo|(?:points?|ma[iî]tres?) de vol)";
+/** "for the Alliance" between the flight point and its place. */
+const FLIGHT_SIDE = "(?: (?:for|de|para|pour) (?:(?:the|la) |l['\u2019])?(?:Alliance|Alianza|Horde|Horda))?";
+
+/** Whether a sentence ties a flight to this place. A flight word and the place in one sentence is not enough: the flight may go elsewhere. */
 function namesFlight(text: string, destination: RegExp): boolean {
-  return text.split(/\n|[.!?;]\s+/).some((sentence) => FLIGHT_WORD.test(sentence) && destination.test(sentence));
+  const place = destination.source;
+  const tied = new RegExp([
+    // "Lakeshire flight point", "Lakeshire's flight master"; "Lakeshire flight to Booty Bay" goes elsewhere.
+    `${place}(?:['\u2019]s)? (?:${FLIGHT_POINT}|flights?)(?!\\p{L})(?! (?:to|from|points?|masters?|paths?)(?!\\p{L}))`,
+    // "flight point at Lakeshire", "punto de vuelo de Lakeshire", "point de vol de Lakeshire".
+    `${FLIGHT_POINT}${FLIGHT_SIDE}(?: (?:is|est[aá]|est))? (?:(?:at|in|for|de|en|para|[aà]|pour) |d['\u2019])${place}`,
+    // "fly to Lakeshire", "volar de Booty Bay a Lakeshire", "vol pour Lakeshire". Only a starting point may stand between.
+    `(?<!\\p{L})(?:fly|flights?|volar|vuel[oa]s?|vol(?:er|s)?)(?: (?:from|desde|de|depuis) (?:(?! (?:to|and|then|a|hasta|hacia|para|y|luego|[aà]|vers|pour|et|puis) )[^,:])+)? (?:to|a|hasta|hacia|para|[aà]|vers|pour|jusqu['\u2019][aà]) ${place}`,
+    // "Lakeshire: flight point in Redridge Mountains", "Lakeshire has a flight master".
+    `${place}(?: ?:| is| has| es| tiene| est| a)(?: (?:an?|the|its|un|el|le|destination))* ${FLIGHT_POINT}(?!\\p{L})`,
+    // "Lakeshire serves Alliance players who unlocked the flight point."
+    `${place} (?:serves|sirve|dessert)(?!\\p{L})(?:(?! (?:and|but|y|pero|et|mais) )[^,:])* (?:the|its|el|su|le|son) ${FLIGHT_POINT}(?!\\p{L})(?! (?:at|in|of|to|near|de|en|[aà]|d['\u2019]))`,
+  ].join("|"), "iu");
+  // Links and emphasis are read as their text.
+  const plain = text.replace(/\[([^\][]*)\]\([^()\s]*\)/g, "$1").replace(/[*_`]/g, "").replace(/[^\S\n]+/g, " ");
+  return plain.split(/\n|[.!?;]\s+/).some((sentence) => tied.test(sentence));
 }
 
 /** Records a tool call and its checked context for the reply. */
