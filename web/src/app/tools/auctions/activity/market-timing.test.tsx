@@ -50,6 +50,13 @@ test("an item's exact name opens its timing without an ID", async () => {
   expect(timing()[0]).toContain("item=2589");
 });
 
+test("the name box says where a typed name goes, before anything is sent", async () => {
+  await act(async () => root.render(<MarketTiming initialItem={null} />));
+  const note = document.getElementById(div.querySelector("input")!.getAttribute("aria-describedby")!);
+  expect(note?.textContent).toBe("A name you type is sent to Everloot’s item search. Your sales file still stays in this tab.");
+  expect(asked.filter((url) => url.startsWith("/search/suggest"))).toEqual([]);
+});
+
 test("a part of a name lists the items to pick from; two with one name show their IDs", async () => {
   search = found(row(10, "Made-up Cloth"), row(11, "Made-up Cloth"));
   await act(async () => root.render(<MarketTiming initialItem={null} />));

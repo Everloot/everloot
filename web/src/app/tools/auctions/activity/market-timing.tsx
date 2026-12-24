@@ -59,10 +59,11 @@ export default function MarketTiming({ initialItem, initialMarket }: { initialIt
     }}>
       <label className="grid min-w-0 flex-1 gap-1 text-sm sm:max-w-sm">Item name
         <input className="min-h-10 w-full min-w-0 rounded-control border border-line bg-canvas px-2" name="item" type="search" autoComplete="off"
-          maxLength={100} placeholder="Linen Cloth" value={text} onChange={event => edit(event.target.value)} required />
+          maxLength={100} placeholder="Linen Cloth" value={text} onChange={event => edit(event.target.value)} required aria-describedby="timing-privacy" />
       </label>
       <button className="btn" type="submit">Show timing</button>
     </form>
+    <p id="timing-privacy" className="text-sm text-muted">A name you type is sent to Everloot’s item search. Your sales file still stays in this tab.</p>
     <div role="status" className="text-sm text-fg-2">
       {found === "loading" && "Finding the item…"}
       {found === "failed" && "Item names could not be searched right now. An item ID still works here."}
