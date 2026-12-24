@@ -28,7 +28,6 @@ const NAMES: Record<string, string> = {
   "/armory": "Armory",
   "/armory/hide": "Hide a character",
   "/armory/submit": "Add a character",
-  "/showcase/character": "Sample character",
   "/about": "About",
   "/tools": "Tools",
   "/privacy": "Privacy",

@@ -37,6 +37,8 @@ export interface CollectibleListProps<R extends CollectibleRow> {
   note: string;
   /** Only on a list players can confirm: whether their reports could be read. */
   confirmations?: boolean;
+  /** What that list says when they could not be read, in place of the general line: nobody knows which entries are confirmed. */
+  unread?: string;
   search: Search;
 }
 
@@ -48,7 +50,7 @@ export function collectibleListMetadata(meta: { title: string; description: stri
   return listMetadata(meta, Boolean(q) && !q!.q && !q!.sort && !q!.per, q?.page);
 }
 
-export function CollectibleList<R extends CollectibleRow>({ path, title, noun, rows: all, columns = [], note, confirmations, search }: CollectibleListProps<R>) {
+export function CollectibleList<R extends CollectibleRow>({ path, title, noun, rows: all, columns = [], note, confirmations, unread, search }: CollectibleListProps<R>) {
   const sortable = columns.filter((c) => c.sortBy);
   const q = listQuery(search, [...SORTS, ...sortable.map((c) => c.key)]);
   if (!q) notFound();
@@ -83,8 +85,8 @@ export function CollectibleList<R extends CollectibleRow>({ path, title, noun, r
     <Container width="data">
       <article>
         <DataTitle inDatabase title={title} aside={strip} />
-        <ListNote files={state === "none"}>{note}{state === "none" ? ` ${CLIENT_LABEL}.` : state === "every" && rows0.length ? ` Every ${noun[0]} here is confirmed.` : ""}</ListNote>
-        {state === "unread" && <ConfirmationsUnread />}
+        <ListNote files={state === "none"}>{note}{state === "none" ? ` ${CLIENT_LABEL}.` : state === "every" && rows0.length ? ` Every ${noun[0]} here is confirmed.` : state === "unread" && unread ? ` ${unread}` : ""}</ListNote>
+        {state === "unread" && !unread && <ConfirmationsUnread />}
         <FilterBar
           label={`${title} filters`}
           search={{ action: path, value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}

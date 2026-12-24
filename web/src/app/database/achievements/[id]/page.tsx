@@ -124,7 +124,9 @@ export default async function AchievementPage(props: Props) {
   const asOf = asOfLine(catalog?.dataAsOf ?? null, Date.now());
   const summary = entry || files ? [
     `${files?.statistic ? "A statistic the game keeps, not an achievement to earn" : category ? `An achievement in ${category}` : "An achievement"}, ${points === null ? "points not reported yet, " : points === 0 ? "" : `${pointsText(points).toLowerCase()}, `}${criteria === null ? "criteria count not reported yet" : `${criteria} ${criteria === 1 ? "criterion" : "criteria"}`}.`,
-    entry
+    entry?.filesName
+      ? `Three installs confirm the achievement, under another name than the English game files use. The points${fileCriteria.length ? "" : " and criteria count"} are as they reported them; the name${category ? ", category" : ""}${fileCriteria.length ? ", criteria and their count" : ""} shown are the game files' (build ${fileVersion}), unconfirmed.`
+      : entry
       ? fileCriteria.length && !fromReports ? `The category and points are as three installs reported them; the criteria and their count are the game files' (build ${fileVersion}), unconfirmed.`
       : `The category, points and criteria count are as three installs reported them${fromReports ? ", and so is the criteria list"
         : entry.criteriaCount > 0 ? "; the criteria list shows once three installs report the same full list" : ""}.`
@@ -141,7 +143,7 @@ export default async function AchievementPage(props: Props) {
       jsonLd={{ name: title, path: canonical, identifier: `achievement:${id}` }}
       header={{ trail, title, icon: <EntityIcon src={icon} unconfirmed={!entry} />, meta: ["Achievement", category, faction, <span key="id" className="tabular-nums">ID {id}</span>] }}
       box={entry ? (
-        <TooltipFrame name={title} label={`${title}, as players reported it`}>
+        <TooltipFrame name={title} label={entry.filesName ? `${title}, confirmed by players, name from the game files` : `${title}, as players reported it`}>
           <p>{entry.category}</p>
           {entry.points !== 0 && <p>{pointsText(entry.points)}</p>}
         </TooltipFrame>

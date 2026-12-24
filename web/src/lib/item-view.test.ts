@@ -19,7 +19,7 @@ vi.mock("./item-seen", () => ({ loadItemSeen: async (read?: unknown) => { reads.
 vi.mock("@kb/item-page", () => ({ agreedItemNames: (f: { names: { itemId: number; name: string }[] }) => new Map(f.names.map((n) => [n.itemId, n.name])) }));
 vi.mock("./game-assets", () => ({ FETCH_TIMEOUT_MS: 200, PRIVATE_UNREACHABLE: Symbol.for("unreachable"), loadItemNames: async () => reads.names }));
 
-import { itemListIndex, loadCardFacts, loadIconItems, loadListNames, loadListSeen } from "./item-view";
+import { itemListIndex, loadCardFacts, loadIconItems, loadListNames, loadListSeen, loadStoredListNames } from "./item-view";
 import { CLIENT_TAXONOMY, categoryNamedEnough, developmentLeftovers, listItems, MIN_NAMED_SHARE, sortItems } from "./items";
 import { PER_PAGE } from "@/app/database/list-parts";
 import { buildItemView, forgetItemView, ITEM_VIEW_KEY, loadItemView, parseItemView, writeItemView } from "./item-view-store";
@@ -253,4 +253,17 @@ test("a list's icons wait only so long for the stored view, headers or body, and
   // Nothing was kept from a read that was stopped.
   vi.stubGlobal("fetch", async () => new Response(view));
   expect([10, 20, 50].filter((await loadIconItems()).showsTip)).toEqual([10, 20, 50]);
+});
+
+test("without a view, loadStoredListNames gives the names file alone, at its deadline, and never reads the aggregates", async () => {
+  useCloud();
+  reads.passed = [];
+  const deadline = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+  vi.stubGlobal("fetch", async (_: Request, init?: RequestInit) => { init?.signal?.throwIfAborted(); throw new Error("no deadline"); });
+  const names = await loadStoredListNames();
+  expect(deadline).toHaveBeenCalled();
+  deadline.mockRestore();
+  expect(names).toMatchObject({ unreachable: true, degraded: true, matched: reads.names });
+  expect([10, 20, 50].map((id) => names.showsTip(id))).toEqual([false, false, true]);
+  expect(reads.passed).toEqual([]);
 });

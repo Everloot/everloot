@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { MARKET_PRICE_FIELDS_FULL } from "@everloot/protocol";
 import InventoryValue from "./InventoryValue";
+import { moneyText } from "@/test/money";
 
 const realm = "CAMWOW US1 Realm 4 PVP";
 const attribution = {
@@ -48,7 +49,7 @@ test("submits unique IDs to the selected house in batches and values current quo
     await addInventory("do not send this text");
     await valueInventory();
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain("Line 1");
+    expect(moneyText(host)).toContain("Line 1");
 
     await addInventory(`EVERLOOT-INVENTORY-1\n${Array.from({ length: 103 }, (_, i) => `${i + 1} 11`).join("\n")}\n1 6`);
     await valueInventory();
@@ -62,20 +63,20 @@ test("submits unique IDs to the selected house in batches and values current quo
       expect(request.searchParams.get("fields")).toBe("full");
       expect(request.searchParams.get("items")?.split(",")).toEqual(Array.from({ length: index === 1 ? 100 : 3 }, (_, i) => String(i + (index === 1 ? 1 : 101))));
     }
-    expect(host.textContent).toContain("Known subtotal");
-    expect(host.textContent).toContain("17s 85c");
-    expect(host.textContent).toContain("1 of 103 item types");
-    expect(host.textContent).toContain("2026-11-23");
-    expect(host.textContent).toContain("Quote too old");
-    expect(host.textContent).toContain("No public quote");
-    expect(host.textContent).toContain("Quote request unavailable");
+    expect(moneyText(host)).toContain("Known subtotal");
+    expect(moneyText(host)).toContain("17s 85c");
+    expect(moneyText(host)).toContain("1 of 103 item types");
+    expect(moneyText(host)).toContain("2026-11-23");
+    expect(moneyText(host)).toContain("Quote too old");
+    expect(moneyText(host)).toContain("No public quote");
+    expect(moneyText(host)).toContain("Quote request unavailable");
 
     await choose("inventory-house", "Neutral");
-    expect(host.textContent).not.toContain("17s 85c");
+    expect(moneyText(host)).not.toContain("17s 85c");
     expect(fetcher).toHaveBeenCalledTimes(3);
     await valueInventory();
-    expect(host.textContent).toContain("No current quotes");
-    expect(host.textContent).not.toContain("17s 85c");
+    expect(moneyText(host)).toContain("No current quotes");
+    expect(moneyText(host)).not.toContain("17s 85c");
     expect(window.location.href).toBe(initialUrl);
     expect(writeStorage).not.toHaveBeenCalled();
   } finally {

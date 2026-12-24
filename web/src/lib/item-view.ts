@@ -1,5 +1,5 @@
 import { NO_REPORTED_FACTS, type ItemFactState } from "@kb/item-facts";
-import { FETCH_TIMEOUT_MS, loadItemNames, PRIVATE_UNREACHABLE } from "./game-assets";
+import { FETCH_TIMEOUT_MS, loadItemNames, PRIVATE_UNREACHABLE, type ItemNames } from "./game-assets";
 import type { ItemSeen } from "./item-seen";
 import { loadItemSeen } from "./item-seen";
 import { loadItemView, type ReadView } from "./item-view-store";
@@ -28,7 +28,7 @@ export async function loadListNames(): Promise<ListNames> {
     const { facts, ...rest } = await loadShownNames();
     return { ...rest, unreachable: facts.unreachable };
   }
-  return namesFrom(stored, read);
+  return namesOf(stored, read);
 }
 
 /**
@@ -38,12 +38,12 @@ export async function loadListNames(): Promise<ListNames> {
  */
 export async function loadIconItems(): Promise<Pick<ShownNames, "showsTip">> {
   const [stored, read] = await Promise.all([loadItemView({ waitMs: FETCH_TIMEOUT_MS }), loadItemNames(gameBuild.version)]);
-  if (stored) return namesFrom(stored, read);
+  if (stored) return namesOf(stored, read);
   const matched = read === PRIVATE_UNREACHABLE ? null : read;
   return { showsTip: (id) => Boolean(matched?.names.has(id)) };
 }
 
-function namesFrom(stored: ReadView, read: Awaited<ReturnType<typeof loadItemNames>>): ListNames {
+function namesOf(stored: ReadView, read: ItemNames | null | typeof PRIVATE_UNREACHABLE): ListNames {
   // The same object while neither file was read again, so what a list works out from it is kept (itemListIndex).
   if (lastNames?.stored === stored && lastNames.read === read) return lastNames.names;
   const matched = read === PRIVATE_UNREACHABLE ? null : read;
@@ -57,6 +57,24 @@ function namesFrom(stored: ReadView, read: Awaited<ReturnType<typeof loadItemNam
   return names;
 }
 let lastNames: { stored: object; read: unknown; names: ListNames } | null = null;
+
+/** How long a page waits for the item view, headers and body, before it goes on without the players' names. */
+const VIEW_TIMEOUT_MS = 5_000;
+
+/**
+ * The same names for a page that must open whatever state the stored files are in (a mount page, #2194): it never falls
+ * back to the aggregates or the uploads. With no view it gives the names file's names alone and `unreachable`.
+ */
+export async function loadStoredListNames(): Promise<ListNames> {
+  const [stored, read] = await Promise.all([
+    loadItemView({ fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(VIEW_TIMEOUT_MS) }) }).catch(() => null),
+    loadItemNames(gameBuild.version).catch((): typeof PRIVATE_UNREACHABLE => PRIVATE_UNREACHABLE),
+  ]);
+  if (stored) return namesOf(stored, read);
+  const matched = read === PRIVATE_UNREACHABLE ? null : read;
+  const named = (id: number) => Boolean(matched?.names.has(id));
+  return { agreed: new Map(), matched, degraded: true, unreachable: true, named: { has: named }, showsTip: named };
+}
 
 /** What every item list works out from the names and the seen items alone, whatever its category, filters or page. */
 export interface ItemListIndex {

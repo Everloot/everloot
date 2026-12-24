@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Container, DataTable, DataTitle, FilterBar, ResultStrip, stripBelow } from "@/components/ui";
-import { loadCatalog, titleDisplayName, titleFilesName, titleHref, titlePlacement, titleRows, titleSide, titleWords, type TitleListRow } from "@/lib/completion-lists";
+import TitleName from "@/components/game/TitleName";
+import { loadCatalog, titleFilesName, titleHref, titlePlacement, titleRows, titleSide, titleWords, type TitleListRow } from "@/lib/completion-lists";
 import { byRank, nameMatches, Respelled,
   confirmedColumn, DASH, idColumn, listCaption, listColumns, listMetadata, listQuery, ListStatus, NameCell, nameOrder, nextSort, NoMatches, noneListed, NoObservations, paged, phoneLine, sortRows, Unreadable, type ListQuery, type Search,
 } from "../list-parts";
@@ -44,7 +45,7 @@ export default async function TitleListPage(props: { searchParams?: Promise<Sear
   };
   const side = (x: TitleListRow) => titleSide(x.filesId);
   const columns = listColumns<TitleListRow>([
-    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell linked href={titleHref(x.titleId, x.name)}>{titleDisplayName(x.name)}</NameCell> },
+    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell linked href={titleHref(x.titleId, x.name)}><TitleName name={x.name} /></NameCell> },
     { key: "kind", header: "Kind", cell: (x) => placement(x) ?? DASH, value: placement, phone: placement },
     { key: "side", header: "Side", cell: (x) => side(x) ?? DASH, value: side, phone: side },
     confirmedColumn(confirmations),

@@ -3,12 +3,14 @@ import JsonLd from "@/components/JsonLd";
 import { webApplicationJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
-import { agreedCollectionItems, collectionFactsFromRecords, handleCollectionGap } from "@kb/collection-gap";
+import { collectionFactsFromRecords, handleCollectionGap } from "@kb/collection-gap";
 import {
   ANOTHER_CHARACTER_NOTE, COMPLETION_AGREEMENT, completionEmptyState, completionProgress, droppedCharactersNote, overviewOf,
 } from "@kb/completion";
+import { loadAgreedMounts, MOUNT_REPORTS_UNREAD } from "@/lib/collectibles";
 import { loadCompletion } from "@/lib/completion-store";
-import { STORAGE_UNREACHABLE, STORAGE_UNREACHABLE_SHORT, uploadStore } from "@/lib/upload-store";
+import { withFilesNames } from "@/lib/files-names";
+import { STORAGE_UNREACHABLE, uploadStore } from "@/lib/upload-store";
 import { dataAgeLabel } from "@/lib/data-age";
 import CompletionView, { CharacterClosest } from "./CompletionView";
 import { CategoryDetail, OverviewBars, TotalBar } from "./OverviewView";
@@ -28,6 +30,8 @@ export const metadata: Metadata = {
   ...pageMetadata({ title: "WoW Forever Completionist: Collections, Achievements, Reputation", description: "Owned versus missing in a WoW: Forever collection, plus a character's achievement, reputation, title and quest progress. Lists come from agreeing uploads.", path: "/tools/collections" }),
 };
 
+/** Players confirm an entry; the words on it can be the files'. */
+const FILES_NAMES_NOTE = "Players confirm that an entry is in the game. Where they reported it under another name than the English game files use, the files' name is shown.";
 const NO_LIST = `No list is public yet. An entry appears once ${COMPLETION_AGREEMENT} installs from different addresses report the same achievement, faction, title or quest chain.`;
 
 function one(value: string | string[] | undefined): string {
@@ -114,12 +118,11 @@ async function gapView({ collection, install }: { collection: string; install: s
 
 /** The files' mount list, player-first: the mounts 3 installs list under the "Mounts" collection lead. */
 async function mountsView() {
-  const corpus = await uploadStore.loadCorpus();
-  const agreed = corpus.unreachable ? new Set<number>() : agreedCollectionItems("Mounts", collectionFactsFromRecords(corpus.records));
+  const agreed = await loadAgreedMounts();
   return (
     <>
-      <p className="text-meta text-muted">{corpus.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(corpus.dataAsOf)}</p>
-      <MountsView agreedSpellIds={agreed} unreachable={corpus.unreachable === true} />
+      <p className="text-meta text-muted">{agreed ? dataAgeLabel(agreed.dataAsOf ?? undefined) : MOUNT_REPORTS_UNREAD}</p>
+      <MountsView agreedSpellIds={agreed?.spellIds ?? null} />
     </>
   );
 }
@@ -138,7 +141,8 @@ async function completionOverview({ install, character, view, show }: { install:
       </>
     );
   }
-  const { facts } = completion;
+  // The English game files' names, as on the database pages. Only here: the MCP tool reads the same facts and keeps the reported words.
+  const facts = { ...completion.facts, ...withFilesNames(completion.facts) };
   const progress = install.trim() ? completionProgress(install, character, facts) : null;
   const failedLookup = progress && completionEmptyState(progress);
   // Only live sharing grants can make a character visible in these facts.
@@ -203,6 +207,7 @@ async function completionOverview({ install, character, view, show }: { install:
         </>
       )}
       {owned && <p className="text-xs text-muted">{ANOTHER_CHARACTER_NOTE}</p>}
+      {hasList && <p className="text-meta text-muted">{FILES_NAMES_NOTE}</p>}
       <p className="text-meta text-muted">{dataAgeLabel(completion.dataAsOf)}</p>
     </>
   );

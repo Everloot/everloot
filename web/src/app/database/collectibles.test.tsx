@@ -27,8 +27,12 @@ vi.mock("@/lib/collectibles", async (importOriginal) => {
 });
 // The toy list names a toy as its item page does: here only item 1973 has a name.
 // Item 823 (whose Use line casts the Brown Horse's spell) has a name players agreed on; 901 none, so it is not listed.
-vi.mock("@/lib/shown-item-names", () => ({
-  loadShownNames: async () => ({ agreed: new Map([[1973, "Thief's Tools"], [823, "Sturdy Bridle"]]), matched: null, showsTip: (id: number) => id === 1973 || id === 823 }),
+const shown = vi.hoisted(() => ({ agreed: new Map([[1973, "Thief's Tools"], [823, "Sturdy Bridle"]]), matched: null, showsTip: (id: number) => id === 1973 || id === 823 }));
+vi.mock("@/lib/shown-item-names", () => ({ loadShownNames: async () => ({ facts: { unreachable: false }, ...shown }) }));
+// A mount page takes the same names from the stored files alone (mounts/stored-reports.test.tsx covers that read).
+vi.mock("@/lib/item-view", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/item-view")>()),
+  loadStoredListNames: async () => ({ ...shown, unreachable: false, degraded: false }),
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({
@@ -45,6 +49,7 @@ import ToyListPage from "./toys/page";
 import CurrencyListPage from "./currencies/page";
 import PetListPage from "./pets/page";
 import { petEntries } from "@/lib/collectibles";
+import { provenance } from "./share-image";
 import { siteSearch } from "@/lib/site-search";
 import { DATABASE_HUBS } from "@/lib/database-hubs";
 
@@ -92,7 +97,17 @@ test("a mount 3 installs list in their mount collection is confirmed; storage ou
   expect(out).not.toContain("data-unconfirmed");
   expect(out).toContain("Players reported it in their mount collection, three installs agreeing.");
   store.loadCorpus.mockResolvedValue({ unreachable: true, records: [] });
-  expect(factOf(await page(MountPage(params("6-brown-horse"))), "Player reports")).toBe("Unrecorded");
+  const unread = await page(MountPage(params("6-brown-horse")));
+  expect(factOf(unread, "Player reports")).toBe("Unrecorded");
+  expect(unread).toContain("Player reports could not be read just now.");
+  // Neither word is true of a report nobody could read: not in the page, its description or its share picture.
+  expect(unread).not.toMatch(/unconfirmed|have not reported/i);
+  expect((await mountMeta(params("6-brown-horse"))).description).toMatch(/Found in game files\.$/);
+  expect(provenance(null)).toBe("Found in game files");
+  // The list says it once, above the rows, and marks no row either way.
+  const unreadList = await page(MountListPage(list({ q: "brown horse" })));
+  expect(unreadList.split("Player reports could not be read just now.")).toHaveLength(2);
+  expect(unreadList).not.toMatch(/unconfirmed|data-confirmations-unread|>Confirmed</i);
 });
 
 test("a mount, pet or currency id the files do not list is a 404, and a wrong slug redirects", async () => {
