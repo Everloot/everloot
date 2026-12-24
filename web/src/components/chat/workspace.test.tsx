@@ -268,6 +268,8 @@ test("a signed-in player's new chat goes to their account, each completed turn s
   expect(text()).toContain("In your account");
   expect(container.querySelector('[aria-label="Keep this chat in"]')).toBeNull();
   await ask("Plan a level 40 Fury warrior");
+  // The question is saved first and the answer when it ends, so wait for the second save and its status.
+  await until(() => posts("/api/me/chat/conversations").length >= 2 && text().includes("In your account · Saved"));
   const saves = posts("/api/me/chat/conversations");
   expect(saves.map((b) => b.expectedRevision)).toEqual([0, 1]);
   expect(saves.every((b) => b.expectedAccountId === ME)).toBe(true);
@@ -473,6 +475,8 @@ test("a failed save says Not saved, keeps the chat, and Retry saves it without a
   failNext = { path: "/api/me/chat/conversations", status: 503, times: 2 };
   await type("Your question", "Plan a level 40 Fury warrior");
   await click("Send");
+  // Both saves fail first. Retry stays off while the answer is written, so a click before it ends does nothing.
+  await until(() => posts("/api/me/chat/conversations").length >= 2 && button("Retry")?.disabled === false);
   expect(text()).toContain("Not saved.");
   const searches = calls.filter((c) => c.url.startsWith("/api/tools/")).length;
   await click("Retry");
