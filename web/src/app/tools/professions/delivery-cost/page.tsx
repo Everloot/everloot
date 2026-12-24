@@ -88,7 +88,7 @@ function MoneyField({ name, label, search, hint }: { name: string; label: string
 
 /** An amount, or "Unknown" with what is missing to work it out. */
 const Amount = ({ value, needs }: { value: number | null; needs: string }) =>
-  value === null ? <>Unknown <span className="block text-meta text-muted">{needs}</span></> : price(value);
+  value === null ? <>Unknown <span className="text-meta text-muted sm:block">{needs}</span></> : price(value);
 
 /** A shown item name with its source: a tooltip for players' and the wiki's names, the unconfirmed marker for the files'. */
 function NameText({ name }: { name: ShownItemName }) {
@@ -167,9 +167,9 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
       Bundle {r.option}{r.name ? <> · <NameText name={r.name} /></> : r.item === null ? "" : ` · Item ${r.item}`}
       {cheapest(r) && <div className="text-meta text-accent">Lowest complete cost</div>}
     </div> },
-    { key: "unit", header: "Material unit price", cell: (r) => <div>
-      {price(r.price.copper)} <span className="block text-meta text-muted">{r.price.basis}</span>
-    </div> },
+    { key: "unit", header: "Material unit price", cell: (r) => <>
+      {price(r.price.copper)} <span className="text-meta text-muted sm:block">{r.price.basis}</span>
+    </> },
     { key: "cost", header: "Total cost", numeric: true, cell: (r) => <Amount value={r.cost} needs={
       entry.copper === null ? "Needs the crate or writ price" : r.price.copper === null ? "Needs the material price" : "Too large to add up"} /> },
     { key: "net", header: "Cost after reward", numeric: true, cell: (r) => <Amount value={r.net} needs={r.cost === null ? "Needs the total cost" : "Needs the coin reward"} /> },
