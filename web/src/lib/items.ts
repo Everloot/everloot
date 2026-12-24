@@ -421,6 +421,14 @@ export function itemFacetCounts(rows: readonly ItemRow[], inPath: (row: ItemRow)
   return out;
 }
 
+/** The groups of the default order, first to last: the A to Z order (or the ids) starts over in each. */
+export const DEFAULT_GROUPS = ["Seen by players", "Not seen by players yet", "Seen by players, no name yet", "No name yet"] as const;
+
+/** Which of DEFAULT_GROUPS an item sorts under. */
+export function defaultGroup(id: number, ctx: ItemListContext): number {
+  return (ctx.name?.(id) === undefined ? 2 : 0) + (ctx.seen?.has(id) ? 0 : 1);
+}
+
 /**
  * Text keys sort A to Z and levels low to high, with the rows that have none last, whichever way; ties go by id.
  * With no sort, items with a name the page shows come first, so a list opens on real items rather than "Item N":
@@ -433,8 +441,7 @@ export function sortItems(rows: ItemRow[], sort: CategoryQuery["sort"], ctx: Ite
     if (placed) return placed;
     const keyed = rows.map((row) => {
       const name = ctx.name!(row[0]);
-      const seen = ctx.seen?.has(row[0]) ?? false;
-      return { row, name: name?.toLowerCase(), tier: (name === undefined ? 2 : 0) + (seen ? 0 : 1) };
+      return { row, name: name?.toLowerCase(), tier: defaultGroup(row[0], ctx) };
     });
     keyed.sort((a, b) => a.tier - b.tier || (a.name !== undefined && b.name !== undefined ? a.name.localeCompare(b.name) : 0) || a.row[0] - b.row[0]);
     return keyed.map((x) => x.row);

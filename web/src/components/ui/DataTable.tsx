@@ -1,5 +1,5 @@
 import Link from "./PendingLink";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { sansWords } from "./num-cell";
 
 export type SortDirection = "asc" | "desc";
@@ -53,6 +53,8 @@ export interface DataTableProps<Row> {
    * header's scroll parent, so the site header's offset pushed the header down onto row 1.
    */
   stickyHeader?: boolean;
+  /** Dense tables only: the heading a row belongs under. Rows of one group come together; each group opens with its heading. */
+  group?: (row: Row) => string;
 }
 
 /**
@@ -142,7 +144,7 @@ export default function DataTable<Row>(props: DataTableProps<Row>) {
  * The dense list table. Every sortable header is a link that says its direction (▲ ascending, ▼ descending)
  * on the sorted column, with aria-sort. On a phone the first column carries the row; the others hide.
  */
-function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortHref, empty, footer, toolbar, meta, nofollow, stickyHeader = true }: DataTableProps<Row>) {
+function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortHref, empty, footer, toolbar, meta, nofollow, stickyHeader = true, group }: DataTableProps<Row>) {
   // Without a phone line the other columns cannot fold away. Either way a table too wide for its column scrolls inside
   // itself below 1024 px (the sticky header needs the page as its scroll parent, so it applies from `lg`).
   const folds = Boolean(meta);
@@ -184,8 +186,14 @@ function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortH
           <tbody>
             {rows.length === 0 && empty ? (
               <tr><td colSpan={columns.length} className="p-0">{empty}</td></tr>
-            ) : rows.map((row) => (
-              <tr key={rowKey(row)} className={rowClass?.(row) ? `dt-tr ${rowClass(row)}` : "dt-tr"}>
+            ) : rows.map((row, n) => (
+              <Fragment key={rowKey(row)}>
+              {group && (n === 0 || group(row) !== group(rows[n - 1])) && (
+                <tr data-group-heading className="border-b border-line bg-panel">
+                  <th scope="colgroup" colSpan={columns.length} className="px-3 py-2 text-left text-th text-fg-2">{group(row)}</th>
+                </tr>
+              )}
+              <tr className={rowClass?.(row) ? `dt-tr ${rowClass(row)}` : "dt-tr"}>
                 {columns.map((col, i) => (
                   // One short class per cell (globals.css): a 50-row table repeated the full list some 650 times.
                   <td
@@ -197,6 +205,7 @@ function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortH
                   </td>
                 ))}
               </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>
