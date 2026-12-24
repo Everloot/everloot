@@ -5,6 +5,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import type { AuctionHouse } from "@everloot/protocol";
 import { MARKET_RULE, THIN_UNITS, formatCopper } from "@kb/market";
 import { pageMetadata } from "@/lib/seo";
+import { foreverRealm } from "@/lib/realms";
 import { uploadStore } from "@/lib/upload-store";
 import { storedMarketBoards, type MarketBoards } from "@/lib/market-boards";
 import { reportDates } from "@/lib/auction-report-store";
@@ -68,7 +69,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const where = shown ? `the ${shown} auction house on ${realmLabel}` : realmLabel;
   return {
     ...pageMetadata({
-      title: `WoW Forever ${realmLabel} Market Changes This Week`,
+      title: `${foreverRealm(realmLabel)} Market Changes This Week`,
       description: `What rose and fell this week in ${where} in WoW: Forever: each item's market value a week apart, units listed, reporters, and the items with no comparison yet, from scans players upload.`,
       path: changesHref({ slug }),
     }),
@@ -114,7 +115,7 @@ export default async function MarketChangesPage(props: Props) {
     { key: "reporters", header: "Reporters", numeric: true, cell: (c) => reporterCell(c.row.value.reporters) },
     { key: "state", header: "State", nowrap: true, cell: (c) => `${noun}${c.newestExcluded ? ` (newest day ${c.newestExcluded}, not used)` : ""}` },
   ];
-  const comparedTable = (rows: Compared[], total: number, noun: string, up: boolean, caption: string) => (
+  const comparedTable = (rows: Compared[], total: number, noun: string, up: boolean, caption: string) => rows.length ? (
     <DataTable
       dense
       caption={caption}
@@ -123,9 +124,8 @@ export default async function MarketChangesPage(props: Props) {
       rowKey={(c) => String(c.row.value.itemId)}
       meta={(c) => <><CoinText text={formatCopper(c.move.from.market)} /> → <CoinText text={formatCopper(c.move.to.market)} /> · {percent(c.move.change)} · {units(c)} units · {c.move.from.day} → {c.move.to.day}</>}
       footer={<span>{rows.length < total ? `${rows.length} of ${count(total, noun === "rose" ? "riser" : "faller")}` : count(total, noun === "rose" ? "riser" : "faller")} · {scope}</span>}
-      empty={<p className="px-3 py-4 text-cell text-fg-2">No item {noun} this week on a pair of solid days.</p>}
     />
-  );
+  ) : <p className="text-cell text-fg-2">No item {noun} this week on a pair of solid days.</p>;
   const notComparedColumns: Column<NotCompared>[] = [
     { key: "item", header: "Item", cell: item },
     { key: "day", header: "Newest day", numeric: true, cell: (c) => c.row.value.day },
@@ -160,19 +160,34 @@ export default async function MarketChangesPage(props: Props) {
   } else if (!board || !changes || !shown) {
     body = <EmptyState count={stored.agreement(slug, shown)} message={`No public prices in ${shown ? `the ${shown} auction house on ` : ""}${realmLabel} yet: a price shows once ${AGREEMENT_NEEDED} players scan the same item there.`} />;
   } else {
+    const moved = changes.risersTotal + changes.fallersTotal > 0;
+    const { unchanged } = changes;
     body = (
       <div className="space-y-8">
-        {period(changes)}
-        <section aria-labelledby="mc-risers">
+        {moved ? period(changes) : (
+          // Nothing to compare: one message with the reason, not two tables of headings with no rows.
+          <Card>
+            <p className="font-medium text-fg">No price changes to show for {scope}</p>
+            <div className="mt-1">{unchanged > 0 ? (
+              <p className="text-meta text-fg-2">
+                {count(unchanged, "item")} had a baseline at the same value, and none rose or fell on a pair of solid days.{ownScans(changes)}
+              </p>
+            ) : period(changes)}</div>
+          </Card>
+        )}
+        {moved && <><section aria-labelledby="mc-risers">
           <SectionHeading id="mc-risers">Risers</SectionHeading>
           {comparedTable(changes.risers, changes.risersTotal, "rose", true, `Risers this week, ${scope}`)}
         </section>
         <section aria-labelledby="mc-fallers">
           <SectionHeading id="mc-fallers">Fallers</SectionHeading>
           {comparedTable(changes.fallers, changes.fallersTotal, "fell", false, `Fallers this week, ${scope}`)}
-        </section>
-        <section aria-labelledby="mc-none">
-          <SectionHeading id="mc-none" note={changes.unchanged ? `${count(changes.unchanged, "item")} had a baseline at the same value and ${changes.unchanged === 1 ? "is" : "are"} not listed.` : undefined}>No comparison yet</SectionHeading>
+        </section></>}
+        {moved && !changes.notComparedTotal && (
+          <p className="text-cell text-fg-2">Every priced item here has a week comparison{unchanged > 0 && `; ${count(unchanged, "item")} kept the same value`}.</p>
+        )}
+        {changes.notComparedTotal > 0 && <section aria-labelledby="mc-none">
+          <SectionHeading id="mc-none" note={moved && unchanged ? `${count(unchanged, "item")} had a baseline at the same value and ${unchanged === 1 ? "is" : "are"} not listed.` : undefined}>No comparison yet</SectionHeading>
           <DataTable
             dense
             caption={`Items with no week comparison, ${scope}`}
@@ -180,15 +195,14 @@ export default async function MarketChangesPage(props: Props) {
             rows={changes.notCompared}
             rowKey={(c) => String(c.row.value.itemId)}
             meta={(c) => <>{c.state} · {c.row.value.day} · {units(c)} units</>}
-            footer={<span>{changes.notCompared.length < changes.notComparedTotal ? `${changes.notCompared.length} of ${count(changes.notComparedTotal, "item")}` : count(changes.notComparedTotal, "item")}: {statesPresent.map((s) => `${changes.counts[s].toLocaleString("en-US")} ${s}`).join(", ") || "none"} · {scope}</span>}
-            empty={<p className="px-3 py-4 text-cell text-fg-2">Every priced item here has a week comparison.</p>}
+            footer={<span>{changes.notCompared.length < changes.notComparedTotal ? `${changes.notCompared.length} of ${count(changes.notComparedTotal, "item")}` : count(changes.notComparedTotal, "item")}: {statesPresent.map((s) => `${changes.counts[s].toLocaleString("en-US")} ${s}`).join(", ")} · {scope}</span>}
           />
           {statesPresent.length > 0 && (
             <dl className="mt-3 space-y-1 text-meta text-fg-2">
               {statesPresent.map((s) => <div key={s}><dt className="inline text-fg">{s}:</dt> <dd className="inline">{STATE_RULE[s]}.</dd></div>)}
             </dl>
           )}
-        </section>
+        </section>}
         <p className="text-meta text-fg-2">
           A move compares two solid days of the same item in this one house. Thin days ({THIN_UNITS} units listed or fewer) and days the market value trims as far from the historical value never drive a move; a row whose newest day is one of those says so and keeps its item page link, where every day is listed.
           Units listed are offered inventory on the scan day, not sales: a change in listings does not establish a sale, and nothing here claims manipulation or a profit.

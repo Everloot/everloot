@@ -9,26 +9,31 @@ import {
 } from "@kb/completion";
 import { loadAgreedMounts, MOUNT_REPORTS_UNREAD } from "@/lib/collectibles";
 import { loadCompletion } from "@/lib/completion-store";
+import { withFilesNames } from "@/lib/files-names";
+import { loadSiteAssets } from "@/lib/game-assets";
 import { STORAGE_UNREACHABLE, uploadStore } from "@/lib/upload-store";
 import { dataAgeLabel } from "@/lib/data-age";
 import CompletionView, { CharacterClosest } from "./CompletionView";
-import { CategoryDetail, OverviewBars, TotalBar } from "./OverviewView";
+import { CategoryDetail, OverviewTiles, TotalBar } from "./OverviewView";
+import { categoryIcon } from "./category-icon";
 import MountsView from "./MountsView";
 import RememberCharacter from "./RememberCharacter";
 import { GAP_VIEW, MOUNTS_VIEW, showOf, viewHref, type ViewQuery } from "./overview";
 import { trailFor } from "@/lib/breadcrumbs";
 import { TRACKER_NEEDS } from "@/lib/completion-lists";
-import { Card, Container, DataTitle, Disclosure, EmptyState, Field, LinkTabs, SectionHeading } from "@/components/ui";
+import { Card, Container, DataTitle, Disclosure, EmptyState, Field, GET_THE_ADDON, LinkTabs, SectionHeading } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-const HEADING = "Completion and collections";
+const HEADING = "Collections";
 const lede = "Browse WoW: Forever collection lists and look up your character’s progress.";
 
 export const metadata: Metadata = {
-  ...pageMetadata({ title: "WoW Forever Completionist: Collections, Achievements, Reputation", description: "Owned versus missing in a WoW: Forever collection, plus a character's achievement, reputation, title and quest progress. Lists come from agreeing uploads.", path: "/tools/collections" }),
+  ...pageMetadata({ title: "WoW Forever Collections: Achievements, Reputation, Titles", description: "Owned versus missing in a WoW: Forever collection, plus a character's achievement, reputation, title and quest progress. Lists come from agreeing uploads.", path: "/tools/collections" }),
 };
 
+/** Players confirm an entry; the words on it can be the files'. */
+const FILES_NAMES_NOTE = "Players confirm that an entry is in the game. Where they reported it under another name than the English game files use, the files' name is shown.";
 const NO_LIST = `No list is public yet. An entry appears once ${COMPLETION_AGREEMENT} installs from different addresses report the same achievement, faction, title or quest chain.`;
 
 function one(value: string | string[] | undefined): string {
@@ -51,7 +56,7 @@ function InstallHint({ id }: { id: string }) {
   );
 }
 
-function CompletionLookup({ install, character, view, show }: { install: string; character: string; view: string; show: string }) {
+function CompletionLookup({ install, character, view, show, upload = true }: { install: string; character: string; view: string; show: string; upload?: boolean }) {
   return (
     <form method="get" className="space-y-2">
       {view && <input type="hidden" name="view" value={view} />}
@@ -69,9 +74,37 @@ function CompletionLookup({ install, character, view, show }: { install: string;
             <p className="text-sm text-fg-2">Leave blank to choose from the characters shared by this install.</p>
           </div>
         </details>
-        <Link href="/upload" className="inline-flex min-h-11 items-center text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg">Upload addon data</Link>
+        {upload && <Link href="/upload" className="inline-flex min-h-11 items-center text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg">Upload addon data</Link>}
       </div>
     </form>
+  );
+}
+
+/**
+ * How progress gets here, before the lookup that needs an install ID: a visitor without the addon has none to type.
+ * The lookup stays one click away, and open when an ID was already given.
+ */
+function ConnectAddon({ install, character, view, show }: { install: string; character: string; view: string; show: string }) {
+  return (
+    <Card padding="sm" as="section" aria-labelledby="connect-heading" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-72 space-y-1">
+          <h2 id="connect-heading" className="text-base font-semibold text-fg">Connect the addon</h2>
+          <p className="max-w-prose text-sm text-fg-2">
+            See what your character has done. Install the addon, then upload its file and share your collection ownership,
+            with the grant Everloot issues once it has checked the character is yours.
+          </p>
+          {!install.trim() && <RememberCharacter install="" character="" />}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href={GET_THE_ADDON.href} className="btn text-sm">{GET_THE_ADDON.label}</Link>
+          <Link href="/upload" className="btn text-sm">Upload addon data</Link>
+        </div>
+      </div>
+      <Disclosure summary="Already connected? Open your progress" open={Boolean(install.trim())}>
+        <CompletionLookup install={install} character={character} view={view} show={show} upload={false} />
+      </Disclosure>
+    </Card>
   );
 }
 
@@ -126,19 +159,18 @@ async function mountsView() {
 
 async function completionOverview({ install, character, view, show }: { install: string; character: string; view: string; show: string }) {
   const form = <CompletionLookup install={install} character={character} view={view} show={show} />;
+  const connect = <ConnectAddon install={install} character={character} view={view} show={show} />;
   const completion = await loadCompletion(install);
   if (!completion) {
     return (
       <>
         <Card padding="sm"><p className="text-sm text-fg-2" role="status">Completion data is unavailable right now. Progress and catalog counts are unrecorded.</p></Card>
-        <Card padding="sm">
-          {!install.trim() && <RememberCharacter install="" character="" />}
-          {form}
-        </Card>
+        {connect}
       </>
     );
   }
-  const { facts } = completion;
+  // The English game files' names, as on the database pages. Only here: the MCP tool reads the same facts and keeps the reported words.
+  const facts = { ...completion.facts, ...withFilesNames(completion.facts) };
   const progress = install.trim() ? completionProgress(install, character, facts) : null;
   const failedLookup = progress && completionEmptyState(progress);
   // Only live sharing grants can make a character visible in these facts.
@@ -150,6 +182,8 @@ async function completionOverview({ install, character, view, show }: { install:
   const dropped = progress && !failedLookup && droppedCharactersNote(progress);
   const others = owned ? facts.owned.slice().sort((a, b) => a.characterKey.localeCompare(b.characterKey)) : [];
   const detail = overview.categories.find((c) => c.id === view);
+  // Only the tiles show icons: a slow icon list must not hold up a category, an empty catalog or the storage notice.
+  const assets = hasList && !detail ? await loadSiteAssets() : null;
 
   return (
     <>
@@ -164,13 +198,7 @@ async function completionOverview({ install, character, view, show }: { install:
             ? <RememberCharacter key={`${install}:${owned.characterKey}`} install={install} character={owned.characterKey} />
             : <RememberCharacter install="" character="" view={detail?.id} />}
         </div>
-      ) : (
-        <Card padding="sm" as="section" aria-labelledby="lookup-heading">
-          <h2 id="lookup-heading" className="mb-2 text-base font-semibold text-fg">Look up your progress</h2>
-          {!install.trim() && <RememberCharacter install="" character="" />}
-          {form}
-        </Card>
-      )}
+      ) : connect}
       {others.length > 1 && (
         <LinkTabs
           label="Character"
@@ -193,7 +221,7 @@ async function completionOverview({ install, character, view, show }: { install:
           {owned
             ? <TotalBar overview={overview} />
             : <SectionHeading id="completion-catalog" note={`${overview.total.total.toLocaleString("en-US")} ${overview.total.total === 1 ? "entry" : "entries"} reported by players`}>Browse the public catalog</SectionHeading>}
-          <OverviewBars overview={overview} q={q} measured={owned !== null} />
+          <OverviewTiles overview={overview} q={q} measured={owned !== null} icon={categoryIcon(facts, assets)} />
           {chosen && (
             <Card as="section" aria-labelledby="closest-heading" className="space-y-4">
               <h2 id="closest-heading" className="text-lg font-semibold text-fg">Closest to done</h2>
@@ -203,6 +231,7 @@ async function completionOverview({ install, character, view, show }: { install:
         </>
       )}
       {owned && <p className="text-xs text-muted">{ANOTHER_CHARACTER_NOTE}</p>}
+      {hasList && <p className="text-meta text-muted">{FILES_NAMES_NOTE}</p>}
       <p className="text-meta text-muted">{dataAgeLabel(completion.dataAsOf)}</p>
     </>
   );

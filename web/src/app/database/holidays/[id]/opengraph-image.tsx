@@ -1,6 +1,6 @@
 import { parseSegment } from "@/lib/completion-lists";
 import { CARD_SIZE } from "@/lib/og-card";
-import { holidayEntries, lastsLabel } from "@/lib/world-events";
+import { holidayEntries, holidayTitle, lastsLabel } from "@/lib/world-events";
 import { provenance, shareImage } from "../../share-image";
 
 export const alt = "A WoW Forever holiday on Everloot";
@@ -14,5 +14,5 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const holiday = id === null ? undefined : holidayEntries()?.find((h) => h.id === id);
   if (!holiday) return shareImage(null);
   const lasts = lastsLabel(holiday.hours);
-  return shareImage({ type: "Holiday", title: holiday.name, facts: [lasts ? `Lasts ${lasts}` : null, provenance(false)] });
+  return shareImage({ type: "Holiday", title: holidayTitle(holiday), facts: [lasts ? `Lasts ${lasts}` : null, provenance(false)] });
 }

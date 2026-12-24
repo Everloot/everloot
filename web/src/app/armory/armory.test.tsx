@@ -25,6 +25,12 @@ vi.mock("@/lib/armory-store", async (importOriginal) => ({ ...(await importOrigi
 const sightings = vi.hoisted(() => ({ store: null as PlayerStore | null }));
 vi.mock("@/lib/player-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/player-store")>()), playerStore: () => sightings.store }));
 
+// Kill storage answers with no public history; a failed read is character-progress-read.test.tsx's subject.
+vi.mock("@/lib/progression-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/progression-store")>()),
+  progressionStore: () => ({ characters: async () => [], region: async () => [], instance: async () => [] }),
+}));
+
 /** The order the guild page's later reads start in. */
 const started = vi.hoisted(() => [] as string[]);
 vi.mock("@/lib/progression", async (importOriginal) => {
@@ -132,8 +138,17 @@ describe("the character page", () => {
     } }));
     const out = await html(pages.character("eu", "velkara-duskmantle"));
     expect(out).toContain(`srcSet="${render}"`);
-    expect(out.indexOf('data-armory-progression-summary')).toBeLessThan(out.indexOf('data-paper-doll'));
-    expect(out).toContain('No public kill history');
+    // The gear comes straight after the head, its slots before the buttons that work on them, then the progression.
+    const order = ['data-character-head', 'id="armory-gear"', 'data-paper-doll', 'Compare equipped item', 'data-armory-progression-summary'].map((s) => out.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // No shared kills: one line and the link to the full list, not a card per dungeon.
+    const progression = out.slice(order[4]);
+    expect(progression.slice(0, progression.indexOf('</section>'))).toContain('No public kill history');
+    expect(out).not.toContain('Tracked dungeons');
+    expect(out).toMatch(/href="#progress"[^>]*>Every dungeon &amp; raid/);
+    // A long rank breaks inside its pill instead of running over the next one.
+    expect(out).toContain('[&amp;_[data-badge]]:whitespace-normal');
     expect(out).toContain('data-armory-completion');
     expect(out).toContain('data-armory-rank-bar');
   });

@@ -87,7 +87,8 @@ function blizzardTip(assets: SiteAssets | null, item: EquippedItem, t: ItemTipLi
     ...(t.set ? [
       `${t.set.name} (${worn}/${t.set.pieces.length})`,
       ...t.set.pieces.map((p) => `${PIECE}${p.name}`),
-      ...t.set.bonuses.map((b) => `(${b.count}) ${b.text}`),
+      // Some bonuses arrive with their piece count already in front ("(4) Set: ..."): it is written once.
+      ...t.set.bonuses.map((b) => `(${b.count}) ${b.text.replace(/^\(\d+\)\s*/, "")}`),
     ] : []),
   ].filter((l): l is string => Boolean(l));
   return {
