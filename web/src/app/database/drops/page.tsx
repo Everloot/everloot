@@ -4,8 +4,9 @@ import { dropTierLabel } from "@kb/drop-rollup";
 import { measureDropRate } from "@kb/drop-rate-settling";
 import { computeRollups } from "@/lib/rollup-compute";
 import { dataAgeLabel } from "@/lib/data-age";
-import { loadItemLevels, loadItemTips, loadSiteAssets } from "@/lib/game-assets";
+import { loadItemTips, loadSiteAssets, readItemLevels } from "@/lib/game-assets";
 import { loadDropSourceNames, loadNames } from "@/lib/names";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import EntityLink, { entityHref } from "@/components/EntityLink";
 import Link from "@/components/Link";
 import ItemTip from "@/components/game/ItemTip";
@@ -72,9 +73,13 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
   const id = text && /^\d{1,9}$/.test(text) ? Number(text) : null;
   // Game icons and tooltips, only when the asset URL is set and the upload has the items.
   const assets = await loadSiteAssets();
-  // The name a row prints: the agreed one, else the tooltip's. A search or sort by item name asks for every item's.
-  const tipNames = (text && id === null) || q.sort?.key === "item" ? await loadItemLevels(assets, all.flatMap((s) => s.items.map((i) => i.itemId))) : null;
-  const itemName = (itemId: number) => names.items.get(itemId) ?? tipNames?.get(itemId)?.name;
+  // The name a row prints: the agreed one, else the tooltip's. A search or sort by item name asks for the
+  // tooltip name of every item without an agreed one; when some could not be read, the page says so (`partial`).
+  const nameSearch = Boolean(text) && id === null;
+  const tipNames = nameSearch || q.sort?.key === "item"
+    ? await readItemLevels(assets, all.flatMap((s) => s.items.map((i) => i.itemId)).filter((itemId) => !names.items.has(itemId))) : null;
+  const partial = Boolean(tipNames?.failed);
+  const itemName = (itemId: number) => names.items.get(itemId) ?? tipNames?.levels.get(itemId)?.name;
   const itemHit = (itemId: number) => (id !== null ? itemId === id : Boolean(text) && Boolean(itemName(itemId)?.toLowerCase().includes(text!)));
   const sourceHit = (s: Source) => (id !== null ? s.id === id : Boolean(s.name?.toLowerCase().includes(text!)));
   const found = !text ? all : all.filter((s) => sourceHit(s) || s.items.some((i) => itemHit(i.itemId)))
@@ -106,7 +111,7 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
     <span className="flex flex-col gap-1">
       {s.items.slice(0, SHOWN_ITEMS).map((i) => {
         const tip = tips.get(i.itemId);
-        const link = <EntityLink prefetch={false} kind="item" id={i.itemId} name={names.items.get(i.itemId) ?? tip?.name} />;
+        const link = <EntityLink prefetch={false} kind="item" id={i.itemId} name={itemName(i.itemId) ?? tip?.name} />;
         return <span key={i.itemId} className="flex flex-wrap items-baseline gap-x-2">
           {cards ? <ItemTip tip={tip}>{link}</ItemTip> : link}
           <span className="tabular-nums text-fg-2">{rateWithRange(i.drops, i.kills, i.reporters)}</span>
@@ -134,6 +139,7 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
           meta={!stats.unreachable && stats.lootWindows > 0 ? <span className="tabular-nums">{looted(stats.lootWindows)} · {dataAgeLabel(stats.dataAsOf)}</span> : undefined}
           aside={strip}
         />
+        <EdgeDegraded when={partial} />
         {stats.unreachable ? <Unreadable /> : <>
         <FilterBar
           label="Loot search"
@@ -142,6 +148,7 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
           active={q.q ? 1 : 0}
           clearHref={clear}
         />
+        {partial && <p className="mt-2 text-cell text-fg-2" role="status">Some item names could not be read just now, so this {nameSearch ? "search may miss items" : "order may be off"}. Try again in a minute{nameSearch ? ", or search by item id" : ""}.</p>}
         <div className="mt-2">
           <DataTable
             dense
@@ -152,7 +159,8 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
             sort={sort ? { key: sort.key, direction: sort.desc ? "desc" : "asc" } : undefined}
             sortHref={(k, dir) => href({ q: q.q, sort: { key: k as Sort, desc: dir === "desc" } })}
             meta={(s) => <>{items(s, false)}<span className="block pt-1">{looted(s.windows)} · {dropTierLabel(s.reporters)}</span></>}
-            empty={q.q ? <NoMatches noun="sources" chips={[{ label: `Search: ${q.q}`, href: clear }]} clearHref={META.path} />
+            empty={q.q && partial ? <Unreadable>Nothing found among the names that could be read.</Unreadable>
+              : q.q ? <NoMatches noun="sources" chips={[{ label: `Search: ${q.q}`, href: clear }]} clearHref={META.path} />
               : <NoObservations>No frequencies yet; one shows here once a player reports a loot window from a creature or object.</NoObservations>}
           />
         </div>

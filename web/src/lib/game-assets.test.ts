@@ -6,7 +6,7 @@ import { CURRENT_BUILD, TABLES } from "@/data/game-data/raid";
 import { CLIENT_BAGS } from "@/data/game-data/client-bags";
 import {
   assetUrl, BANNER_MAP, buildFolder, classAndProfessionIcons, continentArt, creditWhat, emblems, FETCH_TIMEOUT_MS, forgetItemLevels, forgetPrivateReads, forgetSiteAssets, iconUrl,
-  instanceThumbs, isItemNamesFile, itemIconUrl, itemShard, itemTip, gameNameFor, launchArt, loadingArt, loadItemNames, loadItemLevels, loadItemSetNames, loadItemTips,loadQuestNames, loadSpellNames, loadSiteAssets, parseSiteManifest, poiIcons, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, raidArt, readItemTips, readQuestNames, readSpellNames, type ItemNames,
+  instanceThumbs, isItemNamesFile, itemIconUrl, itemShard, itemTip, gameNameFor, launchArt, loadingArt, loadItemNames, loadItemLevels, readItemLevels, loadItemSetNames, loadItemTips,loadQuestNames, loadSpellNames, loadSiteAssets, parseSiteManifest, poiIcons, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, raidArt, readItemTips, readQuestNames, readSpellNames, type ItemNames,
 } from "./game-assets";
 import { itemTipText, qualityColor, tipLines, tooltipMoney, WHY } from "./item-names";
 import { cameraBox, zoneArtShown, ZONE_ART_ZOOM, type Box, type Camera } from "./map-view";
@@ -263,6 +263,25 @@ test("#1923 a failed or broken levels read is not kept: the next render asks aga
   expect((await loadItemLevels(a, [9], good)).has(9)).toBe(true);
   expect((await loadItemLevels(a, [9], good)).has(9)).toBe(true);
   expect(good.reads.length).toBe(2);
+});
+
+test("a levels read says when a file it needed could not be read, and not when there is nothing to read", async () => {
+  const a = parseSiteManifest(siteManifest, BASE)!;
+  const failed = async (files: Record<string, unknown>, ids = [9]) => { forgetItemLevels(); return (await readItemLevels(a, ids, memoryStore({ ...privateFiles, ...files }))).failed; };
+  expect(await failed({ [`${FOLDER}/items/0.json`]: PRIVATE_UNREACHABLE })).toBe(true);
+  expect(await failed({ [`${FOLDER}/items/0.json`]: "x" })).toBe(true);
+  expect(await failed({ [`${FOLDER}/items.json`]: PRIVATE_UNREACHABLE })).toBe(true);
+  expect(await failed({ [`${FOLDER}/items.json`]: "x" })).toBe(true);
+  // A whole read, an item without a tooltip, no item files, another build's files.
+  expect(await failed({}, [9, 4000])).toBe(false);
+  expect(await failed({ [`${FOLDER}/items.json`]: null })).toBe(false);
+  expect(await failed({ [`${FOLDER}/items.json`]: { ...itemIndex, build: { version: "9.9.9.1" } } })).toBe(false);
+  expect((await readItemLevels(a, [9], null)).failed).toBe(false);
+  // No manifest: a failure only where an asset URL is set.
+  vi.stubEnv("NEXT_PUBLIC_GAME_ASSETS_URL", "");
+  expect((await readItemLevels(null, [9], null)).failed).toBe(false);
+  vi.stubEnv("NEXT_PUBLIC_GAME_ASSETS_URL", BASE);
+  expect((await readItemLevels(null, [9], null)).failed).toBe(true);
 });
 
 test("a stack size from a newer shard prints above the sell price; an older shard, or keys this reader does not know, still read", async () => {

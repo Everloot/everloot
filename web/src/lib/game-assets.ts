@@ -461,10 +461,10 @@ const itemShardOf = (raw: unknown) => checkedOnce(checkedShards, raw, (r) => { c
 /**
  * The shards holding the given items, read as readItemTips reads them: nothing without the manifest, the private store
  * and this build's index; a failed read marks `unreachable`, a listed shard that is not a shard `degraded`. Null when
- * there is nothing to read.
+ * there is nothing to read. `brokenIndex` is an index file that is there and is not an index.
  */
 async function readItemShards(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null): Promise<{
-  flags: { unreachable: boolean; degraded: boolean; indexed: boolean }; shards: { body: Record<string, unknown>; ids: number[] }[];
+  flags: { unreachable: boolean; degraded: boolean; indexed: boolean }; shards: { body: Record<string, unknown>; ids: number[] }[]; brokenIndex?: boolean;
 } | null> {
   const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   const folder = assets ? buildFolder(assets.base) : null;
@@ -473,7 +473,7 @@ async function readItemShards(assets: SiteAssets | null, ids: readonly number[],
   const read = await store.read(`${folder}/items.json`);
   if (read === PRIVATE_UNREACHABLE) return { flags: { ...flags, unreachable: true }, shards: [] };
   const index = itemIndexOf(read);
-  if (!index || index.build.version !== assets.version) return { flags, shards: [] };
+  if (!index || index.build.version !== assets.version) return { flags, shards: [], brokenIndex: read !== null && !index };
   flags.indexed = true;
   const byShard = new Map<number, number[]>();
   for (const id of wanted) {
@@ -500,20 +500,31 @@ export interface ItemTipLevels { level: number; required: number; binding: numbe
 const shardLevels = new WeakMap<object, Map<number, ItemTipLevels | null>>();
 
 /**
- * For the item lists' level and binding filters and sorts, and a search by the name a tooltip gives: the facts `loadItemTips` gives for each of `ids` that has
- * a tooltip, read the same way (the same shards, the same record check), without building the tooltips, and with each
- * record checked once per read of its shard. Same caller rule as loadItemTips. Never throws.
+ * For the item lists' level and binding filters and sorts, and a search by the name a tooltip gives: the facts
+ * `loadItemTips` gives for each of `ids` that has a tooltip, read the same way (the same shards, the same record check),
+ * without building the tooltips, and with each record checked once per read of its shard. Same caller rule as
+ * loadItemTips. Never throws.
  */
 export async function loadItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<Map<number, ItemTipLevels>> {
+  return (await readItemLevels(assets, ids, store)).levels;
+}
+
+/**
+ * `loadItemLevels`, and whether a file it needed could not be read (`failed`), so a search can tell "no such item" from
+ * "not every name was read". False where there is nothing to read: no asset URL, no private store, no item files for
+ * this build, or an item the files give no tooltip for.
+ */
+export async function readItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ levels: Map<number, ItemTipLevels>; failed: boolean }> {
   const out = new Map<number, ItemTipLevels>();
+  let failed = false;
   const folder = assets ? buildFolder(assets.base) : null;
-  if (!assets || !store || !folder) return out;
+  const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
+  if (!assets || !store || !folder) return { levels: out, failed: wanted.length > 0 && siteAssetsFailed(assets) };
   // Each item's numbers, kept per build for this instance (#1923): a level filter on an item list asks for every item a
   // class may list, so without this each uncached list render read the index and every shard again.
   const key = `${folder}@${assets.version}`;
   let memo = itemLevelMemo.get(key);
   if (memo && Date.now() - memo.at >= REVALIDATE_SECONDS * 1000) { itemLevelMemo.delete(key); memo = undefined; }
-  const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   const missing = memo ? wanted.filter((id) => !memo!.levels.has(id)) : wanted;
   if (missing.length) {
     const read = await readItemShards(assets, missing, store);
@@ -532,6 +543,7 @@ export async function loadItemLevels(assets: SiteAssets | null, ids: readonly nu
         found.set(id, levels);
       }
     }
+    failed = Boolean(read && (read.flags.unreachable || read.flags.degraded || read.brokenIndex));
     // Only a whole read of this build's index is kept: a failed or broken read is asked again next time, as before.
     const whole = read !== null && read.flags.indexed && !read.flags.unreachable && !read.flags.degraded;
     if (whole) {
@@ -542,7 +554,7 @@ export async function loadItemLevels(assets: SiteAssets | null, ids: readonly nu
     }
   }
   if (memo) for (const id of wanted) { const levels = memo.levels.get(id); if (levels) out.set(id, levels); }
-  return out;
+  return { levels: out, failed };
 }
 
 // loadItemLevels' numbers per build ("folder@version"), each item's (null: no tooltip), kept REVALIDATE_SECONDS.

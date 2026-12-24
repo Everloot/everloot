@@ -12,7 +12,7 @@ vi.mock("@/lib/upload-store", async (importOriginal) => ({
 // The tooltip files, for the ids asked for only: what a row prints for an item players have not agreed a name for.
 vi.mock("@/lib/game-assets", async (importOriginal) => {
   const facts = async (_assets: unknown, ids: number[]) => new Map(ids.filter((id) => files.tips.has(id)).map((id) => [id, { name: files.tips.get(id), level: 1, required: 0, binding: 0, lines: [], why: [], color: "#fff", icon: null, label: "" }]));
-  return { ...(await importOriginal<typeof import("@/lib/game-assets")>()), loadItemLevels: facts, loadItemTips: facts };
+  return { ...(await importOriginal<typeof import("@/lib/game-assets")>()), readItemLevels: async (a: unknown, ids: number[]) => ({ levels: await facts(a, ids), failed: false }), loadItemTips: facts };
 });
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
