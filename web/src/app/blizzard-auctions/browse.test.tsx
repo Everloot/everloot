@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { BlizzardHouseItem } from "@/lib/blizzard-auctions";
 import { trailFor } from "@/lib/breadcrumbs";
+import { lostOnPhone } from "@/test/phone-facts";
 import Page, { dynamic, metadata } from "./page";
 import CrossHousePage from "./cross-house/page";
 import { BlizzardHistory } from "./[id]/history";
@@ -23,6 +24,7 @@ test("browse has labelled filters, bounded server pages, house labels, publish t
   const doc = await render();
   expect(store.load).toHaveBeenCalledWith("us", 110);
   expect(doc.querySelectorAll("tbody tr")).toHaveLength(50);
+  expect(lostOnPhone(doc.querySelector("table")!)).toEqual([]);
   expect(doc.querySelector('a[href="/blizzard-auctions/1?region=us&house=110"]')).not.toBeNull();
   expect(doc.querySelectorAll("label")).toHaveLength(5);
   expect(doc.querySelector('select[name="house"]')!.textContent).toContain("Roleplay PvP, Horde");
@@ -99,6 +101,8 @@ test("the Blackwater page reads its two houses apart and names the one whose pri
     house === 110 ? { ok: true, rows: [quote(100, 110)] } : { ok: true, rows: [quote(400, 500)], savedAt: at });
   const show = async () => new JSDOM(renderToStaticMarkup(await CrossHousePage({ searchParams: Promise.resolve({}) }))).window.document;
   const doc = await show();
+  expect(lostOnPhone(doc.querySelector("table")!)).toEqual([]);
+  expect(doc.querySelector("[data-phone-facts]")!.textContent).toContain("Show calculation");
   expect(store.load.mock.calls).toEqual([["us", 110], ["us", 116]]);
   expect(doc.querySelectorAll("tbody tr")).toHaveLength(1);
   const notes = [...doc.querySelectorAll("[data-saved-copy]")];
@@ -117,6 +121,7 @@ test("history shows daily min and typical per house and kind, without filling mi
   const price = { region: "us" as const, houseId: 110, houseName: "Alliance Auction House", kind: "items" as const, day: "2026-11-15", snapshotAt: row(1).snapshotAt, minUnit: 10, typicalUnit: 20, quantity: 4, auctions: 2 };
   const doc = new JSDOM(renderToStaticMarkup(<BlizzardHistory read={{ ok: true, rows: [price, { ...price, region: "eu", day: "2026-11-14", kind: "commodities" }] }} />)).window.document;
   expect(doc.querySelectorAll("table")).toHaveLength(2);
+  for (const table of doc.querySelectorAll("table")) expect(lostOnPhone(table)).toEqual([]);
   expect(doc.querySelectorAll("tbody tr")).toHaveLength(2);
   expect(doc.querySelectorAll("th")[2].textContent).toBe("Min unit price");
   expect(doc.querySelectorAll("th")[3].textContent).toBe("Typical unit price");

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Container, DataTable, Disclosure, PageHeader, type Column } from "@/components/ui";
 import { CoinText } from "@/components/ui/Coins";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { loadBlizzardHouseItems } from "@/lib/blizzard-auctions";
 import { BLIZZARD_HOUSES, blizzardMarketQuery, houseLabel } from "@/lib/blizzard-houses";
 import { loadShownNames } from "@/lib/shown-item-names";
@@ -70,7 +71,7 @@ export default async function CrossHousePage({ searchParams }: { searchParams: P
     {both && <SavedPricesNote savedAt={second.savedAt} market={name(neutral)} />}
     {!both ? <p role="status">A market could not be read. Both markets are needed for a comparison.</p>
       : <DataTable dense caption={`${Math.min(100, rows.length)} of ${rows.length} positive estimated price spreads`} columns={columns} rows={rows.slice(0, 100)}
-        rowKey={(row) => `${row.itemId}:${row.kind}:${row.to}`} empty={<p>No positive comparison has matching, recent quotes for these filters.</p>} />}
+        rowKey={(row) => `${row.itemId}:${row.kind}:${row.to}`} meta={phoneFacts(columns)} empty={<p>No positive comparison has matching, recent quotes for these filters.</p>} />}
     <p className="mt-4 text-meta text-fg-2">Data from Blizzard Entertainment</p>
   </Container>;
 }
