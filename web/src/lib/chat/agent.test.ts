@@ -186,23 +186,29 @@ async function contextualFlight(
   question: string, first: string, earlierReply: string, draft: string,
   checked = destinationFixture(resolvedFlight.claim),
   lookup = resolvedFlight.lookup,
+  additionalEvidence?: Response,
 ) {
   const site = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ text: "No evidence found", answer: {
       evidence: [], unavailable: { predicate: "flight destination", message: "No recorded destination" },
     } }))
     .mockResolvedValueOnce(await checked("/api/tools/answer_sources"));
+  const calls = [{ index: 0, id: "flight", type: "function",
+    function: { name: "answer_sources", arguments: JSON.stringify({ question: lookup }) } }];
+  if (additionalEvidence) {
+    site.mockResolvedValueOnce(additionalEvidence);
+    calls.push({ index: 1, id: "archive", type: "function",
+      function: { name: "search_knowledge", arguments: JSON.stringify({ query: "Lakeshire" }) } });
+  }
   const send = vi.fn<typeof fetch>()
-    .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "flight", type: "function", function: {
-      name: "answer_sources", arguments: JSON.stringify({ question: lookup }),
-    } }] }, finish_reason: "tool_calls" }] }]))
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: calls }, finish_reason: "tool_calls" }] }]))
     .mockResolvedValueOnce(sse([{ choices: [{ delta: { content: draft }, finish_reason: "stop" }] }]));
   const reply = await answerFree({
     question, history: [{ role: "user", text: first }, { role: "assistant", text: earlierReply }],
-    tools: [EVIDENCE_TOOL], site, send,
+    tools: [EVIDENCE_TOOL, ...TOOLS], site, send,
   }, question);
   expect(send).toHaveBeenCalledTimes(2);
-  expect(site).toHaveBeenCalledTimes(2);
+  expect(site).toHaveBeenCalledTimes(additionalEvidence ? 3 : 2);
   expect(new URL(String(site.mock.calls[0]?.[0]), "https://everloot.app").searchParams.get("question")).toBe(question);
   expect(new URL(String(site.mock.calls[1]?.[0]), "https://everloot.app").searchParams.get("question")).toBe(lookup);
   expect(reply.model).toBe("everloot-free");
@@ -268,6 +274,24 @@ test("does not add a flight label when the earlier subject was not travel", asyn
   const reply = await contextualFlight("Which faction is it for?", "Tell me about the Lakeshire quest.",
     "I can check its details.", draft);
   expect(reply.text).toBe(draft);
+});
+
+test("keeps provenance on the held-out side and unlock follow-up", async () => {
+  const draft = "Alliance players can use the Lakeshire flight point if they have unlocked it.";
+  const reply = await contextualFlight("Which side can use it, and does it have to be unlocked first?",
+    "Tell me about the flight point at Lakeshire.", "I can check its details.", draft);
+  expect(reply.text).toBe(`**Game files, unconfirmed.**\n\n${draft}`);
+  expect(reply).toMatchObject({ sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+});
+
+test("does not apply a contextual flight label to a reply with another tool source", async () => {
+  const archive = "https://warcraft.wiki.gg/wiki/Lakeshire";
+  const draft = "The flight point at Lakeshire is listed for Alliance players. The Wiki has a historical overview of the town.";
+  const reply = await contextualFlight("How can I fly there?", "Tell me about Lakeshire.", "Which details are you looking for?",
+    draft, destinationFixture(resolvedFlight.claim), resolvedFlight.lookup,
+    Response.json({ text: `Historical overview of Lakeshire.\nSource: ${archive}` }));
+  expect(reply.text).toBe(draft);
+  expect(reply.sources).toEqual([expect.stringContaining(destinationSource), archive]);
 });
 
 test("a Spanish follow-up fallback translates captions even after a tool lookup in English", async () => {

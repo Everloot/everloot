@@ -403,7 +403,7 @@ const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], p
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
 const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
-const FLIGHT_QUALIFIER = /\b(?:factions?|facci[oó]n|unlock|desbloquear(?:lo|la)?|d[ée]bloquer)\b/i;
+const FLIGHT_QUALIFIER = /(?<!\p{L})(?:factions?|facci[oó]n|side|bando|unlock(?:ed)?|desbloquea(?:r(?:lo|la)?)?|d[ée]bloqu(?:er|[ée]))(?!\p{L})/iu;
 
 /** Records a tool call and its checked context for the reply. */
 async function runTool(o: AnswerOptions, name: string, input: Record<string, unknown>, found: Found): Promise<string | ChatReply> {
