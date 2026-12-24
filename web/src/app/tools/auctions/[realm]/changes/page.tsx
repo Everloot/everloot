@@ -5,6 +5,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import type { AuctionHouse } from "@everloot/protocol";
 import { MARKET_RULE, THIN_UNITS, formatCopper } from "@kb/market";
 import { pageMetadata } from "@/lib/seo";
+import { foreverRealm } from "@/lib/realms";
 import { uploadStore } from "@/lib/upload-store";
 import { storedMarketBoards, type MarketBoards } from "@/lib/market-boards";
 import { reportDates } from "@/lib/auction-report-store";
@@ -68,7 +69,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const where = shown ? `the ${shown} auction house on ${realmLabel}` : realmLabel;
   return {
     ...pageMetadata({
-      title: `WoW Forever ${realmLabel} Market Changes This Week`,
+      title: `${foreverRealm(realmLabel)} Market Changes This Week`,
       description: `What rose and fell this week in ${where} in WoW: Forever: each item's market value a week apart, units listed, reporters, and the items with no comparison yet, from scans players upload.`,
       path: changesHref({ slug }),
     }),

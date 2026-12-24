@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { CLASSES, LAUNCH, longDate, NEW_COMBOS, RACES } from "@/data/wow-forever";
-import { DATES, POSTS, RULESETS, RULESETS_POST, hasLaunched, windowAt, type BluePostRef } from "@/data/wow-forever-launch";
+import { DATES, POSTS, RULESETS, RULESETS_POST, type BluePostRef } from "@/data/wow-forever-launch";
 import { latestBuildLine } from "@/lib/changes-facts";
 import { loadTimeline, postPath, timelineDegraded } from "@/lib/changes";
 import { keepBrieflyIf } from "@/lib/degraded-render";
@@ -19,12 +19,12 @@ import GameIcon from "@/components/game/GameIcon";
 import { Card, Container, DataTable, PageHeader, SectionHeading, type Column } from "@/components/ui";
 
 const description =
-  "WoW Forever is Blizzard's World of Warcraft: Forever: launch date, checklist, rulesets, FAQ, race and class combinations, latest build.";
+  "WoW Forever is Blizzard's World of Warcraft: Forever, out since November 4, 2026: first steps, rulesets, races and classes, raids, latest build.";
 
-/** Rebuilt hourly so the checklist moves on at launch without a deploy. */
+/** Rebuilt hourly so the latest build shows without a deploy. */
 export const revalidate = 3600;
 
-const title = "What Is WoW Forever? Launch Date and Latest Build";
+const title = "What Is WoW Forever? New Player Guide and Latest Build";
 
 export const metadata: Metadata = pageMetadata({ title, description, path: "/wow-forever" });
 
@@ -36,16 +36,10 @@ const monthDay = (iso: string) => longDate(iso).replace(/, \d{4}$/, "");
 
 const postLink = (ref: BluePostRef) => <Link href={postPath(ref)!} className={link}>Blizzard post: {ref.title}</Link>;
 
-const NAMES_STATUS = { before: "Not open yet.", open: "Open now.", closed: "Closed." } as const;
-
 const FAQ: { q: string; a: ReactNode }[] = [
   {
-    q: "When does WoW: Forever launch?",
-    a: <>{longDate(LAUNCH.date)}, at 3:00 p.m. PST, in Blizzard&apos;s announcement quoted above. <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}, {LAUNCH.sourceTitle}</a>.</>,
-  },
-  {
-    q: "When can I reserve character names, and how many?",
-    a: <>From {monthDay(DATES.namesOpen)} through {monthDay(DATES.namesClose)}, for up to three characters. The post Everloot holds gives no start time, so read Blizzard&apos;s own post for that. {postLink(POSTS.names)}.</>,
+    q: "Is WoW: Forever out?",
+    a: <>Yes. It launched on {longDate(LAUNCH.date)}, at 3:00 p.m. PST, the time in Blizzard&apos;s announcement quoted above. <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}, {LAUNCH.sourceTitle}</a>.</>,
   },
   {
     q: "Is there a realm list?",
@@ -56,7 +50,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
     a: <>Not by switching: playing on another ruleset means a new character. The exception is Hardcore, where a dead character can move to another ruleset. <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>.</>,
   },
   {
-    q: "Is RP-PvP there at launch?",
+    q: "Is there an RP-PvP ruleset?",
     a: <>Yes. The RP-PvP ruleset opened with the launch on November 4. <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>.</>,
   },
   {
@@ -64,8 +58,8 @@ const FAQ: { q: string; a: ReactNode }[] = [
     a: <>Sometime after launch. Everloot holds no date for it. <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>.</>,
   },
   {
-    q: "When do the raids open?",
-    a: <>Barrow Deeps, Hyjal Summit and Onyxia&apos;s Lair unlock on {monthDay(DATES.raids)}. Onyxia&apos;s Lair needs the Drakefire Amulet. {postLink(POSTS.raids)}.</>,
+    q: "When did the raids open?",
+    a: <>Blizzard set {monthDay(DATES.raids)} for Barrow Deeps, Hyjal Summit and Onyxia&apos;s Lair. Onyxia&apos;s Lair needs the Drakefire Amulet. {postLink(POSTS.raids)}.</>,
   },
   {
     q: "Is the beta still running?",
@@ -138,9 +132,6 @@ export default async function WowForeverPage() {
   const timeline = await loadTimeline();
   // The emblems or the latest build that could not be read (the build's render, or an outage): kept seconds, not the hour.
   const degraded = await keepBrieflyIf(siteAssetsFailed(assets) || await timelineDegraded());
-  const now = new Date();
-  const launched = hasLaunched(now);
-  const names = windowAt(now, DATES.namesOpen, DATES.namesClose);
   const step = "font-semibold text-fg";
   return (
     <Container width="wide">
@@ -161,30 +152,25 @@ export default async function WowForeverPage() {
         <StartHere />
 
         <section aria-labelledby="launch" className="max-w-reading">
-          <SectionHeading id="launch">When does WoW: Forever launch?</SectionHeading>
+          <SectionHeading id="launch">When did WoW: Forever launch?</SectionHeading>
           <div className="space-y-4">
             <p className="text-fg-2">
-              Blizzard&apos;s announcement gives the date as {longDate(LAUNCH.date)}. This is the sentence, word for word:
+              WoW: Forever is out. It launched on {longDate(LAUNCH.date)}, the date in Blizzard&apos;s announcement. This is the sentence, word for word:
             </p>
             <blockquote className="border-l-2 border-accent pl-4 text-lg text-fg">&ldquo;{LAUNCH.quote}&rdquo;</blockquote>
             <p className="text-sm text-muted">
               Source: <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}, {LAUNCH.sourceTitle}</a>.
-              Checked on <time dateTime={LAUNCH.checkedOn}>{longDate(LAUNCH.checkedOn)}</time>. If Blizzard changes the date, their post is
-              the one to trust.
+              Checked on <time dateTime={LAUNCH.checkedOn}>{longDate(LAUNCH.checkedOn)}</time>.
             </p>
           </div>
         </section>
 
         <section aria-labelledby="checklist" className="max-w-reading">
-          <SectionHeading id="checklist" note="Each dated step is from a Blizzard post Everloot holds.">
-            {launched ? "Launch week checklist" : "Before launch"}
+          <SectionHeading id="checklist" note="Five steps for a new character.">
+            New here? Start with this
           </SectionHeading>
           <Card>
             <ol className="list-decimal space-y-3 pl-6 text-fg-2">
-              <li>
-                <span className={step}>Name reservations, {monthDay(DATES.namesOpen)} through {monthDay(DATES.namesClose)}.</span>{" "}
-                {NAMES_STATUS[names]} Up to three characters. {postLink(POSTS.names)}.
-              </li>
               <li>
                 <span className={step}>Pick a ruleset first.</span> There is no realm list, and playing on another ruleset later means a new
                 character. See <a href="#rulesets" className={link}>the rulesets</a>.
@@ -202,16 +188,9 @@ export default async function WowForeverPage() {
                 collects what players see in game.
               </li>
               <li>
-                <span className={step}>{launched ? "Launch" : "Launch day"}, {longDate(LAUNCH.date)}, 3:00 p.m. PST.</span>{" "}
-                {launched ? "WoW: Forever has launched." : "RP-PvP arrives with it."}{" "}
-                <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}</a>.
+                <span className={step}>At level 60, raid.</span> Barrow Deeps, Hyjal Summit and Onyxia&apos;s Lair are the level 60 raids.
+                Blizzard set {monthDay(DATES.raids)} for them, and Onyxia&apos;s Lair needs the Drakefire Amulet. {postLink(POSTS.raids)}.
               </li>
-              {launched && (
-                <li>
-                  <span className={step}>{monthDay(DATES.raids)}, the level 60 raids.</span> Barrow Deeps, Hyjal Summit and Onyxia&apos;s Lair
-                  unlock. {postLink(POSTS.raids)}.
-                </li>
-              )}
             </ol>
           </Card>
         </section>
