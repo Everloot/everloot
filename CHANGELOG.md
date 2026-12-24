@@ -461,6 +461,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Fixed
 - Site: Glint's free AI has more than one model to try. It stays inside its providers' free limits, moves to the next model when one is at its limit or does not answer, and shows as on or off without waiting for a new build.
+- Site: mount pages open again. They, the mount list and the Mounts view of the collections tool now read the player-confirmed mounts from one small file, and say so when that file cannot be read, instead of calling every mount unconfirmed.
 - Site: The Auction House opens on the realm scanned last, lists the most gold on sale first, and greys prices older than a week with an "Old price" label. A link shows all realms.
 - Site: the Blizzard auction pages read a whole auction house at once. If the newest prices cannot be read, they show the last ones that were, with the time.
 - Site: item compare shows the item level difference and the same player-reported numbers as the tooltips, marked unconfirmed until three installs agree, and both items fit on a phone. Weapon tooltips say "Damage not confirmed yet" instead of question marks.
