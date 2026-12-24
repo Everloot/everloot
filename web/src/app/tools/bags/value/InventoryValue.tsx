@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { marketRealmsResponse, type AuctionHouse } from "@everloot/protocol";
 import Link from "@/components/Link";
 import { Card, Disclosure, SectionHeading } from "@/components/ui";
@@ -25,8 +25,31 @@ type InventoryResult = InventoryPrices & { market: Market; items: ItemCount[] };
 /** What the page shows before a list is entered: two common cloths at the chosen market's own prices. */
 const EXAMPLE_ITEMS: ItemCount[] = [{ itemId: 2589, quantity: 20 }, { itemId: 4306, quantity: 12 }];
 const EXAMPLE_NAMES: ReadonlyMap<number, string> = new Map([[2589, "Linen Cloth"], [4306, "Silk Cloth"]]);
+const DAY_MS = 86_400_000;
 const utcDay = () => new Date().toISOString().slice(0, 10);
-const isCurrent = (quote: { 8: number } | undefined) => !!quote && quote[8] <= MAX_QUOTE_AGE_DAYS;
+
+/**
+ * Whether a quote is young enough on this UTC day. Its own date decides as well as the age it came with:
+ * a cached answer, or one left on screen, still carries the age of the day it was made.
+ */
+const isCurrent = (quote: { 5: string; 8: number } | undefined, today: string) =>
+  !!quote && Math.max(quote[8], (Date.parse(today) - Date.parse(quote[5].slice(0, 10))) / DAY_MS) <= MAX_QUOTE_AGE_DAYS;
+
+/** Tells the page when the UTC day may have changed: at midnight, and on coming back to a tab whose timers slept. */
+function watchUtcDay(changed: () => void) {
+  let timer: ReturnType<typeof setTimeout>;
+  const wait = () => { timer = setTimeout(() => { changed(); wait(); }, DAY_MS - (Date.now() % DAY_MS)); };
+  wait();
+  document.addEventListener("visibilitychange", changed);
+  window.addEventListener("focus", changed);
+  window.addEventListener("pageshow", changed);
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", changed);
+    window.removeEventListener("focus", changed);
+    window.removeEventListener("pageshow", changed);
+  };
+}
 
 /**
  * The market to open on: the one this browser last chose on a market page when it is listed, else the first listed,
@@ -46,11 +69,11 @@ function openingMarket(houses: Record<string, AuctionHouse[]>, realms: string[])
   return { market: { realm, house }, note };
 }
 
-function Results({ result, names, example = false }: { result: InventoryResult; names: ReadonlyMap<number, string>; example?: boolean }) {
+function Results({ result, names, today, example = false }: { result: InventoryResult; today: string; names: ReadonlyMap<number, string>; example?: boolean }) {
   const { items, market, quotes, unavailable } = result;
   const rows = items.map(({ itemId, quantity }) => {
     const quote = quotes.get(itemId);
-    const value = quote && isCurrent(quote) ? BigInt(quote[2]) * BigInt(quantity) : null;
+    const value = quote && isCurrent(quote, today) ? BigInt(quote[2]) * BigInt(quantity) : null;
     return { itemId, quantity, quote, value };
   });
   const priced = rows.filter(({ value }) => value !== null).length;
@@ -127,8 +150,8 @@ export default function InventoryValue() {
 
   // The example makes way for the reader's own list, and its lookup stops with it.
   const showExample = !text.trim() && !result && !valuing;
-  // Its quotes' ages are as of the UTC day it was asked for, so the next day asks again.
-  const today = utcDay();
+  // A new UTC day drops quotes that are now too old, and asks for the example again.
+  const today = useSyncExternalStore(watchUtcDay, utcDay, () => "");
   const hasExample = example?.day === today && example.market.realm === realm && example.market.house === house;
   useEffect(() => {
     if (!showExample || hasExample || !realm || !house) return;
@@ -225,8 +248,8 @@ export default function InventoryValue() {
           <p className="text-sm">On addon builds with inventory export, enable Local inventory snapshots. Use <code className="font-mono">/everloot bagcheck</code> for bags, or <code className="font-mono">/everloot bagcheck bank</code> with the bank open. Copy the export and paste it above.</p>
         </Disclosure>
       </Card>
-      {result && <Results result={result} names={names} />}
-      {showExample && hasExample && EXAMPLE_ITEMS.every(({ itemId }) => isCurrent(example.quotes.get(itemId))) && <Results result={example} names={EXAMPLE_NAMES} example />}
+      {result && <Results result={result} names={names} today={today} />}
+      {showExample && hasExample && EXAMPLE_ITEMS.every(({ itemId }) => isCurrent(example.quotes.get(itemId), today)) && <Results result={example} names={EXAMPLE_NAMES} today={today} example />}
     </div>
   );
 }

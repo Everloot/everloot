@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MARKET_PRICE_FIELDS_FULL } from "@everloot/protocol";
 import InventoryValue from "./InventoryValue";
 
@@ -12,7 +12,11 @@ const attribution = {
 };
 const day = "2026-11-27";
 const dataAsOf = `${day}T15:00:00.000Z`;
-const row = (id: number, min: number, ageDays: number) => [id, null, min, min, 1, ageDays ? "2026-11-23" : day, 3, ageDays ? null : dataAsOf, ageDays, null];
+/** A quote of this age today: its date and its age agree, as they do in an answer made just now. */
+const row = (id: number, min: number, ageDays: number) => [id, null, min, min, 1, new Date(Date.now() - ageDays * 86_400_000).toISOString().slice(0, 10), 3, ageDays ? null : dataAsOf, ageDays, null];
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${day}T16:00:00Z`) }); });
+afterEach(() => { vi.useRealTimers(); });
 
 test("submits unique IDs to the selected house in batches and values current quotes only", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -194,33 +198,60 @@ test("a remembered realm without its auction house says so, and is not called th
   await opened(market, async ({ host }) => expect(host.textContent).toContain("The first market on the list is chosen. Change it to yours."));
 });
 
-test("the example is asked for again once the UTC day has changed, so a quote never outlives its age limit", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-27T23:50:00Z") });
-  let age = 2;
-  try {
-    await opened((url) => url.searchParams.has("items")
-      ? Response.json({ ok: true, realm: url.searchParams.get("realm"), house: url.searchParams.get("house"), dataAsOf, rule: "Players' scans", fields: MARKET_PRICE_FIELDS_FULL, attribution, items: [row(2589, 100, age), row(4306, 100, age)] })
-      : market(url), async ({ host, type, asked }) => {
-      const example = () => host.querySelector("[data-example]");
-      expect(example()).not.toBeNull();
-      await type("inventory-list", "2589 1");
-      vi.setSystemTime(new Date("2026-11-28T00:10:00Z"));
-      age = 3;
-      const before = asked.length;
-      await type("inventory-list", "");
-      expect(asked).toHaveLength(before + 1);
-      expect(example()).toBeNull();
-      // A fresh scan brings it back the next day.
-      age = 0;
-      await type("inventory-list", "2589 1");
-      vi.setSystemTime(new Date("2026-11-29T00:10:00Z"));
-      await type("inventory-list", "");
-      expect(example()).not.toBeNull();
-    });
-  } finally {
-    vi.useRealTimers();
-  }
+const priced = (items: unknown[][]) => (url: URL) => url.searchParams.has("items")
+  ? Response.json({ ok: true, realm: url.searchParams.get("realm"), house: url.searchParams.get("house"), dataAsOf, rule: "Players' scans", fields: MARKET_PRICE_FIELDS_FULL, attribution, items })
+  : market(url);
+
+test("a cached answer from before midnight does not bring back an example that is now too old", async () => {
+  vi.setSystemTime(new Date("2026-11-25T23:58:00Z"));
+  let answer = priced([row(2589, 100, 2), row(4306, 100, 2)]);
+  await opened((url) => answer(url), async ({ host, type, asked }) => {
+    const example = () => host.querySelector("[data-example]");
+    expect(example()).not.toBeNull();
+    await type("inventory-list", "2589 1");
+    vi.setSystemTime(new Date("2026-11-26T00:02:00Z"));
+    const before = asked.length;
+    await type("inventory-list", "");
+    // Asked again, and the same answer came back still calling its quotes two days old.
+    expect(asked).toHaveLength(before + 1);
+    expect(example()).toBeNull();
+    // A fresh scan brings it back the next day.
+    await type("inventory-list", "2589 1");
+    vi.setSystemTime(new Date("2026-11-27T00:10:00Z"));
+    answer = priced([row(2589, 100, 0), row(4306, 100, 0)]);
+    await type("inventory-list", "");
+    expect(example()).not.toBeNull();
+  });
 });
+
+test("an example and an estimate left open drop quotes that pass the age limit at midnight UTC", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date("2026-11-25T23:58:00Z") });
+  await opened(priced([row(2589, 100, 2), row(4306, 100, 2)]), async ({ host }) => {
+    expect(host.querySelector("[data-example]")).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(4 * 60_000); });
+    expect(host.querySelector("[data-example]")).toBeNull();
+  });
+  vi.setSystemTime(new Date("2026-11-25T23:58:00Z"));
+  await opened(priced([row(2589, 100, 2)]), async ({ host, type, click }) => {
+    await type("inventory-list", "2589 1");
+    await click("Value inventory");
+    expect(host.textContent).toContain("Estimated total");
+    await act(async () => { await vi.advanceTimersByTimeAsync(4 * 60_000); });
+    expect(host.textContent).toContain("No current quotes");
+    expect(host.textContent).toContain("Quote too old");
+  });
+});
+
+test.each([["visibilitychange", () => document], ["focus", () => window], ["pageshow", () => window]] as const)(
+  "coming back to a tab that slept through midnight checks the example again (%s)", async (event, target) => {
+    vi.setSystemTime(new Date("2026-11-25T23:58:00Z"));
+    await opened(priced([row(2589, 100, 2), row(4306, 100, 2)]), async ({ host }) => {
+      expect(host.querySelector("[data-example]")).not.toBeNull();
+      vi.setSystemTime(new Date("2026-11-26T09:00:00Z"));
+      await act(async () => { target().dispatchEvent(new Event(event)); });
+      expect(host.querySelector("[data-example]")).toBeNull();
+    });
+  });
 
 test("an item is added by name with its quantity, and its name shows in the estimate", async () => {
   await opened((url) => url.pathname === "/search/suggest"
