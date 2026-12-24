@@ -158,8 +158,6 @@ jobs:
       - run: python addon/tests/run_all.py
       - name: Website plans import into the addon workspace
         run: python addon/tests/raid_plan_contract.py && python addon/tests/planner_contract.py
-      - name: Deliberate failure to prove verify goes red (removed before review)
-        run: exit 1
       - name: Alpha releases stay pre-releases
         run: python scripts/test_alpha_release.py
       # A released version's zip is the published download: rebuild it to prove the source packages, then
