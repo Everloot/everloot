@@ -6,7 +6,7 @@ import { CLASS_TEXT } from "@/components/ui/class-colour";
 import { classLabel, type ClassSlug } from "@/lib/class-context";
 import { qualityNamed } from "@/components/ui/quality";
 import { loadItemSetNames, loadSiteAssets, readItemTips } from "@/lib/game-assets";
-import { loadShownNames } from "@/lib/shown-item-names";
+import { loadIconItems } from "@/lib/item-view";
 import { itemSetClasses, itemSetHref, ITEM_SETS, ITEM_SETS_BUILD, ITEM_SETS_PATH } from "@/lib/item-sets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { CLIENT_LABEL } from "@kb/edges";
@@ -44,7 +44,8 @@ export default async function ItemSetListPage(props: { searchParams?: Promise<Se
   const here = (over: Partial<ListQuery<Sort>>) => href({ ...q, page: 1, ...over });
 
   // A set has no icon or quality of its own in the files: its first piece whose item page shows a tooltip lends its icon.
-  const [{ showsTip }, assets] = await Promise.all([loadShownNames(), loadSiteAssets()]);
+  // The icons are an extra, so they read the stored item view only, never the uploads behind it.
+  const [{ showsTip }, assets] = await Promise.all([loadIconItems(), loadSiteAssets()]);
   const lends = new Map(shown.map((s) => [s.id, s.items.find(showsTip)]));
   const { tips, icons } = await readItemTips(assets, [...lends.values()].filter((x) => x !== undefined));
   const classesOf = (s: ClientItemSet) => { const c = itemSetClasses(s.items) as ClassSlug[] | null; return c?.length ? c : null; };

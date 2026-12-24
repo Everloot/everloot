@@ -2,7 +2,7 @@ import { NO_REPORTED_FACTS, type ItemFactState } from "@kb/item-facts";
 import { loadItemNames, PRIVATE_UNREACHABLE } from "./game-assets";
 import type { ItemSeen } from "./item-seen";
 import { loadItemSeen } from "./item-seen";
-import { loadItemView } from "./item-view-store";
+import { loadItemView, type ReadView } from "./item-view-store";
 import { CLIENT_TAXONOMY, developmentLeftovers, sortItems } from "./items";
 import gameBuild from "@/data/game-data/build-version.json";
 import { loadReportedItemFacts } from "./rollup-compute";
@@ -28,6 +28,21 @@ export async function loadListNames(): Promise<ListNames> {
     const { facts, ...rest } = await loadShownNames();
     return { ...rest, unreachable: facts.unreachable };
   }
+  return namesFrom(stored, read);
+}
+
+/**
+ * Which items may show an icon, for a list whose icons are an extra: the stored view and the names file, and never the
+ * corpus. With no view, only the items the names file names have one; the list itself reads the same.
+ */
+export async function loadIconItems(): Promise<Pick<ShownNames, "showsTip">> {
+  const [stored, read] = await Promise.all([loadItemView(), loadItemNames(gameBuild.version)]);
+  if (stored) return namesFrom(stored, read);
+  const matched = read === PRIVATE_UNREACHABLE ? null : read;
+  return { showsTip: (id) => Boolean(matched?.names.has(id)) };
+}
+
+function namesFrom(stored: ReadView, read: Awaited<ReturnType<typeof loadItemNames>>): ListNames {
   // The same object while neither file was read again, so what a list works out from it is kept (itemListIndex).
   if (lastNames?.stored === stored && lastNames.read === read) return lastNames.names;
   const matched = read === PRIVATE_UNREACHABLE ? null : read;

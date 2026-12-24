@@ -5,7 +5,7 @@ import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type FilterCon
 import Link from "@/components/Link";
 import { factionChildren, factionHref, factionInFiles, loadCatalog, type Listed } from "@/lib/completion-lists";
 import { byRank, countBy, facetRows, nameMatches, Respelled,
-  confirmedColumn, DASH, idColumn, listCaption, listColumns, listMetadata, listQuery, ListStatus, NameCell, nameOrder, nextSort, NoMatches, noneListed, NoObservations, paged, phoneLine, plural, sortRows, Unreadable, type ListQuery, type Search,
+  confirmedColumn, confirmedState, DASH, idColumn, listCaption, listColumns, listMetadata, listQuery, ListStatus, NameCell, nameOrder, nextSort, NoMatches, noneListed, NoObservations, paged, phoneLine, plural, sortRows, Unreadable, type ListQuery, type Search,
 } from "../list-parts";
 import { FACTION_SORT_KEYS } from "@/lib/database-filters";
 import { factionListHref as href } from "../list-hrefs";
@@ -77,7 +77,10 @@ export default async function FactionListPage(props: { searchParams?: Promise<Se
   const { shown, pages, per } = paged(rows, q);
   const here = (over: Partial<FactionQuery>) => href({ ...q, page: 1, ...over });
 
+  // Two lists, each with its own confirmed line and marks: what one holds says nothing about the other.
   const reputations = all.filter((x) => !SPECIALISATION.test(x.name));
+  const specialisations = all.filter((x) => SPECIALISATION.test(x.name));
+  const someConfirmed = confirmedState(specialisations, confirmations) === "some";
   const columns = listColumns<Listed<FactionEntry>>([
     { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell linked href={factionHref(x.factionId, x.name)} tone={sideTone(x.header ?? parentOf(x)?.name)}>{x.name}</NameCell> },
     { key: "header", header: "Header", sortable: true, cell: (x) => x.header ?? DASH, value: (x) => x.header ?? null, phone: (x) => x.header ?? null },
@@ -116,7 +119,7 @@ export default async function FactionListPage(props: { searchParams?: Promise<Se
     <Container width="data">
       <article>
         <DataTitle inDatabase title="Factions" aside={strip} />
-        {catalog && <ListStatus noun="faction" all={all} confirmations={confirmations} />}
+        {catalog && <ListStatus noun="faction" all={reputations} confirmations={confirmations} />}
         <FilterBar
           label="Faction filters"
           search={{ action: "/database/factions", value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}
@@ -143,12 +146,14 @@ export default async function FactionListPage(props: { searchParams?: Promise<Se
           <section data-specialisations aria-labelledby="specialisations" className="mt-8">
             <h2 id="specialisations" className="text-h2-sm text-fg">Profession specialisations</h2>
             <p className="mt-1 text-meta text-fg-2">The game files keep these as factions; they are a profession&apos;s specialisation, not a reputation to earn.</p>
+            {/* Unread reports are said once, above the factions. */}
+            {confirmations && <div className="mt-2"><ListStatus noun="specialisation" all={specialisations} confirmations /></div>}
             <div className="mt-2 space-y-3">
               {[...professions].map(([profession, list]) => (
                 <div key={profession}>
                   <h3 className="text-meta font-semibold text-fg">{profession}</h3>
                   <ul className="mt-1 grid gap-x-6 gap-y-1.5 text-cell sm:grid-cols-2 lg:grid-cols-3">
-                    {list.map((x) => <li key={x.factionId} className="min-w-0"><NameCell linked href={factionHref(x.factionId, x.name)}><span title={x.name}><span aria-hidden="true">{x.name.replace(SPECIALISATION, "")}</span><span className="sr-only">{x.name}</span></span></NameCell></li>)}
+                    {list.map((x) => <li key={x.factionId} className="min-w-0"><NameCell linked href={factionHref(x.factionId, x.name)} files={someConfirmed && !x.confirmed}><span title={x.name}><span aria-hidden="true">{x.name.replace(SPECIALISATION, "")}</span><span className="sr-only">{x.name}</span></span></NameCell></li>)}
                   </ul>
                 </div>
               ))}

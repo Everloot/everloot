@@ -9,13 +9,22 @@ vi.mock("@/lib/upload-store", async (importOriginal) => ({
 }));
 // The manifest lists one mount spell's icon, one currency's and one pet's; nothing else has art.
 const art = vi.hoisted(() => ({ assets: null as unknown }));
-const spells = vi.hoisted(() => ({ extra: [] as [number, string][] }));
+const spells = vi.hoisted(() => ({ extra: [] as [number, string][], names: undefined as null | undefined }));
 vi.mock("@/lib/game-assets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/game-assets")>()),
   loadSiteAssets: async () => art.assets,
   // The private spell names file: the Brown Horse's spell and the Mechanical Squirrel's.
-  loadSpellNames: async () => ({ version: "x", names: new Map([[458, "Brown Horse"], [4055, "Mechanical Squirrel"], ...spells.extra]) }),
+  loadSpellNames: async () => (spells.names === null ? null : { version: "x", names: new Map([[458, "Brown Horse"], [4055, "Mechanical Squirrel"], ...spells.extra]) }),
 }));
+// Two species share one summon spell in the files; a test that needs one spell a pet leaves the second out.
+const pets = vi.hoisted(() => ({ oneSpellEach: false }));
+vi.mock("@/lib/collectibles", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/collectibles")>();
+  return { ...real, petEntries: () => {
+    const all = real.petEntries();
+    return pets.oneSpellEach ? all?.filter((p, i) => all.findIndex((o) => o.spellId === p.spellId) === i) ?? null : all;
+  } };
+});
 // The toy list names a toy as its item page does: here only item 1973 has a name.
 // Item 823 (whose Use line casts the Brown Horse's spell) has a name players agreed on; 901 none, so it is not listed.
 vi.mock("@/lib/shown-item-names", () => ({
@@ -35,6 +44,7 @@ import MountListPage from "./mounts/page";
 import ToyListPage from "./toys/page";
 import CurrencyListPage from "./currencies/page";
 import PetListPage from "./pets/page";
+import { petEntries } from "@/lib/collectibles";
 import { siteSearch } from "@/lib/site-search";
 import { DATABASE_HUBS } from "@/lib/database-hubs";
 
@@ -103,17 +113,33 @@ test("a companion pet page names its creature, links its summon spell and shows 
 });
 
 test("the pet list has a summon spell column only while some spell says more than its pet's name", async () => {
-  // Every known spell name repeats its pet's: no column, on the whole list as on a filtered one.
-  for (const q of [undefined, { q: "39" }]) expect(await page(PetListPage(list(q)))).not.toContain(">Summon spell<");
-  spells.extra = [[10673, "Summon Something Else"]];
   try {
+    // Every spell name repeats its pet's: no column, on the whole list as on a filtered one.
+    pets.oneSpellEach = true;
+    const repeats = petEntries()!.map((p): [number, string] => [p.spellId, `Summon ${p.name}`]);
+    spells.extra = repeats;
+    for (const q of [undefined, { q: "39" }]) expect(await page(PetListPage(list(q)))).not.toContain(">Summon spell<");
+    spells.extra = [...repeats, [10673, "Summon Something Else"]];
     // The column is there for the whole list, so a filter in which every spell repeats its pet keeps it too.
     const out = await page(PetListPage(list({ q: "39" })));
     expect(out).toContain(">Summon spell<");
-    expect(out).toMatch(/<a [^>]*href="\/database\/spells\/4055"[^>]*>Mechanical Squirrel<\/a>/);
+    expect(out).toMatch(/<a [^>]*href="\/database\/spells\/4055"[^>]*>Summon Mechanical Squirrel<\/a>/);
     expect(out).not.toMatch(/>4055<\/a>/);
   } finally {
     spells.extra = [];
+    pets.oneSpellEach = false;
+  }
+});
+
+test("the pet list keeps the way to a spell whose name is not known: by its id, in the column and on a phone", async () => {
+  spells.names = null;
+  try {
+    const out = await page(PetListPage(list({ q: "39" })));
+    expect(out).toContain(">Summon spell<");
+    expect(out).toMatch(/<a [^>]*href="\/database\/spells\/4055"[^>]*>Spell 4055<\/a>/);
+    expect(out).toContain("Spell 4055 · ID 39");
+  } finally {
+    spells.names = undefined;
   }
 });
 

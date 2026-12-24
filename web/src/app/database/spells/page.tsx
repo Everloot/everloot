@@ -18,7 +18,7 @@ import { classSpellRanks, spellRank } from "@/lib/spell-card";
 import { CLIENT_LABEL } from "@kb/edges";
 import {
   idColumn, ListNote, listMetadata, listQuery, NameCell, nameOrder, nextSort, NoMatches, paged, phoneLine, sortRows, TwinDetail, Unreadable,
-  type ListColumn, type ListQuery, type Search,
+  listColumns, type ListQuery, type Search,
 } from "../list-parts";
 import { SPELL_SORT_KEYS } from "@/lib/database-filters";
 import { spellListHref as href } from "../list-hrefs";
@@ -89,19 +89,19 @@ export default async function SpellListPage(props: { searchParams?: Promise<Sear
   const text = q.q?.toLowerCase();
   const id = text && /^#?\d+$/.test(text) ? Number(text.replace("#", "")) : null;
   const kept = mine ? [...all.keys()].filter((spellId) => mine.has(spellId)).length : 0;
-  const matching = [...all.entries()]
-    .filter(([spellId, name]) => (!mine || mine.has(spellId)) && (!text || (id !== null ? spellId === id : name.toLowerCase().includes(text))));
-  // The files' test and retired spells ("Hot Foot (TEST)", "Word of Recall (OLD)") are left out unless asked for, by the
-  // rule the item lists use plus Test as a word (kb/src/dev-item-names.ts); the line above the table counts them, with the toggle.
-  const leftovers = matching.filter(([, name]) => isDevelopmentSpellName(name)).length;
   // A class's spells of one name are its ranks: each row says which, and the level the files give it.
   const ranks = classSpellRanks((spellId) => all.get(spellId));
-  const rows = matching
-    .filter(([, name]) => q.dev || !isDevelopmentSpellName(name))
-    .map(([spellId, name]) => ({
-      spellId, name, rank: ranks.get(spellId) ?? spellRank(spellId),
-      level: talentSpells.has(spellId) ? null : CLIENT_SPELLS.spells[String(spellId)]?.level || null,
-    }));
+  // Every spell the files name: the columns are settled on these, the class, the name box and the page only pick from them.
+  const every = [...all].map(([spellId, name]) => ({
+    spellId, name, rank: ranks.get(spellId) ?? spellRank(spellId),
+    level: talentSpells.has(spellId) ? null : CLIENT_SPELLS.spells[String(spellId)]?.level || null,
+  }));
+  const matching = every
+    .filter(({ spellId, name }) => (!mine || mine.has(spellId)) && (!text || (id !== null ? spellId === id : name.toLowerCase().includes(text))));
+  // The files' test and retired spells ("Hot Foot (TEST)", "Word of Recall (OLD)") are left out unless asked for, by the
+  // rule the item lists use plus Test as a word (kb/src/dev-item-names.ts); the line above the table counts them, with the toggle.
+  const leftovers = matching.filter(({ name }) => isDevelopmentSpellName(name)).length;
+  const rows = matching.filter(({ name }) => q.dev || !isDevelopmentSpellName(name));
   // A name on more than one row with no rank to tell them apart says its id beside it (Heavy Linen Bandage 3276, 3281).
   const named = new Map<string, number>();
   for (const x of rows) named.set(x.name, (named.get(x.name) ?? 0) + 1);
@@ -115,13 +115,13 @@ export default async function SpellListPage(props: { searchParams?: Promise<Sear
   const subset = mine ? `${className} spells in the game files` : null;
   const clear = withClassContext("/database/spells", context);
 
-  const columns: ListColumn<(typeof rows)[number]>[] = [
+  const columns = listColumns<(typeof rows)[number]>([
     { key: "name", header: "Spell", sortable: true, cell: (x) => <NameCell linked href={`/database/spells/${x.spellId}`} icon={assets?.spellIcons.get(x.spellId)} after={twin(x) ? <TwinDetail>{`ID ${x.spellId}`}</TwinDetail> : null}>{x.name}</NameCell> },
-    { key: "rank", header: "Rank", nowrap: true, cell: (x) => (x.rank ? `Rank ${x.rank}` : null), phone: (x) => (x.rank ? `Rank ${x.rank}` : null) },
-    { key: "level", header: "Level", numeric: true, cell: (x) => x.level ?? "–", phone: (x) => (x.level ? `Level ${x.level}` : null) },
+    { key: "rank", header: "Rank", nowrap: true, value: (x) => x.rank ?? null, cell: (x) => (x.rank ? `Rank ${x.rank}` : null), phone: (x) => (x.rank ? `Rank ${x.rank}` : null) },
+    { key: "level", header: "Level", numeric: true, value: (x) => x.level, cell: (x) => x.level ?? "–", phone: (x) => (x.level ? `Level ${x.level}` : null) },
     // A twin already says its ID beside the name, so the line under it on a phone does not repeat it.
     { ...idColumn((x) => x.spellId), phone: (x) => (twin(x) ? null : `ID ${x.spellId}`) },
-  ];
+  ], every);
   const keep = Object.fromEntries(new URLSearchParams(href({ ...q, q: undefined, page: 1 }, context).split("?")[1] ?? ""));
   const toggle = leftovers > 0 && (
     <p className="mt-2 text-meta text-fg-2">

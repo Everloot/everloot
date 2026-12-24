@@ -150,6 +150,37 @@ test("profession specialisations are grouped apart from the reputations, under t
   expect(found.split("data-specialisations")[1]).toContain('href="/database/factions/551-engineering-gnome"');
 });
 
+test("the factions and the specialisations each say how they stand, by their own rows alone", async () => {
+  const GNOME = { id: 551, name: "Engineering - Gnome", shown: true }, GOBLIN = { id: 550, name: "Engineering - Goblin", shown: true };
+  game.factions = [{ id: 72, name: "Stormwind", shown: true }, { id: 47, name: "Ironforge", shown: true }, GNOME, GOBLIN];
+  const reported = (...rows: Record<string, unknown>[]) => store.loadCompletion.mockResolvedValue({ state: rollup(rows), dataAsOf: at, unreachable: false });
+  const halves = async (q: Record<string, string> = {}) => (await html(FactionList(search(q)))).split("data-specialisations") as [string, string];
+  const NONE = "comes from the game files and is unconfirmed", EVERY = "here is confirmed";
+  const mark = 'data-badge="files"';
+
+  // Every faction confirmed, no specialisation: the table says all, its section says none, no row repeats it.
+  reported(...from(3, rep(72, "Stormwind")), ...from(3, rep(47, "Ironforge")));
+  let [table, specs] = await halves();
+  expect(table).toContain(`Every faction ${EVERY}`);
+  expect(specs).toContain(`Every specialisation here ${NONE}`);
+  expect(specs.split("<ul")[1]).not.toContain(mark);
+
+  // The other way round.
+  reported(...from(3, rep(551, "Engineering - Gnome")), ...from(3, rep(550, "Engineering - Goblin")));
+  [table, specs] = await halves();
+  expect(table).toContain(`Every faction here ${NONE}`);
+  expect(specs).toContain(`Every specialisation ${EVERY}`);
+
+  // One specialisation of two: no line for the section, a mark on the other one, a filter changing neither.
+  reported(...from(3, rep(551, "Engineering - Gnome")));
+  for (const q of [undefined, { q: "goblin" }]) {
+    [table, specs] = await halves(q);
+    expect(specs).not.toMatch(/Every specialisation/);
+    expect(specs.split('href="/database/factions/550-engineering-goblin"')[1]!.split("</li>")[0]).toContain(mark);
+  }
+  expect((await halves())[1].split('href="/database/factions/551-engineering-gnome"')[1]!.split("</li>")[0]).not.toContain(mark);
+});
+
 test("profession specialisations group by their profession, each group and its names in name order", async () => {
   game.factions = [
     { id: 551, name: "Engineering - Gnome", shown: true }, { id: 549, name: "Leatherworking - Tribal", shown: true },

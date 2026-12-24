@@ -19,7 +19,7 @@ vi.mock("./item-seen", () => ({ loadItemSeen: async (read?: unknown) => { reads.
 vi.mock("@kb/item-page", () => ({ agreedItemNames: (f: { names: { itemId: number; name: string }[] }) => new Map(f.names.map((n) => [n.itemId, n.name])) }));
 vi.mock("./game-assets", () => ({ PRIVATE_UNREACHABLE: Symbol.for("unreachable"), loadItemNames: async () => reads.names }));
 
-import { itemListIndex, loadCardFacts, loadListNames, loadListSeen } from "./item-view";
+import { itemListIndex, loadCardFacts, loadIconItems, loadListNames, loadListSeen } from "./item-view";
 import { CLIENT_TAXONOMY, categoryNamedEnough, developmentLeftovers, listItems, MIN_NAMED_SHARE, sortItems } from "./items";
 import { PER_PAGE } from "@/app/database/list-parts";
 import { buildItemView, forgetItemView, ITEM_VIEW_KEY, loadItemView, parseItemView, writeItemView } from "./item-view-store";
@@ -213,4 +213,19 @@ test("whether a plain list's page is named enough to index comes from counts alo
   }
   expect(yes).toBeGreaterThan(0);
   expect(checked - yes).toBeGreaterThan(0);
+});
+
+test("a list's icons read the stored view and the names file, never the corpus: with no view only a named item has one", async () => {
+  reads.passed.length = 0;
+  const bare = await loadIconItems();
+  expect([10, 20, 30, 50].map(bare.showsTip)).toEqual([false, false, false, true]);
+  expect(reads.passed).toEqual([]);
+  const view = await buildItemView(null, AT);
+  reads.passed.length = 0;
+  forgetItemView();
+  useCloud();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(view))));
+  const stored = await loadIconItems();
+  expect([10, 20, 30, 50].map(stored.showsTip)).toEqual([true, true, false, true]);
+  expect(reads.passed).toEqual([]);
 });

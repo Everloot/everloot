@@ -17,10 +17,12 @@ export async function generateMetadata(props: { searchParams?: Promise<Search> }
 export default async function PetListPage(props: { searchParams?: Promise<Search> }) {
   const [assets, spellNames] = await Promise.all([loadSiteAssets(), loadSpellNames(CLIENT_LAYER.build.version)]);
   const rows: (CollectibleRow & ClientPet)[] | null = petEntries()?.map((p) => ({ ...p, href: petHref(p.id, p.name), icon: assets?.petIcons.get(p.id) })) ?? null;
-  // Most summon spells carry the pet's own name ("Summon Cockroach"); the column is there only while one says something else.
+  // Most summon spells carry the pet's own name ("Summon Cockroach"); the column is there only while one says something
+  // else. A spell with no name here says its id, which the pet's name does not.
   const spellSays = (r: CollectibleRow & ClientPet) => {
     const spell = spellNames?.names.get(r.spellId);
-    return !spell || spell.replace(/^Summon\s+/i, "").toLowerCase() === r.name.toLowerCase() ? null : spell;
+    if (!spell) return `Spell ${r.spellId}`;
+    return spell.replace(/^Summon\s+/i, "").toLowerCase() === r.name.toLowerCase() ? null : spell;
   };
   return (
     <CollectibleList

@@ -301,6 +301,17 @@ describe("the spell list", () => {
     expect(all).not.toContain("data-class-context");
   });
 
+  test("rank and level show only where two spells of the whole list differ, whatever the class or name box leaves", async () => {
+    const head = (html: string) => html.slice(html.indexOf("<thead"), html.indexOf("</thead>")).replaceAll(/[^A-Za-z]+/g, " ");
+    const named = (...ids: [number, string][]) => { files.spells = { version: "1.60.1.70630", names: new Map(ids) }; };
+    // Two spells the files give neither a rank nor a level: no column of dashes, no such words on a phone.
+    named([9_000_001, "One"], [9_000_002, "Two"]);
+    expect(head(await spells())).not.toMatch(/Rank|Level/);
+    // Fireball and its second rank differ in both, so both columns are there, also for a view with neither spell in it.
+    named([FIREBALL, "Fireball"], [143, "Fireball"], [9_000_001, "One"], [9_000_002, "Two"]);
+    for (const q of [{}, { q: "one" }, { class: "mage" }]) expect(head(await spells(q as Record<string, string>)), JSON.stringify(q)).toMatch(/Rank.*Level/);
+  });
+
   test("the chip says the class context is on, carries the unconfirmed marker and counts what it kept", async () => {
     const ids = await names();
     const on = chip(await spells({ class: "mage" }));
