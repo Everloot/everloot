@@ -12,7 +12,7 @@ import { loreFor } from "@/lib/lore-links";
 import { pageMetadata } from "@/lib/seo";
 import { CLIENT_LABEL } from "@kb/edges";
 import { EMPTY, EmptyTab, EntityPage, LINK, Unreachable, known } from "../../entity";
-import { neighbours } from "../../short-page";
+import { neighbours, REPORTS_UNREAD } from "../../short-page";
 import { EntityIcon } from "@/components/game/EntityIcon";
 import { loadSiteAssets } from "@/lib/game-assets";
 
@@ -24,6 +24,7 @@ type Props = { params: Promise<{ id: string }> };
 const REPORTED = "3 of 3 installs agree";
 /** The name line of a page whose name is the game files', in the words the item pages use for it. */
 const FILES_NAME = "The name is shown from the game files; players have not reported it yet.";
+const FILES_NAME_UNREAD = "The name is shown from the game files.";
 
 /**
  * The eight standings of a reputation, lowest first, as the game names them. The points each needs are not drawn: no
@@ -76,12 +77,14 @@ export default async function FactionPage(props: Props) {
   const parent = files?.parent && catalog?.factions.some((f) => f.factionId === files.parent!.id)
     ? <Link href={factionHref(files.parent.id, files.parent.name)} className={LINK}>{files.parent.name}</Link>
     : files?.parent?.name ?? entry?.header ?? null;
+  // Reports that could not be read say nothing about this faction: unrecorded, never "0 of 3".
+  const unread = !entry?.confirmed && !catalog?.confirmations;
   // The page in a few lines: what it is, who reported it, what the files say, and where the name came from.
   const under = files?.parent?.name ?? entry?.header ?? null;
   const [what, observed, name] = entry
     ? entitySummary({
       identity: `${entry.major ? "A major faction" : files?.header ? "A header of the reputation pane" : "A reputation faction"}${under ? ` under ${under}` : ""} in WoW: Forever.`,
-      observed: entry.confirmed ? "Players reported it in their reputation pane, three installs agreeing." : "No player has reported it in a reputation pane yet.",
+      observed: entry.confirmed ? "Players reported it in their reputation pane, three installs agreeing." : unread ? REPORTS_UNREAD : "No player has reported it in a reputation pane yet.",
       nameFrom: entry.confirmed ? "players" : "none",
     })
     : [];
@@ -89,7 +92,7 @@ export default async function FactionPage(props: Props) {
     ? `The game files list it${files.parent ? ` under ${files.parent.name}` : ""}${files.header ? " and name it as other factions' parent" : ""}.`
     : "No game file read so far lists it.";
   // The name on an unconfirmed page is the files' own, so the name line says so instead of "no agreed name".
-  const summary = entry ? [what, observed, inFiles, "No quest is linked to it yet.", !entry.confirmed && files ? FILES_NAME : name] : [];
+  const summary = entry ? [what, observed, inFiles, "No quest is linked to it yet.", !entry.confirmed && files ? (unread ? FILES_NAME_UNREAD : FILES_NAME) : name] : [];
   // The archive files a faction under no type of its own, so its page is one of the "other" pages.
   const lore = entry ? await loreFor("faction", id, entry.name) : null;
   // The Alliance and Horde have the game's own emblem; no other faction has art.
@@ -108,13 +111,14 @@ export default async function FactionPage(props: Props) {
   return (
     <EntityPage
       name={title}
+      degraded={!catalog?.confirmations}
       jsonLd={entry && { name: title, path: factionHref(entry.factionId, entry.name), identifier: `faction:${id}` }}
       header={{ trail, icon: <EntityIcon src={emblem} />, title, meta: ["Faction", parent ?? null, short ? CLIENT_LABEL : <span key="id" className="tabular-nums">ID {id}</span>] }}
       short={short && {
         needs: ["Which quests and creatures give reputation with it.", "How many points each standing needs."],
         path: factionHref(entry.factionId, entry.name),
-        reporters: entry.reporters,
-        more: { heading: siblings.length > 1 ? `More under ${files!.parent!.name}` : "More factions", links: neighbours(listed, listed.findIndex((f) => f.id === id)).map((f) => ({ href: factionHref(f.id, f.name), name: f.name })), all: { href: "/database/factions", name: "All factions" } },
+        reporters: unread ? null : entry.reporters,
+        more: { heading: siblings.length > 1 ? `More under ${files!.parent!.name}` : "More factions", links: neighbours(listed, (f) => f.id === id).map((f) => ({ href: factionHref(f.id, f.name), name: f.name })), all: { href: "/database/factions", name: "All factions" } },
       }}
       box={entry && !short && (
         <TooltipFrame name={entry.name} label={entry.confirmed ? `${entry.name}, as players reported it` : `${entry.name}, ${CLIENT_LABEL.toLowerCase()}`}>
@@ -129,7 +133,7 @@ export default async function FactionPage(props: Props) {
         ...(entry.major ? [{ label: "Kind", value: "Major faction" }] : []),
         ...(children.length ? [{ label: "Sub-factions", value: children.length, numeric: true }] : []),
         // Short of three installs: the meter with how many have reported, never the words "not reported".
-        { label: "Player reports", value: known(entry.confirmed ? REPORTED : null, entry.reporters) },
+        { label: "Player reports", value: unread ? "Unrecorded" : known(entry.confirmed ? REPORTED : null, entry.reporters) },
         { label: "Track this", value: <Link href="/tools/collections" className={LINK}>Collections tool</Link> },
         // The header line carries the id on a full page.
         ...(short ? [{ label: "ID", value: id, numeric: true }] : []),

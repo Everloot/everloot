@@ -12,7 +12,7 @@ import { loadShownNames } from "@/lib/shown-item-names";
 import { spellUses } from "@/lib/spell-card";
 import { CollectiblePage, collectibleMetadata, FILES_NAME } from "../../collectible-page";
 import { LINK } from "../../entity";
-import { isShortPage, neighbours } from "../../short-page";
+import { isShortPage, neighbours, REPORTS_UNREAD } from "../../short-page";
 
 export const dynamic = "force-dynamic";
 
@@ -52,9 +52,9 @@ export default async function MountPage(props: Props) {
   const icon = assets?.spellIcons.get(mount.spellId);
   const summary = [
     "A mount in WoW: Forever.",
-    agreed === null ? "Player reports could not be read just now." : confirmed ? "Players reported it in their mount collection, three installs agreeing." : "No player has reported it in a mount collection yet.",
+    agreed === null ? REPORTS_UNREAD : confirmed ? "Players reported it in their mount collection, three installs agreeing." : "No player has reported it in a mount collection yet.",
     `The game files list it, taught by spell ${mount.spellId}${mount.ridingSkill ? `, its type asking for riding skill ${mount.ridingSkill}` : ""}.`,
-    confirmed ? "The name is the game files' own; players report the mount by its spell." : FILES_NAME,
+    confirmed ? "The name is the game files' own; players report the mount by its spell." : agreed === null ? "The name is shown from the game files." : FILES_NAME,
   ];
   const mounts = mountEntries() ?? [];
   const itemLinks = <span>{items.map((x, i) => <span key={x.item}>{i > 0 && ", "}<EntityLink kind="item" id={x.item} name={x.name} /></span>)}</span>;
@@ -68,7 +68,7 @@ export default async function MountPage(props: Props) {
           items.length ? "Who sells or drops it, and for how much." : "How to get it, and the item that teaches it.",
           ...(confirmed || agreed === null ? [] : ["Three installs with it in their mount collection, to confirm it."]),
         ],
-        more: { heading: "More mounts", links: neighbours(mounts, mounts.indexOf(mount)).map((m) => ({ href: mountHref(m.id, m.name), name: m.name })), all: { href: "/database/mounts", name: "All mounts" } },
+        more: { heading: "More mounts", links: neighbours(mounts, (m) => m.id === mount.id).map((m) => ({ href: mountHref(m.id, m.name), name: m.name })), all: { href: "/database/mounts", name: "All mounts" } },
       }}
       box={mount.ridingSkill ? <p>Requires Riding ({mount.ridingSkill})</p> : null}
       facts={[

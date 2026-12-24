@@ -102,10 +102,14 @@ test("Creates and Costs list the items whose edges point at the spell", async ()
   expect(page).toContain(`The files say it creates ${made.length} ${made.length === 1 ? "item" : "items"} and costs ${reagents.length}`);
 });
 
-test("a spell the files relate to nothing gets one plain line naming the build, never the addon link or the meter", async () => {
+test("a spell the files relate to nothing gets one plain line and its source, with the build under Data details, never the addon link or the meter", async () => {
   known([[1234, "Name Only"]]);
   const page = await render("1234");
-  expect(page).toMatch(/The game files list nothing here \(build 1\.60\.1\.\d+\)\./);
+  const at = page.indexOf("<details");
+  expect(page.slice(0, at)).toContain("The game files list none of these.");
+  expect(page.slice(0, at)).toContain("Found in game files, unconfirmed");
+  expect(page.slice(0, at)).not.toContain("1.60.1.");
+  expect(page.slice(at)).toMatch(/Build(?:<[^>]*>)*1\.60\.1\.\d+/);
   expect(page).not.toContain('role="tab"');
   expect(page).not.toContain("Get the addon");
   expect(page).not.toContain("data-agreement");

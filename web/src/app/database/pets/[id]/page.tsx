@@ -46,7 +46,7 @@ export default async function PetPage(props: Props) {
       meta={[<span key="spell">summoned by {spell}</span>]}
       short={{
         needs: ["How to get it.", "What it costs, if someone sells it."],
-        more: { heading: "More pets", links: neighbours(pets, pets.indexOf(pet)).map((p) => ({ href: petHref(p.id, p.name), name: p.name })), all: { href: "/database/pets", name: "All companion pets" } },
+        more: { heading: "More pets", links: neighbours(pets, (p) => p.id === pet.id).map((p) => ({ href: petHref(p.id, p.name), name: p.name })), all: { href: "/database/pets", name: "All companion pets" } },
       }}
       facts={[
         { label: "Summoned by", value: spell },

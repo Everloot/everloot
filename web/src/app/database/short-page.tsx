@@ -12,11 +12,17 @@ export const SHORT_PAGE_FACTS = 2;
 /** Whether a page holding these facts (an empty one is null, false or "") has too few for the full layout. */
 export const isShortPage = (held: readonly unknown[]): boolean => held.filter(Boolean).length <= SHORT_PAGE_FACTS;
 
+/** What a page says when player reports could not be read: unrecorded, never "none yet". */
+export const REPORTS_UNREAD = "Player reports could not be read just now.";
+
 export interface ShortPage {
   /** What is missing, one plain line each. Never a guess at the answer. */
   needs: readonly string[];
-  /** Installs that have reported it, where three agreeing installs confirm this kind of page: the meter. */
-  reporters?: number;
+  /**
+   * Installs that have reported it, where three agreeing installs confirm this kind of page: the meter. Null when
+   * player reports could not be read, which is not the same as none.
+   */
+  reporters?: number | null;
   /** The page's path, for the report form. */
   path: string;
   /** Whether a player can answer what is missing; false where only the game files could. */
@@ -27,8 +33,13 @@ export interface ShortPage {
 
 export interface MoreLink { href: string; name: string }
 
-/** Up to `count` entries that follow the one at `index`, wrapping round the end of the list; never the entry itself. */
-export function neighbours<T>(list: readonly T[], index: number, count = 6): T[] {
+/**
+ * Up to `count` entries that follow the one `isThis` finds, wrapping round the end of the list; never the entry itself.
+ * Match on the id: a list may be built again for every read, so its objects are not the page's own.
+ */
+export function neighbours<T>(list: readonly T[], isThis: (entry: T) => boolean, count = 6): T[] {
+  const index = list.findIndex(isThis);
+  if (index < 0) return list.slice(0, count);
   return Array.from({ length: Math.min(count, Math.max(0, list.length - 1)) }, (_, i) => list[(index + 1 + i) % list.length]!);
 }
 
@@ -38,7 +49,8 @@ export function StillNeeded({ needs, reporters, path, askPlayers = true }: Short
     <section data-slot="need" aria-labelledby="still-needed" className="mb-6 max-w-2xl rounded-control border border-line bg-panel p-4">
       <h2 id="still-needed" className="text-h2-sm font-semibold text-fg">What we still need</h2>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-cell text-fg-2">{needs.map((n) => <li key={n}>{n}</li>)}</ul>
-      {reporters !== undefined && <p className="mt-3 flex flex-wrap items-center gap-x-2 text-meta text-fg-2"><span>Installs that reported it:</span><AgreementMeter count={reporters} withText /></p>}
+      {reporters === null && <p className="mt-3 text-meta text-fg-2">{REPORTS_UNREAD}</p>}
+      {reporters !== undefined && reporters !== null && <p className="mt-3 flex flex-wrap items-center gap-x-2 text-meta text-fg-2"><span>Installs that reported it:</span><AgreementMeter count={reporters} withText /></p>}
       {askPlayers && <p className="mt-3 text-meta text-fg-2">Know the answer from the game? <Link href={`/report?area=data&page=${encodeURIComponent(path)}`} className={LINK}>Tell us what you saw</Link>. No account needed.</p>}
     </section>
   );

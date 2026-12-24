@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { buildLoreRelease } from "@/test/lore-release";
 import { cacheCopy, DEGRADED_TTL, edgeDegraded } from "@/lib/cf-edge-cache";
+import { emptyCompletion } from "@kb/completion-rollup";
 
 // The database pages and the lore pages link each other under one rule (lib/lore-links.ts). The archive is the
 // fixture release with its link pages; the corpus, the names file and the game files' lists are set per test.
@@ -60,7 +61,7 @@ beforeAll(async () => { release = await buildLoreRelease({ links: true }); });
 beforeEach(() => {
   vi.stubEnv("KB_SNAPSHOT_PATH", release);
   store.loadCorpus.mockReset().mockResolvedValue(corpus([]));
-  store.loadCompletion.mockReset().mockResolvedValue({ state: null, dataAsOf: null, unreachable: true });
+  store.loadCompletion.mockReset().mockResolvedValue({ state: emptyCompletion(), dataAsOf: null });
   wikiItems.names = null;
   extra.instanceNamed = null;
 });

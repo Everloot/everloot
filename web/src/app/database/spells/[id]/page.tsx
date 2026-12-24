@@ -1,4 +1,5 @@
 import { NAME_FROM } from "@/lib/items";
+import { CLIENT_LABEL } from "@kb/edges";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
@@ -316,10 +317,11 @@ export default async function SpellPage(props: Props) {
         trail,
         icon: <EntityIcon src={icon} />,
         title: fromWiki ? <span title={NAME_FROM.wiki}>{title}<span className="sr-only">. {NAME_FROM.wiki}</span></span> : title,
-        meta: ["Spell", short ? null : <span key="id" className="tabular-nums">ID {spellId}</span>],
+        // A short page has no tooltip box to name its source, so the type line does.
+        meta: ["Spell", short ? (fromWiki ? NAME_FROM.wiki : CLIENT_LABEL) : <span key="id" className="tabular-nums">ID {spellId}</span>],
       }}
       short={short && {
-        needs: [`What it does, what it costs and what uses it. ${EMPTY.files(build)}`],
+        needs: ["What it does, what it costs and what uses it. The game files list none of these."],
         path: `/database/spells/${spellId}`,
         askPlayers: false,
         more: { heading: "More spells", all: { href: "/database/spells", name: "Look up another spell" } },
