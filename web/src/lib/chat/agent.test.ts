@@ -185,13 +185,16 @@ const resolvedFlight = {
 async function contextualFlight(
   question: string, first: string, earlierReply: string, draft: string,
   checked = destinationFixture(resolvedFlight.claim),
+  lookup = resolvedFlight.lookup,
 ) {
   const site = vi.fn<typeof fetch>()
-    .mockResolvedValueOnce(Response.json({ text: "No evidence found", answer: { evidence: [] } }))
+    .mockResolvedValueOnce(Response.json({ text: "No evidence found", answer: {
+      evidence: [], unavailable: { predicate: "flight destination", message: "No recorded destination" },
+    } }))
     .mockResolvedValueOnce(await checked("/api/tools/answer_sources"));
   const send = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "flight", type: "function", function: {
-      name: "answer_sources", arguments: JSON.stringify({ question: resolvedFlight.lookup }),
+      name: "answer_sources", arguments: JSON.stringify({ question: lookup }),
     } }] }, finish_reason: "tool_calls" }] }]))
     .mockResolvedValueOnce(sse([{ choices: [{ delta: { content: draft }, finish_reason: "stop" }] }]));
   const reply = await answerFree({
@@ -201,6 +204,7 @@ async function contextualFlight(
   expect(send).toHaveBeenCalledTimes(2);
   expect(site).toHaveBeenCalledTimes(2);
   expect(new URL(String(site.mock.calls[0]?.[0]), "https://everloot.app").searchParams.get("question")).toBe(question);
+  expect(new URL(String(site.mock.calls[1]?.[0]), "https://everloot.app").searchParams.get("question")).toBe(lookup);
   expect(reply.model).toBe("everloot-free");
   return reply;
 }
@@ -216,12 +220,53 @@ test.each([
 });
 
 test.each([
+  {
+    question: "Which faction is it for, and do I need to unlock it?",
+    first: "Tell me about the flight point at Lakeshire.",
+    earlierReply: "I can check its details.",
+    lookup: resolvedFlight.lookup,
+    claim: `${resolvedFlight.claim} From WoW: Forever build 1.60.1.71346.`,
+    draft: "The Lakeshire flight point is listed for the Alliance. You need to unlock it and have it on your flight map. From WoW: Forever build 1.60.1.71346.",
+    label: "Game files, unconfirmed",
+  },
+  {
+    question: "¿Para qué facción es y hace falta desbloquearlo?",
+    first: "Háblame del punto de vuelo de Lakeshire.",
+    earlierReply: "Puedo consultar sus datos.",
+    lookup: spanishFlightQuestion,
+    claim: `${spanishDestination} Versión de WoW: Forever 1.60.1.71346.`,
+    draft: "El punto de vuelo de Lakeshire es para la Alianza. Hace falta desbloquearlo y que aparezca en tu mapa de vuelos. Versión de WoW: Forever 1.60.1.71346.",
+    label: "Archivos del juego, sin confirmar",
+  },
+  {
+    question: "Pour quelle faction est-il, et faut-il le débloquer ?",
+    first: "Parle-moi du point de vol de Lakeshire.",
+    earlierReply: "Je peux vérifier ses détails.",
+    lookup: "Comment prendre un vol pour Lakeshire ?",
+    claim: "Lakeshire : point de vol à Redridge Mountains pour l\u2019Alliance. Tu peux l\u2019utiliser si tu l\u2019as débloqué. Version de WoW: Forever : 1.60.1.71346.",
+    draft: "Le point de vol de Lakeshire est pour l\u2019Alliance. Il faut le débloquer et qu\u2019il figure sur ta carte des vols. Version de WoW: Forever : 1.60.1.71346.",
+    label: "Fichiers du jeu, non confirmé",
+  },
+])("keeps the provenance for a qualifier-only flight follow-up: $question", async ({ question, first, earlierReply, lookup, claim, draft, label }) => {
+  const reply = await contextualFlight(question, first, earlierReply, draft, destinationFixture(claim), lookup);
+  expect(reply.text).toBe(`**${label}.**\n\n${draft}`);
+  expect(reply).toMatchObject({ sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+});
+
+test.each([
   ["partial lookup", "Tell me about Lakeshire.", "The flight point at Lakeshire may be usable.", true],
   ["unmentioned place", "Tell me about Booty Bay.", "The flight point at Lakeshire may be usable.", undefined],
   ["existing uncertainty", "Tell me about Lakeshire.", "The flight point at Lakeshire is listed in the game files, unconfirmed.", undefined],
 ] as const)("does not add a contextual flight label with %s", async (_why, first, draft, partial) => {
   const reply = await contextualFlight("How can I fly there?", first, "What would you like to know?", draft,
     destinationFixture(resolvedFlight.claim, partial));
+  expect(reply.text).toBe(draft);
+});
+
+test("does not add a flight label when the earlier subject was not travel", async () => {
+  const draft = "I can check which quests are available around Lakeshire.";
+  const reply = await contextualFlight("Which faction is it for?", "Tell me about the Lakeshire quest.",
+    "I can check its details.", draft);
   expect(reply.text).toBe(draft);
 });
 

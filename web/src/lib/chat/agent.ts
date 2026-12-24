@@ -402,6 +402,8 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
 const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, language });
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
+const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
+const FLIGHT_QUALIFIER = /\b(?:factions?|facci[oó]n|unlock|desbloquear(?:lo|la)?|d[ée]bloquer)\b/i;
 
 /** Records a tool call and its checked context for the reply. */
 async function runTool(o: AnswerOptions, name: string, input: Record<string, unknown>, found: Found): Promise<string | ChatReply> {
@@ -409,13 +411,14 @@ async function runTool(o: AnswerOptions, name: string, input: Record<string, unk
   if (!o.tools.some((tool) => tool.name === name)) return `Tool error: ${name} is unavailable on this turn.`;
   const result = await readTool(name, input, o.site ?? fetch, o.signal);
   collectTool(name, input, result.text, found);
-  if (name === "answer_sources" && o.history.length > 0 && found.steps.length === 1
-    && /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i.test(o.evidenceQuestion ?? "")) {
+  if (name === "answer_sources" && o.history.length > 0 && found.steps.length === 1) {
     const flight = namedFlightDestination(result);
     if (flight?.url && flight.source?.url && found.pages.includes(flight.url)
       && found.sources.some((source) => sourceHref(source) === flight.source.url)) {
       const destination = flight.claim.split(":")[0]?.trim();
-      if (destination && earlier(o).some((turn) => turn.role === "user" && turn.content.toLowerCase().includes(destination.toLowerCase()))) {
+      const asked = o.evidenceQuestion ?? "";
+      if (destination && earlier(o).some((turn) => turn.role === "user" && turn.content.toLowerCase().includes(destination.toLowerCase())
+        && (FLIGHT_WORD.test(asked) || (FLIGHT_QUALIFIER.test(asked) && FLIGHT_WORD.test(turn.content))))) {
         found.contextualFlightDestination = destination;
       }
     }
