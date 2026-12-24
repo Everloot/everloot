@@ -957,3 +957,62 @@ it("a failed run record still fails the run after a failed purge", async () => {
   store.recordRun.mockRejectedValue(new StoreError(500, "armory_record_run"));
   await expect(runCrawl({ region: "eu", budget: 6, store, api })).rejects.toThrow("Armory RPC armory_record_run HTTP 500");
 });
+type StoredGear = { item_level: number | null; gear_score: number | null; equipment: { slot: string; item_id: number; level: number | null }[] };
+/** One refresh of a stored character with no levels on any item, by a Blizzard answer that sends none. */
+async function refresh(fileLevels: Parameters<typeof runCrawl>[0]["fileLevels"], over: { equipment?: unknown; stored?: object; count?: number } = {}) {
+  const { store, api } = setup(over.count ?? 1);
+  const answer = over.equipment ?? noLevel;
+  api.get.mockImplementation(async (path) => ({ status: 200, lastModified: "new", body: path.endsWith("equipment") ? answer : bodyFor(path) }));
+  const gaps = noLevel.equipped_items.map((i) => ({ slot: i.slot.type, item_id: i.item.id, name: i.name, level: null, quality: i.quality.type, inventory_type: i.inventory_type.type }));
+  store.character.mockResolvedValue([{ last_modified: "date", item_level: null, gear_score: null, equipment: gaps, ...over.stored }]);
+  const log: string[] = [];
+  const summary = await runCrawl({ region: "eu", budget: 40, store, api, fileLevels, log: (line) => log.push(line) });
+  const rows = store.upsertCharacters.mock.calls.flatMap((c) => c[1]) as StoredGear[];
+  return { summary, rows, row: rows[0], log };
+}
+const wornIds = noLevel.equipped_items.map((i) => i.item.id);
+it("a refresh fills a stored character's missing item levels from the game files, and its numbers follow", async () => {
+  const before = await refresh(undefined);
+  expect(before.row.equipment.every((e) => e.level === null)).toBe(true);
+  expect(before.row).toMatchObject({ item_level: null, gear_score: null });
+  const after = await refresh(async (ids) => ({ levels: new Map(ids.map((id) => [id, 60])), complete: true }));
+  expect(after.row.equipment.map((e) => e.level)).toEqual(wornIds.map(() => 60));
+  expect(after.row.item_level).toBe(60);
+  expect(after.row.gear_score).toBeGreaterThan(0);
+  expect(after.log.join("\n")).not.toContain("game files");
+});
+it("asks the game files only for items without a level: a sent or stored one is never replaced", async () => {
+  const [sent, kept] = noLevel.equipped_items;
+  const stored = noLevel.equipped_items.map((i, n) => ({ slot: i.slot.type, item_id: i.item.id, level: n === 1 ? 58 : null, inventory_type: i.inventory_type.type }));
+  const asked = vi.fn(async (ids: readonly number[]) => ({ levels: new Map([...ids, sent.item.id, kept.item.id].map((id) => [id, 40])), complete: true }));
+  const { row } = await refresh(asked, {
+    equipment: { equipped_items: noLevel.equipped_items.map((i, n) => (n === 0 ? { ...i, level: { value: 66 } } : i)) },
+    stored: { equipment: stored },
+  });
+  expect(asked).toHaveBeenCalledTimes(1);
+  expect(asked.mock.calls[0][0]).toEqual([...new Set(wornIds.slice(2))]);
+  expect(row.equipment.map((e) => e.level)).toEqual(wornIds.map((_, n) => (n === 0 ? 66 : n === 1 ? 58 : 40)));
+  // Every level sent: the files are not asked at all.
+  asked.mockClear();
+  await refresh(asked, { equipment });
+  expect(asked).not.toHaveBeenCalled();
+});
+it("an item the game files do not know stays without a level, and nothing is guessed from the others", async () => {
+  const { row, log } = await refresh(async (ids) => ({ levels: new Map(ids.slice(1).map((id) => [id, 60])), complete: true }));
+  expect(row.equipment.map((e) => e.level)).toEqual(wornIds.map((_, n) => (n === 0 ? null : 60)));
+  expect(log.join("\n")).not.toContain("game files");
+});
+it.each([
+  ["throws", async () => { throw new Error("bucket down at https://private.example/key"); }],
+  ["answers in part", async () => ({ levels: new Map<number, number>(), complete: false })],
+])("when the game files' reader %s, the refresh finishes, keeps the stored levels and warns once", async (_name, fileLevels) => {
+  const stored = noLevel.equipped_items.map((i, n) => ({ slot: i.slot.type, item_id: i.item.id, level: n ? 60 : null, inventory_type: i.inventory_type.type }));
+  const { summary, rows, log } = await refresh(fileLevels, { count: 3, stored: { equipment: stored, item_level: 57, gear_score: 900 } });
+  expect(summary).toMatchObject({ characters: { fetched: 3 }, invalid: 0 });
+  for (const row of rows) {
+    expect(row.equipment.map((e) => e.level)).toEqual(wornIds.map((_, n) => (n ? 60 : null)));
+    expect(row.item_level).toBe(57);
+  }
+  expect(log.filter((line) => line.startsWith("::warning::armory eu: the game files could not be read in full"))).toHaveLength(1);
+  expect(log.join("\n")).not.toContain("private.example");
+});

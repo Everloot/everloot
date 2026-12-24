@@ -505,9 +505,18 @@ const shardLevels = new WeakMap<object, Map<number, ItemTipLevels | null>>();
  * record checked once per read of its shard. Same caller rule as loadItemTips. Never throws.
  */
 export async function loadItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<Map<number, ItemTipLevels>> {
+  return (await readItemLevels(assets, ids, store)).levels;
+}
+
+/**
+ * `loadItemLevels`, and whether every file those items need was read: with `complete` false, an item left out may still
+ * be one the files know. Never throws.
+ */
+export async function readItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ levels: Map<number, ItemTipLevels>; complete: boolean }> {
   const out = new Map<number, ItemTipLevels>();
   const folder = assets ? buildFolder(assets.base) : null;
-  if (!assets || !store || !folder) return out;
+  if (!assets || !store || !folder) return { levels: out, complete: false };
+  let complete = true;
   // Each item's numbers, kept per build for this instance (#1923): a level filter on an item list asks for every item a
   // class may list, so without this each uncached list render read the index and every shard again.
   const key = `${folder}@${assets.version}`;
@@ -538,11 +547,12 @@ export async function loadItemLevels(assets: SiteAssets | null, ids: readonly nu
       if (!memo) itemLevelMemo.set(key, memo = { at: Date.now(), levels: new Map() });
       for (const id of missing) memo.levels.set(id, found.get(id) ?? null);
     } else {
+      complete = false;
       for (const [id, levels] of found) if (levels) out.set(id, levels);
     }
   }
   if (memo) for (const id of wanted) { const levels = memo.levels.get(id); if (levels) out.set(id, levels); }
-  return out;
+  return { levels: out, complete };
 }
 
 // loadItemLevels' numbers per build ("folder@version"), each item's (null: no tooltip), kept REVALIDATE_SECONDS.
