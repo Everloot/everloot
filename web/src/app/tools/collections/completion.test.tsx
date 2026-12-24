@@ -8,6 +8,11 @@ vi.mock("@/lib/upload-store", async (importOriginal) => ({
   uploadStore: { loadCorpus: store.loadCorpus, loadCompletion: store.loadCompletion },
   sharingStore: { loadState: store.loadState },
 }));
+const art = vi.hoisted(() => ({ loadSiteAssets: vi.fn() }));
+vi.mock("@/lib/game-assets", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/game-assets")>()),
+  loadSiteAssets: art.loadSiteAssets,
+}));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
@@ -43,6 +48,7 @@ const grant: PublicationGrant = { tokenHash: hash, installId: "owner-install", r
 const rollup = (rows: Record<string, unknown>[]) => foldCompletion(emptyCompletion(), [{ records: rows, grants: [hash] }]);
 
 beforeEach(() => {
+  art.loadSiteAssets.mockReset().mockResolvedValue(null);
   store.loadCorpus.mockReset().mockResolvedValue({ uploads: 1, records: [], dataAsOf: "2026-10-19T06:30:00.000Z" });
   store.loadCompletion.mockReset().mockResolvedValue({ state: rollup(records), dataAsOf: "2026-10-19T06:30:00.000Z" });
   store.loadState.mockReset().mockResolvedValue({ grants: [grant], suppressions: [] });
@@ -78,6 +84,21 @@ test("every list is a tile in one grid, whole lists first, with its own count", 
     expect(tiles[i]).toContain(`href="/tools/collections?view=${view}"`);
     expect(tiles[i]).toContain(`>${count}<`);
   });
+});
+
+test("a stalled icon list holds up only the tiles, never a screen without icons", async () => {
+  art.loadSiteAssets.mockReturnValue(new Promise(() => {}));
+  expect(await render({ view: "achievements-quests" })).toContain("Ten Quests");
+  store.loadCompletion.mockResolvedValue({ state: rollup([]), dataAsOf: at });
+  expect(await render({})).toContain("No list is public yet.");
+  store.loadCompletion.mockResolvedValue({ state: null, dataAsOf: null, unreachable: true });
+  expect(await render({})).toContain("Completion data is unavailable right now.");
+  expect(art.loadSiteAssets).not.toHaveBeenCalled();
+});
+
+test("the tiles do ask for the icon list, once", async () => {
+  await render({});
+  expect(art.loadSiteAssets).toHaveBeenCalledTimes(1);
 });
 
 test("a lookup that found nothing keeps the form open with the ID that was typed", async () => {

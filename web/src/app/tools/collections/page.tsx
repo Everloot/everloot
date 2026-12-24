@@ -157,7 +157,7 @@ async function mountsView() {
 async function completionOverview({ install, character, view, show }: { install: string; character: string; view: string; show: string }) {
   const form = <CompletionLookup install={install} character={character} view={view} show={show} />;
   const connect = <ConnectAddon install={install} character={character} view={view} show={show} />;
-  const [completion, assets] = await Promise.all([loadCompletion(install), loadSiteAssets()]);
+  const completion = await loadCompletion(install);
   if (!completion) {
     return (
       <>
@@ -178,6 +178,8 @@ async function completionOverview({ install, character, view, show }: { install:
   const dropped = progress && !failedLookup && droppedCharactersNote(progress);
   const others = owned ? facts.owned.slice().sort((a, b) => a.characterKey.localeCompare(b.characterKey)) : [];
   const detail = overview.categories.find((c) => c.id === view);
+  // Only the tiles show icons: a slow icon list must not hold up a category, an empty catalog or the storage notice.
+  const assets = hasList && !detail ? await loadSiteAssets() : null;
 
   return (
     <>
