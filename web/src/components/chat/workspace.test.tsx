@@ -314,6 +314,8 @@ test("projects are created, renamed and removed; removing moves their chats to U
   expect(text()).toContain("In Warrior leveling");
   expect(container.querySelector('input[name="chat-store"]')).toBeNull();
   await ask("Plan a level 40 Fury warrior");
+  // The sidebar's project buttons stay off while an answer is written, so a click before it ends does nothing.
+  await until(() => !button("Warrior leveling")!.disabled);
   const chat = [...mine().conversations.values()][0];
   expect(chat.projectId).toBe(project.id);
 
