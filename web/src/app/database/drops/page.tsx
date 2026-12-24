@@ -6,11 +6,13 @@ import { computeRollups } from "@/lib/rollup-compute";
 import { dataAgeLabel } from "@/lib/data-age";
 import { loadItemTips, loadSiteAssets } from "@/lib/game-assets";
 import { loadDropSourceNames, loadNames } from "@/lib/names";
-import EntityLink from "@/components/EntityLink";
+import { loadShownNames } from "@/lib/shown-item-names";
+import EntityLink, { entityHref } from "@/components/EntityLink";
+import Link from "@/components/Link";
 import ItemTip from "@/components/game/ItemTip";
-import { Container, DataTable, DataTitle, ResultStrip, type Column, stripBelow } from "@/components/ui";
+import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type Column, stripBelow } from "@/components/ui";
 import { rateWithRange } from "../loot-tables";
-import { listMetadata, listQuery, NoObservations, PER_PAGE, sortRows, Unreadable, type Search } from "../list-parts";
+import { listMetadata, listQuery, NoMatches, NoObservations, paged, PER_PAGE, sortParam, sortRows, Unreadable, type Search } from "../list-parts";
 import { DROP_SORT_KEYS } from "@/lib/database-filters";
 import { dropListHref as href } from "../list-hrefs";
 
@@ -20,84 +22,142 @@ export const dynamic = "force-dynamic";
 const SORTS = DROP_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
 
-
 export async function generateMetadata(props: { searchParams?: Promise<Search> }): Promise<Metadata> {
   const q = listQuery((await props.searchParams) ?? {}, SORTS);
-  return listMetadata(META, Boolean(q) && !q!.sort, q?.page);
+  return listMetadata(META, Boolean(q) && !q!.sort && !q!.q, q?.page);
 }
 
-/** One public row: an item's frequency from a source, or a source whose windows held nothing (itemId null). */
-interface Row { key: string; itemId: number | null; sourceNpcId?: number; sourceObjectId?: number; kills: number; drops: number; rate: number | null; reporters: number }
+/** An item seen in a source's loot, and how often. */
+interface Seen { itemId: number; kills: number; drops: number; reporters: number }
+/** One row: a creature or object, how often it was looted, and what it held (nothing, for a source seen empty). */
+interface Source { key: string; kind: "npc" | "object"; id: number; name: string | undefined; windows: number; reporters: number; items: Seen[] }
+
+/** The items a row names; the rest are on the source's own page. */
+const SHOWN_ITEMS = 3;
+
+type Rate = { sourceNpcId?: number; sourceObjectId?: number; kills: number; reporters: number };
+/** The public rates and the sources seen empty, gathered by source; the items seen most often first. */
+function bySource(rates: readonly (Rate & { itemId: number; drops: number })[], zeros: readonly Rate[], nameOf: (kind: Source["kind"], id: number) => string | undefined): Source[] {
+  const sources = new Map<string, Source>();
+  const at = (r: Rate): Source => {
+    const kind = r.sourceNpcId !== undefined ? "npc" : "object", id = (r.sourceNpcId ?? r.sourceObjectId)!;
+    const key = `${kind}-${id}`;
+    let source = sources.get(key);
+    if (!source) sources.set(key, source = { key, kind, id, name: nameOf(kind, id), windows: 0, reporters: 0, items: [] });
+    source.windows = Math.max(source.windows, r.kills);
+    source.reporters = Math.max(source.reporters, r.reporters);
+    return source;
+  };
+  for (const r of rates) at(r).items.push({ itemId: r.itemId, kills: r.kills, drops: r.drops, reporters: r.reporters });
+  for (const z of zeros) at(z);
+  for (const s of sources.values()) s.items.sort((a, b) => b.drops / b.kills - a.drops / a.kills || b.drops - a.drops || a.itemId - b.itemId);
+  return [...sources.values()];
+}
+
+/** Named sources first, then the ones with something in them, then the most looted. */
+const usual = (a: Source, b: Source) =>
+  Number(Boolean(b.name)) - Number(Boolean(a.name)) || Number(b.items.length > 0) - Number(a.items.length > 0) || b.windows - a.windows || a.key.localeCompare(b.key);
+
+const looted = (n: number) => `looted ${n.toLocaleString("en-US")} ${n === 1 ? "time" : "times"}`;
 
 export default async function DropsPage(props: { searchParams?: Promise<Search> }) {
   const q = listQuery((await props.searchParams) ?? {}, SORTS);
   if (!q) notFound();
   const { rates, measuredZeros, stats } = await computeRollups();
-  const live = rates.filter((r) => r.reporters > 0);
-  const zeros = measuredZeros.filter((z) => z.reporters > 0);
   const [names, dropNames] = await Promise.all([loadNames(), loadDropSourceNames()]);
-  names.npcs = new Map([...dropNames.npcs].map(([id, value]) => [id, value.name]));
-  names.objects = new Map([...dropNames.objects].map(([id, value]) => [id, value.name]));
-  const all: Row[] = [
-    ...live.map((r) => ({ key: `${r.sourceNpcId ?? r.sourceObjectId}-${r.itemId}`, itemId: r.itemId, sourceNpcId: r.sourceNpcId, sourceObjectId: r.sourceObjectId, kills: r.kills, drops: r.drops, rate: r.rate, reporters: r.reporters })),
-    ...zeros.map((z) => ({ key: `zero-${z.sourceNpcId ?? "o"}-${z.sourceObjectId ?? "n"}`, itemId: null, sourceNpcId: z.sourceNpcId, sourceObjectId: z.sourceObjectId, kills: z.kills, drops: 0, rate: null, reporters: z.reporters })),
-  ];
-  const sourceName = (r: Row) => (r.sourceNpcId !== undefined ? names.npcs.get(r.sourceNpcId)?.toLowerCase() ?? `~npc ${String(r.sourceNpcId).padStart(9, "0")}` : names.objects.get(r.sourceObjectId!)?.toLowerCase() ?? `~object ${String(r.sourceObjectId).padStart(9, "0")}`);
+  const all = bySource(rates.filter((r) => r.reporters > 0), measuredZeros.filter((z) => z.reporters > 0),
+    (kind, id) => (kind === "npc" ? dropNames.npcs : dropNames.objects).get(id)?.name);
+
+  // The search: a source's or an item's name, or an id of either.
+  const text = q.q?.toLowerCase().replace(/^#/, "");
+  const id = text && /^\d{1,9}$/.test(text) ? Number(text) : null;
+  // An item players have not agreed a name for is found by the name its page shows.
+  const shownNames = text && id === null ? (await loadShownNames()).matched?.names : undefined;
+  const itemHit = (itemId: number) => (id !== null ? itemId === id : Boolean(text) && Boolean((names.items.get(itemId) ?? shownNames?.get(itemId)?.name)?.toLowerCase().includes(text!)));
+  const sourceHit = (s: Source) => (id !== null ? s.id === id : Boolean(s.name?.toLowerCase().includes(text!)));
+  const found = !text ? all : all.filter((s) => sourceHit(s) || s.items.some((i) => itemHit(i.itemId)))
+    // The item asked for leads its row, so it is never behind "more".
+    .map((s) => ({ ...s, items: [...s.items.filter((i) => itemHit(i.itemId)), ...s.items.filter((i) => !itemHit(i.itemId))] }));
+
   const sort = q.sort;
-  const rows = !sort ? all : sortRows(all, (r) => sort.key === "item" ? (r.itemId === null ? null : names.items.get(r.itemId)?.toLowerCase() ?? `~${String(r.itemId).padStart(9, "0")}`)
-    : sort.key === "source" ? sourceName(r) : sort.key === "windows" ? r.kills : sort.key === "drops" ? r.drops : sort.key === "rate" ? (r.rate === null ? null : measureDropRate(r, stats.dataAsOf ?? "").interval?.lower ?? null) : r.reporters, sort.desc, (r) => r.itemId ?? 0);
-  const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
-  if (q.page > pages) notFound();
-  const shown = rows.slice((q.page - 1) * PER_PAGE, q.page * PER_PAGE);
+  /** A row sorts by its first item, the one it shows first. */
+  const sortKey = (s: Source): string | number | null => {
+    const top = s.items[0];
+    if (sort!.key === "source") return s.name?.toLowerCase() ?? `~${s.kind} ${String(s.id).padStart(9, "0")}`;
+    if (sort!.key === "windows") return s.windows;
+    if (sort!.key === "installs") return s.reporters;
+    if (!top) return null;
+    if (sort!.key === "item") return names.items.get(top.itemId)?.toLowerCase() ?? `~${String(top.itemId).padStart(9, "0")}`;
+    return sort!.key === "drops" ? top.drops : measureDropRate(top, stats.dataAsOf ?? "").interval?.lower ?? null;
+  };
+  const rows = sort ? sortRows(found, sortKey, sort.desc, (s) => s.id) : [...found].sort(usual);
+  const { shown, pages } = paged(rows, { page: q.page });
   // Game icons and tooltips, only when the asset URL is set and the upload has the items.
   const assets = await loadSiteAssets();
-  const tips = await loadItemTips(assets, shown.flatMap((r) => (r.itemId === null ? [] : [r.itemId])));
+  const tips = await loadItemTips(assets, shown.flatMap((s) => s.items.slice(0, SHOWN_ITEMS).map((i) => i.itemId)));
 
-  const columns: Column<Row>[] = [
-    {
-      key: "item", header: "Item", sortable: true, cell: (r) => (r.itemId === null ? <span className="text-muted">No items observed</span> : (
-        <ItemTip tip={tips.get(r.itemId)}>
-          <EntityLink prefetch={false} kind="item" id={r.itemId} name={names.items.get(r.itemId) ?? tips.get(r.itemId)?.name} />
-        </ItemTip>
-      )),
-    },
-    {
-      key: "source", header: "Source", sortable: true, cell: (r) => (r.sourceNpcId !== undefined
-        ? <EntityLink prefetch={false} kind="npc" id={r.sourceNpcId} name={names.npcs.get(r.sourceNpcId)} />
-        : <EntityLink prefetch={false} kind="object" id={r.sourceObjectId!} name={names.objects.get(r.sourceObjectId!)} />),
-    },
-    { key: "windows", header: "Loot windows", numeric: true, sortable: true, cell: (r) => r.kills },
-    { key: "drops", header: "Item observations", numeric: true, sortable: true, cell: (r) => r.drops },
-    { key: "rate", header: "Observed frequency", numeric: true, sortable: true, cell: (r) => (r.rate === null ? "0 observed" : rateWithRange(r.drops, r.kills, r.reporters)) },
-    { key: "installs", header: "Reports", sortable: true, cell: (r) => dropTierLabel(r.reporters) },
+  const more = (s: Source) => s.items.length > SHOWN_ITEMS && (
+    <Link prefetch={false} href={entityHref(s.kind, s.id)} className="text-fg-2 underline decoration-edge underline-offset-4 hover:decoration-fg">
+      {s.items.length - SHOWN_ITEMS} more {s.items.length - SHOWN_ITEMS === 1 ? "item" : "items"}
+    </Link>
+  );
+  /** The row's items with how often each was seen; `cards` adds the icon and tooltip (the phone line goes without). */
+  const items = (s: Source, cards: boolean) => (s.items.length === 0 ? <span className="text-muted">No items observed</span> : (
+    <span className="flex flex-col gap-1">
+      {s.items.slice(0, SHOWN_ITEMS).map((i) => {
+        const tip = tips.get(i.itemId);
+        const link = <EntityLink prefetch={false} kind="item" id={i.itemId} name={names.items.get(i.itemId) ?? tip?.name} />;
+        return <span key={i.itemId} className="flex flex-wrap items-baseline gap-x-2">
+          {cards ? <ItemTip tip={tip}>{link}</ItemTip> : link}
+          <span className="tabular-nums text-fg-2">{rateWithRange(i.drops, i.kills, i.reporters)}</span>
+        </span>;
+      })}
+      {more(s)}
+    </span>
+  ));
+
+  const columns: Column<Source>[] = [
+    { key: "source", header: "Creature or object", sortable: true, cell: (s) => <EntityLink prefetch={false} kind={s.kind} id={s.id} name={s.name} /> },
+    { key: "rate", header: "Seen most often, share of lootings", sortable: true, cell: (s) => items(s, true) },
+    { key: "windows", header: "Times looted", numeric: true, sortable: true, cell: (s) => s.windows.toLocaleString("en-US") },
+    { key: "installs", header: "Reports", sortable: true, cell: (s) => dropTierLabel(s.reporters) },
   ];
 
   const strip = stats.unreachable ? null
-    : <ResultStrip total={rows.length} noun={rows.length === 1 ? "public frequency" : "public frequencies"} page={q.page} perPage={PER_PAGE} href={(page) => href({ ...q, page })} label="Observation pages" />;
+    : <ResultStrip total={rows.length} noun={rows.length === 1 ? "source" : "sources"} page={q.page} perPage={PER_PAGE} href={(page) => href({ ...q, page })} label="Observation pages" />;
+  const clear = href({ sort: q.sort });
   return (
     <Container width="data">
       <article>
         <DataTitle
           title="Loot observations"
-          meta={!stats.unreachable && stats.lootWindows > 0 ? <span className="tabular-nums">{stats.lootWindows.toLocaleString("en-US")} loot windows · {dataAgeLabel(stats.dataAsOf)}</span> : undefined}
+          meta={!stats.unreachable && stats.lootWindows > 0 ? <span className="tabular-nums">{looted(stats.lootWindows)} · {dataAgeLabel(stats.dataAsOf)}</span> : undefined}
           aside={strip}
         />
         {stats.unreachable ? <Unreadable /> : <>
+        <FilterBar
+          label="Loot search"
+          search={{ action: META.path, value: q.q, placeholder: "Creature, object, item or id", label: "Find a creature, object or item", keep: q.sort ? { sort: sortParam(q.sort)! } : {} }}
+          controls={[]}
+          active={q.q ? 1 : 0}
+          clearHref={clear}
+        />
         <div className="mt-2">
           <DataTable
             dense
-            caption={`Public loot observations: ${rows.length}`}
+            caption={`Loot observations by source: ${rows.length}`}
             columns={columns}
             rows={shown}
-            rowKey={(r) => r.key}
+            rowKey={(s) => s.key}
             sort={sort ? { key: sort.key, direction: sort.desc ? "desc" : "asc" } : undefined}
-            sortHref={(k, dir) => href({ sort: { key: k as Sort, desc: dir === "desc" } })}
-            meta={(r) => [r.sourceNpcId !== undefined ? names.npcs.get(r.sourceNpcId) ?? `NPC ${r.sourceNpcId}` : names.objects.get(r.sourceObjectId!) ?? `Object ${r.sourceObjectId}`, `${r.rate === null ? "0 observed" : rateWithRange(r.drops, r.kills, r.reporters)} of ${r.kills} loot windows`, dropTierLabel(r.reporters)].join(" · ")}
-            empty={<NoObservations>No frequencies yet; one shows here once a player reports a loot window from a creature or object.</NoObservations>}
+            sortHref={(k, dir) => href({ q: q.q, sort: { key: k as Sort, desc: dir === "desc" } })}
+            meta={(s) => <>{items(s, false)}<span className="block pt-1">{looted(s.windows)} · {dropTierLabel(s.reporters)}</span></>}
+            empty={q.q ? <NoMatches noun="sources" chips={[{ label: `Search: ${q.q}`, href: clear }]} clearHref={META.path} />
+              : <NoObservations>No frequencies yet; one shows here once a player reports a loot window from a creature or object.</NoObservations>}
           />
         </div>
         </>}
-        {!stats.unreachable && shown.some((r) => r.rate !== null) && <p className="py-2 text-meta text-fg-2">Ranges describe the recorded sample (95% Wilson); windows may not be independent.</p>}
+        {!stats.unreachable && shown.some((s) => s.items.length > 0) && <p className="py-2 text-meta text-fg-2">A share is how many of the recorded lootings held the item, not a drop chance per kill. The range beside it describes the recorded sample (95% Wilson); lootings may not be independent.</p>}
         {pages > 1 && <div className="mt-2">{stripBelow(strip)}</div>}
       </article>
     </Container>

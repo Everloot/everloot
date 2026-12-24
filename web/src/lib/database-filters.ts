@@ -38,4 +38,5 @@ export const CURRENCY_SORT_KEYS = [...COLLECTIBLE_BASE_SORT_KEYS, ...CURRENCY_EX
 /** Held equal to COVERAGE_SORTS in src/lib/coverage-view.ts (that file pulls in the coverage report). */
 export const COVERAGE_SORT_KEYS = [
   "quests", "npcs", "pins", "vendors", "drops", "rares", "entrances", "bosses", "treasures", "zone",
+  "needs", "confirmed", "installs",
 ] as const;

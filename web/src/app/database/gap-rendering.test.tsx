@@ -87,8 +87,8 @@ test("with loot windows recorded, the drops page counts them beside its title", 
     dataAsOf: "2026-10-09T00:00:00.000Z",
   });
   const drops = await html(() => DropsPage({}));
-  expect(drops).toContain("3 loot windows · ");
-  expect(drops).toMatch(/>1<\/span> public frequency/);
+  expect(drops).toContain("looted 3 times · ");
+  expect(drops).toMatch(/>1<\/span> source/);
 });
 
 test("three installs confirm an empty source; two installs show a verified rate", async () => {
