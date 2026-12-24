@@ -396,18 +396,46 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
   writingCheckedAnswer: boolean;
   language: ChatLanguage;
   contextualLevelQuestion?: string;
+  contextualFlightDestination?: RegExp;
 };
 
 const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, language });
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
+const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
+const FLIGHT_REFERENCE = /(?<!\p{L})(?:(?:fly|flights?|get|go|travel) there|all[aá]|all[ií]|ah[ií]|y aller)(?!\p{L})/iu;
+const FLIGHT_QUALIFIER = /(?<!\p{L})(?:factions?|facci[oó]n|side|bando|unlock(?:ed)?|desbloquea(?:r(?:lo|la)?)?|d[ée]bloqu(?:er|[ée]))(?!\p{L})/iu;
 
-/** Records a tool call and can finish a contextual level turn before the next completion. */
+function namesFlight(text: string, destination: RegExp): boolean {
+  return text.split(/\n|[.!?;]\s+/).some((sentence) => FLIGHT_WORD.test(sentence) && destination.test(sentence));
+}
+
+/** Records a tool call and its checked context for the reply. */
 async function runTool(o: AnswerOptions, name: string, input: Record<string, unknown>, found: Found): Promise<string | ChatReply> {
   o.signal?.throwIfAborted();
   if (!o.tools.some((tool) => tool.name === name)) return `Tool error: ${name} is unavailable on this turn.`;
   const result = await readTool(name, input, o.site ?? fetch, o.signal);
   collectTool(name, input, result.text, found);
+  if (name === "answer_sources" && o.history.length > 0 && found.steps.length === 1) {
+    const flight = namedFlightDestination(result);
+    if (flight?.url && flight.source?.url && found.pages.includes(flight.url)
+      && found.sources.some((source) => sourceHref(source) === flight.source.url)) {
+      const destination = flight.claim.split(":")[0]?.trim();
+      if (destination) {
+        const escaped = destination.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const named = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
+        const asked = o.evidenceQuestion ?? "";
+        const asksAboutFlight = FLIGHT_WORD.test(asked);
+        const followUp = asksAboutFlight
+          ? named.test(asked) || FLIGHT_REFERENCE.test(asked)
+          : FLIGHT_QUALIFIER.test(asked);
+        if (followUp && earlier(o).some((turn) => turn.role === "user" && (asksAboutFlight
+          ? named.test(turn.content) : namesFlight(turn.content, named)))) {
+          found.contextualFlightDestination = named;
+        }
+      }
+    }
+  }
   if (name === "answer_sources" && found.contextualLevelQuestion && typeof input.question === "string") {
     const subject = currentLevelQuestion(input.question)?.subject;
     if (subject && !LEVEL_REFERENCE.test(subject)) {
@@ -510,6 +538,13 @@ interface PublicEvidence {
   tool: ToolDef;
 }
 
+function namedFlightDestination(result: ToolResult) {
+  const answer = result.answer as AnswerSources | undefined;
+  if (answer?.unavailable || answer?.someWords || answer?.evidence?.length !== 1) return;
+  const [piece] = answer.evidence;
+  if (piece?.kind === "files" && /:\s*(?:destination flight master in|punto de vuelo en|point de vol à)\s/i.test(piece.claim ?? "")) return piece;
+}
+
 /** Check the public corpus with this turn's typed text. Attachments and history stay with the provider. */
 async function checkPublicEvidence(o: AnswerOptions): Promise<PublicEvidence | null> {
   const question = o.evidenceQuestion?.trim().slice(0, 500);
@@ -555,8 +590,7 @@ function evidenceOptions(o: AnswerOptions, checked: PublicEvidence | null, found
       : writeNow
       ? "Answer directly in the language of the question using the checked Everloot evidence below. Preserve its source and uncertainty. When the requested fact is missing, explain what is unrecorded for the named subject."
       : "Everloot checked the public evidence below. Use it for the facts it supports. For other details, use the available tools only when needed.";
-    const destination = onlyGameFiles && writeNow && answer?.evidence.length === 1
-      && /:\s*(?:destination flight master in|punto de vuelo en|point de vol à)\s/i.test(answer.evidence[0]?.claim ?? "");
+    const destination = writeNow && namedFlightDestination(result);
     const flightInstruction = destination ? chatLabel(found.language,
       "\nRepeat the checked destination details as written below, with the game-file uncertainty. Use the exact place and faction names. Do not add a starting point or route.",
       "\nRepite los datos del destino tal como aparecen abajo e indica que vienen de archivos del juego sin confirmar. Conserva los nombres del lugar y la facción. No añadas un punto de partida ni una ruta.",
@@ -584,6 +618,14 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
   const spanish = language === "es";
   if (language !== "en" && smallTalk(o.evidenceQuestion ?? o.question)) {
     return { text: smallTalkReply(language), model: null, sources: [], pages: [], steps: [] };
+  }
+  if (checked && o.history.length === 0 && o.question.trim() === checked.question) {
+    const flight = namedFlightDestination(checked.result);
+    if (flight?.url && flight.source?.url) {
+      // The checked claim already names the destination, faction and unlock condition.
+      const lookup = searchReply(checked.question, checked.result);
+      if (lookup.pages.includes(flight.url) && lookup.sources.some((source) => sourceHref(source) === flight.source.url)) return lookup;
+    }
   }
   const missingRate = checked ? missingDropRate(checked.question, checked.result) : null;
   if (missingRate && o.history.length === 0 && o.question.trim() === o.evidenceQuestion?.trim()
@@ -614,7 +656,9 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
       if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
       return { ...result, text: noSourcedAnswer(language) };
     }
-    if (found.gameFilesOnly && !result.text.includes(UNSOURCED)) {
+    const destination = found.contextualFlightDestination;
+    const resolvedFlightOnly = found.steps.length === 1 && destination && namesFlight(result.text, destination);
+    if ((found.gameFilesOnly || resolvedFlightOnly) && !result.text.includes(UNSOURCED)) {
       const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
         : language === "fr" ? /\bnon (?:confirm[ée]|v[ée]rifi[ée])[es]?\b|\bpas (?:encore )?(?:confirm[ée]|v[ée]rifi[ée])[es]?\b/iu
         : /\bunconfirmed\b|\bnot (?:yet )?(?:independently )?(?:confirmed|verified)\b/i;

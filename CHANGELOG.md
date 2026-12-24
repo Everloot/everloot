@@ -464,6 +464,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: Glint preserves the game-file uncertainty label when a follow-up resolves a flight destination from an earlier turn.
+- Site: Glint keeps the faction and unlock details when a standalone flight question has a sourced answer.
 - Site: when the knowledge archive does not open on the first try, Everloot's AI tools and the lore pages try again at once instead of saying it is unavailable for up to a minute.
 - Site: names players report from a game in another language now show in English on the faction, achievement and quest chain pages; a faction the English game files do not name says so. Holidays show what is running now and the next date only where the game files give a repeat rule, and "Dates not confirmed" elsewhere; events that share a name are told apart. Titles show a sample name in gray instead of `<Name>`. The WoW: Forever page is written for players new to a game that is out. Armory set bonuses show their piece count once, and realm page titles no longer say "Forever" twice.
 - Site: on the armory's character comparison the rank badges stay under their own character and the page no longer slides sideways. Either character can be swapped for another, and the shirt and tabard are left out.
