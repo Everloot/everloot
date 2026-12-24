@@ -64,6 +64,7 @@ vi.mock("@/lib/character-armory", async (importOriginal) => ({
 
 import ProfessionPage, { generateMetadata } from "./page";
 import { professionBySegment } from "@/lib/professions";
+import { moneyHtml } from "@/test/money";
 
 const obs = (installId: string, rank: number, difficulty: string, recipe = "Lesser Healing Potion") => ({
   kind: "recipe_observed", eventId: `${installId}:${rank}`, installId, capturedAt: "2026-10-10T00:00:00.000Z",
@@ -707,7 +708,7 @@ test("a realm and house in the link rank the profession on the server, labelled 
   expect(html).toContain("Separate from AH");
   expect(html).not.toMatch(/data-profit-ranking[\s\S]*sales per day:/i);
   // 500 less the 5% cut is 475; materials 84: 391 a craft.
-  const ranked = html.slice(html.indexOf('data-ranked="2329"'));
+  const ranked = moneyHtml(html.slice(html.indexOf('data-ranked="2329"')));
   expect(ranked).toContain("3s 91c");
   expect(ranked).toContain("84c");
   expect(html).toContain('href="/tools/professions/alchemy?realm=camwow-us1-realm-2-pvp&amp;house=horde&amp;view=reference&amp;recipe=2329&amp;size=200#recipe-shopping"');
@@ -722,7 +723,7 @@ test("a realm and house in the link rank the profession on the server, labelled 
   store.loadMarket.mockResolvedValue({ state: neutral, dataAsOf: null });
   const n = await renderReference("alchemy", { realm: "camwow-us1-realm-2-pvp", house: "neutral" });
   expect(n).toContain("after the 15% auction cut");
-  expect(n.slice(n.indexOf('data-ranked="2329"'))).toContain("3s 41c");
+  expect(moneyHtml(n.slice(n.indexOf('data-ranked="2329"')))).toContain("3s 41c");
 });
 
 test("an unknown realm, a missing half or a repeated key ranks nothing, says why and still renders the page", async () => {

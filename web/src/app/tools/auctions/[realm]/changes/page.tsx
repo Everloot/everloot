@@ -121,7 +121,7 @@ export default async function MarketChangesPage(props: Props) {
       columns={compared(noun, up)}
       rows={rows}
       rowKey={(c) => String(c.row.value.itemId)}
-      meta={(c) => <>{formatCopper(c.move.from.market)} → {formatCopper(c.move.to.market)} · {percent(c.move.change)} · {units(c)} units · {c.move.from.day} → {c.move.to.day}</>}
+      meta={(c) => <><CoinText text={formatCopper(c.move.from.market)} /> → <CoinText text={formatCopper(c.move.to.market)} /> · {percent(c.move.change)} · {units(c)} units · {c.move.from.day} → {c.move.to.day}</>}
       footer={<span>{rows.length < total ? `${rows.length} of ${count(total, noun === "rose" ? "riser" : "faller")}` : count(total, noun === "rose" ? "riser" : "faller")} · {scope}</span>}
       empty={<p className="px-3 py-4 text-cell text-fg-2">No item {noun} this week on a pair of solid days.</p>}
     />
