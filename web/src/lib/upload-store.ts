@@ -1441,13 +1441,16 @@ export function createUploadStore(opts: {
   /**
    * The public corpus and the strong ETag of the snapshot it was read from. `tag` is null for a live read (no
    * snapshot), a local store, a weak ETag or a failed read, so nothing can be filed under a state it was not built from.
-   * `epoch` is the snapshot's rebuild marker, null when it has none.
+   * `epoch` is the snapshot's rebuild marker, null when it has none. It is there even when the snapshot was read but its
+   * public records could not be made (the sharing permissions were unreadable), and undefined when nothing was read.
    * `expect` (the stamp the caller read) makes a kept copy with another tag be read again first.
    */
-  async function loadCorpusTagged(expect?: string | null): Promise<{ corpus: Corpus; tag: string | null; epoch: string | null }> {
+  async function loadCorpusTagged(expect?: string | null): Promise<{ corpus: Corpus; tag: string | null; epoch: string | null | undefined }> {
+    let epoch: string | null | undefined;
     try {
       if (unavailable) throw new Error("Production storage is not configured");
       const corpus = await rawCorpus(expect);
+      epoch = corpus.epoch ?? null;
       let records: IntakeRecord[];
       if (opts.publication) records = await opts.publication(corpus.state);
       else {
@@ -1462,10 +1465,10 @@ export function createUploadStore(opts: {
           dataAsOf: corpus.dataAsOf,
         },
         tag: strongTag(corpus.etag),
-        epoch: corpus.epoch ?? null,
+        epoch,
       };
     } catch {
-      return { corpus: { uploads: 0, records: [], unreachable: true }, tag: null, epoch: null };
+      return { corpus: { uploads: 0, records: [], unreachable: true }, tag: null, epoch };
     }
   }
 

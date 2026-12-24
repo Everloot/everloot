@@ -73,10 +73,10 @@ function bucket() {
 
 /** What a run finds: one snapshot, one set of permissions. A test changes the fields between runs or during one. */
 function world(records: IntakeRecord[] = mixed(40)) {
-  const now = { records, stamp: '"s1"', epoch: "epoch-1" as string | null, mark: null as string | null | undefined, allowed: { key: "mark-1", until: null as number | null }, clock: START, unreachable: false };
+  const now = { records, stamp: '"s1"', epoch: "epoch-1" as string | null | undefined, mark: null as string | null | undefined, allowed: { key: "mark-1", until: null as number | null }, clock: START, unreachable: false };
   const source: CorpusPagesSource = {
     stamp: async () => now.stamp,
-    load: async () => ({ corpus: { uploads: 3, records: now.records, dataAsOf: at, unreachable: now.unreachable }, tag: now.stamp, epoch: now.epoch }),
+    load: async () => ({ corpus: { uploads: 3, records: now.records, dataAsOf: at, unreachable: now.unreachable }, tag: now.unreachable ? null : now.stamp, epoch: now.epoch }),
     authority: async () => now.allowed,
     markOf: () => now.mark,
   };
@@ -291,9 +291,26 @@ describe("one complete set or the old one", () => {
     expect(r2.index()!.snapshot).toBe('"other"');
   });
 
-  test("the index landed but its answer was lost: its files stay, and the next run accepts the set", async () => {
+  test("the index landed but its answer was lost: it is read back and the run is done", async () => {
+    for (const lost of [() => { throw new Error("connection lost"); }, () => new Response(null, { status: 503 }), () => new Response(null)]) {
+      const { r2, run, now } = world();
+      await run();
+      now.stamp = '"s2"'; now.clock += MINUTE;
+      r2.hook.on = ({ method, key }, land) => (method === "PUT" && key === CORPUS_PAGES_INDEX ? land().then(lost) : undefined);
+      expect(await run()).toMatchObject({ written: true });
+      expect(r2.index()!.snapshot).toBe('"s2"');
+    }
+  });
+
+  test("the index landed, its answer was lost and it cannot be read back: its files stay, and the next run accepts the set", async () => {
     const { r2, run } = world();
-    r2.hook.on = ({ method, key }, land) => (method === "PUT" && key === CORPUS_PAGES_INDEX ? land().then(() => { throw new Error("connection lost"); }) : undefined);
+    let sent = false;
+    r2.hook.on = ({ method, key }, land) => {
+      if (key !== CORPUS_PAGES_INDEX) return undefined;
+      if (method === "GET") return sent ? new Response(null, { status: 503 }) : undefined;
+      sent = true;
+      return land().then(() => { throw new Error("connection lost"); });
+    };
     await expect(run()).rejects.toThrow("connection lost");
     r2.hook.on = undefined;
     const index = r2.index()!;
@@ -373,6 +390,41 @@ describe("sharing permissions", () => {
     }
   });
 
+  test.each(late)("%s while the index is written and its answer is lost: the index before it comes back", async (_, change, message) => {
+    const w = world();
+    const { r2, run, now } = w;
+    now.mark = "mark-1"; now.allowed = { key: "mark-1", until: START + 30 * MINUTE };
+    await run();
+    const old = r2.index()!;
+    now.stamp = '"s2"'; now.clock += MINUTE;
+    let done = false;
+    // Every index write lands and loses its answer, the one that takes the index back too.
+    r2.hook.on = ({ method, key }, land) => {
+      if (method !== "PUT" || key !== CORPUS_PAGES_INDEX) return undefined;
+      return land().then(() => { if (!done) { done = true; change(w); } throw new Error("connection lost"); });
+    };
+    await expect(run()).rejects.toThrow(message);
+    expect(r2.index()).toEqual(old);
+    expect(r2.folders()).toEqual([old.folder]);
+  });
+
+  test("the snapshot is rebuilt while the permissions are looked up after the index write: the index before it comes back", async () => {
+    const { r2, run, now, source } = world();
+    await run();
+    const old = r2.index()!;
+    now.stamp = '"s2"'; now.clock += MINUTE;
+    const landed = () => r2.index()!.folder !== old.folder;
+    let done = false;
+    source.authority = async () => { if (!done && landed()) { done = true; now.stamp = '"s3"'; now.epoch = "epoch-2"; } return now.allowed; };
+    await expect(run()).rejects.toThrow("the snapshot changed");
+    expect(done).toBe(true);
+    expect(r2.index()).toEqual(old);
+    // The next run learns of the rebuild and keeps nothing from before it.
+    expect(await run()).toMatchObject({ written: true });
+    expect(r2.index()).toMatchObject({ epoch: "epoch-2", previous: null });
+    expect(r2.folders()).toEqual([r2.index()!.folder]);
+  });
+
   test("a rebuilt snapshot changes again during the index write: no index comes back, and no older set", async () => {
     const { r2, run, now } = world();
     await run();
@@ -404,7 +456,7 @@ describe("sharing permissions", () => {
     const { r2, run, now, source } = world();
     now.mark = "mark-1"; now.allowed = { key: "mark-1", until: START + MINUTE };
     let looks = 0;
-    source.stamp = async () => { if (++looks === 2) now.clock = START + MINUTE; return now.stamp; };
+    source.stamp = async () => { if (++looks === 3) now.clock = START + MINUTE; return now.stamp; };
     await expect(run()).rejects.toThrow("the sharing permissions changed");
     expect(r2.calls.some((c) => c.method === "PUT" && c.key === CORPUS_PAGES_INDEX)).toBe(false);
     expect(r2.files.size).toBe(0);
@@ -479,6 +531,7 @@ describe("older sets", () => {
     ["the second data file", ({ r2 }) => { r2.hook.on = ({ method, key }) => (method === "PUT" && key.endsWith("/by-kind.ndjson") ? new Response(null, { status: 503 }) : undefined); }],
     ["the index", ({ r2 }) => { r2.hook.on = ({ method, key }) => (method === "PUT" && key === CORPUS_PAGES_INDEX ? new Response(null, { status: 503 }) : undefined); }],
     ["the permissions", ({ source }) => { source.authority = async () => { throw new Error("no permissions"); }; }],
+    ["the records, for want of permissions", ({ now }) => { now.unreachable = true; }],
     ["the permissions behind the records", ({ now }) => { now.mark = undefined; }],
   ];
   test.each(refusals)("after a full rebuild the sets from before it go, though the new build fails at %s", async (_, refuse) => {
@@ -494,6 +547,26 @@ describe("older sets", () => {
     refuse(w);
     await expect(run()).rejects.toThrow();
     for (const folder of before) expect(r2.folders()).not.toContain(folder);
+  });
+
+  test("a snapshot that could not be read says nothing about a rebuild: the older set stays", async () => {
+    const { r2, run, now } = world();
+    await run();
+    const old = r2.index()!;
+    now.stamp = '"s2"'; now.epoch = undefined; now.unreachable = true;
+    await expect(run()).rejects.toThrow("corpus unreachable");
+    expect(r2.index()).toEqual(old);
+    expect(r2.folders()).toEqual([old.folder]);
+  });
+
+  test("one file that cannot be deleted after a rebuild does not keep the others", async () => {
+    const { r2, run, now } = world();
+    await run();
+    const { folder } = r2.index()!;
+    now.stamp = '"s2"'; now.epoch = "epoch-2";
+    r2.hook.on = ({ method, key }) => (method === "DELETE" && key.endsWith("by-kind.ndjson") ? new Response(null, { status: 500 }) : undefined);
+    await expect(run()).rejects.toThrow("clean-up failed (500)");
+    expect([...r2.files.keys()].filter((k) => k.includes(folder))).toEqual([`${CORPUS_PAGES_PREFIX}${folder}/by-kind.ndjson`]);
   });
 
   test("clean-up deletes this feature's own files only", async () => {

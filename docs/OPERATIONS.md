@@ -307,7 +307,7 @@ under `snapshots/corpus-pages/`: `records.ndjson`, in the feed's order, and `by-
 records grouped by kind. The index, `snapshots/corpus-pages.json`, is written last, in one conditional
 write, after the sizes and counts are checked and the snapshot is confirmed to be the one the build
 started from. Right after that write the snapshot and the permissions are checked again; if either moved,
-the index before it is put back. A build that stops leaves the old index, and a later run removes its folder.
+the index before it is put back. When the write's answer is lost, the index is read back first. A build that stops leaves the old index, and a later run removes its folder.
 - **Private.** The job has no key for the feed's install pseudonyms, so these files hold raw install
   ids. They stay in the uploads bucket. Never serve, copy or log one as it is.
 - **When a new set is written.** When the snapshot, the sharing permissions or the rules version
@@ -315,12 +315,14 @@ the index before it is put back. A build that stops leaves the old index, and a 
   publish changes; a test fails if the outcome changes and the number does not.
 - **What is kept.** The current set, and the one before it for about an hour. A full rebuild gives the
   snapshot a new marker (`epoch`), which ordinary folds carry on. The first run that reads
-  the new marker deletes every older set before it builds, because a deleted upload may be in one. If that
+  the new marker deletes every older set before it builds, because a deleted upload may be in one. It
+  does so even when the sharing permissions cannot be read. If that
   build fails there is no set until a later run writes one; the old index then names files that are gone.
 - **When it fails.** Like any other step: tried once more, logged, named in `failed`. The views, the
   history and the heartbeat are written all the same. The run's log is public, so
   `corpusPages` there says only whether a set was written and how many files were removed. The index
-  holds the totals, the sizes, and the build's time and peak memory (`build`).
+  holds the totals, the sizes, and the build's time and peak memory (`build`). This step's time is not in
+  `timings`, in the log or in the heartbeat.
 
 A snapshot run that folded uploads into the corpus or a rollup also starts the workflow itself,
 right after its heartbeat, through GitHub's `workflow_dispatch` API

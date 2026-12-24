@@ -146,7 +146,9 @@ export interface CorpusPagesSource {
   stamp: () => Promise<string | null>;
   load: (stamp: string) => Promise<{
     corpus: { uploads: number; records: IntakeRecord[]; legacyRecords?: number; dataAsOf?: string | null; unreachable?: boolean };
-    tag: string | null; epoch: string | null;
+    tag: string | null;
+    /** Known whenever the snapshot was read, even when the corpus is `unreachable` because its permissions were. */
+    epoch: string | null | undefined;
   }>;
   authority: () => Promise<{ key: string; until: number | null }>;
   /** What the loaded records were checked against: null when they name nobody, undefined when that is not known. */
@@ -212,7 +214,12 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
       }
       token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml)?.[1]?.replace(/&amp;/g, "&") ?? null : null;
     } while (token);
-    for (const key of doomed) { await remove(key); removed++; }
+    // One file that cannot be deleted does not keep the others.
+    let refused: { err: unknown } | null = null;
+    for (const key of doomed) {
+      try { await remove(key); removed++; } catch (err) { refused ??= { err }; }
+    }
+    if (refused) throw refused.err;
     return removed;
   };
 
@@ -236,9 +243,9 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
   let removed = await clean(old);
 
   const { corpus, tag, epoch } = await source.load(stamp);
-  if (corpus.unreachable) throw new Error("corpus unreachable");
-  const rebuilt = old !== null && old.epoch !== epoch;
+  const rebuilt = old !== null && epoch !== undefined && old.epoch !== epoch;
   if (rebuilt) removed += await clean(null);
+  if (corpus.unreachable || epoch === undefined) throw new Error("corpus unreachable");
   if (tag !== stamp) throw new Error("the snapshot changed before the corpus feed files were built");
   const mark = source.markOf(corpus.records);
   if (mark === undefined) throw new Error("the sharing permissions behind these records are not known");
@@ -253,23 +260,43 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
     if (!res.ok) throw new Error(`corpus feed file write failed (${res.status})`);
     if (await sizeOf(keyOf(folder, name)) !== body.length) throw new Error("a corpus feed file was not stored whole");
   };
-  /** Throws unless the snapshot and the permissions are still the ones this build is made from. */
+  /**
+   * Throws unless the snapshot and the permissions are still the ones this build is made from. They live in two stores,
+   * so the snapshot is looked at before and after the permissions: when it passes, both held at the moment the
+   * permissions were read. A later change is the next run's.
+   */
   const stillCurrent = async (): Promise<{ until: number | null }> => {
-    if (await source.stamp() !== stamp) throw new Error("the snapshot changed while the corpus feed files were built");
+    const sameSnapshot = async () => {
+      if (await source.stamp() !== stamp) throw new Error("the snapshot changed while the corpus feed files were built");
+    };
+    await sameSnapshot();
     const permission = await source.authority();
+    await sameSnapshot();
     // Nothing is awaited between this look at the clock and the caller's next step.
     if (mark !== null && (mark !== permission.key || (permission.until !== null && permission.until <= now()))) {
       throw new Error("the sharing permissions changed while the corpus feed files were built");
     }
     return permission;
   };
-  const putIndex = async (body: string, over: string | null) => {
+  const sendIndex = async (body: string, over: string | null) => {
     const res = await call(`/${CORPUS_PAGES_INDEX}`, {
       method: "PUT", body, headers: { "content-type": "application/json", ...(over ? { "if-match": over } : { "if-none-match": "*" }) },
     });
     await res.body?.cancel();
     if (!res.ok) throw new Error(`corpus feed index write failed (${res.status})`);
     return res.headers.get("etag");
+  };
+  /** Writes the index and returns its ETag. A failed answer does not say the write failed, so then the index is read back. */
+  const putIndex = async (body: string, over: string | null): Promise<string> => {
+    let failure: unknown = new Error("corpus feed index write gave no ETag");
+    try {
+      const tag = await sendIndex(body, over);
+      if (tag) return tag;
+    } catch (err) { failure = err; }
+    const held = await call(`/${CORPUS_PAGES_INDEX}`, { method: "GET", headers: { "accept-encoding": "identity" } }).catch(() => null);
+    const tag = held?.ok ? held.headers.get("etag") : null;
+    if (held && tag && await held.text().catch(() => null) === body) return tag;
+    throw failure;
   };
   const removeBuild = async () => { for (const name of ["records", "byKind"] as const) await remove(keyOf(folder, name)); };
   let index: CorpusPagesIndex;
@@ -296,7 +323,7 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
     await removeBuild().catch(() => {});
     throw err;
   }
-  // From here the files stay whatever happens: a write whose answer was lost may have landed. The next run finds out.
+  // If this throws, the files stay: the write may still land after the read-back. The next run finds out.
   const landed = await putIndex(JSON.stringify(index), etag);
   try {
     // The index write cannot be tied to the snapshot, which is another key. So look once more: still the same after the
@@ -304,7 +331,7 @@ export async function writeCorpusPages(source: CorpusPagesSource, deps: {
     await stillCurrent();
   } catch (err) {
     // Take the index back: the one before it, or none. If this fails too, the next run sees the difference and replaces it.
-    if (landed) await putIndex(old && !rebuilt ? oldText : "{}", landed).then(removeBuild).catch(() => {});
+    await putIndex(old && !rebuilt ? oldText : "{}", landed).then(removeBuild).catch(() => {});
     throw err;
   }
   removed += await clean(index);

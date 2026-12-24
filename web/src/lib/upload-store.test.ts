@@ -360,7 +360,7 @@ describe("corpus snapshot", () => {
     }
     const down = createUploadStore({ cloud, localDir: "unused", fetch: (async () => new Response("down", { status: 503 })) as unknown as typeof fetch, now });
     expect(await down.loadCorpusStamp()).toBeNull();
-    expect(await down.loadCorpusTagged()).toEqual({ corpus: { uploads: 0, records: [], unreachable: true }, tag: null, epoch: null });
+    expect(await down.loadCorpusTagged()).toEqual({ corpus: { uploads: 0, records: [], unreachable: true }, tag: null, epoch: undefined });
   });
 
   test("a warm copy older than the stamp the caller names is read again at once, not served until it expires", async () => {

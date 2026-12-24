@@ -93,6 +93,15 @@ describe("writeSnapshot keeps one copy of the corpus", () => {
     expect((await createUploadStore({ cloud, localDir: "unused", fetch }).loadCorpusTagged()).epoch).toBe(second);
   });
 
+  test("the marker is known when the permissions behind the records cannot be read, and unknown when the snapshot cannot", async () => {
+    const { fetch, state } = fakeStorage(["a", "b"]);
+    await createUploadStore({ cloud, localDir: "unused", fetch }).writeSnapshot();
+    const refused = createUploadStore({ cloud, localDir: "unused", fetch, publication: async () => { throw new Error("permissions unreadable"); } });
+    expect(await refused.loadCorpusTagged()).toEqual({ corpus: { uploads: 0, records: [], unreachable: true }, tag: null, epoch: JSON.parse(state.snapshot!).epoch });
+    const down = createUploadStore({ cloud, localDir: "unused", fetch: (async () => new Response("down", { status: 503 })) as unknown as typeof globalThis.fetch });
+    expect((await down.loadCorpusTagged()).epoch).toBeUndefined();
+  });
+
   test("a snapshot from before the marker keeps having none until the next full rebuild", async () => {
     const { fetch, state } = fakeStorage(["a", "b"]);
     await createUploadStore({ cloud, localDir: "unused", fetch }).writeSnapshot();

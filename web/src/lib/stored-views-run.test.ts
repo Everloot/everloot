@@ -28,7 +28,7 @@ test("a finished run leaves its heartbeat with the snapshot it built, its failed
   await runStoredViewsJob({}, { heartbeat: async () => beat, run, record, now, history, corpusPages });
   expect(record).toHaveBeenCalledWith({
     finishedAt: "2026-11-22T13:00:30.000Z", dataAsOf: "2026-11-22T12:50:12Z", failed: ["coverage"], seconds: 15,
-    timings: { settled: 1200, coverage: 800, corpusPages: expect.any(Number) },
+    timings: { settled: 1200, coverage: 800 },
   });
 });
 
@@ -49,7 +49,11 @@ test("the corpus feed's files are written last; a failure is tried once more, th
   expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ failed: ["corpusPages"] }));
   expect(JSON.stringify(error.mock.calls)).toContain("corpus feed files");
   const feed = { written: true, removed: 2 };
-  expect(await runStoredViewsJob({}, { ...deps, corpusPages: async () => feed })).toMatchObject({ corpusPages: feed, failed: [], timings: { corpusPages: expect.any(Number) } });
+  const done = await runStoredViewsJob({}, { ...deps, corpusPages: async () => feed });
+  expect(done).toMatchObject({ corpusPages: feed, failed: [] });
+  // The result is printed in a public log and the heartbeat is read by /api/health: neither says how long this step took.
+  expect(done.timings).toEqual(none.timings);
+  expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ timings: none.timings }));
   vi.restoreAllMocks();
 });
 
