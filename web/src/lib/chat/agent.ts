@@ -665,7 +665,7 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
     const label = flightPlace ? flightLabel(language, flightPlace) : found.gameFilesOnly ? gameFilesLabel(language) : null;
     if (label && !result.text.includes(UNSOURCED)) {
       const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
-        : language === "fr" ? /\bnon (?:confirm[ée]|v[ée]rifi[ée])[es]?\b|\bpas (?:encore )?(?:confirm[ée]|v[ée]rifi[ée])[es]?\b/iu
+        : language === "fr" ? /\b(?:non|pas(?: encore)?) (?:confirm[ée]|v[ée]rifi[ée])e?s?(?!\p{L})/iu
         : /\bunconfirmed\b|\bnot (?:yet )?(?:independently )?(?:confirmed|verified)\b/i;
       if (!uncertainty.test(result.text)) return { ...result, text: `**${label}.**\n\n${result.text}` };
     }

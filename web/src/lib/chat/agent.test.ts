@@ -348,6 +348,20 @@ test.each(flightFollowUps)("names the looked-up place in $language when an earli
   expect(reply.text).toBe(`**${label}.**\n\n${draft}`);
 });
 
+// An accented ending is not a word character to \b, so each French form ends its sentence, stands before a space and takes its endings.
+test.each([
+  ["English", "The Alliance uses it, unconfirmed."],
+  ["English", "The Alliance uses it. This is not yet verified."],
+  ["Spanish", "La usa la Alianza, sin confirmar."],
+  ["Spanish", "La usa la Alianza. La facci\u00f3n no est\u00e1 verificada."],
+  ...["non confirm\u00e9", "pas confirm\u00e9", "non v\u00e9rifi\u00e9", "pas encore v\u00e9rifi\u00e9", "non confirm\u00e9e", "non v\u00e9rifi\u00e9es", "non confirm\u00e9s"]
+    .flatMap((words) => [["French", `L\u2019Alliance l\u2019utilise, ${words}.`], ["French", `C\u2019est ${words} pour l\u2019Alliance.`]]),
+])("adds no second label to a flight follow-up in %s that already says it is uncertain: %s", async (language, draft) => {
+  const { question, first, lookup, claim } = flightFollowUps.find((turn) => turn.language === language)!;
+  const reply = await contextualFlight(question, first, "What would you like to know?", draft!, destinationFixture(claim), lookup);
+  expect(reply.text).toBe(draft);
+});
+
 test.each(["Light\u2019s Hope Chapel", "Light's Hope Chapel", "Booty Bay", "The Sepulcher"])("shows the whole place name in the flight label: %s", async (place) => {
   const draft = "The Alliance uses it.";
   const reply = await contextualFlight("Which faction is it for?", `Tell me about the flight point at ${place}.`, "I can check its details.", draft,
