@@ -129,11 +129,11 @@ const PARTS: [string, string][] = [
   ["Attendance", "Who was there on raid night."],
 ];
 
-/** What a board holds, in words: no board is out to show, and no figures are made up for one. */
+/** What a board holds, in words, for when there is none to show: no figures are made up for one. */
 export function BoardGuide() {
   return (
     <section aria-labelledby="guild-guide" className="space-y-4">
-      <SectionHeading id="guild-guide" note="No guild has published one here yet. Each part shows once two officers upload the same thing.">What a guild board shows</SectionHeading>
+      <SectionHeading id="guild-guide" note="Each part shows once two officers upload the same thing.">What a guild board shows</SectionHeading>
       <Card>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
           {PARTS.map(([name, text]) => <div key={name} className="contents"><dt className="font-semibold text-fg">{name}</dt><dd className="mb-2 text-fg-2 sm:mb-0">{text}</dd></div>)}
