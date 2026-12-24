@@ -12,6 +12,7 @@ import { loreFor } from "@/lib/lore-links";
 import { pageMetadata } from "@/lib/seo";
 import { CLIENT_LABEL } from "@kb/edges";
 import { EMPTY, EmptyTab, EntityPage, LINK, Unreachable, known } from "../../entity";
+import { neighbours } from "../../short-page";
 import { EntityIcon } from "@/components/game/EntityIcon";
 import { loadSiteAssets } from "@/lib/game-assets";
 
@@ -98,12 +99,24 @@ export default async function FactionPage(props: Props) {
   // The standings legend fits a faction with a standing of its own: not a renown faction, not a bare header.
   const standings = entry && !entry.major && !factionHeaderOnly(entry);
 
+  // Sub-factions, a renown kind or three agreeing installs give a page something to show; with none it is a short one.
+  const short = entry && !children.length && !entry.major && !entry.confirmed;
+  // The factions under the same parent first, then the rest of the list.
+  const siblings = files?.parent ? factionChildren(files.parent.id).filter((c) => catalog?.factions.some((f) => f.factionId === c.id)) : [];
+  const listed = siblings.length > 1 ? siblings : (catalog?.factions ?? []).map((f) => ({ id: f.factionId, name: f.name }));
+
   return (
     <EntityPage
       name={title}
       jsonLd={entry && { name: title, path: factionHref(entry.factionId, entry.name), identifier: `faction:${id}` }}
-      header={{ trail, icon: <EntityIcon src={emblem} />, title, meta: ["Faction", parent ?? null, <span key="id" className="tabular-nums">ID {id}</span>] }}
-      box={entry && (
+      header={{ trail, icon: <EntityIcon src={emblem} />, title, meta: ["Faction", parent ?? null, short ? CLIENT_LABEL : <span key="id" className="tabular-nums">ID {id}</span>] }}
+      short={short && {
+        needs: ["Which quests and creatures give reputation with it.", "How many points each standing needs."],
+        path: factionHref(entry.factionId, entry.name),
+        reporters: entry.reporters,
+        more: { heading: siblings.length > 1 ? `More under ${files!.parent!.name}` : "More factions", links: neighbours(listed, listed.findIndex((f) => f.id === id)).map((f) => ({ href: factionHref(f.id, f.name), name: f.name })), all: { href: "/database/factions", name: "All factions" } },
+      }}
+      box={entry && !short && (
         <TooltipFrame name={entry.name} label={entry.confirmed ? `${entry.name}, as players reported it` : `${entry.name}, ${CLIENT_LABEL.toLowerCase()}`}>
           {entry.header && <p>{entry.header}</p>}
           {entry.major && <p>Major faction</p>}
@@ -118,12 +131,14 @@ export default async function FactionPage(props: Props) {
         // Short of three installs: the meter with how many have reported, never the words "not reported".
         { label: "Player reports", value: known(entry.confirmed ? REPORTED : null, entry.reporters) },
         { label: "Track this", value: <Link href="/tools/collections" className={LINK}>Collections tool</Link> },
+        // The header line carries the id on a full page.
+        ...(short ? [{ label: "ID", value: id, numeric: true }] : []),
       ]}
       notices={!entry && <Unreachable />}
       summary={entry ? summary : undefined}
       main={entry && <>
         {standings && <StandingLegend name={entry.name} />}
-        <Tabs
+        {!short && <Tabs
           label={`${entry.name}: relations`}
           tabs={[
             {
@@ -140,7 +155,7 @@ export default async function FactionPage(props: Props) {
               ),
             }] : []),
           ]}
-        />
+        />}
       </>}
       related={entry && <LoreSection match={lore} />}
       openData={entry && { report: { type: "Faction", id, path: factionHref(entry.factionId, entry.name) }, text: [`${entry.name} (faction ${id})`, ...summary, `Source: https://everloot.app${factionHref(entry.factionId, entry.name)}`].join("\n") }}

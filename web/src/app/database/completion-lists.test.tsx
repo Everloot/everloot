@@ -482,7 +482,7 @@ test("base is true when a game file was read and holds no eligible entry; null o
 test("a base-only faction page says it is in the game files, unconfirmed, and never claims player reports", async () => {
   game.factions = [{ id: 72, name: "Stormwind", shown: true }];
   const out = await html(FactionPage(page("72-stormwind")));
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).not.toContain("as players reported it");
   const description = (await factionMetadata(page("72-stormwind"))).description;
   expect(description).toContain("Found in game files, unconfirmed");
@@ -493,7 +493,7 @@ test("a base-only faction page says it is in the game files, unconfirmed, and ne
 test("a base-only title page says it is in the game files, unconfirmed", async () => {
   game.titles = [{ id: 8, name: "%s, Champion" }];
   const out = await html(TitlePage(page("8-champion")));
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).not.toContain("as players reported it");
   const description = (await titleMetadata(page("8-champion"))).description;
   expect(description).toContain("Found in game files, unconfirmed");

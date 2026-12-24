@@ -39,6 +39,9 @@ const html = async (id: string) => renderToStaticMarkup(await TitlePage({ params
 const meta = (id: string) => generateMetadata({ params: Promise.resolve({ id }) });
 const factOf = (out: string, label: string) => new RegExp(`>${label}</dt><dd[^>]*>(.*?)</dd>`).exec(out)?.[1] ?? "";
 
+const metaOf = (out: string) => /data-entity-meta[^>]*>([\s\S]*?)<\/header>/.exec(out)?.[1] ?? "";
+const needOf = (out: string) => /<section data-slot="need"[\s\S]*?<\/section>/.exec(out)?.[0] ?? "";
+
 beforeEach(() => {
   seq = 0;
   game.titles = [{ id: 144, name: "Bloodsail Admiral %s" }, { id: 8, name: "%s, Champion" }];
@@ -46,9 +49,11 @@ beforeEach(() => {
   store.loadCompletion.mockResolvedValue({ state, dataAsOf: at });
 });
 
-test("a confirmed title page has the header meta, the facts, In short, Open data, a Track this link and a relation tab", async () => {
+test("a confirmed title page has the header meta, the facts, In short, Open data, a Track this link and what is still needed", async () => {
   const out = await html("144-bloodsail-admiral");
-  expect(out).toMatch(/data-entity-meta[^>]*>.*Title.*ID 144/);
+  // The top line holds what a player can use; the ID sits with the data details.
+  expect(metaOf(out)).toMatch(/Title.*Bloodsail Admiral Kaelen/);
+  expect(metaOf(out)).not.toContain("144");
   expect(factOf(out, "Player reports")).toBe("3 of 3 installs agree");
   expect(factOf(out, "Track this")).toContain('href="/tools/collections"');
   expect(factOf(out, "ID")).toBe("144");
@@ -73,13 +78,12 @@ test("a confirmed title page has the header meta, the facts, In short, Open data
     "Source: https://everloot.app/database/titles/144-bloodsail-admiral",
   ]);
   expect(out).not.toContain("Raw JSON");
-  // The empty relation is one line in place of a lone "(0)" tab, and names the 3-install rule without sending anyone
-  // to the addon for a fact it cannot change.
+  // What is missing is one plain line, never an empty tab, and sends nobody to the addon for a fact it cannot change.
   expect(out).not.toContain('role="tablist"');
-  expect(out).toContain("data-empty-state");
-  expect(out).toContain("No achievement is linked to this title yet. The game files read so far name no title rewards; an achievement shows once 3 installs report it.");
-  // No meter on this tab: no report carries the link, so nothing counts towards it.
-  expect(/data-tabs-empty[\s\S]*?<\/div>/.exec(out)?.[0]).not.toContain("data-agreement");
+  expect(out).not.toContain("data-empty-state");
+  expect(needOf(out)).toContain("How to earn it. The game files read so far name no title rewards.");
+  // No meter in the box: three installs agree on this title already, and no report carries how it is earned.
+  expect(needOf(out)).not.toContain("data-agreement");
   expect(out).not.toContain("Get the addon");
   expect(out).not.toContain("Not reported");
 });
@@ -93,8 +97,9 @@ test("a title only the game files know keeps an empty meter for player reports a
   expect(out).toContain("The game files list it.");
   expect(out).toContain("The name is shown from the game files; players have not reported it yet.");
   expect(out).not.toContain("It has no agreed name yet");
-  expect(out).toContain("found in game files, unconfirmed");
-  expect(out).toContain("No achievement is linked to this title yet.");
+  expect(out).toContain("Found in game files, unconfirmed");
+  expect(out).toContain("No achievement is linked to it yet.");
+  expect(needOf(out)).toContain('data-agreement="0"');
   expect((await meta("8-champion")).description).toContain("Found in game files, unconfirmed");
 });
 
@@ -105,7 +110,7 @@ test("a title two installs reported shows a meter at two, and stays unconfirmed"
   const out = await html("8-champion");
   expect(factOf(out, "Player reports")).toContain('data-agreement="2"');
   expect(factOf(out, "Player reports")).toContain("2 of 3");
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).not.toContain("3 of 3 installs agree");
 });
 
@@ -133,12 +138,23 @@ test("the game's %s name slot reads <Name> on the page and in the title tag, and
   await expect(html("8-s-champion")).rejects.toThrow("REDIRECT /database/titles/8-champion");
 });
 
-test("a title page sits in the wide-screen entity layout, In short and Open data in its side column", async () => {
+test("a title page is a short one: In short, the ID and Open data are closed under Data details", async () => {
   const out = await html("144-bloodsail-admiral");
-  expect(out).toContain('class="entity-layout');
-  const side = out.split("data-entity-sidebar")[1] ?? "";
-  expect(side).toContain("In short");
-  expect(side).toContain("data-open-data");
+  expect(out).not.toContain('class="entity-layout');
+  const [open, details] = out.split("<details");
+  expect(open).not.toContain("In short");
+  expect(open).not.toContain("data-open-data");
+  expect(details).toMatch(/^(?![^>]*\bopen\b)[^>]*>.*Data details/);
+  expect(details).toContain("In short");
+  expect(details).toContain("data-open-data");
+});
+
+test("a title page links the titles next to it and the whole list", async () => {
+  const more = /<nav data-slot="more"[\s\S]*?<\/nav>/.exec(await html("144-bloodsail-admiral"))?.[0] ?? "";
+  expect(more).toContain("More titles");
+  expect(more).toContain('href="/database/titles/8-champion"');
+  expect(more).toContain('href="/database/titles"');
+  expect(more).not.toContain("144-bloodsail-admiral");
 });
 
 test("a title the files place before the name is a prefix, and renders with a sample name in its place", async () => {

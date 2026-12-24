@@ -145,7 +145,8 @@ export default async function AchievementPage(props: Props) {
           <p>{entry.category}</p>
           {entry.points !== 0 && <p>{pointsText(entry.points)}</p>}
         </TooltipFrame>
-      ) : files && (
+      ) : files && (files.description || files.points !== 0) && (
+        // Neither text nor points in the files: the box would only repeat the name, so it is left out.
         <TooltipFrame name={title} label={`${title}, from the game files`}>
           <p aria-hidden={!files.description} className={files.description ? "" : "text-muted"}>{files.description ?? "The game files give no text for it"}</p>
           {/* No points is said once, in the facts. */}

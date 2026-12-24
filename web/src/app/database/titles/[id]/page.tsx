@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { Tabs, TooltipFrame } from "@/components/ui";
 import { CLIENT_TITLES } from "@/data/game-data/client-titles";
 import { trailFor } from "@/lib/breadcrumbs";
-import { loadCatalog, parseSegment, titleDisplayName, titleFilesName, titleHref, titleMergedInto, titlePlacement, titleWithName } from "@/lib/completion-lists";
+import { loadCatalog, parseSegment, titleDisplayName, titleFilesName, titleHref, titleMergedInto, titlePlacement, titleRows, titleSide, titleWithName, type TitleListRow } from "@/lib/completion-lists";
 import { entitySummary } from "@/lib/evidence";
 import { loreFor } from "@/lib/lore-links";
 import { pageMetadata } from "@/lib/seo";
 import LoreSection from "@/components/LoreSection";
 import { CLIENT_LABEL } from "@kb/edges";
-import { EMPTY, EmptyTab, EntityPage, LINK, Unreachable, known } from "../../entity";
+import { EntityPage, LINK, Unreachable, known } from "../../entity";
+import { neighbours } from "../../short-page";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +24,9 @@ const FILES_NAME = "The name is shown from the game files; players have not repo
 /** The name the "Shown as" line puts in the title's slot: a sample, said to be one, never a player's. */
 const SAMPLE_NAME = "Kaelen";
 const PLACEMENT = { prefix: "Prefix, before the name", suffix: "Suffix, after the name" } as const;
+
+/** A title in a list of links: its side where the files hold one rank name on each ("Sergeant"). */
+const linkName = (t: TitleListRow) => { const side = titleSide(t.filesId); return `${titleDisplayName(t.name)}${side ? ` (${side})` : ""}`; };
 
 /** Whether the game files list the title; null when the file could not be read. */
 function titleInFiles(id: number): boolean | null {
@@ -81,17 +84,29 @@ export default async function TitlePage(props: Props) {
   const slotted = entry ? (entry.name.includes("%s") ? entry.name : titleFilesName(id)) : null;
   const placement = slotted ? titlePlacement(slotted) : null;
 
+  const rows = entry && catalog ? titleRows(catalog.titles) : [];
+  const at = rows.findIndex((t) => t.titleId === id);
+  const side = at < 0 ? null : titleSide(rows[at]!.filesId);
+  const shownAs = placement && slotted ? <>{titleWithName(slotted, SAMPLE_NAME)} <span className="text-muted">(a sample name)</span></> : null;
+
   return (
     <EntityPage
       name={title}
       jsonLd={entry && { name: title, path: titleHref(entry.titleId, entry.name), identifier: `title:${id}` }}
-      header={{ trail, title, meta: ["Title", placement ? (placement === "prefix" ? "Prefix" : "Suffix") : null, <span key="id" className="tabular-nums">ID {id}</span>] }}
-      box={entry && <TooltipFrame name={title} label={entry.confirmed ? `${title}, as players reported it` : `${title}, ${CLIENT_LABEL.toLowerCase()}`} />}
+      header={{ trail, title, meta: ["Title", side, shownAs && <span key="shown">shown as {shownAs}</span>, entry && !entry.confirmed ? CLIENT_LABEL : null] }}
+      // The files give a title its name and its place around the character's name, and no report says how it is earned:
+      // every title page is a short one until something does.
+      short={entry && {
+        needs: ["How to earn it. The game files read so far name no title rewards."],
+        path: titleHref(entry.titleId, entry.name),
+        ...(entry.confirmed ? {} : { reporters: entry.reporters }),
+        more: { heading: "More titles", links: neighbours(rows, at).map((t) => ({ href: titleHref(t.titleId, t.name), name: linkName(t) })), all: { href: "/database/titles", name: "All titles" } },
+      }}
       facts={entry && [
         // Short of three installs: the meter with how many have reported, never the words "not reported".
-        ...(placement && slotted ? [
+        ...(placement ? [
           { label: "Kind", value: PLACEMENT[placement] },
-          { label: "Shown as", value: <>{titleWithName(slotted, SAMPLE_NAME)} <span className="text-muted">(a sample name)</span></> },
+          { label: "Shown as", value: shownAs },
         ] : []),
         { label: "Player reports", value: known(entry.confirmed ? REPORTED : null, entry.reporters) },
         { label: "Track this", value: <Link href="/tools/collections" className={LINK}>Collections tool</Link> },
@@ -99,18 +114,6 @@ export default async function TitlePage(props: Props) {
       ]}
       notices={!entry && <Unreachable />}
       summary={entry ? summary : undefined}
-      main={entry && (
-        <Tabs
-          label={`${title}: relations`}
-          tabs={[
-            {
-              id: "earned-by", label: "Earned by", count: 0,
-              // The achievement that rewards a title is in none of the game files read so far, and no report carries it: a plain line, no meter.
-              panel: <EmptyTab players={false} action={null} message={EMPTY.titleRewards} />,
-            },
-          ]}
-        />
-      )}
       related={entry && <LoreSection match={lore} />}
       openData={entry && { report: { type: "Title", id, path: titleHref(entry.titleId, entry.name) }, text: [`${title} (title ${id})`, ...summary, `Source: https://everloot.app${titleHref(entry.titleId, entry.name)}`].join("\n") }}
     />

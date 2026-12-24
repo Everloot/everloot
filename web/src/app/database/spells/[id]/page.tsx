@@ -305,6 +305,9 @@ export default async function SpellPage(props: Props) {
   // What the build watch recorded about this spell, build by build; the slot stays out when it never changed.
   const changes = changesFor({ kind: "spell", id: spellId });
 
+  // A name and nothing else: no text, numbers or relation in the files, so no player report could fill it.
+  const short = !tabs.length && !tip?.text && !rows.length && !schools.length && !duration;
+
   return (
     <EntityPage
       name={title}
@@ -313,9 +316,15 @@ export default async function SpellPage(props: Props) {
         trail,
         icon: <EntityIcon src={icon} />,
         title: fromWiki ? <span title={NAME_FROM.wiki}>{title}<span className="sr-only">. {NAME_FROM.wiki}</span></span> : title,
-        meta: ["Spell", <span key="id" className="tabular-nums">ID {spellId}</span>],
+        meta: ["Spell", short ? null : <span key="id" className="tabular-nums">ID {spellId}</span>],
       }}
-      box={
+      short={short && {
+        needs: [`What it does, what it costs and what uses it. ${EMPTY.files(build)}`],
+        path: `/database/spells/${spellId}`,
+        askPlayers: false,
+        more: { heading: "More spells", all: { href: "/database/spells", name: "Look up another spell" } },
+      }}
+      box={!short &&
         <TooltipFrame
           name={shownRank ? <span className="flex justify-between gap-4"><span>{tip?.name ?? title}</span><span className="font-normal text-fg-2">Rank {shownRank}</span></span> : tip?.name ?? title}
           label={`${tip?.name ?? title}, from the game files`}
@@ -357,7 +366,7 @@ export default async function SpellPage(props: Props) {
       summary={summary}
       main={tabs.length
         ? <Tabs label={`${title}: relations`} tabs={tabs} />
-        : <EmptyTab message={EMPTY.files(build)} players={false} action={null} />}
+        : !short && <EmptyTab message={EMPTY.files(build)} players={false} action={null} />}
       changes={changes.length ? <EntityChanges changes={changes} name={title} /> : undefined}
       screenshots={<EntityScreenshots type="spell" id={spellId} name={title} />}
       comments={<EntityComments type="spell" id={spellId} />}

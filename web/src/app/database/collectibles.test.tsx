@@ -60,7 +60,8 @@ beforeEach(() => {
 test("a mount page: icon, riding skill, the spell that teaches it, and the unconfirmed label until 3 installs report it", async () => {
   const out = await page(MountPage(params("6-brown-horse")));
   expect(out).toMatch(/<h1[^>]*>Brown Horse<\/h1>/);
-  expect(out).toMatch(/data-entity-meta[^>]*>.*Mount.*ID 6/);
+  expect(out).toMatch(/data-entity-meta[^>]*>.*Mount.*riding skill/);
+  expect(factOf(out, "ID")).toBe("6");
   expect(out).toContain('src="https://a.test/icons/132261.webp"');
   expect(out).toContain("data-unconfirmed");
   expect(factOf(out, "Taught by")).toMatch(/href="\/database\/spells\/458"[^>]*>(?:<[^>]*>)*Brown Horse</);
@@ -68,7 +69,7 @@ test("a mount page: icon, riding skill, the spell that teaches it, and the uncon
   // The items whose Use line casts the spell, under the item name rule.
   expect(factOf(out, "Item")).toMatch(/href="\/database\/items\/823"[^>]*>(?:<[^>]*>)*Sturdy Bridle</);
   expect(factOf(out, "Player reports")).toBe("None yet");
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).toContain("The name is shown from the game files; players have not reported it yet.");
   expect(out).toContain('href="/tools/collections?view=mounts"');
   expect((await mountMeta(params("6-brown-horse"))).description).toContain("Found in game files, unconfirmed");
@@ -107,10 +108,10 @@ test("the pet list links each pet's summon spell page by the spell's name, as th
   expect(out).not.toMatch(/>4055<\/a>/);
 });
 
-test("a currency page carries the files' own text and cap in the box, and no icon the manifest lacks", async () => {
+test("a currency page carries the files' own text and cap at the top, and no icon the manifest lacks", async () => {
   const out = await page(CurrencyPage(params("3469-tarnished-undermine-real")));
   expect(out).toContain("phased out of circulation");
-  expect(out).toContain("Maximum: 165");
+  expect(out).toMatch(/data-entity-meta[^>]*>.*maximum 165/);
   expect(factOf(out, "Category")).toBe("Dungeon and Raid");
   expect(out).not.toContain("<img");
   expect(await page(CurrencyPage(params("3402-merchant-s-favor")))).toContain('src="https://a.test/icons/135725.webp"');
