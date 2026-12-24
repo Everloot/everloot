@@ -98,7 +98,9 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
     return sort!.key === "drops" ? top.drops : measureDropRate(top, stats.dataAsOf ?? "").interval?.lower ?? null;
   };
   const rows = sort ? sortRows(found, sortKey, sort.desc, (s) => s.id) : [...found].sort(usual);
-  const { shown, pages } = paged(rows, { page: q.page });
+  // While names are missing the list may be shorter than it is, so a later page shows the last one there is, not a 404.
+  const page = partial ? Math.min(q.page, Math.max(1, Math.ceil(rows.length / PER_PAGE))) : q.page;
+  const { shown, pages } = paged(rows, { page });
   const tips = await loadItemTips(assets, shown.flatMap((s) => s.items.slice(0, SHOWN_ITEMS).map((i) => i.itemId)));
 
   const more = (s: Source) => s.items.length > SHOWN_ITEMS && (
@@ -129,7 +131,7 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
   ];
 
   const strip = stats.unreachable ? null
-    : <ResultStrip total={rows.length} noun={rows.length === 1 ? "source" : "sources"} page={q.page} perPage={PER_PAGE} href={(page) => href({ ...q, page })} label="Observation pages" />;
+    : <ResultStrip total={rows.length} noun={rows.length === 1 ? "source" : "sources"} page={page} perPage={PER_PAGE} href={(to) => href({ ...q, page: to })} label="Observation pages" />;
   const clear = href({ sort: q.sort });
   return (
     <Container width="data">

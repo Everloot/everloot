@@ -60,6 +60,24 @@ test("a name search while the names cannot be read says so and is kept a minute 
   expect(await keptFor(mended)).toContain("max-age=300");
 });
 
+test("one broken item record says so as well, and the item is found once the record is repaired", async () => {
+  store.files[SHARD] = { ...shard0, "9": { ...shard0["9"], n: 7 } };
+  const broken = await render({ q: name });
+  expect(broken).toContain(PARTIAL);
+  expect(await keptFor(broken)).toContain("max-age=60");
+  store.files[SHARD] = shard0;
+  const mended = await render({ q: name });
+  expect(mended).toContain(`>${name}</a>`);
+  expect(mended).not.toContain(PARTIAL);
+});
+
+test("a later page of a name search shows the notice, not a 404, while the names cannot be read", async () => {
+  store.files[SHARD] = PRIVATE_UNREACHABLE;
+  expect(await render({ q: name, page: "2" })).toContain(PARTIAL);
+  store.files[SHARD] = shard0;
+  await expect(render({ q: name, page: "2" })).rejects.toThrow();
+});
+
 test("the item sort says so too; a search by id or another sort needs no names and does not", async () => {
   store.files[SHARD] = PRIVATE_UNREACHABLE;
   expect(await render({ sort: "item" })).toContain("order may be off");

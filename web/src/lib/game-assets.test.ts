@@ -284,6 +284,21 @@ test("a levels read says when a file it needed could not be read, and not when t
   expect((await readItemLevels(null, [9], null)).failed).toBe(true);
 });
 
+test("a levels read tells one broken record from a missing or icon-only one, keeps the rest, and reads the repaired record", async () => {
+  forgetItemLevels();
+  const a = parseSiteManifest(siteManifest, BASE)!;
+  const withRecords = (records: Record<string, unknown>) => memoryStore({ [`${FOLDER}/items.json`]: itemIndex, [`${FOLDER}/items/0.json`]: { ...shard0, ...records } });
+  expect((await readItemLevels(a, [9, 30, 31], withRecords({ "30": { i: 135661 } }))).failed).toBe(false);
+  forgetItemLevels();
+  const other = { ...shard0["9"], n: "Mended Record" };
+  const broken = await readItemLevels(a, [9, 40], withRecords({ "40": { ...other, n: 7 } }));
+  expect(broken.failed).toBe(true);
+  expect([...broken.levels.keys()]).toEqual([9]);
+  const mended = await readItemLevels(a, [9, 40], withRecords({ "40": other }));
+  expect(mended.failed).toBe(false);
+  expect(mended.levels.get(40)?.name).toBe("Mended Record");
+});
+
 test("a stack size from a newer shard prints above the sell price; an older shard, or keys this reader does not know, still read", async () => {
   const a = parseSiteManifest(siteManifest, BASE)!;
   // A newer extractor's record: the stack size, and a key no reader knows yet (what a later shard may add).
