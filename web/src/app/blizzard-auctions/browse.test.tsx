@@ -101,8 +101,9 @@ test("the Blackwater page reads its two houses apart and names the one whose pri
     house === 110 ? { ok: true, rows: [quote(100, 110)] } : { ok: true, rows: [quote(400, 500)], savedAt: at });
   const show = async () => new JSDOM(renderToStaticMarkup(await CrossHousePage({ searchParams: Promise.resolve({}) }))).window.document;
   const doc = await show();
-  expect(lostOnPhone(doc.querySelector("table")!)).toEqual([]);
-  expect(doc.querySelector("[data-phone-facts]")!.textContent).toContain("Show calculation");
+  // The calculation is the one column that does not join the phone's facts: it opens under them.
+  expect(lostOnPhone(doc.querySelector("table")!).map((lost) => lost.slice(0, 11))).toEqual(["Calculation"]);
+  expect(doc.querySelector(".dt-meta details")!.textContent).toBe(doc.querySelector("tbody td:last-child details")!.textContent);
   expect(store.load.mock.calls).toEqual([["us", 110], ["us", 116]]);
   expect(doc.querySelectorAll("tbody tr")).toHaveLength(1);
   const notes = [...doc.querySelectorAll("[data-saved-copy]")];
