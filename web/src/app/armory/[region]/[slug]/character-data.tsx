@@ -97,7 +97,8 @@ function historyRanks(c: ArmoryCharacter, ranks: ArmoryRank[]): HistoryRank[] {
 
 /**
  * Every rank but the play-history ones shows as a badge under the facts strip, scoped by region and ruleset, in the
- * same words as every other rank (rankText: the tie count and top share once the database returns them).
+ * same words as every other rank (rankText: the tie count and top share once the database returns them). `c` is the
+ * character with trusted numbers only (withFileLevels): a gear rank by a wrong total is as wrong as the total (#2184).
  */
 export function rankBadges(c: ArmoryCharacter, ranks: ArmoryRank[], history: readonly ArmoryRankSnapshot[] = []): RankBadge[] {
   return shownRanks(c, ranks).flatMap((r) => {

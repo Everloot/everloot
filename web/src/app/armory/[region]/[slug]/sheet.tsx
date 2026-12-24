@@ -7,7 +7,7 @@ import { ARMORY_BOARDS, metricValue, readLine } from "@/lib/armory";
 import { timeAgo } from "@/lib/time";
 import { blizzardBossKillsLine, ProfessionList } from "../../profile";
 import type { ArmoryCharacter } from "@/lib/armory-store";
-import { MIN_KNOWN_SLOTS, type FileLevelView } from "@/lib/armory-file-levels";
+import { numberNotes, type FileLevelView } from "@/lib/armory-file-levels";
 import { guildPath, guildsOn } from "@/lib/guilds";
 import { optOutPath, type Player } from "@/lib/player-pages";
 import { realmLabel } from "@/lib/realms";
@@ -59,9 +59,10 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
   ];
   if (items.length === 0) return null;
   const made = [computed?.itemLevel && "Ranked item level", computed?.gearScore && "Gear Score"].filter(Boolean);
+  const said = numberNotes(c, computed);
   const notes = [
-    made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "are" : "is"} computed on this page from the game files' item levels, as Blizzard's armory no longer sends them: computed from ${computed!.slots} of 17 slots, leaving out items with no known level; not ranked until a read stores them.` : null,
-    withheld ? `Item levels are known for ${computed!.slots} of 17 slots: Ranked item level and Gear Score need at least ${MIN_KNOWN_SLOTS}, as Blizzard's armory no longer sends item levels and the game files lack some items.` : null,
+    said.made,
+    said.withheld,
     c.itemLevel !== null && !computed?.itemLevel ? "Everloot averages 17 slots. An empty slot counts as 0 and a two-handed weapon fills both hands." : null,
     c.itemLevel !== null && c.averageItemLevel !== null ? "Ranked item level uses Everloot's 17-slot formula; Blizzard's average item level counts what Blizzard counts." : null,
     c.gearScore !== null ? "Gear Score is Everloot's weighted item level, not the GearScore addon's number." : null,
@@ -74,6 +75,7 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
       {items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-meta text-muted" {...(DT_TITLE[label] ? { title: DT_TITLE[label] } : {})}>{label}</dt><dd className={`${label === "Last read" ? "" : "font-mono tabular-nums "}text-lg text-fg`}>{value}</dd></div>)}
     </dl>
     {made.length > 0 && <p className="text-meta text-fg-2">{made.join(" and ")} {made.length > 1 ? "use" : "uses"} item levels from the game files. Rankings use stored armory reads.</p>}
+    {said.unchecked && <p data-number-note className="text-meta text-fg-2">{said.unchecked}</p>}
     {notes.length > 0 && <Disclosure summary="How gear metrics are calculated" as="h2">
       <div data-facts-note className="space-y-2 text-meta text-fg-2">
         {notes.map((note) => <p key={note}>{note}</p>)}
