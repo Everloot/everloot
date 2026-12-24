@@ -107,7 +107,7 @@ function RaceClassGrid({ faction, window: w, icons }: { faction: string; window:
   ];
   // On a phone each race lists the classes it can play, two to a line, instead of a grid three screens wide.
   const playable = (race: (typeof races)[number]) => (
-    <dl data-phone-classes className="grid grid-cols-1 gap-1 py-1 min-[360px]:grid-cols-2">
+    <dl data-phone-classes className="grid grid-cols-1 gap-x-4 gap-y-1 py-1 min-[360px]:grid-cols-2">
       {columns.slice(1).filter((col) => count(race.token, col.key)).map((col) => (
         <div key={col.key} className="flex min-w-0 items-center justify-between gap-2">
           <dt className="min-w-0">{col.header}</dt>
