@@ -4,7 +4,8 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { Tabs, TooltipFrame } from "@/components/ui";
 import { CLIENT_TITLES } from "@/data/game-data/client-titles";
 import { trailFor } from "@/lib/breadcrumbs";
-import { loadCatalog, parseSegment, titleDisplayName, titleFilesName, titleHref, titleMergedInto, titlePlacement, titleWithName } from "@/lib/completion-lists";
+import TitleName from "@/components/game/TitleName";
+import { loadCatalog, parseSegment, titleDisplayName, titleFilesName, titleHref, titleMergedInto, titlePlacement } from "@/lib/completion-lists";
 import { entitySummary } from "@/lib/evidence";
 import { loreFor } from "@/lib/lore-links";
 import { pageMetadata } from "@/lib/seo";
@@ -21,8 +22,6 @@ const REPORTED = "3 of 3 installs agree";
 /** The name line of a page whose name is the game files', in the words the item pages use for it. */
 const FILES_NAME = "The name is shown from the game files; players have not reported it yet.";
 
-/** The name the "Shown as" line puts in the title's slot: a sample, said to be one, never a player's. */
-const SAMPLE_NAME = "Kaelen";
 const PLACEMENT = { prefix: "Prefix, before the name", suffix: "Suffix, after the name" } as const;
 
 /** Whether the game files list the title; null when the file could not be read. */
@@ -58,6 +57,7 @@ export default async function TitlePage(props: Props) {
     if (`/database/titles/${segment}` !== canonical) permanentRedirect(canonical);
   }
   const title = entry ? titleDisplayName(entry.name) : `Title ${id}`;
+  const heading = entry ? <TitleName name={entry.name} /> : title;
   const trail = [...trailFor("/database/titles")!, { name: title, path: `/database/titles/${segment}` }];
   // The page in a few lines: what it is, who reported it, what the files say, and where the name came from.
   const [what, observed, name] = entry
@@ -85,13 +85,13 @@ export default async function TitlePage(props: Props) {
     <EntityPage
       name={title}
       jsonLd={entry && { name: title, path: titleHref(entry.titleId, entry.name), identifier: `title:${id}` }}
-      header={{ trail, title, meta: ["Title", placement ? (placement === "prefix" ? "Prefix" : "Suffix") : null, <span key="id" className="tabular-nums">ID {id}</span>] }}
-      box={entry && <TooltipFrame name={title} label={entry.confirmed ? `${title}, as players reported it` : `${title}, ${CLIENT_LABEL.toLowerCase()}`} />}
+      header={{ trail, title: heading, meta: ["Title", placement ? (placement === "prefix" ? "Prefix" : "Suffix") : null, <span key="id" className="tabular-nums">ID {id}</span>] }}
+      box={entry && <TooltipFrame name={heading} label={entry.confirmed ? `${title}, as players reported it` : `${title}, ${CLIENT_LABEL.toLowerCase()}`} />}
       facts={entry && [
         // Short of three installs: the meter with how many have reported, never the words "not reported".
         ...(placement && slotted ? [
           { label: "Kind", value: PLACEMENT[placement] },
-          { label: "Shown as", value: <>{titleWithName(slotted, SAMPLE_NAME)} <span className="text-muted">(a sample name)</span></> },
+          { label: "Shown as", value: <><TitleName name={slotted} /> <span className="text-muted">(a sample name)</span></> },
         ] : []),
         { label: "Player reports", value: known(entry.confirmed ? REPORTED : null, entry.reporters) },
         { label: "Track this", value: <Link href="/tools/collections" className={LINK}>Collections tool</Link> },
