@@ -10,6 +10,8 @@ const SNAPSHOT = "snapshots/corpus.json";
 const MARKET = "snapshots/market.json";
 const COMPLETION = "snapshots/completion.json";
 const CENSUS = "snapshots/census/index.json";
+const POINTER = "snapshots/generation.json";
+const HEARTBEAT = "cron/last-run.json";
 const REQUEST = "cron/rebuild-request.json";
 
 interface Row { id: string; object_key: string; received_at: string }
@@ -88,15 +90,33 @@ const state = async () => (await (await fresh()).request.readRebuildRequest())?.
 
 /** The uploads each served file holds, found the way a reader gets to them. */
 function served() {
+  const folder: string = cloud.objects.has(POINTER) ? cloud.json(POINTER).folder : "snapshots/";
+  const at = (key: string) => folder + key.slice("snapshots/".length);
   const holding = (text: string) => [1, 2, 3, 4].filter((n) => text.includes(String(4700 + n)));
-  const census = cloud.json(CENSUS);
-  const days = Object.keys(census.days).map((day) => cloud.json(`${census.folder ?? "snapshots/census/"}${day}.json`));
+  const census = cloud.json(at(CENSUS));
+  const days = Object.keys(census.days).map((day) => cloud.json(at(`snapshots/census/${day}.json`)));
   return {
-    snapshot: holding(cloud.json(SNAPSHOT).parts.map((key: string) => cloud.objects.get(key)!.body).join("")),
-    market: holding(cloud.objects.get(MARKET)!.body),
-    completion: holding(cloud.objects.get(COMPLETION)!.body),
+    snapshot: holding(cloud.json(at(SNAPSHOT)).parts.map((key: string) => cloud.objects.get(key)!.body).join("")),
+    market: holding(cloud.objects.get(at(MARKET))!.body),
+    completion: holding(cloud.objects.get(at(COMPLETION))!.body),
     census: days.flatMap((d) => d.rows.map((r: { installId: string }) => Number(r.installId.slice(-1)))).sort(),
   };
+}
+/** The snapshot's own time in the served set, which the heartbeat must name. */
+const servedTime = () => cloud.json(cloud.objects.has(POINTER) ? `${cloud.json(POINTER).folder}corpus.json` : SNAPSHOT).generatedAt;
+/** Stop a run just before the first request `at` picks: `reached` once it is there, `resume` lets it go on. */
+function pause(at: (method: string, key: string) => boolean) {
+  let resume!: () => void;
+  let arrived!: () => void;
+  const reached = new Promise<void>((resolve) => { arrived = resolve; });
+  let held = false;
+  cloud.hooks.before = (method, key) => {
+    if (held || !at(method, key)) return undefined;
+    held = true;
+    arrived();
+    return new Promise<void>((resolve) => { resume = resolve; });
+  };
+  return { reached, resume: () => resume() };
 }
 const all = (uploads: number[]) => ({ snapshot: uploads, market: uploads, completion: uploads, census: uploads });
 
@@ -135,26 +155,27 @@ test("a deleted upload is gone from the snapshot and every rollup after a rebuil
   expect(read.rows.map((r) => r.installId)).toEqual(["install-1", "install-3", "install-4"]);
 });
 
-test("while a rebuild runs, readers get a complete version of every file", async () => {
+test("while a rebuild runs, readers get one complete set of files, the old one or the new one", async () => {
   cloud.remove(2);
   await ask();
   const seen = new Set<string>();
-  cloud.hooks.before = () => { for (const [name, uploads] of Object.entries(served())) seen.add(`${name} ${uploads.join()}`); };
+  cloud.hooks.before = () => { seen.add(JSON.stringify(served())); };
   await jobRun();
   cloud.hooks.before = null;
-  expect([...seen].filter((s) => !/ 1,2,3$| 1,3$/.test(s))).toEqual([]);
+  expect([...seen]).toEqual([JSON.stringify(all([1, 2, 3])), JSON.stringify(all([1, 3]))]);
   expect(served()).toEqual(all([1, 3]));
 });
 
 const stops: [string, (method: string, key: string) => boolean][] = [
   ["the snapshot's parts", (m, k) => m === "PUT" && k.startsWith("snapshots/corpus/")],
-  ["the snapshot", (m, k) => m === "PUT" && k === SNAPSHOT],
-  ["the market rollup", (m, k) => m === "PUT" && k === MARKET],
-  ["the completion rollup", (m, k) => m === "PUT" && k === COMPLETION],
-  ["the census day files", (m, k) => m === "PUT" && k.startsWith("snapshots/census/") && k !== CENSUS],
-  ["the census index", (m, k) => m === "PUT" && k === CENSUS],
+  ["the snapshot", (m, k) => m === "PUT" && k.endsWith("/corpus.json")],
+  ["the market rollup", (m, k) => m === "PUT" && k.endsWith("/market.json")],
+  ["the completion rollup", (m, k) => m === "PUT" && k.endsWith("/completion.json")],
+  ["the census day files", (m, k) => m === "PUT" && k.endsWith("/2026-10-04.json")],
+  ["the census index", (m, k) => m === "PUT" && k.endsWith("/census/index.json")],
+  ["the pointer", (m, k) => m === "PUT" && k === POINTER],
 ];
-test.each(stops)("a job killed at %s leaves complete files and a request the next run reports as failed; asking again finishes it", async (_name, at) => {
+test.each(stops)("a job killed at %s leaves the old files served and a request the next run reports as failed; asking again finishes it", async (_name, at) => {
   cloud.remove(2);
   await ask();
   // Killed: from this write on the process does nothing more, so the request stays "running".
@@ -165,7 +186,7 @@ test.each(stops)("a job killed at %s leaves complete files and a request the nex
   await dead;
   cloud.hooks.before = null;
   expect(await state()).toBe("running");
-  for (const uploads of Object.values(served())) expect([[1, 2, 3], [1, 3]]).toContainEqual(uploads);
+  expect(served()).toEqual(all([1, 2, 3]));
   vi.setSystemTime(new Date("2026-10-04T12:20:00.000Z"));
   expect(await jobRun()).toMatchObject({ rebuild: "failed", request: null });
   expect(await state()).toBe("failed");
@@ -176,23 +197,14 @@ test.each(stops)("a job killed at %s leaves complete files and a request the nex
   expect(served()).toEqual(all([1, 3]));
 });
 
-test.each([["the snapshot", SNAPSHOT], ["the market rollup", MARKET], ["the completion rollup", COMPLETION], ["the census", CENSUS]])(
+test.each([["the snapshot", SNAPSHOT], ["the market rollup", MARKET], ["the completion rollup", COMPLETION], ["the census", CENSUS], ["the heartbeat", HEARTBEAT]])(
   "an ordinary fold that read %s before the rebuild cannot bring a deleted upload back", async (_name, target) => {
     cloud.add(4);
     const before = await fresh();
     // The ordinary fold stops just before it writes this file; the whole rebuild runs there.
-    let resume!: () => void;
-    let reached!: () => void;
-    const paused = new Promise<void>((resolve) => { reached = resolve; });
-    let held = false;
-    cloud.hooks.before = (method, key) => {
-      if (held || method !== "PUT" || key !== target) return undefined;
-      held = true;
-      reached();
-      return new Promise<void>((resolve) => { resume = resolve; });
-    };
+    const { reached, resume } = pause((method, key) => method === "PUT" && key === target);
     const ordinary = before.pass.runJobFold();
-    await paused;
+    await reached;
     cloud.remove(2);
     vi.setSystemTime(new Date("2026-10-04T12:12:00.000Z"));
     await ask();
@@ -201,46 +213,103 @@ test.each([["the snapshot", SNAPSHOT], ["the market rollup", MARKET], ["the comp
     resume();
     await ordinary;
     expect(served()).toEqual(all([1, 3, 4]));
+    expect(cloud.json(HEARTBEAT).dataAsOf).toBe(servedTime());
   });
 
-test("a rebuild that loses a race to an ordinary fold says it failed, and never writes over the newer file", async () => {
-  cloud.remove(2);
+test.each(["corpus.json", "market.json", "completion.json", "census/index.json"])(
+  "a rebuild that cannot write %s fails with the whole old set still served", async (file) => {
+    cloud.remove(2);
+    await ask();
+    const before = cloud.objects.get(HEARTBEAT)!.etag;
+    cloud.hooks.before = (method, key) => (method === "PUT" && key.endsWith(`/${file}`) ? new Response(null, { status: 500 }) : undefined);
+    expect(await jobRun()).toMatchObject({ status: "failed", rebuild: "failed" });
+    cloud.hooks.before = null;
+    expect(served()).toEqual(all([1, 2, 3]));
+    expect(cloud.objects.get(HEARTBEAT)!.etag).toBe(before);
+    expect(cloud.json(REQUEST)).toMatchObject({ state: "failed" });
+    await ask();
+    expect(await jobRun()).toMatchObject({ rebuild: "done" });
+    expect(served()).toEqual(all([1, 3]));
+  });
+
+test.each<[string, () => void]>([
+  ["an ordinary fold wrote the served snapshot", () => cloud.objects.set(SNAPSHOT, { ...cloud.objects.get(SNAPSHOT)!, etag: '"another fold"' })],
+  ["another rebuild was served", () => cloud.objects.set(POINTER, { etag: '"other"',
+    body: JSON.stringify({ version: 1, folder: "snapshots/gen/20261004T120900000Z-0123abcd/", publishedAt: "2026-10-04T12:10:00.000Z" }) })],
+])("a rebuild is not served when %s meanwhile", async (_name, other) => {
   await ask();
   let raced = false;
   cloud.hooks.before = (method, key) => {
-    if (raced || method !== "PUT" || key !== MARKET) return;
+    if (raced || method !== "PUT" || !key.endsWith("/census/index.json")) return;
     raced = true;
-    const { body } = cloud.objects.get(MARKET)!;
-    cloud.objects.set(MARKET, { body, etag: '"another run"' });
+    other();
   };
-  expect(await jobRun()).toMatchObject({ status: "failed", rebuild: "failed", pass: { error: "market rollup failed" } });
-  expect(cloud.objects.get(MARKET)!.etag).toBe('"another run"');
-  expect(cloud.json(REQUEST)).toMatchObject({ state: "failed", error: "market rollup failed" });
-  await ask();
-  await jobRun();
-  expect(served()).toEqual(all([1, 3]));
+  const pointer = () => cloud.objects.get(POINTER)?.etag;
+  expect(await jobRun()).toMatchObject({ rebuild: "failed", pass: { error: "the finished rebuild could not be served" } });
+  expect(raced).toBe(true);
+  expect(pointer()).toBe(cloud.objects.has(POINTER) ? '"other"' : undefined);
 });
 
-test("a census a rebuild replaced is deleted an hour later, and only that", async () => {
-  cloud.objects.set("snapshots/census/notes.txt", { body: "x", etag: '"n"' });
-  const folders = () => [...cloud.objects.keys()].filter((k) => k.startsWith("snapshots/census/")).sort();
-  const first = folders();
+test("a completion rebuild that a newer one replaced is never folded on from, even before it is deleted", async () => {
+  // Left by a rebuild on the Worker that had not caught up; the newer rebuild below starts from empty again.
+  cloud.objects.set("snapshots/completion-rebuild.json", { etag: '"left"', body: JSON.stringify({ ...cloud.json(COMPLETION), over: cloud.objects.get(COMPLETION)!.etag }) });
+  cloud.remove(2);
+  const { reached, resume } = pause((method, key) => method === "DELETE" && key.endsWith("completion-rebuild.json"));
+  const rebuilding = (await fresh()).store.writeCompletion({ rebuild: true });
+  await reached;
+  expect(served().completion).toEqual([1, 3]);
+  await (await fresh()).store.writeCompletion();
+  expect(served().completion).toEqual([1, 3]);
+  resume();
+  await rebuilding;
+  await (await fresh()).store.writeCompletion();
+  expect(served().completion).toEqual([1, 3]);
+});
+
+test("the files a rebuild replaced are deleted an hour later, and nothing beside them", async () => {
+  const keys = () => [...cloud.objects.keys()].filter((k) => k.startsWith("snapshots/")).sort();
+  const other = ["snapshots/notes.txt", "snapshots/census/notes.txt", "snapshots/mounts.json", "snapshots/gen/notes.txt"];
+  for (const key of [...other, "snapshots/census.json"]) cloud.objects.set(key, { body: "x", etag: '"n"' });
+  const first = keys();
   cloud.remove(2);
   await ask();
   await jobRun();
   // Kept for a page still reading the version before it.
-  expect(folders()).toEqual(expect.arrayContaining(first));
-  const left = "snapshots/census/20261004T120500000Z-0123abcd/2026-10-04.json";
-  const young = "snapshots/census/20261004T130500000Z-0123abcd/2026-10-04.json";
-  for (const key of [left, young]) cloud.objects.set(key, { body: "{}", etag: '"f"' });
+  expect(keys()).toEqual(expect.arrayContaining(first));
+  const left = "snapshots/gen/20261004T120500000Z-0123abcd/";
+  const young = "snapshots/gen/20261004T130500000Z-0123abcd/";
+  for (const key of [`${left}market.json`, `${left}census/2026-10-04.json`, `${left}census/notes.txt`, `${left}other.json`, `${young}market.json`]) {
+    cloud.objects.set(key, { body: "{}", etag: '"f"' });
+  }
   vi.setSystemTime(new Date("2026-10-04T13:20:00.000Z"));
+  await (await fresh()).pass.runJobFold();
+  const { folder } = cloud.json(POINTER);
+  expect(keys().filter((k) => !k.startsWith("snapshots/corpus/"))).toEqual([
+    ...other, POINTER, `${left}census/notes.txt`, `${left}other.json`, `${young}market.json`,
+    ...["corpus", "market", "completion", "census/index", "census/2026-10-04"].map((name) => `${folder}${name}.json`),
+  ].sort());
+  expect(served()).toEqual(all([1, 3]));
+  // Without a readable pointer nothing is read, written or deleted.
   const { store } = await fresh();
-  expect(await store.sweepCensusFiles()).toEqual({ folders: 2, objects: 2 });
-  const { folder } = cloud.json(CENSUS);
-  expect(folders()).toEqual([`${folder}2026-10-04.json`, young, CENSUS, "snapshots/census/notes.txt"].sort());
-  expect(served().census).toEqual([1, 3]);
-  // Without a readable index nothing is deleted.
-  cloud.objects.set(CENSUS, { body: JSON.stringify({ ...cloud.json(CENSUS), folder: "uploads/" }), etag: '"bad"' });
-  expect(await store.sweepCensusFiles(0)).toEqual({ folders: 0, objects: 0 });
-  await expect(store.writeCensus()).rejects.toThrow(/rebuild/);
+  cloud.objects.set(POINTER, { body: JSON.stringify({ version: 1, folder: "uploads/", publishedAt: "2026-10-04T12:10:00.000Z" }), etag: '"bad"' });
+  const count = keys().length;
+  await expect(store.sweepGenerations(0)).rejects.toThrow(/pointer is invalid/);
+  await expect(store.writeCensus()).rejects.toThrow(/pointer is invalid/);
+  expect(keys()).toHaveLength(count);
+});
+
+test("a second rebuild replaces the first, and a page that read the first keeps its files for an hour", async () => {
+  await ask();
+  await jobRun();
+  const old = cloud.json(POINTER).folder;
+  cloud.remove(2);
+  vi.setSystemTime(new Date("2026-10-04T14:00:00.000Z"));
+  await ask();
+  expect(await jobRun()).toMatchObject({ rebuild: "done" });
+  expect(cloud.json(POINTER).folder).not.toBe(old);
+  expect(cloud.objects.has(`${old}market.json`)).toBe(true);
+  vi.setSystemTime(new Date("2026-10-04T15:10:00.000Z"));
+  await jobRun();
+  expect([...cloud.objects.keys()].filter((k) => k.startsWith(old))).toEqual([]);
+  expect(served()).toEqual(all([1, 3]));
 });

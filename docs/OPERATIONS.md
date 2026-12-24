@@ -399,15 +399,15 @@ Then:
   `stored-views.yml` cleared it.
 
 Neither writer can lose the other's work. The corpus part list and the rollups are written with
-ETag conditions, so if both fold in the same minutes, the slower one fails with a 412 and the next
-run retries. The heartbeat is written unconditionally. An idle Worker run that probed just before a
-job's fold could write the older `dataAsOf`. The next probe then sees a heartbeat that doesn't
-match the snapshot and folds again (`retryRollups`).
+ETag conditions, so if both fold in the same minutes, the slower one fails with a 412 and the next run retries. The heartbeat is written with the same condition, and only while the files the run folded
+into are still the ones the site reads. An idle Worker run that probed just before a job's fold could
+still write the older `dataAsOf`. The next probe then sees a heartbeat that doesn't match the snapshot
+and folds again (`retryRollups`).
 
 Each job run also sweeps `snapshots/corpus/`. It deletes part folders that the current part list
 names in neither `parts` nor `retired`, but only when their name says they are more than an hour
-old (`sweepSnapshotParts` in `web/src/lib/upload-store.ts`). `snapshots/census/` gets the same sweep:
-day files its index does not name go once they are over an hour old. The job's output shows the count
+old (`sweepSnapshotParts` in `web/src/lib/upload-store.ts`). `sweepGenerations` does the same for the
+files a full rebuild replaced (next section). The job's output shows the count
 under `fold.swept`. A fold that fails or throws is named `snapshot` in the job's `failed`. The run
 shows red, the views are still built for the last snapshot, and `/api/health` reports them as
 `failing`. If the job keeps failing, the heartbeat stops advancing and the Worker folds after 20
@@ -426,38 +426,53 @@ cron secret. With `EVERLOOT_SNAPSHOT` on the job, the route folds nothing itself
 | The route answers | What it means |
 |---|---|
 | 200, `rebuildJob: "sent"` | The job was started. The rebuild is **not done yet**. |
-| 502, `rebuildJob: "waiting"` | GitHub refused the start, or there is no token. The request is saved, and the next job run takes it. |
+| 502, `rebuildJob: "waiting"` | GitHub refused the start, there is no token, or GitHub took it but no job run has finished in the last 90 minutes, so the job may be switched off (`STORED_VIEWS_JOB`). The request is saved, and the next job run takes it. |
 | 500, "the rebuild could not be saved" | Nothing was started. Send it again. |
 
 The Worker does not step in when the job cannot be started. A fold from empty needs more memory than
 the Worker has, and a run that is killed there reports nothing.
 
-The request's `state` says where the rebuild is:
+GitHub accepts a start for a job that is switched off. For up to 90 minutes after its last finished run
+the route cannot tell, and still answers `sent`. `jobFinishedAt` in the answer is that last run. The
+request's `state` is what says whether the rebuild happened:
 
 - `waiting`: no job run has taken it yet.
 - `running`: a job run is folding.
+- `folded`: the site serves the rebuilt files, but not every view has been written from them yet. Each
+  job run writes all the views again until none fails, and is red for the ones that did.
 - `done`: the snapshot, the rollups and the views were all written again.
 - `failed`: it stopped, and `error` says why. A run that was killed is marked `failed` by the next run.
   Each job run is red with `rebuild` in `failed` until `?rebuild=1` is sent again. Ordinary folds and
   views go on meanwhile. It does not start again by itself.
 
-While it runs, readers keep the last complete version of each file. The snapshot and the census go
-into new folders, and their index is swapped last; the completion rollup is built beside the served
-one. A rebuild that stops part way can leave some files rebuilt and others not, each of them complete.
-Sending it again is safe.
+A rebuild writes a complete second set of files, in a folder of its own under `snapshots/gen/`: the
+snapshot's part list, the market, the completion and the census (the parts themselves stay under
+`snapshots/corpus/`). Readers and ordinary folds find the set to use in `snapshots/generation.json`.
+Without that file, the set is the one at the first names (`snapshots/corpus.json` and the rest). The
+rebuild writes `generation.json` last, in one write, and only when every step finished. Until then
+readers keep the last complete set, all of it, and a rebuild that fails or is killed changes nothing
+they see. Sending it again is safe. Each reader asks for `generation.json` at most once a minute.
 
-A normal fold and a rebuild cannot overwrite each other: every index and rollup is written only over
-the version it was read from. The slower writer gets a 412. A normal fold that started before the
-rebuild cannot bring a deleted upload back, and a rebuild that loses is marked `failed`.
+A normal fold and a rebuild cannot overwrite each other. They write to different sets, and a rebuild is
+served only if nothing was folded into the old set since it started; if something was, it is marked
+`failed`. A normal fold that started before the rebuild was served writes to the replaced set, which
+nobody reads any more, so it cannot bring a deleted upload back. It reports a failure and the next run
+folds the same uploads again.
+
+The replaced set is deleted by the first job run more than an hour after the new one was served. That
+includes the files at the first names and the old single census file, `snapshots/census.json`. Only
+files a set is known to hold are deleted. Until then, and in the backups, a deleted upload is still in
+the old files.
 
 Before you send one:
 
-- Wait until both the site and the cron Worker run the code that reads census folders (#2235). Older
-  code does not find the rebuilt census. After a rollback past it, run a rebuild with the old code.
+- Wait until the site, the cron Worker and the job all run the code that reads `generation.json` (#2235).
+  Older code keeps reading and folding the first names.
+- To go back to older code after a rebuild was served, first copy every file in the served folder to the
+  same name under `snapshots/` (`snapshots/gen/<folder>/market.json` to `snapshots/market.json`). Before
+  any rebuild was served there is nothing to copy.
 - Whether a full rebuild fits the job's 20-minute limit has not been measured. One that runs over is
-  stopped, and shows as `failed` on the next run.
-- With the workflow switched off (`STORED_VIEWS_JOB`), GitHub can accept the start and nothing runs. The
-  request then stays `waiting`.
+  stopped, and shows as `failed` on the next run. One older than 45 minutes is never served.
 
 ## The platform history
 

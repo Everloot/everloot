@@ -61,19 +61,34 @@ test("a waiting rebuild folds everything from empty without asking the probe, an
   expect(await runJobFold({ work: probe, pass, sweep, rebuild })).toMatchObject({ status: "folded", rebuild: "done", request: "one" });
   expect(pass).toHaveBeenCalledExactlyOnceWith(true, REBUILD_WORK, { finish: true });
   expect(probe).not.toHaveBeenCalled();
-  expect(rebuild.moves).toEqual([["one", "running"]]);
+  expect(rebuild.moves).toEqual([["one", "running"], ["one", "folded"]]);
 });
 
 test.each<[string, () => Promise<SnapshotPass>, string]>([
   ["a rollup fails", async () => ({ ok: false, error: "market rollup failed", result: null, market: null, completion: null }), "market rollup failed"],
-  // An ordinary fold lets the census wait; the old one still holds the deleted uploads.
-  ["the census fails", async () => folded, "census snapshot failed"],
+  ["the census fails", async () => ({ ok: false, error: "census snapshot failed", result: null, market: null, completion: null }), "census snapshot failed"],
   ["the fold throws", async () => { throw new Error("cron heartbeat write failed (500)"); }, "cron heartbeat write failed (500)"],
 ])("a rebuild is saved as failed when %s", async (_name, pass, error) => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const rebuild = saved("waiting");
   expect(await runJobFold({ pass, sweep, rebuild })).toMatchObject({ rebuild: "failed", request: null });
   expect(rebuild.moves).toEqual([["one", "running"], ["one", "failed", error]]);
+  vi.restoreAllMocks();
+});
+
+test("a rebuild whose views did not all follow is not folded again: ordinary folds go on and the views are written again", async () => {
+  const rebuild = saved("folded");
+  const pass = vi.fn(async () => folded);
+  expect(await runJobFold({ work: async () => work(false), pass, sweep, rebuild })).toMatchObject({ status: "folded", rebuild: "done", request: "one" });
+  expect(pass).toHaveBeenCalledExactlyOnceWith(false, work(false));
+  expect(rebuild.moves).toEqual([]);
+});
+
+test("a rebuild that cannot be saved as folded is reported as failed, and nothing closes it", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const rebuild = saved("waiting");
+  rebuild.move.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("rebuild request write failed (503)"));
+  expect(await runJobFold({ pass: async () => ({ ...folded, census }), sweep, rebuild })).toMatchObject({ status: "folded", rebuild: "failed", request: null });
   vi.restoreAllMocks();
 });
 
@@ -123,6 +138,18 @@ test("the views are written again after a rebuild, and only then is its request 
   await runJob({ fold: true, rewriteViews: false }, { ...deps, fold: async () => jobFold({ rebuild: "failed" }) });
   expect(views).toHaveBeenLastCalledWith({ rebuild: false, failedBefore: ["rebuild"] });
   expect(move).toHaveBeenCalledOnce();
+});
+
+test("a view that could not be written keeps the rebuild open; the next run writes them all again and closes it", async () => {
+  const move = vi.fn(async () => true);
+  const fold = async () => jobFold({ rebuild: "done", request: "one" });
+  const failing = vi.fn(async () => ({ failed: ["items"] }));
+  expect(await runJob({ fold: true, rewriteViews: false }, { fold, move, views: failing as never })).toMatchObject({ failed: ["items"] });
+  expect(move).not.toHaveBeenCalled();
+  const views = vi.fn(async () => ({ failed: [] as string[] }));
+  await runJob({ fold: true, rewriteViews: false }, { fold, move, views: views as never });
+  expect(views).toHaveBeenLastCalledWith({ rebuild: true, failedBefore: [] });
+  expect(move).toHaveBeenCalledExactlyOnceWith("one", "done");
 });
 
 test("rewriting the views asks for no fold from empty, and a request that cannot be closed fails the run", async () => {

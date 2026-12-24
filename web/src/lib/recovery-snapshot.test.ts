@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { createUploadStore, type CloudConfig } from "./upload-store";
+import { createFirstGenerationStore as createUploadStore } from "@/test/first-generation";
+import type { CloudConfig } from "./upload-store";
 
 const cloud: CloudConfig = { r2AccountId: "acct", r2AccessKeyId: "key", r2SecretAccessKey: "secret",
   r2Bucket: "bucket", supabaseUrl: "https://db.test", supabaseServiceKey: "service" };

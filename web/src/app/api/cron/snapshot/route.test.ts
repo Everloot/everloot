@@ -1,8 +1,8 @@
 vi.mock("@/lib/auction-report-store", () => ({ writeAuctionReports: vi.fn().mockResolvedValue({ written: false }) }));
 vi.mock("@/lib/market-boards", () => ({ writeMarketBoards: vi.fn().mockResolvedValue({ written: false }) }));
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), snapshotWork: vi.fn(), writeCronRun: vi.fn(), writeSnapshot: vi.fn(), writeMarket: vi.fn(), writeCompletion: vi.fn(), writeCensus: vi.fn(), prune: vi.fn(), forgetReads: vi.fn(), forgetPublished: vi.fn() }));
-vi.mock("@/lib/upload-store", () => ({ uploadStore: { loadCorpus: store.loadCorpus, snapshotWork: store.snapshotWork, writeCronRun: store.writeCronRun, writeSnapshot: store.writeSnapshot, writeMarket: store.writeMarket, writeCompletion: store.writeCompletion, writeCensus: store.writeCensus, forgetReads: store.forgetReads },
+const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), snapshotWork: vi.fn(), readGeneration: vi.fn(), writeCronRun: vi.fn(), writeSnapshot: vi.fn(), writeMarket: vi.fn(), writeCompletion: vi.fn(), writeCensus: vi.fn(), prune: vi.fn(), forgetReads: vi.fn(), forgetPublished: vi.fn() }));
+vi.mock("@/lib/upload-store", () => ({ uploadStore: { loadCorpus: store.loadCorpus, snapshotWork: store.snapshotWork, readGeneration: store.readGeneration, writeCronRun: store.writeCronRun, writeSnapshot: store.writeSnapshot, writeMarket: store.writeMarket, writeCompletion: store.writeCompletion, writeCensus: store.writeCensus, forgetReads: store.forgetReads },
   sharingStore: { loadState: async () => ({ grants: [], suppressions: [] }), forgetPublished: store.forgetPublished },
 }));
 vi.mock("@/lib/intake-quota", () => ({ intakeQuota: { prune: store.prune } }));
@@ -53,10 +53,15 @@ const dispatch = vi.hoisted(() => ({ dispatchStoredViews: vi.fn(), dispatchSiteH
 vi.mock("@/lib/stored-views-dispatch", () => dispatch);
 const rebuilds = vi.hoisted(() => ({ requestRebuild: vi.fn() }));
 vi.mock("@/lib/rebuild-request", () => ({ ...rebuilds, readRebuildRequest: vi.fn(), moveRebuildRequest: vi.fn() }));
+const health = vi.hoisted(() => ({ viewsHealth: vi.fn() }));
+vi.mock("@/lib/stored-views-status", () => health);
 import { GET } from "./route";
 import { writeAuctionReports } from "@/lib/auction-report-store";
 import { writeMarketBoards } from "@/lib/market-boards";
+/** The set of files the site serves: every fold of one run reads and writes this one. */
+const gen = { folder: null, publishedAt: null };
 beforeEach(() => {
+  store.readGeneration.mockReset().mockResolvedValue(gen);
   store.loadCorpus.mockReset();
   guilds.writeGuildLadder.mockReset().mockResolvedValue({ written: false });
   searchNames.writeSearchNames.mockReset().mockResolvedValue({ written: false });
@@ -71,7 +76,7 @@ beforeEach(() => {
   mapCells.writeMapCells.mockReset().mockResolvedValue({ written: false });
   vi.stubEnv("CRON_SECRET", "synthetic-cron-key");
   store.snapshotWork.mockReset().mockResolvedValue({ idle: false, retryRollups: false });
-  store.writeCronRun.mockReset().mockResolvedValue(undefined);
+  store.writeCronRun.mockReset().mockResolvedValue(true);
   store.writeSnapshot.mockReset().mockResolvedValue({ uploads: 0 });
   store.writeMarket.mockReset().mockResolvedValue({ added: 0, scans: 0 });
   store.writeCompletion.mockReset().mockResolvedValue({ added: 0, remaining: 0, trimmed: 0, rebuilding: false });
@@ -106,8 +111,8 @@ test("an idle run skips corpus and completion, day-gates market, and heartbeats"
   expect((await GET(req())).status).toBe(200);
   expect(store.writeSnapshot).not.toHaveBeenCalled();
   expect(store.writeCompletion).not.toHaveBeenCalled();
-  expect(store.writeMarket).toHaveBeenCalledWith({ idle: true });
-  expect(store.writeCronRun).toHaveBeenCalledWith(false, "2026-10-01", "2026-W43");
+  expect(store.writeMarket).toHaveBeenCalledWith({ idle: true, gen });
+  expect(store.writeCronRun).toHaveBeenCalledWith(false, "2026-10-01", "2026-W43", gen);
   expect(store.prune).toHaveBeenCalledOnce();
 });
 
@@ -120,7 +125,7 @@ test("the coverage step runs on every run, dated by the snapshot; the writer dec
   coverage.writeCoverage.mockResolvedValue({ written: true });
   expect(await (await GET(req())).json()).toMatchObject({ ok: true, coverage: { written: true } });
   expect(coverage.writeCoverage).toHaveBeenCalledWith({ added: 2, rebuild: false, dataAsOf: "2026-10-02T00:00:00.000Z" });
-  expect(store.writeCronRun).toHaveBeenLastCalledWith(false, "2026-10-02T00:00:00.000Z", null);
+  expect(store.writeCronRun).toHaveBeenLastCalledWith(false, "2026-10-02T00:00:00.000Z", null, gen);
 });
 
 test("a coverage failure is logged and the run, its heartbeat included, still succeeds", async () => {
@@ -138,22 +143,22 @@ test("idle does not strand rollups left behind by failure or a bounded completio
   store.writeCompletion.mockResolvedValue({ added: 1, remaining: 2, trimmed: 0, rebuilding: false });
   expect((await GET(req())).status).toBe(200);
   expect(store.writeSnapshot).not.toHaveBeenCalled();
-  expect(store.writeMarket).toHaveBeenCalledWith({ rebuild: false });
+  expect(store.writeMarket).toHaveBeenCalledWith({ rebuild: false, gen });
   expect(store.writeCompletion).toHaveBeenCalledOnce();
-  expect(store.writeCronRun).toHaveBeenCalledWith(true, "2026-10-01", "2026-W43");
+  expect(store.writeCronRun).toHaveBeenCalledWith(true, "2026-10-01", "2026-W43", gen);
 });
 
 test("a market backlog marks the run pending, so an idle next run still folds it", async () => {
   store.writeMarket.mockResolvedValue({ added: 1500, scans: 1500, remaining: 40, dropped: 0, trimmedDays: 0 });
   expect(await (await GET(req())).json()).toMatchObject({ ok: true, market: { remaining: 40 } });
-  expect(store.writeCronRun).toHaveBeenCalledWith(true, undefined, null);
+  expect(store.writeCronRun).toHaveBeenCalledWith(true, undefined, null, gen);
 });
 
 test("an explicit rebuild bypasses idle and a failed run never advances the heartbeat", async () => {
   store.snapshotWork.mockResolvedValue({ idle: true, retryRollups: false });
   store.writeMarket.mockRejectedValue(new Error("down"));
   expect((await GET(req(undefined, "?rebuild=1"))).status).toBe(500);
-  expect(store.writeSnapshot).toHaveBeenCalledWith({ rebuild: true });
+  expect(store.writeSnapshot).toHaveBeenCalledWith({ rebuild: true, gen });
   expect(store.writeCronRun).not.toHaveBeenCalled();
 });
 test("quota cleanup failure is reported so stale storage cannot silently grow", async () => {
@@ -164,13 +169,13 @@ test("the market rollup runs with the snapshot and rebuilds with it", async () =
   store.writeMarket.mockResolvedValue({ added: 2, scans: 5 });
   const body = await (await GET(req(undefined, "?rebuild=1"))).json();
   expect(body).toMatchObject({ ok: true, market: { added: 2, scans: 5 } });
-  expect(store.writeMarket).toHaveBeenCalledWith({ rebuild: true });
+  expect(store.writeMarket).toHaveBeenCalledWith({ rebuild: true, gen });
 });
 test("the completion rollup runs after the market, rebuilds with it, and a failure is reported", async () => {
   store.writeCompletion.mockResolvedValue({ added: 3, remaining: 7, trimmed: 0, rebuilding: true });
   const body = await (await GET(req(undefined, "?rebuild=1"))).json();
   expect(body).toMatchObject({ ok: true, completion: { added: 3, remaining: 7, rebuilding: true } });
-  expect(store.writeCompletion).toHaveBeenCalledWith({ rebuild: true, authority: expect.any(Function) });
+  expect(store.writeCompletion).toHaveBeenCalledWith({ rebuild: true, gen, authority: expect.any(Function) });
   store.writeCompletion.mockRejectedValue(new Error("completion down"));
   const res = await GET(req());
   expect(res.status).toBe(500);
@@ -200,7 +205,7 @@ test("a corpus failure still folds the market and completion, is reported, and n
   expect(order).toEqual(["prune", "snapshot", "market", "completion"]);
   expect(res.status).toBe(500);
   expect(await res.json()).toMatchObject({ ok: false, error: "snapshot failed", market: { added: 3, scans: 7 }, completion: { added: 1 } });
-  expect(store.writeMarket).toHaveBeenCalledWith({ rebuild: false });
+  expect(store.writeMarket).toHaveBeenCalledWith({ rebuild: false, gen });
   expect(coverage.writeCoverage).not.toHaveBeenCalled();
   expect(settled.writeSettled).not.toHaveBeenCalled();
   expect(store.writeCronRun).not.toHaveBeenCalled();
@@ -254,7 +259,7 @@ test("the settled list is asked on every run after the heartbeat, with the snaps
   // An idle run asks too: the writer rewrites it when the snapshot or the week changed (a new week rotates the spot check).
   expect(settled.writeSettled).toHaveBeenCalledWith({ added: 0, rebuild: false, dataAsOf: "2026-10-01", week: "2026-W43" }, { corpus: expect.any(Function) });
   // The heartbeat keeps the week it carried.
-  expect(store.writeCronRun).toHaveBeenCalledWith(false, "2026-10-01", "2026-W42");
+  expect(store.writeCronRun).toHaveBeenCalledWith(false, "2026-10-01", "2026-W42", gen);
   store.snapshotWork.mockResolvedValue({ idle: false, retryRollups: false, dataAsOf: "2026-10-01", settledWeek: null });
   store.writeSnapshot.mockResolvedValue({ uploads: 9, added: 2, dataAsOf: "2026-10-02T00:00:00.000Z" });
   const corpus = { uploads: 9, records: [], dataAsOf: "2026-10-02T00:00:00.000Z" };
@@ -276,15 +281,15 @@ test("the settled list is asked on every run after the heartbeat, with the snaps
 test("the census snapshot folds on every run with uploads, skips on an idle one, and leftovers keep the run pending", async () => {
   store.snapshotWork.mockResolvedValue({ idle: true, retryRollups: false, dataAsOf: "2026-10-01", settledWeek: "2026-W43" });
   await GET(req());
-  expect(store.writeCensus).toHaveBeenLastCalledWith({ idle: true });
+  expect(store.writeCensus).toHaveBeenLastCalledWith({ idle: true, gen });
   store.snapshotWork.mockResolvedValue({ idle: false, retryRollups: false, dataAsOf: "2026-10-01", settledWeek: "2026-W43" });
   store.writeSnapshot.mockResolvedValue({ uploads: 9, added: 3, dataAsOf: "2026-10-02T00:00:00.000Z" });
   store.writeCensus.mockResolvedValue({ added: 3, rows: 40, remaining: 5 });
   expect(await (await GET(req())).json()).toMatchObject({ ok: true, census: { added: 3, rows: 40, remaining: 5 } });
-  expect(store.writeCensus).toHaveBeenLastCalledWith({ rebuild: false });
-  expect(store.writeCronRun).toHaveBeenLastCalledWith(true, "2026-10-02T00:00:00.000Z", "2026-W43");
+  expect(store.writeCensus).toHaveBeenLastCalledWith({ rebuild: false, gen });
+  expect(store.writeCronRun).toHaveBeenLastCalledWith(true, "2026-10-02T00:00:00.000Z", "2026-W43", gen);
   await GET(req("Bearer synthetic-cron-key", "?rebuild=1"));
-  expect(store.writeCensus).toHaveBeenLastCalledWith({ rebuild: true });
+  expect(store.writeCensus).toHaveBeenLastCalledWith({ rebuild: true, gen });
 });
 
 test("the item view is written after the snapshot with what that run added; a census or view failure is logged and the run succeeds", async () => {
@@ -466,7 +471,7 @@ test("a run that added uploads starts the stored-views job after its heartbeat; 
   vi.setSystemTime(new Date("2026-11-21T06:20:00.000Z"));
   try {
     const order: string[] = [];
-    store.writeCronRun.mockImplementation(async () => { order.push("heartbeat"); });
+    store.writeCronRun.mockImplementation(async () => { order.push("heartbeat"); return true; });
     dispatch.dispatchStoredViews.mockImplementation(async () => { order.push("dispatch"); return "sent"; });
     store.writeSnapshot.mockResolvedValue({ uploads: 9, added: 2, dataAsOf: "2026-11-21T06:10:12.000Z" });
     expect(await (await GET(req())).json()).toMatchObject({ ok: true, viewsJob: "sent" });
@@ -524,7 +529,7 @@ test("with the stored views on the job, a run ends at its heartbeat and builds n
 
 test("the heartbeat is written before the settled list, the stored views, the guild ladder, the boards, the coverage score and then the auction reports, and their memory is let go between steps (#1354)", async () => {
   const order: string[] = [];
-  store.writeCronRun.mockImplementation(async () => { order.push("heartbeat"); });
+  store.writeCronRun.mockImplementation(async () => { order.push("heartbeat"); return true; });
   settled.writeSettled.mockImplementationOnce(async () => { order.push("settled"); throw new Error("out of memory"); });
   view.writeItemView.mockImplementationOnce(async () => { order.push("item view"); throw new Error("out of memory"); });
   guilds.writeGuildLadder.mockImplementationOnce(async () => { order.push("ladder"); throw new Error("out of memory"); });
@@ -602,6 +607,7 @@ describe("?rebuild=1 with the snapshot on the job", () => {
     order.length = 0;
     rebuilds.requestRebuild.mockReset().mockImplementation(async () => { order.push("saved"); });
     dispatch.dispatchStoredViews.mockReset().mockImplementation(async () => { order.push("started"); return "sent"; });
+    health.viewsHealth.mockReset().mockResolvedValue({ status: "ok", finishedAt: "2026-12-24T09:10:00.000Z" });
   });
   afterEach(() => {
     // Whatever GitHub answers, this Worker folds nothing itself and writes no heartbeat.
@@ -616,7 +622,17 @@ describe("?rebuild=1 with the snapshot on the job", () => {
     const res = await rebuild();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, rebuild: true, rebuildJob: "sent", viewsJob: "sent",
-      message: "The rebuild was sent to the stored-views job. It is not done yet." });
+      message: "The rebuild was sent to the stored-views job. It is not done yet.", jobFinishedAt: "2026-12-24T09:10:00.000Z" });
+    expect(order).toEqual(["saved", "started"]);
+  });
+
+  // GitHub answers a start with 204 even when the job is switched off and will be skipped.
+  test.each(["missing", "behind", "unavailable"])("reports an error when GitHub takes the start but no run finished lately (%s)", async (status) => {
+    health.viewsHealth.mockResolvedValue({ status, finishedAt: null });
+    const res = await rebuild();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ ok: false, rebuild: true, rebuildJob: "waiting", viewsJob: "sent", jobFinishedAt: null,
+      error: "GitHub took the start, but the stored-views job has not finished a run lately and may be switched off; the rebuild is saved and the next job run takes it" });
     expect(order).toEqual(["saved", "started"]);
   });
 
@@ -644,7 +660,7 @@ describe("?rebuild=1 with the snapshot on the job", () => {
 test("with the snapshot on this Worker, ?rebuild=1 still folds everything here and saves no request", async () => {
   rebuilds.requestRebuild.mockReset();
   expect((await GET(req(undefined, "?rebuild=1"))).status).toBe(200);
-  expect(store.writeSnapshot).toHaveBeenCalledExactlyOnceWith({ rebuild: true });
+  expect(store.writeSnapshot).toHaveBeenCalledExactlyOnceWith({ rebuild: true, gen });
   expect(rebuilds.requestRebuild).not.toHaveBeenCalled();
 });
 

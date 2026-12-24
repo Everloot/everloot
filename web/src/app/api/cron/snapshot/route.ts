@@ -9,6 +9,7 @@ import { pullStore } from "@/lib/pull-store";
 import { runStoredViews } from "@/lib/stored-views-run";
 import { nothingToFold, REBUILD_WORK, runSnapshotPass, type SnapshotWork } from "@/lib/snapshot-pass";
 import { requestRebuild } from "@/lib/rebuild-request";
+import { viewsHealth } from "@/lib/stored-views-status";
 import { dispatchSiteHealth, dispatchStoredViews } from "@/lib/stored-views-dispatch";
 
 /**
@@ -25,7 +26,8 @@ import { dispatchSiteHealth, dispatchStoredViews } from "@/lib/stored-views-disp
  * rebuild is folded into a separate object over several runs and replaces the served rollup only when it
  * has caught up, so pages never read a partial one; `rebuilding` says one is under way.
  * With EVERLOOT_SNAPSHOT at "job" the rebuild runs in the stored-views job, and this route only asks for it: the
- * answer says it was sent, not done, and a job that cannot be started is an error (502).
+ * answer says it was sent, not done. A job that cannot be started, or that has not finished a run lately, is an error
+ * (502): GitHub accepts a start of a job that is switched off, and then skips it.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -84,7 +86,11 @@ export async function GET(req: Request) {
       if (viewsJob !== "sent") {
         return NextResponse.json({ ok: false, rebuild, error: "the stored-views job could not be started; the rebuild is saved and the next job run takes it", rebuildJob: "waiting", viewsJob }, { status: 502 });
       }
-      return NextResponse.json({ ok: true, rebuild, rebuildJob: "sent", message: "The rebuild was sent to the stored-views job. It is not done yet.", viewsJob });
+      const { status, finishedAt } = await viewsHealth();
+      if (status === "missing" || status === "behind" || status === "unavailable") {
+        return NextResponse.json({ ok: false, rebuild, error: "GitHub took the start, but the stored-views job has not finished a run lately and may be switched off; the rebuild is saved and the next job run takes it", rebuildJob: "waiting", viewsJob, jobFinishedAt: finishedAt }, { status: 502 });
+      }
+      return NextResponse.json({ ok: true, rebuild, rebuildJob: "sent", message: "The rebuild was sent to the stored-views job. It is not done yet.", viewsJob, jobFinishedAt: finishedAt });
     }
     const beatAge = work.heartbeatAt ? Date.now() - Date.parse(work.heartbeatAt) : Number.NaN;
     const jobFolding = beatAge < JOB_STALL_MS;

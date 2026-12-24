@@ -135,18 +135,10 @@ interface CensusIndex {
   /** received_at of the newest upload folded in, and the ids sharing it, so ties are not read twice. */
   lastReceivedAt: string | null;
   lastIds: string[];
-  /**
-   * The folder this version's day files are in; absent means CENSUS_DAYS itself. A rebuild writes a new one and the
-   * index swaps to it, so pages read the last complete census until then, and a fold that started before the rebuild
-   * writes only files the new index does not name.
-   */
-  folder?: string;
 }
 const CENSUS_DAYS = "snapshots/census/";
 const CENSUS_INDEX_KEY = `${CENSUS_DAYS}index.json`;
 const CENSUS_DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** A rebuild's folder: when it was written and a random suffix, as the corpus parts have. */
-const CENSUS_FOLDER = /^snapshots\/census\/\d{8}T\d{9}Z-[0-9a-f]{8}\/$/;
 
 /** The UTC day of a census row, from its event id (`<kind>:<day>:<key>`, records.ts); null for a row that is not one. */
 function censusDayOf(row: unknown): string | null {
@@ -172,6 +164,8 @@ const censusRowCount = (index: CensusIndex) => Object.values(index.days).reduce(
 interface CompletionSnapshot {
   version: 2;
   generatedAt: string;
+  /** In a rebuild object: the tag of the served rollup it is to replace (null for none). Folds leave that one alone meanwhile. */
+  over?: string | null;
   state: CompletionState;
   /** received_at of the newest upload folded in, and the ids sharing it, so ties are not read twice. */
   lastReceivedAt: string | null;
@@ -273,6 +267,26 @@ const COMPLETION_KEY = "snapshots/completion.json";
 const CENSUS_KEY = "snapshots/census.json";
 /** A rebuild is folded here over several runs and swapped into COMPLETION_KEY when done, so pages never read a partial one. */
 const COMPLETION_REBUILD_KEY = "snapshots/completion-rebuild.json";
+/**
+ * A full rebuild in the stored-views job writes its snapshot and rollups to a folder of its own (a generation), and this
+ * pointer names the one that is served. The pointer moves in one conditional write, after every file is there, so
+ * readers have all of the old set or all of the new one, and a fold that started on the old set writes only there.
+ * With no pointer (no such rebuild has run yet) the files are at their own keys, as above.
+ */
+const GENERATION_KEY = "snapshots/generation.json";
+const GENERATIONS = "snapshots/gen/";
+const GENERATION_FOLDER = /^snapshots\/gen\/\d{8}T\d{9}Z-[0-9a-f]{8}\/$/;
+/** How long an instance uses the pointer it read, and how long that one still answers when the pointer cannot be read. */
+const GENERATION_CACHE_MS = 60_000;
+const GENERATION_STALE_MS = 30 * 60_000;
+/** A rebuild older than this is not published: the sweep deletes unnamed folders after an hour. */
+const GENERATION_PUBLISH_MS = 45 * 60_000;
+/** The files one generation holds, by their name in its folder; the sweep deletes nothing else there. */
+const GENERATION_FILE = /^(?:corpus|market|completion|completion-rebuild)\.json$|^census\/(?:index|\d{4}-\d{2}-\d{2})\.json$/;
+const SNAPSHOT_PART = /^snapshots\/corpus\/[^/]+\/\d+\.json$/;
+export interface Generation { folder: string | null; publishedAt: string | null; etag?: string }
+/** Where `key` (one of the keys above) is in `gen`. The corpus parts are listed by full key and never move. */
+const keyIn = (gen: Generation, key: string) => (gen.folder ? gen.folder + key.slice("snapshots/".length) : key);
 
 /**
  * The snapshot's events as part bodies, each a JSON array of at most `maxChars` (a single larger event gets a part of
@@ -386,6 +400,67 @@ export function createUploadStore(opts: {
     const read = init.method === undefined || init.method === "GET" || init.method === "HEAD";
     const bounded = init.signal ? init : { ...init, signal: AbortSignal.timeout(timeoutMs ?? (read ? R2_READ_TIMEOUT_MS : R2_WRITE_TIMEOUT_MS)) };
     return doFetch(await r2!.sign(objectUrl(key), bounded));
+  }
+
+  let heldGeneration: { at: number; gen: Generation } | null = null;
+
+  /** The served generation, read now: what every writer folds into. A pointer this code cannot read is an error, never "none". */
+  async function readGeneration(signal?: AbortSignal): Promise<Generation> {
+    const res = await r2Fetch(GENERATION_KEY, { method: "GET", headers: { "accept-encoding": "identity" }, ...(signal ? { signal } : {}) });
+    let gen: Generation = { folder: null, publishedAt: null };
+    if (res.status !== 404) {
+      if (!res.ok) throw new Error(`generation read failed (${res.status})`);
+      const parsed = await res.json().catch(() => null) as { version?: unknown; folder?: unknown; publishedAt?: unknown } | null;
+      if (parsed?.version !== 1 || typeof parsed.folder !== "string" || !GENERATION_FOLDER.test(parsed.folder) || typeof parsed.publishedAt !== "string" ||
+          Number.isNaN(Date.parse(parsed.publishedAt))) {
+        throw new Error("the generation pointer is invalid");
+      }
+      gen = { folder: parsed.folder, publishedAt: parsed.publishedAt, etag: strongTag(res.headers.get("etag") ?? undefined) ?? undefined };
+    }
+    heldGeneration = { at: Date.now(), gen };
+    return gen;
+  }
+
+  /**
+   * The served generation for a page: the pointer this instance read within GENERATION_CACHE_MS, or a new read. When that
+   * fails, the one held answers for GENERATION_STALE_MS; its files stay an hour after a rebuild replaced them.
+   */
+  async function servedGeneration(cancel?: AbortSignal): Promise<Generation> {
+    const held = heldGeneration;
+    if (held && Date.now() - held.at < GENERATION_CACHE_MS) return held.gen;
+    try {
+      return await readGeneration(cancel ? cancelable(cancel) : undefined);
+    } catch (err) {
+      if (held && Date.now() - held.at < GENERATION_STALE_MS) return held.gen;
+      throw err;
+    }
+  }
+
+  /** A folder for a rebuild to write into. Nothing reads it until publishGeneration names it. */
+  const newGeneration = (): Generation => ({ folder: snapshotPartsFolder(now().toISOString(), GENERATIONS), publishedAt: null });
+
+  /**
+   * Serve `next`, a rebuild whose every file is written, in place of `served`. Refused when anything happened to the
+   * served set since the rebuild read it: another rebuild was published, or a fold wrote its snapshot, whose conflict
+   * tombstones (`from` is the tag they were read at) the rebuild would lose.
+   */
+  async function publishGeneration(next: Generation, served: Generation, from: string | null): Promise<void> {
+    const age = now().getTime() - (folderTime(next.folder ?? "") ?? Number.NaN);
+    if (!next.folder || !(age < GENERATION_PUBLISH_MS)) throw new Error("the rebuild took too long to be published");
+    if ((await readGeneration()).folder !== served.folder) throw new Error("another rebuild was published first");
+    const head = await r2Fetch(keyIn(served, SNAPSHOT_KEY), { method: "HEAD", headers: { "accept-encoding": "identity" } });
+    await head.body?.cancel();
+    if (!head.ok && head.status !== 404) throw new Error(`snapshot read failed (${head.status})`);
+    if ((head.ok ? head.headers.get("etag") : null) !== from) throw new Error("the served snapshot changed during the rebuild");
+    if (served.folder && !served.etag) throw new Error("the generation pointer has no strong ETag: cannot safely update it");
+    const publishedAt = now().toISOString();
+    const put = await r2Fetch(GENERATION_KEY, {
+      method: "PUT", body: JSON.stringify({ version: 1, folder: next.folder, publishedAt }),
+      headers: { "content-type": "application/json", ...(served.folder ? { "if-match": served.etag! } : { "if-none-match": "*" }) },
+    });
+    if (!put.ok) throw new Error(`generation write failed (${put.status})`);
+    // This instance's kept reads are of the set just replaced.
+    forgetReads();
   }
 
   async function putUpload(uploadId: string, installId: string, payload: StoredUpload, publicationGrants: string[] = []): Promise<boolean> {
@@ -566,8 +641,8 @@ export function createUploadStore(opts: {
    * shape the code does not know, or over the size limit): a rebuild may then replace it, a normal
    * run may not.
    */
-  async function readMarketSnapshot(timeoutMs?: number): Promise<{ snapshot: MarketSnapshot | null; etag?: string } | null> {
-    const res = await r2Fetch(MARKET_KEY, { method: "GET", headers: { "accept-encoding": "identity" } }, timeoutMs);
+  async function readMarketSnapshot(gen: Generation, timeoutMs?: number): Promise<{ snapshot: MarketSnapshot | null; etag?: string } | null> {
+    const res = await r2Fetch(keyIn(gen, MARKET_KEY), { method: "GET", headers: { "accept-encoding": "identity" } }, timeoutMs);
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`market read failed (${res.status})`);
     const etag = res.headers.get("etag") ?? undefined;
@@ -591,9 +666,10 @@ export function createUploadStore(opts: {
    * read window once more and skips those. `rebuild` starts from empty and folds the whole window in one run.
    * A missed object writes nothing, so the next run reads it again.
    */
-  async function writeMarket(opts: { rebuild?: boolean; idle?: boolean } = {}): Promise<{ added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; skipped?: boolean }> {
+  async function writeMarket(opts: { rebuild?: boolean; idle?: boolean; gen?: Generation } = {}): Promise<{ added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number; skipped?: boolean }> {
     if (!cloud) throw new Error("the market rollup needs the cloud store");
-    const current = await readMarketSnapshot();
+    const gen = opts.gen ?? await readGeneration();
+    const current = await readMarketSnapshot(gen);
     if (current && (!current.etag || current.etag.startsWith("W/"))) throw new Error("market rollup has no strong ETag: cannot safely update it");
     if (current && !current.snapshot && !opts.rebuild) throw new Error("market rollup is invalid: rebuild it with ?rebuild=1");
     const prev = opts.rebuild ? null : current?.snapshot ?? null;
@@ -640,7 +716,7 @@ export function createUploadStore(opts: {
       body = JSON.stringify(snapshot);
       if (Buffer.byteLength(body) > marketMaxBytes) throw new Error("market rollup would exceed its size limit; not written");
     }
-    const put = await r2Fetch(MARKET_KEY, {
+    const put = await r2Fetch(keyIn(gen, MARKET_KEY), {
       method: "PUT",
       body,
       headers: { "content-type": "application/json", ...(current ? { "if-match": current.etag! } : { "if-none-match": "*" }) },
@@ -656,7 +732,7 @@ export function createUploadStore(opts: {
       if (unavailable) throw new Error("Production storage is not configured");
       if (cloud) {
         // No rollup yet (before the first cron run) is unavailable, not "no scans uploaded".
-        const read = await readMarketSnapshot(marketReadMs);
+        const read = await readMarketSnapshot(await servedGeneration(AbortSignal.timeout(marketReadMs)), marketReadMs);
         if (!read?.snapshot) throw new Error("market rollup not built yet or unusable");
         return { state: read.snapshot.state, dataAsOf: validTime(read.snapshot.generatedAt) };
       }
@@ -726,8 +802,8 @@ export function createUploadStore(opts: {
   }
 
   /** The stored census snapshot and its ETag; `snapshot` is null for one this code cannot read (a rebuild replaces it). */
-  async function readCensusSnapshot(): Promise<{ snapshot: CensusSnapshot | null; etag?: string } | null> {
-    const res = await r2Fetch(CENSUS_KEY, { method: "GET", headers: { "accept-encoding": "identity" } });
+  async function readCensusSnapshot(gen: Generation): Promise<{ snapshot: CensusSnapshot | null; etag?: string } | null> {
+    const res = await r2Fetch(keyIn(gen, CENSUS_KEY), { method: "GET", headers: { "accept-encoding": "identity" } });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`census snapshot read failed (${res.status})`);
     const etag = res.headers.get("etag") ?? undefined;
@@ -742,8 +818,8 @@ export function createUploadStore(opts: {
   }
 
   /** The census index and its ETag; `index` is null for one this code cannot read (a rebuild replaces it). */
-  async function readCensusIndex(): Promise<{ index: CensusIndex | null; etag?: string } | null> {
-    const res = await r2Fetch(CENSUS_INDEX_KEY, { method: "GET", headers: { "accept-encoding": "identity" } });
+  async function readCensusIndex(gen: Generation): Promise<{ index: CensusIndex | null; etag?: string } | null> {
+    const res = await r2Fetch(keyIn(gen, CENSUS_INDEX_KEY), { method: "GET", headers: { "accept-encoding": "identity" } });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`census index read failed (${res.status})`);
     const etag = res.headers.get("etag") ?? undefined;
@@ -752,7 +828,6 @@ export function createUploadStore(opts: {
     const days = parsed.days as unknown;
     const valid = parsed.version === 2 && typeof parsed.generatedAt === "string" && Array.isArray(parsed.lastIds)
       && (typeof parsed.lastReceivedAt === "string" || parsed.lastReceivedAt === null)
-      && (parsed.folder === undefined || (typeof parsed.folder === "string" && CENSUS_FOLDER.test(parsed.folder)))
       && typeof days === "object" && days !== null && !Array.isArray(days)
       && Object.entries(days).every(([day, n]) => CENSUS_DAY.test(day) && Number.isInteger(n) && (n as number) >= 0);
     return { index: valid ? parsed as CensusIndex : null, etag };
@@ -763,8 +838,8 @@ export function createUploadStore(opts: {
    * as empty, its rows would be missing from a page, and a run would write the day back without them. Only a day the
    * index does not list yet may have none.
    */
-  async function readCensusDay(folder: string, day: string, listed: boolean): Promise<{ rows: StoredCensusRecord[]; etag?: string }> {
-    const res = await r2Fetch(`${folder}${day}.json`, { method: "GET", headers: { "accept-encoding": "identity" } });
+  async function readCensusDay(gen: Generation, day: string, listed: boolean): Promise<{ rows: StoredCensusRecord[]; etag?: string }> {
+    const res = await r2Fetch(keyIn(gen, `${CENSUS_DAYS}${day}.json`), { method: "GET", headers: { "accept-encoding": "identity" } });
     if (res.status === 404 && !listed) return { rows: [] };
     if (!res.ok) throw new Error(`census day ${day} read failed (${res.status})`);
     const etag = res.headers.get("etag") ?? undefined;
@@ -775,27 +850,27 @@ export function createUploadStore(opts: {
   }
 
   /** Write one day's rows: over the ETag it read, as a new file when it read none, or over anything for a move or rebuild. */
-  async function writeCensusDay(folder: string, day: string, rows: StoredCensusRecord[], over: { etag?: string } | "any"): Promise<void> {
+  async function writeCensusDay(gen: Generation, day: string, rows: StoredCensusRecord[], over: { etag?: string } | "any"): Promise<void> {
     const guard: Record<string, string> = over === "any" ? {} : over.etag ? { "if-match": over.etag } : { "if-none-match": "*" };
-    const put = await r2Fetch(`${folder}${day}.json`, {
+    const put = await r2Fetch(keyIn(gen, `${CENSUS_DAYS}${day}.json`), {
       method: "PUT", body: JSON.stringify({ version: 2, day, rows }), headers: { "content-type": "application/json", ...guard },
     });
     if (!put.ok) throw new Error(`census day ${day} write failed (${put.status})`);
   }
 
   /** The index, written last: a run that stops before it leaves the watermark, and the next run folds the same uploads again. */
-  async function writeCensusIndex(index: CensusIndex, etag: string | undefined): Promise<void> {
-    const put = await r2Fetch(CENSUS_INDEX_KEY, {
+  async function writeCensusIndex(gen: Generation, index: CensusIndex, etag: string | undefined): Promise<void> {
+    const put = await r2Fetch(keyIn(gen, CENSUS_INDEX_KEY), {
       method: "PUT", body: JSON.stringify(index), headers: { "content-type": "application/json", ...(etag ? { "if-match": etag } : { "if-none-match": "*" }) },
     });
     if (!put.ok) throw new Error(`census index write failed (${put.status})`);
   }
 
   /** Every row from scratch, as day files: the first census, a rebuild, and the move from the single file. */
-  async function writeCensusDays(folder: string, rows: StoredCensusRecord[]): Promise<Record<string, number>> {
+  async function writeCensusDays(gen: Generation, rows: StoredCensusRecord[]): Promise<Record<string, number>> {
     const days: Record<string, number> = {};
     for (const [day, list] of byCensusDay(rows)) {
-      await writeCensusDay(folder, day, list, "any");
+      await writeCensusDay(gen, day, list, "any");
       days[day] = list.length;
     }
     return days;
@@ -805,34 +880,33 @@ export function createUploadStore(opts: {
    * Fold the census rows of uploads received since the last run into the census day files (cron), like the market
    * rollup: a watermark, at most CENSUS_UPLOADS_PER_RUN uploads a run, `remaining` for the next. Only the days the new
    * rows fall on are read and rewritten. An idle run reads only the index. With no census, or `rebuild`, it folds every
-   * upload from empty in one run; a rebuild writes its day files to a folder of its own, which the index then names (the
-   * one before is deleted later, by sweepCensusFiles). The first run after the single file (version 1) moves its rows to day files with its
+   * upload from empty in one run. The first run after the single file (version 1) moves its rows to day files with its
    * watermark, and leaves that file in place. A missed object writes nothing, so the next run reads it again.
    */
-  async function writeCensus(opts: { rebuild?: boolean; idle?: boolean } = {}): Promise<{ added: number; rows: number; remaining: number; skipped?: boolean }> {
+  async function writeCensus(opts: { rebuild?: boolean; idle?: boolean; gen?: Generation } = {}): Promise<{ added: number; rows: number; remaining: number; skipped?: boolean }> {
     if (!cloud) throw new Error("the census snapshot needs the cloud store");
-    let current = await readCensusIndex();
+    const gen = opts.gen ?? await readGeneration();
+    let current = await readCensusIndex(gen);
     if (current && (!current.etag || current.etag.startsWith("W/"))) throw new Error("census index has no strong ETag: cannot safely update it");
     if (current && !current.index && !opts.rebuild) throw new Error("census index is invalid: rebuild it with ?rebuild=1");
     if (!current && !opts.rebuild) {
-      const single = await readCensusSnapshot();
+      const single = await readCensusSnapshot(gen);
       if (single && !single.snapshot) throw new Error("census snapshot is invalid: rebuild it with ?rebuild=1");
       if (single?.snapshot) {
         const { rows, lastReceivedAt, lastIds } = single.snapshot;
-        await writeCensusIndex({ version: 2, generatedAt: now().toISOString(), days: await writeCensusDays(CENSUS_DAYS, rows), lastReceivedAt, lastIds }, undefined);
-        current = await readCensusIndex();
+        await writeCensusIndex(gen, { version: 2, generatedAt: now().toISOString(), days: await writeCensusDays(gen, rows), lastReceivedAt, lastIds }, undefined);
+        current = await readCensusIndex(gen);
         if (!current?.index || !current.etag || current.etag.startsWith("W/")) throw new Error("census index unreadable after the move");
       }
     }
     const prev = opts.rebuild ? null : current?.index ?? null;
     if (opts.idle && prev) return { added: 0, rows: censusRowCount(prev), remaining: 0, skipped: true };
-    const folder = opts.rebuild ? snapshotPartsFolder(now().toISOString(), CENSUS_DAYS) : prev?.folder ?? CENSUS_DAYS;
     let days: Record<string, number>;
     let fresh: IndexRow[];
     let remaining = 0;
     if (!prev) {
       const all = await foldAllCensus();
-      days = await writeCensusDays(folder, all.rows);
+      days = await writeCensusDays(gen, all.rows);
       fresh = all.last;
     } else {
       const listed = await listIndex(prev.lastReceivedAt ?? undefined);
@@ -849,9 +923,9 @@ export function createUploadStore(opts: {
       }
       days = { ...prev.days };
       for (const [day, rows] of byCensusDay(raw)) {
-        const stored = await readCensusDay(folder, day, day in prev.days);
+        const stored = await readCensusDay(gen, day, day in prev.days);
         const merged = mergeCensusRows(stored.rows, rows);
-        await writeCensusDay(folder, day, merged, { etag: stored.etag });
+        await writeCensusDay(gen, day, merged, { etag: stored.etag });
         days[day] = merged.length;
       }
     }
@@ -863,9 +937,8 @@ export function createUploadStore(opts: {
       days,
       lastReceivedAt: last ?? prev?.lastReceivedAt ?? null,
       lastIds: last === null ? prev?.lastIds ?? [] : prev?.lastReceivedAt === last ? [...new Set([...prev.lastIds, ...atLast])] : atLast,
-      ...(folder === CENSUS_DAYS ? {} : { folder }),
     };
-    await writeCensusIndex(index, current?.etag);
+    await writeCensusIndex(gen, index, current?.etag);
     censusCached = null;
     return { added: fresh.length, rows: censusRowCount(index), remaining };
   }
@@ -884,12 +957,12 @@ export function createUploadStore(opts: {
       let rows: StoredCensusRecord[] = [];
       let dataAsOf = now().toISOString();
       if (cloud) {
-        const days = await readCensusIndex();
-        const stored = days ? null : await readCensusSnapshot();
+        const gen = await servedGeneration();
+        const days = await readCensusIndex(gen);
+        const stored = days ? null : await readCensusSnapshot(gen);
         if (days?.index) {
           // Every day file at once, in the order one fold gives (install, then event), as the single file held them.
-          const folder = days.index.folder ?? CENSUS_DAYS;
-          const read = await Promise.all(Object.keys(days.index.days).map((day) => readCensusDay(folder, day, true)));
+          const read = await Promise.all(Object.keys(days.index.days).map((day) => readCensusDay(gen, day, true)));
           rows = read.flatMap((d) => d.rows).map((r) => [JSON.stringify([r.installId, r.eventId]), r] as const)
             .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, r]) => r);
           dataAsOf = days.index.generatedAt;
@@ -921,7 +994,7 @@ export function createUploadStore(opts: {
    */
   async function loadCensusTime(): Promise<string | null> {
     if (unavailable || !cloud) return null;
-    try { return (await readCensusIndex())?.index?.generatedAt ?? null; } catch { return null; }
+    try { return (await readCensusIndex(await servedGeneration()))?.index?.generatedAt ?? null; } catch { return null; }
   }
 
   /**
@@ -962,7 +1035,7 @@ export function createUploadStore(opts: {
   }
 
   /** A stored completion rollup and its ETag; `snapshot` is null when the object is unusable. */
-  async function readCompletionSnapshot(key = COMPLETION_KEY): Promise<{ snapshot: CompletionSnapshot | null; etag?: string } | null> {
+  async function readCompletionSnapshot(key: string): Promise<{ snapshot: CompletionSnapshot | null; etag?: string } | null> {
     const res = await r2Fetch(key, { method: "GET", headers: { "accept-encoding": "identity" } });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`completion read failed (${res.status})`);
@@ -989,13 +1062,20 @@ export function createUploadStore(opts: {
    * served rollup only once it has caught up. A missed upload object saves what was folded before it and fails,
    * so the next run reads it again.
    */
-  async function writeCompletion(opts: { rebuild?: boolean; authority?: () => Promise<PublicationState> } = {}): Promise<{ added: number; remaining: number; trimmed: number; rebuilding: boolean }> {
+  async function writeCompletion(opts: { rebuild?: boolean; gen?: Generation; authority?: () => Promise<PublicationState> } = {}): Promise<{ added: number; remaining: number; trimmed: number; rebuilding: boolean }> {
     if (!cloud) throw new Error("the completion rollup needs the cloud store");
     const started = Date.now();
-    const served = await readCompletionSnapshot(COMPLETION_KEY);
-    const pending = await readCompletionSnapshot(COMPLETION_REBUILD_KEY);
+    const gen = opts.gen ?? await readGeneration();
+    const servedKey = keyIn(gen, COMPLETION_KEY);
+    const pendingKey = keyIn(gen, COMPLETION_REBUILD_KEY);
+    const served = await readCompletionSnapshot(servedKey);
+    const pending = await readCompletionSnapshot(pendingKey);
     strong(served); strong(pending);
-    const rebuilding = !!opts.rebuild || !!pending?.snapshot;
+    // A rebuild object made to replace another served rollup than this one is over: a newer rebuild was served, and its
+    // delete is still to come, or failed. Going on with it would bring back what the newer rebuild left out.
+    const over = served?.etag ?? null;
+    const leftover = pending?.snapshot?.over !== undefined && pending.snapshot.over !== over;
+    const rebuilding = !!opts.rebuild || (!!pending?.snapshot && !leftover);
     if (!rebuilding && served && !served.snapshot) throw new Error("completion rollup is invalid: rebuild it with ?rebuild=1");
     const prev = opts.rebuild ? null : rebuilding ? pending!.snapshot : served?.snapshot ?? null;
     const rows = await listIndex(prev?.lastReceivedAt ?? undefined);
@@ -1032,7 +1112,8 @@ export function createUploadStore(opts: {
       lastReceivedAt: last ?? prev?.lastReceivedAt ?? null,
       lastIds: last !== null ? sameTime(done.filter((r) => r.received_at === last).map((r) => r.id)) : prev?.lastIds ?? [],
     };
-    const body = JSON.stringify(snapshot);
+    const unfinished = rebuilding && (unseen.length > folded || missed);
+    const body = JSON.stringify(unfinished ? { ...snapshot, over } : snapshot);
     if (Buffer.byteLength(body) > completionMaxBytes) throw new Error("completion rollup would exceed its size limit after trimming; not written");
     const remaining = unseen.length - folded;
     const put = async (key: string, read: { etag?: string } | null) => {
@@ -1043,16 +1124,16 @@ export function createUploadStore(opts: {
       if (!res.ok) throw new Error(`completion write failed (${res.status})`);
     };
     let stillRebuilding = false;
-    if (rebuilding && (remaining > 0 || missed)) {
-      await put(COMPLETION_REBUILD_KEY, pending);
+    if (unfinished) {
+      await put(pendingKey, pending);
       stillRebuilding = true;
     } else {
-      await put(COMPLETION_KEY, served);
+      await put(servedKey, served);
       if (pending) {
         // Delete only the rebuild object this run read: a ?rebuild=1 that started a new one since then keeps it.
-        const latest = await r2Fetch(COMPLETION_REBUILD_KEY, { method: "HEAD" });
+        const latest = await r2Fetch(pendingKey, { method: "HEAD" });
         if (latest.ok && latest.headers.get("etag") === pending.etag) {
-          const gone = await r2Fetch(COMPLETION_REBUILD_KEY, { method: "DELETE", headers: { "if-match": pending.etag! } });
+          const gone = await r2Fetch(pendingKey, { method: "DELETE", headers: { "if-match": pending.etag! } });
           if (!gone.ok && gone.status !== 404 && gone.status !== 412) throw new Error(`completion rebuild cleanup failed (${gone.status})`);
         }
       }
@@ -1069,7 +1150,7 @@ export function createUploadStore(opts: {
     try {
       if (unavailable) throw new Error("Production storage is not configured");
       if (cloud) {
-        const stored = await readCompletionSnapshot(COMPLETION_KEY);
+        const stored = await readCompletionSnapshot(keyIn(await servedGeneration(), COMPLETION_KEY));
         if (!stored?.snapshot) throw new Error("completion rollup not built yet or unusable");
         read = { state: stored.snapshot.state, dataAsOf: validTime(stored.snapshot.generatedAt) };
       } else {
@@ -1084,17 +1165,17 @@ export function createUploadStore(opts: {
     return read;
   }
 
-  async function readSnapshot(): Promise<Snapshot | null> {
-    const read = await readSnapshotIfChanged();
+  async function readSnapshot(gen: Generation): Promise<Snapshot | null> {
+    const read = await readSnapshotIfChanged(gen);
     return read === "unchanged" ? null : read;
   }
 
   /** The snapshot, or "unchanged" when `etag` is given and still the object's: nothing is downloaded or parsed then. */
-  async function readSnapshotIfChanged(etag?: string, cancel?: AbortSignal): Promise<Snapshot | null | "unchanged"> {
+  async function readSnapshotIfChanged(gen: Generation, etag?: string, cancel?: AbortSignal): Promise<Snapshot | null | "unchanged"> {
     // `cancel` ends the whole read (rawCorpus's per-read limit): each GET still keeps its own R2 limit beside it.
     const signal = () => cancelable(cancel);
     // Compression can turn the object's strong ETag into a weak response validator.
-    const res = await r2Fetch(SNAPSHOT_KEY, { method: "GET", signal: signal(), headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } });
+    const res = await r2Fetch(keyIn(gen, SNAPSHOT_KEY), { method: "GET", signal: signal(), headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } });
     if (etag && res.status === 304) return "unchanged";
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`snapshot read failed (${res.status})`);
@@ -1141,8 +1222,8 @@ export function createUploadStore(opts: {
   }
 
   /** When the snapshot was written and its newest upload, from the part list alone: no event is read. */
-  async function readSnapshotMark(): Promise<{ generatedAt: string; lastReceivedAt: string | null } | null> {
-    const res = await r2Fetch(SNAPSHOT_KEY, { method: "GET", headers: { "accept-encoding": "identity" } });
+  async function readSnapshotMark(gen: Generation): Promise<{ generatedAt: string; lastReceivedAt: string | null } | null> {
+    const res = await r2Fetch(keyIn(gen, SNAPSHOT_KEY), { method: "GET", headers: { "accept-encoding": "identity" } });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`snapshot read failed (${res.status})`);
     let parsed: Partial<Snapshot>;
@@ -1159,7 +1240,7 @@ export function createUploadStore(opts: {
     // Local reads have no snapshot object; their corpus is read live, so its age is the read time.
     if (!cloud) return { dataAsOf: now().toISOString(), unreachable: false };
     try {
-      const mark = await readSnapshotMark();
+      const mark = await readSnapshotMark(await servedGeneration());
       return { dataAsOf: mark ? validTime(mark.generatedAt) : null, unreachable: false };
     } catch {
       return { dataAsOf: null, unreachable: true };
@@ -1167,9 +1248,10 @@ export function createUploadStore(opts: {
   }
 
   /** One bounded index probe before any corpus replay. A successful run records its corpus generation. */
-  async function snapshotWork(): Promise<{ idle: boolean; retryRollups: boolean; dataAsOf: string | null; settledWeek: string | null; heartbeatAt?: string | null }> {
+  async function snapshotWork(): Promise<{ idle: boolean; retryRollups: boolean; dataAsOf: string | null; settledWeek: string | null; heartbeatAt?: string | null; generation?: Generation }> {
     if (!cloud) throw new Error("snapshots need the cloud store");
-    const snapshot = await readSnapshotMark();
+    const generation = await readGeneration();
+    const snapshot = await readSnapshotMark(generation);
     const filter = snapshot?.lastReceivedAt ? `&received_at=gt.${encodeURIComponent(snapshot.lastReceivedAt)}` : "";
     const res = await doFetch(rest(`uploads?select=id&limit=1${filter}`), { headers: restHeaders() });
     if (!res.ok) throw new Error(`upload index probe failed (${res.status})`);
@@ -1197,15 +1279,31 @@ export function createUploadStore(opts: {
     }
     // When the last heartbeat was written: with the fold on the stored-views job, a stale one means the job is not
     // folding, and the cron Worker folds itself (app/api/cron/snapshot/route.ts).
-    return { idle, retryRollups, dataAsOf: snapshot?.generatedAt ?? null, settledWeek, heartbeatAt };
+    return { idle, retryRollups, dataAsOf: snapshot?.generatedAt ?? null, settledWeek, heartbeatAt, generation };
   }
 
-  async function writeCronRun(completionPending: boolean, dataAsOf: string | null, settledWeek: string | null): Promise<void> {
-    const res = await r2Fetch("cron/last-run.json", {
-      method: "PUT", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ generatedAt: now().toISOString(), dataAsOf, completionPending, settledWeek }),
-    });
-    if (!res.ok) throw new Error(`cron heartbeat write failed (${res.status})`);
+  /**
+   * The heartbeat of a pass that folded into `gen`. A pass that ends after a rebuild replaced that generation writes
+   * none: its snapshot is no longer the served one, and the rebuild's own heartbeat stands (false then).
+   */
+  async function writeCronRun(completionPending: boolean, dataAsOf: string | null, settledWeek: string | null, gen?: Generation): Promise<boolean> {
+    const of = gen ?? await readGeneration();
+    for (let attempt = 1; ; attempt++) {
+      // The tag first, the pointer second: a rebuild published after this check writes its heartbeat over this one, and
+      // one that already wrote it changed the tag, so the write below is refused.
+      const last = await r2Fetch("cron/last-run.json", { method: "HEAD", headers: { "accept-encoding": "identity" } });
+      await last.body?.cancel();
+      if (!last.ok && last.status !== 404) throw new Error(`cron heartbeat read failed (${last.status})`);
+      const etag = last.ok ? strongTag(last.headers.get("etag") ?? undefined) : null;
+      if (last.ok && !etag) throw new Error("cron heartbeat has no strong ETag: cannot safely update it");
+      if ((await readGeneration()).folder !== of.folder) return false;
+      const res = await r2Fetch("cron/last-run.json", {
+        method: "PUT", headers: { "content-type": "application/json", ...(etag ? { "if-match": etag } : { "if-none-match": "*" }) },
+        body: JSON.stringify({ generatedAt: now().toISOString(), dataAsOf, completionPending, settledWeek }),
+      });
+      if (res.ok) return true;
+      if (res.status !== 412 || attempt >= 4) throw new Error(`cron heartbeat write failed (${res.status})`);
+    }
   }
 
   /** The last heartbeat writeCronRun wrote, or null before the first; the stored-views job reads its snapshot time. */
@@ -1247,7 +1345,7 @@ export function createUploadStore(opts: {
   }
 
   async function readCloud(last: RawCorpus | null, cancel?: AbortSignal): Promise<RawCorpus> {
-    const snapshot = await readSnapshotIfChanged(last?.etag, cancel);
+    const snapshot = await readSnapshotIfChanged(await servedGeneration(cancel), last?.etag, cancel);
     cancel?.throwIfAborted();
     // Unchanged: the same state object, so the public records and every rollup kept for it stay valid.
     if (snapshot === "unchanged") return last!;
@@ -1262,11 +1360,14 @@ export function createUploadStore(opts: {
 
   /**
    * Extend the snapshot with uploads newer than its last one (cron). `rebuild` starts from empty,
-   * which is how a deleted upload leaves the snapshot.
+   * which is how a deleted upload leaves the snapshot. `into` writes that rebuild to a generation of its own and changes
+   * nothing of the served one; publishGeneration then needs `from`, the tag of the served snapshot it was built beside.
    */
-  async function writeSnapshot(opts: { rebuild?: boolean } = {}): Promise<{ uploads: number; added: number; dataAsOf: string }> {
+  async function writeSnapshot(opts: { rebuild?: boolean; gen?: Generation; into?: Generation } = {}): Promise<{ uploads: number; added: number; dataAsOf: string; from?: string | null }> {
     if (!cloud) throw new Error("snapshots need the cloud store");
-    const current = await readSnapshot();
+    if (opts.into && !opts.rebuild) throw new Error("only a rebuild writes a new generation");
+    const gen = opts.gen ?? await readGeneration();
+    const current = await readSnapshot(gen);
     if (current && !current.etag) throw new Error("snapshot has no ETag: cannot safely update it");
     if (current?.etag?.startsWith("W/")) throw new Error("snapshot has a weak ETag: cannot safely update it");
     const etag = current?.etag;
@@ -1314,24 +1415,25 @@ export function createUploadStore(opts: {
       state,
       parts,
       // The previous write's parts stay for readers that listed them; the write after this one deletes them.
-      retired: current?.parts ?? [],
+      retired: opts.into ? [] : current?.parts ?? [],
       // A legacy watermark query covers only a suffix of the index. Stay in that
       // mode until a full rebuild supplies the complete upload inventory.
       seenUploadIds: seen || !prev ? [...new Set([...(prev?.seenUploadIds ?? []), ...rows.map((r) => r.id)])].sort() : undefined,
       lastReceivedAt,
       lastIds,
     });
-    const put = await r2Fetch(SNAPSHOT_KEY, {
+    const put = await r2Fetch(keyIn(opts.into ?? gen, SNAPSHOT_KEY), {
       method: "PUT",
       body,
       // R2 supports conditional PutObject; a race fails instead of losing tombstones.
       // https://developers.cloudflare.com/r2/api/s3/api/
-      headers: { "content-type": "application/json", ...(current ? { "if-match": etag! } : { "if-none-match": "*" }) },
+      headers: { "content-type": "application/json", ...(current && !opts.into ? { "if-match": etag! } : { "if-none-match": "*" }) },
     });
     if (!put.ok) {
       await dropParts(parts);
       throw new Error(`snapshot write failed (${put.status})`);
     }
+    if (opts.into) return { uploads, added: fresh.length, dataAsOf: generatedAt, from: etag ?? null };
     if (current?.retired?.length) await dropParts(current.retired);
     // The state just written is what a read of the file would replay, so the corpus the rollups read next is this one,
     // not the file downloaded and parsed again (a second whole copy, and another read of the same R2 object).
@@ -1485,7 +1587,7 @@ export function createUploadStore(opts: {
   async function loadCorpusStamp(): Promise<string | null> {
     if (unavailable || !cloud) return null;
     try {
-      const res = await r2Fetch(SNAPSHOT_KEY, { method: "HEAD", headers: { "accept-encoding": "identity" } });
+      const res = await r2Fetch(keyIn(await servedGeneration(), SNAPSHOT_KEY), { method: "HEAD", headers: { "accept-encoding": "identity" } });
       await res.body?.cancel();
       return res.ok ? strongTag(res.headers.get("etag") ?? undefined) : null;
     } catch {
@@ -1563,22 +1665,25 @@ export function createUploadStore(opts: {
    * Delete the part folders no snapshot names (#1354). A run that wrote its parts and then ran out of memory before
    * writing the part list left them behind, 30 to 40 MB each, four of them by 2026-11-22. The folders the current list
    * names in `parts` or `retired` stay, and so does any folder younger than `minAgeMs`, whose write may be under way, or
-   * whose name carries no time. Without a part list nothing is deleted.
+   * whose name carries no time. Without a part list nothing is deleted, nor in the hour after a rebuild was published: a
+   * page may still be reading the generation before it, whose parts the new list does not name.
    */
   async function sweepSnapshotParts(minAgeMs = 60 * 60_000): Promise<{ folders: number; objects: number }> {
     if (!cloud) throw new Error("snapshots need the cloud store");
-    const res = await r2Fetch(SNAPSHOT_KEY, { method: "GET", headers: { "accept-encoding": "identity" } });
+    const gen = await readGeneration();
+    const cutoff = now().getTime() - minAgeMs;
+    if (gen.publishedAt && !(Date.parse(gen.publishedAt) < cutoff)) return { folders: 0, objects: 0 };
+    const res = await r2Fetch(keyIn(gen, SNAPSHOT_KEY), { method: "GET", headers: { "accept-encoding": "identity" } });
     if (!res.ok) throw new Error(`snapshot read failed (${res.status})`);
     const mark = JSON.parse(await res.text()) as { parts?: unknown; retired?: unknown };
     if (!Array.isArray(mark.parts) || mark.parts.length === 0) return { folders: 0, objects: 0 };
     const folderOf = (key: string) => key.slice(0, key.indexOf("/", SNAPSHOT_PARTS_PREFIX.length) + 1);
     const keep = new Set([mark.parts, mark.retired].flatMap((l) => Array.isArray(l) ? l : [])
       .filter((k): k is string => typeof k === "string" && k.startsWith(SNAPSHOT_PARTS_PREFIX)).map(folderOf));
-    const cutoff = now().getTime() - minAgeMs;
     const doomed = (await listKeys(SNAPSHOT_PARTS_PREFIX)).filter((key) => {
       const folder = folderOf(key);
       const at = folderTime(folder);
-      return folder.length > SNAPSHOT_PARTS_PREFIX.length && !keep.has(folder) && at !== null && at < cutoff;
+      return SNAPSHOT_PART.test(key) && !keep.has(folder) && at !== null && at < cutoff;
     });
     for (const key of doomed) {
       const gone = await r2Fetch(key, { method: "DELETE" });
@@ -1589,29 +1694,27 @@ export function createUploadStore(opts: {
   }
 
   /**
-   * Delete the census day files no index names: those a finished rebuild replaced, and those a stopped one left. The
-   * index and the files it names stay. So does everything else until the served folder is `minAgeMs` old, since a page may
-   * still be reading the version before it, and any folder younger than that, whose rebuild may be under way. Without a
-   * readable index nothing is deleted.
+   * Delete the generations the pointer does not name: the one a finished rebuild replaced (the files at their own keys,
+   * the first time), and one a stopped rebuild left. Nothing goes until the served one has been published for `minAgeMs`,
+   * since a page may still be reading the one before it, nor any folder younger than that, whose rebuild may be under
+   * way. Only the files a generation holds are deleted (GENERATION_FILE); anything else beside them stays.
    */
-  async function sweepCensusFiles(minAgeMs = 60 * 60_000): Promise<{ folders: number; objects: number }> {
-    if (!cloud) throw new Error("the census snapshot needs the cloud store");
-    const index = (await readCensusIndex())?.index;
-    if (!index) return { folders: 0, objects: 0 };
+  async function sweepGenerations(minAgeMs = 60 * 60_000): Promise<{ folders: number; objects: number }> {
+    if (!cloud) throw new Error("snapshots need the cloud store");
+    const served = await readGeneration();
     const cutoff = now().getTime() - minAgeMs;
-    const served = index.folder ?? CENSUS_DAYS;
-    const servedAt = index.folder ? folderTime(index.folder) : null;
-    if (servedAt !== null && servedAt >= cutoff) return { folders: 0, objects: 0 };
-    const folderOf = (key: string) => key.slice(0, key.lastIndexOf("/") + 1);
-    const doomed = (await listKeys(CENSUS_DAYS)).filter((key) => {
+    if (served.publishedAt && !(Date.parse(served.publishedAt) < cutoff)) return { folders: 0, objects: 0 };
+    const root = "snapshots/";
+    const folderOf = (key: string) => (key.startsWith(GENERATIONS) ? key.slice(0, key.indexOf("/", GENERATIONS.length) + 1) : root);
+    const doomed = (await listKeys(served.folder ? root : GENERATIONS)).filter((key) => {
       const folder = folderOf(key);
-      if (folder === served) return false;
-      if (folder === CENSUS_DAYS) return CENSUS_DAY.test(key.slice(folder.length).replace(/\.json$/, ""));
-      return CENSUS_FOLDER.test(folder) && folderTime(folder)! < cutoff;
+      const name = key.slice(folder.length);
+      if (folder === root) return served.folder !== null && (GENERATION_FILE.test(name) || key === CENSUS_KEY);
+      return folder !== served.folder && GENERATION_FOLDER.test(folder) && folderTime(folder)! < cutoff && GENERATION_FILE.test(name);
     });
     for (const key of doomed) {
       const gone = await r2Fetch(key, { method: "DELETE" });
-      if (!gone.ok && gone.status !== 404) throw new Error(`census file delete failed (${gone.status})`);
+      if (!gone.ok && gone.status !== 404) throw new Error(`generation file delete failed (${gone.status})`);
       await gone.body?.cancel();
     }
     return { folders: new Set(doomed.map(folderOf)).size, objects: doomed.length };
@@ -1622,12 +1725,13 @@ export function createUploadStore(opts: {
    * calls it between its steps; each kept copy is tens of MB that would otherwise sit beside the next step (#1354).
    */
   function forgetReads(): void {
+    heldGeneration = null;
     corpusKept.forget(); publicOf = null; joinable.clear();
     marketCached = null; marketRead = null;
     completionCached = null; censusCached = null;
   }
 
-  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, sweepCensusFiles, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, loadCensusTime, installCensus, forgetReads };
+  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, sweepGenerations, readGeneration, newGeneration, publishGeneration, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, loadCensusTime, installCensus, forgetReads };
 }
 
 /** The store the routes and pages use. */

@@ -6,17 +6,17 @@ import { r2Client, r2Config, type R2Config } from "./upload-store";
  * the rollups from empty (lib/snapshot-pass.ts). It is stored, not passed to the workflow, because GitHub keeps only
  * one waiting run of the job: an ordinary start could replace the run that carried the flag.
  *
- * One request is one attempt. "waiting" until a job run takes it, "running" until that run has rewritten the views,
- * then "done", or "failed" with the reason. Job runs never overlap, so a run that finds "running" knows the one before
+ * One request is one attempt. "waiting" until a job run takes it, "running" until everything is folded and served,
+ * "folded" until a run has rewritten every view from it, then "done"; or "failed" with the reason. Job runs never overlap, so a run that finds "running" knows the one before
  * it stopped part way and marks it failed. A new `?rebuild=1` replaces the request whatever its state.
  */
 export const REBUILD_REQUEST_KEY = "cron/rebuild-request.json";
 
-export type RebuildState = "waiting" | "running" | "failed" | "done";
+export type RebuildState = "waiting" | "running" | "folded" | "failed" | "done";
 export interface RebuildRequest { id: string; state: RebuildState; requestedAt: string; changedAt: string; error?: string }
 
 type Deps = { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number };
-const STATES: readonly string[] = ["waiting", "running", "failed", "done"] satisfies RebuildState[];
+const STATES: readonly string[] = ["waiting", "running", "folded", "failed", "done"] satisfies RebuildState[];
 
 async function call(cloud: R2Config, init: { method: string; headers: Record<string, string>; body?: string }, deps: Deps): Promise<Response> {
   const url = `https://${cloud.r2AccountId}.r2.cloudflarestorage.com/${cloud.r2Bucket}/${REBUILD_REQUEST_KEY}`;

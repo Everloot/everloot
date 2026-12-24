@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { createUploadStore, snapshotParts, type CloudConfig } from "./upload-store";
+import { createFirstGenerationStore as createUploadStore } from "@/test/first-generation";
+import { snapshotParts, type CloudConfig } from "./upload-store";
 
 const cloud: CloudConfig = { r2AccountId: "acct", r2AccessKeyId: "key", r2SecretAccessKey: "secret", r2Bucket: "bucket", supabaseUrl: "https://db.test", supabaseServiceKey: "service" };
 const loot = (i: number) => ({ kind: "loot", installId: `install-${i % 3}`, eventId: `event-${i}`, capturedAt: "2026-10-07T00:00:00.000Z", sourceNpcId: i, items: [{ itemId: 2, count: 1 }] });
