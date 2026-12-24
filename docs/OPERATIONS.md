@@ -114,7 +114,8 @@ answers 503 in that case and does not write.
 `?rebuild=1` on `/api/cron/snapshot` rebuilds the snapshot and the market rollup from empty, and the
 same flag is passed to the census, coverage, settled-list, item-view and aggregate writes. The
 completion rebuild is folded into a separate object over several runs and replaces the served rollup
-only when it has caught up (`web/src/app/api/cron/snapshot/route.ts`). The same query on `/api/cron/profiles`
+only when it has caught up (`web/src/app/api/cron/snapshot/route.ts`). While the snapshot is folded on
+the job, the route only sends the rebuild there ("Full rebuilds on the job" below). The same query on `/api/cron/profiles`
 makes that run a full pass. `/api/cron/blue` and `/api/cron/indexnow` do not read it.
 
 `?rescanSince=<ISO time>` on `/api/cron/blue` is its backfill: that run moves every forum list's
@@ -280,7 +281,9 @@ nothing. It takes the switches from `web/wrangler.cron.jsonc`'s vars, so it buil
 Worker would. The auction reports wait while the heartbeat's `completionPending` is true. A step
 that fails is tried once more after five seconds; if it fails again it is logged and the run ends
 red with the names in `failed`, and the next run retries it.
-A manual run with **rebuild** ticked rewrites every file.
+A manual run with **rebuild** ticked rewrites every view from the snapshot that is there. It folds
+nothing from empty, so it does not take a deleted upload out: that is `?rebuild=1` on the snapshot
+route ("Full rebuilds on the job" below).
 
 `snapshots/aggregates.json` holds no raw NPC sightings. The step before it writes
 `snapshots/npc-facts.json` from the same set (`web/src/lib/npc-facts-store.ts`): what the agreement
@@ -384,7 +387,7 @@ Then:
 - **Nothing to fold:** the Worker writes the heartbeat itself, as before, so `/api/health` stays
   fresh between job runs.
 - **GitHub refuses the start, or there is no token:** the Worker folds the uploads itself, as
-  before the hand-over. A `?rebuild=1` run always folds on the Worker.
+  before the hand-over. A `?rebuild=1` run is the exception: see the next section.
 - **The heartbeat is over 20 minutes old, or missing:** the Worker folds itself and logs that the
   job has not folded. This covers the cases where GitHub accepts the start but no fold follows: a
   queued run, a workflow switched off, or `main` failing to build. Normally the job keeps the
@@ -403,14 +406,58 @@ match the snapshot and folds again (`retryRollups`).
 
 Each job run also sweeps `snapshots/corpus/`. It deletes part folders that the current part list
 names in neither `parts` nor `retired`, but only when their name says they are more than an hour
-old (`sweepSnapshotParts` in `web/src/lib/upload-store.ts`). The job's output shows the count
+old (`sweepSnapshotParts` in `web/src/lib/upload-store.ts`). `snapshots/census/` gets the same sweep:
+day files its index does not name go once they are over an hour old. The job's output shows the count
 under `fold.swept`. A fold that fails or throws is named `snapshot` in the job's `failed`. The run
 shows red, the views are still built for the last snapshot, and `/api/health` reports them as
 `failing`. If the job keeps failing, the heartbeat stops advancing and the Worker folds after 20
 minutes, as above.
 
 **Going back:** remove `EVERLOOT_SNAPSHOT` from both wrangler files. The cron Worker then folds
-every run itself, and the job only builds views.
+every run itself, rebuilds included, and the job only builds views.
+
+### Full rebuilds on the job
+
+A full rebuild folds the snapshot and the market, completion and census rollups from empty. It is how
+an upload that was deleted leaves them. Send it with `?rebuild=1` on `/api/cron/snapshot`, with the
+cron secret. With `EVERLOOT_SNAPSHOT` on the job, the route folds nothing itself: it saves the request in
+`cron/rebuild-request.json` (`web/src/lib/rebuild-request.ts`) and starts the job.
+
+| The route answers | What it means |
+|---|---|
+| 200, `rebuildJob: "sent"` | The job was started. The rebuild is **not done yet**. |
+| 502, `rebuildJob: "waiting"` | GitHub refused the start, or there is no token. The request is saved, and the next job run takes it. |
+| 500, "the rebuild could not be saved" | Nothing was started. Send it again. |
+
+The Worker does not step in when the job cannot be started. A fold from empty needs more memory than
+the Worker has, and a run that is killed there reports nothing.
+
+The request's `state` says where the rebuild is:
+
+- `waiting`: no job run has taken it yet.
+- `running`: a job run is folding.
+- `done`: the snapshot, the rollups and the views were all written again.
+- `failed`: it stopped, and `error` says why. A run that was killed is marked `failed` by the next run.
+  Each job run is red with `rebuild` in `failed` until `?rebuild=1` is sent again. Ordinary folds and
+  views go on meanwhile. It does not start again by itself.
+
+While it runs, readers keep the last complete version of each file. The snapshot and the census go
+into new folders, and their index is swapped last; the completion rollup is built beside the served
+one. A rebuild that stops part way can leave some files rebuilt and others not, each of them complete.
+Sending it again is safe.
+
+A normal fold and a rebuild cannot overwrite each other: every index and rollup is written only over
+the version it was read from. The slower writer gets a 412. A normal fold that started before the
+rebuild cannot bring a deleted upload back, and a rebuild that loses is marked `failed`.
+
+Before you send one:
+
+- Wait until both the site and the cron Worker run the code that reads census folders (#2235). Older
+  code does not find the rebuilt census. After a rollback past it, run a rebuild with the old code.
+- Whether a full rebuild fits the job's 20-minute limit has not been measured. One that runs over is
+  stopped, and shows as `failed` on the next run.
+- With the workflow switched off (`STORED_VIEWS_JOB`), GitHub can accept the start and nothing runs. The
+  request then stays `waiting`.
 
 ## The platform history
 

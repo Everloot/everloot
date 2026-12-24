@@ -1,6 +1,6 @@
 vi.mock("@/lib/auction-report-store", () => ({ writeAuctionReports: vi.fn().mockResolvedValue({ written: false }) }));
 vi.mock("@/lib/market-boards", () => ({ writeMarketBoards: vi.fn().mockResolvedValue({ written: false }) }));
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), snapshotWork: vi.fn(), writeCronRun: vi.fn(), writeSnapshot: vi.fn(), writeMarket: vi.fn(), writeCompletion: vi.fn(), writeCensus: vi.fn(), prune: vi.fn(), forgetReads: vi.fn(), forgetPublished: vi.fn() }));
 vi.mock("@/lib/upload-store", () => ({ uploadStore: { loadCorpus: store.loadCorpus, snapshotWork: store.snapshotWork, writeCronRun: store.writeCronRun, writeSnapshot: store.writeSnapshot, writeMarket: store.writeMarket, writeCompletion: store.writeCompletion, writeCensus: store.writeCensus, forgetReads: store.forgetReads },
   sharingStore: { loadState: async () => ({ grants: [], suppressions: [] }), forgetPublished: store.forgetPublished },
@@ -51,6 +51,8 @@ const guilds = vi.hoisted(() => ({ writeGuildLadder: vi.fn() }));
 vi.mock("@/lib/guild-ladder-store", () => guilds);
 const dispatch = vi.hoisted(() => ({ dispatchStoredViews: vi.fn(), dispatchSiteHealth: vi.fn() }));
 vi.mock("@/lib/stored-views-dispatch", () => dispatch);
+const rebuilds = vi.hoisted(() => ({ requestRebuild: vi.fn() }));
+vi.mock("@/lib/rebuild-request", () => ({ ...rebuilds, readRebuildRequest: vi.fn(), moveRebuildRequest: vi.fn() }));
 import { GET } from "./route";
 import { writeAuctionReports } from "@/lib/auction-report-store";
 import { writeMarketBoards } from "@/lib/market-boards";
@@ -584,16 +586,68 @@ test("with the snapshot on the job, a run with nothing to fold writes the heartb
     expect(store.writeSnapshot).toHaveBeenCalledOnce();
     expect(store.writeCronRun).toHaveBeenCalledTimes(2);
     expect(dispatch.dispatchStoredViews).toHaveBeenCalledOnce();
-    // A rebuild always runs here.
-    dispatch.dispatchStoredViews.mockReset().mockResolvedValue("sent");
-    await GET(req(undefined, "?rebuild=1"));
-    expect(store.writeSnapshot).toHaveBeenLastCalledWith({ rebuild: true });
   } finally {
     vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.stubEnv("CRON_SECRET", "synthetic-cron-key");
   }
 });
+
+describe("?rebuild=1 with the snapshot on the job", () => {
+  const order: string[] = [];
+  beforeEach(() => {
+    vi.stubEnv("EVERLOOT_SNAPSHOT", "job");
+    vi.stubEnv("EVERLOOT_STORED_VIEWS", "job");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    order.length = 0;
+    rebuilds.requestRebuild.mockReset().mockImplementation(async () => { order.push("saved"); });
+    dispatch.dispatchStoredViews.mockReset().mockImplementation(async () => { order.push("started"); return "sent"; });
+  });
+  afterEach(() => {
+    // Whatever GitHub answers, this Worker folds nothing itself and writes no heartbeat.
+    for (const write of [store.writeSnapshot, store.writeMarket, store.writeCompletion, store.writeCensus, store.writeCronRun]) expect(write).not.toHaveBeenCalled();
+    expect(store.prune).toHaveBeenCalled();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+  const rebuild = () => GET(req(undefined, "?rebuild=1"));
+
+  test("saves the rebuild, starts the job, and says it was sent, not done", async () => {
+    const res = await rebuild();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, rebuild: true, rebuildJob: "sent", viewsJob: "sent",
+      message: "The rebuild was sent to the stored-views job. It is not done yet." });
+    expect(order).toEqual(["saved", "started"]);
+  });
+
+  test.each<[string, () => Promise<string>, string]>([
+    ["GitHub refuses the start", async () => { throw new Error("stored-views dispatch failed (401)"); }, "failed"],
+    ["there is no token to start it with", async () => "off", "off"],
+  ])("reports an error, not success, when %s; the request waits for the next job run", async (_name, start, viewsJob) => {
+    dispatch.dispatchStoredViews.mockImplementation(start);
+    const res = await rebuild();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ ok: false, rebuild: true, rebuildJob: "waiting", viewsJob,
+      error: "the stored-views job could not be started; the rebuild is saved and the next job run takes it" });
+    expect(order).toEqual(["saved"]);
+  });
+
+  test("starts nothing when the rebuild cannot be saved", async () => {
+    rebuilds.requestRebuild.mockRejectedValue(new Error("rebuild request write failed (503)"));
+    const res = await rebuild();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ ok: false, rebuild: true, error: "the rebuild could not be saved; nothing was started" });
+    expect(dispatch.dispatchStoredViews).not.toHaveBeenCalled();
+  });
+});
+
+test("with the snapshot on this Worker, ?rebuild=1 still folds everything here and saves no request", async () => {
+  rebuilds.requestRebuild.mockReset();
+  expect((await GET(req(undefined, "?rebuild=1"))).status).toBe(200);
+  expect(store.writeSnapshot).toHaveBeenCalledExactlyOnceWith({ rebuild: true });
+  expect(rebuilds.requestRebuild).not.toHaveBeenCalled();
+});
+
 test("with the snapshot on the job, a heartbeat over 20 minutes old, or no token, means this run folds the uploads itself", async () => {
   vi.stubEnv("EVERLOOT_SNAPSHOT", "job");
   vi.stubEnv("EVERLOOT_STORED_VIEWS", "job");

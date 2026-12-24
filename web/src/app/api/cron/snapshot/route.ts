@@ -7,7 +7,8 @@ import { playerPagesOn } from "@/lib/player-pages";
 import { playerStore } from "@/lib/player-store";
 import { pullStore } from "@/lib/pull-store";
 import { runStoredViews } from "@/lib/stored-views-run";
-import { nothingToFold, runSnapshotPass, type SnapshotWork } from "@/lib/snapshot-pass";
+import { nothingToFold, REBUILD_WORK, runSnapshotPass, type SnapshotWork } from "@/lib/snapshot-pass";
+import { requestRebuild } from "@/lib/rebuild-request";
 import { dispatchSiteHealth, dispatchStoredViews } from "@/lib/stored-views-dispatch";
 
 /**
@@ -23,6 +24,8 @@ import { dispatchSiteHealth, dispatchStoredViews } from "@/lib/stored-views-disp
  * run (and stops early at its time budget) and saves its place; `remaining` says how many are left. A
  * rebuild is folded into a separate object over several runs and replaces the served rollup only when it
  * has caught up, so pages never read a partial one; `rebuilding` says one is under way.
+ * With EVERLOOT_SNAPSHOT at "job" the rebuild runs in the stored-views job, and this route only asks for it: the
+ * answer says it was sent, not done, and a job that cannot be started is an error (502).
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -37,7 +40,7 @@ export async function GET(req: Request) {
   }
   const rebuild = new URL(req.url).searchParams.get("rebuild") === "1";
   try {
-    const work: SnapshotWork = rebuild ? { idle: false, retryRollups: false, dataAsOf: null, settledWeek: null } : await uploadStore.snapshotWork();
+    const work: SnapshotWork = rebuild ? REBUILD_WORK : await uploadStore.snapshotWork();
     await intakeQuota.prune();
     // Key retention (lib/api-keys.ts) runs only once the data guard's tables exist; a failure is retried next run.
     if (guardOn()) {
@@ -61,15 +64,31 @@ export async function GET(req: Request) {
     // means holding all of it, and it outgrew the Worker's 128 MB (#1354). A run with nothing to fold still writes the
     // heartbeat here. If the job cannot be started (no token, or GitHub refused), this run folds the uploads itself, as
     // before the hand-over. So it does when the heartbeat is over JOB_STALL_MS old (or missing): the job was started
-    // and did not fold, whether GitHub queued it, the workflow is off or main does not build. A rebuild always runs here.
+    // and did not fold, whether GitHub queued it, the workflow is off or main does not build.
     // A stale heartbeat also starts the job first: the backlog behind a stale heartbeat can be more than this Worker
     // can fold, and when this run then runs out of memory, the job still folds it and the heartbeat recovers. On
     // 2026-11-23 a lost R2 key stopped the cron for 70 minutes, and every run after the new key ran out of memory folding
     // the backlog here without starting the job. Both folding the same uploads is safe: the later corpus write gets 412.
     let viewsJob: "sent" | "off" | "failed" = "off";
+    // A rebuild goes to the job too, and never falls back to this Worker: folding from empty holds the whole corpus, the
+    // work that outgrew it, and a run killed for memory cannot say it failed. The request is saved before the start, so
+    // the next job run takes it even when this start is refused or GitHub drops it for a newer one.
+    if (rebuild && process.env.EVERLOOT_SNAPSHOT === "job") {
+      try {
+        await requestRebuild();
+      } catch (err) {
+        console.error("rebuild request failed", err);
+        return NextResponse.json({ ok: false, rebuild, error: "the rebuild could not be saved; nothing was started" }, { status: 500 });
+      }
+      try { viewsJob = await dispatchStoredViews(); } catch (err) { console.error("stored-views dispatch failed", err); viewsJob = "failed"; }
+      if (viewsJob !== "sent") {
+        return NextResponse.json({ ok: false, rebuild, error: "the stored-views job could not be started; the rebuild is saved and the next job run takes it", rebuildJob: "waiting", viewsJob }, { status: 502 });
+      }
+      return NextResponse.json({ ok: true, rebuild, rebuildJob: "sent", message: "The rebuild was sent to the stored-views job. It is not done yet.", viewsJob });
+    }
     const beatAge = work.heartbeatAt ? Date.now() - Date.parse(work.heartbeatAt) : Number.NaN;
     const jobFolding = beatAge < JOB_STALL_MS;
-    const handOff = process.env.EVERLOOT_SNAPSHOT === "job" && !rebuild && !nothingToFold(work);
+    const handOff = process.env.EVERLOOT_SNAPSHOT === "job" && !nothingToFold(work);
     if (handOff && !jobFolding) {
       console.warn(`the stored-views job has not folded for ${Number.isFinite(beatAge) ? `${Math.round(beatAge / 60_000)} minutes` : "an unknown time"}; starting it and folding here`);
       try { viewsJob = await dispatchStoredViews(); } catch (err) { console.error("stored-views dispatch failed", err); viewsJob = "failed"; }

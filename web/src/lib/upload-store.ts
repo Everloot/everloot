@@ -135,10 +135,18 @@ interface CensusIndex {
   /** received_at of the newest upload folded in, and the ids sharing it, so ties are not read twice. */
   lastReceivedAt: string | null;
   lastIds: string[];
+  /**
+   * The folder this version's day files are in; absent means CENSUS_DAYS itself. A rebuild writes a new one and the
+   * index swaps to it, so pages read the last complete census until then, and a fold that started before the rebuild
+   * writes only files the new index does not name.
+   */
+  folder?: string;
 }
 const CENSUS_DAYS = "snapshots/census/";
 const CENSUS_INDEX_KEY = `${CENSUS_DAYS}index.json`;
 const CENSUS_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A rebuild's folder: when it was written and a random suffix, as the corpus parts have. */
+const CENSUS_FOLDER = /^snapshots\/census\/\d{8}T\d{9}Z-[0-9a-f]{8}\/$/;
 
 /** The UTC day of a census row, from its event id (`<kind>:<day>:<key>`, records.ts); null for a row that is not one. */
 function censusDayOf(row: unknown): string | null {
@@ -287,8 +295,14 @@ export function* snapshotParts(events: readonly unknown[], maxChars = SNAPSHOT_P
 }
 
 /** The folder one snapshot write puts its parts in: its time and a random suffix, so two racing writes never share one. */
-export function snapshotPartsFolder(generatedAt: string): string {
-  return `${SNAPSHOT_PARTS_PREFIX}${generatedAt.replace(/[^0-9TZ]/g, "")}-${crypto.randomUUID().slice(0, 8)}/`;
+export function snapshotPartsFolder(generatedAt: string, prefix = SNAPSHOT_PARTS_PREFIX): string {
+  return `${prefix}${generatedAt.replace(/[^0-9TZ]/g, "")}-${crypto.randomUUID().slice(0, 8)}/`;
+}
+
+/** The time in such a folder's name, or null for a name that carries none. */
+function folderTime(folder: string): number | null {
+  const m = /(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z-[^/]+\/$/.exec(folder);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]) : null;
 }
 
 function rawRecordsOf(payload: unknown): unknown[] {
@@ -738,6 +752,7 @@ export function createUploadStore(opts: {
     const days = parsed.days as unknown;
     const valid = parsed.version === 2 && typeof parsed.generatedAt === "string" && Array.isArray(parsed.lastIds)
       && (typeof parsed.lastReceivedAt === "string" || parsed.lastReceivedAt === null)
+      && (parsed.folder === undefined || (typeof parsed.folder === "string" && CENSUS_FOLDER.test(parsed.folder)))
       && typeof days === "object" && days !== null && !Array.isArray(days)
       && Object.entries(days).every(([day, n]) => CENSUS_DAY.test(day) && Number.isInteger(n) && (n as number) >= 0);
     return { index: valid ? parsed as CensusIndex : null, etag };
@@ -748,8 +763,8 @@ export function createUploadStore(opts: {
    * as empty, its rows would be missing from a page, and a run would write the day back without them. Only a day the
    * index does not list yet may have none.
    */
-  async function readCensusDay(day: string, listed: boolean): Promise<{ rows: StoredCensusRecord[]; etag?: string }> {
-    const res = await r2Fetch(`${CENSUS_DAYS}${day}.json`, { method: "GET", headers: { "accept-encoding": "identity" } });
+  async function readCensusDay(folder: string, day: string, listed: boolean): Promise<{ rows: StoredCensusRecord[]; etag?: string }> {
+    const res = await r2Fetch(`${folder}${day}.json`, { method: "GET", headers: { "accept-encoding": "identity" } });
     if (res.status === 404 && !listed) return { rows: [] };
     if (!res.ok) throw new Error(`census day ${day} read failed (${res.status})`);
     const etag = res.headers.get("etag") ?? undefined;
@@ -760,9 +775,9 @@ export function createUploadStore(opts: {
   }
 
   /** Write one day's rows: over the ETag it read, as a new file when it read none, or over anything for a move or rebuild. */
-  async function writeCensusDay(day: string, rows: StoredCensusRecord[], over: { etag?: string } | "any"): Promise<void> {
+  async function writeCensusDay(folder: string, day: string, rows: StoredCensusRecord[], over: { etag?: string } | "any"): Promise<void> {
     const guard: Record<string, string> = over === "any" ? {} : over.etag ? { "if-match": over.etag } : { "if-none-match": "*" };
-    const put = await r2Fetch(`${CENSUS_DAYS}${day}.json`, {
+    const put = await r2Fetch(`${folder}${day}.json`, {
       method: "PUT", body: JSON.stringify({ version: 2, day, rows }), headers: { "content-type": "application/json", ...guard },
     });
     if (!put.ok) throw new Error(`census day ${day} write failed (${put.status})`);
@@ -777,10 +792,10 @@ export function createUploadStore(opts: {
   }
 
   /** Every row from scratch, as day files: the first census, a rebuild, and the move from the single file. */
-  async function writeCensusDays(rows: StoredCensusRecord[]): Promise<Record<string, number>> {
+  async function writeCensusDays(folder: string, rows: StoredCensusRecord[]): Promise<Record<string, number>> {
     const days: Record<string, number> = {};
     for (const [day, list] of byCensusDay(rows)) {
-      await writeCensusDay(day, list, "any");
+      await writeCensusDay(folder, day, list, "any");
       days[day] = list.length;
     }
     return days;
@@ -790,7 +805,8 @@ export function createUploadStore(opts: {
    * Fold the census rows of uploads received since the last run into the census day files (cron), like the market
    * rollup: a watermark, at most CENSUS_UPLOADS_PER_RUN uploads a run, `remaining` for the next. Only the days the new
    * rows fall on are read and rewritten. An idle run reads only the index. With no census, or `rebuild`, it folds every
-   * upload from empty in one run. The first run after the single file (version 1) moves its rows to day files with its
+   * upload from empty in one run; a rebuild writes its day files to a folder of its own, which the index then names (the
+   * one before is deleted later, by sweepCensusFiles). The first run after the single file (version 1) moves its rows to day files with its
    * watermark, and leaves that file in place. A missed object writes nothing, so the next run reads it again.
    */
   async function writeCensus(opts: { rebuild?: boolean; idle?: boolean } = {}): Promise<{ added: number; rows: number; remaining: number; skipped?: boolean }> {
@@ -803,19 +819,20 @@ export function createUploadStore(opts: {
       if (single && !single.snapshot) throw new Error("census snapshot is invalid: rebuild it with ?rebuild=1");
       if (single?.snapshot) {
         const { rows, lastReceivedAt, lastIds } = single.snapshot;
-        await writeCensusIndex({ version: 2, generatedAt: now().toISOString(), days: await writeCensusDays(rows), lastReceivedAt, lastIds }, undefined);
+        await writeCensusIndex({ version: 2, generatedAt: now().toISOString(), days: await writeCensusDays(CENSUS_DAYS, rows), lastReceivedAt, lastIds }, undefined);
         current = await readCensusIndex();
         if (!current?.index || !current.etag || current.etag.startsWith("W/")) throw new Error("census index unreadable after the move");
       }
     }
     const prev = opts.rebuild ? null : current?.index ?? null;
     if (opts.idle && prev) return { added: 0, rows: censusRowCount(prev), remaining: 0, skipped: true };
+    const folder = opts.rebuild ? snapshotPartsFolder(now().toISOString(), CENSUS_DAYS) : prev?.folder ?? CENSUS_DAYS;
     let days: Record<string, number>;
     let fresh: IndexRow[];
     let remaining = 0;
     if (!prev) {
       const all = await foldAllCensus();
-      days = await writeCensusDays(all.rows);
+      days = await writeCensusDays(folder, all.rows);
       fresh = all.last;
     } else {
       const listed = await listIndex(prev.lastReceivedAt ?? undefined);
@@ -832,9 +849,9 @@ export function createUploadStore(opts: {
       }
       days = { ...prev.days };
       for (const [day, rows] of byCensusDay(raw)) {
-        const stored = await readCensusDay(day, day in prev.days);
+        const stored = await readCensusDay(folder, day, day in prev.days);
         const merged = mergeCensusRows(stored.rows, rows);
-        await writeCensusDay(day, merged, { etag: stored.etag });
+        await writeCensusDay(folder, day, merged, { etag: stored.etag });
         days[day] = merged.length;
       }
     }
@@ -846,6 +863,7 @@ export function createUploadStore(opts: {
       days,
       lastReceivedAt: last ?? prev?.lastReceivedAt ?? null,
       lastIds: last === null ? prev?.lastIds ?? [] : prev?.lastReceivedAt === last ? [...new Set([...prev.lastIds, ...atLast])] : atLast,
+      ...(folder === CENSUS_DAYS ? {} : { folder }),
     };
     await writeCensusIndex(index, current?.etag);
     censusCached = null;
@@ -870,7 +888,8 @@ export function createUploadStore(opts: {
         const stored = days ? null : await readCensusSnapshot();
         if (days?.index) {
           // Every day file at once, in the order one fold gives (install, then event), as the single file held them.
-          const read = await Promise.all(Object.keys(days.index.days).map((day) => readCensusDay(day, true)));
+          const folder = days.index.folder ?? CENSUS_DAYS;
+          const read = await Promise.all(Object.keys(days.index.days).map((day) => readCensusDay(folder, day, true)));
           rows = read.flatMap((d) => d.rows).map((r) => [JSON.stringify([r.installId, r.eventId]), r] as const)
             .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, r]) => r);
           dataAsOf = days.index.generatedAt;
@@ -1556,10 +1575,6 @@ export function createUploadStore(opts: {
     const keep = new Set([mark.parts, mark.retired].flatMap((l) => Array.isArray(l) ? l : [])
       .filter((k): k is string => typeof k === "string" && k.startsWith(SNAPSHOT_PARTS_PREFIX)).map(folderOf));
     const cutoff = now().getTime() - minAgeMs;
-    const folderTime = (folder: string) => {
-      const m = /(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z-[^/]+\/$/.exec(folder);
-      return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]) : null;
-    };
     const doomed = (await listKeys(SNAPSHOT_PARTS_PREFIX)).filter((key) => {
       const folder = folderOf(key);
       const at = folderTime(folder);
@@ -1568,6 +1583,35 @@ export function createUploadStore(opts: {
     for (const key of doomed) {
       const gone = await r2Fetch(key, { method: "DELETE" });
       if (!gone.ok && gone.status !== 404) throw new Error(`snapshot part delete failed (${gone.status})`);
+      await gone.body?.cancel();
+    }
+    return { folders: new Set(doomed.map(folderOf)).size, objects: doomed.length };
+  }
+
+  /**
+   * Delete the census day files no index names: those a finished rebuild replaced, and those a stopped one left. The
+   * index and the files it names stay. So does everything else until the served folder is `minAgeMs` old, since a page may
+   * still be reading the version before it, and any folder younger than that, whose rebuild may be under way. Without a
+   * readable index nothing is deleted.
+   */
+  async function sweepCensusFiles(minAgeMs = 60 * 60_000): Promise<{ folders: number; objects: number }> {
+    if (!cloud) throw new Error("the census snapshot needs the cloud store");
+    const index = (await readCensusIndex())?.index;
+    if (!index) return { folders: 0, objects: 0 };
+    const cutoff = now().getTime() - minAgeMs;
+    const served = index.folder ?? CENSUS_DAYS;
+    const servedAt = index.folder ? folderTime(index.folder) : null;
+    if (servedAt !== null && servedAt >= cutoff) return { folders: 0, objects: 0 };
+    const folderOf = (key: string) => key.slice(0, key.lastIndexOf("/") + 1);
+    const doomed = (await listKeys(CENSUS_DAYS)).filter((key) => {
+      const folder = folderOf(key);
+      if (folder === served) return false;
+      if (folder === CENSUS_DAYS) return CENSUS_DAY.test(key.slice(folder.length).replace(/\.json$/, ""));
+      return CENSUS_FOLDER.test(folder) && folderTime(folder)! < cutoff;
+    });
+    for (const key of doomed) {
+      const gone = await r2Fetch(key, { method: "DELETE" });
+      if (!gone.ok && gone.status !== 404) throw new Error(`census file delete failed (${gone.status})`);
       await gone.body?.cancel();
     }
     return { folders: new Set(doomed.map(folderOf)).size, objects: doomed.length };
@@ -1583,7 +1627,7 @@ export function createUploadStore(opts: {
     completionCached = null; censusCached = null;
   }
 
-  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, loadCensusTime, installCensus, forgetReads };
+  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, sweepCensusFiles, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, loadCensusTime, installCensus, forgetReads };
 }
 
 /** The store the routes and pages use. */
