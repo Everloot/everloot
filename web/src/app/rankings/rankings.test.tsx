@@ -188,15 +188,22 @@ test("unreachable storage says so, never empty rankings", async () => {
   expect(text(await ranking("races"))).toContain(STORAGE_UNREACHABLE);
 });
 
-test("the rail is plain links in one nav: a sideways bar on a phone that needs no JavaScript", async () => {
+test("the rail is plain links beside the ranking; a phone gets every ranking in one closed menu that names the open one", async () => {
   store.loadCensus.mockResolvedValue(read(week(WEEK1, "w"), "2026-11-15T12:00:00.000Z"));
   const page = await ranking("races");
-  const rail = page.match(/<nav aria-label="Rankings"[^>]*>[\s\S]*?<\/nav>/)![0];
+  const [menu, rail] = [...page.matchAll(/<nav aria-label="Rankings"[^>]*>[\s\S]*?<\/nav>/g)].map((m) => m[0]);
+  const links = (nav: string) => [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  // Only one of the two is ever shown.
+  expect(menu).toMatch(/^<nav[^>]*class="[^"]*lg:hidden/);
+  expect(rail).toMatch(/^<nav[^>]*class="hidden lg:block"/);
   expect(rail).not.toMatch(/<button|<script|<details/);
-  expect(rail).toContain("overflow-x-auto");
-  expect(rail).toContain('href="/rankings/classes"');
-  expect(rail).toMatch(/href="\/rankings\/races"[^>]*aria-current="page"/);
-  expect(rail).toContain('href="/addons/popular"');
+  // Neither runs off the screen, and the menu needs no JavaScript and leaves nothing out.
+  expect(menu + rail).not.toContain("overflow-x-auto");
+  expect(menu).not.toMatch(/<button|<script|<details[^>]* open/);
+  expect(text(menu.match(/<summary[\s\S]*?<\/summary>/)![0]).trim()).toBe("Ranking: Races");
+  expect(links(menu)).toEqual(links(rail));
+  expect(links(menu)).toEqual(expect.arrayContaining(["/rankings/classes", "/addons/popular"]));
+  for (const nav of [menu, rail]) expect(nav.match(/<a[^>]*aria-current="page"[^>]*>/g)!.map((a) => a.match(/href="([^"]+)"/)![1])).toEqual(["/rankings/races"]);
   expect(page).not.toMatch(/aria-label="Breadcrumb"/);
 });
 
