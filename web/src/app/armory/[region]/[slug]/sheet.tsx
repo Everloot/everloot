@@ -75,6 +75,7 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
       {items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-meta text-muted" {...(DT_TITLE[label] ? { title: DT_TITLE[label] } : {})}>{label}</dt><dd className={`${label === "Last read" ? "" : "font-mono tabular-nums "}text-lg text-fg`}>{value}</dd></div>)}
     </dl>
     {made.length > 0 && <p className="text-meta text-fg-2">{made.join(" and ")} {made.length > 1 ? "use" : "uses"} item levels from the game files. Rankings use stored armory reads.</p>}
+    {said.files && <p data-number-note className="text-meta text-fg-2">{said.files}</p>}
     {said.unchecked && <p data-number-note className="text-meta text-fg-2">{said.unchecked}</p>}
     {notes.length > 0 && <Disclosure summary="How gear metrics are calculated" as="h2">
       <div data-facts-note className="space-y-2 text-meta text-fg-2">

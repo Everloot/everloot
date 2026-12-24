@@ -957,7 +957,7 @@ it("a failed run record still fails the run after a failed purge", async () => {
   store.recordRun.mockRejectedValue(new StoreError(500, "armory_record_run"));
   await expect(runCrawl({ region: "eu", budget: 6, store, api })).rejects.toThrow("Armory RPC armory_record_run HTTP 500");
 });
-type StoredGear = { item_level: number | null; gear_score: number | null; equipment: { slot: string; item_id: number; level: number | null }[] };
+type StoredGear = { item_level: number | null; gear_score: number | null; equipment: { slot: string; item_id: number; level: number | null; level_source?: string }[] };
 /** One refresh of a stored character with no levels on any item, by a Blizzard answer that sends none. */
 async function refresh(fileLevels: Parameters<typeof runCrawl>[0]["fileLevels"], over: { equipment?: unknown; stored?: object; count?: number } = {}) {
   const { store, api } = setup(over.count ?? 1);
@@ -992,6 +992,7 @@ it("asks the game files only for items without a level: a sent or stored one is 
   expect(asked).toHaveBeenCalledTimes(1);
   expect(asked.mock.calls[0][0]).toEqual([...new Set(wornIds.slice(2))]);
   expect(row.equipment.map((e) => e.level)).toEqual(wornIds.map((_, n) => (n === 0 ? 66 : n === 1 ? 58 : 40)));
+  expect(row.equipment.map((e) => e.level_source)).toEqual(wornIds.map((_, n) => (n < 2 ? undefined : "files")));
   // Every level sent: the files are not asked at all.
   asked.mockClear();
   await refresh(asked, { equipment });

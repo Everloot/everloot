@@ -255,3 +255,10 @@ test("no rank by a stored number the worn gear proves wrong; the other ranks sta
   expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>4</);
   expect(facts.slice(0, facts.indexOf("<details"))).toContain("Ranked item level and Gear Score are from an earlier armory read and could not be checked against the gear worn now: item levels are known for 8 of 17 slots.");
 });
+
+test("a stored number that counts game-file levels kept by a refresh says so in the open", () => {
+  const equipment = armoryCharacter().equipment.map((i, k) => (k ? i : { ...i, levelFromFiles: true as const }));
+  const view = withFileLevels(armoryCharacter({ itemLevel: 7, gearScore: 8, equipment }), () => null);
+  const facts = renderToStaticMarkup(<CharacterFacts character={view.character} lastRead={null} now={0} computed={view.computed} />);
+  expect(facts.slice(0, facts.indexOf("<details"))).toContain("Ranked item level and Gear Score count the game files&#x27; item level for 1 worn item, as Blizzard&#x27;s armory no longer sends it.");
+});
