@@ -2,6 +2,7 @@ import type { AuctionHouse } from "@everloot/protocol";
 import type { ReactNode } from "react";
 import { FilterMenu, LinkTabs, type FilterOption } from "@/components/ui";
 import { HOUSES, houseParam, houseSlug, slugParam } from "@/lib/auction-house";
+import { realmQualifier } from "@/lib/realms";
 import RealmMemory from "./RealmMemory";
 import { RealmName } from "./RealmName";
 
@@ -43,10 +44,12 @@ function HouseCount({ n }: { n: number }) {
  * view is a URL and works without JavaScript. Rendered on the server from the page's own reading of the URL. The
  * browser remembers the last choice (RealmMemory) and offers it on a page opened with no realm.
  */
-export function RealmHousePicker({ realms, realm, house, href, houses = HOUSES, allRealms = false, allHouses = false, counts, remember, linkBase }: {
+export function RealmHousePicker({ realms, realm, picked = true, house, href, houses = HOUSES, allRealms = false, allHouses = false, counts, remember, linkBase }: {
   realms: readonly PickerRealm[];
   /** The realm shown, by slug; null for none (or every realm, with `allRealms`). */
   realm: string | null;
+  /** Off when the page chose `realm` itself: the browser's remembered realm is then still offered, not replaced. */
+  picked?: boolean;
   /** The house shown; null for none chosen (or every house, with `allHouses`). */
   house: AuctionHouse | null;
   href: (realm: string | null, house: AuctionHouse | null) => string;
@@ -61,9 +64,14 @@ export function RealmHousePicker({ realms, realm, house, href, houses = HOUSES, 
   linkBase?: string;
 }) {
   const chosen = realm ? realms.find((r) => r.slug === realm) ?? null : null;
+  const names = realms.map((r) => r.name);
+  const nameOf = (name: string) => {
+    const qualifier = realmQualifier(name, names);
+    return <><RealmName name={name} />{qualifier && ` (${qualifier})`}</>;
+  };
   const options: FilterOption[] = [
     ...(allRealms ? [{ label: "All realms", href: href(null, house), on: !realm, reset: true }] : []),
-    ...realms.map((r) => ({ label: <RealmName name={r.name} />, href: href(r.slug, house), on: r.slug === realm, count: r.count })),
+    ...realms.map((r) => ({ label: nameOf(r.name), href: href(r.slug, house), on: r.slug === realm, count: r.count })),
   ];
   const count = (h: AuctionHouse | null): ReactNode => (counts ? <HouseCount n={counts.get(h) ?? 0} /> : null);
   const tabs = [
@@ -75,8 +83,8 @@ export function RealmHousePicker({ realms, realm, house, href, houses = HOUSES, 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <FilterMenu label="Realm" control={{ type: "menu", key: "realm", label: "Realm", options }} />
         <RealmMemory
-          realm={realm}
-          name={chosen?.name ?? null}
+          realm={picked ? realm : null}
+          name={picked ? chosen?.name ?? null : null}
           house={house ? houseSlug(house) : null}
           known={realms.map((r) => r.slug)}
           houses={houses.map(houseSlug)}

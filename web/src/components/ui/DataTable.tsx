@@ -23,6 +23,8 @@ export interface DataTableProps<Row> {
   columns: Column<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string;
+  /** Extra classes for a row that stands out, such as the cheapest. Say why in a cell too, not by colour alone. */
+  rowClass?: (row: Row) => string | undefined;
   /** What the table lists, for screen readers and the scroll region's name. */
   caption: string;
   /** The column the rows are sorted by, as the page sorted them. */
@@ -41,7 +43,7 @@ export interface DataTableProps<Row> {
    * second line, so a phone never scrolls the table sideways.
    */
   dense?: boolean;
-  /** Dense tables on a phone: the other columns' facts in one muted line under the first cell. */
+  /** On a phone: the other columns' facts under the first cell, in place of the columns (phoneFacts makes them from the columns). */
   meta?: (row: Row) => ReactNode;
   /** Sort links carry rel="nofollow": for a table whose every order is its own URL a crawler should not walk. */
   nofollow?: boolean;
@@ -72,7 +74,8 @@ const ariaSort = (direction: SortDirection | undefined, sortable: unknown) =>
  */
 export default function DataTable<Row>(props: DataTableProps<Row>) {
   if (props.dense) return <DenseTable {...props} />;
-  const { columns, rows, rowKey, caption, sort, sortHref, empty, footer, toolbar, nofollow } = props;
+  const { columns, rows, rowKey, rowClass, caption, sort, sortHref, empty, footer, toolbar, nofollow, meta } = props;
+  const fold = (i: number) => (meta && i > 0 ? "hidden sm:table-cell" : "");
   return (
     <div data-table className="min-w-0 overflow-hidden rounded-card border border-line bg-panel">
       {toolbar && <div className="border-b border-line">{toolbar}</div>}
@@ -83,7 +86,7 @@ export default function DataTable<Row>(props: DataTableProps<Row>) {
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              {columns.map((col) => {
+              {columns.map((col, i) => {
                 const sorted = sort?.key === col.key ? sort.direction : undefined;
                 const next: SortDirection = sorted === "desc" ? "asc" : "desc";
                 return (
@@ -91,7 +94,7 @@ export default function DataTable<Row>(props: DataTableProps<Row>) {
                     key={col.key}
                     scope="col"
                     aria-sort={ariaSort(sorted, col.sortable && sortHref)}
-                    className={`h-th whitespace-nowrap border-b border-line bg-canvas px-4 text-th ${sorted ? "text-fg" : "text-muted"} ${col.numeric ? "text-right" : "text-left"}`}
+                    className={`h-th whitespace-nowrap border-b border-line bg-canvas px-4 text-th ${sorted ? "text-fg" : "text-muted"} ${col.numeric ? "text-right" : "text-left"} ${fold(i)}`}
                   >
                     {col.sortable && sortHref ? (
                       <Link href={sortHref(col.key, next)} rel={nofollow ? "nofollow" : undefined} className="inline-flex min-h-6 items-center gap-1 hover:text-fg">
@@ -115,13 +118,14 @@ export default function DataTable<Row>(props: DataTableProps<Row>) {
               // button stay in view while the headers above it scroll sideways.
               <tr><td colSpan={columns.length} className="p-0"><div className="sticky left-0 max-w-[calc(100vw-2rem-2px)]">{empty}</div></td></tr>
             ) : rows.map((row) => (
-              <tr key={rowKey(row)} className="border-t border-line first:border-t-0 hover:bg-canvas/40">
-                {columns.map((col) => (
+              <tr key={rowKey(row)} className={`border-t border-line first:border-t-0 ${rowClass?.(row) ?? "hover:bg-canvas/40"}`}>
+                {columns.map((col, i) => (
                   <td
                     key={col.key}
-                    className={`h-11 px-4 py-2 align-middle text-fg ${col.numeric ? "text-right font-mono tabular-nums" : "text-left"} ${col.nowrap || col.numeric ? "whitespace-nowrap" : ""}`}
+                    className={`h-11 px-4 py-2 align-middle text-fg ${col.numeric ? "text-right font-mono tabular-nums" : "text-left"} ${col.nowrap || col.numeric ? "whitespace-nowrap" : ""} ${fold(i)}`}
                   >
                     {col.numeric ? sansWords(col.cell(row)) : col.cell(row)}
+                    {meta && i === 0 && <div className="dt-meta">{meta(row)}</div>}
                   </td>
                 ))}
               </tr>
@@ -138,7 +142,7 @@ export default function DataTable<Row>(props: DataTableProps<Row>) {
  * The dense list table. Every sortable header is a link that says its direction (▲ ascending, ▼ descending)
  * on the sorted column, with aria-sort. On a phone the first column carries the row; the others hide.
  */
-function DenseTable<Row>({ columns, rows, rowKey, caption, sort, sortHref, empty, footer, toolbar, meta, nofollow, stickyHeader = true }: DataTableProps<Row>) {
+function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortHref, empty, footer, toolbar, meta, nofollow, stickyHeader = true }: DataTableProps<Row>) {
   // Without a phone line the other columns cannot fold away. Either way a table too wide for its column scrolls inside
   // itself below 1024 px (the sticky header needs the page as its scroll parent, so it applies from `lg`).
   const folds = Boolean(meta);
@@ -181,7 +185,7 @@ function DenseTable<Row>({ columns, rows, rowKey, caption, sort, sortHref, empty
             {rows.length === 0 && empty ? (
               <tr><td colSpan={columns.length} className="p-0">{empty}</td></tr>
             ) : rows.map((row) => (
-              <tr key={rowKey(row)} className="dt-tr">
+              <tr key={rowKey(row)} className={rowClass?.(row) ? `dt-tr ${rowClass(row)}` : "dt-tr"}>
                 {columns.map((col, i) => (
                   // One short class per cell (globals.css): a 50-row table repeated the full list some 650 times.
                   <td

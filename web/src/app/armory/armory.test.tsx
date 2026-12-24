@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { BLIZZARD_CREDIT } from "@/lib/armory";
-import { armoryCharacter, armoryGuild } from "@/lib/armory.fixture";
+import { armoryCharacter, armoryGuild, PROVEN } from "@/lib/armory.fixture";
 import { createCloudArmoryStore, createMemoryArmoryStore, type ArmoryStore, type MemoryArmoryStore } from "@/lib/armory-store";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { createMemoryPlayerStore, type PlayerStore } from "@/lib/player-store";
@@ -24,6 +24,12 @@ vi.mock("@/lib/armory-store", async (importOriginal) => ({ ...(await importOrigi
 
 const sightings = vi.hoisted(() => ({ store: null as PlayerStore | null }));
 vi.mock("@/lib/player-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/player-store")>()), playerStore: () => sightings.store }));
+
+// Kill storage answers with no public history; a failed read is character-progress-read.test.tsx's subject.
+vi.mock("@/lib/progression-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/progression-store")>()),
+  progressionStore: () => ({ characters: async () => [], region: async () => [], instance: async () => [] }),
+}));
 
 /** The order the guild page's later reads start in. */
 const started = vi.hoisted(() => [] as string[]);
@@ -132,8 +138,17 @@ describe("the character page", () => {
     } }));
     const out = await html(pages.character("eu", "velkara-duskmantle"));
     expect(out).toContain(`srcSet="${render}"`);
-    expect(out.indexOf('data-armory-progression-summary')).toBeLessThan(out.indexOf('data-paper-doll'));
-    expect(out).toContain('No public kill history');
+    // The gear comes straight after the head, its slots before the buttons that work on them, then the progression.
+    const order = ['data-character-head', 'id="armory-gear"', 'data-paper-doll', 'Compare equipped item', 'data-armory-progression-summary'].map((s) => out.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // No shared kills: one line and the link to the full list, not a card per dungeon.
+    const progression = out.slice(order[4]);
+    expect(progression.slice(0, progression.indexOf('</section>'))).toContain('No public kill history');
+    expect(out).not.toContain('Tracked dungeons');
+    expect(out).toMatch(/href="#progress"[^>]*>Every dungeon &amp; raid/);
+    // A long rank breaks inside its pill instead of running over the next one.
+    expect(out).toContain('[&amp;_[data-badge]]:whitespace-normal');
     expect(out).toContain('data-armory-completion');
     expect(out).toContain('data-armory-rank-bar');
   });
@@ -146,6 +161,7 @@ describe("the character page", () => {
   });
 
   test("shows who it is, the numbers, the ranks, the gear and the hide link", async () => {
+    mem.putCharacter(armoryCharacter(PROVEN));
     const out = await html(pages.character("eu", "velkara-duskmantle"));
     expect(out).toContain("Velkara Duskmantle");
     expect(out).toContain("text-class-hunter");
@@ -157,8 +173,8 @@ describe("the character page", () => {
     // QA round 9: on a phone the eight tabs wrap onto a second line instead of hiding five past the edge.
     expect(out).toMatch(/<div[^>]*class="[^"]*\bflex-wrap\b[^"]*"[^>]*role="tablist"/);
     expect(out).toContain('data-tab-panel="pvp"');
-    expect(out).toContain("57.41");
-    expect(out).toContain("61.2");
+    expect(out).toMatch(/Ranked item level<\/dt><dd[^>]*>7</);
+    expect(out).toMatch(/Gear Score<\/dt><dd[^>]*>8</);
     expect(out).toContain("1,234");
     expect(out).toContain('href="/armory/rankings/item-level?ruleset=2&amp;region=eu"');
     expect(out).toContain("#2 of 2");
@@ -171,7 +187,8 @@ describe("the character page", () => {
 
   test("a rank shared with others says how many, and a rank read without a tie count reads as before", async () => {
     // Torvin (the store's other EU Normal character) on Velkara's item level: both are #1, each tied with the other.
-    mem.putCharacter(armoryCharacter({ slug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", itemLevel: armoryCharacter().itemLevel }));
+    mem.putCharacter(armoryCharacter(PROVEN));
+    mem.putCharacter(armoryCharacter({ slug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", itemLevel: PROVEN.itemLevel }));
     const tied = await html(pages.character("eu", "velkara-duskmantle"));
     expect(tied).toContain("#1 (tied with 1) of 2");
     // The rank badges above the gear use the same words.
@@ -212,7 +229,7 @@ describe("the character page", () => {
     const summary = out.slice(at("data-sheet-summary"), at('data-equipment-slot="HANDS"'));
     // The item level, Gear Score and ranks moved up to the facts strip and the rank badges; the summary keeps the rest.
     for (const text of ["Blizzard&#x27;s average item level", "58", "4,512", "412"]) expect(summary).toContain(text);
-    for (const text of ["57.41", "Gear Score", "#2 of 2"]) expect(summary).not.toContain(text);
+    for (const text of ["Ranked item level", "Gear Score", "#2 of 2"]) expect(summary).not.toContain(text);
     // A stat beyond the key ones stays in the Stats tab only.
     expect(summary).not.toContain("Fire resistance");
     expect(out).toContain('data-tab-panel="stats"');
@@ -234,7 +251,7 @@ describe("the character page", () => {
 
   describe("the first screen", () => {
     const at = "2026-11-09T10:00:00.000Z";
-    const detailed = () => armoryCharacter({ details: {
+    const detailed = () => armoryCharacter({ ...PROVEN, details: {
       revision: 1,
       talents: { asOf: at, trees: [
         { name: "Beast Mastery", points: 20, talents: [] }, { name: "Marksmanship", points: 31, talents: [] }, { name: "Survival", points: 0, talents: [] },
@@ -270,7 +287,7 @@ describe("the character page", () => {
       const textOf = (markup: string) => [...`>${markup}<`.matchAll(/>([^<]*)</g)].map((t) => t[1]).join("");
       const pairs = [...strip.matchAll(/<dt[^>]*>([^<]+)<\/dt><dd[^>]*>(.*?)<\/dd>/g)].map((m) => [m[1], textOf(m[2])]);
       expect(pairs).toEqual([
-        ["Ranked item level", "57.41"], ["Gear Score", "61.2"], ["Honorable kills", "1,234"],
+        ["Ranked item level", "7"], ["Gear Score", "8"], ["Honorable kills", "1,234"],
         ["Last read", "3 days ago"],
       ]);
       expect(out).toMatch(/Quests completed<\/span><span[^>]*>4</);
@@ -296,14 +313,15 @@ describe("the character page", () => {
     });
 
     test("a fact the read did not bring is left out of the strip, never shown as 0", async () => {
-      mem.putCharacter(armoryCharacter({ gearScore: null, honorableKills: null }));
+      mem.putCharacter(armoryCharacter({ ...PROVEN, gearScore: null, honorableKills: null }));
       const out = await html(pages.character("eu", "velkara-duskmantle"));
       const strip = out.slice(out.indexOf("data-character-facts"), out.indexOf("data-paper-doll"));
       for (const absent of ["Gear Score", "Honorable kills", "Achievements", "Quests completed"]) expect(strip).not.toContain(absent);
-      expect(strip).toContain("Item level");
+      expect(strip).toContain("Ranked item level");
     });
 
     test("ranks are badges with their scope, each linking its board, above the gear", async () => {
+      mem.putCharacter(armoryCharacter(PROVEN));
       const out = await html(pages.character("eu", "velkara-duskmantle"));
       const badges = out.slice(out.indexOf("data-rank-badges"), out.indexOf("data-paper-doll"));
       expect(out.indexOf("data-rank-badges")).toBeGreaterThan(-1);

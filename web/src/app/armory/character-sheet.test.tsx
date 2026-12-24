@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
+import { withFileLevels } from "@/lib/armory-file-levels";
 import { armoryCharacter } from "@/lib/armory.fixture";
 import ProgressionMatrix from "@/components/progression/ProgressionMatrix";
 import { characterProgression, progressionCatalogue } from "@kb/progression";
@@ -29,7 +30,7 @@ test("the two item levels each say what they are: the ranked 17-slot number and 
 
 test("a ranked item level and Gear Score computed from the game files' levels say so on the page", () => {
   const c = armoryCharacter({ itemLevel: 7, gearScore: 8 });
-  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: true, gearScore: true, slots: 15, withheld: false }} />);
+  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: true, gearScore: true, slots: 15, withheld: false, unchecked: false }} />);
   expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>7</);
   expect(facts).toContain("Ranked item level and Gear Score are computed on this page from the game files&#x27; item levels");
   // Only from the slots whose level is known, and it says how many.
@@ -170,7 +171,7 @@ test("progression cards use the small released map art and keep held-back artwor
   });
   const assets: Pick<SiteAssets, "loadingScreens"> = { loadingScreens: new Map([[33, thumbnail(33, false)], [249, thumbnail(249, true)]]) };
   const instances = characterProgression(progressionCatalogue(null), null);
-  const html = renderToStaticMarkup(<ProgressionSummary data={noKills} instances={instances} now={new Date("2026-12-03")} thumbnailFor={(id) => {
+  const html = renderToStaticMarkup(<ProgressionSummary data={{ synced: true, summary: { cleared: 0, total: 5 }, instances: [] }} instances={instances} now={new Date("2026-12-03")} thumbnailFor={(id) => {
     const art = loadingArt(assets, id);
     return art?.small?.url ?? art?.url;
   }} />);
@@ -179,6 +180,13 @@ test("progression cards use the small released map art and keep held-back artwor
   expect(html).not.toContain("249-small.webp");
   expect(html).toContain("Shadowfang Keep");
   expect(html).toContain("Boss checklist");
+});
+
+test("with no public kill history Progression is one line that claims no zero, with a link to the full list", () => {
+  const html = renderToStaticMarkup(<ProgressionSummary data={noKills} instances={[]} now={new Date("2026-12-20")} />);
+  expect(html).toContain("No public kill history.");
+  expect(html).toContain('href="#progress"');
+  expect(html).not.toMatch(/<li|<img|role="tab"|0 \/ /);
 });
 
 test("a synced dungeon card shows partial boss progress and its recorded dates", () => {
@@ -213,7 +221,7 @@ test("QA round 4: Gear Score on the character page says it is Everloot's weighte
 
 test("with too few known item levels the page shows no ranked item level or Gear Score, and says why", () => {
   const c = armoryCharacter({ itemLevel: null, gearScore: null });
-  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: false, gearScore: false, slots: 3, withheld: true }} />);
+  const facts = renderToStaticMarkup(<CharacterFacts character={c} lastRead={null} now={0} computed={{ itemLevel: false, gearScore: false, slots: 3, withheld: true, unchecked: false }} />);
   expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>(?:<[^>]*>)*Not enough item levels known yet</);
   expect(facts).toContain("Item levels are known for 3 of 17 slots");
   expect(facts).not.toContain("computed on this page");
@@ -235,4 +243,22 @@ test("QA round 14: a Gear Score equal to the ranked item level says why the two 
   expect(same).toContain("Gear Score weighs the same 17 item levels by each slot&#x27;s stat budget, so it matches the ranked item level when the gear&#x27;s levels are close.");
   const apart = renderToStaticMarkup(<CharacterFacts character={armoryCharacter({ itemLevel: 60, gearScore: 63 })} lastRead={null} now={0} />);
   expect(apart).not.toContain("so it matches");
+});
+
+test("no rank by a stored number the worn gear proves wrong; the other ranks stay", () => {
+  // Issue #2184: one known item of 66 out of a full kit was stored as floor(66 / 17) = 3.
+  const slots = ["NECK", "SHOULDER", "BACK", "CHEST", "WRIST", "HANDS", "WAIST", "LEGS", "FEET"];
+  const c = armoryCharacter({ itemLevel: 3, gearScore: 6, equipment: [armoryCharacter().equipment[0]!, ...slots.map((slot, i) => ({ slot, itemId: 5000 + i, name: slot, level: null, quality: "RARE", inventoryType: slot }))] });
+  const ranks = [
+    { metric: "item_level" as const, rank: 6, of: 20 }, { metric: "gear_score" as const, rank: 7, of: 20 }, { metric: "honorable_kills" as const, rank: 5, of: 20 },
+  ];
+  // Nine unknown items at level 1 at least: (66 + 9) / 17 is 4, so 3 is wrong. The least Gear Score is 6, so 6 stays.
+  const labels = (stored: typeof c) => rankBadges(withFileLevels(stored, () => null).trusted, ranks).map((b) => b.label);
+  expect(labels(c)).toEqual(["EU Normal · Gear Score #7 of 20", "EU Normal · Honorable kills #5 of 20"]);
+  expect(labels({ ...c, itemLevel: 4 })).toContain("EU Normal · Item level #6 of 20");
+  // A number the worn gear could not confirm stays, and the page says so in the open, not only in the closed part.
+  const kept = withFileLevels({ ...c, itemLevel: 4 }, () => null);
+  const facts = renderToStaticMarkup(<CharacterFacts character={kept.character} lastRead={null} now={0} computed={kept.computed} />);
+  expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>4</);
+  expect(facts.slice(0, facts.indexOf("<details"))).toContain("Ranked item level and Gear Score are from an earlier armory read and could not be checked against the gear worn now: item levels are known for 8 of 17 slots.");
 });

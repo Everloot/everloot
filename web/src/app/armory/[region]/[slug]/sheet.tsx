@@ -7,7 +7,7 @@ import { ARMORY_BOARDS, metricValue, readLine } from "@/lib/armory";
 import { timeAgo } from "@/lib/time";
 import { blizzardBossKillsLine, ProfessionList } from "../../profile";
 import type { ArmoryCharacter } from "@/lib/armory-store";
-import { MIN_KNOWN_SLOTS, type FileLevelView } from "@/lib/armory-file-levels";
+import { numberNotes, type FileLevelView } from "@/lib/armory-file-levels";
 import { guildPath, guildsOn } from "@/lib/guilds";
 import { optOutPath, type Player } from "@/lib/player-pages";
 import { realmLabel } from "@/lib/realms";
@@ -59,9 +59,10 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
   ];
   if (items.length === 0) return null;
   const made = [computed?.itemLevel && "Ranked item level", computed?.gearScore && "Gear Score"].filter(Boolean);
+  const said = numberNotes(c, computed);
   const notes = [
-    made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "are" : "is"} computed on this page from the game files' item levels, as Blizzard's armory no longer sends them: computed from ${computed!.slots} of 17 slots, leaving out items with no known level; not ranked until a read stores them.` : null,
-    withheld ? `Item levels are known for ${computed!.slots} of 17 slots: Ranked item level and Gear Score need at least ${MIN_KNOWN_SLOTS}, as Blizzard's armory no longer sends item levels and the game files lack some items.` : null,
+    said.made,
+    said.withheld,
     c.itemLevel !== null && !computed?.itemLevel ? "Everloot averages 17 slots. An empty slot counts as 0 and a two-handed weapon fills both hands." : null,
     c.itemLevel !== null && c.averageItemLevel !== null ? "Ranked item level uses Everloot's 17-slot formula; Blizzard's average item level counts what Blizzard counts." : null,
     c.gearScore !== null ? "Gear Score is Everloot's weighted item level, not the GearScore addon's number." : null,
@@ -74,6 +75,7 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
       {items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-meta text-muted" {...(DT_TITLE[label] ? { title: DT_TITLE[label] } : {})}>{label}</dt><dd className={`${label === "Last read" ? "" : "font-mono tabular-nums "}text-lg text-fg`}>{value}</dd></div>)}
     </dl>
     {made.length > 0 && <p className="text-meta text-fg-2">{made.join(" and ")} {made.length > 1 ? "use" : "uses"} item levels from the game files. Rankings use stored armory reads.</p>}
+    {said.unchecked && <p data-number-note className="text-meta text-fg-2">{said.unchecked}</p>}
     {notes.length > 0 && <Disclosure summary="How gear metrics are calculated" as="h2">
       <div data-facts-note className="space-y-2 text-meta text-fg-2">
         {notes.map((note) => <p key={note}>{note}</p>)}
@@ -85,10 +87,16 @@ export function CharacterFacts({ character: c, lastRead, now, computed }: {
 /** A board rank as a badge with its scope ("EU Normal · Item level #6 of 20,943"), linking to that board. */
 export interface RankBadge { label: string; href: string; position?: number; population?: number; change?: { places: number; since: string } }
 
-export function RankBadges({ ranks }: { ranks: readonly RankBadge[] }) {
+/**
+ * The character page lays them out in columns of the page's full width. `wrap` is for a narrower box (one side of the
+ * compare page): one per line on a phone, then side by side as they fit, and a badge longer than its box breaks its words.
+ */
+export function RankBadges({ ranks, wrap = false }: { ranks: readonly RankBadge[]; wrap?: boolean }) {
   if (ranks.length === 0) return null;
   return (
-    <ul data-rank-badges aria-label="Board ranks" className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <ul data-rank-badges aria-label="Board ranks" className={wrap
+      ? "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 sm:flex sm:flex-wrap [&_[data-badge]]:h-auto [&_[data-badge]]:min-h-6 [&_[data-badge]]:whitespace-normal [&_[data-badge]]:py-0.5 [&_[data-badge]]:[overflow-wrap:anywhere]"
+      : "grid min-w-0 flex-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"}>
       {ranks.map((r) => <li key={r.href} className="min-w-0">
         <Link href={r.href} className="block rounded-control px-1 py-1 hover:bg-canvas">
           <span className="flex flex-wrap items-baseline gap-x-2"><Badge tone="neutral">{r.label}</Badge>

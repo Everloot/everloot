@@ -25,6 +25,8 @@ export interface CollectibleListProps<R extends CollectibleRow> {
   columns?: CollectibleColumn<R>[];
   /** One line under the title: where the list comes from and what confirms an entry. */
   note: string;
+  /** Said in place of the unconfirmed label when the players' reports could not be read: nobody knows which entries are confirmed. */
+  unread?: string;
   search: Search;
 }
 
@@ -36,7 +38,7 @@ export function collectibleListMetadata(meta: { title: string; description: stri
   return listMetadata(meta, Boolean(q) && !q!.q && !q!.sort && !q!.per, q?.page);
 }
 
-export function CollectibleList<R extends CollectibleRow>({ path, title, noun, rows: all, columns = [], note, search }: CollectibleListProps<R>) {
+export function CollectibleList<R extends CollectibleRow>({ path, title, noun, rows: all, columns = [], note, unread, search }: CollectibleListProps<R>) {
   const sortable = columns.filter((c) => c.sortBy);
   const q = listQuery(search, [...SORTS, ...sortable.map((c) => c.key)]);
   if (!q) notFound();
@@ -68,7 +70,7 @@ export function CollectibleList<R extends CollectibleRow>({ path, title, noun, r
     <Container width="data">
       <article>
         <DataTitle title={title} aside={strip} />
-        <ListNote files>{note} {CLIENT_LABEL}.</ListNote>
+        {unread ? <ListNote>{note} {unread}</ListNote> : <ListNote files>{note} {CLIENT_LABEL}.</ListNote>}
         <FilterBar
           label={`${title} filters`}
           search={{ action: path, value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}
