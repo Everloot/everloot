@@ -170,6 +170,8 @@ const SHOWS_ART = new Set([
   "web/src/app/database/achievements/page.tsx", "web/src/app/database/achievements/[id]/page.tsx",
   // The hunter pet family list and pages: the family icons and the icons and names of the spells on its skill line.
   "web/src/app/database/pet-families/page.tsx", "web/src/app/database/pet-families/[id]/page.tsx",
+  // The collections page: one icon per category tile (class, profession, faction emblem or an achievement of it), by name or id.
+  "web/src/app/tools/collections/page.tsx", "web/src/app/tools/collections/category-icon.ts",
   // The Alliance and Horde faction pages: the faction emblem in the header, as the race and class table shows it.
   "web/src/app/database/factions/[id]/page.tsx",
   // The spell list reads the spell names to list them, under the quest list's rule, and the icon its spell page shows. No tooltip.

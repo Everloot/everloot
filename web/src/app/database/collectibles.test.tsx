@@ -17,8 +17,12 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
 }));
 // The toy list names a toy as its item page does: here only item 1973 has a name.
 // Item 823 (whose Use line casts the Brown Horse's spell) has a name players agreed on; 901 none, so it is not listed.
-vi.mock("@/lib/shown-item-names", () => ({
-  loadShownNames: async () => ({ agreed: new Map([[1973, "Thief's Tools"], [823, "Sturdy Bridle"]]), matched: null, showsTip: (id: number) => id === 1973 || id === 823 }),
+const shown = vi.hoisted(() => ({ agreed: new Map([[1973, "Thief's Tools"], [823, "Sturdy Bridle"]]), matched: null, showsTip: (id: number) => id === 1973 || id === 823 }));
+vi.mock("@/lib/shown-item-names", () => ({ loadShownNames: async () => ({ facts: { unreachable: false }, ...shown }) }));
+// A mount page takes the same names from the stored files alone (mounts/stored-reports.test.tsx covers that read).
+vi.mock("@/lib/item-view", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/item-view")>()),
+  loadStoredListNames: async () => ({ ...shown, unreachable: false, degraded: false }),
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({
@@ -34,6 +38,7 @@ import MountListPage from "./mounts/page";
 import ToyListPage from "./toys/page";
 import CurrencyListPage from "./currencies/page";
 import PetListPage from "./pets/page";
+import { provenance } from "./share-image";
 import { siteSearch } from "@/lib/site-search";
 import { DATABASE_HUBS } from "@/lib/database-hubs";
 
@@ -60,7 +65,8 @@ beforeEach(() => {
 test("a mount page: icon, riding skill, the spell that teaches it, and the unconfirmed label until 3 installs report it", async () => {
   const out = await page(MountPage(params("6-brown-horse")));
   expect(out).toMatch(/<h1[^>]*>Brown Horse<\/h1>/);
-  expect(out).toMatch(/data-entity-meta[^>]*>.*Mount.*ID 6/);
+  expect(out).toMatch(/data-entity-meta[^>]*>.*Mount.*riding skill/);
+  expect(factOf(out, "ID")).toBe("6");
   expect(out).toContain('src="https://a.test/icons/132261.webp"');
   expect(out).toContain("data-unconfirmed");
   expect(factOf(out, "Taught by")).toMatch(/href="\/database\/spells\/458"[^>]*>(?:<[^>]*>)*Brown Horse</);
@@ -68,7 +74,7 @@ test("a mount page: icon, riding skill, the spell that teaches it, and the uncon
   // The items whose Use line casts the spell, under the item name rule.
   expect(factOf(out, "Item")).toMatch(/href="\/database\/items\/823"[^>]*>(?:<[^>]*>)*Sturdy Bridle</);
   expect(factOf(out, "Player reports")).toBe("None yet");
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).toContain("The name is shown from the game files; players have not reported it yet.");
   expect(out).toContain('href="/tools/collections?view=mounts"');
   expect((await mountMeta(params("6-brown-horse"))).description).toContain("Found in game files, unconfirmed");
@@ -81,7 +87,14 @@ test("a mount 3 installs list in their mount collection is confirmed; storage ou
   expect(out).not.toContain("data-unconfirmed");
   expect(out).toContain("Players reported it in their mount collection, three installs agreeing.");
   store.loadCorpus.mockResolvedValue({ unreachable: true, records: [] });
-  expect(factOf(await page(MountPage(params("6-brown-horse"))), "Player reports")).toBe("Unrecorded");
+  const unread = await page(MountPage(params("6-brown-horse")));
+  expect(factOf(unread, "Player reports")).toBe("Unrecorded");
+  expect(unread).toContain("Player reports could not be read just now.");
+  // Neither word is true of a report nobody could read: not in the page, its description or its share picture.
+  expect(unread).not.toMatch(/unconfirmed|have not reported/i);
+  expect((await mountMeta(params("6-brown-horse"))).description).toMatch(/Found in game files\.$/);
+  expect(provenance(null)).toBe("Found in game files");
+  expect(await page(MountListPage(list({ q: "brown horse" })))).toMatch(/Brown Horse[\s\S]*Unrecorded/);
 });
 
 test("a mount, pet or currency id the files do not list is a 404, and a wrong slug redirects", async () => {
@@ -107,10 +120,10 @@ test("the pet list links each pet's summon spell page by the spell's name, as th
   expect(out).not.toMatch(/>4055<\/a>/);
 });
 
-test("a currency page carries the files' own text and cap in the box, and no icon the manifest lacks", async () => {
+test("a currency page carries the files' own text and cap at the top, and no icon the manifest lacks", async () => {
   const out = await page(CurrencyPage(params("3469-tarnished-undermine-real")));
   expect(out).toContain("phased out of circulation");
-  expect(out).toContain("Maximum: 165");
+  expect(out).toMatch(/data-entity-meta[^>]*>.*maximum 165/);
   expect(factOf(out, "Category")).toBe("Dungeon and Raid");
   expect(out).not.toContain("<img");
   expect(await page(CurrencyPage(params("3402-merchant-s-favor")))).toContain('src="https://a.test/icons/135725.webp"');

@@ -5,7 +5,7 @@ import { describe } from "@kb/item-taxonomy";
 import { objectList } from "@kb/object-page";
 import { achievementHref, chainHref, factionHref, loadCatalog, titleDisplayName, titleHref } from "./completion-lists";
 import { currencyEntries, currencyHref, mountEntries, mountHref, petEntries, petHref } from "./collectibles";
-import { holidayEntries, holidayHref, petFamilyEntries, petFamilyHref } from "./world-events";
+import { holidayEntries, holidayHref, holidayTitle, petFamilyEntries, petFamilyHref } from "./world-events";
 import { CLIENT_TAXONOMY } from "./items";
 import { itemSet, itemSetHref } from "./item-sets";
 import type { SearchHit } from "@kb/search";
@@ -174,12 +174,12 @@ function zoneHits(match: Match): { id: number; label: string; href: string; exac
 }
 
 /** A game-file list's hits by name, with an exact id first; none when the file could not be read. */
-function fileHits(rows: { id: number; name: string }[] | null, match: Match, id: number | null, href: (id: number, name: string) => string): (SearchResult & { r: number })[] {
+function fileHits(rows: { id: number; name: string; label?: string }[] | null, match: Match, id: number | null, href: (id: number, name: string) => string): (SearchResult & { r: number })[] {
   if (!rows) return [];
   const out: (SearchResult & { r: number })[] = [];
   const exact = id === null ? undefined : rows.find((x) => x.id === id);
-  if (exact) out.push({ label: exact.name, href: href(exact.id, exact.name), note: `id ${exact.id}`, exact: true, id: exact.id, r: -1 });
-  for (const { entry, exact: same, r } of byName(rows, match)) if (entry.id !== id) out.push({ label: entry.name, href: href(entry.id, entry.name), note: `id ${entry.id}`, exact: same, id: entry.id, r });
+  if (exact) out.push({ label: exact.label ?? exact.name, href: href(exact.id, exact.name), note: `id ${exact.id}`, exact: true, id: exact.id, r: -1 });
+  for (const { entry, exact: same, r } of byName(rows, match)) if (entry.id !== id) out.push({ label: entry.label ?? entry.name, href: href(entry.id, entry.name), note: `id ${entry.id}`, exact: same, id: entry.id, r });
   return out;
 }
 
@@ -333,7 +333,7 @@ export async function siteSearch(raw: string, { only, limit = GROUP_LIMIT, page 
       if (want("pet")) hits.set("pet", fileHits(petEntries(), match, id, petHref));
       if (want("currency")) hits.set("currency", fileHits(currencyEntries(), match, id, currencyHref));
       // Holidays and hunter pet families the game files list, by name or id.
-      if (want("holiday")) hits.set("holiday", fileHits(holidayEntries(), match, id, holidayHref));
+      if (want("holiday")) hits.set("holiday", fileHits(holidayEntries()?.map((h) => ({ ...h, label: holidayTitle(h) })) ?? null, match, id, holidayHref));
       if (want("family")) hits.set("family", fileHits(petFamilyEntries(), match, id, petFamilyHref));
       // Spells, item sets and vendors by the names their lists show, which only a page passes in (never the API).
       if (spells) hits.set("spell", namedHits(spells, match, id, spellHref).map((x) => ({ ...x, note: spellNote(x.id!, `id ${x.id}`) })));
