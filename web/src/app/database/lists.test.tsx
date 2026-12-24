@@ -377,6 +377,12 @@ test("a class's spells of one name show their rank and the level the files give,
   expect(all.split("<tr").find((r) => r.includes('href="/database/spells/900010"'))).not.toContain("Rank");
 });
 
+test("a rank the files give in a circle is no rank: no empty Rank column", async () => {
+  // Real id (build 71139): the earlier ranks the files give 411128 end in a spell that names itself, so none is its first.
+  files.spells = { version: "x", names: new Map([[411128, "Invented Circle"], [168, "Frost Armor"]]) };
+  expect(heads(await html(SpellList(search())))).not.toContain("Rank");
+});
+
 /** The column headers, in order. */
 const heads = (page: string) => [...(page.split("<thead>")[1]?.split("</thead>")[0] ?? "").matchAll(/<th[^>]*>(?:<[^>]+>)*([^<]+)/g)].map((m) => m[1]);
 

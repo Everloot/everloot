@@ -93,7 +93,7 @@ export default async function SpellListPage(props: { searchParams?: Promise<Sear
   const ranks = classSpellRanks((spellId) => all.get(spellId));
   // Every spell the files name: the columns are settled on these, the class, the name box and the page only pick from them.
   const every = [...all].map(([spellId, name]) => ({
-    spellId, name, rank: ranks.get(spellId) ?? spellRank(spellId),
+    spellId, name, rank: ranks.get(spellId) || spellRank(spellId) || null, // 0: the files' chain of earlier ranks never reaches this spell, so it gives none
     level: talentSpells.has(spellId) ? null : CLIENT_SPELLS.spells[String(spellId)]?.level || null,
   }));
   const matching = every
@@ -117,7 +117,7 @@ export default async function SpellListPage(props: { searchParams?: Promise<Sear
 
   const columns = listColumns<(typeof rows)[number]>([
     { key: "name", header: "Spell", sortable: true, cell: (x) => <NameCell linked href={`/database/spells/${x.spellId}`} icon={assets?.spellIcons.get(x.spellId)} after={twin(x) ? <TwinDetail>{`ID ${x.spellId}`}</TwinDetail> : null}>{x.name}</NameCell> },
-    { key: "rank", header: "Rank", nowrap: true, value: (x) => x.rank ?? null, cell: (x) => (x.rank ? `Rank ${x.rank}` : null), phone: (x) => (x.rank ? `Rank ${x.rank}` : null) },
+    { key: "rank", header: "Rank", nowrap: true, value: (x) => x.rank, cell: (x) => (x.rank ? `Rank ${x.rank}` : null), phone: (x) => (x.rank ? `Rank ${x.rank}` : null) },
     { key: "level", header: "Level", numeric: true, value: (x) => x.level, cell: (x) => x.level ?? "–", phone: (x) => (x.level ? `Level ${x.level}` : null) },
     // A twin already says its ID beside the name, so the line under it on a phone does not repeat it.
     { ...idColumn((x) => x.spellId), phone: (x) => (twin(x) ? null : `ID ${x.spellId}`) },

@@ -1,5 +1,5 @@
 import { NO_REPORTED_FACTS, type ItemFactState } from "@kb/item-facts";
-import { loadItemNames, PRIVATE_UNREACHABLE } from "./game-assets";
+import { FETCH_TIMEOUT_MS, loadItemNames, PRIVATE_UNREACHABLE } from "./game-assets";
 import type { ItemSeen } from "./item-seen";
 import { loadItemSeen } from "./item-seen";
 import { loadItemView, type ReadView } from "./item-view-store";
@@ -33,10 +33,11 @@ export async function loadListNames(): Promise<ListNames> {
 
 /**
  * Which items may show an icon, for a list whose icons are an extra: the stored view and the names file, and never the
- * corpus. With no view, only the items the names file names have one; the list itself reads the same.
+ * corpus. The view gets FETCH_TIMEOUT_MS, as every game-file read does, so slow storage never holds the list up. With
+ * no view, only the items the names file names have one; the list itself reads the same.
  */
 export async function loadIconItems(): Promise<Pick<ShownNames, "showsTip">> {
-  const [stored, read] = await Promise.all([loadItemView(), loadItemNames(gameBuild.version)]);
+  const [stored, read] = await Promise.all([loadItemView({ waitMs: FETCH_TIMEOUT_MS }), loadItemNames(gameBuild.version)]);
   if (stored) return namesFrom(stored, read);
   const matched = read === PRIVATE_UNREACHABLE ? null : read;
   return { showsTip: (id) => Boolean(matched?.names.has(id)) };
