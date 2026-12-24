@@ -9,12 +9,16 @@ What the two switches do:
 | `EVERLOOT_CHARACTER_LINKS` | `EVERLOOT_SHOWCASE` | Players get |
 |---|---|---|
 | off | off | Today. The link and page routes answer 404; /account has no Linked characters section. |
-| on | on | /account lists linked characters with Make a link code, Unlink and Public page on/off. `/characters/...` shows a character whose owner turned its page on, with two share images. `/showcase/character` shows the sample page (noindex, with its sample banner). |
-| off | on | The link routes answer 404, so no new link can be made. Pages and cards of characters **already linked** with their page on **still show**: `/characters/...` checks only `EVERLOOT_SHOWCASE`. |
-| on | off | Links can be made and managed on /account; every public page and card answers 404. |
+| on | on | /account lists linked characters with Make a link code, Unlink and Public page on/off. `/characters/...` shows a character whose owner turned its page on, with two share images. The sample page that was at `/showcase/character` is gone since 2026-12-23: the address answers 404. |
+| off | on | The link routes answer 404, so no new link can be made. Pages and cards of characters **already linked** with their page on **still show**: the owner's part checks only `EVERLOOT_SHOWCASE`. |
+| on | off | Links can be made and managed on /account; the owner's part of every character page is gone and every card answers 404. |
 
 Only a strict `1` turns a switch on. Before the first link exists the order of the two lines does not matter. After
-that, **turning off `EVERLOOT_SHOWCASE` is what takes the public pages down**; turning off links alone does not.
+that, **turning off `EVERLOOT_SHOWCASE` is what takes the owners' pages and cards down**; turning off links alone does not.
+
+These two switches cover only what an owner turned on. While `EVERLOOT_PLAYER_PAGES=1`, `/characters/...` also shows a
+character players have seen in game, with the seen facts only. So wherever this page says a character page answers 404,
+that holds for a character with no public sighting; one with a sighting keeps its page, without the owner's part.
 
 ## Before
 
@@ -109,8 +113,8 @@ curl -s -o /dev/null -w "%{http_code}\n" https://everloot.app/api/me/characters/
 # A character nobody made public is a 404, and so is its card.
 curl -s -o /dev/null -w "%{http_code}\n" https://everloot.app/characters/forever/no-realm/nobody  # 404
 curl -s -o /dev/null -w "%{http_code}\n" https://everloot.app/characters/forever/no-realm/nobody/card.png  # 404
-# The sample page is up and noindex.
-curl -s https://everloot.app/showcase/character | grep -o '<meta name="robots"[^>]*>'          # noindex
+# The sample page is gone (2026-12-23).
+curl -s -o /dev/null -w "%{http_code}\n" https://everloot.app/showcase/character                # 404
 ```
 
 Signed in as the owner, with addon 0.3.15 or later and the Desktop App 0.1.12 or later:
@@ -134,13 +138,15 @@ If 3 to 5 fail, roll back.
 - **At once (owner):** from `web/`, `npx wrangler rollback <that version ID>`. A bare `npx wrangler rollback` goes
   to the version just before the current one, which still has both switches on if anything was deployed after
   go-live. ([Wrangler commands](https://developers.cloudflare.com/workers/wrangler/commands/workers/).) Then check
-  that a public page, its `card.png` and `/api/me/characters/link-codes` all answer 404, and revert the go-live PR,
+  that a public page's `card.png` and `/api/me/characters/link-codes` answer 404 and that the page itself is a 404 or
+  shows only what players have seen, and revert the go-live PR,
   so the next merge does not turn it back on.
-- **What it leaves:** links and their page switches stay in the database, unread. Pages, cards and link routes
-  answer 404 and /account hides the section. Turning the switches on again brings every page back as its owner
+- **What it leaves:** links and their page switches stay in the database, unread. Cards and link routes
+  answer 404, the owner's part is gone from every page, and /account hides the section. Turning the switches on again brings every page back as its owner
   left it. Nothing needs deleting.
 - **One page, without a rollback (owner):** `update public.character_visibility set page_public = false where
-  link_id = '<id>';` in the SQL editor. The page is a 404 on the next request. Find the id with
+  link_id = '<id>';` in the SQL editor. The owner's part is gone and the cards
+  are 404 on the next request. Find the id with
   `select id, ruleset, realm, name, status from public.character_links where name_key = lower('<name>');`.
 - **A frozen character:** settle it as the comment at the end of the migration says.
 

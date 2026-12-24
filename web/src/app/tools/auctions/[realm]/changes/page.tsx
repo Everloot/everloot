@@ -5,6 +5,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import type { AuctionHouse } from "@everloot/protocol";
 import { MARKET_RULE, THIN_UNITS, formatCopper } from "@kb/market";
 import { pageMetadata } from "@/lib/seo";
+import { foreverRealm } from "@/lib/realms";
 import { uploadStore } from "@/lib/upload-store";
 import { storedMarketBoards, type MarketBoards } from "@/lib/market-boards";
 import { reportDates } from "@/lib/auction-report-store";
@@ -68,7 +69,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const where = shown ? `the ${shown} auction house on ${realmLabel}` : realmLabel;
   return {
     ...pageMetadata({
-      title: `WoW Forever ${realmLabel} Market Changes This Week`,
+      title: `${foreverRealm(realmLabel)} Market Changes This Week`,
       description: `What rose and fell this week in ${where} in WoW: Forever: each item's market value a week apart, units listed, reporters, and the items with no comparison yet, from scans players upload.`,
       path: changesHref({ slug }),
     }),
@@ -121,7 +122,7 @@ export default async function MarketChangesPage(props: Props) {
       columns={compared(noun, up)}
       rows={rows}
       rowKey={(c) => String(c.row.value.itemId)}
-      meta={(c) => <>{formatCopper(c.move.from.market)} → {formatCopper(c.move.to.market)} · {percent(c.move.change)} · {units(c)} units · {c.move.from.day} → {c.move.to.day}</>}
+      meta={(c) => <><CoinText text={formatCopper(c.move.from.market)} /> → <CoinText text={formatCopper(c.move.to.market)} /> · {percent(c.move.change)} · {units(c)} units · {c.move.from.day} → {c.move.to.day}</>}
       footer={<span>{rows.length < total ? `${rows.length} of ${count(total, noun === "rose" ? "riser" : "faller")}` : count(total, noun === "rose" ? "riser" : "faller")} · {scope}</span>}
       empty={<p className="px-3 py-4 text-cell text-fg-2">No item {noun} this week on a pair of solid days.</p>}
     />

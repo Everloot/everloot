@@ -18,6 +18,7 @@ vi.mock("next/link", () => ({
 }));
 
 import CollectionsPage from "./page";
+import { loadCompletion } from "@/lib/completion-store";
 import { emptyCompletion, foldCompletion } from "@kb/completion-rollup";
 import type { PublicationGrant } from "@kb/publication";
 
@@ -316,4 +317,19 @@ test("the remember helper is offered for a chosen character and makes no request
   const html = await render({ install: "owner-install" });
   expect(html).toContain("Remember on this browser");
   expect(await render({})).not.toContain("Remember on this browser");
+});
+
+test("the page shows the English files' names; the facts the MCP tool reads keep the words players reported", async () => {
+  store.loadCompletion.mockResolvedValue({ state: rollup([
+    ...three({ kind: "reputation_catalog", factionId: 59, name: "Confrérie du thorium", header: "Classique" }),
+    ...three({ kind: "achievement_catalog", achievementId: 1, name: "Dix quêtes", categoryId: 2, category: "Quêtes", points: 5, criteriaCount: 10, criteria: [] }),
+  ]), dataAsOf: null });
+  const html = await render({ view: "reputation" });
+  expect(html).toContain("Thorium Brotherhood");
+  expect(html).not.toContain("Confrérie");
+  expect(html).toContain("the files&#x27; name is shown");
+
+  const { facts } = (await loadCompletion(""))!;
+  expect(facts.factions.get(59)).toMatchObject({ name: "Confrérie du thorium", header: "Classique" });
+  expect(facts.achievements.get(1)).toMatchObject({ name: "Dix quêtes", category: "Quêtes" });
 });
