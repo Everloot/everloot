@@ -74,10 +74,11 @@ test("the empty tool asks for delivery inputs without displaying a guessed cost"
 
 const parsed = (html: string) => new DOMParser().parseFromString(html, "text/html");
 
-/** What the browser sends when the drawn form is submitted. */
+/** What the browser sends when the drawn form is submitted, less the untouched blanks under "Add more bundles". */
 function formValues(html: string): Record<string, string> {
   const form = parsed(html).querySelector("form")!;
-  return Object.fromEntries([...form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input[name], select[name]")].map((field) => [field.name, field.value]));
+  return Object.fromEntries([...form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input[name], select[name]")]
+    .filter((field) => field.value || !field.closest("details details")).map((field) => [field.name, field.value]));
 }
 
 /** The form as it stands once a crate is picked in it and it is sent, before any price is typed. */
@@ -257,15 +258,19 @@ test("the whole row of the cheapest bundle is marked, and no other", async () =>
 });
 
 const page = async (query: Record<string, string> = {}) => parsed(await render(query));
+/** The bundles in plain sight once the section is open, not the blank ones under "Add more bundles". */
+const shownBundles = (document: Document) => document.querySelectorAll("form fieldset").length - document.querySelectorAll("form details details fieldset").length;
 const adjust = (document: Document) => document.querySelector("form details")!;
 
 test("the form starts with the market, the crate and the button; one blank bundle waits in a closed section", async () => {
   const document = await page();
   expect(adjust(document).hasAttribute("open")).toBe(false);
-  expect(document.querySelectorAll("form fieldset")).toHaveLength(1);
-  expect([...document.querySelectorAll("form button")].map((b) => b.textContent)).toEqual(["+ Add bundle", "Calculate costs"]);
-  // Pressing Enter in a field must calculate, not add a row.
-  expect([...document.querySelectorAll("form button")].map((b) => b.getAttribute("type"))).toEqual(["button", "submit"]);
+  expect(shownBundles(document)).toBe(1);
+  expect([...document.querySelectorAll("form button")].map((b) => b.textContent)).toEqual(["Calculate costs"]);
+  // The rest wait in a section of their own, which opens without any script.
+  const more = document.querySelector("form details details")!;
+  expect(more.querySelector("summary")!.textContent).toContain("Add more bundles");
+  expect(more.querySelectorAll("fieldset").length).toBeGreaterThanOrEqual(3);
 });
 
 test("crates are in name order, the picked one stays picked, and a name from the game files says it is unconfirmed", async () => {
@@ -300,7 +305,7 @@ test("a price typed with the first crate counts, and changing the crate drops it
   expect(quiet.querySelector("form [role=status]")).toBeNull();
   // Back to entering by hand: the crate's materials go too.
   const byHand = await page({ ...sent, crate: "" });
-  expect(byHand.querySelectorAll("form fieldset")).toHaveLength(1);
+  expect(shownBundles(byHand)).toBe(1);
   expect(byHand.querySelector<HTMLInputElement>("input[name=item1]")!.value).toBe("");
 });
 
@@ -309,7 +314,7 @@ test("an edited quantity stays, and a link from before the crate list still open
   expect(formValues(await render({ ...sent, quantity1: "7" })).quantity1).toBe("7");
   const old = await page({ entryItem: "248690", item1: "3357", quantity1: "20", item2: "3818", quantity2: "10" });
   expect(old.querySelector<HTMLOptionElement>("select[name=crate] option[selected]")!.value).toBe("248690");
-  expect(old.querySelectorAll("form fieldset")).toHaveLength(2);
+  expect(shownBundles(old)).toBe(2);
 });
 
 test("the section opens when the answer still needs a price from it", async () => {
@@ -325,4 +330,62 @@ test("the section opens when the answer still needs a price from it", async () =
 test("a phone shows every figure under its bundle", async () => {
   const document = await page({ calculate: "1", crate: "248690", realm: "forever-pvp", house: "horde", entry: "0", payout: "9s", favor: "15" });
   expect(lostOnPhone(document.querySelector("#delivery-result table")!)).toEqual([]);
+});
+
+/** Sends the drawn form again with these fields changed, as a browser without any script would. */
+const send = async (document: Document, changes: Record<string, string>) => page({ ...formValues(document.documentElement.outerHTML), ...changes });
+const value = (document: Document, name: string) => document.querySelector<HTMLInputElement>(`form input[name=${name}]`)!.value;
+const pickedCrate = (document: Document) => document.querySelector<HTMLSelectElement>("select[name=crate]")!.value;
+const notice = (document: Document) => document.querySelector("form [role=status]")?.textContent ?? null;
+
+test("a crate picked over a priced writ drops the writ's prices and says so", async () => {
+  const writ = await send(await page(), { entry: "3s", payout: "9s", favor: "15", item1: "3357", quantity1: "2", unit1: "7s" });
+  expect(writ.querySelector("#delivery-result tbody tr")!.textContent).toContain("Your price");
+  const crate = await send(writ, { crate: "248690" });
+  for (const name of ["entry", "payout", "favor", "unit1"]) expect(value(crate, name)).toBe("");
+  expect(value(crate, "item1")).toBe("3357");
+  expect(value(crate, "quantity1")).toBe("20");
+  expect(notice(crate)).toBe("The prices, reward and materials you entered by hand were cleared.");
+  // Sent once more, the crate stands and there is nothing left to say.
+  expect(notice(await send(crate, {}))).toBeNull();
+});
+
+test("on an empty form a crate and its price go in together; materials typed with it are named as replaced", async () => {
+  const priced = await send(await page(), { crate: "248690", entry: "3s", payout: "9s", favor: "15" });
+  expect(["entry", "payout", "favor"].map((name) => value(priced, name))).toEqual(["3s", "9s", "15"]);
+  expect(notice(priced)).toBeNull();
+  const both = await send(await page(), { crate: "248690", entry: "3s", quantity1: "2", unit1: "7s" });
+  expect(value(both, "entry")).toBe("3s");
+  expect(value(both, "unit1")).toBe("");
+  expect(notice(both)).toBe("The materials you entered by hand were replaced by this crate’s.");
+});
+
+test("choosing to enter materials by hand holds, whatever item ID the writ field has", async () => {
+  const byHand = await send(await page(), { crate: "", entryItem: "248690", quantity1: "1", unit1: "7s" });
+  const again = await send(byHand, {});
+  for (const document of [byHand, again]) {
+    expect(pickedCrate(document)).toBe("");
+    expect(value(document, "entryItem")).toBe("248690");
+    expect(value(document, "unit1")).toBe("7s");
+  }
+});
+
+test("a value the form cannot read comes back in an open section with what is wrong beside it", async () => {
+  const start = await page();
+  // The browser must not stop the form itself: it cannot point at a field in a closed section.
+  expect(start.querySelector("form")!.hasAttribute("novalidate")).toBe(true);
+  expect(start.querySelector("[aria-invalid]")).toBeNull();
+  const sent = await send(start, { entry: "bad", payout: "9s", favor: "many", quantity1: "0", unit1: "x" });
+  expect(adjust(sent).hasAttribute("open")).toBe(true);
+  const marked = [...sent.querySelectorAll<HTMLInputElement>("form [aria-invalid=true]")];
+  const wrong: Record<string, string> = {
+    entry: "Not a price. Write it like 1g 27s 2c.", favor: "Enter a whole number.",
+    quantity1: "Enter a quantity, 1 or more.", unit1: "Not a price. Write it like 1g 27s 2c.",
+  };
+  expect(Object.fromEntries(marked.map((field) => [field.name, sent.getElementById(field.getAttribute("aria-describedby")!.split(" ")[0])!.textContent]))).toEqual(wrong);
+  for (const field of marked) expect(field.closest("details")).toBe(adjust(sent));
+  expect(value(sent, "entry")).toBe("bad");
+  expect(value(sent, "payout")).toBe("9s");
+  expect(sent.querySelector("#delivery-result [role=alert]")!.textContent).toContain("Check the fields marked above.");
+  expect((await send(sent, { entry: "3s", favor: "", quantity1: "1", unit1: "1s" })).querySelector("[aria-invalid]")).toBeNull();
 });
