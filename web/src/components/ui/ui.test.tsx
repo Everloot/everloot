@@ -332,6 +332,16 @@ describe("DataTable", () => {
     expect(table(phoneFacts(columns, ["count"]))).not.toContain("<dt");
   });
 
+  test("a folded row's name wraps on a phone, even in a column kept on one line from 640 px, in both tables", () => {
+    const [name, ...rest] = columns;
+    for (const dense of [false, true]) {
+      const html = render(<DataTable dense={dense} caption="Items" columns={[{ ...name, nowrap: true }, ...rest]} rows={rows} rowKey={(r) => String(r.id)} meta={phoneFacts(columns)} />);
+      expect(html).toMatch(/<td class="[^"]*(?:whitespace|dt)-nowrap[^"]*">[^<]+<div class="dt-meta">/);
+    }
+    const css = readFileSync(fileURLToPath(new URL("../../app/globals.css", import.meta.url)), "utf8");
+    expect(css).toMatch(/\ntd:has\(> \.dt-meta\) \{\s*@apply max-sm:whitespace-normal max-sm:\[overflow-wrap:anywhere\];/);
+  });
+
   test("dense cells carry one short class each, not the cell's whole style list", () => {
     const html = render(<DataTable dense caption="Items" columns={columns} rows={rows} rowKey={(r) => String(r.id)} meta={(r) => `Seen ${r.count}`} />);
     const cells = [...html.matchAll(/<td class="([^"]*)"/g)].map((m) => m[1]);

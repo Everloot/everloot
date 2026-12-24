@@ -284,6 +284,10 @@ main p a, main .list-disc a {
 .dt-meta {
   @apply text-cell-2 text-muted sm:hidden;
 }
+/* A folded row is one cell as wide as the phone: a long name wraps there, also in a column kept on one line from `sm`. */
+td:has(> .dt-meta) {
+  @apply max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere];
+}
 /* The player and guild directories (app/players, app/guilds): a name link, its hide link, a plain link, and a 16 px
    class icon whose picture is one rule per class in the page's style block, so a 50-row page repeats none of these. */
 .dir-name {
