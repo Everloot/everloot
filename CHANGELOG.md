@@ -393,12 +393,13 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC drops and Farming show loot values for your auction house. Compare open-world mobs and their best drops by observed yield, check available demand estimates, and enter your pace to project an hourly return.
 
 ### Changed
-- Site: the daily auction report lists each item with its icon, old price, new price and change. A realm's market changes page gives one message when nothing moved. On Auction House Activity you can drop your Everloot.lua file and find an item by name.
+- Site: three unfinished pages are offline. The class chooser stays closed until its questions and facts are reviewed, the made-up sample character is gone, and the page about the Olympus guilds now opens the guild search with the name filled in. The guild board links that search too.
 - Site: while a player has paused combat history for a character, ChatGPT and Claude connections see that it is paused instead of the saved entries, and the character sheet leaves out the last combat date until it is resumed.
 - Site: private character inventory, the owner character tools and ChatGPT and Claude sign-in are switched on. Owners choose which linked characters share bag and bank counts, "Read my linked characters" keys can be made, and an assistant reads stock only for the character the owner approves.
 - Site: Glint checks Everloot evidence before requesting an AI answer and can use the public map, entity relationships and recipe thresholds when it needs a more specific source.
 - Site: Glint shows lookup progress in plain language and groups the sources beneath each answer. Stop releases the composer immediately. If a model fails, retry or use Everloot search for that turn.
 - Site: Free AI can look up labelled Everloot evidence. If a model finishes with an empty answer after finding evidence, Glint shows what the lookup found.
+- Site: the daily auction report lists each item with its icon, old price, new price and change. A realm's market changes page gives one message when nothing moved. On Auction House Activity you can drop your Everloot.lua file and find an item by name.
 - Site: the /database pages key the edge cache on the filter values they actually read: a scraper's unique query string, a tracking tag or an unknown filter value now folds onto the page it renders instead of minting an entry and re-rendering it, and a query the page answers 404 for is never cached. An unknown filter value or an invalid class context no longer shows its error note on the /database lists, because those queries now fold onto the clean page.
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
 - Site: Chat presents Everloot Free as one mode, connects personal AI providers without leaving the conversation, and answers Master Cooking from the professions catalog.
