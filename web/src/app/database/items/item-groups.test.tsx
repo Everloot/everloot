@@ -75,3 +75,12 @@ test("with the players' sightings out of reach, no item is called unseen", async
   lists.unreachable = true;
   expect((await rows({ unnamed: "1" })).some((r) => r.startsWith("#"))).toBe(false);
 });
+
+test("each heading heads its own rows, and never calls an item with a tooltip name nameless", async () => {
+  lists.seen.add(ids[5]);
+  const html = renderToStaticMarkup(await SubclassPage({ params: Promise.resolve({ id: "weapons", subclass: "two-handed-swords" }), searchParams: Promise.resolve({ unnamed: "1" }) }));
+  const bodies = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("tbody")];
+  expect(bodies.map((body) => [...body.querySelectorAll("th")].map((th) => `${th.scope} ${th.textContent}`))).toEqual(DEFAULT_GROUPS.map((g) => [`rowgroup ${g}`]));
+  expect(bodies.slice(0, 3).map((body) => body.querySelectorAll("tr").length - 1)).toEqual([2, 2, 1]);
+  expect(DEFAULT_GROUPS.some((g) => /name/i.test(g))).toBe(false);
+});

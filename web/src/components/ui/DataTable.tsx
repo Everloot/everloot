@@ -1,5 +1,5 @@
 import Link from "./PendingLink";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { sansWords } from "./num-cell";
 
 export type SortDirection = "asc" | "desc";
@@ -140,6 +140,18 @@ export default function DataTable<Row>(props: DataTableProps<Row>) {
   );
 }
 
+/** Rows cut where their group changes, so each heading has a row group of its own. Without groups, all rows together. */
+function rowGroups<Row>(rows: Row[], group?: (row: Row) => string): { heading?: string; rows: Row[] }[] {
+  if (!group || !rows.length) return [{ rows }];
+  const out: { heading: string; rows: Row[] }[] = [];
+  for (const row of rows) {
+    const heading = group(row);
+    if (out.at(-1)?.heading === heading) out.at(-1)!.rows.push(row);
+    else out.push({ heading, rows: [row] });
+  }
+  return out;
+}
+
 /**
  * The dense list table. Every sortable header is a link that says its direction (▲ ascending, ▼ descending)
  * on the sorted column, with aria-sort. On a phone the first column carries the row; the others hide.
@@ -183,17 +195,16 @@ function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortH
               })}
             </tr>
           </thead>
-          <tbody>
+          {rowGroups(rows, group).map(({ heading, rows: held }, n) => <tbody key={n}>
+            {heading !== undefined && (
+              <tr data-group-heading className="border-b border-line bg-panel">
+                <th scope="rowgroup" colSpan={columns.length} className="px-3 py-2 text-left text-th text-fg-2">{heading}</th>
+              </tr>
+            )}
             {rows.length === 0 && empty ? (
               <tr><td colSpan={columns.length} className="p-0">{empty}</td></tr>
-            ) : rows.map((row, n) => (
-              <Fragment key={rowKey(row)}>
-              {group && (n === 0 || group(row) !== group(rows[n - 1])) && (
-                <tr data-group-heading className="border-b border-line bg-panel">
-                  <th scope="colgroup" colSpan={columns.length} className="px-3 py-2 text-left text-th text-fg-2">{group(row)}</th>
-                </tr>
-              )}
-              <tr className={rowClass?.(row) ? `dt-tr ${rowClass(row)}` : "dt-tr"}>
+            ) : held.map((row) => (
+              <tr key={rowKey(row)} className={rowClass?.(row) ? `dt-tr ${rowClass(row)}` : "dt-tr"}>
                 {columns.map((col, i) => (
                   // One short class per cell (globals.css): a 50-row table repeated the full list some 650 times.
                   <td
@@ -205,9 +216,8 @@ function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortH
                   </td>
                 ))}
               </tr>
-              </Fragment>
             ))}
-          </tbody>
+          </tbody>)}
         </table>
       </div>
       {/* Inset like the cells, so inside a padding="none" card the link does not touch the card's edge. */}

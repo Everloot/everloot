@@ -421,8 +421,14 @@ export function itemFacetCounts(rows: readonly ItemRow[], inPath: (row: ItemRow)
   return out;
 }
 
-/** The groups of the default order, first to last: the A to Z order (or the ids) starts over in each. */
-export const DEFAULT_GROUPS = ["Seen by players", "Not seen by players yet", "Seen by players, no name yet", "No name yet"] as const;
+/**
+ * The groups of the default order, first to last: the A to Z order (or the ids) starts over in each. The last two are
+ * named by their order, not as nameless: a row there can still show the name from its tooltip.
+ */
+export const DEFAULT_GROUPS = [
+  "Confirmed sightings, A to Z", "No confirmed sighting yet, A to Z",
+  "Confirmed sightings, by item ID", "No confirmed sighting yet, by item ID",
+] as const;
 
 /** Which of DEFAULT_GROUPS an item sorts under. */
 export function defaultGroup(id: number, ctx: ItemListContext): number {
