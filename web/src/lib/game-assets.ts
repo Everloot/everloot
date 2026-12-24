@@ -236,6 +236,11 @@ export interface PrivateStore {
    * once per read of the file, on the file as read. Optional: a store without it is read with `read` (`readParsed`).
    */
   readParsed?<T>(path: string, parse: (raw: unknown) => T): Promise<T | null | typeof PRIVATE_UNREACHABLE>;
+  /**
+   * For a reader that found a broken record in a file `readParsed` gave it: the store then asks the bucket for the file
+   * again after a minute, as for a file of the wrong shape, and no other instance uses the shared copy.
+   */
+  distrust?(path: string): Promise<void>;
 }
 /** A private read that failed, as opposed to a file that is not there. Readers that only want the file see a non-object. */
 export const PRIVATE_UNREACHABLE: unique symbol = Symbol("private bucket unreachable");
@@ -243,7 +248,8 @@ export const PRIVATE_UNREACHABLE: unique symbol = Symbol("private bucket unreach
 export const PRIVATE_MALFORMED: unique symbol = Symbol("private file malformed");
 
 // Signed requests differ every time, so the fetch cache cannot keep them; this does, per server instance.
-const kept = new Map<string, { at: number; value: unknown | null }>();
+// `distrusted`: a reader found a broken record in it (`PrivateStore.distrust`).
+const kept = new Map<string, { at: number; value: unknown | null; distrusted?: boolean }>();
 // The read of each file in progress. Pages that ask for a file while it is being read wait on that read, so a burst of
 // item pages on a new instance downloads and parses the 1.3 MB names file once instead of once per page (20 copies at
 // once ran the isolate out of memory). The value is then the same object, and a names file is parsed once.
@@ -281,14 +287,15 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
     const key = parse ? `${url}${PARSED}` : url;
     const hit = kept.get(key);
     // A miss, a failed read or a file of the wrong shape is kept a minute, so it is not asked for on every page view.
-    const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE || hit?.value === PRIVATE_MALFORMED;
+    const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE || hit?.value === PRIVATE_MALFORMED || hit?.distrusted;
     if (hit && Date.now() - hit.at < (short ? 60_000 : REVALIDATE_SECONDS * 1000)) return hit.value;
     const other = reading.get(key);
     if (other) {
       const value = await waitAtMost(other, FETCH_TIMEOUT_MS);
       if (value !== WAITED_TOO_LONG) return value;
     }
-    const parsed = (value: unknown) => (parse && value !== null ? parse(value) : value);
+    // A file that holds only `null` is there, so it goes through `parse` too: null is kept for a file that is not.
+    const parsed = (value: unknown) => (parse ? parse(value) : value);
     const read: Promise<unknown | null> = (async () => {
       let value: unknown | null = null;
       // The location's shared copy first (game-data-edge-cache.ts): another isolate here may already have read the file.
@@ -329,6 +336,13 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
   return {
     read: (path) => get(path),
     readParsed: <T>(path: string, parse: (raw: unknown) => T) => get(path, parse) as Promise<T | null | typeof PRIVATE_UNREACHABLE>,
+    distrust: async (path) => {
+      const hit = kept.get(`${root}/${path}${PARSED}`);
+      if (!hit || hit.distrusted) return;
+      hit.distrusted = true;
+      // Over the shared copy: `null` is no file any reader accepts, so the next instance reads the bucket.
+      await writeEdgeFile(edge, bucket, path, "null", edgeGeneration());
+    },
   };
 }
 
@@ -423,7 +437,8 @@ export async function readItemTips(assets: SiteAssets | null, ids: readonly numb
   const read = await readItemShards(assets, ids, store);
   if (!assets || !read) return result;
   Object.assign(result, read.flags);
-  for (const { body, ids } of read.shards) {
+  for (const { path, body, ids } of read.shards) {
+    let broken = false;
     for (const id of ids) {
       const raw = body[String(id)];
       if (raw === undefined) continue;
@@ -436,8 +451,11 @@ export async function readItemTips(assets: SiteAssets | null, ids: readonly numb
       }
       const iconOnly = IconOnlySchema.safeParse(raw);
       if (iconOnly.success) result.icons.set(id, itemIconUrl(assets.base, iconOnly.data.i));
-      else result.degraded = true;
+      else broken = true;
     }
+    if (!broken) continue;
+    result.degraded = true;
+    await store?.distrust?.(path);
   }
   return result;
 }
@@ -466,7 +484,7 @@ const itemShardOf = (raw: unknown) => checkedOnce(checkedShards, raw, (r) => { c
  * is there but is not an index `malformed`. Null when there is nothing to read.
  */
 async function readItemShards(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null): Promise<{
-  flags: { unreachable: boolean; degraded: boolean; indexed: boolean; malformed: boolean }; shards: { body: Record<string, unknown>; ids: number[] }[];
+  flags: { unreachable: boolean; degraded: boolean; indexed: boolean; malformed: boolean }; shards: { path: string; body: Record<string, unknown>; ids: number[] }[];
 } | null> {
   const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   const folder = assets ? buildFolder(assets.base) : null;
@@ -487,10 +505,11 @@ async function readItemShards(assets: SiteAssets | null, ids: readonly number[],
   const shards = await Promise.all([...byShard].map(async ([shard, ids]) => {
     const file = index.shards[String(shard)]?.file;
     if (!file) return null;
-    const body = await readParsed(store, `${folder}/${file}`, (raw) => itemShardOf(raw) ?? PRIVATE_MALFORMED);
+    const path = `${folder}/${file}`;
+    const body = await readParsed(store, path, (raw) => itemShardOf(raw) ?? PRIVATE_MALFORMED);
     if (body === PRIVATE_UNREACHABLE) { flags.unreachable = true; return null; }
     if (!body || body === PRIVATE_MALFORMED) { flags.degraded = true; return null; }
-    return { body, ids };
+    return { path, body, ids };
   }));
   return { flags, shards: shards.filter((s) => s !== null) };
 }

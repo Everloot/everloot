@@ -73,8 +73,15 @@ test("a failed item file keeps the loot and quests, and the page is kept only br
   expect(html).toContain(DEGRADED_META);
 });
 
-test.each(["/item-names.json", "/items.json", "/items/0.json"])("a %s that is not what it should be is asked for again soon, and the corrected file is used", async (file) => {
-  const bad = file === "/items/0.json" ? [] : { schema: "wrong" };
+test.each([
+  ["/item-names.json", "of another shape", { schema: "wrong" }],
+  ["/items.json", "of another shape", { schema: "wrong" }],
+  ["/items/0.json", "of another shape", []],
+  ["/item-names.json", "holding only null", null],
+  ["/items.json", "holding only null", null],
+  ["/items/0.json", "holding only null", null],
+  ["/items/0.json", "with a broken record", { ...shard0, 25: { n: 5 } }],
+])("a %s %s is asked for again soon, and the corrected file is used", async (file, _what, bad) => {
   const { html } = await draw({ ...healthy, [file]: () => Response.json(bad) });
   recorded(html);
   expect(html).toContain(DEGRADED_META);

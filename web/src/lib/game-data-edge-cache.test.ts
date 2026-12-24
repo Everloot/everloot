@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import type { EdgeCacheStore } from "./cf-edge-cache";
 import { EDGE_KEY_ORIGIN, EDGE_TTL_SECONDS, edgeFileKey, edgeGeneration, readEdgeFile, writeEdgeFile } from "./game-data-edge-cache";
-import { forgetPrivateReads, PRIVATE_MALFORMED, privateStoreFromEnv } from "./game-assets";
+import { forgetPrivateReads, parseSiteManifest, PRIVATE_MALFORMED, privateStoreFromEnv, readItemTips } from "./game-assets";
+import { itemIndex, shard0, siteManifest } from "./game-assets.fixture";
 
 /** A Cache API fake: keeps responses by URL, as caches.default does at one location. */
 function fakeStore() {
@@ -87,6 +88,45 @@ describe("the private store through the shared cache", () => {
     forgetPrivateReads();
     expect(await open().readParsed!(path, parse)).toEqual(good);
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  test("a shared item shard with a broken record is read from the bucket again after a minute, here and on a new instance", async () => {
+    const path = "70450/items/0.json";
+    const assets = parseSiteManifest(siteManifest, "https://assets.example.test/build/70450")!;
+    for (const newInstance of [false, true]) {
+      vi.useFakeTimers({ now: Date.UTC(2026, 11, 4, 10, 5, 0), toFake: ["Date"] });
+      try {
+        forgetPrivateReads();
+        const { store } = fakeStore();
+        let shard: unknown = { ...shard0, 25: { n: 5 } };
+        let shardReads = 0;
+        const fetcher = async (input: Request) => {
+          if (input.url.endsWith("/items.json")) return Response.json(itemIndex);
+          shardReads++;
+          return Response.json(shard);
+        };
+        const tips = () => readItemTips(assets, [25], privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, store));
+        // Shared by an instance that never asked for the broken record.
+        await writeEdgeFile(store, ENV.GAME_DATA_BUCKET, path, JSON.stringify(shard), edgeGeneration());
+        expect(await tips()).toMatchObject({ degraded: true });
+        shard = shard0;
+        // Within the minute the bucket is not asked on every page view.
+        expect(await tips()).toMatchObject({ degraded: true });
+        expect(shardReads).toBe(0);
+        vi.setSystemTime(Date.now() + 61_000);
+        if (newInstance) forgetPrivateReads();
+        const fixed = await tips();
+        expect(fixed.degraded).toBe(false);
+        expect(fixed.tips.get(25)?.name).toBe("Worn Shortsword");
+        expect(shardReads).toBe(1);
+        // The corrected file is shared again.
+        forgetPrivateReads();
+        expect((await tips()).degraded).toBe(false);
+        expect(shardReads).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
   });
 
   test("regression: a file rewritten in place is read again in the next generation, not served stale", async () => {
