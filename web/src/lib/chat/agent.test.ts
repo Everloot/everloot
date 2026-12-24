@@ -217,6 +217,7 @@ async function contextualFlight(
 
 test.each([
   ["How can I fly there?", "Tell me about Lakeshire.", "Which part would you like to know?", "Lakeshire serves Alliance players who unlocked the flight point.", "Game files, unconfirmed"],
+  ["How can I fly to Lakeshire?", "Tell me about Lakeshire.", "Which part would you like to know?", "Lakeshire serves Alliance players who unlocked the flight point.", "Game files, unconfirmed"],
   ["¿Cómo vuelo allá?", "Háblame de Lakeshire.", "¿Qué quieres saber?", "Lakeshire sirve a la Alianza si desbloqueaste el punto de vuelo.", "Archivos del juego, sin confirmar"],
   ["Comment prendre un vol pour y aller ?", "Parle-moi de Lakeshire.", "Que veux-tu savoir ?", "Le point de vol de Lakeshire est pour l\u2019Alliance si tu l\u2019as débloqué.", "Fichiers du jeu, non confirmé"],
 ])("keeps the provenance on a contextual flight answer: %s", async (question, first, earlierReply, draft, label) => {
@@ -273,6 +274,22 @@ test("does not add a flight label when the earlier subject was not travel", asyn
   const draft = "I can check which quests are available around Lakeshire.";
   const reply = await contextualFlight("Which faction is it for?", "Tell me about the Lakeshire quest.",
     "I can check its details.", draft);
+  expect(reply.text).toBe(draft);
+});
+
+test.each([
+  ["different destination", "How do I fly to Booty Bay?", "Tell me about Lakeshire.",
+    "The flight point at Lakeshire is listed for the Alliance."],
+  ["there used without referring to a destination", "Are there any flights to Booty Bay?", "Tell me about Lakeshire.",
+    "The flight point at Lakeshire is listed for the Alliance."],
+  ["a different word containing the destination", "How can I fly there?", "Tell me about Synthetic Lakeshirewood.",
+    "The flight point at Lakeshire is listed for the Alliance."],
+  ["an unrelated mention in the reply", "How can I fly there?", "Tell me about Lakeshire.",
+    "Lakeshire has quests. The flight point at Booty Bay serves both factions."],
+  ["flight wording elsewhere in history", "Which faction is it for?", "Tell me about Lakeshire. I also need a flight to Booty Bay.",
+    "The flight point at Lakeshire is listed for the Alliance."],
+])("does not label contextual flight evidence for %s", async (_reason, question, first, draft) => {
+  const reply = await contextualFlight(question, first, "What would you like to know?", draft);
   expect(reply.text).toBe(draft);
 });
 

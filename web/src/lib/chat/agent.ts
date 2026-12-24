@@ -396,14 +396,19 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
   writingCheckedAnswer: boolean;
   language: ChatLanguage;
   contextualLevelQuestion?: string;
-  contextualFlightDestination?: string;
+  contextualFlightDestination?: RegExp;
 };
 
 const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, language });
 /** How much of each tool's output the fallback shows when the model stops before answering. */
 const FALLBACK_CHARS = 1500;
 const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
+const FLIGHT_REFERENCE = /(?<!\p{L})(?:(?:fly|flights?|get|go|travel) there|all[aá]|all[ií]|ah[ií]|y aller)(?!\p{L})/iu;
 const FLIGHT_QUALIFIER = /(?<!\p{L})(?:factions?|facci[oó]n|side|bando|unlock(?:ed)?|desbloquea(?:r(?:lo|la)?)?|d[ée]bloqu(?:er|[ée]))(?!\p{L})/iu;
+
+function namesFlight(text: string, destination: RegExp): boolean {
+  return text.split(/\n|[.!?;]\s+/).some((sentence) => FLIGHT_WORD.test(sentence) && destination.test(sentence));
+}
 
 /** Records a tool call and its checked context for the reply. */
 async function runTool(o: AnswerOptions, name: string, input: Record<string, unknown>, found: Found): Promise<string | ChatReply> {
@@ -416,10 +421,18 @@ async function runTool(o: AnswerOptions, name: string, input: Record<string, unk
     if (flight?.url && flight.source?.url && found.pages.includes(flight.url)
       && found.sources.some((source) => sourceHref(source) === flight.source.url)) {
       const destination = flight.claim.split(":")[0]?.trim();
-      const asked = o.evidenceQuestion ?? "";
-      if (destination && earlier(o).some((turn) => turn.role === "user" && turn.content.toLowerCase().includes(destination.toLowerCase())
-        && (FLIGHT_WORD.test(asked) || (FLIGHT_QUALIFIER.test(asked) && FLIGHT_WORD.test(turn.content))))) {
-        found.contextualFlightDestination = destination;
+      if (destination) {
+        const escaped = destination.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const named = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
+        const asked = o.evidenceQuestion ?? "";
+        const asksAboutFlight = FLIGHT_WORD.test(asked);
+        const followUp = asksAboutFlight
+          ? named.test(asked) || FLIGHT_REFERENCE.test(asked)
+          : FLIGHT_QUALIFIER.test(asked);
+        if (followUp && earlier(o).some((turn) => turn.role === "user" && (asksAboutFlight
+          ? named.test(turn.content) : namesFlight(turn.content, named)))) {
+          found.contextualFlightDestination = named;
+        }
       }
     }
   }
@@ -644,8 +657,7 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
       return { ...result, text: noSourcedAnswer(language) };
     }
     const destination = found.contextualFlightDestination;
-    const resolvedFlightOnly = found.steps.length === 1 && destination
-      && result.text.toLowerCase().includes(destination.toLowerCase());
+    const resolvedFlightOnly = found.steps.length === 1 && destination && namesFlight(result.text, destination);
     if ((found.gameFilesOnly || resolvedFlightOnly) && !result.text.includes(UNSOURCED)) {
       const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
         : language === "fr" ? /\bnon (?:confirm[ée]|v[ée]rifi[ée])[es]?\b|\bpas (?:encore )?(?:confirm[ée]|v[ée]rifi[ée])[es]?\b/iu
